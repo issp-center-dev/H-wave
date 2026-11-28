@@ -441,11 +441,12 @@ class TestFixedCountChi0(_Tmp):
         self.assertAlmostEqual(lam_sz[0], lam_gc[zero], delta=1e-8)
 
     def test_nonzero_q_unchanged(self):
-        """At q != 0 the hint chi0 is the Lindhard response bit for bit, and
-        the eigen-solve receives bit-identical matrices on the new and the
-        grand-canonical path; its eigenpairs then agree to 1e-12 (the dense
-        eigensolver itself is not bit-reproducible from call to call: entries
-        near zero differ in the last bits). At q = 0 they differ."""
+        """At q != 0 the hint chi0 is the Lindhard response, and the
+        eigen-solve receives the same matrices on the new and the
+        grand-canonical path (Gamma bit for bit; chi0 to round-off, see
+        below); its eigenpairs then agree to 1e-12 (the dense eigensolver
+        itself is not bit-reproducible from call to call: entries near zero
+        differ in the last bits). At q = 0 they differ."""
         from hwave.initial import cells, hints
         toml = initial_fixtures.wannier_like(self.dest())
         f, para = _para(toml)
@@ -468,10 +469,25 @@ class TestFixedCountChi0(_Tmp):
             if q == zero:
                 self.assertFalse(all(np.array_equal(cn[k], co[k]) for k in cn))
                 continue
-            self.assertTrue(np.array_equal(hints.hint_chi0(para.bands, q, P),
-                                           hints.lindhard(para.bands, q, P)))
+            # chi0 not bitwise: both paths call static_lindhard, whose dense
+            # complex GEMM OpenBLAS does not reproduce to the last bit
+            # between calls (numpy 1.26 / OpenBLAS 0.3.23, one thread: a few
+            # 1e-17 depending on the run order), and the sector blocks add
+            # their own products. At q != 0 hint_chi0 returns lindhard
+            # unchanged, so 1e-12 relative and 1e-14 of the largest entry
+            # absolute leave room for round-off only; the q = 0 Schur
+            # complement differs by far more (asserted above).
+            def close(x, y, msg):
+                np.testing.assert_allclose(x, y, rtol=1e-12, err_msg=str(msg),
+                                           atol=1e-14 * max(1.0, np.max(np.abs(y), initial=0.0)))
+            close(hints.hint_chi0(para.bands, q, P), hints.lindhard(para.bands, q, P), q)
+            # and hint_chi0 returns lindhard's array itself (no arithmetic)
+            sentinel = np.zeros((P.size, P.size), complex)
+            with mock.patch.object(hints, "lindhard", return_value=sentinel):
+                self.assertIs(hints.hint_chi0(para.bands, q, P), sentinel)
             for k in cn:
-                self.assertTrue(np.array_equal(cn[k], co[k]), (q, k))
+                close(cn[k], co[k], (q, k))
+                # the vertex does not depend on chi0 and stays bitwise
                 self.assertTrue(np.array_equal(gn[k], go[k]), (q, k))
             a, b = new[q], old[q]
             self.assertEqual(len(a.pairs), len(b.pairs))
