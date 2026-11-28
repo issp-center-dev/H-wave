@@ -23,8 +23,6 @@ import shutil
 import tempfile
 import unittest
 
-import numpy as np
-
 import hwave.qlms
 from hwave.solver import declarations
 
@@ -124,9 +122,9 @@ class _Base(unittest.TestCase):
             hwave.qlms.run(input_dict=cfg)
         text = "\n".join(cm.output)
         self.assertRegex(text, r"{} coefficient at {}".format(name, row))
-        self.assertIn("is complex", text)
-        self.assertIn("UHFk accepts a complex coefficient only in Transfer and PairHop",
-                      text)
+        self.assertIn("is complex: ", text)
+        self.assertIn("Hartree-Fock potential UHFk builds", text)
+        self.assertIn("only Transfer and PairHop may carry a complex coefficient", text)
 
     def run_ok(self, cfg):
         hwave.qlms.run(input_dict=cfg)
@@ -154,6 +152,16 @@ class TestUHFk(_Base):
         rows = [(0, 0, 0, a, a, 2.0) for a in range(2)] + _bond(V)
         fin, d = self.model({"Coulomb": rows})
         self.assert_uhfk_refused(self.uhfk(fin, d), "Coulomb")
+
+    def test_sublattice_refused_on_declared_rows(self):
+        # the check reads the declarations before the SubShape fold, so the
+        # row is named in the original cell
+        for name in ("Hund", "Exchange"):
+            with self.subTest(name=name):
+                fin, d = self.model({name: _bond(V)})
+                cfg = self.uhfk(fin, d)
+                cfg["mode"]["param"]["SubShape"] = [2, 1, 1]
+                self.assert_uhfk_refused(cfg, name)
 
     def test_spin_orbital_mode_refused(self):
         for name in FIVE:
@@ -243,6 +251,15 @@ class TestFLEXHartreeFock(_Base):
                         ValueError, r"flex_hartree_fock = true: {} coefficient at "
                                     r"R=\(0, 0, 0\) orbitals \(1, 2\)".format(name)):
                     hwave.qlms.run(input_dict=self.flex(fin, d))
+
+
+    def test_aggregate_coulomb_refused(self):
+        rows = [(0, 0, 0, a, a, 2.0) for a in range(2)] + _onsite(V)
+        fin, d = self.model({"Coulomb": rows})
+        with self.assertRaisesRegex(
+                ValueError, r"flex_hartree_fock = true: Coulomb coefficient at "
+                            r"R=\(0, 0, 0\) orbitals \(1, 2\)"):
+            hwave.qlms.run(input_dict=self.flex(fin, d))
 
 
 class TestSharedFinder(unittest.TestCase):

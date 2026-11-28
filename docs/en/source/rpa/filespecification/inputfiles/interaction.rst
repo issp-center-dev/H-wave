@@ -266,11 +266,19 @@ Usage rules
    Hermitian conjugate, so an imaginary part would be a
    Dzyaloshinskii-Moriya-type term; that extension is tracked in issue #302.
    Only ``PairHop`` carries a physical complex phase and is accepted with an
-   imaginary part. Without ``enable_spin_orbital`` the same coefficients, with
-   the same test, are refused where the Hartree-Fock potential is built from
-   them (the ``green_init`` band of RPA and FLEX with
-   ``flex_hartree_fock = true``), and the RPA vertex otherwise reads only
-   their real part as before.
+   imaginary part.
+
+-  **Complex coefficients without spin-orbital mode.** Without
+   ``mode.enable_spin_orbital``, a complex coefficient on a ``CoulombInter``,
+   ``Hund``, ``Ising``, ``Exchange`` or ``PairLift`` row, or on an
+   off-diagonal row of ``Coulomb``, is refused (with the test above) where a
+   Hartree-Fock potential is built from it: by RPA when a ``green_init``
+   file is given (its band is T + Hartree + Fock of that Green function),
+   and by FLEX with ``flex_hartree_fock = true``. The message names the
+   interaction type, the entry (:math:`R` and the 1-based orbitals) and the
+   file. Elsewhere the RPA and FLEX vertex reads only the real part of such
+   a coefficient, as before. **Release note:** earlier releases accepted
+   these coefficients on those two routes without an error or warning.
 
 -  **Spin-resolved (9-column) Transfer.** A Transfer file whose line 1 contains
    ``w90spin/1`` and whose rows are ``Rx Ry Rz a b s t Re Im`` (``a``, ``b``

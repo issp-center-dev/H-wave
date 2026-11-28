@@ -230,11 +230,11 @@ def complex_coefficient_message(found, solver, source_files=None):
     name, (R, (a, b)), v = found
     f = (source_files or {}).get(name.lower())
     return (
-        "{n} coefficient at R={R} orbitals ({a}, {b}) (1-based){w} is complex ({v}). "
-        "{s} accepts a complex coefficient only in Transfer and PairHop: for {n} the "
-        "entry and its partner (-R, b, a) denote one real coupling, and the Hartree-Fock "
-        "potential built from a complex coefficient is not Hermitian (with or without "
-        "the Fock term). Use a real coefficient; an imaginary part up to "
+        "{n} coefficient at R={R} orbitals ({a}, {b}) (1-based){w} is complex: {v}. "
+        "For {n} the entry and its partner (-R, b, a) denote one real coupling, and the "
+        "Hartree-Fock potential {s} builds from a complex coefficient is not Hermitian "
+        "(with or without the Fock term); only Transfer and PairHop may carry a complex "
+        "coefficient. Use a real coefficient; an imaginary part up to "
         "{atol:g} + {rtol:g} * |v| is accepted as zero.".format(
             n=name, R=R, a=a + 1, b=b + 1, w=" in {}".format(f) if f else "", v=v,
             s=solver, atol=REVERSE_ATOL, rtol=REVERSE_RTOL))
