@@ -861,18 +861,20 @@ def _search_recomputing_tr(o1, o2, problem, su2, tr, *, plain_translations):
 
 
 class TestDedupFastPath(_Tmp):
-    def test_fast_path_keeps_the_candidate_set(self):
-        """Deduplication transforms each pattern to real space once and the
-        map search time-reverses it once. The candidate set (runs, rows and
-        their order) equals the one of the public per-pair functions, which
-        transform both patterns on every call."""
+    """Deduplication transforms each pattern to real space once and the map
+    search time-reverses it once. The candidate set (runs, rows and their
+    order) equals the one of the public per-pair functions, which transform
+    both patterns on every call.
+
+    One test method per model: the three cases together took 0.8 s on
+    macOS but 5.25 s on a Linux CI runner under coverage, over the 5 s
+    per-method budget of ``_Tmp.tearDown``; the fast-path and slow-path
+    candidate sets agreed there, only the wall-clock budget failed."""
+
+    def check(self, toml, subs):
         from unittest import mock
         from hwave.initial import symmetry
         from hwave.initial.enumerate import candidate_states
-        cases = ((self.square(L=8), [(2, 2, 1), (4, 4, 1), (4, 2, 1)]),
-                 (initial_fixtures.triangular(self.dest(), 6, U=4.0, T=0.1,
-                                              subshape=(3, 3, 1)), [(3, 3, 1), (2, 2, 1)]),
-                 (self.square(L=8, T=0.0), [(2, 2, 1), (8, 2, 1)]))
         calls = []
         to_r, inv_r = symmetry._to_r, symmetry._map_invariants_r
 
@@ -886,19 +888,27 @@ class TestDedupFastPath(_Tmp):
             return _search_recomputing_tr(to_r(a.O, problem), to_r(b.O, problem), problem,
                                           su2, tr, plain_translations=True)
 
-        merged = 0
-        for toml, subs in cases:
-            kw = dict(subshapes=subs, n_random=2, max_candidates=8)
-            fast = candidate_states(toml, **kw, tier="large")
-            with mock.patch("hwave.initial.enumerate.symmetry",
-                            _SymmetryProxy(symmetry, _to_r=lambda O, problem: _Tagged(O),
-                                           _map_invariants_r=slow_inv,
-                                           _find_map_r=slow_find)):
-                slow = candidate_states(toml, **kw, tier="large")
-            self.assertEqual([r.run_id for r in fast.runs], [r.run_id for r in slow.runs])
-            self.assertEqual(json.dumps(fast.to_json(), sort_keys=True, default=str),
-                             json.dumps(slow.to_json(), sort_keys=True, default=str))
-            merged += sum(1 for r in fast.to_json()["rows"]
-                          if str(r.get("not_tried_reason") or "").startswith("duplicate of"))
+        kw = dict(subshapes=subs, n_random=2, max_candidates=8)
+        fast = candidate_states(toml, **kw, tier="large")
+        with mock.patch("hwave.initial.enumerate.symmetry",
+                        _SymmetryProxy(symmetry, _to_r=lambda O, problem: _Tagged(O),
+                                       _map_invariants_r=slow_inv,
+                                       _find_map_r=slow_find)):
+            slow = candidate_states(toml, **kw, tier="large")
+        self.assertEqual([r.run_id for r in fast.runs], [r.run_id for r in slow.runs])
+        self.assertEqual(json.dumps(fast.to_json(), sort_keys=True, default=str),
+                         json.dumps(slow.to_json(), sort_keys=True, default=str))
+        merged = sum(1 for r in fast.to_json()["rows"]
+                     if str(r.get("not_tried_reason") or "").startswith("duplicate of"))
         self.assertGreater(len(calls), 0)       # the slow path ran
         self.assertGreater(merged, 0)           # and deduplication merged runs
+
+    def test_fast_path_keeps_the_candidate_set_square(self):
+        self.check(self.square(L=8), [(2, 2, 1), (4, 4, 1), (4, 2, 1)])
+
+    def test_fast_path_keeps_the_candidate_set_triangular(self):
+        self.check(initial_fixtures.triangular(self.dest(), 6, U=4.0, T=0.1,
+                                               subshape=(3, 3, 1)), [(3, 3, 1), (2, 2, 1)])
+
+    def test_fast_path_keeps_the_candidate_set_square_t0(self):
+        self.check(self.square(L=8, T=0.0), [(2, 2, 1), (8, 2, 1)])

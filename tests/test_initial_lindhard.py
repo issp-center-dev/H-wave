@@ -541,11 +541,29 @@ class TestPairSpaceWrappers(_Base):
         f, p, P, H = self.model(self.golden(cellshape=(6, 3, 1)))
         b = _bands(p, H)
         q = (Fraction(1, 2), Fraction(1, 3), 0)
-        np.testing.assert_array_equal(hints.lindhard(b, q, P),
-                                      fa.static_lindhard(b, q, P.labels))
+        # Not bitwise: the wrapper and the facade each run the dense complex
+        # GEMM of static_lindhard (and apply_lindhard its own products), and
+        # OpenBLAS does not fix the last bits of a GEMM between calls (seen
+        # on numpy 1.26 / OpenBLAS 0.3.23 with one thread: about 3e-17 on
+        # entries of order 1e-2, depending on the run order). The wrapper
+        # adds no arithmetic on the full space, so any real difference is
+        # far above round-off; compare to 1e-12 relative, 1e-14 of the
+        # largest entry absolute.
+        want = fa.static_lindhard(b, q, P.labels)
+        np.testing.assert_allclose(hints.lindhard(b, q, P), want, rtol=1e-12,
+                                   atol=1e-14 * max(1.0, np.max(np.abs(want))))
         v = np.arange(P.size) + 0.5j
-        np.testing.assert_array_equal(hints.lindhard_apply(b, q, P, v),
-                                      fa.apply_lindhard(b, q, P.labels, v))
+        want = fa.apply_lindhard(b, q, P.labels, v)
+        np.testing.assert_allclose(hints.lindhard_apply(b, q, P, v), want, rtol=1e-12,
+                                   atol=1e-14 * max(1.0, np.max(np.abs(want))))
+        # the exact pass-through on the full space, checked without
+        # recomputing: the wrappers return the facade's own arrays
+        from unittest import mock
+        s1, s2 = np.zeros((P.size, P.size), complex), np.zeros(P.size, complex)
+        with mock.patch.object(fa, "static_lindhard", return_value=s1), \
+                mock.patch.object(fa, "apply_lindhard", return_value=s2):
+            self.assertIs(hints.lindhard(b, q, P), s1)
+            self.assertIs(hints.lindhard_apply(b, q, P, v), s2)
 
     def test_sectors(self):
         """Under a passed spin-rotation check (para bands with SU(2)) chi0 does
