@@ -266,8 +266,11 @@ Usage rules
    Hermitian conjugate, so an imaginary part would be a
    Dzyaloshinskii-Moriya-type term; that extension is tracked in issue #302.
    Only ``PairHop`` carries a physical complex phase and is accepted with an
-   imaginary part. Without ``enable_spin_orbital`` the previous behaviour is
-   unchanged.
+   imaginary part. Without ``enable_spin_orbital`` the same coefficients, with
+   the same test, are refused where the Hartree-Fock potential is built from
+   them (the ``green_init`` band of RPA and FLEX with
+   ``flex_hartree_fock = true``), and the RPA vertex otherwise reads only
+   their real part as before.
 
 -  **Spin-resolved (9-column) Transfer.** A Transfer file whose line 1 contains
    ``w90spin/1`` and whose rows are ``Rx Ry Rz a b s t Re Im`` (``a``, ``b``

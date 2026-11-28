@@ -4133,6 +4133,23 @@ class RPA:
 
         return green_sub
 
+    def _refuse_complex_hf_coefficients(self, route):
+        """``ValueError`` on a complex CoulombInter, Hund, Ising, Exchange,
+        PairLift or aggregate Coulomb coefficient before the Hartree-Fock
+        kernel runs on the tables (issue #378): the kernel keeps the complex
+        value and builds a potential that is not Hermitian. ``route`` names
+        the input that brings the kernel in (it prefixes the message). The
+        declarations are checked as read (before the sublattice fold). The
+        spin-orbital entry refuses the same coefficients at construction."""
+        from .declarations import (REAL_COEFFICIENT_TYPES_WITH_AGGREGATE,
+                                   complex_coefficient_message, find_complex_coefficient)
+        has_sub = getattr(self.lattice, "has_sublattice", False)
+        source = self.ham_info.param_ham_orig if has_sub else self.ham_info.param_ham
+        found = find_complex_coefficient(source, REAL_COEFFICIENT_TYPES_WITH_AGGREGATE)
+        if found is not None:
+            raise ValueError("{}: {}".format(route, complex_coefficient_message(
+                found, type(self).__name__, getattr(source, "source_files", None))))
+
     def _calc_trans_mod_copy(self, g0):
         """The ``green_init`` band (:meth:`_calc_trans_mod`); kept under its
         historical name for the HF-on seed path of the FLEX solver (#181
@@ -4190,6 +4207,7 @@ class RPA:
         # (An aggregate Coulomb together with CoulombIntra/CoulombInter, which
         # the table builder refuses, never reaches here: Interaction exits on
         # it at construction.)
+        self._refuse_complex_hf_coefficients("green_init (T + Hartree + Fock band)")
         tables = hartree_fock.build_interaction_tables(
             self.ham_info.param_ham, norb, (nx, ny, nz))
         if not getattr(self, "_green_init_fock_reported", False):

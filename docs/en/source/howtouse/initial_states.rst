@@ -125,7 +125,9 @@ a complex coefficient of ``CoulombInter``, ``Hund``, ``Ising``,
 ``Exchange``, ``PairLift`` or the combined ``Coulomb`` table, naming the
 term, the bond and the orbitals: for these terms the solver's mean-field
 potential with a complex coefficient is not that of the documented
-Hamiltonian, so no candidate built on it would be meaningful.
+Hamiltonian, so no candidate built on it would be meaningful. The test and
+its tolerance are those of UHFk itself, which refuses the same coefficients
+(see the UHFk interaction-file page).
 
 With a fixed ``2Sz``, the solver keeps only the spin-conserving parts of the
 interaction terms. When an interaction term breaks spin conservation about z

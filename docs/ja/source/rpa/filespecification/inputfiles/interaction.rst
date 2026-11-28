@@ -235,7 +235,9 @@
    虚部を取り除くよう伝えます。\ ``Exchange``\ では相手が Hermite 共役にかかるため、
    虚部は Dzyaloshinskii-Moriya 型の項になります。この拡張は issue #302 で扱っています。
    物理的な複素位相をもつのは\ ``PairHop``\ だけで、虚部があっても受け入れられます。
-   ``enable_spin_orbital``\ を使わない場合の動作は変わりません。
+   ``enable_spin_orbital``\ を使わない場合も、Hartree-Fock ポテンシャルをこれらの係数から
+   作る場面（RPA の\ ``green_init``\ のバンドと、\ ``flex_hartree_fock = true``\ の FLEX）では
+   同じ判定で拒否します。それ以外では RPA のバーテックスは従来どおり実部だけを読みます。
 
 -  **スピン列つき拡張形式（9 列）の Transfer。** 1 行目に\ ``w90spin/1``\ を含み、各行が
    ``Rx Ry Rz a b s t Re Im``\ （\ ``a``, ``b``\ は 1 始まりの物理軌道、\ ``s``, ``t``\ は

@@ -229,7 +229,7 @@ Usage rules
 
 -  Every coefficient row has exactly seven columns, ``[r_x] [r_y] [r_z] [alpha] [beta] [J.real] [J.imag]``. **Release note:** earlier releases ignored any tokens after the seventh column (a trailing comment, for example); such a row is now an error that names the file and the line. Remove the extra tokens.
 
--  The unspecified elements of the coefficient matrix are assumed to be zero. Note that a declared entry whose Hermitian partner :math:`X_{ba}(-R)` is unspecified is rejected at read time (as of version 2.0): both directions of a coupling must be declared.
+-  The unspecified elements of the coefficient matrix are assumed to be zero. Note that a declared entry whose Hermitian partner :math:`X_{ba}(-R)` is unspecified is rejected at read time (as of version 2.0): both directions of a coupling must be declared. UHFk refuses a complex coefficient on a CoulombInter, Coulomb (off-diagonal), Hund, Ising, Exchange or PairLift row, in normal and spin-orbital mode, with a message that names the type, the row and the file; a coefficient with :math:`|\mathrm{Im}\,X| \le 10^{-10} + 10^{-8}|X|` counts as real, and only Transfer and PairHop may carry a complex value (**release note:** earlier releases accepted such a coefficient without a message and built a Hartree-Fock potential that is not Hermitian).
 
 -  The translation vectors need to be enclosed within the CellShape. If the range of ``r_x``, ``r_y``, or ``r_z`` exceeds the extent of ``x``, ``y``, or ``z`` dimension of CellShape, the program terminates with an error.
 
