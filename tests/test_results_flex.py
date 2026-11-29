@@ -842,21 +842,20 @@ class TestBondSummary(unittest.TestCase):
                             read(toml)
                         self.assertIn("momentum_convention", str(cm.exception))
                     if change == "deleted":
-                        # the bond channels are not even under q -> -q, so
-                        # the sign of an unmarked archive cannot be verified
+                        # every bond archive H-wave writes carries the
+                        # marker: no assumption is made, also with legacy
                         with self.assertRaises(UnsupportedLayoutError) as cm:
                             read_bond_archive_summary(toml, legacy=True)
+                        self.assertIn("not written by H-wave", str(cm.exception))
                         self.assertNotIn("legacy=True", str(cm.exception))
-        # an unmarked schema-3 archive whose payload is even under q -> -q
-        # (here zero) is read with legacy=True and a note
+        # also a payload even under q -> -q (here zero) gets no assumption
         toml = copy_fixture("flex_bond")
         path = output(toml, "longitudinal_bond.npz")
         zeros = {m: np.zeros_like(load_member(path, m))
                  for m in ("chi_s_w", "chi_c_w", "S_bond", "C_bond")}
         rewrite_npz(path, drop=("momentum_convention",), **zeros)
-        s = read_bond_archive_summary(toml, legacy=True)
-        self.assertEqual([n["marker"] for n in s.meta["legacy_notes"]],
-                         ["momentum_convention"])
+        with self.assertRaisesRegex(UnsupportedLayoutError, "not written by H-wave"):
+            read_bond_archive_summary(toml, legacy=True)
 
     def test_bond_temperature_refused(self):
         for name in ("flex_bond", "flex_so_bond"):

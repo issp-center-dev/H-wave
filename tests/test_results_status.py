@@ -925,6 +925,21 @@ class TestFlexStatus(unittest.TestCase):
         self.assertEqual(st.meta["reason"], "no_record_in_files")
         self.assertEqual(st.source_kind, "none")
 
+    def test_flex_status_phase_b_without_record(self):
+        # flex_hartree_fock is on but no present file carries a record: the
+        # note says what is missing instead of blaming the configuration
+        toml = copy_fixture("flex_bond")
+        out = toml.parent / "output"
+        for name in ("green.npz", "sigma.npz", "chi0q.npz", "chiq_s.npz", "chiq_c.npz"):
+            _rewrite(out / name, drop=FLEX_BLOCK_MEMBERS)
+        (out / "longitudinal_bond.npz").unlink()
+        st = read_scf_status(toml)
+        self.assertEqual(st.status, "unknown")
+        self.assertEqual(st.meta["reason"], "no_record_in_files")
+        self.assertNotEqual(st.note, FLEX_UNKNOWN_NOTE)
+        self.assertIn("has flex_hartree_fock or longitudinal_bond_channels on", st.note)
+        self.assertIn("green.npz", st.note)
+
     def test_flex_status_zero_steps(self):
         toml = fixture("flex_1orb_zero_steps")
         self.assertTrue((toml.parent / "output" / "green.npz").is_file())

@@ -38,7 +38,6 @@ from __future__ import annotations
 
 import dataclasses
 import math
-import os
 import zipfile
 from pathlib import Path
 from typing import Optional
@@ -238,13 +237,15 @@ def _momentum_marker(path, shapes, scalars, *, legacy, assumable=True):
     or none (False: allowed only with ``legacy``; the reader of the file
     then applies the q-even rule of :mod:`hwave.results.axes`). A marker
     that is not a single text value, or another value, raises, and so does
-    an absent marker that is not ``assumable`` (the spin-orbital bond
-    archive, whose reader in H-wave requires it)."""
+    an absent marker that is not ``assumable`` (a bond archive: every
+    bond archive H-wave writes carries it)."""
     if "momentum_convention" not in shapes:
         if not assumable:
-            raise _bad(path, "no momentum_convention marker; H-wave's reader of the "
-                       "spin-orbital bond archive requires it, so its momentum sign "
-                       "cannot be verified")
+            raise _bad(path, "no momentum_convention marker; every bond archive H-wave "
+                       "writes carries it (since bond archive schema 1), so this file "
+                       "was modified or not written by H-wave",
+                       hint="re-run FLEX with longitudinal_bond_channels and "
+                            "longitudinal_bond_output_full")
         if not legacy:
             raise UnsupportedLayoutError(
                 "{}: no momentum_convention marker; {!r} would be assumed for a "
@@ -611,6 +612,21 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
 
 # ------------------------------------------------------------ bond archive
 
+# Private solver helpers reused below (not re-implemented; this module must
+# not change solver code, so they stay private there). Lines as of
+# develop 246190f0 / this branch:
+#   hwave.solver.so_bond_archive._is_so_archive      so_bond_archive.py:964
+#   hwave.solver.so_bond_archive._peek_scalars       so_bond_archive.py:996
+#   hwave.solver.so_bond_archive._Malformed          so_bond_archive.py:1043
+#   hwave.solver.so_bond_archive._check_extras       so_bond_archive.py:1065
+#   hwave.solver.so_bond_archive._check_files        so_bond_archive.py:1144
+#   hwave.solver.so_bond_archive._BLOCK_RE           so_bond_archive.py:371
+#   hwave.solver.fingerprint._readable_label         fingerprint.py:858
+#   hwave.solver.fingerprint._malformed_raiser       fingerprint.py:902
+#   hwave.solver.fingerprint._plain_file_name        fingerprint.py:1259
+#   hwave.solver.eliashberg.bond_io._INDEX_ORDER     bond_io.py:14
+#   hwave.solver.eliashberg.bond_io._FREQ_AXIS       bond_io.py:15 (pinned by a test)
+
 #: the bond archive schemas this version reads: 3 (FLEX.save_results, runs
 #: that are not spin-orbital) and 4 (so_bond_archive, spin-orbital runs);
 #: 2 only with ``legacy=True``
@@ -826,7 +842,7 @@ def _frequency_length(archive, blocks, nmat, schema):
 def _bond_identity(run, path, shapes, scalars, legacy):
     """The :func:`_check_flex_identity` entry of a bond archive."""
     schema, _ = _bond_schema(path, shapes, scalars, legacy=legacy)
-    _momentum_marker(path, shapes, scalars, legacy=legacy, assumable=schema != 4)
+    _momentum_marker(path, shapes, scalars, legacy=legacy, assumable=False)
     nmat = _stored_nmat(path, shapes, scalars)
     if nmat is None:
         raise _bad(path, "member 'nmat' is missing")
@@ -924,26 +940,6 @@ def _check_bond_tables(path, delta_r, reverse):
         raise _bad(path, "reverse is not the reversal involution of delta_r")
 
 
-def _check_legacy_momentum(run, path, blocks, shapes):
-    """The q-even rule of an unmarked schema-3 archive (legacy=True): the
-    only case that loads the payload, through
-    ``rpa.validate_momentum_convention``."""
-    from hwave.solver import rpa
-    mesh = _mesh(run)
-    with _io.open_npz(path) as data:
-        for m, (shape, dtype, side) in blocks.items():
-            q_ax = 1 if m in _BOND3_DYNAMIC else 0
-            if side is None:
-                payload = _io.npz_member(data, path, m, "c")
-            else:
-                payload = np.load(side, mmap_mode="r", allow_pickle=False)
-            _io.solver_check(
-                rpa.validate_momentum_convention, data, str(path), payload, q_ax, mesh,
-                path=path, check="momentum_convention",
-                hint="the momentum sign of the unmarked bond archive cannot be verified; "
-                     + _REGENERATE)
-
-
 def _summarize_bond(run, path, *, legacy):
     """The fields of the :class:`BondArchiveSummary` of the bond archive
     ``path`` of ``run``; see :func:`read_bond_archive_summary`."""
@@ -960,7 +956,7 @@ def _summarize_bond(run, path, *, legacy):
                 path, "spin-orbital" if so else "non-spin-orbital", run.input_path,
                 "" if run.spin_orbital else "not "), path=path,
             hint="read the file with the input of the run that wrote it")
-    marked = _momentum_marker(path, shapes, scalars, legacy=legacy, assumable=not so)
+    _momentum_marker(path, shapes, scalars, legacy=legacy, assumable=False)
     freq_axis = _text(path, shapes, scalars, "freq_axis")
     if freq_axis != BOND_FREQ_AXIS[schema]:
         raise _bad(path, "freq_axis = {!r}; a schema-{} archive has {!r}".format(
@@ -1063,12 +1059,6 @@ def _summarize_bond(run, path, *, legacy):
                            .format(m, dtype))
             member_shape[m] = shape
         sidecars = tuple(blocks[m][2] for m in _BOND3_DYNAMIC if blocks[m][2] is not None)
-        if not marked:
-            _check_legacy_momentum(run, path, blocks, shapes)
-            notes.append({"marker": "momentum_convention", "assumed": MOMENTUM_CONVENTION,
-                          "text": "the archive has no momentum_convention marker; its "
-                                  "payload is even under q -> -q, so both sign "
-                                  "conventions give the same values"})
         block = _block(path, shapes, scalars)
         scf_converged = block["scf_converged"] if block else None
         scf_iterations = block["scf_iterations"] if block else None
@@ -1094,9 +1084,7 @@ def read_bond_archive_summary(run_or_toml, *, base_dir=None,
     :class:`BondArchiveSummary`.
 
     Header-only: the payload members are never loaded (the tensors are
-    deliberately not returned), except for an archive without the
-    ``momentum_convention`` marker read with ``legacy=True``, whose payload
-    is checked to be even under q -> -q. The archive is checked as H-wave's
+    deliberately not returned). The archive is checked as H-wave's
     own readers check it: its schema, frequency-axis marker, ``nmat``
     (the configured Nmat), ``beta`` (``|beta T - 1| <= 1e-12``),
     ``cell_shape`` (the q mesh), its q grid, the bond tables and the
@@ -1115,8 +1103,8 @@ def read_bond_archive_summary(run_or_toml, *, base_dir=None,
     absent, or the configuration performs no FLEX step; UnsupportedLayoutError
     for another mode and every refusal above. A schema-2 archive needs
     ``legacy=True``; schema 1 and an archive without a schema are refused.
-    A spin-orbital archive without ``momentum_convention`` is refused, also
-    with ``legacy=True``, as H-wave's own reader refuses it."""
+    An archive without ``momentum_convention`` is refused, also with
+    ``legacy=True``: every bond archive H-wave writes carries it."""
     run = _flex_run(run_or_toml, base_dir)
     require_scf_steps(run, "longitudinal_bond")
     path = run.path("longitudinal_bond")

@@ -87,6 +87,13 @@ FLEX_RESIDUALS = ("scf_sigma_residual", "scf_green_residual", "scf_component_res
 FLEX_UNKNOWN_NOTE = (
     "this FLEX run records its convergence in the output files only with "
     "flex_hartree_fock or longitudinal_bond_channels; it is in the run log")
+#: the note of a run with flex_hartree_fock or longitudinal_bond_channels
+#: whose present outputs carry no convergence record
+FLEX_MISSING_RECORD_NOTE = (
+    "this FLEX run has flex_hartree_fock or longitudinal_bond_channels on, so its "
+    "green, sigma, chi and bond-archive files should carry a convergence record "
+    "(scf_converged, scf_iterations), but none of the present files ({}) does; "
+    "they may predate the record or come from another run")
 FLEX_NO_STEP_NOTE = "no SCF step performed ([mode.param] IterationMax)"
 FLEX_BOND_ONLY_NOTE = (
     "only the spin-orbital bond archive is present; it records scf_converged but "
@@ -690,13 +697,14 @@ def _flex_record(path):
     return {n: scalars[n] for n in names if n in scalars}
 
 
-def _flex_residual(record):
+def _flex_residual(record, path):
     values = []
     for name in FLEX_RESIDUALS:
         v = record.get(name)
         if isinstance(v, bool) or not isinstance(v, numbers.Real):
             raise UnsupportedLayoutError(
-                "the convergence record has no number {}".format(name))
+                "{}: the convergence record has no number {}".format(path, name),
+                path=path, hint="regenerate the file with the current H-wave")
         values.append(float(v))
     if not all(math.isfinite(v) for v in values):
         return float("nan")
@@ -741,7 +749,11 @@ def _from_flex(run):
                    residual_definition=None, source_kind="none", source=None)
     if not full and not partial:
         if any(path.is_file() for path in run.outputs.values()):
-            return ScfStatus(status="unknown", note=FLEX_UNKNOWN_NOTE,
+            note = FLEX_UNKNOWN_NOTE
+            if active:
+                note = FLEX_MISSING_RECORD_NOTE.format(
+                    ", ".join(Path(p).name for p in sources) or "only energy")
+            return ScfStatus(status="unknown", note=note,
                              meta={"reason": "no_record_in_files", "sources": sources},
                              **nothing, **common)
         return ScfStatus(status="not_run", note=NOT_RUN_NOTE,
@@ -761,7 +773,7 @@ def _from_flex(run):
             note=FLEX_BOND_ONLY_NOTE, source=first, meta=meta, **common)
     final = [(key, rec) for key, rec in full if rec.get("payload_kind") == "final_state"]
     key, rec = (final or full)[0]
-    residual = _flex_residual(rec)
+    residual = _flex_residual(rec, run.outputs[key])
     for name in FLEX_RESIDUALS:
         meta[name] = float(rec[name])
     meta["residual_from"] = str(run.outputs[key])
