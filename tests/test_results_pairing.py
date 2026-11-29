@@ -12,6 +12,7 @@ from hwave.results import (
     FrequencyAxis, MissingOutputError, PairingEigenvalues, PairingGap,
     UnsupportedLayoutError, open_run,
     read_flex_green, read_pairing_eigenvalues, read_pairing_gap, read_spin_charge)
+from hwave.results import pairing as results_pairing
 from tests.results_fixtures import (
     _write_toml, assert_deep_frozen, copy_fixture, fixture)
 
@@ -316,6 +317,60 @@ class TestEigenvalues(unittest.TestCase):
         with self.assertRaises(UnsupportedLayoutError):
             read_pairing_eigenvalues(toml)
 
+    def test_converged_infinite_refused(self):
+        toml = copy_fixture("sc_static")
+        path = toml.parent / "output" / "eigenvalue.dat"
+        # the imaginary part is BLAS-dependent: match the line by its key
+        lines = path.read_text().splitlines()
+        hits = [i for i, line in enumerate(lines)
+                if line.startswith("# leading_eigenvalue = ")]
+        self.assertEqual(len(hits), 1)
+        lines[hits[0]] = "# leading_eigenvalue = inf 0.0"
+        path.write_text("\n".join(lines) + "\n")
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_pairing_eigenvalues(toml)
+        self.assertIn("eigen_converged = true with the eigenvalue inf", str(cm.exception))
+
+    def test_integer_column_text(self):
+        # "--1" passed the old digit test and raised a bare ValueError
+        for bad in ("--1", "1.5", "\u0661"):
+            with self.subTest(bad=bad):
+                toml = copy_fixture("sc_static")
+                path = toml.parent / "output" / "eigenvalue.dat"
+                lines = path.read_text().splitlines()
+                row = lines.index("# Eigenvalue analysis") + 2     # table row 0
+                parts = lines[row].split()
+                self.assertEqual(parts[0], "0")
+                lines[row] = "   " + "  ".join([bad] + parts[1:])
+                path.write_text("\n".join(lines) + "\n")
+                with self.assertRaises(UnsupportedLayoutError):
+                    read_pairing_eigenvalues(toml)
+
+    def test_so_state_beta_rules(self):
+        for value in ("nan", "inf", "-2.0", "0.0"):
+            with self.subTest(state_beta=value):
+                toml = copy_fixture("so_rpa")
+                path = toml.parent / "output" / "eigenvalue.dat"
+                _replace_line(path, "# state_beta = 2.0", "# state_beta = " + value)
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    read_pairing_eigenvalues(toml)
+                self.assertIn("state_beta", str(cm.exception))
+        # every spin-orbital writer records it: absent needs legacy=True
+        toml = copy_fixture("so_rpa")
+        path = toml.parent / "output" / "eigenvalue.dat"
+        lines = [line for line in path.read_text().splitlines()
+                 if not line.startswith("# state_beta")]
+        path.write_text("\n".join(lines) + "\n")
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_pairing_eigenvalues(toml)
+        self.assertIn("legacy=True", str(cm.exception))
+        ev = read_pairing_eigenvalues(toml, legacy=True)
+        self.assertEqual([n["marker"] for n in ev.meta["legacy_notes"]], ["state_beta"])
+        self.assertIn(results_pairing.LEGACY_STATE_NOTE, ev.notes)
+        for name in ("so_flex", "so_flex_dynamic"):
+            ev = read_pairing_eigenvalues(fixture(name))
+            self.assertIn("state_beta", ev.header, name)
+
     def test_legacy_eigenvalue(self):
         toml = fixture("sc_legacy")
         with self.assertRaises(UnsupportedLayoutError) as cm:
@@ -453,6 +508,61 @@ class TestGap(unittest.TestCase):
         self.assertEqual([n["marker"] for n in gap.meta["legacy_notes"]],
                          ["eigen_converged"])
 
+    def test_gap_carries_eigenvalue_file_legacy_notes(self):
+        toml = copy_fixture("sc_static")
+        _pre_contract_file(toml, "both")
+        gap = read_pairing_gap(toml, legacy=True)
+        self.assertIsNone(gap.converged)
+        self.assertIn("eigen_converged", [n["marker"] for n in gap.meta["legacy_notes"]])
+        self.assertIn(results_pairing.LEGACY_EIGEN_NOTE, gap.meta["notes"])
+
+    def test_gap_infinite_eigenvalue_refused(self):
+        toml = copy_fixture("flex_1orb_dynamic")
+        path = toml.parent / "output" / "gap_dynamic.npz"
+        _rewrite_npz(path, eigenvalue=np.array(float("inf")))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_pairing_gap(toml)
+        self.assertIn("contract", str(cm.exception))
+
+    def test_gap_so_partial_sz_report_refused(self):
+        for drop in ("sz_conserved", "sz_weight_upup", "sz_conservation_residual"):
+            with self.subTest(drop=drop):
+                toml = copy_fixture("so_rpa")
+                path = toml.parent / "output" / "gap.npz"
+                with np.load(path) as data:
+                    members = {k: data[k] for k in data.files if k != drop}
+                np.savez(path, **members)
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    read_pairing_gap(toml)
+                self.assertIn("S_z report is incomplete", str(cm.exception))
+                self.assertIn(drop, str(cm.exception))
+
+    def test_pairing_type_bond_dynamic_route(self):
+        # hwave_sc lowercases pairing_type on the bond-resolved dynamic route
+        # only (bond_io.py solve_dynamic_bond)
+        import tempfile, shutil
+        from pathlib import Path
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        head = '[mode]\nmode = "SC"\n[eliashberg]\npairing_type = "Singlet"\n'
+        for extra, expected in (('frequency = "dynamic"\nbond_channels = true\n', "singlet"),
+                                ('frequency = "dynamic"\nbond_channels = "yes"\n',
+                                 "singlet"),
+                                ('frequency = "dynamic"\n', None),
+                                ('bond_channels = true\n', None)):
+            with self.subTest(extra=extra):
+                toml = tmp / "input.toml"
+                toml.write_text(head + extra)
+                run = open_run(toml)
+                if expected is None:
+                    with self.assertRaises(UnsupportedLayoutError):
+                        results_pairing._pairing_type(run)
+                else:
+                    self.assertEqual(results_pairing._pairing_type(run), expected)
+        toml.write_text(head + 'frequency = "dynamic"\nbond_channels = "maybe"\n')
+        with self.assertRaisesRegex(UnsupportedLayoutError, "bond_channels"):
+            results_pairing._pairing_type(open_run(toml))
+
     def test_gap_eigenvalue_file_missing(self):
         toml = copy_fixture("sc_static")
         (toml.parent / "output" / "eigenvalue.dat").unlink()
@@ -529,7 +639,10 @@ class TestGap(unittest.TestCase):
         self.assertLess(_rel(gap.freq.values[16], math.pi * 0.5), 1e-15)
         self.assertEqual(gap.freq.nmat, 32)
         self.assertIn("even_k_even_w", gap.sector_weights)
-        self.assertEqual(gap.sector_weights["sector_selection"], "channel")
+        # numbers only; the selection is in meta
+        self.assertNotIn("sector_selection", gap.sector_weights)
+        self.assertTrue(all(isinstance(v, float) for v in gap.sector_weights.values()))
+        self.assertEqual(gap.meta["sector_selection"], "channel")
         self.assertLess(_rel(gap.eigenvalue, DYNAMIC_NPZ), 1e-8)
         self.assertLessEqual(gap.parity_residual, 1e-12)
         self.assertLess(abs(_gap_norm(gap.gap) - 1.0), 1e-12)

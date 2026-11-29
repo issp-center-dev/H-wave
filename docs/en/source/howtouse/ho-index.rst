@@ -67,7 +67,8 @@ Basic usage
     and ``read_energy`` also accept FLEX runs.
   - ``hwave_sc``: ``read_pairing_eigenvalues`` reads the eigenvalue file and
     ``read_pairing_gap`` the gap (``gap.dat``, ``gap.npz`` in spin-orbital
-    runs, or ``gap_dynamic.npz`` in dynamic runs). Open the run with the
+    runs with on-site interactions, or ``gap_dynamic.npz`` in dynamic runs;
+    the off-site (bond) spin-orbital gap is not read). Open the run with the
     input file given to ``hwave_sc``.
 
   For example, after ``hwave input.toml`` and ``hwave_sc input.toml`` in the
@@ -83,6 +84,7 @@ Basic usage
      print(peak.q_fractional, peak.value, peak.ties)
      path = hr.q_path(sc, [(0, 0, 0), (0.5, 0, 0), (0.5, 0.5, 0), (0, 0, 0)])
      grid = hr.on_grid(sc)                # shape (nfreq, Lx, Ly, Lz)
+     # q_path and on_grid read channel="s" unless channel="c" is given
 
      eig = hr.read_pairing_eigenvalues(run)
      print(eig.leading, eig.status)
@@ -104,7 +106,9 @@ Basic usage
     spin and charge channels. ``chi_s_total`` and ``chi_c_total`` are the sums
     over all orbital pairs :math:`(a, b)`, not the trace. The bare bubble
     :math:`\chi_0 = -(T/N)\sum GG` is positive at the static frequency, and
-    every susceptibility has the same sign. The values are in inverse units
+    every susceptibility is returned in the sign convention of this
+    definition (no reader flips a sign; past an instability a static value
+    can turn negative, which ``chi_peak`` notes). The values are in inverse units
     of the Transfer energies, per (super)cell: with a ``SubShape``, the
     orbitals of the supercell are counted, q runs over the supercell zone,
     and the totals scale with the supercell volume.
@@ -117,11 +121,12 @@ Basic usage
     is broken (a Zeeman field), the spin-up-row values are still returned,
     with a warning and ``meta["su2_note"]``; ``density_block`` gives the four
     spin blocks.
-  - **Matsubara frequencies.** ``freq_index`` holds the stored indices
+  - **Matsubara frequencies.** The member ``freq_index`` of a file
+    (``freq.index`` of a result) holds the stored indices
     :math:`n` of the full grid of ``Nmat`` points: bosonic
     :math:`\nu_n = (2n - N_\mathrm{mat})\pi T`, fermionic
     :math:`\omega_n = (2n + 1 - N_\mathrm{mat})\pi T`. The static slice is at
-    ``freq_index == Nmat/2``, which is not position 0 and moves when
+    ``freq.index == Nmat // 2``, which is not position 0 and moves when
     ``matsubara_frequency`` selects a window. Index the arrays with
     ``freq.static_position``, which is ``None`` when the file holds no
     static slice (and always on a fermionic axis). ``chi_peak`` and
@@ -129,7 +134,8 @@ Basic usage
   - **Indices of q and k.** ``q.fractional`` lies in :math:`[-1/2, 1/2)`.
     ``on_grid`` puts the values on the mesh in unshifted FFT order: q = 0 at
     ``[:, 0, 0, 0]``, and :math:`(-1/2, -1/2, 0)` at
-    ``[:, Lx//2, Ly//2, 0]``. The gap's ``k_fractional`` lies in
+    ``[:, Lx//2, Ly//2, 0]`` when ``Lx`` and ``Ly`` are even (for an odd
+    length no point lies at :math:`-1/2`). The gap's ``k_fractional`` lies in
     :math:`[0, 1)`, the k mesh of ``hwave_sc``. ``ChiPeak.ties > 1`` means
     that several q points share the maximum within :math:`10^{-12}` of it
     (e.g. points related by symmetry); the first in stored q order is
@@ -157,13 +163,22 @@ Basic usage
     true``. In an RPA run started from ``[file.input] chi0q_init`` the
     temperature of the stored frequencies is not recorded, so ``freq.values``
     and ``freq.T`` are ``None``; ``freq.index`` and ``freq.static_position``
-    stay valid.
+    stay valid. When that ``chi0q_init`` file records no ``nmat``, its
+    frequencies are read only when their number equals ``[mode.param]
+    Nmat`` (as ``hwave_sc`` reads them), and refused otherwise.
+    ``read_scf_status`` takes no ``legacy`` argument and reads current
+    files only: a FLEX file that needs ``legacy=True`` is refused with a hint
+    naming the reader of that file that takes it (e.g.
+    ``read_bond_archive_summary`` for a bond archive of schema 2).
   - **Key case of hwave_sc.** The ``hwave_sc`` readers look up the
     ``[mode.param]`` keys ``T``, ``Nmat``, ``CellShape`` and ``SubShape``
     with this exact case, as ``hwave_sc`` does, and the ``[eliashberg]``
     keys with their exact case too, except in spin-orbital runs, where case
     is ignored. A key in another case is not used, as in ``hwave_sc``, and is
-    reported in ``run.meta["ignored_keys"]`` or named in the error. An input
+    reported in ``run.meta["ignored_keys"]`` or named in the error.
+    ``run.param`` follows the same rule for a mode no solver has (such as
+    ``mode = "SC"``), whose only reader is ``hwave_sc``; for the solver modes
+    it ignores case, as the solvers do. An input
     that writes one key twice in different case (e.g. both ``T`` and ``t``)
     cannot be told apart from an input with the last of them only; avoid such
     inputs.

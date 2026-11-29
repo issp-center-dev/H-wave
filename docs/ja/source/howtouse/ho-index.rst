@@ -65,8 +65,9 @@
       ``longitudinal_bond``\ アーカイブの内容をヘッダから要約します。
       ``read_scf_status``\ と\ ``read_energy``\ も FLEX の計算に使えます。
     - ``hwave_sc``\ : ``read_pairing_eigenvalues``\ は固有値ファイルを、
-      ``read_pairing_gap``\ はギャップ（\ ``gap.dat``\ 、スピン軌道の計算では
-      ``gap.npz``\ 、動的な計算では\ ``gap_dynamic.npz``\ ）を読み込みます。
+      ``read_pairing_gap``\ はギャップ（\ ``gap.dat``\ 、オンサイトの相互作用の
+      スピン軌道の計算では\ ``gap.npz``\ 、動的な計算では\ ``gap_dynamic.npz``\ ）を
+      読み込みます。オフサイト（ボンド）のスピン軌道のギャップは読み込みません。
       計算は\ ``hwave_sc``\ に与えた入力ファイルで開いてください。
 
     例えば、超伝導のチュートリアル（\ ``docs/tutorial/Hubbard/SC``\ ）のディレクトリで
@@ -82,6 +83,7 @@
        print(peak.q_fractional, peak.value, peak.ties)
        path = hr.q_path(sc, [(0, 0, 0), (0.5, 0, 0), (0.5, 0.5, 0), (0, 0, 0)])
        grid = hr.on_grid(sc)                # 形状 (nfreq, Lx, Ly, Lz)
+       # q_path と on_grid は channel="c" を指定しない限り channel="s" を読みます
 
        eig = hr.read_pairing_eigenvalues(run)
        print(eig.leading, eig.status)
@@ -101,8 +103,10 @@
       スピン・電荷チャネルとして保存する\ :math:`\chi_0/(1 \mp U\chi_0)`\ に等しくなります。
       ``chi_s_total``\ と\ ``chi_c_total``\ は全ての軌道の組\ :math:`(a, b)`\ に
       ついての和であり、トレースではありません。裸のバブル
-      :math:`\chi_0 = -(T/N)\sum GG`\ は静的な振動数で正であり、全ての感受率は同じ
-      符号で保存されます。単位は Transfer のエネルギーの逆数で、(超)格子の単位胞あたりの
+      :math:`\chi_0 = -(T/N)\sum GG`\ は静的な振動数で正であり、全ての感受率は
+      この定義の符号の規約のまま返されます（読み込み関数が符号を反転することは
+      ありません。不安定性を越えると静的な値が負になることがあり、\ ``chi_peak``\ は
+      そのことを注記します）。単位は Transfer のエネルギーの逆数で、(超)格子の単位胞あたりの
       値です。\ ``SubShape``\ を指定すると超格子の単位胞の軌道を数え、q は超格子の
       ブリルアンゾーンを走り、和は超格子の体積に比例します。
       ``su2_residual``\ は\ :math:`\chi^{\downarrow\downarrow}`\ と
@@ -114,10 +118,11 @@
       （Zeeman 磁場など）もスピン上向きの行の値を返し、警告を出して
       ``meta["su2_note"]``\ を設定します。4 つのスピンブロックは\ ``density_block``\
       で得られます。
-    - **松原振動数。** ``freq_index``\ は ``Nmat`` 点の全グリッド上の添字
+    - **松原振動数。** ファイルのメンバー\ ``freq_index``\ （結果では
+      ``freq.index``\ ）は ``Nmat`` 点の全グリッド上の添字
       :math:`n`\ を保存しています: ボソンは\ :math:`\nu_n = (2n - N_\mathrm{mat})\pi T`\ 、
       フェルミオンは\ :math:`\omega_n = (2n + 1 - N_\mathrm{mat})\pi T`\ です。
-      静的な成分は\ ``freq_index == Nmat/2``\ の位置にあり、位置 0 ではなく、
+      静的な成分は\ ``freq.index == Nmat // 2``\ の位置にあり、位置 0 ではなく、
       ``matsubara_frequency``\ で範囲を選ぶとその位置は変わります。配列の添字には
       ``freq.static_position``\ を使ってください。ファイルが静的な成分を持たない
       場合（およびフェルミオンの軸では常に）\ ``None``\ です。\ ``chi_peak``\ と
@@ -125,7 +130,7 @@
     - **q と k の添字。** ``q.fractional``\ は\ :math:`[-1/2, 1/2)`\ にあります。
       ``on_grid``\ はシフトしない FFT の順序でメッシュ上に値を並べます: q = 0 は
       ``[:, 0, 0, 0]``\ 、\ :math:`(-1/2, -1/2, 0)`\ は\ ``[:, Lx//2, Ly//2, 0]``\
-      です。ギャップの\ ``k_fractional``\ は\ ``hwave_sc``\ の k メッシュで、
+      です（\ ``Lx``\ と\ ``Ly``\ が偶数の場合。奇数の長さでは\ :math:`-1/2`\ に点はありません）。ギャップの\ ``k_fractional``\ は\ ``hwave_sc``\ の k メッシュで、
       :math:`[0, 1)`\ にあります。\ ``ChiPeak.ties > 1``\ は、複数の q 点が最大値と
       :math:`10^{-12}`\ の相対差以内で一致することを意味します（対称性で結ばれた点など）。
       保存された q の順で最初のものが返されます。
@@ -150,13 +155,22 @@
       読み込めます。\ ``[mode.param] write_densified = true``\ を指定してください。
       ``[file.input] chi0q_init``\ から始めた RPA の計算では、保存された振動数の温度が
       記録されないため、\ ``freq.values``\ と\ ``freq.T``\ は\ ``None``\ です。
-      ``freq.index``\ と\ ``freq.static_position``\ は有効です。
+      ``freq.index``\ と\ ``freq.static_position``\ は有効です。その\ ``chi0q_init``\
+      ファイルが\ ``nmat``\ を記録していない場合、振動数の数が\ ``[mode.param] Nmat``\ に
+      等しいときにのみ（\ ``hwave_sc``\ と同じく）読み込み、それ以外は拒否します。
+      ``read_scf_status``\ は\ ``legacy``\ 引数を取らず、現在の形式のファイルだけを
+      読みます。\ ``legacy=True``\ が必要な FLEX のファイルは、それを受け付ける
+      そのファイルの読み込み関数（例えばスキーマ 2 のボンドアーカイブでは
+      ``read_bond_archive_summary``\ ）を示すヒントつきで拒否されます。
     - **hwave_sc のキーの大文字・小文字。** ``hwave_sc``\ の読み込み関数は
       ``[mode.param]``\ のキー\ ``T``\ 、\ ``Nmat``\ 、\ ``CellShape``\ 、
       ``SubShape``\ を、\ ``hwave_sc``\ と同じくこの表記どおりに参照します。
       ``[eliashberg]``\ のキーも表記どおりに参照しますが、スピン軌道の計算では
       大文字・小文字を区別しません。表記の異なるキーは\ ``hwave_sc``\ と同じく
       使われず、\ ``run.meta["ignored_keys"]``\ に記録されるかエラーで示されます。
+      ソルバーのないモード（\ ``mode = "SC"``\ など。読むのは\ ``hwave_sc``\ だけです）
+      では\ ``run.param``\ も同じ規則に従います。ソルバーのモードでは、ソルバーと同じく
+      大文字・小文字を区別しません。
       一つのキーを表記を変えて二度書いた入力（例えば\ ``T``\ と\ ``t``\ の両方）は、
       その最後のものだけを書いた入力と区別できません。そのような入力は避けてください。
 

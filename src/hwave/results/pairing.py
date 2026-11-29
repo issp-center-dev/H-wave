@@ -69,7 +69,9 @@ from hwave.results.provenance import Provenance, check_same_run, read_provenance
 from hwave.results.run import as_run
 
 __all__ = ["PairingEigenvalues", "read_pairing_eigenvalues", "PairingGap",
-           "read_pairing_gap", "LEGACY_EIGEN_NOTE", "LAST_ITERATE_NOTE"]
+           "read_pairing_gap", "LEGACY_EIGEN_NOTE", "LEGACY_LEADING_NOTE",
+           "LEGACY_STATE_NOTE", "LAST_ITERATE_NOTE", "ITERATION_GAP_NOTE",
+           "NOT_CONVERGED_NOTE"]
 
 MOMENTUM_CONVENTION = _io.MOMENTUM_CONVENTION
 
@@ -96,6 +98,9 @@ ITERATION_GAP_NOTE = ("eigen_converged = false: the eigenvalue analysis did not 
                       "converge; the gap is the converged power iteration's, not "
                       "an eigenvector of the analysis")
 #: the note of a result with eigen_converged = false
+#: a spin-orbital eigenvalue file without ``state_beta`` (legacy=True)
+LEGACY_STATE_NOTE = ("the spin-orbital file records no state_beta (written before "
+                     "hwave_sc recorded its state); its temperature is not checked")
 NOT_CONVERGED_NOTE = ("eigen_converged = false: hwave_sc reports no eigenvalue "
                       "(the leading value is NaN) and exits with status 3")
 _PARITY_SECTOR_NOTE = (
@@ -132,6 +137,8 @@ _COLUMNS = {"index": "index", "Re(eigenvalue)": "re", "Im(eigenvalue)": "im",
             "|eigenvalue|": "abs"}
 _WEIGHT_COLUMNS = ("w_psi", "w_dx", "w_dy", "w_dz", "w_even_w", "w_odd_w")
 _INT_COLUMNS = ("index", "match")
+#: the text of an integer table entry (ASCII digits only)
+_INT_TEXT = re.compile(r"[+-]?[0-9]+")
 
 #: the axis_order and normalization markers of gap_dynamic.npz
 #: (dynamic.py ``write_dynamic_outputs``; dynamic_so.py ``write_outputs``)
@@ -154,8 +161,9 @@ _T_RTOL = 1e-12
 _IOMEGA_RTOL = 1e-12
 #: the k mesh of the spin-orbital archives: linspace(0, 2 pi, N) within this
 _K_ATOL = 1e-12
-#: a gap.dat k must lie within this of a mesh point, in units of 2 pi / N
-#: (the writer prints 8 decimals)
+#: a gap.dat k must lie within ``_K_DAT_TOL + 1e-8 N`` of a mesh point, in
+#: units of 2 pi / N: the writer prints 8 decimals (an error of 5e-9 in k,
+#: 8e-10 N in these units), so the bound grows with N
 _K_DAT_TOL = 1e-6
 #: the eigenvalue file and gap_dynamic.npz agree within rel or abs (the
 #: 8-digit text format)
@@ -183,11 +191,30 @@ def _frequency(run):
     return value
 
 
+def _bond_dynamic(run):
+    """Whether hwave_sc takes its bond-resolved dynamic route for ``run``
+    (static.py ``main``: frequency = "dynamic" and ``[eliashberg]
+    bond_channels``, read with ``config._bond_bool_option``; spin-orbital
+    runs take the spin-orbital dynamic solver before)."""
+    if run._sc_spin_orbital or run.eliashberg("frequency", "static") != "dynamic":
+        return False
+    from hwave.solver.eliashberg.config import _bond_bool_option
+    table = run.config.get("eliashberg")
+    try:
+        return _bond_bool_option(dict(table), "bond_channels", False)
+    except ValueError as exc:
+        raise UnsupportedLayoutError(
+            "[eliashberg] bond_channels in {}: {}".format(run.input_path, exc),
+            path=run.input_path) from None
+
+
 def _pairing_type(run):
-    # exact values only: the bond dynamic path of hwave_sc lowercases the
-    # value (bond_io.py:617), so "Singlet" runs there, but it is refused
-    # here
+    # exact values, except on the bond-resolved dynamic route, where hwave_sc
+    # reads str(value).lower() (bond_io.py ``solve_dynamic_bond``): "Singlet"
+    # runs there; the other routes compare the value as written
     value = run.eliashberg("pairing_type", "singlet")
+    if _bond_dynamic(run):
+        value = str(value).lower()
     if value not in ("singlet", "triplet"):
         raise UnsupportedLayoutError(
             "[eliashberg] pairing_type = {!r} in {}; this reader reads \"singlet\" "
@@ -426,7 +453,7 @@ def _parse_eigenvalue_file(path):
                 raise _bad(path, "line {} has {} columns, but the eigenvalue table "
                            "has {} ({})".format(lineno, len(parts), len(columns),
                                                 " ".join(columns)))
-            rows.append([(int(p) if name in _INT_COLUMNS and p.lstrip("-").isdigit()
+            rows.append([(int(p) if name in _INT_COLUMNS and _INT_TEXT.fullmatch(p)
                           else _float(path, lineno, p)) for name, p in zip(columns, parts)])
             continue
         if columns is not None:
@@ -496,19 +523,31 @@ def _leading_line(path, header, where):
     return _float(path, lineno, parts[0]), _float(path, lineno, parts[1])
 
 
-def _check_state_beta(run, path, header, where):
-    """A spin-orbital eigenvalue file records ``state_beta``: it must be the
-    configured 1 / T within 1e-12 (the rule of check_same_run)."""
+def _check_state_beta(run, path, header, where, legacy):
+    """A spin-orbital eigenvalue file records ``state_beta`` (every writer
+    since hwave_sc records its state: the provenance members, so_solve.py
+    ``_so_provenance_lines``): it must be a finite number > 0 and the
+    configured 1 / T within 1e-12 (the rule of check_same_run). A file
+    without it needs ``legacy``; returns the legacy note then, else None."""
     if "state_beta" not in header:
-        return
+        if not legacy:
+            raise UnsupportedLayoutError(
+                "{}: the spin-orbital eigenvalue file records no state_beta, so its "
+                "temperature cannot be checked".format(path), path=path,
+                hint=_LEGACY_HINT, meta={"check": "state"})
+        return _note("state_beta", None, LEGACY_STATE_NOTE)
     beta = _float(path, where["state_beta"], header["state_beta"])
+    if not math.isfinite(beta) or beta <= 0:
+        raise _bad(path, "line {}: state_beta = {!r} is not a finite number > 0".format(
+            where["state_beta"], beta))
     T = _config_T(run, path)
     if abs(beta * T - 1.0) > 1e-12:
         raise UnsupportedLayoutError(
             "{} was written at state_beta = {!r} (T = {}), but the input configures "
-            "T = {}".format(path, beta, 1.0 / beta if beta else beta, T), path=path,
+            "T = {}".format(path, beta, 1.0 / beta, T), path=path,
             hint="the file belongs to another temperature; rerun hwave_sc at this T",
             meta={"check": "state"})
+    return None
 
 
 def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
@@ -555,8 +594,7 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
                    "the input {} spin-orbital".format(
                        "" if so_file else "non-", "is" if so else "is not"),
                    hint=_SAME_RUN_HINT)
-    if so:
-        _check_state_beta(run, path, header, where)
+    state_note = _check_state_beta(run, path, header, where, legacy) if so else None
 
     values = p["values"]
     if len(values) > 1:
@@ -601,6 +639,9 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
         layout = "legacy_analysis"
     notes = list(p["notes"])
     legacy_notes = []
+    if state_note is not None:
+        legacy_notes.append(state_note)
+        notes.append(LEGACY_STATE_NOTE)
     if converged is None:
         if not legacy:
             raise UnsupportedLayoutError(
@@ -636,12 +677,12 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
     if math.isnan(leading):
         leading_imag = float("nan")
 
-    if converged is True and math.isnan(leading):
-        raise _bad(path, "eigen_converged = true with a NaN eigenvalue violates the "
-                   "eigen reporting contract (the value is NaN only when the solver "
-                   "did not converge)")
+    if converged is True and not math.isfinite(leading):
+        raise _bad(path, "eigen_converged = true with the eigenvalue {!r} violates the "
+                   "eigen reporting contract (a converged eigenvalue is finite; the "
+                   "value is NaN only when the solver did not converge)".format(leading))
     if converged is False and not math.isnan(leading):
-        raise _bad(path, "eigen_converged = false with the finite value {!r} "
+        raise _bad(path, "eigen_converged = false with the value {!r} (not NaN) "
                    "violates the eigen reporting contract (hwave_sc writes NaN "
                    "when the solver did not converge)".format(leading))
     if converged is False:
@@ -706,7 +747,8 @@ class PairingGap:
         conservation residual) and ``conserved``.
     sector_weights : Mapping or None
         Dynamic runs that are not spin-orbital: the weights of the four
-        k/frequency parity sectors by label, and ``sector_selection``.
+        k/frequency parity sectors by label (numbers only; the stored
+        ``sector_selection`` is ``meta["sector_selection"]``).
     frequency_parity_weights : Mapping or None
         Spin-orbital dynamic runs: ``even_w`` and ``odd_w``.
     pauli_leakage : float or None
@@ -716,10 +758,14 @@ class PairingGap:
     eigenvectors : ndarray or None
         Spin-orbital static runs with ``with_vectors=True``: the stored
         ``(n_eig, n, n, Nx, Ny, Nz)`` eigenvectors (eliashberg/so_solve.py
-        ``_so_output_record``). The dynamic archive stores none.
+        ``_so_output_record``). None otherwise, also with
+        ``with_vectors=True``: ``gap.dat`` and the dynamic archive store
+        none, and neither does a static archive without ``eigenvectors``.
     parity_residual : float or None
-        ``max|Delta - p Delta^T(-k)| / max|Delta|`` at each frequency,
-        ``p = +1`` singlet, ``-1`` triplet (``^T`` swaps the orbitals). It
+        ``max|Delta - p Delta^T(-k)| / max|Delta|``, one number: the
+        same-frequency relation, maximised over every k and every stored
+        frequency and normalised by the largest ``|Delta|`` of the whole
+        gap, ``p = +1`` singlet, ``-1`` triplet (``^T`` swaps the orbitals). It
         is given for static gaps that are not spin-orbital, and for dynamic
         ones only when ``sector_selection = "channel"`` (the even-frequency
         sector, where the same-frequency relation holds); never for
@@ -731,8 +777,10 @@ class PairingGap:
     sources : tuple of Path
         The files read: the gap, then the eigenvalue file when it was read.
     meta : dict
-        ``notes``, ``legacy_notes``, ``eigenvalue_file_unchecked`` (no
-        eigenvalue file to reconcile with).
+        ``notes``, ``legacy_notes`` (those of the gap file, then those of
+        the eigenvalue file read with it), ``eigenvalue_file_unchecked`` (no
+        eigenvalue file to reconcile with), ``sector_selection`` (dynamic
+        runs that are not spin-orbital).
     """
     gap: np.ndarray
     k_fractional: tuple
@@ -848,7 +896,7 @@ def _read_gap_dat(run, path, n, mesh):
         for axis, (k, N) in enumerate(zip(values[:3], mesh)):
             x = k * N / two_pi
             r = round(x)
-            if not math.isfinite(x) or abs(x - r) > _K_DAT_TOL:
+            if not math.isfinite(x) or abs(x - r) > _K_DAT_TOL + 1e-8 * N:
                 raise _bad(path, "line {}: k{} = {!r} is not on the {}-point mesh "
                            "2 pi i / {}".format(lineno, "xyz"[axis], k, N, N))
             index.append(int(r) % N)
@@ -978,8 +1026,19 @@ def _labelled(path, data, shapes, labels_name, values_name, expected_labels=None
 
 def _sz_report(path, data, shapes, scalars):
     from hwave.solver import so_pairing
-    if "sz_conserved" not in shapes:
+    # the writer stores the whole report or none of it (so_pairing.py
+    # ``sz_report``): a part of it is refused, not dropped
+    names = (["sz_weight_" + c for c in so_pairing.SZ_COMPONENTS]
+             + ["sz_conservation_residual", "sz_conserved"])
+    present = [name for name in names if name in shapes]
+    if not present:
         return None
+    if len(present) != len(names):
+        raise _bad(path, "the S_z report is incomplete: {} present, {} missing; "
+                   "hwave_sc writes all of {} or none".format(
+                       ", ".join(present),
+                       ", ".join(n for n in names if n not in shapes),
+                       ", ".join(names)))
     report = {}
     for c in so_pairing.SZ_COMPONENTS:
         if "sz_weight_" + c not in shapes:
@@ -1083,11 +1142,12 @@ def _read_dynamic(run, legacy, mesh, notes, legacy_notes):
     eigenvalue = float(eigenvalue)
     converged = _eigen_converged_member(path, scalars, shapes, legacy=legacy,
                                         notes=legacy_notes)
-    if converged is True and math.isnan(eigenvalue):
-        raise _bad(path, "eigen_converged = true with a NaN eigenvalue violates the "
-                   "eigen reporting contract")
+    if converged is True and not math.isfinite(eigenvalue):
+        raise _bad(path, "eigen_converged = true with the eigenvalue {!r} violates the "
+                   "eigen reporting contract (a converged eigenvalue is finite)"
+                   .format(eigenvalue))
     if converged is False and not math.isnan(eigenvalue):
-        raise _bad(path, "eigen_converged = false with the finite eigenvalue {!r} "
+        raise _bad(path, "eigen_converged = false with the eigenvalue {!r} (not NaN) "
                    "violates the eigen reporting contract".format(eigenvalue))
 
     out = dict(pairing_type=pairing_type, eigenvalue=eigenvalue, converged=converged)
@@ -1110,8 +1170,6 @@ def _read_dynamic(run, legacy, mesh, notes, legacy_notes):
             weights = _labelled(path, data, shapes, "gap_sector_labels",
                                 "gap_sector_weights")
             selection = _text(path, scalars, shapes, "sector_selection")
-            if weights is not None:
-                weights["sector_selection"] = selection
             out.update(sector_weights=weights, sector_selection=selection)
         out["gap"] = _gap_member(path, data, shapes, (n, n) + tuple(mesh) + (nmat,))
         if shapes.get("iomega") != (nmat,):
@@ -1162,8 +1220,8 @@ def read_pairing_gap(run_or_toml, *, base_dir=None, legacy=False,
       other than ``(n, n, Nx, Ny, Nz, Nmat)``, an ``iomega`` other than
       ``(2j + 1 - Nmat) pi T`` within 1e-12 relative;
     * a ``[eliashberg] pairing_type`` other than exactly ``"singlet"`` or
-      ``"triplet"`` (the bond-resolved dynamic path of hwave_sc lowercases
-      the value; this reader does not);
+      ``"triplet"`` (on the bond-resolved dynamic route, ``bond_channels =
+      true``, the value is lowercased first, as hwave_sc does there);
     * a contract violation (``eigen_converged`` true with a NaN eigenvalue,
       or false with a finite one);
     * an eigenvalue file of another run: when the run's eigenvalue file
@@ -1203,6 +1261,7 @@ def read_pairing_gap(run_or_toml, *, base_dir=None, legacy=False,
         meta["eigenvalue_file_unchecked"] = True
     else:
         sources.append(ev.source)
+        legacy_notes.extend(ev.meta["legacy_notes"])
         if frequency == "static" and not so:
             fields["converged"] = ev.converged
             iteration_gap = (ev.converged is False
@@ -1229,6 +1288,8 @@ def read_pairing_gap(run_or_toml, *, base_dir=None, legacy=False,
                 notes.append(_ZERO_GAP_NOTE)
     notes.extend(n["text"] for n in legacy_notes)
     meta.update(notes=notes, legacy_notes=legacy_notes)
+    if frequency == "dynamic" and not so:
+        meta["sector_selection"] = selection
     return PairingGap(
         gap=_freeze(fields["gap"]), k_fractional=_freeze(_k_fractional(mesh)),
         freq=fields["freq"], pairing_type=fields["pairing_type"],
