@@ -90,6 +90,9 @@ Fixtures (each later task adds the ones it uses):
   differ.
 * ``flex_so_bond_chi``: ``flex_so_bond`` with ``chi0q`` and ``chiq``
   configured (their archives carry ``block_layout = "sz_packed"``).
+* ``flex_so_bond_dense_chi``: the same run of the S_z-mixing fixture
+  ``SOC_ALL_TYPES_CPH`` of tests/so_bond_flex_fixtures.py (its archives
+  carry ``block_layout = "dense"``).
 * ``rpa_legacy``: **not run**; tests/sc/legacy_golden/chi0q.npz (only the
   ``chi0q`` member, ``(128, 16, 1, 1)``, no marker) as ``output/chi0q.npz``
   with an RPA input for its model (tests/rpa/input, CellShape [4, 4, 1],
@@ -990,6 +993,25 @@ def _build_flex_so_bond_chi(dest):
     return toml
 
 
+def _build_flex_so_bond_dense_chi(dest):
+    # the spin-orbital bond FLEX run of the S_z-mixing SOC_ALL_TYPES_CPH
+    # fixture (IterationMax 1) with chi0q and chiq configured: the archives
+    # carry block_layout = "dense"
+    from tests import so_bond_flex_fixtures as SBF
+    dest.mkdir(parents=True)
+    config = SBF.write_flex_case(
+        str(dest), SBF.SOC_ALL_TYPES_CPH,
+        param={"longitudinal_bond_output_full": True},
+        output={"green": "green.npz", "longitudinal_bond": "longitudinal_bond.npz",
+                "chi0q": "chi0q.npz", "chiq": "chiq.npz"})
+    config.setdefault("log", {})["print_level"] = 0
+    config["file"]["output"]["path_to_output"] = "output"
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
 def _build_flex_so_bond(dest):
     # the spin-orbital bond FLEX run of tests/so_bond_flex_fixtures.py
     # (IterationMax 1, so not converged), written as an input file
@@ -1020,6 +1042,7 @@ _BUILDERS = {
     "flex_so_bond_chi": _build_flex_so_bond_chi,
     "flex_2orb_general": _build_flex_2orb_general,
     "flex_so_bond": _build_flex_so_bond,
+    "flex_so_bond_dense_chi": _build_flex_so_bond_dense_chi,
     "rpa_1orb_chi0_only": _build_rpa_1orb_chi0_only,
     "flex_2orb_reduced": _build_flex_2orb_reduced,
     "flex_1orb_dynamic": _build_flex_1orb_dynamic,

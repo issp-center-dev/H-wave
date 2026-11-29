@@ -6,7 +6,9 @@ susceptibilities in one fixed convention.
   :class:`Susceptibility`; :func:`density_block` takes its density-density
   block of two spins.
 * :func:`read_spin_charge` gives the spin and charge susceptibilities, a
-  :class:`SpinCharge`.
+  :class:`SpinCharge`: from ``chiq`` (RPA, spin-orbital FLEX), or from the
+  spin and charge channel files ``chiq_s``/``chiq_c`` of a FLEX run that is
+  not spin-orbital.
 * :func:`chi_peak`, :func:`q_path` and :func:`on_grid` give the static
   peak, the static values along a path of q points, and the values on the
   q mesh.
@@ -53,6 +55,13 @@ spin-block index ``A = s n + a``):
   ``s = t``; zero for ``s != t``.
 * ``spin_diag`` (a bubble of a spin-diagonal band, a leading spin axis):
   ``values[s, ...]`` read as ``spin_free``; zero for ``s != t``.
+* ``channel`` (the FLEX ``chiq_s``/``chiq_c`` of a run that is not
+  spin-orbital, already ``chi_s``/``chi_c``): reduced (Kuroki) files are
+  stored in the spin-degenerate spin-block form and read in their up block
+  ``values[..., a, b]``, ``a, b < n``; general (Myo) files are over the
+  orbital pairs ``(a, c), (b, d)`` (``chi_orbital_layout = "acbd"``) and
+  read in the density pairs ``values[..., a, a, b, b]``. They hold no spin
+  blocks (:func:`density_block` refuses them).
 
 Legacy files. Files written before the q-grid members
 (``wavevector_index``, ``wavevector_unit``) are read with ``legacy=True``:
@@ -139,7 +148,22 @@ _LAYOUTS = {
     ("FLEX", "chiq"): (
         (("F", "Q", "N", "N", "N", "N"), "general", "spin_block"),
     ),
+    # the spin and charge channels of a run that is not spin-orbital: the
+    # reduced (Kuroki) files are inflated to the spin-block form, the
+    # general (Myo) files are over orbital pairs (a, c, b, d)
+    ("FLEX", "chiq_s"): (
+        (("F", "Q", "N", "N"), "reduced", "channel"),
+        (("F", "Q", "n", "n", "n", "n"), "general", "channel"),
+    ),
 }
+_LAYOUTS[("FLEX", "chiq_c")] = _LAYOUTS[("FLEX", "chiq_s")]
+
+#: the chi_convention of each FLEX channel layout (flex.py
+#: ``FLEX.save_results``)
+_CHANNEL_CONVENTION = {"reduced": "kuroki", "general": "myo"}
+#: the relative size above which the spin-block structure of a reduced
+#: channel file (equal diagonal blocks, zero cross blocks) is refused
+_INFLATION_RTOL = 1e-12
 
 
 @dataclasses.dataclass(frozen=True)
@@ -164,8 +188,8 @@ class Susceptibility:
     norb : int
         The orbitals per (super)cell, spin excluded.
     nd : int
-        The number of spin-orbital indices of the stored axes: ``2 norb``
-        for the spin-block layout, ``norb`` otherwise.
+        The size of the stored orbital axes: ``2 norb`` for the spin-block
+        layout and a reduced FLEX channel file, ``norb`` otherwise.
     chi_convention : str or None
         The stored ``chi_convention`` marker (FLEX); None for RPA.
     freq : FrequencyAxis
@@ -479,8 +503,10 @@ def _read_sus(run, key, legacy):
                                   "writer uses (0, 1, ..., -1 per axis, x slowest), "
                                   "the unit from the Geometry file"})
         prov = read_provenance(data, path, kind=key)
-    notes.extend(check_chi_markers(path, "{}_{}".format(producer.lower(), key), run,
-                                   legacy=legacy, payloads={key: values}))
+    marker_kind = ("flex_channel" if key in ("chiq_s", "chiq_c")
+                   else "{}_{}".format(producer.lower(), key))
+    notes.extend(check_chi_markers(path, marker_kind, run, legacy=legacy,
+                                   payloads={key: values}))
     if prov is not None:
         check_same_run(prov, T=run.param("T"))
 
@@ -504,7 +530,7 @@ def _read_sus(run, key, legacy):
     meta.update(temperature_meta(freq))
     return Susceptibility(
         kind=key, producer=producer, values=_freeze(values), scheme=scheme,
-        spin_layout=spin_layout, norb=n, nd=2 * n if spin_layout == "spin_block" else n,
+        spin_layout=spin_layout, norb=n, nd=int(shapes[key][-1]),
         chi_convention=_text(path, scalars, shapes, "chi_convention"), freq=freq, q=q,
         spin_orbital=marked_so, provenance=prov, source=Path(path), meta=_freeze(meta))
 
@@ -579,19 +605,91 @@ def density_block(sus, s, t):
                            cols[None, :]])
 
 
+def _channel_path(run, key):
+    if key not in run.outputs and key in run.meta.get("unresolved_outputs", ()):
+        raise MissingOutputError(
+            "output {!r} of {} is not resolved".format(key, run.input_path),
+            path=run.input_path, hint=run.meta.get("unresolved_note"))
+    return run.path(key)
+
+
+def _channel_values(sus):
+    """``chi[..., a, b]`` of the FLEX channel file ``sus``: the up block of
+    a reduced (Kuroki) file, whose spin-block structure is checked (equal
+    diagonal blocks, zero cross blocks: the SU(2) inflation of flex.py), or
+    the density pairs ``[a, a, b, b]`` of a general (Myo) file."""
+    n = sus.norb
+    v = sus.values
+    if sus.scheme == "general":
+        idx = np.arange(n)
+        return np.array(v[:, :, idx[:, None], idx[:, None], idx[None, :], idx[None, :]])
+    up = v[..., :n, :n]
+    scale = max(float(np.max(np.abs(up))) if up.size else 0.0, 1e-300)
+    off = max(float(np.max(np.abs(v[..., :n, n:]))), float(np.max(np.abs(v[..., n:, :n]))),
+              float(np.max(np.abs(v[..., n:, n:] - up)))) if up.size else 0.0
+    if off > _INFLATION_RTOL * scale:
+        raise UnsupportedLayoutError(
+            "{}: the reduced channel file is not the spin-degenerate spin-block form "
+            "(its down block or a cross block differs from the up block by {:.3e}, "
+            "relative {:.3e})".format(sus.source, off, off / scale), path=sus.source,
+            hint="this reader reads the spin and charge channels of SU(2) FLEX runs")
+    return np.array(up)
+
+
+def _flex_spin_charge(run, legacy):
+    """:func:`read_spin_charge` of a FLEX run that is not spin-orbital: the
+    channel files ``chiq_s`` and ``chiq_c``."""
+    from hwave.results.flex import _check_flex_identity
+    for key in ("chiq_s", "chiq_c"):
+        require_scf_steps(run, key)
+    paths = [_channel_path(run, key) for key in ("chiq_s", "chiq_c")]
+    _check_flex_identity(run, paths)
+    s_sus = _read_sus(run, "chiq_s", legacy)
+    c_sus = _read_sus(run, "chiq_c", legacy)
+    if s_sus.scheme != c_sus.scheme:
+        from hwave.results.flex import _different
+        raise _different(paths[0], paths[1], "have the {} and the {} layout ({} and {})"
+                         .format(s_sus.scheme, c_sus.scheme,
+                                 _CHANNEL_CONVENTION[s_sus.scheme],
+                                 _CHANNEL_CONVENTION[c_sus.scheme]))
+    chi_s = _channel_values(s_sus)
+    chi_c = _channel_values(c_sus)
+    meta = {"producer": "FLEX", "supercell": s_sus.meta["supercell"],
+            "legacy_notes": list(s_sus.meta["legacy_notes"])
+            + list(c_sus.meta["legacy_notes"])}
+    return SpinCharge(
+        chi_s=_freeze(chi_s), chi_c=_freeze(chi_c),
+        chi_s_total=_freeze(chi_s.sum(axis=(-2, -1))),
+        chi_c_total=_freeze(chi_c.sum(axis=(-2, -1))),
+        su2_residual=None,
+        convention="flex_channel:" + _CHANNEL_CONVENTION[s_sus.scheme],
+        freq=s_sus.freq, q=s_sus.q, sources=(s_sus.source, c_sus.source),
+        meta=_freeze(meta))
+
+
 def read_spin_charge(run_or_toml, *, base_dir=None, legacy=False) -> SpinCharge:
-    """The spin and charge susceptibilities of an RPA run or a spin-orbital
-    FLEX run, from :func:`read_chiq`, in the convention of this module
-    (``convention = "spin_up_row"``). When the up and down blocks differ
-    (``su2_residual > 1e-8``), a WARNING is logged and ``meta["su2_note"]``
-    is set; the values are still the spin-up-row ones. Raises what
-    :func:`read_chiq` raises."""
+    """The spin and charge susceptibilities of an RPA or FLEX run, in the
+    convention of this module.
+
+    * RPA, and spin-orbital FLEX: from :func:`read_chiq`, the spin-up row
+      (``convention = "spin_up_row"``). When the up and down blocks differ
+      (``su2_residual > 1e-8``), a WARNING is logged and
+      ``meta["su2_note"]`` is set; the values are still the spin-up-row
+      ones.
+    * FLEX that is not spin-orbital: from the channel files ``chiq_s`` and
+      ``chiq_c``, which hold ``chi0 / (1 -+ U chi0)`` already
+      (``convention = "flex_channel:kuroki"`` for the reduced files, read in
+      their up block, ``"flex_channel:myo"`` for the general files, read in
+      the density pairs ``[a, a, b, b]``); ``su2_residual`` is None (the
+      files hold no spin resolution). The two files must have the same
+      layout, frequency and q axes and convergence record
+      (UnsupportedLayoutError "files from different runs" otherwise), and a
+      reduced file must have the spin-degenerate form.
+
+    Raises what :func:`read_chiq` raises."""
     run = _chi_run(run_or_toml, base_dir)
     if run.mode == "FLEX" and not run.spin_orbital:
-        raise UnsupportedLayoutError(
-            "{}: reading the FLEX spin and charge channel files (chiq_s, chiq_c) is "
-            "not supported by this version of hwave.results".format(run.input_path),
-            path=run.input_path)
+        return _flex_spin_charge(run, legacy)
     sus = _read_sus(run, "chiq", legacy)
     uu, ud = density_block(sus, 0, 0), density_block(sus, 0, 1)
     du, dd = density_block(sus, 1, 0), density_block(sus, 1, 1)

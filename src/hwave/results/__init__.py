@@ -18,12 +18,16 @@ such archives come from one run at the configured temperature.
 :func:`density_block` their spin blocks, and :func:`read_spin_charge` the
 spin and charge susceptibilities in one fixed convention; :func:`chi_peak`,
 :func:`q_path` and :func:`on_grid` give the static peak, a q path and the
-values on the q mesh.
+values on the q mesh; for FLEX runs that are not spin-orbital
+:func:`read_spin_charge` reads the spin and charge channel files.
+:func:`read_flex_green` and :func:`read_flex_sigma` read the FLEX Green
+function and self-energy.
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
     ChiPeak, QPath, SpinCharge, Susceptibility, chi_peak, density_block, on_grid,
     q_path, read_chi0q, read_chiq, read_spin_charge)
+from hwave.results.flex import FlexGreen, FlexSigma, read_flex_green, read_flex_sigma
 from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, ResultsError,
     RunRecordError, UnsupportedLayoutError)
@@ -60,4 +64,5 @@ __all__ = [
     "FrequencyAxis", "QGrid", "Provenance", "read_provenance", "check_same_run",
     "Susceptibility", "read_chi0q", "read_chiq", "density_block", "SpinCharge",
     "read_spin_charge", "ChiPeak", "chi_peak", "QPath", "q_path", "on_grid",
+    "FlexGreen", "read_flex_green", "FlexSigma", "read_flex_sigma",
 ]
