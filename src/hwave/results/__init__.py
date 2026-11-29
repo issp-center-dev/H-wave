@@ -14,8 +14,16 @@ parameters of a one-cell density.
 axes of the RPA, FLEX and hwave_sc outputs. :func:`read_provenance` reads the
 provenance of a spin-orbital archive, and :func:`check_same_run` checks that
 such archives come from one run at the configured temperature.
+:func:`read_chi0q` and :func:`read_chiq` read the RPA susceptibilities,
+:func:`density_block` their spin blocks, and :func:`read_spin_charge` the
+spin and charge susceptibilities in one fixed convention; :func:`chi_peak`,
+:func:`q_path` and :func:`on_grid` give the static peak, a q path and the
+values on the q mesh.
 """
 from hwave.results.axes import FrequencyAxis, QGrid
+from hwave.results.chi import (
+    ChiPeak, QPath, SpinCharge, Susceptibility, chi_peak, density_block, on_grid,
+    q_path, read_chi0q, read_chiq, read_spin_charge)
 from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, ResultsError,
     RunRecordError, UnsupportedLayoutError)
@@ -50,4 +58,6 @@ __all__ = [
     "OrderParameters", "order_parameters_from_density", "sum_rule_tolerance",
     "cosine_amplitude",
     "FrequencyAxis", "QGrid", "Provenance", "read_provenance", "check_same_run",
+    "Susceptibility", "read_chi0q", "read_chiq", "density_block", "SpinCharge",
+    "read_spin_charge", "ChiPeak", "chi_peak", "QPath", "q_path", "on_grid",
 ]

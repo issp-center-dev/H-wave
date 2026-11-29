@@ -1,0 +1,701 @@
+"""Susceptibilities of the RPA and FLEX runs, and the spin and charge
+susceptibilities in one fixed convention.
+
+* :func:`read_chi0q` and :func:`read_chiq` read the bare bubble and the
+  RPA (or spin-orbital FLEX) susceptibility as stored, as a
+  :class:`Susceptibility`; :func:`density_block` takes its density-density
+  block of two spins.
+* :func:`read_spin_charge` gives the spin and charge susceptibilities, a
+  :class:`SpinCharge`.
+* :func:`chi_peak`, :func:`q_path` and :func:`on_grid` give the static
+  peak, the static values along a path of q points, and the values on the
+  q mesh.
+
+The spin and charge convention
+------------------------------
+With ``chi^{st}_{ab}(q, i nu)`` the density-density block of the spins
+``s, t`` and the orbitals ``a, b`` (:func:`density_block`), the values are
+read in the spin-up row::
+
+    chi_s[ab] = chi^{up,up}_{ab} - chi^{up,dn}_{ab}
+    chi_c[ab] = chi^{up,up}_{ab} + chi^{up,dn}_{ab}
+
+with no factor 1/2; ``chi_s_total`` and ``chi_c_total`` are the sums over
+all orbital pairs ``(a, b)`` (not the trace). In the SU(2) limit
+``chi_s = 2 chi_zz`` and ``chi_c = chi_nn / 2``. The alternative
+``(chi^{up,up} + chi^{dn,dn} - chi^{up,dn} - chi^{dn,up}) / 2`` is
+``2 chi_zz`` also without SU(2) (see issue #358); here the spin-up row is
+kept so that RPA and FLEX numbers compare directly: for the Hubbard
+interaction U the RPA values equal ``chi0 / (1 -+ U chi0)``, which is what
+FLEX stores as its spin and charge channels (the Kuroki and Myo forms).
+
+When ``chi^{dn,dn}`` differs from ``chi^{up,up}`` (a Zeeman field, or a
+spin-orbital run with a field along z), the spin-up-row values are still
+returned; :func:`read_spin_charge` then logs a WARNING and sets
+``meta["su2_note"]``. ``density_block`` gives the four spin blocks.
+
+Sign and units. ``chi0 = -(T/N) sum G G`` is positive at the static
+frequency, and every susceptibility is stored with the same sign. The
+values are in inverse units of the energies of the Transfer file, per
+(super)cell: with a SubShape, the orbitals of a supercell are counted
+(``norb = Geometry norb * prod(SubShape)``, spin excluded) and q runs over
+the supercell zone, so the totals scale with the SubShape volume;
+``meta["supercell"]`` records SubShape.
+
+How the density blocks are read from the stored arrays (``n = norb``,
+spin-block index ``A = s n + a``):
+
+* ``spin_block`` (every ``chiq``; a spinful bubble): reduced
+  ``values[..., s n + a, t n + b]``; general
+  ``values[..., s n + a, s n + a, t n + b, t n + b]``.
+* ``spin_free`` (a bubble of a spin-independent band): reduced
+  ``values[..., a, b]``, general ``values[..., a, a, b, b]``, for
+  ``s = t``; zero for ``s != t``.
+* ``spin_diag`` (a bubble of a spin-diagonal band, a leading spin axis):
+  ``values[s, ...]`` read as ``spin_free``; zero for ``s != t``.
+
+Legacy files. Files written before the q-grid members
+(``wavevector_index``, ``wavevector_unit``) are read with ``legacy=True``:
+the q points are then taken in the order every RPA and FLEX version stores
+them (the FFT order ``0, 1, ..., -1`` per axis, x slowest), the unit from
+the Geometry file as the writer computes it, with a note in
+``meta["legacy_notes"]``. The other markers follow the legacy table of
+:mod:`hwave.results.axes`.
+"""
+from __future__ import annotations
+
+import dataclasses
+import logging
+import math
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+
+from hwave.results import _io
+from hwave.results._frozen import _freeze
+from hwave.results.axes import (
+    FrequencyAxis, QGrid, check_chi_markers, config_lattice, file_frequency_axis,
+    payload_axes, q_grid, temperature_meta)
+from hwave.results.errors import MissingOutputError, UnsupportedLayoutError
+from hwave.results.provenance import Provenance, check_same_run, read_provenance
+from hwave.results.run import as_run, require_mode
+from hwave.results.status import require_scf_steps
+
+__all__ = ["Susceptibility", "SpinCharge", "ChiPeak", "QPath", "read_chi0q",
+           "read_chiq", "density_block", "read_spin_charge", "chi_peak", "q_path",
+           "on_grid"]
+
+logger = logging.getLogger(__name__)
+
+_LEGACY_HINT = "pass legacy=True to read it with the assumption listed in meta"
+_REGENERATE = "regenerate the file with the current H-wave"
+
+#: above this ``su2_residual``, :func:`read_spin_charge` warns
+SU2_TOLERANCE = 1e-8
+#: the note of a run whose up and down blocks differ
+SU2_NOTE = ("χ↑↑ ≠ χ↓↓: the spin-up-row χ_s is not 2χ_zz here; use density_block "
+            "for the four spin blocks")
+#: the note of a negative static value (:func:`chi_peak`)
+NEGATIVE_NOTE = ("the static χ is negative at some q: the run is past the Stoner "
+                 "(or charge) instability, so the maximum is not a physical peak")
+#: ties of :func:`chi_peak`, relative to the maximum
+TIE_RTOL = 1e-12
+
+#: members listed in ``meta["extra_members"]`` and not read: the RPA
+#: transverse channel and the bond-resolved channels
+_EXTRA_PREFIXES = ("chiq_pm", "transverse_", "longitudinal_bond_")
+
+# The layouts, per producer and file, as (axes, scheme, spin_layout). "F" is
+# the frequency axis, "Q" the q axis, "n" the orbitals, "N" = 2 n the
+# spin-block spin-orbitals, "2" a leading spin axis.
+#   RPA (rpa.py ``RPA._check_chi0q``, ``RPA.save_results``): the bubble is
+#   spin-free, spin-diagonal or spinful; chiq is always spin-block.
+#   FLEX (flex.py ``FLEX.save_results``): the reduced bubble is inflated to
+#   the spin-block form; the general bubble is spin-free over orbitals, or
+#   spin-block in spin-orbital runs; chiq is written by spin-orbital runs
+#   only (general).
+_LAYOUTS = {
+    ("RPA", "chi0q"): (
+        (("F", "Q", "n", "n"), "reduced", "spin_free"),
+        (("2", "F", "Q", "n", "n"), "reduced", "spin_diag"),
+        (("F", "Q", "N", "N"), "reduced", "spin_block"),
+        (("F", "Q", "n", "n", "n", "n"), "general", "spin_free"),
+        (("2", "F", "Q", "n", "n", "n", "n"), "general", "spin_diag"),
+        (("F", "Q", "N", "N", "N", "N"), "general", "spin_block"),
+    ),
+    ("RPA", "chiq"): (
+        (("F", "Q", "N", "N"), "reduced", "spin_block"),
+        (("F", "Q", "N", "N", "N", "N"), "general", "spin_block"),
+    ),
+    ("FLEX", "chi0q"): (
+        (("F", "Q", "N", "N"), "reduced", "spin_block"),
+        (("F", "Q", "n", "n", "n", "n"), "general", "spin_free"),
+        (("F", "Q", "N", "N", "N", "N"), "general", "spin_block"),
+    ),
+    ("FLEX", "chiq"): (
+        (("F", "Q", "N", "N", "N", "N"), "general", "spin_block"),
+    ),
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class Susceptibility:
+    """A susceptibility file of an RPA or FLEX run, as stored.
+
+    Attributes
+    ----------
+    kind : str
+        ``"chi0q"``, ``"chiq"``, or a FLEX channel ``"chiq_s"``/``"chiq_c"``.
+    producer : str
+        ``"RPA"`` or ``"FLEX"``.
+    values : ndarray
+        The stored array (read-only), in the layout ``scheme`` and
+        ``spin_layout`` describe (module text).
+    scheme : str
+        ``"reduced"`` (two orbital indices per spin pair) or ``"general"``
+        (four).
+    spin_layout : str
+        ``"spin_free"``, ``"spin_diag"``, ``"spin_block"`` or, for a FLEX
+        channel file, ``"channel"``.
+    norb : int
+        The orbitals per (super)cell, spin excluded.
+    nd : int
+        The number of spin-orbital indices of the stored axes: ``2 norb``
+        for the spin-block layout, ``norb`` otherwise.
+    chi_convention : str or None
+        The stored ``chi_convention`` marker (FLEX); None for RPA.
+    freq : FrequencyAxis
+        The bosonic frequencies of the stored frequency axis.
+    q : QGrid
+        The q points of the stored q axis.
+    spin_orbital : bool
+        Whether the file is a spin-orbital archive.
+    provenance : Provenance or None
+        The provenance of a spin-orbital archive.
+    source : Path
+        The file read.
+    meta : dict
+        ``legacy_notes``; ``supercell`` (SubShape); the stored
+        ``calc_scheme_requested``, ``scheme_resolution``, ``coeff_tail``
+        and ``tail_endpoint`` where present; ``spin_resolved`` (a
+        spin-resolved Transfer); ``block_layout`` where stored (the bond
+        block layout of a spin-orbital bond FLEX run);
+        ``extra_members`` (members not read: the transverse and the
+        bond-resolved channels); ``temperature_unverified`` and
+        ``temperature_note`` for a run from ``chi0q_init``.
+    """
+    kind: str
+    producer: str
+    values: np.ndarray
+    scheme: str
+    spin_layout: str
+    norb: int
+    nd: int
+    chi_convention: Optional[str]
+    freq: FrequencyAxis
+    q: QGrid
+    spin_orbital: bool
+    provenance: Optional[Provenance]
+    source: Path
+    meta: dict
+
+
+@dataclasses.dataclass(frozen=True)
+class SpinCharge:
+    """The spin and charge susceptibilities of a run (module text).
+
+    Attributes
+    ----------
+    chi_s, chi_c : ndarray (nfreq, nq, norb, norb)
+        ``chi_s[ab]`` and ``chi_c[ab]`` of the convention of this module.
+    chi_s_total, chi_c_total : ndarray (nfreq, nq)
+        Their sums over all orbital pairs ``(a, b)``.
+    su2_residual : float or None
+        ``max(|chi^{dn,dn} - chi^{up,up}|, |chi^{dn,up} - chi^{up,dn}|) /
+        max(|chi^{up,up}|, |chi^{up,dn}|)`` (largest absolute values over
+        every element); None where the file holds no spin resolution. It
+        measures only the up/down exchange symmetry, not full SU(2):
+        ``chi_xx = chi_zz`` is not tested, and a field in the xy plane can
+        give 0.
+    convention : str
+        ``"spin_up_row"`` (from a spin-resolved ``chiq``), or
+        ``"flex_channel:kuroki"`` / ``"flex_channel:myo"`` (from the FLEX
+        channel files).
+    freq : FrequencyAxis
+    q : QGrid
+    sources : tuple of Path
+        The files read.
+    meta : dict
+        ``producer``, ``supercell``, ``legacy_notes``; ``su2_note`` when
+        ``su2_residual`` exceeds 1e-8; ``temperature_unverified`` and
+        ``temperature_note`` for a run from ``chi0q_init``.
+    """
+    chi_s: np.ndarray
+    chi_c: np.ndarray
+    chi_s_total: np.ndarray
+    chi_c_total: np.ndarray
+    su2_residual: Optional[float]
+    convention: str
+    freq: FrequencyAxis
+    q: QGrid
+    sources: tuple
+    meta: dict
+
+
+@dataclasses.dataclass(frozen=True)
+class ChiPeak:
+    """The largest static value of ``chi_s_total`` or ``chi_c_total``.
+
+    Attributes
+    ----------
+    channel : str
+        ``"s"`` or ``"c"``.
+    q_index : int
+        Its position on the stored q axis.
+    q_fractional : tuple of float
+        ``q.fractional[q_index]``, in ``[-1/2, 1/2)``.
+    value : float
+        The real part of the static total there.
+    imag : float
+        Its imaginary part.
+    ties : int
+        The number of q points within ``1e-12 |value|`` of the maximum; the
+        first of them in stored q order is returned.
+    meta : dict
+        ``min_static_real`` (the smallest real part over q), ``note`` when
+        it is negative, ``static_position``.
+    """
+    channel: str
+    q_index: int
+    q_fractional: tuple
+    value: float
+    imag: float
+    ties: int
+    meta: dict
+
+
+@dataclasses.dataclass(frozen=True)
+class QPath:
+    """The static values along a path of q points (:func:`q_path`).
+
+    Attributes
+    ----------
+    fractional : ndarray (n, 3)
+        The path points, unwrapped (fractional coordinates of the
+        reciprocal basis; they may lie outside ``[-1/2, 1/2)``).
+    q_index : ndarray (n,) of int64
+        The position of each point on the stored q axis (wrapped mod 1).
+    distance : ndarray (n,)
+        The cumulative Euclidean length along the path, in fractional
+        coordinates. Cartesian lengths need the reciprocal basis
+        (``q.unit``), which this function does not apply.
+    values : ndarray (n,) complex
+        The static total at each point.
+    """
+    fractional: np.ndarray
+    q_index: np.ndarray
+    distance: np.ndarray
+    values: np.ndarray
+
+
+# ------------------------------------------------------------------ helpers
+
+
+def _bad(path, message, hint=_REGENERATE):
+    return UnsupportedLayoutError("{}: {}".format(path, message), path=path, hint=hint)
+
+
+def _chi_run(run_or_toml, base_dir):
+    return require_mode(as_run(run_or_toml, base_dir=base_dir), ("RPA", "FLEX"))
+
+
+def _norb(run):
+    """The orbitals per (super)cell, spin excluded: Geometry norb times the
+    SubShape volume, halved in spin-orbital runs (where the Geometry counts
+    spin-orbitals)."""
+    geometry = _io.read_geometry(_io.input_file_path(run, "Geometry"))
+    _, sub = config_lattice(run)
+    n = geometry.norb
+    if run.spin_orbital:
+        if n % 2:
+            raise UnsupportedLayoutError(
+                "{}: the Geometry of a spin-orbital run declares {} orbitals, which is "
+                "not a number of spin-orbital pairs".format(geometry.source, n),
+                path=geometry.source)
+        n //= 2
+    return n * int(np.prod(sub))
+
+
+def _render(axes, n):
+    names = {"F": "nfreq", "N": str(2 * n), "n": str(n), "2": "2"}
+    return "({})".format(", ".join(names.get(a, a) for a in axes))
+
+
+def _layout(path, producer, key, shape, n, nq):
+    """``(scheme, spin_layout)`` of a stored ``shape``; UnsupportedLayoutError
+    naming the shape and the expected ones when no row fits."""
+    rows = _LAYOUTS[(producer, key)]
+    sizes = {"Q": nq, "n": n, "N": 2 * n, "2": 2}
+    for axes, scheme, spin_layout in rows:
+        if len(axes) == len(shape) and all(
+                (dim >= 1 if a == "F" else dim == sizes[a]) for a, dim in zip(axes, shape)):
+            return scheme, spin_layout
+    expected = ", ".join(_render([str(nq) if a == "Q" else a for a in axes], n)
+                         for axes, _, _ in rows)
+    raise _bad(path, "member {!r} has shape {}, which fits no {} {} layout for {} "
+               "orbitals and {} q points; expected one of {}".format(
+                   key, tuple(shape), producer, key, n, nq, expected))
+
+
+def _klist(n):
+    # the writer's order of one axis (rpa.py ``RPA._init_wavevec``)
+    return np.roll(np.arange(n) - (n // 2), -(n // 2))
+
+
+def _legacy_q_members(run, path):
+    """``{"wavevector_index", "wavevector_unit"}`` as the writer computes
+    them (rpa.py ``RPA._init_wavevec``, on the folded geometry of
+    ``fold.reshape_geometry``)."""
+    from hwave.solver import fold
+    cell, sub = config_lattice(run)
+    shape = tuple(c // s for c, s in zip(cell, sub))
+    geometry = _io.read_geometry(_io.input_file_path(run, "Geometry"))
+    rvec = np.asarray(geometry.lattice_vectors, dtype=float)
+    if any(s > 1 for s in sub):
+        rvec = fold.reshape_geometry(
+            {"norb": geometry.norb, "rvec": rvec,
+             "center": np.asarray(geometry.centres, dtype=float)}, sub)["rvec"]
+    omega = np.dot(rvec[0], np.cross(rvec[1], rvec[2]))
+    unit = np.array([np.cross(rvec[(i + 1) % 3], rvec[(i + 2) % 3]) / omega
+                     * 2 * np.pi / shape[i] for i in range(3)])
+    index = np.array([(i, j, k) for i in _klist(shape[0]) for j in _klist(shape[1])
+                      for k in _klist(shape[2])], dtype=np.int64)
+    return {"wavevector_index": index, "wavevector_unit": unit}
+
+
+def _text(path, scalars, shapes, name):
+    if name not in shapes:
+        return None
+    if name not in scalars or not isinstance(scalars[name], str):
+        raise _bad(path, "marker {!r} must be a single text value".format(name))
+    return scalars[name]
+
+
+def _read_sus(run, key, legacy):
+    """The :class:`Susceptibility` of output ``key`` (``"chi0q"`` or
+    ``"chiq"``) of the RPA or FLEX ``run``."""
+    producer = run.mode
+    require_scf_steps(run, key)
+    try:
+        path = run.path(key)
+    except MissingOutputError as exc:
+        if producer == "RPA" and key == "chiq" and key in run.outputs:
+            raise MissingOutputError(
+                exc.message, path=exc.path,
+                hint="RPA writes chiq only when the Hamiltonian has a two-body term "
+                     "(an interaction file such as CoulombIntra)") from None
+        raise
+    shapes = _io.member_shapes(path)
+    scalars = _io.scalar_members(path)
+    if key not in shapes:
+        raise _bad(path, "member {!r} is missing; members: {}".format(
+            key, ", ".join(sorted(shapes)) or "none"))
+
+    marked_so = "spin_orbital" in shapes
+    if marked_so and scalars.get("spin_orbital") is not True:
+        raise _bad(path, "member 'spin_orbital' must be the value True")
+    if marked_so and not run.spin_orbital:
+        raise UnsupportedLayoutError(
+            "{} is a spin-orbital archive, but {} is not a spin-orbital run".format(
+                path, run.input_path), path=path,
+            hint="read the file with the input of the run that wrote it")
+    if run.spin_orbital and not marked_so:
+        raise UnsupportedLayoutError(
+            "{} of the spin-orbital run {} has no spin_orbital marker, so its axes "
+            "cannot be told from those of a run that is not spin-orbital".format(
+                path, run.input_path), path=path,
+            hint="rerun the spin-orbital run so that it computes {} itself".format(key))
+
+    n = _norb(run)
+    cell, sub = config_lattice(run)
+    mesh = tuple(c // s for c, s in zip(cell, sub))
+    nq = int(np.prod(mesh))
+    scheme, spin_layout = _layout(path, producer, key, shapes[key], n, nq)
+    stored_scheme = _text(path, scalars, shapes, "calc_scheme")
+    if stored_scheme is not None and stored_scheme != scheme:
+        raise _bad(path, "calc_scheme = {!r}, but member {!r} of shape {} has the {} "
+                   "layout".format(stored_scheme, key, shapes[key], scheme))
+
+    freq, freq_notes = file_frequency_axis(run, path, member=key, statistics="boson",
+                                           legacy=legacy)
+    notes = list(freq_notes)
+    _, q_ax = payload_axes(key, shapes[key])
+    with _io.open_npz(path) as data:
+        values = _io.npz_member(data, path, key, "c")
+        has = [m in shapes for m in ("wavevector_index", "wavevector_unit")]
+        if all(has):
+            q = q_grid(data, cell_shape=cell, sub_shape=sub, path=path,
+                       payload_q_len=shapes[key][q_ax])
+        elif any(has) or marked_so:
+            raise _bad(path, "the q-grid members wavevector_index and wavevector_unit "
+                       "are not both present ({} missing)".format(
+                           " and ".join(m for m, h in zip(
+                               ("wavevector_index", "wavevector_unit"), has) if not h)))
+        elif not legacy:
+            raise UnsupportedLayoutError(
+                "{} has no wavevector_index/wavevector_unit; the q order the writer "
+                "uses (FFT order, x slowest) would be assumed".format(path), path=path,
+                hint=_LEGACY_HINT)
+        else:
+            q = q_grid(_legacy_q_members(run, path), cell_shape=cell, sub_shape=sub,
+                       path=path, payload_q_len=shapes[key][q_ax])
+            notes.append({"marker": "wavevector_index", "assumed": "fft_order",
+                          "text": "the file has no wavevector_index/wavevector_unit; "
+                                  "its q points are taken in the FFT order every "
+                                  "writer uses (0, 1, ..., -1 per axis, x slowest), "
+                                  "the unit from the Geometry file"})
+        prov = read_provenance(data, path, kind=key)
+    notes.extend(check_chi_markers(path, "{}_{}".format(producer.lower(), key), run,
+                                   legacy=legacy, payloads={key: values}))
+    if prov is not None:
+        check_same_run(prov, T=run.param("T"))
+
+    meta = {"legacy_notes": notes, "supercell": tuple(sub)}
+    for name in ("calc_scheme_requested", "scheme_resolution", "tail_endpoint",
+                 "block_layout"):
+        value = _text(path, scalars, shapes, name)
+        if value is not None:
+            meta[name] = value
+    if "coeff_tail" in scalars:
+        meta["coeff_tail"] = scalars["coeff_tail"]
+    if scalars.get("spin_resolved") is True:
+        meta["spin_resolved"] = True
+    meta["extra_members"] = sorted(m for m in shapes if m.startswith(_EXTRA_PREFIXES))
+    meta.update(temperature_meta(freq))
+    return Susceptibility(
+        kind=key, producer=producer, values=_freeze(values), scheme=scheme,
+        spin_layout=spin_layout, norb=n, nd=2 * n if spin_layout == "spin_block" else n,
+        chi_convention=_text(path, scalars, shapes, "chi_convention"), freq=freq, q=q,
+        spin_orbital=marked_so, provenance=prov, source=Path(path), meta=_freeze(meta))
+
+
+# ------------------------------------------------------------------ readers
+
+
+def read_chi0q(run_or_toml, *, base_dir=None, legacy=False) -> Susceptibility:
+    """Read the bare bubble ``chi0q`` of an RPA or FLEX run (a
+    :class:`hwave.results.Run` or the path of its input TOML file).
+
+    Raises MissingOutputError when ``chi0q`` is not configured or its file
+    is absent (and, for FLEX, when the run performed no step);
+    UnsupportedLayoutError for another mode, a stored shape that fits no
+    layout (the message lists the expected ones), a marker the legacy table
+    refuses (module text), a spin-orbital file of a run that is not
+    spin-orbital or the reverse, and a spin-orbital archive whose
+    provenance does not fit the configured temperature."""
+    return _read_sus(_chi_run(run_or_toml, base_dir), "chi0q", legacy)
+
+
+def read_chiq(run_or_toml, *, base_dir=None, legacy=False) -> Susceptibility:
+    """Read the susceptibility ``chiq`` of an RPA run or a spin-orbital
+    FLEX run, as :func:`read_chi0q` reads ``chi0q``. RPA writes it only when
+    the Hamiltonian has a two-body term. A FLEX run that is not
+    spin-orbital stores its spin and charge channels instead: MissingOutputError,
+    with a hint naming :func:`read_spin_charge`."""
+    run = _chi_run(run_or_toml, base_dir)
+    if run.mode == "FLEX" and not run.spin_orbital:
+        raise MissingOutputError(
+            "{}: a FLEX run that is not spin-orbital stores no spin-resolved chiq"
+            .format(run.input_path), path=run.input_path,
+            hint="FLEX stores the spin and charge channels; use read_spin_charge")
+    return _read_sus(run, "chiq", legacy)
+
+
+def _check_spin(s, name):
+    if isinstance(s, (bool, np.bool_)) or not isinstance(s, (int, np.integer)) \
+            or s not in (0, 1):
+        raise ValueError("{} must be the spin 0 (up) or 1 (down), got {!r}".format(name, s))
+    return int(s)
+
+
+def density_block(sus, s, t):
+    """The density-density block ``chi^{st}_{ab}`` of the spins ``s, t``
+    (0 up, 1 down) of the :class:`Susceptibility` ``sus``, a new array of
+    shape ``(nfreq, nq, norb, norb)`` (module text for each layout). For the
+    spin-free and spin-diagonal bubbles it is zero for ``s != t``. A FLEX
+    channel file holds no spin blocks: ValueError, as for a spin other than
+    0 or 1."""
+    s = _check_spin(s, "s")
+    t = _check_spin(t, "t")
+    if sus.spin_layout == "channel":
+        raise ValueError("{} is a FLEX channel file ({}), which holds no spin blocks; "
+                         "read it with read_spin_charge".format(sus.source, sus.kind))
+    n = sus.norb
+    values = sus.values
+    if sus.spin_layout == "spin_block":
+        rows = s * n + np.arange(n)
+        cols = t * n + np.arange(n)
+    elif sus.spin_layout in ("spin_free", "spin_diag"):
+        if sus.spin_layout == "spin_diag":
+            values = values[s]
+        if s != t:
+            return np.zeros(values.shape[:2] + (n, n), dtype=values.dtype)
+        rows = cols = np.arange(n)
+    else:
+        raise ValueError("unknown spin_layout {!r}".format(sus.spin_layout))
+    if sus.scheme == "reduced":
+        return np.array(values[:, :, rows[:, None], cols[None, :]])
+    return np.array(values[:, :, rows[:, None], rows[:, None], cols[None, :],
+                           cols[None, :]])
+
+
+def read_spin_charge(run_or_toml, *, base_dir=None, legacy=False) -> SpinCharge:
+    """The spin and charge susceptibilities of an RPA run or a spin-orbital
+    FLEX run, from :func:`read_chiq`, in the convention of this module
+    (``convention = "spin_up_row"``). When the up and down blocks differ
+    (``su2_residual > 1e-8``), a WARNING is logged and ``meta["su2_note"]``
+    is set; the values are still the spin-up-row ones. Raises what
+    :func:`read_chiq` raises."""
+    run = _chi_run(run_or_toml, base_dir)
+    if run.mode == "FLEX" and not run.spin_orbital:
+        raise UnsupportedLayoutError(
+            "{}: reading the FLEX spin and charge channel files (chiq_s, chiq_c) is "
+            "not supported by this version of hwave.results".format(run.input_path),
+            path=run.input_path)
+    sus = _read_sus(run, "chiq", legacy)
+    uu, ud = density_block(sus, 0, 0), density_block(sus, 0, 1)
+    du, dd = density_block(sus, 1, 0), density_block(sus, 1, 1)
+    chi_s = uu - ud
+    chi_c = uu + ud
+
+    def norm(x):
+        return float(np.max(np.abs(x))) if x.size else 0.0
+
+    residual = (max(norm(dd - uu), norm(du - ud))
+                / max(norm(uu), norm(ud), 1e-300))
+    meta = {"producer": sus.producer, "supercell": sus.meta["supercell"],
+            "legacy_notes": sus.meta["legacy_notes"]}
+    for name in ("temperature_unverified", "temperature_note"):
+        if name in sus.meta:
+            meta[name] = sus.meta[name]
+    if residual > SU2_TOLERANCE:
+        meta["su2_note"] = SU2_NOTE
+        logger.warning("%s: su2_residual = %.3e; %s", sus.source, residual, SU2_NOTE)
+    return SpinCharge(
+        chi_s=_freeze(chi_s), chi_c=_freeze(chi_c),
+        chi_s_total=_freeze(chi_s.sum(axis=(-2, -1))),
+        chi_c_total=_freeze(chi_c.sum(axis=(-2, -1))),
+        su2_residual=residual, convention="spin_up_row", freq=sus.freq, q=sus.q,
+        sources=(sus.source,), meta=_freeze(meta))
+
+
+# ------------------------------------------------------------------ analysis
+
+
+def _total(sc, channel):
+    if channel == "s":
+        return sc.chi_s_total
+    if channel == "c":
+        return sc.chi_c_total
+    raise ValueError("channel must be 's' (spin) or 'c' (charge), got {!r}".format(channel))
+
+
+def _static(sc, channel, what):
+    total = _total(sc, channel)
+    st = sc.freq.static_position
+    if st is None:
+        raise ValueError("{} needs the static frequency, which these data do not hold "
+                         "(stored freq_index: {})".format(what, list(sc.freq.index)))
+    return np.asarray(total[st]), st
+
+
+def chi_peak(sc, *, channel="s") -> ChiPeak:
+    """The largest real part of the static ``chi_s_total`` (``channel =
+    "s"``) or ``chi_c_total`` (``"c"``) of the :class:`SpinCharge` ``sc``
+    over the stored q points. Uses ``freq.static_position`` only: ValueError
+    when the static frequency is not stored, or for another channel.
+    A non-finite static value raises UnsupportedLayoutError naming its q.
+    When the smallest static real part is negative, ``meta["note"]`` says
+    that the run is past an instability and the maximum is not a physical
+    peak."""
+    values, st = _static(sc, channel, "chi_peak")
+    bad = np.nonzero(~np.isfinite(values))[0]
+    if bad.size:
+        q = tuple(float(x) for x in sc.q.fractional[bad[0]])
+        raise UnsupportedLayoutError(
+            "the static chi_{}_total is not finite at q = {} (position {})".format(
+                channel, q, int(bad[0])), path=sc.sources[0] if sc.sources else None)
+    real = values.real
+    top = float(real.max())
+    near = np.nonzero(real >= top - TIE_RTOL * abs(top))[0]
+    i = int(near[0])
+    meta = {"min_static_real": float(real.min()), "static_position": st}
+    if meta["min_static_real"] < 0:
+        meta["note"] = NEGATIVE_NOTE
+    return ChiPeak(channel=channel, q_index=i,
+                   q_fractional=tuple(float(x) for x in sc.q.fractional[i]),
+                   value=float(real[i]), imag=float(values[i].imag), ties=int(near.size),
+                   meta=_freeze(meta))
+
+
+def q_path(sc, corners, *, channel="s") -> QPath:
+    """The static ``chi_s_total`` (or ``chi_c_total``) of the
+    :class:`SpinCharge` ``sc`` along the path through ``corners`` (at least
+    two points of three fractional coordinates each, unwrapped: any real
+    values, each on the q mesh within 1e-9).
+
+    Each segment ``c0 -> c1`` is stepped in mesh units: with the integer
+    steps ``D = (c1 - c0) * shape`` and ``g = gcd(|Dx|, |Dy|, |Dz|)``, the
+    points are ``c0 + j D / (g shape)``, ``j = 0 .. g``. A corner shared by
+    two segments appears once; a closed path lists its start at both ends.
+    Raises ValueError for fewer than two corners, a corner off the mesh,
+    two equal consecutive corners, another channel, and when the static
+    frequency is not stored."""
+    values, _ = _static(sc, channel, "q_path")
+    shape = np.array(sc.q.shape)
+    pts = []
+    for c in corners:
+        c = np.asarray(c, dtype=float).reshape(-1)
+        if c.size != 3:
+            raise ValueError("a corner needs three fractional coordinates, got {!r}"
+                             .format(c.tolist()))
+        sc.q.position(c)                    # ValueError off the mesh
+        pts.append(np.round(c * shape).astype(np.int64))
+    if len(pts) < 2:
+        raise ValueError("q_path needs at least two corners, got {}".format(len(pts)))
+    mesh = [pts[0]]
+    for c0, c1 in zip(pts[:-1], pts[1:]):
+        delta = c1 - c0
+        g = math.gcd(*(abs(int(d)) for d in delta))
+        if g == 0:
+            raise ValueError("two consecutive corners are equal: {}".format(
+                tuple((c0 / shape).tolist())))
+        step = delta // g
+        mesh.extend(c0 + j * step for j in range(1, g + 1))
+    mesh = np.array(mesh, dtype=np.int64)
+    frac = mesh / shape
+    index = np.array([sc.q.position(f) for f in frac], dtype=np.int64)
+    steps = np.linalg.norm(np.diff(frac, axis=0), axis=1)
+    distance = np.concatenate([[0.0], np.cumsum(steps)])
+    return QPath(fractional=_freeze(frac), q_index=_freeze(index),
+                 distance=_freeze(distance), values=_freeze(values[index]))
+
+
+def on_grid(sc, *, channel="s"):
+    """``chi_s_total`` (or ``chi_c_total``) of the :class:`SpinCharge`
+    ``sc`` at every stored frequency on the q mesh, a new complex array of
+    shape ``(nfreq, Lx, Ly, Lz)`` indexed by ``q.index mod q.shape`` (q = 0
+    at ``[:, 0, 0, 0]``, ``(-1/2, -1/2, 0)`` at ``[:, Lx//2, Ly//2, 0]``);
+    q-plane slices are views of it. Uses no frequency value. The same
+    indexing puts any array on a stored q axis on the mesh, e.g. a FLEX
+    Green function ``fg``::
+
+        grid[(slice(None),) * 2 + tuple(np.mod(fg.q.index, fg.q.shape).T)] = fg.green
+
+    with ``grid`` of shape ``fg.green.shape[:2] + fg.q.shape + fg.green.shape[3:]``."""
+    total = np.asarray(_total(sc, channel))
+    grid = np.zeros((total.shape[0],) + tuple(sc.q.shape), dtype=complex)
+    ix, iy, iz = np.mod(sc.q.index, np.array(sc.q.shape)).T
+    grid[:, ix, iy, iz] = total
+    return grid

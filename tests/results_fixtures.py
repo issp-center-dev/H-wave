@@ -77,6 +77,12 @@ Fixtures (each later task adds the ones it uses):
   from ``rpa_1orb_reduced``'s chi0q.npz (written at T 0.6) through
   ``[file.input] chi0q_init = "chi0q_source.npz"``: the outputs keep the
   source's frequency axis, whose temperature no file records.
+* ``rpa_1orb_sublattice``: ``rpa_1orb_reduced`` with ``SubShape = [2, 2,
+  1]``: 4 orbitals per supercell, q over the 4 x 4 supercell zone.
+* ``rpa_zeeman``: the run ``run_rpa_non_so`` of tests/so_provenance_ref/make.py
+  as an input file (two orbitals, 2 x 2, general ring RPA, a Zeeman
+  Extern with ``coeff_extern = 1``): a spin-diagonal bubble; its archives
+  equal the committed ones of tests/so_provenance_ref/run_rpa_non_so.
 * ``rpa_legacy``: **not run**; tests/sc/legacy_golden/chi0q.npz (only the
   ``chi0q`` member, ``(128, 16, 1, 1)``, no marker) as ``output/chi0q.npz``
   with an RPA input for its model (tests/rpa/input, CellShape [4, 4, 1],
@@ -691,6 +697,46 @@ def _build_rpa_legacy(dest):
     return toml
 
 
+def _build_rpa_1orb_sublattice(dest):
+    # rpa_1orb_reduced with SubShape [2, 2, 1]: 4 orbitals per supercell, q
+    # over the 4 x 4 supercell zone
+    dest.mkdir(parents=True)
+    for name in ("geom.dat", "transfer.dat", "coulombintra.dat"):
+        shutil.copy(_RPA_SAMPLE / name, dest / name)
+    config = _rpa_1orb_config("reduced")
+    config["mode"]["param"]["SubShape"] = [2, 2, 1]
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
+def _build_rpa_zeeman(dest):
+    # the run of tests/so_provenance_ref/make.py ``run_rpa_non_so`` as an
+    # input file: two orbitals on a 2 x 2 lattice, general ring RPA with a
+    # Zeeman Extern (spin-diagonal bubble)
+    dest.mkdir(parents=True)
+    files = {"Geometry": "geom.dat", "Transfer": "transfer.dat",
+             "Extern": "extern_zeeman.dat", "CoulombIntra": "coulombintra.dat"}
+    for name in files.values():
+        shutil.copy(_SPIN_INPUT / name, dest / name)
+    config = {
+        "log": {"print_level": 0},
+        "mode": {"mode": "RPA", "enable_spin_orbital": False,
+                 "calc_scheme": "general", "calc_type": "ring", "param": {
+                     "T": 1.0, "filling": 0.4, "CellShape": [2, 2, 1],
+                     "SubShape": [1, 1, 1], "Nmat": 8, "coeff_extern": 1.0}},
+        "file": {"input": {"path_to_input": ".",
+                           "interaction": dict(files, path_to_input=".")},
+                 "output": {"path_to_output": "output", "chi0q": "chi0q.npz",
+                            "chiq": "chiq.npz"}},
+    }
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
 def _build_rpa_1orb_chi0_only(dest):
     toml = _build_rpa_1orb(dest, "reduced", interaction=False)
     if (dest / "output" / "chiq.npz").exists():
@@ -891,6 +937,8 @@ _BUILDERS = {
     "rpa_1orb_window_nostatic": _build_rpa_1orb_window_nostatic,
     "rpa_1orb_from_init": _build_rpa_1orb_from_init,
     "rpa_legacy": _build_rpa_legacy,
+    "rpa_1orb_sublattice": _build_rpa_1orb_sublattice,
+    "rpa_zeeman": _build_rpa_zeeman,
     "flex_2orb_general": _build_flex_2orb_general,
     "flex_so_bond": _build_flex_so_bond,
     "rpa_1orb_chi0_only": _build_rpa_1orb_chi0_only,
