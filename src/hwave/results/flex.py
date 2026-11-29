@@ -57,6 +57,9 @@ _SAME_RUN_HINT = ("read files written by one run; keep one output directory per 
                   "parameter point")
 #: |beta T - 1| above this refuses a file
 BETA_TOLERANCE = 1e-12
+#: the relative size (of max |sigma|) above which a split self-energy whose
+#: parts do not sum to the stored total is refused (the writer is exact)
+SPLIT_RTOL = 1e-10
 #: the note of a self-energy whose temperature no file records
 TEMPERATURE_UNCHECKED_NOTE = (
     "the sigma file records no temperature and no Green function file of this run "
@@ -144,7 +147,8 @@ class FlexSigma:
     source : Path
     meta : dict
         ``legacy_notes``, ``supercell``, ``norb``; ``split_residual``
-        (``max |sigma - sigma_static - sigma_fluct|``) of a split file;
+        (``max |sigma - sigma_static - sigma_fluct|``, at most 1e-10 of
+        ``max |sigma|``: a larger one is refused) of a split file;
         ``green`` (the Green function file the temperature was checked
         against). A self-energy of a run that is not spin-orbital records no
         temperature: without a present Green function file
@@ -489,7 +493,10 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
     "files from different runs" naming both files, and
     UnsupportedLayoutError for a ``sigma_convention`` other than ``"split"``
     and ``"full"``, a split file without both parts, and a part of another
-    shape than those :class:`FlexSigma` lists."""
+    shape than those :class:`FlexSigma` lists, or parts that do not sum to
+    ``sigma`` within 1e-10 of ``max |sigma|``. A sigma file without
+    ``cell_shape`` (written before July 2026) is refused, also with
+    ``legacy=True``: regenerate it."""
     run = _flex_run(run_or_toml, base_dir)
     green_path = run.outputs.get("green")
     with_green = green_path is not None and green_path.is_file()
@@ -516,8 +523,14 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
     if conv == "split":
         lifted = static[:, None] if static.ndim == 4 else static
         total = np.broadcast_to(lifted, values.shape) + fluct
-        meta["split_residual"] = float(np.max(np.abs(values - total))) if values.size \
-            else 0.0
+        residual = float(np.max(np.abs(values - total))) if values.size else 0.0
+        scale = max(float(np.max(np.abs(values))) if values.size else 0.0, 1e-300)
+        if residual > SPLIT_RTOL * scale:
+            raise _bad(path, "sigma_static + sigma_fluct differs from sigma by {:.3e} "
+                       "(relative {:.3e}); the parts must sum to the stored total "
+                       "within {:g} of max |sigma|".format(residual, residual / scale,
+                                                           SPLIT_RTOL))
+        meta["split_residual"] = residual
     if with_green:
         gshapes = _io.member_shapes(green_path)
         gscalars = _io.scalar_members(green_path)

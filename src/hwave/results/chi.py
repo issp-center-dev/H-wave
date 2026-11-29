@@ -557,9 +557,12 @@ def read_chiq(run_or_toml, *, base_dir=None, legacy=False) -> Susceptibility:
     FLEX run, as :func:`read_chi0q` reads ``chi0q``. RPA writes it only when
     the Hamiltonian has a two-body term. A FLEX run that is not
     spin-orbital stores its spin and charge channels instead: MissingOutputError,
-    with a hint naming :func:`read_spin_charge`."""
+    with a hint naming :func:`read_spin_charge`; with a spin-resolved
+    Transfer file (``w90spin``) such a run is not supported
+    (UnsupportedLayoutError)."""
     run = _chi_run(run_or_toml, base_dir)
     if run.mode == "FLEX" and not run.spin_orbital:
+        _refuse_spin_resolved_flex(run)
         raise MissingOutputError(
             "{}: a FLEX run that is not spin-orbital stores no spin-resolved chiq"
             .format(run.input_path), path=run.input_path,
@@ -605,11 +608,23 @@ def density_block(sus, s, t):
                            cols[None, :]])
 
 
+def _refuse_spin_resolved_flex(run):
+    """A FLEX run that is not spin-orbital with a spin-resolved Transfer
+    file (``w90spin``) writes the spinful ``chiq`` and, unless its one-body
+    term is spin-diagonal, no channel files; neither is read by this
+    version (UnsupportedLayoutError)."""
+    if run.meta.get("unresolved_outputs"):
+        raise UnsupportedLayoutError(
+            "{}: the susceptibilities of a FLEX run with a spin-resolved Transfer file "
+            "that is not spin-orbital are not supported by this version of "
+            "hwave.results ({})".format(run.input_path, run.meta.get("unresolved_note")),
+            path=run.input_path,
+            hint="no reader of this version reads them; run the model in spin-orbital "
+                 "mode ([mode] enable_spin_orbital = true) to read chiq with read_chiq")
+
+
 def _channel_path(run, key):
-    if key not in run.outputs and key in run.meta.get("unresolved_outputs", ()):
-        raise MissingOutputError(
-            "output {!r} of {} is not resolved".format(key, run.input_path),
-            path=run.input_path, hint=run.meta.get("unresolved_note"))
+    _refuse_spin_resolved_flex(run)
     return run.path(key)
 
 

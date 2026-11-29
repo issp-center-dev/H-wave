@@ -226,6 +226,19 @@ class TestChannels(unittest.TestCase):
             read_chiq(fixture("flex_2orb_reduced"))
         self.assertIn("read_spin_charge", cm.exception.hint)
 
+    def test_spin_resolved_transfer_unsupported(self):
+        toml = copy_fixture("flex_2orb_reduced")
+        transfer = toml.parent / "transfer.dat"
+        lines = transfer.read_text().splitlines(True)
+        transfer.write_text("Transfer w90spin/1\n" + "".join(lines[1:]))
+        for reader in (read_chiq, read_spin_charge):
+            with self.subTest(reader=reader.__name__):
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    reader(toml)
+                self.assertIn("not supported", str(cm.exception))
+                self.assertIn("w90spin", str(cm.exception))
+                self.assertIn("enable_spin_orbital", cm.exception.hint)
+
     def test_channel_zero_steps_refused(self):
         with self.assertRaises(MissingOutputError) as cm:
             read_spin_charge(fixture("flex_1orb_zero_steps"))
@@ -364,8 +377,14 @@ class TestGreen(unittest.TestCase):
     def test_so_green_marker_required(self):
         toml = copy_fixture("so_flex")
         rewrite_npz(output(toml, "green.npz"), drop=("index_convention",))
-        with self.assertRaises(UnsupportedLayoutError):
+        with self.assertRaisesRegex(UnsupportedLayoutError,
+                                    "the spin-orbital file has index_convention = None"):
             read_flex_green(toml, legacy=True)
+        rewrite_npz(output(toml, "green.npz"), index_convention="interleaved")
+        with self.assertRaisesRegex(UnsupportedLayoutError,
+                                    "the spin-orbital file has index_convention = "
+                                    "'interleaved'"):
+            read_flex_green(toml)
 
     def test_green_zero_steps_refused(self):
         with self.assertRaises(MissingOutputError):
@@ -412,6 +431,24 @@ class TestSigma(unittest.TestCase):
         rewrite_npz(path, sigma_static=static[..., :1])
         with self.assertRaisesRegex(UnsupportedLayoutError, "sigma_static"):
             read_flex_sigma(toml)
+
+    def test_split_parts_must_sum(self):
+        toml = copy_fixture("flex_bond")
+        path = output(toml, "sigma.npz")
+        fluct = load_member(path, "sigma_fluct")
+        fluct[0, 3, 2, 0, 1] += 1e-6
+        rewrite_npz(path, sigma_fluct=fluct)
+        with self.assertRaisesRegex(UnsupportedLayoutError, "do not sum|differs from sigma"):
+            read_flex_sigma(toml)
+
+    def test_sigma_without_cell_shape_refused(self):
+        toml = copy_fixture("flex_2orb_reduced")
+        output(toml, "green.npz").unlink()
+        rewrite_npz(output(toml, "sigma.npz"), drop=("cell_shape",))
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                with self.assertRaisesRegex(UnsupportedLayoutError, "cell_shape"):
+                    read_flex_sigma(toml, legacy=legacy)
 
     def test_sigma_convention_refused(self):
         toml = copy_fixture("flex_bond")
