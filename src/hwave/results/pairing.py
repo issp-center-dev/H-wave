@@ -28,6 +28,12 @@ marker):
 
 * eigenvalue file, ``eigen_converged``: ``converged = None`` with the note
   :data:`LEGACY_EIGEN_NOTE` in ``meta["legacy_notes"]`` and ``notes``;
+* eigenvalue file, ``# leading_eigenvalue`` (only in a file without
+  ``eigen_converged`` and with an eigenvalue analysis, written by
+  ``solver_mode = "eigenvalue"`` or ``"both"`` before the contract): the
+  value line is taken, with the note :data:`LEGACY_LEADING_NOTE`. A file
+  with ``eigen_converged`` and an analysis but without the line is refused,
+  also with ``legacy=True``;
 * ``gap_dynamic.npz``, ``momentum_convention``: assumed ``e_plus_ikR``;
 * ``gap_dynamic.npz``, ``eigen_converged``: follows the eigenvalue-file
   row; ``axis_order`` and ``normalization``: assumed to be the current
@@ -38,6 +44,10 @@ The static gaps (``gap.dat``, ``gap.npz``) carry no momentum marker and
 need none: their k mesh is ``k_i = 2 pi i / N`` (eliashberg/static.py
 ``_build_hamiltonian``), stored as fractions ``i / N`` in
 :attr:`PairingGap.k_fractional`.
+
+``[mode.param]`` keys (``T``, ``Nmat``, ``CellShape``, ``SubShape``) are
+read with their exact case, as hwave_sc reads them (a plain dict); a key in
+another case is not used, as in hwave_sc.
 """
 from __future__ import annotations
 
@@ -53,7 +63,7 @@ import numpy as np
 
 from hwave.results import _io
 from hwave.results._frozen import _freeze
-from hwave.results.axes import FrequencyAxis, config_lattice
+from hwave.results.axes import FrequencyAxis
 from hwave.results.errors import UnsupportedLayoutError
 from hwave.results.provenance import Provenance, check_same_run, read_provenance
 from hwave.results.run import as_run
@@ -72,9 +82,19 @@ _T_HINT = "H-wave requires [mode.param] T > 0"
 #: the legacy note of an eigenvalue file without ``eigen_converged``
 LEGACY_EIGEN_NOTE = ("written before the eigen reporting contract; the value may be "
                      "the norm of a non-converged iteration, not an eigenvalue")
+#: the legacy note of a pre-contract analysis file without
+#: ``# leading_eigenvalue``
+LEGACY_LEADING_NOTE = ("the file records no leading eigenvalue; the value line is "
+                       "taken, and it may be the iteration's or a table row of the "
+                       "other parity")
 #: the note of a gap whose run did not converge
 LAST_ITERATE_NOTE = ("eigen_converged = false: the gap is the last iterate, not an "
                      "eigenvector")
+#: the note of a "both" gap whose analysis failed after a converged power
+#: iteration: the gap written is the iteration's (static.py:1166-1172)
+ITERATION_GAP_NOTE = ("eigen_converged = false: the eigenvalue analysis did not "
+                      "converge; the gap is the converged power iteration's, not "
+                      "an eigenvector of the analysis")
 #: the note of a result with eigen_converged = false
 NOT_CONVERGED_NOTE = ("eigen_converged = false: hwave_sc reports no eigenvalue "
                       "(the leading value is NaN) and exits with status 3")
@@ -99,7 +119,10 @@ _ANALYSIS_TITLE = "# Eigenvalue analysis"
 _KV = re.compile(r"^# ([A-Za-z_]\w*) = (.*)$")
 _COLON = re.compile(r"^# ([A-Za-z_]\w*): (.*)$")
 _TOKEN = re.compile(r"^# ([A-Za-z_]\w*)=(\S*)$")
-_TOKENS = re.compile(r"^# ([A-Za-z_]\w*)((?: [A-Za-z_]\w*=\S+)+)$")
+_TOKENS = re.compile(r"^# ([A-Za-z_]\w*)((?:\s+[A-Za-z_]\w*=\S+)+)$")
+#: a line of ``key=value`` tokens only (dynamic.py ``zero_chi_s=...
+#: zero_chi_c=...``)
+_TOKENS_ONLY = re.compile(r"^# ([A-Za-z_]\w*=\S+(?:\s+[A-Za-z_]\w*=\S+)+)$")
 #: the column header of the eigenvalue table (output.py ``_save_results``,
 #: dynamic.py ``write_eigenvalue_file``, dynamic_so.py ``write_outputs``)
 _TABLE_HEADER = re.compile(r"^# index\s{2,}Re\(eigenvalue\)")
@@ -161,6 +184,9 @@ def _frequency(run):
 
 
 def _pairing_type(run):
+    # exact values only: the bond dynamic path of hwave_sc lowercases the
+    # value (bond_io.py:617), so "Singlet" runs there, but it is refused
+    # here
     value = run.eliashberg("pairing_type", "singlet")
     if value not in ("singlet", "triplet"):
         raise UnsupportedLayoutError(
@@ -169,10 +195,33 @@ def _pairing_type(run):
     return value
 
 
+_ABSENT = object()
+
+
+def _sc_param(run, name, default=_ABSENT, path=None):
+    """``[mode.param] name`` with its exact case, as hwave_sc reads it (a
+    plain dict from ``tomli``: eliashberg/static.py ``_read_mode_params``,
+    dynamic.py, dynamic_so.py). A required key (no ``default``) that is
+    absent is refused naming ``path``; a spelling in another case is named
+    in the message."""
+    params = run.config.get("mode", {}).get("param", {})
+    for key, value in params.items():
+        if key == name:
+            return value
+    if default is not _ABSENT:
+        return default
+    others = [key for key in params if key.lower() == name.lower()]
+    raise UnsupportedLayoutError(
+        "[mode.param] {} is not set in {}{}; hwave_sc reads [mode.param] keys with "
+        "their exact case".format(name, run.input_path, " (found {})".format(
+            ", ".join(repr(k) for k in others)) if others else ""),
+        path=path or run.input_path, hint="write the key as {}".format(name))
+
+
 def _config_T(run, path):
     """The configured T, which must be finite and > 0 (refused naming
     ``path``, the file whose check needs it)."""
-    T = run.param("T", None)
+    T = _sc_param(run, "T", path=path)
     if (not isinstance(T, (int, float, np.integer, np.floating))
             or isinstance(T, (bool, np.bool_)) or not math.isfinite(T) or T <= 0):
         raise UnsupportedLayoutError(
@@ -184,7 +233,7 @@ def _config_T(run, path):
 def _config_nmat(run, path):
     """The configured Nmat (hwave_sc's default 1024, eliashberg/io.py
     ``_DEFAULT_NMAT``), a positive even integer."""
-    nmat = run.param("Nmat", 1024)
+    nmat = _sc_param(run, "Nmat", 1024)
     if (isinstance(nmat, (bool, np.bool_)) or not isinstance(nmat, (int, np.integer))
             or nmat <= 0 or nmat % 2):
         raise UnsupportedLayoutError(
@@ -195,10 +244,29 @@ def _config_nmat(run, path):
 
 
 def _mesh(run):
-    """The k mesh of hwave_sc: CellShape // SubShape (hwave_sc requires
-    SubShape = [1, 1, 1], eliashberg/static.py ``_read_mode_params``)."""
-    cell, sub = config_lattice(run)
-    return tuple(c // s for c, s in zip(cell, sub))
+    """The k mesh of hwave_sc: CellShape, padded to three axes, with the
+    exact-case keys hwave_sc reads (eliashberg/static.py
+    ``_read_mode_params``; dynamic.py and dynamic_so.py the same). SubShape
+    defaults to CellShape there and must resolve to [1, 1, 1]; hwave_sc
+    refuses any other value."""
+    def axes(value, what):
+        values = list(value) if isinstance(value, (list, tuple)) else [value]
+        if not 1 <= len(values) <= 3 or not all(
+                isinstance(v, (int, np.integer)) and not isinstance(v, bool) and v > 0
+                for v in values):
+            raise UnsupportedLayoutError(
+                "[mode.param] {} = {!r} is not a list of one to three positive "
+                "integers".format(what, value), path=run.input_path)
+        return tuple(int(v) for v in values) + (1,) * (3 - len(values))
+
+    cell = axes(_sc_param(run, "CellShape"), "CellShape")
+    sub = axes(_sc_param(run, "SubShape", list(cell)), "SubShape")
+    if sub != (1, 1, 1):
+        raise UnsupportedLayoutError(
+            "[mode.param] SubShape resolves to {} in {}; hwave_sc reads only "
+            "SubShape = [1, 1, 1] (an omitted SubShape defaults to CellShape)".format(
+                list(sub), run.input_path), path=run.input_path)
+    return cell
 
 
 def _geometry_norb(run):
@@ -207,8 +275,8 @@ def _geometry_norb(run):
     ``path_to_input`` (eliashberg/io.py, ``QLMSkInput``; the RPA rules of
     :func:`hwave.results._io.input_file_path`). Spin-orbital runs count
     spin-orbitals."""
-    as_rpa = dataclasses.replace(run, mode="RPA")
-    return _io.read_geometry(_io.input_file_path(as_rpa, "Geometry")).norb
+    return _io.read_geometry(
+        _io.input_file_path(run, "Geometry", reader="hwave_sc")).norb
 
 
 def _expected_n(run, path, norb_phys=None):
@@ -259,7 +327,11 @@ class PairingEigenvalues:
         pairing is spin-mixed.
     spin_orbital : bool
     iteration_value : float or None
-        The value after ``# Iteration eigenvalue`` (static runs only).
+        The power iteration's value after ``# Iteration eigenvalue``:
+        static ``solver_mode = "iteration"`` and ``"both"`` only. None in
+        ``"eigenvalue"`` mode (the line there repeats the analysis' leader),
+        in dynamic runs and in legacy analysis files (whose value line
+        cannot be attributed).
     table : Mapping[str, ndarray]
         Read-only. The eigenvalue table by column: ``index``, ``re``,
         ``im``, ``abs``, and ``match`` (1 = in the channel's sector),
@@ -274,9 +346,10 @@ class PairingEigenvalues:
         :data:`NOT_CONVERGED_NOTE` when ``converged`` is false.
     source : Path
     meta : dict
-        ``legacy_notes``, ``layout`` (``"iteration"``, ``"analysis"``,
-        ``"iteration+analysis"`` or ``"dynamic"``), ``match_meaning`` (the
-        text of the ``match`` column header).
+        ``legacy_notes``, ``layout`` (``"iteration"``, ``"analysis"``
+        (``solver_mode = "eigenvalue"``), ``"iteration+analysis"``
+        (``"both"``), ``"legacy_analysis"`` or ``"dynamic"``),
+        ``match_meaning`` (the text of the ``match`` column header).
     """
     leading: float
     leading_imag: float
@@ -375,6 +448,10 @@ def _parse_eigenvalue_file(path):
         elif _TOKEN.match(line):
             m = _TOKEN.match(line)
             put(m.group(1), m.group(2), lineno)
+        elif _TOKENS_ONLY.match(line):
+            for token in _TOKENS_ONLY.match(line).group(1).split():
+                key, _, value = token.partition("=")
+                put(key, value, lineno)
         elif _TOKENS.match(line):
             m = _TOKENS.match(line)
             put(m.group(1), m.group(2).strip(), lineno)
@@ -456,7 +533,7 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
     static.py ``_write_results``; dynamic.py ``write_eigenvalue_file``); a
     table row with another column count (the message names the line); a
     file without the reported value (an eigenvalue analysis without its
-    ``# leading_eigenvalue`` line, also with ``legacy=True``); a
+    ``# leading_eigenvalue`` line in a file with ``eigen_converged``); a
     spin-orbital file whose ``state_beta`` is not 1 / T. A file without
     ``eigen_converged`` needs ``legacy=True`` (module text)."""
     run = as_run(run_or_toml, base_dir=base_dir)
@@ -497,15 +574,31 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
         if not (has_iter or has_analysis):
             raise _bad(path, "neither '# Iteration eigenvalue' nor '# Eigenvalue "
                        "analysis' was found; this is not a hwave_sc eigenvalue file")
-        layout = ("iteration+analysis" if has_iter and has_analysis
-                  else "iteration" if has_iter else "analysis")
-    else:
-        if scalar is None:
-            raise _bad(path, "the reported value line is missing")
-        layout = "dynamic"
+    elif scalar is None:
+        raise _bad(path, "the reported value line is missing")
 
     converged = _flag(path, header, where, "eigen_converged")
     iteration_converged = _flag(path, header, where, "iteration_converged")
+    # the layouts of the static writer (output.py _save_results):
+    # "iteration" (solver_mode = "iteration"); "iteration+analysis" ("both":
+    # the value line is the power iteration's, with iteration_converged);
+    # "analysis" ("eigenvalue": the analysis' leader is also written under
+    # "# Iteration eigenvalue", static.py:1169-1171, with eigen_converged
+    # right after that title and no iteration_converged); "legacy_analysis"
+    # (before the contract, "eigenvalue" and "both" files cannot be told
+    # apart); "dynamic"
+    if dynamic_file:
+        layout = "dynamic"
+    elif not has_analysis:
+        layout = "iteration"
+    elif not has_iter:
+        layout = "analysis"
+    elif iteration_converged is not None:
+        layout = "iteration+analysis"
+    elif converged is not None:
+        layout = "analysis"
+    else:
+        layout = "legacy_analysis"
     notes = list(p["notes"])
     legacy_notes = []
     if converged is None:
@@ -520,10 +613,24 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
     if "leading_eigenvalue" in header:
         leading, leading_imag = _leading_line(path, header, where)
     elif has_analysis and not dynamic_file:
-        # the table may lead with a row of the other parity and the value
-        # line of a "both" run is the iteration's: neither is promoted
-        raise _bad(path, "the eigenvalue analysis has no '# leading_eigenvalue' "
-                   "line, so the reported value is not recorded")
+        # every writer since the contract writes the line with an analysis
+        # (static.py:1156-1163, 1334-1338): the table may lead with a row
+        # of the other parity and the value line of a "both" run is the
+        # iteration's, so neither is promoted. Before the contract the
+        # line did not exist (the value line was the iteration's, or table
+        # row 0 in solver_mode = "eigenvalue"); legacy=True reads it with a
+        # note
+        if converged is not None or scalar is None:
+            raise _bad(path, "the eigenvalue analysis has no '# leading_eigenvalue' "
+                       "line, so the reported value is not recorded (legacy=True "
+                       "does not apply: the file carries eigen_converged)"
+                       if converged is not None else
+                       "the eigenvalue analysis has no '# leading_eigenvalue' "
+                       "line and no value line, so no value is recorded")
+        legacy_notes.append(_note("leading_eigenvalue", "the value line",
+                                  LEGACY_LEADING_NOTE))
+        notes.append(LEGACY_LEADING_NOTE)
+        leading, leading_imag = scalar, 0.0
     else:
         leading, leading_imag = scalar, 0.0
     if math.isnan(leading):
@@ -548,7 +655,8 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
         leading=float(leading), leading_imag=float(leading_imag), converged=converged,
         status=status, iteration_converged=iteration_converged, frequency=frequency,
         channel=None if so else _pairing_type(run), spin_orbital=so,
-        iteration_value=scalar if (has_iter and not dynamic_file) else None,
+        iteration_value=(scalar if layout in ("iteration", "iteration+analysis")
+                         else None),
         table=MappingProxyType(_freeze(p["table"])),
         header=MappingProxyType(dict(header)), notes=tuple(notes), source=path,
         meta=_freeze(meta))
@@ -1053,6 +1161,9 @@ def read_pairing_gap(run_or_toml, *, base_dir=None, legacy=False,
       input in the same directory may have replaced the file), a gap shape
       other than ``(n, n, Nx, Ny, Nz, Nmat)``, an ``iomega`` other than
       ``(2j + 1 - Nmat) pi T`` within 1e-12 relative;
+    * a ``[eliashberg] pairing_type`` other than exactly ``"singlet"`` or
+      ``"triplet"`` (the bond-resolved dynamic path of hwave_sc lowercases
+      the value; this reader does not);
     * a contract violation (``eigen_converged`` true with a NaN eigenvalue,
       or false with a finite one);
     * an eigenvalue file of another run: when the run's eigenvalue file
@@ -1085,6 +1196,7 @@ def read_pairing_gap(run_or_toml, *, base_dir=None, legacy=False,
     fields.update(out)
 
     sources = [path]
+    iteration_gap = False
     ev = _eigen_file(run, legacy)
     meta = {}
     if ev is None:
@@ -1093,6 +1205,8 @@ def read_pairing_gap(run_or_toml, *, base_dir=None, legacy=False,
         sources.append(ev.source)
         if frequency == "static" and not so:
             fields["converged"] = ev.converged
+            iteration_gap = (ev.converged is False
+                             and ev.iteration_converged is True)
         else:
             _reconcile(ev, path, fields["converged"],
                        fields["eigenvalue"] if frequency == "dynamic" else None)
@@ -1101,7 +1215,7 @@ def read_pairing_gap(run_or_toml, *, base_dir=None, legacy=False,
                 # the eigenvalue file
                 fields["converged"] = ev.converged
     if fields["converged"] is False:
-        notes.append(LAST_ITERATE_NOTE)
+        notes.append(ITERATION_GAP_NOTE if iteration_gap else LAST_ITERATE_NOTE)
 
     residual = None
     if not so:

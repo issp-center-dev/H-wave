@@ -9,7 +9,8 @@ import numpy as np
 import tomli
 
 from hwave.results import (
-    FrequencyAxis, PairingEigenvalues, PairingGap, UnsupportedLayoutError, open_run,
+    FrequencyAxis, MissingOutputError, PairingEigenvalues, PairingGap,
+    UnsupportedLayoutError, open_run,
     read_flex_green, read_pairing_eigenvalues, read_pairing_gap, read_spin_charge)
 from tests.results_fixtures import (
     _write_toml, assert_deep_frozen, copy_fixture, fixture)
@@ -60,6 +61,29 @@ def _edit_toml(toml, edit):
     edit(config)
     _write_toml(toml, config)
     return toml
+
+
+def _pre_contract_file(toml, mode):
+    """Rewrite the eigenvalue file of an ``sc_static`` copy in the format of
+    the writer before the eigen reporting contract (sc.py ``_save_results``
+    at 53440a74^, sc.py:7776-7814): ``# Iteration eigenvalue``, optional
+    note lines, the value, ``# Eigenvalue analysis`` and the table; no
+    ``eigen_converged``, no ``iteration_converged`` and no
+    ``# leading_eigenvalue`` line. In ``solver_mode = "eigenvalue"`` the
+    value was table row 0 (``eigenvalues_eig[0].real``, sc.py:9500-9503); in
+    ``"both"`` it was the power iteration's."""
+    path = toml.parent / "output" / "eigenvalue.dat"
+    lines = path.read_text().splitlines()
+    start = lines.index("# Eigenvalue analysis")
+    table = lines[start:]
+    row0 = float(table[2].split()[1])
+    head = ["# Iteration eigenvalue"]
+    if mode == "eigenvalue":
+        head.append("{:.8e}".format(row0))
+    else:
+        head.append("{:.8e}".format(SINGLET_ITERATION))
+    path.write_text("\n".join(head + table) + "\n")
+    return path
 
 
 def _gap_norm(gap):
@@ -154,18 +178,89 @@ class TestEigenvalues(unittest.TestCase):
         self.assertIn("eigen_converged", str(cm.exception))
 
     def test_analysis_without_leading_line_refused(self):
-        # neither the table maximum nor the iteration value is promoted
+        # a file with eigen_converged (a current writer) always has the line:
+        # neither the table maximum nor the iteration value is promoted, and
+        # legacy=True does not apply
         for legacy in (False, True):
             toml = copy_fixture("sc_static")
             path = toml.parent / "output" / "eigenvalue.dat"
             lines = [line for line in path.read_text().splitlines()
                      if not line.startswith("# leading_eigenvalue")]
-            if legacy:
-                lines = [line for line in lines if "eigen_converged" not in line]
             path.write_text("\n".join(lines) + "\n")
             with self.assertRaises(UnsupportedLayoutError) as cm:
                 read_pairing_eigenvalues(toml, legacy=legacy)
             self.assertIn("leading_eigenvalue", str(cm.exception))
+            self.assertNotIn("pass legacy=True", str(cm.exception))
+
+    def test_legacy_analysis_files(self):
+        # the pre-contract "eigenvalue" and "both" files: refused without
+        # legacy=True, read with it from the value line, with two notes
+        for mode, value in (("eigenvalue", SINGLET_LEADING),
+                            ("both", SINGLET_ITERATION)):
+            toml = copy_fixture("sc_static")
+            _pre_contract_file(toml, mode)
+            with self.assertRaises(UnsupportedLayoutError) as cm:
+                read_pairing_eigenvalues(toml)
+            self.assertIn("legacy=True", str(cm.exception))
+            ev = read_pairing_eigenvalues(toml, legacy=True)
+            self.assertLess(_rel(ev.leading, value), 1e-8, mode)
+            self.assertIsNone(ev.converged)
+            self.assertEqual(ev.status, "unknown")
+            self.assertIsNone(ev.iteration_value)
+            self.assertEqual(ev.meta["layout"], "legacy_analysis")
+            self.assertEqual([n["marker"] for n in ev.meta["legacy_notes"]],
+                             ["eigen_converged", "leading_eigenvalue"])
+            self.assertLess(_rel(ev.table["re"][6], SINGLET_ROW6), 1e-8)
+            gap = read_pairing_gap(toml, legacy=True)
+            self.assertIsNone(gap.converged)
+
+    def test_layouts(self):
+        # "both" keeps the iteration value; the default "eigenvalue" mode
+        # writes the analysis' leader under the iteration title and is an
+        # analysis layout without an iteration value
+        ev = read_pairing_eigenvalues(fixture("sc_static"))
+        self.assertEqual(ev.meta["layout"], "iteration+analysis")
+        ev = read_pairing_eigenvalues(fixture("so_rpa"))
+        self.assertEqual(ev.meta["layout"], "analysis")
+        self.assertIsNone(ev.iteration_value)
+        self.assertIsNone(ev.iteration_converged)
+        ev = read_pairing_eigenvalues(fixture("sc_static_not_converged"))
+        self.assertEqual(ev.meta["layout"], "iteration")
+
+    def test_token_only_header_line(self):
+        # dynamic.py writes "# zero_chi_s=...  zero_chi_c=..." as one line
+        toml = copy_fixture("flex_1orb_dynamic")
+        path = toml.parent / "output" / "eigenvalue.dat"
+        _edit_text(path, "# eigen_converged=true\n",
+                   "# eigen_converged=true\n# zero_chi_s=true  zero_chi_c=false\n")
+        ev = read_pairing_eigenvalues(toml)
+        self.assertEqual(ev.header["zero_chi_s"], "true")
+        self.assertEqual(ev.header["zero_chi_c"], "false")
+        self.assertFalse(any("zero_chi" in note for note in ev.notes))
+
+    def test_mode_param_exact_case(self):
+        # hwave_sc reads [mode.param] with its exact case (a plain dict)
+        def rename(old, new):
+            def edit(c):
+                c["mode"]["param"][new] = c["mode"]["param"].pop(old)
+            return edit
+
+        toml = _edit_toml(copy_fixture("so_rpa"), rename("T", "t"))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_pairing_gap(toml)
+        self.assertIn("exact case", str(cm.exception))
+        self.assertIn("'t'", str(cm.exception))
+        with self.assertRaises(UnsupportedLayoutError):
+            read_pairing_eigenvalues(toml)
+        toml = _edit_toml(copy_fixture("sc_static"), rename("CellShape", "cellshape"))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_pairing_gap(toml)
+        self.assertIn("CellShape", str(cm.exception))
+        # hwave_sc takes Nmat = 1024 for "nmat": the stored gap does not fit
+        toml = _edit_toml(copy_fixture("flex_1orb_dynamic"), rename("Nmat", "nmat"))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_pairing_gap(toml)
+        self.assertIn("1024", str(cm.exception))
 
     def test_table_row_column_count(self):
         toml = copy_fixture("sc_static")
@@ -317,6 +412,46 @@ class TestGap(unittest.TestCase):
         self.assertIs(gap.converged, False)
         self.assertTrue(any("last iterate" in note for note in gap.meta["notes"]))
         self.assertEqual(gap.sources[0].name, "gap_nc.dat")
+
+    def test_gap_both_analysis_failed(self):
+        # "both": the iteration converged, the analysis did not; the gap
+        # written is the iteration's (static.py:1166-1172)
+        toml = copy_fixture("sc_static")
+        path = toml.parent / "output" / "eigenvalue.dat"
+        _replace_line(path, "# eigen_converged = true", "# eigen_converged = false")
+        lines = ["# leading_eigenvalue = nan nan"
+                 if line.startswith("# leading_eigenvalue = ") else line
+                 for line in path.read_text().splitlines()]
+        path.write_text("\n".join(lines) + "\n")
+        gap = read_pairing_gap(toml)
+        self.assertIs(gap.converged, False)
+        self.assertTrue(any("converged power iteration" in n for n in gap.meta["notes"]))
+        self.assertFalse(any("last iterate" in n for n in gap.meta["notes"]))
+
+    def test_gap_npz_contract(self):
+        for changes in ({"eigen_converged": np.array(False)},
+                        {"eigenvalue": np.array(float("nan"))}):
+            toml = copy_fixture("flex_1orb_dynamic")
+            path = toml.parent / "output" / "gap_dynamic.npz"
+            _rewrite_npz(path, **changes)
+            with self.assertRaises(UnsupportedLayoutError) as cm:
+                read_pairing_gap(toml)
+            self.assertIn("contract", str(cm.exception))
+            self.assertEqual(cm.exception.path.resolve(), path.resolve())
+
+    def test_gap_npz_without_converged_follows_eigenvalue_file(self):
+        toml = copy_fixture("flex_1orb_dynamic")
+        path = toml.parent / "output" / "gap_dynamic.npz"
+        with np.load(path) as data:
+            members = {k: data[k] for k in data.files if k != "eigen_converged"}
+        np.savez(path, **members)
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_pairing_gap(toml)
+        self.assertIn("legacy=True", str(cm.exception))
+        gap = read_pairing_gap(toml, legacy=True)
+        self.assertIs(gap.converged, True)
+        self.assertEqual([n["marker"] for n in gap.meta["legacy_notes"]],
+                         ["eigen_converged"])
 
     def test_gap_eigenvalue_file_missing(self):
         toml = copy_fixture("sc_static")
@@ -539,7 +674,7 @@ class TestGap(unittest.TestCase):
         self.assertLess(_rel(gap.eigenvalue, ev.leading), 1e-7)
 
     def test_no_eliashberg_table(self):
-        with self.assertRaises(Exception) as cm:
+        with self.assertRaises(MissingOutputError) as cm:
             read_pairing_gap(fixture("rpa_1orb_reduced"))
         self.assertIn("[eliashberg]", str(cm.exception))
 

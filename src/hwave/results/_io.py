@@ -437,7 +437,7 @@ def _exact(mapping, key, default=None):
     return default
 
 
-def input_file_path(run, key, *, must_exist=True):
+def input_file_path(run, key, *, must_exist=True, reader=None):
     """The path of the input file ``[file.input.interaction] key`` of ``run``
     (a :class:`hwave.results.Run`), resolved as the solver resolves it, from
     ``run.root``:
@@ -455,12 +455,19 @@ def input_file_path(run, key, *, must_exist=True):
     The ``[file]``, ``[file.input]`` and ``[file.input.interaction]`` tables
     are found with their exact case, as qlms.run does.
 
+    ``reader="hwave_sc"`` resolves the file as hwave_sc does, for any
+    ``[mode] mode`` (hwave_sc never reads it): with the rules of UHFk, RPA
+    and FLEX (eliashberg/io.py, ``QLMSkInput``).
+
     Raises MissingOutputError when the key is not configured, or when
     ``must_exist`` is true and the file does not exist;
     UnsupportedLayoutError for a name that is not a string, or for a mode
-    other than UHFr, UHFk, RPA and FLEX."""
+    other than UHFr, UHFk, RPA and FLEX (without ``reader``)."""
     from hwave.results.run import require_mode
-    require_mode(run, ("UHFr", "UHFk", "RPA", "FLEX"))
+    if reader not in (None, "hwave_sc"):
+        raise ValueError("reader must be None or 'hwave_sc', got {!r}".format(reader))
+    if reader is None:
+        require_mode(run, ("UHFr", "UHFk", "RPA", "FLEX"))
     tables = []
     table = run.config
     for where, name in (("[file]", "file"), ("[file.input]", "input"),
@@ -479,7 +486,7 @@ def input_file_path(run, key, *, must_exist=True):
             path=run.input_path,
             hint="configure it in [file.input.interaction] of the input file")
     name = names[lookup]
-    if run.mode == "UHFr":
+    if run.mode == "UHFr" and reader is None:
         directory = _exact(info_input, "path_to_input", "")
     else:
         directory = names.get("path_to_input", "")
