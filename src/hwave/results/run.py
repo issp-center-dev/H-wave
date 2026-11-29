@@ -56,6 +56,7 @@ import logging
 import os
 from collections.abc import Mapping
 from types import MappingProxyType
+import dataclasses
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -278,7 +279,9 @@ class Run:
         ``eigen:spin-down``. RPA: ``chi0q`` and ``chiq``. FLEX: ``energy``,
         ``chi0q``, ``chiq``, ``sigma``, ``green``; ``chiq_s`` and
         ``chiq_c`` in every run that is not spin-orbital, configured or not
-        (default ``chiq_s.npz``/``chiq_c.npz``); ``longitudinal_bond``
+        (default ``chiq_s.npz``/``chiq_c.npz``), except when the Transfer
+        file is spin-resolved (``w90spin`` marker; see
+        ``meta["unresolved_outputs"]``); ``longitudinal_bond``
         (default ``longitudinal_bond.npz``) when ``[mode.param]
         longitudinal_bond_channels`` and ``longitudinal_bond_output_full``
         are true. RPA and FLEX write no ``scf_status``. An empty name
@@ -298,8 +301,10 @@ class Run:
         ``base_dir=``), ``unsupported_mode``, ``ignored_output_keys`` (keys
         in other case, which the solver does not read), ``ignored_keys``
         (every such key of an exact-case layer, these included, and the
-        ``[eliashberg]`` keys hwave_sc does not read) and
-        ``invalid_output_keys`` (a value that is not a file name).
+        ``[eliashberg]`` keys hwave_sc does not read),
+        ``invalid_output_keys`` (a value that is not a file name) and
+        ``unresolved_outputs`` with ``unresolved_note`` (FLEX channel files
+        not resolved for a spin-resolved Transfer).
     """
     root: Path
     base_dir_source: str
@@ -780,12 +785,55 @@ def open_run(toml_path, *, base_dir=None):
     if ignored:
         meta["ignored_keys"] = tuple(ignored)
 
-    return Run(root=root, base_dir_source=source, run_record=record,
-               input_path=toml.resolve(), config=_read_only(_solver_view(raw)),
-               mode=mode,
-               spin_orbital=spin_orbital, output_dir=output_dir,
-               outputs=MappingProxyType(outputs), meta=MappingProxyType(meta),
-               _sc_spin_orbital=sc_spin_orbital)
+    run = Run(root=root, base_dir_source=source, run_record=record,
+              input_path=toml.resolve(), config=_read_only(_solver_view(raw)),
+              mode=mode,
+              spin_orbital=spin_orbital, output_dir=output_dir,
+              outputs=MappingProxyType(outputs), meta=MappingProxyType(meta),
+              _sc_spin_orbital=sc_spin_orbital)
+    if mode == "FLEX" and ("chiq_s" in outputs or "chiq_c" in outputs):
+        run = _without_flex_channels_if_spinful(run)
+    return run
+
+
+def _without_flex_channels_if_spinful(run):
+    """``run`` without ``chiq_s``/``chiq_c`` when its Transfer file is
+    spin-resolved (the ``w90spin/<version>`` marker on line 1, read as the
+    k-space input reader reads it: read_input_k.py:144-145 with
+    ``wan90.read_w90_header_marker``). FLEX then takes the spinful route
+    and publishes only ``chiq`` unless the data are spin-diagonal
+    (flex.py ``_init_spin_orbital``, ``_phase_b_active_outputs``), which
+    the file names cannot tell: the two outputs are left unresolved, so a
+    channel file of an earlier run is never reported as this run's. A
+    Transfer file that cannot be read is treated the same way."""
+    from hwave.qlmsio.wan90 import read_w90_header_marker
+    from hwave.results._io import input_file_path
+    try:
+        transfer = input_file_path(run, "Transfer", must_exist=False)
+    except (MissingOutputError, UnsupportedLayoutError):
+        return run                   # the solver needs a Transfer to run at all
+    if not transfer.is_file():
+        return run
+    try:
+        marker = read_w90_header_marker(str(transfer))
+        why = None if marker is None else "declares the spin-resolved format {}/{}".format(
+            *marker)
+    except (OSError, UnicodeDecodeError) as exc:
+        why = "cannot be read ({})".format(exc)
+    if why is None:
+        return run
+    dropped = tuple(k for k in ("chiq_s", "chiq_c") if k in run.outputs)
+    outputs = {k: v for k, v in run.outputs.items() if k not in dropped}
+    meta = dict(run.meta)
+    meta["unresolved_outputs"] = dropped
+    meta["unresolved_note"] = (
+        "the Transfer file {} {}: FLEX then writes the spinful chiq and, unless "
+        "the one-body term is spin-diagonal, no chiq_s/chiq_c, so these are not "
+        "resolved (a file of that name may be from an earlier run)".format(
+            transfer, why))
+    logger.info("%s", meta["unresolved_note"])
+    return dataclasses.replace(run, outputs=MappingProxyType(outputs),
+                               meta=MappingProxyType(meta))
 
 
 def as_run(run_or_toml, *, base_dir=None):

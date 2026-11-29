@@ -799,6 +799,46 @@ class TestRpaFlexOutputs(unittest.TestCase):
         self.assertTrue(run.path("chiq").is_file())
         self.assertFalse((run.output_dir / "chiq_s.npz").exists())
 
+    def test_spin_resolved_transfer_leaves_channels_unresolved(self):
+        """A rerun with a spin-resolved (w90spin/1) Transfer and a Zeeman
+        term writes no chiq_s/chiq_c; the earlier run's files stay on disk
+        and must not be reported as this run's."""
+        from tests.results_fixtures import _load_toml, _write_toml as write_config
+        from tests.results_fixtures import run_input
+        toml = copy_fixture("flex_1orb_dynamic")
+        self.addCleanup(shutil.rmtree, toml.parent.parent, ignore_errors=True)
+        tree = toml.parent
+        stale = tree / "output" / "chiq_s.npz"
+        self.assertTrue(stale.is_file())
+        before = stale.stat().st_mtime_ns
+        self.assertEqual(open_run(toml).path("chiq_s"), open_run(toml).output_dir
+                         / "chiq_s.npz")
+        # the 7-column Transfer as a w90spin/1 file, plus h = +-0.1 on site
+        lines = (tree / "transfer.dat").read_text().splitlines()
+        rows = [line.split() for line in lines[4:] if line.strip()]
+        self.assertFalse(any(r[:5] == ["0", "0", "0", "1", "1"] for r in rows))
+        body = ["{} {} {} 1 1 {s} {s} {} {}".format(*r[:3], *r[5:7], s=s)
+                for r in rows for s in (0, 1)]
+        body += ["0 0 0 1 1 0 0 0.1 0.0", "0 0 0 1 1 1 1 -0.1 0.0"]
+        (tree / "transfer.dat").write_text("\n".join(
+            ["Transfer w90spin/1 (Zeeman)", "1", lines[2], lines[3]] + body) + "\n")
+        config = _load_toml(toml)
+        del config["eliashberg"]
+        config["mode"]["calc_scheme"] = "general"
+        config["mode"]["param"].update(flex_hartree_fock=True, IterationMax=5)
+        write_config(toml, config)
+        run_input(toml)
+        self.assertTrue((tree / "output" / "chiq.npz").stat().st_mtime_ns > before)
+        self.assertEqual(stale.stat().st_mtime_ns, before)       # not rewritten
+        run = open_run(toml)
+        self.assertNotIn("chiq_s", run.outputs)
+        self.assertNotIn("chiq_c", run.outputs)
+        self.assertEqual(run.meta["unresolved_outputs"], ("chiq_s", "chiq_c"))
+        self.assertIn("w90spin/1", run.meta["unresolved_note"])
+        with self.assertRaises(MissingOutputError):
+            run.path("chiq_s")
+        self.assertTrue(run.path("chiq").is_file())
+
     def test_longitudinal_bond_switches(self):
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)

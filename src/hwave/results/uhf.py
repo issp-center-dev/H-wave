@@ -121,7 +121,8 @@ def read_energy(run_or_toml, *, base_dir=None) -> Energy:
     Raises MissingOutputError when the output is not configured or its file
     is absent, or when the status file records zero SCF steps (the file is
     then left over from an earlier run; :func:`hwave.results.status.require_scf_steps`),
-    and UnsupportedLayoutError for a line that is not
+    and UnsupportedLayoutError for a run that is not a UHFr or UHFk run
+    (:func:`hwave.results.run.require_mode`), for a line that is not
     ``key = number``, for a key given twice (compared case-insensitively),
     or for a file with both ``ChemicalPotential`` and
     ``ChemicalPotential_<suffix>``."""

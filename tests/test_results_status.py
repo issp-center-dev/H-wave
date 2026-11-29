@@ -773,6 +773,10 @@ class TestFlexZeroSteps(unittest.TestCase):
                 with self.assertRaises(UnsupportedLayoutError) as cm:
                     require_scf_steps(run, "chiq_s")
                 self.assertIn("IterationMax", str(cm.exception))
+        # a string is refused although FLEX converts it with int() ("2" runs
+        # 2 steps): the reason says so
+        with self.assertRaisesRegex(UnsupportedLayoutError, r"int\(\)"):
+            require_scf_steps(self._run('IterationMax = "2"'), "chiq_s")
         for written in ("1.5", "true", "3"):
             require_scf_steps(self._run("IterationMax = {}".format(written)), "chiq_s")
         require_scf_steps(self._run(""), "chiq_s")                # the default 100

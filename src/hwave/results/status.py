@@ -257,10 +257,11 @@ def _flex_steps(run):
     With either switch, the solver requires an integer >= 0 that is not a
     boolean (flex.py ``_parse_phase_b_keys``). Without them it takes
     ``int(IterationMax)`` (flex.py ``_init_flex_param``), so ``false`` and
-    ``0.5`` give 0 steps; a negative number or a string is refused here
-    (the solver either stops before any output or converts a string with
-    ``int()``, and neither is read as a step count). Raises
-    UnsupportedLayoutError for a value refused."""
+    ``0.5`` give 0 steps. A negative number is refused here (the solver
+    stops in its first step without an output), and so is a string: the
+    solver converts it with ``int()`` (``"2"`` runs 2 steps; FLEX does not
+    run the UHF range check), which hwave.results does not reproduce.
+    Raises UnsupportedLayoutError for a value refused."""
     active = _flex_switches(run)
     value = run.param("IterationMax")
     if isinstance(value, bool):
@@ -285,8 +286,12 @@ def _flex_steps(run):
     if isinstance(value, bool) or (isinstance(value, numbers.Real)
                                    and math.isfinite(value) and value >= 0):
         return int(value), shown, active
-    raise refuse("not a number of SCF steps >= 0; hwave.results does not read the "
-                 "outputs of a run configured this way")
+    if isinstance(value, str):
+        raise refuse("a string IterationMax (the solver converts it with int()) is "
+                     "not read by hwave.results; write the number without quotes")
+    raise refuse("not a number of SCF steps >= 0 (a negative value stops FLEX "
+                 "before it writes any output), so no output is from this "
+                 "configuration")
 
 
 def _require_flex_steps(run, output):
