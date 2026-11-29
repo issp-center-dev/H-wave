@@ -99,6 +99,9 @@ SU2_NOTE = ("χ↑↑ ≠ χ↓↓: the spin-up-row χ_s is not 2χ_zz here; use
 #: the note of a negative static value (:func:`chi_peak`)
 NEGATIVE_NOTE = ("the static χ is negative at some q: the run is past the Stoner "
                  "(or charge) instability, so the maximum is not a physical peak")
+#: the orbital-pair order of the general FLEX files (flex.py
+#: ``FLEX.save_results``: axes (a, c, b, d))
+_PAIR_ORDER = "acbd"
 #: ties of :func:`chi_peak`, relative to the maximum
 TIE_RTOL = 1e-12
 
@@ -179,8 +182,12 @@ class Susceptibility:
         ``legacy_notes``; ``supercell`` (SubShape); the stored
         ``calc_scheme_requested``, ``scheme_resolution``, ``coeff_tail``
         and ``tail_endpoint`` where present; ``spin_resolved`` (a
-        spin-resolved Transfer); ``block_layout`` where stored (the bond
-        block layout of a spin-orbital bond FLEX run);
+        spin-resolved Transfer); ``block_layout`` (spin-orbital archives
+        only, as validated by H-wave): a dict ``{"value", "file",
+        "describes", "note"}``. The value (``"dense"`` or ``"sz_packed"``)
+        is the slot layout of the run's bond archive
+        (``longitudinal_bond``), stamped on this file as provenance; the
+        array ``values`` of this file is always dense;
         ``extra_members`` (members not read: the transverse and the
         bond-resolved channels); ``temperature_unverified`` and
         ``temperature_note`` for a run from ``chi0q_init``.
@@ -426,6 +433,22 @@ def _read_sus(run, key, legacy):
     if stored_scheme is not None and stored_scheme != scheme:
         raise _bad(path, "calc_scheme = {!r}, but member {!r} of shape {} has the {} "
                    "layout".format(stored_scheme, key, shapes[key], scheme))
+    # the orbital-pair order of the four-index FLEX files: FLEX stamps
+    # chi_orbital_layout = "acbd" on its general chiq (flex.py
+    # ``FLEX.save_results``) so that a later change of the order fails
+    # fast; RPA never writes the marker
+    pair_order = _text(path, scalars, shapes, "chi_orbital_layout")
+    if producer == "FLEX" and scheme == "general" and key == "chiq" and pair_order is None:
+        raise _bad(path, "the general FLEX chiq has no chi_orbital_layout marker; its "
+                   "orbital-pair order cannot be verified")
+    if pair_order is not None and (producer != "FLEX" or scheme != "general"
+                                   or pair_order != _PAIR_ORDER):
+        raise _bad(path, "chi_orbital_layout = {!r} does not fit a {} {} {} file (this "
+                   "version reads {!r} on general FLEX files only)".format(
+                       pair_order, scheme, producer, key, _PAIR_ORDER))
+    if "block_layout" in shapes and not marked_so:
+        raise _bad(path, "member 'block_layout' is written on spin-orbital archives "
+                   "only, and this file is not one")
 
     freq, freq_notes = file_frequency_axis(run, path, member=key, statistics="boson",
                                            legacy=legacy)
@@ -462,11 +485,17 @@ def _read_sus(run, key, legacy):
         check_same_run(prov, T=run.param("T"))
 
     meta = {"legacy_notes": notes, "supercell": tuple(sub)}
-    for name in ("calc_scheme_requested", "scheme_resolution", "tail_endpoint",
-                 "block_layout"):
+    for name in ("calc_scheme_requested", "scheme_resolution", "tail_endpoint"):
         value = _text(path, scalars, shapes, name)
         if value is not None:
             meta[name] = value
+    layout = _text(path, scalars, shapes, "block_layout")
+    if layout is not None:        # validated by fingerprint.validate_structure
+        meta["block_layout"] = {
+            "value": layout, "file": str(path),
+            "describes": "the slot layout of the run's bond archive "
+                         "(longitudinal_bond), recorded on this file as provenance",
+            "note": "the array of this file is dense whatever the value"}
     if "coeff_tail" in scalars:
         meta["coeff_tail"] = scalars["coeff_tail"]
     if scalars.get("spin_resolved") is True:

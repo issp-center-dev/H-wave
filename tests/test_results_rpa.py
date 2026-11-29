@@ -48,7 +48,7 @@ def edit_toml(toml, edit):
 def setUpModule():
     for name in ("rpa_1orb_reduced", "rpa_1orb_general", "rpa_1orb_window_nostatic",
                  "rpa_1orb_sublattice", "rpa_1orb_chi0_only", "rpa_1orb_from_init",
-                 "rpa_zeeman", "so_rpa"):
+                 "rpa_zeeman", "so_rpa", "so_rpa_2orb"):
         fixture(name)
 
 
@@ -308,6 +308,69 @@ class TestSpinOrbital(unittest.TestCase):
         self.assertLessEqual(sc.su2_residual, 1e-14)
         self.assertNotIn("su2_note", sc.meta)
 
+    def test_so_two_orbital_slots(self):
+        """Two physical orbitals: the spin-block index A = s * norb + a differs
+        from the interleaved 2 a + s of the input files."""
+        toml = fixture("so_rpa_2orb")
+        sus = read_chiq(toml)
+        self.assertEqual((sus.norb, sus.nd, sus.spin_layout), (2, 4, "spin_block"))
+        with np.load(open_run(toml).path("chiq")) as data:
+            chiq = data["chiq"]
+        a = np.arange(2)
+
+        def block(rows, cols):
+            return chiq[:, :, rows[:, None], rows[:, None], cols[None, :], cols[None, :]]
+
+        uu, ud, du = block(a, a), block(a, 2 + a), block(2 + a, a)
+        inter_uu, inter_ud = block(2 * a, 2 * a), block(2 * a, 2 * a + 1)
+        self.assertGreater(np.abs(ud - du).max(), 1e-3)
+        sc = read_spin_charge(toml)
+        np.testing.assert_array_equal(sc.chi_s, uu - ud)
+        np.testing.assert_array_equal(sc.chi_c, uu + ud)
+        np.testing.assert_array_equal(density_block(sus, 1, 0), du)
+        self.assertGreater(np.abs(sc.chi_s - (inter_uu - inter_ud)).max(), 1e-3)
+        self.assertGreater(sc.su2_residual, 1e-3)
+        chi0 = read_chi0q(toml)
+        self.assertEqual(chi0.spin_layout, "spin_block")
+        self.assertEqual(chi0.provenance.stage, "rpa_so")
+
+    def test_flex_pair_order(self):
+        # FLEX stamps chi_orbital_layout = "acbd" on its general chiq
+        for change in ({"chi_orbital_layout": "abcd"}, None):
+            with self.subTest(change):
+                toml = copy_fixture("so_flex")
+                path = open_run(toml).path("chiq")
+                if change is None:
+                    rewrite_npz(path, drop=["chi_orbital_layout"])
+                else:
+                    rewrite_npz(path, **change)
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    read_chiq(toml)
+                self.assertIn("chi_orbital_layout", str(cm.exception))
+        self.assertEqual(read_chiq(fixture("so_flex")).chi_convention, "spin_orbital")
+        toml = copy_fixture("rpa_1orb_general")
+        rewrite_npz(open_run(toml).path("chiq"), chi_orbital_layout="acbd")
+        with self.assertRaises(UnsupportedLayoutError):
+            read_chiq(toml)
+
+    def test_block_layout_context(self):
+        toml = fixture("flex_so_bond_chi")
+        for reader in (read_chi0q, read_chiq):
+            with self.subTest(reader.__name__):
+                sus = reader(toml)
+                self.assertEqual(sus.spin_layout, "spin_block")
+                self.assertEqual(sus.provenance.stage, "flex_so_bond")
+                layout = sus.meta["block_layout"]
+                self.assertEqual(layout["value"], "sz_packed")
+                self.assertEqual(layout["file"], str(sus.source))
+                self.assertIn("longitudinal_bond", layout["describes"])
+                self.assertIn("dense", layout["note"])
+        self.assertNotIn("block_layout", read_chiq(fixture("so_rpa")).meta)
+        copy = copy_fixture("rpa_1orb_reduced")
+        rewrite_npz(open_run(copy).path("chiq"), block_layout="dense")
+        with self.assertRaises(UnsupportedLayoutError):
+            read_chiq(copy)
+
     def test_so_marker_required(self):
         toml = copy_fixture("so_rpa")
         rewrite_npz(open_run(toml).path("chiq"),
@@ -419,15 +482,21 @@ class TestRuns(unittest.TestCase):
         self.assertIsNone(sc.freq.T)
         self.assertIs(sc.meta["temperature_unverified"], True)
         self.assertIn("chi0q_init", sc.meta["temperature_note"])
-        full = dataclasses.replace(sc, freq=read_spin_charge(fixture("rpa_1orb_reduced")).freq)
+        # chiq = [1 + chi0 W]^-1 chi0 does not involve T, so the run from the
+        # source bubble (written at T 0.6) reproduces the source run's chiq;
+        # compared with that run read directly, on its full frequency axis
+        full = read_spin_charge(fixture("rpa_1orb_reduced"))
+        self.assertIsNotNone(full.freq.values)
         corners = [(0, 0, 0), (0.5, 0, 0), (0.5, 0.5, 0), (0, 0, 0)]
-        for a, b in ((sc, full),):
-            pa, pb = chi_peak(a), chi_peak(b)
-            self.assertEqual(pa.q_index, pb.q_index)
-            self.assertAlmostEqual(pa.value, pb.value, delta=1e-14)
-            np.testing.assert_allclose(q_path(a, corners).values, q_path(b, corners).values,
-                                       rtol=0, atol=1e-14)
-            np.testing.assert_allclose(on_grid(a), on_grid(b), rtol=0, atol=1e-14)
+        pa, pb = chi_peak(sc), chi_peak(full)
+        self.assertEqual(pa.q_index, pb.q_index)
+        self.assertAlmostEqual(pa.value, pb.value, delta=1e-14)
+        self.assertAlmostEqual(pa.value, 3.346673578106869, delta=1e-10 * 3.35)
+        np.testing.assert_allclose(q_path(sc, corners).values, q_path(full, corners).values,
+                                   rtol=0, atol=1e-14)
+        np.testing.assert_allclose(on_grid(sc), on_grid(full), rtol=0, atol=1e-14)
+        np.testing.assert_allclose(on_grid(sc, channel="c"), on_grid(full, channel="c"),
+                                   rtol=0, atol=1e-14)
         # the configured T (0.3) does not enter any number of this run
         patched = edit_toml(copy_fixture("rpa_1orb_from_init"),
                             lambda c: c["mode"]["param"].update(T=0.9))

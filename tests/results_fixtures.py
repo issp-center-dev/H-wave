@@ -83,6 +83,13 @@ Fixtures (each later task adds the ones it uses):
   as an input file (two orbitals, 2 x 2, general ring RPA, a Zeeman
   Extern with ``coeff_extern = 1``): a spin-diagonal bubble; its archives
   equal the committed ones of tests/so_provenance_ref/run_rpa_non_so.
+* ``so_rpa_2orb``: a spin-orbital general RPA run with two physical
+  orbitals (complex inter-orbital hopping, a Zeeman field +-0.4 and an
+  on-site spin flip on orbital 0; T 0.5, mu 0.4, CellShape [4, 1, 1],
+  Nmat 16, U = 4 on both orbitals): the spin-block and interleaved orders
+  differ.
+* ``flex_so_bond_chi``: ``flex_so_bond`` with ``chi0q`` and ``chiq``
+  configured (their archives carry ``block_layout = "sz_packed"``).
 * ``rpa_legacy``: **not run**; tests/sc/legacy_golden/chi0q.npz (only the
   ``chi0q`` member, ``(128, 16, 1, 1)``, no marker) as ``output/chi0q.npz``
   with an RPA input for its model (tests/rpa/input, CellShape [4, 4, 1],
@@ -913,6 +920,76 @@ def _build_so_flex(dest):
     return toml
 
 
+#: the one-body rows (R, a, b, t) of ``so_rpa_2orb`` over the PHYSICAL
+#: orbitals a, b (spin-independent part); every row has its Hermitian partner
+_SO2_ROWS = (((1, 0, 0), 0, 0, 1.0), ((-1, 0, 0), 0, 0, 1.0),
+             ((1, 0, 0), 1, 1, 0.6), ((-1, 0, 0), 1, 1, 0.6),
+             ((0, 0, 0), 1, 1, 0.3), ((0, 0, 0), 0, 1, 0.5), ((0, 0, 0), 1, 0, 0.5),
+             ((1, 0, 0), 0, 1, 0.2 + 0.3j), ((-1, 0, 0), 1, 0, 0.2 - 0.3j))
+#: the Zeeman field (+ on spin up) and the on-site spin flip of orbital 0
+_SO2_ZEEMAN = 0.4
+_SO2_FLIP = 0.15 + 0.1j
+
+
+def _build_so_rpa_2orb(dest):
+    # two physical orbitals in spin-orbital mode (interleaved file index
+    # 2 * orb + spin), so that spin-block and interleaved orders differ
+    dest.mkdir(parents=True)
+    rows = {}
+    for R, a, b, t in _SO2_ROWS:
+        for spin in (0, 1):
+            rows[(R, 2 * a + spin, 2 * b + spin)] = complex(t)
+    for a in (0, 1):
+        rows[((0, 0, 0), 2 * a, 2 * a)] = complex(_SO2_ZEEMAN)
+        rows[((0, 0, 0), 2 * a + 1, 2 * a + 1)] = complex(-_SO2_ZEEMAN)
+    rows[((0, 0, 0), 0, 1)] = complex(_SO2_FLIP)
+    rows[((0, 0, 0), 1, 0)] = complex(_SO2_FLIP).conjugate()
+    cells = sorted({R for R, _, _ in rows})
+    lines = ["Transfer (2 physical orbitals, spin-orbital)", "4", str(len(cells)),
+             " ".join(["1"] * len(cells))]
+    for (R, a, b), t in sorted(rows.items()):
+        lines.append("{} {} {} {} {} {:.12f} {:.12f}".format(*R, a + 1, b + 1,
+                                                            t.real, t.imag))
+    (dest / "transfer.dat").write_text("\n".join(lines) + "\n")
+    (dest / "geom.dat").write_text("1 0 0\n0 1 0\n0 0 1\n4\n0 0 0\n0 0 0\n"
+                                   "0.5 0 0\n0.5 0 0\n")
+    shutil.copy(_SPIN_INPUT / "coulombintra.dat", dest / "coulombintra.dat")
+    config = {
+        "log": {"print_level": 0},
+        "mode": {"mode": "RPA", "enable_spin_orbital": True,
+                 "calc_scheme": "general", "param": {
+                     "T": 0.5, "mu": 0.4, "CellShape": [4, 1, 1],
+                     "SubShape": [1, 1, 1], "Nmat": 16}},
+        "file": {"input": {"path_to_input": ".", "interaction": {
+            "path_to_input": ".", "Geometry": "geom.dat",
+            "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat"}},
+            "output": {"path_to_output": "output", "chi0q": "chi0q",
+                       "chiq": "chiq"}},
+    }
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
+def _build_flex_so_bond_chi(dest):
+    # flex_so_bond with chi0q and chiq configured: their archives carry
+    # the run's bond block layout ("sz_packed")
+    from tests import so_bond_flex_fixtures as SBF
+    dest.mkdir(parents=True)
+    config = SBF.write_flex_case(
+        str(dest), SBF.ZEEMAN_SZ_ALL,
+        param={"longitudinal_bond_output_full": True},
+        output={"green": "green.npz", "longitudinal_bond": "longitudinal_bond.npz",
+                "chi0q": "chi0q.npz", "chiq": "chiq.npz"})
+    config.setdefault("log", {})["print_level"] = 0
+    config["file"]["output"]["path_to_output"] = "output"
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
 def _build_flex_so_bond(dest):
     # the spin-orbital bond FLEX run of tests/so_bond_flex_fixtures.py
     # (IterationMax 1, so not converged), written as an input file
@@ -939,6 +1016,8 @@ _BUILDERS = {
     "rpa_legacy": _build_rpa_legacy,
     "rpa_1orb_sublattice": _build_rpa_1orb_sublattice,
     "rpa_zeeman": _build_rpa_zeeman,
+    "so_rpa_2orb": _build_so_rpa_2orb,
+    "flex_so_bond_chi": _build_flex_so_bond_chi,
     "flex_2orb_general": _build_flex_2orb_general,
     "flex_so_bond": _build_flex_so_bond,
     "rpa_1orb_chi0_only": _build_rpa_1orb_chi0_only,
