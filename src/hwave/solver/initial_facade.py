@@ -57,6 +57,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from . import hamiltonian_k
+from .declarations import REAL_COEFFICIENT_TYPES_WITH_AGGREGATE, find_complex_coefficient
 from .fold import fold_layout, unfold_layout
 from .hamiltonian_k import to_k
 from .host_memory import HostMemory, available_host_bytes
@@ -102,27 +103,26 @@ _OUTPUT_KEYS = ("path_to_output", "energy", "eigen", "green", "onebodyg",
 #: that is not the mean field of the documented Hamiltonian (with or
 #: without the Fock term) and a vertex that is not Hermitian. PairHop is
 #: complex-safe and is not listed; CoulombIntra is on-site and real by its
-#: Hermitian closure.
-REAL_TWO_BODY_TYPES = ("Coulomb", "CoulombInter", "Hund", "Ising", "Exchange", "PairLift")
+#: Hermitian closure. The rule and its tolerance are the solvers' own
+#: (``declarations.find_complex_coefficient``, issue #378).
+REAL_TWO_BODY_TYPES = REAL_COEFFICIENT_TYPES_WITH_AGGREGATE
 
 
 def _refuse_complex_couplings(toml_path, param_ham):
     """``ValueError`` naming the first complex coefficient of a table of
-    :data:`REAL_TWO_BODY_TYPES` (term, bond and 1-based orbitals)."""
-    for name in REAL_TWO_BODY_TYPES:
-        table = param_ham.get(name)
-        if not table:
-            continue
-        for (irvec, orbvec), v in table.items():
-            if complex(v).imag != 0:
-                raise ValueError(
-                    "{}: {} has the complex coefficient {} at R = {}, orbitals ({}, {}) "
-                    "(1-based). hwave.initial accepts complex coefficients only for "
-                    "PairHop: for {} the solver's mean-field potential is not that of "
-                    "the documented Hamiltonian when the coefficient is complex. Use "
-                    "real coefficients.".format(
-                        toml_path, name, complex(v), tuple(int(r) for r in irvec),
-                        int(orbvec[0]) + 1, int(orbvec[1]) + 1, name))
+    :data:`REAL_TWO_BODY_TYPES` (term, bond and 1-based orbitals), in the
+    order and with the tolerance of
+    :func:`declarations.find_complex_coefficient`."""
+    found = find_complex_coefficient(param_ham, REAL_TWO_BODY_TYPES)
+    if found is None:
+        return
+    name, (irvec, (a, b)), v = found
+    raise ValueError(
+        "{}: {} has the complex coefficient {} at R = {}, orbitals ({}, {}) "
+        "(1-based). hwave.initial accepts complex coefficients only for "
+        "PairHop: for {} the solver's mean-field potential is not that of "
+        "the documented Hamiltonian when the coefficient is complex. Use "
+        "real coefficients.".format(toml_path, name, v, irvec, a + 1, b + 1, name))
 
 
 # eq=False: the fields hold arrays (identity comparison and hash)
@@ -299,6 +299,9 @@ def _build_solver(toml_path, *, subshape=None, with_green=False, param=None,
         read_io = QLMSkInput(info_inputfile)
         ham_info = read_io.get_param("ham")
         green_info = read_io.get_param("green") if with_green else {}
+        # before the solver, which refuses the same coefficients with
+        # logger.error + exit (issue #378): this message names the TOML
+        _refuse_complex_couplings(toml_path, ham_info)
         solver = UHFk(ham_info, info_log, info_mode)
         if prologue:
             solver._make_ham_trans()
@@ -436,8 +439,6 @@ def load_problem(toml_path, *, subshape=None):
         complex coefficient in a table of :data:`REAL_TWO_BODY_TYPES`.
     """
     solver, _, input_files = _build_solver(toml_path, subshape=subshape)
-    _refuse_complex_couplings(toml_path, solver.param_ham_orig if solver.has_sublattice
-                              else solver.param_ham)
     # every container of the problem is a read-only copy (arrays included),
     # so no consumer can change the model another call sees
     param_ham_orig = _deep_frozen(

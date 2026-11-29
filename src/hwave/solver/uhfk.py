@@ -5,6 +5,7 @@ from .base import solver_base
 from .perf import do_profile
 from . import fold
 from .kgrid import reverse_fft_axes
+from . import declarations
 from . import hartree_fock
 from . import spin_orbital
 from . import hamiltonian_k
@@ -551,9 +552,29 @@ class UHFk(solver_base):
         """
         self._check_cellsize()
         self._check_orbital_index()
+        self._check_real_coefficients()
         self._drop_spin_block_transfer()
         self._check_hermite()
         self._check_spin_orbital_compatibility()
+
+    def _check_real_coefficients(self):
+        """Refuse a complex coefficient on CoulombInter, Hund, Ising,
+        Exchange, PairLift or the aggregate Coulomb table (issue #378).
+
+        For these types the Hartree-Fock kernel keeps the declared complex
+        value, so the potential it builds is not Hermitian, with or without
+        the Fock term. The first offending row (ascending ``(R, a, b)``) is
+        named; an imaginary part within the tolerance of
+        ``declarations.has_refused_imaginary_part`` is accepted (and kept
+        as declared). Transfer and PairHop stay complex. Runs on the
+        declarations as read, before the sublattice fold, in every mode.
+        """
+        found = declarations.find_complex_coefficient(
+            self.param_ham, declarations.REAL_COEFFICIENT_TYPES_WITH_AGGREGATE)
+        if found is not None:
+            logger.error(declarations.complex_coefficient_message(
+                found, "UHFk", getattr(self.param_ham, "source_files", None)))
+            exit(1)
 
     def _drop_spin_block_transfer(self):
         """Normalize a normal-mode Transfer once, at the boundary.

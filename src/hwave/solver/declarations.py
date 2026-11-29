@@ -48,7 +48,10 @@ Relation to UHFk: ``uhfk.py`` stores the HERMITIAN mean for every type
 (its table is contracted over both ordered orbital pairs, so a complex
 same-operator coefficient p appears as p + conj(p) there). The two
 conventions give the same physical Hamiltonian; the full
-adjudication note lives in :func:`symmetrise_k`'s docstring.
+adjudication note lives in :func:`symmetrise_k`'s docstring. The
+Hartree-Fock kernel does not drop that imaginary part, so since issue #378
+UHFk (and every route into the kernel) refuses a complex coefficient on
+:data:`REAL_COEFFICIENT_TYPES` (:func:`find_complex_coefficient`).
 """
 
 import numpy as np
@@ -163,6 +166,78 @@ def symmetrise_k(inter_k):
 #: agree by construction (issue #93).
 REVERSE_ATOL = 1e-10
 REVERSE_RTOL = 1e-8
+
+
+#: the two-body types whose coefficient must be real (issue #378; the
+#: spin-orbital compiler's rule, ``so_records.compile_interaction``). The
+#: entry and its partner ``(-R, b, a)`` either multiply the same operator
+#: or (Exchange) the Hermitian conjugate, so a complex coefficient has no
+#: operator content in the documented convention, while the Hartree-Fock
+#: kernel keeps it and builds a potential that is not Hermitian. PairHop
+#: (and the one-body Transfer) carry a physical complex phase and are not
+#: listed; CoulombIntra is real by its Hermitian closure.
+REAL_COEFFICIENT_TYPES = ("CoulombInter", "Hund", "Ising", "Exchange", "PairLift")
+
+#: :data:`REAL_COEFFICIENT_TYPES` with the aggregate ``Coulomb`` table in
+#: front, for the readers that keep it unsplit (its off-diagonal rows are
+#: CoulombInter rows)
+REAL_COEFFICIENT_TYPES_WITH_AGGREGATE = ("Coulomb",) + REAL_COEFFICIENT_TYPES
+
+
+def has_refused_imaginary_part(v):
+    """True when ``|Im v| > REVERSE_ATOL + REVERSE_RTOL * |v|``: the
+    tolerance below which a coefficient of :data:`REAL_COEFFICIENT_TYPES`
+    counts as real (the Hermitian-closure tolerance)."""
+    v = complex(v)
+    return abs(v.imag) > REVERSE_ATOL + REVERSE_RTOL * abs(v)
+
+
+def find_complex_coefficient(tables, types=REAL_COEFFICIENT_TYPES):
+    """The first coefficient of ``tables`` with an imaginary part beyond
+    the tolerance of :func:`has_refused_imaginary_part`.
+
+    ``tables`` maps a type name (looked up case-insensitively) to a
+    declaration table ``{((Rx, Ry, Rz), (a, b)): v}`` with 0-based
+    orbitals. The types are searched in the order of ``types``, each table
+    in ascending ``(Rx, Ry, Rz, a, b)`` order.
+
+    Returns
+    -------
+    tuple or None
+        ``(name, (R, (a, b)), v)`` with ``name`` as spelled in ``types``,
+        ``R`` a tuple of ints and ``v`` complex; None when every
+        coefficient is real within the tolerance.
+    """
+    by_lower = {str(k).lower(): k for k in tables.keys()}
+    for name in types:
+        key = by_lower.get(name.lower())
+        if key is None or not tables[key]:
+            continue
+        table = tables[key]
+        rows = sorted(
+            ((tuple(int(x) for x in irvec), (int(orbvec[0]), int(orbvec[1]))), v)
+            for (irvec, orbvec), v in table.items())
+        for row, v in rows:
+            if has_refused_imaginary_part(v):
+                return name, row, complex(v)
+    return None
+
+
+def complex_coefficient_message(found, solver, source_files=None):
+    """The refusal message of :func:`find_complex_coefficient`'s result
+    ``found`` for the solver named ``solver``; ``source_files`` maps a
+    lower-case type name to its file (optional)."""
+    name, (R, (a, b)), v = found
+    f = (source_files or {}).get(name.lower())
+    return (
+        "{n} coefficient at R={R} orbitals ({a}, {b}) (1-based){w} is complex: {v}. "
+        "For {n} the entry and its partner (-R, b, a) denote one real coupling, and the "
+        "Hartree-Fock potential {s} builds from a complex coefficient is not Hermitian "
+        "(with or without the Fock term); only Transfer and PairHop may carry a complex "
+        "coefficient. Use a real coefficient; an imaginary part up to "
+        "{atol:g} + {rtol:g} * |v| is accepted as zero.".format(
+            n=name, R=R, a=a + 1, b=b + 1, w=" in {}".format(f) if f else "", v=v,
+            s=solver, atol=REVERSE_ATOL, rtol=REVERSE_RTOL))
 
 
 def validate_no_onsite_same_orbital_inter(itype, table, source=""):

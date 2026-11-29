@@ -2110,6 +2110,7 @@ class FLEX(RPA):
         else:
             self._phase_b_seed = self._assemble_static_seed(green_info, expected)
         split = self._validate_phase_b_interactions()
+        self._refuse_complex_hf_coefficients("flex_hartree_fock = true")
         self._hf_tables = flex_hf.build_flex_hf_tables(self.ham_info.param_ham, norb, shape)
         if self._so_bond:
             self._so_admission = self._so_bond_preflight(split)
