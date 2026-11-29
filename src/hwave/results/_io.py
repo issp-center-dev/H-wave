@@ -9,6 +9,10 @@
   outputs.
 * :func:`input_file_path`: where the solver read an input file of
   ``[file.input.interaction]`` from.
+* :func:`file_input_value`: an RPA/FLEX ``[file.input]`` key that the
+  solvers match in any case (``trans_mod``, ``green_init``, ``chi0q_init``).
+* :func:`solver_check`: run a validator of the solver and turn its refusal
+  into an UnsupportedLayoutError.
 
 Legacy table (``check_markers``), one row per marker:
 
@@ -40,7 +44,7 @@ from hwave.results.errors import MissingOutputError, UnsupportedLayoutError
 
 __all__ = ["open_npz", "npz_member", "member_shapes", "scalar_members", "read_key_value_text",
            "Geometry", "read_geometry", "MARKER_KINDS", "check_markers",
-           "input_file_path"]
+           "input_file_path", "file_input_value", "solver_check"]
 
 #: the sign convention UHFk writes (uhfk.py:1872, 1969-1975)
 MOMENTUM_CONVENTION = "e_plus_ikR"
@@ -493,3 +497,54 @@ def input_file_path(run, key, *, must_exist=True):
             hint="if H-wave was started from another directory, pass "
                  "base_dir=<that directory>")
     return path
+
+
+#: the ``[file.input]`` keys that RPA and FLEX match in any case
+#: (rpa.py ``_case_insensitive_file_input``, used by ``RPA.read_init`` and
+#: ``FLEX.read_init``)
+CASE_INSENSITIVE_FILE_INPUT = ("trans_mod", "green_init", "chi0q_init")
+
+
+def file_input_value(run, key):
+    """``[file.input] key`` of ``run`` for one of
+    :data:`CASE_INSENSITIVE_FILE_INPUT`, matched in any case as RPA and FLEX
+    match it; ``None`` when absent. Two spellings of the key raise
+    UnsupportedLayoutError, as the solvers refuse them."""
+    if key not in CASE_INSENSITIVE_FILE_INPUT:
+        raise ValueError("{!r} is not a case-insensitive [file.input] key; expected "
+                         "one of {}".format(key, ", ".join(CASE_INSENSITIVE_FILE_INPUT)))
+    info_input = _exact(_exact(run.config, "file", {}), "input", {})
+    if not isinstance(info_input, Mapping):
+        raise UnsupportedLayoutError("[file.input] is not a table in {}".format(
+            run.input_path), path=run.input_path)
+    spellings = [k for k in info_input if str(k).lower() == key]
+    if len(spellings) > 1:
+        raise UnsupportedLayoutError(
+            "[file.input] {} is given more than once with different spellings ({}) in "
+            "{}; H-wave matches this key in any case and refuses such an input"
+            .format(key, ", ".join(repr(k) for k in spellings), run.input_path),
+            path=run.input_path, hint="keep one spelling")
+    return info_input[spellings[0]] if spellings else None
+
+
+def solver_check(fn, *args, path, check=None, hint=None, **kwargs):
+    """``fn(*args, **kwargs)``, a validator of the H-wave solvers (such as
+    ``fingerprint.validate_structure`` or ``rpa.validate_momentum_convention``)
+    run on the file ``path``. Its refusal (``SOArchiveError`` or any other
+    ValueError) becomes an UnsupportedLayoutError with the original message,
+    ``meta["check"]`` (the ``check`` attribute of the solver's error when it
+    has one, else ``check``, else the validator's name) and a hint naming the
+    file. ``hint`` replaces that hint: a string, or a function of the
+    solver's error returning ``(check, hint)``."""
+    try:
+        return fn(*args, **kwargs)
+    except ValueError as exc:   # SOArchiveError is a ValueError
+        name = getattr(exc, "check", None) or check or getattr(fn, "__name__", "check")
+        text = "regenerate {} with the current H-wave".format(Path(path).name)
+        if callable(hint):
+            name, text = hint(exc)
+        elif hint is not None:
+            text = hint
+        raise UnsupportedLayoutError(
+            str(exc), path=path, hint=text,
+            meta={"check": name, "validator": getattr(fn, "__name__", repr(fn))}) from None

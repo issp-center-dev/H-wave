@@ -67,8 +67,23 @@ Fixtures (each later task adds the ones it uses):
   [8, 8, 1], Nmat 64; ``chi0q`` and ``chiq``.
 * ``rpa_1orb_chi0_only``: the same without CoulombIntra: ``chiq`` is
   configured but not written.
+* ``rpa_1orb_general``: ``rpa_1orb_reduced`` with ``calc_scheme =
+  "general"``.
+* ``rpa_1orb_window``: ``rpa_1orb_reduced`` with ``matsubara_frequency =
+  [30, 34]`` (``freq_index = [30 .. 34]``, the static index 32 at position
+  2); ``rpa_1orb_window_nostatic``: the same with ``[0, 3]`` (no static
+  frequency stored).
+* ``rpa_1orb_from_init``: the ``rpa_1orb_reduced`` model at T 0.3, started
+  from ``rpa_1orb_reduced``'s chi0q.npz (written at T 0.6) through
+  ``[file.input] chi0q_init = "chi0q_source.npz"``: the outputs keep the
+  source's frequency axis, whose temperature no file records.
+* ``rpa_legacy``: **not run**; tests/sc/legacy_golden/chi0q.npz (only the
+  ``chi0q`` member, ``(128, 16, 1, 1)``, no marker) as ``output/chi0q.npz``
+  with an RPA input for its model (tests/rpa/input, CellShape [4, 4, 1],
+  T 1, Nmat 128).
 * ``flex_2orb_reduced``: docs/tutorial/Hubbard/FLEX/2orb without CoulombInter
   and Hund, ``calc_scheme = "reduced"``, ``energy = "energy.dat"``.
+* ``flex_2orb_general``: the same with ``calc_scheme = "general"``.
 * ``flex_1orb_dynamic``: docs/tutorial/Hubbard/FLEX/1orb with CellShape
   [4, 4, 1], Nmat 32, ``energy = "energy.dat"`` and a dynamic
   ``[eliashberg]`` table (``chi0q_mode = "flex"``), then hwave_sc.
@@ -83,6 +98,11 @@ Fixtures (each later task adds the ones it uses):
   default ``longitudinal_bond.npz``.
 * ``flex_bond_zero_steps``: the same with ``IterationMax = 0``: only
   ``energy``, ``green`` and ``sigma`` are written.
+* ``flex_so_bond``: the spin-orbital bond FLEX run of
+  ``tests.so_bond_flex_fixtures.write_flex_case`` (``ZEEMAN_SZ_ALL``,
+  ``longitudinal_bond_output_full = true``, IterationMax 1, so not
+  converged), written as an input file: ``green.npz`` and the schema-4
+  ``longitudinal_bond.npz``.
 * ``sc_static`` / ``sc_static_triplet``: docs/tutorial/Hubbard/SC with
   CellShape [8, 8, 1], Nmat 64: hwave on input.toml, then hwave_sc on
   input.toml and on input_triplet.toml (one tree, two inputs).
@@ -610,6 +630,67 @@ def _build_rpa_1orb_reduced(dest):
     return _build_rpa_1orb(dest, "reduced")
 
 
+def _build_rpa_1orb_general(dest):
+    return _build_rpa_1orb(dest, "general")
+
+
+def _build_rpa_1orb_window(dest, window=(30, 34)):
+    dest.mkdir(parents=True)
+    for name in ("geom.dat", "transfer.dat", "coulombintra.dat"):
+        shutil.copy(_RPA_SAMPLE / name, dest / name)
+    config = _rpa_1orb_config("reduced")
+    config["mode"]["param"]["matsubara_frequency"] = list(window)
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
+def _build_rpa_1orb_window_nostatic(dest):
+    return _build_rpa_1orb_window(dest, window=(0, 3))
+
+
+def _build_rpa_1orb_from_init(dest):
+    # the rpa_1orb_reduced model at T = 0.3 from rpa_1orb_reduced's chi0q
+    # (written at T = 0.6): neither file records the source temperature
+    dest.mkdir(parents=True)
+    for name in ("geom.dat", "transfer.dat", "coulombintra.dat"):
+        shutil.copy(_RPA_SAMPLE / name, dest / name)
+    shutil.copy(fixture("rpa_1orb_reduced").parent / "output" / "chi0q.npz",
+                dest / "chi0q_source.npz")
+    config = _rpa_1orb_config("reduced")
+    config["mode"]["param"]["T"] = 0.3
+    config["file"]["input"]["chi0q_init"] = "chi0q_source.npz"
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
+def _build_rpa_legacy(dest):
+    # not run: the committed pre-marker chi0q (only the chi0q member) with an
+    # input for its model (tests/sc/legacy_golden/generate_golden.py)
+    dest.mkdir(parents=True)
+    for name in ("geom.dat", "transfer.dat", "coulombintra.dat"):
+        shutil.copy(REPO / "tests" / "rpa" / "input" / name, dest / name)
+    (dest / "output").mkdir()
+    shutil.copy(REPO / "tests" / "sc" / "legacy_golden" / "chi0q.npz",
+                dest / "output" / "chi0q.npz")
+    config = {
+        "log": {"print_level": 0},
+        "mode": {"mode": "RPA", "param": {
+            "T": 1.0, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
+            "Nmat": 128, "filling": 0.5}},
+        "file": {"input": {"path_to_input": "./", "interaction": {
+            "path_to_input": "./", "Geometry": "geom.dat",
+            "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat"}},
+            "output": {"path_to_output": "output", "chi0q": "chi0q"}},
+    }
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    return toml
+
+
 def _build_rpa_1orb_chi0_only(dest):
     toml = _build_rpa_1orb(dest, "reduced", interaction=False)
     if (dest / "output" / "chiq.npz").exists():
@@ -617,18 +698,22 @@ def _build_rpa_1orb_chi0_only(dest):
     return toml
 
 
-def _build_flex_2orb_reduced(dest):
+def _build_flex_2orb_reduced(dest, scheme="reduced"):
     _copy_inputs(REPO / "docs" / "tutorial" / "Hubbard" / "FLEX" / "2orb", dest)
     toml = dest / "input.toml"
     config = _load_toml(toml)
     config["log"]["print_level"] = 0
-    config["mode"]["calc_scheme"] = "reduced"
+    config["mode"]["calc_scheme"] = scheme
     files = config["file"]["input"]["interaction"]
     del files["CoulombInter"], files["Hund"]
     config["file"]["output"]["energy"] = "energy.dat"
     _write_toml(toml, config)
     _run(toml)
     return toml
+
+
+def _build_flex_2orb_general(dest):
+    return _build_flex_2orb_reduced(dest, scheme="general")
 
 
 def _flex_1orb_config(dest):
@@ -782,8 +867,32 @@ def _build_so_flex(dest):
     return toml
 
 
+def _build_flex_so_bond(dest):
+    # the spin-orbital bond FLEX run of tests/so_bond_flex_fixtures.py
+    # (IterationMax 1, so not converged), written as an input file
+    from tests import so_bond_flex_fixtures as SBF
+    dest.mkdir(parents=True)
+    config = SBF.write_flex_case(
+        str(dest), SBF.ZEEMAN_SZ_ALL,
+        param={"longitudinal_bond_output_full": True},
+        output={"green": "green.npz", "longitudinal_bond": "longitudinal_bond.npz"})
+    config.setdefault("log", {})["print_level"] = 0
+    config["file"]["output"]["path_to_output"] = "output"
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
 _BUILDERS = {
     "rpa_1orb_reduced": _build_rpa_1orb_reduced,
+    "rpa_1orb_general": _build_rpa_1orb_general,
+    "rpa_1orb_window": _build_rpa_1orb_window,
+    "rpa_1orb_window_nostatic": _build_rpa_1orb_window_nostatic,
+    "rpa_1orb_from_init": _build_rpa_1orb_from_init,
+    "rpa_legacy": _build_rpa_legacy,
+    "flex_2orb_general": _build_flex_2orb_general,
+    "flex_so_bond": _build_flex_so_bond,
     "rpa_1orb_chi0_only": _build_rpa_1orb_chi0_only,
     "flex_2orb_reduced": _build_flex_2orb_reduced,
     "flex_1orb_dynamic": _build_flex_1orb_dynamic,

@@ -10,13 +10,19 @@ and order parameters. :func:`read_bands`, :func:`read_uhfk_green` and
 order parameters.
 :func:`order_parameters_from_density` gives the spin and charge order
 parameters of a one-cell density.
+:class:`FrequencyAxis` and :class:`QGrid` describe the Matsubara and momentum
+axes of the RPA, FLEX and hwave_sc outputs. :func:`read_provenance` reads the
+provenance of a spin-orbital archive, and :func:`check_same_run` checks that
+such archives come from one run at the configured temperature.
 """
+from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, ResultsError,
     RunRecordError, UnsupportedLayoutError)
 from hwave.results.order import (
     OrderParameters, cosine_amplitude, order_parameters_from_density,
     sum_rule_tolerance)
+from hwave.results.provenance import Provenance, check_same_run, read_provenance
 from hwave.results.run import (
     Run, as_run, open_run, read_run_record, run_record_path, write_run_record)
 from hwave.results.status import ScfStatus, read_scf_status
@@ -43,4 +49,5 @@ __all__ = [
     "so_density_from_green",
     "OrderParameters", "order_parameters_from_density", "sum_rule_tolerance",
     "cosine_amplitude",
+    "FrequencyAxis", "QGrid", "Provenance", "read_provenance", "check_same_run",
 ]
