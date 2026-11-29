@@ -303,15 +303,15 @@ class TestOutputNames(_TmpDir):
         self.assertEqual(got, expected)
 
     def test_unsupported_mode_opens_empty(self):
-        toml = _write_toml(self.tmp, '[mode]\nmode = "RPA"\n[file.output]\n'
+        toml = _write_toml(self.tmp, '[mode]\nmode = "SC"\n[file.output]\n'
                                      'chi0q = "chi0q"\n')
         run = open_run(toml)
-        self.assertEqual(run.mode, "RPA")
+        self.assertEqual(run.mode, "SC")
         self.assertEqual(run.outputs, {})
-        self.assertEqual(run.meta["unsupported_mode"], "RPA")
+        self.assertEqual(run.meta["unsupported_mode"], "SC")
         with self.assertRaises(MissingOutputError) as cm:
             run.path("chi0q")
-        self.assertIn("RPA", str(cm.exception))
+        self.assertIn("SC", str(cm.exception))
 
 
 class TestOpenRunRefusals(_TmpDir):
@@ -723,6 +723,337 @@ class TestSquareOracle(unittest.TestCase):
         m, e = neel_gap_equation(16, 2.0)
         self.assertAlmostEqual(m, 0.1917429137967485, delta=1e-12)
         self.assertAlmostEqual(e, -291.4365477135228, delta=1e-9)
+
+
+RPA_HEAD = '[mode]\nmode = "RPA"\n[mode.param]\nT = 0.5\n'
+FLEX_HEAD = '[mode]\nmode = "FLEX"\n[mode.param]\nT = 0.5\n'
+
+
+class TestRpaFlexOutputs(unittest.TestCase):
+    """Output names of real RPA and FLEX runs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rpa = fixture("rpa_1orb_reduced")
+        cls.rpa_chi0 = fixture("rpa_1orb_chi0_only")
+        cls.flex = fixture("flex_2orb_reduced")
+        cls.bond = fixture("flex_bond")
+        cls.so_flex = fixture("so_flex")
+
+    def test_rpa_outputs(self):
+        run = open_run(self.rpa)
+        self.assertEqual(run.mode, "RPA")
+        self.assertNotIn("unsupported_mode", run.meta)
+        self.assertEqual(run.path("chi0q"), run.output_dir / "chi0q.npz")
+        self.assertEqual(run.path("chiq"), run.output_dir / "chiq.npz")
+        self.assertEqual(sorted(run.outputs), ["chi0q", "chiq"])
+        # RPA writes no status file and reads no print_check
+        self.assertNotIn("scf_status", run.outputs)
+        self.assertNotIn("print_check", run.outputs)
+        # chiq is configured, but RPA does not write it without an
+        # interaction (rpa.py "chiq not calculated. skip")
+        run = open_run(self.rpa_chi0)
+        self.assertIn("chiq", run.outputs)
+        self.assertTrue(run.path("chi0q").is_file())
+        with self.assertRaises(MissingOutputError) as cm:
+            run.path("chiq")
+        self.assertIn("does not exist", str(cm.exception))
+
+    def test_flex_outputs(self):
+        run = open_run(self.flex)
+        self.assertEqual(run.mode, "FLEX")
+        self.assertNotIn("chiq_s", run.config["file"]["output"])
+        self.assertNotIn("chiq_c", run.config["file"]["output"])
+        # FLEX writes chiq_s / chiq_c whether they are configured or not
+        self.assertEqual(run.path("chiq_s"), run.output_dir / "chiq_s.npz")
+        self.assertEqual(run.path("chiq_c"), run.output_dir / "chiq_c.npz")
+        for key, name in (("chi0q", "chi0q.npz"), ("chiq", "chiq.npz"),
+                          ("sigma", "sigma.npz"), ("green", "green.npz"),
+                          ("energy", "energy.dat")):
+            self.assertEqual(run.path(key), run.output_dir / name)
+        self.assertNotIn("longitudinal_bond", run.outputs)
+        self.assertNotIn("scf_status", run.outputs)
+        # the bond archive needs longitudinal_bond_channels and
+        # longitudinal_bond_output_full; its default name is
+        # longitudinal_bond.npz
+        run = open_run(self.bond)
+        self.assertNotIn("longitudinal_bond", run.config["file"]["output"])
+        self.assertEqual(run.path("longitudinal_bond"),
+                         run.output_dir / "longitudinal_bond.npz")
+
+    def test_flex_channel_names(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        out = tmp.resolve() / "output"
+        # "" names the file <path_to_output>/.npz, which FLEX still writes
+        run = open_run(_write_toml(tmp, FLEX_HEAD + (
+            '[file.output]\nchiq_s = ""\nchiq_c = "cc"\nchi0q = ""\n')))
+        self.assertEqual(run.outputs["chiq_s"], out / ".npz")
+        self.assertEqual(run.outputs["chiq_c"], out / "cc.npz")
+        self.assertNotIn("chi0q", run.outputs)       # "" is not configured
+        # a spin-orbital FLEX run writes neither channel file
+        run = open_run(self.so_flex)
+        self.assertTrue(run.spin_orbital)
+        self.assertNotIn("chiq_s", run.outputs)
+        self.assertNotIn("chiq_c", run.outputs)
+        self.assertTrue(run.path("chiq").is_file())
+        self.assertFalse((run.output_dir / "chiq_s.npz").exists())
+
+    def test_longitudinal_bond_switches(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        out = tmp.resolve() / "output"
+        both = ('longitudinal_bond_channels = true\n'
+                'longitudinal_bond_output_full = true\n')
+        cases = [("", None), ('longitudinal_bond_channels = true\n', None),
+                 ('longitudinal_bond_output_full = true\n', None),
+                 (both, "longitudinal_bond.npz"),
+                 (both.replace("longitudinal_bond_channels", "Longitudinal_Bond_Channels"),
+                  "longitudinal_bond.npz")]
+        for extra, name in cases:
+            with self.subTest(extra=extra):
+                run = open_run(_write_toml(tmp, FLEX_HEAD + extra))
+                if name is None:
+                    self.assertNotIn("longitudinal_bond", run.outputs)
+                else:
+                    self.assertEqual(run.outputs["longitudinal_bond"], out / name)
+        run = open_run(_write_toml(tmp, FLEX_HEAD + both + (
+            '[file.output]\nlongitudinal_bond = "bond.npz"\n')))
+        self.assertEqual(run.outputs["longitudinal_bond"], out / "bond.npz")
+
+    def test_npz_suffix_rpa(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        out = tmp.resolve() / "output"
+        run = open_run(_write_toml(tmp, RPA_HEAD + (
+            '[file.output]\nchi0q = "chi0q.npz"\nchiq = "chiq"\n'
+            'energy = "e.dat"\nsigma = "s"\n')))        # not RPA outputs
+        self.assertEqual(run.outputs, {"chi0q": out / "chi0q.npz",
+                                       "chiq": out / "chiq.npz"})
+        run = open_run(_write_toml(tmp, FLEX_HEAD + (
+            '[file.output]\nsigma = "s.npz"\ngreen = "g"\nenergy = "e.dat"\n')))
+        self.assertEqual(run.outputs["sigma"], out / "s.npz")
+        self.assertEqual(run.outputs["green"], out / "g.npz")
+        self.assertEqual(run.outputs["energy"], out / "e.dat")      # text
+
+    def test_output_keys_exact_case(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        with self.assertLogs("hwave.results.run", level="WARNING"):
+            run = open_run(_write_toml(tmp, FLEX_HEAD + (
+                '[file.output]\nChi0q = "chi0q"\nChiq_S = "s"\n')))
+        self.assertNotIn("chi0q", run.outputs)
+        self.assertEqual(run.outputs["chiq_s"].name, "chiq_s.npz")
+        self.assertEqual(sorted(run.meta["ignored_output_keys"]),
+                         ["[file.output] Chi0q", "[file.output] Chiq_S"])
+        # [log] print_check is not read by RPA or FLEX
+        run = open_run(_write_toml(tmp, '[log]\nprint_check = "c.dat"\n' + RPA_HEAD))
+        self.assertEqual(run.outputs, {})
+
+    def test_input_file_path(self):
+        from hwave.results._io import input_file_path
+        run = open_run(self.rpa)
+        self.assertEqual(input_file_path(run, "transfer"),
+                         self.rpa.parent.resolve() / "transfer.dat")
+        run = open_run(self.flex)
+        self.assertEqual(input_file_path(run, "Geometry"),
+                         self.flex.parent.resolve() / "geom.dat")
+
+
+class TestModeParamDefaults(unittest.TestCase):
+    def test_mode_param_defaults_match_solver(self):
+        """MODE_PARAM_DEFAULTS are the defaults of the RPA and FLEX solver
+        code (RPA._init_param, FLEX._init_flex_param)."""
+        import ast
+        import inspect
+        import re
+        from hwave.results.run import MODE_PARAM_DEFAULTS
+        from hwave.solver.flex import FLEX
+        from hwave.solver.rpa import RPA
+
+        def defaults(fn):
+            found = {}
+            for m in re.finditer(r'param_mod\.get\("(\w+)",\s*([^()]+?)\)',
+                                 inspect.getsource(fn)):
+                found.setdefault(m.group(1), set()).add(ast.literal_eval(m.group(2)))
+            return found
+
+        # FLEX inherits T and Nmat from RPA._init_param
+        self.assertIs(FLEX._init_param, RPA._init_param)
+        rpa = defaults(RPA._init_param)
+        flex = defaults(FLEX._init_flex_param)
+        self.assertEqual(sorted(MODE_PARAM_DEFAULTS), ["FLEX", "RPA"])
+        self.assertEqual(sorted(MODE_PARAM_DEFAULTS["RPA"]), ["Nmat", "T"])
+        self.assertEqual(sorted(MODE_PARAM_DEFAULTS["FLEX"]),
+                         ["EPS", "IterationMax", "Mix", "Nmat", "T"])
+        for key, value in MODE_PARAM_DEFAULTS["RPA"].items():
+            self.assertEqual(rpa[key], {value}, key)
+        for key, value in MODE_PARAM_DEFAULTS["FLEX"].items():
+            self.assertEqual((flex if key in flex else rpa)[key], {value}, key)
+        # the FLEX mixing default is not the UHF one
+        from hwave.results.run import SOLVER_PARAM_DEFAULTS
+        self.assertNotEqual(MODE_PARAM_DEFAULTS["FLEX"]["Mix"],
+                            SOLVER_PARAM_DEFAULTS["Mix"])
+
+    def test_param_per_mode(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        run = open_run(_write_toml(tmp, '[mode]\nmode = "RPA"\n'))
+        self.assertEqual(run.param("Nmat"), 1024)
+        self.assertEqual(run.param("t"), 0.0)
+        self.assertIsNone(run.param("Mix"))          # RPA does not mix
+        self.assertIsNone(run.param("IterationMax"))
+        run = open_run(_write_toml(tmp, '[mode]\nmode = "FLEX"\n'))
+        self.assertEqual(run.param("mix"), 0.2)
+        self.assertEqual(run.param("IterationMax"), 100)
+        self.assertEqual(run.param("EPS"), 6)
+        self.assertEqual(run.param("Nmat"), 1024)
+        self.assertIsNone(run.param("RndSeed"))      # a UHF parameter
+        run = open_run(_write_toml(tmp, UHFK_HEAD))
+        self.assertEqual(run.param("Mix"), 0.5)
+        self.assertIsNone(run.param("Nmat"))
+        run = open_run(_write_toml(tmp, '[mode]\nmode = "SC"\n'))
+        self.assertIsNone(run.param("Nmat"))         # hwave_sc defaults are the readers'
+
+
+class TestEliashbergOutputs(_TmpDir):
+    """The [eliashberg] outputs of hwave_sc, resolved for any mode."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.static = fixture("sc_static")
+        cls.triplet = fixture("sc_static_triplet")
+        cls.so_rpa = fixture("so_rpa")
+        cls.dynamic = fixture("flex_1orb_dynamic")
+
+    def _eli(self, run):
+        return {k: v for k, v in run.outputs.items() if k.startswith("eliashberg:")}
+
+    def test_eliashberg_outputs(self):
+        run = open_run(self.static)
+        out = run.output_dir
+        self.assertEqual(self._eli(run), {"eliashberg:eigenvalue": out / "eigenvalue.dat",
+                                          "eliashberg:gap": out / "gap.dat"})
+        self.assertEqual(run.path("chi0q"), out / "chi0q.npz")    # the RPA outputs too
+        for key in self._eli(run):
+            self.assertTrue(run.path(key).is_file(), key)
+        run = open_run(self.triplet)
+        self.assertEqual(run.path("eliashberg:eigenvalue"), out / "eigenvalue_triplet.dat")
+        self.assertEqual(run.path("eliashberg:gap"), out / "gap_triplet.dat")
+        with self.assertRaises(MissingOutputError) as cm:
+            run.path("eliashberg:gap_npz")              # not spin-orbital
+        self.assertIn("spin-orbital", cm.exception.hint)
+        # spin-orbital static runs add the gap archive
+        run = open_run(self.so_rpa)
+        self.assertEqual(sorted(self._eli(run)), [
+            "eliashberg:eigenvalue", "eliashberg:gap", "eliashberg:gap_npz"])
+        self.assertEqual(run.path("eliashberg:gap_npz"), run.output_dir / "gap.npz")
+        # dynamic runs add gap_dynamic.npz
+        run = open_run(self.dynamic)
+        self.assertEqual(sorted(self._eli(run)), [
+            "eliashberg:eigenvalue", "eliashberg:gap", "eliashberg:gap_dynamic"])
+        self.assertEqual(run.path("eliashberg:gap_dynamic"),
+                         run.output_dir / "gap_dynamic.npz")
+        self.assertEqual(run.eliashberg("frequency"), "dynamic")
+
+    def test_gap_npz_name(self):
+        from hwave.solver.eliashberg.so_solve import _so_gap_npz_name
+        so = ('[mode]\nmode = "RPA"\nenable_spin_orbital = true\n'
+              '[eliashberg]\noutput_gap = "{}"\n')
+        for gap in ("g.dat", "g.npz", "gap"):
+            run = open_run(_write_toml(self.tmp, so.format(gap)))
+            self.assertEqual(run.outputs["eliashberg:gap_npz"].name, _so_gap_npz_name(gap))
+        self.assertEqual(run.outputs["eliashberg:gap_npz"].name, "gap.npz")
+
+    def test_eliashberg_outputs_case_rule(self):
+        head = '[mode]\nmode = "RPA"\n{}[eliashberg]\nOutput_Eigenvalue = "x.dat"\n'
+        # non spin-orbital: [eliashberg] is exact-case, as in hwave_sc
+        with self.assertLogs("hwave.results.run", level="WARNING") as logs:
+            run = open_run(_write_toml(self.tmp, head.format("")))
+        self.assertEqual(run.outputs["eliashberg:eigenvalue"].name, "eigenvalue.dat")
+        self.assertEqual(run.meta["ignored_keys"], ("[eliashberg] Output_Eigenvalue",))
+        self.assertTrue(any("Output_Eigenvalue" in line for line in logs.output))
+        self.assertIsNone(run.eliashberg("output_eigenvalue"))
+        self.assertEqual(run.eliashberg("Output_Eigenvalue"), "x.dat")
+        self.assertEqual(run.eliashberg("output_gap", "gap.dat"), "gap.dat")
+        # spin-orbital: case-insensitive
+        run = open_run(_write_toml(self.tmp, head.format("enable_spin_orbital = true\n")))
+        self.assertEqual(run.outputs["eliashberg:eigenvalue"].name, "x.dat")
+        self.assertNotIn("ignored_keys", run.meta)
+        self.assertEqual(run.eliashberg("output_eigenvalue"), "x.dat")
+        # frequency follows the same rule: hwave_sc dispatches a spin-orbital
+        # run on a case-insensitive frequency (so_pairing.so_frequency)
+        freq = '[mode]\nmode = "RPA"\n{}[eliashberg]\nFrequency = "dynamic"\n'
+        run = open_run(_write_toml(self.tmp, freq.format("")))
+        self.assertNotIn("eliashberg:gap_dynamic", run.outputs)
+        self.assertEqual(run.meta["ignored_keys"], ("[eliashberg] Frequency",))
+        run = open_run(_write_toml(self.tmp, freq.format("enable_spin_orbital = true\n")))
+        self.assertIn("eliashberg:gap_dynamic", run.outputs)
+        self.assertNotIn("eliashberg:gap_npz", run.outputs)
+
+    def test_eliashberg_table_name_exact(self):
+        with self.assertLogs("hwave.results.run", level="WARNING"):
+            run = open_run(_write_toml(self.tmp, RPA_HEAD + '[Eliashberg]\nalpha = 0.5\n'))
+        self.assertEqual(run.outputs, {})
+        self.assertIn("[Eliashberg]", run.meta["ignored_keys"])
+
+    def test_pairing_output_without_eliashberg(self):
+        run = open_run(_write_toml(self.tmp, RPA_HEAD))
+        with self.assertRaises(MissingOutputError) as cm:
+            run.path("eliashberg:eigenvalue")
+        self.assertIn("[eliashberg]", cm.exception.hint)
+        self.assertIn("hwave_sc", cm.exception.hint)
+        self.assertIsNone(run.eliashberg("frequency"))
+        self.assertEqual(run.eliashberg("frequency", "static"), "static")
+
+    def test_invalid_eliashberg_values(self):
+        run = open_run(_write_toml(self.tmp, RPA_HEAD + (
+            '[eliashberg]\noutput_eigenvalue = 3\noutput_gap = ""\n')))
+        self.assertEqual(run.outputs, {})
+        self.assertEqual(run.meta["invalid_output_keys"],
+                         ("[eliashberg] output_eigenvalue",))
+
+    def _sc_copy(self):
+        """A copy of the sc_static tree whose input says mode = "SC"."""
+        toml = copy_fixture("sc_static")
+        self.addCleanup(shutil.rmtree, toml.parent.parent, ignore_errors=True)
+        text = toml.read_text()
+        self.assertIn('mode = "RPA"', text)
+        toml.write_text(text.replace('mode = "RPA"', 'mode = "SC"'))
+        return toml
+
+    def test_sc_mode_toml_opens(self):
+        run = open_run(self._sc_copy())
+        self.assertEqual(run.mode, "SC")
+        self.assertEqual(run.meta["unsupported_mode"], "SC")
+        self.assertEqual(sorted(run.outputs), ["eliashberg:eigenvalue", "eliashberg:gap"])
+        self.assertTrue(run.path("eliashberg:eigenvalue").is_file())
+        with self.assertRaises(MissingOutputError):
+            run.path("chi0q")
+        # the solver readers refuse an hwave_sc-only input
+        for reader in (results.read_energy, results.read_scf_status,
+                       results.read_bands, results.read_uhfr_eigen):
+            with self.subTest(reader=reader.__name__):
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    reader(run)
+                self.assertIn("mode 'SC' is not a solver mode of H-wave; this input "
+                              "is read by hwave_sc only", str(cm.exception))
+                self.assertIn("read_pairing_eigenvalues", cm.exception.hint)
+                self.assertIn("read_pairing_gap", cm.exception.hint)
+
+    def test_sc_mode_param(self):
+        run = open_run(self._sc_copy())
+        self.assertEqual(list(run.param("CellShape")), [8, 8, 1])
+        self.assertEqual(run.param("Nmat"), 64)
+        self.assertEqual(run.param("T"), 0.1)
+
+    def test_reader_for_another_solver(self):
+        run = open_run(fixture("rpa_1orb_reduced"))
+        for reader in (results.read_energy, results.read_bands,
+                       results.read_uhfr_green):
+            with self.subTest(reader=reader.__name__):
+                with self.assertRaisesRegex(UnsupportedLayoutError, "'RPA'"):
+                    reader(run)
 
 
 if __name__ == "__main__":

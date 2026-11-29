@@ -3,13 +3,15 @@
 import math
 import re
 import shutil
+import tempfile
 import unittest
+from pathlib import Path
 
 import hwave.results as results
 from hwave.results import (
     Energy, MissingOutputError, ScfStatus, UnsupportedLayoutError, open_run,
     read_energy, read_scf_status)
-from hwave.results.status import NOT_RUN_NOTE, PREDATES_NOTE
+from hwave.results.status import NOT_RUN_NOTE, PREDATES_NOTE, require_scf_steps
 from tests.results_fixtures import assert_deep_frozen, copy_fixture, fixture
 
 #: a valid converged status file (format version 1), as UHFk writes it
@@ -700,6 +702,110 @@ class TestEnergyFile(unittest.TestCase):
 
     def tearDown(self):
         self.path.write_text(self.good)
+
+
+class TestFlexZeroSteps(unittest.TestCase):
+    """require_scf_steps for FLEX: no file records the steps of a run
+    without flex_hartree_fock or longitudinal_bond_channels, so the
+    configured IterationMax decides."""
+
+    FLEX = '[mode]\nmode = "FLEX"\n[mode.param]\nT = 0.5\n{}\n'
+    PHASE_B = 'flex_hartree_fock = true\n'
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def _run(self, param):
+        toml = self.tmp / "input.toml"
+        toml.write_text(self.FLEX.format(param) + (
+            '[file.output]\nchi0q = "chi0q"\ngreen = "green"\nsigma = "sigma"\n'
+            'energy = "energy.dat"\n'))
+        return open_run(toml)
+
+    def test_flex_zero_steps_refuses_leftovers(self):
+        run = open_run(fixture("flex_1orb_zero_steps"))
+        self.assertEqual(run.param("IterationMax"), 0)
+        for key in ("chiq_s", "green", "chi0q", "energy", "sigma"):
+            with self.subTest(key=key):
+                self.assertTrue(run.outputs[key].is_file())     # the earlier run's
+                with self.assertRaises(MissingOutputError) as cm:
+                    require_scf_steps(run, key)
+                self.assertIn("IterationMax", str(cm.exception))
+                self.assertEqual(
+                    cm.exception.hint,
+                    "[mode.param] IterationMax = 0 performs no FLEX step; files on "
+                    "disk are from an earlier run")
+        # with steps, nothing is refused
+        run = open_run(fixture("flex_1orb_dynamic"))
+        for key in ("chiq_s", "green", "chi0q", "energy"):
+            require_scf_steps(run, key)
+
+    def test_phase_b_zero_steps_rule(self):
+        run = open_run(fixture("flex_bond_zero_steps"))
+        for key in ("chi0q", "longitudinal_bond", "chiq_s", "chiq_c", "chiq"):
+            with self.subTest(key=key):
+                with self.assertRaises(MissingOutputError) as cm:
+                    require_scf_steps(run, key)
+                self.assertIn("IterationMax = 0", cm.exception.hint)
+        # the zero-step outputs: energy, green and sigma hold the start state
+        for key in ("energy", "green", "sigma"):
+            self.assertTrue(run.path(key).is_file())
+            require_scf_steps(run, key)
+        run = open_run(fixture("flex_bond"))
+        for key in ("chi0q", "longitudinal_bond", "chiq_s", "green", "energy"):
+            require_scf_steps(run, key)
+
+    def test_zero_step_coercion(self):
+        # without flex_hartree_fock and longitudinal_bond_channels FLEX takes
+        # int(IterationMax)
+        for written, shown in (("0.5", "0.5"), ("false", "false"), ("0", "0")):
+            with self.subTest(value=written):
+                run = self._run("IterationMax = {}".format(written))
+                with self.assertRaises(MissingOutputError) as cm:
+                    require_scf_steps(run, "chiq_s")
+                self.assertIn("IterationMax = {} ".format(shown), str(cm.exception))
+                self.assertIn("IterationMax = {} performs".format(shown),
+                              cm.exception.hint)
+        for written in ('"0"', "-1", '"many"', "-0.5"):
+            with self.subTest(value=written):
+                run = self._run("IterationMax = {}".format(written))
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    require_scf_steps(run, "chiq_s")
+                self.assertIn("IterationMax", str(cm.exception))
+        for written in ("1.5", "true", "3"):
+            require_scf_steps(self._run("IterationMax = {}".format(written)), "chiq_s")
+        require_scf_steps(self._run(""), "chiq_s")                # the default 100
+        # with them, the pre-parser rule: an integer >= 0, not a bool
+        for written in ("0.5", "true", "false", '"0"', "-1", "2.0"):
+            with self.subTest(phase_b=written):
+                run = self._run(self.PHASE_B + "IterationMax = {}".format(written))
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    require_scf_steps(run, "green")
+                self.assertIn("IterationMax", str(cm.exception))
+        run = self._run(self.PHASE_B + "IterationMax = 0")
+        require_scf_steps(run, "green")
+        with self.assertRaises(MissingOutputError):
+            require_scf_steps(run, "chi0q")
+        run = self._run('longitudinal_bond_channels = true\nIterationMax = 0')
+        with self.assertRaises(MissingOutputError):
+            require_scf_steps(run, "chiq_s")
+        # a switch that is not a boolean is refused by the solver
+        run = self._run('flex_hartree_fock = "yes"\nIterationMax = 0')
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            require_scf_steps(run, "green")
+        self.assertIn("flex_hartree_fock", str(cm.exception))
+
+    def test_rpa_and_pairing_outputs_have_no_rule(self):
+        toml = self.tmp / "rpa.toml"
+        toml.write_text('[mode]\nmode = "RPA"\n[mode.param]\nIterationMax = 0\n'
+                        '[file.output]\nchi0q = "chi0q"\n[eliashberg]\n')
+        run = open_run(toml)
+        require_scf_steps(run, "chi0q")
+        require_scf_steps(run, "eliashberg:eigenvalue")
+        # hwave_sc outputs are not the solver's: no step rule for them
+        run = self._run("IterationMax = 0")
+        require_scf_steps(run, "eliashberg:gap")
 
 
 if __name__ == "__main__":

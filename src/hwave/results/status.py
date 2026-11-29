@@ -27,7 +27,7 @@ from typing import Optional
 
 from hwave.results._io import read_key_value_text
 from hwave.results.errors import MissingOutputError, UnsupportedLayoutError
-from hwave.results.run import as_run
+from hwave.results.run import SUPPORTED_MODES, as_run, require_mode
 
 __all__ = ["ScfStatus", "read_scf_status", "require_scf_steps"]
 
@@ -148,6 +148,8 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     Raises UnsupportedLayoutError for an unreadable status or ``print_check``
     file, and for a mode other than UHFr and UHFk."""
     run = as_run(run_or_toml, base_dir=base_dir)
+    if run.mode not in SUPPORTED_MODES:
+        require_mode(run, ("UHFr", "UHFk"))
     if run.mode not in RESIDUAL_DEFINITIONS:
         raise UnsupportedLayoutError(
             "the convergence status of mode {!r} is not read by this version of "
@@ -163,7 +165,10 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
 
 def require_scf_steps(run, output):
     """Refuse to read ``output`` (a key of ``run.outputs``) of a run whose
-    status file records zero SCF steps.
+    status file records zero SCF steps, or, for FLEX, whose configuration
+    gives zero steps (see :func:`_require_flex_steps`). RPA runs and modes
+    no solver has (``"SC"``) have no rule, and neither have the hwave_sc
+    outputs (``eliashberg:*``): hwave_sc writes them, not the solver.
 
     After zero steps the solver writes ``scf_status.dat`` and returns
     before any other writer (base.py ``_save_scf_status``; uhfk.py:1783-1794,
@@ -182,6 +187,11 @@ def require_scf_steps(run, output):
     uhfk.py:835, uhfr.py:598), so it wrote no other output in this run.
     Raises MissingOutputError, with a hint naming the status file or
     IterationMax."""
+    if output.startswith("eliashberg:") or run.mode not in ("UHFr", "UHFk", "FLEX"):
+        return
+    if run.mode == "FLEX":
+        _require_flex_steps(run, output)
+        return
     path = run.outputs.get(output)
     status_path = run.outputs.get("scf_status")
     if status_path is None or not status_path.is_file():
@@ -211,6 +221,98 @@ def require_scf_steps(run, output):
         path=path if path is not None else status_path,
         hint="{} records iterations = 0 ({}); rerun with IterationMax > 0".format(
             status_path, status.note or "no SCF step performed"))
+
+
+#: the FLEX outputs a run with ``flex_hartree_fock`` or
+#: ``longitudinal_bond_channels`` writes after zero steps: the start state
+#: (flex.py ``_phase_b_active_outputs``); the susceptibilities and the bond
+#: archive are omitted
+FLEX_ZERO_STEP_OUTPUTS = ("energy", "green", "sigma")
+
+_FLEX_SWITCHES = ("flex_hartree_fock", "longitudinal_bond_channels")
+
+
+def _flex_switches(run):
+    """Whether the FLEX run has ``flex_hartree_fock`` or
+    ``longitudinal_bond_channels`` on; the solver refuses a value that is not
+    a boolean (flex.py ``_parse_phase_b_keys``)."""
+    active = False
+    for key in _FLEX_SWITCHES:
+        value = run.param(key, False)
+        if not isinstance(value, bool):
+            raise UnsupportedLayoutError(
+                "[mode.param] {} = {!r} in {} is not a boolean; FLEX refuses it, "
+                "so no output is from this configuration".format(
+                    key, value, run.input_path), path=run.input_path)
+        active = active or value
+    return active
+
+
+def _flex_steps(run):
+    """``(steps, shown, active)`` of a FLEX run: the SCF steps
+    ``[mode.param] IterationMax`` allows, coerced as the solver coerces it,
+    the value as written in the input, and whether ``flex_hartree_fock`` or
+    ``longitudinal_bond_channels`` is on.
+
+    With either switch, the solver requires an integer >= 0 that is not a
+    boolean (flex.py ``_parse_phase_b_keys``). Without them it takes
+    ``int(IterationMax)`` (flex.py ``_init_flex_param``), so ``false`` and
+    ``0.5`` give 0 steps; a negative number or a string is refused here
+    (the solver either stops before any output or converts a string with
+    ``int()``, and neither is read as a step count). Raises
+    UnsupportedLayoutError for a value refused."""
+    active = _flex_switches(run)
+    value = run.param("IterationMax")
+    if isinstance(value, bool):
+        shown = "true" if value else "false"
+    elif isinstance(value, str):
+        shown = '"{}"'.format(value)
+    else:
+        shown = repr(value)
+
+    def refuse(rule):
+        return UnsupportedLayoutError(
+            "[mode.param] IterationMax = {} in {}: {}".format(
+                shown, run.input_path, rule), path=run.input_path)
+
+    if active:
+        if isinstance(value, bool) or not isinstance(value, numbers.Integral) \
+                or value < 0:
+            raise refuse("FLEX with flex_hartree_fock or longitudinal_bond_channels "
+                         "requires an integer >= 0, so no output is from this "
+                         "configuration")
+        return int(value), shown, active
+    if isinstance(value, bool) or (isinstance(value, numbers.Real)
+                                   and math.isfinite(value) and value >= 0):
+        return int(value), shown, active
+    raise refuse("not a number of SCF steps >= 0; hwave.results does not read the "
+                 "outputs of a run configured this way")
+
+
+def _require_flex_steps(run, output):
+    """The zero-step rule of FLEX. No FLEX output records the steps of a run
+    without ``flex_hartree_fock`` or ``longitudinal_bond_channels``: with
+    zero steps the solver stores no result (flex.py ``solve``), so every
+    output on disk is refused (green/sigma, when written, hold no data).
+    With either switch, zero steps write only the start state, ``energy``,
+    ``green`` and ``sigma`` (:data:`FLEX_ZERO_STEP_OUTPUTS`), and the other
+    outputs are refused."""
+    steps, shown, active = _flex_steps(run)
+    if steps > 0 or (active and output in FLEX_ZERO_STEP_OUTPUTS):
+        return
+    path = run.outputs.get(output)
+    if active:
+        why = ("a FLEX run with flex_hartree_fock or longitudinal_bond_channels and "
+               "no step writes only energy, green and sigma (the start state)")
+    else:
+        why = "the solver stores no result after zero FLEX steps"
+    raise MissingOutputError(
+        "output {!r} is not from this run: [mode.param] IterationMax = {} in {} "
+        "performs no FLEX step, and {}{}".format(
+            output, shown, run.input_path, why, _leftover(path)),
+        path=path if path is not None else run.input_path,
+        hint="[mode.param] IterationMax = {} performs no FLEX step; files on disk "
+             "are from an earlier run".format(shown))
 
 
 def _leftover(path):

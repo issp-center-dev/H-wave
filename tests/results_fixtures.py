@@ -62,6 +62,37 @@ Fixtures (each later task adds the ones it uses):
 * ``uhfk_2orb_tau``: **not run**; a UHFk input (CellShape = SubShape =
   [2, 1, 1], two orbitals at :data:`TAU_CENTRE`) with a synthetic
   ``green.npz`` whose ``r = 0`` slots are :data:`TAU_RHO`.
+* ``rpa_1orb_reduced``: the one-orbital model of sample/RPA/input (t = 1,
+  t' = 0.5, U = 4), ``calc_scheme = "reduced"``, T 0.6, mu 0, CellShape
+  [8, 8, 1], Nmat 64; ``chi0q`` and ``chiq``.
+* ``rpa_1orb_chi0_only``: the same without CoulombIntra: ``chiq`` is
+  configured but not written.
+* ``flex_2orb_reduced``: docs/tutorial/Hubbard/FLEX/2orb without CoulombInter
+  and Hund, ``calc_scheme = "reduced"``, ``energy = "energy.dat"``.
+* ``flex_1orb_dynamic``: docs/tutorial/Hubbard/FLEX/1orb with CellShape
+  [4, 4, 1], Nmat 32, ``energy = "energy.dat"`` and a dynamic
+  ``[eliashberg]`` table (``chi0q_mode = "flex"``), then hwave_sc.
+* ``flex_1orb_zero_steps``: a copy of the ``flex_1orb_dynamic`` tree rerun
+  with ``IterationMax = 0`` and no ``[eliashberg]``; the run fails in
+  ``save_results`` (KeyError ``'chi0q'``), so every file is the earlier
+  run's.
+* ``flex_bond``: the docs/tutorial/Hubbard/SC model as a general FLEX run
+  with ``flex_hartree_fock``, ``longitudinal_bond_channels`` and
+  ``longitudinal_bond_output_full`` (T 1, CellShape [4, 4, 1], Nmat 16,
+  filling 0.75); ``chi0q``, ``green``, ``sigma``, ``energy`` and the
+  default ``longitudinal_bond.npz``.
+* ``flex_bond_zero_steps``: the same with ``IterationMax = 0``: only
+  ``energy``, ``green`` and ``sigma`` are written.
+* ``sc_static`` / ``sc_static_triplet``: docs/tutorial/Hubbard/SC with
+  CellShape [8, 8, 1], Nmat 64: hwave on input.toml, then hwave_sc on
+  input.toml and on input_triplet.toml (one tree, two inputs).
+* ``so_rpa``: the spin-orbital model of tests/equivalence_input/spin (one
+  physical orbital, on-site spin-flip term 0.35 + 0.15i, U = 1), general
+  RPA, T 0.5, filling 0.4, CellShape [4, 1, 1], Nmat 16, then hwave_sc
+  (static, ``chi0q_mode = "load"``).
+* ``so_flex``: the same model as a FLEX run with ``flex_hartree_fock``
+  (IterationMax 200, EPS 8, Mix 0.5; ``green``, ``sigma``, ``energy``),
+  then hwave_sc (static, ``chi0q_mode = "flex"``).
 
 Helpers:
 
@@ -70,6 +101,8 @@ Helpers:
 * ``write_uhfk_geometry(path, centres)``: write a UHFk Geometry file.
 * ``write_greenone(path, entries)``: write a UHFr OneBodyG file;
   ``run_input(toml)``: rerun a (copied, edited) fixture input.
+* ``_run_sc(toml)``: run hwave_sc in-process (``hwave.sc.calc_eliashberg``)
+  from the directory of ``toml``.
 * ``assert_deep_frozen(obj)``: fails unless every array reachable from
   ``obj`` is read-only (its base arrays too) and every dataclass is frozen.
 """
@@ -512,7 +545,255 @@ def _build_uhfk_2orb_tau(dest):
     return toml
 
 
+def _run_sc(toml):
+    """Run hwave_sc on ``toml`` from its own directory, in-process
+    (``hwave.sc.calc_eliashberg``, which returns the eigenvalue instead of
+    exiting), with the same restores as :func:`_run`."""
+    import tomli
+    import hwave.sc
+    cwd = os.getcwd()
+    root_logger = logging.getLogger()
+    root_level = root_logger.level
+    root_handlers = list(root_logger.handlers)
+    with open(toml, "rb") as f:
+        config = tomli.load(f)
+    try:
+        os.chdir(toml.parent)
+        logging.disable(logging.WARNING)
+        hwave.sc.calc_eliashberg(config)
+    finally:
+        logging.disable(logging.NOTSET)
+        os.chdir(cwd)
+        root_logger.setLevel(root_level)
+        for handler in list(root_logger.handlers):
+            if handler not in root_handlers:
+                root_logger.removeHandler(handler)
+
+
+def _load_toml(toml):
+    import tomli
+    with open(toml, "rb") as f:
+        return tomli.load(f)
+
+
+#: the one-orbital square-lattice model of sample/RPA (t = 1, t' = 0.5, U = 4)
+_RPA_SAMPLE = REPO / "sample" / "RPA" / "input"
+
+
+def _rpa_1orb_config(scheme, interaction=True):
+    files = {"path_to_input": "./", "Geometry": "geom.dat",
+             "Transfer": "transfer.dat"}
+    if interaction:
+        files["CoulombIntra"] = "coulombintra.dat"
+    return {
+        "log": {"print_level": 0},
+        "mode": {"mode": "RPA", "calc_scheme": scheme, "param": {
+            "T": 0.6, "mu": 0.0, "CellShape": [8, 8, 1], "SubShape": [1, 1, 1],
+            "Nmat": 64}},
+        "file": {"input": {"path_to_input": "./", "interaction": files},
+                 "output": {"path_to_output": "output", "chi0q": "chi0q",
+                            "chiq": "chiq"}},
+    }
+
+
+def _build_rpa_1orb(dest, scheme, interaction=True):
+    dest.mkdir(parents=True)
+    for name in ("geom.dat", "transfer.dat", "coulombintra.dat"):
+        shutil.copy(_RPA_SAMPLE / name, dest / name)
+    toml = dest / "input.toml"
+    _write_toml(toml, _rpa_1orb_config(scheme, interaction))
+    _run(toml)
+    return toml
+
+
+def _build_rpa_1orb_reduced(dest):
+    return _build_rpa_1orb(dest, "reduced")
+
+
+def _build_rpa_1orb_chi0_only(dest):
+    toml = _build_rpa_1orb(dest, "reduced", interaction=False)
+    if (dest / "output" / "chiq.npz").exists():
+        raise RuntimeError("rpa_1orb_chi0_only wrote chiq.npz without an interaction")
+    return toml
+
+
+def _build_flex_2orb_reduced(dest):
+    _copy_inputs(REPO / "docs" / "tutorial" / "Hubbard" / "FLEX" / "2orb", dest)
+    toml = dest / "input.toml"
+    config = _load_toml(toml)
+    config["log"]["print_level"] = 0
+    config["mode"]["calc_scheme"] = "reduced"
+    files = config["file"]["input"]["interaction"]
+    del files["CoulombInter"], files["Hund"]
+    config["file"]["output"]["energy"] = "energy.dat"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
+def _flex_1orb_config(dest):
+    _copy_inputs(REPO / "docs" / "tutorial" / "Hubbard" / "FLEX" / "1orb", dest)
+    toml = dest / "input.toml"
+    config = _load_toml(toml)
+    config["log"]["print_level"] = 0
+    config["mode"]["param"].update(CellShape=[4, 4, 1], Nmat=32)
+    config["file"]["output"]["energy"] = "energy.dat"
+    return toml, config
+
+
+def _build_flex_1orb_dynamic(dest):
+    toml, config = _flex_1orb_config(dest)
+    config["eliashberg"] = {"frequency": "dynamic", "chi0q_mode": "flex",
+                            "solver_mode": "eigenvalue", "pairing_type": "singlet",
+                            "num_eigenvalues": 4}
+    _write_toml(toml, config)
+    _run(toml)
+    _run_sc(toml)
+    return toml
+
+
+def _build_flex_1orb_zero_steps(dest):
+    # over a copy of the flex_1orb_dynamic tree: its outputs stay on disk
+    shutil.copytree(fixture("flex_1orb_dynamic").parent, dest)
+    toml = dest / "input.toml"
+    config = _load_toml(toml)
+    config["mode"]["param"]["IterationMax"] = 0
+    del config["eliashberg"]
+    _write_toml(toml, config)
+    try:
+        _run(toml)
+    except KeyError as exc:
+        # FLEX with IterationMax = 0 and chi0q configured fails in
+        # save_results (no chi0q was computed); every file on disk is the
+        # earlier run's
+        if exc.args != ("chi0q",):
+            raise
+    else:
+        raise RuntimeError("flex_1orb_zero_steps: the run no longer fails; "
+                           "check which files it writes")
+    return toml
+
+
+def _flex_bond_config(dest, iteration_max=200):
+    _copy_inputs(REPO / "docs" / "tutorial" / "Hubbard" / "SC", dest)
+    for name in ("input.toml", "input_triplet.toml", "plot_results.py"):
+        (dest / name).unlink()
+    return {
+        "log": {"print_level": 0},
+        "mode": {"mode": "FLEX", "calc_scheme": "general", "param": {
+            "orbital_site": [0, 1], "T": 1.0, "CellShape": [4, 4, 1],
+            "SubShape": [1, 1, 1], "Nmat": 16, "filling": 0.75,
+            "IterationMax": iteration_max, "Mix": 0.5, "EPS": 6,
+            "flex_hartree_fock": True, "longitudinal_bond_channels": True,
+            "longitudinal_bond_output_full": True}},
+        "file": {"input": {"path_to_input": ".", "interaction": {
+            "path_to_input": ".", "Geometry": "geom.dat",
+            "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat",
+            "CoulombInter": "coulombinter.dat"}},
+            "output": {"path_to_output": "output", "chi0q": "chi0q",
+                       "green": "green", "sigma": "sigma",
+                       "energy": "energy.dat"}},
+    }
+
+
+def _build_flex_bond(dest):
+    config = _flex_bond_config(dest)
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
+def _build_flex_bond_zero_steps(dest):
+    config = _flex_bond_config(dest, iteration_max=0)
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
+def _build_sc_static(dest):
+    # one tree, two hwave_sc inputs (input.toml, input_triplet.toml)
+    _copy_inputs(REPO / "docs" / "tutorial" / "Hubbard" / "SC", dest)
+    tomls = [dest / "input.toml", dest / "input_triplet.toml"]
+    for toml in tomls:
+        config = _load_toml(toml)
+        config["log"]["print_level"] = 0
+        config["mode"]["param"].update(CellShape=[8, 8, 1], Nmat=64)
+        _write_toml(toml, config)
+    _run(tomls[0])
+    for toml in tomls:
+        _run_sc(toml)
+    return tomls[0]
+
+
+def _build_sc_static_triplet(dest):
+    return fixture("sc_static").parent / "input_triplet.toml"
+
+
+_SPIN_INPUT = REPO / "tests" / "equivalence_input" / "spin"
+
+
+def _so_config(dest, mode):
+    """The spin-orbital model of the fixtures (one physical orbital, an
+    on-site spin-flip term 0.35 + 0.15i, U = 1 on orbital 1)."""
+    dest.mkdir(parents=True)
+    shutil.copy(_SPIN_INPUT / "geom_so.dat", dest / "geom.dat")
+    shutil.copy(_SPIN_INPUT / "transfer_spinful.dat", dest / "transfer.dat")
+    (dest / "coulombintra.dat").write_text(
+        "CoulombIntra (1 physical orbital)\n1\n1\n1\n"
+        " 0 0 0 1 1 1.000000000000 0.000000000000\n")
+    return {
+        "log": {"print_level": 0},
+        "mode": {"mode": mode, "enable_spin_orbital": True,
+                 "calc_scheme": "general", "param": {
+                     "T": 0.5, "filling": 0.4, "CellShape": [4, 1, 1],
+                     "SubShape": [1, 1, 1], "Nmat": 16}},
+        "file": {"input": {"path_to_input": ".", "interaction": {
+            "path_to_input": ".", "Geometry": "geom.dat",
+            "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat"}},
+            "output": {"path_to_output": "output", "chi0q": "chi0q",
+                       "chiq": "chiq"}},
+    }
+
+
+def _build_so_rpa(dest):
+    config = _so_config(dest, "RPA")
+    config["eliashberg"] = {"solver_mode": "eigenvalue", "chi0q_mode": "load",
+                            "num_eigenvalues": 4}
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    _run_sc(toml)
+    return toml
+
+
+def _build_so_flex(dest):
+    config = _so_config(dest, "FLEX")
+    config["mode"]["param"].update(flex_hartree_fock=True, IterationMax=200,
+                                   EPS=8, Mix=0.5)
+    config["file"]["output"].update(green="green", sigma="sigma",
+                                    energy="energy.dat")
+    config["eliashberg"] = {"chi0q_mode": "flex"}
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    _run_sc(toml)
+    return toml
+
+
 _BUILDERS = {
+    "rpa_1orb_reduced": _build_rpa_1orb_reduced,
+    "rpa_1orb_chi0_only": _build_rpa_1orb_chi0_only,
+    "flex_2orb_reduced": _build_flex_2orb_reduced,
+    "flex_1orb_dynamic": _build_flex_1orb_dynamic,
+    "flex_1orb_zero_steps": _build_flex_1orb_zero_steps,
+    "flex_bond": _build_flex_bond,
+    "flex_bond_zero_steps": _build_flex_bond_zero_steps,
+    "sc_static": _build_sc_static,
+    "sc_static_triplet": _build_sc_static_triplet,
+    "so_rpa": _build_so_rpa,
+    "so_flex": _build_so_flex,
     "uhfr_tutorial": _build_uhfr_tutorial,
     "uhfr_u8": _build_uhfr_u8,
     "uhfr_tutorial_zero_steps": _build_uhfr_tutorial_zero_steps,

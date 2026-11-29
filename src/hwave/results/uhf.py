@@ -36,7 +36,7 @@ from hwave.results._io import (
 from hwave.results.errors import (
     MissingOutputError, UnsupportedLayoutError)
 from hwave.results.order import order_parameters_from_density
-from hwave.results.run import as_run
+from hwave.results.run import as_run, require_mode
 from hwave.results.status import require_scf_steps
 
 __all__ = ["Energy", "read_energy", "UHFrEigen", "read_uhfr_eigen",
@@ -125,7 +125,7 @@ def read_energy(run_or_toml, *, base_dir=None) -> Energy:
     ``key = number``, for a key given twice (compared case-insensitively),
     or for a file with both ``ChemicalPotential`` and
     ``ChemicalPotential_<suffix>``."""
-    run = as_run(run_or_toml, base_dir=base_dir)
+    run = require_mode(as_run(run_or_toml, base_dir=base_dir), ("UHFr", "UHFk"))
     require_scf_steps(run, "energy")
     path = run.path("energy")
     values = {}
@@ -175,12 +175,7 @@ _INT = re.compile(r"[+-]?[0-9]+")
 
 
 def _uhfr_run(run_or_toml, base_dir):
-    run = as_run(run_or_toml, base_dir=base_dir)
-    if run.mode != "UHFr":
-        raise UnsupportedLayoutError(
-            "{} is a {!r} run, not a UHFr run".format(run.input_path, run.mode),
-            path=run.input_path)
-    return run
+    return require_mode(as_run(run_or_toml, base_dir=base_dir), ("UHFr",))
 
 
 def _nsite(run):
@@ -506,12 +501,7 @@ HOMO_LUMO_NOTE = ("spectral neighbours at integer NCond; not a band gap unless "
 
 
 def _uhfk_run(run_or_toml, base_dir):
-    run = as_run(run_or_toml, base_dir=base_dir)
-    if run.mode != "UHFk":
-        raise UnsupportedLayoutError(
-            "{} is a {!r} run, not a UHFk run".format(run.input_path, run.mode),
-            path=run.input_path)
-    return run
+    return require_mode(as_run(run_or_toml, base_dir=base_dir), ("UHFk",))
 
 
 def _shape_param(run, name, default=None):

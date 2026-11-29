@@ -436,12 +436,14 @@ def input_file_path(run, key, *, must_exist=True):
     (a :class:`hwave.results.Run`), resolved as the solver resolves it, from
     ``run.root``:
 
-    * ``key`` is matched case-insensitively, as both solvers do
-      (qlms.py:146-149 for UHFr; read_input_k.py:93-118 for UHFk);
+    * ``key`` is matched case-insensitively, as every solver does
+      (qlms.py:146-149 for UHFr; read_input_k.py:93-118 for UHFk, RPA and
+      FLEX);
     * UHFr joins the name to ``[file.input] path_to_input``, a key the solver
       reads with its exact case (qlms.py:108, 149);
-    * UHFk joins it to ``[file.input.interaction] path_to_input``, matched
-      case-insensitively (read_input_k.py:94);
+    * UHFk, RPA and FLEX, which read the interaction files with the same
+      reader (qlms.py:195-221), join it to ``[file.input.interaction]
+      path_to_input``, matched case-insensitively (read_input_k.py:94);
     * both default to ``""``; an absolute name is used as is.
 
     The ``[file]``, ``[file.input]`` and ``[file.input.interaction]`` tables
@@ -450,11 +452,9 @@ def input_file_path(run, key, *, must_exist=True):
     Raises MissingOutputError when the key is not configured, or when
     ``must_exist`` is true and the file does not exist;
     UnsupportedLayoutError for a name that is not a string, or for a mode
-    other than UHFr and UHFk."""
-    if run.mode not in ("UHFr", "UHFk"):
-        raise UnsupportedLayoutError(
-            "input files of mode {!r} are not resolved by this version of "
-            "hwave.results".format(run.mode), path=run.input_path)
+    other than UHFr, UHFk, RPA and FLEX."""
+    from hwave.results.run import require_mode
+    require_mode(run, ("UHFr", "UHFk", "RPA", "FLEX"))
     tables = []
     table = run.config
     for where, name in (("[file]", "file"), ("[file.input]", "input"),
