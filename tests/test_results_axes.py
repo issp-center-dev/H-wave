@@ -254,6 +254,56 @@ class TestFrequencyAxis(_Tmp):
                 self.assertIsNone(freq.values)
                 self.assertEqual(notes, [])
 
+    def test_chi0q_init_source_without_nmat(self):
+        # a chi0q_init source that records no nmat: RPA writes freq_index =
+        # arange(nfreq) without nmat. The axis is read only when nfreq is the
+        # configured Nmat; with Nmat unset (1024) it was read on a 1024-point
+        # grid (no static frequency, matsubara -512..-449)
+        for drop in (("nmat",), ("nmat", "freq_index")):
+            with self.subTest(drop=drop):
+                toml = copy_fixture("rpa_1orb_from_init")
+                rewrite_npz(toml.parent / "chi0q_source.npz", drop=drop)
+                (toml.parent / "output" / "chiq.npz").unlink()
+                run_input(toml)
+                path = open_run(toml).path("chiq")
+                self.assertNotIn("nmat", _io.member_shapes(path))
+                np.testing.assert_array_equal(np.load(path)["freq_index"],
+                                              np.arange(64))
+                for key in ("chi0q", "chiq"):
+                    freq, _ = axis_of(toml, key, key, "boson")
+                    self.assertEqual(freq.nmat, 64)
+                    self.assertEqual(freq.static_position, 32)
+                edit_toml(toml, lambda c: c["mode"]["param"].pop("Nmat"))
+                for key in ("chi0q", "chiq"):
+                    for legacy in (False, True):
+                        with self.assertRaises(UnsupportedLayoutError) as cm:
+                            axis_of(toml, key, key, "boson", legacy=legacy)
+                        self.assertIn("records no nmat", str(cm.exception))
+                        self.assertIn("Nmat = 1024", str(cm.exception))
+        # a stored index that is not arange(nfreq) is refused even when the
+        # counts agree
+        self.assert_refused(*self.synthetic([30, 31, 32]), T=None,
+                            source="external_unverified", config_nmat=3 * 2)
+
+    def test_short_freq_index_full_payload(self):
+        # FLEX before it recorded the full grid: every frequency stored, the
+        # index only the matsubara_frequency subset (hwave_sc reads it so)
+        toml = copy_fixture("flex_2orb_reduced")
+        path = open_run(toml).path("green")
+        rewrite_npz(path, freq_index=np.arange(30, 35))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            axis_of(toml, "green", "green", "fermion")
+        self.assertIn("legacy=True", str(cm.exception))
+        freq, notes = axis_of(toml, "green", "green", "fermion", legacy=True)
+        np.testing.assert_array_equal(freq.index, np.arange(64))
+        self.assertEqual([n["marker"] for n in notes], ["freq_index"])
+        self.assertEqual(notes[0]["assumed"], "arange(64)")
+        # an index past the grid, or a payload that is not the full grid,
+        # stays refused
+        for index, nfreq in (([30, 64], 64), ([0, 1], 8)):
+            with self.subTest(index=index, nfreq=nfreq):
+                self.assert_refused(*self.synthetic(index, nfreq=nfreq), legacy=True)
+
     def test_descending_window(self):
         # matsubara_frequency = [max, min, -step] is accepted by RPA, which
         # writes the frequencies in that order (34, 33, 32)

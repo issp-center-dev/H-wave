@@ -266,7 +266,10 @@ class Run:
     mode : str
         ``[mode] mode`` (e.g. ``"UHFk"``).
     spin_orbital : bool
-        ``[mode] enable_spin_orbital``, parsed as the solvers do.
+        ``[mode] enable_spin_orbital``, parsed as the solvers do (exact-case
+        key). hwave_sc matches the key in any case; the readers of its
+        outputs follow that rule, so for a key in other case this attribute
+        and the hwave_sc readers can differ.
     output_dir : Path
         ``root / path_to_output``.
     outputs : Mapping[str, Path]
@@ -339,6 +342,8 @@ class Run:
             elif "unsupported_mode" in self.meta:
                 hint = ("outputs of mode {!r} are not resolved by this version of "
                         "hwave.results".format(self.mode))
+            elif key in self.meta.get("unresolved_outputs", ()):
+                hint = self.meta["unresolved_note"]
             elif key.startswith("eigen:") and blocks:
                 hint = ("the eigenvector blocks follow [mode.param] 2Sz; this run "
                         "has {}".format(", ".join(blocks)))
@@ -358,16 +363,25 @@ class Run:
         return path
 
     def param(self, name, default=_NO_DEFAULT):
-        """``[mode.param] name``, looked up case-insensitively, for any mode.
-        When the key is absent, ``default`` is returned if the caller gives
-        one, else the solver default of the run's mode
+        """``[mode.param] name`` as the program that reads the run's mode
+        reads it: case-insensitively for the solver modes
+        (:data:`SUPPORTED_MODES`, ``ParamDict``), with its exact case for a
+        mode no solver has (such as ``"SC"``), whose only reader is
+        hwave_sc, which reads ``[mode.param]`` with its exact case
+        (eliashberg/static.py ``_read_mode_params``, dynamic.py,
+        dynamic_so.py). When the key is absent, ``default`` is returned if
+        the caller gives one, else the solver default of the run's mode
         (:data:`MODE_PARAM_DEFAULTS` for RPA and FLEX,
         :data:`SOLVER_PARAM_DEFAULTS` for UHFr and UHFk), else ``None``
-        (also for every key of a mode no solver has, such as ``"SC"``).
-        ``2Sz = "free"`` gives ``None``, as in the solver. ``EPS`` is
-        returned as written (the exponent)."""
+        (also for every key of a mode no solver has). ``2Sz = "free"``
+        gives ``None``, as in the solver. ``EPS`` is returned as written
+        (the exponent)."""
         params = self.config.get("mode", {}).get("param", {})
-        if name in params:
+        if self.mode in SUPPORTED_MODES:
+            found = name in params
+        else:
+            found = any(key == name for key in params)
+        if found:
             value = params[name]
         elif default is not _NO_DEFAULT:
             value = default

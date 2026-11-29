@@ -553,8 +553,10 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
     and ``"full"``, a split file without both parts, and a part of another
     shape than those :class:`FlexSigma` lists, or parts that do not sum to
     ``sigma`` within 1e-10 of ``max |sigma|``. A sigma file without
-    ``cell_shape`` (written before July 2026) is refused, also with
-    ``legacy=True``: regenerate it."""
+    ``cell_shape`` (written before July 2026) needs ``legacy=True``: its
+    mesh is then the configured ``CellShape // SubShape``, which its
+    ``wavevector_index`` must list (as FLEX reads such a ``sigma_init``,
+    with a warning), and a note says so."""
     run = _flex_run(run_or_toml, base_dir)
     green_path = run.outputs.get("green")
     with_green = green_path is not None and green_path.is_file()
@@ -573,7 +575,17 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
         cell = _io.npz_member(data, path, "cell_shape", "i") if "cell_shape" in shapes \
             else None
     if cell is None:
-        raise _bad(path, "member 'cell_shape' is missing")
+        if not legacy:
+            raise UnsupportedLayoutError(
+                "{}: member 'cell_shape' is missing (a file written before FLEX "
+                "recorded it); the configured mesh {} would be assumed".format(
+                    path, q.shape), path=path, hint=_LEGACY_HINT)
+        text = ("the file has no cell_shape; the configured mesh {} (CellShape // "
+                "SubShape), which its wavevector_index lists, is assumed".format(
+                    list(q.shape)))
+        meta["legacy_notes"].append({"marker": "cell_shape", "assumed": list(q.shape),
+                                     "text": text})
+        cell = np.asarray(q.shape)
     if cell.shape != (3,) or tuple(int(c) for c in cell) != q.shape:
         raise _bad(path, "cell_shape = {} is not the q mesh {} (CellShape // SubShape) "
                    "of {}".format(cell.tolist(), q.shape, run.input_path),

@@ -779,7 +779,8 @@ class TestFlexZeroSteps(unittest.TestCase):
     def test_zero_step_coercion(self):
         # without flex_hartree_fock and longitudinal_bond_channels FLEX takes
         # int(IterationMax)
-        for written, shown in (("0.5", "0.5"), ("false", "false"), ("0", "0")):
+        for written, shown in (("0.5", "0.5"), ("false", "false"), ("0", "0"),
+                               ('"0"', '"0"'), ('" 0 "', '" 0 "')):
             with self.subTest(value=written):
                 run = self._run("IterationMax = {}".format(written))
                 with self.assertRaises(MissingOutputError) as cm:
@@ -787,17 +788,17 @@ class TestFlexZeroSteps(unittest.TestCase):
                 self.assertIn("IterationMax = {} ".format(shown), str(cm.exception))
                 self.assertIn("IterationMax = {} performs".format(shown),
                               cm.exception.hint)
-        for written in ('"0"', "-1", '"many"', "-0.5"):
+        for written in ("-1", '"many"', "-0.5", '"-1"', '"2.0"', '""'):
             with self.subTest(value=written):
                 run = self._run("IterationMax = {}".format(written))
                 with self.assertRaises(UnsupportedLayoutError) as cm:
                     require_scf_steps(run, "chiq_s")
                 self.assertIn("IterationMax", str(cm.exception))
-        # a string is refused although FLEX converts it with int() ("2" runs
-        # 2 steps): the reason says so
+        # a string is converted with int(), as FLEX does ("2" runs 2 steps);
+        # one int() refuses stops the solver before any output
         with self.assertRaisesRegex(UnsupportedLayoutError, r"int\(\)"):
-            require_scf_steps(self._run('IterationMax = "2"'), "chiq_s")
-        for written in ("1.5", "true", "3"):
+            require_scf_steps(self._run('IterationMax = "many"'), "chiq_s")
+        for written in ("1.5", "true", "3", '"2"', '"+3"'):
             require_scf_steps(self._run("IterationMax = {}".format(written)), "chiq_s")
         require_scf_steps(self._run(""), "chiq_s")                # the default 100
         # with them, the pre-parser rule: an integer >= 0, not a bool
@@ -895,6 +896,34 @@ class TestFlexStatus(unittest.TestCase):
                     _rewrite(path, **change)
                 with self.assertRaisesRegex(UnsupportedLayoutError, "momentum_convention"):
                     read_scf_status(toml)
+
+    def test_flex_status_legacy_hints(self):
+        # read_scf_status takes no legacy: a refusal that legacy=True could
+        # lift names the reader of that file that takes it
+        import numpy as np
+        from hwave.results import read_bond_archive_summary
+        cases = (("longitudinal_bond.npz", {"bond_archive_schema": np.int64(2)}, (),
+                  "read_bond_archive_summary"),
+                 ("green.npz", {}, ("momentum_convention",), "read_flex_green"),
+                 ("chiq_s.npz", {}, ("momentum_convention",), "read_spin_charge"))
+        for name, change, drop, reader in cases:
+            with self.subTest(name):
+                toml = copy_fixture("flex_bond")
+                path = toml.parent / "output" / name
+                _rewrite(path, drop=drop, **change)
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    read_scf_status(toml)
+                self.assertNotIn("pass legacy=True", str(cm.exception))
+                self.assertIn("read_scf_status reads current files only",
+                              cm.exception.hint)
+                self.assertIn("{}(..., legacy=True)".format(reader), cm.exception.hint)
+                self.assertEqual(cm.exception.path, path.resolve())
+        # the named readers do read them with legacy=True
+        toml = copy_fixture("flex_bond")
+        _rewrite(toml.parent / "output" / "longitudinal_bond.npz",
+                 bond_archive_schema=np.int64(2))
+        summary = read_bond_archive_summary(toml, legacy=True)
+        self.assertTrue(summary.meta["legacy_notes"])
 
     def test_flex_status_so(self):
         st = read_scf_status(fixture("so_flex"))

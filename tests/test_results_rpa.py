@@ -452,6 +452,9 @@ class TestRuns(unittest.TestCase):
         toml = copy_fixture("rpa_1orb_reduced")
         rewrite_npz(open_run(toml).path("chiq"), chiq_pm=np.zeros(3))
         self.assertEqual(read_chiq(toml).meta["extra_members"], ["chiq_pm"])
+        sc = read_spin_charge(toml)
+        self.assertEqual(dict(sc.meta["extra_members"]),
+                         {str(open_run(toml).path("chiq")): ["chiq_pm"]})
         self.assertEqual(read_chiq(fixture("rpa_1orb_reduced")).meta["extra_members"], [])
 
     def test_solver_errors_translated(self):

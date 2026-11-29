@@ -219,6 +219,13 @@ class TestChannels(unittest.TestCase):
         sc = read_spin_charge(fixture("flex_bond"))
         self.assertEqual(sc.convention, "flex_channel:myo")
         self.assertEqual(sc.chi_s.shape, (16, 16, 2, 2))
+        # the static bond-resolved channels FLEX writes into chiq_s (no chiq
+        # archive configured) are listed per file, not read
+        extra = sc.meta["extra_members"]
+        self.assertEqual(set(extra), {str(p) for p in sc.sources})
+        s_extra = extra[str(sc.sources[0])]
+        self.assertTrue(s_extra)
+        self.assertTrue(all(m.startswith("longitudinal_bond_") for m in s_extra))
 
     def test_not_inflated_refused(self):
         toml = copy_fixture("flex_2orb_reduced")
@@ -472,14 +479,31 @@ class TestSigma(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedLayoutError, "do not sum|differs from sigma"):
             read_flex_sigma(toml)
 
-    def test_sigma_without_cell_shape_refused(self):
+    def test_sigma_without_cell_shape_legacy(self):
+        # FLEX reads such a sigma_init with a warning; the wavevector_index
+        # must list the configured mesh
+        for with_green in (False, True):
+            with self.subTest(with_green=with_green):
+                toml = copy_fixture("flex_2orb_reduced")
+                if not with_green:
+                    output(toml, "green.npz").unlink()
+                rewrite_npz(output(toml, "sigma.npz"), drop=("cell_shape",))
+                with self.assertRaisesRegex(UnsupportedLayoutError, "cell_shape") as cm:
+                    read_flex_sigma(toml)
+                self.assertIn("legacy=True", str(cm.exception))
+                fs = read_flex_sigma(toml, legacy=True)
+                self.assertEqual(fs.cell_shape, (8, 8, 1))
+                self.assertEqual(fs.cell_shape, fs.q.shape)
+                self.assertIn("cell_shape", [n["marker"] for n in fs.meta["legacy_notes"]])
+        # another mesh of the same size is still refused through its index
         toml = copy_fixture("flex_2orb_reduced")
-        output(toml, "green.npz").unlink()
         rewrite_npz(output(toml, "sigma.npz"), drop=("cell_shape",))
-        for legacy in (False, True):
-            with self.subTest(legacy=legacy):
-                with self.assertRaisesRegex(UnsupportedLayoutError, "cell_shape"):
-                    read_flex_sigma(toml, legacy=legacy)
+        _edit_config = tomli.loads(toml.read_text())
+        _edit_config["mode"]["param"]["CellShape"] = [4, 16, 1]
+        from tests.results_fixtures import _write_toml
+        _write_toml(toml, _edit_config)
+        with self.assertRaisesRegex(UnsupportedLayoutError, "wavevector_index"):
+            read_flex_sigma(toml, legacy=True)
 
     def test_sigma_convention_refused(self):
         toml = copy_fixture("flex_bond")

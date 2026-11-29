@@ -258,9 +258,13 @@ class SpinCharge:
     sources : tuple of Path
         The files read.
     meta : dict
-        ``producer``, ``supercell``, ``legacy_notes``; ``su2_note`` when
-        ``su2_residual`` exceeds 1e-8; ``temperature_unverified`` and
-        ``temperature_note`` for a run from ``chi0q_init``.
+        ``producer``, ``supercell``, ``legacy_notes``; ``extra_members``
+        (a dict from each file in ``sources`` to the members of it that are
+        not read, e.g. the static bond-resolved channels
+        ``longitudinal_bond_*`` that FLEX writes into ``chiq_s``);
+        ``su2_note`` when ``su2_residual`` exceeds 1e-8;
+        ``temperature_unverified`` and ``temperature_note`` for a run from
+        ``chi0q_init``.
     """
     chi_s: np.ndarray
     chi_c: np.ndarray
@@ -671,7 +675,9 @@ def _flex_spin_charge(run, legacy):
     chi_c = _channel_values(c_sus)
     meta = {"producer": "FLEX", "supercell": s_sus.meta["supercell"],
             "legacy_notes": list(s_sus.meta["legacy_notes"])
-            + list(c_sus.meta["legacy_notes"])}
+            + list(c_sus.meta["legacy_notes"]),
+            "extra_members": {str(x.source): list(x.meta["extra_members"])
+                              for x in (s_sus, c_sus)}}
     return SpinCharge(
         chi_s=_freeze(chi_s), chi_c=_freeze(chi_c),
         chi_s_total=_freeze(chi_s.sum(axis=(-2, -1))),
@@ -717,7 +723,8 @@ def read_spin_charge(run_or_toml, *, base_dir=None, legacy=False) -> SpinCharge:
     residual = (max(norm(dd - uu), norm(du - ud))
                 / max(norm(uu), norm(ud), 1e-300))
     meta = {"producer": sus.producer, "supercell": sus.meta["supercell"],
-            "legacy_notes": sus.meta["legacy_notes"]}
+            "legacy_notes": sus.meta["legacy_notes"],
+            "extra_members": {str(sus.source): list(sus.meta["extra_members"])}}
     for name in ("temperature_unverified", "temperature_note"):
         if name in sus.meta:
             meta[name] = sus.meta[name]
@@ -828,7 +835,8 @@ def on_grid(sc, *, channel="s"):
     """``chi_s_total`` (or ``chi_c_total``) of the :class:`SpinCharge`
     ``sc`` at every stored frequency on the q mesh, a new complex array of
     shape ``(nfreq, Lx, Ly, Lz)`` indexed by ``q.index mod q.shape`` (q = 0
-    at ``[:, 0, 0, 0]``, ``(-1/2, -1/2, 0)`` at ``[:, Lx//2, Ly//2, 0]``);
+    at ``[:, 0, 0, 0]``, ``(-1/2, -1/2, 0)`` at ``[:, Lx//2, Ly//2, 0]``
+    for even ``Lx`` and ``Ly``);
     q-plane slices are views of it. Uses no frequency value. The same
     indexing puts any array on a stored q axis on the mesh, e.g. a FLEX
     Green function ``fg``::

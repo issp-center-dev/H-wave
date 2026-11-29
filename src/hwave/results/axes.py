@@ -32,7 +32,20 @@ marker; ``legacy=False`` refuses every absent marker:
 * ``freq_index`` (every file with a frequency axis): assumed
   ``arange(nfreq)`` only when ``nfreq`` equals the configured ``Nmat``;
   otherwise refused. hwave_sc also accepts an unmarked single-frequency file
-  as static; this reader does not.
+  as static; this reader does not. A file whose ``freq_index`` is shorter
+  than its frequency axis (FLEX before it recorded the full grid: the
+  payload holds every frequency, the index only the configured
+  ``matsubara_frequency`` subset) is read as ``arange(Nmat)`` when the axis
+  has exactly ``Nmat`` frequencies and the index lies in ``[0, Nmat)``, as
+  hwave_sc reads it (eliashberg/io.py); otherwise refused.
+* ``nmat`` in a file of an RPA run from ``[file.input] chi0q_init``: RPA
+  passes on the source file's ``nmat`` and ``freq_index`` (the run's own
+  Nmat does not describe the axis). When the source recorded no ``nmat``,
+  RPA stores ``freq_index = arange(nfreq)`` without it; the axis is then
+  read with ``nmat = nfreq`` only when ``nfreq`` equals the configured
+  ``Nmat`` (as hwave_sc does), and refused otherwise (a full grid of its
+  own and a restriction of another grid cannot be told apart). This row
+  applies with ``legacy=False`` too: RPA writes such files today.
 * ``calc_scheme`` (susceptibilities): inferred from the rank of the stored
   array (rank 4 or 5: ``reduced``; rank 6 or 7: ``general``).
 * ``chi_convention`` (FLEX ``chiq_s``/``chiq_c``): rank 4 is assumed
@@ -177,6 +190,27 @@ def _effective_nmat(scalars, shapes, config_nmat, path, from_chi0q_init):
     return nmat
 
 
+def _chi0q_init_nmat(path, index, nfreq, config_nmat):
+    """The ``nmat`` of a file of an RPA run from ``chi0q_init`` that stores
+    no ``nmat`` (rpa.py ``RPA.save_results``, ``_freq_meta_kwargs``: the
+    source recorded none, so ``freq_index = arange(nfreq)`` is written
+    without one). Read as a full grid of its own only when ``nfreq`` equals
+    the configured Nmat, as hwave_sc does (eliashberg/io.py, the "ambiguous"
+    rule); refused otherwise."""
+    if np.array_equal(index, np.arange(nfreq)) and nfreq == config_nmat:
+        return config_nmat
+    raise UnsupportedLayoutError(
+        "{}: the frequencies come from a chi0q_init file that records no nmat, so "
+        "the grid they belong to is unknown (freq_index = {}..{} of {} stored "
+        "frequencies, configured Nmat = {}): a full grid of its own and a "
+        "restriction of another grid cannot be told apart".format(
+            path, int(index.min()) if index.size else None,
+            int(index.max()) if index.size else None, nfreq, config_nmat),
+        path=path, hint="regenerate the chi0q_init file with the current H-wave, "
+        "which records nmat, or set [mode.param] Nmat to its number of frequencies "
+        "when it holds a full grid")
+
+
 def _stored_freq_index(path, shapes):
     if len(shapes["freq_index"]) != 1:
         raise _bad(path, "freq_index must be one-dimensional, got shape {}"
@@ -208,9 +242,12 @@ def frequency_axis(scalars, shapes, *, statistics, T, frequency_source, config_n
     (no ``freq_index``, ``matsubara_basis = "ir"``); a stored ``nmat`` that
     is not a single positive even integer or differs from the configured
     Nmat; a ``freq_index`` that is not one-dimensional, integer, strictly
-    increasing and within ``[0, nmat)``; a frequency count other than
+    monotonic (RPA stores a descending ``matsubara_frequency`` window as
+    given) and within ``[0, nmat)``; a frequency count other than
     ``payload_axis_len``; a configured T that is not finite and > 0. An
-    absent ``freq_index`` follows the legacy table of this module.
+    absent ``freq_index``, one shorter than the payload axis, and a file
+    of a run from ``chi0q_init`` without ``nmat`` follow the legacy table
+    of this module.
 
     Returns ``(FrequencyAxis, notes)``."""
     if statistics not in ("boson", "fermion"):
@@ -242,6 +279,21 @@ def frequency_axis(scalars, shapes, *, statistics, T, frequency_source, config_n
     notes = []
     if "freq_index" in shapes:
         index = _stored_freq_index(path, shapes)
+        if frequency_source == "external_unverified" and "nmat" not in shapes:
+            nmat = _chi0q_init_nmat(path, index, payload_axis_len, nmat)
+        if index.size != payload_axis_len and payload_axis_len == nmat and (
+                index.size == 0 or (index.min() >= 0 and index.max() < nmat)):
+            if not legacy:
+                raise UnsupportedLayoutError(
+                    "{}: freq_index has {} entries but the stored frequency axis has "
+                    "the full grid of Nmat = {}; arange({}) would be assumed (a file "
+                    "written before FLEX recorded the full grid)".format(
+                        path, index.size, nmat, nmat), path=path, hint=_LEGACY_HINT)
+            index = np.arange(nmat, dtype=np.int64)
+            notes.append(_note("freq_index", "arange({})".format(nmat),
+                               "the file's freq_index is shorter than its {} stored "
+                               "frequencies; they are taken as the full grid of "
+                               "Nmat = {}".format(nmat, nmat)))
     elif payload_axis_len == nmat:
         if not legacy:
             raise UnsupportedLayoutError(

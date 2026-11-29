@@ -25,6 +25,7 @@ self-consistent and has no status.
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import math
 import numbers
@@ -208,7 +209,12 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
 
     Raises UnsupportedLayoutError for an unreadable status or ``print_check``
     file, for an RPA run (RPA is not self-consistent), for a mode no solver
-    has, and, for FLEX, for files from different runs."""
+    has, and, for FLEX, for files from different runs. FLEX files are read
+    as current files only (this function takes no ``legacy``): a file that
+    needs a legacy assumption is refused with a hint naming the reader of
+    that file that takes ``legacy=True`` (e.g.
+    :func:`hwave.results.read_bond_archive_summary` for a schema-2 bond
+    archive)."""
     run = as_run(run_or_toml, base_dir=base_dir)
     if run.mode not in SUPPORTED_MODES:
         require_mode(run, ("UHFr", "UHFk", "FLEX"))
@@ -327,11 +333,12 @@ def _flex_steps(run):
     With either switch, the solver requires an integer >= 0 that is not a
     boolean (flex.py ``_parse_phase_b_keys``). Without them it takes
     ``int(IterationMax)`` (flex.py ``_init_flex_param``), so ``false`` and
-    ``0.5`` give 0 steps. A negative number is refused here (the solver
-    stops in its first step without an output), and so is a string: the
-    solver converts it with ``int()`` (``"2"`` runs 2 steps; FLEX does not
-    run the UHF range check), which hwave.results does not reproduce.
-    Raises UnsupportedLayoutError for a value refused."""
+    ``0.5`` give 0 steps, and a string is converted with ``int()`` as
+    well (``"2"`` runs 2 steps; FLEX does not run the UHF range check). A
+    negative number is refused here (the solver stops in its first step
+    without an output), and so is a string ``int()`` does not convert (the
+    solver stops before it writes any output). Raises
+    UnsupportedLayoutError for a value refused."""
     active = _flex_switches(run)
     value = run.param("IterationMax")
     if isinstance(value, bool):
@@ -357,8 +364,13 @@ def _flex_steps(run):
                                    and math.isfinite(value) and value >= 0):
         return int(value), shown, active
     if isinstance(value, str):
-        raise refuse("a string IterationMax (the solver converts it with int()) is "
-                     "not read by hwave.results; write the number without quotes")
+        try:
+            steps = int(value)
+        except ValueError:
+            raise refuse("the solver converts IterationMax with int(), which refuses "
+                         "this text, so no output is from this configuration") from None
+        if steps >= 0:
+            return steps, shown, active
     raise refuse("not a number of SCF steps >= 0 (a negative value stops FLEX "
                  "before it writes any output), so no output is from this "
                  "configuration")
@@ -711,6 +723,38 @@ def _flex_residual(record, path):
     return max(values)
 
 
+#: the reader of each FLEX status output that takes ``legacy=True``
+_FLEX_LEGACY_READERS = {
+    "green": "read_flex_green", "sigma": "read_flex_sigma",
+    "chiq_s": "read_spin_charge", "chiq_c": "read_spin_charge",
+    "chi0q": "read_chi0q", "chiq": "read_chiq",
+    "longitudinal_bond": "read_bond_archive_summary",
+}
+
+
+@contextlib.contextmanager
+def _current_files_only(present):
+    """Re-raise a refusal that a legacy reading could lift (its hint is the
+    ``legacy=True`` hint) with a hint naming the reader of that file that
+    takes ``legacy=True``: :func:`read_scf_status` reads current files
+    only."""
+    from hwave.results.flex import _LEGACY_HINT
+    try:
+        yield
+    except UnsupportedLayoutError as exc:
+        if exc.hint != _LEGACY_HINT:
+            raise
+        key = next((k for k, p in present if exc.path is not None
+                    and Path(p) == exc.path), None)
+        reader = _FLEX_LEGACY_READERS.get(key)
+        hint = ("read_scf_status reads current files only; {}".format(
+            "read this file with {}(..., legacy=True), whose meta lists the "
+            "assumption".format(reader) if reader else "regenerate the file with "
+            "the current H-wave"))
+        raise UnsupportedLayoutError(exc.message, path=exc.path, hint=hint,
+                                     meta=exc.meta) from exc
+
+
 def _from_flex(run):
     from hwave.results import _io
     from hwave.results import flex as F
@@ -726,13 +770,15 @@ def _from_flex(run):
     present = [(key, run.outputs[key]) for key in FLEX_STATUS_OUTPUTS
                if key in run.outputs and run.outputs[key].is_file()]
     sources = tuple(str(path) for _, path in present)
-    if present:
-        F._check_flex_identity(run, [path for _, path in present])
+    with _current_files_only(present):
+        if present:
+            F._check_flex_identity(run, [path for _, path in present])
+        for key, path in present:
+            if key == "longitudinal_bond":
+                F._summarize_bond(run, path, legacy=False)
     records = {}
     provs = []
     for key, path in present:
-        if key == "longitudinal_bond":
-            F._summarize_bond(run, path, legacy=False)
         records[key] = _flex_record(path)
         if key in _PROVENANCE_KIND and "spin_orbital" in _io.member_shapes(path):
             with _io.open_npz(path) as data:

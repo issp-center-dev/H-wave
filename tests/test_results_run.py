@@ -835,8 +835,10 @@ class TestRpaFlexOutputs(unittest.TestCase):
         self.assertNotIn("chiq_c", run.outputs)
         self.assertEqual(run.meta["unresolved_outputs"], ("chiq_s", "chiq_c"))
         self.assertIn("w90spin/1", run.meta["unresolved_note"])
-        with self.assertRaises(MissingOutputError):
+        with self.assertRaises(MissingOutputError) as cm:
             run.path("chiq_s")
+        # the hint is the reason, not "configure it in [file.output]"
+        self.assertEqual(cm.exception.hint, run.meta["unresolved_note"])
         self.assertTrue(run.path("chiq").is_file())
 
     def test_longitudinal_bond_switches(self):
@@ -954,6 +956,19 @@ class TestModeParamDefaults(unittest.TestCase):
         self.assertIsNone(run.param("Nmat"))
         run = open_run(_write_toml(tmp, '[mode]\nmode = "SC"\n'))
         self.assertIsNone(run.param("Nmat"))         # hwave_sc defaults are the readers'
+        # hwave_sc, the only reader of mode = "SC", reads [mode.param] with
+        # its exact case; the solver modes read it in any case
+        body = '[mode.param]\nt = 0.25\nCellShape = [4, 4, 1]\n'
+        run = open_run(_write_toml(tmp, '[mode]\nmode = "SC"\n' + body))
+        self.assertIsNone(run.param("T"))
+        self.assertEqual(run.param("t"), 0.25)
+        self.assertEqual(run.param("CellShape"), (4, 4, 1))
+        self.assertIsNone(run.param("cellshape"))
+        self.assertEqual(run.param("T", 1.0), 1.0)
+        for mode in ("RPA", "FLEX"):
+            run = open_run(_write_toml(tmp, '[mode]\nmode = "{}"\n'.format(mode) + body))
+            self.assertEqual(run.param("T"), 0.25)
+            self.assertEqual(run.param("cellshape"), (4, 4, 1))
 
 
 class TestEliashbergOutputs(_TmpDir):
