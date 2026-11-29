@@ -22,13 +22,14 @@ from __future__ import annotations
 
 import dataclasses
 import math
-from collections.abc import Sequence
+import os
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
 
 from hwave.results import _io
-from hwave.results._frozen import _freeze
+from hwave.results._frozen import _read_only
 from hwave.results.errors import UnsupportedLayoutError
 
 __all__ = ["Provenance", "read_provenance", "check_same_run"]
@@ -56,8 +57,8 @@ class Provenance:
         Who wrote the archive.
     fp_band, fp_green, fp_interaction : str
         The digests of the band, the Green function and the interaction.
-    state : dict
-        The ``state_*`` members without the prefix (``beta``, ``nmat``,
+    state : Mapping
+        Read-only. The ``state_*`` members without the prefix (``beta``, ``nmat``,
         ``mu``, ``density``, ``calc_mu``, ``target``, ``mu_tol``).
     source : Path
         The archive read.
@@ -70,7 +71,7 @@ class Provenance:
     fp_band: str
     fp_green: str
     fp_interaction: str
-    state: dict
+    state: Mapping
     source: Path
 
     @property
@@ -89,13 +90,46 @@ def _family(stage):
     return stage
 
 
-def _structure_hint(exc):
-    text = str(exc)
-    if "fingerprint_version" in text:
-        return "fingerprint_version", _RERUN_HINT
-    if "sidecar" in text:
-        return "sidecar", _SIDECAR_HINT
-    return getattr(exc, "check", None) or "structure", _REGENERATE
+def _version_refused(data, names):
+    """Whether ``validate_structure`` refuses ``data`` for its
+    ``fingerprint_version`` (absent, or another version): read from the
+    member, never from the message."""
+    from hwave.solver import fingerprint
+    if "fingerprint_version" not in names:
+        return True
+    ver = np.asarray(data["fingerprint_version"])
+    return (ver.ndim == 0 and ver.dtype.kind in "iu"
+            and int(ver[()]) != fingerprint.FINGERPRINT_VERSION)
+
+
+def _missing_sidecar(data, names, sidecar_dir):
+    """Whether a well-formed sidecar block of ``data`` (``<block>_file``, a
+    plain file name) has no file in ``sidecar_dir``, or no ``sidecar_dir``
+    was given."""
+    for name in names:
+        if not name.endswith("_file"):
+            continue
+        f = np.asarray(data[name])
+        if f.ndim != 0 or f.dtype.kind != "U":
+            continue
+        fname = str(f[()])
+        if not fname or os.path.basename(fname) != fname:
+            continue
+        if sidecar_dir is None or not os.path.isfile(os.path.join(sidecar_dir, fname)):
+            return True
+    return False
+
+
+def _structure_hint(data, names, sidecar_dir):
+    """The ``(check, hint)`` of a refusal by ``validate_structure``, decided
+    from the archive's members."""
+    def hint(exc):
+        if _version_refused(data, names):
+            return "fingerprint_version", _RERUN_HINT
+        if _missing_sidecar(data, names, sidecar_dir):
+            return "sidecar", _SIDECAR_HINT
+        return getattr(exc, "check", None) or "structure", _REGENERATE
+    return hint
 
 
 def _member(data, name):
@@ -128,7 +162,7 @@ def read_provenance(data, path, *, kind, sidecar_dir=None):
     kind_, stage, version = _io.solver_check(
         fingerprint.validate_structure, data, str(path), kind=kind,
         sidecar_dir=None if sidecar_dir is None else str(sidecar_dir),
-        path=path, hint=_structure_hint)
+        path=path, hint=_structure_hint(data, names, sidecar_dir))
     label = str(_member(data, "producer_label"))
     fp_green = str(_member(data, "fp_green"))
     if kind == "green":
@@ -145,7 +179,7 @@ def read_provenance(data, path, *, kind, sidecar_dir=None):
         producer_version=str(_member(data, "producer_version")),
         fp_band=str(_member(data, "fp_band")), fp_green=fp_green,
         fp_interaction=str(_member(data, "fp_interaction")),
-        state=_freeze(state), source=path)
+        state=_read_only(state), source=path)
 
 
 def check_same_run(provs, *, T):

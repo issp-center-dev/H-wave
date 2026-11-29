@@ -58,7 +58,7 @@ from hwave.results.errors import UnsupportedLayoutError
 __all__ = ["FrequencyAxis", "QGrid"]
 
 #: the momentum sign of every RPA/FLEX output (rpa.py ``MOMENTUM_CONVENTION``)
-MOMENTUM_CONVENTION = "e_plus_ikR"
+MOMENTUM_CONVENTION = _io.MOMENTUM_CONVENTION
 
 _LEGACY_HINT = "pass legacy=True to read it with the assumption listed in meta"
 _REGENERATE = "regenerate the file with the current H-wave"
@@ -111,8 +111,10 @@ class FrequencyAxis:
     statistics : str
         ``"boson"`` or ``"fermion"``.
     index : ndarray of int64
-        The stored indices ``n`` in ``[0, nmat)``, strictly increasing; one
-        per position of the stored frequency axis.
+        The stored indices ``n`` in ``[0, nmat)``, one per position of the
+        stored frequency axis, in stored order: strictly increasing, or
+        strictly decreasing for an RPA ``matsubara_frequency = [max, min,
+        -step]`` window, which RPA writes in that order.
     nmat : int
         The size of the full grid of the producing run.
     T : float or None
@@ -143,7 +145,7 @@ class FrequencyAxis:
     static_position: Optional[int]
 
 
-def _effective_nmat(scalars, shapes, config_nmat, path):
+def _effective_nmat(scalars, shapes, config_nmat, path, from_chi0q_init):
     if not _is_int(config_nmat):
         raise UnsupportedLayoutError(
             "[mode.param] Nmat must be an integer, got {!r}".format(config_nmat),
@@ -156,7 +158,12 @@ def _effective_nmat(scalars, shapes, config_nmat, path):
         if stored <= 0 or stored % 2:
             raise _bad(path, "stored nmat = {} is not a positive even integer"
                        .format(stored))
-        if stored != int(config_nmat):
+        # an RPA run from chi0q_init writes the source file's nmat and
+        # freq_index whatever its own Nmat is (rpa.py RPA.save_results,
+        # ``_freq_meta_kwargs``, rpa.py:3228-3268; the solver only logs a
+        # partial range, rpa.py:2779-2781), so the config does not define
+        # this axis
+        if not from_chi0q_init and stored != int(config_nmat):
             raise UnsupportedLayoutError(
                 "{} stores nmat = {} but the input configures Nmat = {}".format(
                     path, stored, config_nmat), path=path,
@@ -229,7 +236,8 @@ def frequency_axis(scalars, shapes, *, statistics, T, frequency_source, config_n
         T = float(T)
     else:
         T = None
-    nmat = _effective_nmat(scalars, shapes, config_nmat, path)
+    nmat = _effective_nmat(scalars, shapes, config_nmat, path,
+                           frequency_source == "external_unverified")
 
     notes = []
     if "freq_index" in shapes:
@@ -248,8 +256,10 @@ def frequency_axis(scalars, shapes, *, statistics, T, frequency_source, config_n
             "{} has no freq_index and its {} stored frequencies are not the full grid "
             "of Nmat = {}, so the stored frequencies cannot be identified".format(
                 path, payload_axis_len, nmat), path=path, hint=_REGENERATE)
-    if index.size and (np.any(np.diff(index) <= 0)):
-        raise _bad(path, "freq_index is not strictly increasing")
+    steps = np.diff(index)
+    if steps.size and not (np.all(steps > 0) or np.all(steps < 0)):
+        raise _bad(path, "freq_index is neither strictly increasing nor strictly "
+                   "decreasing (a repeated or unordered frequency)")
     if index.size and (index.min() < 0 or index.max() >= nmat):
         raise _bad(path, "freq_index has values outside [0, {}) (min {}, max {})"
                    .format(nmat, index.min(), index.max()))
@@ -457,14 +467,16 @@ def _scheme_from_rank(rank):
     return {4: "reduced", 5: "reduced", 6: "general", 7: "general"}.get(rank)
 
 
-def check_chi_markers(path, kind, run, *, legacy):
+def check_chi_markers(path, kind, run, *, legacy, payloads=None):
     """Check the convention markers of the RPA/FLEX file ``path`` of
     ``kind`` (one of :data:`CHI_MARKER_KINDS`) of ``run`` against the legacy
     table of this module, except ``freq_index`` (:func:`frequency_axis`).
 
-    The momentum row loads the payload and calls
-    ``hwave.solver.rpa.validate_momentum_convention`` on it (also for a
-    marked file: it refuses non-finite values). Returns the legacy notes;
+    The momentum row calls ``hwave.solver.rpa.validate_momentum_convention``
+    on the payload (also for a marked file: it refuses non-finite values).
+    A reader that loads the payload anyway passes it as ``payloads``
+    (``{member: array}``), so the file is read once; a member not given is
+    loaded here. Returns the legacy notes;
     raises UnsupportedLayoutError for a marker with another value, a missing
     payload and every refusal of the table (the message mentions
     ``legacy=True`` only for an assumable row)."""
@@ -475,6 +487,7 @@ def check_chi_markers(path, kind, run, *, legacy):
     path = Path(path)
     shapes = _io.member_shapes(path)
     scalars = _io.scalar_members(path)
+    loaded = dict(payloads or {})
     payloads = [m for m in CHI_MARKER_KINDS[kind] if m in shapes]
     if not payloads:
         raise _bad(path, "no {} member; members: {}".format(
@@ -563,7 +576,8 @@ def check_chi_markers(path, kind, run, *, legacy):
                 raise _bad(path, "member {!r} of shape {} has no q axis of length {} "
                            "(the {} mesh)".format(member, shapes[member],
                                                   int(np.prod(lattice)), lattice))
-            payload = _io.npz_member(data, path, member, "c")
+            payload = (loaded[member] if member in loaded
+                       else _io.npz_member(data, path, member, "c"))
             if marked is None:
                 _io.solver_check(
                     rpa.validate_momentum_convention, data, str(path), payload, q_ax,

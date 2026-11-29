@@ -21,7 +21,7 @@ from hwave.results.axes import (
     temperature_meta)
 from hwave.solver import fingerprint, rpa
 from tests.results_fixtures import (
-    _write_toml, assert_deep_frozen, copy_fixture, fixture)
+    _write_toml, assert_deep_frozen, copy_fixture, fixture, run_input)
 
 
 def rewrite_npz(path, drop=(), **changes):
@@ -236,6 +236,38 @@ class TestFrequencyAxis(_Tmp):
             axis_of(toml, "chiq", "chiq", "boson")
         self.assertIn("Nmat = 32", str(cm.exception))
 
+    def test_chi0q_init_without_nmat(self):
+        # a real run from chi0q_init with Nmat unset (default 1024): the solver
+        # writes the source's nmat 64 and freq_index, and the reader follows it
+        toml = edit_toml(copy_fixture("rpa_1orb_from_init"),
+                         lambda c: c["mode"]["param"].pop("Nmat"))
+        (toml.parent / "output" / "chiq.npz").unlink()
+        run_input(toml)
+        self.assertIsNone(open_run(toml).config["mode"]["param"].get("Nmat"))
+        self.assertEqual(_io.scalar_members(open_run(toml).path("chiq"))["nmat"], 64)
+        for key in ("chi0q", "chiq"):
+            with self.subTest(key):
+                freq, notes = axis_of(toml, key, key, "boson")
+                self.assertEqual(freq.nmat, 64)
+                np.testing.assert_array_equal(freq.index, np.arange(64))
+                self.assertEqual(freq.static_position, 32)
+                self.assertIsNone(freq.values)
+                self.assertEqual(notes, [])
+
+    def test_descending_window(self):
+        # matsubara_frequency = [max, min, -step] is accepted by RPA, which
+        # writes the frequencies in that order (34, 33, 32)
+        toml = set_param(copy_fixture("rpa_1orb_window"), matsubara_frequency=[34, 30, -1])
+        run_input(toml)
+        freq, _ = axis_of(toml, "chiq", "chiq", "boson")
+        np.testing.assert_array_equal(freq.index, [34, 33, 32])
+        self.assertEqual(freq.static_position, 2)
+        np.testing.assert_array_equal(freq.matsubara, [2, 1, 0])
+        self.assertAlmostEqual(freq.values[0] / (4 * math.pi * 0.6), 1.0, delta=1e-15)
+        with np.load(open_run(toml).path("chiq")) as a, \
+                np.load(open_run(fixture("rpa_1orb_reduced")).path("chiq")) as b:
+            np.testing.assert_allclose(a["chiq"], b["chiq"][[34, 33, 32]], atol=1e-12)
+
 
 class TestQGrid(_Tmp):
 
@@ -325,6 +357,17 @@ class TestChiMarkers(_Tmp):
                 ("so_flex", "chiq", "flex_chiq"), ("so_flex", "green", "flex_green")):
             with self.subTest(name=name, key=key):
                 self.assertEqual(self.markers(fixture(name), key, kind), [])
+
+    def test_payload_read_once(self):
+        run = open_run(fixture("rpa_1orb_reduced"))
+        path = run.path("chiq")
+        with np.load(path) as data:
+            chiq = data["chiq"]
+        with mock.patch.object(_io, "npz_member", side_effect=AssertionError("reloaded")):
+            self.assertEqual(check_chi_markers(path, "rpa_chiq", run, legacy=False,
+                                               payloads={"chiq": chiq}), [])
+        self.assertIs(axes.MOMENTUM_CONVENTION, rpa.MOMENTUM_CONVENTION)
+        self.assertIs(_io.MOMENTUM_CONVENTION, rpa.MOMENTUM_CONVENTION)
 
     def test_flex_channel_no_index_convention(self):
         for name in ("flex_2orb_reduced", "flex_2orb_general"):
@@ -507,6 +550,31 @@ class TestProvenance(_Tmp):
         with self.assertRaises(UnsupportedLayoutError) as cm:
             self.prov(toml, "longitudinal_bond", "bond", sidecar=True)
         self.assertIn("sidecar file must sit next to the archive", str(cm.exception))
+        self.assertEqual(cm.exception.meta["check"], "sidecar")
+        # a malformed sidecar member whose file exists: regenerate, not "move"
+        np.save(path.parent / "present.npy", np.zeros(2))
+        rewrite_npz(path, **{slot + "_file": "present.npy",
+                             slot + "_nbytes": np.float64(16.0)})
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            self.prov(toml, "longitudinal_bond", "bond", sidecar=True)
+        self.assertIn("sidecar", str(cm.exception))
+        self.assertNotIn("must sit next to", str(cm.exception))
+        self.assertNotEqual(cm.exception.meta["check"], "sidecar")
+
+    def test_unversioned_refused(self):
+        toml = copy_fixture("so_rpa")
+        rewrite_npz(open_run(toml).path("chi0q"), drop=("fingerprint_version",))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            self.prov(toml, "chi0q", "chi0q")
+        self.assertIn("rerun the producing step", str(cm.exception))
+        self.assertEqual(cm.exception.meta["check"], "fingerprint_version")
+
+    def test_state_read_only(self):
+        p = self.prov(fixture("so_rpa"), "chi0q", "chi0q")
+        with self.assertRaises(TypeError):
+            p.state["beta"] = 1 / 0.6
+        with self.assertRaises(UnsupportedLayoutError):
+            check_same_run(p, T=0.6)
 
     def test_provenance_band_mismatch(self):
         a = self.prov(fixture("so_rpa"), "chi0q", "chi0q")

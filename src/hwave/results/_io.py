@@ -46,8 +46,10 @@ __all__ = ["open_npz", "npz_member", "member_shapes", "scalar_members", "read_ke
            "Geometry", "read_geometry", "MARKER_KINDS", "check_markers",
            "input_file_path", "file_input_value", "solver_check"]
 
-#: the sign convention UHFk writes (uhfk.py:1872, 1969-1975)
-MOMENTUM_CONVENTION = "e_plus_ikR"
+#: the momentum sign convention of the k/q-space outputs: the solver's own
+#: constant (rpa.py ``MOMENTUM_CONVENTION``); UHFk writes the same value
+#: (uhfk.py:1572, 1672-1675)
+from hwave.solver.rpa import MOMENTUM_CONVENTION  # noqa: E402
 #: the fold convention of the deflated ``green`` member since PR #35
 GREEN_CONVENTION = "green_slot_first"
 
