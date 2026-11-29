@@ -658,7 +658,7 @@ def _flex_spin_charge(run, legacy):
     for key in ("chiq_s", "chiq_c"):
         require_scf_steps(run, key)
     paths = [_channel_path(run, key) for key in ("chiq_s", "chiq_c")]
-    _check_flex_identity(run, paths)
+    _check_flex_identity(run, paths, legacy=legacy)
     s_sus = _read_sus(run, "chiq_s", legacy)
     c_sus = _read_sus(run, "chiq_c", legacy)
     if s_sus.scheme != c_sus.scheme:

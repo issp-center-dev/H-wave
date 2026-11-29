@@ -139,7 +139,7 @@ def _member(data, name):
     return value
 
 
-def read_provenance(data, path, *, kind, sidecar_dir=None):
+def read_provenance(data, path, *, kind, sidecar_dir=None, sources_out=None):
     """The :class:`Provenance` of the open archive ``data`` (an ``.npz``
     archive from :func:`hwave.results._io.open_npz`, or a mapping of its
     members) named ``path``, read as an archive of ``kind`` (one of
@@ -150,7 +150,9 @@ def read_provenance(data, path, *, kind, sidecar_dir=None):
     The structure is checked by ``fingerprint.validate_structure``; a
     ``"green"`` archive also gets ``fingerprint.check_green_digest`` on its
     stored Green function. ``sidecar_dir`` is the directory of the sidecar
-    files of a bond archive. A refusal raises UnsupportedLayoutError with
+    files of a bond archive; ``sources_out`` (a dict), when given, receives
+    the validator's ``block -> ("inline", shape)`` or ``block -> (<sidecar
+    path>, shape)`` of the slot blocks. A refusal raises UnsupportedLayoutError with
     the validator's message and ``meta["check"]``; the hint names the
     remedy: rerunning the producing step for a ``fingerprint_version``
     refusal, or keeping the sidecar file next to the archive."""
@@ -162,7 +164,7 @@ def read_provenance(data, path, *, kind, sidecar_dir=None):
     kind_, stage, version = _io.solver_check(
         fingerprint.validate_structure, data, str(path), kind=kind,
         sidecar_dir=None if sidecar_dir is None else str(sidecar_dir),
-        path=path, hint=_structure_hint(data, names, sidecar_dir))
+        sources_out=sources_out, path=path, hint=_structure_hint(data, names, sidecar_dir))
     label = str(_member(data, "producer_label"))
     fp_green = str(_member(data, "fp_green"))
     if kind == "green":

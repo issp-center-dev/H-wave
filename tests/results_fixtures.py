@@ -114,11 +114,19 @@ Fixtures (each later task adds the ones it uses):
   default ``longitudinal_bond.npz``.
 * ``flex_bond_zero_steps``: the same with ``IterationMax = 0``: only
   ``energy``, ``green`` and ``sigma`` are written.
+* ``flex_bond_sidecar``: ``flex_bond`` with ``longitudinal_bond_output_layout
+  = "sidecar"``: the bond archive names ``longitudinal_bond_chi_s_w.npy``
+  and ``longitudinal_bond_chi_c_w.npy`` next to it.
+* ``flex_bond_five_steps``: ``flex_bond`` with ``IterationMax = 5`` (not
+  converged).
 * ``flex_so_bond``: the spin-orbital bond FLEX run of
   ``tests.so_bond_flex_fixtures.write_flex_case`` (``ZEEMAN_SZ_ALL``,
   ``longitudinal_bond_output_full = true``, IterationMax 1, so not
   converged), written as an input file: ``green.npz`` and the schema-4
   ``longitudinal_bond.npz``.
+* ``flex_so_bond_sidecar``: ``flex_so_bond`` with
+  ``longitudinal_bond_output_layout = "sidecar"``: the ``chi_w`` slot
+  blocks are ``.npy`` files next to the archive.
 * ``sc_static`` / ``sc_static_triplet``: docs/tutorial/Hubbard/SC with
   CellShape [8, 8, 1], Nmat 64: hwave on input.toml, then hwave_sc on
   input.toml and on input_triplet.toml (one tree, two inputs).
@@ -853,6 +861,26 @@ def _build_flex_bond_zero_steps(dest):
     return toml
 
 
+def _build_flex_bond_sidecar(dest):
+    # flex_bond with the two channel susceptibilities of the bond archive
+    # written as .npy files next to it
+    config = _flex_bond_config(dest)
+    config["mode"]["param"]["longitudinal_bond_output_layout"] = "sidecar"
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
+def _build_flex_bond_five_steps(dest):
+    # flex_bond stopped after 5 steps (not converged)
+    config = _flex_bond_config(dest, iteration_max=5)
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
 def _build_sc_static(dest):
     # one tree, two hwave_sc inputs (input.toml, input_triplet.toml)
     _copy_inputs(REPO / "docs" / "tutorial" / "Hubbard" / "SC", dest)
@@ -1012,14 +1040,16 @@ def _build_flex_so_bond_dense_chi(dest):
     return toml
 
 
-def _build_flex_so_bond(dest):
+def _build_flex_so_bond(dest, layout=None):
     # the spin-orbital bond FLEX run of tests/so_bond_flex_fixtures.py
     # (IterationMax 1, so not converged), written as an input file
     from tests import so_bond_flex_fixtures as SBF
     dest.mkdir(parents=True)
+    param = {"longitudinal_bond_output_full": True}
+    if layout is not None:
+        param["longitudinal_bond_output_layout"] = layout
     config = SBF.write_flex_case(
-        str(dest), SBF.ZEEMAN_SZ_ALL,
-        param={"longitudinal_bond_output_full": True},
+        str(dest), SBF.ZEEMAN_SZ_ALL, param=param,
         output={"green": "green.npz", "longitudinal_bond": "longitudinal_bond.npz"})
     config.setdefault("log", {})["print_level"] = 0
     config["file"]["output"]["path_to_output"] = "output"
@@ -1027,6 +1057,11 @@ def _build_flex_so_bond(dest):
     _write_toml(toml, config)
     _run(toml)
     return toml
+
+
+def _build_flex_so_bond_sidecar(dest):
+    # flex_so_bond with the chi_w slot blocks written as .npy sidecar files
+    return _build_flex_so_bond(dest, layout="sidecar")
 
 
 _BUILDERS = {
@@ -1049,6 +1084,9 @@ _BUILDERS = {
     "flex_1orb_zero_steps": _build_flex_1orb_zero_steps,
     "flex_bond": _build_flex_bond,
     "flex_bond_zero_steps": _build_flex_bond_zero_steps,
+    "flex_bond_sidecar": _build_flex_bond_sidecar,
+    "flex_bond_five_steps": _build_flex_bond_five_steps,
+    "flex_so_bond_sidecar": _build_flex_so_bond_sidecar,
     "sc_static": _build_sc_static,
     "sc_static_triplet": _build_sc_static_triplet,
     "so_rpa": _build_so_rpa,

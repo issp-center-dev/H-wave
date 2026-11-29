@@ -1,20 +1,24 @@
 """Tests of the FLEX readers of ``hwave.results``: the spin and charge
 channel files, the bubble, the Green function and the self-energy, and the
 FLEX ``energy.dat``."""
+import contextlib
 import dataclasses
 import math
+import os
 import shutil
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import tomli
 
 import hwave.results as results
 from hwave.results import (
-    FlexGreen, FlexSigma, MissingOutputError, SpinCharge, UnsupportedLayoutError,
-    chi_peak, density_block, read_chi0q, read_chiq, read_energy, read_flex_green,
-    read_flex_sigma, read_spin_charge)
+    BondArchiveSummary, FlexGreen, FlexSigma, MissingOutputError, SpinCharge,
+    UnsupportedLayoutError, chi_peak, density_block, read_bond_archive_summary,
+    read_chi0q, read_chiq, read_energy, read_flex_green, read_flex_sigma,
+    read_scf_status, read_spin_charge)
 from tests.results_fixtures import (
     _write_toml, assert_deep_frozen, copy_fixture, fixture)
 
@@ -90,6 +94,33 @@ def setUpModule():
     for name in ("flex_2orb_reduced", "flex_2orb_general", "flex_1orb_dynamic",
                  "flex_bond", "so_flex"):
         fixture(name)
+
+
+#: the payload members of the bond archives (schema 3 and 4), which the
+#: summary never loads
+PAYLOAD_PREFIXES = ("chi_s_w", "chi_c_w", "S_bond", "C_bond", "Gamma_bond", "chi_w",
+                    "chibar_w")
+
+
+@contextlib.contextmanager
+def payloads_not_loaded():
+    """Fail when a payload member of an npz or any .npy file is loaded."""
+    npz_cls = np.lib.npyio.NpzFile
+    get, load = npz_cls.__getitem__, np.load
+
+    def getitem(self, key):
+        if key.startswith(PAYLOAD_PREFIXES) and not key.endswith(("_file", "_nbytes")):
+            raise AssertionError("payload member {!r} was loaded".format(key))
+        return get(self, key)
+
+    def fake_load(file, *args, **kwargs):
+        if str(file).endswith(".npy"):
+            raise AssertionError("the .npy file {} was loaded".format(file))
+        return load(file, *args, **kwargs)
+
+    with mock.patch.object(npz_cls, "__getitem__", getitem), \
+            mock.patch("numpy.load", fake_load):
+        yield
 
 
 class TestChannels(unittest.TestCase):
@@ -593,6 +624,270 @@ class TestEnergy(unittest.TestCase):
             read_energy(fixture("flex_1orb_zero_steps"))
 
 
+class TestBondSummary(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        for name in ("flex_bond", "flex_bond_sidecar", "flex_so_bond",
+                     "flex_so_bond_sidecar", "flex_so_bond_chi", "flex_bond_zero_steps",
+                     "rpa_1orb_reduced"):
+            fixture(name)
+
+    def test_bond_summary_schema3(self):
+        toml = fixture("flex_bond").resolve()
+        with payloads_not_loaded():
+            s = read_bond_archive_summary(toml)
+        self.assertIsInstance(s, BondArchiveSummary)
+        self.assertEqual(s.schema, 3)
+        self.assertIs(s.spin_orbital, False)
+        self.assertEqual(s.layout, "npz")
+        self.assertIsNone(s.block_layout)
+        self.assertEqual(s.n_channels, 7)
+        self.assertEqual(s.norb, 2)
+        self.assertIsNone(s.nd)
+        self.assertEqual(s.nmat, 16)
+        self.assertEqual(s.cell_shape, (4, 4, 1))
+        self.assertEqual(s.beta, 1.0)
+        self.assertEqual(s.delta_r.shape, (7, 3))
+        self.assertEqual(tuple(s.delta_r[0]), (0, 0, 0))
+        self.assertTrue(s.types and all(isinstance(t, str) for t in s.types))
+        self.assertIs(s.scf_converged, True)
+        self.assertEqual(s.scf_iterations, 23)
+        self.assertEqual(s.member_shapes["chi_s_w"], (16, 16, 28, 28))
+        self.assertEqual(s.member_shapes["S_bond"], (16, 28, 28))
+        self.assertEqual(s.sidecar_files, ())
+        self.assertIsNone(s.provenance)
+        self.assertEqual(s.source, output(toml, "longitudinal_bond.npz"))
+        assert_deep_frozen(s)
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            s.meta = {}
+
+    def test_bond_summary_schema4(self):
+        toml = fixture("flex_so_bond")
+        with payloads_not_loaded():
+            s = read_bond_archive_summary(toml)
+        self.assertEqual(s.schema, 4)
+        self.assertIs(s.spin_orbital, True)
+        self.assertEqual(s.layout, "npz")
+        self.assertEqual(s.n_channels, 5)
+        self.assertEqual(s.norb, 1)
+        self.assertEqual(s.nd, 2)
+        self.assertEqual(s.nmat, 16)
+        self.assertEqual(s.beta, 4.0)
+        self.assertEqual(s.block_layout, "sz_packed")
+        self.assertIs(s.scf_converged, False)
+        self.assertIsNone(s.scf_iterations)
+        self.assertEqual(s.provenance.stage, "flex_so_bond")
+        self.assertEqual(s.provenance.kind, "bond")
+        self.assertTrue(any(k.startswith("chi_w@") for k in s.member_shapes))
+        assert_deep_frozen(s)
+
+    def test_bond_block_layout_matches_chi(self):
+        toml = fixture("flex_so_bond_chi")
+        s = read_bond_archive_summary(toml)
+        with np.load(output(toml, "chiq.npz")) as data:
+            self.assertEqual(s.block_layout, str(data["block_layout"]))
+        toml = copy_fixture("flex_so_bond_chi")
+        rewrite_npz(output(toml, "chiq.npz"), block_layout=np.str_("dense"))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_bond_archive_summary(toml)
+        self.assertIn("block_layout", str(cm.exception))
+        self.assertIn("chiq.npz", str(cm.exception))
+
+    def test_bond_schema_rows(self):
+        toml = copy_fixture("flex_bond")
+        path = output(toml, "longitudinal_bond.npz")
+        rewrite_npz(path, bond_archive_schema=np.int64(2))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_bond_archive_summary(toml)
+        self.assertIn("legacy=True", str(cm.exception))
+        s = read_bond_archive_summary(toml, legacy=True)
+        self.assertEqual(s.schema, 2)
+        self.assertEqual([n["marker"] for n in s.meta["legacy_notes"]],
+                         ["bond_archive_schema"])
+        for change in ({"bond_archive_schema": np.int64(1)}, {}):
+            with self.subTest(change=change):
+                toml = copy_fixture("flex_bond")
+                path = output(toml, "longitudinal_bond.npz")
+                rewrite_npz(path, drop=() if change else ("bond_archive_schema",),
+                            **change)
+                for legacy in (False, True):
+                    with self.assertRaises(UnsupportedLayoutError) as cm:
+                        read_bond_archive_summary(toml, legacy=legacy)
+                    self.assertNotIn("legacy=True", str(cm.exception))
+
+    def test_bond_schema3_sidecar(self):
+        toml = fixture("flex_bond_sidecar").resolve()
+        files = (output(toml, "longitudinal_bond_chi_s_w.npy"),
+                 output(toml, "longitudinal_bond_chi_c_w.npy"))
+        with payloads_not_loaded():
+            s = read_bond_archive_summary(toml)
+        self.assertEqual(s.layout, "sidecar")
+        self.assertEqual(s.sidecar_files, files)
+        self.assertEqual(s.member_shapes["chi_s_w"], (16, 16, 28, 28))
+        self.assertEqual(s.member_shapes["chi_c_w"], (16, 16, 28, 28))
+        self.assertEqual(read_scf_status(toml).status, "converged")
+
+        def copy():
+            t = copy_fixture("flex_bond_sidecar").resolve()
+            return t, output(t, "longitudinal_bond.npz"), \
+                output(t, "longitudinal_bond_chi_s_w.npy")
+
+        t, index, side = copy()
+        rewrite_npz(index, chi_s_w_file=np.str_("../x.npy"))
+        with self.assertRaisesRegex(UnsupportedLayoutError, "plain file name"):
+            read_bond_archive_summary(t)
+        t, index, side = copy()
+        side.unlink()
+        with self.assertRaises(MissingOutputError) as cm:
+            read_bond_archive_summary(t)
+        self.assertEqual(cm.exception.path, side)
+        self.assertIn("next to the archive", cm.exception.hint)
+        t, index, side = copy()
+        raw = bytearray(side.read_bytes())
+        raw[:6] = b"XXXXXX"
+        side.write_bytes(bytes(raw))
+        with self.assertRaisesRegex(UnsupportedLayoutError, "header"):
+            read_bond_archive_summary(t)
+        t, index, side = copy()
+        side.write_bytes(side.read_bytes()[:-16])
+        with self.assertRaisesRegex(UnsupportedLayoutError, "truncated"):
+            read_bond_archive_summary(t)
+        for bad, pattern in ((np.zeros((16, 16, 28, 28), dtype=np.complex64), "dtype"),
+                             (np.zeros((16, 16, 28, 27), dtype=complex), "shape"),
+                             (np.zeros((14, 16, 28, 28), dtype=complex), "nmat")):
+            with self.subTest(pattern=pattern):
+                t, index, side = copy()
+                np.save(side, bad)
+                with self.assertRaisesRegex(UnsupportedLayoutError, pattern):
+                    read_bond_archive_summary(t)
+
+    def test_bond_missing_sidecar_refused(self):
+        toml = fixture("flex_so_bond_sidecar")
+        s = read_bond_archive_summary(toml)
+        self.assertEqual(s.layout, "sidecar")
+        self.assertEqual(len(s.sidecar_files), 3)
+        for f in s.sidecar_files:
+            self.assertTrue(f.is_file())
+            self.assertIn(f.name.split(".")[0], s.member_shapes)
+        toml = copy_fixture("flex_so_bond_sidecar").resolve()
+        victim = output(toml, s.sidecar_files[0].name)
+        victim.unlink()
+        for read in (read_bond_archive_summary, read_scf_status):
+            with self.subTest(read=read.__name__):
+                with self.assertRaises(MissingOutputError) as cm:
+                    read(toml)
+                self.assertEqual(cm.exception.path, victim)
+                self.assertIn("next to the archive", cm.exception.hint)
+        # the summary meets the missing file in H-wave's own structure check
+        # (fingerprint.validate_structure), whose refusal is mapped
+        from hwave.results.flex import _summarize_bond
+        from hwave.results.run import open_run
+        from hwave.solver import fingerprint
+        run = open_run(toml)
+        calls = []
+        check = fingerprint.validate_structure
+
+        def spy(*args, **kwargs):
+            calls.append(kwargs.get("sidecar_dir"))
+            return check(*args, **kwargs)
+
+        with mock.patch.object(fingerprint, "validate_structure", spy):
+            with self.assertRaises(MissingOutputError) as cm:
+                _summarize_bond(run, run.path("longitudinal_bond"), legacy=False)
+        self.assertEqual(calls, [str(victim.parent)])
+        self.assertEqual(cm.exception.path, victim)
+        self.assertEqual(cm.exception.meta["check"], "sidecar")
+
+    def test_bond_momentum_mismatch_refused(self):
+        for name in ("flex_bond", "flex_so_bond"):
+            for member in ("wavevector_index", "wavevector_unit"):
+                with self.subTest(name=name, member=member):
+                    toml = copy_fixture(name)
+                    path = output(toml, "longitudinal_bond.npz")
+                    value = load_member(path, member)
+                    if member == "wavevector_index":
+                        value[[1, 2]] = value[[2, 1]]
+                    else:
+                        value = value * 1.01
+                    rewrite_npz(path, **{member: value})
+                    with self.assertRaises(UnsupportedLayoutError) as cm:
+                        read_scf_status(toml)
+                    text = str(cm.exception)
+                    self.assertIn("files from different runs", text)
+                    self.assertIn("longitudinal_bond.npz", text)
+                    self.assertIn("green.npz", text)
+            with self.subTest(name=name, member="duplicated row"):
+                toml = copy_fixture(name)
+                path = output(toml, "longitudinal_bond.npz")
+                value = load_member(path, "wavevector_index")
+                value[2] = value[1]
+                rewrite_npz(path, wavevector_index=value)
+                with self.assertRaisesRegex(UnsupportedLayoutError, "exactly once"):
+                    read_bond_archive_summary(toml)
+
+    def test_bond_momentum_convention(self):
+        for name in ("flex_bond", "flex_so_bond"):
+            for change in ("deleted", "e_minus_ikR", "array"):
+                with self.subTest(name=name, change=change):
+                    toml = copy_fixture(name)
+                    path = output(toml, "longitudinal_bond.npz")
+                    if change == "deleted":
+                        rewrite_npz(path, drop=("momentum_convention",))
+                    elif change == "array":
+                        rewrite_npz(path, momentum_convention=np.array(["e_plus_ikR"]))
+                    else:
+                        rewrite_npz(path, momentum_convention=np.str_(change))
+                    for read in (read_bond_archive_summary, read_scf_status):
+                        with self.assertRaises(UnsupportedLayoutError) as cm:
+                            read(toml)
+                        self.assertIn("momentum_convention", str(cm.exception))
+                    if change == "deleted":
+                        # the bond channels are not even under q -> -q, so
+                        # the sign of an unmarked archive cannot be verified
+                        with self.assertRaises(UnsupportedLayoutError) as cm:
+                            read_bond_archive_summary(toml, legacy=True)
+                        self.assertNotIn("legacy=True", str(cm.exception))
+        # an unmarked schema-3 archive whose payload is even under q -> -q
+        # (here zero) is read with legacy=True and a note
+        toml = copy_fixture("flex_bond")
+        path = output(toml, "longitudinal_bond.npz")
+        zeros = {m: np.zeros_like(load_member(path, m))
+                 for m in ("chi_s_w", "chi_c_w", "S_bond", "C_bond")}
+        rewrite_npz(path, drop=("momentum_convention",), **zeros)
+        s = read_bond_archive_summary(toml, legacy=True)
+        self.assertEqual([n["marker"] for n in s.meta["legacy_notes"]],
+                         ["momentum_convention"])
+
+    def test_bond_temperature_refused(self):
+        for name in ("flex_bond", "flex_so_bond"):
+            with self.subTest(name=name):
+                toml = copy_fixture(name)
+                edit_toml(toml, lambda c: c["mode"]["param"].update(
+                    T=c["mode"]["param"]["T"] * 1.5))
+                with self.assertRaisesRegex(UnsupportedLayoutError, "beta"):
+                    read_bond_archive_summary(toml)
+
+    def test_bond_markers_are_the_writers(self):
+        from hwave.results.flex import BOND_FREQ_AXIS
+        from hwave.solver import so_bond_archive
+        from hwave.solver.eliashberg import bond_io
+        self.assertEqual(BOND_FREQ_AXIS[3], bond_io._FREQ_AXIS)
+        self.assertEqual(BOND_FREQ_AXIS[4], so_bond_archive.FREQ_AXIS)
+        toml = copy_fixture("flex_bond")
+        rewrite_npz(output(toml, "longitudinal_bond.npz"),
+                    freq_axis=np.str_("uniform_boson_centered"))
+        with self.assertRaisesRegex(UnsupportedLayoutError, "freq_axis"):
+            read_bond_archive_summary(toml)
+
+    def test_bond_not_configured(self):
+        with self.assertRaises(MissingOutputError):
+            read_bond_archive_summary(fixture("flex_2orb_reduced"))
+        with self.assertRaises(MissingOutputError):
+            read_bond_archive_summary(fixture("flex_bond_zero_steps"))
+        with self.assertRaises(UnsupportedLayoutError):
+            read_bond_archive_summary(fixture("rpa_1orb_reduced"))
+
+
 class TestFrozen(unittest.TestCase):
 
     def test_frozen(self):
@@ -607,7 +902,8 @@ class TestFrozen(unittest.TestCase):
                     obj.meta = {}
 
     def test_exports(self):
-        for name in ("FlexGreen", "FlexSigma", "read_flex_green", "read_flex_sigma"):
+        for name in ("FlexGreen", "FlexSigma", "read_flex_green", "read_flex_sigma",
+                     "BondArchiveSummary", "read_bond_archive_summary"):
             with self.subTest(name=name):
                 self.assertIn(name, results.__all__)
                 self.assertTrue(hasattr(results, name))

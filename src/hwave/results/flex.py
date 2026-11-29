@@ -1,7 +1,10 @@
 """The Green function and the self-energy of a FLEX run.
 
 * :func:`read_flex_green` reads ``green`` as a :class:`FlexGreen`;
-* :func:`read_flex_sigma` reads ``sigma`` as a :class:`FlexSigma`.
+* :func:`read_flex_sigma` reads ``sigma`` as a :class:`FlexSigma`;
+* :func:`read_bond_archive_summary` describes the bond archive
+  ``longitudinal_bond`` as a :class:`BondArchiveSummary`, from its headers
+  and small members only.
 
 Both arrays are stored as ``(nblock, nfreq, nq, n, n)``: one block
 (``nblock = 1``) in every FLEX version, the fermionic Matsubara frequencies
@@ -35,26 +38,37 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import os
+import zipfile
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
 from hwave.results import _io
-from hwave.results._frozen import _freeze
+from hwave.results._frozen import _freeze, _read_only
 from hwave.results.axes import (
     FrequencyAxis, QGrid, check_chi_markers, config_lattice, file_frequency_axis,
     payload_axes, q_grid)
-from hwave.results.errors import UnsupportedLayoutError
+from hwave.results.errors import MissingOutputError, UnsupportedLayoutError
 from hwave.results.provenance import Provenance, check_same_run, read_provenance
 from hwave.results.run import as_run, require_mode
 from hwave.results.status import require_scf_steps
 
-__all__ = ["FlexGreen", "FlexSigma", "read_flex_green", "read_flex_sigma"]
+__all__ = ["FlexGreen", "FlexSigma", "read_flex_green", "read_flex_sigma",
+           "BondArchiveSummary", "read_bond_archive_summary"]
 
 _REGENERATE = "regenerate the file with the current H-wave"
 _SAME_RUN_HINT = ("read files written by one run; keep one output directory per "
                   "parameter point")
+#: the hint of a convergence record of zero steps next to one of more: a
+#: rerun with IterationMax = 0 rewrites energy, green and sigma only
+_ZERO_STEP_RERUN_HINT = ("IterationMax = 0 did not rewrite chi*/longitudinal_bond; they "
+                         "are from an earlier run")
+_LEGACY_HINT = "pass legacy=True to read it with the assumption listed in meta"
+_SIDECAR_HINT = "keep the .npy sidecar files next to the archive"
+#: the momentum sign of every RPA/FLEX output (rpa.py ``MOMENTUM_CONVENTION``)
+MOMENTUM_CONVENTION = _io.MOMENTUM_CONVENTION
 #: |beta T - 1| above this refuses a file
 BETA_TOLERANCE = 1e-12
 #: the relative size (of max |sigma|) above which a split self-energy whose
@@ -175,10 +189,10 @@ def _bad(path, message, hint=_REGENERATE):
     return UnsupportedLayoutError("{}: {}".format(path, message), path=path, hint=hint)
 
 
-def _different(a, b, what):
+def _different(a, b, what, hint=_SAME_RUN_HINT):
     return UnsupportedLayoutError(
         "files from different runs: {} and {} {}".format(a, b, what), path=b,
-        hint=_SAME_RUN_HINT, meta={"check": "same_run", "files": (str(a), str(b))})
+        hint=hint, meta={"check": "same_run", "files": (str(a), str(b))})
 
 
 def _payload(path, shapes):
@@ -219,45 +233,82 @@ def _block(path, shapes, scalars):
     return block
 
 
-def _check_flex_identity(run, paths):
+def _momentum_marker(path, shapes, scalars, *, legacy, assumable=True):
+    """Whether ``path`` carries the momentum marker ``e_plus_ikR`` (True),
+    or none (False: allowed only with ``legacy``; the reader of the file
+    then applies the q-even rule of :mod:`hwave.results.axes`). A marker
+    that is not a single text value, or another value, raises, and so does
+    an absent marker that is not ``assumable`` (the spin-orbital bond
+    archive, whose reader in H-wave requires it)."""
+    if "momentum_convention" not in shapes:
+        if not assumable:
+            raise _bad(path, "no momentum_convention marker; H-wave's reader of the "
+                       "spin-orbital bond archive requires it, so its momentum sign "
+                       "cannot be verified")
+        if not legacy:
+            raise UnsupportedLayoutError(
+                "{}: no momentum_convention marker; {!r} would be assumed for a "
+                "payload even under q -> -q".format(path, MOMENTUM_CONVENTION),
+                path=path, hint=_LEGACY_HINT, meta={"check": "momentum_convention"})
+        return False
+    value = scalars.get("momentum_convention")
+    if shapes["momentum_convention"] != () or not isinstance(value, str):
+        raise _bad(path, "marker 'momentum_convention' must be a single text value, got "
+                   "a member of shape {}".format(shapes["momentum_convention"]))
+    from hwave.solver import rpa
+    _io.solver_check(rpa.check_momentum_marker, {"momentum_convention": np.str_(value)},
+                     str(path), path=path, check="momentum_convention")
+    return True
+
+
+def _identity_entry(run, path, legacy):
+    """What :func:`_check_flex_identity` compares of the FLEX file ``path``."""
+    shapes = _io.member_shapes(path)
+    scalars = _io.scalar_members(path)
+    if "bond_archive_schema" in shapes:
+        return _bond_identity(run, path, shapes, scalars, legacy)
+    member, statistics = _payload(path, shapes)
+    freq_ax, _ = payload_axes(member, shapes[member])
+    nfreq = shapes[member][freq_ax] if len(shapes[member]) > freq_ax else None
+    _momentum_marker(path, shapes, scalars, legacy=legacy)
+    entry = {"path": path, "statistics": statistics, "nfreq": nfreq,
+             "nmat": _stored_nmat(path, shapes, scalars),
+             "block": _block(path, shapes, scalars)}
+    with _io.open_npz(path) as data:
+        for name in ("freq_index", "wavevector_index", "wavevector_unit", "cell_shape"):
+            entry[name] = (_io.npz_member(data, path, name, "c") if name in shapes
+                           else None)
+    return entry
+
+
+def _check_flex_identity(run, paths, *, legacy=False):
     """Refuse FLEX files of ``run`` (the present files ``paths``) that do not
     belong to one run: UnsupportedLayoutError "files from different runs"
     naming both files, for files that differ in
 
     * the effective ``nmat`` (the stored one, else the configured Nmat);
     * ``freq_index`` and the length of the frequency axis, among the files
-      of one statistics (bosonic susceptibilities; fermionic green and
-      sigma);
+      of one statistics (bosonic susceptibilities and bond archives, whose
+      axis is the full grid ``arange(nmat)``; fermionic green and sigma);
     * ``wavevector_index`` (exactly) and ``wavevector_unit`` (within 1e-12
       of its largest element);
     * ``cell_shape`` where stored, which must also be the configured mesh
       ``CellShape // SubShape``;
     * the convergence record of runs with ``flex_hartree_fock`` or
       ``longitudinal_bond_channels``: every file carries one or none does,
-      and ``scf_converged`` and ``scf_iterations`` agree.
+      and ``scf_converged`` and ``scf_iterations`` agree. The spin-orbital
+      bond archive records ``scf_converged`` only; it is compared with the
+      ``scf_converged`` of the others.
 
-    The files are compared before any of them is read, from their headers
-    and small members; each reader then checks its own file against the
-    input."""
+    Every file must carry the momentum marker ``e_plus_ikR``; a file
+    without one is refused unless ``legacy`` (its reader then applies the
+    q-even rule). The files are compared before any of them is read, from
+    their headers and small members; each reader then checks its own file
+    against the input."""
     paths = [Path(p) for p in paths]
     mesh = _mesh(run)
     config_nmat = run.param("Nmat")
-    info = []
-    for path in paths:
-        shapes = _io.member_shapes(path)
-        scalars = _io.scalar_members(path)
-        member, statistics = _payload(path, shapes)
-        freq_ax, _ = payload_axes(member, shapes[member])
-        nfreq = shapes[member][freq_ax] if len(shapes[member]) > freq_ax else None
-        entry = {"path": path, "statistics": statistics, "nfreq": nfreq,
-                 "nmat": _stored_nmat(path, shapes, scalars),
-                 "block": _block(path, shapes, scalars)}
-        with _io.open_npz(path) as data:
-            for name in ("freq_index", "wavevector_index", "wavevector_unit",
-                         "cell_shape"):
-                entry[name] = (_io.npz_member(data, path, name, "c") if name in shapes
-                               else None)
-        info.append(entry)
+    info = [_identity_entry(run, path, legacy) for path in paths]
 
     def nmat(e):
         return e["nmat"] if e["nmat"] is not None else config_nmat
@@ -301,9 +352,15 @@ def _check_flex_identity(run, paths):
                                  .format(has, lacks))
             if a["block"] is not None:
                 for name in _BLOCK_COMPARED:
+                    if name not in a["block"] or name not in b["block"]:
+                        continue
                     if a["block"][name] != b["block"][name]:
+                        hint = _SAME_RUN_HINT
+                        if 0 in (a["block"].get("scf_iterations"),
+                                 b["block"].get("scf_iterations")):
+                            hint = _ZERO_STEP_RERUN_HINT
                         raise _different(pa, pb, "record {} = {!r} and {!r}".format(
-                            name, a["block"][name], b["block"][name]))
+                            name, a["block"][name], b["block"][name]), hint=hint)
     for e in info:
         if e["cell_shape"] is not None:
             cs = e["cell_shape"].reshape(-1)
@@ -364,7 +421,7 @@ def _check_beta(path, beta, T):
 
 def _stored_beta(path, shapes, scalars):
     if "beta" not in shapes:
-        raise _bad(path, "the Green function file has no beta member, so its "
+        raise _bad(path, "the file has no beta member, so its "
                    "temperature cannot be verified")
     beta = scalars.get("beta")
     if isinstance(beta, (bool, np.bool_)) or not isinstance(beta, (int, float)) \
@@ -502,7 +559,7 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
     with_green = green_path is not None and green_path.is_file()
     if with_green:
         require_scf_steps(run, "sigma")
-        _check_flex_identity(run, [green_path, run.path("sigma")])
+        _check_flex_identity(run, [green_path, run.path("sigma")], legacy=legacy)
     path, shapes, scalars, values, freq, q, prov, notes, so, norb = _read_payload(
         run, "sigma", legacy)
     conv = _split_parts(path, shapes, scalars, tuple(shapes["sigma"]))
@@ -550,3 +607,517 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
         freq=freq, q=q, cell_shape=tuple(int(c) for c in cell), spin_orbital=so,
         index_convention=scalars.get("index_convention") if so else None,
         provenance=prov, source=Path(path), meta=_freeze(meta))
+
+
+# ------------------------------------------------------------ bond archive
+
+#: the bond archive schemas this version reads: 3 (FLEX.save_results, runs
+#: that are not spin-orbital) and 4 (so_bond_archive, spin-orbital runs);
+#: 2 only with ``legacy=True``
+BOND_SCHEMAS = (3, 4)
+#: the frequency-axis marker of each schema (flex.py ``FLEX.save_results``;
+#: so_bond_archive ``FREQ_AXIS``)
+BOND_FREQ_AXIS = {2: "bosonic l -> 2l - nmat", 3: "bosonic l -> 2l - nmat",
+                  4: "uniform_boson_centered"}
+#: the payload members of a schema-3 archive with a frequency axis, and the
+#: static ones
+_BOND3_DYNAMIC = ("chi_s_w", "chi_c_w")
+_BOND3_STATIC = ("S_bond", "C_bond")
+_SCHEMA2_NOTE = (
+    "bond archive schema 2 was written by a version that filed an off-site row on "
+    "the bond opposite its Transfer row (issue #232); for an interaction that is not "
+    "symmetric under R -> -R it describes a different Hamiltonian")
+
+
+@dataclasses.dataclass(frozen=True)
+class BondArchiveSummary:
+    """The bond archive ``longitudinal_bond`` of a FLEX run with
+    ``longitudinal_bond_channels`` and ``longitudinal_bond_output_full``,
+    described from its headers and small members.
+
+    The bond-resolved tensors themselves (``chi_s_w``, ``chi_c_w``,
+    ``S_bond``, ``C_bond`` of schema 3; the ``Gamma_bond@*`` and
+    ``chi_w@*`` slot blocks of schema 4) are deliberately not returned and
+    never loaded: they can be large, and their layout is internal to H-wave.
+    ``member_shapes`` gives their shapes.
+
+    Attributes
+    ----------
+    schema : int
+        ``bond_archive_schema``: 3 (not spin-orbital), 4 (spin-orbital), or
+        2 (read with ``legacy=True`` only).
+    spin_orbital : bool
+    layout : str
+        ``"npz"`` (every member in the archive) or ``"sidecar"`` (the
+        frequency-dependent blocks are ``.npy`` files next to it).
+    block_layout : str or None
+        The slot layout of a spin-orbital archive, ``"dense"`` or
+        ``"sz_packed"``; None for schema 3.
+    n_channels : int
+        The bond channels: the rows of ``delta_r``.
+    norb : int
+        The orbitals per (super)cell (schema 3 ``norb``), or the physical
+        orbitals (schema 4 ``norb_phys``).
+    nd : int or None
+        The spin-orbitals per cell of a spin-orbital archive (``2 norb``).
+    nmat : int
+        The bosonic frequencies, the full grid ``nu = (2l - nmat) pi T``.
+    cell_shape : tuple of int
+        The q mesh ``CellShape // SubShape``.
+    beta : float
+        ``1 / T`` (within 1e-12 of the configured T).
+    types : tuple of str
+        The interaction types the bond vertices were built from (schema 3)
+        or the archive's ``types`` (schema 4).
+    delta_r : ndarray (n_channels, 3) of int64
+        The bond vectors; row 0 is the on-site channel.
+    scf_converged : bool or None
+        The run's convergence flag, where the archive records one.
+    scf_iterations : int or None
+        The steps performed (schema 3 with the convergence record); the
+        spin-orbital archive does not record them.
+    member_shapes : Mapping
+        ``{member: shape}`` of every member, the sidecar blocks included
+        (keyed by member name, from their ``.npy`` headers).
+    sidecar_files : tuple of Path
+        The sidecar files, present and checked (header, dtype, shape, size).
+    provenance : Provenance or None
+        The provenance of a spin-orbital archive.
+    source : Path
+        The archive read.
+    meta : dict
+        ``legacy_notes``; ``index_order``, ``freq_axis``, ``momentum_convention``;
+        schema 4: ``green_file`` (the companion Green function the archive
+        names) and ``green_present``; the convergence record's
+        ``payload_kind`` and ``map_iteration`` where stored.
+    """
+    schema: int
+    spin_orbital: bool
+    layout: str
+    block_layout: Optional[str]
+    n_channels: int
+    norb: int
+    nd: Optional[int]
+    nmat: int
+    cell_shape: tuple
+    beta: float
+    types: tuple
+    delta_r: np.ndarray
+    scf_converged: Optional[bool]
+    scf_iterations: Optional[int]
+    member_shapes: object
+    sidecar_files: tuple
+    provenance: Optional[Provenance]
+    source: Path
+    meta: dict
+
+
+def _bond_schema(path, shapes, scalars, *, legacy):
+    """``(schema, notes)`` of the bond archive ``path`` (the legacy table of
+    :mod:`hwave.results.axes`: 3 and 4 are read, 2 with ``legacy=True``, 1
+    and an absent schema never)."""
+    if "bond_archive_schema" not in shapes:
+        raise _bad(path, "no bond_archive_schema member; the bond archive was written by "
+                   "a version without the bond vertices, which this version does not "
+                   "read", hint="re-run FLEX with longitudinal_bond_channels and "
+                   "longitudinal_bond_output_full")
+    value = scalars.get("bond_archive_schema")
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise _bad(path, "member 'bond_archive_schema' must be a single integer")
+    value = int(value)
+    if value in BOND_SCHEMAS:
+        return value, []
+    if value == 2:
+        if not legacy:
+            raise UnsupportedLayoutError(
+                "{}: bond archive schema 2; schema 3 would be assumed for its members, "
+                "but {}".format(path, _SCHEMA2_NOTE), path=path, hint=_LEGACY_HINT)
+        return 2, [{"marker": "bond_archive_schema", "assumed": "the schema-3 members",
+                    "text": _SCHEMA2_NOTE}]
+    raise _bad(path, "bond archive schema {}; this version reads schemas 3 and 4".format(
+        value), hint="re-run FLEX with longitudinal_bond_channels and "
+        "longitudinal_bond_output_full")
+
+
+def _npz_header(path, name):
+    """``(shape, dtype)`` of the member ``name`` of the npz ``path``, from its
+    ``.npy`` header; no data is read."""
+    from hwave.solver.npy_header import UnsupportedNpyHeaderVersion, read_npy_header
+    try:
+        with zipfile.ZipFile(path) as zf, zf.open(name + ".npy") as fh:
+            head = read_npy_header(fh)
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile,
+            UnsupportedNpyHeaderVersion) as exc:
+        raise _bad(path, "the header of member {!r} cannot be read: {}".format(
+            name, exc)) from None
+    return tuple(int(n) for n in head.shape), np.dtype(head.dtype)
+
+
+def _sidecar_header(archive, member, fname):
+    """``(shape, dtype, path)`` of the sidecar ``fname`` of ``member`` of the
+    bond archive ``archive``, from its ``.npy`` header; no data is read.
+    The name must be a plain file name in the archive's directory; a missing
+    file raises MissingOutputError, a bad header or a file shorter than its
+    header declares UnsupportedLayoutError."""
+    from hwave.solver import fingerprint
+    from hwave.solver.npy_header import UnsupportedNpyHeaderVersion, read_npy_header
+    if not isinstance(fname, str) or not fingerprint._plain_file_name(fname):
+        raise _bad(archive, "the sidecar of {} is named {!r}, which is not a plain file "
+                   "name in the directory of the archive".format(member, fname))
+    path = archive.parent / fname
+    if not path.is_file():
+        raise MissingOutputError(
+            "{}: the sidecar file {} of member {} is missing".format(
+                archive, path, member),
+            path=path, hint=_SIDECAR_HINT)
+    try:
+        with open(path, "rb") as fh:
+            head = read_npy_header(fh)
+            offset = fh.tell()
+    except (OSError, ValueError, UnsupportedNpyHeaderVersion) as exc:
+        raise _bad(path, "the .npy header of the sidecar of {} cannot be read: {}".format(
+            member, exc)) from None
+    shape = tuple(int(n) for n in head.shape)
+    dtype = np.dtype(head.dtype)
+    need = offset + int(np.prod(shape, dtype=np.int64)) * dtype.itemsize
+    size = path.stat().st_size
+    if size < need:
+        raise _bad(path, "the sidecar of {} is truncated: {} bytes, but its header "
+                   "declares {}".format(member, size, need))
+    return shape, dtype, path
+
+
+def _bond_blocks(archive, shapes, scalars, schema):
+    """``{member: (shape, dtype or None, sidecar path or None)}`` of the payload
+    members of a bond archive, inline or sidecar, from their headers."""
+    from hwave.solver import so_bond_archive as SBA
+    out = {}
+    if schema == 4:
+        inline = [m for m in shapes if SBA._BLOCK_RE.match(m)]
+        side = [m[:-5] for m in shapes
+                if m.endswith("_file") and SBA._BLOCK_RE.match(m[:-5])]
+    else:
+        inline = [m for m in _BOND3_DYNAMIC + _BOND3_STATIC if m in shapes]
+        side = [m for m in _BOND3_DYNAMIC if m + "_file" in shapes and m not in shapes]
+    for m in inline:
+        shape, dtype = _npz_header(archive, m)
+        out[m] = (shape, dtype, None)
+    for m in side:
+        out[m] = _sidecar_header(archive, m, scalars.get(m + "_file"))
+    return out
+
+
+def _frequency_length(archive, blocks, nmat, schema):
+    """The frequency length of the bond archive's dynamic blocks, which must
+    be ``nmat`` (the implicit axis ``arange(nmat)``)."""
+    dynamic = [m for m in blocks if (m in _BOND3_DYNAMIC if schema != 4
+                                     else not m.startswith("Gamma_bond"))]
+    if not dynamic:
+        raise _bad(archive, "the bond archive has no frequency-dependent member ({})"
+                   .format("chi_s_w, chi_c_w" if schema != 4 else "chi_w"))
+    for m in dynamic:
+        shape = blocks[m][0]
+        if not shape or shape[0] != nmat:
+            raise _bad(archive, "member {} has shape {}: its frequency axis is not the "
+                       "nmat = {} frequencies of the archive".format(m, shape, nmat))
+    return nmat
+
+
+def _bond_identity(run, path, shapes, scalars, legacy):
+    """The :func:`_check_flex_identity` entry of a bond archive."""
+    schema, _ = _bond_schema(path, shapes, scalars, legacy=legacy)
+    _momentum_marker(path, shapes, scalars, legacy=legacy, assumable=schema != 4)
+    nmat = _stored_nmat(path, shapes, scalars)
+    if nmat is None:
+        raise _bad(path, "member 'nmat' is missing")
+    blocks = _bond_blocks(path, shapes, scalars, schema)
+    nfreq = _frequency_length(path, blocks, nmat, schema)
+    if schema == 4:
+        value = scalars.get("scf_converged")
+        if not isinstance(value, bool):
+            raise _bad(path, "the spin-orbital bond archive has no boolean scf_converged")
+        block = {"scf_converged": value}
+    else:
+        block = _block(path, shapes, scalars)
+    entry = {"path": path, "statistics": "boson", "nfreq": nfreq, "nmat": nmat,
+             "block": block, "freq_index": np.arange(nmat, dtype=np.int64)}
+    with _io.open_npz(path) as data:
+        for name in ("wavevector_index", "wavevector_unit", "cell_shape"):
+            entry[name] = (_io.npz_member(data, path, name, "c") if name in shapes
+                           else None)
+    return entry
+
+
+def _text(path, shapes, scalars, name):
+    if name not in shapes:
+        raise _bad(path, "member {!r} is missing".format(name))
+    value = scalars.get(name)
+    if not isinstance(value, str):
+        raise _bad(path, "member {!r} must be a single text value".format(name))
+    return value
+
+
+def _first_missing_sidecar(path, shapes, scalars):
+    """The first sidecar file the archive names that is not next to it."""
+    for m in sorted(shapes):
+        if m.endswith("_file") and m != "green_file":
+            fname = scalars.get(m)
+            if isinstance(fname, str) and not (path.parent / fname).is_file():
+                return path.parent / fname
+    return path
+
+
+def _so_bond_structure(run, path, shapes, scalars):
+    """The checks of H-wave's spin-orbital bond archive reader
+    (so_bond_archive ``load_so_bond_archive``, steps 1b to 3: markers,
+    scalars, sidecar locations, ``fingerprint.validate_structure`` with the
+    archive's directory, the schema-4 members), without the compatibility
+    with compiled run inputs. Returns ``(provenance, sources, out_layout,
+    green_file)``."""
+    from hwave.solver import fingerprint, so_bond_archive as SBA
+    spath = str(path)
+    side_dir = str(path.parent)
+    with _io.open_npz(path) as data:
+        names = set(data.files)
+        _io.solver_check(SBA._is_so_archive, data, names, spath, path=path)
+        sv = _io.solver_check(SBA._peek_scalars, data, names,
+                              SBA._Malformed(spath, SBA.PRODUCER_LABEL), path=path)
+        _io.solver_check(SBA._check_files, data, names, spath, side_dir, path=path)
+        sources = {}
+        try:
+            prov = read_provenance(data, path, kind="bond", sidecar_dir=side_dir,
+                                   sources_out=sources)
+        except UnsupportedLayoutError as exc:
+            if exc.meta.get("check") == "sidecar":
+                missing = _first_missing_sidecar(path, shapes, scalars)
+                raise MissingOutputError(exc.message, path=missing,
+                                         hint=_SIDECAR_HINT, meta=exc.meta) from None
+            raise
+        label = fingerprint._readable_label(data, names)
+        if label == fingerprint.UNKNOWN_PRODUCER:
+            label = SBA.PRODUCER_LABEL
+        sv["layout"] = _text(path, shapes, scalars, "block_layout")
+        out_layout, green_file, _ = _io.solver_check(
+            SBA._check_extras, data, names, spath, sv, sources,
+            fingerprint._malformed_raiser(spath, label), path=path)
+    return prov, sources, out_layout, green_file
+
+
+def _small(path, shapes, name, kind):
+    if name not in shapes:
+        raise _bad(path, "member {!r} is missing".format(name))
+    with _io.open_npz(path) as data:
+        return _io.npz_member(data, path, name, kind)
+
+
+def _check_bond_tables(path, delta_r, reverse):
+    """``delta_r`` an integer (B, 3) table starting with the on-site channel,
+    ``reverse`` its reversal involution (bond_io ``load_bond_archive``)."""
+    if delta_r.ndim != 2 or delta_r.shape[1] != 3 or delta_r.shape[0] < 1 \
+            or tuple(delta_r[0]) != (0, 0, 0):
+        raise _bad(path, "delta_r must be an integer (B, 3) table with delta_r[0] = "
+                   "(0, 0, 0), got shape {}".format(delta_r.shape))
+    B = delta_r.shape[0]
+    if reverse.shape != (B,) or np.any(reverse < 0) or np.any(reverse >= B) \
+            or np.any(reverse[reverse] != np.arange(B)) \
+            or np.any(delta_r[reverse] != -delta_r):
+        raise _bad(path, "reverse is not the reversal involution of delta_r")
+
+
+def _check_legacy_momentum(run, path, blocks, shapes):
+    """The q-even rule of an unmarked schema-3 archive (legacy=True): the
+    only case that loads the payload, through
+    ``rpa.validate_momentum_convention``."""
+    from hwave.solver import rpa
+    mesh = _mesh(run)
+    with _io.open_npz(path) as data:
+        for m, (shape, dtype, side) in blocks.items():
+            q_ax = 1 if m in _BOND3_DYNAMIC else 0
+            if side is None:
+                payload = _io.npz_member(data, path, m, "c")
+            else:
+                payload = np.load(side, mmap_mode="r", allow_pickle=False)
+            _io.solver_check(
+                rpa.validate_momentum_convention, data, str(path), payload, q_ax, mesh,
+                path=path, check="momentum_convention",
+                hint="the momentum sign of the unmarked bond archive cannot be verified; "
+                     + _REGENERATE)
+
+
+def _summarize_bond(run, path, *, legacy):
+    """The fields of the :class:`BondArchiveSummary` of the bond archive
+    ``path`` of ``run``; see :func:`read_bond_archive_summary`."""
+    from hwave.results.axes import _effective_nmat
+    from hwave.results.chi import _norb
+    path = Path(path)
+    shapes = _io.member_shapes(path)
+    scalars = _io.scalar_members(path)
+    schema, notes = _bond_schema(path, shapes, scalars, legacy=legacy)
+    so = schema == 4
+    if so != bool(run.spin_orbital):
+        raise UnsupportedLayoutError(
+            "{} is a {} bond archive, but {} is {}a spin-orbital run".format(
+                path, "spin-orbital" if so else "non-spin-orbital", run.input_path,
+                "" if run.spin_orbital else "not "), path=path,
+            hint="read the file with the input of the run that wrote it")
+    marked = _momentum_marker(path, shapes, scalars, legacy=legacy, assumable=not so)
+    freq_axis = _text(path, shapes, scalars, "freq_axis")
+    if freq_axis != BOND_FREQ_AXIS[schema]:
+        raise _bad(path, "freq_axis = {!r}; a schema-{} archive has {!r}".format(
+            freq_axis, schema, BOND_FREQ_AXIS[schema]))
+    nmat = _effective_nmat(scalars, shapes, run.param("Nmat"), path, False)
+    beta = _stored_beta(path, shapes, scalars)
+    _check_beta(path, beta, run.param("T"))
+    cell = _small(path, shapes, "cell_shape", "i").reshape(-1)
+    mesh = _mesh(run)
+    if cell.shape != (3,) or tuple(int(c) for c in cell) != mesh:
+        raise _bad(path, "cell_shape = {} is not the q mesh {} (CellShape // SubShape) of "
+                   "{}".format(cell.tolist(), mesh, run.input_path),
+                   hint="read the file with the input of the run that wrote it")
+    nvol = int(np.prod(mesh))
+    with _io.open_npz(path) as data:
+        q_grid(data, cell_shape=config_lattice(run)[0], sub_shape=config_lattice(run)[1],
+               path=path, payload_q_len=nvol)
+    delta_r = _small(path, shapes, "delta_r", "i")
+    reverse = _small(path, shapes, "reverse", "i")
+    _check_bond_tables(path, delta_r, reverse)
+    with _io.open_npz(path) as data:
+        types = np.asarray(data["types"]) if "types" in shapes else None
+    if types is None or types.ndim != 1 or types.dtype.kind != "U" or types.size == 0:
+        raise _bad(path, "member 'types' must be a non-empty one-dimensional text array")
+    norb = _norb(run)
+    meta = {"index_order": _text(path, shapes, scalars, "index_order"),
+            "freq_axis": freq_axis}
+    member_shape = dict(shapes)
+    prov = None
+    block_layout = None
+    nd = None
+    sidecars = ()
+    if so:
+        prov, sources, layout, green_file = _so_bond_structure(run, path, shapes, scalars)
+        check_same_run(prov, T=run.param("T"))
+        block_layout = scalars["block_layout"]
+        nd = int(scalars["nd"])
+        if int(scalars["norb_phys"]) != norb:
+            raise _bad(path, "norb_phys = {} is not the {} physical orbitals of {}".format(
+                scalars["norb_phys"], norb, run.input_path),
+                hint="read the file with the input of the run that wrote it")
+        for block, (src, shape) in sources.items():
+            member_shape[block] = tuple(int(n) for n in shape)
+        sidecars = tuple(sorted(Path(src) for src, _ in sources.values()
+                                if src != "inline"))
+        green = path.parent / green_file
+        meta.update(green_file=str(green), green_present=green.is_file())
+        scf_converged, scf_iterations = scalars["scf_converged"], None
+        for key in ("chi0q", "chiq", "green", "sigma"):
+            other = run.outputs.get(key)
+            if other is None or not other.is_file():
+                continue
+            oshapes = _io.member_shapes(other)
+            if "block_layout" not in oshapes:
+                continue
+            value = _io.scalar_members(other).get("block_layout")
+            if value != block_layout:
+                raise _different(other, path, "record block_layout = {!r} and {!r}"
+                                 .format(value, block_layout))
+    else:
+        layout = scalars.get("bond_archive_layout", "npz")
+        if "bond_archive_layout" in shapes and not isinstance(
+                scalars.get("bond_archive_layout"), str):
+            raise _bad(path, "member 'bond_archive_layout' must be a single text value")
+        if layout not in ("npz", "sidecar"):
+            raise _bad(path, "bond_archive_layout = {!r}; this version reads 'npz' and "
+                       "'sidecar'".format(layout))
+        from hwave.solver.eliashberg import bond_io
+        if meta["index_order"] != bond_io._INDEX_ORDER:
+            raise _bad(path, "index_order = {!r}; this version reads {!r}".format(
+                meta["index_order"], bond_io._INDEX_ORDER))
+        if "norb" not in scalars or isinstance(scalars["norb"], bool) \
+                or not isinstance(scalars["norb"], int):
+            raise _bad(path, "member 'norb' must be a single integer")
+        if scalars["norb"] != norb:
+            raise _bad(path, "norb = {} is not the {} orbitals per (super)cell of {}"
+                       .format(scalars["norb"], norb, run.input_path),
+                       hint="read the file with the input of the run that wrote it")
+        for m in _BOND3_DYNAMIC:
+            inline, side = m in shapes, m + "_file" in shapes
+            if (layout == "sidecar") != (side and not inline):
+                raise _bad(path, "member {} does not follow bond_archive_layout {!r}"
+                           .format(m, layout))
+        blocks = _bond_blocks(path, shapes, scalars, schema)
+        _frequency_length(path, blocks, nmat, schema)
+        ND = delta_r.shape[0] * norb ** 2
+        for m in _BOND3_DYNAMIC + _BOND3_STATIC:
+            if m not in blocks:
+                raise _bad(path, "member {!r} is missing".format(m))
+            shape, dtype, _ = blocks[m]
+            want = ((nmat, nvol, ND, ND) if m in _BOND3_DYNAMIC else (nvol, ND, ND))
+            if shape != want:
+                raise _bad(path, "member {} has shape {}; expected {} for {} channels of "
+                           "{} orbitals".format(m, shape, want, delta_r.shape[0], norb))
+            if m in _BOND3_DYNAMIC and dtype != np.dtype(np.complex128):
+                raise _bad(path, "member {} has dtype {}; the writer stores complex128"
+                           .format(m, dtype))
+            if m not in _BOND3_DYNAMIC and dtype.kind not in "fc":
+                raise _bad(path, "member {} has dtype {}, not a real or complex array"
+                           .format(m, dtype))
+            member_shape[m] = shape
+        sidecars = tuple(blocks[m][2] for m in _BOND3_DYNAMIC if blocks[m][2] is not None)
+        if not marked:
+            _check_legacy_momentum(run, path, blocks, shapes)
+            notes.append({"marker": "momentum_convention", "assumed": MOMENTUM_CONVENTION,
+                          "text": "the archive has no momentum_convention marker; its "
+                                  "payload is even under q -> -q, so both sign "
+                                  "conventions give the same values"})
+        block = _block(path, shapes, scalars)
+        scf_converged = block["scf_converged"] if block else None
+        scf_iterations = block["scf_iterations"] if block else None
+    meta["momentum_convention"] = MOMENTUM_CONVENTION
+    for name in ("payload_kind", "map_iteration"):
+        if name in scalars:
+            meta[name] = scalars[name]
+    meta["legacy_notes"] = notes
+    return dict(
+        schema=schema, spin_orbital=so, layout=layout, block_layout=block_layout,
+        n_channels=int(delta_r.shape[0]), norb=norb, nd=nd, nmat=nmat,
+        cell_shape=tuple(int(c) for c in cell), beta=beta,
+        types=tuple(str(t) for t in types), delta_r=_freeze(delta_r),
+        scf_converged=scf_converged, scf_iterations=scf_iterations,
+        member_shapes=_read_only(member_shape), sidecar_files=sidecars, provenance=prov,
+        source=path, meta=_freeze(meta))
+
+
+def read_bond_archive_summary(run_or_toml, *, base_dir=None,
+                              legacy=False) -> BondArchiveSummary:
+    """Describe the bond archive ``longitudinal_bond`` of a FLEX run (a
+    :class:`hwave.results.Run` or the path of its input TOML file) as a
+    :class:`BondArchiveSummary`.
+
+    Header-only: the payload members are never loaded (the tensors are
+    deliberately not returned), except for an archive without the
+    ``momentum_convention`` marker read with ``legacy=True``, whose payload
+    is checked to be even under q -> -q. The archive is checked as H-wave's
+    own readers check it: its schema, frequency-axis marker, ``nmat``
+    (the configured Nmat), ``beta`` (``|beta T - 1| <= 1e-12``),
+    ``cell_shape`` (the q mesh), its q grid, the bond tables and the
+    header shape and dtype of every payload member; a spin-orbital archive
+    through ``fingerprint.validate_structure`` and the schema-4 member
+    checks of ``so_bond_archive``, then :func:`check_same_run`, and its
+    ``block_layout`` against that of the run's other spin-orbital files.
+
+    Sidecar files must be plain file names next to the archive with a valid
+    ``.npy`` header of the expected dtype and shape, and at least as long as
+    the header declares (a truncated file is refused without being read).
+
+    Raises MissingOutputError when ``longitudinal_bond`` is not configured
+    (it needs ``longitudinal_bond_channels`` and
+    ``longitudinal_bond_output_full``), its file or a sidecar file is
+    absent, or the configuration performs no FLEX step; UnsupportedLayoutError
+    for another mode and every refusal above. A schema-2 archive needs
+    ``legacy=True``; schema 1 and an archive without a schema are refused.
+    A spin-orbital archive without ``momentum_convention`` is refused, also
+    with ``legacy=True``, as H-wave's own reader refuses it."""
+    run = _flex_run(run_or_toml, base_dir)
+    require_scf_steps(run, "longitudinal_bond")
+    path = run.path("longitudinal_bond")
+    return BondArchiveSummary(**_summarize_bond(run, path, legacy=legacy))

@@ -1,6 +1,6 @@
-"""The convergence status of a UHFr or UHFk run.
+"""The convergence status of a UHFr, UHFk or FLEX run.
 
-:func:`read_scf_status` reads, in this order:
+For UHFr and UHFk, :func:`read_scf_status` reads, in this order:
 
 1. ``scf_status.dat`` (``[file.output] scf_status``, on by default, ``""``
    disables it), format version 1, written by
@@ -15,6 +15,13 @@
    ``step, Rest, energy, NCond, Sz`` per SCF step, Rest to 8 significant
    digits.
 3. Otherwise the presence of the output files.
+
+FLEX writes no status file. A FLEX run with ``flex_hartree_fock`` or
+``longitudinal_bond_channels`` records its convergence in its output files
+(flex.py ``FLEX._provenance_block``: ``scf_converged``, ``scf_iterations``
+and the residuals), which :func:`read_scf_status` reads and reconciles; every
+other FLEX run records it only in the run log (``"unknown"``). RPA is not
+self-consistent and has no status.
 """
 from __future__ import annotations
 
@@ -22,12 +29,13 @@ import dataclasses
 import math
 import numbers
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Optional
 
 from hwave.results._io import read_key_value_text
 from hwave.results.errors import MissingOutputError, UnsupportedLayoutError
-from hwave.results.run import SUPPORTED_MODES, as_run, require_mode
+from hwave.results.run import _PAIRING_HINT, SUPPORTED_MODES, as_run, require_mode
 
 __all__ = ["ScfStatus", "read_scf_status", "require_scf_steps"]
 
@@ -68,6 +76,25 @@ _COUNT = re.compile(r"[0-9]+")
 
 _CONVERGED = {"converged": True, "not_converged": False}
 
+#: the FLEX outputs whose convergence record is read, in the order of
+#: :attr:`ScfStatus.source`
+FLEX_STATUS_OUTPUTS = ("green", "sigma", "chiq_s", "chiq_c", "chi0q", "chiq",
+                       "longitudinal_bond")
+#: the residual of a FLEX status: the largest of the self-energy, Green
+#: function and component residuals of the last step (flex.py ``FLEX.solve``)
+FLEX_RESIDUAL_DEFINITION = "flex_max_sigma_green_component"
+FLEX_RESIDUALS = ("scf_sigma_residual", "scf_green_residual", "scf_component_residual")
+FLEX_UNKNOWN_NOTE = (
+    "this FLEX run records its convergence in the output files only with "
+    "flex_hartree_fock or longitudinal_bond_channels; it is in the run log")
+FLEX_NO_STEP_NOTE = "no SCF step performed ([mode.param] IterationMax)"
+FLEX_BOND_ONLY_NOTE = (
+    "only the spin-orbital bond archive is present; it records scf_converged but "
+    "neither the steps nor the residuals (they are in green and sigma)")
+#: the archive kind of each FLEX output, for its provenance
+_PROVENANCE_KIND = {"green": "green", "sigma": "sigma", "chi0q": "chi0q",
+                    "chiq": "chiq", "longitudinal_bond": "bond"}
+
 
 @dataclasses.dataclass(frozen=True)
 class ScfStatus:
@@ -94,7 +121,8 @@ class ScfStatus:
         The residual as the status file names it; ``None`` from other
         sources.
     source_kind : str
-        ``"scf_status"``, ``"print_check"`` or ``"none"``.
+        ``"scf_status"``, ``"print_check"``, ``"flex_archive"`` (the
+        convergence record stored in the FLEX output files) or ``"none"``.
     note : str
         The note of the status file, or what was concluded and why.
     source : Path or None
@@ -108,7 +136,14 @@ class ScfStatus:
         ``iteration_max_requested`` (a negative IterationMax, reported as 0)
         and, for ``"failed"``, ``scf_verdict``.
         ``residual_not_finite`` is True when the last residual was NaN or
-        infinite.
+        infinite. For FLEX: ``reason`` (``"recorded"``,
+        ``"no_record_in_files"``, ``"no_step"`` or ``"no_output"``),
+        ``sources`` (every file inspected), the three residuals
+        ``scf_sigma_residual``, ``scf_green_residual`` and
+        ``scf_component_residual`` with ``residual_from`` (the file they
+        come from: a ``final_state`` record, green or sigma, when present,
+        else a ``last_map`` one), and per file ``payload_kind``,
+        ``map_iteration`` and ``hf_density_error``.
     """
     status: str
     converged: Optional[bool]
@@ -145,11 +180,39 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     and no ``print_check`` writes nothing and is therefore reported as
     ``not_run``.
 
+    FLEX: the convergence record of the present configured outputs
+    (green, sigma, chiq_s, chiq_c, chi0q, chiq, longitudinal_bond) is read
+    from their scalar members, after the files are checked to belong to
+    one run (frequency and q axes, mesh, momentum marker, convergence
+    record; a file with a record next to one without is refused, and so are
+    records that disagree in ``scf_converged`` or ``scf_iterations``; the
+    spin-orbital bond archive records ``scf_converged`` only), the bond
+    archive is checked as :func:`hwave.results.read_bond_archive_summary`
+    checks it, and spin-orbital files pass
+    :func:`hwave.results.check_same_run`. ``status`` follows
+    ``scf_converged``, ``iterations`` is ``scf_iterations``, ``residual``
+    the largest of the three recorded residuals (NaN after zero steps),
+    ``eps`` the FLEX threshold (``EPS`` below 1 as a float is the threshold
+    itself, else ``10**-int(EPS)``). Without any record: ``"unknown"``, or
+    ``"not_run"`` when no configured output exists. A run without
+    ``flex_hartree_fock`` and ``longitudinal_bond_channels`` whose
+    IterationMax gives no step is ``"not_converged"`` with ``iterations =
+    0``, whatever files are present (they are not this run's).
+
     Raises UnsupportedLayoutError for an unreadable status or ``print_check``
-    file, and for a mode other than UHFr and UHFk."""
+    file, for an RPA run (RPA is not self-consistent), for a mode no solver
+    has, and, for FLEX, for files from different runs."""
     run = as_run(run_or_toml, base_dir=base_dir)
     if run.mode not in SUPPORTED_MODES:
-        require_mode(run, ("UHFr", "UHFk"))
+        require_mode(run, ("UHFr", "UHFk", "FLEX"))
+    if run.mode == "RPA":
+        raise UnsupportedLayoutError(
+            "{}: RPA is not self-consistent; it has no convergence status".format(
+                run.input_path), path=run.input_path,
+            hint=_PAIRING_HINT if isinstance(run.config.get("eliashberg"), Mapping)
+            else None)
+    if run.mode == "FLEX":
+        return _from_flex(run)
     if run.mode not in RESIDUAL_DEFINITIONS:
         raise UnsupportedLayoutError(
             "the convergence status of mode {!r} is not read by this version of "
@@ -586,3 +649,127 @@ def _from_outputs(run):
     second = _PRINT_CHECK_ABSENT if "print_check" in run.outputs else _NO_PRINT_CHECK
     note = "{} and {}; the status is only in the run log".format(first, second)
     return ScfStatus(status="unknown", note=note, meta=meta, **common)
+
+
+# --------------------------------------------------------------------- FLEX
+
+
+def _flex_eps(run):
+    """The FLEX convergence threshold from ``[mode.param] EPS`` (flex.py
+    ``FLEX._init_flex_param``): a float below 1 is the threshold itself,
+    any other number ``n`` gives ``10**-int(n)``. A value that is not a
+    number (a string, a boolean) or gives no finite threshold > 0 raises
+    UnsupportedLayoutError."""
+    value = run.param("EPS")
+    eps = None
+    if isinstance(value, numbers.Real) and not isinstance(value, bool) \
+            and math.isfinite(value):
+        if isinstance(value, float) and value < 1.0:
+            eps = float(value)
+        else:
+            try:
+                eps = 10.0 ** (-int(value))
+            except OverflowError:
+                eps = None
+    if eps is None or not (math.isfinite(eps) and eps > 0):
+        raise UnsupportedLayoutError(
+            "{}: {!r}: {!r} gives no usable FLEX convergence threshold".format(
+                run.input_path, "EPS", value), path=run.input_path)
+    return eps
+
+
+def _flex_record(path):
+    """The convergence record of the FLEX file ``path`` (its scalar
+    members), or None."""
+    from hwave.results import _io
+    scalars = _io.scalar_members(path)
+    names = ("scf_converged", "scf_iterations", "map_iteration", "payload_kind",
+             "hf_density_error") + FLEX_RESIDUALS
+    if not any(n in scalars for n in names):
+        return None
+    return {n: scalars[n] for n in names if n in scalars}
+
+
+def _flex_residual(record):
+    values = []
+    for name in FLEX_RESIDUALS:
+        v = record.get(name)
+        if isinstance(v, bool) or not isinstance(v, numbers.Real):
+            raise UnsupportedLayoutError(
+                "the convergence record has no number {}".format(name))
+        values.append(float(v))
+    if not all(math.isfinite(v) for v in values):
+        return float("nan")
+    return max(values)
+
+
+def _from_flex(run):
+    from hwave.results import _io
+    from hwave.results import flex as F
+    from hwave.results.provenance import check_same_run, read_provenance
+    steps, _shown, active = _flex_steps(run)
+    eps = _flex_eps(run)
+    common = dict(eps=eps, iteration_max=steps)
+    if not active and steps == 0:
+        return ScfStatus(status="not_converged", converged=False, residual=float("nan"),
+                         iterations=0, residual_definition=None, source_kind="none",
+                         note=FLEX_NO_STEP_NOTE, source=None,
+                         meta={"reason": "no_step", "sources": ()}, **common)
+    present = [(key, run.outputs[key]) for key in FLEX_STATUS_OUTPUTS
+               if key in run.outputs and run.outputs[key].is_file()]
+    sources = tuple(str(path) for _, path in present)
+    if present:
+        F._check_flex_identity(run, [path for _, path in present])
+    records = {}
+    provs = []
+    for key, path in present:
+        if key == "longitudinal_bond":
+            F._summarize_bond(run, path, legacy=False)
+        records[key] = _flex_record(path)
+        if key in _PROVENANCE_KIND and "spin_orbital" in _io.member_shapes(path):
+            with _io.open_npz(path) as data:
+                provs.append(read_provenance(
+                    data, path, kind=_PROVENANCE_KIND[key],
+                    sidecar_dir=path.parent if key == "longitudinal_bond" else None))
+    if provs:
+        check_same_run(provs, T=run.param("T"))
+    full = [(key, rec) for key, rec in records.items()
+            if rec is not None and "scf_iterations" in rec]
+    partial = [(key, rec) for key, rec in records.items()
+               if rec is not None and "scf_iterations" not in rec]
+    nothing = dict(converged=None, residual=None, iterations=None,
+                   residual_definition=None, source_kind="none", source=None)
+    if not full and not partial:
+        if any(path.is_file() for path in run.outputs.values()):
+            return ScfStatus(status="unknown", note=FLEX_UNKNOWN_NOTE,
+                             meta={"reason": "no_record_in_files", "sources": sources},
+                             **nothing, **common)
+        return ScfStatus(status="not_run", note=NOT_RUN_NOTE,
+                         meta={"reason": "no_output", "sources": sources},
+                         **nothing, **common)
+    meta = {"reason": "recorded", "sources": sources}
+    for name in ("payload_kind", "map_iteration", "hf_density_error"):
+        meta[name] = {str(run.outputs[key]): rec[name] for key, rec in records.items()
+                      if rec is not None and name in rec}
+    first = run.outputs[present[0][0]]
+    if not full:
+        converged = bool(partial[0][1]["scf_converged"])
+        return ScfStatus(
+            status="converged" if converged else "not_converged", converged=converged,
+            residual=float("nan"), iterations=None,
+            residual_definition=FLEX_RESIDUAL_DEFINITION, source_kind="flex_archive",
+            note=FLEX_BOND_ONLY_NOTE, source=first, meta=meta, **common)
+    final = [(key, rec) for key, rec in full if rec.get("payload_kind") == "final_state"]
+    key, rec = (final or full)[0]
+    residual = _flex_residual(rec)
+    for name in FLEX_RESIDUALS:
+        meta[name] = float(rec[name])
+    meta["residual_from"] = str(run.outputs[key])
+    converged = rec["scf_converged"]
+    iterations = rec["scf_iterations"]
+    return ScfStatus(
+        status="converged" if converged else "not_converged", converged=converged,
+        residual=residual, iterations=iterations,
+        residual_definition=FLEX_RESIDUAL_DEFINITION, source_kind="flex_archive",
+        note="from the convergence record of the FLEX outputs: {} steps".format(
+            iterations), source=first, meta=meta, **common)

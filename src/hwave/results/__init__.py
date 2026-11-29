@@ -21,13 +21,17 @@ spin and charge susceptibilities in one fixed convention; :func:`chi_peak`,
 values on the q mesh; for FLEX runs that are not spin-orbital
 :func:`read_spin_charge` reads the spin and charge channel files.
 :func:`read_flex_green` and :func:`read_flex_sigma` read the FLEX Green
-function and self-energy.
+function and self-energy, and :func:`read_bond_archive_summary` describes the
+FLEX bond archive from its headers. :func:`read_scf_status` also gives the
+convergence status of FLEX runs.
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
     ChiPeak, QPath, SpinCharge, Susceptibility, chi_peak, density_block, on_grid,
     q_path, read_chi0q, read_chiq, read_spin_charge)
-from hwave.results.flex import FlexGreen, FlexSigma, read_flex_green, read_flex_sigma
+from hwave.results.flex import (
+    BondArchiveSummary, FlexGreen, FlexSigma, read_bond_archive_summary, read_flex_green,
+    read_flex_sigma)
 from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, ResultsError,
     RunRecordError, UnsupportedLayoutError)
@@ -65,4 +69,5 @@ __all__ = [
     "Susceptibility", "read_chi0q", "read_chiq", "density_block", "SpinCharge",
     "read_spin_charge", "ChiPeak", "chi_peak", "QPath", "q_path", "on_grid",
     "FlexGreen", "read_flex_green", "FlexSigma", "read_flex_sigma",
+    "BondArchiveSummary", "read_bond_archive_summary",
 ]
