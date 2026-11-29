@@ -148,7 +148,8 @@ tier を選んだ場合は、警告を出して無視します。</p></li>
 <code class="docutils literal notranslate"><span class="pre">Coulomb</span></code> の表に複素数の係数があると、 <code class="docutils literal notranslate"><span class="pre">prepare</span></code> は項、ボンド、軌道を
 示して拒否します。これらの項では、係数が複素数のときソルバーの平均場
 ポテンシャルが説明どおりのハミルトニアンのものにならず、その上に作った
-候補は意味を持たないためです。</p>
+候補は意味を持たないためです。判定とその許容誤差は UHFk 自身のもので、UHFk も
+同じ係数を拒否します（<a class="reference internal" href="../uhfk/filespecification/inputfiles_uhfk/interaction.html"><span class="doc">相互作用指定ファイル</span></a>を参照）。</p>
 <p><code class="docutils literal notranslate"><span class="pre">2Sz</span></code> を固定した場合、ソルバーは相互作用項のうちスピンを保存する部分
 だけを使います。z 軸まわりのスピン保存を破る相互作用項（例: <code class="docutils literal notranslate"><span class="pre">PairLift</span></code>）
 があると、 <code class="docutils literal notranslate"><span class="pre">prepare</span></code> はその項を名指しした警告を記録し、要約に表示します。</p>

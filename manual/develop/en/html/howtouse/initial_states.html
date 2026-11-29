@@ -147,7 +147,9 @@ a complex coefficient of <code class="docutils literal notranslate"><span class=
 <code class="docutils literal notranslate"><span class="pre">Exchange</span></code>, <code class="docutils literal notranslate"><span class="pre">PairLift</span></code> or the combined <code class="docutils literal notranslate"><span class="pre">Coulomb</span></code> table, naming the
 term, the bond and the orbitals: for these terms the solver’s mean-field
 potential with a complex coefficient is not that of the documented
-Hamiltonian, so no candidate built on it would be meaningful.</p>
+Hamiltonian, so no candidate built on it would be meaningful. The check and
+its tolerance are those of UHFk itself, which refuses the same coefficients
+(see <a class="reference internal" href="../uhfk/filespecification/inputfiles_uhfk/interaction.html"><span class="doc">Interaction definition files</span></a>).</p>
 <p>With a fixed <code class="docutils literal notranslate"><span class="pre">2Sz</span></code>, the solver keeps only the spin-conserving parts of the
 interaction terms. When an interaction term breaks spin conservation about z
 (for example <code class="docutils literal notranslate"><span class="pre">PairLift</span></code>), <code class="docutils literal notranslate"><span class="pre">prepare</span></code> records a warning naming the terms,

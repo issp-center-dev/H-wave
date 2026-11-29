@@ -279,8 +279,18 @@ reads <code class="docutils literal notranslate"><span class="pre">&lt;type&gt;<
 Hermitian conjugate, so an imaginary part would be a
 Dzyaloshinskii-Moriya-type term; that extension is tracked in issue #302.
 Only <code class="docutils literal notranslate"><span class="pre">PairHop</span></code> carries a physical complex phase and is accepted with an
-imaginary part. Without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> the previous behaviour is
-unchanged.</p></li>
+imaginary part.</p></li>
+<li><p><strong>Complex coefficients without spin-orbital mode.</strong> Without
+<code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span></code>, a complex coefficient on a <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Hund</span></code>, <code class="docutils literal notranslate"><span class="pre">Ising</span></code>, <code class="docutils literal notranslate"><span class="pre">Exchange</span></code> or <code class="docutils literal notranslate"><span class="pre">PairLift</span></code> row, or on an
+off-diagonal row of <code class="docutils literal notranslate"><span class="pre">Coulomb</span></code>, is refused (with the test above) where a
+Hartree-Fock potential is built from it: by RPA when a <code class="docutils literal notranslate"><span class="pre">green_init</span></code>
+file is given (its band is T + Hartree + Fock of that Green function),
+and by FLEX with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>. The message names the
+interaction type, the entry (<span class="math notranslate nohighlight">\(R\)</span> and the 1-based orbitals) and the
+file. Elsewhere the RPA and FLEX vertex reads only the real part of such
+a coefficient, as before. <strong>Release note:</strong> earlier releases accepted
+these coefficients on those two routes without an error or warning.</p></li>
 <li><p><strong>Spin-resolved (9-column) Transfer.</strong> A Transfer file whose line 1 contains
 <code class="docutils literal notranslate"><span class="pre">w90spin/1</span></code> and whose rows are <code class="docutils literal notranslate"><span class="pre">Rx</span> <span class="pre">Ry</span> <span class="pre">Rz</span> <span class="pre">a</span> <span class="pre">b</span> <span class="pre">s</span> <span class="pre">t</span> <span class="pre">Re</span> <span class="pre">Im</span></code> (<code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>
 1-based physical orbitals, <code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code> 0-based spins) is accepted as well
