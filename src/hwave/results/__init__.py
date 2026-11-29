@@ -24,6 +24,8 @@ values on the q mesh; for FLEX runs that are not spin-orbital
 function and self-energy, and :func:`read_bond_archive_summary` describes the
 FLEX bond archive from its headers. :func:`read_scf_status` also gives the
 convergence status of FLEX runs.
+:func:`read_pairing_eigenvalues` and :func:`read_pairing_gap` read the
+eigenvalues and the gap of hwave_sc (the Eliashberg solver).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -38,6 +40,8 @@ from hwave.results.errors import (
 from hwave.results.order import (
     OrderParameters, cosine_amplitude, order_parameters_from_density,
     sum_rule_tolerance)
+from hwave.results.pairing import (
+    PairingEigenvalues, PairingGap, read_pairing_eigenvalues, read_pairing_gap)
 from hwave.results.provenance import Provenance, check_same_run, read_provenance
 from hwave.results.run import (
     Run, as_run, open_run, read_run_record, run_record_path, write_run_record)
@@ -70,4 +74,6 @@ __all__ = [
     "read_spin_charge", "ChiPeak", "chi_peak", "QPath", "q_path", "on_grid",
     "FlexGreen", "read_flex_green", "FlexSigma", "read_flex_sigma",
     "BondArchiveSummary", "read_bond_archive_summary",
+    "PairingEigenvalues", "read_pairing_eigenvalues", "PairingGap",
+    "read_pairing_gap",
 ]

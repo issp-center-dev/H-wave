@@ -130,6 +130,13 @@ Fixtures (each later task adds the ones it uses):
 * ``sc_static`` / ``sc_static_triplet``: docs/tutorial/Hubbard/SC with
   CellShape [8, 8, 1], Nmat 64: hwave on input.toml, then hwave_sc on
   input.toml and on input_triplet.toml (one tree, two inputs).
+* ``sc_static_not_converged``: a copy of the ``sc_static`` tree with
+  ``input_nc.toml``: ``solver_mode = "iteration"``, ``max_iter = 3``,
+  outputs ``eigenvalue_nc.dat``/``gap_nc.dat`` (nan, ``eigen_converged =
+  false``).
+* ``sc_legacy``: **not run**; tests/sc/legacy_golden/eigenvalue.dat (no
+  ``eigen_converged``) with the ``rpa_legacy`` input plus the
+  ``[eliashberg]`` table of tests/sc/legacy_golden/generate_golden.py.
 * ``so_rpa``: the spin-orbital model of tests/equivalence_input/spin (one
   physical orbital, on-site spin-flip term 0.35 + 0.15i, U = 1), general
   RPA, T 0.5, filling 0.4, CellShape [4, 1, 1], Nmat 16, then hwave_sc
@@ -137,6 +144,10 @@ Fixtures (each later task adds the ones it uses):
 * ``so_flex``: the same model as a FLEX run with ``flex_hartree_fock``
   (IterationMax 200, EPS 8, Mix 0.5; ``green``, ``sigma``, ``energy``),
   then hwave_sc (static, ``chi0q_mode = "flex"``).
+* ``so_flex_dynamic``: a copy of the ``so_flex`` tree with
+  ``input_dynamic.toml``: the dynamic hwave_sc solve (``frequency =
+  "dynamic"``, ``chi0q_mode = "flex"``, ``solver_mode = "eigenvalue"``),
+  writing ``gap_dynamic.npz`` and ``eigenvalue_dynamic.dat``.
 
 Helpers:
 
@@ -900,6 +911,35 @@ def _build_sc_static_triplet(dest):
     return fixture("sc_static").parent / "input_triplet.toml"
 
 
+def _build_sc_static_not_converged(dest):
+    # a copy of the sc_static tree with a power iteration stopped after 3
+    # steps: eigenvalue_nc.dat holds nan with eigen_converged = false
+    shutil.copytree(fixture("sc_static").parent, dest)
+    toml = dest / "input_nc.toml"
+    config = _load_toml(dest / "input.toml")
+    config["eliashberg"].update(solver_mode="iteration", max_iter=3,
+                                output_gap="gap_nc.dat",
+                                output_eigenvalue="eigenvalue_nc.dat")
+    _write_toml(toml, config)
+    _run_sc(toml)
+    return toml
+
+
+def _build_sc_legacy(dest):
+    # not run: the committed eigenvalue.dat written before the eigen
+    # reporting contract (no eigen_converged) with the rpa_legacy input and
+    # the [eliashberg] table of tests/sc/legacy_golden/generate_golden.py
+    shutil.copytree(fixture("rpa_legacy").parent, dest)
+    shutil.copy(REPO / "tests" / "sc" / "legacy_golden" / "eigenvalue.dat",
+                dest / "output" / "eigenvalue.dat")
+    toml = dest / "input.toml"
+    config = _load_toml(toml)
+    config["eliashberg"] = {"chi0q_mode": "load", "solver_mode": "iteration",
+                            "max_iter": 40, "convergence_tol": 1.0e-8}
+    _write_toml(toml, config)
+    return toml
+
+
 _SPIN_INPUT = REPO / "tests" / "equivalence_input" / "spin"
 
 
@@ -947,6 +987,22 @@ def _build_so_flex(dest):
     toml = dest / "input.toml"
     _write_toml(toml, config)
     _run(toml)
+    _run_sc(toml)
+    return toml
+
+
+def _build_so_flex_dynamic(dest):
+    # a copy of the so_flex tree with a second input: the dynamic
+    # spin-orbital Eliashberg solve of the same FLEX run (gap_dynamic.npz,
+    # eigenvalue_dynamic.dat); a copy, so that its gap.dat does not replace
+    # the one of so_flex
+    shutil.copytree(fixture("so_flex").parent, dest)
+    config = _load_toml(dest / "input.toml")
+    config["eliashberg"] = {"frequency": "dynamic", "chi0q_mode": "flex",
+                            "solver_mode": "eigenvalue", "num_eigenvalues": 4,
+                            "output_eigenvalue": "eigenvalue_dynamic.dat"}
+    toml = dest / "input_dynamic.toml"
+    _write_toml(toml, config)
     _run_sc(toml)
     return toml
 
@@ -1091,6 +1147,9 @@ _BUILDERS = {
     "sc_static_triplet": _build_sc_static_triplet,
     "so_rpa": _build_so_rpa,
     "so_flex": _build_so_flex,
+    "so_flex_dynamic": _build_so_flex_dynamic,
+    "sc_static_not_converged": _build_sc_static_not_converged,
+    "sc_legacy": _build_sc_legacy,
     "uhfr_tutorial": _build_uhfr_tutorial,
     "uhfr_u8": _build_uhfr_u8,
     "uhfr_tutorial_zero_steps": _build_uhfr_tutorial_zero_steps,
