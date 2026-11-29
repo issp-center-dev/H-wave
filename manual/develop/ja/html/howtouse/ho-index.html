@@ -13,6 +13,7 @@
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/translations.js?v=4755f45a"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="索引" href="../genindex.html" />
     <link rel="search" title="検索" href="../search.html" />
     <link rel="next" title="2.1. 初期状態の候補（プレビュー）" href="initial_states.html" />
@@ -84,6 +85,120 @@ GPU実行時は cuFFT に切り替わります。</p>
 この計算で書かれたものではない、または未知の形式である場合には、推測せずに
 ヒントつきのエラーを送出します。関数と結果の型の説明は docstring
 （例: <code class="docutils literal notranslate"><span class="pre">help(hr)</span></code>）を参照してください。</p>
+<p>同じパッケージで RPA・FLEX の計算と<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の出力も読み込めます。</p>
+<ul class="simple">
+<li><p>RPA・FLEX の感受率: <code class="docutils literal notranslate"><span class="pre">read_chi0q</span></code>と<code class="docutils literal notranslate"><span class="pre">read_chiq</span></code>は保存された配列を、
+<code class="docutils literal notranslate"><span class="pre">density_block</span></code>はその 2 つのスピンの密度-密度ブロックを、
+<code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>は一つの決まった規約（後述）でのスピン感受率と電荷感受率を
+返します。<code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>、<code class="docutils literal notranslate"><span class="pre">q_path</span></code>、<code class="docutils literal notranslate"><span class="pre">on_grid</span></code>は、それぞれ
+q についての静的なピーク、q 点の経路に沿った静的な値、q メッシュ上の値を与えます。</p></li>
+<li><p>FLEX: <code class="docutils literal notranslate"><span class="pre">read_flex_green</span></code>と<code class="docutils literal notranslate"><span class="pre">read_flex_sigma</span></code>はグリーン関数と
+自己エネルギーを読み込み、<code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code>は
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code>アーカイブの内容をヘッダから要約します。
+<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>と<code class="docutils literal notranslate"><span class="pre">read_energy</span></code>も FLEX の計算に使えます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>: <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code>は固有値ファイルを、
+<code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>はギャップ（<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>、オンサイトの相互作用の
+スピン軌道の計算では<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>、動的な計算では<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>）を
+読み込みます。オフサイト（ボンド）のスピン軌道のギャップは読み込みません。
+計算は<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>に与えた入力ファイルで開いてください。</p></li>
+</ul>
+<p>例えば、超伝導のチュートリアル（<code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/SC</span></code>）のディレクトリで
+<code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">input.toml</span></code>を実行した後に:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="n">run</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">open_run</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">)</span>
+<span class="n">sc</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_spin_charge</span><span class="p">(</span><span class="n">run</span><span class="p">)</span>        <span class="c1"># chi_s, chi_c（規約は後述）</span>
+<span class="n">peak</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">chi_peak</span><span class="p">(</span><span class="n">sc</span><span class="p">,</span> <span class="n">channel</span><span class="o">=</span><span class="s2">"s"</span><span class="p">)</span>  <span class="c1"># q についての静的な chi_s_total の最大値</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">peak</span><span class="o">.</span><span class="n">q_fractional</span><span class="p">,</span> <span class="n">peak</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">peak</span><span class="o">.</span><span class="n">ties</span><span class="p">)</span>
+<span class="n">path</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">q_path</span><span class="p">(</span><span class="n">sc</span><span class="p">,</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)])</span>
+<span class="n">grid</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">on_grid</span><span class="p">(</span><span class="n">sc</span><span class="p">)</span>                <span class="c1"># 形状 (nfreq, Lx, Ly, Lz)</span>
+<span class="c1"># q_path と on_grid は channel="c" を指定しない限り channel="s" を読みます</span>
+
+<span class="n">eig</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_eigenvalues</span><span class="p">(</span><span class="n">run</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">eig</span><span class="o">.</span><span class="n">leading</span><span class="p">,</span> <span class="n">eig</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+<span class="n">gap</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_gap</span><span class="p">(</span><span class="n">run</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">gap</span><span class="o">.</span><span class="n">gap</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">gap</span><span class="o">.</span><span class="n">parity_residual</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>これらの読み込み関数を使うときに知っておくべき点は次のとおりです。</p>
+<ul class="simple">
+<li><p><strong>スピン・電荷の規約。</strong> <span class="math notranslate nohighlight">\(\chi^{\sigma\sigma'}_{ab}\)</span>をスピン
+<span class="math notranslate nohighlight">\(\sigma, \sigma'\)</span>、軌道<span class="math notranslate nohighlight">\(a, b\)</span>の密度-密度ブロックとして、
+<code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>はスピン上向きの行を読みます:
+<span class="math notranslate nohighlight">\(\chi_{s,ab} = \chi^{\uparrow\uparrow}_{ab} - \chi^{\uparrow\downarrow}_{ab}\)</span>、
+<span class="math notranslate nohighlight">\(\chi_{c,ab} = \chi^{\uparrow\uparrow}_{ab} + \chi^{\uparrow\downarrow}_{ab}\)</span>（因子 1/2 なし）。SU(2) 対称な極限では<span class="math notranslate nohighlight">\(\chi_s = 2\chi_{zz}\)</span>、
+<span class="math notranslate nohighlight">\(\chi_c = \chi_{nn}/2\)</span>です。因子 1/2 を付けないのは RPA と FLEX の値を
+そのまま比較できるようにするためで、Hubbard 相互作用ではこれらの値は FLEX が
+スピン・電荷チャネルとして保存する<span class="math notranslate nohighlight">\(\chi_0/(1 \mp U\chi_0)\)</span>に等しくなります。
+<code class="docutils literal notranslate"><span class="pre">chi_s_total</span></code>と<code class="docutils literal notranslate"><span class="pre">chi_c_total</span></code>は全ての軌道の組<span class="math notranslate nohighlight">\((a, b)\)</span>に
+ついての和であり、トレースではありません。裸のバブル
+<span class="math notranslate nohighlight">\(\chi_0 = -(T/N)\sum GG\)</span>は静的な振動数で正であり、全ての感受率は
+この定義の符号の規約のまま返されます（読み込み関数が符号を反転することは
+ありません。不安定性を越えると静的な値が負になることがあり、<code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>は
+そのことを注記します）。単位は Transfer のエネルギーの逆数で、(超)格子の単位胞あたりの
+値です。<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を指定すると超格子の単位胞の軌道を数え、q は超格子の
+ブリルアンゾーンを走り、和は超格子の体積に比例します。
+<code class="docutils literal notranslate"><span class="pre">su2_residual</span></code>は<span class="math notranslate nohighlight">\(\chi^{\downarrow\downarrow}\)</span>と
+<span class="math notranslate nohighlight">\(\chi^{\uparrow\uparrow}\)</span>、<span class="math notranslate nohighlight">\(\chi^{\downarrow\uparrow}\)</span>と
+<span class="math notranslate nohighlight">\(\chi^{\uparrow\downarrow}\)</span>を比べます。これはこの上下スピンの対称性
+だけを調べるもので、完全な SU(2) 対称性は調べません（<span class="math notranslate nohighlight">\(\chi_{xx} = \chi_{zz}\)</span>は調べず、xy 面内の磁場では 0 になりえます）。スピンの分解を持たない FLEX の
+チャネルファイルでは<code class="docutils literal notranslate"><span class="pre">None</span></code>です。上下スピンの対称性が破れている場合
+（Zeeman 磁場など）もスピン上向きの行の値を返し、警告を出して
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;su2_note&quot;]</span></code>を設定します。4 つのスピンブロックは<code class="docutils literal notranslate"><span class="pre">density_block</span></code>で得られます。</p></li>
+<li><p><strong>松原振動数。</strong> ファイルのメンバー<code class="docutils literal notranslate"><span class="pre">freq_index</span></code>（結果では
+<code class="docutils literal notranslate"><span class="pre">freq.index</span></code>）は <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> 点の全グリッド上の添字
+<span class="math notranslate nohighlight">\(n\)</span>を保存しています: ボソンは<span class="math notranslate nohighlight">\(\nu_n = (2n - N_\mathrm{mat})\pi T\)</span>、
+フェルミオンは<span class="math notranslate nohighlight">\(\omega_n = (2n + 1 - N_\mathrm{mat})\pi T\)</span>です。
+静的な成分は<code class="docutils literal notranslate"><span class="pre">freq.index</span> <span class="pre">==</span> <span class="pre">Nmat</span> <span class="pre">//</span> <span class="pre">2</span></code>の位置にあり、位置 0 ではなく、
+<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code>で範囲を選ぶとその位置は変わります。配列の添字には
+<code class="docutils literal notranslate"><span class="pre">freq.static_position</span></code>を使ってください。ファイルが静的な成分を持たない
+場合（およびフェルミオンの軸では常に）<code class="docutils literal notranslate"><span class="pre">None</span></code>です。<code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>と
+<code class="docutils literal notranslate"><span class="pre">q_path</span></code>には静的な成分が必要です。</p></li>
+<li><p><strong>q と k の添字。</strong> <code class="docutils literal notranslate"><span class="pre">q.fractional</span></code>は<span class="math notranslate nohighlight">\([-1/2, 1/2)\)</span>にあります。
+<code class="docutils literal notranslate"><span class="pre">on_grid</span></code>はシフトしない FFT の順序でメッシュ上に値を並べます: q = 0 は
+<code class="docutils literal notranslate"><span class="pre">[:,</span> <span class="pre">0,</span> <span class="pre">0,</span> <span class="pre">0]</span></code>、<span class="math notranslate nohighlight">\((-1/2, -1/2, 0)\)</span>は<code class="docutils literal notranslate"><span class="pre">[:,</span> <span class="pre">Lx//2,</span> <span class="pre">Ly//2,</span> <span class="pre">0]</span></code>です（<code class="docutils literal notranslate"><span class="pre">Lx</span></code>と<code class="docutils literal notranslate"><span class="pre">Ly</span></code>が偶数の場合。奇数の長さでは<span class="math notranslate nohighlight">\(-1/2\)</span>に点はありません）。ギャップの<code class="docutils literal notranslate"><span class="pre">k_fractional</span></code>は<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の k メッシュで、
+<span class="math notranslate nohighlight">\([0, 1)\)</span>にあります。<code class="docutils literal notranslate"><span class="pre">ChiPeak.ties</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>は、複数の q 点が最大値と
+<span class="math notranslate nohighlight">\(10^{-12}\)</span>の相対差以内で一致することを意味します（対称性で結ばれた点など）。
+保存された q の順で最初のものが返されます。</p></li>
+<li><p><strong>固有値。</strong> 報告される固有値は、指定したチャネルの固有値の実部の最大値であり、
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が収束しなかった場合（終了ステータス 3）は NaN です。そのとき
+<code class="docutils literal notranslate"><span class="pre">status</span></code>は<code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>です。表の最大値ではありません（表の行には
+逆のパリティのものも含まれます）。<code class="docutils literal notranslate"><span class="pre">parity_residual</span></code>はギャップの k に
+ついてのパリティを調べるだけで、点群（s/d）への分解は行いません。</p></li>
+<li><p><strong>FLEX の収束。</strong> FLEX は<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う場合にのみ収束の情報をファイルに記録します。
+それ以外の場合<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>は<code class="docutils literal notranslate"><span class="pre">unknown</span></code>を返し、収束の情報は
+実行ログにあります。そのような計算のファイルには計算を識別する情報がないため、
+同じメッシュで以前に実行した計算の残りのファイルは検出できません。パラメータ点ごとに
+出力ディレクトリを分けてください。</p></li>
+<li><p><strong>古いファイルと特別な計算。</strong> 規約の情報を持たない古い H-wave のファイルは
+ヒントつきで拒否されます。<code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>を指定すると、明示した仮定のもとで
+読み込み、その仮定を<code class="docutils literal notranslate"><span class="pre">meta[&quot;legacy_notes&quot;]</span></code>に記録します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>を出力するようになる前（H-wave PR #316 より前）の固有値
+ファイルもこれに含まれます。その場合<code class="docutils literal notranslate"><span class="pre">converged</span></code>は<code class="docutils literal notranslate"><span class="pre">None</span></code>で、値は
+固有値ではなく、収束しなかったべき乗反復のノルムである可能性があります。
+IR 基底（<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>）の計算は、密な形式の出力からのみ
+読み込めます。<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">write_densified</span> <span class="pre">=</span> <span class="pre">true</span></code>を指定してください。
+<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">chi0q_init</span></code>から始めた RPA の計算では、保存された振動数の温度が
+記録されないため、<code class="docutils literal notranslate"><span class="pre">freq.values</span></code>と<code class="docutils literal notranslate"><span class="pre">freq.T</span></code>は<code class="docutils literal notranslate"><span class="pre">None</span></code>です。
+<code class="docutils literal notranslate"><span class="pre">freq.index</span></code>と<code class="docutils literal notranslate"><span class="pre">freq.static_position</span></code>は有効です。その<code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>ファイルが<code class="docutils literal notranslate"><span class="pre">nmat</span></code>を記録していない場合、振動数の数が<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">Nmat</span></code>に
+等しいときにのみ（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じく）読み込み、それ以外は拒否します。
+<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>は<code class="docutils literal notranslate"><span class="pre">legacy</span></code>引数を取らず、現在の形式のファイルだけを
+読みます。<code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>が必要な FLEX のファイルは、それを受け付ける
+そのファイルの読み込み関数（例えばスキーマ 2 のボンドアーカイブでは
+<code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code>）を示すヒントつきで拒否されます。</p></li>
+<li><p><strong>hwave_sc のキーの大文字・小文字。</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の読み込み関数は
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキー<code class="docutils literal notranslate"><span class="pre">T</span></code>、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>、<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>、
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じくこの表記どおりに参照します。
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーも表記どおりに参照しますが、スピン軌道の計算では
+大文字・小文字を区別しません。表記の異なるキーは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じく
+使われず、<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>に記録されるかエラーで示されます。
+ソルバーのないモード（<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;SC&quot;</span></code>など。読むのは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>だけです）
+では<code class="docutils literal notranslate"><span class="pre">run.param</span></code>も同じ規則に従います。ソルバーのモードでは、ソルバーと同じく
+大文字・小文字を区別しません。
+一つのキーを表記を変えて二度書いた入力（例えば<code class="docutils literal notranslate"><span class="pre">T</span></code>と<code class="docutils literal notranslate"><span class="pre">t</span></code>の両方）は、
+その最後のものだけを書いた入力と区別できません。そのような入力は避けてください。</p></li>
+</ul>
 </div></blockquote>
 </li>
 <li><p>初期状態の候補（プレビュー）</p>

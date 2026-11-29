@@ -12,6 +12,7 @@
     <script src="../_static/documentation_options.js?v=51b770b3"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="2.1. Candidate initial states (preview)" href="initial_states.html" />
@@ -82,6 +83,134 @@ from Python, starting from the run’s input TOML file. For example,</p>
 run settings, and raise an error with a hint instead of guessing when an
 output is missing, was not written by this run, or has an unknown layout. The functions and result
 types are documented in their docstrings, e.g. <code class="docutils literal notranslate"><span class="pre">help(hr)</span></code>.</p>
+<p>The same package reads the outputs of RPA and FLEX runs and of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>:</p>
+<ul class="simple">
+<li><p>RPA and FLEX susceptibilities: <code class="docutils literal notranslate"><span class="pre">read_chi0q</span></code> and <code class="docutils literal notranslate"><span class="pre">read_chiq</span></code> return
+the stored arrays, <code class="docutils literal notranslate"><span class="pre">density_block</span></code> their density-density block of two
+spins, and <code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code> the spin and charge susceptibilities in
+one fixed convention (below). <code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>, <code class="docutils literal notranslate"><span class="pre">q_path</span></code> and <code class="docutils literal notranslate"><span class="pre">on_grid</span></code>
+give the static peak over q, the static values along a path of q points,
+and the values on the q mesh.</p></li>
+<li><p>FLEX: <code class="docutils literal notranslate"><span class="pre">read_flex_green</span></code> and <code class="docutils literal notranslate"><span class="pre">read_flex_sigma</span></code> read the Green function
+and the self-energy, <code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code> describes the
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code> archive from its headers, and <code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>
+and <code class="docutils literal notranslate"><span class="pre">read_energy</span></code> also accept FLEX runs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>: <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code> reads the eigenvalue file and
+<code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> the gap (<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code> in spin-orbital
+runs with on-site interactions, or <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> in dynamic runs;
+the off-site (bond) spin-orbital gap is not read). Open the run with the
+input file given to <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>.</p></li>
+</ul>
+<p>For example, after <code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">input.toml</span></code> in the
+directory of the superconductivity tutorial (<code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/SC</span></code>):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="n">run</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">open_run</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">)</span>
+<span class="n">sc</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_spin_charge</span><span class="p">(</span><span class="n">run</span><span class="p">)</span>        <span class="c1"># chi_s, chi_c (convention below)</span>
+<span class="n">peak</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">chi_peak</span><span class="p">(</span><span class="n">sc</span><span class="p">,</span> <span class="n">channel</span><span class="o">=</span><span class="s2">"s"</span><span class="p">)</span>  <span class="c1"># largest static chi_s_total over q</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">peak</span><span class="o">.</span><span class="n">q_fractional</span><span class="p">,</span> <span class="n">peak</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">peak</span><span class="o">.</span><span class="n">ties</span><span class="p">)</span>
+<span class="n">path</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">q_path</span><span class="p">(</span><span class="n">sc</span><span class="p">,</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)])</span>
+<span class="n">grid</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">on_grid</span><span class="p">(</span><span class="n">sc</span><span class="p">)</span>                <span class="c1"># shape (nfreq, Lx, Ly, Lz)</span>
+<span class="c1"># q_path and on_grid read channel="s" unless channel="c" is given</span>
+
+<span class="n">eig</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_eigenvalues</span><span class="p">(</span><span class="n">run</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">eig</span><span class="o">.</span><span class="n">leading</span><span class="p">,</span> <span class="n">eig</span><span class="o">.</span><span class="n">status</span><span class="p">)</span>
+<span class="n">gap</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_gap</span><span class="p">(</span><span class="n">run</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">gap</span><span class="o">.</span><span class="n">gap</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">gap</span><span class="o">.</span><span class="n">parity_residual</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The points to know when using these readers:</p>
+<ul class="simple">
+<li><p><strong>Spin and charge convention.</strong> With <span class="math notranslate nohighlight">\(\chi^{\sigma\sigma'}_{ab}\)</span>
+the density-density block of the spins <span class="math notranslate nohighlight">\(\sigma, \sigma'\)</span> and the
+orbitals <span class="math notranslate nohighlight">\(a, b\)</span>, <code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code> reads the spin-up row:
+<span class="math notranslate nohighlight">\(\chi_{s,ab} = \chi^{\uparrow\uparrow}_{ab} - \chi^{\uparrow\downarrow}_{ab}\)</span>
+and
+<span class="math notranslate nohighlight">\(\chi_{c,ab} = \chi^{\uparrow\uparrow}_{ab} + \chi^{\uparrow\downarrow}_{ab}\)</span>,
+with no factor 1/2. In the SU(2) limit <span class="math notranslate nohighlight">\(\chi_s = 2\chi_{zz}\)</span> and
+<span class="math notranslate nohighlight">\(\chi_c = \chi_{nn}/2\)</span>. The factor 1/2 is left out so that RPA and
+FLEX numbers compare directly: for the Hubbard interaction these values
+equal <span class="math notranslate nohighlight">\(\chi_0/(1 \mp U\chi_0)\)</span>, which is what FLEX stores as its
+spin and charge channels. <code class="docutils literal notranslate"><span class="pre">chi_s_total</span></code> and <code class="docutils literal notranslate"><span class="pre">chi_c_total</span></code> are the sums
+over all orbital pairs <span class="math notranslate nohighlight">\((a, b)\)</span>, not the trace. The bare bubble
+<span class="math notranslate nohighlight">\(\chi_0 = -(T/N)\sum GG\)</span> is positive at the static frequency, and
+every susceptibility is returned in the sign convention of this
+definition (no reader flips a sign; past an instability a static value
+can turn negative, which <code class="docutils literal notranslate"><span class="pre">chi_peak</span></code> notes). The values are in inverse units
+of the Transfer energies, per (super)cell: with a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>, the
+orbitals of the supercell are counted, q runs over the supercell zone,
+and the totals scale with the supercell volume.
+<code class="docutils literal notranslate"><span class="pre">su2_residual</span></code> compares <span class="math notranslate nohighlight">\(\chi^{\downarrow\downarrow}\)</span> with
+<span class="math notranslate nohighlight">\(\chi^{\uparrow\uparrow}\)</span> and <span class="math notranslate nohighlight">\(\chi^{\downarrow\uparrow}\)</span>
+with <span class="math notranslate nohighlight">\(\chi^{\uparrow\downarrow}\)</span>. It tests only this up/down
+symmetry, not full SU(2) (<span class="math notranslate nohighlight">\(\chi_{xx} = \chi_{zz}\)</span> is not tested, and
+a field in the xy plane can give 0), and it is <code class="docutils literal notranslate"><span class="pre">None</span></code> for the FLEX
+channel files, which hold no spin resolution. When the up/down symmetry
+is broken (a Zeeman field), the spin-up-row values are still returned,
+with a warning and <code class="docutils literal notranslate"><span class="pre">meta[&quot;su2_note&quot;]</span></code>; <code class="docutils literal notranslate"><span class="pre">density_block</span></code> gives the four
+spin blocks.</p></li>
+<li><p><strong>Matsubara frequencies.</strong> The member <code class="docutils literal notranslate"><span class="pre">freq_index</span></code> of a file
+(<code class="docutils literal notranslate"><span class="pre">freq.index</span></code> of a result) holds the stored indices
+<span class="math notranslate nohighlight">\(n\)</span> of the full grid of <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> points: bosonic
+<span class="math notranslate nohighlight">\(\nu_n = (2n - N_\mathrm{mat})\pi T\)</span>, fermionic
+<span class="math notranslate nohighlight">\(\omega_n = (2n + 1 - N_\mathrm{mat})\pi T\)</span>. The static slice is at
+<code class="docutils literal notranslate"><span class="pre">freq.index</span> <span class="pre">==</span> <span class="pre">Nmat</span> <span class="pre">//</span> <span class="pre">2</span></code>, which is not position 0 and moves when
+<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code> selects a window. Index the arrays with
+<code class="docutils literal notranslate"><span class="pre">freq.static_position</span></code>, which is <code class="docutils literal notranslate"><span class="pre">None</span></code> when the file holds no
+static slice (and always on a fermionic axis). <code class="docutils literal notranslate"><span class="pre">chi_peak</span></code> and
+<code class="docutils literal notranslate"><span class="pre">q_path</span></code> need the static slice.</p></li>
+<li><p><strong>Indices of q and k.</strong> <code class="docutils literal notranslate"><span class="pre">q.fractional</span></code> lies in <span class="math notranslate nohighlight">\([-1/2, 1/2)\)</span>.
+<code class="docutils literal notranslate"><span class="pre">on_grid</span></code> puts the values on the mesh in unshifted FFT order: q = 0 at
+<code class="docutils literal notranslate"><span class="pre">[:,</span> <span class="pre">0,</span> <span class="pre">0,</span> <span class="pre">0]</span></code>, and <span class="math notranslate nohighlight">\((-1/2, -1/2, 0)\)</span> at
+<code class="docutils literal notranslate"><span class="pre">[:,</span> <span class="pre">Lx//2,</span> <span class="pre">Ly//2,</span> <span class="pre">0]</span></code> when <code class="docutils literal notranslate"><span class="pre">Lx</span></code> and <code class="docutils literal notranslate"><span class="pre">Ly</span></code> are even (for an odd
+length no point lies at <span class="math notranslate nohighlight">\(-1/2\)</span>). The gap’s <code class="docutils literal notranslate"><span class="pre">k_fractional</span></code> lies in
+<span class="math notranslate nohighlight">\([0, 1)\)</span>, the k mesh of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>. <code class="docutils literal notranslate"><span class="pre">ChiPeak.ties</span> <span class="pre">&gt;</span> <span class="pre">1</span></code> means
+that several q points share the maximum within <span class="math notranslate nohighlight">\(10^{-12}\)</span> of it
+(e.g. points related by symmetry); the first in stored q order is
+returned.</p></li>
+<li><p><strong>The eigenvalue.</strong> The eigenvalue reported is the largest real part of
+the requested channel, or NaN when <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> did not converge (exit
+status 3). <code class="docutils literal notranslate"><span class="pre">status</span></code> is then <code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>. It is never the table
+maximum, whose rows may be of the other parity. <code class="docutils literal notranslate"><span class="pre">parity_residual</span></code> is a
+k-parity check of the gap only; no point-group (s/d) decomposition is
+made.</p></li>
+<li><p><strong>FLEX convergence.</strong> FLEX records its convergence in the files only with
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>; otherwise
+<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> reports <code class="docutils literal notranslate"><span class="pre">unknown</span></code> and the run log has it. Files of
+such runs carry no run identity, so a file left over from an earlier run
+at the same mesh cannot be detected: use one output directory per
+parameter point.</p></li>
+<li><p><strong>Older files and special runs.</strong> A file written by an older H-wave
+without a convention marker is refused with a hint. <code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>
+reads it with the stated assumption, recorded in <code class="docutils literal notranslate"><span class="pre">meta[&quot;legacy_notes&quot;]</span></code>.
+This includes eigenvalue files written before <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reported
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> (H-wave PR #316): <code class="docutils literal notranslate"><span class="pre">converged</span></code> is then <code class="docutils literal notranslate"><span class="pre">None</span></code>, and
+the value may be the norm of a power iteration that did not converge, not
+an eigenvalue. Runs on the IR basis (<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>) are read
+only from the densified output: set <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">write_densified</span> <span class="pre">=</span>
+<span class="pre">true</span></code>. In an RPA run started from <code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">chi0q_init</span></code> the
+temperature of the stored frequencies is not recorded, so <code class="docutils literal notranslate"><span class="pre">freq.values</span></code>
+and <code class="docutils literal notranslate"><span class="pre">freq.T</span></code> are <code class="docutils literal notranslate"><span class="pre">None</span></code>; <code class="docutils literal notranslate"><span class="pre">freq.index</span></code> and <code class="docutils literal notranslate"><span class="pre">freq.static_position</span></code>
+stay valid. When that <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code> file records no <code class="docutils literal notranslate"><span class="pre">nmat</span></code>, its
+frequencies are read only when their number equals <code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
+<span class="pre">Nmat</span></code> (as <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads them), and refused otherwise.
+<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> takes no <code class="docutils literal notranslate"><span class="pre">legacy</span></code> argument and reads current
+files only: a FLEX file that needs <code class="docutils literal notranslate"><span class="pre">legacy=True</span></code> is refused with a hint
+naming the reader of that file that takes it (e.g.
+<code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code> for a bond archive of schema 2).</p></li>
+<li><p><strong>Key case of hwave_sc.</strong> The <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> readers look up the
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> keys <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> and <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>
+with this exact case, as <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does, and the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
+keys with their exact case too, except in spin-orbital runs, where case
+is ignored. A key in another case is not used, as in <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, and is
+reported in <code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code> or named in the error.
+<code class="docutils literal notranslate"><span class="pre">run.param</span></code> follows the same rule for a mode no solver has (such as
+<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;SC&quot;</span></code>), whose only reader is <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>; for the solver modes
+it ignores case, as the solvers do. An input
+that writes one key twice in different case (e.g. both <code class="docutils literal notranslate"><span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">t</span></code>)
+cannot be told apart from an input with the last of them only; avoid such
+inputs.</p></li>
+</ul>
 </li>
 <li><p>Candidate initial states (preview)</p>
 <p><code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">hwave.initial</span></code> prepares a set of candidate initial states for a
