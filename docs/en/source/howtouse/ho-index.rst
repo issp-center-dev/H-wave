@@ -53,6 +53,136 @@ Basic usage
   output is missing, was not written by this run, or has an unknown layout. The functions and result
   types are documented in their docstrings, e.g. ``help(hr)``.
 
+  The same package reads the outputs of RPA and FLEX runs and of ``hwave_sc``:
+
+  - RPA and FLEX susceptibilities: ``read_chi0q`` and ``read_chiq`` return
+    the stored arrays, ``density_block`` their density-density block of two
+    spins, and ``read_spin_charge`` the spin and charge susceptibilities in
+    one fixed convention (below). ``chi_peak``, ``q_path`` and ``on_grid``
+    give the static peak over q, the static values along a path of q points,
+    and the values on the q mesh.
+  - FLEX: ``read_flex_green`` and ``read_flex_sigma`` read the Green function
+    and the self-energy, ``read_bond_archive_summary`` describes the
+    ``longitudinal_bond`` archive from its headers, and ``read_scf_status``
+    and ``read_energy`` also accept FLEX runs.
+  - ``hwave_sc``: ``read_pairing_eigenvalues`` reads the eigenvalue file and
+    ``read_pairing_gap`` the gap (``gap.dat``, ``gap.npz`` in spin-orbital
+    runs with on-site interactions, or ``gap_dynamic.npz`` in dynamic runs;
+    the off-site (bond) spin-orbital gap is not read). Open the run with the
+    input file given to ``hwave_sc``.
+
+  For example, after ``hwave input.toml`` and ``hwave_sc input.toml`` in the
+  directory of the superconductivity tutorial (``docs/tutorial/Hubbard/SC``):
+
+  .. code-block:: python
+
+     import hwave.results as hr
+
+     run = hr.open_run("input.toml")
+     sc = hr.read_spin_charge(run)        # chi_s, chi_c (convention below)
+     peak = hr.chi_peak(sc, channel="s")  # largest static chi_s_total over q
+     print(peak.q_fractional, peak.value, peak.ties)
+     path = hr.q_path(sc, [(0, 0, 0), (0.5, 0, 0), (0.5, 0.5, 0), (0, 0, 0)])
+     grid = hr.on_grid(sc)                # shape (nfreq, Lx, Ly, Lz)
+     # q_path and on_grid read channel="s" unless channel="c" is given
+
+     eig = hr.read_pairing_eigenvalues(run)
+     print(eig.leading, eig.status)
+     gap = hr.read_pairing_gap(run)
+     print(gap.gap.shape, gap.parity_residual)
+
+  The points to know when using these readers:
+
+  - **Spin and charge convention.** With :math:`\chi^{\sigma\sigma'}_{ab}`
+    the density-density block of the spins :math:`\sigma, \sigma'` and the
+    orbitals :math:`a, b`, ``read_spin_charge`` reads the spin-up row:
+    :math:`\chi_{s,ab} = \chi^{\uparrow\uparrow}_{ab} - \chi^{\uparrow\downarrow}_{ab}`
+    and
+    :math:`\chi_{c,ab} = \chi^{\uparrow\uparrow}_{ab} + \chi^{\uparrow\downarrow}_{ab}`,
+    with no factor 1/2. In the SU(2) limit :math:`\chi_s = 2\chi_{zz}` and
+    :math:`\chi_c = \chi_{nn}/2`. The factor 1/2 is left out so that RPA and
+    FLEX numbers compare directly: for the Hubbard interaction these values
+    equal :math:`\chi_0/(1 \mp U\chi_0)`, which is what FLEX stores as its
+    spin and charge channels. ``chi_s_total`` and ``chi_c_total`` are the sums
+    over all orbital pairs :math:`(a, b)`, not the trace. The bare bubble
+    :math:`\chi_0 = -(T/N)\sum GG` is positive at the static frequency, and
+    every susceptibility is returned in the sign convention of this
+    definition (no reader flips a sign; past an instability a static value
+    can turn negative, which ``chi_peak`` notes). The values are in inverse units
+    of the Transfer energies, per (super)cell: with a ``SubShape``, the
+    orbitals of the supercell are counted, q runs over the supercell zone,
+    and the totals scale with the supercell volume.
+    ``su2_residual`` compares :math:`\chi^{\downarrow\downarrow}` with
+    :math:`\chi^{\uparrow\uparrow}` and :math:`\chi^{\downarrow\uparrow}`
+    with :math:`\chi^{\uparrow\downarrow}`. It tests only this up/down
+    symmetry, not full SU(2) (:math:`\chi_{xx} = \chi_{zz}` is not tested, and
+    a field in the xy plane can give 0), and it is ``None`` for the FLEX
+    channel files, which hold no spin resolution. When the up/down symmetry
+    is broken (a Zeeman field), the spin-up-row values are still returned,
+    with a warning and ``meta["su2_note"]``; ``density_block`` gives the four
+    spin blocks.
+  - **Matsubara frequencies.** The member ``freq_index`` of a file
+    (``freq.index`` of a result) holds the stored indices
+    :math:`n` of the full grid of ``Nmat`` points: bosonic
+    :math:`\nu_n = (2n - N_\mathrm{mat})\pi T`, fermionic
+    :math:`\omega_n = (2n + 1 - N_\mathrm{mat})\pi T`. The static slice is at
+    ``freq.index == Nmat // 2``, which is not position 0 and moves when
+    ``matsubara_frequency`` selects a window. Index the arrays with
+    ``freq.static_position``, which is ``None`` when the file holds no
+    static slice (and always on a fermionic axis). ``chi_peak`` and
+    ``q_path`` need the static slice.
+  - **Indices of q and k.** ``q.fractional`` lies in :math:`[-1/2, 1/2)`.
+    ``on_grid`` puts the values on the mesh in unshifted FFT order: q = 0 at
+    ``[:, 0, 0, 0]``, and :math:`(-1/2, -1/2, 0)` at
+    ``[:, Lx//2, Ly//2, 0]`` when ``Lx`` and ``Ly`` are even (for an odd
+    length no point lies at :math:`-1/2`). The gap's ``k_fractional`` lies in
+    :math:`[0, 1)`, the k mesh of ``hwave_sc``. ``ChiPeak.ties > 1`` means
+    that several q points share the maximum within :math:`10^{-12}` of it
+    (e.g. points related by symmetry); the first in stored q order is
+    returned.
+  - **The eigenvalue.** The eigenvalue reported is the largest real part of
+    the requested channel, or NaN when ``hwave_sc`` did not converge (exit
+    status 3). ``status`` is then ``"not_converged"``. It is never the table
+    maximum, whose rows may be of the other parity. ``parity_residual`` is a
+    k-parity check of the gap only; no point-group (s/d) decomposition is
+    made.
+  - **FLEX convergence.** FLEX records its convergence in the files only with
+    ``flex_hartree_fock`` or ``longitudinal_bond_channels``; otherwise
+    ``read_scf_status`` reports ``unknown`` and the run log has it. Files of
+    such runs carry no run identity, so a file left over from an earlier run
+    at the same mesh cannot be detected: use one output directory per
+    parameter point.
+  - **Older files and special runs.** A file written by an older H-wave
+    without a convention marker is refused with a hint. ``legacy=True``
+    reads it with the stated assumption, recorded in ``meta["legacy_notes"]``.
+    This includes eigenvalue files written before ``hwave_sc`` reported
+    ``eigen_converged`` (H-wave PR #316): ``converged`` is then ``None``, and
+    the value may be the norm of a power iteration that did not converge, not
+    an eigenvalue. Runs on the IR basis (``matsubara_basis = "ir"``) are read
+    only from the densified output: set ``[mode.param] write_densified =
+    true``. In an RPA run started from ``[file.input] chi0q_init`` the
+    temperature of the stored frequencies is not recorded, so ``freq.values``
+    and ``freq.T`` are ``None``; ``freq.index`` and ``freq.static_position``
+    stay valid. When that ``chi0q_init`` file records no ``nmat``, its
+    frequencies are read only when their number equals ``[mode.param]
+    Nmat`` (as ``hwave_sc`` reads them), and refused otherwise.
+    ``read_scf_status`` takes no ``legacy`` argument and reads current
+    files only: a FLEX file that needs ``legacy=True`` is refused with a hint
+    naming the reader of that file that takes it (e.g.
+    ``read_bond_archive_summary`` for a bond archive of schema 2).
+  - **Key case of hwave_sc.** The ``hwave_sc`` readers look up the
+    ``[mode.param]`` keys ``T``, ``Nmat``, ``CellShape`` and ``SubShape``
+    with this exact case, as ``hwave_sc`` does, and the ``[eliashberg]``
+    keys with their exact case too, except in spin-orbital runs, where case
+    is ignored. A key in another case is not used, as in ``hwave_sc``, and is
+    reported in ``run.meta["ignored_keys"]`` or named in the error.
+    ``run.param`` follows the same rule for a mode no solver has (such as
+    ``mode = "SC"``), whose only reader is ``hwave_sc``; for the solver modes
+    it ignores case, as the solvers do. An input
+    that writes one key twice in different case (e.g. both ``T`` and ``t``)
+    cannot be told apart from an input with the last of them only; avoid such
+    inputs.
+
 - Candidate initial states (preview)
 
   ``python -m hwave.initial`` prepares a set of candidate initial states for a

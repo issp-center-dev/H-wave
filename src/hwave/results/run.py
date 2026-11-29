@@ -16,7 +16,17 @@ Output names follow the solvers exactly: ``[file.output]`` and
 read them (uhfk.py:1796-1897, uhfr.py:1271-1375, uhfk.py:816-823,
 uhfr.py:575-577); a key that differs only in case is not written by the
 solver, so it is not configured here, and it is listed in
-``Run.meta["ignored_output_keys"]``.
+``Run.meta["ignored_output_keys"]``. RPA (rpa.py ``RPA.save_results``) and
+FLEX (flex.py ``FLEX.save_results``) read their ``[file.output]`` keys the
+same way and have no ``print_check``.
+
+One input file can serve a solver and hwave_sc: the outputs of an
+``[eliashberg]`` table (``eliashberg:eigenvalue``, ``eliashberg:gap``,
+``eliashberg:gap_npz``, ``eliashberg:gap_dynamic``) are resolved for any
+mode, also for one no solver has (such as ``mode = "SC"``, which hwave_sc
+accepts because it never reads ``[mode] mode``). hwave_sc reads
+``[eliashberg]`` with its exact case, except in spin-orbital runs, where it
+reads it case-insensitively; :meth:`Run.eliashberg` follows that rule.
 
 :attr:`Run.config` reads each layer of the TOML file the way the solver
 does:
@@ -46,7 +56,8 @@ import logging
 import os
 from collections.abc import Mapping
 from types import MappingProxyType
-from dataclasses import dataclass
+import dataclasses
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -84,11 +95,26 @@ SOLVER_PARAM_DEFAULTS = {
     "ene_cutoff": 1.0e+2,
 }
 
+#: The ``[mode.param]`` defaults of the RPA and FLEX solvers for the keys
+#: that :mod:`hwave.results` reads; this is not a full parameter table.
+#: RPA: ``T`` and ``Nmat`` (rpa.py ``RPA._init_param``); FLEX inherits them
+#: and adds ``IterationMax``, ``Mix`` and ``EPS`` (flex.py
+#: ``FLEX._init_flex_param``). The FLEX ``Mix`` (0.2) differs from the UHF
+#: one (0.5). ``T = 0.0`` is the solvers' default, which they refuse
+#: (T must be > 0), so a reader that needs T refuses a run without one.
+#: The RPA and FLEX solvers do not take the UHF defaults
+#: (:data:`SOLVER_PARAM_DEFAULTS`). tests/test_results_run.py checks these
+#: against the solver code.
+MODE_PARAM_DEFAULTS = {
+    "RPA": {"T": 0.0, "Nmat": 1024},
+    "FLEX": {"T": 0.0, "Nmat": 1024, "IterationMax": 100, "Mix": 0.2, "EPS": 6},
+}
+
 #: marks "no default given" in Run.param
 _NO_DEFAULT = object()
 
 #: modes whose outputs are resolved
-SUPPORTED_MODES = ("UHFr", "UHFk")
+SUPPORTED_MODES = ("UHFr", "UHFk", "RPA", "FLEX")
 
 #: ``[file.output]`` keys each solver reads (exact case)
 _OUTPUT_KEYS = {
@@ -96,7 +122,33 @@ _OUTPUT_KEYS = {
              "scf_status"),
     "UHFk": ("path_to_output", "energy", "eigen", "green", "onebodyg", "initial",
              "rpa", "export_hamiltonian", "scf_status"),
+    "RPA": ("path_to_output", "chi0q", "chiq"),
+    "FLEX": ("path_to_output", "energy", "chi0q", "chiq", "chiq_s", "chiq_c",
+             "sigma", "green", "longitudinal_bond"),
 }
+
+#: ``[log]`` keys each solver reads (exact case); RPA and FLEX write no
+#: ``print_check`` trace
+_LOG_KEYS = {"UHFr": ("print_check",), "UHFk": ("print_check",),
+             "RPA": (), "FLEX": ()}
+
+#: the ``[eliashberg]`` keys :mod:`hwave.results` reads. hwave_sc reads the
+#: table with its exact case, except in spin-orbital runs, where it reads it
+#: case-insensitively (eliashberg/static.py ``_read_mode_params``;
+#: so_pairing.py ``so_frequency``)
+ELIASHBERG_KEYS = ("frequency", "output_eigenvalue", "output_gap", "pairing_type",
+                   "solver_mode", "chi0q_mode", "num_eigenvalues")
+
+#: the defaults of hwave_sc for the output names (eliashberg/static.py
+#: ``_read_static_options``; dynamic.py and dynamic_so.py read the same keys)
+#: and the fixed name of the frequency-resolved gap (dynamic.py
+#: ``write_dynamic_outputs``; dynamic_so.py ``_OUTPUT_NPZ``)
+_ELIASHBERG_EIGENVALUE = "eigenvalue.dat"
+_ELIASHBERG_GAP = "gap.dat"
+_ELIASHBERG_GAP_DYNAMIC = "gap_dynamic.npz"
+
+_PAIRING_HINT = ("read its hwave_sc outputs with read_pairing_eigenvalues or "
+                 "read_pairing_gap")
 
 _DIRECTORY_HINT = "pass the input TOML file; directory discovery is not part of this API"
 _BASE_DIR_HINT = ("if H-wave was started from another directory, pass "
@@ -153,6 +205,10 @@ _INPUT_KEYS = {
              "initial_mode", "geometry_uhf", "onebodyg_uhf"),
     "UHFr": ("path_to_input", "interaction"),
 }
+# RPA and FLEX read [file.input] through the UHFk reader (qlms.py:195-221);
+# trans_mod, green_init and chi0q_init, which they match in any case
+# (rpa.py ``_case_insensitive_file_input``), are not listed
+_INPUT_KEYS["RPA"] = _INPUT_KEYS["FLEX"] = _INPUT_KEYS["UHFk"]
 
 
 def _case_variants(table, keys, where, is_table=False):
@@ -210,7 +266,10 @@ class Run:
     mode : str
         ``[mode] mode`` (e.g. ``"UHFk"``).
     spin_orbital : bool
-        ``[mode] enable_spin_orbital``, parsed as the solvers do.
+        ``[mode] enable_spin_orbital``, parsed as the solvers do (exact-case
+        key). hwave_sc matches the key in any case; the readers of its
+        outputs follow that rule, so for a key in other case this attribute
+        and the hwave_sc readers can differ.
     output_dir : Path
         ``root / path_to_output``.
     outputs : Mapping[str, Path]
@@ -220,16 +279,35 @@ class Run:
         (with 2Sz free or 0); UHFk ``onebodyg`` and ``rpa``. UHFk
         ``export_hamiltonian`` is not resolved. UHFr eigenvectors are per
         block: ``eigen:sz-free``, or ``eigen:spin-up`` and
-        ``eigen:spin-down``. An empty name (``""``) counts as not
-        configured for every key, even where the solver still writes a
-        file for it (UHFr ``eigen = ""`` gives ``<block>_.npz``, UHFk
-        ``eigen = ""`` gives ``.npz``). Empty for other modes.
+        ``eigen:spin-down``. RPA: ``chi0q`` and ``chiq``. FLEX: ``energy``,
+        ``chi0q``, ``chiq``, ``sigma``, ``green``; ``chiq_s`` and
+        ``chiq_c`` in every run that is not spin-orbital, configured or not
+        (default ``chiq_s.npz``/``chiq_c.npz``), except when the Transfer
+        file is spin-resolved (``w90spin`` marker; see
+        ``meta["unresolved_outputs"]``); ``longitudinal_bond``
+        (default ``longitudinal_bond.npz``) when ``[mode.param]
+        longitudinal_bond_channels`` and ``longitudinal_bond_output_full``
+        are true. RPA and FLEX write no ``scf_status``. An empty name
+        (``""``) counts as not configured for every key, even where the
+        solver still writes a file for it (UHFr ``eigen = ""`` gives
+        ``<block>_.npz``, UHFk ``eigen = ""`` gives ``.npz``), except FLEX
+        ``chiq_s``/``chiq_c``: their file is written whatever the name, and
+        ``""`` gives ``<path_to_output>/.npz``. For any mode, an
+        ``[eliashberg]`` table adds the hwave_sc outputs
+        ``eliashberg:eigenvalue`` (default ``eigenvalue.dat``),
+        ``eliashberg:gap`` (default ``gap.dat``), in spin-orbital static
+        runs ``eliashberg:gap_npz`` (the gap name with ``.npz``) and in
+        dynamic runs ``eliashberg:gap_dynamic`` (``gap_dynamic.npz``).
+        Other modes have only these.
     meta : Mapping
         Read-only. Notes: ``run_record_path``, ``run_record_note`` (a record bypassed by
         ``base_dir=``), ``unsupported_mode``, ``ignored_output_keys`` (keys
         in other case, which the solver does not read), ``ignored_keys``
-        (every such key of an exact-case layer, these included) and
-        ``invalid_output_keys`` (a value that is not a file name).
+        (every such key of an exact-case layer, these included, and the
+        ``[eliashberg]`` keys hwave_sc does not read),
+        ``invalid_output_keys`` (a value that is not a file name) and
+        ``unresolved_outputs`` with ``unresolved_note`` (FLEX channel files
+        not resolved for a spin-resolved Transfer).
     """
     root: Path
     base_dir_source: str
@@ -241,6 +319,10 @@ class Run:
     output_dir: Path
     outputs: Mapping
     meta: Mapping
+    #: ``[mode] enable_spin_orbital`` as hwave_sc reads it (case-insensitive
+    #: key, eliashberg/config.py ``_resolve_spin_orbital_flag``); only
+    #: resolved when the input has an ``[eliashberg]`` table
+    _sc_spin_orbital: bool = field(default=False, repr=False)
 
     def path(self, key):
         """The file of output ``key``. Raises MissingOutputError when the
@@ -248,9 +330,20 @@ class Run:
         if key not in self.outputs:
             configured = ", ".join(sorted(self.outputs)) or "none"
             blocks = [k for k in self.outputs if k.startswith("eigen:")]
-            if "unsupported_mode" in self.meta:
+            if key.startswith("eliashberg:") and not isinstance(
+                    self.config.get("eliashberg"), Mapping):
+                hint = ("the input has no [eliashberg] table; hwave_sc writes its "
+                        "outputs from that table of the same input file")
+            elif key.startswith("eliashberg:"):
+                hint = ("hwave_sc writes eliashberg:gap_npz in spin-orbital runs with "
+                        "frequency = \"static\" and eliashberg:gap_dynamic with "
+                        "frequency = \"dynamic\"; an empty or non-string output "
+                        "name in [eliashberg] is not configured")
+            elif "unsupported_mode" in self.meta:
                 hint = ("outputs of mode {!r} are not resolved by this version of "
                         "hwave.results".format(self.mode))
+            elif key in self.meta.get("unresolved_outputs", ()):
+                hint = self.meta["unresolved_note"]
             elif key.startswith("eigen:") and blocks:
                 hint = ("the eigenvector blocks follow [mode.param] 2Sz; this run "
                         "has {}".format(", ".join(blocks)))
@@ -270,21 +363,53 @@ class Run:
         return path
 
     def param(self, name, default=_NO_DEFAULT):
-        """``[mode.param] name``, looked up case-insensitively. When the key
-        is absent, ``default`` is returned if the caller gives one, else the
-        solver default (:data:`SOLVER_PARAM_DEFAULTS`), else ``None``.
-        ``2Sz = "free"`` gives ``None``, as in the solver. ``EPS`` is
-        returned as written (the exponent)."""
+        """``[mode.param] name`` as the program that reads the run's mode
+        reads it: case-insensitively for the solver modes
+        (:data:`SUPPORTED_MODES`, ``ParamDict``), with its exact case for a
+        mode no solver has (such as ``"SC"``), whose only reader is
+        hwave_sc, which reads ``[mode.param]`` with its exact case
+        (eliashberg/static.py ``_read_mode_params``, dynamic.py,
+        dynamic_so.py). When the key is absent, ``default`` is returned if
+        the caller gives one, else the solver default of the run's mode
+        (:data:`MODE_PARAM_DEFAULTS` for RPA and FLEX,
+        :data:`SOLVER_PARAM_DEFAULTS` for UHFr and UHFk), else ``None``
+        (also for every key of a mode no solver has). ``2Sz = "free"``
+        gives ``None``, as in the solver. ``EPS`` is returned as written
+        (the exponent)."""
         params = self.config.get("mode", {}).get("param", {})
-        if name in params:
+        if self.mode in SUPPORTED_MODES:
+            found = name in params
+        else:
+            found = any(key == name for key in params)
+        if found:
             value = params[name]
         elif default is not _NO_DEFAULT:
             value = default
-        else:
+        elif self.mode in MODE_PARAM_DEFAULTS:
+            value = CaseInsensitiveDict(MODE_PARAM_DEFAULTS[self.mode]).get(name)
+        elif self.mode in ("UHFr", "UHFk"):
             value = CaseInsensitiveDict(SOLVER_PARAM_DEFAULTS).get(name)
+        else:
+            value = None
         if name.lower() == "2sz" and value == "free":
             value = None
         return value
+
+    def eliashberg(self, name, default=None):
+        """``[eliashberg] name`` as hwave_sc reads it: with its exact case,
+        except in spin-orbital runs, where the table is read
+        case-insensitively (eliashberg/static.py ``_read_mode_params``;
+        ``frequency`` too, so_pairing.py ``so_frequency``). ``default`` when
+        the key, or the table, is absent: hwave_sc's defaults are not
+        applied here. A key in other case that hwave_sc does not read is
+        listed in ``meta["ignored_keys"]`` when it is one of
+        :data:`ELIASHBERG_KEYS`."""
+        table = self.config.get("eliashberg")
+        if not isinstance(table, Mapping):
+            return default
+        if self._sc_spin_orbital:
+            table = CaseInsensitiveDict(dict(table))
+        return table.get(name, default)
 
 
 def run_record_path(toml):
@@ -382,12 +507,13 @@ def _table(parent, key, where, toml):
     return value
 
 
-def _resolve_outputs(mode, info_output, info_log, two_sz, output_dir, meta):
+def _resolve_outputs(mode, info_output, info_log, info_param, spin_orbital,
+                     output_dir, meta):
     """``{key: Path}`` of the files the ``mode`` solver writes."""
     known = _OUTPUT_KEYS[mode]
     ignored = []
     for where, table, keys in (("[file.output]", info_output, known),
-                               ("[log]", info_log, ("print_check",))):
+                               ("[log]", info_log, _LOG_KEYS[mode])):
         lower = {k.lower(): k for k in keys}
         for key in table:
             if key not in keys and key.lower() in lower:
@@ -410,8 +536,19 @@ def _resolve_outputs(mode, info_output, info_log, two_sz, output_dir, meta):
         return name(info_output, "[file.output]", key, default)
 
     outputs = {}
-    if out("energy"):
+    if "energy" in known and out("energy"):          # RPA writes no energy file
         outputs["energy"] = output_dir / out("energy")
+    if mode in ("RPA", "FLEX"):
+        _resolve_k_outputs(mode, out, name, info_output, info_param, spin_orbital,
+                           output_dir, outputs)
+        if ignored:
+            meta["ignored_output_keys"] = tuple(ignored)
+        if invalid:
+            meta["invalid_output_keys"] = tuple(invalid)
+        return outputs
+    two_sz = info_param.get("2Sz")
+    if two_sz == "free":
+        two_sz = None
     if mode == "UHFr":
         # uhfr.py:1296-1375; the eigen and fij names are per spin block
         # (uhfr.py:553-560)
@@ -448,6 +585,117 @@ def _resolve_outputs(mode, info_output, info_log, two_sz, output_dir, meta):
     if invalid:
         meta["invalid_output_keys"] = tuple(invalid)
     return outputs
+
+
+def _resolve_k_outputs(mode, out, name, info_output, info_param, spin_orbital,
+                       output_dir, outputs):
+    """The outputs of RPA (rpa.py ``RPA.save_results``) and FLEX (flex.py
+    ``FLEX.save_results``) into ``outputs``. The npz names get ``.npz``
+    unless they end with it, as ``numpy.savez`` does."""
+    keys = ("chi0q", "chiq") if mode == "RPA" else ("chi0q", "chiq", "sigma", "green")
+    for key in keys:
+        if out(key):
+            outputs[key] = output_dir / _npz(out(key))
+    if mode != "FLEX":
+        return
+    if not spin_orbital:
+        # every non-spin-orbital FLEX run writes the spin and charge
+        # channels, configured or not, under info_outputfile.get(key, key):
+        # "" is a name here (numpy.savez writes <path_to_output>/.npz)
+        for key in ("chiq_s", "chiq_c"):
+            value = info_output.get(key, key)
+            if isinstance(value, str):
+                outputs[key] = output_dir / _npz(value)
+            else:
+                name(info_output, "[file.output]", key)      # listed as invalid
+    # the bond archive: only with both switches (flex.py
+    # ``_parse_phase_b_keys``, which refuses a value that is not a boolean)
+    if (info_param.get("longitudinal_bond_channels") is True
+            and info_param.get("longitudinal_bond_output_full") is True):
+        bond = out("longitudinal_bond", "longitudinal_bond.npz")
+        if bond:
+            outputs["longitudinal_bond"] = output_dir / _npz(bond)
+
+
+def _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs, meta, ignored):
+    """The hwave_sc outputs of an ``[eliashberg]`` table into ``outputs``;
+    returns ``[mode] enable_spin_orbital`` as hwave_sc reads it."""
+    ignored += _case_variants(raw, ("eliashberg",), "", is_table=True)
+    eli = raw.get("eliashberg")
+    if eli is None:
+        return False
+    if not isinstance(eli, dict):
+        raise UnsupportedLayoutError("[eliashberg] is not a table in {}".format(toml),
+                                     path=toml)
+    from hwave.solver.spin_orbital import resolve_flag
+    try:
+        # hwave_sc matches the [mode] key case-insensitively
+        # (eliashberg/config.py _resolve_spin_orbital_flag)
+        spin_orbital = resolve_flag(info_mode)
+    except (TypeError, ValueError) as exc:
+        raise UnsupportedLayoutError(
+            "[mode] enable_spin_orbital in {}, as hwave_sc reads it: {}".format(
+                toml, exc), path=toml) from None
+    if spin_orbital:
+        # a case-insensitive table: of two spellings of one key, the last wins
+        table = CaseInsensitiveDict(eli)
+        lower = {}
+        for key in eli:
+            lower.setdefault(key.lower(), []).append(key)
+        for spellings in lower.values():
+            ignored += ["[eliashberg] {}".format(k) for k in spellings[:-1]]
+    else:
+        table = eli
+        ignored += _case_variants(eli, ELIASHBERG_KEYS, "[eliashberg]")
+    invalid = []
+
+    def name(key, default):
+        value = table.get(key, default)
+        if not isinstance(value, str):
+            invalid.append("[eliashberg] {}".format(key))
+            return None
+        return value or None          # "" is not configured
+
+    eigenvalue = name("output_eigenvalue", _ELIASHBERG_EIGENVALUE)
+    gap = name("output_gap", _ELIASHBERG_GAP)
+    frequency = table.get("frequency", "static")
+    if eigenvalue:
+        outputs["eliashberg:eigenvalue"] = output_dir / eigenvalue
+    if gap:
+        outputs["eliashberg:gap"] = output_dir / gap
+        if spin_orbital and frequency == "static":
+            from hwave.solver.eliashberg.so_solve import _so_gap_npz_name
+            outputs["eliashberg:gap_npz"] = output_dir / _so_gap_npz_name(gap)
+    if frequency == "dynamic":
+        outputs["eliashberg:gap_dynamic"] = output_dir / _ELIASHBERG_GAP_DYNAMIC
+    if invalid:
+        meta["invalid_output_keys"] = tuple(meta.get("invalid_output_keys", ())) \
+            + tuple(invalid)
+    return spin_orbital
+
+
+def require_mode(run, modes):
+    """Raise UnsupportedLayoutError unless ``run.mode`` is one of ``modes``
+    (the solvers whose outputs a reader reads). An input that no solver
+    of H-wave reads (such as ``mode = "SC"`` with an ``[eliashberg]``
+    table) gets a hint naming the hwave_sc readers."""
+    if run.mode in modes:
+        return run
+    expected = " or ".join(modes)
+    if run.mode not in SUPPORTED_MODES:
+        has_eli = isinstance(run.config.get("eliashberg"), Mapping)
+        message = "{}: mode {!r} is not a solver mode of H-wave".format(
+            run.input_path, run.mode)
+        if has_eli:
+            message += "; this input is read by hwave_sc only"
+        raise UnsupportedLayoutError(
+            message + " (this reader reads {} runs)".format(expected),
+            path=run.input_path, hint=_PAIRING_HINT if has_eli else None)
+    raise UnsupportedLayoutError(
+        "{} is a {!r} run, not a {} run".format(run.input_path, run.mode, expected),
+        path=run.input_path,
+        hint=_PAIRING_HINT if isinstance(run.config.get("eliashberg"), Mapping)
+        else None)
 
 
 def open_run(toml_path, *, base_dir=None):
@@ -533,22 +781,73 @@ def open_run(toml_path, *, base_dir=None):
         logger.warning("%s is not read by the solver: keys are matched with their "
                        "exact case", entry)
     if mode in SUPPORTED_MODES:
-        two_sz = CaseInsensitiveDict(info_param).get("2Sz")
-        if two_sz == "free":
-            two_sz = None
-        outputs = _resolve_outputs(mode, info_output, info_log, two_sz, output_dir, meta)
+        outputs = _resolve_outputs(mode, info_output, info_log,
+                                   CaseInsensitiveDict(info_param), spin_orbital,
+                                   output_dir, meta)
     else:
         outputs = {}
         meta["unsupported_mode"] = mode
     ignored += list(meta.get("ignored_output_keys", ()))
+    eli_ignored = []
+    sc_spin_orbital = _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs,
+                                          meta, eli_ignored)
+    for entry in eli_ignored:
+        logger.warning("%s is not read by hwave_sc: [eliashberg] keys are matched "
+                       "with their exact case unless the run is spin-orbital, and of "
+                       "two spellings of one key the last one is used", entry)
+    ignored += eli_ignored
     if ignored:
         meta["ignored_keys"] = tuple(ignored)
 
-    return Run(root=root, base_dir_source=source, run_record=record,
-               input_path=toml.resolve(), config=_read_only(_solver_view(raw)),
-               mode=mode,
-               spin_orbital=spin_orbital, output_dir=output_dir,
-               outputs=MappingProxyType(outputs), meta=MappingProxyType(meta))
+    run = Run(root=root, base_dir_source=source, run_record=record,
+              input_path=toml.resolve(), config=_read_only(_solver_view(raw)),
+              mode=mode,
+              spin_orbital=spin_orbital, output_dir=output_dir,
+              outputs=MappingProxyType(outputs), meta=MappingProxyType(meta),
+              _sc_spin_orbital=sc_spin_orbital)
+    if mode == "FLEX" and ("chiq_s" in outputs or "chiq_c" in outputs):
+        run = _without_flex_channels_if_spinful(run)
+    return run
+
+
+def _without_flex_channels_if_spinful(run):
+    """``run`` without ``chiq_s``/``chiq_c`` when its Transfer file is
+    spin-resolved (the ``w90spin/<version>`` marker on line 1, read as the
+    k-space input reader reads it: read_input_k.py:144-145 with
+    ``wan90.read_w90_header_marker``). FLEX then takes the spinful route
+    and publishes only ``chiq`` unless the data are spin-diagonal
+    (flex.py ``_init_spin_orbital``, ``_phase_b_active_outputs``), which
+    the file names cannot tell: the two outputs are left unresolved, so a
+    channel file of an earlier run is never reported as this run's. A
+    Transfer file that cannot be read is treated the same way."""
+    from hwave.qlmsio.wan90 import read_w90_header_marker
+    from hwave.results._io import input_file_path
+    try:
+        transfer = input_file_path(run, "Transfer", must_exist=False)
+    except (MissingOutputError, UnsupportedLayoutError):
+        return run                   # the solver needs a Transfer to run at all
+    if not transfer.is_file():
+        return run
+    try:
+        marker = read_w90_header_marker(str(transfer))
+        why = None if marker is None else "declares the spin-resolved format {}/{}".format(
+            *marker)
+    except (OSError, UnicodeDecodeError) as exc:
+        why = "cannot be read ({})".format(exc)
+    if why is None:
+        return run
+    dropped = tuple(k for k in ("chiq_s", "chiq_c") if k in run.outputs)
+    outputs = {k: v for k, v in run.outputs.items() if k not in dropped}
+    meta = dict(run.meta)
+    meta["unresolved_outputs"] = dropped
+    meta["unresolved_note"] = (
+        "the Transfer file {} {}: FLEX then writes the spinful chiq and, unless "
+        "the one-body term is spin-diagonal, no chiq_s/chiq_c, so these are not "
+        "resolved (a file of that name may be from an earlier run)".format(
+            transfer, why))
+    logger.info("%s", meta["unresolved_note"])
+    return dataclasses.replace(run, outputs=MappingProxyType(outputs),
+                               meta=MappingProxyType(meta))
 
 
 def as_run(run_or_toml, *, base_dir=None):

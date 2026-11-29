@@ -3,14 +3,19 @@
 import math
 import re
 import shutil
+import tempfile
 import unittest
+from pathlib import Path
+
+import tomli
 
 import hwave.results as results
 from hwave.results import (
     Energy, MissingOutputError, ScfStatus, UnsupportedLayoutError, open_run,
     read_energy, read_scf_status)
-from hwave.results.status import NOT_RUN_NOTE, PREDATES_NOTE
-from tests.results_fixtures import assert_deep_frozen, copy_fixture, fixture
+from hwave.results.status import (
+    FLEX_UNKNOWN_NOTE, NOT_RUN_NOTE, PREDATES_NOTE, require_scf_steps)
+from tests.results_fixtures import _write_toml, assert_deep_frozen, copy_fixture, fixture
 
 #: a valid converged status file (format version 1), as UHFk writes it
 GOOD = (
@@ -49,6 +54,23 @@ def file_numbers(path):
         key, _, value = line.partition("=")
         table[key.strip()] = float(value)
     return table
+
+
+#: the convergence record of a FLEX run with flex_hartree_fock (flex.py
+#: ``FLEX._provenance_block``)
+FLEX_BLOCK_MEMBERS = (
+    "scf_converged", "scf_iterations", "map_iteration", "state_iteration",
+    "scf_sigma_residual", "scf_green_residual", "scf_component_residual",
+    "payload_kind", "hf_density_error", "hf_density_source",
+    "density_target_enforced", "flex_guard_policy", "flex_guard_violations")
+
+
+def _rewrite(path, drop=(), **changes):
+    import numpy as np
+    with np.load(path, allow_pickle=False) as data:
+        members = {k: data[k] for k in data.files if k not in drop}
+    members.update(changes)
+    np.savez(path, **members)
 
 
 def names_key(key):
@@ -700,6 +722,365 @@ class TestEnergyFile(unittest.TestCase):
 
     def tearDown(self):
         self.path.write_text(self.good)
+
+
+class TestFlexZeroSteps(unittest.TestCase):
+    """require_scf_steps for FLEX: no file records the steps of a run
+    without flex_hartree_fock or longitudinal_bond_channels, so the
+    configured IterationMax decides."""
+
+    FLEX = '[mode]\nmode = "FLEX"\n[mode.param]\nT = 0.5\n{}\n'
+    PHASE_B = 'flex_hartree_fock = true\n'
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def _run(self, param):
+        toml = self.tmp / "input.toml"
+        toml.write_text(self.FLEX.format(param) + (
+            '[file.output]\nchi0q = "chi0q"\ngreen = "green"\nsigma = "sigma"\n'
+            'energy = "energy.dat"\n'))
+        return open_run(toml)
+
+    def test_flex_zero_steps_refuses_leftovers(self):
+        run = open_run(fixture("flex_1orb_zero_steps"))
+        self.assertEqual(run.param("IterationMax"), 0)
+        for key in ("chiq_s", "green", "chi0q", "energy", "sigma"):
+            with self.subTest(key=key):
+                self.assertTrue(run.outputs[key].is_file())     # the earlier run's
+                with self.assertRaises(MissingOutputError) as cm:
+                    require_scf_steps(run, key)
+                self.assertIn("IterationMax", str(cm.exception))
+                self.assertEqual(
+                    cm.exception.hint,
+                    "[mode.param] IterationMax = 0 performs no FLEX step; files on "
+                    "disk are from an earlier run")
+        # with steps, nothing is refused
+        run = open_run(fixture("flex_1orb_dynamic"))
+        for key in ("chiq_s", "green", "chi0q", "energy"):
+            require_scf_steps(run, key)
+
+    def test_phase_b_zero_steps_rule(self):
+        run = open_run(fixture("flex_bond_zero_steps"))
+        for key in ("chi0q", "longitudinal_bond", "chiq_s", "chiq_c", "chiq"):
+            with self.subTest(key=key):
+                with self.assertRaises(MissingOutputError) as cm:
+                    require_scf_steps(run, key)
+                self.assertIn("IterationMax = 0", cm.exception.hint)
+        # the zero-step outputs: energy, green and sigma hold the start state
+        for key in ("energy", "green", "sigma"):
+            self.assertTrue(run.path(key).is_file())
+            require_scf_steps(run, key)
+        run = open_run(fixture("flex_bond"))
+        for key in ("chi0q", "longitudinal_bond", "chiq_s", "green", "energy"):
+            require_scf_steps(run, key)
+
+    def test_zero_step_coercion(self):
+        # without flex_hartree_fock and longitudinal_bond_channels FLEX takes
+        # int(IterationMax)
+        for written, shown in (("0.5", "0.5"), ("false", "false"), ("0", "0"),
+                               ('"0"', '"0"'), ('" 0 "', '" 0 "')):
+            with self.subTest(value=written):
+                run = self._run("IterationMax = {}".format(written))
+                with self.assertRaises(MissingOutputError) as cm:
+                    require_scf_steps(run, "chiq_s")
+                self.assertIn("IterationMax = {} ".format(shown), str(cm.exception))
+                self.assertIn("IterationMax = {} performs".format(shown),
+                              cm.exception.hint)
+        for written in ("-1", '"many"', "-0.5", '"-1"', '"2.0"', '""'):
+            with self.subTest(value=written):
+                run = self._run("IterationMax = {}".format(written))
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    require_scf_steps(run, "chiq_s")
+                self.assertIn("IterationMax", str(cm.exception))
+        # a string is converted with int(), as FLEX does ("2" runs 2 steps);
+        # one int() refuses stops the solver before any output
+        with self.assertRaisesRegex(UnsupportedLayoutError, r"int\(\)"):
+            require_scf_steps(self._run('IterationMax = "many"'), "chiq_s")
+        for written in ("1.5", "true", "3", '"2"', '"+3"'):
+            require_scf_steps(self._run("IterationMax = {}".format(written)), "chiq_s")
+        require_scf_steps(self._run(""), "chiq_s")                # the default 100
+        # with them, the pre-parser rule: an integer >= 0, not a bool
+        for written in ("0.5", "true", "false", '"0"', "-1", "2.0"):
+            with self.subTest(phase_b=written):
+                run = self._run(self.PHASE_B + "IterationMax = {}".format(written))
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    require_scf_steps(run, "green")
+                self.assertIn("IterationMax", str(cm.exception))
+        run = self._run(self.PHASE_B + "IterationMax = 0")
+        require_scf_steps(run, "green")
+        with self.assertRaises(MissingOutputError):
+            require_scf_steps(run, "chi0q")
+        run = self._run('longitudinal_bond_channels = true\nIterationMax = 0')
+        with self.assertRaises(MissingOutputError):
+            require_scf_steps(run, "chiq_s")
+        # a switch that is not a boolean is refused by the solver
+        run = self._run('flex_hartree_fock = "yes"\nIterationMax = 0')
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            require_scf_steps(run, "green")
+        self.assertIn("flex_hartree_fock", str(cm.exception))
+
+    def test_rpa_and_pairing_outputs_have_no_rule(self):
+        toml = self.tmp / "rpa.toml"
+        toml.write_text('[mode]\nmode = "RPA"\n[mode.param]\nIterationMax = 0\n'
+                        '[file.output]\nchi0q = "chi0q"\n[eliashberg]\n')
+        run = open_run(toml)
+        require_scf_steps(run, "chi0q")
+        require_scf_steps(run, "eliashberg:eigenvalue")
+        # hwave_sc outputs are not the solver's: no step rule for them
+        run = self._run("IterationMax = 0")
+        require_scf_steps(run, "eliashberg:gap")
+
+
+class TestFlexStatus(unittest.TestCase):
+    """read_scf_status for FLEX: the convergence record of runs with
+    flex_hartree_fock or longitudinal_bond_channels."""
+
+    @classmethod
+    def setUpClass(cls):
+        for name in ("flex_bond", "flex_bond_five_steps", "flex_bond_zero_steps",
+                     "flex_so_bond", "so_flex", "flex_2orb_reduced",
+                     "flex_1orb_zero_steps", "sc_static", "rpa_1orb_reduced"):
+            fixture(name)
+
+    def test_flex_status_phase_b(self):
+        toml = fixture("flex_bond").resolve()
+        st = read_scf_status(toml)
+        self.assertEqual(st.status, "converged")
+        self.assertIs(st.converged, True)
+        self.assertEqual(st.iterations, 23)
+        self.assertEqual(st.iteration_max, 200)
+        # measured: max of the three residuals, the same in the final_state
+        # and last_map blocks of this run
+        self.assertAlmostEqual(st.residual, 2.384624854863855e-07,
+                               delta=1e-6 * 2.384624854863855e-07)
+        self.assertEqual(st.eps, 1e-6)
+        self.assertEqual(st.source_kind, "flex_archive")
+        self.assertEqual(st.residual_definition, "flex_max_sigma_green_component")
+        self.assertEqual(st.meta["reason"], "recorded")
+        out = toml.parent / "output"
+        self.assertEqual(st.source, out / "green.npz")
+        self.assertEqual(st.meta["sources"], tuple(str(out / n) for n in (
+            "green.npz", "sigma.npz", "chiq_s.npz", "chiq_c.npz", "chi0q.npz",
+            "longitudinal_bond.npz")))
+        self.assertEqual(st.meta["residual_from"], str(out / "green.npz"))
+        self.assertEqual(st.meta["payload_kind"][str(out / "green.npz")], "final_state")
+        self.assertEqual(st.meta["payload_kind"][str(out / "chi0q.npz")], "last_map")
+        self.assertEqual(st.meta["map_iteration"][str(out / "chiq_s.npz")], 23)
+        self.assertIn(str(out / "green.npz"), st.meta["hf_density_error"])
+        self.assertEqual(max(st.meta["scf_sigma_residual"], st.meta["scf_green_residual"],
+                             st.meta["scf_component_residual"]), st.residual)
+        assert_deep_frozen(st)
+
+    def test_flex_status_residual_from_final_state(self):
+        # the chi files record the residuals of the last map, green and sigma
+        # those of the final state: the final state decides
+        toml = copy_fixture("flex_bond")
+        out = toml.parent / "output"
+        for name in ("chi0q.npz", "chiq_s.npz", "chiq_c.npz", "longitudinal_bond.npz"):
+            _rewrite(out / name, scf_sigma_residual=5e-7)
+        _rewrite(out / "green.npz", scf_sigma_residual=1e-7, scf_component_residual=1e-7)
+        st = read_scf_status(toml)
+        self.assertEqual(st.residual, max(1e-7, st.meta["scf_green_residual"]))
+        self.assertEqual(st.meta["residual_from"], str(out.resolve() / "green.npz"))
+
+    def test_flex_status_momentum_marker(self):
+        for change in ({"momentum_convention": "e_minus_ikR"}, None):
+            with self.subTest(change=change):
+                toml = copy_fixture("flex_bond")
+                path = toml.parent / "output" / "chiq_s.npz"
+                if change is None:
+                    _rewrite(path, drop=("momentum_convention",))
+                else:
+                    _rewrite(path, **change)
+                with self.assertRaisesRegex(UnsupportedLayoutError, "momentum_convention"):
+                    read_scf_status(toml)
+
+    def test_flex_status_legacy_hints(self):
+        # read_scf_status takes no legacy: a refusal that legacy=True could
+        # lift names the reader of that file that takes it
+        import numpy as np
+        from hwave.results import read_bond_archive_summary
+        cases = (("longitudinal_bond.npz", {"bond_archive_schema": np.int64(2)}, (),
+                  "read_bond_archive_summary"),
+                 ("green.npz", {}, ("momentum_convention",), "read_flex_green"),
+                 ("chiq_s.npz", {}, ("momentum_convention",), "read_spin_charge"))
+        for name, change, drop, reader in cases:
+            with self.subTest(name):
+                toml = copy_fixture("flex_bond")
+                path = toml.parent / "output" / name
+                _rewrite(path, drop=drop, **change)
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    read_scf_status(toml)
+                self.assertNotIn("pass legacy=True", str(cm.exception))
+                self.assertIn("read_scf_status reads current files only",
+                              cm.exception.hint)
+                self.assertIn("{}(..., legacy=True)".format(reader), cm.exception.hint)
+                self.assertEqual(cm.exception.path, path.resolve())
+        # the named readers do read them with legacy=True
+        toml = copy_fixture("flex_bond")
+        _rewrite(toml.parent / "output" / "longitudinal_bond.npz",
+                 bond_archive_schema=np.int64(2))
+        summary = read_bond_archive_summary(toml, legacy=True)
+        self.assertTrue(summary.meta["legacy_notes"])
+
+    def test_flex_status_so(self):
+        st = read_scf_status(fixture("so_flex"))
+        self.assertEqual(st.status, "converged")
+        self.assertEqual(st.iterations, 39)
+        self.assertEqual(st.eps, 1e-8)
+        self.assertLess(st.residual, st.eps)
+        st = read_scf_status(fixture("flex_so_bond"))
+        self.assertEqual(st.status, "not_converged")
+        self.assertIs(st.converged, False)
+        self.assertEqual(st.iterations, 1)
+        out = fixture("flex_so_bond").resolve().parent / "output"
+        self.assertEqual(st.meta["sources"], (str(out / "green.npz"),
+                                              str(out / "longitudinal_bond.npz")))
+        toml = copy_fixture("flex_so_bond")
+        _rewrite(toml.parent / "output" / "longitudinal_bond.npz", scf_converged=True)
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_scf_status(toml)
+        self.assertIn("files from different runs", str(cm.exception))
+        self.assertIn("scf_converged", str(cm.exception))
+
+    def test_flex_status_unknown(self):
+        st = read_scf_status(fixture("flex_2orb_reduced"))
+        self.assertEqual(st.status, "unknown")
+        self.assertIsNone(st.converged)
+        self.assertIsNone(st.iterations)
+        self.assertEqual(st.note, FLEX_UNKNOWN_NOTE)
+        self.assertEqual(st.meta["reason"], "no_record_in_files")
+        self.assertEqual(st.source_kind, "none")
+
+    def test_flex_status_phase_b_without_record(self):
+        # flex_hartree_fock is on but no present file carries a record: the
+        # note says what is missing instead of blaming the configuration
+        toml = copy_fixture("flex_bond")
+        out = toml.parent / "output"
+        for name in ("green.npz", "sigma.npz", "chi0q.npz", "chiq_s.npz", "chiq_c.npz"):
+            _rewrite(out / name, drop=FLEX_BLOCK_MEMBERS)
+        (out / "longitudinal_bond.npz").unlink()
+        st = read_scf_status(toml)
+        self.assertEqual(st.status, "unknown")
+        self.assertEqual(st.meta["reason"], "no_record_in_files")
+        self.assertNotEqual(st.note, FLEX_UNKNOWN_NOTE)
+        self.assertIn("has flex_hartree_fock or longitudinal_bond_channels on", st.note)
+        self.assertIn("green.npz", st.note)
+
+    def test_flex_status_zero_steps(self):
+        toml = fixture("flex_1orb_zero_steps")
+        self.assertTrue((toml.parent / "output" / "green.npz").is_file())
+        st = read_scf_status(toml)
+        self.assertEqual(st.status, "not_converged")
+        self.assertIs(st.converged, False)
+        self.assertEqual(st.iterations, 0)
+        self.assertEqual(st.iteration_max, 0)
+        self.assertTrue(math.isnan(st.residual))
+        self.assertEqual(st.note, "no SCF step performed ([mode.param] IterationMax)")
+        self.assertEqual(st.meta["reason"], "no_step")
+        self.assertEqual(st.meta["sources"], ())
+        self.assertIsNone(st.source)
+
+    def test_flex_status_phase_b_zero_steps(self):
+        toml = fixture("flex_bond_zero_steps").resolve()
+        st = read_scf_status(toml)
+        self.assertEqual(st.status, "not_converged")
+        self.assertEqual(st.iterations, 0)
+        self.assertTrue(math.isnan(st.residual))
+        self.assertEqual(st.meta["reason"], "recorded")
+        out = toml.parent / "output"
+        self.assertEqual(st.meta["sources"], (str(out / "green.npz"),
+                                              str(out / "sigma.npz")))
+
+    def test_flex_status_mixed_blocks_refused(self):
+        toml = copy_fixture("flex_bond")
+        path = toml.parent / "output" / "chiq_s.npz"
+        _rewrite(path, drop=FLEX_BLOCK_MEMBERS)
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_scf_status(toml)
+        text = str(cm.exception)
+        self.assertIn("files from different runs", text)
+        self.assertIn("chiq_s.npz", text)
+        self.assertIn("green.npz", text)
+
+    def test_status_disagreement_refused(self):
+        toml = copy_fixture("flex_bond")
+        shutil.copy(fixture("flex_bond_five_steps").parent / "output" / "green.npz",
+                    toml.parent / "output" / "green.npz")
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_scf_status(toml)
+        text = str(cm.exception)
+        self.assertIn("files from different runs", text)
+        self.assertIn("green.npz", text)
+        self.assertIn("sigma.npz", text)
+
+    def test_flex_status_edge_cases(self):
+        # a rerun with IterationMax = 0 rewrites green/sigma only
+        toml = copy_fixture("flex_bond")
+        zero = fixture("flex_bond_zero_steps").parent / "output"
+        for name in ("green.npz", "sigma.npz"):
+            shutil.copy(zero / name, toml.parent / "output" / name)
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_scf_status(toml)
+        self.assertIn("files from different runs", str(cm.exception))
+        self.assertEqual(cm.exception.hint, "IterationMax = 0 did not rewrite "
+                         "chi*/longitudinal_bond; they are from an earlier run")
+        # the spin-orbital bond archive alone: only scf_converged is recorded
+        toml = copy_fixture("flex_so_bond")
+        (toml.parent / "output" / "green.npz").unlink()
+        st = read_scf_status(toml)
+        self.assertEqual(st.status, "not_converged")
+        self.assertIsNone(st.iterations)
+        self.assertTrue(math.isnan(st.residual))
+        self.assertIn("scf_converged", st.note)
+        # only energy.dat
+        toml = copy_fixture("flex_2orb_reduced")
+        for path in (toml.parent / "output").iterdir():
+            if path.name != "energy.dat":
+                path.unlink()
+        st = read_scf_status(toml)
+        self.assertEqual(st.status, "unknown")
+        self.assertEqual(st.meta["reason"], "no_record_in_files")
+        for path in (toml.parent / "output").iterdir():
+            path.unlink()
+        st = read_scf_status(toml)
+        self.assertEqual(st.status, "not_run")
+        self.assertEqual(st.meta["reason"], "no_output")
+
+    def test_status_unsupported_mode(self):
+        toml = copy_fixture("sc_static")
+        text = toml.read_text()
+        self.assertIn('mode = "RPA"', text)
+        toml.write_text(text.replace('mode = "RPA"', 'mode = "SC"'))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_scf_status(toml)
+        self.assertIn("read_pairing_eigenvalues", cm.exception.hint)
+
+    def test_rpa_status_refused(self):
+        with self.assertRaisesRegex(UnsupportedLayoutError, "not self-consistent"):
+            read_scf_status(fixture("rpa_1orb_reduced"))
+
+    def test_flex_eps_rule(self):
+        from hwave.results.status import _flex_eps
+        for value, eps in ((6, 1e-6), (8.0, 1e-8), (0.5, 0.5), (1e-7, 1e-7)):
+            with self.subTest(value=value):
+                toml = copy_fixture("flex_2orb_reduced")
+                with open(toml, "rb") as f:
+                    config = tomli.load(f)
+                config["mode"]["param"]["EPS"] = value
+                _write_toml(toml, config)
+                self.assertEqual(_flex_eps(open_run(toml)), eps)
+        for value in ("6", True, -1.0, float("nan")):
+            with self.subTest(value=value):
+                toml = copy_fixture("flex_2orb_reduced")
+                with open(toml, "rb") as f:
+                    config = tomli.load(f)
+                config["mode"]["param"]["EPS"] = value
+                _write_toml(toml, config)
+                with self.assertRaisesRegex(UnsupportedLayoutError, "EPS"):
+                    _flex_eps(open_run(toml))
 
 
 if __name__ == "__main__":

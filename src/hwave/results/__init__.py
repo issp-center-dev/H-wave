@@ -10,13 +10,40 @@ and order parameters. :func:`read_bands`, :func:`read_uhfk_green` and
 order parameters.
 :func:`order_parameters_from_density` gives the spin and charge order
 parameters of a one-cell density.
+:class:`FrequencyAxis` and :class:`QGrid` describe the Matsubara and momentum
+axes of the RPA, FLEX and hwave_sc outputs. :func:`read_provenance` reads the
+provenance of a spin-orbital archive, and :func:`check_same_run` checks that
+such archives come from one run at the configured temperature.
+:func:`read_chi0q` and :func:`read_chiq` read the RPA susceptibilities,
+:func:`density_block` their spin blocks, and :func:`read_spin_charge` the
+spin and charge susceptibilities in one fixed convention; :func:`chi_peak`,
+:func:`q_path` and :func:`on_grid` give the static peak, a q path and the
+values on the q mesh; for FLEX runs that are not spin-orbital
+:func:`read_spin_charge` reads the spin and charge channel files.
+:func:`read_flex_green` and :func:`read_flex_sigma` read the FLEX Green
+function and self-energy, and :func:`read_bond_archive_summary` describes the
+FLEX bond archive from its headers. :func:`read_scf_status` also gives the
+convergence status of FLEX runs, and :func:`read_energy` reads their
+``energy`` file.
+:func:`read_pairing_eigenvalues` and :func:`read_pairing_gap` read the
+eigenvalues and the gap of hwave_sc (the Eliashberg solver).
 """
+from hwave.results.axes import FrequencyAxis, QGrid
+from hwave.results.chi import (
+    ChiPeak, QPath, SpinCharge, Susceptibility, chi_peak, density_block, on_grid,
+    q_path, read_chi0q, read_chiq, read_spin_charge)
+from hwave.results.flex import (
+    BondArchiveSummary, FlexGreen, FlexSigma, read_bond_archive_summary, read_flex_green,
+    read_flex_sigma)
 from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, ResultsError,
     RunRecordError, UnsupportedLayoutError)
 from hwave.results.order import (
     OrderParameters, cosine_amplitude, order_parameters_from_density,
     sum_rule_tolerance)
+from hwave.results.pairing import (
+    PairingEigenvalues, PairingGap, read_pairing_eigenvalues, read_pairing_gap)
+from hwave.results.provenance import Provenance, check_same_run, read_provenance
 from hwave.results.run import (
     Run, as_run, open_run, read_run_record, run_record_path, write_run_record)
 from hwave.results.status import ScfStatus, read_scf_status
@@ -43,4 +70,11 @@ __all__ = [
     "so_density_from_green",
     "OrderParameters", "order_parameters_from_density", "sum_rule_tolerance",
     "cosine_amplitude",
+    "FrequencyAxis", "QGrid", "Provenance", "read_provenance", "check_same_run",
+    "Susceptibility", "read_chi0q", "read_chiq", "density_block", "SpinCharge",
+    "read_spin_charge", "ChiPeak", "chi_peak", "QPath", "q_path", "on_grid",
+    "FlexGreen", "read_flex_green", "FlexSigma", "read_flex_sigma",
+    "BondArchiveSummary", "read_bond_archive_summary",
+    "PairingEigenvalues", "read_pairing_eigenvalues", "PairingGap",
+    "read_pairing_gap",
 ]

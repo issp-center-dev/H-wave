@@ -36,7 +36,7 @@ from hwave.results._io import (
 from hwave.results.errors import (
     MissingOutputError, UnsupportedLayoutError)
 from hwave.results.order import order_parameters_from_density
-from hwave.results.run import as_run
+from hwave.results.run import as_run, require_mode
 from hwave.results.status import require_scf_steps
 
 __all__ = ["Energy", "read_energy", "UHFrEigen", "read_uhfr_eigen",
@@ -60,6 +60,10 @@ _ENERGY_FIELDS = (
 )
 
 _MU = "chemicalpotential"
+
+#: the fields FLEX writes in every run (flex.py ``FLEX.save_results``);
+#: spin-orbital runs add ``sx`` and ``sy``
+_FLEX_FIELDS = ("ncond", "sz", "mu")
 
 #: the order of :attr:`Energy.meta` ``["missing_keys"]``
 _FIELD_ORDER = ("total", "band", "free_total", "free_band", "ncond", "sz", "mu",
@@ -89,12 +93,19 @@ class Energy:
         one ``ChemicalPotential_<suffix>`` per group (UHFk mu groups ``0``,
         ``1``, ...; UHFr blocks ``spin-up``, ``spin-down``).
     solver : str
-        ``"UHFr"`` or ``"UHFk"``, from the input.
+        ``"UHFr"``, ``"UHFk"`` or ``"FLEX"``, from the input.
     source : Path
         The file read.
     meta : dict
-        ``missing_keys``: the names of the fields above whose key is absent
-        from the file, in field order.
+        ``missing_keys``: the names of the fields above that the solver
+        writes and whose key is absent from the file, in field order.
+
+    FLEX (flex.py ``FLEX.save_results``) writes ``NCond``, ``Sz``, in
+    spin-orbital runs ``Sx`` and ``Sy``, and ``ChemicalPotential`` (the
+    chemical potential of the stored Green function): ``ncond``, ``sz``,
+    ``sx``/``sy`` (spin-orbital) and ``mu`` are filled; ``total``, ``band``,
+    ``free_total`` and ``free_band`` are None, and ``missing_keys`` lists
+    only absent keys of those FLEX writes.
 
     The keys are matched case-insensitively (the solvers write them in
     different case).
@@ -119,13 +130,15 @@ def read_energy(run_or_toml, *, base_dir=None) -> Energy:
     path of its input TOML file).
 
     Raises MissingOutputError when the output is not configured or its file
-    is absent, or when the status file records zero SCF steps (the file is
-    then left over from an earlier run; :func:`hwave.results.status.require_scf_steps`),
-    and UnsupportedLayoutError for a line that is not
+    is absent, or when the status file (FLEX: the configuration) records
+    zero SCF steps (the file is then left over from an earlier run;
+    :func:`hwave.results.status.require_scf_steps`), and
+    UnsupportedLayoutError for a run that is not a UHFr, UHFk or FLEX run
+    (:func:`hwave.results.run.require_mode`), for a line that is not
     ``key = number``, for a key given twice (compared case-insensitively),
     or for a file with both ``ChemicalPotential`` and
     ``ChemicalPotential_<suffix>``."""
-    run = as_run(run_or_toml, base_dir=base_dir)
+    run = require_mode(as_run(run_or_toml, base_dir=base_dir), ("UHFr", "UHFk", "FLEX"))
     require_scf_steps(run, "energy")
     path = run.path("energy")
     values = {}
@@ -155,7 +168,11 @@ def read_energy(run_or_toml, *, base_dir=None) -> Energy:
             "ChemicalPotential_<suffix> lines".format(path, first), path=path)
     mu = by_lower.get(_MU, groups or None)
     fields["mu"] = mu
-    missing = tuple(name for name in _FIELD_ORDER if fields[name] is None)
+    expected = _FIELD_ORDER
+    if run.mode == "FLEX":
+        expected = _FLEX_FIELDS + (("sx", "sy") if run.spin_orbital else ())
+    missing = tuple(name for name in _FIELD_ORDER
+                    if name in expected and fields[name] is None)
     return Energy(values=_freeze(values), mu=_freeze(mu), solver=run.mode,
                   source=Path(path), meta={"missing_keys": missing},
                   **{name: fields[name] for name, _ in _ENERGY_FIELDS})
@@ -175,12 +192,7 @@ _INT = re.compile(r"[+-]?[0-9]+")
 
 
 def _uhfr_run(run_or_toml, base_dir):
-    run = as_run(run_or_toml, base_dir=base_dir)
-    if run.mode != "UHFr":
-        raise UnsupportedLayoutError(
-            "{} is a {!r} run, not a UHFr run".format(run.input_path, run.mode),
-            path=run.input_path)
-    return run
+    return require_mode(as_run(run_or_toml, base_dir=base_dir), ("UHFr",))
 
 
 def _nsite(run):
@@ -506,12 +518,7 @@ HOMO_LUMO_NOTE = ("spectral neighbours at integer NCond; not a band gap unless "
 
 
 def _uhfk_run(run_or_toml, base_dir):
-    run = as_run(run_or_toml, base_dir=base_dir)
-    if run.mode != "UHFk":
-        raise UnsupportedLayoutError(
-            "{} is a {!r} run, not a UHFk run".format(run.input_path, run.mode),
-            path=run.input_path)
-    return run
+    return require_mode(as_run(run_or_toml, base_dir=base_dir), ("UHFk",))
 
 
 def _shape_param(run, name, default=None):
