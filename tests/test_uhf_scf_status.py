@@ -577,3 +577,76 @@ class TestInvariants(_Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSharedWriter(_Base):
+    """``write_scf_status`` / ``check_scf_status_path`` of the solver base."""
+
+    def _write(self, **kw):
+        from hwave.solver.base import write_scf_status
+        args = dict(solver_name="X", converged=True, residual=1e-9, eps=1e-6,
+                    iterations=5, iteration_max=10, residual_definition="def:x")
+        args.update(kw)
+        info = {"path_to_output": self.d}
+        n = write_scf_status(info, **args)
+        return n, read_status(os.path.join(self.d, "scf_status.dat"))
+
+    def test_nine_line_format(self):
+        n, (t, raw) = self._write()
+        self.assertEqual(n, 5)
+        self.assertEqual(raw, "format_version = 1\nsolver = X\nconverged = true\n"
+                              "residual = 1e-09\neps = 1e-06\niterations = 5\n"
+                              "iteration_max = 10\nresidual_definition = def:x\n"
+                              "note = \n")
+
+    def test_notes(self):
+        _, (t, _) = self._write(iterations=0, converged=False,
+                                residual=float("nan"))
+        self.assertEqual(t["note"], "no SCF step performed")
+        _, (t, _) = self._write(iteration_max=-3, iterations=0, converged=False,
+                                residual=float("nan"))
+        self.assertEqual(t["note"], "IterationMax -3 treated as 0")
+        self.assertEqual(t["iteration_max"], "0")
+        _, (t, _) = self._write(residual=float("inf"))
+        self.assertEqual(t["note"], "residual not finite after step 5")
+        self.assertEqual(t["residual"], "nan")
+        self.assertEqual(t["converged"], "false")
+
+    def test_disabled(self):
+        from hwave.solver.base import write_scf_status
+        info = {"path_to_output": self.d, "scf_status": ""}
+        n = write_scf_status(info, solver_name="X", converged=True, residual=0.0,
+                             eps=1e-6, iterations=2, iteration_max=3,
+                             residual_definition="d")
+        self.assertEqual(n, 2)
+        self.assertEqual(os.listdir(self.d), [])
+
+    def test_path_check(self):
+        from hwave.solver.base import check_scf_status_path
+        info = {"path_to_output": self.d}
+        check_scf_status_path(info, [("energy", os.path.join(self.d, "e.dat"))])
+        with self.assertRaises(ValueError):
+            check_scf_status_path(info, [("energy",
+                                          os.path.join(self.d, "SCF_STATUS.dat"))])
+        with self.assertRaises(ValueError):
+            check_scf_status_path(info, [], print_check="scf_status.dat")
+        with self.assertRaises(ValueError):
+            check_scf_status_path({"path_to_output": self.d, "scf_status": 3}, [])
+        check_scf_status_path({"path_to_output": self.d, "scf_status": ""},
+                              [("e", os.path.join(self.d, "scf_status.dat"))])
+
+    def test_bytes_equal_uhfk_run(self):
+        from hwave.solver.base import write_scf_status
+        out = self._out("uhfk")
+        self._run(_input("UHFk", out))
+        t, raw = self._status(out)
+        other = self._out("shared")
+        os.makedirs(other)
+        write_scf_status({"path_to_output": other}, solver_name=t["solver"],
+                         converged=t["converged"] == "true",
+                         residual=float(t["residual"]), eps=float(t["eps"]),
+                         iterations=int(t["iterations"]),
+                         iteration_max=int(t["iteration_max"]),
+                         residual_definition=t["residual_definition"])
+        with open(os.path.join(other, "scf_status.dat"), "rb") as f:
+            self.assertEqual(f.read().decode(), raw)
