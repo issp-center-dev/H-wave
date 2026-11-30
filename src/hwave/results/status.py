@@ -41,7 +41,9 @@ import contextlib
 import dataclasses
 import math
 import numbers
+import os
 import re
+import sys
 import warnings
 from collections.abc import Mapping
 from pathlib import Path
@@ -382,12 +384,7 @@ def _flex_steps(run):
     UnsupportedLayoutError for a value refused."""
     active = _flex_switches(run)
     value = run.param("IterationMax")
-    if isinstance(value, bool):
-        shown = "true" if value else "false"
-    elif isinstance(value, str):
-        shown = '"{}"'.format(value)
-    else:
-        shown = repr(value)
+    shown = _shown_iteration_max(value)
 
     def refuse(rule):
         return UnsupportedLayoutError(
@@ -417,6 +414,15 @@ def _flex_steps(run):
                  "configuration")
 
 
+def _shown_iteration_max(value):
+    """``[mode.param] IterationMax`` as TOML shows it."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return '"{}"'.format(value)
+    return repr(value)
+
+
 def _require_flex_steps(run, output):
     """The zero-step rule of FLEX. Without ``flex_hartree_fock`` and
     ``longitudinal_bond_channels``, a run of zero steps writes the status
@@ -428,15 +434,22 @@ def _require_flex_steps(run, output):
     When the run's status file exists, its ``iterations`` decides. A file
     of another solver or ``residual_definition`` raises
     UnsupportedLayoutError as in :func:`read_scf_status`; an ``eps`` or
-    ``iteration_max`` other than the input's only gives a ``UserWarning``
+    ``iteration_max`` other than the input's, or an ``EPS`` or
+    ``IterationMax`` of the input that cannot be compared (``EPS = "6"``,
+    ``EPS = 0.0``), only gives a ``UserWarning``, and the file is still read
     (the outputs on disk and the file come from the same run, which may
     predate an edit of the input; :func:`read_scf_status` refuses it).
     Without it (``scf_status = ""``, or an output written before
     FLEX wrote the file) the configured ``IterationMax`` decides."""
     status = _flex_status_file(run, strict=False)
-    steps, shown, active = _flex_steps(run)
+    active = _flex_switches(run)
     if status is not None:
+        # the file decides, whatever [mode.param] IterationMax holds (a
+        # value that cannot be compared was warned about above)
         steps = status.iterations
+        shown = _shown_iteration_max(run.param("IterationMax"))
+    else:
+        steps, shown, active = _flex_steps(run)
     if steps > 0 or (active and output in FLEX_ZERO_STEP_OUTPUTS):
         return
     path = run.outputs.get(output)
@@ -484,7 +497,11 @@ def _expected_definition(run):
     return RESIDUAL_DEFINITIONS[run.mode]
 
 
-def _from_status_file(run, path):
+def _from_status_file(run, path, *, strict=True):
+    """The status file ``path`` of ``run``, checked against its format.
+    Without ``strict`` (the readers other than :func:`read_scf_status`) an
+    ``eps`` that is a number but not finite and > 0 is accepted: FLEX writes
+    the threshold an ``[mode.param] EPS`` such as ``0.0`` gives it."""
     def bad(key, message):
         return UnsupportedLayoutError("{}: {!r}: {}".format(path, key, message),
                                       path=path)
@@ -532,7 +549,7 @@ def _from_status_file(run, path):
 
     residual = number("residual")
     eps = number("eps")
-    if not (math.isfinite(eps) and eps > 0):
+    if strict and not (math.isfinite(eps) and eps > 0):
         raise bad("eps", "{!r} is not a finite number greater than 0".format(table["eps"]))
     iterations = count("iterations")
     iteration_max = count("iteration_max")
@@ -846,27 +863,45 @@ def _flex_status_file(run, strict=True):
     a run of another configuration (a stale file is not deleted by a later
     run that fails, and the input may have been edited after the run).
     With ``strict`` (:func:`read_scf_status`) that raises
-    UnsupportedLayoutError; without it (:func:`require_scf_steps`) a
-    ``UserWarning`` names each key, the file value and the input value."""
+    UnsupportedLayoutError, and so does an input ``EPS`` or ``IterationMax``
+    that gives no value to compare with (:func:`_flex_eps`,
+    :func:`_flex_steps`). Without it (:func:`require_scf_steps`) one
+    ``UserWarning``, attributed to the caller of the public reader, names
+    each key, the file value and the input value, or why the input value
+    cannot be compared, and the file is still read (its ``eps`` then only
+    needs to be a number)."""
     path = run.outputs.get("scf_status")
     if path is None or not path.is_file():
         return None
-    steps, shown, _active = _flex_steps(run)
-    eps = _flex_eps(run)
-    status = _from_status_file(run, path)
     wrong = []
-    if status.eps != eps:
+
+    def from_input(parse, key):
+        # strict: the refusal of read_scf_status; else a warning, and the
+        # file is still read
+        try:
+            return parse(run)
+        except UnsupportedLayoutError as exc:
+            if strict:
+                raise
+            wrong.append("[mode.param] {} cannot be compared ({})".format(
+                key, exc.message))
+            return None
+
+    steps = from_input(_flex_steps, "IterationMax")
+    eps = from_input(_flex_eps, "EPS")
+    status = _from_status_file(run, path, strict=strict)
+    if eps is not None and status.eps != eps:
         wrong.append("eps = {!r}, but [mode.param] EPS = {!r} gives {!r}".format(
             status.eps, run.param("EPS"), eps))
-    if status.iteration_max != steps:
+    if steps is not None and status.iteration_max != steps[0]:
         wrong.append("iteration_max = {}, but [mode.param] IterationMax = {}".format(
-            status.iteration_max, shown))
+            status.iteration_max, steps[1]))
     if wrong and not strict:
         warnings.warn(
             "{}: the status file does not match the input {}: {}; it may be from a "
             "run of another configuration, its iterations decide which outputs are "
             "this run's".format(path, run.input_path, "; ".join(wrong)),
-            UserWarning, stacklevel=4)
+            UserWarning, stacklevel=_caller_stacklevel())
     elif wrong:
         raise UnsupportedLayoutError(
             "{}: the status file is not from this input ({}): {}; it was written "
@@ -876,6 +911,26 @@ def _flex_status_file(run, strict=True):
             hint="rerun with this input in its own output directory; a run that "
                  "fails does not remove the status file of an earlier run")
     return status
+
+
+def _caller_stacklevel():
+    """The ``stacklevel`` of a warning issued by the caller of this
+    function that names the first frame outside ``hwave.results``: the
+    call of the public reader in the user's code."""
+    package = str(Path(__file__).resolve().parent) + os.sep
+    frame = sys._getframe(1)
+    level = 1
+    while frame is not None:
+        name = frame.f_code.co_filename
+        try:
+            inside = str(Path(name).resolve()).startswith(package)
+        except (OSError, ValueError):
+            inside = False
+        if not inside:
+            return level
+        frame = frame.f_back
+        level += 1
+    return level - 1
 
 
 def _same_residual(a, b):
@@ -891,8 +946,8 @@ def _same_residual(a, b):
 
 def _from_flex(run):
     """The status of a FLEX run: its status file when present, cross-checked
-    with the convergence record of the archives; else the archives (and
-    the configuration) alone."""
+    with the convergence record of every archive present; else the archives
+    (and the configuration) alone."""
     status = _flex_status_file(run)
     if status is None:
         return _from_flex_archives(run)
@@ -905,22 +960,32 @@ def _from_flex(run):
     archive = _from_flex_archives(run, config_shortcut=False)
     meta["sources"] = archive.meta["sources"]
     if archive.source_kind == "flex_archive":
-        full = archive.iterations is not None
-        theirs = Path(archive.meta["residual_from"]) if full else archive.source
+        # every file with a convergence record is compared, not only the
+        # one the archive status was taken from: a stale file among them
+        # (left over from an earlier run) must not pass
         disagree = []
-        if bool(status.converged) != bool(archive.converged):
-            disagree.append("converged = {} in {}, scf_converged = {} in {}".format(
-                "true" if status.converged else "false", status.source.name,
-                bool(archive.converged), theirs.name))
-        if full and status.iterations != archive.iterations:
-            disagree.append("iterations = {} in {}, scf_iterations = {} in {}".format(
-                status.iterations, status.source.name, archive.iterations,
-                theirs.name))
-        if full and not _same_residual(status.residual, archive.residual):
-            disagree.append("residual = {} in {}, {} in {} (the largest of {})".format(
-                "nan" if status.residual is None else repr(status.residual),
-                status.source.name, repr(archive.residual), theirs.name,
-                ", ".join(FLEX_RESIDUALS)))
+        for path in (Path(p) for p in archive.meta["sources"]):
+            rec = _flex_record(path)
+            if rec is None or "scf_converged" not in rec:
+                continue
+            if bool(status.converged) != bool(rec["scf_converged"]):
+                disagree.append("converged = {} in {}, scf_converged = {} in {}".format(
+                    "true" if status.converged else "false", status.source.name,
+                    bool(rec["scf_converged"]), path.name))
+            if "scf_iterations" not in rec:
+                # the spin-orbital bond archive records scf_converged only
+                continue
+            if status.iterations != rec["scf_iterations"]:
+                disagree.append("iterations = {} in {}, scf_iterations = {} in {}"
+                                .format(status.iterations, status.source.name,
+                                        rec["scf_iterations"], path.name))
+            theirs = _flex_residual(rec, path)
+            if not _same_residual(status.residual, theirs):
+                disagree.append("residual = {} in {}, {} in {} (the largest of {})"
+                                .format("nan" if status.residual is None
+                                        else repr(status.residual),
+                                        status.source.name, repr(theirs), path.name,
+                                        ", ".join(FLEX_RESIDUALS)))
         if disagree:
             raise UnsupportedLayoutError(
                 "files from different runs: the status file {} and the convergence "

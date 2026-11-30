@@ -5944,13 +5944,19 @@ class FLEX(RPA):
         ``print_check`` file: the argument is accepted and ignored."""
         check_scf_status_path(info_outputfile, self._output_artifacts(info_outputfile))
 
+    def _plain_zero_steps(self):
+        """Whether the last solve of this object completed with zero steps
+        and without ``flex_hartree_fock`` and ``longitudinal_bond_channels``:
+        such a run has no result other than the status file."""
+        return (bool(self._scf_record_valid)
+                and not bool(getattr(self, "_phase_b_active", False))
+                and int(self.scf_iterations) == 0)
+
     def _save_scf_status(self, info_outputfile):
         """Write the convergence status file of the last solve of this
-        object. Returns False after a plain run of zero steps (no other
-        result exists), True otherwise. Nothing is written, and True is
-        returned, when no solve of this object completed."""
+        object. Nothing is written when no solve of this object completed."""
         if not self._scf_record_valid:
-            return True
+            return
         from hwave.results.status import (FLEX_PLAIN_RESIDUAL_DEFINITION,
                                           FLEX_RESIDUAL_DEFINITION)
         phase_b = bool(getattr(self, "_phase_b_active", False))
@@ -5965,11 +5971,10 @@ class FLEX(RPA):
         else:
             residual = self.scf_residual
             definition = FLEX_PLAIN_RESIDUAL_DEFINITION
-        iterations = write_scf_status(
+        write_scf_status(
             info_outputfile, solver_name="FLEX", converged=self.scf_converged,
             residual=residual, eps=float(self.eps), iterations=self.scf_iterations,
             iteration_max=self.max_iter, residual_definition=definition, log=logger)
-        return phase_b or iterations > 0
 
     @do_profile
     def save_results(self, info_outputfile, green_info):
@@ -6071,10 +6076,11 @@ class FLEX(RPA):
                                 "last-map archives chi0q, chiq_s, chiq_c, chiq and the bond "
                                 "archive are omitted.")
 
-        # the convergence status: after every refusal above, so a refused
-        # save leaves no file behind; a plain run of zero steps has no other
-        # result
-        if not self._save_scf_status(info_outputfile):
+        # the convergence status of a plain run of zero steps, its only
+        # result: after every refusal above, so a refused save leaves no file
+        # behind. Every other run writes it after its last output (below)
+        if self._plain_zero_steps():
+            self._save_scf_status(info_outputfile)
             if scf_status_file_name(info_outputfile) != "":
                 logger.info("save_results: no SCF step was performed; only the "
                             "convergence status is written.")
@@ -6434,3 +6440,8 @@ class FLEX(RPA):
             from hwave.solver.eliashberg import bond_io as eliashberg_bond_io
             eliashberg_bond_io.write_pairing_outputs(self, info_outputfile, green_info,
                                                      path_to_output)
+
+        # the convergence status: LAST, after every output above, so a save
+        # that fails part-way leaves no status file claiming a completed run
+        # next to missing or stale outputs
+        self._save_scf_status(info_outputfile)

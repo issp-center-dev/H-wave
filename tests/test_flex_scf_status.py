@@ -11,7 +11,8 @@ write (format version 1), written by FLEX too.
 * A plain run of zero steps (#381) writes the status file only; a run with
   ``flex_hartree_fock`` writes the status and its start-state files.
 * The file is written only after every refusal of ``save_results``, and only
-  for a solve of the same object that completed.
+  for a solve of the same object that completed; after steps, it is written
+  after every other output, so a writer that fails leaves no status file.
 * Every other output file is byte-identical with the status file on and off.
 """
 import copy
@@ -241,6 +242,25 @@ class TestPlain(_Base):
         self.assertEqual(t["residual_definition"], _PLAIN)
         self.assertEqual(t["note"], "")
 
+    def test_plain_residual_is_the_last_step(self):
+        # the residual written is the value of the convergence test of the
+        # last step, bit for bit (two solver-produced values compared)
+        out = self._out("o")
+        seen = []
+        real = FLEX._calc_convergence
+
+        def spy(solver, sigma_old, sigma_new):
+            value = real(solver, sigma_old, sigma_new)
+            seen.append(value)
+            return value
+
+        with mock.patch.object(FLEX, "_calc_convergence", spy):
+            self._run(_plain_input(out, IterationMax=3))
+        t, _ = self._status(out)
+        self.assertEqual(len(seen), 3)
+        self.assertEqual(t["residual"], repr(float(seen[-1])))
+        self.assertNotEqual(t["residual"], repr(float(seen[-2])))
+
     def test_plain_zero_steps(self):
         # #381: IterationMax = 0 with chi0q / green / sigma configured used
         # to fail with KeyError 'chi0q' in save_results
@@ -465,6 +485,12 @@ class TestSolveScope(_Base):
         self.assertFalse(solver._scf_record_valid)
         self._save_again(captured, out2)
         self.assertNotIn(_STATUS, os.listdir(out2))
+        # with every output of the run configured: still no status file
+        out3 = self._out("plain3")
+        os.makedirs(out3)
+        solver.save_results(dict(captured["info"], path_to_output=out3),
+                            captured["green_info"])
+        self.assertNotIn(_STATUS, os.listdir(out3))
 
     def test_failed_phase_b_resolve_clears_the_flag(self):
         # runs with flex_hartree_fock: a completed solve, then a failed
@@ -498,6 +524,33 @@ class TestSolveScope(_Base):
         flex.save_results({"path_to_output": out, "chi0q": "chi0q"},
                           {"chi0q": np.zeros((4, 2, 2, 2), dtype=np.complex128)})
         self.assertEqual(os.listdir(out), ["chi0q.npz"])
+
+
+class TestWriteOrder(_Base):
+    """After steps, the status file is the last file ``save_results``
+    writes: a writer that fails before it leaves no status file. A plain
+    run of zero steps writes the status file and nothing else."""
+
+    def _failing_save(self, make):
+        out = self._out("o")
+        captured = self._solve_captured(make(out))
+        self.assertIn(_STATUS, os.listdir(out))
+        out2 = self._out("o2")
+        os.makedirs(out2)
+        info = dict(captured["info"], path_to_output=out2)
+        with mock.patch("numpy.savez", side_effect=OSError("injected")):
+            with self.assertRaisesRegex(OSError, "injected"):
+                captured["solver"].save_results(info, captured["green_info"])
+        files = os.listdir(out2)
+        self.assertNotIn(_STATUS, files)
+        # the text output before the first archive was written
+        self.assertIn("energy.dat", files)
+
+    def test_plain_writer_failure(self):
+        self._failing_save(lambda out: _plain_input(out, IterationMax=3))
+
+    def test_split_writer_failure(self):
+        self._failing_save(lambda out: _split_input(out, IterationMax=3))
 
 
 class TestBitwiseUnchanged(_Base):

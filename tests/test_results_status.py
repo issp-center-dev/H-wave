@@ -1258,7 +1258,9 @@ class TestFlexStatusFile(unittest.TestCase):
             with self.subTest(archive=bad):
                 toml = copy_fixture("flex_bond_five_steps")
                 out = toml.parent / "output"
-                for name in ("green.npz", "sigma.npz"):
+                # every archive of the run records the residuals
+                for name in ("green.npz", "sigma.npz", "chi0q.npz", "chiq_s.npz",
+                             "chiq_c.npz", "longitudinal_bond.npz"):
                     _rewrite(out / name, scf_green_residual=np.float64(bad))
                 _set_status(toml, residual="nan",
                             note="residual not finite after step 5")
@@ -1334,6 +1336,57 @@ class TestFlexStatusFile(unittest.TestCase):
         _set_status(toml, solver="UHFk")
         with self.assertRaisesRegex(UnsupportedLayoutError, names_key("solver")):
             read_scf_status(toml)
+
+    def test_flex_status_every_archive_compared(self):
+        # the residual of the file is compared with the record of every
+        # archive, not only the one the archive status is read from: a stale
+        # archive with another residual is refused
+        import numpy as np
+        for name in ("sigma.npz", "chi0q.npz", "chiq_s.npz", "chiq_c.npz",
+                     "longitudinal_bond.npz"):
+            with self.subTest(name=name):
+                toml = copy_fixture("flex_bond_five_steps")
+                out = toml.parent / "output"
+                _rewrite(out / name, scf_sigma_residual=np.float64(0.5))
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    read_scf_status(toml)
+                text = str(cm.exception)
+                self.assertIn(DIFFERENT_RUNS, text)
+                self.assertIn("residual = ", text)
+                self.assertIn(name, text)
+                self.assertIn("0.5", text)
+
+    def test_flex_readers_read_with_an_uncomparable_input(self):
+        # an EPS or IterationMax of the input that gives no value to compare
+        # with: read_scf_status refuses, every other reader warns once and
+        # reads (the file decides)
+        import warnings
+        from hwave.results import read_flex_green, read_flex_sigma
+        cases = [("flex_bond", {"EPS": "6"}, {}, "EPS"),
+                 ("flex_bond", {"EPS": True}, {}, "EPS"),
+                 ("flex_bond", {"EPS": 0.0}, {}, "EPS"),
+                 ("flex_bond", {"IterationMax": "many"}, {}, "IterationMax"),
+                 # the file of a run with EPS = 0.0 (the solver's threshold 0.0)
+                 ("flex_bond_five_steps", {"EPS": 0.0}, {"eps": "0.0"}, "EPS")]
+        for name, param, status, key in cases:
+            with self.subTest(name=name, param=param, status=status):
+                toml = _set_param(copy_fixture(name), **param)
+                if status:
+                    _set_status(toml, **status)
+                run = open_run(toml)
+                with self.assertRaises(UnsupportedLayoutError):
+                    read_scf_status(run)
+                for reader in (read_flex_green, read_flex_sigma):
+                    with warnings.catch_warnings(record=True) as caught:
+                        warnings.simplefilter("always")
+                        reader(run)
+                    ours = [w for w in caught if "scf_status.dat" in str(w.message)]
+                    self.assertEqual(len(ours), 1, [str(w.message) for w in caught])
+                    self.assertIn(key, str(ours[0].message))
+                    self.assertIn("cannot be compared", str(ours[0].message))
+                    # attributed to the caller of the public reader
+                    self.assertEqual(Path(ours[0].filename).resolve(),
+                                     Path(__file__).resolve())
 
     def test_flex_status_wrong_definition(self):
         for name, other in (("flex_2orb_reduced", "flex_max_sigma_green_component"),
