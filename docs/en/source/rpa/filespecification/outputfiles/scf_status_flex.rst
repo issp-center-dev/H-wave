@@ -10,19 +10,22 @@ whether it converged, the last residual, the convergence threshold and the
 number of steps. It is the same file, in the same format (version 1), as
 the one written by the UHF solvers (see :ref:`subsec:scf_status_uhfk.dat`).
 The file is written by default as ``scf_status.dat`` in the output
-directory, before any other result file, and also when the loop did not
-converge. Its name is set by the keyword ``scf_status`` in the
+directory, after every other result file of the run, and also when the
+loop did not converge. A save that fails part-way (for example a full disk)
+therefore leaves no new status file. Its name is set by the keyword ``scf_status`` in the
 ``file.output`` section; ``scf_status = ""`` disables it. The RPA solver is
 not self-consistent and does not write this file.
 
-An example of the file is shown as follows.
+An example of the file is shown as follows (the FLEX tutorial
+``docs/tutorial/Hubbard/FLEX/1orb``; the last digits of ``residual`` can
+differ between platforms and NumPy versions).
 
 ::
 
     format_version = 1
     solver = FLEX
     converged = true
-    residual = 8.1257306014772e-07
+    residual = 9.241239264910247e-07
     eps = 1e-06
     iterations = 64
     iteration_max = 100
@@ -177,10 +180,12 @@ Invariants
 Runs without any SCF step
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When ``IterationMax`` gives zero steps (``0``, ``"0"``, ``0.5`` or
-``false``), the status file is written first, with ``iterations = 0``,
-``converged = false``, ``residual = nan`` and the note ``no SCF step
-performed``. What else is written depends on the run.
+When ``IterationMax`` gives zero steps, the status file is written with
+``iterations = 0``, ``converged = false``, ``residual = nan`` and the note
+``no SCF step performed``. In a plain run ``IterationMax`` gives zero steps
+as ``0``, ``"0"``, ``0.5`` or ``false``; a run with ``flex_hartree_fock``
+or ``longitudinal_bond_channels`` requires an integer, so there only ``0``
+does. What else is written depends on the run.
 
 -  A plain run writes **only** ``scf_status.dat``. ``energy``, ``green``,
    ``sigma``, the susceptibilities and the other outputs are not written.
@@ -213,19 +218,22 @@ of them:
    not that of the input, and, for ``read_scf_status`` itself, one whose
    ``eps`` or ``iteration_max`` differs from the input. The other FLEX
    readers of the package only emit a warning for a differing ``EPS`` or
-   ``IterationMax``.
+   ``IterationMax``, and read the file.
 
 -  For a run with ``flex_hartree_fock`` or ``longitudinal_bond_channels``
-   it also compares the file with the convergence record stored in the
-   archives (``green``, ``sigma``, ...) and refuses the files as coming
-   from different runs when they disagree.
+   it also compares the file with the convergence record stored in every
+   archive present (``green``, ``sigma``, the susceptibilities and the bond
+   archive) and refuses the files as coming from different runs when any
+   of them disagrees.
 
 -  It does **not** detect a changed ``T``, ``U`` or filling. A plain run has
    no archive record to compare with.
 
-Some ``EPS`` values are accepted by the solver but refused by the reader (a
-float ``EPS <= 0``, or a string such as ``"6"``). The status file of such a
-run is written, but ``read_scf_status`` refuses it.
+Some ``EPS`` values are accepted by the solver but give the reader no
+threshold to compare with (a float ``EPS <= 0``, a string such as ``"6"``,
+or a boolean). The status file of such a run is written, but
+``read_scf_status`` refuses it; the other FLEX readers emit a warning and
+read the run's files.
 
 How the file is read
 ^^^^^^^^^^^^^^^^^^^^
