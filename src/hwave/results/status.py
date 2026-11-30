@@ -84,6 +84,10 @@ FLEX_STATUS_OUTPUTS = ("green", "sigma", "chiq_s", "chiq_c", "chi0q", "chiq",
 #: the residual of a FLEX status: the largest of the self-energy, Green
 #: function and component residuals of the last step (flex.py ``FLEX.solve``)
 FLEX_RESIDUAL_DEFINITION = "flex_max_sigma_green_component"
+#: the residual of the status file of a plain FLEX run (neither
+#: flex_hartree_fock nor longitudinal_bond_channels):
+#: ``||Sigma_new - Sigma_old||_F / ||Sigma_new||_F`` of the last step
+FLEX_PLAIN_RESIDUAL_DEFINITION = "relative_frobenius:flex_sigma"
 FLEX_RESIDUALS = ("scf_sigma_residual", "scf_green_residual", "scf_component_residual")
 FLEX_UNKNOWN_NOTE = (
     "this FLEX run records its convergence in the output files only with "

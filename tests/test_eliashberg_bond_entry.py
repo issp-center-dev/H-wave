@@ -1947,7 +1947,10 @@ class TestFlagOffMatchesTheReferenceRevision(unittest.TestCase):
             shutil.rmtree(rev, ignore_errors=True)
         self._run(os.getcwd(), self.new_out, "branch")
         ref_files = sorted(os.listdir(self.ref_out))
-        self.assertEqual(ref_files, sorted(os.listdir(self.new_out)),
+        # the convergence status file is new in this tree
+        new_files = sorted(set(os.listdir(self.new_out)) - {"scf_status.dat"})
+        self.assertIn("scf_status.dat", os.listdir(self.new_out))
+        self.assertEqual(ref_files, new_files,
                          "the two revisions wrote different file sets")
         self.assertIn("longitudinal_bond.npz", ref_files)
         self.assertIn("energy.dat", ref_files)

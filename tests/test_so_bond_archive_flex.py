@@ -1091,7 +1091,8 @@ class TestWiring(_Copies):
             solver.save_results(info, gi)
         self.assertEqual(len(calls), 1)
         self.assertEqual(sorted(os.listdir(out)),
-                         ["chi0q.npz", "chiq.npz", "g2.npz", "lb2.npz", "sigma.npz"])
+                         ["chi0q.npz", "chiq.npz", "g2.npz", "lb2.npz", "scf_status.dat",
+                          "sigma.npz"])
         self.assertEqual(str(_members(os.path.join(out, "lb2.npz"))["green_file"]), "g2.npz")
         load(os.path.join(out, "lb2.npz"), solver)
 
@@ -1122,7 +1123,7 @@ class TestWiring(_Copies):
         self.assertNotIn("so_bond_archive", gi)
         s2.save_results(info2, gi)
         self.assertEqual(sorted(os.listdir(info2["path_to_output"])),
-                         ["chi0q.npz", "chiq.npz", "green.npz", "sigma.npz"])
+                         ["chi0q.npz", "chiq.npz", "green.npz", "scf_status.dat", "sigma.npz"])
 
     def test_one_predicate(self):
         """An admitted archive without the pass's payload: the plain green
@@ -1150,7 +1151,7 @@ class TestWiring(_Copies):
         self.assertEqual(msgs.count(INFO_NO_ARCHIVE), 1)
         self.assertNotIn(INFO_ARCHIVE, msgs)
         self.assertEqual(sorted(os.listdir(out)),
-                         ["chi0q.npz", "chiq.npz", "green.npz", "sigma.npz"])
+                         ["chi0q.npz", "chiq.npz", "green.npz", "scf_status.dat", "sigma.npz"])
         g = _members(os.path.join(out, "green.npz"))
         self.assertEqual(str(g["fp_green"]),
                          fingerprint.green_digest(g["green"], fingerprint.GREEN_LAYOUT))
@@ -1162,7 +1163,8 @@ class TestWiring(_Copies):
         self.assertNotIn(OLD_ITER0, msgs)
         self.assertNotIn(T_PASS, msgs)
         self.assertEqual(run.written, ())
-        self.assertEqual(sorted(os.listdir(run.out)), ["green.npz", "sigma.npz"])
+        self.assertEqual(sorted(os.listdir(run.out)),
+                         ["green.npz", "scf_status.dat", "sigma.npz"])
         for n in ("green", "sigma"):
             self.assertEqual(str(_members(os.path.join(run.out, n + ".npz"))["block_layout"]),
                              "sz_packed")
