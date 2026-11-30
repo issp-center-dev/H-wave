@@ -393,6 +393,13 @@ class TestRefusals(_Base):
         solve.assert_not_called()
         self.assertEqual(os.listdir(out), [])
 
+    def test_artifact_list_covers_every_default_output(self):
+        # a FLEX output added to flex_bond._DEFAULT_FILES must also enter
+        # the collision check of the status file
+        from hwave.solver import flex_bond
+        listed = {"chiq_s", "chiq_c", "longitudinal_bond"} | set(FLEX._PAIRING_OUTPUTS)
+        self.assertEqual(listed, set(flex_bond._DEFAULT_FILES))
+
     def test_non_string_refused_before_solve(self):
         inp = _plain_input(self._out("o"))
         inp["file"]["output"]["scf_status"] = 3
