@@ -48,11 +48,24 @@ _ISSUE282_DIAGNOSTICS = re.compile(
     re.MULTILINE)
 
 
+#: the one line FLEX logs when it writes the convergence status file, a
+#: file the reference revision does not write
+_STATUS_FILE_LINE = re.compile(
+    r"^hwave\.solver\.flex INFO save_results: save convergence status in file .*\n",
+    re.MULTILINE)
+
+
 def _strip_issue282_diagnostics(log_text):
     """Remove the additive diagnostic lines of issue #282 (see the
     develop-comparison test below) from a log in this module's
     "%(name)s %(levelname)s %(message)s" format."""
     return _ISSUE282_DIAGNOSTICS.sub("", log_text)
+
+
+def _strip_status_file_line(log_text):
+    """Remove the line that reports the convergence status file, which the
+    reference revision does not write."""
+    return _STATUS_FILE_LINE.sub("", log_text)
 
 
 #: a floating-point literal in a log line: digits with a decimal point
@@ -406,7 +419,10 @@ class TestG0Off(unittest.TestCase):
             # the iteration monitor. Only those lines are removed, from this
             # side only; every other line must still match byte for byte
             # (with numpy < 2 up to round-off in the printed floats, see below).
-            la = _strip_issue282_diagnostics(la)
+            # The status file is new as well: its one save line is removed
+            # the same way, from this side only.
+            la = _strip_status_file_line(_strip_issue282_diagnostics(la))
+            self.assertTrue(os.path.isfile(os.path.join(a, "scf_status.dat")))
             with open(os.path.join(b, "log.txt")) as fh:
                 lb = fh.read().replace(develop, "<root>").replace(b, "<out>")
             # the whole stream, nothing filtered: the reference revision is
