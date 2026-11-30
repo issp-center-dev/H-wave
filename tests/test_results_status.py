@@ -1280,26 +1280,55 @@ class TestFlexStatusFile(unittest.TestCase):
         self.assertTrue(math.isnan(st.residual))
 
     def test_flex_status_file_vs_input(self):
+        # read_scf_status refuses a status file of another EPS / IterationMax
         for param in ({"EPS": 7}, {"EPS": 1e-5}, {"IterationMax": 300}):
             with self.subTest(param=param):
                 toml = _set_param(copy_fixture("flex_bond"), **param)
-                run = open_run(toml)
                 with self.assertRaises(UnsupportedLayoutError) as cm:
-                    read_scf_status(run)
+                    read_scf_status(open_run(toml))
                 self.assertIn("not from this input", str(cm.exception))
                 self.assertIn(next(iter(param)), str(cm.exception))
-                for key in ("green", "chi0q"):
-                    with self.assertRaisesRegex(UnsupportedLayoutError,
-                                                "not from this input"):
-                        require_scf_steps(run, key)
         # EPS = 1e-6 as a float is the threshold itself: the same as EPS = 6
         read_scf_status(_set_param(copy_fixture("flex_bond"), EPS=1e-6))
         # a zero-step configuration next to a file of a run with steps
         toml = _set_param(copy_fixture("flex_2orb_reduced"), IterationMax=0)
         with self.assertRaisesRegex(UnsupportedLayoutError, "not from this input"):
             read_scf_status(toml)
-        with self.assertRaisesRegex(UnsupportedLayoutError, "not from this input"):
+
+    def test_flex_readers_warn_on_input_mismatch(self):
+        # require_scf_steps (every other reader) only warns about EPS /
+        # IterationMax: the file's iterations decide the zero-step rule
+        from hwave.results import read_chi0q, read_flex_green
+        cases = (({"EPS": 7}, "eps", "1e-06", "1e-07"),
+                 ({"IterationMax": 300}, "iteration_max", "200", "300"))
+        for param, key, theirs, ours in cases:
+            with self.subTest(param=param):
+                toml = _set_param(copy_fixture("flex_bond"), **param)
+                run = open_run(toml)
+                for reader in (read_flex_green, read_chi0q):
+                    with self.assertWarns(UserWarning) as cm:
+                        reader(run)
+                    text = str(cm.warning)
+                    self.assertIn("scf_status.dat", text)
+                    self.assertIn(key, text)
+                    self.assertIn(theirs, text)
+                    self.assertIn(ours, text)
+        # a zero-step configuration next to a file of a run with steps: the
+        # file (iterations > 0) decides, with a warning
+        toml = _set_param(copy_fixture("flex_2orb_reduced"), IterationMax=0)
+        with self.assertWarnsRegex(UserWarning, "iteration_max"):
             require_scf_steps(open_run(toml), "green")
+        # the file of zero steps still refuses the leftovers, with the warning
+        toml = _set_param(copy_fixture("flex_1orb_zero_steps"), EPS=7)
+        with self.assertWarnsRegex(UserWarning, "eps"):
+            with self.assertRaises(MissingOutputError):
+                require_scf_steps(open_run(toml), "green")
+        # no warning when the file matches the input
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            read_flex_green(open_run(fixture("flex_bond")))
+
         # the solver named in the file
         toml = copy_fixture("flex_2orb_reduced")
         _set_status(toml, solver="UHFk")

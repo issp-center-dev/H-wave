@@ -21,7 +21,9 @@ FLEX writes the same status file (flex.py ``FLEX._save_scf_status``), with
 without ``flex_hartree_fock`` and ``longitudinal_bond_channels`` and
 :data:`FLEX_RESIDUAL_DEFINITION` for a run with either. It is read first and
 checked against the input (``eps``, ``iteration_max``,
-``residual_definition``). A run with ``flex_hartree_fock`` or
+``residual_definition``; the other readers, through
+:func:`require_scf_steps`, only warn about ``eps`` and ``iteration_max``).
+A run with ``flex_hartree_fock`` or
 ``longitudinal_bond_channels`` also records its convergence in its output
 files (flex.py ``FLEX._provenance_block``: ``scf_converged``,
 ``scf_iterations`` and the residuals); the status file is cross-checked with
@@ -29,8 +31,8 @@ that record. Without the status file (``scf_status = ""``, or an output
 written before FLEX wrote it), that record is read and reconciled, and every
 other FLEX run records its convergence only in the run log
 (``"unknown"``). A run that fails writes nothing, so the status file of an
-earlier run in the same output directory stays; the checks above refuse it
-when its configuration or its record differs. RPA is not self-consistent and
+earlier run in the same output directory stays; :func:`read_scf_status`
+refuses it when its configuration or its record differs. RPA is not self-consistent and
 has no status.
 """
 from __future__ import annotations
@@ -40,6 +42,7 @@ import dataclasses
 import math
 import numbers
 import re
+import warnings
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Optional
@@ -207,7 +210,10 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     "scf_status"``). It must name ``solver = FLEX`` and the
     ``residual_definition`` of the run, and its ``eps`` and
     ``iteration_max`` must be the ones the input gives; otherwise it is the
-    file of another configuration and is refused ("not from this input").
+    file of another configuration and is refused ("not from this input";
+    :func:`require_scf_steps`, which the other readers call, refuses only
+    a ``solver`` or ``residual_definition`` mismatch and warns about
+    ``eps`` and ``iteration_max``).
     For a run with ``flex_hartree_fock`` or ``longitudinal_bond_channels``
     whose outputs carry a convergence record (read and checked as below),
     ``converged``, ``iterations`` and ``residual`` (bitwise; NaN, infinity
@@ -419,12 +425,15 @@ def _require_flex_steps(run, output):
     file and the start state, ``energy``, ``green`` and ``sigma``
     (:data:`FLEX_ZERO_STEP_OUTPUTS`), and the other outputs are refused.
 
-    When the run's status file exists, it is checked against the input as
-    :func:`read_scf_status` checks it (:func:`_flex_status_file`; a
-    failed check raises UnsupportedLayoutError) and its ``iterations``
-    decides. Without it (``scf_status = ""``, or an output written before
+    When the run's status file exists, its ``iterations`` decides. A file
+    of another solver or ``residual_definition`` raises
+    UnsupportedLayoutError as in :func:`read_scf_status`; an ``eps`` or
+    ``iteration_max`` other than the input's only gives a ``UserWarning``
+    (the outputs on disk and the file come from the same run, which may
+    predate an edit of the input; :func:`read_scf_status` refuses it).
+    Without it (``scf_status = ""``, or an output written before
     FLEX wrote the file) the configured ``IterationMax`` decides."""
-    status = _flex_status_file(run)
+    status = _flex_status_file(run, strict=False)
     steps, shown, active = _flex_steps(run)
     if status is not None:
         steps = status.iterations
@@ -826,16 +835,19 @@ def _current_files_only(present):
                                      meta=exc.meta) from exc
 
 
-def _flex_status_file(run):
+def _flex_status_file(run, strict=True):
     """The status file of the FLEX run ``run``, read and checked against the
     input, or None when the file is not configured (``scf_status = ""``)
     or absent (an output written before FLEX wrote the file). The file must
     name ``solver = FLEX`` and the ``residual_definition`` of this run
-    (:func:`_expected_definition`); its ``eps`` and ``iteration_max`` must
-    be the ones the input gives (:func:`_flex_eps`, :func:`_flex_steps`),
-    else it is the file of a run of another configuration (a stale file is
-    not deleted by a later run that fails) and UnsupportedLayoutError is
-    raised."""
+    (:func:`_expected_definition`), else UnsupportedLayoutError is raised.
+    Its ``eps`` and ``iteration_max`` should be the ones the input gives
+    (:func:`_flex_eps`, :func:`_flex_steps`); otherwise it is the file of
+    a run of another configuration (a stale file is not deleted by a later
+    run that fails, and the input may have been edited after the run).
+    With ``strict`` (:func:`read_scf_status`) that raises
+    UnsupportedLayoutError; without it (:func:`require_scf_steps`) a
+    ``UserWarning`` names each key, the file value and the input value."""
     path = run.outputs.get("scf_status")
     if path is None or not path.is_file():
         return None
@@ -846,10 +858,16 @@ def _flex_status_file(run):
     if status.eps != eps:
         wrong.append("eps = {!r}, but [mode.param] EPS = {!r} gives {!r}".format(
             status.eps, run.param("EPS"), eps))
-    if status.iteration_max != max(steps, 0):
+    if status.iteration_max != steps:
         wrong.append("iteration_max = {}, but [mode.param] IterationMax = {}".format(
             status.iteration_max, shown))
-    if wrong:
+    if wrong and not strict:
+        warnings.warn(
+            "{}: the status file does not match the input {}: {}; it may be from a "
+            "run of another configuration, its iterations decide which outputs are "
+            "this run's".format(path, run.input_path, "; ".join(wrong)),
+            UserWarning, stacklevel=4)
+    elif wrong:
         raise UnsupportedLayoutError(
             "{}: the status file is not from this input ({}): {}; it was written "
             "by a run of another configuration".format(
