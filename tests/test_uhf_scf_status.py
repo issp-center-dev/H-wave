@@ -575,10 +575,6 @@ class TestInvariants(_Base):
                 check_invariants(self, table)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestSharedWriter(_Base):
     """``write_scf_status`` / ``check_scf_status_path`` of the solver base."""
 
@@ -611,6 +607,15 @@ class TestSharedWriter(_Base):
         self.assertEqual(t["note"], "residual not finite after step 5")
         self.assertEqual(t["residual"], "nan")
         self.assertEqual(t["converged"], "false")
+        # negative iteration_max wins over a non-zero step count
+        _, (t, _) = self._write(iteration_max=-1, iterations=3)
+        self.assertEqual(t["note"], "IterationMax -1 treated as 0")
+        # zero steps wins over a non-finite residual
+        _, (t, _) = self._write(iterations=0, converged=True,
+                                residual=float("inf"))
+        self.assertEqual(t["note"], "no SCF step performed")
+        self.assertEqual(t["residual"], "inf")  # only the note changes
+        self.assertEqual(t["converged"], "false")
 
     def test_disabled(self):
         from hwave.solver.base import write_scf_status
@@ -625,10 +630,13 @@ class TestSharedWriter(_Base):
         from hwave.solver.base import check_scf_status_path
         info = {"path_to_output": self.d}
         check_scf_status_path(info, [("energy", os.path.join(self.d, "e.dat"))])
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError,
+                                    "is the same file as the output of energy"):
             check_scf_status_path(info, [("energy",
                                           os.path.join(self.d, "SCF_STATUS.dat"))])
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError,
+                                    "is the same file as the output of "
+                                    r"\[log\] print_check"):
             check_scf_status_path(info, [], print_check="scf_status.dat")
         with self.assertRaises(ValueError):
             check_scf_status_path({"path_to_output": self.d, "scf_status": 3}, [])
@@ -650,3 +658,7 @@ class TestSharedWriter(_Base):
                          residual_definition=t["residual_definition"])
         with open(os.path.join(other, "scf_status.dat"), "rb") as f:
             self.assertEqual(f.read().decode(), raw)
+
+
+if __name__ == "__main__":
+    unittest.main()
