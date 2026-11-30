@@ -20,7 +20,7 @@ import os
 import numpy as np
 from requests.structures import CaseInsensitiveDict
 from .base import (ParamDict, check_scf_status_path, npz_path,
-                   write_scf_status)
+                   scf_status_file_name, write_scf_status)
 
 try:
     from .perf import do_profile
@@ -1897,7 +1897,7 @@ class FLEX(RPA):
                 self.H0_eigenvalue = _bk.to_host(self.H0_eigenvalue)
                 self.H0_eigenvector = _bk.to_host(self.H0_eigenvector)
             logger.warning("FLEX IterationMax=0: no SCF step performed; "
-                           "only the convergence status is written.")
+                           "no result other than the convergence status is written.")
             self._scf_record_valid = True
             return
 
@@ -5895,7 +5895,8 @@ class FLEX(RPA):
         energy; chi0q, chiq, sigma and green (``.npz`` appended as numpy
         does); chiq_s and chiq_c (written under their default names when not
         configured); the bond archive and its two sidecar ``.npy`` files; the
-        six pairing files. Values that are not strings are skipped. The
+        six pairing files. A value that is not a string is taken as
+        ``str(value)`` (``None`` is skipped), as the writers do. The
         temporary files of the spin-orbital bond archive and of the pairing
         outputs have random names and are not listed."""
         from hwave.solver import flex_bond
@@ -5903,9 +5904,11 @@ class FLEX(RPA):
         artifacts = []
 
         def add(label, name, npz):
-            if not isinstance(name, str):
+            # a non-string name is written under str(name), as
+            # flex_bond.resolve_output_paths and the pairing writer do
+            if name is None:
                 return None
-            path = os.path.join(path_to_output, name)
+            path = os.path.join(str(path_to_output), str(name))
             if npz:
                 path = npz_path(path)
             artifacts.append(("[file.output] {}".format(label), path))
@@ -6072,8 +6075,12 @@ class FLEX(RPA):
         # save leaves no file behind; a plain run of zero steps has no other
         # result
         if not self._save_scf_status(info_outputfile):
-            logger.info("save_results: no SCF step was performed; only the convergence "
-                        "status is written.")
+            if scf_status_file_name(info_outputfile) != "":
+                logger.info("save_results: no SCF step was performed; only the "
+                            "convergence status is written.")
+            else:
+                logger.info("save_results: no SCF step was performed; nothing is "
+                            "written ([file.output] scf_status is disabled).")
             return
 
         self._init_wavevec()

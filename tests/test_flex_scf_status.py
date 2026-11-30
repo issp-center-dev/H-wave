@@ -20,6 +20,7 @@ import os
 import shutil
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 from unittest import mock
 
@@ -201,6 +202,11 @@ class _Base(unittest.TestCase):
         if np.lib.NumpyVersion(np.__version__) >= "2.0.0":
             self.assertEqual(differ, [])
         else:
+            if differ:
+                # say which branch ran, in the warnings summary of the run
+                warnings.warn("numpy {}: two separate FLEX runs differ in {}; "
+                              "compared to rounding (the one-solve comparison "
+                              "above is byte-exact)".format(np.__version__, differ))
             self._assert_close(on, off, differ)
 
 
@@ -258,12 +264,26 @@ class TestPlain(_Base):
                             if r.levelno >= logging.WARNING]
                 self.assertIn("FLEX did not converge after 0 iterations "
                               "(diff=inf, eps=1.000e-06)", messages)
-                self.assertIn("FLEX IterationMax=0: no SCF step performed; "
-                              "only the convergence status is written.", messages)
+                self.assertIn("FLEX IterationMax=0: no SCF step performed; no result "
+                              "other than the convergence status is written.", messages)
                 self.assertFalse([m for m in messages if "no physics data" in m],
                                  messages)
                 self.assertFalse([m for m in messages if "no results stored" in m],
                                  messages)
+
+    def test_zero_steps_disabled(self):
+        # scf_status = "": nothing is written, and no message claims a file
+        out = self._out("o")
+        inp = _plain_input(out, IterationMax=0)
+        inp["file"]["output"]["scf_status"] = ""
+        with self.assertLogs(_LOGGER, level="INFO") as logs:
+            self._run(inp)
+        self.assertEqual(os.listdir(out), [])
+        messages = [r.getMessage() for r in logs.records]
+        self.assertIn("save_results: no SCF step was performed; nothing is written "
+                      "([file.output] scf_status is disabled).", messages)
+        self.assertFalse([m for m in messages if "only the convergence status" in m],
+                         messages)
 
     def test_disabled(self):
         out = self._out("o")
@@ -387,6 +407,16 @@ class TestRefusals(_Base):
         inp["file"]["output"]["scf_status"] = "gap_bond_singlet.dat"
         self._refused(inp, "same file")
 
+    def test_non_string_name_clash_refused(self):
+        # a non-string output name is written under str(name): a status file
+        # of that name is the same file
+        work = self._out("pair_in")
+        inp = _bond_input(work, self._out("o"), longitudinal_bond_pairing="singlet")
+        inp["eliashberg"] = {"solver_mode": "eigenvalue", "num_eigenvalues": 3}
+        inp["file"]["output"]["gap_bond_singlet"] = 5
+        inp["file"]["output"]["scf_status"] = "5"
+        self._refused(inp, "same file")
+
     def test_backstop_refusal_writes_nothing(self):
         # a direct caller changes [file.output] between solve and save: only
         # the backstop path validation of save_results sees the collision
@@ -431,6 +461,24 @@ class TestSolveScope(_Base):
         with mock.patch.object(FLEX, "_find_mu_dressed",
                                side_effect=RuntimeError("injected")):
             with self.assertRaises(RuntimeError):
+                solver.solve(captured["green_info"], out2)
+        self.assertFalse(solver._scf_record_valid)
+        self._save_again(captured, out2)
+        self.assertNotIn(_STATUS, os.listdir(out2))
+
+    def test_failed_phase_b_resolve_clears_the_flag(self):
+        # runs with flex_hartree_fock: a completed solve, then a failed
+        # re-solve of the same object
+        from hwave.solver import hartree_fock as _hf
+        out = self._out("split")
+        captured = self._solve_captured(_split_input(out, IterationMax=3))
+        solver = captured["solver"]
+        self.assertTrue(solver._scf_record_valid)
+        out2 = self._out("split2")
+        os.makedirs(out2)
+        with mock.patch.object(FLEX, "_calc_self_energy_general",
+                               side_effect=_hf.NonFiniteError("injected")):
+            with self.assertRaises(_hf.NonFiniteError):
                 solver.solve(captured["green_info"], out2)
         self.assertFalse(solver._scf_record_valid)
         self._save_again(captured, out2)
