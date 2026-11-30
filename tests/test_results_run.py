@@ -772,7 +772,8 @@ class TestRpaFlexOutputs(unittest.TestCase):
                           ("energy", "energy.dat")):
             self.assertEqual(run.path(key), run.output_dir / name)
         self.assertNotIn("longitudinal_bond", run.outputs)
-        self.assertNotIn("scf_status", run.outputs)
+        # FLEX writes the convergence status file (default scf_status.dat)
+        self.assertEqual(run.path("scf_status"), run.output_dir / "scf_status.dat")
         # the bond archive needs longitudinal_bond_channels and
         # longitudinal_bond_output_full; its default name is
         # longitudinal_bond.npz
@@ -780,6 +781,35 @@ class TestRpaFlexOutputs(unittest.TestCase):
         self.assertNotIn("longitudinal_bond", run.config["file"]["output"])
         self.assertEqual(run.path("longitudinal_bond"),
                          run.output_dir / "longitudinal_bond.npz")
+
+    def test_flex_scf_status_key(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        out = tmp.resolve() / "output"
+        # the default, a custom name, and "" (disabled)
+        run = open_run(_write_toml(tmp, FLEX_HEAD))
+        self.assertEqual(run.outputs["scf_status"], out / "scf_status.dat")
+        run = open_run(_write_toml(
+            tmp, FLEX_HEAD + '[file.output]\nscf_status = "st.txt"\n'))
+        self.assertEqual(run.outputs["scf_status"], out / "st.txt")
+        run = open_run(_write_toml(tmp, FLEX_HEAD + '[file.output]\nscf_status = ""\n'))
+        self.assertNotIn("scf_status", run.outputs)
+        self.assertNotIn("ignored_output_keys", run.meta)
+        # a key-case variant is not read by FLEX: listed as ignored, and the
+        # solver writes the default file
+        with self.assertLogs("hwave.results.run", level="WARNING"):
+            run = open_run(_write_toml(tmp, FLEX_HEAD + (
+                '[file.output]\nSCF_status = "x.dat"\n')))
+        self.assertEqual(run.meta["ignored_output_keys"], ("[file.output] SCF_status",))
+        self.assertEqual(run.outputs["scf_status"], out / "scf_status.dat")
+        # a name that is not a string (the solver refuses it before solving)
+        run = open_run(_write_toml(tmp, FLEX_HEAD + '[file.output]\nscf_status = 5\n'))
+        self.assertNotIn("scf_status", run.outputs)
+        self.assertEqual(run.meta["invalid_output_keys"], ("[file.output] scf_status",))
+        # RPA writes no status file, whatever is configured
+        run = open_run(_write_toml(
+            tmp, RPA_HEAD + '[file.output]\nscf_status = "s.dat"\n'))
+        self.assertNotIn("scf_status", run.outputs)
 
     def test_flex_channel_names(self):
         tmp = Path(tempfile.mkdtemp())
