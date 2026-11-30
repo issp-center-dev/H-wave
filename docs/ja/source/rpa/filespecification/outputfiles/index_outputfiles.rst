@@ -11,3 +11,4 @@ RPAの出力ファイルに関するファイル形式を記載します。
    :maxdepth: 1
 
    chiq_rpa
+   scf_status_flex
