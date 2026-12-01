@@ -34,6 +34,9 @@ files of that kind, from its content alone (a :class:`FileKind`).
 :func:`open_output` opens one output file without the input file of its run;
 :func:`read_energy` and :func:`read_scf_status` read such a run, every other
 reader needs the input file.
+:func:`discover_run` opens the run of a directory (its input file, or else
+the output files found there by content), and :func:`find_runs` lists the
+H-wave input files under a directory.
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -42,7 +45,7 @@ from hwave.results.chi import (
 from hwave.results.flex import (
     BondArchiveSummary, FlexGreen, FlexSigma, read_bond_archive_summary, read_flex_green,
     read_flex_sigma)
-from hwave.results.discovery import open_output
+from hwave.results.discovery import discover_run, find_runs, open_output
 from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, ResultsError,
     RunRecordError, UnsupportedLayoutError)
@@ -86,5 +89,5 @@ __all__ = [
     "BondArchiveSummary", "read_bond_archive_summary",
     "PairingEigenvalues", "read_pairing_eigenvalues", "PairingGap",
     "read_pairing_gap",
-    "FileKind", "detect_kind", "open_output",
+    "FileKind", "detect_kind", "open_output", "discover_run", "find_runs",
 ]

@@ -339,7 +339,11 @@ class Run:
         was found next to the file), ``sibling_probe`` (``"incomplete"``:
         more than 1000 files next to it, so no status file is used),
         ``unattached_status`` (the status files that incomplete search found
-        and did not use), ``problems`` and ``key_from_argument``.
+        and did not use), ``problems`` and ``key_from_argument``. Found in
+        a directory (:func:`hwave.results.discover_run`): ``probed_dirs``,
+        ``kinds`` (``{str(path): kind}``), ``unmapped``, ``ignored_toml``,
+        ``producers``, ``producer_conflict``, ``steps_unchecked`` and
+        ``note``.
     config_source : str
         ``"toml"`` for a run opened from its input file, ``"none"`` for one
         opened without it. Such a run has ``input_path``, ``mode``,
@@ -349,7 +353,9 @@ class Run:
         raises MissingConfigError.
     candidates : Mapping[str, tuple of Path]
         Read-only. Without the input file: every file found for a key (the
-        opened file, the status files found next to it). A key with two or
+        opened file, the status files found next to it; with
+        :func:`hwave.results.discover_run`, every file of the directory and
+        its ``output`` subdirectory whose content has that key). A key with two or
         more candidates is not in ``outputs``, and :meth:`path` raises
         AmbiguousRunError for it. Empty for a run opened from its input.
     """

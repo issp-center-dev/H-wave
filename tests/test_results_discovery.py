@@ -1,6 +1,8 @@
 """Tests of ``hwave.results.discovery``: runs opened without their input
-file (:func:`hwave.results.open_output`)."""
+file (:func:`hwave.results.open_output`), and the runs of a directory
+(:func:`hwave.results.discover_run`, :func:`hwave.results.find_runs`)."""
 import dataclasses
+import os
 import shutil
 import tempfile
 import unittest
@@ -13,9 +15,10 @@ import tomli
 import hwave.results as results
 from hwave.results import (
     AmbiguousRunError, MissingConfigError, MissingOutputError,
-    UnsupportedLayoutError, open_output, open_run, read_energy, read_scf_status)
+    UnsupportedLayoutError, discover_run, find_runs, open_output, open_run,
+    read_energy, read_scf_status)
 from hwave.results.run import _CONFIG_HINT, OUTPUT_KEYS_ALL, as_run, require_mode
-from tests.results_fixtures import assert_deep_frozen, fixture
+from tests.results_fixtures import assert_deep_frozen, copy_fixture, fixture
 
 #: a valid converged UHFk status file (format version 1)
 STATUS_ROWS = (
@@ -423,6 +426,439 @@ class TestConfigFreeRefusals(_Case):
         st = read_scf_status(open_output(path))
         self.assertEqual(st.iterations, 0)
         self.assertEqual(st.status, "not_converged")
+
+
+# ================================================================ discovery
+
+#: a FLEX energy file (no Energy_* key)
+FLEX_ENERGY = "NCond = 1.0\nSz = 0.0\nChemicalPotential = 0.25\n"
+
+#: the TOML failures of a candidate: content -> text of the message
+BROKEN_TOML = ((b"[mode\n", "not valid TOML"),
+               (b"[mode]\nmode = '\xff'\n", "not valid TOML"))
+
+
+def _real(path):
+    return Path(path).resolve()
+
+
+class _TreeCase(_Case):
+
+    def real_tmpdir(self):
+        return self.tmpdir().resolve()
+
+    def skip_if_root(self):
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("permission bits do not apply to root")
+
+    def lock(self, path, restore):
+        """Remove every permission of ``path`` until the test ends."""
+        self.skip_if_root()
+        os.chmod(path, 0)
+        self.addCleanup(os.chmod, path, restore)
+
+    def copy_run(self, name):
+        toml = copy_fixture(name)
+        self.addCleanup(shutil.rmtree, toml.parent.parent, ignore_errors=True)
+        return toml.resolve()
+
+
+class TestDiscovery(_TreeCase):
+    """discover_run on uhfk_u8 and uhfk_u8_zero_steps trees."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.toml = fixture("uhfk_u8").resolve()
+        cls.zero = fixture("uhfk_u8_zero_steps").resolve()
+
+    def test_single_input_opens_it(self):
+        ref = open_run(self.toml)
+        for arg in (self.toml.parent, str(self.toml.parent)):
+            run = discover_run(arg)
+            self.assertEqual(run.config_source, "toml")
+            self.assertEqual(run.input_path, ref.input_path)
+            self.assertEqual(dict(run.outputs), dict(ref.outputs))
+            self.assertEqual(run.root, ref.root)
+            self.assertEqual(run.mode, "UHFk")
+
+    def test_directory_symlink_resolved(self):
+        link = self.real_tmpdir() / "link"
+        os.symlink(self.toml.parent, link)
+        run = discover_run(link)
+        self.assertEqual(run.input_path, self.toml)
+
+    def test_input_file_outside_refused(self):
+        toml = self.copy_run("uhfk_u8")
+        d = toml.parent
+        other = self.copy(toml, d.parent, "x.toml")
+        os.symlink(other, d / "outside.toml")
+        for arg in ("../x.toml", str(other), "outside.toml"):
+            with self.assertRaises(ValueError) as cm:
+                discover_run(d, input_file=arg)
+            self.assertIn("input_file must name a file in {}".format(d), str(cm.exception))
+            self.assertIn("open other inputs with open_run", str(cm.exception))
+        for arg in ("input.toml", str(toml), Path("input.toml")):
+            self.assertEqual(discover_run(d, input_file=arg).input_path, toml)
+
+    def test_input_file_skips_other_tomls(self):
+        toml = self.copy_run("uhfk_u8")
+        (toml.parent / "broken.toml").write_bytes(b"[mode\n")
+        self.copy(toml, toml.parent, "second.toml")
+        run = discover_run(toml.parent, input_file="input.toml")
+        self.assertEqual(run.input_path, toml)
+
+    def test_non_hwave_toml_ignored(self):
+        toml = self.copy_run("uhfk_u8")
+        (toml.parent / "pyproject.toml").write_text("[tool.x]\na = 1\n")
+        run = discover_run(toml.parent)
+        self.assertEqual(run.input_path, toml)
+
+    def test_other_case_mode_table_not_an_input(self):
+        d = self.real_tmpdir()
+        path = d / "a.toml"
+        path.write_text("[Mode]\nmode = \"UHFk\"\n")
+        with self.assertRaises(MissingConfigError) as cm:
+            discover_run(d)
+        text = str(cm.exception)
+        self.assertIn("no H-wave input and no recognised output in {}".format(d), text)
+        self.assertIn(str(path), text)
+        self.assertIn("not an input: the solver matches [mode] with its exact case", text)
+
+    def test_unreadable_toml_refused(self):
+        toml = self.copy_run("uhfk_u8")
+        broken = toml.parent / "broken.toml"
+        for content, text in BROKEN_TOML:
+            broken.write_bytes(content)
+            with self.assertRaises(UnsupportedLayoutError) as cm:
+                discover_run(toml.parent)
+            self.assertIn(str(broken), str(cm.exception))
+            self.assertIn(text, str(cm.exception))
+            self.assertEqual(cm.exception.path, broken)
+            self.assertEqual(cm.exception.hint,
+                             "fix it, or pass input_file= to choose the input")
+            self.assertEqual(discover_run(toml.parent, input_file="input.toml").input_path,
+                             toml)
+            with self.assertLogs("hwave.results", "WARNING") as logs:
+                self.assertEqual(find_runs(toml.parent), (toml,))
+            self.assertEqual(len(logs.records), 1)
+            self.assertIn(str(broken), logs.output[0])
+
+    def test_unreadable_toml_permission(self):
+        toml = self.copy_run("uhfk_u8")
+        locked = self.copy(toml, toml.parent, "locked.toml")
+        self.lock(locked, 0o600)
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            discover_run(toml.parent)
+        self.assertIn(str(locked), str(cm.exception))
+        self.assertIn("cannot be read (PermissionError: ", str(cm.exception))
+        self.assertEqual(discover_run(toml.parent, input_file="input.toml").input_path, toml)
+        with self.assertLogs("hwave.results", "WARNING") as logs:
+            self.assertEqual(find_runs(toml.parent), (toml,))
+        self.assertIn(str(locked), logs.output[0])
+
+    def test_read_toml_candidate_failures(self):
+        from hwave.results.discovery import _read_toml_candidate
+        d = self.real_tmpdir()
+        raw, why = _read_toml_candidate(d / "gone.toml")
+        self.assertIsNone(raw)
+        self.assertTrue(why.startswith("cannot be read (FileNotFoundError: "), why)
+        (d / "dir.toml").mkdir()
+        raw, why = _read_toml_candidate(d / "dir.toml")
+        self.assertIsNone(raw)
+        self.assertTrue(why.startswith("cannot be read ("), why)
+        with mock.patch("hwave.results.discovery.open", create=True,
+                        side_effect=OSError(5, "Input/output error")):
+            raw, why = _read_toml_candidate(self.toml)
+        self.assertEqual(why, "cannot be read (OSError: [Errno 5] Input/output error)")
+        raw, why = _read_toml_candidate(self.toml)
+        self.assertIsNone(why)
+        self.assertIn("mode", raw)
+
+    def test_vanished_toml_refused(self):
+        toml = self.copy_run("uhfk_u8")
+        gone = self.copy(toml, toml.parent, "gone.toml")
+        from hwave.results import discovery
+        real = discovery._read_toml_candidate
+
+        def vanish(path):
+            if path.name == "gone.toml":
+                os.unlink(path)
+            return real(path)
+        with mock.patch.object(discovery, "_read_toml_candidate", side_effect=vanish):
+            with self.assertRaises(UnsupportedLayoutError) as cm:
+                discover_run(toml.parent)
+        self.assertIn(str(gone), str(cm.exception))
+        self.assertIn("cannot be read (FileNotFoundError: ", str(cm.exception))
+
+    def test_without_toml_maps_by_content(self):
+        toml = self.copy_run("uhfk_u8")
+        ref = open_run(toml)
+        keys = set(ref.outputs)
+        self.assertEqual(keys, {"eigen", "green", "energy", "scf_status", "print_check"})
+        toml.unlink()
+        d = toml.parent
+        inputs = tuple(sorted((p for p in d.iterdir() if p.is_file()), key=str))
+        run = discover_run(d)
+        self.assertEqual(set(run.outputs), keys)
+        for key in keys:
+            self.assertEqual(run.outputs[key], ref.outputs[key], key)
+            self.assertEqual(run.candidates[key], (ref.outputs[key],), key)
+        self.assertEqual(run.config_source, "none")
+        self.assertEqual(run.base_dir_source, "discovery")
+        self.assertIsNone(run.mode)
+        self.assertIsNone(run.input_path)
+        self.assertEqual(run.root, d)
+        self.assertEqual(run.output_dir, d / "output")
+        self.assertEqual(run.meta["probed_dirs"], (d, d / "output"))
+        self.assertEqual(run.meta["unmapped"], inputs)
+        self.assertEqual(run.meta["ignored_toml"], {})
+        self.assertEqual(run.meta["kinds"][str(d / "output" / "energy.dat")], "energy")
+        self.assertEqual(set(run.meta["kinds"]),
+                         {str(p) for p in inputs + tuple(run.outputs.values())})
+        self.assertIn("UHFk", run.meta["producers"])
+        self.assertNotIn("producer_conflict", run.meta)
+        self.assertNotIn("steps_unchecked", run.meta)
+        self.assertIn("grouped by directory and content only", run.meta["note"])
+        e = read_energy(run)
+        self.assertEqual(e.total, read_energy(self.toml).total)
+        self.assertTrue(e.meta["config_free"])
+        self.assertNotIn("steps_unchecked", e.meta)
+        st = read_scf_status(run)
+        self.assertEqual(st.status, read_scf_status(self.toml).status)
+
+    def test_without_toml_two_candidates(self):
+        toml = self.copy_run("uhfk_u8")
+        toml.unlink()
+        out = toml.parent / "output"
+        old = self.copy(out / "energy.dat", out, "energy_old.dat")
+        run = discover_run(toml.parent)
+        self.assertNotIn("energy", run.outputs)
+        self.assertEqual(run.candidates["energy"], (out / "energy.dat", old))
+        self.assertIn("scf_status", run.outputs)
+        with self.assertRaises(AmbiguousRunError):
+            read_energy(run)
+
+    def test_without_toml_outputs_in_root_and_output_dir(self):
+        toml = self.copy_run("uhfk_u8")
+        toml.unlink()
+        d = toml.parent
+        os.replace(d / "output" / "energy.dat", d / "energy.dat")
+        run = discover_run(d)
+        self.assertEqual(run.meta["probed_dirs"], (d, d / "output"))
+        self.assertEqual(run.outputs["energy"], d / "energy.dat")
+        self.assertEqual(run.outputs["scf_status"], d / "output" / "scf_status.dat")
+        self.assertEqual(run.output_dir, d / "output")
+        # a tie keeps the directory itself
+        t = self.real_tmpdir()
+        (t / "output").mkdir()
+        (t / "scf_status.dat").write_text(status_text())
+        (t / "output" / "energy.dat").write_text("Energy_Total = 1.0\nNCond = 1.0\n")
+        run = discover_run(t)
+        self.assertEqual(run.output_dir, t)
+        self.assertEqual(set(run.outputs), {"energy", "scf_status"})
+        # no output directory: only the directory itself is probed
+        u = self.real_tmpdir()
+        (u / "scf_status.dat").write_text(status_text())
+        self.assertEqual(discover_run(u).meta["probed_dirs"], (u,))
+
+    def test_no_status_file_steps_unchecked(self):
+        t = self.real_tmpdir()
+        self.copy(self.toml.parent / "output" / "energy.dat", t)
+        run = discover_run(t)
+        self.assertTrue(run.meta["steps_unchecked"])
+        self.assertTrue(read_energy(run).meta["steps_unchecked"])
+
+    def test_producer_conflict_recorded(self):
+        t = self.real_tmpdir()
+        (t / "output").mkdir()
+        (t / "scf_status.dat").write_text(status_text())
+        (t / "output" / "energy.dat").write_text(FLEX_ENERGY)
+        run = discover_run(t)
+        self.assertEqual(run.meta["producer_conflict"], ("UHFk", "FLEX"))
+        self.assertEqual(run.meta["producers"], ("UHFk", "FLEX"))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_energy(run)
+        self.assertIn("files from different runs", str(cm.exception))
+
+    def test_base_dir_without_toml_refused(self):
+        t = self.real_tmpdir()
+        (t / "scf_status.dat").write_text(status_text())
+        with self.assertRaises(MissingConfigError) as cm:
+            discover_run(t, base_dir=t)
+        self.assertIn("base_dir= locates the paths of an input file; this directory "
+                      "has none", str(cm.exception))
+        self.assertEqual(discover_run(self.toml.parent, base_dir=self.toml.parent).root,
+                         self.toml.parent)
+
+    def test_config_free_zero_step_rule(self):
+        toml = self.copy_run("uhfk_u8_zero_steps")
+        out = toml.parent / "output"
+        self.copy(self.toml.parent / "output" / "energy.dat", out)
+        toml.unlink()
+        run = discover_run(toml.parent)
+        self.assertIn("energy", run.outputs)
+        with self.assertRaises(MissingOutputError) as cm:
+            read_energy(run)
+        self.assertIn(str(out / "scf_status.dat"), cm.exception.hint)
+
+    def test_discover_run_on_file(self):
+        with self.assertRaises(MissingConfigError) as cm:
+            discover_run(self.toml)
+        self.assertIn(str(self.toml), str(cm.exception))
+        self.assertIn("open_run", cm.exception.hint)
+        with self.assertRaises(MissingConfigError) as cm:
+            discover_run(self.toml.parent / "output" / "energy.dat")
+        self.assertIn("open_output", cm.exception.hint)
+        self.assertNotIn("open_run", cm.exception.hint)
+        with self.assertRaises(MissingConfigError):
+            discover_run(self.toml.parent / "nothing")
+
+    def test_unlistable_directory(self):
+        t = self.real_tmpdir()
+        (t / "scf_status.dat").write_text(status_text())
+        (t / "output").mkdir()
+        self.lock(t / "output", 0o700)
+        with self.assertRaises(MissingConfigError) as cm:
+            discover_run(t)
+        self.assertIn("cannot list {} (PermissionError: ".format(t / "output"),
+                      str(cm.exception))
+        with self.assertRaises(MissingConfigError) as cm:
+            discover_run(t / "output")
+        self.assertIn("PermissionError", str(cm.exception))
+
+    def test_output_dir_symlink_probed(self):
+        toml = self.copy_run("uhfk_u8")
+        toml.unlink()
+        d = toml.parent
+        scratch = self.real_tmpdir() / "scratch"
+        shutil.move(str(d / "output"), str(scratch))
+        os.symlink(scratch, d / "output")
+        other = self.real_tmpdir()
+        self.copy(scratch / "energy.dat", other)
+        os.symlink(other, d / "more")           # not probed
+        run = discover_run(d)
+        self.assertEqual(run.meta["probed_dirs"], (d, d / "output"))
+        self.assertEqual(run.outputs["energy"], d / "output" / "energy.dat")
+        self.assertEqual(run.candidates["energy"], (d / "output" / "energy.dat",))
+        self.assertEqual(run.output_dir, d / "output")
+        self.assertEqual(read_energy(run).total, read_energy(self.toml).total)
+
+    def test_frozen(self):
+        toml = self.copy_run("uhfk_u8")
+        toml.unlink()
+        run = discover_run(toml.parent)
+        assert_deep_frozen(run)
+        for name in ("kinds", "ignored_toml"):
+            with self.assertRaises(TypeError):
+                run.meta[name]["x"] = 1
+        with self.assertRaises(TypeError):
+            run.meta["x"] = 1
+        with self.assertRaises(TypeError):
+            run.outputs["x"] = 1
+        with self.assertRaises(TypeError):
+            run.candidates["x"] = 1
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            run.root = None
+
+
+class TestDiscoveryTwoInputs(_TreeCase):
+    """discover_run on the sc_static tree (two inputs)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.toml = fixture("sc_static").resolve()
+
+    def test_two_inputs_ambiguous(self):
+        d = self.toml.parent
+        first, second = d / "input.toml", d / "input_triplet.toml"
+        with self.assertRaises(AmbiguousRunError) as cm:
+            discover_run(d)
+        text = str(cm.exception)
+        self.assertIn(str(first), text)
+        self.assertIn(str(second), text)
+        self.assertLess(text.index(str(first)), text.index(str(second)))
+        self.assertEqual(cm.exception.hint, "pass input_file=<one of them>")
+        run = discover_run(d, input_file="input_triplet.toml")
+        self.assertEqual(run.input_path, second)
+        self.assertEqual(run.input_path, open_run(second).input_path)
+
+    def test_gap_text_not_mapped(self):
+        t = self.real_tmpdir()
+        gap = self.copy(self.toml.parent / "output" / "gap.dat", t)
+        (t / "scf_status.dat").write_text(status_text())
+        run = discover_run(t)
+        self.assertIn(gap, run.meta["unmapped"])
+        self.assertEqual(run.meta["kinds"][str(gap)], "gap_text")
+        self.assertNotIn("eliashberg:gap", run.candidates)
+        with self.assertRaises(UnsupportedLayoutError):
+            open_output(gap)
+        run = open_output(gap, output_key="eliashberg:gap")
+        self.assertEqual(run.outputs["eliashberg:gap"], gap)
+
+
+class TestFindRuns(_TreeCase):
+    """find_runs on trees of uhfk_u8 and rpa_1orb_reduced copies."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.uhfk = fixture("uhfk_u8").resolve()
+        cls.rpa = fixture("rpa_1orb_reduced").resolve()
+
+    def tree(self):
+        t = self.real_tmpdir()
+        shutil.copytree(self.uhfk.parent, t / "a" / "uhfk")
+        shutil.copytree(self.rpa.parent, t / "b" / "rpa")
+        (t / "pyproject.toml").write_text("[tool.x]\na = 1\n")
+        return t, (t / "a" / "uhfk" / "input.toml", t / "b" / "rpa" / "input.toml")
+
+    def test_find_runs(self):
+        t, expected = self.tree()
+        self.assertEqual(find_runs(t), expected)
+        self.assertEqual(find_runs(str(t)), expected)
+        self.assertEqual(find_runs(t, recursive=False), ())
+        self.assertEqual(find_runs(t / "a" / "uhfk", recursive=False), expected[:1])
+        with self.assertRaises(MissingConfigError):
+            find_runs(expected[0])
+        with self.assertRaises(MissingConfigError):
+            find_runs(t / "nothing")
+        link = self.real_tmpdir() / "link"
+        os.symlink(t, link)
+        self.assertEqual(find_runs(link), expected)
+
+    def test_find_runs_symlink_loop(self):
+        t, expected = self.tree()
+        os.symlink(t, t / "loop")
+        os.symlink(t / "a", t / "b" / "rpa" / "back")
+        external = self.real_tmpdir()
+        shutil.copytree(self.uhfk.parent, external / "run")
+        os.symlink(external, t / "ext")              # never entered
+        self.assertEqual(find_runs(t), expected)
+
+    def test_find_runs_unreadable_subdir(self):
+        t, expected = self.tree()
+        locked = t / "c"
+        shutil.copytree(self.uhfk.parent, locked)
+        self.lock(locked, 0o700)
+        with self.assertLogs("hwave.results", "WARNING") as logs:
+            self.assertEqual(find_runs(t), expected)
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn(str(locked), logs.output[0])
+        with self.assertRaises(MissingConfigError) as cm:
+            find_runs(locked)
+        self.assertIn("PermissionError", str(cm.exception))
+
+    def test_symlinked_toml(self):
+        t, expected = self.tree()
+        os.symlink(expected[0], t / "b" / "link.toml")
+        os.symlink(expected[0], t / "a" / "0.toml")       # sorts before the file
+        self.assertEqual(find_runs(t), expected)
+        self.assertEqual(find_runs(t / "b", recursive=False), (t / "b" / "link.toml",))
+        self.assertEqual(find_runs(t / "a"), (t / "a" / "uhfk" / "input.toml",))
+        # two links to a file outside: the first in order
+        os.symlink(expected[1], t / "a" / "z.toml")
+        os.symlink(expected[1], t / "a" / "y.toml")
+        self.assertEqual(find_runs(t / "a", recursive=False),
+                         (t / "a" / "0.toml", t / "a" / "y.toml"))
 
 
 if __name__ == "__main__":
