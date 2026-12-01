@@ -405,10 +405,15 @@ def _config_free_status(run):
     """:func:`read_scf_status` of a run opened without its input file."""
     path = config_free_status_path(run)
     if path is None:
+        if run.meta.get("sibling_probe") == "incomplete":
+            why = ("the search for the status file was incomplete (too many files "
+                   "next to the opened file)")
+        else:
+            why = "no status file was found"
         raise MissingConfigError(
             "the convergence status of the run at {} needs its scf_status file or "
-            "its input file; the run was opened without the input file, and no "
-            "status file was found".format(run.root),
+            "its input file; the run was opened without the input file, and {}"
+            .format(run.root, why),
             path=run.root, hint=_CONFIG_HINT)
     status = _from_status_file(run, path, solver=CONFIG_FREE_SOLVERS,
                                definitions=CONFIG_FREE_DEFINITIONS)

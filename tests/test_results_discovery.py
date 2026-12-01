@@ -138,6 +138,12 @@ class TestConfigFree(_Case):
         self.assertIn(problem, run.meta["problems"])
         e = read_energy(run)
         self.assertTrue(e.meta["steps_unchecked"])
+        self.assertEqual(run.meta["unattached_status"],
+                         ((tmp / "scf_status.dat").resolve(),))
+        with self.assertRaises(MissingConfigError) as cm:
+            read_scf_status(run)
+        self.assertIn("incomplete", str(cm.exception))
+        self.assertNotIn("no status file was found", str(cm.exception))
 
     def test_open_output_two_status_siblings(self):
         tmp = self.tmpdir()
@@ -166,6 +172,7 @@ class TestConfigFree(_Case):
         with self.assertRaises(MissingConfigError) as cm:
             read_scf_status(run)
         self.assertIn("input file", str(cm.exception))
+        self.assertIn("no status file was found", str(cm.exception))
 
     def test_output_key_contradicts_content(self):
         with self.assertRaises(UnsupportedLayoutError) as cm:
@@ -235,6 +242,14 @@ class TestConfigFreeFlex(_Case):
         tmp = self.tmpdir()
         energy = self.copy(self.out / "energy.dat", tmp)
         (tmp / "scf_status.dat").write_text(status_text())
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_energy(open_output(energy))
+        self.assertIn("files from different runs", str(cm.exception))
+
+    def test_producer_conflict_before_zero_step_rule(self):
+        tmp = self.tmpdir()
+        energy = self.copy(self.out / "energy.dat", tmp)
+        (tmp / "scf_status.dat").write_text(status_text(**ZERO_STEP))
         with self.assertRaises(UnsupportedLayoutError) as cm:
             read_energy(open_output(energy))
         self.assertIn("files from different runs", str(cm.exception))

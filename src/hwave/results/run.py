@@ -336,8 +336,10 @@ class Run:
         (:func:`hwave.results.open_output`): ``kinds`` and ``producers``
         (per key, from :func:`hwave.results.detect_kind`), ``probed_dirs``,
         ``note``, and when they apply ``steps_unchecked`` (no status file
-        was found next to the file), ``sibling_probe`` (``"incomplete"``),
-        ``problems`` and ``key_from_argument``.
+        was found next to the file), ``sibling_probe`` (``"incomplete"``:
+        more than 1000 files next to it, so no status file is used),
+        ``unattached_status`` (the status files that incomplete search found
+        and did not use), ``problems`` and ``key_from_argument``.
     config_source : str
         ``"toml"`` for a run opened from its input file, ``"none"`` for one
         opened without it. Such a run has ``input_path``, ``mode``,
