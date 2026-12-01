@@ -407,20 +407,87 @@ class TestEdgeCases(_TempCase):
         self.assertIn("|O", kind.meta["omitted_scalars"]["x"])
         self.assertEqual(calls, [])
 
-    def test_omitted_marker_counts_absent(self):
+    def test_omitted_member_present_value_absent(self):
+        # an omitted 0-d member counts as present for the membership tests and
+        # absent for the value tests
         path = self.tmp / "gap_dynamic.npz"
         np.savez(path, gap=np.zeros((1, 1, 2, 2, 1, 2)), iomega=np.zeros(2),
                  frequency=np.array("dynamic", dtype=object))
         kind = detect_kind(path)
         self.assertEqual(triple(kind), ("npz_unknown", None, ()))
         self.assertIn("frequency", kind.meta["omitted_scalars"])
-        # an omitted FLEX marker is absent: the dynamic gap is not ambiguous
+        # a FLEX marker stored as an object is still a FLEX marker: one of the
+        # two is present, so the archive is ambiguous, never keyed
         np.savez(path, gap=np.zeros((1, 1, 2, 2, 1, 2)), iomega=np.zeros(2),
                  frequency=np.array("dynamic"), state=np.array("x", dtype=object))
         kind = detect_kind(path)
-        self.assertEqual(triple(kind), ("sc_gap_dynamic", "eliashberg:gap_dynamic",
-                                        ("hwave_sc",)))
+        self.assertEqual(triple(kind), ("ambiguous", None, ("FLEX", "hwave_sc")))
+        self.assertEqual(kind.meta["matches"], ("flex_bond_pairing_gap", "sc_gap_dynamic"))
         self.assertIn("state", kind.meta["omitted_scalars"])
+        # both markers as objects next to bond_channels: the FLEX in-process
+        # pairing archive (no key), not the hwave_sc dynamic gap
+        np.savez(path, gap=np.zeros((1, 1, 2, 2, 1, 2)), iomega=np.zeros(2),
+                 frequency=np.array("dynamic"), bond_channels=np.array(True),
+                 scf_converged=np.array(True, dtype=object),
+                 state=np.array("x", dtype=object))
+        self.assertKind(path, "flex_bond_pairing_gap", None, ("FLEX",))
+
+    def test_damaged_zip_directory(self):
+        # a central directory that zipfile refuses with exceptions other than
+        # BadZipFile: an unknown zip version (NotImplementedError) and a
+        # member name flagged UTF-8 that is not UTF-8 (UnicodeDecodeError)
+        source = self.tmp / "source.npz"
+        np.savez(source, chiq=np.zeros((2, 1)))
+        data = source.read_bytes()
+        central = data.index(b"PK\x01\x02")
+
+        def damaged(name, edit):
+            raw = bytearray(data)
+            edit(raw)
+            path = self.tmp / name
+            path.write_bytes(bytes(raw))
+            return path
+
+        def version(raw):
+            raw[central + 6:central + 8] = b"\xff\x00"
+
+        def utf8_name(raw):
+            flags = int.from_bytes(raw[central + 8:central + 10], "little") | 0x800
+            raw[central + 8:central + 10] = flags.to_bytes(2, "little")
+            raw[central + 46] = 0xFF
+
+        for name, edit, cause in (("version.npz", version, "NotImplementedError"),
+                                  ("name.npz", utf8_name, "UnicodeDecodeError")):
+            path = damaged(name, edit)
+            with self.assertRaises(Exception) as ctx:
+                zipfile.ZipFile(path)
+            self.assertEqual(type(ctx.exception).__name__, cause)
+            kind = detect_kind(path)
+            self.assertEqual(triple(kind), ("npz_unreadable", None, ()), name)
+            self.assertEqual(kind.format, "npz")
+            self.assertIn(cause, kind.meta["error"])
+
+    def test_spin_orbital_bond_static_gap(self):
+        # the member set the writer of the spin-orbital bond static gap
+        # archive writes (eliashberg/static.py:1532, so_solve.py:308-345),
+        # with its producer_stage
+        from hwave.solver.eliashberg.so_solve import _so_bond_gap_members
+        members = {name: np.zeros(2) for name in _so_bond_gap_members(listed=True)}
+        members.update(gap=np.zeros((2, 2, 4, 1, 1)),
+                       producer_stage=np.array("sc_so_bond_static"))
+        path = self.tmp / "gap.npz"
+        np.savez(path, **members)
+        kind = detect_kind(path)
+        self.assertEqual(triple(kind), ("sc_so_bond_gap", None, ("hwave_sc",)))
+        self.assertEqual(kind.evidence, ("gap", "producer_stage"))
+
+    def test_scf_token_only_in_header(self):
+        # a scf_converged= token in a comment after the value line is not a
+        # header token
+        path = self.tmp / "eigenvalue.dat"
+        path.write_text("# Dynamic Eliashberg leading eigenvalue\n2.5e-01\n"
+                        "# note scf_converged=true\n")
+        self.assertKind(path, "sc_eigenvalue", "eliashberg:eigenvalue", ("hwave_sc",))
 
     def test_eigenvalue_title_after_data_line(self):
         path = self.tmp / "eigenvalue.dat"
@@ -633,7 +700,8 @@ class TestFileKind(_TempCase):
         self.assertEqual(npz, {
             "flex_bond_archive", "flex_bond_pairing_gap", "sc_gap_dynamic", "sc_gap_npz",
             "flex_chiq", "flex_chiq_s", "flex_chiq_c", "chiq", "chi0q", "flex_sigma",
-            "flex_green", "uhfk_green", "uhfk_eigen", "uhfr_eigen", "uhfk_trans_mod"})
+            "flex_green", "uhfk_green", "uhfk_eigen", "uhfr_eigen", "uhfk_trans_mod",
+            "sc_so_bond_gap"})
         self.assertEqual(text, {
             "scf_status", "energy", "sc_eigenvalue", "flex_bond_pairing_eigenvalue",
             "gap_text", "print_check", "uhfr_initial", "index_value_text",

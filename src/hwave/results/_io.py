@@ -148,9 +148,14 @@ def _members(path):
         raise _missing(path)
     try:
         zf = zipfile.ZipFile(path)
-    except (OSError, zipfile.BadZipFile) as exc:
-        raise UnsupportedLayoutError("{} is not a readable .npz archive: {}"
-                                     .format(path, exc), path=path) from None
+    except Exception as exc:
+        # a damaged central directory raises more than BadZipFile: also
+        # NotImplementedError (an unknown zip version), UnicodeDecodeError (a
+        # member name flagged UTF-8 that is not), ValueError, ...; an OSError
+        # (permission, a file removed meanwhile) is reported the same way
+        raise UnsupportedLayoutError("{} is not a readable .npz archive: {}: {}"
+                                     .format(path, type(exc).__name__, exc),
+                                     path=path, meta={"cause": type(exc).__name__}) from None
     try:
         names = {}
         for entry in zf.namelist():

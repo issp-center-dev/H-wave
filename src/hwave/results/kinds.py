@@ -196,6 +196,13 @@ def _p_sc_gap_npz(f):
     return None
 
 
+def _p_sc_so_bond_gap(f):
+    if "gap" in f.members and "iomega" not in f.members \
+            and _value(f, "producer_stage") == "sc_so_bond_static":
+        return _Match(("gap", "producer_stage"))
+    return None
+
+
 def _p_flex_chiq(f):
     m = f.members
     if {"chiq_s", "chiq_c"} <= m or ("chiq" in m and ("chiq_s" in m or "chiq_c" in m)):
@@ -353,10 +360,13 @@ def _eigenvalue_title(f):
         if line.rstrip() in EIGENVALUE_TITLES:
             if not all(prev.startswith("#") for prev in f.lines[:index]):
                 return None
+            # the header: the comment lines from the top down to the first
+            # line that is not a comment (the value line)
             token = None
             for other in f.lines:
-                if other.startswith("#") and any(
-                        word.startswith(_SCF_TOKEN) for word in other[1:].split()):
+                if not other.startswith("#"):
+                    break
+                if any(word.startswith(_SCF_TOKEN) for word in other[1:].split()):
                     token = other
                     break
             return line, token
@@ -468,6 +478,9 @@ KIND_SIGNATURES = MappingProxyType(dict([
          "meta['bond'] when bond_channels is a member"),
     _sig("sc_gap_npz", "npz", "eliashberg:gap_npz", ("hwave_sc",), _p_sc_gap_npz,
          "gap is a member, iomega is not, producer_stage == 'sc_so_static'"),
+    _sig("sc_so_bond_gap", "npz", None, ("hwave_sc",), _p_sc_so_bond_gap,
+         "gap is a member, iomega is not, producer_stage == 'sc_so_bond_static' "
+         "(the spin-orbital bond static gap of hwave_sc; no output key yet)"),
     _sig("flex_chiq", "npz", "chiq", ("FLEX",), _p_flex_chiq,
          "chiq_s and chiq_c are members, or chiq and one of them (the combined "
          "FLEX archive)"),
@@ -534,7 +547,8 @@ _MIXED_GAP = ("flex_bond_pairing_gap", "sc_gap_dynamic")
 
 def _read_head(path, limit=HEAD_LIMIT):
     """``(the first limit bytes of path, whether the end of the file was
-    reached)``; the only place where the content of a text file is read."""
+    reached)``; the only place where the content of a text file is read
+    (archives are told by their first six bytes, read on their own)."""
     with open(path, "rb") as fh:
         head = fh.read(limit)
         eof = len(head) < limit or fh.read(1) == b""
@@ -612,7 +626,9 @@ def _npz_kind(path):
         return _failed(path, "npz_unreadable", "npz", exc)
     except OSError as exc:
         return _failed(path, "unreadable", "unreadable", exc)
-    members = frozenset(name for name in headers if name not in omitted)
+    # an omitted member is present for the membership tests (its name is in
+    # the header listing) and absent only for the value tests
+    members = frozenset(headers)
     facts = _NpzFacts(members=members, values=MappingProxyType(values), name=path.name)
     meta = {"omitted_scalars": dict(omitted)} if omitted else {}
     return _decide(path, "npz", facts, "npz_unknown",
@@ -659,9 +675,13 @@ def detect_kind(path):
     Every failure to read the file is a kind with ``meta["error"]``:
     ``unreadable`` (an OSError, or not a regular file), ``npz_unreadable`` (a
     zip that cannot be opened or listed, a bad entry, an ``.npy`` header that
-    cannot be parsed) and ``npy_unreadable``. 0-d members that are not read
-    (object, structured, subarray or too large: ``meta["omitted_scalars"]``)
-    count as absent, and the archive is classified from the rest.
+    cannot be parsed; also an OSError raised inside the zip layer, which
+    happens only when the file changes or loses its permissions between the
+    first read and the archive read) and ``npy_unreadable``. 0-d members that
+    are not read (object, structured, subarray or too large:
+    ``meta["omitted_scalars"]``) are present for the membership tests and
+    absent for the value tests; the archive is classified from that
+    evidence, never refused for them.
 
     Raises
     ------
@@ -689,15 +709,20 @@ def detect_kind(path):
     if info.st_size == 0:
         return _make(path, "empty", None, (), "empty")
     try:
+        with open(path, "rb") as fh:
+            magic = fh.read(len(_NPY_MAGIC))
+    except OSError as exc:
+        return _failed(path, "unreadable", "unreadable", exc)
+    if magic.startswith(_NPZ_MAGIC):
+        return _npz_kind(path)
+    if magic.startswith(_NPY_MAGIC):
+        return _npy_kind(path)
+    try:
         head, eof = _read_head(path, HEAD_LIMIT)
     except OSError as exc:
         return _failed(path, "unreadable", "unreadable", exc)
     if not head:
         return _make(path, "empty", None, (), "empty")
-    if head.startswith(_NPZ_MAGIC):
-        return _npz_kind(path)
-    if head.startswith(_NPY_MAGIC):
-        return _npy_kind(path)
     lines = _text_lines(head, eof)
     if lines is None:
         return _make(path, "binary", None, (), "binary")
