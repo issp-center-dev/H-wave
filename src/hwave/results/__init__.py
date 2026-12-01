@@ -37,6 +37,10 @@ reader needs the input file.
 :func:`discover_run` opens the run of a directory (its input file, or else
 the output files found there by content), and :func:`find_runs` lists the
 H-wave input files under a directory.
+:func:`inventory` lists the files of a run, or one file, with their kinds,
+archive members and 0-d markers, without loading an array (an
+:class:`Inventory`; :meth:`Inventory.to_dict` gives it in the versioned
+format ``hwave-results-inventory``).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -49,6 +53,7 @@ from hwave.results.discovery import discover_run, find_runs, open_output
 from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, ResultsError,
     RunRecordError, UnsupportedLayoutError)
+from hwave.results.inventory import Inventory, InventoryEntry, MemberInfo, inventory
 from hwave.results.kinds import FileKind, detect_kind
 from hwave.results.order import (
     OrderParameters, cosine_amplitude, order_parameters_from_density,
@@ -90,4 +95,5 @@ __all__ = [
     "PairingEigenvalues", "read_pairing_eigenvalues", "PairingGap",
     "read_pairing_gap",
     "FileKind", "detect_kind", "open_output", "discover_run", "find_runs",
+    "Inventory", "InventoryEntry", "MemberInfo", "inventory",
 ]
