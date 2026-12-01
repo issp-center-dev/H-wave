@@ -104,9 +104,8 @@ Fixtures (each later task adds the ones it uses):
   [4, 4, 1], Nmat 32, ``energy = "energy.dat"`` and a dynamic
   ``[eliashberg]`` table (``chi0q_mode = "flex"``), then hwave_sc.
 * ``flex_1orb_zero_steps``: a copy of the ``flex_1orb_dynamic`` tree rerun
-  with ``IterationMax = 0`` and no ``[eliashberg]``; the run fails in
-  ``save_results`` (KeyError ``'chi0q'``), so every file is the earlier
-  run's.
+  with ``IterationMax = 0`` and no ``[eliashberg]``; the run writes only
+  ``scf_status.dat`` (zero steps), so every other file is the earlier run's.
 * ``flex_bond``: the docs/tutorial/Hubbard/SC model as a general FLEX run
   with ``flex_hartree_fock``, ``longitudinal_bond_channels`` and
   ``longitudinal_bond_output_full`` (T 1, CellShape [4, 4, 1], Nmat 16,
@@ -820,17 +819,21 @@ def _build_flex_1orb_zero_steps(dest):
     config["mode"]["param"]["IterationMax"] = 0
     del config["eliashberg"]
     _write_toml(toml, config)
-    try:
-        _run(toml)
-    except KeyError as exc:
-        # FLEX with IterationMax = 0 and chi0q configured fails in
-        # save_results (no chi0q was computed); every file on disk is the
-        # earlier run's
-        if exc.args != ("chi0q",):
-            raise
-    else:
-        raise RuntimeError("flex_1orb_zero_steps: the run no longer fails; "
-                           "check which files it writes")
+    output = dest / "output"
+    kept = ("chi0q.npz", "green.npz", "sigma.npz", "energy.dat")
+    before = {name: (output / name).stat().st_mtime_ns for name in kept}
+    # FLEX with IterationMax = 0 writes the convergence status file only
+    # (#381: it used to fail in save_results with KeyError 'chi0q')
+    _run(toml)
+    status = (output / "scf_status.dat").read_text()
+    if "iterations = 0\n" not in status or "converged = false\n" not in status:
+        raise RuntimeError("flex_1orb_zero_steps: scf_status.dat does not record "
+                           "zero steps:\n" + status)
+    after = {name: (output / name).stat().st_mtime_ns for name in kept}
+    if after != before:
+        raise RuntimeError("flex_1orb_zero_steps: the run rewrote an output of the "
+                           "earlier run: {}".format(
+                               sorted(n for n in kept if after[n] != before[n])))
     return toml
 
 

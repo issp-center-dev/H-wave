@@ -432,10 +432,14 @@ def _stored_beta(path, shapes, scalars):
     return float(beta)
 
 
-def _read_payload(run, key, legacy):
+def _read_payload(run, key, legacy, steps_checked=False):
     """The common part of the green and sigma readers: ``(path, shapes,
-    scalars, values, freq, q, provenance, notes, spin_orbital, n)``."""
-    require_scf_steps(run, key)
+    scalars, values, freq, q, provenance, notes, spin_orbital, n)``.
+    ``steps_checked``: the caller has already called
+    :func:`require_scf_steps` for ``key`` (it is not repeated, so its
+    warnings are issued once per read)."""
+    if not steps_checked:
+        require_scf_steps(run, key)
     path = run.path(key)
     shapes = _io.member_shapes(path)
     scalars = _io.scalar_members(path)
@@ -564,7 +568,7 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
         require_scf_steps(run, "sigma")
         _check_flex_identity(run, [green_path, run.path("sigma")], legacy=legacy)
     path, shapes, scalars, values, freq, q, prov, notes, so, norb = _read_payload(
-        run, "sigma", legacy)
+        run, "sigma", legacy, steps_checked=with_green)
     conv = _split_parts(path, shapes, scalars, tuple(shapes["sigma"]))
     static = fluct = None
     meta = _meta(notes, run, norb)

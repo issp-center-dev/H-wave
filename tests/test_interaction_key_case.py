@@ -125,8 +125,12 @@ def _rpa_config(mode="RPA"):
 #: asserted on numpy 2, where repeated runs are bitwise reproducible; on
 #: numpy 1.x the arrays must agree within 1e-11 times their largest
 #: magnitude (about 30 times the largest observed repeat-run noise). Text
-#: outputs are always compared byte for byte, and the reader tests below
-#: check the solver input bit for bit on every numpy.
+#: outputs are compared byte for byte, except the ``residual`` line of the
+#: FLEX ``scf_status.dat`` on numpy 1.x: it is a full-precision norm ratio
+#: carrying the same noise, so it must agree within 1e-11 times
+#: max(1, |residual|) (NaN equal to NaN) while every other line of the file
+#: stays byte-exact. The reader tests below check the solver input bit for
+#: bit on every numpy.
 _NUMPY1_NOISE = 1e-11
 _NUMPY2 = int(np.__version__.split(".")[0]) >= 2
 
@@ -172,6 +176,9 @@ class _CaseMixin:
     def _assert_same_outputs(self, got, ref):
         self.assertEqual(sorted(got), sorted(ref))
         for name in ref:
+            if name == "scf_status.dat" and not _NUMPY2:
+                self._assert_same_status(got[name], ref[name])
+                continue
             if isinstance(ref[name], bytes) or _NUMPY2:
                 self.assertEqual(got[name], ref[name], name)
                 continue
@@ -188,6 +195,23 @@ class _CaseMixin:
                                                err_msg=name + ":" + key)
                 else:
                     np.testing.assert_array_equal(b, a, err_msg=name + ":" + key)
+
+    def _assert_same_status(self, got, ref):
+        """numpy 1.x: every line of the status file byte-exact except the
+        residual, which agrees within the repeat-run noise."""
+        got_lines = got.decode().splitlines()
+        ref_lines = ref.decode().splitlines()
+        self.assertEqual(len(got_lines), len(ref_lines), "scf_status.dat")
+        for g, r in zip(got_lines, ref_lines):
+            if not r.startswith("residual = "):
+                self.assertEqual(g, r, "scf_status.dat")
+                continue
+            self.assertTrue(g.startswith("residual = "), g)
+            a, b = float(r.partition(" = ")[2]), float(g.partition(" = ")[2])
+            if np.isnan(a):
+                self.assertTrue(np.isnan(b), g)
+                continue
+            self.assertLessEqual(abs(b - a), _NUMPY1_NOISE * max(1.0, abs(a)), g)
 
     def _check_duplicate_refused(self, cfg, key):
         cfg = copy.deepcopy(cfg)

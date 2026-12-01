@@ -124,7 +124,7 @@ _OUTPUT_KEYS = {
              "rpa", "export_hamiltonian", "scf_status"),
     "RPA": ("path_to_output", "chi0q", "chiq"),
     "FLEX": ("path_to_output", "energy", "chi0q", "chiq", "chiq_s", "chiq_c",
-             "sigma", "green", "longitudinal_bond"),
+             "sigma", "green", "longitudinal_bond", "scf_status"),
 }
 
 #: ``[log]`` keys each solver reads (exact case); RPA and FLEX write no
@@ -287,12 +287,14 @@ class Run:
         ``meta["unresolved_outputs"]``); ``longitudinal_bond``
         (default ``longitudinal_bond.npz``) when ``[mode.param]
         longitudinal_bond_channels`` and ``longitudinal_bond_output_full``
-        are true. RPA and FLEX write no ``scf_status``. An empty name
-        (``""``) counts as not configured for every key, even where the
-        solver still writes a file for it (UHFr ``eigen = ""`` gives
-        ``<block>_.npz``, UHFk ``eigen = ""`` gives ``.npz``), except FLEX
-        ``chiq_s``/``chiq_c``: their file is written whatever the name, and
-        ``""`` gives ``<path_to_output>/.npz``. For any mode, an
+        are true; ``scf_status`` (default ``scf_status.dat``, ``""``
+        disables it), as UHFr and UHFk. RPA writes no ``scf_status``.
+        An empty name (``""``) counts as not configured for every key,
+        even where the solver still writes a file for it (UHFr
+        ``eigen = ""`` gives ``<block>_.npz``, UHFk ``eigen = ""`` gives
+        ``.npz``), except FLEX ``chiq_s``/``chiq_c``: their file is
+        written whatever the name, and ``""`` gives
+        ``<path_to_output>/.npz``. For any mode, an
         ``[eliashberg]`` table adds the hwave_sc outputs
         ``eliashberg:eigenvalue`` (default ``eigenvalue.dat``),
         ``eliashberg:gap`` (default ``gap.dat``), in spin-orbital static
@@ -615,6 +617,12 @@ def _resolve_k_outputs(mode, out, name, info_output, info_param, spin_orbital,
         bond = out("longitudinal_bond", "longitudinal_bond.npz")
         if bond:
             outputs["longitudinal_bond"] = output_dir / _npz(bond)
+    # the convergence status file (flex.py ``FLEX._save_scf_status``): on by
+    # default, "" disables it, a name that is not a string is refused by
+    # the solver before it solves (listed as invalid)
+    status = out("scf_status", "scf_status.dat")
+    if status:
+        outputs["scf_status"] = output_dir / status
 
 
 def _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs, meta, ignored):

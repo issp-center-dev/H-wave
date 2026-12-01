@@ -409,7 +409,8 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 計算結果
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-収束後、ソルバーは\ ``output``\ ディレクトリに以下の出力ファイルを生成します:
+ソルバーは\ ``output``\ ディレクトリに以下の出力ファイルを生成します
+（\ ``scf_status.dat``\ は収束しなかった場合にも出力されます）:
 
 - ``chi0q.npz``: 裸感受率\ :math:`\chi_0(\mathbf{q}, i\nu_m)`
 - ``chiq_s.npz``: スピン感受率\ :math:`\chi_s(\mathbf{q}, i\nu_m)`
@@ -426,6 +427,9 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
   フィールドを含みます）
 - ``energy.dat``: 粒子数\ ``NCond``\ 、スピン\ ``Sz``\ 、収束した化学ポテンシャル
   ``ChemicalPotential`` :math:`\mu`\ を記載したテキストファイル。
+- ``scf_status.dat``: SCFループの収束状態（収束したか、最後の残差、\ ``eps``\ 、
+  ステップ数）。収束しなかった場合にも出力されます。
+  :ref:`subsec:scf_status_flex.dat`\ を参照。
 
 .. note::
 

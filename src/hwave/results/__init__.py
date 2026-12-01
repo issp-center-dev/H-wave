@@ -23,7 +23,9 @@ values on the q mesh; for FLEX runs that are not spin-orbital
 :func:`read_flex_green` and :func:`read_flex_sigma` read the FLEX Green
 function and self-energy, and :func:`read_bond_archive_summary` describes the
 FLEX bond archive from its headers. :func:`read_scf_status` also gives the
-convergence status of FLEX runs, and :func:`read_energy` reads their
+convergence status of FLEX runs (from their ``scf_status.dat``, checked
+against the input and the convergence record of the outputs; older outputs
+without the file are read as before), and :func:`read_energy` reads their
 ``energy`` file.
 :func:`read_pairing_eigenvalues` and :func:`read_pairing_gap` read the
 eigenvalues and the gap of hwave_sc (the Eliashberg solver).

@@ -1510,3 +1510,20 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   ``.npz`` outputs. Each name must not resolve to the same file as any
   other output of the run (the collision is refused before the calculation
   starts).
+
+- ``scf_status``
+
+  **Type :**
+  String (default value is ``"scf_status.dat"``; FLEX mode only, RPA does not write it)
+
+  **Description :**
+  This parameter specifies the name of the file to store the convergence
+  status of the SCF loop (see :ref:`subsec:scf_status_flex.dat`). It is
+  written by default, also when the loop did not converge; if it is set to
+  an empty string, no output will be generated. The value must be a string,
+  and the file must not be the same file as another result file of the run
+  (as written, including the ``.npz`` suffix and the default names, ignoring
+  case). An input whose other output is named like the status file (for
+  example ``energy = "scf_status.dat"``) is refused before any calculation:
+  set ``scf_status`` to another name or to ``""``. The key is matched
+  exactly.

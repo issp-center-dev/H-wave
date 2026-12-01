@@ -19,7 +19,8 @@ import contextlib
 import os
 import numpy as np
 from requests.structures import CaseInsensitiveDict
-from .base import ParamDict
+from .base import (ParamDict, check_scf_status_path, npz_path,
+                   scf_status_file_name, write_scf_status)
 
 try:
     from .perf import do_profile
@@ -322,6 +323,13 @@ class FLEX(RPA):
     _so_fp_green_map = None
     _so_state_map = None
     _so_dyson_where = None
+    #: True only after a solve of THIS object completed: cleared at solve()
+    #: entry and set at its successful ends. The class default keeps objects
+    #: built with __new__ (no solve) and failed solves from writing the
+    #: convergence status file
+    _scf_record_valid = False
+    #: plain FLEX: |dSigma|/|Sigma| of the last step (NaN before any step)
+    scf_residual = float("nan")
     #: the subject of every refusal / notice of the spin-orbital bond FLEX
     _SO_BOND_HEAD = ("[mode] enable_spin_orbital = true with [mode.param] "
                      "longitudinal_bond_channels = true (FLEX)")
@@ -1499,6 +1507,9 @@ class FLEX(RPA):
         # (tests/test_flex_analytical.py::TestSolveHostRestoreIsSingleSourced)
         # and _second_order_device is FLEX-only state. The host pack
         # (_second_order_factors) is untouched and stays authoritative.
+        # The convergence record is solve-scoped: set again only when this
+        # solve completes, so a failed solve writes no status file
+        self._scf_record_valid = False
         try:
             if getattr(self, "_phase_b_active", False):
                 self._path_to_output = path_to_output
@@ -1767,6 +1778,10 @@ class FLEX(RPA):
         diff = float("inf")
         converged = False
         n_iter_done = 0
+        # the convergence record of this solve (the status file)
+        self.scf_converged = False
+        self.scf_iterations = 0
+        self.scf_residual = float("nan")
         mixer = (_AndersonMixer(self.mix, self.anderson_depth)
                  if self.mixing_scheme == "anderson" else None)
         # log-only record of the iteration (issue #282): Stoner factor lines
@@ -1848,6 +1863,7 @@ class FLEX(RPA):
                 last=diff < self.eps or iteration + 1 == self.max_iter)
 
             n_iter_done = iteration + 1
+            self.scf_residual = float(diff)
             if mixer is not None:
                 sigma = mixer.step(sigma, sigma_new)
             else:
@@ -1881,7 +1897,8 @@ class FLEX(RPA):
                 self.H0_eigenvalue = _bk.to_host(self.H0_eigenvalue)
                 self.H0_eigenvector = _bk.to_host(self.H0_eigenvector)
             logger.warning("FLEX IterationMax=0: no SCF step performed; "
-                           "no results stored.")
+                           "no result other than the convergence status is written.")
+            self._scf_record_valid = True
             return
 
         # Final-output consistency: during the loop green_kw was built from the
@@ -1944,6 +1961,7 @@ class FLEX(RPA):
         green_info["green"] = green_kw
         green_info["physics"] = physics
 
+        self._scf_record_valid = True
         logger.info("End FLEX calculations")
 
     # ------------------------------------------------------------------
@@ -3054,6 +3072,7 @@ class FLEX(RPA):
                 green_info["so_bond_archive"] = self._so_bond_archive_pass(
                     store, gamma_b, green_scf, beta)
                 del green_scf
+        self._scf_record_valid = True
         logger.info("End FLEX calculations")
 
     def _bond_allocate_store(self, xp):
@@ -5863,6 +5882,100 @@ class FLEX(RPA):
         logger.info("save_results: save the spin-orbital bond archive in file {} (layout {})"
                     .format(path, adm.archive.layout))
 
+    #: the pairing outputs of longitudinal_bond_pairing (written by
+    #: eliashberg.bond_io under their flex_bond._DEFAULT_FILES names)
+    _PAIRING_OUTPUTS = ("eliashberg_bond_singlet", "eliashberg_bond_triplet",
+                        "eigenvalue_bond_singlet", "eigenvalue_bond_triplet",
+                        "gap_bond_singlet", "gap_bond_triplet")
+
+    def _output_artifacts(self, info_outputfile):
+        """``[(label, path)]`` of every file a FLEX run can write, made from
+        ``info_outputfile`` and the default names only (no solver state, so
+        it serves objects built with ``__new__`` and every configuration):
+        energy; chi0q, chiq, sigma and green (``.npz`` appended as numpy
+        does); chiq_s and chiq_c (written under their default names when not
+        configured); the bond archive and its two sidecar ``.npy`` files; the
+        six pairing files. A value that is not a string is taken as
+        ``str(value)`` (``None`` is skipped), as the writers do. The
+        temporary files of the spin-orbital bond archive and of the pairing
+        outputs have random names and are not listed."""
+        from hwave.solver import flex_bond
+        path_to_output = info_outputfile.get("path_to_output", "output")
+        artifacts = []
+
+        def add(label, name, npz):
+            # a non-string name is written under str(name), as
+            # flex_bond.resolve_output_paths and the pairing writer do
+            if name is None:
+                return None
+            path = os.path.join(str(path_to_output), str(name))
+            if npz:
+                path = npz_path(path)
+            artifacts.append(("[file.output] {}".format(label), path))
+            return path
+
+        if "energy" in info_outputfile:
+            add("energy", info_outputfile["energy"], False)
+        for key in ("chi0q", "chiq", "sigma", "green"):
+            if key in info_outputfile:
+                add(key, info_outputfile[key], True)
+        for key in ("chiq_s", "chiq_c"):
+            add(key, info_outputfile.get(key, key), True)
+        bond = add("longitudinal_bond",
+                   info_outputfile.get("longitudinal_bond",
+                                       flex_bond._DEFAULT_FILES["longitudinal_bond"]), True)
+        if bond is not None:
+            # the sidecar layout: <stem>_chi_s_w.npy / <stem>_chi_c_w.npy
+            # next to the archive (see save_results)
+            base = os.path.basename(bond)
+            stem = base[:-4] if base.endswith(".npz") else base
+            for member in ("chi_s_w", "chi_c_w"):
+                artifacts.append(("[file.output] longitudinal_bond ({})".format(member),
+                                  os.path.join(os.path.dirname(bond),
+                                               "{}_{}.npy".format(stem, member))))
+        for key in FLEX._PAIRING_OUTPUTS:
+            add(key, info_outputfile.get(key, flex_bond._DEFAULT_FILES[key]),
+                key in flex_bond._NPZ_ARTIFACTS)
+        return artifacts
+
+    def check_output_paths(self, info_outputfile, print_check=None):
+        """Raise ValueError when ``[file.output] scf_status`` is not a string
+        or names the same file as another output of the run. FLEX writes no
+        ``print_check`` file: the argument is accepted and ignored."""
+        check_scf_status_path(info_outputfile, self._output_artifacts(info_outputfile))
+
+    def _plain_zero_steps(self):
+        """Whether the last solve of this object completed with zero steps
+        and without ``flex_hartree_fock`` and ``longitudinal_bond_channels``:
+        such a run has no result other than the status file."""
+        return (bool(self._scf_record_valid)
+                and not bool(getattr(self, "_phase_b_active", False))
+                and int(self.scf_iterations) == 0)
+
+    def _save_scf_status(self, info_outputfile):
+        """Write the convergence status file of the last solve of this
+        object. Nothing is written when no solve of this object completed."""
+        if not self._scf_record_valid:
+            return
+        from hwave.results.status import (FLEX_PLAIN_RESIDUAL_DEFINITION,
+                                          FLEX_RESIDUAL_DEFINITION)
+        phase_b = bool(getattr(self, "_phase_b_active", False))
+        if phase_b:
+            parts = (self.scf_sigma_residual, self.scf_green_residual,
+                     self.scf_component_residual)
+            parts = [float(r) for r in parts]
+            # the largest of the three, or NaN when any of them is not finite
+            residual = (max(parts) if all(np.isfinite(r) for r in parts)
+                        else float("nan"))
+            definition = FLEX_RESIDUAL_DEFINITION
+        else:
+            residual = self.scf_residual
+            definition = FLEX_PLAIN_RESIDUAL_DEFINITION
+        write_scf_status(
+            info_outputfile, solver_name="FLEX", converged=self.scf_converged,
+            residual=residual, eps=float(self.eps), iterations=self.scf_iterations,
+            iteration_max=self.max_iter, residual_definition=definition, log=logger)
+
     @do_profile
     def save_results(self, info_outputfile, green_info):
         """Save FLEX calculation results.
@@ -5875,6 +5988,8 @@ class FLEX(RPA):
             Calculation results.
         """
         logger.info("Save FLEX results")
+        # the [file.output] scf_status name: refused before anything is written
+        self.check_output_paths(info_outputfile)
         path_to_output = info_outputfile["path_to_output"]
         # #88: the fingerprint and state members of a spin-orbital run, built
         # ONCE and merged into chiq, green, sigma and chi0q; the Green digest
@@ -5960,6 +6075,19 @@ class FLEX(RPA):
                     logger.info("save_results: no map was executed (IterationMax=0); the "
                                 "last-map archives chi0q, chiq_s, chiq_c, chiq and the bond "
                                 "archive are omitted.")
+
+        # the convergence status of a plain run of zero steps, its only
+        # result: after every refusal above, so a refused save leaves no file
+        # behind. Every other run writes it after its last output (below)
+        if self._plain_zero_steps():
+            self._save_scf_status(info_outputfile)
+            if scf_status_file_name(info_outputfile) != "":
+                logger.info("save_results: no SCF step was performed; only the "
+                            "convergence status is written.")
+            else:
+                logger.info("save_results: no SCF step was performed; nothing is "
+                            "written ([file.output] scf_status is disabled).")
+            return
 
         self._init_wavevec()
 
@@ -6312,3 +6440,8 @@ class FLEX(RPA):
             from hwave.solver.eliashberg import bond_io as eliashberg_bond_io
             eliashberg_bond_io.write_pairing_outputs(self, info_outputfile, green_info,
                                                      path_to_output)
+
+        # the convergence status: LAST, after every output above, so a save
+        # that fails part-way leaves no status file claiming a completed run
+        # next to missing or stale outputs
+        self._save_scf_status(info_outputfile)
