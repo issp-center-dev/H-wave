@@ -1,7 +1,9 @@
 """Low-level access to H-wave files for the readers of :mod:`hwave.results`.
 
-* :func:`open_npz`, :func:`member_shapes`, :func:`scalar_members`: ``.npz``
-  archives, without pickles; the last two never load an array member.
+* :func:`open_npz`, :func:`member_shapes`, :func:`member_headers`,
+  :func:`scalar_members`, :func:`bounded_scalars`: ``.npz`` archives, without
+  pickles; the last four never load an array member, and
+  :func:`bounded_scalars` reads the 0-d members within fixed size bounds.
 * :func:`read_key_value_text`: the ``key = value`` text of ``energy.dat`` and
   ``scf_status.dat``.
 * :func:`read_geometry`: the UHFk Geometry file.
@@ -32,6 +34,7 @@ Legacy table (``check_markers``), one row per marker:
 """
 import contextlib
 import dataclasses
+import io
 import os
 import zipfile
 from collections.abc import Mapping
@@ -42,7 +45,8 @@ import numpy as np
 from hwave.results._frozen import _freeze
 from hwave.results.errors import MissingOutputError, UnsupportedLayoutError
 
-__all__ = ["open_npz", "npz_member", "member_shapes", "scalar_members", "read_key_value_text",
+__all__ = ["open_npz", "npz_member", "member_shapes", "member_headers", "scalar_members",
+           "bounded_scalars", "read_key_value_text",
            "Geometry", "read_geometry", "MARKER_KINDS", "check_markers",
            "input_file_path", "file_input_value", "solver_check"]
 
@@ -177,6 +181,88 @@ def member_shapes(path):
             except Exception as exc:          # malformed header, bad zip entry
                 raise _bad_member(path, name, exc) from None
     return shapes
+
+
+def member_headers(path):
+    """``{member: (shape, dtype)}`` of the ``.npz`` archive ``path``, read
+    from the ``.npy`` headers only
+    (:func:`hwave.solver.npy_header.read_npy_header`); no array data is read.
+    Zip entries that are not ``.npy`` members are skipped. Raises
+    MissingOutputError for a missing file and UnsupportedLayoutError for an
+    archive or a header that cannot be read, as :func:`member_shapes`."""
+    from hwave.solver.npy_header import read_npy_header
+    headers = {}
+    with _members(path) as (zf, names):
+        for name, entry in names.items():
+            try:
+                with zf.open(entry) as fh:
+                    header = read_npy_header(fh)
+                headers[name] = (tuple(header.shape), header.dtype)
+            except Exception as exc:          # malformed header, bad zip entry
+                raise _bad_member(path, name, exc) from None
+    return headers
+
+
+#: the dtype kinds whose 0-d members :func:`bounded_scalars` reads: bool,
+#: signed and unsigned integers, real and complex floats, unicode and bytes
+_SCALAR_KINDS = "biufcUS"
+
+
+def _scalar_refusal(dtype, max_itemsize):
+    """Why the 0-d member of ``dtype`` is not read, or None."""
+    if (dtype.kind not in _SCALAR_KINDS or dtype.fields is not None
+            or dtype.subdtype is not None):
+        try:
+            descr = np.lib.format.dtype_to_descr(dtype)
+        except Exception:                     # pragma: no cover - defensive
+            descr = dtype.str
+        return "dtype {} not read".format(descr)
+    if dtype.itemsize > max_itemsize:
+        return "itemsize {} > {}".format(dtype.itemsize, max_itemsize)
+    return None
+
+
+def bounded_scalars(path, *, max_itemsize=4096, max_bytes=65536):
+    """``(values, omitted)`` of the 0-d members of the ``.npz`` archive
+    ``path``, read within fixed bounds.
+
+    Only members whose ``.npy`` header has shape ``()`` are considered. A
+    member is read only when its dtype is a plain bool, integer, float,
+    complex, unicode or bytes dtype (no fields, no subarray) of at most
+    ``max_itemsize`` bytes; its zip stream is then read with at most
+    ``max_bytes + 1`` bytes (whatever the zip entry claims) and parsed from
+    memory with ``numpy.lib.format.read_array`` (no pickles). ``values`` maps
+    each member read to a Python scalar, as :func:`scalar_members` gives it.
+    ``omitted`` maps each 0-d member not read to the reason: ``"dtype <descr>
+    not read"``, ``"itemsize <n> > <max_itemsize>"`` or ``"more than
+    <max_bytes> bytes"``. The two are disjoint.
+
+    Raises MissingOutputError for a missing file and UnsupportedLayoutError
+    for an archive, an entry or a header that cannot be read (also a member
+    stream that ends inside its header or data)."""
+    from hwave.solver.npy_header import read_npy_header
+    values, omitted = {}, {}
+    with _members(path) as (zf, names):
+        for name, entry in names.items():
+            try:
+                with zf.open(entry) as fh:
+                    header = read_npy_header(fh)
+                if tuple(header.shape) != ():
+                    continue
+                reason = _scalar_refusal(header.dtype, max_itemsize)
+                if reason is None:
+                    with zf.open(entry) as fh:
+                        raw = fh.read(max_bytes + 1)
+                    if len(raw) > max_bytes:
+                        reason = "more than {} bytes".format(max_bytes)
+                if reason is not None:
+                    omitted[name] = reason
+                    continue
+                arr = np.lib.format.read_array(io.BytesIO(raw), allow_pickle=False)
+                values[name] = _python_scalar(arr)
+            except Exception as exc:          # bad header, bad entry, truncated
+                raise _bad_member(path, name, exc) from None
+    return values, omitted
 
 
 def _python_scalar(arr):

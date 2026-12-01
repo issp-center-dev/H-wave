@@ -29,6 +29,8 @@ without the file are read as before), and :func:`read_energy` reads their
 ``energy`` file.
 :func:`read_pairing_eigenvalues` and :func:`read_pairing_gap` read the
 eigenvalues and the gap of hwave_sc (the Eliashberg solver).
+:func:`detect_kind` tells what an output file holds, and which programs write
+files of that kind, from its content alone (a :class:`FileKind`).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -40,6 +42,7 @@ from hwave.results.flex import (
 from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, ResultsError,
     RunRecordError, UnsupportedLayoutError)
+from hwave.results.kinds import FileKind, detect_kind
 from hwave.results.order import (
     OrderParameters, cosine_amplitude, order_parameters_from_density,
     sum_rule_tolerance)
@@ -79,4 +82,5 @@ __all__ = [
     "BondArchiveSummary", "read_bond_archive_summary",
     "PairingEigenvalues", "read_pairing_eigenvalues", "PairingGap",
     "read_pairing_gap",
+    "FileKind", "detect_kind",
 ]
