@@ -248,8 +248,12 @@ def _read_toml_candidate(path):
     that does not: ``"not valid TOML (...)"`` for a syntax or UTF-8 error,
     ``"cannot be read (<OSError class>: <message>)"`` when it cannot be
     opened or read (permission, vanished after listing, a directory, any
-    other OSError)."""
+    other OSError); ``"larger than 1 MiB (<n> bytes); not read"`` for a
+    file over :data:`_TOML_LIMIT` (H-wave inputs are small)."""
     try:
+        size = os.stat(path).st_size
+        if size > _TOML_LIMIT:
+            return None, "larger than 1 MiB ({} bytes); not read".format(size)
         with open(path, "rb") as fh:
             return tomli.load(fh), None
     except (tomli.TOMLDecodeError, UnicodeDecodeError) as exc:
@@ -276,6 +280,10 @@ def _as_directory(directory, what):
     given = Path(os.fspath(directory))
     if not os.path.lexists(given):
         raise MissingConfigError("directory not found: {}".format(given), path=given)
+    if given.is_symlink() and not given.exists():
+        raise MissingConfigError(
+            "directory not found: {} is a broken symlink".format(given), path=given,
+            hint="pass an existing directory")
     if not given.is_dir():
         try:
             is_input = given.is_file() and _looks_like_input(given)
@@ -322,7 +330,7 @@ def find_runs(root, *, recursive=True) -> tuple:
     symlink, in lexicographic order, or else the first symlink.
 
     A search, not a choice of run: a TOML file that cannot be read or
-    parsed, and a subdirectory that cannot be listed, are logged at
+    parsed or is larger than 1 MiB, and a subdirectory that cannot be listed, are logged at
     WARNING (one record each) and skipped.
 
     Raises
@@ -382,8 +390,8 @@ def discover_run(directory, *, input_file=None, base_dir=None) -> Run:
     Without an input file, the outputs are found by content
     (:func:`hwave.results.detect_kind`): every regular file in
     ``directory`` and in ``directory/output`` (the default
-    ``path_to_output``, also when it is a symlink to a directory; no other
-    subdirectory is entered) whose kind has an output key is a candidate
+    ``path_to_output``, also when it is a symlink to a directory, unless it
+    resolves to ``directory`` itself; no other subdirectory is entered) whose kind has an output key is a candidate
     for that key. The run is opened without an input file
     (``config_source == "none"``, ``base_dir_source == "discovery"``,
     ``mode`` None): ``candidates[key]`` holds every candidate, sorted;
@@ -408,8 +416,8 @@ def discover_run(directory, *, input_file=None, base_dir=None) -> Run:
         recognised output; if ``base_dir`` is given and it has no input
         file.
     UnsupportedLayoutError
-        If a ``*.toml`` file in it cannot be read or parsed (without
-        ``input_file``).
+        If a ``*.toml`` file in it cannot be read or parsed, or is larger
+        than 1 MiB (without ``input_file``).
     AmbiguousRunError
         If it holds two or more input files (without ``input_file``).
     ValueError
@@ -456,7 +464,7 @@ def _config_free_run(directory, ignored):
     """The run of the output files of ``directory`` (no input file)."""
     probed = [directory]
     output = directory / _OUTPUT_SUBDIR
-    if output.is_dir():
+    if output.is_dir() and output.resolve() != directory:
         probed.append(output)
     found, kinds, unmapped, count = {}, {}, [], {}
     producers = {}

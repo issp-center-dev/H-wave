@@ -713,6 +713,41 @@ class TestDiscovery(_TreeCase):
         with self.assertRaises(MissingConfigError):
             discover_run(self.toml.parent / "nothing")
 
+    def test_large_toml(self):
+        from hwave.results.discovery import _TOML_LIMIT
+        toml = self.copy_run("uhfk_u8")
+        big = toml.parent / "big.toml"
+        big.write_text("[mode]\nmode = \"UHFk\"\n# " + "x" * _TOML_LIMIT + "\n")
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            discover_run(toml.parent)
+        self.assertIn("{}: larger than 1 MiB (".format(big), str(cm.exception))
+        self.assertEqual(cm.exception.hint,
+                         "fix it, or pass input_file= to choose the input")
+        self.assertEqual(discover_run(toml.parent, input_file="input.toml").input_path,
+                         toml)
+        with self.assertLogs("hwave.results", "WARNING") as logs:
+            self.assertEqual(find_runs(toml.parent), (toml,))
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn(str(big), logs.output[0])
+        self.assertIn("larger than 1 MiB", logs.output[0])
+
+    def test_output_link_to_directory_itself(self):
+        t = self.real_tmpdir()
+        (t / "scf_status.dat").write_text(status_text())
+        os.symlink(".", t / "output")
+        run = discover_run(t)
+        self.assertEqual(run.meta["probed_dirs"], (t,))
+        self.assertEqual(run.outputs["scf_status"], t / "scf_status.dat")
+
+    def test_broken_symlink_directory(self):
+        t = self.real_tmpdir()
+        os.symlink(t / "gone", t / "link")
+        for call in (discover_run, find_runs):
+            with self.assertRaises(MissingConfigError) as cm:
+                call(t / "link")
+            self.assertIn("is a broken symlink", str(cm.exception))
+            self.assertNotIn("open_output", cm.exception.hint)
+
     def test_unlistable_directory(self):
         t = self.real_tmpdir()
         (t / "scf_status.dat").write_text(status_text())
