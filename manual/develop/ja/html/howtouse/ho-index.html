@@ -165,12 +165,19 @@ q についての静的なピーク、q 点の経路に沿った静的な値、q
 <code class="docutils literal notranslate"><span class="pre">status</span></code>は<code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>です。表の最大値ではありません（表の行には
 逆のパリティのものも含まれます）。<code class="docutils literal notranslate"><span class="pre">parity_residual</span></code>はギャップの k に
 ついてのパリティを調べるだけで、点群（s/d）への分解は行いません。</p></li>
-<li><p><strong>FLEX の収束。</strong> FLEX は<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または
-<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う場合にのみ収束の情報をファイルに記録します。
-それ以外の場合<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>は<code class="docutils literal notranslate"><span class="pre">unknown</span></code>を返し、収束の情報は
-実行ログにあります。そのような計算のファイルには計算を識別する情報がないため、
-同じメッシュで以前に実行した計算の残りのファイルは検出できません。パラメータ点ごとに
-出力ディレクトリを分けてください。</p></li>
+<li><p><strong>FLEX の収束。</strong> FLEX は収束状態のファイル<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>を
+（収束しなかった場合にも）出力し、<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>はそれを読み込みます
+（<a class="reference internal" href="../rpa/filespecification/outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>を参照）。それ以前に出力されたものと
+<code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code>の計算は従来どおり読み込まれます。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う計算ではアーカイブの収束の記録から、
+それ以外は<code class="docutils literal notranslate"><span class="pre">unknown</span></code>（収束の情報は実行ログにあります）です。
+パラメータ点ごとに出力ディレクトリを分けてください。計算が失敗しても、
+以前の計算のステータスファイルはそのまま残ります。<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>は、
+<code class="docutils literal notranslate"><span class="pre">solver</span></code>、<code class="docutils literal notranslate"><span class="pre">residual_definition</span></code>、<code class="docutils literal notranslate"><span class="pre">eps</span></code>、<code class="docutils literal notranslate"><span class="pre">iteration_max</span></code>が入力と
+異なるステータスファイルを拒否し、<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う計算ではアーカイブと食い違うものも拒否します。
+<code class="docutils literal notranslate"><span class="pre">T</span></code>、<code class="docutils literal notranslate"><span class="pre">U</span></code>、フィリングの変更は検出せず、通常の計算には照合できるアーカイブが
+ありません。</p></li>
 <li><p><strong>古いファイルと特別な計算。</strong> 規約の情報を持たない古い H-wave のファイルは
 ヒントつきで拒否されます。<code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>を指定すると、明示した仮定のもとで
 読み込み、その仮定を<code class="docutils literal notranslate"><span class="pre">meta[&quot;legacy_notes&quot;]</span></code>に記録します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が

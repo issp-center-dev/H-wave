@@ -146,12 +146,19 @@ Basic usage
     maximum, whose rows may be of the other parity. ``parity_residual`` is a
     k-parity check of the gap only; no point-group (s/d) decomposition is
     made.
-  - **FLEX convergence.** FLEX records its convergence in the files only with
-    ``flex_hartree_fock`` or ``longitudinal_bond_channels``; otherwise
-    ``read_scf_status`` reports ``unknown`` and the run log has it. Files of
-    such runs carry no run identity, so a file left over from an earlier run
-    at the same mesh cannot be detected: use one output directory per
-    parameter point.
+  - **FLEX convergence.** FLEX writes its convergence status file
+    ``scf_status.dat`` (also when not converged), and ``read_scf_status``
+    reads it (see :ref:`subsec:scf_status_flex.dat`). Outputs written before
+    that, and runs with ``scf_status = ""``, are read as before: from the
+    convergence record in the archives with ``flex_hartree_fock`` or
+    ``longitudinal_bond_channels``, otherwise ``unknown`` (the run log has
+    it). Use one output directory per parameter point: a run that fails
+    leaves the status file of an earlier run in place. ``read_scf_status``
+    refuses a status file whose ``solver``, ``residual_definition``, ``eps``
+    or ``iteration_max`` differs from the input, and, with
+    ``flex_hartree_fock`` or ``longitudinal_bond_channels``, one that
+    disagrees with the archives; it does not detect a changed ``T``, ``U``
+    or filling, and a plain run has no archive to compare with.
   - **Older files and special runs.** A file written by an older H-wave
     without a convention marker is refused with a hint. ``legacy=True``
     reads it with the stated assumption, recorded in ``meta["legacy_notes"]``.

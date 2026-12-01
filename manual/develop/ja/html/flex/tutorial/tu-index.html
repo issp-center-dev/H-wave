@@ -442,7 +442,8 @@ FLEX converged after 64 iterations
 </section>
 <section id="id21">
 <h3>計算結果<a class="headerlink" href="#id21" title="Link to this heading">¶</a></h3>
-<p>収束後、ソルバーは<code class="docutils literal notranslate"><span class="pre">output</span></code>ディレクトリに以下の出力ファイルを生成します:</p>
+<p>ソルバーは<code class="docutils literal notranslate"><span class="pre">output</span></code>ディレクトリに以下の出力ファイルを生成します
+（<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>は収束しなかった場合にも出力されます）:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>: 裸感受率<span class="math notranslate nohighlight">\(\chi_0(\mathbf{q}, i\nu_m)\)</span></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>: スピン感受率<span class="math notranslate nohighlight">\(\chi_s(\mathbf{q}, i\nu_m)\)</span></p></li>
@@ -459,6 +460,9 @@ FLEX converged after 64 iterations
 フィールドを含みます）</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">energy.dat</span></code>: 粒子数<code class="docutils literal notranslate"><span class="pre">NCond</span></code>、スピン<code class="docutils literal notranslate"><span class="pre">Sz</span></code>、収束した化学ポテンシャル
 <code class="docutils literal notranslate"><span class="pre">ChemicalPotential</span></code> <span class="math notranslate nohighlight">\(\mu\)</span>を記載したテキストファイル。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>: SCFループの収束状態（収束したか、最後の残差、<code class="docutils literal notranslate"><span class="pre">eps</span></code>、
+ステップ数）。収束しなかった場合にも出力されます。
+<a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>を参照。</p></li>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">注釈</p>

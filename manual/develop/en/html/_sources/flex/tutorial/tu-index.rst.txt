@@ -432,8 +432,9 @@ The output log shows the SCF convergence:
 Results
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-After convergence, the solver produces the following output files
-in the ``output`` directory:
+The solver produces the following output files in the ``output``
+directory (``scf_status.dat`` is written also when the loop did not
+converge):
 
 - ``chi0q.npz``: Bare susceptibility :math:`\chi_0(\mathbf{q}, i\nu_m)`
 - ``chiq_s.npz``: Spin susceptibility :math:`\chi_s(\mathbf{q}, i\nu_m)`
@@ -450,6 +451,9 @@ in the ``output`` directory:
   "general"``)
 - ``energy.dat``: Text file with the particle number ``NCond``, spin
   ``Sz``, and the converged ``ChemicalPotential`` :math:`\mu`.
+- ``scf_status.dat``: Convergence status of the SCF loop (whether it
+  converged, the last residual, ``eps``, the number of steps), also when
+  not converged; see :ref:`subsec:scf_status_flex.dat`.
 
 .. note::
 

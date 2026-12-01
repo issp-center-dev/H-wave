@@ -174,12 +174,19 @@ status 3). <code class="docutils literal notranslate"><span class="pre">status</
 maximum, whose rows may be of the other parity. <code class="docutils literal notranslate"><span class="pre">parity_residual</span></code> is a
 k-parity check of the gap only; no point-group (s/d) decomposition is
 made.</p></li>
-<li><p><strong>FLEX convergence.</strong> FLEX records its convergence in the files only with
-<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>; otherwise
-<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> reports <code class="docutils literal notranslate"><span class="pre">unknown</span></code> and the run log has it. Files of
-such runs carry no run identity, so a file left over from an earlier run
-at the same mesh cannot be detected: use one output directory per
-parameter point.</p></li>
+<li><p><strong>FLEX convergence.</strong> FLEX writes its convergence status file
+<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code> (also when not converged), and <code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>
+reads it (see <a class="reference internal" href="../rpa/filespecification/outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>). Outputs written before
+that, and runs with <code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code>, are read as before: from the
+convergence record in the archives with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>, otherwise <code class="docutils literal notranslate"><span class="pre">unknown</span></code> (the run log has
+it). Use one output directory per parameter point: a run that fails
+leaves the status file of an earlier run in place. <code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>
+refuses a status file whose <code class="docutils literal notranslate"><span class="pre">solver</span></code>, <code class="docutils literal notranslate"><span class="pre">residual_definition</span></code>, <code class="docutils literal notranslate"><span class="pre">eps</span></code>
+or <code class="docutils literal notranslate"><span class="pre">iteration_max</span></code> differs from the input, and, with
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>, one that
+disagrees with the archives; it does not detect a changed <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">U</span></code>
+or filling, and a plain run has no archive to compare with.</p></li>
 <li><p><strong>Older files and special runs.</strong> A file written by an older H-wave
 without a convention marker is refused with a hint. <code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>
 reads it with the stated assumption, recorded in <code class="docutils literal notranslate"><span class="pre">meta[&quot;legacy_notes&quot;]</span></code>.

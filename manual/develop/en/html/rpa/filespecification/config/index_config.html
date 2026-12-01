@@ -1422,6 +1422,21 @@ names without a <code class="docutils literal notranslate"><span class="pre">.np
 other output of the run (the collision is refused before the calculation
 starts).</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">scf_status</span></code></p>
+<p><strong>Type :</strong>
+String (default value is <code class="docutils literal notranslate"><span class="pre">&quot;scf_status.dat&quot;</span></code>; FLEX mode only, RPA does not write it)</p>
+<p><strong>Description :</strong>
+This parameter specifies the name of the file to store the convergence
+status of the SCF loop (see <a class="reference internal" href="../outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>). It is
+written by default, also when the loop did not converge; if it is set to
+an empty string, no output will be generated. The value must be a string,
+and the file must not be the same file as another result file of the run
+(as written, including the <code class="docutils literal notranslate"><span class="pre">.npz</span></code> suffix and the default names, ignoring
+case). An input whose other output is named like the status file (for
+example <code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">=</span> <span class="pre">&quot;scf_status.dat&quot;</span></code>) is refused before any calculation:
+set <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> to another name or to <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>. The key is matched
+exactly.</p>
+</li>
 </ul>
 </section>
 </section>

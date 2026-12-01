@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>scf_status (FLEX) &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/basic.css?v=b08954a9" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/alabaster.css?v=9814fe92" />
+    <script src="../../../_static/documentation_options.js?v=51b770b3"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" />
+    <link rel="next" title="6. Fluctuation Exchange Approximation (FLEX)" href="../../../flex/flex-index.html" />
+    <link rel="prev" title="chiq and chi0q" href="chiq_rpa.html" />
+   
+  <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="scf-status-flex">
+<span id="subsec-scf-status-flex-dat"></span><h1>scf_status (FLEX)<a class="headerlink" href="#scf-status-flex" title="Link to this heading">¶</a></h1>
+<p>The convergence status of the self-consistent (SCF) loop of a FLEX run:
+whether it converged, the last residual, the convergence threshold and the
+number of steps. It is the same file, in the same format (version 1), as
+the one written by the UHF solvers (see <a class="reference internal" href="../../../uhfk/filespecification/outputfiles_uhfk/scf_status_uhfk.html#subsec-scf-status-uhfk-dat"><span class="std std-ref">scf_status</span></a>).
+The file is written by default as <code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code> in the output
+directory, after every other result file of the run, and also when the
+loop did not converge. A save that fails part-way (for example a full disk)
+therefore leaves no new status file. Its name is set by the keyword <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> in the
+<code class="docutils literal notranslate"><span class="pre">file.output</span></code> section; <code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code> disables it. The RPA solver is
+not self-consistent and does not write this file.</p>
+<p>An example of the file is shown as follows (the FLEX tutorial
+<code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/FLEX/1orb</span></code>; the last digits of <code class="docutils literal notranslate"><span class="pre">residual</span></code> can
+differ between platforms and NumPy versions).</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>format_version = 1
+solver = FLEX
+converged = true
+residual = 9.241239264910247e-07
+eps = 1e-06
+iterations = 64
+iteration_max = 100
+residual_definition = relative_frobenius:flex_sigma
+note =
+</pre></div>
+</div>
+<section id="file-format">
+<h2>File format<a class="headerlink" href="#file-format" title="Link to this heading">¶</a></h2>
+<p>Each line is exactly <code class="docutils literal notranslate"><span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code> followed by a newline, with one space
+on each side of <code class="docutils literal notranslate"><span class="pre">=</span></code> and no other padding. The keys always appear in the
+order below. An empty value leaves the line as <code class="docutils literal notranslate"><span class="pre">key</span> <span class="pre">=</span></code> followed by one
+space and the newline (for example <code class="docutils literal notranslate"><span class="pre">note</span> <span class="pre">=</span></code> in an ordinary run).</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">format_version</span> <span class="pre">=</span> <span class="pre">1</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">solver</span> <span class="pre">=</span> <span class="pre">FLEX</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">[converged]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">[residual]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eps</span> <span class="pre">=</span> <span class="pre">[eps]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">[iterations]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">iteration_max</span> <span class="pre">=</span> <span class="pre">[iteration_max]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">residual_definition</span> <span class="pre">=</span> <span class="pre">[residual_definition]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">note</span> <span class="pre">=</span> <span class="pre">[note]</span></code></p></li>
+</ul>
+</section>
+<section id="parameters">
+<h2>Parameters<a class="headerlink" href="#parameters" title="Link to this heading">¶</a></h2>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">[converged]</span></code></p>
+<p><strong>Type :</strong>
+<code class="docutils literal notranslate"><span class="pre">true</span></code> or <code class="docutils literal notranslate"><span class="pre">false</span></code></p>
+<p><strong>Description :</strong>
+<code class="docutils literal notranslate"><span class="pre">true</span></code> when the loop stopped because it converged. The criterion
+depends on the run (see <code class="docutils literal notranslate"><span class="pre">[residual_definition]</span></code>).</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[residual]</span></code></p>
+<p><strong>Type :</strong>
+Float (Python <code class="docutils literal notranslate"><span class="pre">repr</span></code> of the value, full precision), or <code class="docutils literal notranslate"><span class="pre">nan</span></code></p>
+<p><strong>Description :</strong>
+The residual of the last completed step, computed before mixing. Its
+definition depends on the run (see below). <code class="docutils literal notranslate"><span class="pre">nan</span></code> when no step was
+performed, or when the residual of the last step was not finite (see
+<code class="docutils literal notranslate"><span class="pre">[note]</span></code>).</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[eps]</span></code></p>
+<p><strong>Type :</strong>
+Float</p>
+<p><strong>Description :</strong>
+The convergence threshold (<code class="docutils literal notranslate"><span class="pre">EPS</span></code> in <code class="docutils literal notranslate"><span class="pre">mode.param</span></code>). A float <code class="docutils literal notranslate"><span class="pre">EPS</span></code>
+below 1 is the threshold itself; otherwise the threshold is
+<span class="math notranslate nohighlight">\(10^{-\mathrm{EPS}}\)</span>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[iterations]</span></code></p>
+<p><strong>Type :</strong>
+Integer</p>
+<p><strong>Description :</strong>
+The number of completed SCF steps, the converged step included.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[iteration_max]</span></code></p>
+<p><strong>Type :</strong>
+Integer</p>
+<p><strong>Description :</strong>
+<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> of <code class="docutils literal notranslate"><span class="pre">mode.param</span></code>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[residual_definition]</span></code></p>
+<p><strong>Type :</strong>
+String</p>
+<p><strong>Description :</strong>
+Which residual <code class="docutils literal notranslate"><span class="pre">[residual]</span></code> is, and with it the convergence rule. It
+is one of the two names below, according to the run.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[note]</span></code></p>
+<p><strong>Type :</strong>
+String (may be empty)</p>
+<p><strong>Description :</strong>
+Empty for an ordinary run. Otherwise one of:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">SCF</span> <span class="pre">step</span> <span class="pre">performed</span></code>: <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> gives no step (zero steps,
+see below);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">not</span> <span class="pre">finite</span> <span class="pre">after</span> <span class="pre">step</span> <span class="pre">&lt;n&gt;</span></code>: the residual of the last
+completed step <code class="docutils literal notranslate"><span class="pre">&lt;n&gt;</span></code> was NaN or infinite; <code class="docutils literal notranslate"><span class="pre">residual</span></code> is then
+<code class="docutils literal notranslate"><span class="pre">nan</span></code> and <code class="docutils literal notranslate"><span class="pre">converged</span></code> is <code class="docutils literal notranslate"><span class="pre">false</span></code>.</p></li>
+</ul>
+</li>
+</ul>
+</section>
+<section id="the-residual-and-the-convergence-rule">
+<h2>The residual and the convergence rule<a class="headerlink" href="#the-residual-and-the-convergence-rule" title="Link to this heading">¶</a></h2>
+<p><strong>Plain runs</strong> (neither <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> nor
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>): <code class="docutils literal notranslate"><span class="pre">residual_definition</span> <span class="pre">=</span>
+<span class="pre">relative_frobenius:flex_sigma</span></code>. The residual is</p>
+<div class="math notranslate nohighlight" id="equation-rpa-filespecification-outputfiles-scf-status-flex-0">
+<span class="eqno">(5.15)<a class="headerlink" href="#equation-rpa-filespecification-outputfiles-scf-status-flex-0" title="Link to this equation">¶</a></span>\[R = \frac{\lVert \Sigma_{\rm new} - \Sigma_{\rm old} \rVert_F}
+         {\lVert \Sigma_{\rm new} \rVert_F},\]</div>
+<p>over the whole self-energy array (the bare difference
+<span class="math notranslate nohighlight">\(\lVert \Sigma_{\rm new} - \Sigma_{\rm old} \rVert_F\)</span> when
+<span class="math notranslate nohighlight">\(\lVert \Sigma_{\rm new} \rVert_F &lt; 10^{-30}\)</span>). The run is converged
+when <span class="math notranslate nohighlight">\(R &lt; \mathrm{eps}\)</span> after a step; one such step is enough.</p>
+<p><strong>Runs with</strong> <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> <strong>or</strong> <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>:
+<code class="docutils literal notranslate"><span class="pre">residual_definition</span> <span class="pre">=</span> <span class="pre">flex_max_sigma_green_component</span></code>. Each step
+computes three residuals, all before mixing: the relative change of the
+self-energy <span class="math notranslate nohighlight">\(\Sigma\)</span> (the same quantity as above), the relative change
+of the Green function <span class="math notranslate nohighlight">\(G\)</span>, and the relative change of the two
+components of the split self-energy (static and fluctuating part). The
+file’s <code class="docutils literal notranslate"><span class="pre">residual</span></code> is the largest of the three, or <code class="docutils literal notranslate"><span class="pre">nan</span></code> when any of
+them is not finite. The run is converged only after <strong>three consecutive
+steps</strong> in which all three residuals are below <code class="docutils literal notranslate"><span class="pre">eps</span></code>. The status file
+records the outcome (<code class="docutils literal notranslate"><span class="pre">converged</span></code>), not this count, so a run that stops at
+<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> with <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">&lt;</span> <span class="pre">eps</span></code> can still be <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>:
+this is valid, and the file is not inconsistent.</p>
+</section>
+<section id="invariants">
+<h2>Invariants<a class="headerlink" href="#invariants" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">eps</span></code> is finite and positive.</p></li>
+<li><p><span class="math notranslate nohighlight">\(0 \le\)</span> <code class="docutils literal notranslate"><span class="pre">iterations</span></code> <span class="math notranslate nohighlight">\(\le\)</span> <code class="docutils literal notranslate"><span class="pre">iteration_max</span></code>.</p></li>
+<li><p>If <code class="docutils literal notranslate"><span class="pre">iterations</span></code> &gt; 0, <code class="docutils literal notranslate"><span class="pre">residual</span></code> is finite and non-negative, or it is
+<code class="docutils literal notranslate"><span class="pre">nan</span></code> together with the note <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">not</span> <span class="pre">finite</span> <span class="pre">after</span> <span class="pre">step</span> <span class="pre">&lt;n&gt;</span></code>.</p></li>
+<li><p>If <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">true</span></code>, then <code class="docutils literal notranslate"><span class="pre">iterations</span></code> &gt; 0 and <code class="docutils literal notranslate"><span class="pre">residual</span></code> &lt;
+<code class="docutils literal notranslate"><span class="pre">eps</span></code>. The converse does not hold for the runs with
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> (three
+consecutive steps are needed).</p></li>
+<li><p>If <code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">0</span></code>, then <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">nan</span></code>.</p></li>
+</ul>
+</section>
+<section id="runs-without-any-scf-step">
+<h2>Runs without any SCF step<a class="headerlink" href="#runs-without-any-scf-step" title="Link to this heading">¶</a></h2>
+<p>When <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> gives zero steps, the status file is written with
+<code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">nan</span></code> and the note
+<code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">SCF</span> <span class="pre">step</span> <span class="pre">performed</span></code>. In a plain run <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> gives zero steps
+as <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">0.5</span></code> or <code class="docutils literal notranslate"><span class="pre">false</span></code>; a run with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>
+or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> requires an integer, so there only <code class="docutils literal notranslate"><span class="pre">0</span></code>
+does. What else is written depends on the run.</p>
+<ul class="simple">
+<li><p>A plain run writes <strong>only</strong> <code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>. <code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">green</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sigma</span></code>, the susceptibilities and the other outputs are not written.
+With <code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code> nothing at all is written. Earlier versions
+stopped with <code class="docutils literal notranslate"><span class="pre">KeyError:</span> <span class="pre">'chi0q'</span></code> in this case (part of issue #381).</p></li>
+<li><p>A run with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>
+also writes <code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">green</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma</span></code> of the start state, as
+before. The last-map outputs (<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>,
+<code class="docutils literal notranslate"><span class="pre">chiq</span></code> and the bond archive) are omitted, because no step produced
+them.</p></li>
+</ul>
+<p>A negative <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> is not covered here: it is still an error of the
+solver (issue #381).</p>
+</section>
+<section id="stale-files-after-a-failed-run">
+<h2>Stale files after a failed run<a class="headerlink" href="#stale-files-after-a-failed-run" title="Link to this heading">¶</a></h2>
+<p>A solve that raises an error (for example a failed chemical-potential
+search, or a non-finite value in a run with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>) writes
+no result file, and removes none. The status file of an earlier run in the
+same output directory therefore <strong>stays</strong>. Use one output directory
+(<code class="docutils literal notranslate"><span class="pre">path_to_output</span></code>) per parameter point, so that a file left over from
+another run is never read as the result of this one.</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results.read_scf_status</span></code> catches the common mismatches, but not all
+of them:</p>
+<ul class="simple">
+<li><p>It refuses a status file whose <code class="docutils literal notranslate"><span class="pre">solver</span></code> or <code class="docutils literal notranslate"><span class="pre">residual_definition</span></code> is
+not that of the input, and, for <code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> itself, one whose
+<code class="docutils literal notranslate"><span class="pre">eps</span></code> or <code class="docutils literal notranslate"><span class="pre">iteration_max</span></code> differs from the input. The other FLEX
+readers of the package only emit a warning for a differing <code class="docutils literal notranslate"><span class="pre">EPS</span></code> or
+<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>, and read the file.</p></li>
+<li><p>For a run with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>
+it also compares the file with the convergence record stored in every
+archive present (<code class="docutils literal notranslate"><span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma</span></code>, the susceptibilities and the bond
+archive) and refuses the files as coming from different runs when any
+of them disagrees.</p></li>
+<li><p>It does <strong>not</strong> detect a changed <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">U</span></code> or filling. A plain run has
+no archive record to compare with.</p></li>
+</ul>
+<p>Some <code class="docutils literal notranslate"><span class="pre">EPS</span></code> values are accepted by the solver but give the reader no
+threshold to compare with (a float <code class="docutils literal notranslate"><span class="pre">EPS</span> <span class="pre">&lt;=</span> <span class="pre">0</span></code>, a string such as <code class="docutils literal notranslate"><span class="pre">&quot;6&quot;</span></code>,
+or a boolean). The status file of such a run is written, but
+<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> refuses it; the other FLEX readers emit a warning and
+read the run’s files.</p>
+</section>
+<section id="how-the-file-is-read">
+<h2>How the file is read<a class="headerlink" href="#how-the-file-is-read" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results.read_scf_status</span></code> uses the status file as the source of a
+FLEX run (<code class="docutils literal notranslate"><span class="pre">source_kind</span> <span class="pre">=</span> <span class="pre">&quot;scf_status&quot;</span></code>). Outputs written before FLEX wrote
+the file, and runs with <code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code>, are read as before: a run with
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> from the
+convergence record in its archives, any other run is <code class="docutils literal notranslate"><span class="pre">unknown</span></code>
+(its convergence is only in the run log).</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The key name <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> is matched exactly, like the other keys of
+<code class="docutils literal notranslate"><span class="pre">file.output</span></code>: <code class="docutils literal notranslate"><span class="pre">SCF_Status</span></code> is not the same key. Its value must be a
+string, and the status file must not be the same file as another result
+file of the run. Files are compared as they are written: after resolving
+the path and symbolic links, ignoring case on every platform
+(<code class="docutils literal notranslate"><span class="pre">Energy.dat</span></code> is <code class="docutils literal notranslate"><span class="pre">energy.dat</span></code>), with the <code class="docutils literal notranslate"><span class="pre">.npz</span></code> that NumPy appends
+and with the default names (<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code>
+and the pairing outputs). The check covers every name the solver can
+write, also the outputs that a given configuration does not produce. An
+input in which another output is named like the status file (for example
+<code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">=</span> <span class="pre">&quot;scf_status.dat&quot;</span></code>) is refused before any calculation starts:
+set <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> to another name, or to <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>. The status file of a
+UHF run and that of a FLEX run in one <code class="docutils literal notranslate"><span class="pre">path_to_output</span></code> overwrite each
+other, and the reader refuses the mismatch (<code class="docutils literal notranslate"><span class="pre">solver</span> <span class="pre">'FLEX',</span> <span class="pre">but</span> <span class="pre">the</span>
+<span class="pre">input</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">UHFk</span> <span class="pre">run</span></code>); keep one output directory per run.</p>
+</div>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<p class="logo">
+  <a href="../../../index.html">
+    <img class="logo" src="../../../_static/Hwave_logo.png" alt="Logo" />
+    
+  </a>
+</p>
+
+
+
+
+
+
+
+
+<h3>Navigation</h3>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. What is H-wave?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. Basic usage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">5. Random Phase Approximation (RPA)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. Tutorial</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">5.2. Tutorial: Eliashberg equation solver</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.3. File specifications</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.3.1. Parameter files</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../inputfiles/index_inputfiles.html">5.3.2. Input files for RPA</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles.html">5.3.3. Output files of RPA</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="../../../index.html">Documentation overview</a><ul>
+  <li><a href="../../rpa-index.html"><span class="section-number">5. </span>Random Phase Approximation (RPA)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">5.3. </span>File specifications</a><ul>
+  <li><a href="index_outputfiles.html"><span class="section-number">5.3.3. </span>Output files of RPA</a><ul>
+      <li>Previous: <a href="chiq_rpa.html" title="previous chapter">chiq and chi0q</a></li>
+      <li>Next: <a href="../../../flex/flex-index.html" title="next chapter"><span class="section-number">6. </span>Fluctuation Exchange Approximation (FLEX)</a></li>
+  </ul></li>
+  </ul></li>
+  </ul></li>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../../../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;2022-, The University of Tokyo.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../../../_sources/rpa/filespecification/outputfiles/scf_status_flex.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

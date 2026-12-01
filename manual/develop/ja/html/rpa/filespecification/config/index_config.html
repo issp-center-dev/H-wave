@@ -1188,6 +1188,15 @@ IR 基底にフィットさせた際の、成分ごとの相対残差の拒否�
 拡張子が付加されます。他の出力ファイルと同じファイルに解決される
 指定は、計算開始前に拒否されます。</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">scf_status</span></code></p>
+<p><strong>形式 :</strong> str型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">&quot;scf_status.dat&quot;</span></code>。FLEXモードのみで、RPAは出力しません)</p>
+<p><strong>説明 :</strong>
+SCFループの収束状態 (<a class="reference internal" href="../outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>) を出力するファイル名を指定します。
+デフォルトで出力され、収束しなかった場合にも出力されます。空文字列<code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>を指定した場合には出力されません。
+値は文字列でなければならず、その計算の他の結果ファイル (<code class="docutils literal notranslate"><span class="pre">.npz</span></code>の付加やデフォルトの名前を含め、大文字・小文字を区別せずに比較した、実際に書かれるファイル) と同じファイルにはできません。
+他の出力がステータスファイルと同じ名前になっている入力 (例えば<code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">=</span> <span class="pre">&quot;scf_status.dat&quot;</span></code>) は、計算開始前にエラーとなります。<code class="docutils literal notranslate"><span class="pre">scf_status</span></code>を別の名前にするか<code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>にしてください。
+キー名は完全一致で照合されます。</p>
+</li>
 </ul>
 </section>
 </section>

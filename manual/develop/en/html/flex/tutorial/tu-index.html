@@ -465,8 +465,9 @@ FLEX converged after 64 iterations
 </section>
 <section id="results">
 <h3>Results<a class="headerlink" href="#results" title="Link to this heading">¶</a></h3>
-<p>After convergence, the solver produces the following output files
-in the <code class="docutils literal notranslate"><span class="pre">output</span></code> directory:</p>
+<p>The solver produces the following output files in the <code class="docutils literal notranslate"><span class="pre">output</span></code>
+directory (<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code> is written also when the loop did not
+converge):</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>: Bare susceptibility <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q}, i\nu_m)\)</span></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>: Spin susceptibility <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q}, i\nu_m)\)</span></p></li>
@@ -483,6 +484,9 @@ convergence provenance; see <a class="reference internal" href="#flex-bond-hf-tu
 <span class="pre">&quot;general&quot;</span></code>)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">energy.dat</span></code>: Text file with the particle number <code class="docutils literal notranslate"><span class="pre">NCond</span></code>, spin
 <code class="docutils literal notranslate"><span class="pre">Sz</span></code>, and the converged <code class="docutils literal notranslate"><span class="pre">ChemicalPotential</span></code> <span class="math notranslate nohighlight">\(\mu\)</span>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>: Convergence status of the SCF loop (whether it
+converged, the last residual, <code class="docutils literal notranslate"><span class="pre">eps</span></code>, the number of steps), also when
+not converged; see <a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>.</p></li>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>

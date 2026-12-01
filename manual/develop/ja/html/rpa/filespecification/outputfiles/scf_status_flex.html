@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+
+<html lang="ja" data-content_root="../../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>scf_status (FLEX) &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/basic.css?v=b08954a9" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/alabaster.css?v=9814fe92" />
+    <script src="../../../_static/documentation_options.js?v=c8adcb1d"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/translations.js?v=4755f45a"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <link rel="index" title="索引" href="../../../genindex.html" />
+    <link rel="search" title="検索" href="../../../search.html" />
+    <link rel="next" title="6. ゆらぎ交換近似 (FLEX)" href="../../../flex/flex-index.html" />
+    <link rel="prev" title="chiq, chi0q" href="chiq_rpa.html" />
+   
+  <link rel="stylesheet" href="../../../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="scf-status-flex">
+<span id="subsec-scf-status-flex-dat"></span><h1>scf_status (FLEX)<a class="headerlink" href="#scf-status-flex" title="Link to this heading">¶</a></h1>
+<p>FLEX計算の自己無撞着(SCF)ループの収束状態 (収束したか、最後の残差、収束判定値、ステップ数) を出力します。
+UHF系ソルバーが出力するものと同じファイル・同じ形式 (バージョン1) です (<a class="reference internal" href="../../../uhfk/filespecification/outputfiles_uhfk/scf_status_uhfk.html#subsec-scf-status-uhfk-dat"><span class="std std-ref">scf_status</span></a> を参照)。
+このファイルはデフォルトで出力ディレクトリに<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>として、その計算の他のすべての結果ファイルの後に出力され、収束しなかった場合にも出力されます。
+したがって、出力の途中で失敗した場合 (ディスクが一杯になった場合など) は、新しいステータスファイルは出力されません。
+ファイル名は<code class="docutils literal notranslate"><span class="pre">file.output</span></code>セクションのキーワード<code class="docutils literal notranslate"><span class="pre">scf_status</span></code>で指定でき、<code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code>とすると出力されません。
+RPAソルバーは自己無撞着ではないため、このファイルを出力しません。</p>
+<p>以下にファイル例を記載します (FLEXのチュートリアル<code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/FLEX/1orb</span></code>。<code class="docutils literal notranslate"><span class="pre">residual</span></code>の末尾の桁はプラットフォームやNumPyのバージョンによって異なることがあります)。</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>format_version = 1
+solver = FLEX
+converged = true
+residual = 9.241239264910247e-07
+eps = 1e-06
+iterations = 64
+iteration_max = 100
+residual_definition = relative_frobenius:flex_sigma
+note =
+</pre></div>
+</div>
+<section id="id1">
+<h2>ファイル形式<a class="headerlink" href="#id1" title="Link to this heading">¶</a></h2>
+<p>各行はちょうど<code class="docutils literal notranslate"><span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code>と改行からなり、<code class="docutils literal notranslate"><span class="pre">=</span></code>の両側に空白を1つずつ置き、それ以外の空白は入りません。
+キーは常に以下の順に並びます。値が空のときは<code class="docutils literal notranslate"><span class="pre">key</span> <span class="pre">=</span></code>の後に空白1つと改行だけが続きます (通常の計算の<code class="docutils literal notranslate"><span class="pre">note</span> <span class="pre">=</span></code>など)。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">format_version</span> <span class="pre">=</span> <span class="pre">1</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">solver</span> <span class="pre">=</span> <span class="pre">FLEX</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">[converged]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">[residual]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eps</span> <span class="pre">=</span> <span class="pre">[eps]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">[iterations]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">iteration_max</span> <span class="pre">=</span> <span class="pre">[iteration_max]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">residual_definition</span> <span class="pre">=</span> <span class="pre">[residual_definition]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">note</span> <span class="pre">=</span> <span class="pre">[note]</span></code></p></li>
+</ul>
+</section>
+<section id="id2">
+<h2>パラメータ<a class="headerlink" href="#id2" title="Link to this heading">¶</a></h2>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">[converged]</span></code></p>
+<p><strong>形式 :</strong> <code class="docutils literal notranslate"><span class="pre">true</span></code>または<code class="docutils literal notranslate"><span class="pre">false</span></code></p>
+<p><strong>説明 :</strong>
+収束してループが終了した場合に<code class="docutils literal notranslate"><span class="pre">true</span></code>となります。判定基準は計算の種類によって異なります (<code class="docutils literal notranslate"><span class="pre">[residual_definition]</span></code>を参照)。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[residual]</span></code></p>
+<p><strong>形式 :</strong> float型 (Pythonの<code class="docutils literal notranslate"><span class="pre">repr</span></code>による全桁表示) または<code class="docutils literal notranslate"><span class="pre">nan</span></code></p>
+<p><strong>説明 :</strong>
+最後に完了したステップの (混合前の) 残差です。定義は計算の種類によって異なります (後述)。
+ステップを1回も行わなかった場合、または最後のステップの残差が有限でなかった場合 (<code class="docutils literal notranslate"><span class="pre">[note]</span></code>を参照) は<code class="docutils literal notranslate"><span class="pre">nan</span></code>です。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[eps]</span></code></p>
+<p><strong>形式 :</strong> float型</p>
+<p><strong>説明 :</strong>
+収束判定値 (<code class="docutils literal notranslate"><span class="pre">mode.param</span></code>の<code class="docutils literal notranslate"><span class="pre">EPS</span></code>)。1より小さいfloat型の<code class="docutils literal notranslate"><span class="pre">EPS</span></code>はそのまま判定値となり、それ以外では判定値は<span class="math notranslate nohighlight">\(10^{-\mathrm{EPS}}\)</span>です。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[iterations]</span></code></p>
+<p><strong>形式 :</strong> int型</p>
+<p><strong>説明 :</strong> 完了したSCFステップの数 (収束したステップを含む)。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[iteration_max]</span></code></p>
+<p><strong>形式 :</strong> int型</p>
+<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">mode.param</span></code>の<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[residual_definition]</span></code></p>
+<p><strong>形式 :</strong> 文字列</p>
+<p><strong>説明 :</strong>
+<code class="docutils literal notranslate"><span class="pre">[residual]</span></code>がどの残差であるか、したがって収束の判定規則を表します。計算の種類に応じて、下記の2つのいずれかです。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[note]</span></code></p>
+<p><strong>形式 :</strong> 文字列 (空の場合あり)</p>
+<p><strong>説明 :</strong>
+通常の計算では空です。それ以外では次のいずれかです。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">SCF</span> <span class="pre">step</span> <span class="pre">performed</span></code>: <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>がステップ数0を与える場合 (後述)。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">not</span> <span class="pre">finite</span> <span class="pre">after</span> <span class="pre">step</span> <span class="pre">&lt;n&gt;</span></code>: 最後に完了したステップ<code class="docutils literal notranslate"><span class="pre">&lt;n&gt;</span></code>の残差がNaNまたは無限大だった場合。このとき<code class="docutils literal notranslate"><span class="pre">residual</span></code>は<code class="docutils literal notranslate"><span class="pre">nan</span></code>、<code class="docutils literal notranslate"><span class="pre">converged</span></code>は<code class="docutils literal notranslate"><span class="pre">false</span></code>です。</p></li>
+</ul>
+</li>
+</ul>
+</section>
+<section id="id3">
+<h2>残差と収束の判定規則<a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
+<p><strong>通常の計算</strong> (<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>も<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>も使わない場合): <code class="docutils literal notranslate"><span class="pre">residual_definition</span> <span class="pre">=</span> <span class="pre">relative_frobenius:flex_sigma</span></code>。残差は</p>
+<div class="math notranslate nohighlight" id="equation-rpa-filespecification-outputfiles-scf-status-flex-0">
+<span class="eqno">(5.15)<a class="headerlink" href="#equation-rpa-filespecification-outputfiles-scf-status-flex-0" title="Link to this equation">¶</a></span>\[R = \frac{\lVert \Sigma_{\rm new} - \Sigma_{\rm old} \rVert_F}
+         {\lVert \Sigma_{\rm new} \rVert_F}\]</div>
+<p>で、自己エネルギーの配列全体について計算します (<span class="math notranslate nohighlight">\(\lVert \Sigma_{\rm new} \rVert_F &lt; 10^{-30}\)</span>のときは分母で割らず、差のノルムそのものを用います)。
+ステップの後に<span class="math notranslate nohighlight">\(R &lt; \mathrm{eps}\)</span>となれば収束です。1ステップで十分です。</p>
+<p><strong>flex_hartree_fock または longitudinal_bond_channels を使う計算</strong>: <code class="docutils literal notranslate"><span class="pre">residual_definition</span> <span class="pre">=</span> <span class="pre">flex_max_sigma_green_component</span></code>。
+各ステップで (いずれも混合前に) 3つの残差を計算します。自己エネルギー<span class="math notranslate nohighlight">\(\Sigma\)</span>の相対変化 (上と同じ量)、グリーン関数<span class="math notranslate nohighlight">\(G\)</span>の相対変化、分割した自己エネルギーの2つの成分 (静的部分と揺らぎ部分) の相対変化です。
+ファイルの<code class="docutils literal notranslate"><span class="pre">residual</span></code>はこの3つのうち最大のもので、いずれかが有限でない場合は<code class="docutils literal notranslate"><span class="pre">nan</span></code>です。
+3つの残差がすべて<code class="docutils literal notranslate"><span class="pre">eps</span></code>未満となるステップが<strong>3回連続</strong>したときに初めて収束となります。
+ステータスファイルに記録されるのは結果 (<code class="docutils literal notranslate"><span class="pre">converged</span></code>) であってこの回数ではないため、<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>で停止した計算が<code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">&lt;</span> <span class="pre">eps</span></code>でも<code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>となることがあります。これは正しい出力であり、ファイルの不整合ではありません。</p>
+</section>
+<section id="id4">
+<h2>不変条件<a class="headerlink" href="#id4" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">eps</span></code>は有限の正の値です。</p></li>
+<li><p><span class="math notranslate nohighlight">\(0 \le\)</span><code class="docutils literal notranslate"><span class="pre">iterations</span></code><span class="math notranslate nohighlight">\(\le\)</span><code class="docutils literal notranslate"><span class="pre">iteration_max</span></code>です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">iterations</span></code>&gt; 0 のとき、<code class="docutils literal notranslate"><span class="pre">residual</span></code>は有限の非負の値か、または注記<code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">not</span> <span class="pre">finite</span> <span class="pre">after</span> <span class="pre">step</span> <span class="pre">&lt;n&gt;</span></code>を伴う<code class="docutils literal notranslate"><span class="pre">nan</span></code>です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">true</span></code>のとき、<code class="docutils literal notranslate"><span class="pre">iterations</span></code>&gt; 0 かつ<code class="docutils literal notranslate"><span class="pre">residual</span></code>&lt; <code class="docutils literal notranslate"><span class="pre">eps</span></code>です。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う計算では、逆は成り立ちません (3回連続が必要なため)。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">0</span></code>のとき、<code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>かつ<code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">nan</span></code>です。</p></li>
+</ul>
+</section>
+<section id="scf">
+<h2>SCFステップを行わない場合<a class="headerlink" href="#scf" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>がステップ数0を与える場合は、ステータスファイルが出力されます (<code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">0</span></code>、<code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>、<code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">nan</span></code>、注記<code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">SCF</span> <span class="pre">step</span> <span class="pre">performed</span></code>)。
+通常の計算では<code class="docutils literal notranslate"><span class="pre">0</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;0&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">0.5</span></code>、<code class="docutils literal notranslate"><span class="pre">false</span></code>がステップ数0を与えます。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う計算では整数が必要なため、<code class="docutils literal notranslate"><span class="pre">0</span></code>のみです。
+それ以外に何が出力されるかは計算の種類によります。</p>
+<ul class="simple">
+<li><p>通常の計算では<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code><strong>のみ</strong>が出力されます。<code class="docutils literal notranslate"><span class="pre">energy</span></code>、<code class="docutils literal notranslate"><span class="pre">green</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma</span></code>、感受率などの他の出力は行われません。
+<code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code>の場合は何も出力されません。以前のバージョンでは、この場合<code class="docutils literal notranslate"><span class="pre">KeyError:</span> <span class="pre">'chi0q'</span></code>で停止していました (issue #381の一部)。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う計算では、従来どおり開始状態の<code class="docutils literal notranslate"><span class="pre">energy</span></code>、<code class="docutils literal notranslate"><span class="pre">green</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma</span></code>も出力されます。
+最後の写像の出力 (<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq</span></code>とボンドアーカイブ) は、それを作るステップがないため出力されません。</p></li>
+</ul>
+<p>負の<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>はここでは扱いません。これはソルバーのエラーのままです (issue #381)。</p>
+</section>
+<section id="id5">
+<h2>計算が失敗した後に残る古いファイル<a class="headerlink" href="#id5" title="Link to this heading">¶</a></h2>
+<p>エラーで終了した計算 (例えば化学ポテンシャルの探索の失敗や、<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>を使う計算での有限でない値) は結果ファイルを出力せず、削除もしません。
+したがって、同じ出力ディレクトリにある以前の計算のステータスファイルは<strong>残ります</strong>。
+別の計算のファイルをこの計算の結果として読んでしまわないよう、パラメータ点ごとに出力ディレクトリ (<code class="docutils literal notranslate"><span class="pre">path_to_output</span></code>) を分けてください。</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results.read_scf_status</span></code>は典型的な不一致を検出しますが、すべてではありません。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">solver</span></code>または<code class="docutils literal notranslate"><span class="pre">residual_definition</span></code>が入力と一致しないステータスファイルは拒否します。また<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>自身は、<code class="docutils literal notranslate"><span class="pre">eps</span></code>または<code class="docutils literal notranslate"><span class="pre">iteration_max</span></code>が入力と異なるものも拒否します。パッケージの他のFLEX用リーダーは、<code class="docutils literal notranslate"><span class="pre">EPS</span></code>または<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>が異なる場合に警告を出すだけで、ファイルを読み込みます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う計算では、ファイルを、存在するすべてのアーカイブ (<code class="docutils literal notranslate"><span class="pre">green</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma</span></code>、感受率、ボンドアーカイブ) に保存された収束の記録とも照合し、いずれかが食い違う場合は別の計算のファイルとして拒否します。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">T</span></code>、<code class="docutils literal notranslate"><span class="pre">U</span></code>、フィリングの変更は検出<strong>しません</strong>。通常の計算には照合できるアーカイブの記録がありません。</p></li>
+</ul>
+<p>ソルバーは受け付けるが、リーダーが比較できる判定値を与えない<code class="docutils literal notranslate"><span class="pre">EPS</span></code>の値があります (0以下のfloat型の<code class="docutils literal notranslate"><span class="pre">EPS</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;6&quot;</span></code>のような文字列、真偽値)。
+そのような計算でもステータスファイルは出力されますが、<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>はそれを拒否します。他のFLEX用リーダーは警告を出し、その計算のファイルを読み込みます。</p>
+</section>
+<section id="id6">
+<h2>ファイルの読み込み<a class="headerlink" href="#id6" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results.read_scf_status</span></code>は、FLEXの計算ではステータスファイルを情報源とします (<code class="docutils literal notranslate"><span class="pre">source_kind</span> <span class="pre">=</span> <span class="pre">&quot;scf_status&quot;</span></code>)。
+FLEXがこのファイルを出力するようになる前の出力や<code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code>の計算は従来どおり読み込まれます。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う計算ではアーカイブの収束の記録から、それ以外の計算は<code class="docutils literal notranslate"><span class="pre">unknown</span></code>となります (収束の情報は実行ログにのみあります)。</p>
+<div class="admonition note">
+<p class="admonition-title">注釈</p>
+<p>キー名<code class="docutils literal notranslate"><span class="pre">scf_status</span></code>は、<code class="docutils literal notranslate"><span class="pre">file.output</span></code>の他のキーと同様に完全一致で照合されます (<code class="docutils literal notranslate"><span class="pre">SCF_Status</span></code>は別のキーとして扱われます)。
+値は文字列でなければならず、またステータスファイルはその計算の他の結果ファイルと同じファイルであってはなりません。
+ファイルは実際に書かれる形で比較されます。すなわち、パスとシンボリックリンクを解決し、どのプラットフォームでも大文字・小文字を区別せず (<code class="docutils literal notranslate"><span class="pre">Energy.dat</span></code>は<code class="docutils literal notranslate"><span class="pre">energy.dat</span></code>と同じ)、NumPyが付ける<code class="docutils literal notranslate"><span class="pre">.npz</span></code>とデフォルトの名前 (<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code>とペアリングの出力) を含めて比較します。
+この確認には、その設定では実際には出力されないものも含め、ソルバーが書きうるすべてのファイル名が使われます。
+他の出力がステータスファイルと同じ名前になっている入力 (例えば<code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">=</span> <span class="pre">&quot;scf_status.dat&quot;</span></code>) は、計算開始前にエラーとなります。<code class="docutils literal notranslate"><span class="pre">scf_status</span></code>を別の名前にするか<code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>にしてください。
+UHFの計算とFLEXの計算が同じ<code class="docutils literal notranslate"><span class="pre">path_to_output</span></code>を使うと、互いのステータスファイルを上書きします。リーダーは不一致を拒否します (<code class="docutils literal notranslate"><span class="pre">solver</span> <span class="pre">'FLEX',</span> <span class="pre">but</span> <span class="pre">the</span> <span class="pre">input</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">UHFk</span> <span class="pre">run</span></code>)。計算ごとに出力ディレクトリを分けてください。</p>
+</div>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<p class="logo">
+  <a href="../../../index.html">
+    <img class="logo" src="../../../_static/Hwave_logo.png" alt="Logo" />
+    
+  </a>
+</p>
+
+
+
+
+
+
+
+
+<h3>ナビゲーション</h3>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../../about/index.html">1. H-waveとは？</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../howtouse/ho-index.html">2. 基本的な使用方法</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../rpa-index.html">5. 乱雑位相近似 (RPA)</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/tu-index.html">5.1. チュートリアル</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../tutorial/sc-index.html">5.2. チュートリアル: Eliashberg方程式ソルバー</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../fi-index.html">5.3. ファイルフォーマット</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../config/index_config.html">5.3.1. 環境設定ファイル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../inputfiles/index_inputfiles.html">5.3.2. RPA用入力ファイル</a></li>
+<li class="toctree-l3 current"><a class="reference internal" href="index_outputfiles.html">5.3.3. RPAの出力ファイル</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../algorithm/al-index.html">7. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../faq/faq-index.html">8. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../acknowledgement.html">9. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../appendix/app-index.html">10. Appendix</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="../../../index.html">Documentation overview</a><ul>
+  <li><a href="../../rpa-index.html"><span class="section-number">5. </span>乱雑位相近似 (RPA)</a><ul>
+  <li><a href="../fi-index.html"><span class="section-number">5.3. </span>ファイルフォーマット</a><ul>
+  <li><a href="index_outputfiles.html"><span class="section-number">5.3.3. </span>RPAの出力ファイル</a><ul>
+      <li>Previous: <a href="chiq_rpa.html" title="前の章へ">chiq, chi0q</a></li>
+      <li>Next: <a href="../../../flex/flex-index.html" title="次の章へ"><span class="section-number">6. </span>ゆらぎ交換近似 (FLEX)</a></li>
+  </ul></li>
+  </ul></li>
+  </ul></li>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">クイック検索</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../../../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="検索" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;2022-, The University of Tokyo.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../../../_sources/rpa/filespecification/outputfiles/scf_status_flex.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>
