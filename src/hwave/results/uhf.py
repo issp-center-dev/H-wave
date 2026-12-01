@@ -92,13 +92,21 @@ class Energy:
         ``ChemicalPotential``; a dict ``{suffix: value}`` when the file has
         one ``ChemicalPotential_<suffix>`` per group (UHFk mu groups ``0``,
         ``1``, ...; UHFr blocks ``spin-up``, ``spin-down``).
-    solver : str
-        ``"UHFr"``, ``"UHFk"`` or ``"FLEX"``, from the input.
+    solver : str or None
+        ``"UHFr"``, ``"UHFk"`` or ``"FLEX"``, from the input. For a run
+        opened without its input file, the one program that writes files
+        of this content (:func:`hwave.results.detect_kind`), else None.
     source : Path
         The file read.
     meta : dict
         ``missing_keys``: the names of the fields above that the solver
         writes and whose key is absent from the file, in field order.
+        Without the input file: ``config_free`` (True); ``steps_unchecked``
+        when no status file was found next to the file, so the zero-step
+        rule was not applied; for FLEX ``spin_orbital_unknown`` (``ncond``,
+        ``sz`` and ``mu`` are expected, ``sx``/``sy`` read when present);
+        with no single producer ``missing_keys`` is ``()`` and
+        ``missing_keys_unchecked`` is True.
 
     FLEX (flex.py ``FLEX.save_results``) writes ``NCond``, ``Sz``, in
     spin-orbital runs ``Sx`` and ``Sy``, and ``ChemicalPotential`` (the
@@ -120,7 +128,7 @@ class Energy:
     sx: Optional[float]
     sy: Optional[float]
     mu: Union[float, dict, None]
-    solver: str
+    solver: Optional[str]
     source: Path
     meta: dict
 
@@ -137,10 +145,22 @@ def read_energy(run_or_toml, *, base_dir=None) -> Energy:
     (:func:`hwave.results.run.require_mode`), for a line that is not
     ``key = number``, for a key given twice (compared case-insensitively),
     or for a file with both ``ChemicalPotential`` and
-    ``ChemicalPotential_<suffix>``."""
-    run = require_mode(as_run(run_or_toml, base_dir=base_dir), ("UHFr", "UHFk", "FLEX"))
-    require_scf_steps(run, "energy")
-    path = run.path("energy")
+    ``ChemicalPotential_<suffix>``.
+
+    A run opened without its input file (:func:`hwave.results.open_output`)
+    is read too: the solver is the one program that writes files of this
+    content, and the zero-step rule follows the status file found next to
+    the energy file (none found: ``meta["steps_unchecked"]``). A status file
+    whose ``solver`` does not write energy files of this content raises
+    UnsupportedLayoutError ("files from different runs")."""
+    run = as_run(run_or_toml, base_dir=base_dir, config_free=True)
+    if run.config_free:
+        path, solver, meta = _config_free_energy(run)
+    else:
+        require_mode(run, ("UHFr", "UHFk", "FLEX"))
+        require_scf_steps(run, "energy")
+        path = run.path("energy")
+        solver, meta = run.mode, {}
     values = {}
     seen = {}
     for key, text, lineno in read_key_value_text(path):
@@ -169,13 +189,54 @@ def read_energy(run_or_toml, *, base_dir=None) -> Energy:
     mu = by_lower.get(_MU, groups or None)
     fields["mu"] = mu
     expected = _FIELD_ORDER
-    if run.mode == "FLEX":
+    if solver == "FLEX":
+        # without the input, sx and sy are read when present and not expected
         expected = _FLEX_FIELDS + (("sx", "sy") if run.spin_orbital else ())
+    if solver is None:
+        expected = ()
     missing = tuple(name for name in _FIELD_ORDER
                     if name in expected and fields[name] is None)
-    return Energy(values=_freeze(values), mu=_freeze(mu), solver=run.mode,
-                  source=Path(path), meta={"missing_keys": missing},
+    meta["missing_keys"] = missing
+    return Energy(values=_freeze(values), mu=_freeze(mu), solver=solver,
+                  source=Path(path), meta=meta,
                   **{name: fields[name] for name, _ in _ENERGY_FIELDS})
+
+
+def _config_free_energy(run):
+    """``(path, solver, meta)`` of the energy file of a run opened without
+    its input file, after the zero-step rule and the producer check."""
+    from hwave.results.kinds import detect_kind
+    from hwave.results.status import (
+        CONFIG_FREE_DEFINITIONS, CONFIG_FREE_SOLVERS, _from_status_file,
+        config_free_status_path)
+    status_path = config_free_status_path(run)       # AmbiguousRunError
+    path = run.path("energy")
+    kind = detect_kind(path)
+    if kind.kind != "energy":
+        raise UnsupportedLayoutError(
+            "{}: the content ({}) is not an energy file".format(path, kind.kind),
+            path=path)
+    producers = kind.producers
+    meta = {"config_free": True}
+    if status_path is not None:
+        status = _from_status_file(run, status_path, strict=False,
+                                   solver=CONFIG_FREE_SOLVERS,
+                                   definitions=CONFIG_FREE_DEFINITIONS)
+        writer = status.meta["solver"]
+        if producers and writer not in producers:
+            raise UnsupportedLayoutError(
+                "files from different runs: {} says {}, {} was written by {}".format(
+                    status_path, writer, path, " or ".join(producers)),
+                path=path, hint="pass the input TOML file of the run")
+    require_scf_steps(run, "energy")
+    if status_path is None or run.meta.get("steps_unchecked"):
+        meta["steps_unchecked"] = True
+    solver = producers[0] if len(producers) == 1 else None
+    if solver == "FLEX":
+        meta["spin_orbital_unknown"] = True
+    elif solver is None:
+        meta["missing_keys_unchecked"] = True
+    return path, solver, meta
 
 
 # ===================================================================== UHFr
