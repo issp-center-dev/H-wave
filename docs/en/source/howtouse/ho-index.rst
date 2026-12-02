@@ -321,10 +321,11 @@ Basic usage
     case, as the solver requires (``[Mode]`` is ignored, and the reason is
     recorded). One input file gives its run (``open_run``); two or more
     raise ``AmbiguousRunError`` unless ``input_file=`` names one, whose
-    path must lie inside ``directory``, taken lexically (otherwise
-    ``ValueError``: open other inputs with ``open_run``; a symlink inside
-    ``directory`` is read through its link), and then no other TOML file is
-    read. A ``*.toml`` file that cannot be read, is not valid TOML or UTF-8,
+    path must lie inside ``directory``, either as written (through
+    ``directory`` as given or as resolved, so a symlink inside
+    ``directory`` is read through its link) or once resolved; otherwise
+    ``ValueError`` (open other inputs with ``open_run``). No other TOML
+    file is then read. A ``*.toml`` file that cannot be read, is not valid TOML or UTF-8,
     or is larger than 1 MiB (it is then not opened) stops the discovery
     with ``UnsupportedLayoutError`` naming it, since it could be the input;
     fix it or pass ``input_file=``. Without an input file, every regular

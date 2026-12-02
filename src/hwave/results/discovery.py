@@ -417,9 +417,9 @@ def discover_run(directory, *, input_file=None, base_dir=None) -> Run:
 
     With ``input_file``, the run of that input file (:func:`open_run`); a
     relative path is taken against ``directory``, and the path must lie
-    inside ``directory``, taken lexically (a symlink in ``directory`` is
-    read through its link, wherever it points, as without
-    ``input_file``). The other TOML files are not read.
+    inside ``directory`` lexically (through ``directory`` as given or as
+    resolved: a symlink in ``directory`` is read through its link,
+    wherever it points, as without ``input_file``) or once resolved. The other TOML files are not read.
 
     Otherwise every ``*.toml`` file directly in ``directory`` is read. The
     ones with an exact-case ``[mode]`` table are H-wave input files (the
@@ -465,21 +465,29 @@ def discover_run(directory, *, input_file=None, base_dir=None) -> Run:
         With ``input_file``: as :func:`open_run` raises, e.g. when it is
         not a file (a subdirectory, a symlink loop).
     ValueError
-        If ``input_file`` does not lie inside ``directory`` (taken
-        lexically), or names ``directory`` itself.
+        If ``input_file`` lies inside ``directory`` neither lexically
+        (through ``directory`` as given or as resolved) nor after
+        resolving it, or names ``directory`` itself.
     """
+    given = Path(os.path.abspath(os.fspath(directory)))
     directory = _as_directory(directory, "discover_run")
     if input_file is not None:
-        path = Path(os.path.normpath(directory / Path(os.fspath(input_file))))
-        if path == directory or not path.is_relative_to(directory):
-            raise ValueError("input_file must name a file in {}; open other inputs "
-                             "with open_run (got {})".format(directory, input_file))
+        name = Path(os.fspath(input_file))
+        # inside by the path as given (lexically, through the directory as it
+        # was spelled or as resolved), or by the resolved file
+        lexical = [Path(os.path.normpath(base / name)) for base in (given, directory)]
         try:
-            path.resolve()
+            resolved = lexical[1].resolve()
         except (OSError, RuntimeError) as exc:       # a symlink loop (Python < 3.13)
             raise MissingConfigError("input file {} cannot be resolved ({}: {})".format(
-                path, type(exc).__name__, exc), path=path) from None
-        return open_run(path, base_dir=base_dir)
+                lexical[1], type(exc).__name__, exc), path=lexical[1]) from None
+        inside = [path for path, base in zip(lexical + [resolved],
+                                             (given, directory, directory))
+                  if path != base and path.is_relative_to(base)]
+        if not inside:
+            raise ValueError("input_file must name a file in {}; open other inputs "
+                             "with open_run (got {})".format(directory, input_file))
+        return open_run(inside[0], base_dir=base_dir)
 
     inputs, ignored = [], {}
     for name in _regular_files(directory):

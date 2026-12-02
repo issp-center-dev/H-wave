@@ -512,6 +512,22 @@ class TestDiscovery(_TreeCase):
         for arg in ("input.toml", str(toml), Path("input.toml")):
             self.assertEqual(discover_run(d, input_file=arg).input_path, toml)
 
+    def test_input_file_through_symlinked_directory(self):
+        toml = self.copy_run("uhfk_u8")
+        d = toml.parent
+        link = self.real_tmpdir() / "linked"
+        os.symlink(d, link)
+        # an absolute path spelled through the link, and through the target
+        for arg in (str(link / "input.toml"), str(d / "input.toml"), "input.toml"):
+            self.assertEqual(discover_run(link, input_file=arg).mode, "UHFk", arg)
+        self.assertEqual(discover_run(d, input_file=str(link / "input.toml")).mode,
+                         "UHFk")
+        # a file truly outside is still refused, by either spelling
+        other = self.copy(toml, d.parent, "x.toml")
+        for arg in (str(other), str(link / ".." / "x.toml"), "../x.toml"):
+            with self.assertRaises(ValueError, msg=arg):
+                discover_run(link, input_file=arg)
+
     def test_input_file_skips_other_tomls(self):
         toml = self.copy_run("uhfk_u8")
         (toml.parent / "broken.toml").write_bytes(b"[mode\n")
