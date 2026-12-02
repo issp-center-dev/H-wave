@@ -50,7 +50,8 @@ from pathlib import Path
 from typing import Optional
 
 from hwave.results._io import read_key_value_text
-from hwave.results.errors import MissingOutputError, UnsupportedLayoutError
+from hwave.results.errors import (
+    AmbiguousRunError, MissingConfigError, MissingOutputError, UnsupportedLayoutError)
 from hwave.results.run import _PAIRING_HINT, SUPPORTED_MODES, as_run, require_mode
 
 __all__ = ["ScfStatus", "read_scf_status", "require_scf_steps"]
@@ -254,8 +255,21 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     needs a legacy assumption is refused with a hint naming the reader of
     that file that takes ``legacy=True`` (e.g.
     :func:`hwave.results.read_bond_archive_summary` for a schema-2 bond
-    archive)."""
-    run = as_run(run_or_toml, base_dir=base_dir)
+    archive).
+
+    A run opened without its input file (:func:`hwave.results.open_output`)
+    is read from its ``scf_status`` file only, checked against the format
+    (``solver`` one of UHFr, UHFk and FLEX, the ``residual_definition`` that
+    solver writes, the invariants) but not against an input or the other
+    outputs (``meta["config_free"]`` and ``meta["config_unchecked"]`` are
+    True). Without that file it
+    raises MissingConfigError: the ``print_check`` trace needs ``EPS`` and
+    the presence rule needs the configured outputs; with several candidate
+    files, AmbiguousRunError. ``run.meta["producer_conflict"]`` is diagnostic
+    metadata and is not checked here."""
+    run = as_run(run_or_toml, base_dir=base_dir, config_free=True)
+    if run.config_free:
+        return _config_free_status(run)
     if run.mode not in SUPPORTED_MODES:
         require_mode(run, ("UHFr", "UHFk", "FLEX"))
     if run.mode == "RPA":
@@ -305,8 +319,19 @@ def require_scf_steps(run, output):
     solver performed no step (its ``solve`` loops ``range(IterationMax)``,
     uhfk.py:835, uhfr.py:598), so it wrote no other output in this run.
     Raises MissingOutputError, with a hint naming the status file or
-    IterationMax."""
-    if output.startswith("eliashberg:") or run.mode not in ("UHFr", "UHFk", "FLEX"):
+    IterationMax.
+
+    A run opened without its input file: its ``scf_status`` file decides
+    alone; ``iterations = 0`` refuses every other output (for FLEX also the
+    start state, since whether the run wrote it needs the input). Several
+    candidate status files raise AmbiguousRunError; without one nothing is
+    checked (the caller records ``meta["steps_unchecked"]``)."""
+    if output.startswith("eliashberg:"):
+        return
+    if run.config_free:
+        _require_steps_config_free(run, output)
+        return
+    if run.mode not in ("UHFr", "UHFk", "FLEX"):
         return
     if run.mode == "FLEX":
         _require_flex_steps(run, output)
@@ -340,6 +365,85 @@ def require_scf_steps(run, output):
         path=path if path is not None else status_path,
         hint="{} records iterations = 0 ({}); rerun with IterationMax > 0".format(
             status_path, status.note or "no SCF step performed"))
+
+
+def _require_steps_config_free(run, output):
+    """:func:`require_scf_steps` of a run opened without its input file."""
+    status_path = config_free_status_path(run)
+    if status_path is None:
+        return
+    status = _from_status_file(run, status_path, strict=False,
+                               solver=CONFIG_FREE_SOLVERS,
+                               definitions=CONFIG_FREE_DEFINITIONS)
+    if status.iterations != 0:
+        return
+    path = run.outputs.get(output)
+    note = status.note or NO_STEP_NOTE
+    if status.meta["solver"] == "FLEX":
+        raise MissingOutputError(
+            "output {!r} cannot be read without the input file: the status file "
+            "next to it records no SCF step, and whether this FLEX run then wrote "
+            "its start state or the file is left over from an earlier run depends "
+            "on the input{}".format(output, _leftover(path)),
+            path=path if path is not None else status_path,
+            hint="{} records iterations = 0 ({}); pass the input TOML file of the "
+                 "run (open_run)".format(status_path, note))
+    raise MissingOutputError(
+        "output {!r} is not from this run: the status file next to it records no "
+        "SCF step, and the solver then writes no output other than the status "
+        "file{}".format(output, _leftover(path)),
+        path=path if path is not None else status_path,
+        hint="{} records iterations = 0 ({}); files next to it are from an earlier "
+             "run".format(status_path, note))
+
+
+def config_free_status_path(run):
+    """The ``scf_status`` file of a run opened without its input file, or
+    None when it has none (or the file is gone). Raises AmbiguousRunError
+    when several files are candidates."""
+    found = run.candidates.get("scf_status", ())
+    if len(found) >= 2:
+        raise AmbiguousRunError(
+            "the run at {} has {} status files ({}); the zero-step rule and the "
+            "convergence status need one".format(
+                run.root, len(found), ", ".join(str(p) for p in found)),
+            path=run.root,
+            hint="pass the input TOML file of the run (open_run), or keep only the "
+                 "status file of this run next to its outputs")
+    path = run.outputs.get("scf_status")
+    if path is None or not path.is_file():
+        return None
+    return path
+
+
+def _config_free_status(run):
+    """:func:`read_scf_status` of a run opened without its input file."""
+    path = config_free_status_path(run)
+    if path is None:
+        search = run.meta.get("sibling_search")
+        hint = ("pass the input TOML file of the run (open_run, or "
+                "discover_run(directory, input_file=...))")
+        if search == "incomplete":
+            why = ("the search for the status file was incomplete (too many files "
+                   "next to the opened file)")
+            hint += ", or open the status file itself with open_output(path)"
+        elif search == "unlisted":
+            why = ("the directory of the opened file cannot be listed, so its status "
+                   "file was not searched for")
+            hint += ", or open the status file itself with open_output(path)"
+        else:
+            why = "no status file was found"
+        raise MissingConfigError(
+            "the convergence status of the run at {} needs its scf_status file or "
+            "its input file; the run was opened without the input file, and {}"
+            .format(run.root, why),
+            path=run.root, hint=hint)
+    status = _from_status_file(run, path, solver=CONFIG_FREE_SOLVERS,
+                               definitions=CONFIG_FREE_DEFINITIONS)
+    meta = dict(status.meta)
+    meta["config_free"] = True
+    meta["config_unchecked"] = True
+    return dataclasses.replace(status, meta=meta)
 
 
 #: the FLEX outputs a run with ``flex_hartree_fock`` or
@@ -497,11 +601,29 @@ def _expected_definition(run):
     return RESIDUAL_DEFINITIONS[run.mode]
 
 
-def _from_status_file(run, path, *, strict=True):
+#: the solvers whose status file is read without the input file
+CONFIG_FREE_SOLVERS = ("UHFr", "UHFk", "FLEX")
+#: the ``residual_definition`` values each solver writes, as the input
+#: cannot tell which of the two FLEX ones applies
+CONFIG_FREE_DEFINITIONS = {
+    "UHFr": frozenset({RESIDUAL_DEFINITIONS["UHFr"]}),
+    "UHFk": frozenset({RESIDUAL_DEFINITIONS["UHFk"]}),
+    "FLEX": frozenset({FLEX_RESIDUAL_DEFINITION, FLEX_PLAIN_RESIDUAL_DEFINITION}),
+}
+
+
+def _from_status_file(run, path, *, strict=True, solver=None, definitions=None):
     """The status file ``path`` of ``run``, checked against its format.
     Without ``strict`` (the readers other than :func:`read_scf_status`) an
     ``eps`` that is a number but not finite and > 0 is accepted: FLEX writes
-    the threshold an ``[mode.param] EPS`` such as ``0.0`` gives it."""
+    the threshold an ``[mode.param] EPS`` such as ``0.0`` gives it.
+
+    ``solver`` replaces ``run.mode`` as the expected ``solver``: a string,
+    or a tuple of the accepted ones (a run opened without its input file).
+    ``definitions`` replaces the ``residual_definition`` the input gives: a
+    set of the accepted values, or a mapping of the solver to such a set."""
+    solver_arg = solver
+
     def bad(key, message):
         return UnsupportedLayoutError("{}: {!r}: {}".format(path, key, message),
                                       path=path)
@@ -529,8 +651,14 @@ def _from_status_file(run, path, *, strict=True):
             raise bad(key, "the key is missing")
 
     solver = table["solver"]
-    if solver != run.mode:
-        raise bad("solver", "{!r}, but the input is a {} run".format(solver, run.mode))
+    expected_solver = run.mode if solver_arg is None else solver_arg
+    if isinstance(expected_solver, tuple):
+        if solver not in expected_solver:
+            raise bad("solver", "{!r} is not one of the solvers that write this file "
+                      "({})".format(solver, ", ".join(expected_solver)))
+    elif solver != expected_solver:
+        raise bad("solver", "{!r}, but the input is a {} run".format(
+            solver, expected_solver))
     converged_text = table["converged"]
     if converged_text not in ("true", "false"):
         raise bad("converged", "{!r} is not 'true' or 'false'".format(converged_text))
@@ -553,8 +681,18 @@ def _from_status_file(run, path, *, strict=True):
         raise bad("eps", "{!r} is not a finite number greater than 0".format(table["eps"]))
     iterations = count("iterations")
     iteration_max = count("iteration_max")
-    expected = _expected_definition(run)
-    if table["residual_definition"] != expected:
+    if definitions is None:
+        expected = _expected_definition(run)
+        accepted = {expected}
+    else:
+        accepted = definitions.get(solver, ()) if isinstance(definitions, Mapping) \
+            else definitions
+        expected = None
+    if table["residual_definition"] not in accepted:
+        if expected is None:
+            raise bad("residual_definition", "{!r}; {} writes {}".format(
+                table["residual_definition"], solver,
+                " or ".join(repr(d) for d in sorted(accepted))))
         if solver != "FLEX":
             writer = solver
         elif expected == FLEX_RESIDUAL_DEFINITION:

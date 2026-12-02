@@ -37,8 +37,9 @@
 
 - Python からの計算結果の読み込み
 
-    ``hwave.results``\ パッケージを使うと、UHFr・UHFk の計算の出力ファイルを、
-    その計算の入力 TOML ファイルを起点として Python から読み込めます。例:
+    ``hwave.results``\ パッケージを使うと、H-wave の計算の出力ファイルを Python から
+    読み込めます。計算は、その入力 TOML ファイル、その計算のディレクトリ、または
+    出力ファイル一つだけからでも開けます。例:
 
     .. code-block:: python
 
@@ -52,6 +53,38 @@
     この計算で書かれたものではない、または未知の形式である場合には、推測せずに
     ヒントつきのエラーを送出します。関数と結果の型の説明は docstring
     （例: ``help(hr)``\ ）を参照してください。
+
+    どの関数から始めるか:
+
+    .. list-table::
+       :header-rows: 1
+       :widths: 30 70
+
+       * - 関数
+         - 開くもの
+       * - ``open_run(path)``
+         - 入力 TOML ファイル。ソルバーが設定したとおりの計算を開きます。
+           すべての読み込み関数が受け付けます。
+       * - ``discover_run(directory)``
+         - 計算のディレクトリ。入力ファイルが一つならその計算、複数なら
+           ``input_file=``\ で一つを指定しない限りエラー、一つもなければ、
+           そこにある出力ファイルを内容で見つけたもの（入力ファイルなしで
+           開いた計算）です。
+       * - ``find_runs(root)``
+         - 計算のツリー。\ ``root``\ 以下の入力ファイルを整列して返します。
+       * - ``open_output(path)``
+         - 出力ファイル一つ。その計算の入力ファイルなしで開きます。
+       * - ``inventory(target)``
+         - 計算（またはファイル一つ）が書いたものの一覧。配列は読み込みません。
+       * - ``detect_kind(path)``
+         - ファイル一つが何を保持しているか。内容から判定します。
+
+    次の二つの規則がつねに成り立ちます。ファイルは内容で識別され、名前で
+    識別されることはありません。入力ファイルなしで開いた計算を読めるのは
+    ``read_energy``\ 、\ ``read_scf_status``\ 、\ ``inventory``\ だけです。
+    他の読み込み関数は入力の格子・軌道・パラメータを必要とし、そのような計算を
+    ヒントつきで拒否します。計算の検出と出力の一覧については、この項目の最後で
+    説明します。
 
     同じパッケージで RPA・FLEX の計算と\ ``hwave_sc``\ の出力も読み込めます。
 
@@ -180,6 +213,211 @@
       大文字・小文字を区別しません。
       一つのキーを表記を変えて二度書いた入力（例えば\ ``T``\ と\ ``t``\ の両方）は、
       その最後のものだけを書いた入力と区別できません。そのような入力は避けてください。
+
+    **計算の検出と出力の一覧。** 次の例では、パラメータ掃引のパラメータ点ごとに
+    ディレクトリが一つあります。ここでは\ ``tests/uhfk/CoulombIntra``\ を
+    U = 4 と U = 8 で二つ複製し、それぞれで\ ``hwave input.toml``\ を実行したものです。
+    ``old/U8``\ は\ ``sweep/U8``\ を複製して\ ``input.toml``\ を削除したものです。
+
+    .. code-block:: python
+
+       import json
+       import hwave.results as hr
+
+       for path in hr.find_runs("sweep"):     # sweep/U4/input.toml, sweep/U8/input.toml
+           inv = hr.inventory(path)           # ヘッダとマーカーのみ、配列は読まない
+           converged = inv.status.converged if inv.status else None
+           print(path.parent.name, converged,
+                 [(e.key, e.kind.kind if e.kind else None) for e in inv.entries])
+           # U4 True [('eigen', 'uhfk_eigen'), ('energy', 'energy'),
+           #          ('green', 'uhfk_green'), ('scf_status', 'scf_status')]
+           with open(path.parent.name + "_inventory.json", "w") as fh:
+               json.dump(inv.to_dict(), fh, indent=1, allow_nan=False)
+
+       run = hr.discover_run("old/U8")        # 入力ファイルなし: 内容で検出
+       print(run.config_source, run.mode, sorted(run.outputs))
+       # none None ['eigen', 'energy', 'green', 'scf_status']
+       print(hr.read_energy(run).total, hr.read_scf_status(run).converged)
+
+       one = hr.open_output("old/U8/output/energy.dat")
+       print(sorted(one.outputs))             # ['energy', 'scf_status']
+
+    計算の検出と出力の一覧について知っておくべき点:
+
+    - **ファイルの種類。** ``detect_kind``\ は\ ``FileKind``\ を返します。その
+      ``kind``\ （種類）、対応する出力キー\ ``key``\ （\ ``run.outputs``\ と同じ）、
+      ``producers``\ （この種類のファイルを書くプログラム: ``UHFr``\ 、\ ``UHFk``\ 、
+      ``RPA``\ 、\ ``FLEX``\ 、\ ``hwave_sc``\ ）、\ ``format``\ （\ ``npz``\ 、
+      ``npy``\ 、\ ``text``\ 、\ ``empty``\ 、\ ``binary``\ 、\ ``unreadable``\ の
+      いずれか）、\ ``evidence``\ （判定を決めたメンバーまたは行）と\ ``meta``\ です。
+      読むのは\ ``.npy``\ ヘッダ、アーカイブの 0 次元メンバー（4096 バイト以下の
+      単純な bool・整数・実数・複素数・文字列のメンバーで、それぞれ最大 64 KiB）、
+      テキストファイルの先頭 64 KiB だけです。配列は読み込まず、pickle も
+      復元しません。ファイル名で種類やキーが決まることはありません。UHFr が eigen と
+      fij のファイル名の前に付けるブロック接頭辞（\ ``sz-free_``\ 、\ ``spin-up_``\ 、
+      ``spin-down_``\ 、\ ``Sz0_``\ ）は、手がかりとして\ ``meta["name_prefix"]``\ に
+      記録されるだけです。各種類の規則は
+      ``hr.kinds.KIND_SIGNATURES``\ に文章で書かれています。どの規則にも合わない
+      内容は\ ``npz_unknown``\ または\ ``text_unknown``\ 、複数に合うものは
+      ``ambiguous``\ （\ ``meta["matches"]``\ がそれらを示します）、\ ``.npy``\ ファイルは
+      ``npy``\ （FLEX のボンドのサイドカーは、それを名指すアーカイブに属します）、
+      読めないファイルは\ ``unreadable``\ 、\ ``npz_unreadable``\ 、
+      ``npy_unreadable``\ のいずれかで\ ``meta["error"]``\ を持ちます。
+      いくつかの種類は認識されてもキーを持ちません（\ ``key``\ が None）。内容から
+      どの出力かがわからないか、まだ読み込み関数がないためです:
+
+      - ``gap_text``\ : ``hwave_sc``\ のギャップのテキスト（\ ``gap.dat``\ ）と
+        FLEX の実行中のボンドペアリングのギャップのテキスト
+        （\ ``gap_bond_<eta>.dat``\ ）は同じ形式で、内容から区別できません。
+      - ``index_value_text``\ : UHFr のグリーン関数または UHFk の\ ``onebodyg``\ の
+        テキスト。
+      - ``two_index_value_text``\ （UHFr の fij のテキスト）と\ ``uhfr_eigen``\
+        （UHFr の eigen のアーカイブ）: 内容からは fij の出力であることも eigen の
+        ブロックもわかりません。
+      - ``flex_bond_pairing_gap``\ と\ ``flex_bond_pairing_eigenvalue``\ : FLEX の
+        実行中のボンドペアリングのアーカイブ\ ``eliashberg_bond_<eta>.npz``\ と
+        固有値ファイル\ ``eigenvalue_bond_<eta>.dat``\ 。
+      - ``sc_so_bond_gap``\ : ``hwave_sc``\ の静的なスピン軌道のボンドのギャップ。
+
+      これらのファイルは\ ``inventory``\ に一覧され、検出でキーに対応づけられることは
+      ありません。入力ファイルから開いた計算では、その設定によって対応づけられます。
+      FLEX の実行中のボンドペアリングのファイルと\ ``sc_so_bond_gap``\ には、まだ
+      読み込み関数がありません。
+    - **出力ファイル一つ。** ``open_output(path, output_key=None)``\ はファイルを
+      その内容の出力キーに対応づけます。\ ``output_key``\ が出力を指定するのは、
+      内容から決まらない場合だけです: ``index_value_text``\ には\ ``"green"``\ または
+      ``"onebodyg"``\ 、\ ``two_index_value_text``\ には\ ``"fij"``\ 、
+      ``uhfr_eigen``\ には\ ``"eigen:sz-free"``\ 、\ ``"eigen:spin-up"``\ 、
+      ``"eigen:spin-down"``\ のいずれか、\ ``gap_text``\ には\ ``"eliashberg:gap"``\ 。
+      内容を上書きすることはなく、内容と矛盾するキーは拒否されます。入力ファイル
+      （1 MiB 以下で TOML として解析でき\ ``[mode]``\ テーブルを持つテキスト。
+      ヒント\ ``open_run``\ ）、ディレクトリ（ヒント\ ``discover_run``\ ）、内容から
+      どの出力かわからないファイルも拒否されます。ファイルは与えられた名前のまま
+      扱われます。シンボリックリンクは解決しないので、\ ``run.outputs``\ での名前は
+      ``discover_run``\ や\ ``inventory``\ と同じです。隣にある通常ファイル
+      （それぞれ 64 KiB 以下、サブディレクトリは除く）を内容で読んで計算の状態
+      ファイルを探します。ちょうど一つなら\ ``outputs["scf_status"]``\ として付け、
+      複数なら読み込み関数が\ ``AmbiguousRunError``\ を送出し、一つもなければ
+      ``run.meta["steps_unchecked"]``\ を設定します。ディレクトリを一覧できないとき、
+      または他のファイルが 1000 を超えるときは状態ファイルを使いません。
+      ``run.meta["sibling_search"]``\ が\ ``"unlisted"``\ または\ ``"incomplete"``\ と
+      なり、\ ``run.meta["problems"]``\ に理由が記録されます。\ ``run.meta``\ の形は
+      下の\ ``discover_run``\ と同じです。この計算で読めるのは
+      エネルギーファイルと状態ファイルで、他の読み込み関数、\ ``run.param``\ 、
+      ``run.eliashberg``\ は\ ``MissingConfigError``\ を送出します。
+    - **ディレクトリの検出。** ``discover_run(directory, input_file=None,
+      base_dir=None)``\ は\ ``directory``\ を解決し（ディレクトリへのシンボリックリンクは
+      たどり、壊れたリンクはエラー）、その直下の\ ``*.toml``\ ファイルをすべて
+      読みます。入力ファイルとは、ソルバーと同じくこの表記どおりの\ ``[mode]``
+      テーブルを持つものです（\ ``[Mode]``\ は無視され、その理由が記録されます）。
+      入力ファイルが一つならその計算を開き（\ ``open_run``\ ）、二つ以上なら
+      ``AmbiguousRunError``\ を送出します。\ ``input_file=``\ で一つを指定でき、
+      そのパスは、書かれたとおり（与えられた\ ``directory``\ または解決後の
+      ``directory``\ を通して字句的に。\ ``directory``\ の中のシンボリックリンクは
+      リンクを通して読みます）か、解決した後に\ ``directory``\ の中になければ
+      なりません。そうでなければ\ ``ValueError``\ です（他の入力は\ ``open_run``\ で
+      開いてください）。このとき他の TOML ファイルは読みません。読めない、TOML または UTF-8 として正しくない、
+      または 1 MiB を超える（このときは開きません）\ ``*.toml``\ ファイルは、入力で
+      ありうるため、それを名指す\ ``UnsupportedLayoutError``\ で検出を止めます。
+      修正するか\ ``input_file=``\ を指定してください。入力ファイルがなければ、
+      ``directory``\ とその\ ``output``\ サブディレクトリ（既定の\ ``path_to_output``\ 。
+      ディレクトリへのシンボリックリンクでもよいが、\ ``directory``\ 自身に解決される
+      場合は除く。他のサブディレクトリには入りません）のすべての通常ファイルを
+      内容で読みます。シンボリックリンクのファイルはリンクを通して読みます。
+      種類がキーを持つファイルはそのキーの候補（\ ``run.candidates``\ ）となり、
+      ``run.outputs``\ は候補がちょうど一つのキーを持ちます。候補が複数のキーを
+      要求された読み込み関数は\ ``AmbiguousRunError``\ を送出します。
+      ``run.meta``\ には\ ``searched_dirs``\ 、\ ``kinds``\ （\ ``{str(path): kind}``\ ）、
+      ``unmapped``\ （種類がキーを持たないファイル）、\ ``ignored_toml``\ 、
+      ``producers``\ （タプル）、\ ``producer_conflict``\ 、\ ``steps_unchecked``\
+      （状態ファイルなし）が記録されます。\ ``producer_conflict``\ は診断用の
+      メタデータです。ソルバー自身の出力\ ``energy``\ 、\ ``scf_status``\ 、
+      ``print_check``\ 、\ ``eigen``\ 、\ ``green``\ に共通のプログラムがないときに
+      設定され、これを理由に計算を拒否する読み込み関数はありません。読み込み関数が
+      行う作成元の確認はより狭く、\ ``read_energy``\ が、計算の状態ファイルと作成元が
+      矛盾するエネルギーファイルを拒否するだけです（"files from different runs"）。
+    - **計算のツリー。** ``find_runs(root, recursive=True)``\ は\ ``root``\ 以下の
+      入力ファイル（同じ規則）を整列して返します。\ ``root``\ はディレクトリへの
+      シンボリックリンクでもかまいません。その下では、シンボリックリンクの
+      ディレクトリには入らず（そのためリンクのループで探索は止まります）、
+      シンボリックリンクの TOML ファイルはリンクを通して読みます。同じファイルに
+      至るパスは一度だけ報告されます（シンボリックリンクでない最初のパス、なければ
+      最初のリンク）。これは探索であって計算の選択ではありません。読めない、
+      解析できない、または 1 MiB を超える TOML ファイルと、一覧できない
+      サブディレクトリは WARNING で記録され（ロガー\ ``hwave.results.discovery``\ ）、
+      飛ばされます。
+    - **一覧（inventory）。** ``inventory(target, base_dir=None, input_file=None)``\ は
+      ``Run``\ 、入力 TOML ファイル、ディレクトリ（\ ``discover_run``\ を通す）、
+      またはファイル一つ（内容だけから一覧するので、読めないファイルも拒否されずに
+      一覧されます）を受け付けます。\ ``entries``\ は計算の設定された出力（入力
+      ファイルがなければすべての候補）、\ ``unclaimed``\ は調べたディレクトリの
+      その他の通常ファイル（一覧した FLEX ボンドアーカイブのサイドカーを除く。
+      ``open_output``\ の計算ではそのディレクトリのすべてのファイルで、状態ファイルの
+      探索が読む 1000 個を超えても一覧します）です。入力ファイルでない
+      ``*.toml``\ ファイルはファイル一つとして一覧され、その理由が\ ``info:``\ の
+      問題として記録されます。
+      各項目は大きさ、更新時刻、シンボリックリンクの先、種類、アーカイブの各メンバーの
+      形と dtype（ヘッダから）、0 次元メンバー、FLEX ボンドのサイドカー、見つかった
+      問題を持ちます。問題とは、設定された出力が書かれていない、別の出力や別の
+      プログラムの内容、読めないまたは曖昧なファイル、サイドカーの欠落、計算の
+      ディレクトリの外へのシンボリックリンク、読まなかった 0 次元メンバー、読んでいる
+      間に変わったファイル（前後の大きさ・更新時刻・inode。ファイルはロックしません）
+      です。問題は記録され、例外にはなりません。一覧は配列の本体を読みません
+      （\ ``meta["payload_loaded"]``\ は False）。読むデータは 0 次元メンバー、各テキスト
+      ファイルの先頭 64 KiB、状態ファイル、入力ファイルです。状態は、UHFr・UHFk の計算と、
+      状態ファイルのある入力ファイルなしの計算では\ ``read_scf_status``\ で読みます。
+      FLEX の計算では状態ファイルだけを読んで入力と照合します。アーカイブの収束記録は
+      その軸を読むことになるため照合しません。このため
+      ``status.meta["archives_unchecked"]``\ が True となり、\ ``meta["status_note"]``\ に
+      その旨が書かれます。完全な照合は\ ``read_scf_status``\ が行います。状態ファイルの
+      ない FLEX の計算、RPA の計算、ファイル一つにはここでの状態はありません
+      （\ ``meta["status_note"]``\ が理由を示します）。状態の読み込み関数のエラーは
+      ``status_error``\ に保持されます。
+    - **一覧の形式。** ``inv.to_dict()``\ は一覧を JSON の型で、版つきの形式
+      ``hwave-results-inventory``\ の版 1（\ ``hr.INVENTORY_SCHEMA``\ 、
+      ``hr.INVENTORY_SCHEMA_VERSION``\ ）で
+      返します。配置を変えると版を上げます。キーは次の順です:
+
+      - ``schema``\ 、\ ``schema_version``\ 、\ ``reader_version``\ 、\ ``path_base``\ 。
+      - ``run``\ （ファイル一つでは null）: ``input_path``\ 、\ ``mode``\ 、
+        ``spin_orbital``\ 、\ ``config_source``\ （\ ``"toml"``\ または\ ``"none"``\ ）、
+        ``base_dir_source``\ 、\ ``root``\ 、\ ``output_dir``\ 、\ ``outputs``\ （キー ->
+        パス）、\ ``candidates``\ （キー -> パスのリスト。入力ファイルから開いた計算では
+        空）、\ ``run_record_path``\ 、\ ``ignored_keys``\ 、
+        ``producer_conflict``\ （リストまたは null）。
+      - ``entries``\ と\ ``unclaimed``\ 、それぞれ次のもののリスト: ``key``\ 、
+        ``path``\ 、\ ``outside_base``\ 、\ ``target``\ 、\ ``exists``\ 、\ ``size``\ 、
+        ``mtime_ns``\ 、\ ``kind``\ （ない出力では null、それ以外は\ ``kind``\ 、
+        ``key``\ 、\ ``producers``\ 、\ ``format``\ 、\ ``evidence``\ 、\ ``meta``\ ）、
+        ``members``\ （名前 -> ``shape``\ 、\ ``dtype``\ 、\ ``structured``\ ）、
+        ``scalars``\ 、\ ``sidecars``\ 、\ ``problems``\ 。
+      - ``status``\ （null、または\ ``ScfStatus``\ のフィールド\ ``status``\ 、
+        ``converged``\ 、\ ``residual``\ 、\ ``eps``\ 、\ ``iterations``\ 、
+        ``iteration_max``\ 、\ ``residual_definition``\ 、\ ``source_kind``\ 、
+        ``note``\ 、\ ``source``\ 、\ ``meta``\ 、続いて\ ``outside_base``\ ）。
+      - ``status_error``\ 。
+      - ``meta``\ : ``reader_version``\ 、\ ``payload_loaded``\ 、\ ``status_note``\ 、
+        ``searched_dirs``\ （ファイルを一覧したディレクトリ）、\ ``unlisted_dirs``\
+        （一覧できなかった調査ディレクトリ -> その理由。通常は空）。
+
+      パスは文字列です。\ ``path_base``\ （計算のルート、またはファイル一つのときは
+      そのディレクトリ）は絶対パスです。他のパスは、その中にあれば（シンボリック
+      リンクを解決せず字句的に判定）\ ``path_base``\ からの POSIX 形式の相対パス、
+      外にあれば絶対パスです。\ ``outside_base``\ はパスまたはそのリンク先が外にあるとき
+      true です。自由記述のテキスト（問題、\ ``kind.meta``\ 、状態の記録、
+      ``status_error``\ ）に現れる基準ディレクトリ内の絶対パスも同じ規則で書き換えます。
+      入力の設定と実行記録は含みません。\ ``hr.to_jsonable(value)``\ は値を同じ方法で
+      変換します: NaN と無限大は\ ``"nan"``\ 、\ ``"inf"``\ 、\ ``"-inf"``\ 、複素数は
+      ``{"real": ..., "imag": ...}``\ 、バイト列は\ ``{"bytes_hex": ...}``\ 、numpy の
+      スカラーはその Python の値、データクラスはそのフィールドの dict、マッピングの
+      キーは\ ``str(key)``\ （\ ``str()``\ の後で等しくなる二つのキーは
+      ``ValueError``\ ）、それ以外は\ ``{"unsupported": <型>, "repr": ...}``\ です。
+      結果は\ ``json.dumps(..., allow_nan=False)``\ を通ります。
+    - **入力ファイルのない計算。** 入力ファイルがない場合、ファイルはディレクトリと
+      内容だけでまとめられ、H-wave の一度の実行から来たことは何も保証されません
+      （\ ``run.meta["note"]``\ にその旨が書かれます）。同じディレクトリに以前の計算が
+      残した状態ファイルは、今あるファイルの状態として扱われます。パラメータ点ごとに
+      出力ディレクトリを一つにしてください。
 
 - 初期状態の候補（プレビュー）
 

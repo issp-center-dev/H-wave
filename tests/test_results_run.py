@@ -319,9 +319,9 @@ class TestOpenRunRefusals(_TmpDir):
         with self.assertRaises(MissingConfigError) as cm:
             open_run(self.tmp)
         err = cm.exception
-        self.assertEqual(err.hint, "pass the input TOML file; directory discovery "
-                                   "is not part of this API")
-        self.assertIn("directory discovery", str(err))
+        self.assertEqual(err.hint, "pass the input TOML file, or use "
+                                   "discover_run(directory)")
+        self.assertIn("discover_run(directory)", str(err))
         self.assertEqual(err.path, self.tmp)
 
     def test_missing_file(self):

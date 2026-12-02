@@ -67,13 +67,13 @@ from requests.structures import CaseInsensitiveDict
 import hwave
 from hwave.results._frozen import _read_only
 from hwave.results.errors import (
-    MissingConfigError, MissingOutputError, RunRecordError,
+    AmbiguousRunError, MissingConfigError, MissingOutputError, RunRecordError,
     UnsupportedLayoutError)
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["Run", "open_run", "as_run", "read_run_record", "write_run_record",
-           "run_record_path"]
+           "run_record_path", "OUTPUT_KEYS_ALL"]
 
 RUN_RECORD_FORMAT = "hwave-run-record"
 RUN_RECORD_VERSION = 1
@@ -150,7 +150,27 @@ _ELIASHBERG_GAP_DYNAMIC = "gap_dynamic.npz"
 _PAIRING_HINT = ("read its hwave_sc outputs with read_pairing_eigenvalues or "
                  "read_pairing_gap")
 
-_DIRECTORY_HINT = "pass the input TOML file; directory discovery is not part of this API"
+_DIRECTORY_HINT = "pass the input TOML file, or use discover_run(directory)"
+
+#: the keys a run opened without its input file may hold
+#: (:func:`hwave.results.open_output`): every output key of the solvers but
+#: ``path_to_output`` and ``export_hamiltonian`` (not an output file this
+#: package reads), ``[log] print_check``, the UHFr eigenvector blocks and
+#: the hwave_sc outputs
+OUTPUT_KEYS_ALL = frozenset(
+    {key for keys in _OUTPUT_KEYS.values() for key in keys}
+    - {"path_to_output", "export_hamiltonian"}
+    | {"print_check", "eigen:sz-free", "eigen:spin-up", "eigen:spin-down",
+       "eliashberg:eigenvalue", "eliashberg:gap", "eliashberg:gap_npz",
+       "eliashberg:gap_dynamic"})
+
+#: the hint of every refusal of a run opened without its input file
+_CONFIG_HINT = ("open the run from its input TOML file (open_run, or "
+                "discover_run(directory, input_file=...)); the other readers need the "
+                "lattice, orbitals and parameters it gives")
+
+#: the outputs whose ambiguity :func:`hwave.results.open_output` can settle
+_OPEN_ONE_FILE = ("energy", "scf_status")
 _BASE_DIR_HINT = ("if H-wave was started from another directory, pass "
                   "base_dir=<that directory>")
 
@@ -247,14 +267,17 @@ class Run:
     ----------
     root : Path
         The absolute directory against which ``path_to_input`` and
-        ``path_to_output`` are resolved (the directory H-wave ran in).
+        ``path_to_output`` are resolved (the directory H-wave ran in). For
+        a run opened without its input file, the directory of its files.
     base_dir_source : str
         How ``root`` was chosen: ``"argument"``, ``"run_record"`` or
-        ``"toml_directory"``.
+        ``"toml_directory"``; without an input file ``"output_file"``
+        (:func:`hwave.results.open_output`) or ``"discovery"``.
     run_record : dict or None
         The run record that gave ``root``, if any.
-    input_path : Path
-        The canonical path of the input TOML file.
+    input_path : Path or None
+        The canonical path of the input TOML file; None for a run opened
+        without it (``config_source == "none"``).
     config : Mapping
         Read-only. The TOML content, with the case rules of the solver
         (module text): ``config["mode"]["param"]`` and ``config["file"]
@@ -263,13 +286,13 @@ class Run:
         (``types.MappingProxyType``) and every array a tuple, so the readers,
         which consult it after :func:`open_run`, see the file as it was read.
         Use ``dict(...)`` or a deep copy for a mutable one.
-    mode : str
-        ``[mode] mode`` (e.g. ``"UHFk"``).
-    spin_orbital : bool
+    mode : str or None
+        ``[mode] mode`` (e.g. ``"UHFk"``); None without the input file.
+    spin_orbital : bool or None
         ``[mode] enable_spin_orbital``, parsed as the solvers do (exact-case
-        key). hwave_sc matches the key in any case; the readers of its
-        outputs follow that rule, so for a key in other case this attribute
-        and the hwave_sc readers can differ.
+        key); None without the input file. hwave_sc matches the key in any
+        case; the readers of its outputs follow that rule, so for a key in
+        other case this attribute and the hwave_sc readers can differ.
     output_dir : Path
         ``root / path_to_output``.
     outputs : Mapping[str, Path]
@@ -309,15 +332,44 @@ class Run:
         ``[eliashberg]`` keys hwave_sc does not read),
         ``invalid_output_keys`` (a value that is not a file name) and
         ``unresolved_outputs`` with ``unresolved_note`` (FLEX channel files
-        not resolved for a spin-resolved Transfer).
+        not resolved for a spin-resolved Transfer). Without the input file,
+        from both :func:`hwave.results.open_output` and
+        :func:`hwave.results.discover_run`: ``searched_dirs`` (the
+        directories whose files were read), ``kinds`` (``{str(path): kind}``
+        of the files read, from :func:`hwave.results.detect_kind`),
+        ``producers`` (the union over the mapped files, a tuple in the order
+        of :data:`hwave.results.kinds.PRODUCERS`), ``note``, and when they
+        apply ``producer_conflict`` (the solver's own outputs name no
+        common program; diagnostic metadata), ``steps_unchecked`` (no
+        status file) and ``problems``. :func:`hwave.results.open_output`
+        also: ``sibling_search`` (``"incomplete"``: more than 1000 files
+        next to the file, ``"unlisted"``: its directory cannot be listed; no
+        status file is used), ``unattached_status`` (the status files that
+        incomplete search found and did not use) and ``key_from_argument``.
+        :func:`hwave.results.discover_run` also: ``unmapped`` and
+        ``ignored_toml``.
+    config_source : str
+        ``"toml"`` for a run opened from its input file, ``"none"`` for one
+        opened without it. Such a run has ``input_path``, ``mode``,
+        ``spin_orbital`` and ``run_record`` None and an empty ``config``;
+        only :func:`hwave.results.read_energy` and
+        :func:`hwave.results.read_scf_status` read it, every other reader
+        raises MissingConfigError.
+    candidates : Mapping[str, tuple of Path]
+        Read-only. Without the input file: every file found for a key (the
+        opened file, the status files found next to it; with
+        :func:`hwave.results.discover_run`, every file of the directory and
+        its ``output`` subdirectory whose content has that key). A key with two or
+        more candidates is not in ``outputs``, and :meth:`path` raises
+        AmbiguousRunError for it. Empty for a run opened from its input.
     """
     root: Path
     base_dir_source: str
     run_record: Optional[dict]
-    input_path: Path
+    input_path: Optional[Path]
     config: Mapping
-    mode: str
-    spin_orbital: bool
+    mode: Optional[str]
+    spin_orbital: Optional[bool]
     output_dir: Path
     outputs: Mapping
     meta: Mapping
@@ -325,10 +377,41 @@ class Run:
     #: key, eliashberg/config.py ``_resolve_spin_orbital_flag``); only
     #: resolved when the input has an ``[eliashberg]`` table
     _sc_spin_orbital: bool = field(default=False, repr=False)
+    config_source: str = "toml"
+    candidates: Mapping = field(default_factory=lambda: MappingProxyType({}))
+
+    @property
+    def config_free(self):
+        """Whether the run was opened without its input file."""
+        return self.config_source != "toml"
+
+    def _refuse_config(self, name):
+        raise MissingConfigError(
+            "{} comes from the input file; the run at {} was opened without one"
+            .format(name, self.root), path=self.root, hint=_CONFIG_HINT)
 
     def path(self, key):
         """The file of output ``key``. Raises MissingOutputError when the
-        output is not configured, or when its file does not exist."""
+        output is not configured, or when its file does not exist, and
+        AmbiguousRunError when the run, opened without its input file, has
+        several candidate files for ``key``."""
+        found = self.candidates.get(key, ())
+        if len(found) >= 2:
+            hint = "pass the input TOML file"
+            if key in _OPEN_ONE_FILE:
+                hint += ", or open one file with open_output(path)"
+            raise AmbiguousRunError(
+                "output {!r} of the run at {}: {} files hold it ({})".format(
+                    key, self.root, len(found), ", ".join(str(p) for p in found)),
+                path=self.root, hint=hint)
+        if key not in self.outputs and self.config_free:
+            raise MissingOutputError(
+                "output {!r} is not among the files of the run at {}, which was "
+                "opened without its input file (outputs: {})".format(
+                    key, self.root, ", ".join(sorted(self.outputs)) or "none"),
+                path=self.root,
+                hint="open its file with open_output(path), or open the run from "
+                     "its input TOML file")
         if key not in self.outputs:
             configured = ", ".join(sorted(self.outputs)) or "none"
             blocks = [k for k in self.outputs if k.startswith("eigen:")]
@@ -361,7 +444,7 @@ class Run:
                 "output {!r}: file {} does not exist; outputs were resolved against "
                 "{} (base directory source: {})".format(
                     key, path, self.root, self.base_dir_source),
-                path=path, hint=_BASE_DIR_HINT)
+                path=path, hint=None if self.config_free else _BASE_DIR_HINT)
         return path
 
     def param(self, name, default=_NO_DEFAULT):
@@ -377,7 +460,10 @@ class Run:
         :data:`SOLVER_PARAM_DEFAULTS` for UHFr and UHFk), else ``None``
         (also for every key of a mode no solver has). ``2Sz = "free"``
         gives ``None``, as in the solver. ``EPS`` is returned as written
-        (the exponent)."""
+        (the exponent). A run opened without its input file raises
+        MissingConfigError."""
+        if self.config_free:
+            self._refuse_config("[mode.param] {}".format(name))
         params = self.config.get("mode", {}).get("param", {})
         if self.mode in SUPPORTED_MODES:
             found = name in params
@@ -405,7 +491,10 @@ class Run:
         the key, or the table, is absent: hwave_sc's defaults are not
         applied here. A key in other case that hwave_sc does not read is
         listed in ``meta["ignored_keys"]`` when it is one of
-        :data:`ELIASHBERG_KEYS`."""
+        :data:`ELIASHBERG_KEYS`. A run opened without its input file raises
+        MissingConfigError."""
+        if self.config_free:
+            self._refuse_config("[eliashberg] {}".format(name))
         table = self.config.get("eliashberg")
         if not isinstance(table, Mapping):
             return default
@@ -686,7 +775,13 @@ def require_mode(run, modes):
     """Raise UnsupportedLayoutError unless ``run.mode`` is one of ``modes``
     (the solvers whose outputs a reader reads). An input that no solver
     of H-wave reads (such as ``mode = "SC"`` with an ``[eliashberg]``
-    table) gets a hint naming the hwave_sc readers."""
+    table) gets a hint naming the hwave_sc readers. A run opened without
+    its input file (``mode`` None) raises MissingConfigError."""
+    if run.mode is None:
+        raise MissingConfigError(
+            "the mode comes from the input file; the run at {} was opened without "
+            "one (this reader reads {} runs)".format(run.root, " or ".join(modes)),
+            path=run.root, hint=_CONFIG_HINT)
     if run.mode in modes:
         return run
     expected = " or ".join(modes)
@@ -858,17 +953,27 @@ def _without_flex_channels_if_spinful(run):
                                meta=MappingProxyType(meta))
 
 
-def as_run(run_or_toml, *, base_dir=None):
+def as_run(run_or_toml, *, base_dir=None, config_free=False):
     """``run_or_toml`` as a :class:`Run`: a Run is returned as is, anything
     else is opened with :func:`open_run`. ``base_dir`` cannot be combined
     with a Run (its base directory was fixed when it was opened): that
-    raises MissingConfigError."""
+    raises MissingConfigError. A Run opened without its input file is
+    accepted only with ``config_free=True`` (the readers that need nothing
+    from the input: :func:`hwave.results.read_energy` and
+    :func:`hwave.results.read_scf_status`); otherwise MissingConfigError."""
     if isinstance(run_or_toml, Run):
         if base_dir is not None:
             raise MissingConfigError(
                 "base_dir= cannot be given with a Run; its base directory was fixed "
-                "when it was opened", path=run_or_toml.input_path,
+                "when it was opened",
+                path=run_or_toml.input_path if run_or_toml.input_path is not None
+                else run_or_toml.root,
                 hint="call open_run(toml, base_dir=...) to open the run with another "
                      "base directory")
+        if run_or_toml.config_free and not config_free:
+            raise MissingConfigError(
+                "this reader needs the input file of the run; the run at {} was "
+                "opened without one".format(run_or_toml.root),
+                path=run_or_toml.root, hint=_CONFIG_HINT)
         return run_or_toml
     return open_run(run_or_toml, base_dir=base_dir)
