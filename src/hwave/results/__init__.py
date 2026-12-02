@@ -40,8 +40,9 @@ H-wave input files under a directory.
 :func:`inventory` lists the files of a run, or one file, with their kinds,
 archive members and 0-d markers, without loading an array (an
 :class:`Inventory`; :meth:`Inventory.to_dict` gives it in the versioned
-format ``hwave-results-inventory``, :data:`SCHEMA` version
-:data:`SCHEMA_VERSION`; :func:`to_jsonable` converts values the same way).
+format ``hwave-results-inventory``, :data:`INVENTORY_SCHEMA` version
+:data:`INVENTORY_SCHEMA_VERSION`; :func:`to_jsonable` converts values the
+same way).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -55,8 +56,8 @@ from hwave.results.errors import (
     AmbiguousRunError, MissingConfigError, MissingOutputError, ResultsError,
     RunRecordError, UnsupportedLayoutError)
 from hwave.results._inventory import (
-    SCHEMA, SCHEMA_VERSION, Inventory, InventoryEntry, MemberInfo, inventory,
-    to_jsonable)
+    INVENTORY_SCHEMA, INVENTORY_SCHEMA_VERSION, Inventory, InventoryEntry, MemberInfo,
+    inventory, to_jsonable)
 from hwave.results.kinds import FileKind, detect_kind
 from hwave.results.order import (
     OrderParameters, cosine_amplitude, order_parameters_from_density,
@@ -99,5 +100,5 @@ __all__ = [
     "read_pairing_gap",
     "FileKind", "detect_kind", "open_output", "discover_run", "find_runs",
     "Inventory", "InventoryEntry", "MemberInfo", "inventory", "to_jsonable",
-    "SCHEMA", "SCHEMA_VERSION",
+    "INVENTORY_SCHEMA", "INVENTORY_SCHEMA_VERSION",
 ]

@@ -44,9 +44,9 @@ def payload_guard():
         buf = fp.getvalue()
         if len(buf) > LIMIT:
             raise AssertionError("read_array on {} bytes".format(len(buf)))
-        probe = io.BytesIO(buf)
-        probe.seek(fp.tell())
-        header = read_npy_header(probe)
+        copy = io.BytesIO(buf)
+        copy.seek(fp.tell())
+        header = read_npy_header(copy)
         if header.shape != ():
             raise AssertionError("read_array of shape {}".format(header.shape))
         calls.append(header.dtype)
@@ -91,13 +91,17 @@ class TestUHFrKinds(_KindCase):
         cls.out = cls.toml.parent / "output"
 
     def test_eigen_blocks(self):
-        self.assertKind(self.out / "spin-up_eigen.npz", "uhfr_eigen", "eigen:spin-up",
-                        ("UHFr",))
-        self.assertKind(self.out / "spin-down_eigen.npz", "uhfr_eigen",
-                        "eigen:spin-down", ("UHFr",))
+        # the block is never taken from the file name: no key, the prefix
+        # is a hint in meta only
+        for name, block in (("spin-up_eigen.npz", "spin-up"),
+                            ("spin-down_eigen.npz", "spin-down")):
+            kind = detect_kind(self.out / name)
+            self.assertEqual(triple(kind), ("uhfr_eigen", None, ("UHFr",)), name)
+            self.assertEqual(kind.meta["name_prefix"], block)
         kind = detect_kind(self.toml_u8.parent / "output" / "sz-free_eigen.dat.npz")
-        self.assertEqual(triple(kind), ("uhfr_eigen", "eigen:sz-free", ("UHFr",)))
-        self.assertEqual(kind.meta["block"], "sz-free")
+        self.assertEqual(triple(kind), ("uhfr_eigen", None, ("UHFr",)))
+        self.assertEqual(kind.meta["name_prefix"], "sz-free")
+        self.assertNotIn("block", kind.meta)
         self.assertEqual(kind.format, "npz")
         self.assertEqual(kind.evidence, ("eigenvalue", "eigenvector"))
 
@@ -338,20 +342,60 @@ class TestTextKinds(_TempCase):
     def test_fij(self):
         text = "".join(" {:3} {:3}  0.5 0.0\n".format(i, j)
                        for i in range(2) for j in range(2))
-        for name, key in (("Sz0_fij.dat", "fij"), ("sz-free_fij.dat", "fij"),
-                          ("other.dat", None)):
+        for name, prefix in (("Sz0_fij.dat", "Sz0"), ("sz-free_fij.dat", "sz-free"),
+                             ("other.dat", None)):
             path = self.tmp / name
             path.write_text(text)
             kind = detect_kind(path)
-            self.assertEqual(triple(kind), ("two_index_value_text", key, ("UHFr",)), name)
-            self.assertEqual(kind.meta["note"], "UHFr fij")
+            # the file name never gives the key
+            self.assertEqual(triple(kind), ("two_index_value_text", None, ("UHFr",)), name)
+            self.assertIn("UHFr fij", kind.meta["note"])
+            self.assertEqual(kind.meta.get("name_prefix"), prefix, name)
 
     def test_energy_with_unknown_producer(self):
         path = self.tmp / "energy.dat"
-        path.write_text("Energy_Total = 1.0\nEnergy_total = 1.0\nNCond = 2.0\n")
+        path.write_text("Energy_Total = 1.0\nEnergy_total = 1.0\nNCond = 2.0\nSz = 0.0\n")
         kind = detect_kind(path)
         self.assertEqual(triple(kind), ("energy", "energy", ()))
         self.assertIn("note", kind.meta)
+
+    def test_status_grammar_of_the_reader(self):
+        # a log with the two status lines among other lines is not a status
+        path = self.tmp / "run.log"
+        path.write_text("starting\nformat_version = 1\nsolver = UHFk\ndone\n")
+        self.assertKind(path, "text_unknown", None, ())
+        # version 1 knows its keys; another version is recognised (and the
+        # reader then names the version)
+        path = self.tmp / "params.txt"
+        path.write_text("format_version = 1\nsolver = UHFk\nU = 4\n")
+        self.assertKind(path, "text_unknown", None, ())
+        path.write_text("format_version = 2\nsolver = UHFk\nU = 4\n")
+        self.assertKind(path, "scf_status", "scf_status", ("UHFk",))
+
+    def test_energy_keys_of_the_writers(self):
+        path = self.tmp / "summary.dat"
+        # a parameter summary with NCond is not an energy file
+        path.write_text("NCond = 1.0\nbeta = 20\nU = 4\n")
+        self.assertKind(path, "text_unknown", None, ())
+        path.write_text("NCond = 1.0\nU = 4\nSz = 0.0\nChemicalPotential = 0.1\n")
+        self.assertKind(path, "text_unknown", None, ())
+        # FLEX always writes ChemicalPotential
+        path.write_text("NCond = 1.0\nSz = 0.0\n")
+        self.assertKind(path, "text_unknown", None, ())
+        path.write_text("NCond = 1.0\nSz = 0.0\nChemicalPotential = 0.1\n")
+        self.assertKind(path, "energy", "energy", ("FLEX",))
+        path.write_text("Energy_Total = 1.0\nNCond = 1.0\nSz = 0.0\n"
+                        "ChemicalPotential_0 = 0.1\nSx = 0\nSy = 0\n")
+        self.assertKind(path, "energy", "energy", ("UHFk",))
+
+    def test_print_check_fields(self):
+        path = self.tmp / "check.dat"
+        path.write_text("sample,1.5,ok,foo,bar\n")
+        self.assertKind(path, "text_unknown", None, ())
+        path.write_text("1.5, 0.5, -1.0, 2, 0\n")
+        self.assertKind(path, "text_unknown", None, ())
+        path.write_text("0, 0.5, -1.0, 2, 0\n1, 1e-09, -1.0, 2, 0\n")
+        self.assertKind(path, "print_check", "print_check", ("UHFr", "UHFk"))
 
     def test_status_of_unknown_solver(self):
         path = self.tmp / "scf_status.dat"
@@ -623,7 +667,7 @@ class TestEdgeCases(_TempCase):
         self.assertEqual(kind.kind, "text_unknown")
 
     def test_partial_last_line(self):
-        prefix = "NCond = 1.0\n"
+        prefix = "NCond = 1.0\nChemicalPotential = 0.0\n"
         fill = LIMIT - 3 - len(prefix)
         n, rest = divmod(fill, 9)
         body = prefix + "Sz = 0.0\n" * (n - 1) + "Sx = " + "0" * (rest + 3) + "\n"
@@ -636,6 +680,18 @@ class TestEdgeCases(_TempCase):
         # the same head at EOF keeps its last line: "NCo" is not key = value
         path.write_bytes(data[:LIMIT])
         self.assertKind(path, "text_unknown", None, ())
+
+    def test_path_with_nul(self):
+        with self.assertRaises(MissingOutputError):
+            detect_kind(str(self.tmp / "a\x00b"))
+
+    def test_empty_archive(self):
+        path = self.tmp / "empty.npz"
+        np.savez(path)
+        self.assertEqual(path.read_bytes()[:4], b"PK\x05\x06")
+        kind = detect_kind(path)
+        self.assertEqual(triple(kind), ("npz_unknown", None, ()))
+        self.assertEqual(kind.format, "npz")
 
     def test_directory_refused(self):
         with self.assertRaises(MissingConfigError) as ctx:

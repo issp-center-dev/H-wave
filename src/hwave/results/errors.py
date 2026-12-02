@@ -35,7 +35,10 @@ class MissingOutputError(ResultsError):
 class MissingConfigError(ResultsError):
     """The input TOML file is missing, or a directory was passed instead, or
     a reader needs the input file of a run opened without it
-    (:func:`hwave.results.open_output`)."""
+    (:func:`hwave.results.open_output`, :func:`hwave.results.discover_run`);
+    or a directory to search (:func:`hwave.results.discover_run`,
+    :func:`hwave.results.find_runs`) is not a directory, cannot be listed,
+    or holds neither an input file nor a recognised output."""
 
 
 class AmbiguousRunError(ResultsError):

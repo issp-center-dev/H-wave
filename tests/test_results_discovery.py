@@ -10,6 +10,7 @@ from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
 
+import numpy as np
 import tomli
 
 import hwave.results as results
@@ -93,9 +94,13 @@ class TestConfigFree(_Case):
         self.assertEqual(run.output_dir, self.out)
         self.assertEqual(run.outputs["energy"], self.out / "energy.dat")
         self.assertEqual(run.outputs["scf_status"], self.out / "scf_status.dat")
-        self.assertEqual(run.meta["kinds"], {"energy": "energy"})
-        self.assertEqual(run.meta["producers"], {"energy": ("UHFk",)})
-        self.assertEqual(run.meta["probed_dirs"], (self.out,))
+        # the same meta shape as discover_run: {str(path): kind}, a flat tuple
+        self.assertEqual(run.meta["kinds"], {str(self.out / "energy.dat"): "energy",
+                                             str(self.out / "scf_status.dat"):
+                                             "scf_status"})
+        self.assertEqual(run.meta["producers"], ("UHFk",))
+        self.assertNotIn("producer_conflict", run.meta)
+        self.assertEqual(run.meta["searched_dirs"], (self.out,))
         self.assertIn("grouped by directory and content only", run.meta["note"])
         self.assertNotIn("steps_unchecked", run.meta)
         e = read_energy(run)
@@ -134,7 +139,7 @@ class TestConfigFree(_Case):
         run = open_output(energy)
         self.assertNotIn("scf_status", run.outputs)
         self.assertNotIn("scf_status", run.candidates)
-        self.assertEqual(run.meta["sibling_probe"], "incomplete")
+        self.assertEqual(run.meta["sibling_search"], "incomplete")
         self.assertTrue(run.meta["steps_unchecked"])
         problem = ("too many files next to {} to find its status file; the zero-step "
                    "rule was not applied".format(energy.resolve()))
@@ -240,6 +245,9 @@ class TestConfigFreeFlex(_Case):
             read_energy(open_output(energy))
         self.assertIn(str(status), cm.exception.hint)
         self.assertIn("input TOML file", cm.exception.hint)
+        # the message does not decide what the hint says cannot be decided
+        self.assertNotIn("writes no output other than", cm.exception.message)
+        self.assertIn("cannot be read without the input file", cm.exception.message)
 
     def test_producer_conflict(self):
         tmp = self.tmpdir()
@@ -492,11 +500,15 @@ class TestDiscovery(_TreeCase):
         d = toml.parent
         other = self.copy(toml, d.parent, "x.toml")
         os.symlink(other, d / "outside.toml")
-        for arg in ("../x.toml", str(other), "outside.toml"):
+        for arg in ("../x.toml", str(other), "sub/../../x.toml", "."):
             with self.assertRaises(ValueError) as cm:
                 discover_run(d, input_file=arg)
             self.assertIn("input_file must name a file in {}".format(d), str(cm.exception))
             self.assertIn("open other inputs with open_run", str(cm.exception))
+        # a symlink in the directory is read through its link, wherever it
+        # points, as discover_run does without input_file
+        run = discover_run(d, input_file="outside.toml")
+        self.assertEqual(run.mode, "UHFk")
         for arg in ("input.toml", str(toml), Path("input.toml")):
             self.assertEqual(discover_run(d, input_file=arg).input_path, toml)
 
@@ -609,7 +621,7 @@ class TestDiscovery(_TreeCase):
         self.assertIsNone(run.input_path)
         self.assertEqual(run.root, d)
         self.assertEqual(run.output_dir, d / "output")
-        self.assertEqual(run.meta["probed_dirs"], (d, d / "output"))
+        self.assertEqual(run.meta["searched_dirs"], (d, d / "output"))
         self.assertEqual(run.meta["unmapped"], inputs)
         self.assertEqual(run.meta["ignored_toml"], {})
         self.assertEqual(run.meta["kinds"][str(d / "output" / "energy.dat")], "energy")
@@ -644,7 +656,7 @@ class TestDiscovery(_TreeCase):
         d = toml.parent
         os.replace(d / "output" / "energy.dat", d / "energy.dat")
         run = discover_run(d)
-        self.assertEqual(run.meta["probed_dirs"], (d, d / "output"))
+        self.assertEqual(run.meta["searched_dirs"], (d, d / "output"))
         self.assertEqual(run.outputs["energy"], d / "energy.dat")
         self.assertEqual(run.outputs["scf_status"], d / "output" / "scf_status.dat")
         self.assertEqual(run.output_dir, d / "output")
@@ -652,14 +664,14 @@ class TestDiscovery(_TreeCase):
         t = self.real_tmpdir()
         (t / "output").mkdir()
         (t / "scf_status.dat").write_text(status_text())
-        (t / "output" / "energy.dat").write_text("Energy_Total = 1.0\nNCond = 1.0\n")
+        (t / "output" / "energy.dat").write_text("Energy_Total = 1.0\nNCond = 1.0\nSz = 0.0\n")
         run = discover_run(t)
         self.assertEqual(run.output_dir, t)
         self.assertEqual(set(run.outputs), {"energy", "scf_status"})
-        # no output directory: only the directory itself is probed
+        # no output directory: only the directory itself is searched
         u = self.real_tmpdir()
         (u / "scf_status.dat").write_text(status_text())
-        self.assertEqual(discover_run(u).meta["probed_dirs"], (u,))
+        self.assertEqual(discover_run(u).meta["searched_dirs"], (u,))
 
     def test_no_status_file_steps_unchecked(self):
         t = self.real_tmpdir()
@@ -736,7 +748,7 @@ class TestDiscovery(_TreeCase):
         (t / "scf_status.dat").write_text(status_text())
         os.symlink(".", t / "output")
         run = discover_run(t)
-        self.assertEqual(run.meta["probed_dirs"], (t,))
+        self.assertEqual(run.meta["searched_dirs"], (t,))
         self.assertEqual(run.outputs["scf_status"], t / "scf_status.dat")
 
     def test_broken_symlink_directory(self):
@@ -761,7 +773,7 @@ class TestDiscovery(_TreeCase):
             discover_run(t / "output")
         self.assertIn("PermissionError", str(cm.exception))
 
-    def test_output_dir_symlink_probed(self):
+    def test_output_dir_symlink_searched(self):
         toml = self.copy_run("uhfk_u8")
         toml.unlink()
         d = toml.parent
@@ -770,9 +782,9 @@ class TestDiscovery(_TreeCase):
         os.symlink(scratch, d / "output")
         other = self.real_tmpdir()
         self.copy(scratch / "energy.dat", other)
-        os.symlink(other, d / "more")           # not probed
+        os.symlink(other, d / "more")           # not searched
         run = discover_run(d)
-        self.assertEqual(run.meta["probed_dirs"], (d, d / "output"))
+        self.assertEqual(run.meta["searched_dirs"], (d, d / "output"))
         self.assertEqual(run.outputs["energy"], d / "output" / "energy.dat")
         self.assertEqual(run.candidates["energy"], (d / "output" / "energy.dat",))
         self.assertEqual(run.output_dir, d / "output")
@@ -895,6 +907,193 @@ class TestFindRuns(_TreeCase):
         self.assertEqual(find_runs(t / "a", recursive=False),
                          (t / "a" / "0.toml", t / "a" / "y.toml"))
 
+
+
+class TestUHFrBlocksNotFromNames(_TreeCase):
+    """The UHFr eigen and fij files: the block prefix of the file name never
+    gives the output key (uhfr_tutorial)."""
+
+    def setUp(self):
+        self.toml = self.copy_run("uhfr_tutorial")
+        self.out = self.toml.parent / "output"
+
+    def test_open_output_eigen_needs_key(self):
+        path = self.out / "spin-up_eigen.npz"
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            open_output(path)
+        self.assertIn("uhfr_eigen", str(cm.exception))
+        for key in ("eigen:spin-down", "eigen:spin-up", "eigen:sz-free"):
+            self.assertIn(key, cm.exception.hint)
+        # the explicit key is taken, whatever the file name says
+        run = open_output(path, output_key="eigen:spin-down")
+        self.assertEqual(run.outputs["eigen:spin-down"], path)
+        self.assertTrue(run.meta["key_from_argument"])
+        with self.assertRaises(UnsupportedLayoutError):
+            open_output(path, output_key="eigen")
+        with self.assertRaises(UnsupportedLayoutError):
+            open_output(path, output_key="green")
+
+    def test_open_output_fij_needs_key(self):
+        path = self.out / "Sz0_fij.dat"
+        path.write_text(" 0 0 0.5 0.0\n 0 1 0.5 0.0\n")
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            open_output(path)
+        self.assertIn("output_key= (fij)", cm.exception.hint)
+        self.assertEqual(open_output(path, output_key="fij").outputs["fij"], path)
+
+    def test_discover_run_leaves_blocks_unmapped(self):
+        self.toml.unlink()
+        run = discover_run(self.toml.parent)
+        for name in ("spin-up_eigen.npz", "spin-down_eigen.npz"):
+            self.assertIn(self.out / name, run.meta["unmapped"])
+            self.assertEqual(run.meta["kinds"][str(self.out / name)], "uhfr_eigen")
+        self.assertFalse([k for k in run.candidates if k.startswith("eigen")])
+        self.assertEqual(sorted(run.outputs), ["energy", "scf_status"])
+
+    def test_configured_blocks_stay_authoritative(self):
+        run = open_run(self.toml)
+        self.assertEqual(run.outputs["eigen:spin-up"], self.out / "spin-up_eigen.npz")
+        # a file under another name is still the configured block
+        os.replace(self.out / "spin-up_eigen.npz", self.out / "sz-free_eigen.npz")
+        os.symlink(self.out / "sz-free_eigen.npz", self.out / "spin-up_eigen.npz")
+        self.assertEqual(open_run(self.toml).outputs["eigen:spin-up"],
+                         self.out / "spin-up_eigen.npz")
+
+
+class TestOpenOutputPaths(_TreeCase):
+
+    def setUp(self):
+        self.toml = self.copy_run("uhfk_u8")
+        self.out = self.toml.parent / "output"
+
+    def test_symlinked_output_keeps_its_name(self):
+        elsewhere = self.real_tmpdir()
+        target = elsewhere / "energy.dat"
+        os.replace(self.out / "energy.dat", target)
+        os.symlink(target, self.out / "energy.dat")
+        run = open_output(self.out / "energy.dat")
+        self.assertEqual(run.outputs["energy"], self.out / "energy.dat")
+        self.assertEqual(run.outputs["scf_status"], self.out / "scf_status.dat")
+        self.assertEqual(run.output_dir, self.out)
+        self.assertIn(str(self.out / "energy.dat"), run.meta["kinds"])
+        # as discover_run names it
+        self.toml.unlink()
+        self.assertEqual(discover_run(self.toml.parent).outputs["energy"],
+                         self.out / "energy.dat")
+
+    def test_symlinked_status_sibling_keeps_its_name(self):
+        elsewhere = self.real_tmpdir()
+        os.replace(self.out / "scf_status.dat", elsewhere / "status.dat")
+        os.symlink(elsewhere / "status.dat", self.out / "scf_status.dat")
+        run = open_output(self.out / "energy.dat")
+        self.assertEqual(run.outputs["scf_status"], self.out / "scf_status.dat")
+
+    def test_unlistable_directory(self):
+        energy = self.out / "energy.dat"
+        with mock.patch("hwave.results.discovery.os.scandir",
+                        side_effect=PermissionError(13, "Permission denied")):
+            run = open_output(energy)
+        self.assertEqual(run.meta["sibling_search"], "unlisted")
+        self.assertTrue(run.meta["steps_unchecked"])
+        self.assertNotIn("scf_status", run.candidates)
+        self.assertEqual(len(run.meta["problems"]), 1)
+        self.assertIn("cannot list", run.meta["problems"][0])
+        self.assertIn("PermissionError", run.meta["problems"][0])
+        self.assertTrue(read_energy(run).meta["steps_unchecked"])
+        with self.assertRaises(MissingConfigError) as cm:
+            read_scf_status(run)
+        self.assertIn("cannot be listed", str(cm.exception))
+        self.assertIn("open_output", cm.exception.hint)
+
+    def test_unlistable_directory_permissions(self):
+        self.lock(self.out, 0o700)
+        os.chmod(self.out, 0o100)                       # traversable, not listable
+        run = open_output(self.out / "energy.dat")
+        self.assertEqual(run.meta["sibling_search"], "unlisted")
+
+    def test_ambiguous_content_with_key(self):
+        path = self.out / "mixed.npz"
+        np.savez(path, chiq=np.zeros(2), chi0q=np.zeros(2))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            open_output(path, output_key="chiq")
+        self.assertIn("ambiguous: chi0q, chiq", str(cm.exception))
+
+    def test_energy_solver_from_status(self):
+        t = self.real_tmpdir()
+        energy = t / "energy.dat"
+        energy.write_text("Energy_band = 1.0\nNCond = 2.0\nSz = 0.0\n")
+        (t / "scf_status.dat").write_text(status_text())
+        e = read_energy(open_output(energy))
+        self.assertEqual(e.solver, "UHFk")
+        self.assertTrue(e.meta["solver_from_status"])
+        # FLEX writes no Energy_* key
+        (t / "scf_status.dat").write_text(status_text(
+            solver="FLEX", residual_definition="relative_frobenius:flex_sigma"))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_energy(open_output(energy))
+        self.assertIn("files from different runs", str(cm.exception))
+        # without a status file nothing settles it
+        (t / "scf_status.dat").unlink()
+        e = read_energy(open_output(energy))
+        self.assertIsNone(e.solver)
+        self.assertTrue(e.meta["missing_keys_unchecked"])
+
+    def test_energy_reader_hint(self):
+        t = self.real_tmpdir()
+        status = t / "scf_status.dat"
+        status.write_text(status_text())
+        run = open_output(status)
+        run = dataclasses.replace(run, outputs=MappingProxyType(
+            {**run.outputs, "energy": status}))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_energy(run)
+        self.assertIn("is not an energy file", str(cm.exception))
+        self.assertIsNotNone(cm.exception.hint)
+
+    def test_two_status_files_hint(self):
+        self.copy(self.out / "scf_status.dat", self.out, "old_status.txt")
+        run = open_output(self.out / "energy.dat")
+        with self.assertRaises(AmbiguousRunError) as cm:
+            read_energy(run)
+        self.assertIn("status files", str(cm.exception))
+        self.assertIn("input TOML file", cm.exception.hint)
+        self.assertNotIn("open one file with open_output", cm.exception.hint)
+
+
+class TestInputRecognition(_TreeCase):
+
+    def test_mode_table_after_the_head(self):
+        t = self.real_tmpdir()
+        path = t / "run.toml"
+        filler = "".join("# {:06d} {}\n".format(i, "x" * 60) for i in range(1200))
+        text = filler + '[mode]\nmode = "UHFk"\n'
+        self.assertGreater(text.index("[mode]"), 65536)
+        path.write_text(text)
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            open_output(path)
+        self.assertIn("is an H-wave input file", str(cm.exception))
+        self.assertEqual(find_runs(t), (path,))
+
+    def test_mode_table_with_comment(self):
+        t = self.real_tmpdir()
+        for text in ('[mode] # the solver\nmode = "UHFk"\n', '[ mode ]\nmode = "UHFk"\n'):
+            path = t / "a.toml"
+            path.write_text(text)
+            with self.assertRaises(UnsupportedLayoutError) as cm:
+                open_output(path)
+            self.assertEqual(cm.exception.hint, "use open_run")
+
+    def test_input_file_symlink_loop(self):
+        toml = self.copy_run("uhfk_u8")
+        d = toml.parent
+        os.symlink(d / "loop.toml", d / "loop.toml")
+        with self.assertRaises(MissingConfigError):
+            discover_run(d, input_file="loop.toml")
+
+    def test_input_file_subdirectory(self):
+        toml = self.copy_run("uhfk_u8")
+        with self.assertRaises(MissingConfigError):
+            discover_run(toml.parent, input_file="output")
 
 if __name__ == "__main__":
     unittest.main()

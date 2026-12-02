@@ -3,10 +3,11 @@
 :func:`detect_kind` tells what a file holds and which programs write files
 of that kind, from the content only: the members of an ``.npz`` archive and
 its 0-d markers, the header of an ``.npy`` file, or the grammar of the first
-64 KiB of a text file. The file *name* never decides a kind; the one
-exception is the block prefix that UHFr itself puts in front of its eigen and
-fij file names (``sz-free_``, ``spin-up_``, ``spin-down_``, ``Sz0_``), which
-refines the output key of a kind already decided by content.
+64 KiB of a text file. The file *name* never decides a kind or an output
+key: the block prefix that UHFr puts in front of its eigen and fij file names
+(``sz-free_``, ``spin-up_``, ``spin-down_``, ``Sz0_``) is recorded in
+``meta["name_prefix"]`` as a hint, and those kinds have no key (the output
+key comes from the input file, or from an explicit ``output_key``).
 
 Kinds describe content, not the run that wrote the file: a file with the
 same members as a solver output (a start file holding only ``green``, a copy
@@ -18,7 +19,8 @@ is given only when exactly one predicate matches; with none the kind is
 ``npz_unknown`` or ``text_unknown``, with several it is ``ambiguous``
 (``meta["matches"]`` names them) and the key is None. Some kinds are
 recognised but never mapped to a key, because their content does not tell
-which program wrote them (``gap_text``, ``index_value_text``) or because no
+which output or program they are (``gap_text``, ``index_value_text``,
+``two_index_value_text``, ``uhfr_eigen``) or because no
 reader exists for them yet (the in-process FLEX bond-pairing outputs).
 
 Nothing but the headers, the 0-d members (within fixed size bounds,
@@ -36,6 +38,8 @@ from types import MappingProxyType
 from hwave.results import _io
 from hwave.results._frozen import _read_only
 from hwave.results.errors import MissingConfigError, MissingOutputError, ResultsError
+from hwave.results.status import FORMAT_VERSION as _STATUS_FORMAT_VERSION
+from hwave.results.status import KEYS as _STATUS_KEYS
 from hwave.results.uhf import _INT
 
 __all__ = ["FileKind", "Signature", "detect_kind", "KIND_SIGNATURES", "PRODUCERS",
@@ -48,7 +52,8 @@ FORMATS = ("npz", "npy", "text", "empty", "binary", "unreadable")
 #: the number of bytes of a file read to tell its format and text grammar
 HEAD_LIMIT = 65536
 
-_NPZ_MAGIC = b"PK\x03\x04"
+#: the zip magics of an archive with members, and of an empty archive
+_NPZ_MAGIC = (b"PK\x03\x04", b"PK\x05\x06")
 _NPY_MAGIC = b"\x93NUMPY"
 
 
@@ -78,7 +83,9 @@ class FileKind:
         Details, read-only: ``error`` (``"<ExceptionClass>: <message>"`` of a
         file that cannot be read), ``note`` (what the content cannot tell),
         ``matches`` (the matching kinds of an ``ambiguous`` file, sorted),
-        ``block`` (the UHFr block of an eigen archive), ``bond`` (True for a
+        ``name_prefix`` (the UHFr block prefix of the file name of a
+        ``uhfr_eigen`` or ``two_index_value_text`` file: a hint only, never
+        used for the key), ``bond`` (True for a
         dynamic gap of the bond route), ``omitted_scalars`` (``{member:
         reason}`` of the 0-d members not read).
     """
@@ -93,16 +100,11 @@ class FileKind:
 
 @dataclasses.dataclass(frozen=True)
 class _Match:
-    """A predicate's verdict: the evidence, and the key, producers and meta
-    when they depend on the content (``None`` keeps the table's values)."""
+    """A predicate's verdict: the evidence, and the producers and meta when
+    they depend on the content (``None`` keeps the table's producers)."""
     evidence: tuple[str, ...]
-    key: object = None
     producers: tuple[str, ...] | None = None
     meta: tuple[tuple[str, object], ...] = ()
-
-
-#: a ``_Match.key`` that sets the key to None
-_NO_KEY = "<none>"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -116,8 +118,8 @@ class Signature:
     format : str
         ``"npz"`` or ``"text"``: the evidence the predicate reads.
     key : str or None
-        The output key of the kind; a predicate may refine it (the UHFr block
-        of ``uhfr_eigen``, the fij prefix of ``two_index_value_text``).
+        The output key of the kind, or None when the content does not tell
+        it.
     producers : tuple of str
         The programs that write the kind; a predicate may narrow it
         (``chi0q``, ``energy``, ``scf_status``).
@@ -266,15 +268,25 @@ def _p_uhfk_eigen(f):
 #: the block prefixes of the UHFr eigen file names (uhfr.py:1300)
 _UHFR_BLOCKS = ("sz-free", "spin-up", "spin-down")
 
+_UHFR_EIGEN_NOTE = ("UHFr eigenvectors of one block; the content does not tell "
+                    "which block (pass output_key=eigen:<block>, or the input file)")
+
+
+def _name_prefix(name, prefixes):
+    """``(("name_prefix", prefix),)`` for the first of ``prefixes`` that
+    ``name`` starts with (followed by ``_``), else ``()``: a hint, never a
+    key."""
+    for prefix in prefixes:
+        if name.startswith(prefix + "_"):
+            return (("name_prefix", prefix),)
+    return ()
+
 
 def _p_uhfr_eigen(f):
     if f.members != frozenset(("eigenvalue", "eigenvector")):
         return None
-    for block in _UHFR_BLOCKS:
-        if f.name.startswith(block + "_"):
-            return _Match(("eigenvalue", "eigenvector"), key="eigen:" + block,
-                          meta=(("block", block),))
-    return _Match(("eigenvalue", "eigenvector"), key=_NO_KEY)
+    return _Match(("eigenvalue", "eigenvector"),
+                  meta=(("note", _UHFR_EIGEN_NOTE),) + _name_prefix(f.name, _UHFR_BLOCKS))
 
 
 def _p_uhfk_trans_mod(f):
@@ -292,33 +304,39 @@ def _is_float(text):
     return True
 
 
-def _key_values(lines):
-    """``[(key, value, line)]`` of the lines with a ``=`` and a key."""
-    rows = []
-    for line in lines:
-        key, sep, value = line.partition("=")
-        if sep and key.strip():
-            rows.append((key.strip(), value.strip(), line))
-    return rows
-
-
 _STATUS_SOLVERS = ("UHFr", "UHFk", "FLEX")
 
 
 def _p_scf_status(f):
     rows = {}
-    for key, value, line in _key_values(f.lines):
-        rows.setdefault(key, (value, line))
+    for line in f.lines:
+        if not line.strip():
+            continue
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        if not sep or not key:                # the status reader's grammar
+            return None
+        rows.setdefault(key, (value.strip(), line))
     if "format_version" not in rows or "solver" not in rows:
         return None
     solver = rows["solver"][0]
     if solver not in _STATUS_SOLVERS:
+        return None
+    if rows["format_version"][0] == str(_STATUS_FORMAT_VERSION) \
+            and not set(rows) <= set(_STATUS_KEYS):
         return None
     return _Match((rows["format_version"][1], rows["solver"][1]), producers=(solver,))
 
 
 _ENERGY_NOTE = ("the energy keys do not tell which solver wrote it (UHFk writes "
                 "Energy_Total, UHFr Energy_total, FLEX no Energy_* key)")
+
+
+#: the keys of the energy files besides ``Energy_*``, ``FreeEnergy_*`` and
+#: ``ChemicalPotential_*`` (uhfk.py:1497-1535, uhfr.py:1270-1293,
+#: flex.py:6136-6145)
+_ENERGY_PLAIN_KEYS = ("NCond", "Sz", "Sx", "Sy", "ChemicalPotential")
+_ENERGY_PREFIXES = ("Energy_", "FreeEnergy_", "ChemicalPotential_")
 
 
 def _p_energy(f):
@@ -330,8 +348,10 @@ def _p_energy(f):
         key = key.strip()
         if not sep or not key or not _is_float(value.strip()):
             return None
+        if key not in _ENERGY_PLAIN_KEYS and not key.startswith(_ENERGY_PREFIXES):
+            return None
         keys.setdefault(key, line)
-    if "NCond" not in keys:
+    if "NCond" not in keys or "Sz" not in keys:
         return None
     energy_keys = [key for key in keys
                    if key.startswith("Energy_") or key.startswith("FreeEnergy_")]
@@ -341,6 +361,8 @@ def _p_energy(f):
     if lower and not upper:
         return _Match((keys["NCond"], keys["Energy_total"]), producers=("UHFr",))
     if not energy_keys:
+        if "ChemicalPotential" not in keys:     # FLEX always writes it
+            return None
         return _Match((keys["NCond"],), producers=("FLEX",))
     return _Match((keys["NCond"],), producers=(), meta=(("note", _ENERGY_NOTE),))
 
@@ -408,8 +430,9 @@ def _p_print_check(f):
     if not rows:
         return None
     for line in rows:
-        fields = line.split(",")
-        if len(fields) != 5 or not _is_float(fields[1].strip()):
+        fields = [field.strip() for field in line.split(",")]
+        if len(fields) != 5 or not _INT.fullmatch(fields[0]) \
+                or not all(_is_float(field) for field in fields[1:]):
             return None
     return _Match((rows[0],))
 
@@ -449,15 +472,17 @@ def _p_index_value_text(f):
 
 
 #: the file name prefixes of the UHFr fij outputs (uhfr.py:1352, 1372)
-_FIJ_PREFIXES = ("sz-free_", "Sz0_")
+_FIJ_PREFIXES = ("sz-free", "Sz0")
+_FIJ_NOTE = ("2 integers and 2 floats per line, as UHFr fij; the content does not "
+             "tell it (pass output_key=fij, or the input file)")
 
 
 def _p_two_index_value_text(f):
     rows = _rows(f.lines)
     if not rows or not all(_ints_floats(line, 2, 2) for line in rows):
         return None
-    key = "fij" if f.name.startswith(_FIJ_PREFIXES) else _NO_KEY
-    return _Match((rows[0],), key=key, meta=(("note", "UHFr fij"),))
+    return _Match((rows[0],), meta=(("note", _FIJ_NOTE),)
+                  + _name_prefix(f.name, _FIJ_PREFIXES))
 
 
 def _sig(kind, fmt, key, producers, predicate, rule):
@@ -501,18 +526,20 @@ KIND_SIGNATURES = MappingProxyType(dict([
          "matsubara_basis, sigma is"),
     _sig("uhfk_eigen", "npz", "eigen", ("UHFk",), _p_uhfk_eigen,
          "eigenvalue, eigenvector and wavevector_index are members"),
-    _sig("uhfr_eigen", "npz", "eigen:<block>", ("UHFr",), _p_uhfr_eigen,
-         "the members are exactly eigenvalue and eigenvector; the key is "
-         "eigen:<block> for the file name prefix sz-free_, spin-up_ or "
-         "spin-down_, else None"),
+    _sig("uhfr_eigen", "npz", None, ("UHFr",), _p_uhfr_eigen,
+         "the members are exactly eigenvalue and eigenvector (a UHFr eigen "
+         "block; the content does not tell which block, so no key)"),
     _sig("uhfk_trans_mod", "npz", "rpa", ("UHFk",), _p_uhfk_trans_mod,
          "trans_mod is a member"),
     _sig("scf_status", "text", "scf_status", _STATUS_SOLVERS, _p_scf_status,
-         "key = value lines with format_version and solver, the solver one of "
-         "UHFr, UHFk, FLEX (the producer)"),
+         "every non-blank line is key = value, format_version and solver are "
+         "keys, the solver one of UHFr, UHFk, FLEX (the producer); for format "
+         "version 1 every key is a key of that version"),
     _sig("energy", "text", "energy", ("UHFr", "UHFk", "FLEX"), _p_energy,
-         "every non-blank line is key = <float> and NCond is a key; UHFk with "
-         "Energy_Total, UHFr with Energy_total, FLEX with no Energy_* or "
+         "every non-blank line is key = <float>, every key is NCond, Sz, Sx, Sy, "
+         "ChemicalPotential or starts with Energy_, FreeEnergy_ or "
+         "ChemicalPotential_, and NCond and Sz are keys; UHFk with Energy_Total, "
+         "UHFr with Energy_total, FLEX with ChemicalPotential and no Energy_* or "
          "FreeEnergy_* key, else no producer"),
     _sig("sc_eigenvalue", "text", "eliashberg:eigenvalue", ("hwave_sc",),
          _p_sc_eigenvalue,
@@ -526,15 +553,15 @@ KIND_SIGNATURES = MappingProxyType(dict([
          "a '# kx ky kz Re(sigma_00) ...' header line (hwave_sc gap.dat and the "
          "in-process gap_bond_<eta>.dat share it)"),
     _sig("print_check", "text", "print_check", ("UHFr", "UHFk"), _p_print_check,
-         "every line has 5 comma-separated fields, the 2nd a float"),
+         "every line has 5 comma-separated fields, an integer then 4 floats"),
     _sig("uhfr_initial", "text", "initial", ("UHFr",), _p_uhfr_initial,
          "lines 1, 3, 4, 5 are runs of '=', line 2 is 'NCisAjs <int>', then 4 "
          "integers and 2 floats per line"),
     _sig("index_value_text", "text", None, ("UHFr", "UHFk"), _p_index_value_text,
          "every line is 4 integers and 2 floats (UHFr green or UHFk onebodyg)"),
-    _sig("two_index_value_text", "text", "fij", ("UHFr",), _p_two_index_value_text,
-         "every line is 2 integers and 2 floats; the key is fij for the file "
-         "name prefix sz-free_ or Sz0_, else None"),
+    _sig("two_index_value_text", "text", None, ("UHFr",), _p_two_index_value_text,
+         "every line is 2 integers and 2 floats (UHFr fij; the content does not "
+         "tell it, so no key)"),
 ]))
 
 #: the two kinds a gap archive with only part of the FLEX convergence record
@@ -584,9 +611,7 @@ def _decide(path, fmt, facts, unknown, mixed=False, extra_meta=None):
             return _make(path, unknown, None, (), fmt, meta=extra_meta)
         if len(matches) == 1:
             sig, found = matches[0]
-            key = sig.key if found.key is None else found.key
-            if key == _NO_KEY:
-                key = None
+            key = sig.key
             producers = sig.producers if found.producers is None else found.producers
             meta = dict(found.meta)
             meta.update(extra_meta)
@@ -693,6 +718,9 @@ def detect_kind(path):
     path = Path(path)
     try:
         info = os.stat(path)
+    except ValueError:                            # a NUL character
+        raise MissingOutputError("file not found: {!r} is not a valid path".format(
+            str(path)), path=path) from None
     except FileNotFoundError as exc:
         if not os.path.lexists(path):
             raise MissingOutputError("file not found: {}".format(path),

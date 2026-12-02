@@ -18,7 +18,6 @@ they come from one execution of H-wave.
 """
 import logging
 import os
-import re
 from pathlib import Path
 from types import MappingProxyType
 
@@ -37,17 +36,17 @@ logger = logging.getLogger(__name__)
 
 #: a text file larger than this is never parsed as TOML
 _TOML_LIMIT = 1024 * 1024
-#: a sibling larger than this is not probed for the status file
+#: a sibling larger than this is not read in the search for the status file
 _SIBLING_SIZE_LIMIT = 64 * 1024
-#: at most this many siblings are probed for the status file
+#: at most this many siblings are read in the search for the status file
 _SIBLING_LIMIT = 1000
 
-_MODE_LINE = re.compile(r"^\s*\[mode\]\s*$", re.MULTILINE)
-
-#: the kinds whose content does not tell the output key, and the keys an
-#: explicit ``output_key`` may give each of them
+#: the kinds whose content does not tell the output key, by the keys an
+#: explicit ``output_key`` (or the input file) may give them
 _NEUTRAL_KINDS = {"green": {"index_value_text"}, "onebodyg": {"index_value_text"},
-                  "fij": {"two_index_value_text"}, "eliashberg:gap": {"gap_text"}}
+                  "fij": {"two_index_value_text"}, "eliashberg:gap": {"gap_text"},
+                  "eigen:sz-free": {"uhfr_eigen"}, "eigen:spin-up": {"uhfr_eigen"},
+                  "eigen:spin-down": {"uhfr_eigen"}}
 
 _NOTE = ("files are grouped by directory and content only; this does not prove "
          "they come from one execution")
@@ -55,46 +54,48 @@ _NOTE = ("files are grouped by directory and content only; this does not prove "
 
 def _looks_like_input(path, kind=None):
     """Whether ``path`` is an H-wave input file: a text file of unknown
-    kind, at most 1 MiB, with a ``[mode]`` line in its head, which parses
-    as TOML with an exact-case ``[mode]`` table. A larger file is never
-    parsed."""
+    kind, at most 1 MiB, which parses as TOML (the whole file) with an
+    exact-case ``[mode]`` table, the rule of :func:`discover_run` and
+    :func:`find_runs`. A larger file is never parsed."""
     path = Path(path)
     if kind is None:
         kind = detect_kind(path)
     if kind.kind != "text_unknown":
         return False
-    try:
-        if os.stat(path).st_size > _TOML_LIMIT:
-            return False
-        head, _ = _read_head(path, HEAD_LIMIT)
-    except OSError:
-        return False
-    if not _MODE_LINE.search(head.decode("utf-8", errors="replace")):
-        return False
-    try:
-        with open(path, "rb") as fh:
-            raw = tomli.load(fh)
-    except (OSError, tomli.TOMLDecodeError, UnicodeDecodeError):
-        return False
-    return isinstance(raw.get("mode"), dict)
+    raw, _ = _read_toml_candidate(path)
+    return raw is not None and _not_an_input(raw) is None
+
+
+def _add_problem(meta, text):
+    meta["problems"] = tuple(meta.get("problems", ())) + (text,)
 
 
 def _status_siblings(path, meta):
-    """The files next to ``path`` whose content is a status file, sorted
-    by name. Only regular files of at most 64 KiB are read, through their
-    head and the text predicates (no archive is opened); with more than
-    1000 siblings, only the first 1000 by name are read, and nothing found
-    is returned (``meta`` records why)."""
+    """The status files next to ``path``, as ``[(sibling, FileKind)]``
+    sorted by name; each sibling is ``path.parent / name`` (a symlink is
+    not resolved). Only regular files of at most 64 KiB are read, through
+    their head and the text predicates (no archive is opened). Nothing is
+    returned, and ``meta`` records why (``sibling_search``, ``problems``),
+    when the directory cannot be listed (``"unlisted"``) or holds more
+    than 1000 other files (``"incomplete"``: only the first 1000 by name
+    are read)."""
     names = []
-    with os.scandir(path.parent) as it:
-        for entry in it:
-            if entry.name == path.name:
-                continue
-            try:
-                if entry.is_file():
-                    names.append(entry.name)
-            except OSError:
-                continue
+    try:
+        with os.scandir(path.parent) as it:
+            for entry in it:
+                if entry.name == path.name:
+                    continue
+                try:
+                    if entry.is_file():
+                        names.append(entry.name)
+                except OSError:
+                    continue
+    except OSError as exc:
+        meta["sibling_search"] = "unlisted"
+        _add_problem(meta, "cannot list {} to find the status file of {} ({}: {}); "
+                     "the zero-step rule was not applied".format(
+                         path.parent, path, type(exc).__name__, exc))
+        return []
     names.sort()
     incomplete = len(names) > _SIBLING_LIMIT
     found = []
@@ -112,16 +113,27 @@ def _status_siblings(path, meta):
         kind = _decide(sibling, "text", _TextFacts(lines=lines, name=name),
                        "text_unknown")
         if kind.kind == "scf_status":
-            found.append(sibling.resolve())
+            found.append((sibling, kind))
     if incomplete:
-        meta["sibling_probe"] = "incomplete"
-        meta["problems"] = tuple(meta.get("problems", ())) + (
-            "too many files next to {} to find its status file; the zero-step rule "
-            "was not applied".format(path),)
+        meta["sibling_search"] = "incomplete"
+        _add_problem(meta, "too many files next to {} to find its status file; the "
+                     "zero-step rule was not applied".format(path))
         if found:
-            meta["unattached_status"] = tuple(found)
+            meta["unattached_status"] = tuple(sibling for sibling, _ in found)
         return []
     return found
+
+
+def _producer_meta(meta, mapped):
+    """``meta["producers"]`` (the union over ``mapped``, ``[(key,
+    producers)]``, in the order of :data:`hwave.results.kinds.PRODUCERS`)
+    and ``meta["producer_conflict"]`` (only when the solver's own outputs
+    have no producer in common: the producers they name)."""
+    meta["producers"] = _ordered(p for _, names in mapped for p in names)
+    solver_sets = [set(names) for key, names in mapped
+                   if names and (key in _SOLVER_KEYS or key.startswith("eigen"))]
+    if solver_sets and not set.intersection(*solver_sets):
+        meta["producer_conflict"] = _ordered(set.union(*solver_sets))
 
 
 def open_output(path, *, output_key=None) -> Run:
@@ -131,20 +143,30 @@ def open_output(path, *, output_key=None) -> Run:
     The content of the file decides its output key
     (:func:`hwave.results.detect_kind`). ``output_key`` names it when the
     content cannot: a UHFr green function or UHFk onebodyg text
-    (``"green"``, ``"onebodyg"``), a UHFr fij text (``"fij"``), a gap text
-    (``"eliashberg:gap"``). It must be one of
+    (``"green"``, ``"onebodyg"``), a UHFr fij text (``"fij"``), a UHFr
+    eigen archive (``"eigen:sz-free"``, ``"eigen:spin-up"``,
+    ``"eigen:spin-down"``; the block prefix of the file name is never
+    used), a gap text (``"eliashberg:gap"``). It must be one of
     :data:`hwave.results.run.OUTPUT_KEYS_ALL`, and it never overrides the
     content: a key the content contradicts is refused.
 
-    Unless the file is itself a status file, the regular files next to it
-    (at most 64 KiB each, not in subdirectories) are read for the
-    convergence status file of the run, by content: exactly one becomes
-    ``outputs["scf_status"]``; several are kept in
-    ``candidates["scf_status"]`` and the readers raise AmbiguousRunError;
-    none sets ``meta["steps_unchecked"]``. With more than 1000 files next
-    to it the search is incomplete: no status file is used,
-    ``meta["sibling_probe"] = "incomplete"`` and ``meta["problems"]`` says
-    so.
+    The file keeps the name it was given (a symlink is not resolved; its
+    directory is): ``outputs[key]`` is ``output_dir / name``, as
+    :func:`discover_run` names the files it finds. Unless the file is
+    itself a status file, the regular files next to it (at most 64 KiB
+    each, not in subdirectories) are read for the convergence status file
+    of the run, by content: exactly one becomes ``outputs["scf_status"]``;
+    several are kept in ``candidates["scf_status"]`` and the readers raise
+    AmbiguousRunError; none sets ``meta["steps_unchecked"]``. When the
+    directory cannot be listed, or holds more than 1000 other files, the
+    search is not made or is incomplete: no status file is used,
+    ``meta["sibling_search"]`` is ``"unlisted"`` or ``"incomplete"``,
+    ``meta["problems"]`` says why, and ``meta["steps_unchecked"]`` is set.
+
+    ``meta`` has the shape :func:`discover_run` gives it: ``searched_dirs``,
+    ``kinds`` (``{str(path): kind}`` of the file and of the status files
+    found), ``producers`` (their union), ``producer_conflict`` (when they
+    name no common program; diagnostic only) and ``note``.
 
     ``root`` and ``output_dir`` are the directory of the file. Only
     :func:`hwave.results.read_energy` and
@@ -164,11 +186,11 @@ def open_output(path, *, output_key=None) -> Run:
     ValueError
         If ``output_key`` is not an output key.
     """
-    path = Path(os.fspath(path))
+    path = Path(os.path.abspath(os.fspath(path)))
     if output_key is not None and output_key not in OUTPUT_KEYS_ALL:
         raise ValueError("output_key {!r} is not an output key; accepted: {}".format(
             output_key, ", ".join(sorted(OUTPUT_KEYS_ALL))))
-    if path.is_dir():
+    if os.path.isdir(path):
         raise MissingConfigError("{} is a directory".format(path), path=path,
                                  hint="use discover_run(directory)")
     if not os.path.lexists(path):
@@ -179,19 +201,21 @@ def open_output(path, *, output_key=None) -> Run:
             "{} is an H-wave input file, not an output".format(path), path=path,
             hint="use open_run")
     meta = {}
+    what = kind.kind
+    if kind.kind == "ambiguous":
+        what += ": " + ", ".join(kind.meta.get("matches", ()))
     if kind.key is not None:
         if output_key not in (None, kind.key):
             raise UnsupportedLayoutError(
                 "{}: the content ({}) is output {!r}, not {!r}; the content "
-                "decides".format(path, kind.kind, kind.key, output_key), path=path)
+                "decides".format(path, what, kind.key, output_key), path=path)
         key = kind.key
     elif output_key is None:
-        what = kind.kind
-        if kind.kind == "ambiguous":
-            what += ": " + ", ".join(kind.meta.get("matches", ()))
         allowed = sorted(k for k, kinds in _NEUTRAL_KINDS.items() if kind.kind in kinds)
         if allowed:
-            hint = "pass output_key= ({})".format(" or ".join(allowed))
+            hint = ("pass output_key= ({}); only read_energy and read_scf_status "
+                    "read a run without its input file, so read it from its input "
+                    "TOML file (open_run)".format(" or ".join(allowed)))
         else:
             hint = ("pass output_key= only for a file whose content fits that "
                     "output, or open the run from its input TOML file (open_run)")
@@ -203,27 +227,33 @@ def open_output(path, *, output_key=None) -> Run:
         meta["key_from_argument"] = True
     else:
         raise UnsupportedLayoutError(
-            "{}: the content ({}) is not output {!r}".format(path, kind.kind, output_key),
+            "{}: the content ({}) is not output {!r}".format(path, what, output_key),
             path=path, hint="open the run from its input TOML file (open_run)")
 
-    resolved = path.resolve()
-    output_dir = path.parent.resolve()
-    outputs = {key: resolved}
-    candidates = {key: (resolved,)}
+    try:
+        output_dir = path.parent.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise MissingConfigError("cannot resolve the directory of {} ({}: {})".format(
+            path, type(exc).__name__, exc), path=path) from None
+    file = output_dir / path.name
+    outputs = {key: file}
+    candidates = {key: (file,)}
+    kinds = {str(file): kind.kind}
+    mapped = [(key, kind.producers)]
     if key != "scf_status":
-        found = _status_siblings(output_dir / path.name, meta)
+        found = _status_siblings(file, meta)
         if found:
-            candidates["scf_status"] = tuple(found)
+            candidates["scf_status"] = tuple(sibling for sibling, _ in found)
         if len(found) == 1:
-            outputs["scf_status"] = found[0]
+            outputs["scf_status"] = found[0][0]
         elif not found:
             meta["steps_unchecked"] = True
-    meta.update({"kinds": MappingProxyType({key: kind.kind}),
-                 "producers": MappingProxyType({key: kind.producers}),
-                 "probed_dirs": (output_dir,),
-                 "note": _NOTE})
-    if "problems" in meta:
-        meta["problems"] = tuple(meta["problems"])
+        for sibling, status_kind in found:
+            kinds[str(sibling)] = status_kind.kind
+            mapped.append(("scf_status", status_kind.producers))
+    meta.update({"searched_dirs": (output_dir,), "kinds": MappingProxyType(kinds)})
+    _producer_meta(meta, mapped)
+    meta["note"] = _NOTE
     return Run(root=output_dir, base_dir_source="output_file", run_record=None,
                input_path=None, config=MappingProxyType({}), mode=None,
                spin_orbital=None, output_dir=output_dir,
@@ -280,20 +310,24 @@ def _as_directory(directory, what):
     given = Path(os.fspath(directory))
     if not os.path.lexists(given):
         raise MissingConfigError("directory not found: {}".format(given), path=given)
-    if given.is_symlink() and not given.exists():
+    if os.path.islink(given) and not os.path.exists(given):
         raise MissingConfigError(
             "directory not found: {} is a broken symlink".format(given), path=given,
             hint="pass an existing directory")
-    if not given.is_dir():
+    if not os.path.isdir(given):
         try:
-            is_input = given.is_file() and _looks_like_input(given)
+            is_input = os.path.isfile(given) and _looks_like_input(given)
         except (OSError, ResultsError):
             is_input = False
         hint = ("it is an H-wave input file: use open_run" if is_input
                 else "use open_output to open an output file")
         raise MissingConfigError("{} needs a directory; {} is not one".format(what, given),
                                  path=given, hint=hint)
-    return given.resolve()
+    try:
+        return given.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise MissingConfigError("cannot resolve {} ({}: {})".format(
+            given, type(exc).__name__, exc), path=given) from None
 
 
 def _regular_files(directory):
@@ -355,13 +389,17 @@ def find_runs(root, *, recursive=True) -> tuple:
             if not name.endswith(".toml"):
                 continue
             path = Path(dirpath) / name
-            if not path.is_file():
-                continue
-            groups.setdefault(path.resolve(), []).append(path)
+            try:
+                if not os.path.isfile(path):
+                    continue
+                groups.setdefault(path.resolve(), []).append(path)
+            except (OSError, RuntimeError) as exc:
+                logger.warning("%s cannot be resolved (%s: %s); skipped", path,
+                               type(exc).__name__, exc)
     found = []
     for paths in groups.values():
         paths.sort(key=str)
-        real = [p for p in paths if not p.is_symlink()]
+        real = [p for p in paths if not os.path.islink(p)]
         path = (real or paths)[0]
         raw, why = _read_toml_candidate(path)
         if raw is None:
@@ -378,8 +416,10 @@ def discover_run(directory, *, input_file=None, base_dir=None) -> Run:
     ``directory`` is resolved first (it may be a symlink to a directory).
 
     With ``input_file``, the run of that input file (:func:`open_run`); a
-    relative path is taken against ``directory``, and the file must resolve
-    to a file inside ``directory``. The other TOML files are not read.
+    relative path is taken against ``directory``, and the path must lie
+    inside ``directory``, taken lexically (a symlink in ``directory`` is
+    read through its link, wherever it points, as without
+    ``input_file``). The other TOML files are not read.
 
     Otherwise every ``*.toml`` file directly in ``directory`` is read. The
     ones with an exact-case ``[mode]`` table are H-wave input files (the
@@ -395,17 +435,19 @@ def discover_run(directory, *, input_file=None, base_dir=None) -> Run:
     for that key. The run is opened without an input file
     (``config_source == "none"``, ``base_dir_source == "discovery"``,
     ``mode`` None): ``candidates[key]`` holds every candidate, sorted;
-    ``outputs`` the keys with exactly one; ``output_dir`` is the probed
+    ``outputs`` the keys with exactly one; ``output_dir`` is the searched
     directory with the most candidates (``directory`` on a tie). Its
-    ``meta`` records ``probed_dirs``, ``kinds`` (``{str(path): kind}`` of
+    ``meta`` records ``searched_dirs``, ``kinds`` (``{str(path): kind}`` of
     every file read), ``unmapped`` (the files whose kind has no key,
     unreadable files included, sorted), ``ignored_toml`` (``{str(path):
     why}``), ``producers`` (the union over the mapped files, in the order
     of :data:`hwave.results.kinds.PRODUCERS`), ``producer_conflict`` (only
     when the files of the solver's own outputs, ``energy``,
     ``scf_status``, ``print_check``, ``eigen*`` and ``green``, have no
-    producer in common: the producers they name), ``steps_unchecked`` (no
-    status file) and ``note``. Only :func:`hwave.results.read_energy` and
+    producer in common: the producers they name; diagnostic metadata, no
+    reader refuses the run for it), ``steps_unchecked`` (no status file),
+    ``problems`` (an ``output`` subdirectory that cannot be accessed) and
+    ``note``. Only :func:`hwave.results.read_energy` and
     :func:`hwave.results.read_scf_status` read such a run.
 
     Raises
@@ -420,16 +462,23 @@ def discover_run(directory, *, input_file=None, base_dir=None) -> Run:
         than 1 MiB (without ``input_file``).
     AmbiguousRunError
         If it holds two or more input files (without ``input_file``).
+        With ``input_file``: as :func:`open_run` raises, e.g. when it is
+        not a file (a subdirectory, a symlink loop).
     ValueError
-        If ``input_file`` does not resolve to a file inside ``directory``.
+        If ``input_file`` does not lie inside ``directory`` (taken
+        lexically), or names ``directory`` itself.
     """
     directory = _as_directory(directory, "discover_run")
     if input_file is not None:
-        path = directory / Path(os.fspath(input_file))
-        resolved = path.resolve()
-        if resolved == directory or not resolved.is_relative_to(directory):
+        path = Path(os.path.normpath(directory / Path(os.fspath(input_file))))
+        if path == directory or not path.is_relative_to(directory):
             raise ValueError("input_file must name a file in {}; open other inputs "
                              "with open_run (got {})".format(directory, input_file))
+        try:
+            path.resolve()
+        except (OSError, RuntimeError) as exc:       # a symlink loop (Python < 3.13)
+            raise MissingConfigError("input file {} cannot be resolved ({}: {})".format(
+                path, type(exc).__name__, exc), path=path) from None
         return open_run(path, base_dir=base_dir)
 
     inputs, ignored = [], {}
@@ -462,13 +511,17 @@ def discover_run(directory, *, input_file=None, base_dir=None) -> Run:
 
 def _config_free_run(directory, ignored):
     """The run of the output files of ``directory`` (no input file)."""
-    probed = [directory]
+    searched, problems = [directory], []
     output = directory / _OUTPUT_SUBDIR
-    if output.is_dir() and output.resolve() != directory:
-        probed.append(output)
+    try:
+        if os.path.isdir(output) and output.resolve() != directory:
+            searched.append(output)
+    except (OSError, RuntimeError) as exc:
+        problems.append("{} cannot be accessed ({}: {}); not searched".format(
+            output, type(exc).__name__, exc))
     found, kinds, unmapped, count = {}, {}, [], {}
     producers = {}
-    for where in probed:
+    for where in searched:
         count[where] = 0
         for name in _regular_files(where):
             path = where / name
@@ -492,18 +545,16 @@ def _config_free_run(directory, ignored):
                                  hint="pass the input TOML file of the run (open_run)")
     candidates = {key: tuple(sorted(paths, key=str)) for key, paths in found.items()}
     outputs = {key: paths[0] for key, paths in candidates.items() if len(paths) == 1}
-    output_dir = max(probed, key=lambda where: count[where])   # first on a tie
-    meta = {"probed_dirs": tuple(probed),
+    output_dir = max(searched, key=lambda where: count[where])  # first on a tie
+    meta = {"searched_dirs": tuple(searched),
             "kinds": MappingProxyType(kinds),
             "unmapped": tuple(sorted(unmapped, key=str)),
-            "ignored_toml": MappingProxyType(dict(sorted(ignored.items()))),
-            "producers": _ordered(p for _, names in producers.values() for p in names)}
-    solver_sets = [set(names) for key, names in producers.values()
-                   if names and (key in _SOLVER_KEYS or key.startswith("eigen"))]
-    if solver_sets and not set.intersection(*solver_sets):
-        meta["producer_conflict"] = _ordered(set.union(*solver_sets))
+            "ignored_toml": MappingProxyType(dict(sorted(ignored.items())))}
+    _producer_meta(meta, list(producers.values()))
     if "scf_status" not in candidates:
         meta["steps_unchecked"] = True
+    if problems:
+        meta["problems"] = tuple(problems)
     meta["note"] = _NOTE
     return Run(root=directory, base_dir_source="discovery", run_record=None,
                input_path=None, config=MappingProxyType({}), mode=None,

@@ -95,7 +95,9 @@ class Energy:
     solver : str or None
         ``"UHFr"``, ``"UHFk"`` or ``"FLEX"``, from the input. For a run
         opened without its input file, the one program that writes files
-        of this content (:func:`hwave.results.detect_kind`), else None.
+        of this content (:func:`hwave.results.detect_kind`); when the content
+        names none, the ``solver`` of the status file of the run
+        (``meta["solver_from_status"]``); else None.
     source : Path
         The file read.
     meta : dict
@@ -105,7 +107,7 @@ class Energy:
         when no status file was found next to the file, so the zero-step
         rule was not applied; for FLEX ``spin_orbital_unknown`` (``ncond``,
         ``sz`` and ``mu`` are expected, ``sx``/``sy`` read when present);
-        with no single producer ``missing_keys`` is ``()`` and
+        with no solver ``missing_keys`` is ``()`` and
         ``missing_keys_unchecked`` is True.
 
     FLEX (flex.py ``FLEX.save_results``) writes ``NCond``, ``Sz``, in
@@ -147,12 +149,17 @@ def read_energy(run_or_toml, *, base_dir=None) -> Energy:
     or for a file with both ``ChemicalPotential`` and
     ``ChemicalPotential_<suffix>``.
 
-    A run opened without its input file (:func:`hwave.results.open_output`)
-    is read too: the solver is the one program that writes files of this
-    content, and the zero-step rule follows the status file found next to
-    the energy file (none found: ``meta["steps_unchecked"]``). A status file
-    whose ``solver`` does not write energy files of this content raises
-    UnsupportedLayoutError ("files from different runs")."""
+    A run opened without its input file (:func:`hwave.results.open_output`,
+    :func:`hwave.results.discover_run`) is read too. The solver is the
+    program whose energy files have this content (``Energy_Total``: UHFk,
+    ``Energy_total``: UHFr, no ``Energy_*`` key: FLEX); when the content
+    names none, the ``solver`` of the status file, else None. The zero-step
+    rule follows the status file of the run (none found:
+    ``meta["steps_unchecked"]``). The one producer check made here: a status
+    file whose ``solver`` does not write energy files of this content
+    raises UnsupportedLayoutError ("files from different runs");
+    ``run.meta["producer_conflict"]`` (the other outputs) is diagnostic
+    metadata and is not checked."""
     run = as_run(run_or_toml, base_dir=base_dir, config_free=True)
     if run.config_free:
         path, solver, meta = _config_free_energy(run)
@@ -215,23 +222,33 @@ def _config_free_energy(run):
     if kind.kind != "energy":
         raise UnsupportedLayoutError(
             "{}: the content ({}) is not an energy file".format(path, kind.kind),
-            path=path)
+            path=path, hint="open the run from its input TOML file (open_run), "
+                            "or pass the energy file to open_output")
     producers = kind.producers
     meta = {"config_free": True}
+    writer = None
     if status_path is not None:
         status = _from_status_file(run, status_path, strict=False,
                                    solver=CONFIG_FREE_SOLVERS,
                                    definitions=CONFIG_FREE_DEFINITIONS)
         writer = status.meta["solver"]
-        if producers and writer not in producers:
+        # FLEX writes no Energy_* key: content with such keys is not FLEX's
+        writes = producers if producers else ("UHFr", "UHFk")
+        if writer not in writes:
             raise UnsupportedLayoutError(
                 "files from different runs: {} says {}, {} was written by {}".format(
-                    status_path, writer, path, " or ".join(producers)),
+                    status_path, writer, path, " or ".join(writes)),
                 path=path, hint="pass the input TOML file of the run")
     require_scf_steps(run, "energy")
     if status_path is None or run.meta.get("steps_unchecked"):
         meta["steps_unchecked"] = True
-    solver = producers[0] if len(producers) == 1 else None
+    if len(producers) == 1:
+        solver = producers[0]
+    elif not producers and writer is not None:
+        solver = writer                       # the content names none
+        meta["solver_from_status"] = True
+    else:
+        solver = None
     if solver == "FLEX":
         meta["spin_orbital_unknown"] = True
     elif solver is None:

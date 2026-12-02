@@ -6,14 +6,14 @@ size and modification time, its kind (:func:`hwave.results.detect_kind`),
 the shapes and dtypes of its archive members (from the ``.npy`` headers),
 its 0-d markers (within the bounds of
 :func:`hwave.results._io.bounded_scalars`) and the problems found. Every
-other regular file of the probed directories is listed as unclaimed. No
+other regular file of the searched directories is listed as unclaimed. No
 array payload is loaded and no pickle is unpickled; the only data read are
 the 0-d members, the first 64 KiB of the text files, the status file and the
 input TOML file.
 
 :meth:`Inventory.to_dict` gives the inventory in the versioned interchange
-format ``hwave-results-inventory`` (:data:`SCHEMA`, version
-:data:`SCHEMA_VERSION`); :func:`to_jsonable` converts a value to the JSON
+format ``hwave-results-inventory`` (:data:`INVENTORY_SCHEMA`, version
+:data:`INVENTORY_SCHEMA_VERSION`); :func:`to_jsonable` converts a value to the JSON
 types the same way.
 """
 import dataclasses
@@ -28,19 +28,20 @@ import numpy as np
 
 from hwave.results import _io
 from hwave.results.discovery import (
-    _NEUTRAL_KINDS, _looks_like_input, _regular_files, discover_run)
+    _NEUTRAL_KINDS, _looks_like_input, _not_an_input, _read_toml_candidate,
+    _regular_files, discover_run)
 from hwave.results.errors import MissingConfigError, MissingOutputError, ResultsError
 from hwave.results.kinds import FileKind, _failed, detect_kind
 from hwave.results.run import SUPPORTED_MODES, Run, as_run, open_run
 from hwave.results.status import ScfStatus, _flex_status_file, read_scf_status
 
 __all__ = ["MemberInfo", "InventoryEntry", "Inventory", "inventory", "to_jsonable",
-           "SCHEMA", "SCHEMA_VERSION"]
+           "INVENTORY_SCHEMA", "INVENTORY_SCHEMA_VERSION"]
 
 #: the name of the :meth:`Inventory.to_dict` format
-SCHEMA = "hwave-results-inventory"
+INVENTORY_SCHEMA = "hwave-results-inventory"
 #: its version; any change of the layout increases it
-SCHEMA_VERSION = 1
+INVENTORY_SCHEMA_VERSION = 1
 
 #: the kinds of a file that cannot be read
 _FAILED_KINDS = ("unreadable", "npz_unreadable", "npy_unreadable")
@@ -150,7 +151,7 @@ class Inventory:
         for a run without its input file, every candidate (one entry per
         file). A single file whose content has an output key.
     unclaimed : tuple of InventoryEntry
-        Every other regular file of the probed directories (unreadable files
+        Every other regular file of the searched directories (unreadable files
         included, the sidecars of a listed bond archive excluded), sorted by
         path; a single file whose content has no output key.
     status : ScfStatus or None
@@ -161,8 +162,8 @@ class Inventory:
     meta : Mapping
         Read-only: ``reader_version``, ``payload_loaded`` (False),
         ``status_note`` (why there is no status, or how it was read; None
-        otherwise), ``probed_dirs`` and ``unlisted_dirs`` (``{str(dir):
-        why}`` of the probed directories that could not be listed).
+        otherwise), ``searched_dirs`` and ``unlisted_dirs`` (``{str(dir):
+        why}`` of the searched directories that could not be listed).
     """
     run: Run | None
     entries: tuple[InventoryEntry, ...]
@@ -185,11 +186,11 @@ class Inventory:
         ``Run.config``, the run record and every private field are left out.
 
         ``meta`` holds, in this order: ``reader_version``, ``payload_loaded``
-        (False), ``status_note`` (string or null), ``probed_dirs`` (array of
-        path-rule strings; empty for a single file) and ``unlisted_dirs``
-        (object: path-rule string of a probed directory that could not be
-        listed -> why; usually empty). These five keys are part of version
-        1."""
+        (False), ``status_note`` (string or null), ``searched_dirs`` (array
+        of path-rule strings; empty for a single file) and ``unlisted_dirs``
+        (object: path-rule string of a searched directory that could not be
+        listed -> why, the text rewritten by the path rule; usually empty).
+        These five keys are part of version 1."""
         base = self._path_base()
         rel = _PathRule(base)
         run = self.run
@@ -212,7 +213,6 @@ class Inventory:
                 "outputs": {key: rel(run.outputs[key]) for key in sorted(run.outputs)},
                 "candidates": {key: sorted(rel(p) for p in candidates[key])
                                for key in sorted(candidates)},
-                "probed_dirs": [rel(p) for p in self.meta["probed_dirs"]],
                 "run_record_path": rel(run.meta.get("run_record_path")),
                 "ignored_keys": [str(k) for k in run.meta.get("ignored_keys", ())],
                 "producer_conflict": (None if producer_conflict is None
@@ -230,13 +230,13 @@ class Inventory:
             "reader_version": self.meta["reader_version"],
             "payload_loaded": self.meta["payload_loaded"],
             "status_note": self.meta["status_note"],
-            "probed_dirs": [rel(p) for p in self.meta["probed_dirs"]],
-            "unlisted_dirs": {rel(Path(d)): why for d, why
+            "searched_dirs": [rel(p) for p in self.meta["searched_dirs"]],
+            "unlisted_dirs": {rel(Path(d)): rel.text(why) for d, why
                               in sorted(self.meta["unlisted_dirs"].items())},
         }
         return {
-            "schema": SCHEMA,
-            "schema_version": SCHEMA_VERSION,
+            "schema": INVENTORY_SCHEMA,
+            "schema_version": INVENTORY_SCHEMA_VERSION,
             "reader_version": self.meta["reader_version"],
             "path_base": base,
             "run": run_dict,
@@ -388,7 +388,8 @@ def _stamp(info):
 
 def _sidecars(path, scalars, problems):
     """The files the ``*_file`` members of the bond archive ``path`` name,
-    next to it; a missing one or a name that is not a plain file name is a
+    next to it; a missing one, one that is not a regular file (a directory,
+    a broken symlink) or a name that is not a plain file name is a
     problem."""
     from hwave.solver.fingerprint import _plain_file_name
     found = []
@@ -405,6 +406,8 @@ def _sidecars(path, scalars, problems):
         found.append(sidecar)
         if not os.path.lexists(sidecar):
             problems.append("missing sidecar {}: {}".format(name, value))
+        elif not os.path.isfile(sidecar):
+            problems.append("sidecar {} is not a regular file: {}".format(name, value))
     return tuple(found)
 
 
@@ -500,12 +503,6 @@ def _error_text(exc):
 
 def _status(run, entries):
     """``(status, status_error, status_note)`` of ``run``."""
-    omitted = [e.path.name for e in entries
-               if e.kind is not None and e.kind.meta.get("omitted_scalars")]
-    if omitted:
-        return None, ("not read: {} hold 0-d members that are not read (see their "
-                      "problems); the status reader would read them unbounded"
-                      .format(", ".join(omitted))), None
     if run.config_free:
         if "scf_status" not in run.candidates:
             return None, None, _NO_STATUS_FILE
@@ -518,9 +515,15 @@ def _status(run, entries):
         return None, None, _RPA_NOTE
     else:
         return None, None, "mode {!r} has no convergence status".format(run.mode)
+    omitted = [e.path.name for e in entries
+               if e.kind is not None and e.kind.meta.get("omitted_scalars")]
+    if omitted:
+        return None, ("not read: {} hold 0-d members that are not read (see their "
+                      "problems); the status reader would read them unbounded"
+                      .format(", ".join(omitted))), None
     try:
         status = reader(run)
-    except ResultsError as exc:
+    except (ResultsError, OSError) as exc:
         return None, _error_text(exc), None
     if status is None:
         return None, None, _FLEX_NO_FILE
@@ -552,12 +555,12 @@ def _key_of(path):
 
 def _of_run(run):
     if run.config_free:
-        probed = tuple(run.meta.get("probed_dirs", (run.output_dir,)))
+        searched = tuple(run.meta.get("searched_dirs", (run.output_dir,)))
         listed = [(key, path) for key in sorted(run.candidates)
                   for path in sorted(run.candidates[key], key=str)]
         configured = False
     else:
-        probed = (run.output_dir,)
+        searched = (run.output_dir,)
         listed = [(key, run.outputs[key]) for key in sorted(run.outputs)]
         configured = True
     mode = run.mode if run.mode in SUPPORTED_MODES else None
@@ -571,7 +574,7 @@ def _of_run(run):
                               base=base))
     claimed = {_key_of(e.path) for e in entries}
     others, unlisted = [], {}
-    for where in probed:
+    for where in searched:
         if not os.path.isdir(where):
             continue
         try:
@@ -592,7 +595,7 @@ def _of_run(run):
                        key=lambda e: str(e.path))
     status, error, note = _status(run, entries)
     meta = {"reader_version": _reader_version(), "payload_loaded": False,
-            "status_note": note, "probed_dirs": probed,
+            "status_note": note, "searched_dirs": searched,
             "unlisted_dirs": MappingProxyType(unlisted)}
     return Inventory(run=run, entries=tuple(entries), unclaimed=tuple(unclaimed),
                      status=status, status_error=error, meta=MappingProxyType(meta))
@@ -601,13 +604,22 @@ def _of_run(run):
 def _of_file(path):
     path = Path(os.path.abspath(path))
     entry = _entry(path, None, base=str(path.parent))
+    if path.name.endswith(".toml") and entry.kind is not None \
+            and entry.kind.kind == "text_unknown":
+        raw, why = _read_toml_candidate(path)
+        if raw is not None:
+            why = _not_an_input(raw)
+        if why is not None:
+            entry = dataclasses.replace(entry, problems=entry.problems + (
+                "info: listed as a file, not opened as an H-wave input: {}".format(
+                    why),))
     if entry.kind is not None and entry.kind.key is not None:
         entry = dataclasses.replace(entry, key=entry.kind.key)
         entries, unclaimed = (entry,), ()
     else:
         entries, unclaimed = (), (entry,)
     meta = {"reader_version": _reader_version(), "payload_loaded": False,
-            "status_note": _NO_RUN_NOTE, "probed_dirs": (),
+            "status_note": _NO_RUN_NOTE, "searched_dirs": (),
             "unlisted_dirs": MappingProxyType({})}
     return Inventory(run=None, entries=entries, unclaimed=unclaimed, status=None,
                      status_error=None, meta=MappingProxyType(meta))
@@ -631,11 +643,16 @@ def inventory(target, *, base_dir=None, input_file=None) -> Inventory:
     content alone (never through :func:`hwave.results.open_output`, so an
     unreadable file or one whose content names no output is listed, not
     refused): in ``entries`` under the output key of its content, else in
-    ``unclaimed``; ``run`` and ``status`` are None.
+    ``unclaimed``; ``run`` and ``status`` are None. A ``*.toml`` file
+    that is not an input file (no exact-case ``[mode]`` table, not valid
+    TOML) is listed this way, with an ``info:`` problem saying why.
 
     A run lists its configured outputs (or, without its input file, every
-    candidate) and every other regular file of the probed directories:
-    ``output_dir``, or the directories :func:`discover_run` probed. The
+    candidate) and every other regular file of the searched directories:
+    ``output_dir``, or the directories :func:`discover_run` searched (for
+    a run of :func:`hwave.results.open_output`, the directory of the file:
+    every regular file there is listed and read within the bounds above,
+    also beyond the 1000 files its status search reads). The
     problems of each file are recorded, never raised: a configured file
     that is absent (``"configured, not written"``), content of another
     output or of another program (``hwave_sc`` for the ``eliashberg:*``

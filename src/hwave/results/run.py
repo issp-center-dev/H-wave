@@ -332,18 +332,22 @@ class Run:
         ``[eliashberg]`` keys hwave_sc does not read),
         ``invalid_output_keys`` (a value that is not a file name) and
         ``unresolved_outputs`` with ``unresolved_note`` (FLEX channel files
-        not resolved for a spin-resolved Transfer). Without the input file
-        (:func:`hwave.results.open_output`): ``kinds`` and ``producers``
-        (per key, from :func:`hwave.results.detect_kind`), ``probed_dirs``,
-        ``note``, and when they apply ``steps_unchecked`` (no status file
-        was found next to the file), ``sibling_probe`` (``"incomplete"``:
-        more than 1000 files next to it, so no status file is used),
-        ``unattached_status`` (the status files that incomplete search found
-        and did not use), ``problems`` and ``key_from_argument``. Found in
-        a directory (:func:`hwave.results.discover_run`): ``probed_dirs``,
-        ``kinds`` (``{str(path): kind}``), ``unmapped``, ``ignored_toml``,
-        ``producers``, ``producer_conflict``, ``steps_unchecked`` and
-        ``note``.
+        not resolved for a spin-resolved Transfer). Without the input file,
+        from both :func:`hwave.results.open_output` and
+        :func:`hwave.results.discover_run`: ``searched_dirs`` (the
+        directories whose files were read), ``kinds`` (``{str(path): kind}``
+        of the files read, from :func:`hwave.results.detect_kind`),
+        ``producers`` (the union over the mapped files, a tuple in the order
+        of :data:`hwave.results.kinds.PRODUCERS`), ``note``, and when they
+        apply ``producer_conflict`` (the solver's own outputs name no
+        common program; diagnostic metadata), ``steps_unchecked`` (no
+        status file) and ``problems``. :func:`hwave.results.open_output`
+        also: ``sibling_search`` (``"incomplete"``: more than 1000 files
+        next to the file, ``"unlisted"``: its directory cannot be listed; no
+        status file is used), ``unattached_status`` (the status files that
+        incomplete search found and did not use) and ``key_from_argument``.
+        :func:`hwave.results.discover_run` also: ``unmapped`` and
+        ``ignored_toml``.
     config_source : str
         ``"toml"`` for a run opened from its input file, ``"none"`` for one
         opened without it. Such a run has ``input_path``, ``mode``,

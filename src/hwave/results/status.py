@@ -51,9 +51,8 @@ from typing import Optional
 
 from hwave.results._io import read_key_value_text
 from hwave.results.errors import (
-    MissingConfigError, MissingOutputError, UnsupportedLayoutError)
-from hwave.results.run import (
-    _CONFIG_HINT, _PAIRING_HINT, SUPPORTED_MODES, as_run, require_mode)
+    AmbiguousRunError, MissingConfigError, MissingOutputError, UnsupportedLayoutError)
+from hwave.results.run import _PAIRING_HINT, SUPPORTED_MODES, as_run, require_mode
 
 __all__ = ["ScfStatus", "read_scf_status", "require_scf_steps"]
 
@@ -262,10 +261,12 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     is read from its ``scf_status`` file only, checked against the format
     (``solver`` one of UHFr, UHFk and FLEX, the ``residual_definition`` that
     solver writes, the invariants) but not against an input or the other
-    outputs (``meta["config_unchecked"] = True``). Without that file it
+    outputs (``meta["config_free"]`` and ``meta["config_unchecked"]`` are
+    True). Without that file it
     raises MissingConfigError: the ``print_check`` trace needs ``EPS`` and
     the presence rule needs the configured outputs; with several candidate
-    files, AmbiguousRunError."""
+    files, AmbiguousRunError. ``run.meta["producer_conflict"]`` is diagnostic
+    metadata and is not checked here."""
     run = as_run(run_or_toml, base_dir=base_dir, config_free=True)
     if run.config_free:
         return _config_free_status(run)
@@ -377,24 +378,38 @@ def _require_steps_config_free(run, output):
     if status.iterations != 0:
         return
     path = run.outputs.get(output)
-    hint = "{} records iterations = 0 ({}); files next to it are from an earlier run" \
-        .format(status_path, status.note or NO_STEP_NOTE)
+    note = status.note or NO_STEP_NOTE
     if status.meta["solver"] == "FLEX":
-        hint += ("; pass the input TOML file: whether this FLEX run wrote its start "
-                 "state cannot be decided without it")
+        raise MissingOutputError(
+            "output {!r} cannot be read without the input file: the status file "
+            "next to it records no SCF step, and whether this FLEX run then wrote "
+            "its start state or the file is left over from an earlier run depends "
+            "on the input{}".format(output, _leftover(path)),
+            path=path if path is not None else status_path,
+            hint="{} records iterations = 0 ({}); pass the input TOML file of the "
+                 "run (open_run)".format(status_path, note))
     raise MissingOutputError(
         "output {!r} is not from this run: the status file next to it records no "
         "SCF step, and the solver then writes no output other than the status "
         "file{}".format(output, _leftover(path)),
-        path=path if path is not None else status_path, hint=hint)
+        path=path if path is not None else status_path,
+        hint="{} records iterations = 0 ({}); files next to it are from an earlier "
+             "run".format(status_path, note))
 
 
 def config_free_status_path(run):
     """The ``scf_status`` file of a run opened without its input file, or
     None when it has none (or the file is gone). Raises AmbiguousRunError
     when several files are candidates."""
-    if len(run.candidates.get("scf_status", ())) >= 2:
-        run.path("scf_status")                    # raises AmbiguousRunError
+    found = run.candidates.get("scf_status", ())
+    if len(found) >= 2:
+        raise AmbiguousRunError(
+            "the run at {} has {} status files ({}); the zero-step rule and the "
+            "convergence status need one".format(
+                run.root, len(found), ", ".join(str(p) for p in found)),
+            path=run.root,
+            hint="pass the input TOML file of the run (open_run), or keep only the "
+                 "status file of this run next to its outputs")
     path = run.outputs.get("scf_status")
     if path is None or not path.is_file():
         return None
@@ -405,19 +420,28 @@ def _config_free_status(run):
     """:func:`read_scf_status` of a run opened without its input file."""
     path = config_free_status_path(run)
     if path is None:
-        if run.meta.get("sibling_probe") == "incomplete":
+        search = run.meta.get("sibling_search")
+        hint = ("pass the input TOML file of the run (open_run, or "
+                "discover_run(directory, input_file=...))")
+        if search == "incomplete":
             why = ("the search for the status file was incomplete (too many files "
                    "next to the opened file)")
+            hint += ", or open the status file itself with open_output(path)"
+        elif search == "unlisted":
+            why = ("the directory of the opened file cannot be listed, so its status "
+                   "file was not searched for")
+            hint += ", or open the status file itself with open_output(path)"
         else:
             why = "no status file was found"
         raise MissingConfigError(
             "the convergence status of the run at {} needs its scf_status file or "
             "its input file; the run was opened without the input file, and {}"
             .format(run.root, why),
-            path=run.root, hint=_CONFIG_HINT)
+            path=run.root, hint=hint)
     status = _from_status_file(run, path, solver=CONFIG_FREE_SOLVERS,
                                definitions=CONFIG_FREE_DEFINITIONS)
     meta = dict(status.meta)
+    meta["config_free"] = True
     meta["config_unchecked"] = True
     return dataclasses.replace(status, meta=meta)
 

@@ -32,13 +32,13 @@ LIMIT = 65536 + 1
 TOP_KEYS = ["schema", "schema_version", "reader_version", "path_base", "run",
             "entries", "unclaimed", "status", "status_error", "meta"]
 RUN_KEYS = ["input_path", "mode", "spin_orbital", "config_source", "base_dir_source",
-            "root", "output_dir", "outputs", "candidates", "probed_dirs",
+            "root", "output_dir", "outputs", "candidates",
             "run_record_path", "ignored_keys", "producer_conflict"]
 ENTRY_KEYS = ["key", "path", "outside_base", "target", "exists", "size", "mtime_ns",
               "kind", "members", "scalars", "sidecars", "problems"]
 KIND_KEYS = ["kind", "key", "producers", "format", "evidence", "meta"]
 STATUS_KEYS = [f.name for f in dataclasses.fields(ScfStatus)] + ["outside_base"]
-META_KEYS = ["reader_version", "payload_loaded", "status_note", "probed_dirs",
+META_KEYS = ["reader_version", "payload_loaded", "status_note", "searched_dirs",
              "unlisted_dirs"]
 
 
@@ -157,9 +157,9 @@ def read_log():
 
     def guarded(fp, *args, **kwargs):
         if isinstance(fp, io.BytesIO):
-            probe = io.BytesIO(fp.getvalue())
-            probe.seek(fp.tell())
-            if read_npy_header(probe).shape != ():
+            copy = io.BytesIO(fp.getvalue())
+            copy.seek(fp.tell())
+            if read_npy_header(copy).shape != ():
                 raise AssertionError("read_array of an array that is not 0-d")
         return read_array(fp, *args, **kwargs)
 
@@ -264,7 +264,7 @@ class TestInventoryUHFk(_Case):
         self.assertEqual(inv.status.status, "converged")
         self.assertIsNone(inv.status_error)
         self.assertEqual(inv.unclaimed, ())
-        self.assertEqual(inv.meta["probed_dirs"], (run.output_dir,))
+        self.assertEqual(inv.meta["searched_dirs"], (run.output_dir,))
         self.assertIs(inv.meta["payload_loaded"], False)
         self.assertEqual(inv.meta["reader_version"], results.READER_VERSION)
         self.assertIsNone(inv.meta["status_note"])
@@ -279,11 +279,11 @@ class TestInventoryUHFk(_Case):
         self.assertTrue(set(inv.run.meta["unmapped"]) <= unclaimed)
         self.assertIn(toml.parent / "coulombintra.dat", unclaimed)
         listed = {e.path for e in inv.entries} | unclaimed
-        for where in inv.run.meta["probed_dirs"]:
+        for where in inv.run.meta["searched_dirs"]:
             for path in where.iterdir():
                 if path.is_file():
                     self.assertIn(path, listed)
-        self.assertEqual(set(inv.meta["probed_dirs"]), {toml.parent, out})
+        self.assertEqual(set(inv.meta["searched_dirs"]), {toml.parent, out})
         self.assertEqual({e.key for e in inv.entries}, set(inv.run.candidates))
         self.assertEqual(inv.status.status, "converged")
         self.assertTrue(inv.status.meta["config_unchecked"])
@@ -348,6 +348,62 @@ class TestInventoryUHFk(_Case):
         self.assertIn("info: 0-d member 'extra' not read (dtype [('a', '<f8')] not "
                       "read)", self.by_key(inv)["green"].problems)
 
+    def test_open_output_symlink_listed_once(self):
+        toml, out = self.copy()
+        elsewhere = self.tmpdir()
+        os.replace(out / "energy.dat", elsewhere / "energy.dat")
+        os.symlink(elsewhere / "energy.dat", out / "energy.dat")
+        inv = inventory(results.open_output(out / "energy.dat"))
+        energy = self.by_key(inv)["energy"]
+        self.assertEqual(energy.path, out / "energy.dat")
+        self.assertEqual(energy.target, elsewhere / "energy.dat")
+        self.assertNotIn(out / "energy.dat", [e.path for e in inv.unclaimed])
+        self.assertNotIn(elsewhere / "energy.dat", [e.path for e in inv.unclaimed])
+        record = {e["key"]: e for e in inv.to_dict()["entries"]}["energy"]
+        self.assertEqual(record["path"], "energy.dat")
+        self.assertIs(record["outside_base"], True)
+        # the same entry as through discover_run
+        toml.unlink()
+        via_dir = self.by_key(inventory(toml.parent))["energy"]
+        self.assertEqual((via_dir.path, via_dir.target), (energy.path, energy.target))
+
+    def test_status_reader_oserror_kept(self):
+        module = sys.modules["hwave.results._inventory"]
+        with mock.patch.object(module, "read_scf_status",
+                               side_effect=PermissionError(13, "denied")):
+            inv = inventory(self.toml)
+        self.assertIsNone(inv.status)
+        self.assertTrue(inv.status_error.startswith("PermissionError"), inv.status_error)
+
+    def test_unlisted_dir_text_follows_path_rule(self):
+        module = sys.modules["hwave.results._inventory"]
+        out = self.out
+
+        def unlistable(where):
+            raise results.MissingConfigError("cannot list {} (PermissionError: x)"
+                                             .format(where), path=where)
+
+        with mock.patch.object(module, "_regular_files", unlistable):
+            inv = inventory(self.toml)
+        self.assertIn(str(out), inv.meta["unlisted_dirs"])
+        d = inv.to_dict()
+        self.assertEqual(d["meta"]["unlisted_dirs"],
+                         {"output": "cannot list output (PermissionError: x)"})
+
+    def test_toml_that_is_not_an_input(self):
+        tmp = self.tmpdir()
+        path = tmp / "input.toml"
+        path.write_text('[Mode]\nmode = "UHFk"\n')
+        inv = inventory(path)
+        self.assertIsNone(inv.run)
+        (entry,) = inv.unclaimed
+        self.assertEqual([p for p in entry.problems if p.startswith("info: listed as")],
+                         ["info: listed as a file, not opened as an H-wave input: not an "
+                          "input: the solver matches [mode] with its exact case"])
+        path.write_text("[mode\n")
+        (entry,) = inventory(path).unclaimed
+        self.assertTrue([p for p in entry.problems if "not valid TOML" in p])
+
     def test_run_targets(self):
         inv = inventory(results.open_output(self.out / "energy.dat"))
         self.assertTrue(inv.run.config_free)
@@ -370,10 +426,10 @@ class TestInventoryUHFk(_Case):
         self.assertIs(function, results.inventory)
         self.assertTrue(callable(convert))
         self.assertEqual(convert(float("nan")), "nan")
-        self.assertEqual(results.SCHEMA, "hwave-results-inventory")
-        self.assertEqual(results.SCHEMA_VERSION, 1)
+        self.assertEqual(results.INVENTORY_SCHEMA, "hwave-results-inventory")
+        self.assertEqual(results.INVENTORY_SCHEMA_VERSION, 1)
         for name in ("inventory", "to_jsonable", "Inventory", "InventoryEntry",
-                     "MemberInfo", "SCHEMA", "SCHEMA_VERSION"):
+                     "MemberInfo", "INVENTORY_SCHEMA", "INVENTORY_SCHEMA_VERSION"):
             self.assertIn(name, results.__all__)
         self.assertIsInstance(function(self.out / "energy.dat"), Inventory)
 
@@ -478,7 +534,7 @@ class TestInventoryUHFk(_Case):
             self.assertEqual(value, sorted(value))
             for item in value:
                 self.assertIsInstance(item, str)
-        for item in run["probed_dirs"]:
+        for item in d["meta"]["searched_dirs"]:
             self.assertIsInstance(item, str)
         for entry in d["entries"] + d["unclaimed"]:
             self.assertEqual(list(entry), ENTRY_KEYS)
@@ -522,7 +578,7 @@ class TestInventoryUHFk(_Case):
         self.assertEqual(list(d["run"]), RUN_KEYS)
         self.assertEqual(list(d["meta"]), META_KEYS)
         self.assertEqual(d["meta"]["unlisted_dirs"], {})
-        self.assertEqual(d["meta"]["probed_dirs"], ["output"])
+        self.assertEqual(d["meta"]["searched_dirs"], ["output"])
         self.assertIs(d["meta"]["payload_loaded"], False)
         self.assertPathFields(d)
         keys = list(self.all_keys(d))
@@ -652,6 +708,20 @@ class TestInventoryRPA(_Case):
         for entry in inv.entries:
             self.assertEqual(entry.problems, ())
 
+    def test_rpa_note_before_omitted_scalars(self):
+        toml = copy_fixture("rpa_1orb_reduced").resolve()
+        path = toml.parent / "output" / "chiq.npz"
+        with np.load(path) as data:
+            members = {name: data[name] for name in data.files}
+        members["extra"] = np.zeros((), dtype=[("a", "<f8")])
+        with open(path, "wb") as fh:
+            np.savez(fh, **members)
+        inv = inventory(toml)
+        self.assertIsNone(inv.status_error)
+        self.assertIn("RPA is not self-consistent", inv.meta["status_note"])
+        self.assertTrue([p for p in self.by_key(inv)["chiq"].problems
+                         if "'extra' not read" in p])
+
 
 class TestInventorySC(_Case):
 
@@ -714,6 +784,16 @@ class TestInventoryFlexBond(_Case):
         self.assertEqual(len(bond.sidecars), 2)
         self.assertEqual([p for p in bond.problems if "sidecar" in p],
                          ["missing sidecar chi_s_w_file: longitudinal_bond_chi_s_w.npy"])
+
+    def test_sidecar_not_a_file(self):
+        toml = copy_fixture("flex_bond_sidecar").resolve()
+        out = toml.parent / "output"
+        (out / "longitudinal_bond_chi_s_w.npy").unlink()
+        (out / "longitudinal_bond_chi_s_w.npy").mkdir()
+        bond = self.by_key(inventory(toml))["longitudinal_bond"]
+        self.assertEqual([p for p in bond.problems if "sidecar" in p],
+                         ["sidecar chi_s_w_file is not a regular file: "
+                          "longitudinal_bond_chi_s_w.npy"])
 
     def test_flex_status_from_status_file(self):
         inv = inventory(self.toml)
@@ -779,6 +859,32 @@ class TestInventoryUHFr(_Case):
         self.assertEqual(green.problems, ())
         for entry in inv.entries:
             self.assertEqual(entry.problems, (), entry.key)
+
+    def test_configured_eigen_blocks(self):
+        # the configured keys decide; the content has no key of its own
+        inv = inventory(fixture("uhfr_tutorial"))
+        for key in ("eigen:spin-up", "eigen:spin-down"):
+            entry = self.by_key(inv)[key]
+            self.assertEqual(entry.kind.kind, "uhfr_eigen")
+            self.assertIsNone(entry.kind.key)
+            self.assertEqual(entry.problems, (), key)
+        # a block file of another content is still flagged
+        toml = copy_fixture("uhfr_tutorial").resolve()
+        out = toml.parent / "output"
+        shutil.copyfile(out / "energy.dat", out / "spin-up_eigen.npz")
+        entry = self.by_key(inventory(toml))["eigen:spin-up"]
+        self.assertIn("the content is energy, not the eigen:spin-up output",
+                      entry.problems)
+
+    def test_config_free_eigen_blocks_unclaimed(self):
+        toml = copy_fixture("uhfr_tutorial").resolve()
+        toml.unlink()
+        inv = inventory(toml.parent)
+        names = {e.path.name: e for e in inv.unclaimed}
+        for name in ("spin-up_eigen.npz", "spin-down_eigen.npz"):
+            self.assertEqual(names[name].kind.kind, "uhfr_eigen")
+            self.assertIsNone(names[name].key)
+        self.assertFalse([e for e in inv.entries if e.key.startswith("eigen")])
 
 
 # ------------------------------------------------------------------ JSON
