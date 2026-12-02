@@ -1,4 +1,4 @@
-"""Tests of ``hwave.results.inventory``: the outputs of a run listed from
+"""Tests of :func:`hwave.results.inventory` (``hwave.results._inventory``): the outputs of a run listed from
 their headers, 0-d markers and text heads, without loading an array, and
 the versioned ``hwave-results-inventory`` dictionary."""
 import builtins
@@ -6,8 +6,10 @@ import contextlib
 import dataclasses
 import io
 import json
+import mmap
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -20,7 +22,7 @@ import hwave.results as results
 from hwave.results import (
     Inventory, InventoryEntry, MemberInfo, ScfStatus, inventory, open_run)
 from hwave.results import _io
-from hwave.results.inventory import to_jsonable
+from hwave.results import to_jsonable
 from hwave.solver.npy_header import read_npy_header
 from tests.results_fixtures import assert_deep_frozen, copy_fixture, fixture
 
@@ -36,6 +38,8 @@ ENTRY_KEYS = ["key", "path", "outside_base", "target", "exists", "size", "mtime_
               "kind", "members", "scalars", "sidecars", "problems"]
 KIND_KEYS = ["kind", "key", "producers", "format", "evidence", "meta"]
 STATUS_KEYS = [f.name for f in dataclasses.fields(ScfStatus)] + ["outside_base"]
+META_KEYS = ["reader_version", "payload_loaded", "status_note", "probed_dirs",
+             "unlisted_dirs"]
 
 
 # ------------------------------------------------------------ instrumentation
@@ -109,15 +113,33 @@ def _data_offsets(paths):
 @contextlib.contextmanager
 def read_log():
     """Record the bytes read through the real read paths: every member
-    stream of ``zipfile.ZipFile.open`` and every file opened with ``open``
-    / ``io.open`` (``.npz`` files, read through the zip layer, excluded).
-    ``numpy.load`` and ``NpzFile.__getitem__`` fail, and
+    stream of ``zipfile.ZipFile.open``, every file opened with ``open``
+    / ``io.open`` (``.npz`` files, read through the zip layer, excluded)
+    and every ``os.read`` on a descriptor from ``os.open``. ``numpy.load``,
+    ``NpzFile.__getitem__``, ``numpy.fromfile``, ``numpy.memmap`` and
+    ``mmap.mmap`` (reads that bypass the counters) fail, and
     ``numpy.lib.format.read_array`` is accepted only on a stream whose
     header has shape ``()``."""
     log = {}
     zopen = zipfile.ZipFile.open
     fopen = io.open
+    os_open, os_read = os.open, os.read
+    descriptors, counts = {}, {}
     read_array = np.lib.format.read_array
+
+    def raw_open(path, flags, *args, **kwargs):
+        fd = os_open(path, flags, *args, **kwargs)
+        descriptors[fd] = os.fspath(path)
+        counts[fd] = 0
+        return fd
+
+    def raw_read(fd, n):
+        data = os_read(fd, n)
+        if fd in descriptors and not descriptors[fd].endswith(".npz"):
+            counts[fd] += len(data)
+            key = (descriptors[fd], None)
+            log[key] = max(log.get(key, 0), counts[fd])
+        return data
 
     def zip_member(self, name, mode="r", *args, **kwargs):
         fh = zopen(self, name, mode, *args, **kwargs)
@@ -147,8 +169,13 @@ def read_log():
     with mock.patch.object(zipfile.ZipFile, "open", zip_member), \
             mock.patch.object(builtins, "open", plain), \
             mock.patch.object(io, "open", plain), \
+            mock.patch.object(os, "open", raw_open), \
+            mock.patch.object(os, "read", raw_read), \
             mock.patch.object(np.lib.format, "read_array", guarded), \
             mock.patch.object(np, "load", refused), \
+            mock.patch.object(np, "fromfile", refused), \
+            mock.patch.object(np, "memmap", refused), \
+            mock.patch.object(mmap, "mmap", refused), \
             mock.patch.object(np.lib.npyio.NpzFile, "__getitem__", refused):
         yield log
 
@@ -187,7 +214,10 @@ class _Case(unittest.TestCase):
                 else:
                     self.assertLessEqual(nbytes, offsets[(path, member)],
                                          "data read from {} {}".format(path, member))
-            elif member is None and not path.endswith(".toml"):
+            elif member is not None:
+                self.fail("a member of an archive outside the tree was read: "
+                          "{} {}".format(path, member))
+            elif not path.endswith(".toml"):
                 self.assertLessEqual(nbytes, LIMIT, path)
         npz_reads = [k for k in log if k[1] is not None]
         self.assertTrue(npz_reads, "the instrumentation saw no archive read")
@@ -334,6 +364,33 @@ class TestInventoryUHFk(_Case):
         with self.assertRaises(ValueError):
             inventory(self.out / "energy.dat", base_dir=self.toml.parent)
 
+    def test_package_names(self):
+        from hwave.results import inventory as function, to_jsonable as convert
+        self.assertTrue(callable(function))
+        self.assertIs(function, results.inventory)
+        self.assertTrue(callable(convert))
+        self.assertEqual(convert(float("nan")), "nan")
+        self.assertEqual(results.SCHEMA, "hwave-results-inventory")
+        self.assertEqual(results.SCHEMA_VERSION, 1)
+        for name in ("inventory", "to_jsonable", "Inventory", "InventoryEntry",
+                     "MemberInfo", "SCHEMA", "SCHEMA_VERSION"):
+            self.assertIn(name, results.__all__)
+        self.assertIsInstance(function(self.out / "energy.dat"), Inventory)
+
+    def test_symlink_inside_base(self):
+        toml, out = self.copy()
+        inside = toml.parent / "energy_copy.dat"
+        shutil.copyfile(out / "energy.dat", inside)
+        (out / "energy.dat").unlink()
+        os.symlink(inside, out / "energy.dat")
+        inv = inventory(toml)
+        energy = self.by_key(inv)["energy"]
+        self.assertEqual(energy.target, inside)
+        self.assertEqual(energy.problems, ())
+        record = {e["key"]: e for e in inv.to_dict()["entries"]}["energy"]
+        self.assertEqual(record["target"], "energy_copy.dat")
+        self.assertIs(record["outside_base"], False)
+
     def test_directory_and_file_targets(self):
         self.assertEqual(inventory(self.toml.parent).to_dict(),
                          inventory(self.toml).to_dict())
@@ -368,6 +425,14 @@ class TestInventoryUHFk(_Case):
             json.dumps(inv.to_dict(), sort_keys=True, allow_nan=False)
         problems = inventory(truncated).unclaimed[0].problems
         self.assertTrue(any(p.startswith("npz_unreadable: ") for p in problems), problems)
+        self.assertTrue(any(str(tmp) in p for p in problems), problems)
+        d = inventory(truncated).to_dict()
+        record = d["unclaimed"][0]
+        texts = record["problems"] + [record["kind"]["meta"]["error"]]
+        for text in texts:
+            self.assertNotIn(d["path_base"], text)
+            self.assertNotIn(str(tmp), text)
+        self.assertTrue(any("truncated.npz" in t for t in texts), texts)
 
     def test_symlink_target_recorded(self):
         toml, out = self.copy()
@@ -455,6 +520,10 @@ class TestInventoryUHFk(_Case):
         self.assertEqual(d["schema_version"], 1)
         self.assertEqual(d["reader_version"], results.READER_VERSION)
         self.assertEqual(list(d["run"]), RUN_KEYS)
+        self.assertEqual(list(d["meta"]), META_KEYS)
+        self.assertEqual(d["meta"]["unlisted_dirs"], {})
+        self.assertEqual(d["meta"]["probed_dirs"], ["output"])
+        self.assertIs(d["meta"]["payload_loaded"], False)
         self.assertPathFields(d)
         keys = list(self.all_keys(d))
         self.assertNotIn("config", keys)
@@ -527,6 +596,13 @@ class TestInventoryUHFk(_Case):
         self.assertEqual(energy.problems,
                          ("cannot stat: PermissionError: [Errno 13] Permission denied: "
                           "{!r}".format(victim),))
+        record = {e["key"]: e for e in inv.to_dict()["entries"]}["energy"]
+        self.assertEqual(record["problems"],
+                         ["cannot stat: PermissionError: [Errno 13] Permission denied: "
+                          "'output/energy.dat'"])
+        self.assertEqual(record["kind"]["meta"]["error"],
+                         "PermissionError: [Errno 13] Permission denied: "
+                         "'output/energy.dat'")
 
     def test_changed_while_read(self):
         toml, out = self.copy()
@@ -648,6 +724,50 @@ class TestInventoryFlexBond(_Case):
     def test_inventory_payload_free_flex_bond(self):
         inv = self.assertPayloadFree(self.toml)
         self.assertEqual(inv.status.status, "converged")
+
+    def test_instrumentation_catches_payload_reads(self):
+        """The payload-free proof fails when the inventory reads a sidecar
+        in full through ``os.read``, ``numpy.fromfile``, ``numpy.memmap``
+        or ``open``, or an archive member in full through the zip layer."""
+        module = sys.modules["hwave.results._inventory"]
+        real = module._entry
+        sidecar = self.out / "longitudinal_bond_chi_s_w.npy"
+
+        def os_read(path):
+            fd = os.open(path, os.O_RDONLY)
+            try:
+                while os.read(fd, 1 << 16):
+                    pass
+            finally:
+                os.close(fd)
+
+        def plain_read(path):
+            with open(path, "rb") as fh:
+                fh.read()
+
+        def zip_read(path):
+            with zipfile.ZipFile(self.out / "chi0q.npz") as zf:
+                for name in zf.namelist():
+                    zf.read(name)
+
+        readers = {"os.read": os_read, "open": plain_read, "zip": zip_read,
+                   "fromfile": lambda path: np.fromfile(path, dtype=np.uint8),
+                   "memmap": lambda path: np.memmap(path, dtype=np.uint8, mode="r")}
+        expected = {"os.read": "data read from .*chi_s_w.npy",
+                    "open": "data read from .*chi_s_w.npy",
+                    "zip": "data read from .*chi0q.npz",
+                    "fromfile": "payload was loaded", "memmap": "payload was loaded"}
+        for name, reader in readers.items():
+            def reading(path, key, **kwargs):
+                entry = real(path, key, **kwargs)
+                if Path(path).name == "longitudinal_bond.npz":
+                    reader(sidecar)
+                return entry
+
+            with self.subTest(name), mock.patch.object(module, "_entry", reading):
+                with self.assertRaises(AssertionError) as caught:
+                    self.assertPayloadFree(self.toml)
+                self.assertRegex(str(caught.exception), expected[name])
 
 
 class TestInventoryUHFr(_Case):

@@ -19,6 +19,7 @@ types the same way.
 import dataclasses
 import math
 import os
+import re
 from collections.abc import Mapping
 from pathlib import Path, PurePath
 from types import MappingProxyType
@@ -178,8 +179,17 @@ class Inventory:
         Paths are strings: ``path_base`` (``run.root``, or the directory of
         a single file) is absolute; every other path is relative to it (POSIX)
         when it lies inside it, taken lexically, and absolute otherwise. Each
-        entry and the status record carry ``outside_base``. ``Run.config``,
-        the run record and every private field are left out."""
+        entry and the status record carry ``outside_base``. Free text (the
+        problems, ``kind.meta``, the status record, ``status_error``) has the
+        absolute paths inside the base rewritten by the same rule.
+        ``Run.config``, the run record and every private field are left out.
+
+        ``meta`` holds, in this order: ``reader_version``, ``payload_loaded``
+        (False), ``status_note`` (string or null), ``probed_dirs`` (array of
+        path-rule strings; empty for a single file) and ``unlisted_dirs``
+        (object: path-rule string of a probed directory that could not be
+        listed -> why; usually empty). These five keys are part of version
+        1."""
         base = self._path_base()
         rel = _PathRule(base)
         run = self.run
@@ -214,7 +224,7 @@ class Inventory:
             for field in dataclasses.fields(ScfStatus):
                 value = getattr(self.status, field.name)
                 status[field.name] = (rel(value) if field.name == "source"
-                                      else to_jsonable(value))
+                                      else rel.text(to_jsonable(value)))
             status["outside_base"] = rel.outside(self.status.source)
         meta = {
             "reader_version": self.meta["reader_version"],
@@ -233,7 +243,7 @@ class Inventory:
             "entries": [_entry_dict(e, rel) for e in self.entries],
             "unclaimed": [_entry_dict(e, rel) for e in self.unclaimed],
             "status": status,
-            "status_error": self.status_error,
+            "status_error": rel.text(self.status_error),
             "meta": meta,
         }
 
@@ -268,6 +278,27 @@ class _PathRule:
     def outside(self, *paths):
         return any(not self._inside(p)[0] for p in paths if p is not None)
 
+    def text(self, value):
+        """``value`` (free text, or JSON types holding it) with every
+        absolute path inside the base written by the path rule: the base
+        (also as its resolved path) followed by ``/`` is removed, the base
+        alone becomes ``.``; paths outside the base stay absolute."""
+        if isinstance(value, str):
+            for prefix in self._prefixes():
+                value = re.sub(r"(?<![\w./~-]){}(/|(?![\w./~-]))".format(
+                    re.escape(prefix)),
+                    lambda m: "" if m.group(1) == "/" else ".", value)
+            return value
+        if isinstance(value, dict):
+            return {key: self.text(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self.text(item) for item in value]
+        return value
+
+    def _prefixes(self):
+        prefixes = {self.base, os.path.realpath(self.base)}
+        return sorted((p for p in prefixes if p != os.sep), key=len, reverse=True)
+
 
 def _entry_dict(entry, rel):
     kind = None
@@ -275,7 +306,7 @@ def _entry_dict(entry, rel):
         kind = {"kind": entry.kind.kind, "key": entry.kind.key,
                 "producers": list(entry.kind.producers), "format": entry.kind.format,
                 "evidence": list(entry.kind.evidence),
-                "meta": to_jsonable(entry.kind.meta)}
+                "meta": rel.text(to_jsonable(entry.kind.meta))}
     return {
         "key": entry.key,
         "path": rel(entry.path),
@@ -290,7 +321,7 @@ def _entry_dict(entry, rel):
         "scalars": {name: to_jsonable(entry.scalars[name])
                     for name in sorted(entry.scalars)},
         "sidecars": [rel(p) for p in entry.sidecars],
-        "problems": list(entry.problems),
+        "problems": rel.text(list(entry.problems)),
     }
 
 
@@ -355,14 +386,6 @@ def _stamp(info):
     return info.st_size, info.st_mtime_ns, info.st_dev, info.st_ino
 
 
-def _inside(path, directory):
-    path, directory = os.path.normpath(path), os.path.normpath(directory)
-    try:
-        return os.path.commonpath([path, directory]) == directory
-    except ValueError:
-        return False
-
-
 def _sidecars(path, scalars, problems):
     """The files the ``*_file`` members of the bond archive ``path`` name,
     next to it; a missing one or a name that is not a plain file name is a
@@ -405,10 +428,11 @@ def _kind_problems(kind, key, expected, problems):
             ", ".join(kind.producers), expected))
 
 
-def _entry(path, key, *, configured=False, expected=None, home=None):
+def _entry(path, key, *, configured=False, expected=None, base=None):
     """The :class:`InventoryEntry` of ``path``. ``expected`` is the program
-    that should have written it (None: not checked); ``home`` the directory
-    a symlink target should stay in."""
+    that should have written it (None: not checked); ``base`` the path base
+    of the inventory (:meth:`Inventory.to_dict`): a symlink whose target is
+    outside it, by the path rule, gets an info problem."""
     path = Path(path)
     problems = []
     empty = MappingProxyType({})
@@ -419,8 +443,7 @@ def _entry(path, key, *, configured=False, expected=None, home=None):
                               mtime_ns=None, target=None, kind=None, members=empty,
                               scalars=empty, sidecars=(), problems=tuple(problems))
     target = Path(os.path.realpath(path)) if os.path.islink(path) else None
-    if target is not None and home is not None \
-            and not _inside(str(target), os.path.realpath(home)):
+    if target is not None and base is not None and _PathRule(base).outside(target):
         problems.append(_OUTSIDE)
     try:
         first = os.stat(path)
@@ -538,13 +561,14 @@ def _of_run(run):
         listed = [(key, run.outputs[key]) for key in sorted(run.outputs)]
         configured = True
     mode = run.mode if run.mode in SUPPORTED_MODES else None
+    base = os.path.abspath(run.root)
     entries = []
     for key, path in listed:
         expected = None
         if mode is not None:
             expected = "hwave_sc" if key.startswith("eliashberg:") else mode
         entries.append(_entry(path, key, configured=configured, expected=expected,
-                              home=run.root))
+                              base=base))
     claimed = {_key_of(e.path) for e in entries}
     others, unlisted = [], {}
     for where in probed:
@@ -562,7 +586,7 @@ def _of_run(run):
         if _key_of(path) in seen:
             continue
         seen.add(_key_of(path))
-        unclaimed.append(_entry(path, None, home=run.root))
+        unclaimed.append(_entry(path, None, base=base))
     sidecars = {_key_of(p) for e in entries + unclaimed for p in e.sidecars}
     unclaimed = sorted((e for e in unclaimed if _key_of(e.path) not in sidecars),
                        key=lambda e: str(e.path))
@@ -576,7 +600,7 @@ def _of_run(run):
 
 def _of_file(path):
     path = Path(os.path.abspath(path))
-    entry = _entry(path, None, home=path.parent)
+    entry = _entry(path, None, base=str(path.parent))
     if entry.kind is not None and entry.kind.key is not None:
         entry = dataclasses.replace(entry, key=entry.kind.key)
         entries, unclaimed = (entry,), ()
