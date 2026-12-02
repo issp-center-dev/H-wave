@@ -70,8 +70,9 @@ opt-in <code class="docutils literal notranslate"><span class="pre">fft_workers<
 cuFFT on the GPU.</p>
 </li>
 <li><p>Reading results from Python</p>
-<p>The <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> package reads the output files of a UHFr or UHFk run
-from Python, starting from the run’s input TOML file. For example,</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> package reads the output files of H-wave runs from
+Python. A run is opened from its input TOML file, from its directory, or,
+for one output file, from that file alone. For example,</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
 
 <span class="n">run</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">open_run</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">)</span>
@@ -83,6 +84,48 @@ from Python, starting from the run’s input TOML file. For example,</p>
 run settings, and raise an error with a hint instead of guessing when an
 output is missing, was not written by this run, or has an unknown layout. The functions and result
 types are documented in their docstrings, e.g. <code class="docutils literal notranslate"><span class="pre">help(hr)</span></code>.</p>
+<p>Which function to start from:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Function</p></th>
+<th class="head"><p>What it opens</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">open_run(path)</span></code></p></td>
+<td><p>An input TOML file: the run as the solver configured it. Every
+reader accepts it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">discover_run(directory)</span></code></p></td>
+<td><p>A run directory. With one input file, the run of that file; with
+several, an error unless <code class="docutils literal notranslate"><span class="pre">input_file=</span></code> names one; with none, the
+output files found there by their content (a run opened without
+its input file).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">find_runs(root)</span></code></p></td>
+<td><p>A tree of runs: the input files under <code class="docutils literal notranslate"><span class="pre">root</span></code>, sorted.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">open_output(path)</span></code></p></td>
+<td><p>One output file, without the input file of its run.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">inventory(target)</span></code></p></td>
+<td><p>What a run (or one file) wrote, listed without loading an array.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">detect_kind(path)</span></code></p></td>
+<td><p>What one file holds, from its content.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Two rules hold throughout. Files are identified by their content, never by
+their names. A run opened without its input file can be read only by
+<code class="docutils literal notranslate"><span class="pre">read_energy</span></code>, <code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> and <code class="docutils literal notranslate"><span class="pre">inventory</span></code>: the other readers
+need the lattice, orbitals and parameters of the input, and refuse such a
+run with a hint. Finding runs and listing their outputs is described at
+the end of this item.</p>
 <p>The same package reads the outputs of RPA and FLEX runs and of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>:</p>
 <ul class="simple">
 <li><p>RPA and FLEX susceptibilities: <code class="docutils literal notranslate"><span class="pre">read_chi0q</span></code> and <code class="docutils literal notranslate"><span class="pre">read_chiq</span></code> return
@@ -217,6 +260,219 @@ it ignores case, as the solvers do. An input
 that writes one key twice in different case (e.g. both <code class="docutils literal notranslate"><span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">t</span></code>)
 cannot be told apart from an input with the last of them only; avoid such
 inputs.</p></li>
+</ul>
+<p><strong>Finding runs and listing their outputs.</strong> In this example a sweep has one
+directory per parameter point, here two copies of <code class="docutils literal notranslate"><span class="pre">tests/uhfk/CoulombIntra</span></code>
+with U = 4 and U = 8, each run with <code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code>; <code class="docutils literal notranslate"><span class="pre">old/U8</span></code> is a
+copy of <code class="docutils literal notranslate"><span class="pre">sweep/U8</span></code> whose <code class="docutils literal notranslate"><span class="pre">input.toml</span></code> was removed:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"sweep"</span><span class="p">):</span>     <span class="c1"># sweep/U4/input.toml, sweep/U8/input.toml</span>
+    <span class="n">inv</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">inventory</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>           <span class="c1"># headers and markers only, no array</span>
+    <span class="n">converged</span> <span class="o">=</span> <span class="n">inv</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">converged</span> <span class="k">if</span> <span class="n">inv</span><span class="o">.</span><span class="n">status</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span>
+          <span class="p">[(</span><span class="n">e</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">kind</span><span class="o">.</span><span class="n">kind</span> <span class="k">if</span> <span class="n">e</span><span class="o">.</span><span class="n">kind</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">inv</span><span class="o">.</span><span class="n">entries</span><span class="p">])</span>
+    <span class="c1"># U4 True [('eigen', 'uhfk_eigen'), ('energy', 'energy'),</span>
+    <span class="c1">#          ('green', 'uhfk_green'), ('scf_status', 'scf_status')]</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span> <span class="o">+</span> <span class="s2">"_inventory.json"</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
+        <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">inv</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="n">fh</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">allow_nan</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+<span class="n">run</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">discover_run</span><span class="p">(</span><span class="s2">"old/U8"</span><span class="p">)</span>        <span class="c1"># no input file: found by content</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">config_source</span><span class="p">,</span> <span class="n">run</span><span class="o">.</span><span class="n">mode</span><span class="p">,</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">outputs</span><span class="p">))</span>
+<span class="c1"># none None ['eigen', 'energy', 'green', 'scf_status']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">read_energy</span><span class="p">(</span><span class="n">run</span><span class="p">)</span><span class="o">.</span><span class="n">total</span><span class="p">,</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_scf_status</span><span class="p">(</span><span class="n">run</span><span class="p">)</span><span class="o">.</span><span class="n">converged</span><span class="p">)</span>
+
+<span class="n">one</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">open_output</span><span class="p">(</span><span class="s2">"old/U8/output/energy.dat"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">one</span><span class="o">.</span><span class="n">outputs</span><span class="p">))</span>             <span class="c1"># ['energy', 'scf_status']</span>
+</pre></div>
+</div>
+<p>The points to know when finding runs and listing their outputs:</p>
+<ul>
+<li><p><strong>File kinds.</strong> <code class="docutils literal notranslate"><span class="pre">detect_kind</span></code> returns a <code class="docutils literal notranslate"><span class="pre">FileKind</span></code>: the <code class="docutils literal notranslate"><span class="pre">kind</span></code>, the
+output <code class="docutils literal notranslate"><span class="pre">key</span></code> it maps to (as in <code class="docutils literal notranslate"><span class="pre">run.outputs</span></code>), the <code class="docutils literal notranslate"><span class="pre">producers</span></code>
+(the programs that write files of this kind: <code class="docutils literal notranslate"><span class="pre">UHFr</span></code>, <code class="docutils literal notranslate"><span class="pre">UHFk</span></code>,
+<code class="docutils literal notranslate"><span class="pre">RPA</span></code>, <code class="docutils literal notranslate"><span class="pre">FLEX</span></code>, <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>), the <code class="docutils literal notranslate"><span class="pre">format</span></code> (<code class="docutils literal notranslate"><span class="pre">npz</span></code>, <code class="docutils literal notranslate"><span class="pre">npy</span></code>,
+<code class="docutils literal notranslate"><span class="pre">text</span></code>, <code class="docutils literal notranslate"><span class="pre">empty</span></code>, <code class="docutils literal notranslate"><span class="pre">binary</span></code> or <code class="docutils literal notranslate"><span class="pre">unreadable</span></code>), the <code class="docutils literal notranslate"><span class="pre">evidence</span></code>
+(the members or lines that decided it) and <code class="docutils literal notranslate"><span class="pre">meta</span></code>. Only the <code class="docutils literal notranslate"><span class="pre">.npy</span></code>
+headers, the 0-d members of an archive (plain bool, integer, float,
+complex or string members of at most 4096 bytes, at most 64 KiB read
+from each) and the first 64 KiB of a text file are read; no array is
+loaded and no pickle is unpickled. File names never decide a kind or a
+key: the block prefix UHFr puts in front of its eigen and fij files
+(<code class="docutils literal notranslate"><span class="pre">sz-free_</span></code>, <code class="docutils literal notranslate"><span class="pre">spin-up_</span></code>, <code class="docutils literal notranslate"><span class="pre">spin-down_</span></code>, <code class="docutils literal notranslate"><span class="pre">Sz0_</span></code>) is only recorded
+as a hint in <code class="docutils literal notranslate"><span class="pre">meta[&quot;name_prefix&quot;]</span></code>. <code class="docutils literal notranslate"><span class="pre">hr.kinds.KIND_SIGNATURES</span></code> states
+the rule of every kind in words. A file whose content matches no rule
+is <code class="docutils literal notranslate"><span class="pre">npz_unknown</span></code> or <code class="docutils literal notranslate"><span class="pre">text_unknown</span></code>, one that matches several is
+<code class="docutils literal notranslate"><span class="pre">ambiguous</span></code> (<code class="docutils literal notranslate"><span class="pre">meta[&quot;matches&quot;]</span></code> names them), an <code class="docutils literal notranslate"><span class="pre">.npy</span></code> file is
+<code class="docutils literal notranslate"><span class="pre">npy</span></code> (a FLEX bond sidecar belongs to the archive that names it), and
+a file that cannot be read is <code class="docutils literal notranslate"><span class="pre">unreadable</span></code>, <code class="docutils literal notranslate"><span class="pre">npz_unreadable</span></code> or
+<code class="docutils literal notranslate"><span class="pre">npy_unreadable</span></code> with <code class="docutils literal notranslate"><span class="pre">meta[&quot;error&quot;]</span></code>. Some kinds are recognised
+but have no key (<code class="docutils literal notranslate"><span class="pre">key</span></code> is None), because the content does not tell
+which output it is or because no reader exists yet for it:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">gap_text</span></code>: the gap text of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>) and the gap
+text of the in-process FLEX bond pairing (<code class="docutils literal notranslate"><span class="pre">gap_bond_&lt;eta&gt;.dat</span></code>)
+have the same layout, and nothing in the content tells them apart;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">index_value_text</span></code>: a UHFr green function or a UHFk <code class="docutils literal notranslate"><span class="pre">onebodyg</span></code>
+text;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">two_index_value_text</span></code> (a UHFr fij text) and <code class="docutils literal notranslate"><span class="pre">uhfr_eigen</span></code> (a UHFr
+eigen archive): the content does not tell the fij output or the
+eigen block;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_bond_pairing_gap</span></code> and <code class="docutils literal notranslate"><span class="pre">flex_bond_pairing_eigenvalue</span></code>: the
+in-process FLEX bond-pairing archive <code class="docutils literal notranslate"><span class="pre">eliashberg_bond_&lt;eta&gt;.npz</span></code>
+and eigenvalue file <code class="docutils literal notranslate"><span class="pre">eigenvalue_bond_&lt;eta&gt;.dat</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sc_so_bond_gap</span></code>: the static spin-orbital bond gap of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>.</p></li>
+</ul>
+<p>These files are listed by <code class="docutils literal notranslate"><span class="pre">inventory</span></code> and never mapped to a key by
+discovery. A run opened from its input file maps them by its
+configuration. The in-process FLEX bond-pairing files and
+<code class="docutils literal notranslate"><span class="pre">sc_so_bond_gap</span></code> have no reader yet.</p>
+</li>
+<li><p><strong>One output file.</strong> <code class="docutils literal notranslate"><span class="pre">open_output(path,</span> <span class="pre">output_key=None)</span></code> maps the
+file to the output key of its content. <code class="docutils literal notranslate"><span class="pre">output_key</span></code> names the output
+only where the content cannot: <code class="docutils literal notranslate"><span class="pre">&quot;green&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;onebodyg&quot;</span></code> for an
+<code class="docutils literal notranslate"><span class="pre">index_value_text</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;fij&quot;</span></code> for a <code class="docutils literal notranslate"><span class="pre">two_index_value_text</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;eigen:sz-free&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;eigen:spin-up&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;eigen:spin-down&quot;</span></code> for a
+<code class="docutils literal notranslate"><span class="pre">uhfr_eigen</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;eliashberg:gap&quot;</span></code> for a <code class="docutils literal notranslate"><span class="pre">gap_text</span></code>. It never
+overrides the content: a key the content contradicts is refused, and so
+are an input file (a text file of at most 1 MiB that parses as TOML with
+a <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> table; hint <code class="docutils literal notranslate"><span class="pre">open_run</span></code>), a directory (hint
+<code class="docutils literal notranslate"><span class="pre">discover_run</span></code>) and a file whose content tells no output. The file
+keeps the name it was given: a symlink is not resolved, so
+<code class="docutils literal notranslate"><span class="pre">run.outputs</span></code> names it as <code class="docutils literal notranslate"><span class="pre">discover_run</span></code> and <code class="docutils literal notranslate"><span class="pre">inventory</span></code> do. The
+regular files next to it (at most 64 KiB each, not in subdirectories)
+are read for the status file of the run, by content: exactly one is
+attached as <code class="docutils literal notranslate"><span class="pre">outputs[&quot;scf_status&quot;]</span></code>; several make the readers raise
+<code class="docutils literal notranslate"><span class="pre">AmbiguousRunError</span></code>; with none, <code class="docutils literal notranslate"><span class="pre">run.meta[&quot;steps_unchecked&quot;]</span></code> is
+set. When its directory cannot be listed, or holds more than 1000
+other files, no status file is used: <code class="docutils literal notranslate"><span class="pre">run.meta[&quot;sibling_search&quot;]</span></code> is
+<code class="docutils literal notranslate"><span class="pre">&quot;unlisted&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;incomplete&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">run.meta[&quot;problems&quot;]</span></code> says
+why. <code class="docutils literal notranslate"><span class="pre">run.meta</span></code> has the same shape as for <code class="docutils literal notranslate"><span class="pre">discover_run</span></code> below. The
+run reads its energy file and its status file; every other reader,
+<code class="docutils literal notranslate"><span class="pre">run.param</span></code> and <code class="docutils literal notranslate"><span class="pre">run.eliashberg</span></code> raise <code class="docutils literal notranslate"><span class="pre">MissingConfigError</span></code>.</p></li>
+<li><p><strong>Discovery of a directory.</strong> <code class="docutils literal notranslate"><span class="pre">discover_run(directory,</span> <span class="pre">input_file=None,</span>
+<span class="pre">base_dir=None)</span></code> resolves <code class="docutils literal notranslate"><span class="pre">directory</span></code> (a symlink to a directory is
+followed; a broken one is an error) and reads every <code class="docutils literal notranslate"><span class="pre">*.toml</span></code> file
+directly in it. An input file has a <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> table with this exact
+case, as the solver requires (<code class="docutils literal notranslate"><span class="pre">[Mode]</span></code> is ignored, and the reason is
+recorded). One input file gives its run (<code class="docutils literal notranslate"><span class="pre">open_run</span></code>); two or more
+raise <code class="docutils literal notranslate"><span class="pre">AmbiguousRunError</span></code> unless <code class="docutils literal notranslate"><span class="pre">input_file=</span></code> names one, whose
+path must lie inside <code class="docutils literal notranslate"><span class="pre">directory</span></code>, either as written (through
+<code class="docutils literal notranslate"><span class="pre">directory</span></code> as given or as resolved, so a symlink inside
+<code class="docutils literal notranslate"><span class="pre">directory</span></code> is read through its link) or once resolved; otherwise
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (open other inputs with <code class="docutils literal notranslate"><span class="pre">open_run</span></code>). No other TOML
+file is then read. A <code class="docutils literal notranslate"><span class="pre">*.toml</span></code> file that cannot be read, is not valid TOML or UTF-8,
+or is larger than 1 MiB (it is then not opened) stops the discovery
+with <code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code> naming it, since it could be the input;
+fix it or pass <code class="docutils literal notranslate"><span class="pre">input_file=</span></code>. Without an input file, every regular
+file of <code class="docutils literal notranslate"><span class="pre">directory</span></code> and of its <code class="docutils literal notranslate"><span class="pre">output</span></code> subdirectory (the default
+<code class="docutils literal notranslate"><span class="pre">path_to_output</span></code>; also when it is a symlink to a directory, unless it
+resolves to <code class="docutils literal notranslate"><span class="pre">directory</span></code> itself; no other subdirectory is entered) is
+read by content, a symlinked file through its link. Every file whose
+kind has a key is a candidate for it (<code class="docutils literal notranslate"><span class="pre">run.candidates</span></code>);
+<code class="docutils literal notranslate"><span class="pre">run.outputs</span></code> holds the keys with exactly one candidate, and a reader
+asked for a key with several raises <code class="docutils literal notranslate"><span class="pre">AmbiguousRunError</span></code>.
+<code class="docutils literal notranslate"><span class="pre">run.meta</span></code> records <code class="docutils literal notranslate"><span class="pre">searched_dirs</span></code>, <code class="docutils literal notranslate"><span class="pre">kinds</span></code> (<code class="docutils literal notranslate"><span class="pre">{str(path):</span>
+<span class="pre">kind}</span></code>), <code class="docutils literal notranslate"><span class="pre">unmapped</span></code> (the files whose kind has no key),
+<code class="docutils literal notranslate"><span class="pre">ignored_toml</span></code>, <code class="docutils literal notranslate"><span class="pre">producers</span></code> (a tuple), <code class="docutils literal notranslate"><span class="pre">producer_conflict</span></code> and
+<code class="docutils literal notranslate"><span class="pre">steps_unchecked</span></code> (no status file). <code class="docutils literal notranslate"><span class="pre">producer_conflict</span></code> is
+diagnostic metadata: it is set when the solver’s own outputs,
+<code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">scf_status</span></code>, <code class="docutils literal notranslate"><span class="pre">print_check</span></code>, <code class="docutils literal notranslate"><span class="pre">eigen</span></code> and <code class="docutils literal notranslate"><span class="pre">green</span></code>,
+name no common program, and no reader refuses the run for it. The one
+producer check of the readers is narrower: <code class="docutils literal notranslate"><span class="pre">read_energy</span></code> refuses an
+energy file whose producer the status file of the run contradicts
+(“files from different runs”).</p></li>
+<li><p><strong>A tree of runs.</strong> <code class="docutils literal notranslate"><span class="pre">find_runs(root,</span> <span class="pre">recursive=True)</span></code> returns the
+input files under <code class="docutils literal notranslate"><span class="pre">root</span></code> (the same rule), sorted. <code class="docutils literal notranslate"><span class="pre">root</span></code> may be a
+symlink to a directory; below it, symlinked directories are never
+entered (so a symlink loop ends the search), and a symlinked TOML file
+is read through its link. Paths that lead to the same file are reported
+once: the first that is not a symlink, else the first symlink. It is a
+search, not a choice of run: a TOML file that cannot be read or parsed
+or is larger than 1 MiB, and a subdirectory that cannot be listed, are
+logged at WARNING (logger <code class="docutils literal notranslate"><span class="pre">hwave.results.discovery</span></code>) and skipped.</p></li>
+<li><p><strong>Inventory.</strong> <code class="docutils literal notranslate"><span class="pre">inventory(target,</span> <span class="pre">base_dir=None,</span> <span class="pre">input_file=None)</span></code>
+takes a <code class="docutils literal notranslate"><span class="pre">Run</span></code>, an input TOML file, a directory (through
+<code class="docutils literal notranslate"><span class="pre">discover_run</span></code>) or one file (listed from its content alone, so an
+unreadable file is listed, not refused). <code class="docutils literal notranslate"><span class="pre">entries</span></code> holds the
+configured outputs of the run (or, without the input file, every
+candidate), <code class="docutils literal notranslate"><span class="pre">unclaimed</span></code> every other regular file of the searched
+directories (the sidecars of a listed FLEX bond archive excepted; for a
+run of <code class="docutils literal notranslate"><span class="pre">open_output</span></code>, every file of its directory, also beyond the
+1000 files its status search reads). A <code class="docutils literal notranslate"><span class="pre">*.toml</span></code> file that is not an
+input file is listed as a single file, with an <code class="docutils literal notranslate"><span class="pre">info:</span></code> problem saying
+why. Each
+entry gives the size, modification time, symlink target, kind, the
+shape and dtype of each archive member (from its header), the 0-d
+members, the FLEX bond sidecars and the problems found: a configured
+file not written, content of another output or another program, a file
+that cannot be read or is ambiguous, a missing sidecar, a symlink out of
+the run directory, a 0-d member not read, a file that changed while it
+was read (its size, modification time or inode before and after; files
+are not locked). Problems are recorded, never raised. The inventory is
+payload-free: no array is loaded (<code class="docutils literal notranslate"><span class="pre">meta[&quot;payload_loaded&quot;]</span></code> is
+False); the data read are the 0-d members, the first 64 KiB of each
+text file, the status file and the input file. The status is read by
+<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> for UHFr and UHFk runs and for runs without their
+input file that have a status file. For FLEX runs only the status file
+is read and checked against the input: the convergence records of the
+archives are not cross-checked, since that reads their axes, so
+<code class="docutils literal notranslate"><span class="pre">status.meta[&quot;archives_unchecked&quot;]</span></code> is True and <code class="docutils literal notranslate"><span class="pre">meta[&quot;status_note&quot;]</span></code>
+says so; <code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> makes the full check. A FLEX run without a
+status file, an RPA run and a single file have no status here
+(<code class="docutils literal notranslate"><span class="pre">meta[&quot;status_note&quot;]</span></code> says why); an error of the status reader is
+kept in <code class="docutils literal notranslate"><span class="pre">status_error</span></code>.</p></li>
+<li><p><strong>The inventory format.</strong> <code class="docutils literal notranslate"><span class="pre">inv.to_dict()</span></code> gives the inventory as JSON
+types in the versioned format <code class="docutils literal notranslate"><span class="pre">hwave-results-inventory</span></code>, version 1
+(<code class="docutils literal notranslate"><span class="pre">hr.INVENTORY_SCHEMA</span></code>, <code class="docutils literal notranslate"><span class="pre">hr.INVENTORY_SCHEMA_VERSION</span></code>). Any change
+of the layout increases the version. The keys, in this order:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">schema</span></code>, <code class="docutils literal notranslate"><span class="pre">schema_version</span></code>, <code class="docutils literal notranslate"><span class="pre">reader_version</span></code>, <code class="docutils literal notranslate"><span class="pre">path_base</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">run</span></code> (null for a single file): <code class="docutils literal notranslate"><span class="pre">input_path</span></code>, <code class="docutils literal notranslate"><span class="pre">mode</span></code>,
+<code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>, <code class="docutils literal notranslate"><span class="pre">config_source</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;toml&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>),
+<code class="docutils literal notranslate"><span class="pre">base_dir_source</span></code>, <code class="docutils literal notranslate"><span class="pre">root</span></code>, <code class="docutils literal notranslate"><span class="pre">output_dir</span></code>, <code class="docutils literal notranslate"><span class="pre">outputs</span></code> (key -&gt;
+path), <code class="docutils literal notranslate"><span class="pre">candidates</span></code> (key -&gt; list of paths; empty for a run opened
+from its input file), <code class="docutils literal notranslate"><span class="pre">run_record_path</span></code>, <code class="docutils literal notranslate"><span class="pre">ignored_keys</span></code>,
+<code class="docutils literal notranslate"><span class="pre">producer_conflict</span></code> (list or null);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">entries</span></code> and <code class="docutils literal notranslate"><span class="pre">unclaimed</span></code>, lists of: <code class="docutils literal notranslate"><span class="pre">key</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>,
+<code class="docutils literal notranslate"><span class="pre">outside_base</span></code>, <code class="docutils literal notranslate"><span class="pre">target</span></code>, <code class="docutils literal notranslate"><span class="pre">exists</span></code>, <code class="docutils literal notranslate"><span class="pre">size</span></code>, <code class="docutils literal notranslate"><span class="pre">mtime_ns</span></code>,
+<code class="docutils literal notranslate"><span class="pre">kind</span></code> (null for an absent file, else <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">key</span></code>,
+<code class="docutils literal notranslate"><span class="pre">producers</span></code>, <code class="docutils literal notranslate"><span class="pre">format</span></code>, <code class="docutils literal notranslate"><span class="pre">evidence</span></code>, <code class="docutils literal notranslate"><span class="pre">meta</span></code>), <code class="docutils literal notranslate"><span class="pre">members</span></code> (name
+-&gt; <code class="docutils literal notranslate"><span class="pre">shape</span></code>, <code class="docutils literal notranslate"><span class="pre">dtype</span></code>, <code class="docutils literal notranslate"><span class="pre">structured</span></code>), <code class="docutils literal notranslate"><span class="pre">scalars</span></code>, <code class="docutils literal notranslate"><span class="pre">sidecars</span></code>,
+<code class="docutils literal notranslate"><span class="pre">problems</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">status</span></code> (null, or the fields of <code class="docutils literal notranslate"><span class="pre">ScfStatus</span></code>: <code class="docutils literal notranslate"><span class="pre">status</span></code>,
+<code class="docutils literal notranslate"><span class="pre">converged</span></code>, <code class="docutils literal notranslate"><span class="pre">residual</span></code>, <code class="docutils literal notranslate"><span class="pre">eps</span></code>, <code class="docutils literal notranslate"><span class="pre">iterations</span></code>,
+<code class="docutils literal notranslate"><span class="pre">iteration_max</span></code>, <code class="docutils literal notranslate"><span class="pre">residual_definition</span></code>, <code class="docutils literal notranslate"><span class="pre">source_kind</span></code>,
+<code class="docutils literal notranslate"><span class="pre">note</span></code>, <code class="docutils literal notranslate"><span class="pre">source</span></code>, <code class="docutils literal notranslate"><span class="pre">meta</span></code>, then <code class="docutils literal notranslate"><span class="pre">outside_base</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">status_error</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">meta</span></code>: <code class="docutils literal notranslate"><span class="pre">reader_version</span></code>, <code class="docutils literal notranslate"><span class="pre">payload_loaded</span></code>, <code class="docutils literal notranslate"><span class="pre">status_note</span></code>,
+<code class="docutils literal notranslate"><span class="pre">searched_dirs</span></code> (the directories whose files are listed),
+<code class="docutils literal notranslate"><span class="pre">unlisted_dirs</span></code> (searched directory -&gt; why it could not be listed;
+usually empty).</p></li>
+</ul>
+<p>Paths are strings. <code class="docutils literal notranslate"><span class="pre">path_base</span></code> (the run root, or the directory of a
+single file) is absolute; every other path is relative to it, in POSIX
+form, when it lies inside it (taken lexically, without resolving
+symlinks), and absolute otherwise. <code class="docutils literal notranslate"><span class="pre">outside_base</span></code> is true when the
+path or its symlink target lies outside. Absolute paths inside the base
+that appear in free text (problems, <code class="docutils literal notranslate"><span class="pre">kind.meta</span></code>, the status record,
+<code class="docutils literal notranslate"><span class="pre">status_error</span></code>) are rewritten by the same rule. The input
+configuration and the run record are not included.
+<code class="docutils literal notranslate"><span class="pre">hr.to_jsonable(value)</span></code> converts values the same way: NaN and
+infinities become <code class="docutils literal notranslate"><span class="pre">&quot;nan&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;inf&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;-inf&quot;</span></code>; a complex number
+<code class="docutils literal notranslate"><span class="pre">{&quot;real&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;imag&quot;:</span> <span class="pre">...}</span></code>; bytes <code class="docutils literal notranslate"><span class="pre">{&quot;bytes_hex&quot;:</span> <span class="pre">...}</span></code>; numpy
+scalars their Python value; a dataclass a dict of its fields; mapping
+keys <code class="docutils literal notranslate"><span class="pre">str(key)</span></code> (two keys equal after <code class="docutils literal notranslate"><span class="pre">str()</span></code> raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>);
+anything else <code class="docutils literal notranslate"><span class="pre">{&quot;unsupported&quot;:</span> <span class="pre">&lt;type&gt;,</span> <span class="pre">&quot;repr&quot;:</span> <span class="pre">...}</span></code>. The result
+passes <code class="docutils literal notranslate"><span class="pre">json.dumps(...,</span> <span class="pre">allow_nan=False)</span></code>.</p>
+</li>
+<li><p><strong>Runs without their input file.</strong> Without the input file, files are
+grouped by directory and content only: nothing proves that they come
+from one execution of H-wave (<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;note&quot;]</span></code> says so). A status
+file left by an earlier run in the same directory is taken as the
+status of the current files; keep one output directory per parameter
+point.</p></li>
 </ul>
 </li>
 <li><p>Candidate initial states (preview)</p>

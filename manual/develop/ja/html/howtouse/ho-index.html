@@ -72,8 +72,9 @@ GPU実行時は cuFFT に切り替わります。</p>
 </li>
 <li><p>Python からの計算結果の読み込み</p>
 <blockquote>
-<div><p><code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>パッケージを使うと、UHFr・UHFk の計算の出力ファイルを、
-その計算の入力 TOML ファイルを起点として Python から読み込めます。例:</p>
+<div><p><code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>パッケージを使うと、H-wave の計算の出力ファイルを Python から
+読み込めます。計算は、その入力 TOML ファイル、その計算のディレクトリ、または
+出力ファイル一つだけからでも開けます。例:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
 
 <span class="n">run</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">open_run</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">)</span>
@@ -85,6 +86,48 @@ GPU実行時は cuFFT に切り替わります。</p>
 この計算で書かれたものではない、または未知の形式である場合には、推測せずに
 ヒントつきのエラーを送出します。関数と結果の型の説明は docstring
 （例: <code class="docutils literal notranslate"><span class="pre">help(hr)</span></code>）を参照してください。</p>
+<p>どの関数から始めるか:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 70.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>関数</p></th>
+<th class="head"><p>開くもの</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">open_run(path)</span></code></p></td>
+<td><p>入力 TOML ファイル。ソルバーが設定したとおりの計算を開きます。
+すべての読み込み関数が受け付けます。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">discover_run(directory)</span></code></p></td>
+<td><p>計算のディレクトリ。入力ファイルが一つならその計算、複数なら
+<code class="docutils literal notranslate"><span class="pre">input_file=</span></code>で一つを指定しない限りエラー、一つもなければ、
+そこにある出力ファイルを内容で見つけたもの（入力ファイルなしで
+開いた計算）です。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">find_runs(root)</span></code></p></td>
+<td><p>計算のツリー。<code class="docutils literal notranslate"><span class="pre">root</span></code>以下の入力ファイルを整列して返します。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">open_output(path)</span></code></p></td>
+<td><p>出力ファイル一つ。その計算の入力ファイルなしで開きます。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">inventory(target)</span></code></p></td>
+<td><p>計算（またはファイル一つ）が書いたものの一覧。配列は読み込みません。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">detect_kind(path)</span></code></p></td>
+<td><p>ファイル一つが何を保持しているか。内容から判定します。</p></td>
+</tr>
+</tbody>
+</table>
+<p>次の二つの規則がつねに成り立ちます。ファイルは内容で識別され、名前で
+識別されることはありません。入力ファイルなしで開いた計算を読めるのは
+<code class="docutils literal notranslate"><span class="pre">read_energy</span></code>、<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>、<code class="docutils literal notranslate"><span class="pre">inventory</span></code>だけです。
+他の読み込み関数は入力の格子・軌道・パラメータを必要とし、そのような計算を
+ヒントつきで拒否します。計算の検出と出力の一覧については、この項目の最後で
+説明します。</p>
 <p>同じパッケージで RPA・FLEX の計算と<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の出力も読み込めます。</p>
 <ul class="simple">
 <li><p>RPA・FLEX の感受率: <code class="docutils literal notranslate"><span class="pre">read_chi0q</span></code>と<code class="docutils literal notranslate"><span class="pre">read_chiq</span></code>は保存された配列を、
@@ -205,6 +248,208 @@ IR 基底（<code class="docutils literal notranslate"><span class="pre">matsuba
 大文字・小文字を区別しません。
 一つのキーを表記を変えて二度書いた入力（例えば<code class="docutils literal notranslate"><span class="pre">T</span></code>と<code class="docutils literal notranslate"><span class="pre">t</span></code>の両方）は、
 その最後のものだけを書いた入力と区別できません。そのような入力は避けてください。</p></li>
+</ul>
+<p><strong>計算の検出と出力の一覧。</strong> 次の例では、パラメータ掃引のパラメータ点ごとに
+ディレクトリが一つあります。ここでは<code class="docutils literal notranslate"><span class="pre">tests/uhfk/CoulombIntra</span></code>を
+U = 4 と U = 8 で二つ複製し、それぞれで<code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code>を実行したものです。
+<code class="docutils literal notranslate"><span class="pre">old/U8</span></code>は<code class="docutils literal notranslate"><span class="pre">sweep/U8</span></code>を複製して<code class="docutils literal notranslate"><span class="pre">input.toml</span></code>を削除したものです。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"sweep"</span><span class="p">):</span>     <span class="c1"># sweep/U4/input.toml, sweep/U8/input.toml</span>
+    <span class="n">inv</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">inventory</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>           <span class="c1"># ヘッダとマーカーのみ、配列は読まない</span>
+    <span class="n">converged</span> <span class="o">=</span> <span class="n">inv</span><span class="o">.</span><span class="n">status</span><span class="o">.</span><span class="n">converged</span> <span class="k">if</span> <span class="n">inv</span><span class="o">.</span><span class="n">status</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">converged</span><span class="p">,</span>
+          <span class="p">[(</span><span class="n">e</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">e</span><span class="o">.</span><span class="n">kind</span><span class="o">.</span><span class="n">kind</span> <span class="k">if</span> <span class="n">e</span><span class="o">.</span><span class="n">kind</span> <span class="k">else</span> <span class="kc">None</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">inv</span><span class="o">.</span><span class="n">entries</span><span class="p">])</span>
+    <span class="c1"># U4 True [('eigen', 'uhfk_eigen'), ('energy', 'energy'),</span>
+    <span class="c1">#          ('green', 'uhfk_green'), ('scf_status', 'scf_status')]</span>
+    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">name</span> <span class="o">+</span> <span class="s2">"_inventory.json"</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">)</span> <span class="k">as</span> <span class="n">fh</span><span class="p">:</span>
+        <span class="n">json</span><span class="o">.</span><span class="n">dump</span><span class="p">(</span><span class="n">inv</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span> <span class="n">fh</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">allow_nan</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+
+<span class="n">run</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">discover_run</span><span class="p">(</span><span class="s2">"old/U8"</span><span class="p">)</span>        <span class="c1"># 入力ファイルなし: 内容で検出</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">config_source</span><span class="p">,</span> <span class="n">run</span><span class="o">.</span><span class="n">mode</span><span class="p">,</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">run</span><span class="o">.</span><span class="n">outputs</span><span class="p">))</span>
+<span class="c1"># none None ['eigen', 'energy', 'green', 'scf_status']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">read_energy</span><span class="p">(</span><span class="n">run</span><span class="p">)</span><span class="o">.</span><span class="n">total</span><span class="p">,</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_scf_status</span><span class="p">(</span><span class="n">run</span><span class="p">)</span><span class="o">.</span><span class="n">converged</span><span class="p">)</span>
+
+<span class="n">one</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">open_output</span><span class="p">(</span><span class="s2">"old/U8/output/energy.dat"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">one</span><span class="o">.</span><span class="n">outputs</span><span class="p">))</span>             <span class="c1"># ['energy', 'scf_status']</span>
+</pre></div>
+</div>
+<p>計算の検出と出力の一覧について知っておくべき点:</p>
+<ul>
+<li><p><strong>ファイルの種類。</strong> <code class="docutils literal notranslate"><span class="pre">detect_kind</span></code>は<code class="docutils literal notranslate"><span class="pre">FileKind</span></code>を返します。その
+<code class="docutils literal notranslate"><span class="pre">kind</span></code>（種類）、対応する出力キー<code class="docutils literal notranslate"><span class="pre">key</span></code>（<code class="docutils literal notranslate"><span class="pre">run.outputs</span></code>と同じ）、
+<code class="docutils literal notranslate"><span class="pre">producers</span></code>（この種類のファイルを書くプログラム: <code class="docutils literal notranslate"><span class="pre">UHFr</span></code>、<code class="docutils literal notranslate"><span class="pre">UHFk</span></code>、
+<code class="docutils literal notranslate"><span class="pre">RPA</span></code>、<code class="docutils literal notranslate"><span class="pre">FLEX</span></code>、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>）、<code class="docutils literal notranslate"><span class="pre">format</span></code>（<code class="docutils literal notranslate"><span class="pre">npz</span></code>、
+<code class="docutils literal notranslate"><span class="pre">npy</span></code>、<code class="docutils literal notranslate"><span class="pre">text</span></code>、<code class="docutils literal notranslate"><span class="pre">empty</span></code>、<code class="docutils literal notranslate"><span class="pre">binary</span></code>、<code class="docutils literal notranslate"><span class="pre">unreadable</span></code>の
+いずれか）、<code class="docutils literal notranslate"><span class="pre">evidence</span></code>（判定を決めたメンバーまたは行）と<code class="docutils literal notranslate"><span class="pre">meta</span></code>です。
+読むのは<code class="docutils literal notranslate"><span class="pre">.npy</span></code>ヘッダ、アーカイブの 0 次元メンバー（4096 バイト以下の
+単純な bool・整数・実数・複素数・文字列のメンバーで、それぞれ最大 64 KiB）、
+テキストファイルの先頭 64 KiB だけです。配列は読み込まず、pickle も
+復元しません。ファイル名で種類やキーが決まることはありません。UHFr が eigen と
+fij のファイル名の前に付けるブロック接頭辞（<code class="docutils literal notranslate"><span class="pre">sz-free_</span></code>、<code class="docutils literal notranslate"><span class="pre">spin-up_</span></code>、
+<code class="docutils literal notranslate"><span class="pre">spin-down_</span></code>、<code class="docutils literal notranslate"><span class="pre">Sz0_</span></code>）は、手がかりとして<code class="docutils literal notranslate"><span class="pre">meta[&quot;name_prefix&quot;]</span></code>に
+記録されるだけです。各種類の規則は
+<code class="docutils literal notranslate"><span class="pre">hr.kinds.KIND_SIGNATURES</span></code>に文章で書かれています。どの規則にも合わない
+内容は<code class="docutils literal notranslate"><span class="pre">npz_unknown</span></code>または<code class="docutils literal notranslate"><span class="pre">text_unknown</span></code>、複数に合うものは
+<code class="docutils literal notranslate"><span class="pre">ambiguous</span></code>（<code class="docutils literal notranslate"><span class="pre">meta[&quot;matches&quot;]</span></code>がそれらを示します）、<code class="docutils literal notranslate"><span class="pre">.npy</span></code>ファイルは
+<code class="docutils literal notranslate"><span class="pre">npy</span></code>（FLEX のボンドのサイドカーは、それを名指すアーカイブに属します）、
+読めないファイルは<code class="docutils literal notranslate"><span class="pre">unreadable</span></code>、<code class="docutils literal notranslate"><span class="pre">npz_unreadable</span></code>、
+<code class="docutils literal notranslate"><span class="pre">npy_unreadable</span></code>のいずれかで<code class="docutils literal notranslate"><span class="pre">meta[&quot;error&quot;]</span></code>を持ちます。
+いくつかの種類は認識されてもキーを持ちません（<code class="docutils literal notranslate"><span class="pre">key</span></code>が None）。内容から
+どの出力かがわからないか、まだ読み込み関数がないためです:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">gap_text</span></code>: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>のギャップのテキスト（<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>）と
+FLEX の実行中のボンドペアリングのギャップのテキスト
+（<code class="docutils literal notranslate"><span class="pre">gap_bond_&lt;eta&gt;.dat</span></code>）は同じ形式で、内容から区別できません。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">index_value_text</span></code>: UHFr のグリーン関数または UHFk の<code class="docutils literal notranslate"><span class="pre">onebodyg</span></code>の
+テキスト。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">two_index_value_text</span></code>（UHFr の fij のテキスト）と<code class="docutils literal notranslate"><span class="pre">uhfr_eigen</span></code>（UHFr の eigen のアーカイブ）: 内容からは fij の出力であることも eigen の
+ブロックもわかりません。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_bond_pairing_gap</span></code>と<code class="docutils literal notranslate"><span class="pre">flex_bond_pairing_eigenvalue</span></code>: FLEX の
+実行中のボンドペアリングのアーカイブ<code class="docutils literal notranslate"><span class="pre">eliashberg_bond_&lt;eta&gt;.npz</span></code>と
+固有値ファイル<code class="docutils literal notranslate"><span class="pre">eigenvalue_bond_&lt;eta&gt;.dat</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sc_so_bond_gap</span></code>: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の静的なスピン軌道のボンドのギャップ。</p></li>
+</ul>
+<p>これらのファイルは<code class="docutils literal notranslate"><span class="pre">inventory</span></code>に一覧され、検出でキーに対応づけられることは
+ありません。入力ファイルから開いた計算では、その設定によって対応づけられます。
+FLEX の実行中のボンドペアリングのファイルと<code class="docutils literal notranslate"><span class="pre">sc_so_bond_gap</span></code>には、まだ
+読み込み関数がありません。</p>
+</li>
+<li><p><strong>出力ファイル一つ。</strong> <code class="docutils literal notranslate"><span class="pre">open_output(path,</span> <span class="pre">output_key=None)</span></code>はファイルを
+その内容の出力キーに対応づけます。<code class="docutils literal notranslate"><span class="pre">output_key</span></code>が出力を指定するのは、
+内容から決まらない場合だけです: <code class="docutils literal notranslate"><span class="pre">index_value_text</span></code>には<code class="docutils literal notranslate"><span class="pre">&quot;green&quot;</span></code>または
+<code class="docutils literal notranslate"><span class="pre">&quot;onebodyg&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">two_index_value_text</span></code>には<code class="docutils literal notranslate"><span class="pre">&quot;fij&quot;</span></code>、
+<code class="docutils literal notranslate"><span class="pre">uhfr_eigen</span></code>には<code class="docutils literal notranslate"><span class="pre">&quot;eigen:sz-free&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;eigen:spin-up&quot;</span></code>、
+<code class="docutils literal notranslate"><span class="pre">&quot;eigen:spin-down&quot;</span></code>のいずれか、<code class="docutils literal notranslate"><span class="pre">gap_text</span></code>には<code class="docutils literal notranslate"><span class="pre">&quot;eliashberg:gap&quot;</span></code>。
+内容を上書きすることはなく、内容と矛盾するキーは拒否されます。入力ファイル
+（1 MiB 以下で TOML として解析でき<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>テーブルを持つテキスト。
+ヒント<code class="docutils literal notranslate"><span class="pre">open_run</span></code>）、ディレクトリ（ヒント<code class="docutils literal notranslate"><span class="pre">discover_run</span></code>）、内容から
+どの出力かわからないファイルも拒否されます。ファイルは与えられた名前のまま
+扱われます。シンボリックリンクは解決しないので、<code class="docutils literal notranslate"><span class="pre">run.outputs</span></code>での名前は
+<code class="docutils literal notranslate"><span class="pre">discover_run</span></code>や<code class="docutils literal notranslate"><span class="pre">inventory</span></code>と同じです。隣にある通常ファイル
+（それぞれ 64 KiB 以下、サブディレクトリは除く）を内容で読んで計算の状態
+ファイルを探します。ちょうど一つなら<code class="docutils literal notranslate"><span class="pre">outputs[&quot;scf_status&quot;]</span></code>として付け、
+複数なら読み込み関数が<code class="docutils literal notranslate"><span class="pre">AmbiguousRunError</span></code>を送出し、一つもなければ
+<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;steps_unchecked&quot;]</span></code>を設定します。ディレクトリを一覧できないとき、
+または他のファイルが 1000 を超えるときは状態ファイルを使いません。
+<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;sibling_search&quot;]</span></code>が<code class="docutils literal notranslate"><span class="pre">&quot;unlisted&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;incomplete&quot;</span></code>と
+なり、<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;problems&quot;]</span></code>に理由が記録されます。<code class="docutils literal notranslate"><span class="pre">run.meta</span></code>の形は
+下の<code class="docutils literal notranslate"><span class="pre">discover_run</span></code>と同じです。この計算で読めるのは
+エネルギーファイルと状態ファイルで、他の読み込み関数、<code class="docutils literal notranslate"><span class="pre">run.param</span></code>、
+<code class="docutils literal notranslate"><span class="pre">run.eliashberg</span></code>は<code class="docutils literal notranslate"><span class="pre">MissingConfigError</span></code>を送出します。</p></li>
+<li><p><strong>ディレクトリの検出。</strong> <code class="docutils literal notranslate"><span class="pre">discover_run(directory,</span> <span class="pre">input_file=None,</span>
+<span class="pre">base_dir=None)</span></code>は<code class="docutils literal notranslate"><span class="pre">directory</span></code>を解決し（ディレクトリへのシンボリックリンクは
+たどり、壊れたリンクはエラー）、その直下の<code class="docutils literal notranslate"><span class="pre">*.toml</span></code>ファイルをすべて
+読みます。入力ファイルとは、ソルバーと同じくこの表記どおりの<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>
+テーブルを持つものです（<code class="docutils literal notranslate"><span class="pre">[Mode]</span></code>は無視され、その理由が記録されます）。
+入力ファイルが一つならその計算を開き（<code class="docutils literal notranslate"><span class="pre">open_run</span></code>）、二つ以上なら
+<code class="docutils literal notranslate"><span class="pre">AmbiguousRunError</span></code>を送出します。<code class="docutils literal notranslate"><span class="pre">input_file=</span></code>で一つを指定でき、
+そのパスは、書かれたとおり（与えられた<code class="docutils literal notranslate"><span class="pre">directory</span></code>または解決後の
+<code class="docutils literal notranslate"><span class="pre">directory</span></code>を通して字句的に。<code class="docutils literal notranslate"><span class="pre">directory</span></code>の中のシンボリックリンクは
+リンクを通して読みます）か、解決した後に<code class="docutils literal notranslate"><span class="pre">directory</span></code>の中になければ
+なりません。そうでなければ<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>です（他の入力は<code class="docutils literal notranslate"><span class="pre">open_run</span></code>で
+開いてください）。このとき他の TOML ファイルは読みません。読めない、TOML または UTF-8 として正しくない、
+または 1 MiB を超える（このときは開きません）<code class="docutils literal notranslate"><span class="pre">*.toml</span></code>ファイルは、入力で
+ありうるため、それを名指す<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code>で検出を止めます。
+修正するか<code class="docutils literal notranslate"><span class="pre">input_file=</span></code>を指定してください。入力ファイルがなければ、
+<code class="docutils literal notranslate"><span class="pre">directory</span></code>とその<code class="docutils literal notranslate"><span class="pre">output</span></code>サブディレクトリ（既定の<code class="docutils literal notranslate"><span class="pre">path_to_output</span></code>。
+ディレクトリへのシンボリックリンクでもよいが、<code class="docutils literal notranslate"><span class="pre">directory</span></code>自身に解決される
+場合は除く。他のサブディレクトリには入りません）のすべての通常ファイルを
+内容で読みます。シンボリックリンクのファイルはリンクを通して読みます。
+種類がキーを持つファイルはそのキーの候補（<code class="docutils literal notranslate"><span class="pre">run.candidates</span></code>）となり、
+<code class="docutils literal notranslate"><span class="pre">run.outputs</span></code>は候補がちょうど一つのキーを持ちます。候補が複数のキーを
+要求された読み込み関数は<code class="docutils literal notranslate"><span class="pre">AmbiguousRunError</span></code>を送出します。
+<code class="docutils literal notranslate"><span class="pre">run.meta</span></code>には<code class="docutils literal notranslate"><span class="pre">searched_dirs</span></code>、<code class="docutils literal notranslate"><span class="pre">kinds</span></code>（<code class="docutils literal notranslate"><span class="pre">{str(path):</span> <span class="pre">kind}</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">unmapped</span></code>（種類がキーを持たないファイル）、<code class="docutils literal notranslate"><span class="pre">ignored_toml</span></code>、
+<code class="docutils literal notranslate"><span class="pre">producers</span></code>（タプル）、<code class="docutils literal notranslate"><span class="pre">producer_conflict</span></code>、<code class="docutils literal notranslate"><span class="pre">steps_unchecked</span></code>（状態ファイルなし）が記録されます。<code class="docutils literal notranslate"><span class="pre">producer_conflict</span></code>は診断用の
+メタデータです。ソルバー自身の出力<code class="docutils literal notranslate"><span class="pre">energy</span></code>、<code class="docutils literal notranslate"><span class="pre">scf_status</span></code>、
+<code class="docutils literal notranslate"><span class="pre">print_check</span></code>、<code class="docutils literal notranslate"><span class="pre">eigen</span></code>、<code class="docutils literal notranslate"><span class="pre">green</span></code>に共通のプログラムがないときに
+設定され、これを理由に計算を拒否する読み込み関数はありません。読み込み関数が
+行う作成元の確認はより狭く、<code class="docutils literal notranslate"><span class="pre">read_energy</span></code>が、計算の状態ファイルと作成元が
+矛盾するエネルギーファイルを拒否するだけです（&quot;files from different runs&quot;）。</p></li>
+<li><p><strong>計算のツリー。</strong> <code class="docutils literal notranslate"><span class="pre">find_runs(root,</span> <span class="pre">recursive=True)</span></code>は<code class="docutils literal notranslate"><span class="pre">root</span></code>以下の
+入力ファイル（同じ規則）を整列して返します。<code class="docutils literal notranslate"><span class="pre">root</span></code>はディレクトリへの
+シンボリックリンクでもかまいません。その下では、シンボリックリンクの
+ディレクトリには入らず（そのためリンクのループで探索は止まります）、
+シンボリックリンクの TOML ファイルはリンクを通して読みます。同じファイルに
+至るパスは一度だけ報告されます（シンボリックリンクでない最初のパス、なければ
+最初のリンク）。これは探索であって計算の選択ではありません。読めない、
+解析できない、または 1 MiB を超える TOML ファイルと、一覧できない
+サブディレクトリは WARNING で記録され（ロガー<code class="docutils literal notranslate"><span class="pre">hwave.results.discovery</span></code>）、
+飛ばされます。</p></li>
+<li><p><strong>一覧（inventory）。</strong> <code class="docutils literal notranslate"><span class="pre">inventory(target,</span> <span class="pre">base_dir=None,</span> <span class="pre">input_file=None)</span></code>は
+<code class="docutils literal notranslate"><span class="pre">Run</span></code>、入力 TOML ファイル、ディレクトリ（<code class="docutils literal notranslate"><span class="pre">discover_run</span></code>を通す）、
+またはファイル一つ（内容だけから一覧するので、読めないファイルも拒否されずに
+一覧されます）を受け付けます。<code class="docutils literal notranslate"><span class="pre">entries</span></code>は計算の設定された出力（入力
+ファイルがなければすべての候補）、<code class="docutils literal notranslate"><span class="pre">unclaimed</span></code>は調べたディレクトリの
+その他の通常ファイル（一覧した FLEX ボンドアーカイブのサイドカーを除く。
+<code class="docutils literal notranslate"><span class="pre">open_output</span></code>の計算ではそのディレクトリのすべてのファイルで、状態ファイルの
+探索が読む 1000 個を超えても一覧します）です。入力ファイルでない
+<code class="docutils literal notranslate"><span class="pre">*.toml</span></code>ファイルはファイル一つとして一覧され、その理由が<code class="docutils literal notranslate"><span class="pre">info:</span></code>の
+問題として記録されます。
+各項目は大きさ、更新時刻、シンボリックリンクの先、種類、アーカイブの各メンバーの
+形と dtype（ヘッダから）、0 次元メンバー、FLEX ボンドのサイドカー、見つかった
+問題を持ちます。問題とは、設定された出力が書かれていない、別の出力や別の
+プログラムの内容、読めないまたは曖昧なファイル、サイドカーの欠落、計算の
+ディレクトリの外へのシンボリックリンク、読まなかった 0 次元メンバー、読んでいる
+間に変わったファイル（前後の大きさ・更新時刻・inode。ファイルはロックしません）
+です。問題は記録され、例外にはなりません。一覧は配列の本体を読みません
+（<code class="docutils literal notranslate"><span class="pre">meta[&quot;payload_loaded&quot;]</span></code>は False）。読むデータは 0 次元メンバー、各テキスト
+ファイルの先頭 64 KiB、状態ファイル、入力ファイルです。状態は、UHFr・UHFk の計算と、
+状態ファイルのある入力ファイルなしの計算では<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>で読みます。
+FLEX の計算では状態ファイルだけを読んで入力と照合します。アーカイブの収束記録は
+その軸を読むことになるため照合しません。このため
+<code class="docutils literal notranslate"><span class="pre">status.meta[&quot;archives_unchecked&quot;]</span></code>が True となり、<code class="docutils literal notranslate"><span class="pre">meta[&quot;status_note&quot;]</span></code>に
+その旨が書かれます。完全な照合は<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>が行います。状態ファイルの
+ない FLEX の計算、RPA の計算、ファイル一つにはここでの状態はありません
+（<code class="docutils literal notranslate"><span class="pre">meta[&quot;status_note&quot;]</span></code>が理由を示します）。状態の読み込み関数のエラーは
+<code class="docutils literal notranslate"><span class="pre">status_error</span></code>に保持されます。</p></li>
+<li><p><strong>一覧の形式。</strong> <code class="docutils literal notranslate"><span class="pre">inv.to_dict()</span></code>は一覧を JSON の型で、版つきの形式
+<code class="docutils literal notranslate"><span class="pre">hwave-results-inventory</span></code>の版 1（<code class="docutils literal notranslate"><span class="pre">hr.INVENTORY_SCHEMA</span></code>、
+<code class="docutils literal notranslate"><span class="pre">hr.INVENTORY_SCHEMA_VERSION</span></code>）で
+返します。配置を変えると版を上げます。キーは次の順です:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">schema</span></code>、<code class="docutils literal notranslate"><span class="pre">schema_version</span></code>、<code class="docutils literal notranslate"><span class="pre">reader_version</span></code>、<code class="docutils literal notranslate"><span class="pre">path_base</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">run</span></code>（ファイル一つでは null）: <code class="docutils literal notranslate"><span class="pre">input_path</span></code>、<code class="docutils literal notranslate"><span class="pre">mode</span></code>、
+<code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、<code class="docutils literal notranslate"><span class="pre">config_source</span></code>（<code class="docutils literal notranslate"><span class="pre">&quot;toml&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">base_dir_source</span></code>、<code class="docutils literal notranslate"><span class="pre">root</span></code>、<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>、<code class="docutils literal notranslate"><span class="pre">outputs</span></code>（キー -&gt;
+パス）、<code class="docutils literal notranslate"><span class="pre">candidates</span></code>（キー -&gt; パスのリスト。入力ファイルから開いた計算では
+空）、<code class="docutils literal notranslate"><span class="pre">run_record_path</span></code>、<code class="docutils literal notranslate"><span class="pre">ignored_keys</span></code>、
+<code class="docutils literal notranslate"><span class="pre">producer_conflict</span></code>（リストまたは null）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">entries</span></code>と<code class="docutils literal notranslate"><span class="pre">unclaimed</span></code>、それぞれ次のもののリスト: <code class="docutils literal notranslate"><span class="pre">key</span></code>、
+<code class="docutils literal notranslate"><span class="pre">path</span></code>、<code class="docutils literal notranslate"><span class="pre">outside_base</span></code>、<code class="docutils literal notranslate"><span class="pre">target</span></code>、<code class="docutils literal notranslate"><span class="pre">exists</span></code>、<code class="docutils literal notranslate"><span class="pre">size</span></code>、
+<code class="docutils literal notranslate"><span class="pre">mtime_ns</span></code>、<code class="docutils literal notranslate"><span class="pre">kind</span></code>（ない出力では null、それ以外は<code class="docutils literal notranslate"><span class="pre">kind</span></code>、
+<code class="docutils literal notranslate"><span class="pre">key</span></code>、<code class="docutils literal notranslate"><span class="pre">producers</span></code>、<code class="docutils literal notranslate"><span class="pre">format</span></code>、<code class="docutils literal notranslate"><span class="pre">evidence</span></code>、<code class="docutils literal notranslate"><span class="pre">meta</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">members</span></code>（名前 -&gt; <code class="docutils literal notranslate"><span class="pre">shape</span></code>、<code class="docutils literal notranslate"><span class="pre">dtype</span></code>、<code class="docutils literal notranslate"><span class="pre">structured</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">scalars</span></code>、<code class="docutils literal notranslate"><span class="pre">sidecars</span></code>、<code class="docutils literal notranslate"><span class="pre">problems</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">status</span></code>（null、または<code class="docutils literal notranslate"><span class="pre">ScfStatus</span></code>のフィールド<code class="docutils literal notranslate"><span class="pre">status</span></code>、
+<code class="docutils literal notranslate"><span class="pre">converged</span></code>、<code class="docutils literal notranslate"><span class="pre">residual</span></code>、<code class="docutils literal notranslate"><span class="pre">eps</span></code>、<code class="docutils literal notranslate"><span class="pre">iterations</span></code>、
+<code class="docutils literal notranslate"><span class="pre">iteration_max</span></code>、<code class="docutils literal notranslate"><span class="pre">residual_definition</span></code>、<code class="docutils literal notranslate"><span class="pre">source_kind</span></code>、
+<code class="docutils literal notranslate"><span class="pre">note</span></code>、<code class="docutils literal notranslate"><span class="pre">source</span></code>、<code class="docutils literal notranslate"><span class="pre">meta</span></code>、続いて<code class="docutils literal notranslate"><span class="pre">outside_base</span></code>）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">status_error</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">meta</span></code>: <code class="docutils literal notranslate"><span class="pre">reader_version</span></code>、<code class="docutils literal notranslate"><span class="pre">payload_loaded</span></code>、<code class="docutils literal notranslate"><span class="pre">status_note</span></code>、
+<code class="docutils literal notranslate"><span class="pre">searched_dirs</span></code>（ファイルを一覧したディレクトリ）、<code class="docutils literal notranslate"><span class="pre">unlisted_dirs</span></code>（一覧できなかった調査ディレクトリ -&gt; その理由。通常は空）。</p></li>
+</ul>
+<p>パスは文字列です。<code class="docutils literal notranslate"><span class="pre">path_base</span></code>（計算のルート、またはファイル一つのときは
+そのディレクトリ）は絶対パスです。他のパスは、その中にあれば（シンボリック
+リンクを解決せず字句的に判定）<code class="docutils literal notranslate"><span class="pre">path_base</span></code>からの POSIX 形式の相対パス、
+外にあれば絶対パスです。<code class="docutils literal notranslate"><span class="pre">outside_base</span></code>はパスまたはそのリンク先が外にあるとき
+true です。自由記述のテキスト（問題、<code class="docutils literal notranslate"><span class="pre">kind.meta</span></code>、状態の記録、
+<code class="docutils literal notranslate"><span class="pre">status_error</span></code>）に現れる基準ディレクトリ内の絶対パスも同じ規則で書き換えます。
+入力の設定と実行記録は含みません。<code class="docutils literal notranslate"><span class="pre">hr.to_jsonable(value)</span></code>は値を同じ方法で
+変換します: NaN と無限大は<code class="docutils literal notranslate"><span class="pre">&quot;nan&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;inf&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;-inf&quot;</span></code>、複素数は
+<code class="docutils literal notranslate"><span class="pre">{&quot;real&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;imag&quot;:</span> <span class="pre">...}</span></code>、バイト列は<code class="docutils literal notranslate"><span class="pre">{&quot;bytes_hex&quot;:</span> <span class="pre">...}</span></code>、numpy の
+スカラーはその Python の値、データクラスはそのフィールドの dict、マッピングの
+キーは<code class="docutils literal notranslate"><span class="pre">str(key)</span></code>（<code class="docutils literal notranslate"><span class="pre">str()</span></code>の後で等しくなる二つのキーは
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>）、それ以外は<code class="docutils literal notranslate"><span class="pre">{&quot;unsupported&quot;:</span> <span class="pre">&lt;型&gt;,</span> <span class="pre">&quot;repr&quot;:</span> <span class="pre">...}</span></code>です。
+結果は<code class="docutils literal notranslate"><span class="pre">json.dumps(...,</span> <span class="pre">allow_nan=False)</span></code>を通ります。</p>
+</li>
+<li><p><strong>入力ファイルのない計算。</strong> 入力ファイルがない場合、ファイルはディレクトリと
+内容だけでまとめられ、H-wave の一度の実行から来たことは何も保証されません
+（<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;note&quot;]</span></code>にその旨が書かれます）。同じディレクトリに以前の計算が
+残した状態ファイルは、今あるファイルの状態として扱われます。パラメータ点ごとに
+出力ディレクトリを一つにしてください。</p></li>
 </ul>
 </div></blockquote>
 </li>
