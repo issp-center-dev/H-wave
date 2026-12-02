@@ -235,8 +235,9 @@ Basic usage
 
      for path in hr.find_runs("sweep"):     # sweep/U4/input.toml, sweep/U8/input.toml
          inv = hr.inventory(path)           # headers and markers only, no array
-         print(path.parent.name, inv.status.converged,
-               [(e.key, e.kind.kind) for e in inv.entries])
+         converged = inv.status.converged if inv.status else None
+         print(path.parent.name, converged,
+               [(e.key, e.kind.kind if e.kind else None) for e in inv.entries])
          # U4 True [('eigen', 'uhfk_eigen'), ('energy', 'energy'),
          #          ('green', 'uhfk_green'), ('scf_status', 'scf_status')]
          with open(path.parent.name + "_inventory.json", "w") as fh:
@@ -261,10 +262,10 @@ Basic usage
     headers, the 0-d members of an archive (plain bool, integer, float,
     complex or string members of at most 4096 bytes, at most 64 KiB read
     from each) and the first 64 KiB of a text file are read; no array is
-    loaded and no pickle is unpickled. The one use of a file name is the
-    block prefix UHFr puts in front of its eigen and fij files
-    (``sz-free_``, ``spin-up_``, ``spin-down_``, ``Sz0_``), which refines a
-    key already decided by the content. ``hr.kinds.KIND_SIGNATURES`` states
+    loaded and no pickle is unpickled. File names never decide a kind or a
+    key: the block prefix UHFr puts in front of its eigen and fij files
+    (``sz-free_``, ``spin-up_``, ``spin-down_``, ``Sz0_``) is only recorded
+    as a hint in ``meta["name_prefix"]``. ``hr.kinds.KIND_SIGNATURES`` states
     the rule of every kind in words. A file whose content matches no rule
     is ``npz_unknown`` or ``text_unknown``, one that matches several is
     ``ambiguous`` (``meta["matches"]`` names them), an ``.npy`` file is
@@ -278,40 +279,51 @@ Basic usage
       text of the in-process FLEX bond pairing (``gap_bond_<eta>.dat``)
       have the same layout, and nothing in the content tells them apart;
     - ``index_value_text``: a UHFr green function or a UHFk ``onebodyg``
-      text; ``two_index_value_text`` and ``uhfr_eigen`` without their UHFr
-      block prefix;
+      text;
+    - ``two_index_value_text`` (a UHFr fij text) and ``uhfr_eigen`` (a UHFr
+      eigen archive): the content does not tell the fij output or the
+      eigen block;
     - ``flex_bond_pairing_gap`` and ``flex_bond_pairing_eigenvalue``: the
       in-process FLEX bond-pairing archive ``eliashberg_bond_<eta>.npz``
       and eigenvalue file ``eigenvalue_bond_<eta>.dat``;
     - ``sc_so_bond_gap``: the static spin-orbital bond gap of ``hwave_sc``.
 
     These files are listed by ``inventory`` and never mapped to a key by
-    discovery; the last two have no reader yet.
+    discovery. A run opened from its input file maps them by its
+    configuration. The in-process FLEX bond-pairing files and
+    ``sc_so_bond_gap`` have no reader yet.
   - **One output file.** ``open_output(path, output_key=None)`` maps the
     file to the output key of its content. ``output_key`` names the output
     only where the content cannot: ``"green"`` or ``"onebodyg"`` for an
     ``index_value_text``, ``"fij"`` for a ``two_index_value_text``,
-    ``"eliashberg:gap"`` for a ``gap_text``. It never overrides the content:
-    a key the content contradicts is refused, and so are an input file
-    (hint ``open_run``), a directory (hint ``discover_run``) and a file whose
-    content tells no output. The regular files next to it (at most 64 KiB
-    each, not in subdirectories) are read for the status file of the run,
-    by content: exactly one is attached as ``outputs["scf_status"]``;
-    several make the readers raise ``AmbiguousRunError``; with none,
-    ``run.meta["steps_unchecked"]`` is set. With more than 1000 files next
-    to it the search is incomplete and no status file is used
-    (``run.meta["problems"]`` says so). The run reads its energy file and
-    its status file; every other reader, ``run.param`` and
-    ``run.eliashberg`` raise ``MissingConfigError``.
+    ``"eigen:sz-free"``, ``"eigen:spin-up"`` or ``"eigen:spin-down"`` for a
+    ``uhfr_eigen``, ``"eliashberg:gap"`` for a ``gap_text``. It never
+    overrides the content: a key the content contradicts is refused, and so
+    are an input file (a text file of at most 1 MiB that parses as TOML with
+    a ``[mode]`` table; hint ``open_run``), a directory (hint
+    ``discover_run``) and a file whose content tells no output. The file
+    keeps the name it was given: a symlink is not resolved, so
+    ``run.outputs`` names it as ``discover_run`` and ``inventory`` do. The
+    regular files next to it (at most 64 KiB each, not in subdirectories)
+    are read for the status file of the run, by content: exactly one is
+    attached as ``outputs["scf_status"]``; several make the readers raise
+    ``AmbiguousRunError``; with none, ``run.meta["steps_unchecked"]`` is
+    set. When its directory cannot be listed, or holds more than 1000
+    other files, no status file is used: ``run.meta["sibling_search"]`` is
+    ``"unlisted"`` or ``"incomplete"`` and ``run.meta["problems"]`` says
+    why. ``run.meta`` has the same shape as for ``discover_run`` below. The
+    run reads its energy file and its status file; every other reader,
+    ``run.param`` and ``run.eliashberg`` raise ``MissingConfigError``.
   - **Discovery of a directory.** ``discover_run(directory, input_file=None,
     base_dir=None)`` resolves ``directory`` (a symlink to a directory is
     followed; a broken one is an error) and reads every ``*.toml`` file
     directly in it. An input file has a ``[mode]`` table with this exact
     case, as the solver requires (``[Mode]`` is ignored, and the reason is
     recorded). One input file gives its run (``open_run``); two or more
-    raise ``AmbiguousRunError`` unless ``input_file=`` names one, which
-    must resolve to a file inside ``directory`` (otherwise ``ValueError``:
-    open other inputs with ``open_run``), and then no other TOML file is
+    raise ``AmbiguousRunError`` unless ``input_file=`` names one, whose
+    path must lie inside ``directory``, taken lexically (otherwise
+    ``ValueError``: open other inputs with ``open_run``; a symlink inside
+    ``directory`` is read through its link), and then no other TOML file is
     read. A ``*.toml`` file that cannot be read, is not valid TOML or UTF-8,
     or is larger than 1 MiB (it is then not opened) stops the discovery
     with ``UnsupportedLayoutError`` naming it, since it could be the input;
@@ -323,12 +335,16 @@ Basic usage
     kind has a key is a candidate for it (``run.candidates``);
     ``run.outputs`` holds the keys with exactly one candidate, and a reader
     asked for a key with several raises ``AmbiguousRunError``.
-    ``run.meta`` records ``probed_dirs``, ``kinds``, ``unmapped`` (the files
-    whose kind has no key), ``ignored_toml``, ``producers``,
-    ``producer_conflict`` (when the solver's own outputs, ``energy``,
-    ``scf_status``, ``print_check``, ``eigen`` and ``green``, name no
-    common program; the readers then refuse the run as files from
-    different runs) and ``steps_unchecked`` (no status file).
+    ``run.meta`` records ``searched_dirs``, ``kinds`` (``{str(path):
+    kind}``), ``unmapped`` (the files whose kind has no key),
+    ``ignored_toml``, ``producers`` (a tuple), ``producer_conflict`` and
+    ``steps_unchecked`` (no status file). ``producer_conflict`` is
+    diagnostic metadata: it is set when the solver's own outputs,
+    ``energy``, ``scf_status``, ``print_check``, ``eigen`` and ``green``,
+    name no common program, and no reader refuses the run for it. The one
+    producer check of the readers is narrower: ``read_energy`` refuses an
+    energy file whose producer the status file of the run contradicts
+    ("files from different runs").
   - **A tree of runs.** ``find_runs(root, recursive=True)`` returns the
     input files under ``root`` (the same rule), sorted. ``root`` may be a
     symlink to a directory; below it, symlinked directories are never
@@ -343,8 +359,12 @@ Basic usage
     ``discover_run``) or one file (listed from its content alone, so an
     unreadable file is listed, not refused). ``entries`` holds the
     configured outputs of the run (or, without the input file, every
-    candidate), ``unclaimed`` every other regular file of the probed
-    directories (the sidecars of a listed FLEX bond archive excepted). Each
+    candidate), ``unclaimed`` every other regular file of the searched
+    directories (the sidecars of a listed FLEX bond archive excepted; for a
+    run of ``open_output``, every file of its directory, also beyond the
+    1000 files its status search reads). A ``*.toml`` file that is not an
+    input file is listed as a single file, with an ``info:`` problem saying
+    why. Each
     entry gives the size, modification time, symlink target, kind, the
     shape and dtype of each archive member (from its header), the 0-d
     members, the FLEX bond sidecars and the problems found: a configured
@@ -367,16 +387,16 @@ Basic usage
     kept in ``status_error``.
   - **The inventory format.** ``inv.to_dict()`` gives the inventory as JSON
     types in the versioned format ``hwave-results-inventory``, version 1
-    (``hr.SCHEMA``, ``hr.SCHEMA_VERSION``). Any change of the layout
-    increases the version. The keys, in this order:
+    (``hr.INVENTORY_SCHEMA``, ``hr.INVENTORY_SCHEMA_VERSION``). Any change
+    of the layout increases the version. The keys, in this order:
 
     - ``schema``, ``schema_version``, ``reader_version``, ``path_base``;
     - ``run`` (null for a single file): ``input_path``, ``mode``,
       ``spin_orbital``, ``config_source`` (``"toml"`` or ``"none"``),
       ``base_dir_source``, ``root``, ``output_dir``, ``outputs`` (key ->
       path), ``candidates`` (key -> list of paths; empty for a run opened
-      from its input file), ``probed_dirs``, ``run_record_path``,
-      ``ignored_keys``, ``producer_conflict`` (list or null);
+      from its input file), ``run_record_path``, ``ignored_keys``,
+      ``producer_conflict`` (list or null);
     - ``entries`` and ``unclaimed``, lists of: ``key``, ``path``,
       ``outside_base``, ``target``, ``exists``, ``size``, ``mtime_ns``,
       ``kind`` (null for an absent file, else ``kind``, ``key``,
@@ -389,8 +409,9 @@ Basic usage
       ``note``, ``source``, ``meta``, then ``outside_base``);
     - ``status_error``;
     - ``meta``: ``reader_version``, ``payload_loaded``, ``status_note``,
-      ``probed_dirs``, ``unlisted_dirs`` (probed directory -> why it could
-      not be listed; usually empty).
+      ``searched_dirs`` (the directories whose files are listed),
+      ``unlisted_dirs`` (searched directory -> why it could not be listed;
+      usually empty).
 
     Paths are strings. ``path_base`` (the run root, or the directory of a
     single file) is absolute; every other path is relative to it, in POSIX
