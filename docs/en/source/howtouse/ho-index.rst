@@ -37,8 +37,9 @@ Basic usage
 
 - Reading results from Python
 
-  The ``hwave.results`` package reads the output files of a UHFr or UHFk run
-  from Python, starting from the run's input TOML file. For example,
+  The ``hwave.results`` package reads the output files of H-wave runs from
+  Python. A run is opened from its input TOML file, from its directory, or,
+  for one output file, from that file alone. For example,
 
   .. code-block:: python
 
@@ -52,6 +53,38 @@ Basic usage
   run settings, and raise an error with a hint instead of guessing when an
   output is missing, was not written by this run, or has an unknown layout. The functions and result
   types are documented in their docstrings, e.g. ``help(hr)``.
+
+  Which function to start from:
+
+  .. list-table::
+     :header-rows: 1
+     :widths: 30 70
+
+     * - Function
+       - What it opens
+     * - ``open_run(path)``
+       - An input TOML file: the run as the solver configured it. Every
+         reader accepts it.
+     * - ``discover_run(directory)``
+       - A run directory. With one input file, the run of that file; with
+         several, an error unless ``input_file=`` names one; with none, the
+         output files found there by their content (a run opened without
+         its input file).
+     * - ``find_runs(root)``
+       - A tree of runs: the input files under ``root``, sorted.
+     * - ``open_output(path)``
+       - One output file, without the input file of its run.
+     * - ``inventory(target)``
+       - What a run (or one file) wrote, listed without loading an array.
+     * - ``detect_kind(path)``
+       - What one file holds, from its content.
+
+  Two rules hold throughout. Files are identified by their content, never by
+  their names. A run opened without its input file can be read only by
+  ``read_energy``, ``read_scf_status`` and ``inventory``: the other readers
+  need the lattice, orbitals and parameters of the input, and refuse such a
+  run with a hint. Finding runs and listing their outputs is described at
+  the end of this item.
 
   The same package reads the outputs of RPA and FLEX runs and of ``hwave_sc``:
 
@@ -189,6 +222,197 @@ Basic usage
     that writes one key twice in different case (e.g. both ``T`` and ``t``)
     cannot be told apart from an input with the last of them only; avoid such
     inputs.
+
+  **Finding runs and listing their outputs.** In this example a sweep has one
+  directory per parameter point, here two copies of ``tests/uhfk/CoulombIntra``
+  with U = 4 and U = 8, each run with ``hwave input.toml``; ``old/U8`` is a
+  copy of ``sweep/U8`` whose ``input.toml`` was removed:
+
+  .. code-block:: python
+
+     import json
+     import hwave.results as hr
+
+     for path in hr.find_runs("sweep"):     # sweep/U4/input.toml, sweep/U8/input.toml
+         inv = hr.inventory(path)           # headers and markers only, no array
+         print(path.parent.name, inv.status.converged,
+               [(e.key, e.kind.kind) for e in inv.entries])
+         # U4 True [('eigen', 'uhfk_eigen'), ('energy', 'energy'),
+         #          ('green', 'uhfk_green'), ('scf_status', 'scf_status')]
+         with open(path.parent.name + "_inventory.json", "w") as fh:
+             json.dump(inv.to_dict(), fh, indent=1, allow_nan=False)
+
+     run = hr.discover_run("old/U8")        # no input file: found by content
+     print(run.config_source, run.mode, sorted(run.outputs))
+     # none None ['eigen', 'energy', 'green', 'scf_status']
+     print(hr.read_energy(run).total, hr.read_scf_status(run).converged)
+
+     one = hr.open_output("old/U8/output/energy.dat")
+     print(sorted(one.outputs))             # ['energy', 'scf_status']
+
+  The points to know when finding runs and listing their outputs:
+
+  - **File kinds.** ``detect_kind`` returns a ``FileKind``: the ``kind``, the
+    output ``key`` it maps to (as in ``run.outputs``), the ``producers``
+    (the programs that write files of this kind: ``UHFr``, ``UHFk``,
+    ``RPA``, ``FLEX``, ``hwave_sc``), the ``format`` (``npz``, ``npy``,
+    ``text``, ``empty``, ``binary`` or ``unreadable``), the ``evidence``
+    (the members or lines that decided it) and ``meta``. Only the ``.npy``
+    headers, the 0-d members of an archive (plain bool, integer, float,
+    complex or string members of at most 4096 bytes, at most 64 KiB read
+    from each) and the first 64 KiB of a text file are read; no array is
+    loaded and no pickle is unpickled. The one use of a file name is the
+    block prefix UHFr puts in front of its eigen and fij files
+    (``sz-free_``, ``spin-up_``, ``spin-down_``, ``Sz0_``), which refines a
+    key already decided by the content. ``hr.kinds.KIND_SIGNATURES`` states
+    the rule of every kind in words. A file whose content matches no rule
+    is ``npz_unknown`` or ``text_unknown``, one that matches several is
+    ``ambiguous`` (``meta["matches"]`` names them), an ``.npy`` file is
+    ``npy`` (a FLEX bond sidecar belongs to the archive that names it), and
+    a file that cannot be read is ``unreadable``, ``npz_unreadable`` or
+    ``npy_unreadable`` with ``meta["error"]``. Some kinds are recognised
+    but have no key (``key`` is None), because the content does not tell
+    which output it is or because no reader exists yet for it:
+
+    - ``gap_text``: the gap text of ``hwave_sc`` (``gap.dat``) and the gap
+      text of the in-process FLEX bond pairing (``gap_bond_<eta>.dat``)
+      have the same layout, and nothing in the content tells them apart;
+    - ``index_value_text``: a UHFr green function or a UHFk ``onebodyg``
+      text; ``two_index_value_text`` and ``uhfr_eigen`` without their UHFr
+      block prefix;
+    - ``flex_bond_pairing_gap`` and ``flex_bond_pairing_eigenvalue``: the
+      in-process FLEX bond-pairing archive ``eliashberg_bond_<eta>.npz``
+      and eigenvalue file ``eigenvalue_bond_<eta>.dat``;
+    - ``sc_so_bond_gap``: the static spin-orbital bond gap of ``hwave_sc``.
+
+    These files are listed by ``inventory`` and never mapped to a key by
+    discovery; the last two have no reader yet.
+  - **One output file.** ``open_output(path, output_key=None)`` maps the
+    file to the output key of its content. ``output_key`` names the output
+    only where the content cannot: ``"green"`` or ``"onebodyg"`` for an
+    ``index_value_text``, ``"fij"`` for a ``two_index_value_text``,
+    ``"eliashberg:gap"`` for a ``gap_text``. It never overrides the content:
+    a key the content contradicts is refused, and so are an input file
+    (hint ``open_run``), a directory (hint ``discover_run``) and a file whose
+    content tells no output. The regular files next to it (at most 64 KiB
+    each, not in subdirectories) are read for the status file of the run,
+    by content: exactly one is attached as ``outputs["scf_status"]``;
+    several make the readers raise ``AmbiguousRunError``; with none,
+    ``run.meta["steps_unchecked"]`` is set. With more than 1000 files next
+    to it the search is incomplete and no status file is used
+    (``run.meta["problems"]`` says so). The run reads its energy file and
+    its status file; every other reader, ``run.param`` and
+    ``run.eliashberg`` raise ``MissingConfigError``.
+  - **Discovery of a directory.** ``discover_run(directory, input_file=None,
+    base_dir=None)`` resolves ``directory`` (a symlink to a directory is
+    followed; a broken one is an error) and reads every ``*.toml`` file
+    directly in it. An input file has a ``[mode]`` table with this exact
+    case, as the solver requires (``[Mode]`` is ignored, and the reason is
+    recorded). One input file gives its run (``open_run``); two or more
+    raise ``AmbiguousRunError`` unless ``input_file=`` names one, which
+    must resolve to a file inside ``directory`` (otherwise ``ValueError``:
+    open other inputs with ``open_run``), and then no other TOML file is
+    read. A ``*.toml`` file that cannot be read, is not valid TOML or UTF-8,
+    or is larger than 1 MiB (it is then not opened) stops the discovery
+    with ``UnsupportedLayoutError`` naming it, since it could be the input;
+    fix it or pass ``input_file=``. Without an input file, every regular
+    file of ``directory`` and of its ``output`` subdirectory (the default
+    ``path_to_output``; also when it is a symlink to a directory, unless it
+    resolves to ``directory`` itself; no other subdirectory is entered) is
+    read by content, a symlinked file through its link. Every file whose
+    kind has a key is a candidate for it (``run.candidates``);
+    ``run.outputs`` holds the keys with exactly one candidate, and a reader
+    asked for a key with several raises ``AmbiguousRunError``.
+    ``run.meta`` records ``probed_dirs``, ``kinds``, ``unmapped`` (the files
+    whose kind has no key), ``ignored_toml``, ``producers``,
+    ``producer_conflict`` (when the solver's own outputs, ``energy``,
+    ``scf_status``, ``print_check``, ``eigen`` and ``green``, name no
+    common program; the readers then refuse the run as files from
+    different runs) and ``steps_unchecked`` (no status file).
+  - **A tree of runs.** ``find_runs(root, recursive=True)`` returns the
+    input files under ``root`` (the same rule), sorted. ``root`` may be a
+    symlink to a directory; below it, symlinked directories are never
+    entered (so a symlink loop ends the search), and a symlinked TOML file
+    is read through its link. Paths that lead to the same file are reported
+    once: the first that is not a symlink, else the first symlink. It is a
+    search, not a choice of run: a TOML file that cannot be read or parsed
+    or is larger than 1 MiB, and a subdirectory that cannot be listed, are
+    logged at WARNING (logger ``hwave.results.discovery``) and skipped.
+  - **Inventory.** ``inventory(target, base_dir=None, input_file=None)``
+    takes a ``Run``, an input TOML file, a directory (through
+    ``discover_run``) or one file (listed from its content alone, so an
+    unreadable file is listed, not refused). ``entries`` holds the
+    configured outputs of the run (or, without the input file, every
+    candidate), ``unclaimed`` every other regular file of the probed
+    directories (the sidecars of a listed FLEX bond archive excepted). Each
+    entry gives the size, modification time, symlink target, kind, the
+    shape and dtype of each archive member (from its header), the 0-d
+    members, the FLEX bond sidecars and the problems found: a configured
+    file not written, content of another output or another program, a file
+    that cannot be read or is ambiguous, a missing sidecar, a symlink out of
+    the run directory, a 0-d member not read, a file that changed while it
+    was read (its size, modification time or inode before and after; files
+    are not locked). Problems are recorded, never raised. The inventory is
+    payload-free: no array is loaded (``meta["payload_loaded"]`` is
+    False); the data read are the 0-d members, the first 64 KiB of each
+    text file, the status file and the input file. The status is read by
+    ``read_scf_status`` for UHFr and UHFk runs and for runs without their
+    input file that have a status file. For FLEX runs only the status file
+    is read and checked against the input: the convergence records of the
+    archives are not cross-checked, since that reads their axes, so
+    ``status.meta["archives_unchecked"]`` is True and ``meta["status_note"]``
+    says so; ``read_scf_status`` makes the full check. A FLEX run without a
+    status file, an RPA run and a single file have no status here
+    (``meta["status_note"]`` says why); an error of the status reader is
+    kept in ``status_error``.
+  - **The inventory format.** ``inv.to_dict()`` gives the inventory as JSON
+    types in the versioned format ``hwave-results-inventory``, version 1
+    (``hr.SCHEMA``, ``hr.SCHEMA_VERSION``). Any change of the layout
+    increases the version. The keys, in this order:
+
+    - ``schema``, ``schema_version``, ``reader_version``, ``path_base``;
+    - ``run`` (null for a single file): ``input_path``, ``mode``,
+      ``spin_orbital``, ``config_source`` (``"toml"`` or ``"none"``),
+      ``base_dir_source``, ``root``, ``output_dir``, ``outputs`` (key ->
+      path), ``candidates`` (key -> list of paths; empty for a run opened
+      from its input file), ``probed_dirs``, ``run_record_path``,
+      ``ignored_keys``, ``producer_conflict`` (list or null);
+    - ``entries`` and ``unclaimed``, lists of: ``key``, ``path``,
+      ``outside_base``, ``target``, ``exists``, ``size``, ``mtime_ns``,
+      ``kind`` (null for an absent file, else ``kind``, ``key``,
+      ``producers``, ``format``, ``evidence``, ``meta``), ``members`` (name
+      -> ``shape``, ``dtype``, ``structured``), ``scalars``, ``sidecars``,
+      ``problems``;
+    - ``status`` (null, or the fields of ``ScfStatus``: ``status``,
+      ``converged``, ``residual``, ``eps``, ``iterations``,
+      ``iteration_max``, ``residual_definition``, ``source_kind``,
+      ``note``, ``source``, ``meta``, then ``outside_base``);
+    - ``status_error``;
+    - ``meta``: ``reader_version``, ``payload_loaded``, ``status_note``,
+      ``probed_dirs``, ``unlisted_dirs`` (probed directory -> why it could
+      not be listed; usually empty).
+
+    Paths are strings. ``path_base`` (the run root, or the directory of a
+    single file) is absolute; every other path is relative to it, in POSIX
+    form, when it lies inside it (taken lexically, without resolving
+    symlinks), and absolute otherwise. ``outside_base`` is true when the
+    path or its symlink target lies outside. Absolute paths inside the base
+    that appear in free text (problems, ``kind.meta``, the status record,
+    ``status_error``) are rewritten by the same rule. The input
+    configuration and the run record are not included.
+    ``hr.to_jsonable(value)`` converts values the same way: NaN and
+    infinities become ``"nan"``, ``"inf"``, ``"-inf"``; a complex number
+    ``{"real": ..., "imag": ...}``; bytes ``{"bytes_hex": ...}``; numpy
+    scalars their Python value; a dataclass a dict of its fields; mapping
+    keys ``str(key)`` (two keys equal after ``str()`` raise ``ValueError``);
+    anything else ``{"unsupported": <type>, "repr": ...}``. The result
+    passes ``json.dumps(..., allow_nan=False)``.
+  - **Runs without their input file.** Without the input file, files are
+    grouped by directory and content only: nothing proves that they come
+    from one execution of H-wave (``run.meta["note"]`` says so). A status
+    file left by an earlier run in the same directory is taken as the
+    status of the current files; keep one output directory per parameter
+    point.
 
 - Candidate initial states (preview)
 
