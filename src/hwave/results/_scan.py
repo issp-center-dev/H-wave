@@ -790,6 +790,15 @@ def _open(item):
     return open_run(path)
 
 
+def _path_text(item):
+    """The path column of a target that could not be opened: never raises
+    (its ``__fspath__`` may be what failed)."""
+    try:
+        return os.fsdecode(item)
+    except Exception:
+        return repr(item)
+
+
 def _infer_type(values):
     present = [v for v in values if v is not None]
     if not present:
@@ -889,7 +898,7 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
         except (ResultsError, OSError, ValueError) as exc:
             if strict:
                 raise
-            cells["path"].append(os.fsdecode(item))
+            cells["path"].append(_path_text(item))
             for name in ["mode"] + obs_names:
                 cells[name].append(None)
             for name in param_names:

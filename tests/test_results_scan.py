@@ -2061,6 +2061,33 @@ class TestScanRobustness(unittest.TestCase):
             scan([self.uhfk], observables=[("c", "float", lambda run: _raise(gone))])
         self.assertIs(cm.exception, gone)
 
+    def test_unconvertible_pathlike_target(self):
+        boom = ValueError("bad path")
+
+        class BadPath:
+            def __fspath__(self):
+                raise boom
+
+            def __repr__(self):
+                return "BadPath()"
+        t = scan([BadPath()], observables=["ncond"])
+        self.assertEqual(len(t), 1)
+        self.assertEqual(t.row(0)["path"], "BadPath()")
+        (p,) = t.problems
+        self.assertEqual((p.row, p.columns, p.kind, p.exception),
+                         (0, (), "error", "builtins.ValueError"))
+        with self.assertRaises(ValueError) as cm:
+            scan([BadPath()], observables=[], strict=True)
+        self.assertIs(cm.exception, boom)
+
+    def test_bugs_in_builtin_reader_propagate(self):
+        for exc in (AttributeError("attr"), TypeError("type")):
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(scan_module, "read_energy", side_effect=exc):
+                    with self.assertRaises(type(exc)) as cm:
+                        scan([self.uhfk], observables=["ncond", "scf_status"])
+                self.assertIs(cm.exception, exc)
+
     def test_problem_order_with_parameter_mismatches(self):
         targets = [self.rpa, self.uhfk, self.rpa]
         t = scan(targets, params=[("T", "int"), ("CellShape", "str")],
