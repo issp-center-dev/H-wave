@@ -38,8 +38,8 @@
 
 ``print(table)`` は一行の要約を表示します（例: ``ScanTable(3 rows × 7 columns;
 problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表示されます。
-最初の 500 行、メッセージごとにまとめたエラーと警告、モードによって定義されない
-セルが示されます。
+最初の 500 行、メッセージごとにまとめたエラーと警告（最初の 50 件の後は
+「… and N more」の一行）、モードによって定義されないセルが示されます。
 
 ``observables=`` を省くと、 ``scan`` は ``hr.DEFAULT_OBSERVABLES`` の 20 個の
 組み込み観測量を読みます。組み込み観測量はそれぞれ一部のモードにだけ適用され、
@@ -225,7 +225,10 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
      - UHFr, UHFk, FLEX
      - :math:`|M|`\ 、 :math:`M = N_\mathrm{site}^{-1}\sum_s S_s`\ 。サイトあたりの
        一様磁化です。FLEX では、エネルギーファイルの :math:`|(S_x, S_y, S_z)|` を
-       セルのサイト数と ``prod(CellShape)`` の積で割った値です。
+       セルのサイト数と ``prod(CellShape)`` の積で割った値です。FLEX は、一体項が
+       スピンの添字を持つ実行（ ``enable_spin_orbital`` またはスピンを区別する
+       9 列の Transfer）では ``Sx`` と ``Sy`` も出力します。ファイルにあれば
+       常にそれらを使い、どちらもなければ 0 とします。
    * - ``m_staggered``
      - float
      - UHFr, UHFk
@@ -280,7 +283,9 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
 
 - スピンの単位は :math:`\hbar` で、エネルギーファイルの ``Sz`` と同じです
   （完全に偏極したスピン 1/2 のサイトは 1/2）。
-- 電荷はサイトあたりの電子数です。
+- ``charge_order`` はサイトあたりの電子数です。 ``ncond`` はエネルギーファイルの
+  ``NCond`` そのもので、UHFr ではクラスター全体、UHFk と FLEX では格子全体
+  （全セル）の合計です。
 - ``energy_total`` と ``mu`` の単位は Transfer のエネルギーの単位です。
 - 感受率の単位は Transfer のエネルギーの逆数で、(超)セルあたりの値です。
   ``SubShape`` がある場合、合計は超セルの軌道にわたります。

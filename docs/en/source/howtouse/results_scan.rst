@@ -42,7 +42,8 @@ this::
 ``print(table)`` gives a one-line summary, for example ``ScanTable(3 rows × 7
 columns; problems: 0 error, 0 warning, 0 info)``. In Jupyter the table is
 shown as HTML: the first 500 rows, then the errors and warnings grouped by
-message, and the cells that are undefined for a mode.
+message (the first 50 groups, then a "… and N more" line), and the cells
+that are undefined for a mode.
 
 Without ``observables=``, ``scan`` reads the 20 built-in observables of
 ``hr.DEFAULT_OBSERVABLES``. Each built-in observable applies to some modes
@@ -235,7 +236,10 @@ read by default (all 20 of them, in that order).
      - :math:`|M|`, :math:`M = N_\mathrm{site}^{-1}\sum_s S_s`, the uniform
        magnetization per site. For FLEX, :math:`|(S_x, S_y, S_z)|` of the
        energy file divided by the number of sites of the cell times
-       ``prod(CellShape)``.
+       ``prod(CellShape)``. FLEX writes ``Sx`` and ``Sy`` for every run with
+       a spin index in its one-body term (``enable_spin_orbital`` or a
+       spin-resolved, 9-column Transfer); they are used whenever the file
+       has them, and taken as 0 when it has neither.
    * - ``m_staggered``
      - float
      - UHFr, UHFk
@@ -294,7 +298,9 @@ Units
 
 - Spin is in units of :math:`\hbar`, as ``Sz`` in the energy file (a fully
   polarized spin-1/2 site has 1/2).
-- Charge is in electrons per site.
+- ``charge_order`` is in electrons per site. ``ncond`` is ``NCond`` of the
+  energy file as written: the total of the cluster for UHFr and of the
+  whole lattice (all cells) for UHFk and FLEX.
 - ``energy_total`` and ``mu`` are in the units of the Transfer energies.
 - The susceptibilities are in inverse Transfer energy, per (super)cell:
   with a ``SubShape``, the totals sum over the orbitals of the supercell.

@@ -1014,6 +1014,32 @@ def _build_so_flex(dest):
     return toml
 
 
+def _build_flex_spin9(dest):
+    """The model of ``so_flex`` with its one-body term given as a
+    spin-resolved (9-column, ``w90spin/1``) Transfer over one physical
+    orbital instead of ``enable_spin_orbital``: FLEX takes its spinful
+    route and writes ``Sx`` and ``Sy`` although the run is not
+    spin-orbital."""
+    config = _so_config(dest, "FLEX")
+    del config["mode"]["enable_spin_orbital"]
+    (dest / "geom.dat").write_text(
+        "1.0 0.0 0.0\n0.0 1.0 0.0\n0.0 0.0 1.0\n1\n0.0 0.0 0.0\n")
+    rows = ((1, 0, 0, 0, 0, 0.7, 0.0), (-1, 0, 0, 0, 0, 0.7, 0.0),
+            (1, 0, 0, 1, 1, 0.7, 0.0), (-1, 0, 0, 1, 1, 0.7, 0.0),
+            (0, 0, 0, 0, 1, 0.35, 0.15), (0, 0, 0, 1, 0, 0.35, -0.15))
+    (dest / "transfer.dat").write_text(
+        "Transfer spin-resolved (1 orbital) w90spin/1\n1\n3\n1 1 1\n" + "".join(
+            "{:2d} {} {} 1 1 {} {} {:.12f} {:.12f}\n".format(*row) for row in rows))
+    config["mode"]["param"].update(flex_hartree_fock=True, IterationMax=200,
+                                   EPS=8, Mix=0.5)
+    config["file"]["output"].update(green="green", sigma="sigma",
+                                    energy="energy.dat")
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
 def _build_so_flex_dynamic(dest):
     # a copy of the so_flex tree with a second input: the dynamic
     # spin-orbital Eliashberg solve of the same FLEX run (gap_dynamic.npz,
@@ -1171,6 +1197,7 @@ _BUILDERS = {
     "sc_static_triplet": _build_sc_static_triplet,
     "so_rpa": _build_so_rpa,
     "so_flex": _build_so_flex,
+    "flex_spin9": _build_flex_spin9,
     "so_flex_dynamic": _build_so_flex_dynamic,
     "sc_static_not_converged": _build_sc_static_not_converged,
     "sc_legacy": _build_sc_legacy,

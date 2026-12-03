@@ -298,8 +298,10 @@ class ChiPeak:
         The number of q points within ``1e-12 |value|`` of the maximum; the
         first of them in stored q order is returned.
     meta : dict
-        ``min_static_real`` (the smallest real part over q), ``note`` when
-        it is negative, ``static_position``.
+        ``min_static_real`` (the smallest real part over q),
+        ``min_static_index`` (its position on the stored q axis, the first
+        of ties) and ``min_static_q`` (``q.fractional`` there, in
+        ``[-1/2, 1/2)``), ``note`` when it is negative, ``static_position``.
     """
     channel: str
     q_index: int

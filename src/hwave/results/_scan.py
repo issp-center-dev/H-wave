@@ -62,6 +62,8 @@ SEVERITIES = ("error", "warning", "info")
 
 #: rows shown by ``ScanTable._repr_html_``
 _HTML_MAX_ROWS = 500
+#: the error and warning lines the HTML view shows before "… and N more"
+_HTML_MAX_PROBLEMS = 50
 
 #: a run of consecutive rows longer than this is written as a range
 _RANGE_MIN = 10
@@ -182,7 +184,7 @@ class Problem:
         that cannot be opened).
     columns : tuple of str
         Every requested column the problem affects (one failed read can
-        leave several cells missing).
+        leave several cells missing), each once, in table order.
     kind : str
         One of :data:`PROBLEM_KINDS`.
     severity : str
@@ -270,7 +272,8 @@ class ScanTable:
         The type of each column (:data:`COLUMN_TYPES`).
     problems : tuple of Problem
         Ordered by row (None first), then by column position (None first),
-        then in the order they were recorded.
+        then in the order they were recorded. The ``columns`` of each must
+        be distinct columns of the table, in table order.
     undefined : Mapping[str, tuple of int]
         Per column, the rows where the observable is not defined for the
         run (its mode or input); those cells are missing without a problem.
@@ -351,6 +354,10 @@ class ScanTable:
                 if name not in position:
                     raise ValueError("problem column {!r} is not a column of the "
                                      "table".format(name))
+            places = [position[name] for name in p.columns]
+            if any(b <= a for a, b in zip(places, places[1:])):
+                raise ValueError("problem columns {!r} must be distinct and in table "
+                                 "order".format(p.columns))
         order = sorted(range(len(problems)), key=lambda k: (
             problems[k].row is not None, problems[k].row or 0,
             problems[k].column is not None, position.get(problems[k].column, 0), k))
@@ -447,6 +454,9 @@ class ScanTable:
                 text += " ({} {})".format("column" if len(columns) == 1 else "columns",
                                           ", ".join(columns))
             lines.append("<li>{}: {}</li>".format(esc(severity), esc(text)))
+        if len(lines) > _HTML_MAX_PROBLEMS:
+            more = len(lines) - _HTML_MAX_PROBLEMS
+            lines = lines[:_HTML_MAX_PROBLEMS] + ["<li>… and {} more</li>".format(more)]
         modes = self.columns.get("mode") if "mode" in self.types else None
         for name in self.names:
             rows = self.undefined.get(name, ())
@@ -597,15 +607,13 @@ class _Row:
         table order: for a run opened without its input file the columns
         read for such runs, otherwise the columns defined for the run's
         mode."""
-        requested = set(self.requested)
         run = self.run
+        builtins = [_BUILTINS[name] for name in self.requested]
         if run.config_free:
-            return tuple(name for name, b in _BUILTINS.items()
-                         if name in requested and b.config_free_ok
-                         and key in b.keys_for(None))
-        return tuple(name for name, b in _BUILTINS.items()
-                     if name in requested and key in b.keys_for(run.mode)
-                     and b.defined(run))
+            return tuple(b.name for b in builtins
+                         if b.config_free_ok and key in b.keys_for(None))
+        return tuple(b.name for b in builtins
+                     if key in b.keys_for(run.mode) and b.defined(run))
 
     def get(self, key, fn, columns=None):
         """The result of ``fn()``, called once per row under ``key``. A
@@ -648,9 +656,9 @@ class _Row:
         if token in self._noted:
             return
         self._noted.add(token)
-        requested = set(self.requested)
+        columns = set(columns)
         self.note(kind, severity, message,
-                  tuple(c for c in _BUILTINS if c in columns and c in requested))
+                  tuple(c for c in self.requested if c in columns))
 
 
 def _problem_for(row, columns, kind, severity, message, exception):
@@ -748,6 +756,8 @@ def _open(item):
     from hwave.results.run import Run, open_run
     if isinstance(item, Run):
         return item
+    # bytes targets are refused by _check_arguments; an os.PathLike may
+    # still give bytes from __fspath__, so decode it (as the path column does)
     path = os.fsdecode(item)
     if os.path.isdir(path):
         return discover_run(path)
@@ -860,9 +870,8 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
         if not run.config_free and run.mode not in modes:
             modes.append(run.mode)
         if run.config_free:
-            needs = param_names + [n for n in _BUILTINS
-                                   if n in builtin_requested
-                                   and not _BUILTINS[n].config_free_ok]
+            needs = param_names + [n for n in builtin_requested
+                                   if not _BUILTINS[n].config_free_ok]
             if needs:
                 row.note("needs_input", "info",
                          "the run at {} was opened without its input file; these "
@@ -990,17 +999,16 @@ def _scf_derived(builtin, run):
 
 def _scf_row_warning(row):
     """The ``not_converged`` warning of a row whose SCF did not converge: on
-    the first requested SCF-derived column, listing all of them (in table
-    order, the order of every ``Problem.columns``). The status is read through ``peek``: a failed read
-    records nothing here (the ``scf_*`` columns report it)."""
+    the first requested SCF-derived column, listing all of them in table
+    order (the order of every ``Problem.columns``). The status is read
+    through ``peek``: a failed read records nothing here (the ``scf_*``
+    columns report it)."""
     run = row.run
     if not run.config_free and run.mode not in _SCF_MODES:
         return
     columns = []
-    requested = set(row.requested)
-    for name, builtin in _BUILTINS.items():
-        if name not in requested:
-            continue
+    for name in row.requested:
+        builtin = _BUILTINS[name]
         if name in row.undefined or not _scf_derived(builtin, run):
             continue
         if run.config_free and not builtin.config_free_ok:
@@ -1190,19 +1198,26 @@ def _flex_sites(row):
 
 def _read_flex_m_uniform(row):
     """``|(Sx, Sy, Sz)| / (n_site_cell * cells)`` from the lattice totals of
-    the FLEX energy file (Sx = Sy = 0 for runs that are not spin-orbital)."""
+    the FLEX energy file. FLEX writes ``Sx`` and ``Sy`` for every run of its
+    spinful route -- ``enable_spin_orbital`` and a spin-resolved (9-column)
+    Transfer alike (flex.py ``_init_spin_orbital`` sets ``_so_spinful``;
+    ``solve`` adds ``_spin_vector`` to the physics when it is set, and
+    ``save_results`` writes the keys present) -- so both are used whenever
+    the file has them, and taken as 0 when it has neither (a run without a
+    spin index, whose moment is along z). A spin-orbital run without them,
+    or a file with only one of them, is an error."""
     energy = _energy(row)
     if energy.sz is None:
         return _Cell(None, (_problem_for(
             None, ("m_uniform",), "error", "error",
             "the energy file {} has no Sz".format(energy.source), None),))
     sx = sy = 0.0
-    if row.run.spin_orbital:
-        if energy.sx is None or energy.sy is None:
-            return _Cell(None, (_problem_for(
-                None, ("m_uniform",), "error", "error",
-                "the energy file {} has no Sx/Sy".format(energy.source), None),))
+    if energy.sx is not None and energy.sy is not None:
         sx, sy = energy.sx, energy.sy
+    elif row.run.spin_orbital or energy.sx is not None or energy.sy is not None:
+        return _Cell(None, (_problem_for(
+            None, ("m_uniform",), "error", "error",
+            "the energy file {} has no Sx/Sy".format(energy.source), None),))
     norb_phys, n_site, cells = _flex_sites(row)
     problems = ()
     if norb_phys > 1 and (row.order_options or {}).get("site_of_orbital") is None:

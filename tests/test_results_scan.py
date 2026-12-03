@@ -196,6 +196,13 @@ class TestScanTableType(unittest.TestCase):
         with self.assertRaises(ValueError):
             _small_table(problems=("not a problem",))
 
+    def test_problem_columns_distinct_and_in_table_order(self):
+        _small_table(problems=(_problem(0, ("x", "q")),))
+        for columns in (("q", "x"), ("x", "x"), ("x", "q", "x")):
+            with self.subTest(columns=columns):
+                with self.assertRaisesRegex(ValueError, "distinct and in table order"):
+                    _small_table(problems=(_problem(0, columns),))
+
     def test_problems_sorted(self):
         p = [_problem(1, ("q",), message="p0"), _problem(None, (), message="p1"),
              _problem(1, ("x",), message="p2"), _problem(0, (), message="p3"),
@@ -320,6 +327,24 @@ class TestScanTableType(unittest.TestCase):
         self.assertIn("w — rows 0, 1, 2, 5–19, 25 (column path)",
                       short._repr_html_())
 
+    def test_repr_html_problem_lines_capped(self):
+        n = 60
+        problems = tuple(_problem(i, ("path",), kind="missing_output",
+                                  severity="warning", message="gone {}".format(i))
+                         for i in range(n))
+        t = _build_table(("path",), {"path": "str"}, {"path": ["p"] * n},
+                         problems, {}, {})
+        html = t._repr_html_()
+        cap = scan_module._HTML_MAX_PROBLEMS
+        self.assertEqual(cap, 50)
+        self.assertEqual(html.count("<li>"), cap + 1)
+        self.assertIn("gone {} ".format(cap - 1), html)
+        self.assertNotIn("gone {} ".format(cap), html)
+        self.assertIn("<li>… and {} more</li>".format(n - cap), html)
+        t = _build_table(("path",), {"path": "str"}, {"path": ["p"] * cap},
+                         problems[:cap], {}, {})
+        self.assertNotIn("more</li>", t._repr_html_())
+
     def test_undefined_lines_by_mode(self):
         t = _build_table(("path", "mode", "x"),
                          {"path": "str", "mode": "str", "x": "float"},
@@ -403,6 +428,25 @@ class TestScanDriver(unittest.TestCase):
             scan([3], observables=[])
         with self.assertRaisesRegex(TypeError, r"targets\[1\]"):
             scan([self.uhfk, None], observables=[])
+
+    def test_bytes_targets(self):
+        # plain bytes are refused; an os.PathLike that gives bytes is opened
+        # and its path column holds the decoded str
+        with self.assertRaisesRegex(TypeError, r"targets\[0\]"):
+            scan([os.fsencode(self.uhfk)], observables=[])
+
+        class BytesPath:
+            def __init__(self, path):
+                self.path = os.fsencode(path)
+
+            def __fspath__(self):
+                return self.path
+
+        for target in (self.uhfk, self.uhfk.parent / "missing.toml"):
+            with self.subTest(target=target):
+                t = scan([BytesPath(target)], observables=["ncond"])
+                self.assertIsInstance(t.row(0)["path"], str)
+                self.assertEqual(Path(t.row(0)["path"]).resolve(), target.resolve())
 
     def test_string_observables_refused(self):
         for kwargs in (dict(observables="m_uniform"), dict(params="T"),
@@ -719,7 +763,7 @@ class TestScanDriver(unittest.TestCase):
             p = t.problems[0]
             # the requested dependents of the key, in table order
             self.assertEqual((p.columns, p.kind, p.severity, p.exception),
-                             (("c", "d"), "missing_output", "warning",
+                             (("d", "c"), "missing_output", "warning",
                               "hwave.results.errors.MissingOutputError"))
             self.assertIn("file gone", p.message)
             self.assertTrue(math.isnan(t.row(0)["c"]))
@@ -871,7 +915,7 @@ class TestScanConvergence(unittest.TestCase):
             t = scan([self.uhfk], observables=["ncond", "scf_status"])
         (p,) = t.problems
         self.assertEqual((p.kind, p.column, p.columns),
-                         ("not_converged", "scf_status", ("scf_status", "ncond")))
+                         ("not_converged", "ncond", ("ncond", "scf_status")))
         self.assertTrue(p.message.startswith(
             "SCF failed (number of steps unknown): "), p.message)
 
@@ -913,25 +957,27 @@ class TestScanConvergence(unittest.TestCase):
                          ("not_converged", "ncond", ("ncond",)))
 
     def test_columns_in_table_order(self):
-        """Every kind of problem lists its columns in table order (the
-        registration order of the built-ins), whatever the requested order."""
+        """Every kind of problem lists its columns in table order (the order
+        of ``observables=``), and ``column`` is the first of them, in both
+        request orders: a shared reader failure, the SCF row warning and a
+        finding noted once for several columns."""
         toml = copy_fixture("uhfk_u8")
         (toml.parent / "output" / "energy.dat").unlink()
-        t = scan([toml], observables=["mu", "ncond", "energy_total"])
-        self.assertEqual([p.columns for p in t.problems],
-                         [("energy_total", "ncond", "mu")])
-        t = scan([self.uhfk_nc], observables=["m_uniform", "ncond", "scf_status"])
-        (w,) = _of_kind(t, "not_converged")
-        self.assertEqual((w.column, w.columns),
-                         ("scf_status", ("scf_status", "ncond", "m_uniform")))
         free = open_output(self.uhfk.parent / "output" / "energy.dat")
-        t = scan([free], observables=["charge_order", "m_uniform", "ncond"])
-        (p,) = t.problems
-        self.assertEqual((p.kind, p.columns),
-                         ("needs_input", ("m_uniform", "charge_order")))
-        order = list(scan_module._BUILTINS)
-        for p in t.problems:
-            self.assertEqual(list(p.columns), sorted(p.columns, key=order.index))
+        cases = (
+            (toml, ["energy_total", "ncond", "mu"], "missing_output"),
+            (self.uhfk_nc, ["scf_status", "ncond", "m_uniform"], "not_converged"),
+            (free, ["m_uniform", "charge_order"], "needs_input"),
+        )
+        for target, names, kind in cases:
+            for order in (names, names[::-1]):
+                with self.subTest(kind=kind, order=order):
+                    t = scan([target], observables=order)
+                    (p,) = _of_kind(t, kind)
+                    self.assertEqual((p.column, p.columns), (order[0], tuple(order)))
+                    for q in t.problems:
+                        self.assertEqual(list(q.columns),
+                                         sorted(q.columns, key=t.names.index))
 
     def test_missing_energy_file(self):
         toml = copy_fixture("uhfk_u8")
@@ -1032,7 +1078,7 @@ class TestScanScfMore(unittest.TestCase):
         self.assertIn("residual not finite", infos[0].message)
         # and the row warning, since the run did not converge
         self.assertEqual([p.columns for p in t.problems if p.severity == "warning"],
-                         [("scf_status", "scf_residual")])
+                         [("scf_residual", "scf_status")])
 
     def test_rpa_undefined(self):
         never = mock.Mock(side_effect=AssertionError("read"))
@@ -1152,7 +1198,7 @@ class TestScanOrderUHFr(unittest.TestCase):
         t = scan([self.u8], observables=["charge_order", "m_staggered"],
                  order_options={"lattice_shape": U8_LATTICE})
         (p,) = t.problems
-        self.assertEqual(p.columns, ("m_staggered", "charge_order"))
+        self.assertEqual(p.columns, ("charge_order", "m_staggered"))
         self.assertIn("order_options['site_positions']", p.message)
         self.assertNotIn("order_options['lattice_shape']", p.message)
 
@@ -1269,6 +1315,43 @@ class TestScanOrderMore(unittest.TestCase):
         self.assertEqual(t.problems, ())
 
 
+class TestScanOrderFlexSpinResolved(unittest.TestCase):
+    """FLEX ``m_uniform`` of a run with a spin-resolved (9-column) Transfer:
+    not spin-orbital, yet its energy file carries Sx and Sy."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.spin9 = fixture("flex_spin9")
+        cls.so_flex = fixture("so_flex")
+
+    def test_transverse_moment_used(self):
+        from hwave.results import open_run, read_energy
+        self.assertFalse(open_run(self.spin9).spin_orbital)
+        energy = read_energy(self.spin9)
+        self.assertGreater(math.hypot(energy.sx, energy.sy), 0.1)
+        cells = math.prod(_load_toml(self.spin9)["mode"]["param"]["CellShape"])
+        t = scan([self.spin9, self.so_flex], observables=["m_uniform"])
+        self.assertEqual(t.problems, ())
+        self.assertAlmostEqual(
+            t.row(0)["m_uniform"],
+            math.hypot(energy.sx, energy.sy, energy.sz) / (1 * cells), delta=1e-12)
+        # the same model as the spin-orbital run: the same moment
+        self.assertAlmostEqual(t.row(0)["m_uniform"], t.row(1)["m_uniform"],
+                               delta=1e-10)
+
+    def test_one_transverse_component_is_an_error(self):
+        import dataclasses as dc
+        from hwave.results import read_energy
+        real = read_energy(self.spin9)
+        with mock.patch.object(scan_module, "read_energy",
+                               return_value=dc.replace(real, sy=None)):
+            t = scan([self.spin9], observables=["m_uniform"])
+        self.assertTrue(math.isnan(t.row(0)["m_uniform"]))
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity), ("error", "error"))
+        self.assertIn("Sx/Sy", p.message)
+
+
 class TestScanOrderFlex2(unittest.TestCase):
     """FLEX ``m_uniform`` with two orbitals per cell (a nonzero Sz patched
     into the real energy file's values)."""
@@ -1350,14 +1433,14 @@ CHI_S_COLUMNS = ("chi_s_max", "chi_s_max_q", "chi_s_min_static")
 CHI_C_COLUMNS = ("chi_c_max", "chi_c_max_q", "chi_c_min_static")
 CHI_COLUMNS = CHI_S_COLUMNS + CHI_C_COLUMNS
 
-#: the 20 default columns (the literal of the plan)
+#: the 20 documented default columns
 DEFAULTS_LITERAL = (
     "scf_status", "scf_converged", "scf_residual", "scf_iterations", "energy_total",
     "ncond", "mu", "m_uniform", "m_staggered", "m_ordering_q", "mean_local_moment",
     "charge_order", "charge_order_q", "lambda", "chi_s_max", "chi_s_max_q",
     "chi_s_min_static", "chi_c_max", "chi_c_max_q", "chi_c_min_static")
 
-#: the reader-cache keys and their dependent columns (the plan's table)
+#: the reader-cache keys and their dependent columns
 CACHE_KEY_TABLE = {
     "scf": ("scf_status", "scf_converged", "scf_residual", "scf_iterations"),
     "energy": ("energy_total", "ncond", "mu", "m_uniform"),
@@ -1492,7 +1575,7 @@ class TestScanChi(unittest.TestCase):
         reader.assert_called_once_with(mock.ANY, legacy=True)
         (p,) = t.problems
         self.assertEqual((p.kind, p.severity, p.columns),
-                         ("legacy", "info", ("chi_s_max", "chi_c_max")))
+                         ("legacy", "info", ("chi_c_max", "chi_s_max")))
         self.assertIn("assumed the writer's order", p.message)
 
     def test_default_scan_rpa(self):
@@ -1561,7 +1644,7 @@ class TestScanChiFlex(unittest.TestCase):
         (p,) = t.problems
         self.assertEqual((p.kind, p.column, p.columns),
                          ("not_converged", "lambda",
-                          ("lambda", "chi_s_max", "chi_c_max_q")))
+                          ("lambda", "chi_c_max_q", "chi_s_max")))
         self.assertEqual(t.row(0)["lambda"], scan([self.flex],
                                                   observables=["lambda"]).row(0)["lambda"])
         self.assertEqual(scan_module._BUILTINS["lambda"].group, "lambda")
@@ -1600,10 +1683,18 @@ class TestScanChiSu2(unittest.TestCase):
             t = scan([self.zeeman], observables=["chi_c_max"] + list(CHI_S_COLUMNS))
         (p,) = _of_kind(t, "su2_broken")
         self.assertEqual((p.row, p.severity, p.column, p.columns, p.exception),
-                         (0, "info", "chi_s_max", CHI_S_COLUMNS + ("chi_c_max",), None))
+                         (0, "info", "chi_c_max", ("chi_c_max",) + CHI_S_COLUMNS, None))
         self.assertIn("density_block", p.message)
         self.assertIn("su2_residual = 0.04277", p.message)
         self.assertTrue(math.isfinite(t.row(0)["chi_s_max"]))
+
+    def test_su2_broken_info_reversed_request(self):
+        # the same finding, noted once, with the request order reversed
+        with self.assertLogs("hwave.results", "WARNING"):
+            t = scan([self.zeeman], observables=list(CHI_S_COLUMNS) + ["chi_c_max"])
+        (p,) = _of_kind(t, "su2_broken")
+        self.assertEqual((p.column, p.columns),
+                         ("chi_s_max", CHI_S_COLUMNS + ("chi_c_max",)))
 
     def test_su2_absent(self):
         t = scan([self.so_rpa], observables=CHI_COLUMNS)
@@ -1814,6 +1905,8 @@ class TestScanDocs(unittest.TestCase):
         self.assertEqual(table.types["T"], "float")
         # the singlet input of copy a is the record shown on the page
         self.assertAlmostEqual(records[0]["lambda"], 0.722338557, delta=1e-9)
+        self.assertAlmostEqual(records[0]["chi_s_max"], 3.63008476, delta=1e-8)
+        self.assertEqual(records[0]["chi_s_max_q"], (-0.5, 0.0, 0.0))
 
     def test_docs_custom_observable(self):
         import hwave.results as hr
