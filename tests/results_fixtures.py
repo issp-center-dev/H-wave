@@ -65,6 +65,10 @@ Fixtures (each later task adds the ones it uses):
 * ``rpa_1orb_reduced``: the one-orbital model of sample/RPA/input (t = 1,
   t' = 0.5, U = 4), ``calc_scheme = "reduced"``, T 0.6, mu 0, CellShape
   [8, 8, 1], Nmat 64; ``chi0q`` and ``chiq``.
+* ``rpa_1orb_unstable``: ``rpa_1orb_reduced`` with U = 6 (CoulombIntra
+  6.0): past the Stoner instability, the static ``chi_s`` is negative over
+  part of the zone (minimum -6.0016 at q = (0, 0.375, 0), maximum 9.019 at
+  (0.125, -0.25, 0)).
 * ``rpa_1orb_chi0_only``: the same without CoulombIntra: ``chiq`` is
   configured but not written.
 * ``rpa_1orb_general``: ``rpa_1orb_reduced`` with ``calc_scheme =
@@ -668,6 +672,22 @@ def _build_rpa_1orb_general(dest):
     return _build_rpa_1orb(dest, "general")
 
 
+def _build_rpa_1orb_unstable(dest):
+    # rpa_1orb_reduced with U = 6: past the Stoner instability
+    dest.mkdir(parents=True)
+    for name in ("geom.dat", "transfer.dat"):
+        shutil.copy(_RPA_SAMPLE / name, dest / name)
+    text = (_RPA_SAMPLE / "coulombintra.dat").read_text()
+    if text.count("4.000000000000") != 1:
+        raise RuntimeError("unexpected sample/RPA/input/coulombintra.dat")
+    (dest / "coulombintra.dat").write_text(text.replace("4.000000000000",
+                                                        "6.000000000000"))
+    toml = dest / "input.toml"
+    _write_toml(toml, _rpa_1orb_config("reduced"))
+    _run(toml)
+    return toml
+
+
 def _build_rpa_1orb_window(dest, window=(30, 34)):
     dest.mkdir(parents=True)
     for name in ("geom.dat", "transfer.dat", "coulombintra.dat"):
@@ -1126,6 +1146,7 @@ def _build_flex_so_bond_sidecar(dest):
 _BUILDERS = {
     "rpa_1orb_reduced": _build_rpa_1orb_reduced,
     "rpa_1orb_general": _build_rpa_1orb_general,
+    "rpa_1orb_unstable": _build_rpa_1orb_unstable,
     "rpa_1orb_window": _build_rpa_1orb_window,
     "rpa_1orb_window_nostatic": _build_rpa_1orb_window_nostatic,
     "rpa_1orb_from_init": _build_rpa_1orb_from_init,

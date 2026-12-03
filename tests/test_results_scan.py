@@ -7,6 +7,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from collections.abc import Mapping
 from fractions import Fraction
 from pathlib import Path
 from types import MappingProxyType
@@ -359,12 +360,10 @@ class TestScanDriver(unittest.TestCase):
         import hwave.results as results
         self.assertIn("scan", results.__all__)
         self.assertIs(results.scan, scan)
-        self.assertFalse(hasattr(results, "DEFAULT_OBSERVABLES"))
-        self.assertFalse(hasattr(scan_module, "DEFAULT_OBSERVABLES"))
         self.assertTrue(callable(results.scan))
         self.assertIs(scan_module.scan, scan)
         for name in ("COLUMN_TYPES", "PROBLEM_KINDS", "SEVERITIES", "ORDER_OPTION_KEYS",
-                     "Problem", "ScanTable"):
+                     "Problem", "ScanTable", "OBSERVABLES", "DEFAULT_OBSERVABLES"):
             self.assertIn(name, results.__all__)
             self.assertIs(getattr(results, name), getattr(scan_module, name))
 
@@ -1344,6 +1343,419 @@ class TestScanOrderOptions(unittest.TestCase):
                  order_options={"site_of_orbital": [1]})
         (p,) = t.problems
         self.assertEqual((p.kind, p.columns), ("error", ("m_uniform", "m_staggered")))
+
+
+#: the susceptibility columns, in table order
+CHI_S_COLUMNS = ("chi_s_max", "chi_s_max_q", "chi_s_min_static")
+CHI_C_COLUMNS = ("chi_c_max", "chi_c_max_q", "chi_c_min_static")
+CHI_COLUMNS = CHI_S_COLUMNS + CHI_C_COLUMNS
+
+#: the 20 default columns (the literal of the plan)
+DEFAULTS_LITERAL = (
+    "scf_status", "scf_converged", "scf_residual", "scf_iterations", "energy_total",
+    "ncond", "mu", "m_uniform", "m_staggered", "m_ordering_q", "mean_local_moment",
+    "charge_order", "charge_order_q", "lambda", "chi_s_max", "chi_s_max_q",
+    "chi_s_min_static", "chi_c_max", "chi_c_max_q", "chi_c_min_static")
+
+#: the reader-cache keys and their dependent columns (the plan's table)
+CACHE_KEY_TABLE = {
+    "scf": ("scf_status", "scf_converged", "scf_residual", "scf_iterations"),
+    "energy": ("energy_total", "ncond", "mu", "m_uniform"),
+    "flex_sites": ("m_uniform",),
+    "order": S4_COLUMNS,
+    "spin_charge": CHI_COLUMNS,
+    "peak_s": CHI_S_COLUMNS,
+    "peak_c": CHI_C_COLUMNS,
+    "eigen": ("lambda",),
+}
+
+
+def _static_closed_form(toml, U):
+    """The static ``chi0 / (1 -+ U chi0)`` of a one-orbital run from its own
+    ``chi0q`` (a different reader than the one under test, plus the closed
+    formula): ``(spin, charge, q_fractional)``."""
+    from hwave.results import density_block, read_chi0q
+    sus = read_chi0q(toml)
+    x0 = density_block(sus, 0, 0)[sus.freq.static_position].sum(axis=(-2, -1))
+    return ((x0 / (1 - U * x0)).real, (x0 / (1 + U * x0)).real,
+            np.asarray(sus.q.fractional))
+
+
+def _assert_chi_oracle(case, row, toml, U):
+    spin, charge, q = _static_closed_form(toml, U)
+    i, j = int(np.argmax(spin)), int(np.argmax(charge))
+    case.assertAlmostEqual(row["chi_s_max"], spin[i], delta=1e-10)
+    case.assertEqual(row["chi_s_max_q"], tuple(float(x) for x in q[i]))
+    case.assertAlmostEqual(row["chi_s_min_static"], spin.min(), delta=1e-10)
+    case.assertAlmostEqual(row["chi_c_max"], charge[j], delta=1e-10)
+    case.assertEqual(row["chi_c_max_q"], tuple(float(x) for x in q[j]))
+    case.assertAlmostEqual(row["chi_c_min_static"], charge.min(), delta=1e-10)
+    for name in ("chi_s_max_q", "chi_c_max_q"):
+        case.assertTrue(all(-0.5 <= x < 0.5 for x in row[name]), row[name])
+    return spin, charge, q
+
+
+def _eigen_text(toml, name="eigenvalue.dat"):
+    return (Path(toml).parent / "output" / name).read_text()
+
+
+def _leading_line(text):
+    """``float`` of the ``# leading_eigenvalue = <re> <im>`` line."""
+    import re
+    (match,) = re.findall(r"^# leading_eigenvalue = (\S+)", text, re.M)
+    return float(match)
+
+
+def _value_after(text, title):
+    """``float`` of the first line that is not a comment after ``title``."""
+    lines = text.splitlines()
+    start = lines.index(title)
+    for line in lines[start + 1:]:
+        if line.strip() and not line.startswith("#"):
+            return float(line.split()[0])
+    raise AssertionError("no value after " + title)
+
+
+class TestScanChi(unittest.TestCase):
+    """The susceptibility columns of RPA runs below and past the Stoner
+    instability."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rpa = fixture("rpa_1orb_reduced")
+        cls.unstable = fixture("rpa_1orb_unstable")
+
+    def test_rpa_chi_oracle(self):
+        t = scan([self.rpa], observables=CHI_COLUMNS)
+        r = t.row(0)
+        spin, _, _ = _assert_chi_oracle(self, r, self.rpa, 4.0)
+        self.assertGreater(spin.min(), 0)
+        self.assertEqual(t.problems, ())
+        self.assertEqual(dict(t.undefined), {})
+        self.assertEqual({t.types[c] for c in CHI_COLUMNS}, {"float", "q"})
+        self.assertEqual(t.types["chi_s_max_q"], "q")
+
+    def test_instability_warning_names_min_q(self):
+        t = scan([self.unstable], observables=CHI_COLUMNS)
+        r = t.row(0)
+        spin, _, q = _assert_chi_oracle(self, r, self.unstable, 6.0)
+        self.assertAlmostEqual(r["chi_s_min_static"], -6.0016, delta=1e-4)
+        self.assertTrue(math.isfinite(r["chi_s_max"]))
+        self.assertAlmostEqual(r["chi_s_max"], 9.019, delta=1e-3)
+        (p,) = t.problems
+        q_min = tuple(float(x) for x in q[int(np.argmin(spin))])
+        self.assertEqual(q_min, (0.0, 0.375, 0.0))
+        self.assertEqual((p.row, p.kind, p.severity, p.column, p.columns, p.exception),
+                         (0, "instability", "warning", "chi_s_max", CHI_S_COLUMNS, None))
+        self.assertIn("q = {}".format(q_min), p.message)
+        self.assertIn("static χ_s < 0", p.message)
+        self.assertIn("-6.0016", p.message)
+        self.assertIn("not a physical peak", p.message)
+        html_text = t._repr_html_()
+        self.assertIn("instability", html_text)
+        self.assertIn("0.375", html_text)
+
+    def test_instability_on_q_column(self):
+        t = scan([self.unstable], observables=["chi_s_max_q"])
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.column, p.columns),
+                         ("instability", "chi_s_max_q", ("chi_s_max_q",)))
+        self.assertIn("instability", t._repr_html_())
+        # the charge channel alone: no instability
+        self.assertEqual(scan([self.unstable], observables=CHI_C_COLUMNS).problems, ())
+
+    def test_instability_rule_is_negative_minimum(self):
+        """The warning follows chi_peak's rule exactly: a minimum below zero
+        (no tolerance), here a charge minimum of -1e-300 patched in."""
+        import dataclasses as dc
+        from hwave.results import read_spin_charge
+        sc = read_spin_charge(self.rpa)
+        st = sc.freq.static_position
+        for value, expected in ((-1e-300, 1), (0.0, 0)):
+            total = np.array(sc.chi_c_total)
+            total[st, 3] = value
+            with mock.patch.object(scan_module, "read_spin_charge",
+                                   return_value=dc.replace(sc, chi_c_total=total)):
+                t = scan([self.rpa], observables=["chi_c_min_static"])
+            self.assertEqual(len(_of_kind(t, "instability")), expected, value)
+            self.assertEqual(t.row(0)["chi_c_min_static"], value)
+
+    def test_chi_legacy_info(self):
+        import dataclasses as dc
+        from hwave.results import read_spin_charge
+        sc = read_spin_charge(self.rpa)
+        meta = dict(sc.meta, legacy_notes=[{"marker": "m", "assumed": "a",
+                                            "text": "assumed the writer's order"}])
+        with mock.patch.object(scan_module, "read_spin_charge",
+                               return_value=dc.replace(sc, meta=meta)) as reader:
+            t = scan([self.rpa], observables=["chi_c_max", "chi_s_max"], legacy=True)
+        reader.assert_called_once_with(mock.ANY, legacy=True)
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns),
+                         ("legacy", "info", ("chi_s_max", "chi_c_max")))
+        self.assertIn("assumed the writer's order", p.message)
+
+    def test_default_scan_rpa(self):
+        t = scan([self.rpa])
+        self.assertEqual(t.names, ("path", "mode") + DEFAULTS_LITERAL)
+        self.assertEqual(t.row(0)["mode"], "RPA")
+        _assert_chi_oracle(self, t.row(0), self.rpa, 4.0)
+        self.assertEqual(set(t.undefined), set(DEFAULTS_LITERAL) - set(CHI_COLUMNS))
+        self.assertEqual(t.problems, ())
+
+
+class TestScanChiMore(unittest.TestCase):
+    """No static frequency stored, and chiq not written."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.nostatic = fixture("rpa_1orb_window_nostatic")
+        cls.chi0_only = fixture("rpa_1orb_chi0_only")
+
+    def test_no_static_frequency(self):
+        t = scan([self.nostatic], observables=CHI_COLUMNS)
+        for name in CHI_COLUMNS:
+            value = t.row(0)[name]
+            if t.types[name] == "q":
+                self.assertIsNone(value)
+            else:
+                self.assertTrue(math.isnan(value))
+        self.assertEqual([(p.kind, p.severity, p.columns, p.exception)
+                          for p in t.problems],
+                         [("error", "error", CHI_S_COLUMNS, "builtins.ValueError"),
+                          ("error", "error", CHI_C_COLUMNS, "builtins.ValueError")])
+        self.assertIn("static frequency", t.problems[0].message)
+
+    def test_chiq_not_written(self):
+        t = scan([self.chi0_only], observables=CHI_COLUMNS)
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns),
+                         ("missing_output", "warning", CHI_COLUMNS))
+        self.assertEqual(p.exception, "hwave.results.errors.MissingOutputError")
+
+
+class TestScanChiFlex(unittest.TestCase):
+    """The susceptibility columns of a FLEX run; UHF runs have none."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.flex = fixture("flex_1orb_dynamic")
+        cls.uhfk = fixture("uhfk_u8")
+
+    def test_flex_chi_oracle(self):
+        t = scan([self.flex], observables=CHI_COLUMNS)
+        _assert_chi_oracle(self, t.row(0), self.flex, 4.0)
+        self.assertEqual(t.problems, ())
+
+    def test_flex_scf_warning_lists_chi(self):
+        """The susceptibilities of FLEX come from its loop: the SCF row
+        warning lists them (group names chi_s, chi_c)."""
+        from hwave.results.status import ScfStatus
+        fake = ScfStatus(status="not_converged", converged=False, residual=1.0,
+                         eps=None, iterations=7, iteration_max=7,
+                         residual_definition=None, source_kind="print_check",
+                         note="", source=None, meta={})
+        with mock.patch.object(scan_module, "read_scf_status", return_value=fake):
+            t = scan([self.flex], observables=["lambda", "chi_c_max_q", "chi_s_max"])
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.column, p.columns),
+                         ("not_converged", "chi_s_max", ("chi_s_max", "chi_c_max_q")))
+        self.assertEqual(scan_module._BUILTINS["chi_s_max"].group, "chi_s")
+        self.assertEqual(scan_module._BUILTINS["chi_c_min_static"].group, "chi_c")
+
+    def test_default_scan_flex(self):
+        t = scan([self.flex])
+        self.assertEqual(t.names, ("path", "mode") + DEFAULTS_LITERAL)
+        r = t.row(0)
+        self.assertEqual(r["mode"], "FLEX")
+        _assert_chi_oracle(self, r, self.flex, 4.0)
+        self.assertTrue(math.isfinite(r["lambda"]))
+        self.assertEqual(r["scf_status"], "converged")
+
+    def test_uhf_undefined(self):
+        never = mock.Mock(side_effect=AssertionError("read"))
+        with mock.patch.object(scan_module, "read_spin_charge", never):
+            t = scan([self.uhfk], observables=CHI_COLUMNS)
+        never.assert_not_called()
+        self.assertEqual(dict(t.undefined), {name: (0,) for name in CHI_COLUMNS})
+        self.assertEqual(t.problems, ())
+
+
+class TestScanChiSu2(unittest.TestCase):
+    """The ``su2_broken`` info: a spin-diagonal bubble with a Zeeman field
+    (``rpa_zeeman``), none in a spin-orbital run (``so_rpa``)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zeeman = fixture("rpa_zeeman")
+        cls.so_rpa = fixture("so_rpa")
+
+    def test_su2_broken_info(self):
+        with self.assertLogs("hwave.results", "WARNING"):
+            t = scan([self.zeeman], observables=["chi_c_max"] + list(CHI_S_COLUMNS))
+        (p,) = _of_kind(t, "su2_broken")
+        self.assertEqual((p.row, p.severity, p.column, p.columns, p.exception),
+                         (0, "info", "chi_s_max", CHI_S_COLUMNS + ("chi_c_max",), None))
+        self.assertIn("density_block", p.message)
+        self.assertIn("su2_residual = 0.04277", p.message)
+        self.assertTrue(math.isfinite(t.row(0)["chi_s_max"]))
+
+    def test_su2_absent(self):
+        t = scan([self.so_rpa], observables=CHI_COLUMNS)
+        self.assertEqual(_of_kind(t, "su2_broken"), [])
+        self.assertTrue(math.isfinite(t.row(0)["chi_s_max"]))
+
+
+class TestScanLambda(unittest.TestCase):
+    """The leading pairing eigenvalue of static hwave_sc runs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sc = fixture("sc_static")
+        cls.nc = fixture("sc_static_not_converged")
+
+    def test_lambda_oracle(self):
+        for toml, name in ((self.sc, "eigenvalue.dat"),
+                           (self.sc.parent / "input_triplet.toml",
+                            "eigenvalue_triplet.dat")):
+            with self.subTest(name):
+                oracle = _leading_line(_eigen_text(self.sc, name))
+                t = scan([toml], observables=["lambda"] + list(S3_COLUMNS + S4_COLUMNS))
+                r = t.row(0)
+                self.assertEqual(r["mode"], "RPA")
+                self.assertAlmostEqual(r["lambda"] / oracle, 1.0, delta=1e-12)
+                self.assertEqual(dict(t.undefined),
+                                 {c: (0,) for c in S3_COLUMNS + S4_COLUMNS})
+                self.assertEqual(t.problems, ())
+        self.assertNotEqual(_leading_line(_eigen_text(self.sc)),
+                            _leading_line(_eigen_text(self.sc, "eigenvalue_triplet.dat")))
+
+    def test_lambda_not_converged_nan(self):
+        text = _eigen_text(self.nc, "eigenvalue_nc.dat")
+        self.assertIn("# eigen_converged = false", text)
+        t = scan([self.nc], observables=["lambda"])
+        self.assertTrue(math.isnan(t.columns["lambda"][0]))
+        self.assertTrue(math.isnan(t.row(0)["lambda"]))
+        self.assertTrue(math.isnan(t.to_records()[0]["lambda"]))
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns, p.exception),
+                         ("not_converged", "warning", ("lambda",), None))
+        self.assertIn("eigenvalue_nc.dat", p.message)
+
+    def test_lambda_undefined_without_table(self):
+        never = mock.Mock(side_effect=AssertionError("read"))
+        with mock.patch.object(scan_module, "read_pairing_eigenvalues", never):
+            t = scan([fixture("uhfk_u8")], observables=["lambda"])
+        self.assertEqual(dict(t.undefined), {"lambda": (0,)})
+        # [Eliashberg] in another case is not the table
+        toml = copy_fixture("sc_static")
+        config = _load_toml(toml)
+        config["Eliashberg"] = config.pop("eliashberg")
+        _write_toml(toml, config)
+        with mock.patch.object(scan_module, "read_pairing_eigenvalues", never):
+            t = scan([toml], observables=["lambda"])
+        never.assert_not_called()
+        self.assertEqual(dict(t.undefined), {"lambda": (0,)})
+        self.assertEqual(t.problems, ())
+
+    def test_default_scan_sc(self):
+        t = scan([self.sc])
+        self.assertEqual(t.names, ("path", "mode") + DEFAULTS_LITERAL)
+        r = t.row(0)
+        self.assertAlmostEqual(r["lambda"] / _leading_line(_eigen_text(self.sc)), 1.0,
+                               delta=1e-12)
+        self.assertTrue(math.isfinite(r["chi_s_max"]))
+        self.assertEqual(set(t.undefined), set(S3_COLUMNS + S4_COLUMNS))
+
+
+class TestScanLambdaMore(unittest.TestCase):
+    """A legacy eigenvalue file and a dynamic FLEX Eliashberg run."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.legacy = fixture("sc_legacy")
+        cls.flex = fixture("flex_1orb_dynamic")
+
+    def test_lambda_legacy(self):
+        from hwave.results.pairing import LEGACY_EIGEN_NOTE
+        t = scan([self.legacy], observables=["lambda"])
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns, p.exception),
+                         ("error", "error", ("lambda",),
+                          "hwave.results.errors.UnsupportedLayoutError"))
+        self.assertTrue(math.isnan(t.row(0)["lambda"]))
+        t = scan([self.legacy], observables=["lambda"], legacy=True)
+        oracle = _value_after(_eigen_text(self.legacy), "# Iteration eigenvalue")
+        self.assertAlmostEqual(oracle, 0.917482619, delta=1e-12)
+        self.assertAlmostEqual(t.row(0)["lambda"] / oracle, 1.0, delta=1e-12)
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns, p.exception),
+                         ("legacy", "info", ("lambda",), None))
+        self.assertIn(LEGACY_EIGEN_NOTE, p.message)
+
+    def test_flex_dynamic_lambda(self):
+        oracle = _value_after(_eigen_text(self.flex),
+                              "# Dynamic Eliashberg leading eigenvalue")
+        t = scan([self.flex], observables=["lambda"])
+        self.assertAlmostEqual(t.row(0)["lambda"] / oracle, 1.0, delta=1e-12)
+        self.assertEqual(t.problems, ())
+
+
+class TestScanDefaults(unittest.TestCase):
+    """The public column set."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.uhfk = fixture("uhfk_u8")
+
+    def test_defaults_literal(self):
+        import inspect
+        from hwave.results import DEFAULT_OBSERVABLES, OBSERVABLES
+        self.assertIs(type(DEFAULT_OBSERVABLES), tuple)
+        self.assertEqual(DEFAULT_OBSERVABLES, DEFAULTS_LITERAL)
+        self.assertEqual(len(DEFAULT_OBSERVABLES), 20)
+        self.assertEqual(tuple(OBSERVABLES)[:20], DEFAULT_OBSERVABLES)
+        with self.assertRaises(TypeError):
+            OBSERVABLES["x"] = 1
+        self.assertIsInstance(OBSERVABLES, MappingProxyType)
+        self.assertIs(inspect.signature(scan).parameters["observables"].default,
+                      DEFAULT_OBSERVABLES)
+        for name in DEFAULT_OBSERVABLES:
+            self.assertIn(name, scan_module._BUILTINS)
+            self.assertEqual(OBSERVABLES[name], scan_module._BUILTINS[name].type)
+        self.assertEqual(tuple(scan_module._BUILTINS)[:20], DEFAULT_OBSERVABLES)
+
+    def test_cache_key_table(self):
+        builtins = scan_module._BUILTINS
+        dependents = set().union(*CACHE_KEY_TABLE.values())
+        self.assertEqual(dependents, set(builtins))
+        for name, builtin in builtins.items():
+            keys = builtin.keys
+            if isinstance(keys, Mapping):
+                used = set().union(*(set(v) for v in keys.values()))
+            else:
+                used = set(keys)
+            with self.subTest(name):
+                self.assertEqual(used, {k for k, cols in CACHE_KEY_TABLE.items()
+                                        if name in cols})
+
+    def test_default_scan_uhfk(self):
+        t = scan([self.uhfk])
+        self.assertEqual(t.names, ("path", "mode") + DEFAULTS_LITERAL)
+        self.assertEqual(len(t.names), 22)
+        for name in CHI_COLUMNS + ("lambda",):
+            self.assertEqual(t.undefined[name], (0,))
+        self.assertEqual(t.row(0)["scf_status"], "converged")
+        self.assertAlmostEqual(t.row(0)["m_staggered"], 0.4474, delta=1e-4)
+
+    def test_config_free_lambda(self):
+        free = open_output(self.uhfk.parent / "output" / "energy.dat")
+        t = scan([free], observables=["lambda", "ncond"])
+        self.assertTrue(math.isnan(t.row(0)["lambda"]))
+        self.assertNotIn("lambda", t.undefined)
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns),
+                         ("needs_input", "info", ("lambda",)))
 
 
 def _raise(exc):

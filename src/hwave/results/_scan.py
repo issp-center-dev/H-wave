@@ -31,6 +31,8 @@ import numpy as np
 from hwave.results._frozen import _freeze, _read_only
 from hwave.results import _io
 from hwave.results.axes import config_lattice
+from hwave.results.chi import chi_peak, read_spin_charge
+from hwave.results.pairing import read_pairing_eigenvalues
 from hwave.results.status import read_scf_status
 from hwave.results.uhf import (
     _site_of_orbital, read_energy, read_uhfk_order_parameters,
@@ -38,7 +40,14 @@ from hwave.results.uhf import (
 from hwave.solver.spin_orbital import physical_norb
 
 __all__ = ["COLUMN_TYPES", "PROBLEM_KINDS", "SEVERITIES", "ORDER_OPTION_KEYS",
-           "Problem", "ScanTable", "scan"]
+           "OBSERVABLES", "DEFAULT_OBSERVABLES", "Problem", "ScanTable", "scan"]
+
+#: the built-in observables :func:`scan` reads when none are given
+DEFAULT_OBSERVABLES = (
+    "scf_status", "scf_converged", "scf_residual", "scf_iterations", "energy_total",
+    "ncond", "mu", "m_uniform", "m_staggered", "m_ordering_q", "mean_local_moment",
+    "charge_order", "charge_order_q", "lambda", "chi_s_max", "chi_s_max_q",
+    "chi_s_min_static", "chi_c_max", "chi_c_max_q", "chi_c_min_static")
 
 #: the types of a column
 COLUMN_TYPES = ("str", "int", "float", "bool", "q", "object")
@@ -760,8 +769,8 @@ def _infer_type(values):
     return "object"
 
 
-def scan(targets, *, observables=(), params=(), legacy=False, order_options=None,
-         strict=False):
+def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
+         order_options=None, strict=False):
     """Observables of many runs, one row per target, as a :class:`ScanTable`.
 
     Parameters
@@ -772,7 +781,8 @@ def scan(targets, *, observables=(), params=(), legacy=False, order_options=None
         :func:`hwave.results.find_runs` lists them. A single path or Run is
         refused: wrap it in a list.
     observables : iterable
-        Names of built-in observables, or ``(name, type, callable)``
+        Names of built-in observables (:data:`OBSERVABLES`; default
+        :data:`DEFAULT_OBSERVABLES`), or ``(name, type, callable)``
         tuples: ``callable(run)`` gives the value of column ``name`` of
         type ``type`` (``"str"``, ``"int"``, ``"float"``, ``"bool"`` or
         ``"q"``; ``bool`` is not an int, an int is accepted as a float, a
@@ -1220,3 +1230,115 @@ _register("charge_order", "float", "order", ("order",), _UHF_DEFINED,
           _read_charge_order)
 _register("charge_order_q", "q", "order", ("order",), _UHF_DEFINED,
           _read_charge_order_q)
+
+
+# --------------------------------------------------------------------------
+# Pairing eigenvalue
+
+
+def _lambda_defined(run):
+    """The exact-case top-level ``[eliashberg]`` table, in any mode."""
+    return isinstance(run.config.get("eliashberg"), Mapping)
+
+
+def _legacy_text(notes):
+    return "; ".join(str(n.get("text", n)) if isinstance(n, Mapping) else str(n)
+                     for n in notes)
+
+
+def _read_lambda(row):
+    """``read_pairing_eigenvalues(run).leading``: the largest real part of
+    the configured sector, NaN when the eigen-solver did not converge."""
+    run = row.run
+    ev = row.get("eigen", lambda: read_pairing_eigenvalues(run, legacy=row.legacy))
+    problems = []
+    if ev.converged is False:
+        problems.append(_problem_for(
+            None, ("lambda",), "not_converged", "warning",
+            "the eigen-solver did not converge ({}: eigen_converged = false): no "
+            "eigenvalue is reported (NaN)".format(ev.source), None))
+    if ev.meta["legacy_notes"]:
+        problems.append(_problem_for(
+            None, ("lambda",), "legacy", "info",
+            "legacy file {}: {}".format(ev.source,
+                                        _legacy_text(ev.meta["legacy_notes"])),
+            None))
+    return _Cell(ev.leading, tuple(problems))
+
+
+_register("lambda", "float", "lambda", ("eigen",), _lambda_defined, _read_lambda)
+
+
+# --------------------------------------------------------------------------
+# Susceptibilities
+
+#: the susceptibility columns of each channel, in table order
+_CHI_COLUMNS = {
+    "s": ("chi_s_max", "chi_s_max_q", "chi_s_min_static"),
+    "c": ("chi_c_max", "chi_c_max_q", "chi_c_min_static"),
+}
+
+
+def _spin_charge(row):
+    """``read_spin_charge`` of the row, once, with its row-level notes (a
+    legacy file; spin-up and spin-down blocks that differ), each on the
+    first requested susceptibility column of either channel."""
+    run = row.run
+    sc = row.get("spin_charge", lambda: read_spin_charge(run, legacy=row.legacy))
+    columns = _CHI_COLUMNS["s"] + _CHI_COLUMNS["c"]
+    notes = sc.meta.get("legacy_notes")
+    if notes:
+        row.note_once("chi_legacy", "legacy", "info", "legacy file {}: {}".format(
+            ", ".join(str(x) for x in sc.sources), _legacy_text(notes)), columns)
+    if "su2_note" in sc.meta:
+        row.note_once("su2", "su2_broken", "info",
+                      "the spin-up and spin-down blocks differ (su2_residual = "
+                      "{:.4g}): {}".format(sc.su2_residual, sc.meta["su2_note"]),
+                      columns)
+    return sc
+
+
+def _peak(row, channel):
+    """``chi_peak`` of one channel, once per row. A negative static minimum
+    (``chi_peak``'s own rule, ``min_static_real < 0``, with no tolerance)
+    adds one ``instability`` warning on the channel's first requested
+    column; the values are kept."""
+    sc = _spin_charge(row)
+    peak = row.get("peak_" + channel, lambda: chi_peak(sc, channel=channel))
+    low = peak.meta["min_static_real"]
+    if low < 0:
+        row.note_once(
+            "instability_" + channel, "instability", "warning",
+            "static χ_{} < 0 at q = {} (min {:.6g}): past an instability; the "
+            "maximum is not a physical peak".format(
+                channel, peak.meta["min_static_q"], low),
+            _CHI_COLUMNS[channel])
+    return peak
+
+
+def _register_chi(channel):
+    name_max, name_q, name_min = _CHI_COLUMNS[channel]
+    keys = ("spin_charge", "peak_" + channel)
+    defined = _mode_in("RPA", "FLEX")
+    group = "chi_" + channel
+    _register(name_max, "float", group, keys, defined,
+              lambda row: _Cell(_peak(row, channel).value))
+    _register(name_q, "q", group, keys, defined,
+              lambda row: _Cell(_peak(row, channel).q_fractional))
+    _register(name_min, "float", group, keys, defined,
+              lambda row: _Cell(_peak(row, channel).meta["min_static_real"]))
+
+
+_register_chi("s")
+_register_chi("c")
+
+
+#: the built-in observables (name -> column type), read-only; the first
+#: entries are :data:`DEFAULT_OBSERVABLES`, in that order. ``chi_<c>_max_q``
+#: is in [-1/2, 1/2) (:func:`hwave.results.chi_peak`), ``m_ordering_q`` and
+#: ``charge_order_q`` in (-1/2, 1/2] (the order-parameter readers)
+OBSERVABLES = MappingProxyType({name: b.type for name, b in _BUILTINS.items()})
+
+if tuple(OBSERVABLES)[:len(DEFAULT_OBSERVABLES)] != DEFAULT_OBSERVABLES:
+    raise RuntimeError("the built-in observables are not registered in the order "
+                       "of DEFAULT_OBSERVABLES")

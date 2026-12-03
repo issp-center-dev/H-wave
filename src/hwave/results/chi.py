@@ -765,9 +765,12 @@ def chi_peak(sc, *, channel="s") -> ChiPeak:
     over the stored q points. Uses ``freq.static_position`` only: ValueError
     when the static frequency is not stored, or for another channel.
     A non-finite static value raises UnsupportedLayoutError naming its q.
-    When the smallest static real part is negative, ``meta["note"]`` says
-    that the run is past an instability and the maximum is not a physical
-    peak."""
+    ``meta`` holds ``min_static_real``, the smallest static real part,
+    ``min_static_index``, the position of its first q in the stored order,
+    and ``min_static_q``, that q in fractional coordinates (range
+    [-1/2, 1/2), as ``q_fractional``). When ``min_static_real`` is negative,
+    ``meta["note"]`` says that the run is past an instability and the
+    maximum is not a physical peak."""
     values, st = _static(sc, channel, "chi_peak")
     bad = np.nonzero(~np.isfinite(values))[0]
     if bad.size:
@@ -779,7 +782,10 @@ def chi_peak(sc, *, channel="s") -> ChiPeak:
     top = float(real.max())
     near = np.nonzero(real >= top - TIE_RTOL * abs(top))[0]
     i = int(near[0])
-    meta = {"min_static_real": float(real.min()), "static_position": st}
+    j = int(np.argmin(real))                # the first minimum in stored order
+    meta = {"min_static_real": float(real[j]), "min_static_index": j,
+            "min_static_q": tuple(float(x) for x in sc.q.fractional[j]),
+            "static_position": st}
     if meta["min_static_real"] < 0:
         meta["note"] = NEGATIVE_NOTE
     return ChiPeak(channel=channel, q_index=i,
