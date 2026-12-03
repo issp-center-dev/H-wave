@@ -30,7 +30,8 @@ import numpy as np
 
 from hwave.results._frozen import _freeze, _read_only
 
-__all__ = ["COLUMN_TYPES", "PROBLEM_KINDS", "Problem", "ScanTable", "scan"]
+__all__ = ["COLUMN_TYPES", "PROBLEM_KINDS", "SEVERITIES", "ORDER_OPTION_KEYS",
+           "Problem", "ScanTable", "scan"]
 
 #: the types of a column
 COLUMN_TYPES = ("str", "int", "float", "bool", "q", "object")
@@ -92,6 +93,26 @@ def _freeze_object(value):
     raise _TypeMismatch("{} cannot be stored frozen".format(_describe(value)))
 
 
+def _to_float(value):
+    """``float(value)``; an int too large for a float is a mismatch."""
+    try:
+        return float(value)
+    except OverflowError:
+        raise _TypeMismatch("{} does not fit in a float".format(
+            _describe(value))) from None
+
+
+def _frozen_sets(obj):
+    """``obj`` (from ``_read_only``) with every set made a frozenset."""
+    if isinstance(obj, (set, frozenset)):
+        return frozenset(_frozen_sets(v) for v in obj)
+    if isinstance(obj, Mapping):
+        return MappingProxyType({k: _frozen_sets(v) for k, v in obj.items()})
+    if isinstance(obj, tuple) and not hasattr(obj, "_fields"):
+        return tuple(_frozen_sets(v) for v in obj)
+    return obj
+
+
 def _check_value(type_, value):
     """The form in which ``value`` is stored in a column of type ``type_``;
     raises :class:`_TypeMismatch` when it does not fit. ``None`` (a missing
@@ -111,14 +132,16 @@ def _check_value(type_, value):
             return int(value)
     elif type_ == "float":
         if _is_real(value):
-            return float(value)
+            return _to_float(value)
     elif type_ == "str":
         if isinstance(value, str):
             return str(value)
     else:                                   # "q"
-        if (isinstance(value, (tuple, list)) and len(value) == 3
-                and all(_is_real(x) and math.isfinite(x) for x in value)):
-            return tuple(float(x) for x in value)
+        if isinstance(value, (tuple, list)) and len(value) == 3 and all(
+                _is_real(x) for x in value):
+            q = tuple(_to_float(x) for x in value)
+            if all(math.isfinite(x) for x in q):
+                return q
         raise _TypeMismatch(
             "expected a q value (three finite real numbers, none a bool), got {}"
             .format(_describe(value)))
@@ -331,7 +354,7 @@ class ScanTable:
         set_(self, "types", MappingProxyType(types))
         set_(self, "problems", tuple(problems[k] for k in order))
         set_(self, "undefined", MappingProxyType(undefined))
-        set_(self, "meta", _read_only(_freeze(dict(self.meta))))
+        set_(self, "meta", _frozen_sets(_read_only(_freeze(dict(self.meta)))))
 
     def __len__(self):
         if not self.names:
@@ -534,6 +557,8 @@ class _Row:
         self.problems = []
         self._cache = {}
         self._recorded = set()
+        #: the exception ``fail`` re-raises in strict mode (already recorded)
+        self.raising = None
 
     def _load(self, key, fn):
         if key not in self._cache:
@@ -586,6 +611,7 @@ class _Row:
                                           "{}: {}".format(type(exc).__name__, exc),
                                           _exception_name(exc)))
         if self.strict and severity in ("error", "warning"):
+            self.raising = exc
             raise exc
 
     def note(self, kind, severity, message, columns):
@@ -876,7 +902,8 @@ def _read_builtin(row, builtin, undefined):
     except _ReadFailed:
         return None
     except Exception as exc:
-        if _classify(exc) is None:
+        # strict mode: row.fail recorded it and re-raised it; do not record twice
+        if exc is row.raising or _classify(exc) is None:
             raise
         row.fail(exc, (builtin.name,))
         return None

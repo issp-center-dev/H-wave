@@ -68,7 +68,9 @@ from hwave.results.order import (
 from hwave.results.pairing import (
     PairingEigenvalues, PairingGap, read_pairing_eigenvalues, read_pairing_gap)
 from hwave.results.provenance import Provenance, check_same_run, read_provenance
-from hwave.results.scan import Problem, ScanTable, scan
+from hwave.results._scan import (
+    COLUMN_TYPES, ORDER_OPTION_KEYS, PROBLEM_KINDS, SEVERITIES, Problem, ScanTable,
+    scan)
 from hwave.results.run import (
     Run, as_run, open_run, read_run_record, run_record_path, write_run_record)
 from hwave.results.status import ScfStatus, read_scf_status
@@ -105,5 +107,6 @@ __all__ = [
     "FileKind", "detect_kind", "open_output", "discover_run", "find_runs",
     "Inventory", "InventoryEntry", "MemberInfo", "inventory", "to_jsonable",
     "INVENTORY_SCHEMA", "INVENTORY_SCHEMA_VERSION",
-    "Problem", "ScanTable", "scan",
+    "Problem", "ScanTable", "scan", "COLUMN_TYPES", "PROBLEM_KINDS", "SEVERITIES",
+    "ORDER_OPTION_KEYS",
 ]

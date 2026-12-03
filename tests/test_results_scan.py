@@ -5,7 +5,6 @@ import datetime
 import math
 import os
 import shutil
-import sys
 import tempfile
 import unittest
 from fractions import Fraction
@@ -18,14 +17,12 @@ import numpy as np
 from hwave.results import (
     MissingConfigError, MissingOutputError, ResultsError, UnsupportedLayoutError,
     find_runs, open_output, open_run, scan)
-from hwave.results.scan import (
+import hwave.results._scan as scan_module
+from hwave.results._scan import (
     COLUMN_TYPES, PROBLEM_KINDS, Problem, ScanTable, _build_table, _BuiltIn,
     _Cell, _check_value, _TypeMismatch)
 from tests.results_fixtures import (
     _load_toml, _write_toml, assert_deep_frozen, copy_fixture, fixture)
-
-#: the module (the package attribute ``scan`` is the function)
-scan_module = sys.modules["hwave.results.scan"]
 
 #: raised by a custom observable in test_strict_reraises_same_object
 STRICT_EXC = ValueError("x")
@@ -222,6 +219,10 @@ class TestScanTableType(unittest.TestCase):
         self.assertIsInstance(t.undefined, MappingProxyType)
         self.assertIsInstance(t.meta, MappingProxyType)
         self.assertEqual(dict(t.meta), {})
+        t = ScanTable(**dict(good, meta={"s": {1, 2}, "n": {"t": {3}}}))
+        self.assertEqual(t.meta["s"], frozenset({1, 2}))
+        self.assertIsInstance(t.meta["s"], frozenset)
+        self.assertIsInstance(t.meta["n"]["t"], frozenset)
         assert_deep_frozen(t)
         x[0] = 9.0
         self.assertEqual(t.columns["x"][0], 1.0)
@@ -360,6 +361,38 @@ class TestScanDriver(unittest.TestCase):
         self.assertIs(results.scan, scan)
         self.assertFalse(hasattr(results, "DEFAULT_OBSERVABLES"))
         self.assertFalse(hasattr(scan_module, "DEFAULT_OBSERVABLES"))
+        self.assertTrue(callable(results.scan))
+        self.assertIs(scan_module.scan, scan)
+        for name in ("COLUMN_TYPES", "PROBLEM_KINDS", "SEVERITIES", "ORDER_OPTION_KEYS",
+                     "Problem", "ScanTable"):
+            self.assertIn(name, results.__all__)
+            self.assertIs(getattr(results, name), getattr(scan_module, name))
+
+    def test_huge_int_values(self):
+        huge = 2 ** 1100
+        t = scan([self.uhfk], observables=[("f", "float", _fixed(huge)),
+                                            ("q", "q", _fixed((huge, 0, 0)))])
+        self.assertTrue(math.isnan(t.row(0)["f"]))
+        self.assertIsNone(t.row(0)["q"])
+        self.assertEqual([(p.column, p.kind, p.severity, p.exception)
+                          for p in t.problems],
+                         [("f", "error", "error", None), ("q", "error", "error", None)])
+        self.assertIn("does not fit in a float", t.problems[0].message)
+        obj = np.empty(1, dtype=object)
+        obj[0] = (huge, 0, 0)
+        with self.assertRaises(ValueError):
+            ScanTable(names=("q",), columns={"q": obj}, types={"q": "q"},
+                      problems=(), undefined={})
+
+    def test_custom_missing_config_is_info(self):
+        free = open_output(self.uhfk.parent / "output" / "energy.dat")
+        t = scan([free], observables=[("mu_param", "float",
+                                       lambda run: run.param("mu"))], strict=True)
+        self.assertTrue(math.isnan(t.row(0)["mu_param"]))
+        self.assertEqual([(p.columns, p.kind, p.severity, p.exception)
+                          for p in t.problems],
+                         [(("mu_param",), "needs_input", "info",
+                           "hwave.results.errors.MissingConfigError")])
 
     def test_single_target_refused(self):
         run = open_run(self.uhfk)
@@ -707,10 +740,13 @@ class TestScanDriver(unittest.TestCase):
             boom = ValueError("boom")
             strict_fakes = {"s": _builtin("s", keys=("x",), read=lambda row: _Cell(
                 row.get("x", lambda: _raise(boom))))}
-            with mock.patch.dict(scan_module._BUILTINS, strict_fakes):
+            with mock.patch.dict(scan_module._BUILTINS, strict_fakes), \
+                    mock.patch.object(scan_module._Row, "fail", autospec=True,
+                                      side_effect=scan_module._Row.fail) as fail_spy:
                 with self.assertRaises(ValueError) as cm:
                     scan([self.uhfk], observables=["s"], strict=True)
             self.assertIs(cm.exception, boom)
+            self.assertEqual(fail_spy.call_count, 1)
             # MissingConfigError is needs_input/info; TypeError propagates
             cfg_fakes = {
                 "n": _builtin("n", keys=("y",), read=lambda row: _Cell(row.get(
