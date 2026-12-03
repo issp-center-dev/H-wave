@@ -86,9 +86,11 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
      - 波数ベクトル。有限な float 三つのタプルで、単位は逆格子ベクトルです。
      - None
    * - ``"object"``
-     - ``CellShape`` のように、値に共通のより単純な型がないパラメータ。None、
-       bool、int、float、str、 ``Fraction``\ 、日付と時刻の値、およびそれらの
-       タプル（リストはタプルとして格納）。
+     - パラメータ専用（カスタム観測量では使えません）。 ``CellShape`` のように、
+       値に共通のより単純な型がないパラメータ。None、bool、int、float、str、
+       ``Fraction``\ 、日付と時刻の値、およびそれらのタプル（リストはタプルとして
+       格納）。すべてのセルを不変に保つため、 ``Fraction`` や日付・時刻のクラスの
+       サブクラス、および ``datetime.timezone`` 以外の tzinfo は拒否されます。
      - None
 
 表は読み出し専用です:
@@ -103,6 +105,11 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
 - ``table.undefined[name]`` は、その列が適用されない行の一覧です。
 - ``table.meta`` は表の作り方を記録します: ``legacy``\ 、 ``order_options``\ 、
   ``order_options_ignored``\ 、 ``reader_version``\ 。
+
+列に書き込むと ``ValueError`` になります（配列は読み出し専用です）。値を変える
+には ``numpy.array(table.columns[name])`` でコピーしてください。二つの表の
+``==`` は同一性の比較です。同じ計算を二度 scan した表は別のオブジェクトなので、
+``to_records()`` どうしを比べてください（そこでは NaN は NaN と等しくなりません）。
 
 ``lambda`` は Python の予約語なので ``record["lambda"]`` と書きます。pandas では
 ``pandas.DataFrame(table.to_records())`` でデータフレームになります。そこでも
@@ -119,6 +126,13 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
 ``"object"`` になります。 ``("T", "float")`` のように ``(name, type)`` の組を
 指定すると型が固定されます。固定した型に合わない値は欠損値になり、 ``error`` の
 問題が記録されます。
+
+入力に設定がなく、ソルバーの既定値もないキーは None になります。そのため名前を
+綴り間違えると、問題は記録されずに None ばかりの ``"object"`` の列になります。
+scan の後で ``table.types`` を確認してください。 ``params=[("U", "float")]`` の
+ように型を固定すると、そのような列は NaN ばかりの float の列になります。
+``Run.param`` が例外を送出した場合はセルが欠損値になり、例外は読み込み関数の
+場合と同じく記録されます（ `例外と strict モード`_ を参照）。
 
 同じ表の観測量と同じ名前のパラメータは使えません。エラーメッセージは、別の名前の
 カスタム観測量としてそのパラメータを読む方法を示します。
@@ -155,22 +169,25 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
 ==============
 
 カスタム観測量は ``(name, type, callable)`` のタプルです。 ``type`` は
-``"str"``\ 、 ``"int"``\ 、 ``"float"``\ 、 ``"bool"``\ 、 ``"q"`` のいずれかです。
+``"str"``\ 、 ``"int"``\ 、 ``"float"``\ 、 ``"bool"``\ 、 ``"q"`` のいずれかです
+（ ``"object"`` はパラメータ専用です）。
 ``scan`` は開いた ``Run`` を引数として、行ごとに一度この関数を呼びます。入力
 ファイルなしで開いた計算に対しても呼びます。戻り値は次のように扱われます:
 
 - ``None`` は欠損値になり、問題は記録されません。
 - 型の合わない値（ ``"int"`` の列への bool、NaN を含む q など）は欠損値になり、
   ``error`` の問題が記録されます。
-- 関数が例外を送出した場合:
-
-  - ``hr.MissingOutputError``: ``missing_output`` の警告。
-  - ``hr.MissingConfigError``: ``needs_input`` の情報（入力ファイルなしで開いた
-    計算では ``run.param`` がこれを送出します）。
-  - それ以外の ``hr.ResultsError``\ 、または ``ValueError``: ``error``\ 。
-  - それ以外の例外（ ``TypeError``\ 、 ``KeyError``\ 、 ``OSError`` など）は
-    そのまま伝わり、表の作成が止まります。これらはたいてい関数の不具合を意味
-    します。失敗を記録させたい場合は ``ValueError`` を送出してください。
+- ``"q"`` の値は、有限な実数三つの Python のタプルまたはリストでなければ
+  なりません。numpy 配列は拒否されます。 ``tuple(float(x) for x in q)`` を
+  返してください。
+- float の NaN は NaN として格納され、欠損値と区別できません。「値なし」には
+  None を返してください。
+- 関数が ``hr.ResultsError`` または ``ValueError`` を送出した場合、失敗は記録
+  されます（ `例外と strict モード`_ を参照。入力ファイルなしで開いた計算では
+  ``run.param`` が ``hr.MissingConfigError`` を送出し、 ``needs_input`` の情報に
+  なります）。それ以外の例外（ ``TypeError``\ 、 ``KeyError``\ 、 ``OSError``
+  など）はそのまま伝わり、表の作成が止まります。これらはたいてい関数の不具合を
+  意味します。失敗を記録させたい場合は ``ValueError`` を送出してください。
 
 組み込み観測量
 ==============
@@ -228,7 +245,8 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
        セルのサイト数と ``prod(CellShape)`` の積で割った値です。FLEX は、一体項が
        スピンの添字を持つ実行（ ``enable_spin_orbital`` またはスピンを区別する
        9 列の Transfer）では ``Sx`` と ``Sy`` も出力します。ファイルにあれば
-       常にそれらを使い、どちらもなければ 0 とします。
+       常にそれらを使い、どちらもなければ 0 とします（ `FLEX の一様磁化`_ を
+       参照）。
    * - ``m_staggered``
      - float
      - UHFr, UHFk
@@ -256,8 +274,11 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
      - float
      - ``[eliashberg]`` テーブルのある任意のモード
      - ``hwave_sc`` の最大固有値（ ``read_pairing_eigenvalues(run).leading``\ ）。
-       設定したセクターで実部が最大のものです。固有値ソルバーが収束しなかった
-       場合は NaN で、 ``not_converged`` の警告が付きます。
+       設定したセクターで実部が最大のものです。モードによらず、最上位の
+       ``[eliashberg]`` テーブル（大文字小文字を区別）があれば定義されます。
+       固有値ソルバーが収束しなかった場合は NaN で、 ``not_converged`` の警告が
+       付きます。収束のフラグを記録していない古い形式のファイルでは、値は警告
+       なしで返ります（ ``legacy`` の情報だけが付きます）。
    * - ``chi_s_max``, ``chi_c_max``
      - float
      - RPA, FLEX
@@ -303,7 +324,8 @@ q の範囲
   波数ベクトルの範囲です。
 
 そのため正方格子の反強磁性点は、χ の列では ``(-0.5, -0.5, 0.0)``\ 、秩序の列では
-``(0.5, 0.5, 0.0)`` になります。比べる前に一つの範囲にそろえてください:
+``(0.5, 0.5, 0.0)`` になります。q は 1 を法として比べてください。たとえば
+一つの範囲にそろえます:
 
 .. code-block:: python
 
@@ -343,11 +365,38 @@ q の範囲
      - ``site_of_orbital``
      - セルあたり複数の軌道を持つ計算の ``m_uniform``\ （ないと軌道ごとに一サイト
        とみなし、 ``needs_option`` の情報がその旨を示します）
+   * - RPA、その他
+     - なし
+     - （指定したキーはすべて無視されたものとして挙げられます）
 
 同じオプションが表のすべての行に使われるので、同じ格子の計算をまとめて表にして
 ください。 ``table.meta["order_options_ignored"]`` は、表にある各モードについて、
 そのモードが受け取らない指定済みのキーを挙げます。未知のキーは ``ValueError``
 になります。
+
+FLEX の一様磁化
+---------------
+
+FLEX の計算では
+
+.. math::
+
+   m_\mathrm{uniform} = \frac{|(S_x, S_y, S_z)|}
+   {N_\mathrm{site} \times \mathrm{prod(CellShape)}}
+
+です。 :math:`S_x, S_y, S_z` はエネルギーファイルの格子全体の合計、
+:math:`N_\mathrm{site}` はセルのサイト数です。単位は UHF と同じく :math:`\hbar`
+です（完全に偏極したスピン 1/2 のサイトは 1/2）。 :math:`N_\mathrm{site}` は
+入力の Geometry ファイル（その物理軌道）から求めるので、入力ファイルが必要です。
+既定では軌道ごとに一サイトです。二つの軌道で一つのサイトになる場合はまとめます:
+
+.. code-block:: python
+
+   table = hr.scan(hr.find_runs("flex_sweep"), observables=["m_uniform"],
+                   order_options={"site_of_orbital": [0, 0]})
+
+``Sz`` のないエネルギーファイル、 ``Sx`` と ``Sy`` のないスピン軌道の計算、
+どちらか一方しかないファイルは ``error`` になります。
 
 欠損値と問題
 ============
@@ -366,61 +415,105 @@ q の範囲
 ``"info"``\ ）、 ``message``\ 、 ``exception``\ （捕捉した例外のクラス、または
 None）です。 ``columns`` は、その問題が影響する要求された列をすべて表の順に
 挙げます。たとえば ``energy.dat`` が一つないと、 ``energy_total``\ 、 ``ncond``\ 、
-``mu`` を挙げた問題が一つ記録されます（三つではありません）。問題は行、次に列の
-順に並びます。
+``mu`` を挙げた問題が一つ記録されます（三つではありません）。ある列の問題は
+``p.column == col`` ではなく ``col in p.columns`` で選んでください:
+
+.. code-block:: python
+
+   lam = [p for p in table.problems if "lambda" in p.columns]
+   bad = [p for p in table.problems if p.severity != "info"]
+
+列の順は固定です: ``path``\ 、 ``mode``\ 、パラメータ、観測量。問題は行の順
+（行のない問題が先）、次に ``column`` の位置の順（列のない問題が先）、最後に記録
+された順に並びます。HTML の表示はエラーと警告だけを挙げます。info は
+``table.problems`` にあります。
+
+種類（ ``hr.PROBLEM_KINDS``\ ）と、そのときのセルの扱い:
 
 .. list-table::
    :header-rows: 1
-   :widths: 18 14 68
+   :widths: 18 13 14 55
 
    * - 種類
      - 重要度
+     - セル
      - 条件
    * - ``error``
      - error
-     - 読み込み関数またはカスタム観測量が ``ResultsError`` か ``ValueError`` を
-       送出した。値が列の型に合わなかった。対象を開けなかった（その行には
-       パスだけが入り、 ``column`` は None、 ``columns`` は空）。
+     - 欠損
+     - 読み込み関数、 ``Run.param`` またはカスタム観測量が例外を送出した
+       （ `例外と strict モード`_ を参照）。値が列の型に合わなかった。対象を
+       開けなかった（その行にはパスだけが入り、 ``column`` は None、
+       ``columns`` は空）。
    * - ``missing_output``
      - warning
+     - 欠損
      - 出力ファイルが設定されていないか、書かれていない
        （ ``MissingOutputError``\ ）。
    * - ``not_converged``
      - warning
-     - その行の SCF が収束しなかった（後述）、または ``hwave_sc`` の固有値
-       ソルバーが収束しなかった（ ``lambda``\ ）。info として: 最後の SCF の残差が
-       有限でなかった（ ``scf_residual``\ ）。
+     - 保持
+     - その行の SCF が収束しなかった（後述）。また ``hwave_sc`` の固有値
+       ソルバーが収束しなかった（ ``lambda`` は NaN）。info として: 最後の SCF の
+       残差が有限でなかった（ ``scf_residual`` は NaN）。
    * - ``instability``
      - warning
+     - 保持
      - あるチャネルの静的な χ の最小値が負（後述）。
    * - ``unavailable``
      - info または warning
+     - 欠損
      - そのセルでは staggered 磁化が存在しない。格子が広がるどの軸に沿っても
        一サイトのセル（通常の強磁性のセル）では info、そのような軸に沿って奇数の
        セルでは warning。
    * - ``needs_option``
      - info
+     - 欠損（FLEX の ``m_uniform`` は保持）
      - ``order_options`` のキーが足りない（ `秩序変数のオプション`_ を参照）。
    * - ``needs_input``
      - info
+     - 欠損
      - 入力ファイルなしで開いた計算。入力を必要とする要求された列をすべて
        一つの問題が挙げます。 ``MissingConfigError`` の場合も。
    * - ``no_q_in_cell``
      - info
+     - 欠損
      - 磁気セルに :math:`Q \ne 0` がなく、電荷秩序を測れない
        （ ``charge_order``\ 、 ``charge_order_q``\ ）。
    * - ``multi_valued``
      - info
+     - 欠損
      - 化学ポテンシャルが複数ある（ ``mu``\ ）。
    * - ``legacy``
      - info
+     - 保持
      - 古い形式のファイルを読んだ（ ``legacy=True``\ ）。
    * - ``su2_broken``
      - info
+     - 保持
      - χ のスピン上向きと下向きのブロックが異なる。値はスピン上向きの行の
        ものです。
 
 警告が付いた値も残ります。警告は値の読み方を示すもので、値を隠しはしません。
+
+None と NaN
+-----------
+
+欠損値は ``"float"`` の列では NaN、それ以外の列では None です。読み込み関数や
+カスタム観測量が返す float の NaN（固有値ソルバーが収束しなかったときの
+``lambda`` など）も NaN です。値のある行だけを残すには両方を調べます:
+
+.. code-block:: python
+
+   import math
+
+   def present(value):
+       return value is not None and not (isinstance(value, float)
+                                         and math.isnan(value))
+
+   rows = [r for r in table.to_records() if present(r["lambda"])]
+
+値がない理由は、その行の問題が示します。
 
 収束しなかった計算
 ------------------
@@ -429,8 +522,13 @@ None）です。 ``columns`` は、その問題が影響する要求された列
 ``scan`` は行ごとに一つ ``not_converged`` の警告を記録します。警告は要求された
 SCF 由来の列の最初のものに付き、それらすべてを挙げます。SCF 由来の列は
 ``scf_*``\ 、エネルギー、秩序の列で、FLEX の計算に限り ``lambda`` と χ の列も
-含みます。状態は ``scf_*`` の列を要求していなくても読まれます。状態が読めない
-場合はこの警告は付かず、要求されていれば ``scf_*`` の列がその失敗を示します。
+含みます。状態は ``scf_*`` の列を要求していなくても読まれます。次の場合は
+この警告は付きません:
+
+- SCF 由来の組み込みの列を一つも要求していない（カスタム観測量だけの表。状態を
+  見るには ``"scf_status"`` を加えてください）。
+- 状態が読めない（要求されていれば ``scf_*`` の列がその失敗を示します）。
+- RPA モードの ``hwave_sc`` の入力（後述）。
 
 ``lambda`` が SCF 由来になるのは、 ``[eliashberg]`` テーブルを持つ FLEX モードの
 入力だけです。このとき ``hwave_sc`` はその計算自身の最後の反復を使います。
@@ -462,16 +560,49 @@ SCF 由来の列の最初のものに付き、それらすべてを挙げます�
 パラメータとそれ以外の要求された組み込みの列を一つの ``needs_input`` の情報が
 挙げます。カスタム観測量は呼ばれます。
 
-strict モード
--------------
+例外と strict モード
+--------------------
 
 ``strict=True`` を指定すると、 ``scan`` は、問題としては error か warning に
-なるはずの最初の例外を、記録せずに送出します。送出されるのは元の例外オブジェクト
-（たとえば読み込み関数の ``MissingOutputError``\ ）です。対象は、読み込み関数や
-カスタム観測量の ``ResultsError`` または ``ValueError``\ 、および開けなかった対象の
-``ResultsError`` または ``OSError`` です。例外から生じない問題は送出されません:
-型の合わない値、 ``not_converged`` と ``instability`` の警告、 ``unavailable``\ 、
-すべての info です。
+なるはずの最初の例外を、記録せずに送出します:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 34 18 18
+
+   * - 送出元
+     - 例外
+     - 記録
+     - ``strict=True``
+   * - 対象を開くとき
+     - ``ResultsError``\ 、 ``OSError``\ 、 ``ValueError``
+     - ``error``\ （パスだけの行）
+     - 送出
+   * - ``Run.param``\ 、組み込みの読み込み関数、カスタム観測量
+     - ``MissingOutputError``
+     - ``missing_output`` の警告
+     - 送出
+   * - 同上
+     - ``MissingConfigError``
+     - ``needs_input`` の情報
+     - 記録
+   * - 同上
+     - それ以外の ``ResultsError``\ 、 ``ValueError``\ （ ``LinAlgError`` を含む）
+     - ``error``
+     - 送出
+   * - 組み込みの読み込み関数のみ
+     - ``OSError``\ 、 ``EOFError``\ 、 ``zipfile.BadZipFile``\ （壊れたファイル）
+     - ``error``
+     - 送出
+   * - すべて
+     - それ以外の例外（カスタム観測量では ``OSError`` も）
+     - 記録しない
+     - そのまま伝わる
+
+``Problem.exception`` は捕捉した例外のクラスを保持し、 ``strict=True`` は元の
+例外オブジェクトを送出します。例外から生じない問題は送出されません: 型の合わない
+値、 ``not_converged`` と ``instability`` の警告、 ``unavailable``\ 、
+``legacy``\ 、 ``su2_broken``\ 、その他すべての info です。
 
 制限
 ----

@@ -93,9 +93,12 @@ Every column has a type (``table.types[name]``, one of
        reciprocal lattice vectors.
      - None
    * - ``"object"``
-     - A parameter whose values have no single simpler type, such as
-       ``CellShape``: None, bool, int, float, str, ``Fraction``, date and
-       time values, and tuples of these (a list is stored as a tuple).
+     - Parameters only (not custom observables): a parameter whose values
+       have no single simpler type, such as ``CellShape``. None, bool, int,
+       float, str, ``Fraction``, date and time values, and tuples of these
+       (a list is stored as a tuple). A subclass of ``Fraction`` or of a
+       date or time class, and a tzinfo other than ``datetime.timezone``,
+       are refused, so that every cell is immutable.
      - None
 
 The table is read-only:
@@ -110,6 +113,12 @@ The table is read-only:
 - ``table.undefined[name]`` lists the rows where a column does not apply.
 - ``table.meta`` records how the table was made: ``legacy``,
   ``order_options``, ``order_options_ignored`` and ``reader_version``.
+
+Writing into a column raises ``ValueError`` (the arrays are read-only);
+take a copy with ``numpy.array(table.columns[name])`` to change values.
+``==`` between two tables is identity: two scans of the same runs are
+different objects, so compare their ``to_records()`` instead (NaN is not
+equal to NaN there).
 
 ``lambda`` is a Python keyword, so write ``record["lambda"]``. For pandas,
 ``pandas.DataFrame(table.to_records())`` gives a data frame; there too use
@@ -126,6 +135,14 @@ the key. A bare name gets the type of its values: ``"bool"``, ``"int"``,
 with no value at all also gets ``"object"``. A ``(name, type)`` pair fixes the
 type, for example ``("T", "float")``. A value that does not fit a fixed type
 is missing, with an ``error`` problem.
+
+A key that the input does not set and the solver has no default for
+gives None. A misspelled name therefore gives a column of None, of type
+``"object"``, with no problem; check ``table.types`` after a scan. Fixing
+the type, as in ``params=[("U", "float")]``, makes such a column a float
+column of NaN. When ``Run.param`` raises, the cell is missing and the
+exception is recorded as for any reader (see `Exceptions and strict
+mode`_).
 
 A parameter cannot have the name of an observable in the same scan. The
 error message suggests reading the parameter through a custom observable
@@ -164,23 +181,25 @@ Custom observables
 ==================
 
 A custom observable is a ``(name, type, callable)`` tuple. ``type`` is one of
-``"str"``, ``"int"``, ``"float"``, ``"bool"`` and ``"q"``. ``scan`` calls the
-callable once per row, with the opened ``Run``, also for a run opened
-without its input file. What it returns is checked as follows:
+``"str"``, ``"int"``, ``"float"``, ``"bool"`` and ``"q"`` (``"object"`` is
+for parameters only). ``scan`` calls the callable once per row, with the
+opened ``Run``, also for a run opened without its input file. What it
+returns is checked as follows:
 
 - ``None`` gives a missing value, with no problem.
 - A value of the wrong type (a bool for an ``"int"`` column, a q with a NaN)
   is missing, with an ``error`` problem.
-- When the callable raises:
-
-  - ``hr.MissingOutputError``: a ``missing_output`` warning;
-  - ``hr.MissingConfigError``: a ``needs_input`` info (``run.param`` raises
-    it for a run opened without its input file);
-  - any other ``hr.ResultsError``, or a ``ValueError``: an ``error``;
-  - any other exception, such as ``TypeError``, ``KeyError`` or
-    ``OSError``, propagates and stops the scan. These usually mean a bug in
-    the callable. To have a failure recorded instead, raise
-    ``ValueError``.
+- A ``"q"`` value must be a Python tuple or list of three finite real
+  numbers. A numpy array is refused; return ``tuple(float(x) for x in q)``.
+- A float NaN is stored as NaN, which cannot be told from a missing value;
+  return None for "no value".
+- When the callable raises a ``hr.ResultsError`` or a ``ValueError``, the
+  failure is recorded (see `Exceptions and strict mode`_; ``run.param``
+  raises ``hr.MissingConfigError``, a ``needs_input`` info, for a run
+  opened without its input file). Any other exception, such as
+  ``TypeError``, ``KeyError`` or ``OSError``, propagates and stops the
+  scan: it usually means a bug in the callable. To have a failure
+  recorded instead, raise ``ValueError``.
 
 Built-in observables
 ====================
@@ -239,7 +258,8 @@ read by default (all 20 of them, in that order).
        ``prod(CellShape)``. FLEX writes ``Sx`` and ``Sy`` for every run with
        a spin index in its one-body term (``enable_spin_orbital`` or a
        spin-resolved, 9-column Transfer); they are used whenever the file
-       has them, and taken as 0 when it has neither.
+       has them, and taken as 0 when it has neither (see `The FLEX uniform
+       magnetization`_).
    * - ``m_staggered``
      - float
      - UHFr, UHFk
@@ -270,8 +290,11 @@ read by default (all 20 of them, in that order).
      - any mode with an ``[eliashberg]`` table
      - The leading eigenvalue of ``hwave_sc``
        (``read_pairing_eigenvalues(run).leading``): the largest real part
-       in the configured sector. NaN, with a ``not_converged`` warning, when
-       the eigen-solver did not converge.
+       in the configured sector. Defined by a top-level ``[eliashberg]``
+       table (exact case) in any mode. NaN, with a ``not_converged``
+       warning, when the eigen-solver did not converge. A legacy file that
+       records no convergence flag gives its value with no warning (only
+       the ``legacy`` info).
    * - ``chi_s_max``, ``chi_c_max``
      - float
      - RPA, FLEX
@@ -319,7 +342,8 @@ reader returns:
 
 The antiferromagnetic point of a square lattice is therefore
 ``(-0.5, -0.5, 0.0)`` in a χ column and ``(0.5, 0.5, 0.0)`` in an order
-column. Map both to one range before you compare them:
+column. Compare q values modulo 1, for example by mapping both to one
+range:
 
 .. code-block:: python
 
@@ -359,11 +383,39 @@ them in ``order_options``, a dict with the keys of
      - ``site_of_orbital``
      - ``m_uniform`` of a run with several orbitals per cell (without it,
        one site per orbital is assumed and a ``needs_option`` info says so)
+   * - RPA, other
+     - none
+     - (every given key is listed as ignored)
 
 The same options apply to every row of the scan, so scan runs of one
 lattice together. ``table.meta["order_options_ignored"]`` lists, for each
 mode in the table, the given keys that the mode does not take. An unknown
 key raises ``ValueError``.
+
+The FLEX uniform magnetization
+------------------------------
+
+For a FLEX run,
+
+.. math::
+
+   m_\mathrm{uniform} = \frac{|(S_x, S_y, S_z)|}
+   {N_\mathrm{site} \times \mathrm{prod(CellShape)}},
+
+where :math:`S_x, S_y, S_z` are the lattice totals of the energy file and
+:math:`N_\mathrm{site}` is the number of sites of the cell. The unit is
+:math:`\hbar`, as for UHF (a fully polarized spin-1/2 site has 1/2).
+:math:`N_\mathrm{site}` comes from the Geometry file of the input (its
+physical orbitals), so the input file is needed. By default every orbital
+is a site; for two orbitals that form one site, group them:
+
+.. code-block:: python
+
+   table = hr.scan(hr.find_runs("flex_sweep"), observables=["m_uniform"],
+                   order_options={"site_of_orbital": [0, 0]})
+
+An energy file without ``Sz``, a spin-orbital run without ``Sx`` and
+``Sy``, and a file with only one of them give an ``error``.
 
 Missing values and problems
 ===========================
@@ -383,64 +435,110 @@ A ``Problem`` has the fields ``row``, ``column`` (the first entry of
 exception that was caught, or None). ``columns`` lists every requested
 column the problem affects, in table order. For example, one missing
 ``energy.dat`` gives a single problem that lists ``energy_total``, ``ncond``
-and ``mu``; it does not give three. The problems are sorted by row, then by
-column.
+and ``mu``; it does not give three. Select the problems of a column with
+``col in p.columns``, not ``p.column == col``:
+
+.. code-block:: python
+
+   lam = [p for p in table.problems if "lambda" in p.columns]
+   bad = [p for p in table.problems if p.severity != "info"]
+
+The column order is fixed: ``path``, ``mode``, the parameters, then the
+observables. The problems are sorted by row (problems of no row first),
+then by the position of ``column`` (problems of no column first), then in
+the order they were recorded. The HTML view lists only the errors and
+warnings; the infos are in ``table.problems``.
+
+The kinds (``hr.PROBLEM_KINDS``), with what happens to the cell:
 
 .. list-table::
    :header-rows: 1
-   :widths: 18 14 68
+   :widths: 18 13 14 55
 
    * - Kind
      - Severity
+     - Cell
      - When
    * - ``error``
      - error
-     - A reader or a custom observable raised a ``ResultsError`` or a
-       ``ValueError``; a value did not fit its column type; a target could
-       not be opened (its row has only the path; ``column`` is None and
-       ``columns`` is empty).
+     - missing
+     - A reader, ``Run.param`` or a custom observable raised (see
+       `Exceptions and strict mode`_); a value did not fit its column type;
+       a target could not be opened (its row has only the path; ``column``
+       is None and ``columns`` is empty).
    * - ``missing_output``
      - warning
+     - missing
      - An output file is not configured or not written
        (``MissingOutputError``).
    * - ``not_converged``
      - warning
-     - The SCF of the row did not converge (see below), or the eigen-solver
-       of ``hwave_sc`` did not converge (``lambda``). As an info: the last
-       SCF residual was not finite (``scf_residual``).
+     - kept
+     - The SCF of the row did not converge (see below). Also the
+       eigen-solver of ``hwave_sc`` did not converge (``lambda`` is NaN),
+       and, as an info, the last SCF residual was not finite
+       (``scf_residual`` is NaN).
    * - ``instability``
      - warning
+     - kept
      - The static χ of a channel has a negative minimum (see below).
    * - ``unavailable``
      - info or warning
+     - missing
      - No staggered magnetization exists for the cell: info for a cell
        with one site along every axis the lattice extends along (the
        ordinary ferromagnetic cell), warning for a cell that is odd along
        such an axis.
    * - ``needs_option``
      - info
+     - missing (FLEX ``m_uniform``: kept)
      - An ``order_options`` key is missing (see `Order options`_).
    * - ``needs_input``
      - info
+     - missing
      - A run opened without its input file: one problem lists every
        requested column that needs the input. Also a ``MissingConfigError``.
    * - ``no_q_in_cell``
      - info
+     - missing
      - The magnetic cell has no :math:`Q \ne 0`, so no charge order can be
        measured (``charge_order``, ``charge_order_q``).
    * - ``multi_valued``
      - info
+     - missing
      - Several chemical potentials (``mu``).
    * - ``legacy``
      - info
+     - kept
      - A file in an older layout was read (with ``legacy=True``).
    * - ``su2_broken``
      - info
+     - kept
      - The spin-up and spin-down blocks of χ differ; the values are those
        of the spin-up row.
 
 The values next to a warning are kept. A warning says how to read a value;
 it does not hide it.
+
+None and NaN
+------------
+
+A missing value is NaN in a ``"float"`` column and None in every other
+column. A float NaN that a reader or a custom observable gives (such as
+``lambda`` of an eigen-solver that did not converge) is also NaN. To keep
+the rows that have a value, test both:
+
+.. code-block:: python
+
+   import math
+
+   def present(value):
+       return value is not None and not (isinstance(value, float)
+                                         and math.isnan(value))
+
+   rows = [r for r in table.to_records() if present(r["lambda"])]
+
+The problems of a row say why a value is absent.
 
 Runs that did not converge
 --------------------------
@@ -450,9 +548,13 @@ For a UHFr, UHFk or FLEX run whose status is ``"not_converged"`` or
 attached to the first requested SCF-derived column and lists all of them.
 The SCF-derived columns are the ``scf_*``, energy and order columns, and,
 for FLEX runs only, ``lambda`` and the χ columns. The status is read
-even when no ``scf_*`` column is requested. When the status cannot be read,
-this warning is left out; the ``scf_*`` columns, when requested, report
-the failure.
+even when no ``scf_*`` column is requested. The warning is left out when:
+
+- no SCF-derived built-in column is requested (a scan of custom
+  observables only; add ``"scf_status"`` to see the status);
+- the status cannot be read (the ``scf_*`` columns, when requested, report
+  the failure);
+- the run is an RPA-mode ``hwave_sc`` input (see below).
 
 ``lambda`` is SCF-derived only for a FLEX-mode input with an
 ``[eliashberg]`` table, where ``hwave_sc`` works on the run's own last
@@ -487,17 +589,51 @@ its output files. Such a row reads only the columns that need no input:
 parameters are empty. One ``needs_input`` info lists the parameters and the
 other requested built-in columns. Custom observables are still called.
 
-Strict mode
------------
+Exceptions and strict mode
+--------------------------
 
 With ``strict=True``, ``scan`` raises the first caught exception whose
-problem would be an error or a warning, instead of recording it. The
-exception is the original object, for example the ``MissingOutputError``
-of a reader. This covers a ``ResultsError`` or ``ValueError`` of a reader or
-a custom observable, and a ``ResultsError`` or ``OSError`` of a target that
-cannot be opened. Problems that come from no exception never raise: a value
-of the wrong type, the ``not_converged`` and ``instability`` warnings,
-``unavailable``, and every info.
+problem would be an error or a warning, instead of recording it:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 34 18 18
+
+   * - Raised by
+     - Exception
+     - Recorded as
+     - ``strict=True``
+   * - opening a target
+     - ``ResultsError``, ``OSError``, ``ValueError``
+     - ``error`` (row with the path only)
+     - raises
+   * - ``Run.param``, a built-in reader, a custom observable
+     - ``MissingOutputError``
+     - ``missing_output`` warning
+     - raises
+   * - the same
+     - ``MissingConfigError``
+     - ``needs_input`` info
+     - recorded
+   * - the same
+     - any other ``ResultsError``, ``ValueError`` (``LinAlgError``
+       included)
+     - ``error``
+     - raises
+   * - a built-in reader only
+     - ``OSError``, ``EOFError``, ``zipfile.BadZipFile`` (a damaged file)
+     - ``error``
+     - raises
+   * - anything
+     - any other exception (from a custom observable also ``OSError``)
+     - not recorded
+     - propagates
+
+``Problem.exception`` keeps the class of the caught exception, and
+``strict=True`` raises the original object. Problems that come from no
+exception are never raised: a value of the wrong type, the
+``not_converged`` and ``instability`` warnings, ``unavailable``,
+``legacy``, ``su2_broken`` and every other info.
 
 Limitations
 -----------
