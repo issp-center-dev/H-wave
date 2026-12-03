@@ -850,8 +850,9 @@ def scan(targets, *, observables=(), params=(), legacy=False, order_options=None
         if not run.config_free and run.mode not in modes:
             modes.append(run.mode)
         if run.config_free:
-            needs = param_names + [n for n in builtin_requested
-                                   if not _BUILTINS[n].config_free_ok]
+            needs = param_names + [n for n in _BUILTINS
+                                   if n in builtin_requested
+                                   and not _BUILTINS[n].config_free_ok]
             if needs:
                 row.note("needs_input", "info",
                          "the run at {} was opened without its input file; these "
@@ -976,15 +977,17 @@ def _scf_derived(builtin, run):
 
 def _scf_row_warning(row):
     """The ``not_converged`` warning of a row whose SCF did not converge: on
-    the first requested SCF-derived column, listing all of them (in the
-    requested order). The status is read through ``peek``: a failed read
+    the first requested SCF-derived column, listing all of them (in table
+    order, the order of every ``Problem.columns``). The status is read through ``peek``: a failed read
     records nothing here (the ``scf_*`` columns report it)."""
     run = row.run
     if not run.config_free and run.mode not in _SCF_MODES:
         return
     columns = []
-    for name in row.requested:
-        builtin = _BUILTINS[name]
+    requested = set(row.requested)
+    for name, builtin in _BUILTINS.items():
+        if name not in requested:
+            continue
         if name in row.undefined or not _scf_derived(builtin, run):
             continue
         if run.config_free and not builtin.config_free_ok:

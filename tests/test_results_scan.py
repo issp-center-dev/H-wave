@@ -872,7 +872,7 @@ class TestScanConvergence(unittest.TestCase):
             t = scan([self.uhfk], observables=["ncond", "scf_status"])
         (p,) = t.problems
         self.assertEqual((p.kind, p.column, p.columns),
-                         ("not_converged", "ncond", ("ncond", "scf_status")))
+                         ("not_converged", "scf_status", ("scf_status", "ncond")))
         self.assertTrue(p.message.startswith(
             "SCF failed (number of steps unknown): "), p.message)
 
@@ -912,6 +912,27 @@ class TestScanConvergence(unittest.TestCase):
         (p,) = t.problems
         self.assertEqual((p.kind, p.column, p.columns),
                          ("not_converged", "ncond", ("ncond",)))
+
+    def test_columns_in_table_order(self):
+        """Every kind of problem lists its columns in table order (the
+        registration order of the built-ins), whatever the requested order."""
+        toml = copy_fixture("uhfk_u8")
+        (toml.parent / "output" / "energy.dat").unlink()
+        t = scan([toml], observables=["mu", "ncond", "energy_total"])
+        self.assertEqual([p.columns for p in t.problems],
+                         [("energy_total", "ncond", "mu")])
+        t = scan([self.uhfk_nc], observables=["m_uniform", "ncond", "scf_status"])
+        (w,) = _of_kind(t, "not_converged")
+        self.assertEqual((w.column, w.columns),
+                         ("scf_status", ("scf_status", "ncond", "m_uniform")))
+        free = open_output(self.uhfk.parent / "output" / "energy.dat")
+        t = scan([free], observables=["charge_order", "m_uniform", "ncond"])
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.columns),
+                         ("needs_input", ("m_uniform", "charge_order")))
+        order = list(scan_module._BUILTINS)
+        for p in t.problems:
+            self.assertEqual(list(p.columns), sorted(p.columns, key=order.index))
 
     def test_missing_energy_file(self):
         toml = copy_fixture("uhfk_u8")
@@ -1012,7 +1033,7 @@ class TestScanScfMore(unittest.TestCase):
         self.assertIn("residual not finite", infos[0].message)
         # and the row warning, since the run did not converge
         self.assertEqual([p.columns for p in t.problems if p.severity == "warning"],
-                         [("scf_residual", "scf_status")])
+                         [("scf_status", "scf_residual")])
 
     def test_rpa_undefined(self):
         never = mock.Mock(side_effect=AssertionError("read"))
@@ -1185,8 +1206,11 @@ class TestScanOrderUHFk(unittest.TestCase):
         self.assertAlmostEqual(r["charge_order"], amplitude[best], delta=1e-10)
         self.assertEqual(r["charge_order_q"], best)
         self.assertLessEqual(r["m_staggered"], 1e-8)
-        # no magnetic order: |M(Q)| is at the 1e-10 floor of the reader, so
-        # whether a vector is given depends on the BLAS; not asserted
+        # no magnetic order: |M(Q)| is SCF noise near the reader's absolute
+        # floor ORDER_FLOOR = 1e-10 (order.py:122, applied in _ordering_vector,
+        # order.py:310): None with numpy 2, (0, 0, 0) with numpy 1.26/OpenBLAS
+        self.assertIn(r["m_ordering_q"], (None, (0.0, 0.0, 0.0)))
+        self.assertLess(r["mean_local_moment"], 1e-8)
         self.assertEqual(t.problems, ())
 
     def test_q_ranges(self):
