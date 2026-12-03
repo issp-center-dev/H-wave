@@ -1774,6 +1774,75 @@ class TestScanDefaults(unittest.TestCase):
                          ("needs_input", "info", ("lambda",)))
 
 
+class TestScanDocs(unittest.TestCase):
+    """The examples of docs/*/source/howtouse/results_scan.rst, run as
+    written, in a directory holding ``sweep/``: two copies of the
+    ``sc_static`` tree, one with both inputs and one with ``input.toml``
+    only (three runs)."""
+
+    @classmethod
+    def setUpClass(cls):
+        tree = fixture("sc_static").parent
+        cls.cwd = Path(tempfile.mkdtemp(prefix="scan-docs-"))
+        shutil.copytree(tree, cls.cwd / "sweep" / "a")
+        shutil.copytree(tree, cls.cwd / "sweep" / "b")
+        (cls.cwd / "sweep" / "b" / "input_triplet.toml").unlink()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.cwd, ignore_errors=True)
+
+    def setUp(self):
+        here = os.getcwd()
+        os.chdir(self.cwd)
+        self.addCleanup(os.chdir, here)
+
+    def test_docs_example(self):
+        import hwave.results as hr
+
+        table = hr.scan(hr.find_runs("sweep"), params=["T", "filling"],
+                        observables=["lambda", "chi_s_max", "chi_s_max_q"])
+        records = table.to_records()
+        self.assertEqual(len(records), 3)
+        self.assertEqual(table.problems, ())
+        for record in records:
+            self.assertEqual(record["T"], 0.1)
+            self.assertEqual(record["filling"], 0.75)
+            self.assertTrue(math.isfinite(record["lambda"]))
+            self.assertTrue(math.isfinite(record["chi_s_max"]))
+            self.assertEqual(len(record["chi_s_max_q"]), 3)
+        self.assertEqual(table.types["T"], "float")
+        # the singlet input of copy a is the record shown on the page
+        self.assertAlmostEqual(records[0]["lambda"], 0.722338557, delta=1e-9)
+
+    def test_docs_custom_observable(self):
+        import hwave.results as hr
+
+        def onsite_u(run):
+            """The CoulombIntra value of orbital 1 at R = 0 (the interaction
+            file of a UHFk, RPA or FLEX input)."""
+            files = run.config["file"]["input"]["interaction"]
+            path = run.root / files.get("path_to_input", "") / files["CoulombIntra"]
+            for line in path.read_text().splitlines():
+                words = line.split()
+                if len(words) == 7 and words[:5] == ["0", "0", "0", "1", "1"]:
+                    return float(words[5])
+            raise ValueError("no on-site entry of orbital 1 in {}".format(path))
+
+        table = hr.scan(hr.find_runs("sweep"), params=["T", "filling"],
+                        observables=["lambda", ("U_intra", "float", onsite_u)])
+        self.assertEqual(list(table.columns["U_intra"]), [0.4, 0.4, 0.4])
+        self.assertEqual(table.problems, ())
+
+    def test_docs_wrap(self):
+        def wrap(q):
+            """q in [-1/2, 1/2) on every axis."""
+            return tuple(float(x) for x in np.mod(np.add(q, 0.5), 1.0) - 0.5)
+
+        self.assertTrue(wrap((0.5, 0.5, 0.0)) == wrap((-0.5, -0.5, 0.0)))
+        self.assertEqual(wrap((0.5, 0.5, 0.0)), (-0.5, -0.5, 0.0))
+
+
 def _raise(exc):
     raise exc
 
