@@ -14,10 +14,12 @@ missing value. An object cell holds only ``None``, ``bool``, ``int``,
 ``datetime.time``, ``datetime.datetime`` and tuples of these (lists are
 stored as tuples); anything else cannot be stored frozen.
 """
+import dataclasses
 import datetime
 import html
 import math
 import numbers
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -28,7 +30,7 @@ import numpy as np
 
 from hwave.results._frozen import _freeze, _read_only
 
-__all__ = ["COLUMN_TYPES", "PROBLEM_KINDS", "Problem", "ScanTable"]
+__all__ = ["COLUMN_TYPES", "PROBLEM_KINDS", "Problem", "ScanTable", "scan"]
 
 #: the types of a column
 COLUMN_TYPES = ("str", "int", "float", "bool", "q", "object")
@@ -442,3 +444,442 @@ def _build_table(names, types, cells, problems, undefined, meta):
                      problems=tuple(problems),
                      undefined={k: tuple(v) for k, v in undefined.items()},
                      meta=dict(meta))
+
+
+# --------------------------------------------------------------------------
+# scan()
+
+#: the keys of ``order_options``
+ORDER_OPTION_KEYS = ("site_of_orbital", "site_positions", "lattice_shape")
+
+#: the ``order_options`` keys the readers of each mode take
+_ORDER_OPTIONS_TAKEN = {
+    "UHFr": ("site_of_orbital", "site_positions", "lattice_shape"),
+    "UHFk": ("site_of_orbital", "site_positions"),
+    "FLEX": ("site_of_orbital",),
+}
+
+
+@dataclass(frozen=True)
+class _Cell:
+    """What a built-in observable gives for one row: the value (None when
+    missing) and the problems it notes (``row`` None; the driver sets it)."""
+    value: object = None
+    problems: tuple = ()
+
+
+@dataclass(frozen=True)
+class _BuiltIn:
+    """A built-in observable.
+
+    ``keys`` are the reader-cache keys the column reads: a tuple for every
+    mode, or a mapping from a mode to its tuple (``None`` for the other
+    modes). ``config_free_ok`` columns are read for runs opened without
+    their input file; ``defined(run)`` decides, from the input alone,
+    whether the column applies to a run; ``read(row)`` returns a
+    :class:`_Cell`, reading through ``row.get``/``row.peek``."""
+    name: str
+    type: str
+    group: str
+    keys: object
+    config_free_ok: bool
+    defined: object
+    read: object
+
+    def keys_for(self, mode):
+        if isinstance(self.keys, Mapping):
+            return tuple(self.keys.get(mode, self.keys.get(None, ())))
+        return tuple(self.keys)
+
+
+#: the built-in observables by name, in table order
+_BUILTINS = {}
+
+
+class _ReadFailed(Exception):
+    """A reader call of the row failed; its problem is recorded."""
+
+
+def _exception_name(exc):
+    cls = type(exc)
+    return "{}.{}".format(cls.__module__, cls.__qualname__)
+
+
+def _classify(exc):
+    """``(kind, severity)`` of a caught exception, or None when it must
+    propagate."""
+    from hwave.results.errors import (
+        MissingConfigError, MissingOutputError, ResultsError)
+    if isinstance(exc, MissingOutputError):
+        return "missing_output", "warning"
+    if isinstance(exc, MissingConfigError):
+        return "needs_input", "info"
+    if isinstance(exc, (ResultsError, ValueError)):
+        return "error", "error"
+    return None
+
+
+class _Row:
+    """The reads of one row: every reader call is made once per row (its
+    result or its exception is cached under a key), and a failure is
+    recorded once, listing every requested column that depends on it."""
+
+    def __init__(self, index, run, legacy, order_options, requested, strict):
+        self.index = index
+        self.run = run
+        self.legacy = legacy
+        self.order_options = order_options
+        self.requested = tuple(requested)
+        self.strict = strict
+        self.problems = []
+        self._cache = {}
+        self._recorded = set()
+
+    def _load(self, key, fn):
+        if key not in self._cache:
+            try:
+                self._cache[key] = (fn(), None)
+            except Exception as exc:
+                if _classify(exc) is None:
+                    raise
+                self._cache[key] = (None, exc)
+        return self._cache[key]
+
+    def dependents(self, key):
+        """The requested built-in columns that read ``key`` for this run, in
+        table order: for a run opened without its input file the columns
+        read for such runs, otherwise the columns defined for the run's
+        mode."""
+        requested = set(self.requested)
+        run = self.run
+        if run.config_free:
+            return tuple(name for name, b in _BUILTINS.items()
+                         if name in requested and b.config_free_ok
+                         and key in b.keys_for(None))
+        return tuple(name for name, b in _BUILTINS.items()
+                     if name in requested and key in b.keys_for(run.mode)
+                     and b.defined(run))
+
+    def get(self, key, fn, columns=None):
+        """The result of ``fn()``, called once per row under ``key``. A
+        failure is recorded once (for ``columns``, default the requested
+        dependents of ``key``) and raises :class:`_ReadFailed`."""
+        value, exc = self._load(key, fn)
+        if exc is None:
+            return value
+        if key not in self._recorded:
+            self._recorded.add(key)
+            self.fail(exc, columns if columns is not None else self.dependents(key))
+        raise _ReadFailed(key)
+
+    def peek(self, key, fn):
+        """``(result, None)`` or ``(None, exception)`` of the cached call
+        ``fn()`` under ``key``, recording nothing; a later :meth:`get` of
+        ``key`` records the failure."""
+        return self._load(key, fn)
+
+    def fail(self, exc, columns):
+        """Record the caught exception ``exc`` for ``columns``; with
+        ``strict`` an error or warning re-raises ``exc`` itself."""
+        kind, severity = _classify(exc)
+        self.problems.append(_problem_for(self.index, columns, kind, severity,
+                                          "{}: {}".format(type(exc).__name__, exc),
+                                          _exception_name(exc)))
+        if self.strict and severity in ("error", "warning"):
+            raise exc
+
+    def note(self, kind, severity, message, columns):
+        """Record a problem that comes from no exception."""
+        self.problems.append(_problem_for(self.index, columns, kind, severity,
+                                          message, None))
+
+
+def _problem_for(row, columns, kind, severity, message, exception):
+    columns = tuple(columns)
+    return Problem(row=row, column=columns[0] if columns else None, columns=columns,
+                   kind=kind, severity=severity, message=message, exception=exception)
+
+
+def _refuse_single(what, value):
+    from hwave.results.run import Run
+    if isinstance(value, (str, bytes, os.PathLike, Run)):
+        raise TypeError("{} must be a list (or another iterable), got {}; wrap a "
+                        "single target in a list".format(what, type(value).__name__)
+                        if what == "targets" else
+                        "{} must be a list (or another iterable) of items, got {}; "
+                        "wrap a single item in a list".format(what, type(value).__name__))
+
+
+def _check_arguments(targets, observables, params, legacy, order_options, strict):
+    from hwave.results.run import Run
+    for what, value in (("targets", targets), ("observables", observables),
+                        ("params", params)):
+        _refuse_single(what, value)
+    if isinstance(params, Mapping):
+        raise TypeError("params must be a list of names or (name, type) pairs, not a "
+                        "mapping")
+    targets, observables, params = list(targets), list(observables), list(params)
+    for what, value in (("legacy", legacy), ("strict", strict)):
+        if not isinstance(value, bool):
+            raise TypeError("{} must be True or False, got {!r}".format(what, value))
+    for i, item in enumerate(targets):
+        if not isinstance(item, (Run, str, os.PathLike)):
+            raise TypeError("targets[{}] must be a Run, a path to an input TOML file "
+                            "or a run directory, got {}".format(i, type(item).__name__))
+    custom_types = tuple(t for t in COLUMN_TYPES if t != "object")
+    obs = []
+    for i, item in enumerate(observables):
+        if isinstance(item, str):
+            if item not in _BUILTINS:
+                raise ValueError("observables[{}]: unknown observable {!r} (built-in "
+                                 "observables: {})".format(
+                                     i, item, ", ".join(_BUILTINS) or "none"))
+            obs.append((item, _BUILTINS[item].type, None))
+        elif (isinstance(item, tuple) and len(item) == 3 and isinstance(item[0], str)
+              and isinstance(item[1], str) and item[1] in custom_types
+              and callable(item[2])):
+            obs.append(item)
+        else:
+            raise TypeError(
+                "observables[{}] must be the name of a built-in observable or a "
+                "(name, type, callable) tuple with type one of {}, got {!r}".format(
+                    i, ", ".join(custom_types), item))
+    pars = []
+    for i, item in enumerate(params):
+        if isinstance(item, str):
+            pars.append((item, None))
+        elif (isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], str)
+              and isinstance(item[1], str) and item[1] in COLUMN_TYPES):
+            pars.append(item)
+        else:
+            raise TypeError("params[{}] must be a name or a (name, type) tuple with "
+                            "type one of {}, got {!r}".format(
+                                i, ", ".join(COLUMN_TYPES), item))
+    if order_options is not None:
+        if not isinstance(order_options, Mapping):
+            raise TypeError("order_options must be None or a mapping, got {}".format(
+                type(order_options).__name__))
+        for key in order_options:
+            if key not in ORDER_OPTION_KEYS:
+                raise ValueError("order_options: unknown key {!r} (keys: {})".format(
+                    key, ", ".join(ORDER_OPTION_KEYS)))
+        order_options = dict(order_options)
+    names = ["path", "mode"] + [p[0] for p in pars] + [o[0] for o in obs]
+    seen = set()
+    param_names = {p[0] for p in pars}
+    obs_names = {o[0] for o in obs}
+    for name in names:
+        if name in seen:
+            message = "duplicate column name {!r}".format(name)
+            if name in param_names and name in obs_names:
+                message += (
+                    "; the parameter and the observable cannot share a column: "
+                    "expose the parameter through a custom observable such as "
+                    "(\"{0}_param\", \"float\", lambda run: run.param(\"{0}\"))"
+                    .format(name))
+            raise ValueError(message)
+        seen.add(name)
+    return targets, obs, pars, order_options
+
+
+def _open(item):
+    """The Run of a target: a Run as is, a directory through
+    :func:`discover_run`, anything else through :func:`open_run`."""
+    from hwave.results.discovery import discover_run
+    from hwave.results.run import Run, open_run
+    if isinstance(item, Run):
+        return item
+    path = os.fsdecode(item)
+    if os.path.isdir(path):
+        return discover_run(path)
+    return open_run(path)
+
+
+def _infer_type(values):
+    present = [v for v in values if v is not None]
+    if not present:
+        return "object"
+    if all(_is_bool(v) for v in present):
+        return "bool"
+    if all(isinstance(v, numbers.Integral) and not _is_bool(v) for v in present):
+        return "int"
+    if all(_is_real(v) for v in present):
+        return "float"
+    if all(isinstance(v, str) for v in present):
+        return "str"
+    return "object"
+
+
+def scan(targets, *, observables=(), params=(), legacy=False, order_options=None,
+         strict=False):
+    """Observables of many runs, one row per target, as a :class:`ScanTable`.
+
+    Parameters
+    ----------
+    targets : iterable
+        Runs, paths to input TOML files and run directories
+        (:func:`hwave.results.discover_run`), in row order;
+        :func:`hwave.results.find_runs` lists them. A single path or Run is
+        refused: wrap it in a list.
+    observables : iterable
+        Names of built-in observables, or ``(name, type, callable)``
+        tuples: ``callable(run)`` gives the value of column ``name`` of
+        type ``type`` (``"str"``, ``"int"``, ``"float"``, ``"bool"`` or
+        ``"q"``; ``bool`` is not an int, an int is accepted as a float, a
+        ``q`` is three finite real numbers; None is a missing value).
+    params : iterable
+        ``[mode.param]`` names, read with :meth:`hwave.results.Run.param`
+        (the solver's case rule and defaults), or ``(name, type)`` tuples.
+        A bare name gets the type of its values (``"object"`` when they
+        have no single simpler type, or when there is no value).
+    legacy : bool
+        Passed to the readers that take it.
+    order_options : Mapping or None
+        ``site_of_orbital``, ``site_positions``, ``lattice_shape``: passed
+        to the order-parameter readers of the modes that take them; the
+        keys a mode does not take are listed in
+        ``meta["order_options_ignored"]``.
+    strict : bool
+        Re-raise the first caught exception whose problem is an error or a
+        warning, as the same object, instead of recording it: a
+        :class:`hwave.results.ResultsError` (any subclass) or a
+        ``ValueError`` of a reader or a callable, or the ResultsError or
+        ``OSError`` of a target that cannot be opened. Infos
+        (``needs_input``) and problems that come from no exception (a value
+        of the wrong type) never raise.
+
+    Columns are ``path``, ``mode``, the parameters and the observables, in
+    that order; a name used twice raises ValueError before any target is
+    opened.
+
+    A target that cannot be opened (a :class:`hwave.results.ResultsError`
+    or ``OSError``) gives a row with its path, every other cell missing,
+    and an ``error`` problem. A reader or a callable that raises
+    MissingOutputError gives a ``missing_output`` warning,
+    MissingConfigError a ``needs_input`` info, any other ResultsError or
+    ValueError an ``error``; every other exception (TypeError included)
+    propagates. A value that does not fit its column's type is missing
+    with an ``error`` problem. A run opened without its input file has no
+    parameters (``needs_input``).
+    """
+    targets, observables, params, order_options = _check_arguments(
+        targets, observables, params, legacy, order_options, strict)
+    from hwave.results import READER_VERSION
+    from hwave.results.errors import ResultsError
+
+    param_names = [p[0] for p in params]
+    obs_names = [o[0] for o in observables]
+    names = ["path", "mode"] + param_names + obs_names
+    types = {"path": "str", "mode": "str"}
+    types.update({o[0]: o[1] for o in observables})
+    builtin_requested = [name for name, _, fn in observables if fn is None]
+    cells = {name: [] for name in names}
+    raw_params = {name: [] for name in param_names}
+    problems = []
+    undefined = {}
+    modes = []
+
+    for index, item in enumerate(targets):
+        try:
+            run = _open(item)
+        except (ResultsError, OSError) as exc:
+            if strict:
+                raise
+            cells["path"].append(os.fsdecode(item))
+            for name in ["mode"] + obs_names:
+                cells[name].append(None)
+            for name in param_names:
+                raw_params[name].append(None)
+            problems.append(_problem_for(
+                index, (), "error", "error", "{}: {}".format(type(exc).__name__, exc),
+                _exception_name(exc)))
+            continue
+        row = _Row(index, run, legacy, order_options, builtin_requested, strict)
+        cells["path"].append(str(run.root if run.config_free else run.input_path))
+        cells["mode"].append(None if run.config_free else run.mode)
+        if not run.config_free and run.mode not in modes:
+            modes.append(run.mode)
+        if run.config_free:
+            needs = param_names + [n for n in builtin_requested
+                                   if not _BUILTINS[n].config_free_ok]
+            if needs:
+                row.note("needs_input", "info",
+                         "the run at {} was opened without its input file; these "
+                         "columns come from it".format(run.root), needs)
+            for name in param_names:
+                raw_params[name].append(None)
+        else:
+            for name in param_names:
+                raw_params[name].append(run.param(name))
+        for name, type_, fn in observables:
+            value = None
+            if fn is None:
+                value = _read_builtin(row, _BUILTINS[name], undefined)
+            else:
+                try:
+                    value = fn(run)
+                except Exception as exc:
+                    if _classify(exc) is None:
+                        raise
+                    row.fail(exc, (name,))
+                    value = None
+            try:
+                value = _check_value(type_, value)
+            except _TypeMismatch as exc:
+                row.note("error", "error", "column {!r}: {}".format(name, exc), (name,))
+                value = None
+            cells[name].append(value)
+        problems.extend(row.problems)
+
+    for name, type_ in params:
+        values = raw_params[name]
+        if type_ is None:
+            type_ = _infer_type(values)
+        types[name] = type_
+        for index, value in enumerate(values):
+            try:
+                cells[name].append(_check_value(type_, value))
+            except _TypeMismatch as exc:
+                message = "parameter {!r}: {}".format(name, exc)
+                if type_ == "object":
+                    message += "; read it with a custom observable"
+                problems.append(_problem_for(index, (name,), "error", "error",
+                                             message, None))
+                cells[name].append(None)
+
+    ignored = {}
+    if order_options:
+        for mode in modes:
+            taken = _ORDER_OPTIONS_TAKEN.get(mode, ())
+            keys = tuple(k for k in ORDER_OPTION_KEYS
+                         if k in order_options and k not in taken)
+            if keys:
+                ignored[mode] = keys
+    meta = {"legacy": legacy, "order_options": order_options,
+            "order_options_ignored": ignored, "reader_version": READER_VERSION}
+    return _build_table(names, types, cells, problems,
+                        {k: tuple(v) for k, v in undefined.items()}, meta)
+
+
+def _read_builtin(row, builtin, undefined):
+    """The value of a built-in observable for ``row`` (None when missing),
+    in the order: run without input file, ``defined(run)``, the read."""
+    run = row.run
+    if run.config_free:
+        if not builtin.config_free_ok:
+            return None
+    elif not builtin.defined(run):
+        undefined.setdefault(builtin.name, []).append(row.index)
+        return None
+    try:
+        cell = builtin.read(row)
+    except _ReadFailed:
+        return None
+    except Exception as exc:
+        if _classify(exc) is None:
+            raise
+        row.fail(exc, (builtin.name,))
+        return None
+    for p in cell.problems:
+        row.problems.append(dataclasses.replace(p, row=row.index))
+    return cell.value

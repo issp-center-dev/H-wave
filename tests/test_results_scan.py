@@ -3,16 +3,32 @@
 :func:`hwave.results.scan`."""
 import datetime
 import math
+import os
+import shutil
+import sys
+import tempfile
 import unittest
 from fractions import Fraction
+from pathlib import Path
 from types import MappingProxyType
+from unittest import mock
 
 import numpy as np
 
+from hwave.results import (
+    MissingConfigError, MissingOutputError, ResultsError, UnsupportedLayoutError,
+    find_runs, open_output, open_run, scan)
 from hwave.results.scan import (
-    COLUMN_TYPES, PROBLEM_KINDS, Problem, ScanTable, _build_table, _check_value,
-    _TypeMismatch)
-from tests.results_fixtures import assert_deep_frozen
+    COLUMN_TYPES, PROBLEM_KINDS, Problem, ScanTable, _build_table, _BuiltIn,
+    _Cell, _check_value, _TypeMismatch)
+from tests.results_fixtures import (
+    _load_toml, _write_toml, assert_deep_frozen, copy_fixture, fixture)
+
+#: the module (the package attribute ``scan`` is the function)
+scan_module = sys.modules["hwave.results.scan"]
+
+#: raised by a custom observable in test_strict_reraises_same_object
+STRICT_EXC = ValueError("x")
 
 
 def _problem(row=None, columns=(), kind="error", severity="error", message="m",
@@ -310,6 +326,425 @@ class TestScanTableType(unittest.TestCase):
                          (), {"x": (0, 2)}, {})
         html = t._repr_html_()
         self.assertIn("undefined for rows 0, 2 (mode UHFk)", html)
+
+
+def _fixed(value):
+    def read(row):
+        return value
+    return read
+
+
+def _builtin(name, type_="float", keys=(), config_free_ok=False,
+             defined=lambda run: True, read=None):
+    return _BuiltIn(name=name, type=type_, group="test", keys=keys,
+                    config_free_ok=config_free_ok, defined=defined,
+                    read=read or (lambda row: _Cell(1.0)))
+
+
+class TestScanDriver(unittest.TestCase):
+    """``scan`` with parameters and custom observables only."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.uhfk = fixture("uhfk_u8")
+        cls.rpa = fixture("rpa_1orb_reduced")
+        cls.tmp = Path(tempfile.mkdtemp(prefix="hwave-scan-"))
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_exports(self):
+        import hwave.results as results
+        self.assertIn("scan", results.__all__)
+        self.assertIs(results.scan, scan)
+        self.assertFalse(hasattr(results, "DEFAULT_OBSERVABLES"))
+        self.assertFalse(hasattr(scan_module, "DEFAULT_OBSERVABLES"))
+
+    def test_single_target_refused(self):
+        run = open_run(self.uhfk)
+        for target in ("x.toml", Path("x"), b"x.toml", run):
+            with self.subTest(target=target):
+                with self.assertRaisesRegex(TypeError, "wrap"):
+                    scan(target, observables=[])
+        with self.assertRaisesRegex(TypeError, r"targets\[0\]"):
+            scan([3], observables=[])
+        with self.assertRaisesRegex(TypeError, r"targets\[1\]"):
+            scan([self.uhfk, None], observables=[])
+
+    def test_string_observables_refused(self):
+        for kwargs in (dict(observables="m_uniform"), dict(params="T"),
+                       dict(params={"T": 1}), dict(params=b"T")):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(TypeError):
+                    scan([self.uhfk], **dict(dict(observables=[]), **kwargs))
+        with self.assertRaises(TypeError):
+            scan([self.uhfk], observables=[], legacy=1)
+        with self.assertRaises(TypeError):
+            scan([self.uhfk], observables=[], strict="yes")
+
+    def test_generators_accepted(self):
+        t = scan(iter([self.uhfk]),
+                 observables=(o for o in [("mode_x", "str", lambda run: run.mode)]),
+                 params=(p for p in ["T"]))
+        self.assertEqual(len(t), 1)
+        self.assertEqual(t.names, ("path", "mode", "T", "mode_x"))
+        self.assertEqual(t.row(0)["mode_x"], "UHFk")
+
+    def test_duplicate_columns_before_open(self):
+        f = _fixed(1)
+        with self.assertRaisesRegex(ValueError, "duplicate column name 'path'"):
+            scan(["/nonexistent/a.toml"], observables=[("path", "str", f)])
+        with self.assertRaisesRegex(ValueError, "duplicate column name 'T'"):
+            scan(["/nonexistent/a.toml"], observables=[], params=["T", ("T", "float")])
+        with self.assertRaisesRegex(ValueError, "mu_param"):
+            scan(["/nonexistent/a.toml"], params=["mu"],
+                 observables=[("mu", "float", f)])
+        with self.assertRaisesRegex(ValueError, "duplicate column name 'c'"):
+            scan(["/nonexistent/a.toml"],
+                 observables=[("c", "int", f), ("c", "float", f)])
+        with mock.patch.dict(scan_module._BUILTINS, {"fake": _builtin("fake")}):
+            with self.assertRaisesRegex(ValueError, "duplicate column name 'fake'"):
+                scan(["/nonexistent/a.toml"], params=["fake"], observables=["fake"])
+            with self.assertRaisesRegex(ValueError, "duplicate column name 'fake'"):
+                scan(["/nonexistent/a.toml"], observables=["fake", "fake"])
+
+    def test_unknown_name_and_bad_triple(self):
+        f = _fixed(1)
+        with self.assertRaisesRegex(ValueError, "nope"):
+            scan([self.uhfk], observables=["nope"])
+        for item in (("x", "complex", f), ("x", "object", f), ("x", "int"),
+                     ("x", "int", 3), (1, "int", f), 3, ["x", "int", f]):
+            with self.subTest(item=item):
+                with self.assertRaises(TypeError):
+                    scan([self.uhfk], observables=[item])
+        for item in (("T", "complex"), ("T",), 3, ("T", "int", "x")):
+            with self.subTest(param=item):
+                with self.assertRaises(TypeError):
+                    scan([self.uhfk], observables=[], params=[item])
+        with self.assertRaisesRegex(ValueError, "sites"):
+            scan([self.uhfk], observables=[], order_options={"sites": 1})
+        with self.assertRaises(TypeError):
+            scan([self.uhfk], observables=[], order_options=[("site_positions", 1)])
+
+    def test_paths_modes_and_order(self):
+        t = scan([self.uhfk, self.rpa, self.uhfk.parent], observables=[])
+        self.assertEqual(t.names, ("path", "mode"))
+        self.assertEqual(t.types["path"], "str")
+        self.assertEqual(t.types["mode"], "str")
+        expected = [str(open_run(p).input_path) for p in (self.uhfk, self.rpa, self.uhfk)]
+        self.assertEqual(list(t.columns["path"]), expected)
+        self.assertEqual(tuple(t.columns["mode"]), ("UHFk", "RPA", "UHFk"))
+        self.assertEqual(t.problems, ())
+        run = open_run(self.rpa)
+        t = scan([run], observables=[])
+        self.assertEqual(t.row(0)["path"], str(run.input_path))
+
+    def test_find_runs_input(self):
+        root = Path(tempfile.mkdtemp(dir=self.tmp))
+        for name in ("b", "a"):
+            shutil.copytree(self.uhfk.parent, root / name)
+        found = find_runs(root)
+        self.assertEqual(len(found), 2)
+        t = scan(find_runs(root), observables=[])
+        self.assertEqual(len(t), 2)
+        self.assertEqual(list(t.columns["path"]),
+                         [str(open_run(p).input_path) for p in found])
+
+    def test_empty_scan(self):
+        t = scan([], params=["T"], observables=[("c", "int", _fixed(1))])
+        self.assertEqual(len(t), 0)
+        self.assertEqual(t.types["T"], "object")
+        self.assertEqual(t.types["c"], "int")
+        self.assertEqual(t.columns["T"].shape, (0,))
+        self.assertIn("no rows", t._repr_html_())
+        self.assertEqual(t.to_records(), [])
+
+    def test_unopenable_target_row(self):
+        missing = self.tmp / "missing" / "input.toml"
+        broken = self.tmp / "broken.toml"
+        broken.write_text("[mode\nmode = 1\n")
+        t = scan([missing, os.fspath(broken), self.uhfk], params=["T"],
+                 observables=[("c", "int", _fixed(1))])
+        self.assertEqual(len(t), 3)
+        self.assertEqual(t.row(0)["path"], os.fspath(missing))
+        self.assertEqual(t.row(1)["path"], os.fspath(broken))
+        for i, (path, cls) in enumerate(((missing, MissingConfigError),
+                                         (broken, UnsupportedLayoutError))):
+            row = t.row(i)
+            self.assertIsNone(row["mode"])
+            self.assertTrue(math.isnan(row["T"]))       # a float column
+            self.assertIsNone(row["c"])
+            problems = [p for p in t.problems if p.row == i]
+            self.assertEqual(len(problems), 1)
+            p = problems[0]
+            self.assertEqual((p.column, p.columns, p.kind, p.severity),
+                             (None, (), "error", "error"))
+            self.assertIn(str(path), p.message)
+            self.assertTrue(p.message.startswith(cls.__name__ + ": "))
+            self.assertEqual(p.exception, "{}.{}".format(cls.__module__, cls.__name__))
+        self.assertEqual(t.row(2)["mode"], "UHFk")
+        self.assertEqual(t.row(2)["c"], 1)
+        self.assertEqual(t.types["T"], "float")
+        self.assertEqual([p for p in t.problems if p.row == 2], [])
+
+    def test_params(self):
+        t = scan([self.rpa], observables=[],
+                 params=["T", "CellShape", ("Nmat", "int"), "NotAKey"])
+        self.assertEqual(dict(t.types), {"path": "str", "mode": "str", "T": "float",
+                                         "CellShape": "object", "Nmat": "int",
+                                         "NotAKey": "object"})
+        row = t.row(0)
+        self.assertEqual(row["T"], 0.6)
+        self.assertEqual(row["CellShape"], (8, 8, 1))
+        self.assertIsInstance(row["CellShape"], tuple)
+        self.assertEqual(row["Nmat"], 64)
+        self.assertIsNone(row["NotAKey"])
+        self.assertEqual(t.problems, ())
+        t = scan([self.rpa], observables=[], params=[("T", "int")])
+        self.assertIsNone(t.row(0)["T"])
+        self.assertEqual(len(t.problems), 1)
+        p = t.problems[0]
+        self.assertEqual((p.row, p.columns, p.kind, p.severity, p.exception),
+                         (0, ("T",), "error", "error", None))
+        # inferred types across rows: int and float give float
+        t = scan([self.rpa, self.uhfk], observables=[], params=["T", "Nmat"])
+        self.assertEqual(t.types["T"], "float")
+        self.assertEqual(t.types["Nmat"], "int")
+
+    def test_table_param_refused(self):
+        toml = copy_fixture("rpa_1orb_reduced")
+        config = _load_toml(toml)
+        config["mode"]["param"]["extra"] = {"a": 1}
+        _write_toml(toml, config)
+        t = scan([toml], observables=[], params=["extra"])
+        self.assertEqual(t.types["extra"], "object")
+        self.assertIsNone(t.row(0)["extra"])
+        self.assertEqual(len(t.problems), 1)
+        p = t.problems[0]
+        self.assertEqual((p.row, p.column, p.kind, p.severity, p.exception),
+                         (0, "extra", "error", "error", None))
+        self.assertIn("cannot be stored frozen", p.message)
+        self.assertIn("custom observable", p.message)
+
+    def test_custom_observable_contract(self):
+        def raise_(exc):
+            def fn(run):
+                raise exc
+            return fn
+        cases = [
+            (("i", "int", _fixed(True)), "error", "error", None),
+            (("q", "q", _fixed((0.5, 0.5))), "error", "error", None),
+            (("v", "float", raise_(ValueError("v"))), "error", "error",
+             "builtins.ValueError"),
+            (("m", "float", raise_(MissingOutputError("gone", path="x"))),
+             "missing_output", "warning", "hwave.results.errors.MissingOutputError"),
+            (("r", "float", raise_(ResultsError("bad"))), "error", "error",
+             "hwave.results.errors.ResultsError"),
+        ]
+        t = scan([self.uhfk], observables=[c[0] for c in cases] + [
+            ("ok", "q", _fixed([0, 0.5, Fraction(1, 4)])), ("none", "str", _fixed(None))])
+        self.assertEqual(len(t.problems), len(cases))
+        for (item, kind, severity, exception), p in zip(cases, t.problems):
+            with self.subTest(column=item[0]):
+                self.assertEqual((p.row, p.column, p.columns, p.kind, p.severity,
+                                  p.exception),
+                                 (0, item[0], (item[0],), kind, severity, exception))
+                value = t.row(0)[item[0]]
+                if item[1] == "float":
+                    self.assertTrue(math.isnan(value))
+                else:
+                    self.assertIsNone(value)
+        self.assertIn("v", t.problems[2].message)
+        self.assertEqual(t.row(0)["ok"], (0.0, 0.5, 0.25))
+        self.assertIsNone(t.row(0)["none"])
+        for exc in (TypeError("t"), KeyError("k"), RuntimeError("r")):
+            with self.subTest(exc=exc):
+                with self.assertRaises(type(exc)) as cm:
+                    scan([self.uhfk], observables=[("c", "float", raise_(exc))])
+                self.assertIs(cm.exception, exc)
+
+    def test_strict_reraises_same_object(self):
+        def fn(run):
+            raise STRICT_EXC
+        with self.assertRaises(ValueError) as cm:
+            scan([self.uhfk], observables=[("c", "float", fn)], strict=True)
+        self.assertIs(cm.exception, STRICT_EXC)
+        missing = self.tmp / "strict-missing.toml"
+        with self.assertRaises(ResultsError) as cm:
+            open_run(missing)
+        e1 = cm.exception
+        with self.assertRaises(ResultsError) as cm:
+            scan([missing], observables=[], strict=True)
+        e2 = cm.exception
+        self.assertIs(type(e2), type(e1))
+        self.assertEqual(str(e2), str(e1))
+        # info problems and problems without an exception never raise
+        free = open_output(self.uhfk.parent / "output" / "energy.dat")
+        t = scan([free], params=["T"], observables=[("i", "int", _fixed(True))],
+                 strict=True)
+        self.assertEqual(sorted(p.kind for p in t.problems), ["error", "needs_input"])
+        # a recorded warning raises
+        gone = MissingOutputError("gone", path="x")
+        with self.assertRaises(MissingOutputError) as cm:
+            scan([self.uhfk], observables=[("m", "float", lambda run: _raise(gone))],
+                 strict=True)
+        self.assertIs(cm.exception, gone)
+
+    def test_config_free_row(self):
+        free = self.uhfk.parent / "output" / "energy.dat"
+        t = scan([open_output(free)], params=["T"],
+                 observables=[("c", "int", lambda r: 1)])
+        row = t.row(0)
+        self.assertIsNone(row["mode"])
+        self.assertEqual(row["path"], str(open_output(free).root))
+        self.assertIsNone(row["T"])
+        self.assertEqual(row["c"], 1)
+        self.assertEqual(len(t.problems), 1)
+        p = t.problems[0]
+        self.assertEqual((p.row, p.columns, p.kind, p.severity),
+                         (0, ("T",), "needs_input", "info"))
+
+    def test_builtin_precedence(self):
+        """Config-free first, then defined(run), then the read."""
+        fakes = {
+            "free_ok": _builtin("free_ok", config_free_ok=True,
+                                defined=lambda run: False),
+            "needs_cfg": _builtin("needs_cfg", defined=lambda run: _raise(
+                AssertionError("defined() called on a config-free run"))
+                if run.config_free else True),
+            "rpa_only": _builtin("rpa_only", type_="str",
+                                 defined=lambda run: run.mode == "RPA",
+                                 read=lambda row: _Cell(row.run.mode)),
+        }
+        free = open_output(self.uhfk.parent / "output" / "energy.dat")
+        with mock.patch.dict(scan_module._BUILTINS, fakes):
+            t = scan([free, self.uhfk, self.rpa], params=["T"],
+                     observables=["needs_cfg", "rpa_only", "free_ok"])
+        self.assertEqual(t.types["rpa_only"], "str")
+        self.assertTrue(math.isnan(t.row(0)["needs_cfg"]))
+        self.assertIsNone(t.row(0)["rpa_only"])
+        self.assertEqual(t.row(1)["needs_cfg"], 1.0)
+        self.assertEqual(t.row(2)["rpa_only"], "RPA")
+        self.assertEqual(t.row(0)["free_ok"], 1.0)      # read before defined()
+        self.assertEqual(dict(t.undefined), {"rpa_only": (1,), "free_ok": (1, 2)})
+        self.assertEqual(len(t.problems), 1)
+        p = t.problems[0]
+        self.assertEqual((p.row, p.columns, p.kind, p.severity, p.exception),
+                         (0, ("T", "needs_cfg", "rpa_only"), "needs_input", "info", None))
+
+    def test_config_free_failure_columns(self):
+        """A failed read of a run without its input file lists only the
+        columns read for such runs."""
+        def fail():
+            raise ValueError("unreadable")
+        fakes = {
+            "fa": _builtin("fa", keys=("e",), config_free_ok=True,
+                           read=lambda row: _Cell(row.get("e", fail))),
+            "fb": _builtin("fb", keys=("e",),
+                           read=lambda row: _Cell(row.get("e", fail))),
+        }
+        free = open_output(self.uhfk.parent / "output" / "energy.dat")
+        with mock.patch.dict(scan_module._BUILTINS, fakes):
+            t = scan([free], observables=["fb", "fa"])
+        self.assertEqual([(p.columns, p.kind) for p in t.problems],
+                         [(("fb",), "needs_input"), (("fa",), "error")])
+
+    def test_row_cache(self):
+        calls = []
+
+        def count():
+            calls.append("count")
+            return 5.0
+
+        def fail():
+            calls.append("fail")
+            raise MissingOutputError("file gone", path="x")
+
+        def peek_then_get(row):
+            for _ in range(2):
+                value, exc = row.peek("bad", fail)
+                assert value is None and isinstance(exc, MissingOutputError)
+            return _Cell(row.get("bad", fail))
+
+        fakes = {
+            "a": _builtin("a", keys=("k",), read=lambda row: _Cell(row.get("k", count))),
+            "b": _builtin("b", keys=("k",),
+                          read=lambda row: _Cell(2 * row.get("k", count))),
+            "c": _builtin("c", keys=("bad",), read=peek_then_get),
+            "d": _builtin("d", keys=("bad",), read=lambda row: _Cell(row.get("bad", fail))),
+            "e": _builtin("e", keys=("bad",), read=lambda row: _Cell(row.get("bad", fail))),
+            "u": _builtin("u", keys=("bad",), defined=lambda run: run.mode != "UHFk",
+                          read=lambda row: _Cell(row.get("bad", fail))),
+        }
+        with mock.patch.dict(scan_module._BUILTINS, fakes):
+            t = scan([self.uhfk], observables=["b", "a", "u", "d", "c"])
+            self.assertEqual(dict(t.undefined), {"u": (0,)})
+            self.assertEqual(calls, ["count", "fail"])
+            self.assertEqual(t.row(0)["a"], 5.0)
+            self.assertEqual(t.row(0)["b"], 10.0)
+            self.assertEqual(len(t.problems), 1)
+            p = t.problems[0]
+            # the requested dependents of the key, in table order
+            self.assertEqual((p.columns, p.kind, p.severity, p.exception),
+                             (("c", "d"), "missing_output", "warning",
+                              "hwave.results.errors.MissingOutputError"))
+            self.assertIn("file gone", p.message)
+            self.assertTrue(math.isnan(t.row(0)["c"]))
+            self.assertTrue(math.isnan(t.row(0)["d"]))
+            # one read per row: two rows read twice
+            calls.clear()
+            scan([self.uhfk, self.uhfk], observables=["a", "b"])
+            self.assertEqual(calls, ["count", "count"])
+            # peek alone records nothing
+            fakes_peek = {"p": _builtin("p", keys=("bad",), read=lambda row: _Cell(
+                0.0 if row.peek("bad", fail)[1] is not None else 1.0))}
+            with mock.patch.dict(scan_module._BUILTINS, fakes_peek):
+                t = scan([self.uhfk], observables=["p"], strict=True)
+            self.assertEqual(t.problems, ())
+            self.assertEqual(t.row(0)["p"], 0.0)
+            # strict: the recorded failure is raised as the same object
+            boom = ValueError("boom")
+            strict_fakes = {"s": _builtin("s", keys=("x",), read=lambda row: _Cell(
+                row.get("x", lambda: _raise(boom))))}
+            with mock.patch.dict(scan_module._BUILTINS, strict_fakes):
+                with self.assertRaises(ValueError) as cm:
+                    scan([self.uhfk], observables=["s"], strict=True)
+            self.assertIs(cm.exception, boom)
+            # MissingConfigError is needs_input/info; TypeError propagates
+            cfg_fakes = {
+                "n": _builtin("n", keys=("y",), read=lambda row: _Cell(row.get(
+                    "y", lambda: _raise(MissingConfigError("no input"))))),
+                "t": _builtin("t", keys=("z",), read=lambda row: _Cell(row.get(
+                    "z", lambda: _raise(TypeError("bug"))))),
+            }
+            with mock.patch.dict(scan_module._BUILTINS, cfg_fakes):
+                t = scan([self.uhfk], observables=["n"], strict=True)
+                self.assertEqual([(p.kind, p.severity) for p in t.problems],
+                                 [("needs_input", "info")])
+                with self.assertRaisesRegex(TypeError, "bug"):
+                    scan([self.uhfk], observables=["t"])
+
+    def test_meta_and_frozen(self):
+        t = scan([self.uhfk, self.rpa], params=["T"],
+                 observables=[("c", "q", _fixed((0, 0, 0)))],
+                 order_options={"site_positions": [[0, 0, 0]]})
+        self.assertIs(t.meta["legacy"], False)
+        self.assertEqual(t.meta["reader_version"], "1")
+        self.assertEqual(t.meta["order_options"], {"site_positions": ((0, 0, 0),)})
+        self.assertEqual(dict(t.meta["order_options_ignored"]),
+                         {"RPA": ("site_positions",)})
+        assert_deep_frozen(t)
+        with self.assertRaises(TypeError):
+            t.meta["order_options"]["x"] = 1
+        t = scan([self.uhfk], observables=[], legacy=True)
+        self.assertIs(t.meta["legacy"], True)
+        self.assertIsNone(t.meta["order_options"])
+        self.assertEqual(dict(t.meta["order_options_ignored"]), {})
+
+
+def _raise(exc):
+    raise exc
 
 
 if __name__ == "__main__":
