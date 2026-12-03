@@ -12,7 +12,10 @@ a missing value; every other column is an object array with ``None`` for a
 missing value. An object cell holds only ``None``, ``bool``, ``int``,
 ``float``, ``str``, ``fractions.Fraction``, ``datetime.date``,
 ``datetime.time``, ``datetime.datetime`` and tuples of these (lists are
-stored as tuples); anything else cannot be stored frozen.
+stored as tuples); anything else cannot be stored frozen. A ``Fraction`` or
+a date or time value must be of exactly that class (a subclass is
+refused), and a time value may carry only a ``datetime.timezone`` (or no
+tzinfo): these are immutable, so the cell stays frozen.
 """
 import dataclasses
 import datetime
@@ -20,6 +23,7 @@ import html
 import math
 import numbers
 import os
+import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -70,6 +74,9 @@ _RANGE_MIN = 10
 
 _SCALARS = (str, Fraction, datetime.date, datetime.time)   # datetime is a date
 
+#: the classes stored as they are in an object cell (immutable; exact class)
+_EXACT_SCALARS = (Fraction, datetime.date, datetime.time, datetime.datetime)
+
 
 class _TypeMismatch(Exception):
     """A value that cannot be stored in a column of the given type."""
@@ -100,6 +107,16 @@ def _freeze_object(value):
             return float(value)
         if isinstance(value, str):
             return str(value)
+        if type(value) not in _EXACT_SCALARS:
+            raise _TypeMismatch("{} cannot be stored frozen: a subclass of {} is "
+                                "refused".format(_describe(value), next(
+                                    c.__name__ for c in _EXACT_SCALARS[::-1]
+                                    if isinstance(value, c))))
+        tzinfo = getattr(value, "tzinfo", None)
+        if tzinfo is not None and type(tzinfo) is not datetime.timezone:
+            raise _TypeMismatch("{} cannot be stored frozen: its tzinfo is a {}, not "
+                                "a datetime.timezone".format(
+                                    _describe(value), type(tzinfo).__name__))
         return value
     if isinstance(value, np.generic):
         item = value.item()
@@ -557,9 +574,15 @@ def _exception_name(exc):
     return "{}.{}".format(cls.__module__, cls.__qualname__)
 
 
-def _classify(exc):
+#: what a damaged file can raise inside a built-in reader (recorded as an
+#: ``error`` for the built-in observables only; LinAlgError is a ValueError)
+_FILE_ERRORS = (OSError, EOFError, zipfile.BadZipFile)
+
+
+def _classify(exc, builtin=False):
     """``(kind, severity)`` of a caught exception, or None when it must
-    propagate."""
+    propagate. ``builtin``: raised by a built-in reader, where a damaged
+    file (:data:`_FILE_ERRORS`) is also an ``error``."""
     from hwave.results.errors import (
         MissingConfigError, MissingOutputError, ResultsError)
     if isinstance(exc, MissingOutputError):
@@ -567,6 +590,8 @@ def _classify(exc):
     if isinstance(exc, MissingConfigError):
         return "needs_input", "info"
     if isinstance(exc, (ResultsError, ValueError)):
+        return "error", "error"
+    if builtin and isinstance(exc, _FILE_ERRORS):
         return "error", "error"
     return None
 
@@ -597,7 +622,7 @@ class _Row:
             try:
                 self._cache[key] = (fn(), None)
             except Exception as exc:
-                if _classify(exc) is None:
+                if _classify(exc, builtin=True) is None:
                     raise
                 self._cache[key] = (None, exc)
         return self._cache[key]
@@ -624,7 +649,8 @@ class _Row:
             return value
         if key not in self._recorded:
             self._recorded.add(key)
-            self.fail(exc, columns if columns is not None else self.dependents(key))
+            self.fail(exc, columns if columns is not None else self.dependents(key),
+                      builtin=True)
         raise _ReadFailed(key)
 
     def peek(self, key, fn):
@@ -633,10 +659,10 @@ class _Row:
         ``key`` records the failure."""
         return self._load(key, fn)
 
-    def fail(self, exc, columns):
+    def fail(self, exc, columns, builtin=False):
         """Record the caught exception ``exc`` for ``columns``; with
         ``strict`` an error or warning re-raises ``exc`` itself."""
-        kind, severity = _classify(exc)
+        kind, severity = _classify(exc, builtin)
         self.problems.append(_problem_for(self.index, columns, kind, severity,
                                           "{}: {}".format(type(exc).__name__, exc),
                                           _exception_name(exc)))
@@ -795,8 +821,9 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
         :data:`DEFAULT_OBSERVABLES`), or ``(name, type, callable)``
         tuples: ``callable(run)`` gives the value of column ``name`` of
         type ``type`` (``"str"``, ``"int"``, ``"float"``, ``"bool"`` or
-        ``"q"``; ``bool`` is not an int, an int is accepted as a float, a
-        ``q`` is three finite real numbers; None is a missing value).
+        ``"q"``, not ``"object"``; ``bool`` is not an int, an int is
+        accepted as a float, a ``q`` is a tuple or list of three finite real
+        numbers (a numpy array is refused); None is a missing value).
     params : iterable
         ``[mode.param]`` names, read with :meth:`hwave.results.Run.param`
         (the solver's case rule and defaults), or ``(name, type)`` tuples.
@@ -811,26 +838,33 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
         ``meta["order_options_ignored"]``.
     strict : bool
         Re-raise the first caught exception whose problem is an error or a
-        warning, as the same object, instead of recording it: a
-        :class:`hwave.results.ResultsError` (any subclass) or a
-        ``ValueError`` of a reader or a callable, or the ResultsError or
-        ``OSError`` of a target that cannot be opened. Infos
-        (``needs_input``) and problems that come from no exception (a value
-        of the wrong type) never raise.
+        warning, as the same object, instead of recording it (see below).
+        Infos (``needs_input``) and problems that come from no exception
+        never raise: a value of the wrong type, the ``not_converged`` and
+        ``instability`` warnings, ``unavailable``, ``legacy``,
+        ``su2_broken`` and the other notes of the readers.
 
     Columns are ``path``, ``mode``, the parameters and the observables, in
     that order; a name used twice raises ValueError before any target is
     opened.
 
-    A target that cannot be opened (a :class:`hwave.results.ResultsError`
-    or ``OSError``) gives a row with its path, every other cell missing,
-    and an ``error`` problem. A reader or a callable that raises
-    MissingOutputError gives a ``missing_output`` warning,
-    MissingConfigError a ``needs_input`` info, any other ResultsError or
-    ValueError an ``error``; every other exception (TypeError included)
-    propagates. A value that does not fit its column's type is missing
-    with an ``error`` problem. A run opened without its input file has no
-    parameters (``needs_input``).
+    Exceptions. A target that cannot be opened (a
+    :class:`hwave.results.ResultsError`, ``OSError`` or ``ValueError``)
+    gives a row with its path, every other cell missing, and an ``error``
+    problem. Whatever raises -- :meth:`hwave.results.Run.param`, a built-in
+    reader or a custom callable -- MissingOutputError gives a
+    ``missing_output`` warning, MissingConfigError a ``needs_input`` info,
+    any other ResultsError or ValueError (``numpy.linalg.LinAlgError``
+    included) an ``error``. A built-in reader that meets a damaged file
+    (``OSError``, ``EOFError``, ``zipfile.BadZipFile``) also gives an
+    ``error``, with the exception's class in ``Problem.exception``. Every
+    other exception propagates: from a custom callable that includes
+    ``OSError``, ``KeyError`` and ``TypeError`` (raise ValueError to have a
+    failure recorded). A value that does not fit its column's type is
+    missing with an ``error`` problem. A run opened without its input file
+    has no parameters (``needs_input``). A parameter the input does not set
+    and the solver has no default for is None (a misspelled name gives a
+    column of None, with no problem).
     """
     targets, observables, params, order_options = _check_arguments(
         targets, observables, params, legacy, order_options, strict)
@@ -852,7 +886,7 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
     for index, item in enumerate(targets):
         try:
             run = _open(item)
-        except (ResultsError, OSError) as exc:
+        except (ResultsError, OSError, ValueError) as exc:
             if strict:
                 raise
             cells["path"].append(os.fsdecode(item))
@@ -880,7 +914,14 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
                 raw_params[name].append(None)
         else:
             for name in param_names:
-                raw_params[name].append(run.param(name))
+                try:
+                    value = run.param(name)
+                except Exception as exc:
+                    if _classify(exc) is None:
+                        raise
+                    row.fail(exc, (name,))
+                    value = None
+                raw_params[name].append(value)
         for name, type_, fn in observables:
             value = None
             if fn is None:
@@ -949,9 +990,9 @@ def _read_builtin(row, builtin, undefined):
         return None
     except Exception as exc:
         # strict mode: row.fail recorded it and re-raised it; do not record twice
-        if exc is row.raising or _classify(exc) is None:
+        if exc is row.raising or _classify(exc, builtin=True) is None:
             raise
-        row.fail(exc, (builtin.name,))
+        row.fail(exc, (builtin.name,), builtin=True)
         return None
     for p in cell.problems:
         row.problems.append(dataclasses.replace(p, row=row.index))
@@ -1009,9 +1050,9 @@ def _scf_row_warning(row):
     columns = []
     for name in row.requested:
         builtin = _BUILTINS[name]
-        if name in row.undefined or not _scf_derived(builtin, run):
-            continue
         if run.config_free and not builtin.config_free_ok:
+            continue
+        if name in row.undefined or not _scf_derived(builtin, run):
             continue
         columns.append(name)
     if not columns:
@@ -1023,9 +1064,11 @@ def _scf_row_warning(row):
         head = "SCF {} (number of steps unknown)".format(status.status)
     else:
         head = "SCF {} after {} steps".format(status.status, status.iterations)
-    row.note("not_converged", "warning",
-             head + ": the other values of this row are of the last iterate",
-             columns)
+    if all(_BUILTINS[name].group == "scf" for name in columns):
+        message = head     # only scf_* columns: they describe the SCF itself
+    else:
+        message = head + ": the other values of this row are of the last iterate"
+    row.note("not_converged", "warning", message, columns)
 
 
 def _scf(row):
@@ -1119,8 +1162,8 @@ def _with_q(row):
     message = "the wave-vector quantities are not available ({})".format(
         order.meta["fourier_unavailable"])
     if absent:
-        message += "; pass {}".format(" and ".join(
-            "order_options[{!r}]".format(k) for k in absent))
+        message += "; pass order_options={{{}}}".format(", ".join(
+            "{!r}: ...".format(k) for k in absent))
     row.note_once("fourier", "needs_option", "info", message, _FOURIER_COLUMNS)
     return None
 
@@ -1215,16 +1258,18 @@ def _read_flex_m_uniform(row):
     if energy.sx is not None and energy.sy is not None:
         sx, sy = energy.sx, energy.sy
     elif row.run.spin_orbital or energy.sx is not None or energy.sy is not None:
+        absent = " and ".join(n for n, v in (("Sx", energy.sx), ("Sy", energy.sy))
+                              if v is None)
         return _Cell(None, (_problem_for(
             None, ("m_uniform",), "error", "error",
-            "the energy file {} has no Sx/Sy".format(energy.source), None),))
+            "the energy file {} has no {}".format(energy.source, absent), None),))
     norb_phys, n_site, cells = _flex_sites(row)
     problems = ()
     if norb_phys > 1 and (row.order_options or {}).get("site_of_orbital") is None:
         problems = (_problem_for(
             None, ("m_uniform",), "needs_option", "info",
             "{} orbitals per cell: one site per orbital assumed; pass "
-            "order_options['site_of_orbital']".format(norb_phys), None),)
+            "order_options={{'site_of_orbital': ...}}".format(norb_phys), None),)
     return _Cell(math.hypot(sx, sy, energy.sz) / (n_site * cells), problems)
 
 
@@ -1275,12 +1320,11 @@ def _read_lambda(row):
             None, ("lambda",), "not_converged", "warning",
             "the eigen-solver did not converge ({}: eigen_converged = false): no "
             "eigenvalue is reported (NaN)".format(ev.source), None))
-    if ev.meta["legacy_notes"]:
+    notes = ev.meta.get("legacy_notes")
+    if notes:
         problems.append(_problem_for(
             None, ("lambda",), "legacy", "info",
-            "legacy file {}: {}".format(ev.source,
-                                        _legacy_text(ev.meta["legacy_notes"])),
-            None))
+            "legacy file {}: {}".format(ev.source, _legacy_text(notes)), None))
     return _Cell(ev.leading, tuple(problems))
 
 
@@ -1311,7 +1355,9 @@ def _spin_charge(row):
     if "su2_note" in sc.meta:
         row.note_once("su2", "su2_broken", "info",
                       "the spin-up and spin-down blocks differ (su2_residual = "
-                      "{:.4g}): {}".format(sc.su2_residual, sc.meta["su2_note"]),
+                      "{}): {}".format("unknown" if sc.su2_residual is None
+                                       else "{:.4g}".format(sc.su2_residual),
+                                       sc.meta["su2_note"]),
                       columns)
     return sc
 

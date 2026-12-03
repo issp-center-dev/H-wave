@@ -150,6 +150,12 @@ class TestNpz(_TmpDir):
         with self.assertRaises(UnsupportedLayoutError):
             scalar_members(self._object_scalar())
 
+    def test_open_npz_empty_file(self):
+        empty = self.write("empty.npz", "")
+        with self.assertRaisesRegex(UnsupportedLayoutError, "not a readable .npz"):
+            with open_npz(empty):
+                pass
+
     def _object_scalar(self):
         path = self.tmp / "obj0.npz"
         np.savez(path, obj=np.array({"a": 1}, dtype=object))

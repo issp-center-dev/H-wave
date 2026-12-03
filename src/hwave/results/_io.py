@@ -78,7 +78,7 @@ def open_npz(path):
         raise _missing(path)
     try:
         data = np.load(path, allow_pickle=False)
-    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile) as exc:   # EOF: empty
         raise UnsupportedLayoutError("{} is not a readable .npz archive: {}"
                                      .format(path, exc), path=path) from None
     if not isinstance(data, np.lib.npyio.NpzFile):

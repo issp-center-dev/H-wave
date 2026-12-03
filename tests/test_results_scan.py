@@ -1192,15 +1192,15 @@ class TestScanOrderUHFr(unittest.TestCase):
         (p,) = t.problems
         self.assertEqual((p.kind, p.severity, p.columns, p.exception),
                          ("needs_option", "info", FOURIER_COLUMNS, None))
-        self.assertIn("site_positions", p.message)
-        self.assertIn("lattice_shape", p.message)
+        self.assertIn("pass order_options={'site_positions': ..., "
+                      "'lattice_shape': ...}", p.message)
         # one option given: the message names only the other one
         t = scan([self.u8], observables=["charge_order", "m_staggered"],
                  order_options={"lattice_shape": U8_LATTICE})
         (p,) = t.problems
         self.assertEqual(p.columns, ("charge_order", "m_staggered"))
-        self.assertIn("order_options['site_positions']", p.message)
-        self.assertNotIn("order_options['lattice_shape']", p.message)
+        self.assertIn("pass order_options={'site_positions': ...}", p.message)
+        self.assertNotIn("lattice_shape", p.message)
 
     def test_uhfr_fixed_2sz_oracle(self):
         """The tutorial run fixes 2Sz: only S^z, from the diagonal entries."""
@@ -1349,7 +1349,15 @@ class TestScanOrderFlexSpinResolved(unittest.TestCase):
         self.assertTrue(math.isnan(t.row(0)["m_uniform"]))
         (p,) = t.problems
         self.assertEqual((p.kind, p.severity), ("error", "error"))
-        self.assertIn("Sx/Sy", p.message)
+        self.assertTrue(p.message.endswith("has no Sy"), p.message)
+        with mock.patch.object(scan_module, "read_energy",
+                               return_value=dc.replace(real, sx=None)):
+            t = scan([self.spin9], observables=["m_uniform"])
+        self.assertTrue(t.problems[0].message.endswith("has no Sx"))
+        with mock.patch.object(scan_module, "read_energy",
+                               return_value=dc.replace(real, sx=None, sy=None)):
+            t = scan([self.so_flex], observables=["m_uniform"])
+        self.assertTrue(t.problems[0].message.endswith("has no Sx and Sy"))
 
 
 class TestScanOrderFlex2(unittest.TestCase):
@@ -1378,7 +1386,7 @@ class TestScanOrderFlex2(unittest.TestCase):
         self.assertEqual((p.kind, p.severity, p.columns),
                          ("needs_option", "info", ("m_uniform",)))
         self.assertIn("one site per orbital assumed; pass "
-                      "order_options['site_of_orbital']", p.message)
+                      "order_options={'site_of_orbital': ...}", p.message)
         t = self._scan(order_options={"site_of_orbital": [0, 0]})
         self.assertAlmostEqual(t.row(0)["m_uniform"], 2.0 / (1 * cells), delta=1e-15)
         self.assertEqual(t.problems, ())
@@ -1419,7 +1427,7 @@ class TestScanOrderOptions(unittest.TestCase):
         # UHFr took lattice_shape (only site_positions is asked for), UHFk
         # took site_of_orbital (a valid one-site map)
         self.assertEqual([(p.row, p.kind) for p in t.problems], [(0, "needs_option")])
-        self.assertNotIn("order_options['lattice_shape']", t.problems[0].message)
+        self.assertNotIn("'lattice_shape'", t.problems[0].message)
         self.assertGreater(t.row(1)["m_staggered"], 0.4)
         # a value a reader refuses is an error of that row's read
         t = scan([self.uhfk], observables=["m_uniform", "m_staggered"],
@@ -1935,10 +1943,194 @@ class TestScanDocs(unittest.TestCase):
         self.assertTrue(wrap((0.5, 0.5, 0.0)) == wrap((-0.5, -0.5, 0.0)))
         self.assertEqual(wrap((0.5, 0.5, 0.0)), (-0.5, -0.5, 0.0))
 
+    def test_docs_problems_and_missing(self):
+        import hwave.results as hr
+
+        targets = list(hr.find_runs("sweep")) + [fixture("sc_static_not_converged")]
+        table = hr.scan(targets, observables=["lambda"])
+        lam = [p for p in table.problems if "lambda" in p.columns]
+        bad = [p for p in table.problems if p.severity != "info"]
+        self.assertEqual([(p.row, p.kind) for p in lam], [(3, "not_converged")])
+        self.assertEqual(bad, lam)
+
+        import math
+
+        def present(value):
+            return value is not None and not (isinstance(value, float)
+                                              and math.isnan(value))
+
+        rows = [r for r in table.to_records() if present(r["lambda"])]
+        self.assertEqual(len(rows), 3)
+        with self.assertRaises(ValueError):
+            table.columns["lambda"][0] = 1.0
+        self.assertNotEqual(table, hr.scan(hr.find_runs("sweep"), observables=[]))
+
+    def test_docs_flex_site_of_orbital(self):
+        import hwave.results as hr
+
+        flex = fixture("flex_2orb_reduced").parent
+        shutil.copytree(flex, self.cwd / "flex_sweep" / "a", dirs_exist_ok=True)
+        table = hr.scan(hr.find_runs("flex_sweep"), observables=["m_uniform"],
+                        order_options={"site_of_orbital": [0, 0]})
+        self.assertEqual(len(table), 1)
+        self.assertEqual(table.problems, ())
+        self.assertTrue(math.isfinite(table.row(0)["m_uniform"]))
+
 
 def _raise(exc):
     raise exc
 
+
+class TestScanRobustness(unittest.TestCase):
+    """Failures of parameters, of opening and of damaged files; exact
+    object cells; message texts; the canonical problem order."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.uhfk = fixture("uhfk_u8")
+        cls.uhfk_nc = fixture("uhfk_u8_not_converged")
+        cls.rpa = fixture("rpa_1orb_reduced")
+
+    def test_param_failure_recorded(self):
+        from hwave.results.run import Run
+        real = Run.param
+        errors = {"bad": ValueError("bad value"), "gone": ResultsError("gone"),
+                  "free": MissingConfigError("no input")}
+
+        def param(run, name, *args):
+            if name in errors:
+                raise errors[name]
+            return real(run, name, *args)
+        with mock.patch.object(Run, "param", param):
+            t = scan([self.uhfk], observables=[], params=["T", "bad", "gone", "free"])
+            self.assertEqual(
+                [(p.row, p.columns, p.kind, p.severity, p.exception)
+                 for p in t.problems],
+                [(0, ("bad",), "error", "error", "builtins.ValueError"),
+                 (0, ("gone",), "error", "error", "hwave.results.errors.ResultsError"),
+                 (0, ("free",), "needs_input", "info",
+                  "hwave.results.errors.MissingConfigError")])
+            for name in ("bad", "gone", "free"):
+                self.assertIsNone(t.row(0)[name])
+            self.assertIsNotNone(t.row(0)["T"])
+            with self.assertRaises(ValueError) as cm:
+                scan([self.uhfk], observables=[], params=["bad"], strict=True)
+            self.assertIs(cm.exception, errors["bad"])
+            errors["bug"] = TypeError("bug")
+            with self.assertRaises(TypeError):
+                scan([self.uhfk], observables=[], params=["bug"])
+
+    def test_open_value_error_is_a_failed_row(self):
+        boom = ValueError("embedded null byte")
+        with mock.patch.object(scan_module, "_open", side_effect=boom):
+            t = scan(["x.toml"], observables=["ncond"], params=["T"])
+            (p,) = t.problems
+            self.assertEqual((p.row, p.columns, p.kind, p.exception),
+                             (0, (), "error", "builtins.ValueError"))
+            self.assertEqual(t.row(0)["path"], "x.toml")
+            with self.assertRaises(ValueError) as cm:
+                scan(["x.toml"], observables=[], strict=True)
+            self.assertIs(cm.exception, boom)
+        # the real opener: a null byte and bytes that are not UTF-8
+        bad = Path(tempfile.mkdtemp(prefix="hwave-scan-")) / "bad.toml"
+        self.addCleanup(shutil.rmtree, bad.parent, ignore_errors=True)
+        bad.write_bytes(b'[mode]\nmode = "UHFk\xff"\n')
+        t = scan(["a\0b.toml", bad], observables=[])
+        self.assertEqual([(p.row, p.kind) for p in t.problems],
+                         [(0, "error"), (1, "error")])
+
+    def test_damaged_file_in_builtin_reader(self):
+        import zipfile
+        for exc in (OSError("I/O error"), EOFError("No data left in file"),
+                    zipfile.BadZipFile("bad zip"), np.linalg.LinAlgError("singular")):
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(scan_module, "read_energy", side_effect=exc):
+                    t = scan([self.uhfk], observables=["ncond", "mu", "scf_status"])
+                    (p,) = t.problems
+                    self.assertEqual((p.columns, p.kind, p.severity, p.exception),
+                                     (("ncond", "mu"), "error", "error",
+                                      _exception_name(exc)))
+                    self.assertTrue(math.isnan(t.row(0)["ncond"]))
+                    self.assertEqual(t.row(0)["scf_status"], "converged")
+                    with self.assertRaises(type(exc)) as cm:
+                        scan([self.uhfk], observables=["ncond"], strict=True)
+                    self.assertIs(cm.exception, exc)
+        # a custom callable's OSError still propagates
+        gone = OSError("custom")
+        with self.assertRaises(OSError) as cm:
+            scan([self.uhfk], observables=[("c", "float", lambda run: _raise(gone))])
+        self.assertIs(cm.exception, gone)
+
+    def test_problem_order_with_parameter_mismatches(self):
+        targets = [self.rpa, self.uhfk, self.rpa]
+        t = scan(targets, params=[("T", "int"), ("CellShape", "str")],
+                 observables=[("c", "int", _fixed(True))])
+        self.assertEqual([(p.row, p.column) for p in t.problems],
+                         [(r, c) for r in range(3) for c in ("T", "CellShape", "c")])
+
+    def test_scf_warning_on_config_free_run(self):
+        free = open_output(self.uhfk_nc.parent / "output" / "energy.dat")
+        self.assertTrue(free.config_free)
+        t = scan([free], observables=["chi_s_max", "lambda", "ncond"])
+        self.assertEqual([(p.kind, p.columns) for p in t.problems],
+                         [("needs_input", ("chi_s_max", "lambda")),
+                          ("not_converged", ("ncond",))])
+
+    def test_scf_only_warning_text(self):
+        t = scan([self.uhfk_nc], observables=["scf_status", "scf_iterations"])
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.columns),
+                         ("not_converged", ("scf_status", "scf_iterations")))
+        self.assertNotIn("other values", p.message)
+        self.assertRegex(p.message, r"^SCF not_converged after \d+ steps$")
+
+    def test_exact_object_cells(self):
+        class MyFraction(Fraction):
+            pass
+
+        class MyDate(datetime.date):
+            pass
+
+        class MyTz(datetime.tzinfo):
+            def utcoffset(self, dt):
+                return datetime.timedelta(0)
+
+        utc = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+        self.assertIs(_check_value("object", utc), utc)
+        clock = datetime.time(1, 2, tzinfo=datetime.timezone(datetime.timedelta(hours=9)))
+        self.assertIs(_check_value("object", clock), clock)
+        for value, text in ((MyFraction(1, 2), "subclass of Fraction"),
+                            (MyDate(2026, 1, 1), "subclass of date"),
+                            (datetime.datetime(2026, 1, 1, tzinfo=MyTz()),
+                             "not a datetime.timezone"),
+                            (datetime.time(1, tzinfo=MyTz()), "not a datetime.timezone"),
+                            ([1, MyFraction(1, 3)], "subclass of Fraction")):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(_TypeMismatch, text):
+                    _check_value("object", value)
+
+    def test_note_formats_tolerate_missing_fields(self):
+        import dataclasses as dc
+        from hwave.results import read_spin_charge
+        sc = read_spin_charge(self.rpa)
+        odd = dc.replace(sc, su2_residual=None, meta=dict(sc.meta, su2_note="differ"))
+        with mock.patch.object(scan_module, "read_spin_charge", return_value=odd):
+            t = scan([self.rpa], observables=["chi_s_max"])
+        (p,) = t.problems
+        self.assertEqual(p.kind, "su2_broken")
+        self.assertIn("su2_residual = unknown", p.message)
+        sc_toml = fixture("sc_static")
+        from hwave.results import read_pairing_eigenvalues
+        ev = read_pairing_eigenvalues(sc_toml)
+        with mock.patch.object(scan_module, "read_pairing_eigenvalues",
+                               return_value=dc.replace(ev, meta={})):
+            t = scan([sc_toml], observables=["lambda"])
+        self.assertEqual(t.problems, ())
+        self.assertEqual(t.row(0)["lambda"], ev.leading)
+
+
+def _exception_name(exc):
+    return "{}.{}".format(type(exc).__module__, type(exc).__qualname__)
 
 if __name__ == "__main__":
     unittest.main()
