@@ -962,9 +962,12 @@ _SCF_MODES = ("UHFr", "UHFk", "FLEX")
 #: the groups of columns whose values are those of the SCF's last iterate
 _SCF_GROUPS = ("scf", "energy", "order")
 
-#: the groups that are SCF-derived for FLEX runs only (the susceptibilities
-#: of RPA come from no loop)
-_FLEX_SCF_GROUPS = ("chi_s", "chi_c")
+#: the groups that are SCF-derived for FLEX runs only: the susceptibilities
+#: (those of RPA come from no loop) and the pairing eigenvalue, which
+#: hwave_sc solves on the FLEX run's last iterate. An RPA-mode hwave_sc input
+#: that loads the archive of another FLEX run is not covered: its
+#: convergence is not that of the scanned run
+_FLEX_SCF_GROUPS = ("lambda", "chi_s", "chi_c")
 
 
 def _register(name, type_, group, keys, defined, read, config_free_ok=False):

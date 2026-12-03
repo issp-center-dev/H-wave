@@ -1548,8 +1548,9 @@ class TestScanChiFlex(unittest.TestCase):
         self.assertEqual(t.problems, ())
 
     def test_flex_scf_warning_lists_chi(self):
-        """The susceptibilities of FLEX come from its loop: the SCF row
-        warning lists them (group names chi_s, chi_c)."""
+        """The susceptibilities of FLEX, and the pairing eigenvalue solved on
+        that FLEX run, come from its loop: the SCF row warning lists them
+        (group names lambda, chi_s, chi_c)."""
         from hwave.results.status import ScfStatus
         fake = ScfStatus(status="not_converged", converged=False, residual=1.0,
                          eps=None, iterations=7, iteration_max=7,
@@ -1559,7 +1560,11 @@ class TestScanChiFlex(unittest.TestCase):
             t = scan([self.flex], observables=["lambda", "chi_c_max_q", "chi_s_max"])
         (p,) = t.problems
         self.assertEqual((p.kind, p.column, p.columns),
-                         ("not_converged", "chi_s_max", ("chi_s_max", "chi_c_max_q")))
+                         ("not_converged", "lambda",
+                          ("lambda", "chi_s_max", "chi_c_max_q")))
+        self.assertEqual(t.row(0)["lambda"], scan([self.flex],
+                                                  observables=["lambda"]).row(0)["lambda"])
+        self.assertEqual(scan_module._BUILTINS["lambda"].group, "lambda")
         self.assertEqual(scan_module._BUILTINS["chi_s_max"].group, "chi_s")
         self.assertEqual(scan_module._BUILTINS["chi_c_min_static"].group, "chi_c")
 
@@ -1657,6 +1662,17 @@ class TestScanLambda(unittest.TestCase):
         never.assert_not_called()
         self.assertEqual(dict(t.undefined), {"lambda": (0,)})
         self.assertEqual(t.problems, ())
+
+    def test_rpa_mode_lambda_not_scf_derived(self):
+        """An hwave_sc run on an RPA input: no SCF row warning (the status
+        is never read)."""
+        never = mock.Mock(side_effect=AssertionError("read"))
+        with mock.patch.object(scan_module, "read_scf_status", never):
+            t = scan([self.sc], observables=["lambda", "chi_s_max"])
+        never.assert_not_called()
+        self.assertEqual(t.problems, ())
+        self.assertFalse(scan_module._scf_derived(scan_module._BUILTINS["lambda"],
+                                                  open_run(self.sc)))
 
     def test_default_scan_sc(self):
         t = scan([self.sc])
