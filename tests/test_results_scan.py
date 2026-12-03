@@ -779,6 +779,240 @@ class TestScanDriver(unittest.TestCase):
         self.assertEqual(dict(t.meta["order_options_ignored"]), {})
 
 
+#: the convergence and energy columns, in table order
+S3_COLUMNS = ("scf_status", "scf_converged", "scf_residual", "scf_iterations",
+              "energy_total", "ncond", "mu")
+
+
+def _parse_text(path):
+    """``{key.lower(): text}`` of a ``key = value`` or ``key value`` file
+    (the oracle of the status and energy files)."""
+    out = {}
+    for line in Path(path).read_text().splitlines():
+        if not line.strip():
+            continue
+        if "=" in line:
+            key, value = line.split("=", 1)
+        else:
+            key, value = line.split(None, 1)
+        out[key.strip().lower()] = value.strip()
+    return out
+
+
+def _outputs(toml):
+    out = Path(toml).parent / "output"
+    return _parse_text(out / "scf_status.dat"), _parse_text(out / "energy.dat")
+
+
+def _of_kind(table, kind):
+    return [p for p in table.problems if p.kind == kind]
+
+
+class TestScanConvergence(unittest.TestCase):
+    """The convergence and energy columns of UHFk runs, and the SCF row
+    warning."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.uhfk = fixture("uhfk_u8")
+        cls.uhfk_nc = fixture("uhfk_u8_not_converged")
+
+    def test_uhfk_converged(self):
+        status, energy = _outputs(self.uhfk)
+        t = scan([self.uhfk], observables=S3_COLUMNS)
+        r = t.row(0)
+        self.assertEqual(status["converged"], "true")
+        self.assertEqual(r["scf_status"], "converged")
+        self.assertIs(r["scf_converged"], True)
+        self.assertEqual(r["scf_iterations"], int(status["iterations"]))
+        self.assertAlmostEqual(r["scf_residual"] / float(status["residual"]), 1.0,
+                               delta=1e-12)
+        self.assertEqual(r["energy_total"], float(energy["energy_total"]))
+        self.assertEqual(r["ncond"], float(energy["ncond"]))
+        self.assertEqual(r["mu"], float(energy["chemicalpotential"]))
+        self.assertEqual(dict(t.types), {"path": "str", "mode": "str",
+                                         "scf_status": "str", "scf_converged": "bool",
+                                         "scf_residual": "float",
+                                         "scf_iterations": "int",
+                                         "energy_total": "float", "ncond": "float",
+                                         "mu": "float"})
+        self.assertEqual(t.problems, ())
+        self.assertEqual(dict(t.undefined), {})
+
+    def test_not_converged_row_warning(self):
+        status, energy = _outputs(self.uhfk_nc)
+        self.assertEqual(status["converged"], "false")
+        t = scan([self.uhfk_nc], observables=S3_COLUMNS)
+        r = t.row(0)
+        self.assertIs(r["scf_converged"], False)
+        self.assertEqual(r["scf_status"], "not_converged")
+        self.assertEqual(r["energy_total"], float(energy["energy_total"]))
+        warnings = _of_kind(t, "not_converged")
+        self.assertEqual(len(t.problems), 1)
+        self.assertEqual(len(warnings), 1)
+        p = warnings[0]
+        self.assertEqual((p.column, p.columns, p.severity, p.exception),
+                         ("scf_status", S3_COLUMNS, "warning", None))
+        self.assertEqual(p.message, "SCF not_converged after {} steps: the other "
+                         "values of this row are of the last iterate".format(
+                             int(status["iterations"])))
+
+    def test_scf_warning_iterations_unknown(self):
+        from hwave.results.status import ScfStatus
+        fake = ScfStatus(status="failed", converged=None, residual=None, eps=None,
+                         iterations=None, iteration_max=None,
+                         residual_definition=None, source_kind="print_check",
+                         note="", source=None, meta={})
+        with mock.patch.object(scan_module, "read_scf_status", return_value=fake):
+            t = scan([self.uhfk], observables=["ncond", "scf_status"])
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.column, p.columns),
+                         ("not_converged", "ncond", ("ncond", "scf_status")))
+        self.assertTrue(p.message.startswith(
+            "SCF failed (number of steps unknown): "), p.message)
+
+    def test_scf_read_failure_not_attributed(self):
+        """A status read that fails is reported once, on the scf_* columns
+        only; the row warning's own read records nothing."""
+        boom = UnsupportedLayoutError("status file unreadable", path="x")
+        with mock.patch.object(scan_module, "read_scf_status", side_effect=boom):
+            t = scan([self.uhfk_nc], observables=["ncond", "mu"])
+            self.assertEqual(t.problems, ())
+            self.assertFalse(math.isnan(t.row(0)["ncond"]))
+            self.assertFalse(math.isnan(t.row(0)["mu"]))
+            t = scan([self.uhfk_nc], observables=["scf_status", "ncond"])
+            self.assertEqual([(p.kind, p.severity, p.columns) for p in t.problems],
+                             [("error", "error", ("scf_status",))])
+            self.assertFalse(math.isnan(t.row(0)["ncond"]))
+            t = scan([self.uhfk_nc], observables=["scf_status", "scf_iterations"])
+            self.assertEqual([p.columns for p in t.problems],
+                             [("scf_status", "scf_iterations")])
+        # a real unreadable status file: every reader of the run refuses it
+        # (they all check the status file); each failed read reports itself
+        toml = copy_fixture("uhfk_u8")
+        (toml.parent / "output" / "scf_status.dat").write_text("format_version = 99\n")
+        t = scan([toml], observables=["scf_status", "ncond"])
+        self.assertEqual([(p.kind, p.columns) for p in t.problems],
+                         [("error", ("scf_status",)), ("error", ("ncond",))])
+        self.assertTrue(all("format_version" in p.message for p in t.problems))
+
+    def test_scf_warning_without_status_column(self):
+        t = scan([self.uhfk_nc], observables=["ncond"])
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.column, p.columns),
+                         ("not_converged", "warning", "ncond", ("ncond",)))
+
+    def test_missing_energy_file(self):
+        toml = copy_fixture("uhfk_u8")
+        (toml.parent / "output" / "energy.dat").unlink()
+        t = scan([toml], observables=S3_COLUMNS)
+        r = t.row(0)
+        self.assertEqual(r["scf_status"], "converged")
+        for name in ("energy_total", "ncond", "mu"):
+            self.assertTrue(math.isnan(r[name]), name)
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns, p.exception),
+                         ("missing_output", "warning", ("energy_total", "ncond", "mu"),
+                          "hwave.results.errors.MissingOutputError"))
+        self.assertIn("energy.dat", p.message)
+
+    def test_config_free_energy(self):
+        status, energy = _outputs(self.uhfk)
+        free = open_output(self.uhfk.parent / "output" / "energy.dat")
+        t = scan([free], observables=S3_COLUMNS)
+        r = t.row(0)
+        self.assertIsNone(r["mode"])
+        self.assertEqual(r["energy_total"], float(energy["energy_total"]))
+        self.assertEqual(r["ncond"], float(energy["ncond"]))
+        self.assertEqual(r["mu"], float(energy["chemicalpotential"]))
+        self.assertEqual(r["scf_iterations"], int(status["iterations"]))
+        self.assertEqual(t.problems, ())
+        self.assertEqual(dict(t.undefined), {})
+
+
+class TestScanEnergy(unittest.TestCase):
+    """Several chemical potentials, and FLEX runs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.two_mu = fixture("uhfk_2sz_fixed")
+        cls.flex = fixture("flex_1orb_dynamic")
+
+    def test_two_mu_groups(self):
+        _, energy = _outputs(self.two_mu)
+        suffixes = sorted(k[len("chemicalpotential_"):] for k in energy
+                          if k.startswith("chemicalpotential_"))
+        self.assertEqual(len(suffixes), 2)
+        t = scan([self.two_mu], observables=["mu", "ncond"])
+        self.assertTrue(math.isnan(t.row(0)["mu"]))
+        self.assertEqual(t.row(0)["ncond"], float(energy["ncond"]))
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns, p.exception),
+                         ("multi_valued", "info", ("mu",), None))
+        for suffix in suffixes:
+            self.assertIn("ChemicalPotential_" + suffix, p.message)
+
+    def test_flex_rows(self):
+        status, energy = _outputs(self.flex)
+        t = scan([self.flex], observables=S3_COLUMNS)
+        r = t.row(0)
+        self.assertEqual(r["mode"], "FLEX")
+        self.assertEqual(r["scf_status"],
+                         "converged" if status["converged"] == "true"
+                         else "not_converged")
+        self.assertEqual(r["scf_iterations"], int(status["iterations"]))
+        self.assertAlmostEqual(r["scf_residual"] / float(status["residual"]), 1.0,
+                               delta=1e-12)
+        self.assertEqual(dict(t.undefined), {"energy_total": (0,)})
+        self.assertTrue(math.isnan(r["energy_total"]))
+        self.assertEqual(r["ncond"], 16.0)
+        self.assertEqual(r["ncond"], float(energy["ncond"]))
+        self.assertEqual(r["mu"], float(energy["chemicalpotential"]))
+        self.assertEqual(t.problems, ())
+
+    def test_config_free_flex_energy(self):
+        """The one column decided after its read: the energy file of a FLEX
+        run has no total energy."""
+        _, energy = _outputs(self.flex)
+        free = open_output(self.flex.parent / "output" / "energy.dat")
+        t = scan([free], observables=["energy_total", "ncond", "scf_status"])
+        self.assertIsNone(t.row(0)["mode"])
+        self.assertEqual(dict(t.undefined), {"energy_total": (0,)})
+        self.assertEqual(t.row(0)["ncond"], float(energy["ncond"]))
+        self.assertEqual(t.problems, ())
+
+
+class TestScanScfMore(unittest.TestCase):
+    """A non-finite residual, and RPA runs (no SCF)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.nan = fixture("uhfk_u8_nan_residual")
+        cls.rpa = fixture("rpa_1orb_reduced")
+
+    def test_nan_residual(self):
+        status, _ = _outputs(self.nan)
+        self.assertEqual(status["residual"], "nan")
+        t = scan([self.nan], observables=["scf_residual", "scf_status"])
+        self.assertTrue(math.isnan(t.row(0)["scf_residual"]))
+        infos = [p for p in t.problems if p.severity == "info"]
+        self.assertEqual([(p.kind, p.columns) for p in infos],
+                         [("not_converged", ("scf_residual",))])
+        self.assertIn("residual not finite", infos[0].message)
+        # and the row warning, since the run did not converge
+        self.assertEqual([p.columns for p in t.problems if p.severity == "warning"],
+                         [("scf_residual", "scf_status")])
+
+    def test_rpa_undefined(self):
+        never = mock.Mock(side_effect=AssertionError("read"))
+        with mock.patch.object(scan_module, "read_scf_status", never), \
+                mock.patch.object(scan_module, "read_energy", never):
+            t = scan([self.rpa], observables=S3_COLUMNS)
+        never.assert_not_called()
+        self.assertEqual(t.problems, ())
+        self.assertEqual(dict(t.undefined), {name: (0,) for name in S3_COLUMNS})
+
+
 def _raise(exc):
     raise exc
 

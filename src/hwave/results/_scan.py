@@ -29,6 +29,8 @@ from typing import Optional
 import numpy as np
 
 from hwave.results._frozen import _freeze, _read_only
+from hwave.results.status import read_scf_status
+from hwave.results.uhf import read_energy
 
 __all__ = ["COLUMN_TYPES", "PROBLEM_KINDS", "SEVERITIES", "ORDER_OPTION_KEYS",
            "Problem", "ScanTable", "scan"]
@@ -486,9 +488,12 @@ _ORDER_OPTIONS_TAKEN = {
 @dataclass(frozen=True)
 class _Cell:
     """What a built-in observable gives for one row: the value (None when
-    missing) and the problems it notes (``row`` None; the driver sets it)."""
+    missing) and the problems it notes (``row`` None; the driver sets it).
+    ``undefined`` marks a column found not to apply after its read (the
+    total energy of a FLEX energy file opened without its input file)."""
     value: object = None
     problems: tuple = ()
+    undefined: bool = False
 
 
 @dataclass(frozen=True)
@@ -557,6 +562,9 @@ class _Row:
         self.problems = []
         self._cache = {}
         self._recorded = set()
+        self._noted = set()
+        #: the requested built-in columns found undefined for this row
+        self.undefined = set()
         #: the exception ``fail`` re-raises in strict mode (already recorded)
         self.raising = None
 
@@ -618,6 +626,17 @@ class _Row:
         """Record a problem that comes from no exception."""
         self.problems.append(_problem_for(self.index, columns, kind, severity,
                                           message, None))
+
+    def note_once(self, token, kind, severity, message, columns):
+        """:meth:`note`, once per row for ``token`` (a finding shared by
+        several columns), listing the requested ones among ``columns`` in
+        table order."""
+        if token in self._noted:
+            return
+        self._noted.add(token)
+        requested = set(self.requested)
+        self.note(kind, severity, message,
+                  tuple(c for c in _BUILTINS if c in columns and c in requested))
 
 
 def _problem_for(row, columns, kind, severity, message, exception):
@@ -855,6 +874,7 @@ def scan(targets, *, observables=(), params=(), legacy=False, order_options=None
                 row.note("error", "error", "column {!r}: {}".format(name, exc), (name,))
                 value = None
             cells[name].append(value)
+        _scf_row_warning(row)
         problems.extend(row.problems)
 
     for name, type_ in params:
@@ -896,6 +916,7 @@ def _read_builtin(row, builtin, undefined):
             return None
     elif not builtin.defined(run):
         undefined.setdefault(builtin.name, []).append(row.index)
+        row.undefined.add(builtin.name)
         return None
     try:
         cell = builtin.read(row)
@@ -909,4 +930,128 @@ def _read_builtin(row, builtin, undefined):
         return None
     for p in cell.problems:
         row.problems.append(dataclasses.replace(p, row=row.index))
+    if cell.undefined:
+        undefined.setdefault(builtin.name, []).append(row.index)
+        row.undefined.add(builtin.name)
+        return None
     return cell.value
+
+
+# --------------------------------------------------------------------------
+# Built-in observables
+
+#: the modes whose values come from a self-consistent loop
+_SCF_MODES = ("UHFr", "UHFk", "FLEX")
+
+#: the groups of columns whose values are those of the SCF's last iterate
+_SCF_GROUPS = ("scf", "energy", "order")
+
+#: the groups that are SCF-derived for FLEX runs only (the susceptibilities
+#: of RPA come from no loop)
+_FLEX_SCF_GROUPS = ("chi_s", "chi_c")
+
+
+def _register(name, type_, group, keys, defined, read, config_free_ok=False):
+    _BUILTINS[name] = _BuiltIn(name=name, type=type_, group=group, keys=keys,
+                               config_free_ok=config_free_ok, defined=defined,
+                               read=read)
+
+
+def _mode_in(*modes):
+    def defined(run):
+        return run.mode in modes
+    return defined
+
+
+def _scf_derived(builtin, run):
+    if builtin.group in _SCF_GROUPS:
+        return True
+    return builtin.group in _FLEX_SCF_GROUPS and run.mode == "FLEX"
+
+
+def _scf_row_warning(row):
+    """The ``not_converged`` warning of a row whose SCF did not converge: on
+    the first requested SCF-derived column, listing all of them (in the
+    requested order). The status is read through ``peek``: a failed read
+    records nothing here (the ``scf_*`` columns report it)."""
+    run = row.run
+    if not run.config_free and run.mode not in _SCF_MODES:
+        return
+    columns = []
+    for name in row.requested:
+        builtin = _BUILTINS[name]
+        if name in row.undefined or not _scf_derived(builtin, run):
+            continue
+        if run.config_free and not builtin.config_free_ok:
+            continue
+        columns.append(name)
+    if not columns:
+        return
+    status, exc = row.peek("scf", lambda: read_scf_status(run))
+    if exc is not None or status.status not in ("not_converged", "failed"):
+        return
+    if status.iterations is None:
+        head = "SCF {} (number of steps unknown)".format(status.status)
+    else:
+        head = "SCF {} after {} steps".format(status.status, status.iterations)
+    row.note("not_converged", "warning",
+             head + ": the other values of this row are of the last iterate",
+             columns)
+
+
+def _scf(row):
+    run = row.run
+    return row.get("scf", lambda: read_scf_status(run))
+
+
+def _energy(row):
+    run = row.run
+    return row.get("energy", lambda: read_energy(run))
+
+
+def _read_scf_residual(row):
+    status = _scf(row)
+    if status.residual is not None:
+        return _Cell(status.residual)
+    if status.meta.get("residual_not_finite"):
+        return _Cell(math.nan, (_problem_for(
+            None, ("scf_residual",), "not_converged", "info",
+            "residual not finite: the last SCF step of {} gave a residual that "
+            "is NaN or infinite".format(status.source), None),))
+    return _Cell(None)
+
+
+def _read_energy_total(row):
+    energy = _energy(row)
+    if energy.solver == "FLEX":
+        # a FLEX energy file opened without its input: FLEX writes no total
+        return _Cell(undefined=True)
+    return _Cell(energy.total)
+
+
+def _read_mu(row):
+    mu = _energy(row).mu
+    if isinstance(mu, Mapping):
+        names = ", ".join("ChemicalPotential_{}".format(k) for k in mu)
+        return _Cell(None, (_problem_for(
+            None, ("mu",), "multi_valued", "info",
+            "several chemical potentials ({}): no single mu".format(names), None),))
+    return _Cell(mu)
+
+
+_SCF_DEFINED = _mode_in("UHFr", "UHFk", "FLEX")
+
+_register("scf_status", "str", "scf", ("scf",), _SCF_DEFINED,
+          lambda row: _Cell(_scf(row).status), config_free_ok=True)
+_register("scf_converged", "bool", "scf", ("scf",), _SCF_DEFINED,
+          lambda row: _Cell(_scf(row).converged), config_free_ok=True)
+_register("scf_residual", "float", "scf", ("scf",), _SCF_DEFINED,
+          _read_scf_residual, config_free_ok=True)
+_register("scf_iterations", "int", "scf", ("scf",), _SCF_DEFINED,
+          lambda row: _Cell(_scf(row).iterations), config_free_ok=True)
+_register("energy_total", "float", "energy", ("energy",), _mode_in("UHFr", "UHFk"),
+          _read_energy_total, config_free_ok=True)
+_register("ncond", "float", "energy", ("energy",), _SCF_DEFINED,
+          lambda row: _Cell(_energy(row).ncond), config_free_ok=True)
+_register("mu", "float", "energy", ("energy",), _SCF_DEFINED, _read_mu,
+          config_free_ok=True)
