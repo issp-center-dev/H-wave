@@ -29,8 +29,13 @@ from typing import Optional
 import numpy as np
 
 from hwave.results._frozen import _freeze, _read_only
+from hwave.results import _io
+from hwave.results.axes import config_lattice
 from hwave.results.status import read_scf_status
-from hwave.results.uhf import read_energy
+from hwave.results.uhf import (
+    _site_of_orbital, read_energy, read_uhfk_order_parameters,
+    read_uhfr_order_parameters)
+from hwave.solver.spin_orbital import physical_norb
 
 __all__ = ["COLUMN_TYPES", "PROBLEM_KINDS", "SEVERITIES", "ORDER_OPTION_KEYS",
            "Problem", "ScanTable", "scan"]
@@ -479,7 +484,7 @@ ORDER_OPTION_KEYS = ("site_of_orbital", "site_positions", "lattice_shape")
 
 #: the ``order_options`` keys the readers of each mode take
 _ORDER_OPTIONS_TAKEN = {
-    "UHFr": ("site_of_orbital", "site_positions", "lattice_shape"),
+    "UHFr": ("site_positions", "lattice_shape"),
     "UHFk": ("site_of_orbital", "site_positions"),
     "FLEX": ("site_of_orbital",),
 }
@@ -1055,3 +1060,160 @@ _register("ncond", "float", "energy", ("energy",), _SCF_DEFINED,
           lambda row: _Cell(_energy(row).ncond), config_free_ok=True)
 _register("mu", "float", "energy", ("energy",), _SCF_DEFINED, _read_mu,
           config_free_ok=True)
+
+
+#: the order columns that need the wave vectors of the cell
+_FOURIER_COLUMNS = ("m_staggered", "m_ordering_q", "charge_order", "charge_order_q")
+
+
+def _order_options(row):
+    """The ``order_options`` the reader of the row's mode takes."""
+    options = row.order_options or {}
+    return {k: options[k] for k in _ORDER_OPTIONS_TAKEN.get(row.run.mode, ())
+            if k in options}
+
+
+def _order(row):
+    """The order parameters of a UHFr or UHFk run, read once per row."""
+    run = row.run
+    options = _order_options(row)
+    if run.mode == "UHFr":
+        return row.get("order", lambda: read_uhfr_order_parameters(run, **options))
+    return row.get("order", lambda: read_uhfk_order_parameters(
+        run, legacy=row.legacy, **options))
+
+
+def _with_q(row):
+    """The order parameters when their wave-vector quantities exist, else
+    None (one ``needs_option`` info per row)."""
+    order = _order(row)
+    if "fourier_unavailable" not in order.meta:
+        return order
+    given = row.order_options or {}
+    absent = [k for k in _ORDER_OPTIONS_TAKEN.get(row.run.mode, ())
+              if k in ("site_positions", "lattice_shape") and k not in given]
+    message = "the wave-vector quantities are not available ({})".format(
+        order.meta["fourier_unavailable"])
+    if absent:
+        message += "; pass {}".format(" and ".join(
+            "order_options[{!r}]".format(k) for k in absent))
+    row.note_once("fourier", "needs_option", "info", message, _FOURIER_COLUMNS)
+    return None
+
+
+def _staggered_severity(cell_shape, lattice_shape):
+    """``"info"`` when the cell has one site along every extended axis of
+    the lattice (or no axis is extended): no staggered field can exist;
+    ``"warning"`` for an odd cell along an extended axis."""
+    extended = [a for a in range(3) if lattice_shape[a] > 1]
+    if all(cell_shape[a] == 1 for a in extended):
+        return "info"
+    return "warning"
+
+
+def _q_value(vector):
+    return None if vector is None else tuple(float(x) for x in vector)
+
+
+def _read_m_staggered(row):
+    order = _with_q(row)
+    if order is None:
+        return _Cell()
+    if order.staggered_norm is not None:
+        return _Cell(order.staggered_norm)
+    return _Cell(None, (_problem_for(
+        None, ("m_staggered",), "unavailable",
+        _staggered_severity(order.cell_shape, order.lattice_shape),
+        "no staggered magnetization: {}".format(
+            order.meta.get("staggered_unavailable", "not computed")), None),))
+
+
+def _read_m_ordering_q(row):
+    order = _with_q(row)
+    return _Cell(None if order is None else _q_value(order.spin_ordering_vector))
+
+
+def _with_charge_q(row):
+    order = _with_q(row)
+    if order is None:
+        return None
+    if len(order.q_frac) == 1:
+        row.note_once("no_q", "no_q_in_cell", "info",
+                      "the magnetic cell {} has no wave vector Q != 0: no charge "
+                      "order can be measured in it".format(order.cell_shape),
+                      ("charge_order", "charge_order_q"))
+        return None
+    return order
+
+
+def _read_charge_order(row):
+    order = _with_charge_q(row)
+    return _Cell(None if order is None else order.charge_order_amplitude)
+
+
+def _read_charge_order_q(row):
+    order = _with_charge_q(row)
+    return _Cell(None if order is None else _q_value(order.charge_ordering_vector))
+
+
+def _flex_sites(row):
+    """``(norb_phys, n_site_cell, cells)`` of a FLEX run: the physical
+    orbitals of the Geometry, the sites they form (``site_of_orbital``),
+    and the cells of the lattice (``prod(CellShape)``)."""
+    run = row.run
+    site_of_orbital = (row.order_options or {}).get("site_of_orbital")
+
+    def read():
+        geometry = _io.read_geometry(_io.input_file_path(run, "Geometry"))
+        norb_phys = physical_norb(geometry.norb, run.spin_orbital)
+        sites = _site_of_orbital(site_of_orbital, norb_phys)
+        cell, _ = config_lattice(run)
+        return norb_phys, len(set(sites.tolist())), math.prod(cell)
+    return row.get("flex_sites", read)
+
+
+def _read_flex_m_uniform(row):
+    """``|(Sx, Sy, Sz)| / (n_site_cell * cells)`` from the lattice totals of
+    the FLEX energy file (Sx = Sy = 0 for runs that are not spin-orbital)."""
+    energy = _energy(row)
+    if energy.sz is None:
+        return _Cell(None, (_problem_for(
+            None, ("m_uniform",), "error", "error",
+            "the energy file {} has no Sz".format(energy.source), None),))
+    sx = sy = 0.0
+    if row.run.spin_orbital:
+        if energy.sx is None or energy.sy is None:
+            return _Cell(None, (_problem_for(
+                None, ("m_uniform",), "error", "error",
+                "the energy file {} has no Sx/Sy".format(energy.source), None),))
+        sx, sy = energy.sx, energy.sy
+    norb_phys, n_site, cells = _flex_sites(row)
+    problems = ()
+    if norb_phys > 1 and (row.order_options or {}).get("site_of_orbital") is None:
+        problems = (_problem_for(
+            None, ("m_uniform",), "needs_option", "info",
+            "{} orbitals per cell: one site per orbital assumed; pass "
+            "order_options['site_of_orbital']".format(norb_phys), None),)
+    return _Cell(math.hypot(sx, sy, energy.sz) / (n_site * cells), problems)
+
+
+def _read_m_uniform(row):
+    if row.run.mode == "FLEX":
+        return _read_flex_m_uniform(row)
+    return _Cell(_order(row).uniform_norm)
+
+
+_UHF_DEFINED = _mode_in("UHFr", "UHFk")
+
+_register("m_uniform", "float", "order",
+          {"UHFr": ("order",), "UHFk": ("order",), "FLEX": ("energy", "flex_sites")},
+          _mode_in("UHFr", "UHFk", "FLEX"), _read_m_uniform)
+_register("m_staggered", "float", "order", ("order",), _UHF_DEFINED,
+          _read_m_staggered)
+_register("m_ordering_q", "q", "order", ("order",), _UHF_DEFINED, _read_m_ordering_q)
+_register("mean_local_moment", "float", "order", ("order",), _UHF_DEFINED,
+          lambda row: _Cell(_order(row).mean_local_moment))
+_register("charge_order", "float", "order", ("order",), _UHF_DEFINED,
+          _read_charge_order)
+_register("charge_order_q", "q", "order", ("order",), _UHF_DEFINED,
+          _read_charge_order_q)

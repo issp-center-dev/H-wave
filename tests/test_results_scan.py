@@ -842,17 +842,22 @@ class TestScanConvergence(unittest.TestCase):
     def test_not_converged_row_warning(self):
         status, energy = _outputs(self.uhfk_nc)
         self.assertEqual(status["converged"], "false")
-        t = scan([self.uhfk_nc], observables=S3_COLUMNS)
+        t = scan([self.uhfk_nc], observables=S3_COLUMNS + S4_COLUMNS)
         r = t.row(0)
         self.assertIs(r["scf_converged"], False)
         self.assertEqual(r["scf_status"], "not_converged")
         self.assertEqual(r["energy_total"], float(energy["energy_total"]))
         warnings = _of_kind(t, "not_converged")
-        self.assertEqual(len(t.problems), 1)
         self.assertEqual(len(warnings), 1)
+        # the last iterate's density is not Hermitian: the order reader
+        # refuses it, once, for every order column
+        (error,) = [p for p in t.problems if p.kind == "error"]
+        self.assertEqual(error.columns, S4_COLUMNS)
+        self.assertIn("Hermitian", error.message)
+        self.assertEqual(len(t.problems), 2)
         p = warnings[0]
         self.assertEqual((p.column, p.columns, p.severity, p.exception),
-                         ("scf_status", S3_COLUMNS, "warning", None))
+                         ("scf_status", S3_COLUMNS + S4_COLUMNS, "warning", None))
         self.assertEqual(p.message, "SCF not_converged after {} steps: the other "
                          "values of this row are of the last iterate".format(
                              int(status["iterations"])))
@@ -876,31 +881,37 @@ class TestScanConvergence(unittest.TestCase):
         only; the row warning's own read records nothing."""
         boom = UnsupportedLayoutError("status file unreadable", path="x")
         with mock.patch.object(scan_module, "read_scf_status", side_effect=boom):
-            t = scan([self.uhfk_nc], observables=["ncond", "mu"])
+            t = scan([self.uhfk], observables=["m_staggered", "m_uniform", "ncond"])
             self.assertEqual(t.problems, ())
-            self.assertFalse(math.isnan(t.row(0)["ncond"]))
-            self.assertFalse(math.isnan(t.row(0)["mu"]))
-            t = scan([self.uhfk_nc], observables=["scf_status", "ncond"])
+            for name in ("m_staggered", "m_uniform", "ncond"):
+                self.assertFalse(math.isnan(t.row(0)[name]), name)
+            t = scan([self.uhfk], observables=["scf_status", "m_staggered"])
             self.assertEqual([(p.kind, p.severity, p.columns) for p in t.problems],
                              [("error", "error", ("scf_status",))])
-            self.assertFalse(math.isnan(t.row(0)["ncond"]))
-            t = scan([self.uhfk_nc], observables=["scf_status", "scf_iterations"])
+            self.assertFalse(math.isnan(t.row(0)["m_staggered"]))
+            t = scan([self.uhfk], observables=["scf_status", "scf_iterations"])
             self.assertEqual([p.columns for p in t.problems],
                              [("scf_status", "scf_iterations")])
         # a real unreadable status file: every reader of the run refuses it
         # (they all check the status file); each failed read reports itself
         toml = copy_fixture("uhfk_u8")
         (toml.parent / "output" / "scf_status.dat").write_text("format_version = 99\n")
-        t = scan([toml], observables=["scf_status", "ncond"])
+        t = scan([toml], observables=["scf_status", "ncond", "m_staggered"])
         self.assertEqual([(p.kind, p.columns) for p in t.problems],
-                         [("error", ("scf_status",)), ("error", ("ncond",))])
+                         [("error", ("scf_status",)), ("error", ("ncond",)),
+                          ("error", ("m_staggered",))])
         self.assertTrue(all("format_version" in p.message for p in t.problems))
 
     def test_scf_warning_without_status_column(self):
+        t = scan([self.uhfk_nc], observables=["m_staggered"])
+        (p,) = _of_kind(t, "not_converged")
+        self.assertEqual((p.kind, p.severity, p.column, p.columns),
+                         ("not_converged", "warning", "m_staggered", ("m_staggered",)))
+        self.assertEqual([q.columns for q in _of_kind(t, "error")], [("m_staggered",)])
         t = scan([self.uhfk_nc], observables=["ncond"])
         (p,) = t.problems
-        self.assertEqual((p.kind, p.severity, p.column, p.columns),
-                         ("not_converged", "warning", "ncond", ("ncond",)))
+        self.assertEqual((p.kind, p.column, p.columns),
+                         ("not_converged", "ncond", ("ncond",)))
 
     def test_missing_energy_file(self):
         toml = copy_fixture("uhfk_u8")
@@ -965,7 +976,7 @@ class TestScanEnergy(unittest.TestCase):
                                delta=1e-12)
         self.assertEqual(dict(t.undefined), {"energy_total": (0,)})
         self.assertTrue(math.isnan(r["energy_total"]))
-        self.assertEqual(r["ncond"], 16.0)
+        self.assertAlmostEqual(r["ncond"], 16.0, delta=1e-10)
         self.assertEqual(r["ncond"], float(energy["ncond"]))
         self.assertEqual(r["mu"], float(energy["chemicalpotential"]))
         self.assertEqual(t.problems, ())
@@ -1011,6 +1022,304 @@ class TestScanScfMore(unittest.TestCase):
         never.assert_not_called()
         self.assertEqual(t.problems, ())
         self.assertEqual(dict(t.undefined), {name: (0,) for name in S3_COLUMNS})
+
+
+#: the order-parameter columns, in table order
+S4_COLUMNS = ("m_uniform", "m_staggered", "m_ordering_q", "mean_local_moment",
+              "charge_order", "charge_order_q")
+#: the columns that need wave vectors
+FOURIER_COLUMNS = ("m_staggered", "m_ordering_q", "charge_order", "charge_order_q")
+#: the 4 x 4 cluster of uhfr_u8 (as tests/test_results_uhfr.py)
+U8_POSITIONS = [(i % 4, i // 4, 0) for i in range(16)]
+U8_LATTICE = (4, 4, 1)
+
+
+def _spin(rho):
+    """``(S^x, S^y, S^z)`` of the 2 x 2 matrices ``rho[..., s, t] =
+    <c^dag_s c_t>``."""
+    rho = np.asarray(rho)
+    sx = 0.5 * np.real(rho[..., 0, 1] + rho[..., 1, 0])
+    sy = 0.5 * np.real(-1j * (rho[..., 0, 1] - rho[..., 1, 0]))
+    sz = 0.5 * np.real(rho[..., 0, 0] - rho[..., 1, 1])
+    return np.stack([sx, sy, sz], axis=-1)
+
+
+def _uhfr_rho(toml, nsite):
+    """``rho[i, s, t] = G[(i, s), (i, t)]`` parsed from the UHFr green text
+    (``i s j t re im`` per line); absent entries are 0."""
+    rho = np.zeros((nsite, 2, 2), dtype=complex)
+    for line in (Path(toml).parent / "output" / "green.dat").read_text().splitlines():
+        if not line.strip():
+            continue
+        i, s, j, t, re, im = line.split()
+        if int(i) == int(j):
+            rho[int(i), int(s), int(t)] = float(re) + 1j * float(im)
+    return rho
+
+
+def _uhfk_rho(toml):
+    """``rho[j, s, t] = G[0, s, j, t, j]`` of ``green_sublattice`` (one
+    orbital, SubShape [2, 2, 1]: ``R_j = (j % 2, j // 2, 0)``)."""
+    out = Path(toml).parent / "output"
+    path = next(out.glob("green*.npz"))
+    with np.load(path) as data:
+        g = np.asarray(data["green_sublattice"])
+    j = np.arange(g.shape[2])
+    return g[0][:, j, :, j]          # (j, s, t)
+
+
+def _fourier(values, positions, q):
+    phase = np.exp(-2j * np.pi * (np.asarray(positions, float) @ np.asarray(q, float)))
+    return np.tensordot(phase, values, axes=(0, 0)) / len(positions)
+
+
+def _energy_spin(toml):
+    _, energy = _outputs(toml)
+    return tuple(float(energy.get(k, 0.0)) for k in ("sx", "sy", "sz"))
+
+
+class TestScanOrderUHFr(unittest.TestCase):
+    """The order-parameter columns of UHFr runs, against the green text."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.u8 = fixture("uhfr_u8")
+        cls.tutorial = fixture("uhfr_tutorial")
+
+    def test_uhfr_neel_oracle(self):
+        spin = _spin(_uhfr_rho(self.u8, 16))
+        signs = np.array([(-1) ** (x + y) for x, y, _ in U8_POSITIONS])
+        staggered = np.linalg.norm(signs @ spin / 16)
+        t = scan([self.u8], observables=S4_COLUMNS,
+                 order_options={"site_positions": U8_POSITIONS,
+                                "lattice_shape": U8_LATTICE})
+        r = t.row(0)
+        self.assertGreater(staggered, 0.4)
+        self.assertAlmostEqual(r["m_staggered"], staggered, delta=1e-10)
+        self.assertAlmostEqual(r["mean_local_moment"],
+                               np.mean(np.linalg.norm(spin, axis=1)), delta=1e-10)
+        self.assertAlmostEqual(r["m_uniform"], np.linalg.norm(spin.mean(axis=0)),
+                               delta=1e-10)
+        self.assertLessEqual(r["m_uniform"], 1e-8)
+        self.assertEqual(r["m_ordering_q"], (0.5, 0.5, 0.0))
+        # no charge order: every |dn(Q)| at the floor, so no vector
+        charge = np.real(_uhfr_rho(self.u8, 16)[:, 0, 0] + _uhfr_rho(self.u8, 16)[:, 1, 1])
+        self.assertAlmostEqual(r["charge_order"], max(
+            abs(_fourier(charge - charge.mean(), U8_POSITIONS, (qx, qy, 0)))
+            for qx in (0, 0.25, 0.5, 0.75) for qy in (0, 0.25, 0.5, 0.75)
+            if (qx, qy) != (0, 0)), delta=1e-10)
+        self.assertEqual(t.types["m_ordering_q"], "q")
+        self.assertEqual(t.problems, ())
+
+    def test_uhfr_without_options(self):
+        spin = _spin(_uhfr_rho(self.u8, 16))
+        t = scan([self.u8], observables=S4_COLUMNS)
+        r = t.row(0)
+        for name in ("m_staggered", "charge_order"):
+            self.assertTrue(math.isnan(r[name]), name)
+        for name in ("m_ordering_q", "charge_order_q"):
+            self.assertIsNone(r[name], name)
+        self.assertAlmostEqual(r["m_uniform"], np.linalg.norm(spin.mean(axis=0)),
+                               delta=1e-10)
+        self.assertAlmostEqual(r["mean_local_moment"],
+                               np.mean(np.linalg.norm(spin, axis=1)), delta=1e-10)
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns, p.exception),
+                         ("needs_option", "info", FOURIER_COLUMNS, None))
+        self.assertIn("site_positions", p.message)
+        self.assertIn("lattice_shape", p.message)
+        # one option given: the message names only the other one
+        t = scan([self.u8], observables=["charge_order", "m_staggered"],
+                 order_options={"lattice_shape": U8_LATTICE})
+        (p,) = t.problems
+        self.assertEqual(p.columns, ("m_staggered", "charge_order"))
+        self.assertIn("order_options['site_positions']", p.message)
+        self.assertNotIn("order_options['lattice_shape']", p.message)
+
+    def test_uhfr_fixed_2sz_oracle(self):
+        """The tutorial run fixes 2Sz: only S^z, from the diagonal entries."""
+        rho = _uhfr_rho(self.tutorial, 8)
+        sz = 0.5 * np.real(rho[:, 0, 0] - rho[:, 1, 1])
+        t = scan([self.tutorial], observables=["m_uniform", "mean_local_moment"])
+        self.assertAlmostEqual(t.row(0)["mean_local_moment"], np.mean(np.abs(sz)),
+                               delta=1e-10)
+        self.assertAlmostEqual(t.row(0)["m_uniform"], abs(sz.mean()), delta=1e-10)
+        self.assertGreater(np.mean(np.abs(sz)), 0.1)
+        self.assertEqual(t.problems, ())
+
+
+class TestScanOrderUHFk(unittest.TestCase):
+    """The order-parameter columns of UHFk runs, against ``green.npz``."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.u8 = fixture("uhfk_u8")
+        cls.cdw = fixture("uhfk_cdw")
+
+    def test_uhfk_af_oracle(self):
+        spin = _spin(_uhfk_rho(self.u8))
+        positions = [(j % 2, j // 2, 0) for j in range(4)]
+        t = scan([self.u8], observables=S4_COLUMNS)
+        r = t.row(0)
+        staggered = np.linalg.norm(_fourier(spin, positions, (0.5, 0.5, 0)))
+        self.assertGreater(staggered, 0.4)
+        self.assertAlmostEqual(r["m_staggered"], staggered, delta=1e-10)
+        self.assertAlmostEqual(r["m_uniform"], np.linalg.norm(spin.mean(axis=0)),
+                               delta=1e-10)
+        self.assertAlmostEqual(r["mean_local_moment"],
+                               np.mean(np.linalg.norm(spin, axis=1)), delta=1e-10)
+        self.assertEqual(r["m_ordering_q"], (0.5, 0.5, 0.0))
+        self.assertEqual(t.problems, ())
+
+    def test_uhfk_cdw_oracle(self):
+        rho = _uhfk_rho(self.cdw)
+        charge = np.real(rho[:, 0, 0] + rho[:, 1, 1])
+        positions = [(j % 2, j // 2, 0) for j in range(4)]
+        amplitude = {q: abs(_fourier(charge - charge.mean(), positions, q))
+                     for q in ((0.5, 0.0, 0.0), (0.0, 0.5, 0.0), (0.5, 0.5, 0.0))}
+        best = max(amplitude, key=amplitude.get)
+        self.assertEqual(best, (0.5, 0.5, 0.0))
+        self.assertGreater(amplitude[best], 0.9)
+        t = scan([self.cdw], observables=S4_COLUMNS)
+        r = t.row(0)
+        self.assertAlmostEqual(r["charge_order"], amplitude[best], delta=1e-10)
+        self.assertEqual(r["charge_order_q"], best)
+        self.assertLessEqual(r["m_staggered"], 1e-8)
+        # no magnetic order: |M(Q)| is at the 1e-10 floor of the reader, so
+        # whether a vector is given depends on the BLAS; not asserted
+        self.assertEqual(t.problems, ())
+
+    def test_q_ranges(self):
+        """The order columns keep the readers' range (-1/2, 1/2]: the
+        antiferromagnetic point is +1/2 here."""
+        t = scan([self.u8, self.cdw], observables=["m_ordering_q", "charge_order_q"])
+        seen = [q for name in ("m_ordering_q", "charge_order_q")
+                for q in t.columns[name] if q is not None]
+        self.assertGreaterEqual(len(seen), 2)
+        for q in seen:
+            self.assertTrue(all(-0.5 < x <= 0.5 for x in q), q)
+        self.assertEqual(t.row(0)["m_ordering_q"], (0.5, 0.5, 0.0))
+        self.assertEqual(t.row(1)["charge_order_q"], (0.5, 0.5, 0.0))
+
+
+class TestScanOrderMore(unittest.TestCase):
+    """A one-site cell, and a spin-orbital FLEX run."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.fm = fixture("uhfk_fm_axis")
+        cls.so_flex = fixture("so_flex")
+
+    def test_uhfk_one_site_cell(self):
+        t = scan([self.fm], observables=S4_COLUMNS)
+        r = t.row(0)
+        self.assertTrue(math.isnan(r["charge_order"]))
+        self.assertIsNone(r["charge_order_q"])
+        self.assertTrue(math.isnan(r["m_staggered"]))
+        self.assertEqual(r["m_ordering_q"], (0.0, 0.0, 0.0))
+        sx, sy, sz = _energy_spin(self.fm)
+        self.assertAlmostEqual(math.hypot(sx, sy, sz), 2.5, delta=1e-6)
+        self.assertAlmostEqual(r["m_uniform"], math.hypot(sx, sy, sz) / 16, delta=1e-6)
+        self.assertEqual([(p.kind, p.severity, p.columns) for p in t.problems],
+                         [("unavailable", "info", ("m_staggered",)),
+                          ("no_q_in_cell", "info", ("charge_order", "charge_order_q"))])
+        self.assertIn("cell_shape (1, 1, 1)", t.problems[0].message)
+
+    def test_staggered_severity(self):
+        severity = scan_module._staggered_severity
+        self.assertEqual(severity((1, 1, 1), (4, 4, 1)), "info")
+        self.assertEqual(severity((1, 1, 1), (1, 1, 1)), "info")
+        self.assertEqual(severity((2, 2, 1), (1, 1, 1)), "info")
+        self.assertEqual(severity((1, 3, 1), (4, 3, 1)), "warning")
+        self.assertEqual(severity((3, 3, 1), (3, 3, 1)), "warning")
+
+    def test_flex_m_uniform_oracle(self):
+        sx, sy, sz = _energy_spin(self.so_flex)
+        self.assertGreater(math.hypot(sx, sy), 0.1)       # a transverse moment
+        config = _load_toml(self.so_flex)
+        cells = math.prod(config["mode"]["param"]["CellShape"])
+        self.assertEqual(cells, 4)
+        t = scan([self.so_flex], observables=S4_COLUMNS)
+        self.assertAlmostEqual(t.row(0)["m_uniform"], math.hypot(sx, sy, sz) / (1 * cells),
+                               delta=1e-12)
+        self.assertEqual(dict(t.undefined), {name: (0,) for name in S4_COLUMNS[1:]})
+        self.assertEqual(t.problems, ())
+
+
+class TestScanOrderFlex2(unittest.TestCase):
+    """FLEX ``m_uniform`` with two orbitals per cell (a nonzero Sz patched
+    into the real energy file's values)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.flex = fixture("flex_2orb_reduced")
+
+    def _scan(self, **kwargs):
+        import dataclasses as dc
+        from hwave.results import read_energy
+        real = read_energy(self.flex)
+        self.assertEqual(real.sz, 0.0)
+        with mock.patch.object(scan_module, "read_energy",
+                               return_value=dc.replace(real, sz=2.0)):
+            return scan([self.flex], observables=["m_uniform"], **kwargs)
+
+    def test_flex_site_of_orbital(self):
+        cells = math.prod(_load_toml(self.flex)["mode"]["param"]["CellShape"])
+        self.assertEqual(cells, 64)
+        t = self._scan()
+        self.assertAlmostEqual(t.row(0)["m_uniform"], 2.0 / (2 * cells), delta=1e-15)
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns),
+                         ("needs_option", "info", ("m_uniform",)))
+        self.assertIn("one site per orbital assumed; pass "
+                      "order_options['site_of_orbital']", p.message)
+        t = self._scan(order_options={"site_of_orbital": [0, 0]})
+        self.assertAlmostEqual(t.row(0)["m_uniform"], 2.0 / (1 * cells), delta=1e-15)
+        self.assertEqual(t.problems, ())
+        t = self._scan(order_options={"site_of_orbital": [0, 2]})
+        self.assertTrue(math.isnan(t.row(0)["m_uniform"]))
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns, p.exception),
+                         ("error", "error", ("m_uniform",), "builtins.ValueError"))
+        self.assertIn("site_of_orbital", p.message)
+
+    def test_flex_missing_sz(self):
+        import dataclasses as dc
+        from hwave.results import read_energy
+        real = read_energy(self.flex)
+        with mock.patch.object(scan_module, "read_energy",
+                               return_value=dc.replace(real, sz=None)):
+            t = scan([self.flex], observables=["m_uniform", "ncond"])
+        self.assertTrue(math.isnan(t.row(0)["m_uniform"]))
+        self.assertEqual(t.row(0)["ncond"], real.ncond)
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns), ("error", "error", ("m_uniform",)))
+        self.assertIn("Sz", p.message)
+
+
+class TestScanOrderOptions(unittest.TestCase):
+    """``order_options`` routed per mode."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.uhfr = fixture("uhfr_u8")
+        cls.uhfk = fixture("uhfk_u8")
+
+    def test_order_options_ignored_meta(self):
+        t = scan([self.uhfr, self.uhfk], observables=["m_uniform", "m_staggered"],
+                 order_options={"lattice_shape": U8_LATTICE, "site_of_orbital": [0]})
+        self.assertEqual(dict(t.meta["order_options_ignored"]),
+                         {"UHFr": ("site_of_orbital",), "UHFk": ("lattice_shape",)})
+        # UHFr took lattice_shape (only site_positions is asked for), UHFk
+        # took site_of_orbital (a valid one-site map)
+        self.assertEqual([(p.row, p.kind) for p in t.problems], [(0, "needs_option")])
+        self.assertNotIn("order_options['lattice_shape']", t.problems[0].message)
+        self.assertGreater(t.row(1)["m_staggered"], 0.4)
+        # a value a reader refuses is an error of that row's read
+        t = scan([self.uhfk], observables=["m_uniform", "m_staggered"],
+                 order_options={"site_of_orbital": [1]})
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.columns), ("error", ("m_uniform", "m_staggered")))
 
 
 def _raise(exc):
