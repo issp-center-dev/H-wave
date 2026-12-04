@@ -1013,12 +1013,64 @@ class TestParityInversion(unittest.TestCase):
                 self.assertIsNone(note)
 
     def test_dynamic_channel_three_dimensional(self):
-        kx, _, kz = _cubic()
-        values = (np.sin(kx) * np.sin(kz))[..., None] * np.array([1.0, 2.0])
-        _, (parity, _) = self._parity(values, "singlet", "dynamic", "channel")
+        kx, ky, kz = _cubic()
+        # distinct, non-proportional slices, all even under k -> -k
+        even = np.stack([np.sin(kx) * np.sin(kz), np.cos(kx) - np.cos(ky),
+                         2.0 * np.sin(ky) * np.sin(kz) + np.cos(kz)], axis=-1)
+        _, (parity, _) = self._parity(even, "singlet", "dynamic", "channel")
         self.assertIs(parity, True)
-        _, (parity, _) = self._parity(values, "triplet", "dynamic", "channel")
+        _, (parity, _) = self._parity(even, "triplet", "dynamic", "channel")
         self.assertIs(parity, False)
+        # a gap whose slices mix the parities differently: the weights are
+        # those of k -> -k at the same frequency (the frequency axis is
+        # never reversed)
+        rng = np.random.default_rng(11)
+        shape = (4, 4, 4, 3)
+        values = rng.normal(size=shape) + 1j * rng.normal(size=shape)
+        values[..., 0] += 3.0 * np.sin(kz)
+        values[..., 2] += 5.0 * np.cos(kx)
+        inverse = [(-np.arange(n)) % n for n in shape[:3]]
+        flipped = values[np.ix_(*inverse)]          # frequency order unchanged
+        norm = np.sum(np.abs(values) ** 2)
+        oracle_odd = np.sum(np.abs(values - flipped) ** 2) / (4.0 * norm)
+        reversed_odd = (np.sum(np.abs(values - flipped[..., ::-1]) ** 2)
+                        / (4.0 * norm))
+        self.assertGreater(abs(oracle_odd - reversed_odd), 1e-2)
+        even_w, odd_w = results_symmetry._inversion_weights(_gap(values))
+        self.assertAlmostEqual(odd_w, oracle_odd, delta=1e-13)
+        self.assertAlmostEqual(even_w, 1.0 - oracle_odd, delta=1e-13)
+        for w in range(shape[3]):
+            with self.subTest(slice=w):
+                x, f = values[..., w], flipped[..., w]
+                odd = np.sum(np.abs(x - f) ** 2) / (4.0 * np.sum(np.abs(x) ** 2))
+                self.assertAlmostEqual(
+                    results_symmetry._inversion_weights(_gap(x[..., None]))[1],
+                    odd, delta=1e-13)
+
+    def test_odd_sized_mesh(self):
+        # odd N: the inversion indices are [0, N-1, ..., 1]
+        mesh = (5, 5, 3)
+        for n in mesh:
+            self.assertEqual(((-np.arange(n)) % n).tolist(),
+                             [0] + list(range(n - 1, 0, -1)))
+        rng = np.random.default_rng(5)
+        values = rng.normal(size=mesh) + 1j * rng.normal(size=mesh)
+        flipped = values[[0, 4, 3, 2, 1]][:, [0, 4, 3, 2, 1]][:, :, [0, 2, 1]]
+        odd = np.sum(np.abs(values - flipped) ** 2) / (
+            4.0 * np.sum(np.abs(values) ** 2))
+        self.assertAlmostEqual(results_symmetry._inversion_weights(_gap(values))[1],
+                               odd, delta=1e-13)
+        kx, ky, kz = _cubic(mesh)
+        for gap, pairing_type, expected in (
+                (np.sin(kx) * np.sin(kz), "singlet", True),
+                (np.sin(kz), "triplet", True),
+                (np.sin(kz), "singlet", False),
+                (np.sin(kx) * np.sin(kz), "triplet", False),
+                (np.cos(kx) + np.cos(ky) + np.cos(kz), "singlet", True)):
+            with self.subTest(pairing_type=pairing_type, expected=expected):
+                result, (parity, _) = self._parity(gap, pairing_type)
+                self.assertEqual(result.meta["action_basis"], "a1,a2,a3")
+                self.assertIs(parity, expected)
 
     def test_inversion_weights(self):
         kx, ky, kz = _cubic()
