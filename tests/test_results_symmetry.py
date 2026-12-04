@@ -1,10 +1,12 @@
 """Tests of the lattice point groups of ``hwave.results.symmetry`` (C4v and
 C6v as integer actions on the direct lattice and on the k mesh) and of the
 shared hwave_sc lattice helper ``hwave.results._lattice``."""
+import dataclasses
 import itertools
 import math
 import unittest
 from fractions import Fraction
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
@@ -17,10 +19,11 @@ from hwave.results import pairing as results_pairing
 from hwave.results._lattice import ScLattice, sc_geometry, sc_lattice, sc_mesh
 from hwave.results.run import as_run
 from hwave.results.symmetry import (
-    POINT_GROUPS, _actions, _compatible, _frame, _group, _InvalidGap,
-    _InvalidLattice, _LatticeNotSymmetric, _MeshNotInvariant, _validate_lattice,
-    _ZeroGap, lattice_point_groups)
-from tests.results_fixtures import _write_toml, copy_fixture, fixture
+    POINT_GROUPS, GapSymmetry, _actions, _compatible, _dominant, _frame, _gathers,
+    _group, _InvalidGap, _InvalidLattice, _LatticeNotSymmetric, _MeshNotInvariant,
+    _validate_lattice, _ZeroGap, decompose, lattice_point_groups)
+from tests.results_fixtures import (
+    _write_toml, assert_deep_frozen, copy_fixture, fixture)
 
 SQUARE = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 TRIANGULAR = [[1.0, 0.0, 0.0], [0.5, math.sqrt(3.0) / 2.0, 0.0], [0.0, 0.0, 1.0]]
@@ -433,6 +436,374 @@ class TestGroupsAndActions(unittest.TestCase):
             _compatible(nan, (8, 8, 1), 1e-6)
         with self.assertRaises(ValueError):
             _compatible(SQUARE, (8, 8, 1), -1.0)
+
+
+# ------------------------------------------------------- the decomposition
+
+C4V_IRREPS = _group("C4v").irreps
+C6V_IRREPS = _group("C6v").irreps
+
+
+def _canonical(mesh):
+    return tuple(np.arange(n, dtype=float) / n for n in mesh)
+
+
+def _k_frame(lattice, mesh):
+    """Frame coordinates ``(kx, ky)`` (e1, e2 of the frame anchored to a1)
+    of ``k = 2 pi sum_a (i_a / N_a) b_a`` on the mesh, with ``a_i . b_j =
+    delta_ij``; arrays of shape ``mesh``."""
+    A = np.asarray(lattice, dtype=float)
+    B = np.linalg.inv(A).T
+    f = np.stack(np.meshgrid(*_canonical(mesh), indexing="ij"), axis=-1)
+    k = 2.0 * np.pi * f @ B
+    kf = k @ _frame(lattice).T
+    return kf[..., 0], kf[..., 1]
+
+
+def _unit(values):
+    return values / np.linalg.norm(values)
+
+
+def _square(lattice=SQUARE, mesh=(8, 8, 1)):
+    kx, ky = _k_frame(lattice, mesh)
+    return {
+        "A1": np.cos(kx) + np.cos(ky),
+        "A2": np.sin(kx) * np.sin(ky) * (np.cos(kx) - np.cos(ky)),
+        "B1": np.cos(kx) - np.cos(ky),
+        "B2": np.sin(kx) * np.sin(ky),
+        "E": np.sin(kx),
+    }
+
+
+def _triangular(mesh=(6, 6, 1)):
+    kx, ky = _k_frame(TRIANGULAR, mesh)
+    dot = lambda d: kx * d[0] + ky * d[1]
+    a1 = (1.0, 0.0)
+    a2 = (0.5, math.sqrt(3.0) / 2.0)
+    r120 = (-0.5, math.sqrt(3.0) / 2.0)
+    r240 = (-0.5, -math.sqrt(3.0) / 2.0)
+    return {
+        "A1": np.cos(dot(a1)) + np.cos(dot(a2)) + np.cos(dot(r120)),
+        "B1": np.sin(dot(a1)) + np.sin(dot(r120)) + np.sin(dot(r240)),
+        "E2": np.cos(dot(a1)) - 0.5 * (np.cos(dot(r120)) + np.cos(dot(r240))),
+    }
+
+
+def _gap(values):
+    return np.asarray(values)[None, None]
+
+
+def _decompose(gap, lattice=SQUARE, point_group="C4v", mesh=None, **kwargs):
+    mesh = tuple(gap.shape[2:5]) if mesh is None else mesh
+    kwargs.setdefault("k_fractional", _canonical(mesh))
+    return decompose(gap, mesh_shape=mesh, lattice_vectors=lattice,
+                     point_group=point_group, **kwargs)
+
+
+def _mix(phi_a, phi_b, wa, wb):
+    return math.sqrt(wa) * _unit(phi_a) + math.sqrt(wb) * _unit(phi_b)
+
+
+class TestDecompose(unittest.TestCase):
+    """``decompose``: character projectors on the k mesh, in memory."""
+
+    def assertWeights(self, result, expected, atol=1e-12):
+        self.assertEqual(tuple(result.weights), _group(result.point_group).irreps)
+        for irrep, weight in result.weights.items():
+            self.assertAlmostEqual(weight, expected.get(irrep, 0.0), delta=atol,
+                                   msg=irrep)
+
+    def test_square_irreps(self):
+        for irrep, values in _square().items():
+            result = _decompose(_gap(values))
+            self.assertWeights(result, {irrep: 1.0})
+            self.assertEqual(result.dominant, irrep)
+            self.assertEqual(result.tied_irreps, ())
+            self.assertEqual(result.point_group, "C4v")
+            self.assertEqual(result.frequency, "static")
+        result = _decompose(_gap(_square()["B1"]))
+        self.assertEqual(result.labels["B1"], "d_{x²−y²}")
+        self.assertEqual(dict(result.labels), dict(_group("C4v").labels))
+
+    def test_triangular_irreps(self):
+        for irrep, values in _triangular().items():
+            result = _decompose(_gap(values), lattice=TRIANGULAR, point_group="C6v")
+            self.assertWeights(result, {irrep: 1.0})
+            self.assertEqual(result.dominant, irrep)
+            self.assertEqual(result.tied_irreps, ())
+
+    def test_mixed_irreps(self):
+        phi = _square()
+        result = _decompose(_gap(_mix(phi["B1"], phi["A1"], 0.3, 0.7)))
+        self.assertWeights(result, {"B1": 0.3, "A1": 0.7})
+        self.assertEqual(result.dominant, "A1")
+        phi = _triangular()
+        result = _decompose(_gap(_mix(phi["B1"], phi["E2"], 0.3, 0.7)),
+                            lattice=TRIANGULAR, point_group="C6v")
+        self.assertWeights(result, {"B1": 0.3, "E2": 0.7})
+        self.assertEqual(result.dominant, "E2")
+
+    def test_gather_uses_inverse(self):
+        mesh = (8, 8, 1)
+        group = _group("C4v")
+        actions, _, _ = _actions(SQUARE, group, mesh, 1e-6)
+        gathers = _gathers(actions, mesh)
+        self.assertEqual(len(gathers), len(group.elements))
+        labels = [label for _, label, _ in group.elements]
+        np.testing.assert_array_equal(gathers[labels.index("E")], np.arange(64))
+        kx, ky = _k_frame(SQUARE, mesh)
+        f = lambda x, y: np.cos(x) + 2.0 * np.sin(y)
+        gathered = f(kx, ky).ravel()[gathers[labels.index("C4(90°)")]]
+        # g^-1 k with g the 90 degree rotation: R(-90°) (kx, ky) = (ky, -kx)
+        np.testing.assert_allclose(gathered, f(ky, -kx).ravel(), rtol=0, atol=1e-12)
+        self.assertGreater(np.max(np.abs(gathered - f(-ky, kx).ravel())), 1.0)
+
+    def test_rotated_lattice_same_weights(self):
+        reference_gap = _mix(_square()["B1"], _square()["A1"], 0.3, 0.7)
+        reference = _decompose(_gap(reference_gap))
+        for lattice in (SQUARE_45, SQUARE_XZ, SQUARE_SWAPPED):
+            phi = _square(lattice)
+            values = _mix(phi["B1"], phi["A1"], 0.3, 0.7)
+            # the same function in the frame of a1 is the same mesh array
+            np.testing.assert_allclose(values, reference_gap, rtol=0, atol=1e-12)
+            result = _decompose(_gap(values), lattice=lattice)
+            self.assertWeights(result, dict(reference.weights))
+            self.assertEqual(dict(result.labels), dict(reference.labels))
+            self.assertEqual(result.dominant, reference.dominant)
+            self.assertEqual(result.meta["action_basis"], "a1,a2")
+
+    def test_dynamic_and_singletons(self):
+        phi = _square()
+        c = np.array([1.0, 1j, -0.5 + 2j, 0.3 - 0.1j])
+        gap = _gap(phi["B1"][..., None] * c)
+        self.assertEqual(gap.shape, (1, 1, 8, 8, 1, 4))
+        result = _decompose(gap)
+        self.assertWeights(result, {"B1": 1.0})
+        self.assertEqual(result.frequency, "dynamic")
+        gap = np.zeros((1, 1, 8, 8, 1, 4), dtype=complex)
+        gap[0, 0, ..., 0] = math.sqrt(0.3) * _unit(phi["B1"])
+        gap[0, 0, ..., 1] = math.sqrt(0.7) * _unit(phi["A1"]) * 1j
+        result = _decompose(gap)
+        self.assertWeights(result, {"B1": 0.3, "A1": 0.7})
+        self.assertEqual(result.frequency, "dynamic")
+
+    def test_ties(self):
+        phi = _square()
+        result = _decompose(_gap(_unit(phi["B1"]) + _unit(phi["A1"])))
+        self.assertWeights(result, {"A1": 0.5, "B1": 0.5})
+        self.assertEqual(result.dominant, "A1")
+        self.assertEqual(result.tied_irreps, ("B1",))
+        notes = result.meta["notes"]
+        self.assertEqual(len(notes), 1)
+        self.assertIn("A1", notes[0])
+        self.assertIn("B1", notes[0])
+        self.assertEqual(_decompose(_gap(phi["B1"])).meta["notes"], ())
+
+    def test_tie_rule_earliest(self):
+        weights = {"A1": 0.5 - 5e-13, "A2": 0.0, "B1": 0.5, "B2": 0.0, "E": 0.0}
+        self.assertEqual(_dominant(weights, C4V_IRREPS), ("A1", ("B1",)))
+        self.assertEqual(_dominant({"A1": 0.4, "B1": 0.6}, C4V_IRREPS), ("B1", ()))
+        weights = {"A1": 0.5 - 2e-12, "A2": 0.0, "B1": 0.5, "B2": 0.0, "E": 0.0}
+        self.assertEqual(_dominant(weights, C4V_IRREPS), ("B1", ()))
+        weights = {"A1": 0.0, "A2": 0.0, "B1": 0.0, "B2": 0.0, "E1": 0.5,
+                   "E2": 0.5}
+        self.assertEqual(_dominant(weights, C6V_IRREPS), ("E1", ("E2",)))
+
+    def _make(self, **changes):
+        fields = dict(point_group="C4v",
+                      weights={"A1": 0.7, "A2": 0.0, "B1": 0.3, "B2": 0.0, "E": 0.0},
+                      dominant="A1", labels=dict(_group("C4v").labels),
+                      parity_consistent=None, frequency="static", converged=None,
+                      sources=(), meta={"notes": ()})
+        fields.update(changes)
+        return GapSymmetry(**fields)
+
+    def test_gap_symmetry_direct_construction(self):
+        weights = {"A1": 0.7, "A2": 0.0, "B1": 0.3, "B2": 0.0, "E": 0.0}
+        meta = {"notes": ["a"], "nested": {"x": np.arange(3)}}
+        result = self._make(weights=weights, meta=meta)
+        weights["A1"] = 0.0
+        meta["nested"]["x"][0] = 7
+        self.assertEqual(result.weights["A1"], 0.7)
+        with self.assertRaises(TypeError):
+            result.weights["A1"] = 1.0
+        with self.assertRaises(TypeError):
+            result.labels["A1"] = "x"
+        with self.assertRaises(TypeError):
+            result.meta["notes"] = ()
+        self.assertEqual(result.meta["nested"]["x"].tolist(), [0, 1, 2])
+        assert_deep_frozen(result)
+        self.assertLessEqual(result.completeness_residual, 1e-15)
+        self.assertEqual(result.tied_irreps, ())
+        tied = self._make(weights={"A1": 0.5, "A2": 0.0, "B1": 0.5, "B2": 0.0,
+                                   "E": 0.0})
+        self.assertEqual(tied.tied_irreps, ("B1",))
+        inexact = self._make(weights={"A1": 0.7, "A2": 0.0, "B1": 0.3 + 5e-11,
+                                      "B2": 0.0, "E": 0.0})
+        self.assertAlmostEqual(inexact.completeness_residual, 5e-11, delta=1e-15)
+        self.assertEqual(self._make(sources=(Path("x"),)).sources, (Path("x"),))
+        bad = {
+            "unknown irrep": dict(weights={"A1": 0.7, "A2": 0.0, "B1": 0.3, "B2": 0.0,
+                                           "E": 0.0, "X": 0.0}),
+            "missing irrep": dict(weights={"A1": 0.7, "B1": 0.3}),
+            "dominant not in weights": dict(dominant="Z"),
+            "dominant not the choice": dict(dominant="B1"),
+            "sum 0.9": dict(weights={"A1": 0.6, "A2": 0.0, "B1": 0.3, "B2": 0.0,
+                                     "E": 0.0}),
+            "NaN": dict(weights={"A1": float("nan"), "A2": 0.0, "B1": 0.3, "B2": 0.0,
+                                 "E": 0.0}),
+            "negative": dict(weights={"A1": 1.1, "A2": -0.1, "B1": 0.0, "B2": 0.0,
+                                      "E": 0.0}),
+            "complex": dict(weights={"A1": 0.7 + 0j, "A2": 0.0, "B1": 0.3, "B2": 0.0,
+                                     "E": 0.0}),
+            "point group": dict(point_group="D4h"),
+            "labels": dict(labels={"A1": "s"}),
+            "frequency": dict(frequency="matsubara"),
+            "parity": dict(parity_consistent="yes"),
+            "converged": dict(converged=1),
+            "sources list": dict(sources=["x"]),
+            "sources str": dict(sources=("x",)),
+            "meta": dict(meta=None),
+        }
+        for what, change in bad.items():
+            with self.assertRaises(ValueError, msg=what):
+                self._make(**change)
+        for name in ("completeness_residual", "tied_irreps"):
+            with self.assertRaises(TypeError, msg=name):
+                self._make(**{name: 0.0})
+
+    def test_contract_refusals(self):
+        b1 = _gap(_square()["B1"])
+        with self.assertRaises(_InvalidGap) as ctx:
+            _decompose(b1[0], mesh=(8, 8, 1))
+        self.assertIn("rank", str(ctx.exception))
+        with self.assertRaises(_InvalidGap):
+            _decompose(np.repeat(np.repeat(b1, 2, axis=0), 2, axis=1))
+        with self.assertRaises(ValueError) as ctx:
+            _decompose(b1, mesh=(8, 8, True))
+        self.assertNotIsInstance(ctx.exception, _InvalidGap)
+        self.assertIn("mesh_shape", str(ctx.exception))
+        nan = b1.astype(complex)
+        nan[0, 0, 3, 5, 0] = complex(1.0, float("nan"))
+        nan[0, 0, 6, 1, 0] = float("inf")
+        with self.assertRaises(_InvalidGap) as ctx:
+            _decompose(nan)
+        self.assertIn("(0, 0, 3, 5, 0)", str(ctx.exception))
+        with self.assertRaises(_ZeroGap):
+            _decompose(np.zeros_like(b1))
+        with self.assertRaises(ValueError) as ctx:
+            _decompose(b1, point_group="D4h")
+        self.assertNotIsInstance(ctx.exception, _InvalidGap)
+        self.assertIn("point_group", str(ctx.exception))
+        with self.assertRaises(_InvalidGap):
+            _decompose(b1.astype(object))
+        with self.assertRaises(_InvalidGap):
+            _decompose(b1.astype(str))
+        with self.assertRaises(_InvalidGap):
+            _decompose(b1 > 0)
+        with self.assertRaises(_InvalidLattice):
+            _decompose(b1, lattice=[[1, 0, 0], [2, 0, 0], [0, 0, 1]])
+        with self.assertRaises(_LatticeNotSymmetric):
+            _decompose(b1, lattice=TRIANGULAR)
+        with self.assertRaises(_MeshNotInvariant):
+            _decompose(_gap(np.ones((8, 6, 1))))
+
+    def test_mesh_shape_mismatch(self):
+        with self.assertRaises(_InvalidGap) as ctx:
+            _decompose(_gap(_square()["B1"]), mesh=(8, 4, 1))
+        self.assertIn("mesh_shape", str(ctx.exception))
+
+    def test_k_fractional_required(self):
+        b1 = _gap(_square()["B1"])
+        with self.assertRaises(TypeError):
+            decompose(b1, mesh_shape=(8, 8, 1), lattice_vectors=SQUARE,
+                      point_group="C4v")
+        for value in (None, _canonical((8, 8, 1))[:2], "abc", 3.0,
+                      _canonical((8, 8, 1)) + (np.zeros(1),)):
+            with self.assertRaises(_InvalidGap, msg=repr(value)) as ctx:
+                _decompose(b1, k_fractional=value)
+            self.assertIn("k_fractional", str(ctx.exception))
+
+    def test_shuffled_k_fractional_refused(self):
+        b1 = _gap(_square()["B1"])
+        mesh = (8, 8, 1)
+        permuted = _canonical(mesh)[1][[1, 0, 2, 3, 4, 5, 6, 7]]
+        nan = _canonical(mesh)[0].copy()
+        nan[3] = float("nan")
+        cases = {
+            0: (_canonical(mesh)[0] + 1e-6,) + _canonical(mesh)[1:],
+            1: (_canonical(mesh)[0], permuted, _canonical(mesh)[2]),
+            2: _canonical(mesh)[:2] + (np.zeros(1, dtype=complex),),
+        }
+        cases_nan = (nan,) + _canonical(mesh)[1:]
+        short = (_canonical(mesh)[0][:7],) + _canonical(mesh)[1:]
+        two_d = (_canonical(mesh)[0][None],) + _canonical(mesh)[1:]
+        for axis, value in list(cases.items()) + [(0, cases_nan), (0, short),
+                                                  (0, two_d)]:
+            with self.assertRaises(_InvalidGap, msg=axis) as ctx:
+                _decompose(b1, k_fractional=value)
+            self.assertIn("axis {}".format(axis), str(ctx.exception))
+        reference = _decompose(b1)
+        for shift in (1.0, -1.0, 3.0):
+            shifted = tuple(k + shift for k in _canonical(mesh))
+            result = _decompose(b1, k_fractional=shifted)
+            self.assertWeights(result, dict(reference.weights))
+        as_lists = tuple(k.tolist() for k in _canonical(mesh))
+        self.assertWeights(_decompose(b1, k_fractional=as_lists),
+                           dict(reference.weights))
+
+    def test_fftshifted_refused(self):
+        mesh = (8, 8, 1)
+        phi = _square()
+        values = _gap(_mix(phi["B1"], phi["E"], 0.3, 0.7))
+        shifted = np.fft.fftshift(values, axes=(2, 3, 4))
+        axes = tuple((np.arange(n) - n // 2) / n for n in mesh[:2]) + (np.zeros(1),)
+        with self.assertRaises(_InvalidGap) as ctx:
+            _decompose(shifted, k_fractional=axes)
+        self.assertIn("axis 0", str(ctx.exception))
+        result = _decompose(values)
+        self.assertWeights(result, {"B1": 0.3, "E": 0.7})
+
+    def test_precision(self):
+        phi = _square()
+        values = _gap(_mix(phi["B1"], phi["A1"], 0.3, 0.7))
+        reference = _decompose(values.astype(np.complex128))
+        single = _decompose(values.astype(np.float32))
+        self.assertWeights(single, dict(reference.weights), atol=1e-6)
+        self.assertWeights(_decompose(values.astype(np.complex64)),
+                           dict(reference.weights), atol=1e-6)
+        for scale in (1e-200, 1e200):
+            self.assertWeights(_decompose(values * scale), dict(reference.weights))
+            self.assertWeights(_decompose(values * scale * (1 - 1j)),
+                               dict(reference.weights))
+        self.assertWeights(_decompose(values.real), dict(reference.weights))
+        self.assertWeights(_decompose(values.tolist(), mesh=(8, 8, 1)),
+                           dict(reference.weights))
+
+    def test_frozen_result(self):
+        result = _decompose(_gap(_square()["B1"]))
+        assert_deep_frozen(result)
+        self.assertNotIn("tied_irreps", result.meta)
+        self.assertNotIn("completeness_residual", result.meta)
+        self.assertLessEqual(result.completeness_residual, 1e-10)
+        self.assertEqual(result.meta["hamiltonian_symmetry"], "not checked")
+        self.assertEqual(result.meta["action_basis"], "a1,a2")
+        self.assertIsInstance(result.meta["notes"], tuple)
+        self.assertIsInstance(result.meta["lattice_deviation"], float)
+        self.assertLessEqual(result.meta["lattice_deviation"], 1e-15)
+        self.assertIsNone(result.parity_consistent)
+        self.assertIsNone(result.converged)
+        self.assertEqual(result.sources, ())
+        for weight in result.weights.values():
+            self.assertIs(type(weight), float)
+        with self.assertRaises(TypeError):
+            result.weights["B1"] = 0.0
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            result.dominant = "A1"
+        layered = _decompose(np.repeat(_gap(_square(SQUARE, (4, 4, 1))["B1"]), 2,
+                                       axis=4))
+        self.assertEqual(layered.meta["action_basis"], "a1,a2,a3")
+        self.assertWeights(layered, {"B1": 1.0})
 
 
 if __name__ == "__main__":

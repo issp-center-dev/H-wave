@@ -49,7 +49,7 @@ class ScLattice:
         [1, 1, 1]).
     """
     geometry: _io.Geometry
-    mesh: tuple
+    mesh: tuple[int, int, int]
 
 
 def sc_geometry(run):

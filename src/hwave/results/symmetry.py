@@ -33,15 +33,18 @@ from __future__ import annotations
 import dataclasses
 import math
 from collections.abc import Mapping
+from pathlib import Path
 from types import MappingProxyType
+from typing import Optional
 
 import numpy as np
 
+from hwave.results._frozen import _freeze, _read_only
 from hwave.results._lattice import sc_lattice
 from hwave.results.errors import UnsupportedLayoutError
 from hwave.results.run import as_run
 
-__all__ = ["POINT_GROUPS", "lattice_point_groups"]
+__all__ = ["POINT_GROUPS", "GapSymmetry", "decompose", "lattice_point_groups"]
 
 #: the point groups this module supports
 POINT_GROUPS = ("C4v", "C6v")
@@ -287,7 +290,12 @@ def _actions(lattice_vectors, group, mesh_shape, lattice_tol):
     :class:`_LatticeNotSymmetric` or :class:`_MeshNotInvariant` (naming the
     element), or ValueError for a bad ``mesh_shape`` or ``lattice_tol``."""
     lattice, tol = _validate_lattice(lattice_vectors, lattice_tol)
-    mesh = _check_mesh(mesh_shape)
+    return _checked_actions(lattice, group, _check_mesh(mesh_shape), tol)
+
+
+def _checked_actions(lattice, group, mesh, tol):
+    """:func:`_actions` on a lattice, mesh and tolerance already validated
+    (by :func:`_validate_lattice` and :func:`_check_mesh`)."""
     A = lattice.T
     F = _frame(lattice)
     planar = mesh[2] == 1
@@ -331,7 +339,7 @@ def _compatible(lattice_vectors, mesh_shape, lattice_tol):
     found = []
     for name in POINT_GROUPS:
         try:
-            _actions(lattice, _group(name), mesh, tol)
+            _checked_actions(lattice, _group(name), mesh, tol)
         except (_LatticeNotSymmetric, _MeshNotInvariant):
             continue
         found.append(name)
@@ -351,7 +359,10 @@ def lattice_point_groups(run_or_toml, *, base_dir=None, lattice_tol=1e-6):
     Raises UnsupportedLayoutError naming the Geometry file when its lattice
     vectors are not finite, singular, or have a1 and a2 collinear, and
     ValueError for a ``lattice_tol`` that is not a finite real number
-    >= 0."""
+    >= 0. The errors of reading the run propagate unchanged: a missing
+    Geometry file is a MissingOutputError, and a ``[mode.param]``
+    CellShape or SubShape that hwave_sc does not accept is an
+    UnsupportedLayoutError naming the input file."""
     tol = _check_tol(lattice_tol)
     run = as_run(run_or_toml, base_dir=base_dir)
     lattice = sc_lattice(run)
@@ -363,3 +374,330 @@ def lattice_point_groups(run_or_toml, *, base_dir=None, lattice_tol=1e-6):
             "Geometry file {}: the lattice vectors (lines 1-3) cannot be used: {}"
             .format(source, exc), path=source,
             hint="write three finite, linearly independent lattice vectors") from None
+
+
+# ------------------------------------------------------ the decomposition
+
+#: two weights closer than this are a tie (the earlier irrep wins)
+_TIE_TOL = 1e-12
+#: the largest accepted ``|1 - sum of the weights|``
+_COMPLETENESS_TOL = 1e-10
+#: the distance on the circle accepted between ``k_fractional`` and ``i/N``
+_K_TOL = 1e-12
+
+
+def _dominant(weights, irreps):
+    """``(dominant, tied)``: among the irreps of ``irreps`` present in
+    ``weights``, those whose weight is within 1e-12 of the largest; the
+    first of them in the order of ``irreps`` is ``dominant``, the others
+    (in that order) are ``tied``."""
+    present = [g for g in irreps if g in weights]
+    top = max(weights[g] for g in present)
+    tied = [g for g in present if weights[g] >= top - _TIE_TOL]
+    return tied[0], tuple(tied[1:])
+
+
+def _is_real(value):
+    return (isinstance(value, (int, float, np.integer, np.floating))
+            and not isinstance(value, (bool, np.bool_)))
+
+
+@dataclasses.dataclass(frozen=True)
+class GapSymmetry:
+    """The weights of a gap in the irreducible representations of a lattice
+    point group (from :func:`decompose`).
+
+    Attributes
+    ----------
+    point_group : str
+        One of :data:`POINT_GROUPS`.
+    weights : Mapping[str, float]
+        ``w_Γ = Σ |P_Γ Δ|² / Σ |Δ|²`` (sums over k and frequency) per irrep,
+        in the table order of the group; read-only.
+    dominant : str
+        The irrep of largest weight; among weights within 1e-12 of the
+        largest, the first in table order.
+    labels : Mapping[str, str]
+        The conventional name of each irrep (``"B1": "d_{x²−y²}"`` in C4v),
+        relative to the frame anchored to a1; read-only.
+    parity_consistent : bool or None
+        Whether the weights agree with the spin parity of the gap; None
+        when not checked.
+    frequency : str
+        ``"static"`` or ``"dynamic"`` (weights summed over frequencies).
+    converged : bool or None
+        Whether the gap is converged; None when not known.
+    sources : tuple of pathlib.Path
+        The files the gap was read from (empty for an in-memory gap).
+    meta : Mapping
+        ``lattice_deviation`` (the largest deviation of an element's action
+        on the lattice vectors from an integer matrix), ``action_basis``
+        (``"a1,a2"`` on a one-layer mesh, else ``"a1,a2,a3"``),
+        ``hamiltonian_symmetry`` (``"not checked"``) and ``notes`` (a tuple
+        of str); read-only.
+
+    The properties :attr:`completeness_residual` and :attr:`tied_irreps`
+    are computed from ``weights``. A directly built instance is validated
+    as one built by :func:`decompose`: the weights must be keyed exactly by
+    the irreps of ``point_group``, real, finite, in [-1e-12, 1 + 1e-10] and
+    sum to 1 within 1e-10, and ``dominant`` must be the irrep chosen by
+    the rule above; otherwise ValueError."""
+    point_group: str
+    weights: Mapping
+    dominant: str
+    labels: Mapping
+    parity_consistent: Optional[bool]
+    frequency: str
+    converged: Optional[bool]
+    sources: tuple
+    meta: Mapping
+
+    def __post_init__(self):
+        if not isinstance(self.point_group, str) or self.point_group not in _GROUPS:
+            raise ValueError("GapSymmetry.point_group must be one of {}, got {!r}"
+                             .format(", ".join(POINT_GROUPS), self.point_group))
+        irreps = _GROUPS[self.point_group].irreps
+        weights = self._keyed("weights", irreps)
+        for irrep in irreps:
+            value = weights[irrep]
+            if (not _is_real(value) or not math.isfinite(value)
+                    or not -_TIE_TOL <= value <= 1.0 + _COMPLETENESS_TOL):
+                raise ValueError("GapSymmetry.weights[{!r}] must be a finite real "
+                                 "number in [0, 1], got {!r}".format(irrep, value))
+        weights = {irrep: float(weights[irrep]) for irrep in irreps}
+        residual = abs(1.0 - math.fsum(weights.values()))
+        if not residual <= _COMPLETENESS_TOL:
+            raise ValueError("GapSymmetry.weights are inconsistent: they sum to 1 "
+                             "within {:.3g}, more than {:g}".format(
+                                 residual, _COMPLETENESS_TOL))
+        labels = self._keyed("labels", irreps)
+        if not all(isinstance(labels[g], str) for g in irreps):
+            raise ValueError("GapSymmetry.labels must map each irrep to a str")
+        if not isinstance(self.dominant, str) or self.dominant not in weights:
+            raise ValueError("GapSymmetry.dominant must be an irrep of {}, got {!r}"
+                             .format(self.point_group, self.dominant))
+        expected = _dominant(weights, irreps)[0]
+        if self.dominant != expected:
+            raise ValueError("GapSymmetry.dominant is {!r}, but the weights give {!r} "
+                             "(the largest weight; ties within {:g} go to the first "
+                             "irrep in table order)".format(self.dominant, expected,
+                                                            _TIE_TOL))
+        if self.frequency not in ("static", "dynamic"):
+            raise ValueError("GapSymmetry.frequency must be \"static\" or \"dynamic\", "
+                             "got {!r}".format(self.frequency))
+        for name in ("parity_consistent", "converged"):
+            if not (getattr(self, name) is None
+                    or isinstance(getattr(self, name), (bool, np.bool_))):
+                raise ValueError("GapSymmetry.{} must be True, False or None, got {!r}"
+                                 .format(name, getattr(self, name)))
+        if not isinstance(self.sources, tuple) or not all(
+                isinstance(p, Path) for p in self.sources):
+            raise ValueError("GapSymmetry.sources must be a tuple of pathlib.Path, "
+                             "got {!r}".format(self.sources))
+        if not isinstance(self.meta, Mapping):
+            raise ValueError("GapSymmetry.meta must be a mapping, got {!r}"
+                             .format(self.meta))
+        set_ = object.__setattr__
+        set_(self, "weights", MappingProxyType(weights))
+        set_(self, "labels", MappingProxyType({g: labels[g] for g in irreps}))
+        for name in ("parity_consistent", "converged"):
+            if getattr(self, name) is not None:
+                set_(self, name, bool(getattr(self, name)))
+        set_(self, "meta", _read_only(_freeze(dict(self.meta))))
+
+    def _keyed(self, name, irreps):
+        value = getattr(self, name)
+        if not isinstance(value, Mapping) or set(value) != set(irreps):
+            raise ValueError("GapSymmetry.{} must be keyed exactly by the irreps of "
+                             "{} ({}), got {!r}".format(
+                                 name, self.point_group, ", ".join(irreps),
+                                 list(value) if isinstance(value, Mapping) else value))
+        return value
+
+    @property
+    def completeness_residual(self):
+        """``|1 - Σ_Γ w_Γ|`` (at most 1e-10)."""
+        return abs(1.0 - math.fsum(self.weights.values()))
+
+    @property
+    def tied_irreps(self):
+        """The irreps other than :attr:`dominant` whose weight is within 1e-12
+        of the largest, in table order (empty without a tie)."""
+        return _dominant(self.weights, _GROUPS[self.point_group].irreps)[1]
+
+
+def _gathers(actions, mesh_shape):
+    """Per element (with its direct-lattice action ``D_g`` in ``actions``)
+    the flat k index array ``idx_g`` with ``(O_g X)[k] = X[idx_g[k]]``, i.e.
+    ``X(g^-1 k)``, k flattened in C order of ``(i_x, i_y, i_z)``. The index
+    ``i' = (E_{g^-1} i) mod N`` uses ``E_{g^-1}[a, b] = D_g[b, a] N_a / N_b``
+    (the action of ``g^-1`` on fractional k is ``D_g^T``). A non-integer
+    ``E_{g^-1}`` or a map that is not a bijection is an internal error
+    (RuntimeError): the mesh invariance was checked for every element."""
+    mesh = np.asarray(mesh_shape, dtype=np.int64)
+    size = int(np.prod(mesh))
+    index = np.indices(tuple(int(n) for n in mesh)).reshape(3, -1)
+    gathers = []
+    for D in actions:
+        D = np.asarray(D, dtype=np.int64)
+        numer = D.T * mesh[:, None]
+        if np.any(numer % mesh[None, :]):
+            raise RuntimeError("the inverse action {} does not map the k mesh {} onto "
+                               "itself".format(D.T.tolist(), tuple(mesh.tolist())))
+        E = numer // mesh[None, :]
+        moved = (E @ index) % mesh[:, None]
+        flat = np.ravel_multi_index(tuple(moved), tuple(int(n) for n in mesh))
+        if np.unique(flat).size != size:
+            raise RuntimeError("the inverse action {} is not a bijection of the k "
+                               "mesh {}".format(D.T.tolist(), tuple(mesh.tolist())))
+        gathers.append(flat)
+    return gathers
+
+
+def _check_k_fractional(k_fractional, mesh):
+    """Refuse (:class:`_InvalidGap`) a ``k_fractional`` that is not three
+    finite real 1-d arrays equal to ``arange(N_a)/N_a`` modulo 1 within
+    1e-12 (the distance on the circle) in this order."""
+    if k_fractional is None or isinstance(k_fractional, (str, bytes)):
+        axes = None
+    else:
+        try:
+            axes = tuple(k_fractional)
+        except TypeError:
+            axes = None
+    if axes is None or len(axes) != 3:
+        raise _InvalidGap("k_fractional must be three 1-d arrays (the fractional k "
+                          "coordinates of each mesh axis), got {!r}".format(
+                              k_fractional))
+    for axis, (values, n) in enumerate(zip(axes, mesh)):
+        try:
+            values = np.asarray(values)
+        except (TypeError, ValueError):
+            values = np.asarray(None)
+        if values.dtype.kind not in "iuf" or values.ndim != 1 or len(values) != n:
+            raise _InvalidGap("k_fractional axis {}: must be a 1-d array of {} real "
+                              "numbers, got dtype {} and shape {}".format(
+                                  axis, n, values.dtype, values.shape))
+        values = values.astype(np.float64)
+        if not np.all(np.isfinite(values)):
+            raise _InvalidGap("k_fractional axis {}: not finite".format(axis))
+        d = np.mod(values - np.arange(n) / n, 1.0)
+        distance = np.minimum(d, 1.0 - d)
+        worst = int(np.argmax(distance))
+        if not distance[worst] <= _K_TOL:
+            raise _InvalidGap(
+                "k_fractional axis {}: entry {} is {!r}, not {}/{} modulo 1; the gap "
+                "must be on the mesh in its canonical order i/N (it is never "
+                "reordered)".format(axis, worst, float(values[worst]), worst, n))
+
+
+def decompose(gap, *, mesh_shape, lattice_vectors, point_group, k_fractional,
+              lattice_tol=1e-6):
+    """The weights of a one-orbital gap in the irreducible representations
+    of ``point_group`` (one of :data:`POINT_GROUPS`).
+
+    Parameters
+    ----------
+    gap : array_like
+        ``(1, 1, Nx, Ny, Nz)`` (static) or ``(1, 1, Nx, Ny, Nz, nω)``
+        (dynamic, frequency last), as ``PairingGap.gap``; real or complex
+        (converted to complex128). Mesh position ``i`` is the k point
+        ``k = Σ_a (i_a / N_a) b_a``.
+    mesh_shape : tuple of three int
+        ``(Nx, Ny, Nz)``; the k axes of ``gap`` must have this shape.
+    lattice_vectors : array_like
+        The lattice vectors, rows a1, a2, a3.
+    point_group : str
+        ``"C4v"`` or ``"C6v"``, chosen by the caller; the Hamiltonian is not
+        checked.
+    k_fractional : sequence of three 1-d arrays
+        The fractional k coordinates of each mesh axis (as
+        ``PairingGap.k_fractional``); each must equal ``arange(N)/N``
+        modulo 1 within 1e-12. It is evidence of the order only: a gap in
+        another order (an ``fftshift``-ed one, say) is refused, never
+        reordered.
+    lattice_tol : float
+        The largest accepted deviation of an element's action on the
+        lattice vectors from an integer matrix (dimensionless).
+
+    Returns
+    -------
+    GapSymmetry
+        With ``parity_consistent``, ``converged`` None and ``sources`` empty.
+
+    Raises ValueError (a subclass of it for the array, the lattice and the
+    mesh) for an unknown ``point_group``, a bad ``mesh_shape`` or
+    ``lattice_tol``, a lattice that is not finite, singular or does not
+    have the symmetry of the group, a k mesh the group does not map onto
+    itself, and a gap of another shape, with a non-finite value, zero
+    everywhere, or with a ``k_fractional`` not in the canonical order.
+
+    The weights are ``w_Γ = Σ |P_Γ Δ|² / Σ |Δ|²`` (sums over k and
+    frequency) with ``P_Γ = (d_Γ/|G|) Σ_g χ_Γ(g) O_g`` and
+    ``(O_g Δ)(k) = Δ(g⁻¹k)`` on the mesh; they sum to 1 within 1e-10."""
+    group = _group(point_group)
+    mesh = _check_mesh(mesh_shape)
+    lattice, tol = _validate_lattice(lattice_vectors, lattice_tol)
+    try:
+        raw = np.asarray(gap)
+    except (TypeError, ValueError) as exc:
+        raise _InvalidGap("gap is not an array of numbers: {}".format(exc)) from None
+    if raw.dtype.kind not in "iufc":
+        raise _InvalidGap("gap must hold real or complex numbers, got dtype {}"
+                          .format(raw.dtype))
+    values = np.asarray(raw, dtype=np.complex128)
+    if values.ndim not in (5, 6):
+        raise _InvalidGap("gap must have rank 5 (1, 1, Nx, Ny, Nz) or 6 (1, 1, Nx, "
+                          "Ny, Nz, nω), got rank {} (shape {})".format(
+                              values.ndim, values.shape))
+    if values.shape[:2] != (1, 1):
+        raise _InvalidGap("gap must have one orbital (axes 0 and 1 of size 1), got "
+                          "shape {}; the decomposition needs orbital representation "
+                          "matrices, not available yet".format(values.shape))
+    if values.shape[2:5] != mesh:
+        raise _InvalidGap("the k axes of the gap have shape {}, but mesh_shape is {}"
+                          .format(values.shape[2:5], mesh))
+    finite = np.isfinite(values)
+    if not finite.all():
+        first = tuple(int(i) for i in np.argwhere(~finite)[0])
+        raise _InvalidGap("gap is not finite at index {}: {!r}".format(
+            first, complex(values[first])))
+    scale = float(np.max(np.abs(values)))
+    if scale == 0.0:
+        raise _ZeroGap("the gap is zero everywhere")
+    _check_k_fractional(k_fractional, mesh)
+    actions, deviation, basis = _checked_actions(lattice, group, mesh, tol)
+
+    nk = mesh[0] * mesh[1] * mesh[2]
+    X = (values / scale).reshape(nk, -1)
+    norm = float(np.sum(np.abs(X) ** 2))
+    gathered = [X[idx] for idx in _gathers(actions, mesh)]
+    order = len(group.elements)
+    weights = {}
+    for irrep in group.irreps:
+        chars = group.characters[irrep]
+        projected = np.zeros_like(X)
+        for (cls, _, _), moved in zip(group.elements, gathered):
+            chi = chars[group.classes.index(cls)]
+            if chi:
+                projected += chi * moved
+        projected *= group.dims[irrep] / order
+        weights[irrep] = float(np.sum(np.abs(projected) ** 2)) / norm
+    residual = abs(1.0 - math.fsum(weights.values()))
+    if not residual <= _COMPLETENESS_TOL:
+        raise RuntimeError("the {} projectors are not complete on this gap: the "
+                           "weights sum to 1 within {:.3g}".format(group.name,
+                                                                   residual))
+    dominant, tied = _dominant(weights, group.irreps)
+    notes = ()
+    if tied:
+        notes = ("the weights of {} are equal within {:g}; {} is reported as "
+                 "dominant (the first in table order)".format(
+                     ", ".join((dominant,) + tied), _TIE_TOL, dominant),)
+    return GapSymmetry(
+        point_group=group.name, weights=weights, dominant=dominant,
+        labels=dict(group.labels), parity_consistent=None,
+        frequency="static" if values.ndim == 5 else "dynamic", converged=None,
+        sources=(), meta={"lattice_deviation": float(deviation),
+                          "action_basis": basis,
+                          "hamiltonian_symmetry": "not checked", "notes": notes})
