@@ -185,6 +185,13 @@ C6v :math:`\sigma_v` are at 0°, 60°, 120° and :math:`\sigma_d` at 30°, 90°,
 150°. Below, :math:`k_x` and :math:`k_y` are the components of
 :math:`k` along :math:`\hat e_1` and :math:`\hat e_2`.
 
+In C6v the class called :math:`\sigma_v` is the one whose mirrors contain
+a1 (and the other lattice vectors of the same length); the mirrors at 30°
+from a1 are :math:`\sigma_d`. Some tables use the opposite naming, calling
+the mirrors at 30° :math:`\sigma_v`. Swapping the two names swaps B1 and B2
+(and the labels f and f′), so compare with such a table after exchanging
+them.
+
 The labels are relative to this frame, not to the Cartesian axes of the
 Geometry file. A rotated or mirrored copy of the same lattice gives the same
 labels, and so does swapping a1 and a2 (the frame follows). A cell whose a1
@@ -195,7 +202,11 @@ the Cartesian axes: with :math:`k_x, k_y` the Cartesian components, the gap
 :math:`\sin k_x \sin k_y` (:math:`xy` like) is B1.
 
 The C4v basis functions are those of a square lattice with
-:math:`|a_1| = 1`.
+:math:`|a_1| = 1`. The labels describe the gap as a function of the in-plane
+components :math:`k_x, k_y`. On a mesh with :math:`N_z > 1` the group still
+acts in the plane, so a gap such as :math:`\sin k_x \sin k_z` is E
+(labelled p) although it is even under :math:`k \to -k`; the parity check
+below does not use the labels.
 
 .. list-table:: C4v (classes E, 2C4, C2, 2σv, 2σd)
    :header-rows: 1
@@ -271,7 +282,13 @@ is :math:`D = A^{-1} R A`. It must be an integer matrix within
 ``lattice_tol`` (default 1e-6, dimensionless) with determinant ±1. A
 Geometry file written with six digits deviates by about 5e-7 on a
 triangular lattice and is accepted; the largest deviation found is
-``meta["lattice_deviation"]``. The k mesh must be mapped onto itself: with
+``meta["lattice_deviation"]``. ``lattice_tol`` must be at most 1e-3, and a
+larger value raises ``ValueError``: a looser tolerance would accept, for
+example, a rectangle 5 % longer in one direction as C4v. The deviation
+found is reported in ``meta``; it is not bounded further. The tests that
+a1 and a2 are not collinear and that the lattice vectors are not singular
+use the unit vectors, so they do not depend on the length unit of the
+Geometry file. The k mesh must be mapped onto itself: with
 :math:`M = (D^{-1})^T`, :math:`M_{ab} N_a / N_b` must be an integer for
 every pair of axes, so C4v needs :math:`N_x = N_y`.
 
@@ -309,10 +326,16 @@ the table order of the group.
   several weights are within 1e-12 of the largest, ``dominant`` is the
   first of them in table order, ``tied_irreps`` lists the others, and
   ``meta["notes"]`` says so.
-- **Parity.** ``parity_consistent`` compares the weights with the spin
-  parity of the gap. A singlet gap must have the irreps that are odd under
-  :math:`k \to -k` (C4v E; C6v B1, B2, E1) below 1e-8 in total, and a
-  triplet gap the even ones. It is None, with ``meta["parity_note"]``, for
+- **Parity.** ``parity_consistent`` compares the gap with the spin parity
+  directly, :math:`\Delta(k)` with :math:`\Delta(-k)` on the mesh
+  (:math:`-k` reduced to the mesh, on every k axis), without the point
+  group. A singlet gap must have its part odd under :math:`k \to -k`
+  below 1e-8 of the total weight, and a triplet gap its even part. On a
+  one-layer mesh :math:`k \to -k` is the in-plane C2, so the odd part is
+  the weight of the irreps odd under C2 (C4v E; C6v B1, B2, E1). On a mesh
+  with :math:`N_z > 1` it is not: :math:`\sin k_x \sin k_z` is E and even
+  under :math:`k \to -k` (a consistent singlet), :math:`\sin k_z` is A1
+  and odd (a consistent triplet). It is None, with ``meta["parity_note"]``, for
   a pairing type other than singlet or triplet and for a dynamic gap whose
   ``sector_selection`` is not ``"channel"``.
 - **Convergence.** ``converged`` is that of the gap. A gap that is not
@@ -393,7 +416,13 @@ Scan columns
   only together with at least one of them; the weight alone is a valid
   request. A missing or extra ``point_group`` and an unknown group raise
   ``ValueError`` before any run is opened.
-- ``table.meta["point_group"]`` records the group (None when not given).
+- ``lattice_tol=`` of ``scan`` is passed on to ``gap_symmetry`` (default
+  1e-6, at most 1e-3), for a Geometry file written with fewer digits. Like
+  ``point_group=``, it is accepted only together with one of the columns,
+  and a bad value raises ``ValueError`` before any run is opened.
+- ``table.meta["point_group"]`` records the group (None when not given),
+  ``table.meta["lattice_tol"]`` the tolerance used (None without the
+  columns).
 - They are defined for runs whose input has a top-level ``[eliashberg]``
   table (exact case), as ``lambda``; other rows are in ``undefined``. A run
   opened without its input file gives a ``needs_input`` info.

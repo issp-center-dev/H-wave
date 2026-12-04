@@ -104,7 +104,8 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
 - ``table.problems`` は記録された問題です（ `欠損値と問題`_ を参照）。
 - ``table.undefined[name]`` は、その列が適用されない行の一覧です。
 - ``table.meta`` は表の作り方を記録します: ``legacy``\ 、 ``order_options``\ 、
-  ``order_options_ignored``\ 、 ``reader_version``\ 。
+  ``order_options_ignored``\ 、 ``point_group``\ 、 ``lattice_tol``\ （ `点群の列`_
+  を参照）、 ``reader_version``\ 。
 
 列に書き込むと ``ValueError`` になります（配列は読み出し専用です）。値を変える
 には ``numpy.array(table.columns[name])`` でコピーしてください。二つの表の
@@ -326,7 +327,9 @@ scan の後で ``table.types`` を確認してください。 ``params=[("U", "f
 ``point_group="C4v"`` または ``"C6v"`` を指定してください。どちらの列もなしに
 ``point_group=`` を指定したり、 ``point_group=`` なしにどちらかの列を要求したり
 すると、どの計算も開く前に ``ValueError`` になります。群は
-``table.meta["point_group"]`` に記録されます。対象は 1 軌道でスピン軌道結合の
+``table.meta["point_group"]`` に記録されます。 ``lattice_tol=``\ （既定値 1e-6、
+1e-3 以下）は ``gap_symmetry`` に渡され、どちらかの列と一緒のときだけ受け付け
+られ、 ``table.meta["lattice_tol"]`` に記録されます。対象は 1 軌道でスピン軌道結合の
 モードでない計算だけで、それ以外の計算は ``error`` になります。群は利用者が選び、
 ハミルトニアンの対称性は検査しません。 :doc:`results_symmetry` を参照してください。
 

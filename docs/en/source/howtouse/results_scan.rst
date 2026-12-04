@@ -112,7 +112,8 @@ The table is read-only:
 - ``table.problems`` holds the recorded problems (see `Missing values and problems`_).
 - ``table.undefined[name]`` lists the rows where a column does not apply.
 - ``table.meta`` records how the table was made: ``legacy``,
-  ``order_options``, ``order_options_ignored`` and ``reader_version``.
+  ``order_options``, ``order_options_ignored``, ``point_group``,
+  ``lattice_tol`` (see `Point-group columns`_) and ``reader_version``.
 
 Writing into a column raises ``ValueError`` (the arrays are read-only);
 take a copy with ``numpy.array(table.columns[name])`` to change values.
@@ -343,7 +344,10 @@ Point-group columns
 They are not in ``hr.DEFAULT_OBSERVABLES``. Request them by name and give
 ``point_group="C4v"`` or ``"C6v"``; ``point_group=`` without either column,
 or either column without it, raises ``ValueError`` before any run is
-opened. The group is recorded in ``table.meta["point_group"]``. One-orbital
+opened. The group is recorded in ``table.meta["point_group"]``.
+``lattice_tol=`` (default 1e-6, at most 1e-3) is passed on to
+``gap_symmetry``; it is accepted only together with either column and
+recorded in ``table.meta["lattice_tol"]``. One-orbital
 runs that are not spin-orbital only; other runs give an ``error``. The group
 is your choice and the Hamiltonian's symmetry is not checked: see
 :doc:`results_symmetry`.

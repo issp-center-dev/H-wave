@@ -99,7 +99,8 @@ class _Group:
     ``(class, label, R)`` with ``R`` the 3 x 3 matrix in frame coordinates
     (read-only), its irreducible representations with their characters per
     class, dimensions and labels, and ``odd``, the irreps with
-    ``chi(C2) = -d`` (odd under k -> -k)."""
+    ``chi(C2) = -d`` (odd under the in-plane C2, which is k -> -k on a
+    one-layer mesh only)."""
     name: str
     classes: tuple
     elements: tuple
@@ -196,13 +197,36 @@ def _group(name):
 # ------------------------------------------------- lattice, frame, actions
 
 
+#: the default ``lattice_tol`` of the public functions
+_DEFAULT_LATTICE_TOL = 1e-6
+#: the largest accepted ``lattice_tol``: a larger tolerance would accept
+#: lattices that visibly lack the symmetry (a 5 % rectangle as C4v)
+_MAX_LATTICE_TOL = 1e-3
+
+
 def _check_tol(lattice_tol):
     if (not isinstance(lattice_tol, (int, float, np.integer, np.floating))
             or isinstance(lattice_tol, (bool, np.bool_))
             or not math.isfinite(lattice_tol) or lattice_tol < 0):
         raise ValueError("lattice_tol must be a finite real number >= 0, got {!r}"
                          .format(lattice_tol))
+    if lattice_tol > _MAX_LATTICE_TOL:
+        raise ValueError("lattice_tol must be at most {:g}, got {!r}: a larger "
+                         "tolerance accepts lattices without the symmetry".format(
+                             _MAX_LATTICE_TOL, lattice_tol))
     return float(lattice_tol)
+
+
+def _unit(vector):
+    """``vector / |vector|`` computed without under- or overflow (the vector
+    is first divided by its largest component), or None for a zero
+    vector."""
+    vector = np.asarray(vector, dtype=np.float64)
+    largest = float(np.max(np.abs(vector)))
+    if largest == 0.0:
+        return None
+    scaled = vector / largest
+    return scaled / np.linalg.norm(scaled)
 
 
 def _check_mesh(mesh_shape):
@@ -223,7 +247,9 @@ def _validate_lattice(lattice_vectors, lattice_tol):
     (3, 3) array, and ``lattice_tol`` as a float. A lattice that is not a
     finite real (3, 3) array, is singular, or has a1 and a2 collinear raises
     :class:`_InvalidLattice`; a ``lattice_tol`` that is not a finite real
-    number >= 0 (a bool included) raises ValueError."""
+    number in [0, 1e-3] (a bool included) raises ValueError. The
+    collinearity and singularity tests use the unit vectors, so they do not
+    depend on the magnitude of the lattice vectors."""
     tol = _check_tol(lattice_tol)
     try:
         raw = np.asarray(lattice_vectors)
@@ -240,16 +266,22 @@ def _validate_lattice(lattice_vectors, lattice_tol):
     if not np.all(np.isfinite(lattice)):
         raise _InvalidLattice("lattice_vectors must be finite, got {}"
                               .format(lattice.tolist()))
-    a1, a2, a3 = lattice
-    n1, n2, n3 = (float(np.linalg.norm(a)) for a in (a1, a2, a3))
-    cross = float(np.linalg.norm(np.cross(a1, a2)))
-    if not cross > 1e-12 * n1 * n2:
-        raise _InvalidLattice("a1 and a2 are collinear (|a1 x a2| = {:.3g})"
-                              .format(cross))
-    det = float(np.linalg.det(lattice))
-    if not abs(det) > 1e-12 * n1 * n2 * n3:
-        raise _InvalidLattice("the lattice vectors are singular (|det| = {:.3g})"
-                              .format(abs(det)))
+    # scale-free tests on the unit vectors: the magnitude of the lattice
+    # (1e-200 or 1e+200 alike) does not matter
+    units = [_unit(a) for a in lattice]
+    for name, u in zip(("a1", "a2", "a3"), units):
+        if u is None:
+            raise _InvalidLattice("the lattice vectors are singular ({} is zero)"
+                                  .format(name))
+    u1, u2, u3 = units
+    cross = float(np.linalg.norm(np.cross(u1, u2)))
+    if not cross > 1e-12:
+        raise _InvalidLattice("a1 and a2 are collinear (|a1 x a2| / (|a1| |a2|) "
+                              "= {:.3g})".format(cross))
+    det = float(np.linalg.det(np.array(units)))
+    if not abs(det) > 1e-12:
+        raise _InvalidLattice("the lattice vectors are singular (|det| / (|a1| |a2| "
+                              "|a3|) = {:.3g})".format(abs(det)))
     return lattice, tol
 
 
@@ -259,10 +291,8 @@ def _frame(lattice_vectors):
     lattice whose rows are a1, a2, a3. An element ``R`` in frame
     coordinates is ``F^T R F`` in Cartesian coordinates."""
     lattice = np.asarray(lattice_vectors, dtype=float)
-    a1, a2 = lattice[0], lattice[1]
-    e1 = a1 / np.linalg.norm(a1)
-    n = np.cross(a1, a2)
-    n = n / np.linalg.norm(n)
+    e1 = _unit(lattice[0])
+    n = _unit(np.cross(e1, _unit(lattice[1])))
     e2 = np.cross(n, e1)
     return np.array([e1, e2, n])
 
@@ -360,12 +390,13 @@ def lattice_point_groups(run_or_toml, *, base_dir=None, lattice_tol=1e-6):
 
     ``lattice_tol`` is the largest accepted deviation of an element's
     action on the lattice vectors from an integer matrix (dimensionless; a
-    Geometry written with six digits deviates by about 5e-7).
+    Geometry written with six digits deviates by about 5e-7). It must be
+    at most 1e-3; the deviation found is reported, never bounded further.
 
     Raises UnsupportedLayoutError naming the Geometry file when its lattice
     vectors are not finite, singular, or have a1 and a2 collinear, and
-    ValueError for a ``lattice_tol`` that is not a finite real number
-    >= 0. The errors of reading the run propagate unchanged: a missing
+    ValueError for a ``lattice_tol`` that is not a finite real number in
+    [0, 1e-3]. The errors of reading the run propagate unchanged: a missing
     Geometry file is a MissingOutputError, and a ``[mode.param]``
     CellShape or SubShape that hwave_sc does not accept is an
     UnsupportedLayoutError naming the input file."""
@@ -625,7 +656,8 @@ def decompose(gap, *, mesh_shape, lattice_vectors, point_group, k_fractional,
         reordered.
     lattice_tol : float
         The largest accepted deviation of an element's action on the
-        lattice vectors from an integer matrix (dimensionless).
+        lattice vectors from an integer matrix (dimensionless), at most
+        1e-3.
 
     Returns
     -------
@@ -736,8 +768,8 @@ _ORBITAL_HINT = ("the decomposition needs orbital representation matrices, not "
                  "available yet")
 _HAMILTONIAN_NOTE = ("the Hamiltonian's symmetry is not checked: the weights "
                      "describe the gap only")
-#: the largest weight of the irreps of the other k parity in a gap of a
-#: definite spin parity
+#: the largest weight of the part of the other k parity (under k -> -k) in a
+#: gap of a definite spin parity
 _PARITY_TOL = 1e-8
 
 
@@ -759,12 +791,30 @@ def _parity(result, gap):
     if gap.frequency != "static" and selection != "channel":
         return None, ("odd-frequency pairing reverses the spatial parity; not checked "
                       "for sector_selection = {!r}".format(selection))
-    odd = _GROUPS[result.point_group].odd
-    if gap.pairing_type == "singlet":
-        other = math.fsum(w for g, w in result.weights.items() if g in odd)
-    else:
-        other = math.fsum(w for g, w in result.weights.items() if g not in odd)
+    even, odd = _inversion_weights(gap.gap)
+    other = odd if gap.pairing_type == "singlet" else even
     return other < _PARITY_TOL, None
+
+
+def _inversion_weights(values):
+    """``(even, odd)``: the weights ``Σ |Δ ± IΔ|² / (4 Σ |Δ|²)`` of the parts
+    of the gap ``values`` (``(1, 1, Nx, Ny, Nz[, nω])``, on the canonical
+    mesh) even and odd under ``k -> -k``, with ``(IΔ)(i) = Δ(-i mod N)`` on
+    every k axis (frequency untouched). This is the inversion of the full
+    3-d mesh, independent of the point group (on a mesh with ``Nz > 1`` it
+    is not the in-plane C2). They sum to 1. The gap is divided by its
+    largest real or imaginary component first (finite and non-zero, as
+    checked by :func:`decompose`)."""
+    values = np.asarray(values, dtype=np.complex128)[0, 0]
+    scale = max(float(np.max(np.abs(values.real))),
+                float(np.max(np.abs(values.imag))))
+    X = values.real / scale + 1j * (values.imag / scale)
+    inverse = np.ix_(*[(-np.arange(n)) % n for n in X.shape[:3]])
+    inverted = X[inverse]
+    norm = float(np.sum(np.abs(X) ** 2))
+    even = float(np.sum(np.abs(X + inverted) ** 2)) / (4.0 * norm)
+    odd = float(np.sum(np.abs(X - inverted) ** 2)) / (4.0 * norm)
+    return even, odd
 
 
 def gap_symmetry(run_or_toml, *, point_group, base_dir=None, legacy=False,
@@ -782,9 +832,13 @@ def gap_symmetry(run_or_toml, *, point_group, base_dir=None, legacy=False,
     :func:`lattice_point_groups` lists the groups the lattice and the mesh
     allow.
 
-    ``parity_consistent`` compares the weights with the spin parity of the
-    gap: a singlet gap must have the irreps odd under ``k -> -k`` (C4v E;
-    C6v B1, B2, E1) below 1e-8 in total, a triplet gap the even ones. It is
+    ``parity_consistent`` compares the gap with its spin parity directly,
+    ``Δ(k)`` with ``Δ(-k)`` on the mesh (``-k`` modulo the reciprocal
+    lattice, every k axis, the point group not used): a singlet gap must
+    have its part odd under ``k -> -k`` below 1e-8 of the total weight, a
+    triplet gap its even part. On a one-layer mesh this is the in-plane C2,
+    so the odd part is the weight of the irreps odd under C2 (C4v E; C6v
+    B1, B2, E1); on a mesh with ``Nz > 1`` it is not. It is
     checked for static gaps and for dynamic gaps with ``sector_selection =
     "channel"`` (the even-frequency sector); otherwise it is None with
     ``meta["parity_note"]``. A dynamic gap is summed over the ``Nmat``
@@ -796,7 +850,7 @@ def gap_symmetry(run_or_toml, *, point_group, base_dir=None, legacy=False,
     ``sources`` are the gap's files, then the Geometry file.
 
     Raises ValueError for a ``point_group`` not in :data:`POINT_GROUPS` and
-    a ``lattice_tol`` that is not a finite real number >= 0, before any
+    a ``lattice_tol`` that is not a finite real number in [0, 1e-3], before any
     file is read. Then, in this order: the errors of reading the run's
     input; the Geometry file (missing: MissingOutputError) and the k mesh
     (CellShape, SubShape: UnsupportedLayoutError), as

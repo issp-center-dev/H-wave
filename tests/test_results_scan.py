@@ -1862,7 +1862,8 @@ class TestScanGapSymmetry(unittest.TestCase):
                      point_group="C4v")
         self.assertEqual(spy.call_count, 2)
         for call in spy.call_args_list:
-            self.assertEqual(call.kwargs, {"point_group": "C4v", "legacy": False})
+            self.assertEqual(call.kwargs, {"point_group": "C4v", "legacy": False,
+                                           "lattice_tol": 1e-6})
         self.assertEqual(list(t.columns["gap_symmetry"]), ["B1", "B1"])
 
     def test_weight_only(self):
@@ -1891,6 +1892,61 @@ class TestScanGapSymmetry(unittest.TestCase):
                         scan([missing], **kwargs)
                     self.assertIn("point_group", str(cm.exception))
         never.assert_not_called()
+
+    def test_lattice_tol_passed_through(self):
+        import inspect
+        from hwave.results.symmetry import gap_symmetry as real
+        default = inspect.signature(real).parameters["lattice_tol"].default
+        t = scan([self.dwave], observables=list(GAP_COLUMNS), point_group="C4v")
+        self.assertEqual(t.meta["lattice_tol"], default)
+        spy = mock.Mock(side_effect=real)
+        with mock.patch.object(scan_module, "gap_symmetry", spy):
+            t = scan([self.dwave], observables=["gap_symmetry"], point_group="C4v",
+                     lattice_tol=1e-4)
+        self.assertEqual(spy.call_args.kwargs["lattice_tol"], 1e-4)
+        self.assertEqual(t.meta["lattice_tol"], 1e-4)
+        self.assertEqual(t.row(0)["gap_symmetry"], "B1")
+        self.assertIsNone(scan([self.dwave], observables=["lambda"])
+                          .meta["lattice_tol"])
+
+    def test_lattice_tol_rules(self):
+        never = mock.Mock(side_effect=AssertionError("opened"))
+        missing = "no/such/input.toml"
+        cases = (
+            dict(observables=["lambda"], lattice_tol=1e-4),
+            dict(lattice_tol=1e-4),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v", lattice_tol=0.1),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v", lattice_tol=-1),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v", lattice_tol=True),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v",
+                 lattice_tol=float("nan")),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v", lattice_tol="1e-4"),
+        )
+        with mock.patch.object(scan_module, "_open", never):
+            for kwargs in cases:
+                with self.subTest(**{k: str(v) for k, v in kwargs.items()}):
+                    with self.assertRaises(ValueError) as cm:
+                        scan([missing], **kwargs)
+                    self.assertIn("lattice_tol", str(cm.exception))
+        never.assert_not_called()
+
+    def test_lattice_tol_accepts_coarse_geometry(self):
+        # a Geometry off by 1e-5 (fewer digits): refused at the default
+        # tolerance, accepted with lattice_tol=1e-4
+        toml = copy_fixture("sc_1orb_dwave")
+        geom = toml.parent / "geom.dat"
+        lines = geom.read_text().splitlines()
+        row = lines[1].split()
+        self.assertEqual([float(x) for x in row], [0.0, 1.0, 0.0])
+        lines[1] = "  0.000000000000   1.00001   0.000000000000"
+        geom.write_text("\n".join(lines) + "\n")
+        t = scan([toml], observables=list(GAP_COLUMNS), point_group="C4v")
+        self.assertIsNone(t.row(0)["gap_symmetry"])
+        self.assertEqual(t.problems[0].severity, "error")
+        t = scan([toml], observables=list(GAP_COLUMNS), point_group="C4v",
+                 lattice_tol=1e-4)
+        self.assertEqual(t.row(0)["gap_symmetry"], "B1")
+        self.assertEqual(t.problems, ())
 
     def test_defaults_exclude_gap(self):
         from hwave.results import DEFAULT_OBSERVABLES

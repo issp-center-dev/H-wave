@@ -417,6 +417,70 @@ class TestGroupsAndActions(unittest.TestCase):
             self.assertNotIsInstance(ctx.exception, _InvalidLattice)
             self.assertIn("lattice_tol", str(ctx.exception))
 
+    def test_scale_free_lattice_tests(self):
+        # the magnitude of the lattice vectors does not matter: 1e-200 and
+        # 1e+200 are accepted (no under- or overflow of |a1 x a2|) and
+        # collinear or singular vectors are refused for that reason
+        for scale in (1e-200, 1e+200):
+            for lattice, groups in ((SQUARE, ("C4v",)), (TRIANGULAR, ("C6v",))):
+                scaled = np.array(lattice) * scale
+                with self.subTest(scale=scale, groups=groups):
+                    validated, _ = _validate_lattice(scaled, 1e-6)
+                    np.testing.assert_array_equal(validated, scaled)
+                    self.assertEqual(_compatible(scaled, (6, 6, 1) if groups
+                                                 == ("C6v",) else (8, 8, 1), 1e-6),
+                                     groups)
+                    np.testing.assert_allclose(_frame(scaled), _frame(lattice),
+                                               rtol=0, atol=1e-15)
+            collinear = np.array([[1.0, 0, 0], [2.0, 0, 0], [0, 0, 1.0]]) * scale
+            with self.assertRaises(_InvalidLattice) as ctx:
+                _validate_lattice(collinear, 1e-6)
+            self.assertIn("collinear", str(ctx.exception))
+            self.assertNotIn("inf", str(ctx.exception))
+            singular = np.array([[1.0, 0, 0], [0, 1.0, 0], [1.0, 1.0, 0]]) * scale
+            with self.assertRaises(_InvalidLattice) as ctx:
+                _validate_lattice(singular, 1e-6)
+            self.assertIn("singular", str(ctx.exception))
+            self.assertNotIn("inf", str(ctx.exception))
+        # mixed magnitudes: a tiny a3 is still independent
+        mixed = np.array(SQUARE)
+        mixed[2] *= 1e-200
+        self.assertEqual(_compatible(mixed, (8, 8, 1), 1e-6), ("C4v",))
+        zero = np.array(SQUARE)
+        zero[2] = 0.0
+        with self.assertRaises(_InvalidLattice) as ctx:
+            _validate_lattice(zero, 1e-6)
+        self.assertIn("a3 is zero", str(ctx.exception))
+
+    def test_lattice_tol_cap(self):
+        # at most 1e-3: a 5 % rectangle cannot pass as C4v any more
+        rectangle = [[1.0, 0.0, 0.0], [0.0, 1.05, 0.0], [0.0, 0.0, 1.0]]
+        for tol in (0.1, 0.5, 1.0, 1.0000001e-3):
+            with self.assertRaises(ValueError, msg=tol) as ctx:
+                _actions(rectangle, _group("C4v"), (8, 8, 1), tol)
+            self.assertNotIsInstance(ctx.exception, _InvalidLattice)
+            self.assertIn("lattice_tol must be at most 0.001", str(ctx.exception))
+            with self.assertRaises(ValueError, msg=tol):
+                _compatible(rectangle, (8, 8, 1), tol)
+            with self.assertRaises(ValueError, msg=tol):
+                decompose(_gap(np.ones((8, 8, 1))), mesh_shape=(8, 8, 1),
+                          lattice_vectors=SQUARE, point_group="C4v",
+                          k_fractional=_canonical((8, 8, 1)), lattice_tol=tol)
+        _, tol = _validate_lattice(SQUARE, 1e-3)
+        self.assertEqual(tol, 1e-3)
+        with self.assertRaises(_LatticeNotSymmetric):
+            _actions(rectangle, _group("C4v"), (8, 8, 1), 1e-3)
+        self.assertEqual(_compatible(rectangle, (8, 8, 1), 1e-3), ())
+        # a Geometry written with four digits (deviation ~ 1e-5) fits at 1e-3
+        four = [[1.0, 0.0, 0.0], [0.5, 0.8660, 0.0], [0.0, 0.0, 1.0]]
+        self.assertEqual(_compatible(four, (6, 6, 1), 1e-6), ())
+        self.assertEqual(_compatible(four, (6, 6, 1), 1e-3), ("C6v",))
+        with self.assertRaises(ValueError):
+            lattice_point_groups(fixture("sc_1orb_dwave"), lattice_tol=0.1)
+        with self.assertRaises(ValueError):
+            gap_symmetry(fixture("sc_1orb_dwave"), point_group="C4v",
+                         lattice_tol=0.1)
+
     def test_mesh_refusals(self):
         with self.assertRaises(_MeshNotInvariant) as ctx:
             _actions(SQUARE, _group("C4v"), (8, 6, 1), 1e-6)
@@ -905,6 +969,105 @@ def _replacing_gap(**changes):
         meta.update(meta_changes)
         return dataclasses.replace(gap, meta=meta, **changes)
     return mock.patch.object(results_pairing, "_read_pairing_gap", side_effect=fake)
+
+
+def _cubic(mesh=(4, 4, 4)):
+    """``(kx, ky, kz)`` on the canonical mesh of the cubic lattice."""
+    f = np.meshgrid(*_canonical(mesh), indexing="ij")
+    return tuple(2.0 * np.pi * x for x in f)
+
+
+class TestParityInversion(unittest.TestCase):
+    """``parity_consistent`` compares Δ(k) with Δ(−k) on the mesh, not the
+    in-plane C2: on a mesh with Nz > 1 the two differ."""
+
+    @staticmethod
+    def _parity(values, pairing_type, frequency="static", selection=None):
+        values = _gap(values)
+        result = _decompose(values)
+        gap = mock.Mock(pairing_type=pairing_type, frequency=frequency,
+                        meta={"sector_selection": selection}, gap=values)
+        return result, results_symmetry._parity(result, gap)
+
+    def test_three_dimensional_mesh(self):
+        kx, ky, kz = _cubic()
+        cases = (
+            # (gap, pairing type, expected, dominant C4v irrep)
+            (np.sin(kx) * np.sin(kz), "singlet", True, "E"),
+            (np.sin(kz), "triplet", True, "A1"),
+            (np.sin(kz), "singlet", False, "A1"),
+            (np.sin(kx) * np.sin(kz), "triplet", False, "E"),
+            (np.sin(kx), "triplet", True, "E"),
+            (np.sin(kx), "singlet", False, "E"),
+            (np.cos(kx) - np.cos(ky), "singlet", True, "B1"),
+            (np.cos(kx) - np.cos(ky), "triplet", False, "B1"),
+        )
+        for values, pairing_type, expected, dominant in cases:
+            with self.subTest(pairing_type=pairing_type, dominant=dominant,
+                              expected=expected):
+                result, (parity, note) = self._parity(values, pairing_type)
+                self.assertEqual(result.meta["action_basis"], "a1,a2,a3")
+                self.assertEqual(result.dominant, dominant)
+                self.assertAlmostEqual(result.weights[dominant], 1.0, delta=1e-12)
+                self.assertIs(parity, expected)
+                self.assertIsNone(note)
+
+    def test_dynamic_channel_three_dimensional(self):
+        kx, _, kz = _cubic()
+        values = (np.sin(kx) * np.sin(kz))[..., None] * np.array([1.0, 2.0])
+        _, (parity, _) = self._parity(values, "singlet", "dynamic", "channel")
+        self.assertIs(parity, True)
+        _, (parity, _) = self._parity(values, "triplet", "dynamic", "channel")
+        self.assertIs(parity, False)
+
+    def test_inversion_weights(self):
+        kx, ky, kz = _cubic()
+        values = _gap(np.sin(kz) + 0.5 * np.cos(kx) * np.sin(ky) ** 2)
+        even, odd = results_symmetry._inversion_weights(values)
+        self.assertAlmostEqual(even + odd, 1.0, delta=1e-14)
+        self.assertAlmostEqual(odd, _odd_fraction(values), delta=1e-14)
+        # scale-free
+        for scale in (1e-300, 1e300):
+            self.assertAlmostEqual(
+                results_symmetry._inversion_weights(values * scale)[1], odd,
+                delta=1e-14)
+
+    def test_one_layer_mesh_matches_c2_irreps(self):
+        # on a one-layer mesh k -> -k is the in-plane C2: the odd part is the
+        # weight of the irreps odd under C2 (the earlier rule)
+        rng = np.random.default_rng(7)
+        for lattice, group, mesh in ((SQUARE, "C4v", (8, 8, 1)),
+                                     (TRIANGULAR, "C6v", (6, 6, 1))):
+            values = _gap(rng.normal(size=mesh) + 1j * rng.normal(size=mesh))
+            result = _decompose(values, lattice=lattice, point_group=group)
+            odd = math.fsum(w for g, w in result.weights.items()
+                            if g in _group(group).odd)
+            self.assertAlmostEqual(
+                results_symmetry._inversion_weights(values)[1], odd, delta=1e-12)
+
+    def test_gap_symmetry_three_dimensional(self):
+        toml = fixture("sc_1orb_dwave")
+        run = as_run(toml)
+        real_lattice = sc_lattice(run)
+        real_gap = read_pairing_gap(toml)
+        mesh = (4, 4, 4)
+        lattice = dataclasses.replace(real_lattice, mesh=mesh)
+        kx, _, kz = _cubic(mesh)
+        for values, pairing_type, expected in (
+                (np.sin(kx) * np.sin(kz), "singlet", True),
+                (np.sin(kz), "triplet", True),
+                (np.sin(kz), "singlet", False)):
+            gap = dataclasses.replace(
+                real_gap, gap=_gap(values).astype(complex),
+                k_fractional=_canonical(mesh), pairing_type=pairing_type)
+            with mock.patch.object(results_symmetry, "sc_lattice",
+                                   return_value=lattice), \
+                    mock.patch.object(results_pairing, "_read_pairing_gap",
+                                      return_value=gap):
+                result = gap_symmetry(toml, point_group="C4v")
+            with self.subTest(pairing_type=pairing_type, expected=expected):
+                self.assertEqual(result.meta["action_basis"], "a1,a2,a3")
+                self.assertIs(result.parity_consistent, expected)
 
 
 class TestGapSymmetryRuns(unittest.TestCase):
