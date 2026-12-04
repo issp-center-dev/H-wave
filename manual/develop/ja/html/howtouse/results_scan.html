@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+
+<html lang="ja" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>2.2. 複数の計算の観測量の表 &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
+    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
+    <script src="../_static/documentation_options.js?v=c8adcb1d"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/translations.js?v=4755f45a"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <link rel="index" title="索引" href="../genindex.html" />
+    <link rel="search" title="検索" href="../search.html" />
+    <link rel="next" title="3. 実空間UHF(UHFr)" href="../uhfr/uhfr-index.html" />
+    <link rel="prev" title="2.1. 初期状態の候補（プレビュー）" href="initial_states.html" />
+   
+  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="results-scan">
+<span id="id1"></span><h1><span class="section-number">2.2. </span>複数の計算の観測量の表<a class="headerlink" href="#results-scan" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results.scan</span></code> は、多数の計算から同じ観測量を読み、一つの表
+（ <code class="docutils literal notranslate"><span class="pre">ScanTable</span></code> ）として返します。行は計算ごと、列はパラメータまたは観測量ごとです。
+読めなかった値は欠損値として残り、その理由が <code class="docutils literal notranslate"><span class="pre">Problem</span></code> として記録されます。
+一つの計算が失敗しても、表の作成は止まりません。</p>
+<nav class="contents local" id="id2">
+<ul class="simple">
+<li><p><a class="reference internal" href="#id3" id="id15">最初の表</a></p></li>
+<li><p><a class="reference internal" href="#id4" id="id16">行と列</a></p></li>
+<li><p><a class="reference internal" href="#id5" id="id17">パラメータ</a></p></li>
+<li><p><a class="reference internal" href="#id6" id="id18">カスタム観測量</a></p></li>
+<li><p><a class="reference internal" href="#id7" id="id19">組み込み観測量</a></p></li>
+<li><p><a class="reference internal" href="#id10" id="id20">欠損値と問題</a></p></li>
+</ul>
+</nav>
+<section id="id3">
+<h2><a class="toc-backref" href="#id15" role="doc-backlink"><span class="section-number">2.2.1. </span>最初の表</a><a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
+<p>パラメータ点ごとにディレクトリを分け（ <code class="docutils literal notranslate"><span class="pre">sweep/T0.10</span></code>、 <code class="docutils literal notranslate"><span class="pre">sweep/T0.12</span></code>、
+...）、それぞれで <code class="docutils literal notranslate"><span class="pre">hwave</span></code> と <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> を実行してから、表にします:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"sweep"</span><span class="p">),</span> <span class="n">params</span><span class="o">=</span><span class="p">[</span><span class="s2">"T"</span><span class="p">,</span> <span class="s2">"filling"</span><span class="p">],</span>
+                <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">,</span> <span class="s2">"chi_s_max"</span><span class="p">,</span> <span class="s2">"chi_s_max_q"</span><span class="p">])</span>
+<span class="n">table</span><span class="o">.</span><span class="n">to_records</span><span class="p">()</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">find_runs</span></code> は <code class="docutils literal notranslate"><span class="pre">sweep</span></code> の下の入力ファイルをパスの順に並べて返し、行はその順に
+なります。超伝導のチュートリアル（ <code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/SC</span></code>。RPA の計算の
+あとに <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>）の入力を 8×8 のメッシュ（ <code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">=</span> <span class="pre">[8,</span> <span class="pre">8,</span> <span class="pre">1]</span></code>、
+<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">64</span></code>）で計算すると、一つの行は次のようになります:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>{'path': '/.../sweep/T0.10/input.toml', 'mode': 'RPA', 'T': 0.1,
+ 'filling': 0.75, 'lambda': 0.722338557, 'chi_s_max': 3.63008476...,
+ 'chi_s_max_q': (-0.5, 0.0, 0.0)}
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">print(table)</span></code> は一行の要約を表示します（例: <code class="docutils literal notranslate"><span class="pre">ScanTable(3</span> <span class="pre">rows</span> <span class="pre">×</span> <span class="pre">7</span> <span class="pre">columns;</span>
+<span class="pre">problems:</span> <span class="pre">0</span> <span class="pre">error,</span> <span class="pre">0</span> <span class="pre">warning,</span> <span class="pre">0</span> <span class="pre">info)</span></code>）。Jupyter では表が HTML で表示されます。
+最初の 500 行、メッセージごとにまとめたエラーと警告（最初の 50 件の後は
+「… and N more」の一行）、モードによって定義されないセルが示されます。</p>
+<p><code class="docutils literal notranslate"><span class="pre">observables=</span></code> を省くと、 <code class="docutils literal notranslate"><span class="pre">scan</span></code> は <code class="docutils literal notranslate"><span class="pre">hr.DEFAULT_OBSERVABLES</span></code> の 20 個の
+組み込み観測量を読みます。組み込み観測量はそれぞれ一部のモードにだけ適用され、
+それ以外の行のセルは単に空になります。そのため既定の表は、どんな計算の集まりに
+対しても手早い一覧になります。</p>
+</section>
+<section id="id4">
+<h2><a class="toc-backref" href="#id16" role="doc-backlink"><span class="section-number">2.2.2. </span>行と列</a><a class="headerlink" href="#id4" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">targets</span></code>（最初の引数）は計算のリストです。各要素は <code class="docutils literal notranslate"><span class="pre">Run</span></code>、入力 TOML
+ファイルのパス、または計算のディレクトリ（ <code class="docutils literal notranslate"><span class="pre">discover_run</span></code> で開きます）です。
+パスや <code class="docutils literal notranslate"><span class="pre">Run</span></code> を一つだけ渡すと拒否されます。リストに入れてください。列は次の順に
+並びます:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">path</span></code>: 入力ファイル。入力ファイルなしで開いた計算では、そのディレクトリ。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mode</span></code>: <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">mode</span></code>（入力ファイルがなければ None）。</p></li>
+<li><p>パラメータ、続いて観測量（指定した順）。</p></li>
+</ul>
+<p>列の名前は一度しか使えません。同じ名前を二度使うと、計算を一つも開く前に
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> になります。</p>
+<p>各列には型があります（ <code class="docutils literal notranslate"><span class="pre">table.types[name]</span></code>、 <code class="docutils literal notranslate"><span class="pre">hr.COLUMN_TYPES</span></code> のいずれか）:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 15.0%" />
+<col style="width: 45.0%" />
+<col style="width: 40.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>型</p></th>
+<th class="head"><p>値</p></th>
+<th class="head"><p>欠損値</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code></p></td>
+<td><p>float。int は float として格納されます。</p></td>
+<td><p>NaN</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code></p></td>
+<td><p>int（bool は受け付けません）。</p></td>
+<td><p>None</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code></p></td>
+<td><p>True または False。</p></td>
+<td><p>None</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;str&quot;</span></code></p></td>
+<td><p>文字列。</p></td>
+<td><p>None</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;q&quot;</span></code></p></td>
+<td><p>波数ベクトル。有限な float 三つのタプルで、単位は逆格子ベクトルです。</p></td>
+<td><p>None</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code></p></td>
+<td><p>パラメータ専用（カスタム観測量では使えません）。 <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> のように、
+値に共通のより単純な型がないパラメータ。None、bool、int、float、str、
+<code class="docutils literal notranslate"><span class="pre">Fraction</span></code>、日付と時刻の値、およびそれらのタプル（リストはタプルとして
+格納）。すべてのセルを不変に保つため、 <code class="docutils literal notranslate"><span class="pre">Fraction</span></code> や日付・時刻のクラスの
+サブクラス、および <code class="docutils literal notranslate"><span class="pre">datetime.timezone</span></code> 以外の tzinfo は拒否されます。</p></td>
+<td><p>None</p></td>
+</tr>
+</tbody>
+</table>
+<p>表は読み出し専用です:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">table.names</span></code> は列名です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.columns[name]</span></code> は 1 次元の numpy 配列です。 <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code> の列は
+<code class="docutils literal notranslate"><span class="pre">float64</span></code>、それ以外の列は object 配列です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.row(i)</span></code> は <code class="docutils literal notranslate"><span class="pre">i</span></code> 行目を dict で、 <code class="docutils literal notranslate"><span class="pre">table.to_records()</span></code> はすべての行を
+返します。どちらでも float の欠損値は NaN なので、 <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">None</span></code> ではなく
+<code class="docutils literal notranslate"><span class="pre">math.isnan</span></code> で判定してください。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.problems</span></code> は記録された問題です（ <a class="reference internal" href="#id10">欠損値と問題</a> を参照）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.undefined[name]</span></code> は、その列が適用されない行の一覧です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.meta</span></code> は表の作り方を記録します: <code class="docutils literal notranslate"><span class="pre">legacy</span></code>、 <code class="docutils literal notranslate"><span class="pre">order_options</span></code>、
+<code class="docutils literal notranslate"><span class="pre">order_options_ignored</span></code>、 <code class="docutils literal notranslate"><span class="pre">reader_version</span></code>。</p></li>
+</ul>
+<p>列に書き込むと <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> になります（配列は読み出し専用です）。値を変える
+には <code class="docutils literal notranslate"><span class="pre">numpy.array(table.columns[name])</span></code> でコピーしてください。二つの表の
+<code class="docutils literal notranslate"><span class="pre">==</span></code> は同一性の比較です。同じ計算を二度 scan した表は別のオブジェクトなので、
+<code class="docutils literal notranslate"><span class="pre">to_records()</span></code> どうしを比べてください（そこでは NaN は NaN と等しくなりません）。</p>
+<p><code class="docutils literal notranslate"><span class="pre">lambda</span></code> は Python の予約語なので <code class="docutils literal notranslate"><span class="pre">record[&quot;lambda&quot;]</span></code> と書きます。pandas では
+<code class="docutils literal notranslate"><span class="pre">pandas.DataFrame(table.to_records())</span></code> でデータフレームになります。そこでも
+<code class="docutils literal notranslate"><span class="pre">df[&quot;lambda&quot;]</span></code> を使ってください（ <code class="docutils literal notranslate"><span class="pre">df.lambda</span></code> は構文エラーです）。</p>
+</section>
+<section id="id5">
+<h2><a class="toc-backref" href="#id17" role="doc-backlink"><span class="section-number">2.2.3. </span>パラメータ</a><a class="headerlink" href="#id5" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">params</span></code> には <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> のキーを指定します。各キーは <code class="docutils literal notranslate"><span class="pre">Run.param</span></code> で、
+その計算のソルバーと同じ規則で読まれます。ソルバーのモードでは大文字小文字を
+区別せず、入力にキーがなければソルバーの既定値になります。名前だけを指定すると、
+列の型は値から決まります: <code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code>（int と float が
+混在する場合）、 <code class="docutils literal notranslate"><span class="pre">&quot;str&quot;</span></code>、それ以外は <code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code>。値が一つもない列も
+<code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code> になります。 <code class="docutils literal notranslate"><span class="pre">(&quot;T&quot;,</span> <span class="pre">&quot;float&quot;)</span></code> のように <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">type)</span></code> の組を
+指定すると型が固定されます。固定した型に合わない値は欠損値になり、 <code class="docutils literal notranslate"><span class="pre">error</span></code> の
+問題が記録されます。</p>
+<p>入力に設定がなく、ソルバーの既定値もないキーは None になります。そのため名前を
+綴り間違えると、問題は記録されずに None ばかりの <code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code> の列になります。
+scan の後で <code class="docutils literal notranslate"><span class="pre">table.types</span></code> を確認してください。 <code class="docutils literal notranslate"><span class="pre">params=[(&quot;U&quot;,</span> <span class="pre">&quot;float&quot;)]</span></code> の
+ように型を固定すると、そのような列は NaN ばかりの float の列になります。
+<code class="docutils literal notranslate"><span class="pre">Run.param</span></code> が例外を送出した場合はセルが欠損値になり、例外は読み込み関数の
+場合と同じく記録されます（ <a class="reference internal" href="#strict">例外と strict モード</a> を参照）。</p>
+<p>同じ表の観測量と同じ名前のパラメータは使えません。エラーメッセージは、別の名前の
+カスタム観測量としてそのパラメータを読む方法を示します。</p>
+<section id="mode-param">
+<h3><code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> のキーでない値<a class="headerlink" href="#mode-param" title="Link to this heading">¶</a></h3>
+<p>計算を決める量の中には <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> のキーでないものもあります。たとえば
+相互作用の強さは相互作用ファイル（ここでは <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>）にあります。
+このような値はカスタム観測量、つまり <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">type,</span> <span class="pre">callable)</span></code> のタプルで
+読みます。 <code class="docutils literal notranslate"><span class="pre">callable(run)</span></code> はその計算の列 <code class="docutils literal notranslate"><span class="pre">name</span></code> の値を返します。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">onsite_u</span><span class="p">(</span><span class="n">run</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The CoulombIntra value of orbital 1 at R = 0 (the interaction</span>
+<span class="sd">    file of a UHFk, RPA or FLEX input)."""</span>
+    <span class="n">files</span> <span class="o">=</span> <span class="n">run</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"file"</span><span class="p">][</span><span class="s2">"input"</span><span class="p">][</span><span class="s2">"interaction"</span><span class="p">]</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">run</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">files</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path_to_input"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="o">/</span> <span class="n">files</span><span class="p">[</span><span class="s2">"CoulombIntra"</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
+        <span class="n">words</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">words</span><span class="p">)</span> <span class="o">==</span> <span class="mi">7</span> <span class="ow">and</span> <span class="n">words</span><span class="p">[:</span><span class="mi">5</span><span class="p">]</span> <span class="o">==</span> <span class="p">[</span><span class="s2">"0"</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">words</span><span class="p">[</span><span class="mi">5</span><span class="p">])</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"no on-site entry of orbital 1 in </span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
+
+<span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"sweep"</span><span class="p">),</span> <span class="n">params</span><span class="o">=</span><span class="p">[</span><span class="s2">"T"</span><span class="p">,</span> <span class="s2">"filling"</span><span class="p">],</span>
+                <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">,</span> <span class="p">(</span><span class="s2">"U_intra"</span><span class="p">,</span> <span class="s2">"float"</span><span class="p">,</span> <span class="n">onsite_u</span><span class="p">)])</span>
+</pre></div>
+</div>
+<p>チュートリアルの計算では <code class="docutils literal notranslate"><span class="pre">U_intra</span></code> の列は 0.4 になります。</p>
+</section>
+</section>
+<section id="id6">
+<h2><a class="toc-backref" href="#id18" role="doc-backlink"><span class="section-number">2.2.4. </span>カスタム観測量</a><a class="headerlink" href="#id6" title="Link to this heading">¶</a></h2>
+<p>カスタム観測量は <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">type,</span> <span class="pre">callable)</span></code> のタプルです。 <code class="docutils literal notranslate"><span class="pre">type</span></code> は
+<code class="docutils literal notranslate"><span class="pre">&quot;str&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;q&quot;</span></code> のいずれかです
+（ <code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code> はパラメータ専用です）。
+<code class="docutils literal notranslate"><span class="pre">scan</span></code> は開いた <code class="docutils literal notranslate"><span class="pre">Run</span></code> を引数として、行ごとに一度この関数を呼びます。入力
+ファイルなしで開いた計算に対しても呼びます。戻り値は次のように扱われます:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">None</span></code> は欠損値になり、問題は記録されません。</p></li>
+<li><p>型の合わない値（ <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code> の列への bool、NaN を含む q など）は欠損値になり、
+<code class="docutils literal notranslate"><span class="pre">error</span></code> の問題が記録されます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;q&quot;</span></code> の値は、有限な実数三つの Python のタプルまたはリストでなければ
+なりません。numpy 配列は拒否されます。 <code class="docutils literal notranslate"><span class="pre">tuple(float(x)</span> <span class="pre">for</span> <span class="pre">x</span> <span class="pre">in</span> <span class="pre">q)</span></code> を
+返してください。</p></li>
+<li><p>float の NaN は NaN として格納され、欠損値と区別できません。「値なし」には
+None を返してください。</p></li>
+<li><p>関数が <code class="docutils literal notranslate"><span class="pre">hr.ResultsError</span></code> または <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> を送出した場合、失敗は記録
+されます（ <a class="reference internal" href="#strict">例外と strict モード</a> を参照。入力ファイルなしで開いた計算では
+<code class="docutils literal notranslate"><span class="pre">run.param</span></code> が <code class="docutils literal notranslate"><span class="pre">hr.MissingConfigError</span></code> を送出し、 <code class="docutils literal notranslate"><span class="pre">needs_input</span></code> の情報に
+なります）。それ以外の例外（ <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>、 <code class="docutils literal notranslate"><span class="pre">KeyError</span></code>、 <code class="docutils literal notranslate"><span class="pre">OSError</span></code>
+など）はそのまま伝わり、表の作成が止まります。これらはたいてい関数の不具合を
+意味します。失敗を記録させたい場合は <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> を送出してください。</p></li>
+</ul>
+</section>
+<section id="id7">
+<h2><a class="toc-backref" href="#id19" role="doc-backlink"><span class="section-number">2.2.5. </span>組み込み観測量</a><a class="headerlink" href="#id7" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">hr.OBSERVABLES</span></code> は、すべての組み込み観測量の名前から列の型への対応を、表の
+順に保持します。 <code class="docutils literal notranslate"><span class="pre">hr.DEFAULT_OBSERVABLES</span></code> は既定で読む名前の一覧です（20 個
+すべて、この順）。</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 8.0%" />
+<col style="width: 18.0%" />
+<col style="width: 52.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>名前</p></th>
+<th class="head"><p>型</p></th>
+<th class="head"><p>モード</p></th>
+<th class="head"><p>定義</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scf_status</span></code></p></td>
+<td><p>str</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_scf_status(run).status</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;converged&quot;</span></code>、
+<code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;failed&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;unknown&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;not_run&quot;</span></code>。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scf_converged</span></code></p></td>
+<td><p>bool</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;converged&quot;</span></code> なら True、 <code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code> なら False、それ以外は
+欠損値。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scf_residual</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p>最後の SCF ステップの残差。その残差が NaN または無限大だった場合は NaN で、
+<code class="docutils literal notranslate"><span class="pre">not_converged</span></code> の情報が付きます。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scf_iterations</span></code></p></td>
+<td><p>int</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p>実行された SCF のステップ数。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy_total</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p>エネルギーファイルの <code class="docutils literal notranslate"><span class="pre">Energy_Total</span></code>。FLEX は全エネルギーを出力しません。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ncond</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p>エネルギーファイルの <code class="docutils literal notranslate"><span class="pre">NCond</span></code>。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mu</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p>エネルギーファイルの <code class="docutils literal notranslate"><span class="pre">ChemicalPotential</span></code>。ファイルに複数ある場合
+（グループまたはスピンブロックごと）は欠損値になり、それらの名前を挙げた
+<code class="docutils literal notranslate"><span class="pre">multi_valued</span></code> の情報が付きます。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">m_uniform</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p><span class="math notranslate nohighlight">\(|M|\)</span>、 <span class="math notranslate nohighlight">\(M = N_\mathrm{site}^{-1}\sum_s S_s\)</span>。サイトあたりの
+一様磁化です。FLEX では、エネルギーファイルの <span class="math notranslate nohighlight">\(|(S_x, S_y, S_z)|\)</span> を
+セルのサイト数と <code class="docutils literal notranslate"><span class="pre">prod(CellShape)</span></code> の積で割った値です。FLEX は、一体項が
+スピンの添字を持つ実行（ <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> またはスピンを区別する
+9 列の Transfer）では <code class="docutils literal notranslate"><span class="pre">Sx</span></code> と <code class="docutils literal notranslate"><span class="pre">Sy</span></code> も出力します。ファイルにあれば
+常にそれらを使い、どちらもなければ 0 とします（ <a class="reference internal" href="#flex">FLEX の一様磁化</a> を
+参照）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">m_staggered</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p><span class="math notranslate nohighlight">\(|M(q_\mathrm{AF})|\)</span>。 <span class="math notranslate nohighlight">\(q_\mathrm{AF}\)</span> は格子が広がる各軸で
+1/2 です。それらの軸に沿ってセルが偶数である必要があり、そうでなければ
+欠損値になり <code class="docutils literal notranslate"><span class="pre">unavailable</span></code> の問題が付きます。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code></p></td>
+<td><p>q</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p>磁気セルの <span class="math notranslate nohighlight">\(Q\)</span>（ <span class="math notranslate nohighlight">\(Q = 0\)</span> を含む）のうち <span class="math notranslate nohighlight">\(|M(Q)|\)</span> が
+最大のもの。範囲は <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p><span class="math notranslate nohighlight">\(N_\mathrm{site}^{-1}\sum_s |S_s|\)</span>。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">charge_order</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p>磁気セルの <span class="math notranslate nohighlight">\(Q \ne 0\)</span> にわたる <span class="math notranslate nohighlight">\(|\delta n(Q)|\)</span> の最大値。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code></p></td>
+<td><p>q</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">charge_order</span></code> を与える <span class="math notranslate nohighlight">\(Q \ne 0\)</span>。範囲は <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lambda</span></code></p></td>
+<td><p>float</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> テーブルのある任意のモード</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> の最大固有値（ <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues(run).leading</span></code>）。
+設定したセクターで実部が最大のものです。モードによらず、最上位の
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> テーブル（大文字小文字を区別）があれば定義されます。
+固有値ソルバーが収束しなかった場合は NaN で、 <code class="docutils literal notranslate"><span class="pre">not_converged</span></code> の警告が
+付きます。収束のフラグを記録していない古い形式のファイルでは、値は警告
+なしで返ります（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code> の情報だけが付きます）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi_s_max</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_c_max</span></code></p></td>
+<td><p>float</p></td>
+<td><p>RPA, FLEX</p></td>
+<td><p>静的な <code class="docutils literal notranslate"><span class="pre">chi_s_total</span></code>（ <code class="docutils literal notranslate"><span class="pre">chi_c_total</span></code>）の実部の q にわたる最大値
+（ <code class="docutils literal notranslate"><span class="pre">chi_peak(sc,</span> <span class="pre">channel=...).value</span></code>）。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chi_s_max_q</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_c_max_q</span></code></p></td>
+<td><p>q</p></td>
+<td><p>RPA, FLEX</p></td>
+<td><p>その最大値の q。範囲は <span class="math notranslate nohighlight">\([-1/2, 1/2)\)</span>。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi_s_min_static</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_c_min_static</span></code></p></td>
+<td><p>float</p></td>
+<td><p>RPA, FLEX</p></td>
+<td><p>静的な合計の実部の q にわたる最小値。負の値には <code class="docutils literal notranslate"><span class="pre">instability</span></code> の警告が
+付きます。</p></td>
+</tr>
+</tbody>
+</table>
+<p>秩序変数の列は <code class="docutils literal notranslate"><span class="pre">read_uhfr_order_parameters</span></code> と <code class="docutils literal notranslate"><span class="pre">read_uhfk_order_parameters</span></code>、
+感受率の列は <code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code> と <code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>、 <code class="docutils literal notranslate"><span class="pre">lambda</span></code> は
+<code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code> に従います。定義と規約はこれらの関数の docstring と
+<a class="reference internal" href="ho-index.html"><span class="doc">基本的な使用方法</span></a> にあります。</p>
+<section id="id8">
+<h3>単位<a class="headerlink" href="#id8" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>スピンの単位は <span class="math notranslate nohighlight">\(\hbar\)</span> で、エネルギーファイルの <code class="docutils literal notranslate"><span class="pre">Sz</span></code> と同じです
+（完全に偏極したスピン 1/2 のサイトは 1/2）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">charge_order</span></code> はサイトあたりの電子数です。 <code class="docutils literal notranslate"><span class="pre">ncond</span></code> はエネルギーファイルの
+<code class="docutils literal notranslate"><span class="pre">NCond</span></code> そのもので、UHFr ではクラスター全体、UHFk と FLEX では格子全体
+（全セル）の合計です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">energy_total</span></code> と <code class="docutils literal notranslate"><span class="pre">mu</span></code> の単位は Transfer のエネルギーの単位です。</p></li>
+<li><p>感受率の単位は Transfer のエネルギーの逆数で、(超)セルあたりの値です。
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> がある場合、合計は超セルの軌道にわたります。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">lambda</span></code> は無次元です。</p></li>
+</ul>
+</section>
+<section id="q">
+<h3>q の範囲<a class="headerlink" href="#q" title="Link to this heading">¶</a></h3>
+<p>二種類の q の列は異なる範囲を使います。各列は、その読み込み関数が返す値を
+そのまま保持します:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">chi_s_max_q</span></code> と <code class="docutils literal notranslate"><span class="pre">chi_c_max_q</span></code> は <span class="math notranslate nohighlight">\([-1/2, 1/2)\)</span>、感受率ファイルの
+q メッシュの範囲です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> と <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> は <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>、磁気セルの
+波数ベクトルの範囲です。</p></li>
+</ul>
+<p>そのため正方格子の反強磁性点は、χ の列では <code class="docutils literal notranslate"><span class="pre">(-0.5,</span> <span class="pre">-0.5,</span> <span class="pre">0.0)</span></code>、秩序の列では
+<code class="docutils literal notranslate"><span class="pre">(0.5,</span> <span class="pre">0.5,</span> <span class="pre">0.0)</span></code> になります。q は 1 を法として比べてください。たとえば
+一つの範囲にそろえます:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">wrap</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""q in [-1/2, 1/2) on every axis."""</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">mod</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">-</span> <span class="mf">0.5</span><span class="p">)</span>
+
+<span class="n">wrap</span><span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span> <span class="o">==</span> <span class="n">wrap</span><span class="p">((</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span>   <span class="c1"># True</span>
+</pre></div>
+</div>
+</section>
+<section id="id9">
+<h3>秩序変数のオプション<a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
+<p>秩序変数の列の一部は、サイトと格子の情報を必要とします。それらは
+<code class="docutils literal notranslate"><span class="pre">order_options</span></code>（ <code class="docutils literal notranslate"><span class="pre">hr.ORDER_OPTION_KEYS</span></code> のキーを持つ dict）で与えます。
+各モードが受け取るのは一部のキーだけです:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 15.0%" />
+<col style="width: 35.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>モード</p></th>
+<th class="head"><p>受け取るキー</p></th>
+<th class="head"><p>用途</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>UHFr</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_positions</span></code>、 <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">m_staggered</span></code>、 <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code>、 <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>、
+<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code>（これらがないとセルは欠損値になり、行ごとに一つ
+<code class="docutils literal notranslate"><span class="pre">needs_option</span></code> の情報が付きます）</p></td>
+</tr>
+<tr class="row-odd"><td><p>UHFk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">site_positions</span></code></p></td>
+<td><p>すべての秩序の列: <code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code> はセル内の一つの位置の軌道を
+サイトにまとめ（既定は軌道ごとに一サイト）、 <code class="docutils literal notranslate"><span class="pre">site_positions</span></code> は
+サイトの Geometry 上の中心の代わりに使われます</p></td>
+</tr>
+<tr class="row-even"><td><p>FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code></p></td>
+<td><p>セルあたり複数の軌道を持つ計算の <code class="docutils literal notranslate"><span class="pre">m_uniform</span></code>（ないと軌道ごとに一サイト
+とみなし、 <code class="docutils literal notranslate"><span class="pre">needs_option</span></code> の情報がその旨を示します）</p></td>
+</tr>
+<tr class="row-odd"><td><p>RPA、その他</p></td>
+<td><p>なし</p></td>
+<td><p>（指定したキーはすべて無視されたものとして挙げられます）</p></td>
+</tr>
+</tbody>
+</table>
+<p>同じオプションが表のすべての行に使われるので、同じ格子の計算をまとめて表にして
+ください。 <code class="docutils literal notranslate"><span class="pre">table.meta[&quot;order_options_ignored&quot;]</span></code> は、表にある各モードについて、
+そのモードが受け取らない指定済みのキーを挙げます。未知のキーは <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
+になります。</p>
+</section>
+<section id="flex">
+<h3>FLEX の一様磁化<a class="headerlink" href="#flex" title="Link to this heading">¶</a></h3>
+<p>FLEX の計算では</p>
+<div class="math notranslate nohighlight" id="equation-howtouse-results-scan-0">
+<span class="eqno">(2.1)<a class="headerlink" href="#equation-howtouse-results-scan-0" title="Link to this equation">¶</a></span>\[m_\mathrm{uniform} = \frac{|(S_x, S_y, S_z)|}
+{N_\mathrm{site} \times \mathrm{prod(CellShape)}}\]</div>
+<p>です。 <span class="math notranslate nohighlight">\(S_x, S_y, S_z\)</span> はエネルギーファイルの格子全体の合計、
+<span class="math notranslate nohighlight">\(N_\mathrm{site}\)</span> はセルのサイト数です。単位は UHF と同じく <span class="math notranslate nohighlight">\(\hbar\)</span>
+です（完全に偏極したスピン 1/2 のサイトは 1/2）。 <span class="math notranslate nohighlight">\(N_\mathrm{site}\)</span> は
+入力の Geometry ファイル（その物理軌道）から求めるので、入力ファイルが必要です。
+既定では軌道ごとに一サイトです。二つの軌道で一つのサイトになる場合はまとめます:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"flex_sweep"</span><span class="p">),</span> <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"m_uniform"</span><span class="p">],</span>
+                <span class="n">order_options</span><span class="o">=</span><span class="p">{</span><span class="s2">"site_of_orbital"</span><span class="p">:</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]})</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">Sz</span></code> のないエネルギーファイル、 <code class="docutils literal notranslate"><span class="pre">Sx</span></code> と <code class="docutils literal notranslate"><span class="pre">Sy</span></code> のないスピン軌道の計算、
+どちらか一方しかないファイルは <code class="docutils literal notranslate"><span class="pre">error</span></code> になります。</p>
+</section>
+</section>
+<section id="id10">
+<h2><a class="toc-backref" href="#id20" role="doc-backlink"><span class="section-number">2.2.6. </span>欠損値と問題</a><a class="headerlink" href="#id10" title="Link to this heading">¶</a></h2>
+<p>セルが空になる理由は三つあります:</p>
+<ul class="simple">
+<li><p><strong>観測量が適用されない。</strong> たとえば UHFk の計算の χ の列、 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
+テーブルのない <code class="docutils literal notranslate"><span class="pre">lambda</span></code>、FLEX の計算の <code class="docutils literal notranslate"><span class="pre">energy_total</span></code> です。これは
+エラーではありません。その行は <code class="docutils literal notranslate"><span class="pre">table.undefined[name]</span></code> に挙げられ、問題は
+記録されません。</p></li>
+<li><p><strong>値が読めなかった。</strong> <code class="docutils literal notranslate"><span class="pre">Problem</span></code> が理由を示します。</p></li>
+<li><p><strong>カスタム観測量が None を返した。</strong></p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">Problem</span></code> のフィールドは <code class="docutils literal notranslate"><span class="pre">row</span></code>、 <code class="docutils literal notranslate"><span class="pre">column</span></code>（ <code class="docutils literal notranslate"><span class="pre">columns</span></code> の最初の要素）、
+<code class="docutils literal notranslate"><span class="pre">columns</span></code>、 <code class="docutils literal notranslate"><span class="pre">kind</span></code>、 <code class="docutils literal notranslate"><span class="pre">severity</span></code>（ <code class="docutils literal notranslate"><span class="pre">&quot;error&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;warning&quot;</span></code>、
+<code class="docutils literal notranslate"><span class="pre">&quot;info&quot;</span></code>）、 <code class="docutils literal notranslate"><span class="pre">message</span></code>、 <code class="docutils literal notranslate"><span class="pre">exception</span></code>（捕捉した例外のクラス、または
+None）です。 <code class="docutils literal notranslate"><span class="pre">columns</span></code> は、その問題が影響する要求された列をすべて表の順に
+挙げます。たとえば <code class="docutils literal notranslate"><span class="pre">energy.dat</span></code> が一つないと、 <code class="docutils literal notranslate"><span class="pre">energy_total</span></code>、 <code class="docutils literal notranslate"><span class="pre">ncond</span></code>、
+<code class="docutils literal notranslate"><span class="pre">mu</span></code> を挙げた問題が一つ記録されます（三つではありません）。ある列の問題は
+<code class="docutils literal notranslate"><span class="pre">p.column</span> <span class="pre">==</span> <span class="pre">col</span></code> ではなく <code class="docutils literal notranslate"><span class="pre">col</span> <span class="pre">in</span> <span class="pre">p.columns</span></code> で選んでください:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">lam</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">problems</span> <span class="k">if</span> <span class="s2">"lambda"</span> <span class="ow">in</span> <span class="n">p</span><span class="o">.</span><span class="n">columns</span><span class="p">]</span>
+<span class="n">bad</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">problems</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">severity</span> <span class="o">!=</span> <span class="s2">"info"</span><span class="p">]</span>
+</pre></div>
+</div>
+<p>列の順は固定です: <code class="docutils literal notranslate"><span class="pre">path</span></code>、 <code class="docutils literal notranslate"><span class="pre">mode</span></code>、パラメータ、観測量。問題は行の順
+（行のない問題が先）、次に <code class="docutils literal notranslate"><span class="pre">column</span></code> の位置の順（列のない問題が先）、最後に記録
+された順に並びます。HTML の表示はエラーと警告だけを挙げます。info は
+<code class="docutils literal notranslate"><span class="pre">table.problems</span></code> にあります。</p>
+<p>種類（ <code class="docutils literal notranslate"><span class="pre">hr.PROBLEM_KINDS</span></code>）と、そのときのセルの扱い:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 18.0%" />
+<col style="width: 13.0%" />
+<col style="width: 14.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>種類</p></th>
+<th class="head"><p>重要度</p></th>
+<th class="head"><p>セル</p></th>
+<th class="head"><p>条件</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">error</span></code></p></td>
+<td><p>error</p></td>
+<td><p>欠損</p></td>
+<td><p>読み込み関数、 <code class="docutils literal notranslate"><span class="pre">Run.param</span></code> またはカスタム観測量が例外を送出した
+（ <a class="reference internal" href="#strict">例外と strict モード</a> を参照）。値が列の型に合わなかった。対象を
+開けなかった（その行にはパスだけが入り、 <code class="docutils literal notranslate"><span class="pre">column</span></code> は None、
+<code class="docutils literal notranslate"><span class="pre">columns</span></code> は空）。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">missing_output</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>欠損</p></td>
+<td><p>出力ファイルが設定されていないか、書かれていない
+（ <code class="docutils literal notranslate"><span class="pre">MissingOutputError</span></code>）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_converged</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>保持</p></td>
+<td><p>その行の SCF が収束しなかった（後述）。また <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> の固有値
+ソルバーが収束しなかった（ <code class="docutils literal notranslate"><span class="pre">lambda</span></code> は NaN）。info として: 最後の SCF の
+残差が有限でなかった（ <code class="docutils literal notranslate"><span class="pre">scf_residual</span></code> は NaN）。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">instability</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>保持</p></td>
+<td><p>あるチャネルの静的な χ の最小値が負（後述）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">unavailable</span></code></p></td>
+<td><p>info または warning</p></td>
+<td><p>欠損</p></td>
+<td><p>そのセルでは staggered 磁化が存在しない。格子が広がるどの軸に沿っても
+一サイトのセル（通常の強磁性のセル）では info、そのような軸に沿って奇数の
+セルでは warning。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">needs_option</span></code></p></td>
+<td><p>info</p></td>
+<td><p>欠損（FLEX の <code class="docutils literal notranslate"><span class="pre">m_uniform</span></code> は保持）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">order_options</span></code> のキーが足りない（ <a class="reference internal" href="#id9">秩序変数のオプション</a> を参照）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">needs_input</span></code></p></td>
+<td><p>info</p></td>
+<td><p>欠損</p></td>
+<td><p>入力ファイルなしで開いた計算。入力を必要とする要求された列をすべて
+一つの問題が挙げます。 <code class="docutils literal notranslate"><span class="pre">MissingConfigError</span></code> の場合も。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">no_q_in_cell</span></code></p></td>
+<td><p>info</p></td>
+<td><p>欠損</p></td>
+<td><p>磁気セルに <span class="math notranslate nohighlight">\(Q \ne 0\)</span> がなく、電荷秩序を測れない
+（ <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>、 <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code>）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">multi_valued</span></code></p></td>
+<td><p>info</p></td>
+<td><p>欠損</p></td>
+<td><p>化学ポテンシャルが複数ある（ <code class="docutils literal notranslate"><span class="pre">mu</span></code>）。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">legacy</span></code></p></td>
+<td><p>info</p></td>
+<td><p>保持</p></td>
+<td><p>古い形式のファイルを読んだ（ <code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">su2_broken</span></code></p></td>
+<td><p>info</p></td>
+<td><p>保持</p></td>
+<td><p>χ のスピン上向きと下向きのブロックが異なる。値はスピン上向きの行の
+ものです。</p></td>
+</tr>
+</tbody>
+</table>
+<p>警告が付いた値も残ります。警告は値の読み方を示すもので、値を隠しはしません。</p>
+<section id="none-nan">
+<h3>None と NaN<a class="headerlink" href="#none-nan" title="Link to this heading">¶</a></h3>
+<p>欠損値は <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code> の列では NaN、それ以外の列では None です。読み込み関数や
+カスタム観測量が返す float の NaN（固有値ソルバーが収束しなかったときの
+<code class="docutils literal notranslate"><span class="pre">lambda</span></code> など）も NaN です。値のある行だけを残すには両方を調べます:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">present</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>
+                                      <span class="ow">and</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
+
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">to_records</span><span class="p">()</span> <span class="k">if</span> <span class="n">present</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">])]</span>
+</pre></div>
+</div>
+<p>値がない理由は、その行の問題が示します。</p>
+</section>
+<section id="id11">
+<h3>収束しなかった計算<a class="headerlink" href="#id11" title="Link to this heading">¶</a></h3>
+<p>状態が <code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code> または <code class="docutils literal notranslate"><span class="pre">&quot;failed&quot;</span></code> の UHFr、UHFk、FLEX の計算では、
+<code class="docutils literal notranslate"><span class="pre">scan</span></code> は行ごとに一つ <code class="docutils literal notranslate"><span class="pre">not_converged</span></code> の警告を記録します。警告は要求された
+SCF 由来の列の最初のものに付き、それらすべてを挙げます。SCF 由来の列は
+<code class="docutils literal notranslate"><span class="pre">scf_*</span></code>、エネルギー、秩序の列で、FLEX の計算に限り <code class="docutils literal notranslate"><span class="pre">lambda</span></code> と χ の列も
+含みます。状態は <code class="docutils literal notranslate"><span class="pre">scf_*</span></code> の列を要求していなくても読まれます。次の場合は
+この警告は付きません:</p>
+<ul class="simple">
+<li><p>SCF 由来の組み込みの列を一つも要求していない（カスタム観測量だけの表。状態を
+見るには <code class="docutils literal notranslate"><span class="pre">&quot;scf_status&quot;</span></code> を加えてください）。</p></li>
+<li><p>状態が読めない（要求されていれば <code class="docutils literal notranslate"><span class="pre">scf_*</span></code> の列がその失敗を示します）。</p></li>
+<li><p>RPA モードの <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> の入力（後述）。</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">lambda</span></code> が SCF 由来になるのは、 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> テーブルを持つ FLEX モードの
+入力だけです。このとき <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> はその計算自身の最後の反復を使います。
+別の計算の FLEX アーカイブを読み込む RPA モードの <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> の入力は対象外
+です。 <code class="docutils literal notranslate"><span class="pre">scan</span></code> にはその別の計算の収束状況が見えないので、自分で確認してください。</p>
+<p>収束しなかった計算では、秩序の列がそれ自体の読み込みで <code class="docutils literal notranslate"><span class="pre">error</span></code> になって欠損する
+こともあります。秩序変数の読み込みは 1e-10 以内でエルミートな密度を要求しますが、
+収束しなかった計算の最後の反復はこれを満たさないことがあります。その場合、行には
+<code class="docutils literal notranslate"><span class="pre">not_converged</span></code> の警告に加えて、秩序の列に対する <code class="docutils literal notranslate"><span class="pre">error</span></code> が一つ付きます。</p>
+</section>
+<section id="id12">
+<h3>不安定性<a class="headerlink" href="#id12" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">chi_s_min_static</span></code> と <code class="docutils literal notranslate"><span class="pre">chi_c_min_static</span></code> は、静的な実部の q にわたる最小値です。
+最小値が負なら、その計算はそのチャネルの不安定性を越えています。このとき最大値は
+物理的なピークではなく、 <code class="docutils literal notranslate"><span class="pre">scan</span></code> はチャネルごとに一つ <code class="docutils literal notranslate"><span class="pre">instability</span></code> の警告を
+付けます。メッセージは最小値の q を示します。判定は <code class="docutils literal notranslate"><span class="pre">min</span> <span class="pre">&lt;</span> <span class="pre">0</span></code> の厳密な比較で、
+<code class="docutils literal notranslate"><span class="pre">chi_peak</span></code> の <code class="docutils literal notranslate"><span class="pre">note</span></code> と同じ規則であり、許容誤差はありません。そのため恒等的に
+ゼロのチャネル（空のバンドや満ちたバンド）は、-1e-16 のような丸め誤差の値で
+警告を出すことがあります。</p>
+</section>
+<section id="id13">
+<h3>入力ファイルのない計算<a class="headerlink" href="#id13" title="Link to this heading">¶</a></h3>
+<p>入力ファイルのない計算のディレクトリは、 <code class="docutils literal notranslate"><span class="pre">discover_run</span></code> が出力ファイルから
+開きます。そのような行は、入力を必要としない列 <code class="docutils literal notranslate"><span class="pre">scf_*</span></code>、 <code class="docutils literal notranslate"><span class="pre">energy_total</span></code>、
+<code class="docutils literal notranslate"><span class="pre">ncond</span></code>、 <code class="docutils literal notranslate"><span class="pre">mu</span></code> だけを読みます。 <code class="docutils literal notranslate"><span class="pre">mode</span></code> とパラメータは空になります。
+パラメータとそれ以外の要求された組み込みの列を一つの <code class="docutils literal notranslate"><span class="pre">needs_input</span></code> の情報が
+挙げます。カスタム観測量は呼ばれます。</p>
+</section>
+<section id="strict">
+<h3>例外と strict モード<a class="headerlink" href="#strict" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">strict=True</span></code> を指定すると、 <code class="docutils literal notranslate"><span class="pre">scan</span></code> は、問題としては error か warning に
+なるはずの最初の例外を、記録せずに送出します:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 34.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>送出元</p></th>
+<th class="head"><p>例外</p></th>
+<th class="head"><p>記録</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">strict=True</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>対象を開くとき</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ResultsError</span></code>、 <code class="docutils literal notranslate"><span class="pre">OSError</span></code>、 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">error</span></code>（パスだけの行）</p></td>
+<td><p>送出</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Run.param</span></code>、組み込みの読み込み関数、カスタム観測量</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MissingOutputError</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">missing_output</span></code> の警告</p></td>
+<td><p>送出</p></td>
+</tr>
+<tr class="row-even"><td><p>同上</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MissingConfigError</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">needs_input</span></code> の情報</p></td>
+<td><p>記録</p></td>
+</tr>
+<tr class="row-odd"><td><p>同上</p></td>
+<td><p>それ以外の <code class="docutils literal notranslate"><span class="pre">ResultsError</span></code>、 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>（ <code class="docutils literal notranslate"><span class="pre">LinAlgError</span></code> を含む）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">error</span></code></p></td>
+<td><p>送出</p></td>
+</tr>
+<tr class="row-even"><td><p>組み込みの読み込み関数のみ</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">OSError</span></code>、 <code class="docutils literal notranslate"><span class="pre">EOFError</span></code>、 <code class="docutils literal notranslate"><span class="pre">zipfile.BadZipFile</span></code>（壊れたファイル）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">error</span></code></p></td>
+<td><p>送出</p></td>
+</tr>
+<tr class="row-odd"><td><p>すべて</p></td>
+<td><p>それ以外の例外（カスタム観測量では <code class="docutils literal notranslate"><span class="pre">OSError</span></code> も）</p></td>
+<td><p>記録しない</p></td>
+<td><p>そのまま伝わる</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">Problem.exception</span></code> は捕捉した例外のクラスを保持し、 <code class="docutils literal notranslate"><span class="pre">strict=True</span></code> は元の
+例外オブジェクトを送出します。例外から生じない問題は送出されません: 型の合わない
+値、 <code class="docutils literal notranslate"><span class="pre">not_converged</span></code> と <code class="docutils literal notranslate"><span class="pre">instability</span></code> の警告、 <code class="docutils literal notranslate"><span class="pre">unavailable</span></code>、
+<code class="docutils literal notranslate"><span class="pre">legacy</span></code>、 <code class="docutils literal notranslate"><span class="pre">su2_broken</span></code>、その他すべての info です。</p>
+</section>
+<section id="id14">
+<h3>制限<a class="headerlink" href="#id14" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p><strong>ゼロに近い秩序ベクトル。</strong> 秩序変数の読み込みは、最大の振幅が 1e-10（絶対的な
+下限）以下のとき秩序ベクトルを報告しません（None）。丸め誤差の範囲でゼロの
+モーメントは、ちょうどこの下限付近にあることがあります。たとえば電荷秩序の
+テスト計算の一つでは、最大のスピン振幅がある numpy と BLAS では約 6e-11、
+別の組み合わせでは約 5e-10 になり、 <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> が一方の環境では None、
+もう一方では <code class="docutils literal notranslate"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></code> になります。 <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> は <code class="docutils literal notranslate"><span class="pre">m_uniform</span></code>
+や <code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code> と合わせて読んでください。電荷秩序のない状態の
+<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> についても同様です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">order_options</span></code> は表全体で一つです。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">legacy=True</span></code> は、それを受け取るすべての読み込み関数に渡されます。</p></li>
+</ul>
+</section>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<p class="logo">
+  <a href="../index.html">
+    <img class="logo" src="../_static/Hwave_logo.png" alt="Logo" />
+    
+  </a>
+</p>
+
+
+
+
+
+
+
+
+<h3>ナビゲーション</h3>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. H-waveとは？</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="ho-index.html">2. 基本的な使用方法</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="initial_states.html">2.1. 初期状態の候補（プレビュー）</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">2.2. 複数の計算の観測量の表</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id3">2.2.1. 最初の表</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id4">2.2.2. 行と列</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id5">2.2.3. パラメータ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id6">2.2.4. カスタム観測量</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id7">2.2.5. 組み込み観測量</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id10">2.2.6. 欠損値と問題</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../algorithm/al-index.html">7. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">8. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">9. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">10. Appendix</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="../index.html">Documentation overview</a><ul>
+  <li><a href="ho-index.html"><span class="section-number">2. </span>基本的な使用方法</a><ul>
+      <li>Previous: <a href="initial_states.html" title="前の章へ"><span class="section-number">2.1. </span>初期状態の候補（プレビュー）</a></li>
+      <li>Next: <a href="../uhfr/uhfr-index.html" title="次の章へ"><span class="section-number">3. </span>実空間UHF(UHFr)</a></li>
+  </ul></li>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">クイック検索</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="検索" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;2022-, The University of Tokyo.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../_sources/howtouse/results_scan.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

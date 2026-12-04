@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>2.2. Tables of observables across runs &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
+    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
+    <script src="../_static/documentation_options.js?v=51b770b3"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="3. Coordinate-space UHF (UHFr)" href="../uhfr/uhfr-index.html" />
+    <link rel="prev" title="2.1. Candidate initial states (preview)" href="initial_states.html" />
+   
+  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="tables-of-observables-across-runs">
+<span id="results-scan"></span><h1><span class="section-number">2.2. </span>Tables of observables across runs<a class="headerlink" href="#tables-of-observables-across-runs" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results.scan</span></code> reads the same observables from many runs and
+returns them as one table (a <code class="docutils literal notranslate"><span class="pre">ScanTable</span></code>): one row per run, one column per
+parameter or observable. A value that cannot be read is left missing and the
+reason is recorded as a <code class="docutils literal notranslate"><span class="pre">Problem</span></code>. One run that fails does not stop the
+scan.</p>
+<nav class="contents local" id="contents">
+<ul class="simple">
+<li><p><a class="reference internal" href="#a-first-table" id="id1">A first table</a></p></li>
+<li><p><a class="reference internal" href="#rows-and-columns" id="id2">Rows and columns</a></p></li>
+<li><p><a class="reference internal" href="#parameters" id="id3">Parameters</a></p></li>
+<li><p><a class="reference internal" href="#custom-observables" id="id4">Custom observables</a></p></li>
+<li><p><a class="reference internal" href="#built-in-observables" id="id5">Built-in observables</a></p></li>
+<li><p><a class="reference internal" href="#missing-values-and-problems" id="id6">Missing values and problems</a></p></li>
+</ul>
+</nav>
+<section id="a-first-table">
+<h2><a class="toc-backref" href="#id1" role="doc-backlink"><span class="section-number">2.2.1. </span>A first table</a><a class="headerlink" href="#a-first-table" title="Link to this heading">¶</a></h2>
+<p>Put each parameter point in its own directory (<code class="docutils literal notranslate"><span class="pre">sweep/T0.10</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sweep/T0.12</span></code>, …), run <code class="docutils literal notranslate"><span class="pre">hwave</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> there, and tabulate
+them:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"sweep"</span><span class="p">),</span> <span class="n">params</span><span class="o">=</span><span class="p">[</span><span class="s2">"T"</span><span class="p">,</span> <span class="s2">"filling"</span><span class="p">],</span>
+                <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">,</span> <span class="s2">"chi_s_max"</span><span class="p">,</span> <span class="s2">"chi_s_max_q"</span><span class="p">])</span>
+<span class="n">table</span><span class="o">.</span><span class="n">to_records</span><span class="p">()</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">find_runs</span></code> lists the input files under <code class="docutils literal notranslate"><span class="pre">sweep</span></code>, sorted by path. The
+rows follow that order. For the input of the superconductivity tutorial
+(<code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/SC</span></code>, an RPA run followed by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>), on an
+8×8 mesh (<code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">=</span> <span class="pre">[8,</span> <span class="pre">8,</span> <span class="pre">1]</span></code>, <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">64</span></code>), a record looks like
+this:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>{'path': '/.../sweep/T0.10/input.toml', 'mode': 'RPA', 'T': 0.1,
+ 'filling': 0.75, 'lambda': 0.722338557, 'chi_s_max': 3.63008476...,
+ 'chi_s_max_q': (-0.5, 0.0, 0.0)}
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">print(table)</span></code> gives a one-line summary, for example <code class="docutils literal notranslate"><span class="pre">ScanTable(3</span> <span class="pre">rows</span> <span class="pre">×</span> <span class="pre">7</span>
+<span class="pre">columns;</span> <span class="pre">problems:</span> <span class="pre">0</span> <span class="pre">error,</span> <span class="pre">0</span> <span class="pre">warning,</span> <span class="pre">0</span> <span class="pre">info)</span></code>. In Jupyter the table is
+shown as HTML: the first 500 rows, then the errors and warnings grouped by
+message (the first 50 groups, then a “… and N more” line), and the cells
+that are undefined for a mode.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">observables=</span></code>, <code class="docutils literal notranslate"><span class="pre">scan</span></code> reads the 20 built-in observables of
+<code class="docutils literal notranslate"><span class="pre">hr.DEFAULT_OBSERVABLES</span></code>. Each built-in observable applies to some modes
+only, and its cells in the other rows are simply empty. A default scan is
+therefore a quick overview of any set of runs.</p>
+</section>
+<section id="rows-and-columns">
+<h2><a class="toc-backref" href="#id2" role="doc-backlink"><span class="section-number">2.2.2. </span>Rows and columns</a><a class="headerlink" href="#rows-and-columns" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">targets</span></code> (the first argument) is a list of runs. Each item can be a <code class="docutils literal notranslate"><span class="pre">Run</span></code>,
+the path of an input TOML file, or a run directory (opened with
+<code class="docutils literal notranslate"><span class="pre">discover_run</span></code>). A single path or <code class="docutils literal notranslate"><span class="pre">Run</span></code> is refused: wrap it in a list.
+The columns are, in order:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">path</span></code>: the input file, or the run directory for a run opened without
+its input file;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mode</span></code>: <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">mode</span></code> (None without the input file);</p></li>
+<li><p>the parameters, then the observables, in the order given.</p></li>
+</ul>
+<p>A column name may be used only once. A repeated name raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
+before any run is opened.</p>
+<p>Every column has a type (<code class="docutils literal notranslate"><span class="pre">table.types[name]</span></code>, one of
+<code class="docutils literal notranslate"><span class="pre">hr.COLUMN_TYPES</span></code>):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 15.0%" />
+<col style="width: 45.0%" />
+<col style="width: 40.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Type</p></th>
+<th class="head"><p>Values</p></th>
+<th class="head"><p>Missing value</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code></p></td>
+<td><p>A float; an int is stored as a float.</p></td>
+<td><p>NaN</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code></p></td>
+<td><p>An int (a bool is not accepted).</p></td>
+<td><p>None</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code></p></td>
+<td><p>True or False.</p></td>
+<td><p>None</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;str&quot;</span></code></p></td>
+<td><p>A string.</p></td>
+<td><p>None</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;q&quot;</span></code></p></td>
+<td><p>A wave vector: a tuple of three finite floats, in units of the
+reciprocal lattice vectors.</p></td>
+<td><p>None</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code></p></td>
+<td><p>Parameters only (not custom observables): a parameter whose values
+have no single simpler type, such as <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>. None, bool, int,
+float, str, <code class="docutils literal notranslate"><span class="pre">Fraction</span></code>, date and time values, and tuples of these
+(a list is stored as a tuple). A subclass of <code class="docutils literal notranslate"><span class="pre">Fraction</span></code> or of a
+date or time class, and a tzinfo other than <code class="docutils literal notranslate"><span class="pre">datetime.timezone</span></code>,
+are refused, so that every cell is immutable.</p></td>
+<td><p>None</p></td>
+</tr>
+</tbody>
+</table>
+<p>The table is read-only:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">table.names</span></code> gives the column names.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.columns[name]</span></code> is a 1-d numpy array. A <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code> column is
+<code class="docutils literal notranslate"><span class="pre">float64</span></code>; every other column is an object array.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.row(i)</span></code> gives row <code class="docutils literal notranslate"><span class="pre">i</span></code> as a dict, and <code class="docutils literal notranslate"><span class="pre">table.to_records()</span></code>
+gives all the rows. A missing float is NaN in both, so test it with
+<code class="docutils literal notranslate"><span class="pre">math.isnan</span></code>, not <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">None</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.problems</span></code> holds the recorded problems (see <a class="reference internal" href="#missing-values-and-problems">Missing values and problems</a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.undefined[name]</span></code> lists the rows where a column does not apply.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.meta</span></code> records how the table was made: <code class="docutils literal notranslate"><span class="pre">legacy</span></code>,
+<code class="docutils literal notranslate"><span class="pre">order_options</span></code>, <code class="docutils literal notranslate"><span class="pre">order_options_ignored</span></code> and <code class="docutils literal notranslate"><span class="pre">reader_version</span></code>.</p></li>
+</ul>
+<p>Writing into a column raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (the arrays are read-only);
+take a copy with <code class="docutils literal notranslate"><span class="pre">numpy.array(table.columns[name])</span></code> to change values.
+<code class="docutils literal notranslate"><span class="pre">==</span></code> between two tables is identity: two scans of the same runs are
+different objects, so compare their <code class="docutils literal notranslate"><span class="pre">to_records()</span></code> instead (NaN is not
+equal to NaN there).</p>
+<p><code class="docutils literal notranslate"><span class="pre">lambda</span></code> is a Python keyword, so write <code class="docutils literal notranslate"><span class="pre">record[&quot;lambda&quot;]</span></code>. For pandas,
+<code class="docutils literal notranslate"><span class="pre">pandas.DataFrame(table.to_records())</span></code> gives a data frame; there too use
+<code class="docutils literal notranslate"><span class="pre">df[&quot;lambda&quot;]</span></code> (<code class="docutils literal notranslate"><span class="pre">df.lambda</span></code> is a syntax error).</p>
+</section>
+<section id="parameters">
+<h2><a class="toc-backref" href="#id3" role="doc-backlink"><span class="section-number">2.2.3. </span>Parameters</a><a class="headerlink" href="#parameters" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">params</span></code> names <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> keys. Each key is read with
+<code class="docutils literal notranslate"><span class="pre">Run.param</span></code>, as the solver of the run reads it: case-insensitively for
+the solver modes, and with the solver default when the input does not set
+the key. A bare name gets the type of its values: <code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code> (ints and floats mixed), <code class="docutils literal notranslate"><span class="pre">&quot;str&quot;</span></code>, or else <code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code>. A column
+with no value at all also gets <code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code>. A <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">type)</span></code> pair fixes the
+type, for example <code class="docutils literal notranslate"><span class="pre">(&quot;T&quot;,</span> <span class="pre">&quot;float&quot;)</span></code>. A value that does not fit a fixed type
+is missing, with an <code class="docutils literal notranslate"><span class="pre">error</span></code> problem.</p>
+<p>A key that the input does not set and the solver has no default for
+gives None. A misspelled name therefore gives a column of None, of type
+<code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code>, with no problem; check <code class="docutils literal notranslate"><span class="pre">table.types</span></code> after a scan. Fixing
+the type, as in <code class="docutils literal notranslate"><span class="pre">params=[(&quot;U&quot;,</span> <span class="pre">&quot;float&quot;)]</span></code>, makes such a column a float
+column of NaN. When <code class="docutils literal notranslate"><span class="pre">Run.param</span></code> raises, the cell is missing and the
+exception is recorded as for any reader (see <a class="reference internal" href="#exceptions-and-strict-mode">Exceptions and strict
+mode</a>).</p>
+<p>A parameter cannot have the name of an observable in the same scan. The
+error message suggests reading the parameter through a custom observable
+under another name instead.</p>
+<section id="values-that-are-not-mode-param-keys">
+<h3>Values that are not <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> keys<a class="headerlink" href="#values-that-are-not-mode-param-keys" title="Link to this heading">¶</a></h3>
+<p>Some quantities that define a run are not <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> keys. The
+interaction strength, for example, is in the interaction files (here
+<code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>). Read such a value with a custom observable: a
+<code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">type,</span> <span class="pre">callable)</span></code> tuple. <code class="docutils literal notranslate"><span class="pre">callable(run)</span></code> returns the value of
+column <code class="docutils literal notranslate"><span class="pre">name</span></code> for that run.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">onsite_u</span><span class="p">(</span><span class="n">run</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The CoulombIntra value of orbital 1 at R = 0 (the interaction</span>
+<span class="sd">    file of a UHFk, RPA or FLEX input)."""</span>
+    <span class="n">files</span> <span class="o">=</span> <span class="n">run</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"file"</span><span class="p">][</span><span class="s2">"input"</span><span class="p">][</span><span class="s2">"interaction"</span><span class="p">]</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">run</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">files</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"path_to_input"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="o">/</span> <span class="n">files</span><span class="p">[</span><span class="s2">"CoulombIntra"</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span><span class="o">.</span><span class="n">splitlines</span><span class="p">():</span>
+        <span class="n">words</span> <span class="o">=</span> <span class="n">line</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">words</span><span class="p">)</span> <span class="o">==</span> <span class="mi">7</span> <span class="ow">and</span> <span class="n">words</span><span class="p">[:</span><span class="mi">5</span><span class="p">]</span> <span class="o">==</span> <span class="p">[</span><span class="s2">"0"</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"0"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">,</span> <span class="s2">"1"</span><span class="p">]:</span>
+            <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">words</span><span class="p">[</span><span class="mi">5</span><span class="p">])</span>
+    <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"no on-site entry of orbital 1 in </span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
+
+<span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"sweep"</span><span class="p">),</span> <span class="n">params</span><span class="o">=</span><span class="p">[</span><span class="s2">"T"</span><span class="p">,</span> <span class="s2">"filling"</span><span class="p">],</span>
+                <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">,</span> <span class="p">(</span><span class="s2">"U_intra"</span><span class="p">,</span> <span class="s2">"float"</span><span class="p">,</span> <span class="n">onsite_u</span><span class="p">)])</span>
+</pre></div>
+</div>
+<p>The <code class="docutils literal notranslate"><span class="pre">U_intra</span></code> column of the tutorial runs holds 0.4.</p>
+</section>
+</section>
+<section id="custom-observables">
+<h2><a class="toc-backref" href="#id4" role="doc-backlink"><span class="section-number">2.2.4. </span>Custom observables</a><a class="headerlink" href="#custom-observables" title="Link to this heading">¶</a></h2>
+<p>A custom observable is a <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">type,</span> <span class="pre">callable)</span></code> tuple. <code class="docutils literal notranslate"><span class="pre">type</span></code> is one of
+<code class="docutils literal notranslate"><span class="pre">&quot;str&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;bool&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;q&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;object&quot;</span></code> is
+for parameters only). <code class="docutils literal notranslate"><span class="pre">scan</span></code> calls the callable once per row, with the
+opened <code class="docutils literal notranslate"><span class="pre">Run</span></code>, also for a run opened without its input file. What it
+returns is checked as follows:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">None</span></code> gives a missing value, with no problem.</p></li>
+<li><p>A value of the wrong type (a bool for an <code class="docutils literal notranslate"><span class="pre">&quot;int&quot;</span></code> column, a q with a NaN)
+is missing, with an <code class="docutils literal notranslate"><span class="pre">error</span></code> problem.</p></li>
+<li><p>A <code class="docutils literal notranslate"><span class="pre">&quot;q&quot;</span></code> value must be a Python tuple or list of three finite real
+numbers. A numpy array is refused; return <code class="docutils literal notranslate"><span class="pre">tuple(float(x)</span> <span class="pre">for</span> <span class="pre">x</span> <span class="pre">in</span> <span class="pre">q)</span></code>.</p></li>
+<li><p>A float NaN is stored as NaN, which cannot be told from a missing value;
+return None for “no value”.</p></li>
+<li><p>When the callable raises a <code class="docutils literal notranslate"><span class="pre">hr.ResultsError</span></code> or a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, the
+failure is recorded (see <a class="reference internal" href="#exceptions-and-strict-mode">Exceptions and strict mode</a>; <code class="docutils literal notranslate"><span class="pre">run.param</span></code>
+raises <code class="docutils literal notranslate"><span class="pre">hr.MissingConfigError</span></code>, a <code class="docutils literal notranslate"><span class="pre">needs_input</span></code> info, for a run
+opened without its input file). Any other exception, such as
+<code class="docutils literal notranslate"><span class="pre">TypeError</span></code>, <code class="docutils literal notranslate"><span class="pre">KeyError</span></code> or <code class="docutils literal notranslate"><span class="pre">OSError</span></code>, propagates and stops the
+scan: it usually means a bug in the callable. To have a failure
+recorded instead, raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p></li>
+</ul>
+</section>
+<section id="built-in-observables">
+<h2><a class="toc-backref" href="#id5" role="doc-backlink"><span class="section-number">2.2.5. </span>Built-in observables</a><a class="headerlink" href="#built-in-observables" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">hr.OBSERVABLES</span></code> maps the name of every built-in observable to its column
+type, in table order. <code class="docutils literal notranslate"><span class="pre">hr.DEFAULT_OBSERVABLES</span></code> lists the names that are
+read by default (all 20 of them, in that order).</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 8.0%" />
+<col style="width: 18.0%" />
+<col style="width: 52.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Name</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Modes</p></th>
+<th class="head"><p>Definition</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scf_status</span></code></p></td>
+<td><p>str</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_scf_status(run).status</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;converged&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;failed&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;unknown&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;not_run&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scf_converged</span></code></p></td>
+<td><p>bool</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p>True for <code class="docutils literal notranslate"><span class="pre">&quot;converged&quot;</span></code>, False for <code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>, else
+missing.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scf_residual</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p>The residual of the last SCF step. When that residual was NaN or
+infinite, NaN with a <code class="docutils literal notranslate"><span class="pre">not_converged</span></code> info.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scf_iterations</span></code></p></td>
+<td><p>int</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p>The number of SCF steps performed.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy_total</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Energy_Total</span></code> of the energy file. FLEX writes no total energy.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ncond</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NCond</span></code> of the energy file.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mu</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ChemicalPotential</span></code> of the energy file. When the file has several
+(one per group or spin block), missing with a <code class="docutils literal notranslate"><span class="pre">multi_valued</span></code> info
+that names them.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">m_uniform</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk, FLEX</p></td>
+<td><p><span class="math notranslate nohighlight">\(|M|\)</span>, <span class="math notranslate nohighlight">\(M = N_\mathrm{site}^{-1}\sum_s S_s\)</span>, the uniform
+magnetization per site. For FLEX, <span class="math notranslate nohighlight">\(|(S_x, S_y, S_z)|\)</span> of the
+energy file divided by the number of sites of the cell times
+<code class="docutils literal notranslate"><span class="pre">prod(CellShape)</span></code>. FLEX writes <code class="docutils literal notranslate"><span class="pre">Sx</span></code> and <code class="docutils literal notranslate"><span class="pre">Sy</span></code> for every run with
+a spin index in its one-body term (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> or a
+spin-resolved, 9-column Transfer); they are used whenever the file
+has them, and taken as 0 when it has neither (see <a class="reference internal" href="#the-flex-uniform-magnetization">The FLEX uniform
+magnetization</a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">m_staggered</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p><span class="math notranslate nohighlight">\(|M(q_\mathrm{AF})|\)</span>, with <span class="math notranslate nohighlight">\(q_\mathrm{AF} = 1/2\)</span> on
+every axis the lattice extends along. It needs a cell that is even
+along those axes; otherwise the cell is missing with an
+<code class="docutils literal notranslate"><span class="pre">unavailable</span></code> problem.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code></p></td>
+<td><p>q</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p>The <span class="math notranslate nohighlight">\(Q\)</span> of the magnetic cell (<span class="math notranslate nohighlight">\(Q = 0\)</span> included) with
+the largest <span class="math notranslate nohighlight">\(|M(Q)|\)</span>. Range <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p><span class="math notranslate nohighlight">\(N_\mathrm{site}^{-1}\sum_s |S_s|\)</span>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">charge_order</span></code></p></td>
+<td><p>float</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p>The largest <span class="math notranslate nohighlight">\(|\delta n(Q)|\)</span> over <span class="math notranslate nohighlight">\(Q \ne 0\)</span> of the
+magnetic cell.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code></p></td>
+<td><p>q</p></td>
+<td><p>UHFr, UHFk</p></td>
+<td><p>The <span class="math notranslate nohighlight">\(Q \ne 0\)</span> of <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>. Range <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lambda</span></code></p></td>
+<td><p>float</p></td>
+<td><p>any mode with an <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table</p></td>
+<td><p>The leading eigenvalue of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
+(<code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues(run).leading</span></code>): the largest real part
+in the configured sector. Defined by a top-level <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
+table (exact case) in any mode. NaN, with a <code class="docutils literal notranslate"><span class="pre">not_converged</span></code>
+warning, when the eigen-solver did not converge. A legacy file that
+records no convergence flag gives its value with no warning (only
+the <code class="docutils literal notranslate"><span class="pre">legacy</span></code> info).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi_s_max</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_c_max</span></code></p></td>
+<td><p>float</p></td>
+<td><p>RPA, FLEX</p></td>
+<td><p>The largest real part of the static <code class="docutils literal notranslate"><span class="pre">chi_s_total</span></code> (<code class="docutils literal notranslate"><span class="pre">chi_c_total</span></code>)
+over q (<code class="docutils literal notranslate"><span class="pre">chi_peak(sc,</span> <span class="pre">channel=...).value</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chi_s_max_q</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_c_max_q</span></code></p></td>
+<td><p>q</p></td>
+<td><p>RPA, FLEX</p></td>
+<td><p>The q of that maximum. Range <span class="math notranslate nohighlight">\([-1/2, 1/2)\)</span>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi_s_min_static</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_c_min_static</span></code></p></td>
+<td><p>float</p></td>
+<td><p>RPA, FLEX</p></td>
+<td><p>The smallest real part of the static total over q. A negative value
+adds an <code class="docutils literal notranslate"><span class="pre">instability</span></code> warning.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The order-parameter columns follow <code class="docutils literal notranslate"><span class="pre">read_uhfr_order_parameters</span></code> and
+<code class="docutils literal notranslate"><span class="pre">read_uhfk_order_parameters</span></code>. The susceptibility columns follow
+<code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code> and <code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>. <code class="docutils literal notranslate"><span class="pre">lambda</span></code> follows
+<code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code>. The definitions and conventions are in the
+docstrings of these functions and in <a class="reference internal" href="ho-index.html"><span class="doc">Basic usage</span></a>.</p>
+<section id="units">
+<h3>Units<a class="headerlink" href="#units" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>Spin is in units of <span class="math notranslate nohighlight">\(\hbar\)</span>, as <code class="docutils literal notranslate"><span class="pre">Sz</span></code> in the energy file (a fully
+polarized spin-1/2 site has 1/2).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">charge_order</span></code> is in electrons per site. <code class="docutils literal notranslate"><span class="pre">ncond</span></code> is <code class="docutils literal notranslate"><span class="pre">NCond</span></code> of the
+energy file as written: the total of the cluster for UHFr and of the
+whole lattice (all cells) for UHFk and FLEX.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">energy_total</span></code> and <code class="docutils literal notranslate"><span class="pre">mu</span></code> are in the units of the Transfer energies.</p></li>
+<li><p>The susceptibilities are in inverse Transfer energy, per (super)cell:
+with a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>, the totals sum over the orbitals of the supercell.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">lambda</span></code> is dimensionless.</p></li>
+</ul>
+</section>
+<section id="the-range-of-q">
+<h3>The range of q<a class="headerlink" href="#the-range-of-q" title="Link to this heading">¶</a></h3>
+<p>The two kinds of q column use different ranges. Each column holds what its
+reader returns:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">chi_s_max_q</span></code> and <code class="docutils literal notranslate"><span class="pre">chi_c_max_q</span></code> lie in <span class="math notranslate nohighlight">\([-1/2, 1/2)\)</span>, the
+q mesh of the susceptibility files;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> and <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> lie in <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>, the
+wave vectors of the magnetic cell.</p></li>
+</ul>
+<p>The antiferromagnetic point of a square lattice is therefore
+<code class="docutils literal notranslate"><span class="pre">(-0.5,</span> <span class="pre">-0.5,</span> <span class="pre">0.0)</span></code> in a χ column and <code class="docutils literal notranslate"><span class="pre">(0.5,</span> <span class="pre">0.5,</span> <span class="pre">0.0)</span></code> in an order
+column. Compare q values modulo 1, for example by mapping both to one
+range:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">wrap</span><span class="p">(</span><span class="n">q</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""q in [-1/2, 1/2) on every axis."""</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">np</span><span class="o">.</span><span class="n">mod</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">-</span> <span class="mf">0.5</span><span class="p">)</span>
+
+<span class="n">wrap</span><span class="p">((</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span> <span class="o">==</span> <span class="n">wrap</span><span class="p">((</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">))</span>   <span class="c1"># True</span>
+</pre></div>
+</div>
+</section>
+<section id="order-options">
+<h3>Order options<a class="headerlink" href="#order-options" title="Link to this heading">¶</a></h3>
+<p>Some order-parameter columns need to know the sites and the lattice. Give
+them in <code class="docutils literal notranslate"><span class="pre">order_options</span></code>, a dict with the keys of
+<code class="docutils literal notranslate"><span class="pre">hr.ORDER_OPTION_KEYS</span></code>. Each mode takes only some of the keys:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 15.0%" />
+<col style="width: 35.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Mode</p></th>
+<th class="head"><p>Keys taken</p></th>
+<th class="head"><p>Needed for</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>UHFr</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_positions</span></code>, <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">m_staggered</span></code>, <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code>, <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>,
+<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> (without them these cells are missing, with one
+<code class="docutils literal notranslate"><span class="pre">needs_option</span></code> info per row)</p></td>
+</tr>
+<tr class="row-odd"><td><p>UHFk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>, <code class="docutils literal notranslate"><span class="pre">site_positions</span></code></p></td>
+<td><p>every order column: <code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code> groups the orbitals of a
+cell position into sites (default: one site per orbital),
+<code class="docutils literal notranslate"><span class="pre">site_positions</span></code> replaces the Geometry centres of the sites</p></td>
+</tr>
+<tr class="row-even"><td><p>FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">m_uniform</span></code> of a run with several orbitals per cell (without it,
+one site per orbital is assumed and a <code class="docutils literal notranslate"><span class="pre">needs_option</span></code> info says so)</p></td>
+</tr>
+<tr class="row-odd"><td><p>RPA, other</p></td>
+<td><p>none</p></td>
+<td><p>(every given key is listed as ignored)</p></td>
+</tr>
+</tbody>
+</table>
+<p>The same options apply to every row of the scan, so scan runs of one
+lattice together. <code class="docutils literal notranslate"><span class="pre">table.meta[&quot;order_options_ignored&quot;]</span></code> lists, for each
+mode in the table, the given keys that the mode does not take. An unknown
+key raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+</section>
+<section id="the-flex-uniform-magnetization">
+<h3>The FLEX uniform magnetization<a class="headerlink" href="#the-flex-uniform-magnetization" title="Link to this heading">¶</a></h3>
+<p>For a FLEX run,</p>
+<div class="math notranslate nohighlight" id="equation-howtouse-results-scan-0">
+<span class="eqno">(2.1)<a class="headerlink" href="#equation-howtouse-results-scan-0" title="Link to this equation">¶</a></span>\[m_\mathrm{uniform} = \frac{|(S_x, S_y, S_z)|}
+{N_\mathrm{site} \times \mathrm{prod(CellShape)}},\]</div>
+<p>where <span class="math notranslate nohighlight">\(S_x, S_y, S_z\)</span> are the lattice totals of the energy file and
+<span class="math notranslate nohighlight">\(N_\mathrm{site}\)</span> is the number of sites of the cell. The unit is
+<span class="math notranslate nohighlight">\(\hbar\)</span>, as for UHF (a fully polarized spin-1/2 site has 1/2).
+<span class="math notranslate nohighlight">\(N_\mathrm{site}\)</span> comes from the Geometry file of the input (its
+physical orbitals), so the input file is needed. By default every orbital
+is a site; for two orbitals that form one site, group them:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"flex_sweep"</span><span class="p">),</span> <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"m_uniform"</span><span class="p">],</span>
+                <span class="n">order_options</span><span class="o">=</span><span class="p">{</span><span class="s2">"site_of_orbital"</span><span class="p">:</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]})</span>
+</pre></div>
+</div>
+<p>An energy file without <code class="docutils literal notranslate"><span class="pre">Sz</span></code>, a spin-orbital run without <code class="docutils literal notranslate"><span class="pre">Sx</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Sy</span></code>, and a file with only one of them give an <code class="docutils literal notranslate"><span class="pre">error</span></code>.</p>
+</section>
+</section>
+<section id="missing-values-and-problems">
+<h2><a class="toc-backref" href="#id6" role="doc-backlink"><span class="section-number">2.2.6. </span>Missing values and problems</a><a class="headerlink" href="#missing-values-and-problems" title="Link to this heading">¶</a></h2>
+<p>A cell can be empty for three reasons:</p>
+<ul class="simple">
+<li><p><strong>The observable does not apply.</strong> Examples are a χ column of a UHFk run,
+<code class="docutils literal notranslate"><span class="pre">lambda</span></code> without an <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table, and <code class="docutils literal notranslate"><span class="pre">energy_total</span></code> of a
+FLEX run. This is not an error: the row is listed in
+<code class="docutils literal notranslate"><span class="pre">table.undefined[name]</span></code>, and no problem is recorded.</p></li>
+<li><p><strong>The value could not be read.</strong> A <code class="docutils literal notranslate"><span class="pre">Problem</span></code> says why.</p></li>
+<li><p><strong>A custom observable returned None.</strong></p></li>
+</ul>
+<p>A <code class="docutils literal notranslate"><span class="pre">Problem</span></code> has the fields <code class="docutils literal notranslate"><span class="pre">row</span></code>, <code class="docutils literal notranslate"><span class="pre">column</span></code> (the first entry of
+<code class="docutils literal notranslate"><span class="pre">columns</span></code>), <code class="docutils literal notranslate"><span class="pre">columns</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">severity</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;error&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;warning&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;info&quot;</span></code>), <code class="docutils literal notranslate"><span class="pre">message</span></code> and <code class="docutils literal notranslate"><span class="pre">exception</span></code> (the class of the
+exception that was caught, or None). <code class="docutils literal notranslate"><span class="pre">columns</span></code> lists every requested
+column the problem affects, in table order. For example, one missing
+<code class="docutils literal notranslate"><span class="pre">energy.dat</span></code> gives a single problem that lists <code class="docutils literal notranslate"><span class="pre">energy_total</span></code>, <code class="docutils literal notranslate"><span class="pre">ncond</span></code>
+and <code class="docutils literal notranslate"><span class="pre">mu</span></code>; it does not give three. Select the problems of a column with
+<code class="docutils literal notranslate"><span class="pre">col</span> <span class="pre">in</span> <span class="pre">p.columns</span></code>, not <code class="docutils literal notranslate"><span class="pre">p.column</span> <span class="pre">==</span> <span class="pre">col</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">lam</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">problems</span> <span class="k">if</span> <span class="s2">"lambda"</span> <span class="ow">in</span> <span class="n">p</span><span class="o">.</span><span class="n">columns</span><span class="p">]</span>
+<span class="n">bad</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">problems</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">severity</span> <span class="o">!=</span> <span class="s2">"info"</span><span class="p">]</span>
+</pre></div>
+</div>
+<p>The column order is fixed: <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">mode</span></code>, the parameters, then the
+observables. The problems are sorted by row (problems of no row first),
+then by the position of <code class="docutils literal notranslate"><span class="pre">column</span></code> (problems of no column first), then in
+the order they were recorded. The HTML view lists only the errors and
+warnings; the infos are in <code class="docutils literal notranslate"><span class="pre">table.problems</span></code>.</p>
+<p>The kinds (<code class="docutils literal notranslate"><span class="pre">hr.PROBLEM_KINDS</span></code>), with what happens to the cell:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 18.0%" />
+<col style="width: 13.0%" />
+<col style="width: 14.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Kind</p></th>
+<th class="head"><p>Severity</p></th>
+<th class="head"><p>Cell</p></th>
+<th class="head"><p>When</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">error</span></code></p></td>
+<td><p>error</p></td>
+<td><p>missing</p></td>
+<td><p>A reader, <code class="docutils literal notranslate"><span class="pre">Run.param</span></code> or a custom observable raised (see
+<a class="reference internal" href="#exceptions-and-strict-mode">Exceptions and strict mode</a>); a value did not fit its column type;
+a target could not be opened (its row has only the path; <code class="docutils literal notranslate"><span class="pre">column</span></code>
+is None and <code class="docutils literal notranslate"><span class="pre">columns</span></code> is empty).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">missing_output</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>missing</p></td>
+<td><p>An output file is not configured or not written
+(<code class="docutils literal notranslate"><span class="pre">MissingOutputError</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">not_converged</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>kept</p></td>
+<td><p>The SCF of the row did not converge (see below). Also the
+eigen-solver of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> did not converge (<code class="docutils literal notranslate"><span class="pre">lambda</span></code> is NaN),
+and, as an info, the last SCF residual was not finite
+(<code class="docutils literal notranslate"><span class="pre">scf_residual</span></code> is NaN).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">instability</span></code></p></td>
+<td><p>warning</p></td>
+<td><p>kept</p></td>
+<td><p>The static χ of a channel has a negative minimum (see below).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">unavailable</span></code></p></td>
+<td><p>info or warning</p></td>
+<td><p>missing</p></td>
+<td><p>No staggered magnetization exists for the cell: info for a cell
+with one site along every axis the lattice extends along (the
+ordinary ferromagnetic cell), warning for a cell that is odd along
+such an axis.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">needs_option</span></code></p></td>
+<td><p>info</p></td>
+<td><p>missing (FLEX <code class="docutils literal notranslate"><span class="pre">m_uniform</span></code>: kept)</p></td>
+<td><p>An <code class="docutils literal notranslate"><span class="pre">order_options</span></code> key is missing (see <a class="reference internal" href="#order-options">Order options</a>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">needs_input</span></code></p></td>
+<td><p>info</p></td>
+<td><p>missing</p></td>
+<td><p>A run opened without its input file: one problem lists every
+requested column that needs the input. Also a <code class="docutils literal notranslate"><span class="pre">MissingConfigError</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">no_q_in_cell</span></code></p></td>
+<td><p>info</p></td>
+<td><p>missing</p></td>
+<td><p>The magnetic cell has no <span class="math notranslate nohighlight">\(Q \ne 0\)</span>, so no charge order can be
+measured (<code class="docutils literal notranslate"><span class="pre">charge_order</span></code>, <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">multi_valued</span></code></p></td>
+<td><p>info</p></td>
+<td><p>missing</p></td>
+<td><p>Several chemical potentials (<code class="docutils literal notranslate"><span class="pre">mu</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">legacy</span></code></p></td>
+<td><p>info</p></td>
+<td><p>kept</p></td>
+<td><p>A file in an older layout was read (with <code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">su2_broken</span></code></p></td>
+<td><p>info</p></td>
+<td><p>kept</p></td>
+<td><p>The spin-up and spin-down blocks of χ differ; the values are those
+of the spin-up row.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The values next to a warning are kept. A warning says how to read a value;
+it does not hide it.</p>
+<section id="none-and-nan">
+<h3>None and NaN<a class="headerlink" href="#none-and-nan" title="Link to this heading">¶</a></h3>
+<p>A missing value is NaN in a <code class="docutils literal notranslate"><span class="pre">&quot;float&quot;</span></code> column and None in every other
+column. A float NaN that a reader or a custom observable gives (such as
+<code class="docutils literal notranslate"><span class="pre">lambda</span></code> of an eigen-solver that did not converge) is also NaN. To keep
+the rows that have a value, test both:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">present</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="nb">float</span><span class="p">)</span>
+                                      <span class="ow">and</span> <span class="n">math</span><span class="o">.</span><span class="n">isnan</span><span class="p">(</span><span class="n">value</span><span class="p">))</span>
+
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">to_records</span><span class="p">()</span> <span class="k">if</span> <span class="n">present</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">])]</span>
+</pre></div>
+</div>
+<p>The problems of a row say why a value is absent.</p>
+</section>
+<section id="runs-that-did-not-converge">
+<h3>Runs that did not converge<a class="headerlink" href="#runs-that-did-not-converge" title="Link to this heading">¶</a></h3>
+<p>For a UHFr, UHFk or FLEX run whose status is <code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code> or
+<code class="docutils literal notranslate"><span class="pre">&quot;failed&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">scan</span></code> records one <code class="docutils literal notranslate"><span class="pre">not_converged</span></code> warning per row. It is
+attached to the first requested SCF-derived column and lists all of them.
+The SCF-derived columns are the <code class="docutils literal notranslate"><span class="pre">scf_*</span></code>, energy and order columns, and,
+for FLEX runs only, <code class="docutils literal notranslate"><span class="pre">lambda</span></code> and the χ columns. The status is read
+even when no <code class="docutils literal notranslate"><span class="pre">scf_*</span></code> column is requested. The warning is left out when:</p>
+<ul class="simple">
+<li><p>no SCF-derived built-in column is requested (a scan of custom
+observables only; add <code class="docutils literal notranslate"><span class="pre">&quot;scf_status&quot;</span></code> to see the status);</p></li>
+<li><p>the status cannot be read (the <code class="docutils literal notranslate"><span class="pre">scf_*</span></code> columns, when requested, report
+the failure);</p></li>
+<li><p>the run is an RPA-mode <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> input (see below).</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">lambda</span></code> is SCF-derived only for a FLEX-mode input with an
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table, where <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> works on the run’s own last
+iterate. An RPA-mode <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> input that loads the FLEX archive of
+another run is not covered. <code class="docutils literal notranslate"><span class="pre">scan</span></code> cannot see the convergence of that
+other run, so check it yourself.</p>
+<p>On a run that did not converge, the order columns can also be missing on
+their own, with an <code class="docutils literal notranslate"><span class="pre">error</span></code>. The order reader requires a density that is
+Hermitian within 1e-10, and the last iterate of an unconverged run may not
+satisfy this. The row then has the <code class="docutils literal notranslate"><span class="pre">not_converged</span></code> warning and, in
+addition, one <code class="docutils literal notranslate"><span class="pre">error</span></code> for the order columns.</p>
+</section>
+<section id="instability">
+<h3>Instability<a class="headerlink" href="#instability" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">chi_s_min_static</span></code> and <code class="docutils literal notranslate"><span class="pre">chi_c_min_static</span></code> are the smallest static real
+parts over q. When the minimum is negative, the run is past an instability
+of that channel. Its maximum is then not a physical peak, and <code class="docutils literal notranslate"><span class="pre">scan</span></code> adds
+one <code class="docutils literal notranslate"><span class="pre">instability</span></code> warning per channel. The message names the q of the
+minimum. The rule is an exact <code class="docutils literal notranslate"><span class="pre">min</span> <span class="pre">&lt;</span> <span class="pre">0</span></code>, the same rule as the <code class="docutils literal notranslate"><span class="pre">note</span></code> of
+<code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>, with no tolerance. A channel that is identically zero (an
+empty or a full band) can therefore warn on a round-off value such as
+-1e-16.</p>
+</section>
+<section id="runs-without-their-input-file">
+<h3>Runs without their input file<a class="headerlink" href="#runs-without-their-input-file" title="Link to this heading">¶</a></h3>
+<p>A run directory without an input file is opened by <code class="docutils literal notranslate"><span class="pre">discover_run</span></code> from
+its output files. Such a row reads only the columns that need no input:
+<code class="docutils literal notranslate"><span class="pre">scf_*</span></code>, <code class="docutils literal notranslate"><span class="pre">energy_total</span></code>, <code class="docutils literal notranslate"><span class="pre">ncond</span></code> and <code class="docutils literal notranslate"><span class="pre">mu</span></code>. Its <code class="docutils literal notranslate"><span class="pre">mode</span></code> and
+parameters are empty. One <code class="docutils literal notranslate"><span class="pre">needs_input</span></code> info lists the parameters and the
+other requested built-in columns. Custom observables are still called.</p>
+</section>
+<section id="exceptions-and-strict-mode">
+<h3>Exceptions and strict mode<a class="headerlink" href="#exceptions-and-strict-mode" title="Link to this heading">¶</a></h3>
+<p>With <code class="docutils literal notranslate"><span class="pre">strict=True</span></code>, <code class="docutils literal notranslate"><span class="pre">scan</span></code> raises the first caught exception whose
+problem would be an error or a warning, instead of recording it:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 34.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Raised by</p></th>
+<th class="head"><p>Exception</p></th>
+<th class="head"><p>Recorded as</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">strict=True</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>opening a target</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ResultsError</span></code>, <code class="docutils literal notranslate"><span class="pre">OSError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">error</span></code> (row with the path only)</p></td>
+<td><p>raises</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Run.param</span></code>, a built-in reader, a custom observable</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MissingOutputError</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">missing_output</span></code> warning</p></td>
+<td><p>raises</p></td>
+</tr>
+<tr class="row-even"><td><p>the same</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MissingConfigError</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">needs_input</span></code> info</p></td>
+<td><p>recorded</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same</p></td>
+<td><p>any other <code class="docutils literal notranslate"><span class="pre">ResultsError</span></code>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (<code class="docutils literal notranslate"><span class="pre">LinAlgError</span></code>
+included)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">error</span></code></p></td>
+<td><p>raises</p></td>
+</tr>
+<tr class="row-even"><td><p>a built-in reader only</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">OSError</span></code>, <code class="docutils literal notranslate"><span class="pre">EOFError</span></code>, <code class="docutils literal notranslate"><span class="pre">zipfile.BadZipFile</span></code> (a damaged file)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">error</span></code></p></td>
+<td><p>raises</p></td>
+</tr>
+<tr class="row-odd"><td><p>anything</p></td>
+<td><p>any other exception (from a custom observable also <code class="docutils literal notranslate"><span class="pre">OSError</span></code>)</p></td>
+<td><p>not recorded</p></td>
+<td><p>propagates</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">Problem.exception</span></code> keeps the class of the caught exception, and
+<code class="docutils literal notranslate"><span class="pre">strict=True</span></code> raises the original object. Problems that come from no
+exception are never raised: a value of the wrong type, the
+<code class="docutils literal notranslate"><span class="pre">not_converged</span></code> and <code class="docutils literal notranslate"><span class="pre">instability</span></code> warnings, <code class="docutils literal notranslate"><span class="pre">unavailable</span></code>,
+<code class="docutils literal notranslate"><span class="pre">legacy</span></code>, <code class="docutils literal notranslate"><span class="pre">su2_broken</span></code> and every other info.</p>
+</section>
+<section id="limitations">
+<h3>Limitations<a class="headerlink" href="#limitations" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p><strong>Ordering vectors near zero.</strong> The order reader reports no ordering
+vector (None) when the largest amplitude is at most 1e-10, an absolute
+floor. A moment that is zero up to round-off can sit at that floor. For
+example, the largest spin amplitude of one charge-ordered test run is
+about 6e-11 with one numpy and BLAS and about 5e-10 with another, so its
+<code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> is None on one machine and <code class="docutils literal notranslate"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></code> on the
+other. Read <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> together with <code class="docutils literal notranslate"><span class="pre">m_uniform</span></code> and
+<code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code>. The same applies to <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> of a
+state without charge order.</p></li>
+<li><p>One <code class="docutils literal notranslate"><span class="pre">order_options</span></code> mapping applies to the whole scan.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">legacy=True</span></code> is passed to every reader that takes it.</p></li>
+</ul>
+</section>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<p class="logo">
+  <a href="../index.html">
+    <img class="logo" src="../_static/Hwave_logo.png" alt="Logo" />
+    
+  </a>
+</p>
+
+
+
+
+
+
+
+
+<h3>Navigation</h3>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. What is H-wave?</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="ho-index.html">2. Basic usage</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="initial_states.html">2.1. Candidate initial states (preview)</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">2.2. Tables of observables across runs</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#a-first-table">2.2.1. A first table</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#rows-and-columns">2.2.2. Rows and columns</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#parameters">2.2.3. Parameters</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#custom-observables">2.2.4. Custom observables</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#built-in-observables">2.2.5. Built-in observables</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#missing-values-and-problems">2.2.6. Missing values and problems</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">5. Random Phase Approximation (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../algorithm/al-index.html">7. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">8. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">9. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">10. Appendix</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="../index.html">Documentation overview</a><ul>
+  <li><a href="ho-index.html"><span class="section-number">2. </span>Basic usage</a><ul>
+      <li>Previous: <a href="initial_states.html" title="previous chapter"><span class="section-number">2.1. </span>Candidate initial states (preview)</a></li>
+      <li>Next: <a href="../uhfr/uhfr-index.html" title="next chapter"><span class="section-number">3. </span>Coordinate-space UHF (UHFr)</a></li>
+  </ul></li>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;2022-, The University of Tokyo.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../_sources/howtouse/results_scan.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>
