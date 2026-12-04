@@ -63,6 +63,8 @@ import numpy as np
 
 from hwave.results import _io
 from hwave.results._frozen import _freeze
+from hwave.results._lattice import (
+    ScLattice, _sc_param, sc_geometry, sc_mesh)
 from hwave.results.axes import FrequencyAxis
 from hwave.results.errors import UnsupportedLayoutError
 from hwave.results.provenance import Provenance, check_same_run, read_provenance
@@ -222,29 +224,6 @@ def _pairing_type(run):
     return value
 
 
-_ABSENT = object()
-
-
-def _sc_param(run, name, default=_ABSENT, path=None):
-    """``[mode.param] name`` with its exact case, as hwave_sc reads it (a
-    plain dict from ``tomli``: eliashberg/static.py ``_read_mode_params``,
-    dynamic.py, dynamic_so.py). A required key (no ``default``) that is
-    absent is refused naming ``path``; a spelling in another case is named
-    in the message."""
-    params = run.config.get("mode", {}).get("param", {})
-    for key, value in params.items():
-        if key == name:
-            return value
-    if default is not _ABSENT:
-        return default
-    others = [key for key in params if key.lower() == name.lower()]
-    raise UnsupportedLayoutError(
-        "[mode.param] {} is not set in {}{}; hwave_sc reads [mode.param] keys with "
-        "their exact case".format(name, run.input_path, " (found {})".format(
-            ", ".join(repr(k) for k in others)) if others else ""),
-        path=path or run.input_path, hint="write the key as {}".format(name))
-
-
 def _config_T(run, path):
     """The configured T, which must be finite and > 0 (refused naming
     ``path``, the file whose check needs it)."""
@@ -271,29 +250,8 @@ def _config_nmat(run, path):
 
 
 def _mesh(run):
-    """The k mesh of hwave_sc: CellShape, padded to three axes, with the
-    exact-case keys hwave_sc reads (eliashberg/static.py
-    ``_read_mode_params``; dynamic.py and dynamic_so.py the same). SubShape
-    defaults to CellShape there and must resolve to [1, 1, 1]; hwave_sc
-    refuses any other value."""
-    def axes(value, what):
-        values = list(value) if isinstance(value, (list, tuple)) else [value]
-        if not 1 <= len(values) <= 3 or not all(
-                isinstance(v, (int, np.integer)) and not isinstance(v, bool) and v > 0
-                for v in values):
-            raise UnsupportedLayoutError(
-                "[mode.param] {} = {!r} is not a list of one to three positive "
-                "integers".format(what, value), path=run.input_path)
-        return tuple(int(v) for v in values) + (1,) * (3 - len(values))
-
-    cell = axes(_sc_param(run, "CellShape"), "CellShape")
-    sub = axes(_sc_param(run, "SubShape", list(cell)), "SubShape")
-    if sub != (1, 1, 1):
-        raise UnsupportedLayoutError(
-            "[mode.param] SubShape resolves to {} in {}; hwave_sc reads only "
-            "SubShape = [1, 1, 1] (an omitted SubShape defaults to CellShape)".format(
-                list(sub), run.input_path), path=run.input_path)
-    return cell
+    """The k mesh of hwave_sc (:func:`hwave.results._lattice.sc_mesh`)."""
+    return sc_mesh(run)
 
 
 def _geometry_norb(run):
@@ -301,16 +259,17 @@ def _geometry_norb(run):
     ``[file.input.interaction]`` key in any case, joined to that table's
     ``path_to_input`` (eliashberg/io.py, ``QLMSkInput``; the RPA rules of
     :func:`hwave.results._io.input_file_path`). Spin-orbital runs count
-    spin-orbitals."""
-    return _io.read_geometry(
-        _io.input_file_path(run, "Geometry", reader="hwave_sc")).norb
+    spin-orbitals. The mesh is not checked
+    (:func:`hwave.results._lattice.sc_geometry`)."""
+    return sc_geometry(run).norb
 
 
-def _expected_n(run, path, norb_phys=None):
+def _expected_n(run, path, norb_phys=None, *, geometry_norb=None):
     """The gap's orbital dimension: the Geometry norb, or ``2 norb_phys`` in
     spin-orbital runs (``norb_phys`` stored in the archive must be half the
-    Geometry's count)."""
-    norb = _geometry_norb(run)
+    Geometry's count). ``geometry_norb``, when given, is the Geometry norb
+    already read (the Geometry is then not read again)."""
+    norb = _geometry_norb(run) if geometry_norb is None else geometry_norb
     if norb_phys is None:
         return norb
     if 2 * norb_phys != norb:
@@ -1070,14 +1029,15 @@ def _gap_member(path, data, shapes, expected):
     return _io.npz_member(data, path, "gap", "c").astype(complex)
 
 
-def _read_static_so(run, legacy, with_vectors, mesh, notes, legacy_notes):
+def _read_static_so(run, legacy, with_vectors, mesh, notes, legacy_notes,
+                    geometry_norb=None):
     path = run.path("eliashberg:gap_npz")
     shapes = _io.member_shapes(path)
     scalars = _io.scalar_members(path)
     with _io.open_npz(path) as data:
         prov, convention, norb_phys = _so_members(run, path, data, shapes, scalars,
                                                   "static", mesh)
-        n = _expected_n(run, path, norb_phys)
+        n = _expected_n(run, path, norb_phys, geometry_norb=geometry_norb)
         gap = _gap_member(path, data, shapes, (n, n) + tuple(mesh))
         converged = _eigen_converged_member(path, scalars, shapes, legacy=legacy,
                                             notes=legacy_notes)
@@ -1094,7 +1054,7 @@ def _read_static_so(run, legacy, with_vectors, mesh, notes, legacy_notes):
                       index_convention=convention, eigenvectors=vectors, **fields)
 
 
-def _read_dynamic(run, legacy, mesh, notes, legacy_notes):
+def _read_dynamic(run, legacy, mesh, notes, legacy_notes, geometry_norb=None):
     from hwave.solver.eliashberg import dynamic_so
     so = bool(run._sc_spin_orbital)
     path = run.path("eliashberg:gap_dynamic")
@@ -1155,7 +1115,7 @@ def _read_dynamic(run, legacy, mesh, notes, legacy_notes):
         if so:
             prov, convention, norb_phys = _so_members(run, path, data, shapes, scalars,
                                                       "dynamic", mesh)
-            n = _expected_n(run, path, norb_phys)
+            n = _expected_n(run, path, norb_phys, geometry_norb=geometry_norb)
             out.update(provenance=prov, index_convention=convention,
                        spin_weights=_spin_weights(path, data, shapes),
                        sz_report=_sz_report(path, data, shapes, scalars),
@@ -1166,7 +1126,7 @@ def _read_dynamic(run, legacy, mesh, notes, legacy_notes):
             leakage = _scalar(path, scalars, shapes, "pauli_leakage", (float,))
             out["pauli_leakage"] = None if leakage is None else float(leakage)
         else:
-            n = _expected_n(run, path)
+            n = _expected_n(run, path, geometry_norb=geometry_norb)
             weights = _labelled(path, data, shapes, "gap_sector_labels",
                                 "gap_sector_weights")
             selection = _text(path, scalars, shapes, "sector_selection")
@@ -1232,24 +1192,39 @@ def read_pairing_gap(run_or_toml, *, base_dir=None, legacy=False,
 
     The eigenvalue file is read with :func:`read_pairing_eigenvalues` (and
     its rules) and gives ``converged`` for ``gap.dat``."""
-    run = as_run(run_or_toml, base_dir=base_dir)
+    return _read_pairing_gap(as_run(run_or_toml, base_dir=base_dir), legacy=legacy,
+                             with_vectors=with_vectors, lattice=None)
+
+
+def _read_pairing_gap(run, *, legacy, with_vectors, lattice: Optional[ScLattice]):
+    """The body of :func:`read_pairing_gap` for a :class:`Run`. ``lattice``,
+    when given, is the run's :class:`~hwave.results._lattice.ScLattice`
+    already read: its mesh and Geometry norb are used, and no Geometry file
+    is read here. With ``lattice=None`` the mesh and the Geometry are read
+    where :func:`read_pairing_gap` has always read them."""
     frequency = _frequency(run)
     so = bool(run._sc_spin_orbital)
-    mesh = _mesh(run)
+    if lattice is None:
+        mesh = _mesh(run)
+        geometry_norb = None
+    else:
+        mesh = tuple(lattice.mesh)
+        geometry_norb = lattice.geometry.norb
     notes, legacy_notes = [], []
     fields = dict(spin_weights=None, sz_report=None, sector_weights=None,
                   frequency_parity_weights=None, pauli_leakage=None, eigenvalue=None,
                   eigenvectors=None, provenance=None, index_convention=None, freq=None,
                   pairing_type=None if so else _pairing_type(run))
     if frequency == "dynamic":
-        path, out = _read_dynamic(run, legacy, mesh, notes, legacy_notes)
+        path, out = _read_dynamic(run, legacy, mesh, notes, legacy_notes,
+                                  geometry_norb)
     elif so:
         path, out = _read_static_so(run, legacy, with_vectors, mesh, notes,
-                                    legacy_notes)
+                                    legacy_notes, geometry_norb)
     else:
         path = run.path("eliashberg:gap")
-        out = dict(gap=_read_gap_dat(run, path, _expected_n(run, path), mesh),
-                   converged=None)
+        out = dict(gap=_read_gap_dat(run, path, _expected_n(
+            run, path, geometry_norb=geometry_norb), mesh), converged=None)
     selection = out.pop("sector_selection", None)
     fields.update(out)
 

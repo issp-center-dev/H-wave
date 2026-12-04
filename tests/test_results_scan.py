@@ -1,6 +1,7 @@
 """Tests of ``hwave.results.scan``: the table of observables across runs
 (:class:`hwave.results.ScanTable`, :class:`hwave.results.Problem`) and
 :func:`hwave.results.scan`."""
+import dataclasses
 import datetime
 import math
 import os
@@ -1440,6 +1441,8 @@ class TestScanOrderOptions(unittest.TestCase):
 CHI_S_COLUMNS = ("chi_s_max", "chi_s_max_q", "chi_s_min_static")
 CHI_C_COLUMNS = ("chi_c_max", "chi_c_max_q", "chi_c_min_static")
 CHI_COLUMNS = CHI_S_COLUMNS + CHI_C_COLUMNS
+#: the point-group columns of the gap (opt-in; need point_group=)
+GAP_COLUMNS = ("gap_symmetry", "gap_symmetry_weight")
 
 #: the 20 documented default columns
 DEFAULTS_LITERAL = (
@@ -1458,6 +1461,7 @@ CACHE_KEY_TABLE = {
     "peak_s": CHI_S_COLUMNS,
     "peak_c": CHI_C_COLUMNS,
     "eigen": ("lambda",),
+    "gap": GAP_COLUMNS,
 }
 
 
@@ -1816,6 +1820,251 @@ class TestScanLambdaMore(unittest.TestCase):
         self.assertEqual(t.problems, ())
 
 
+class TestScanGapSymmetry(unittest.TestCase):
+    """The point-group columns of the gap of hwave_sc runs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dwave = fixture("sc_1orb_dwave")
+        cls.two_orb = fixture("sc_static")
+
+    def test_exports(self):
+        import hwave.results as results
+        from hwave.results import symmetry
+        for name in ("POINT_GROUPS", "GapSymmetry", "decompose", "gap_symmetry",
+                     "lattice_point_groups"):
+            self.assertIn(name, results.__all__)
+            self.assertIs(getattr(results, name), getattr(symmetry, name))
+        self.assertEqual(results.POINT_GROUPS, ("C4v", "C6v"))
+
+    def test_column_values(self):
+        from hwave.results.symmetry import gap_symmetry
+        oracle = gap_symmetry(self.dwave, point_group="C4v")
+        t = scan([self.dwave], observables=list(GAP_COLUMNS), point_group="C4v")
+        self.assertEqual(t.names, ("path", "mode") + GAP_COLUMNS)
+        self.assertEqual(t.types["gap_symmetry"], "str")
+        self.assertEqual(t.types["gap_symmetry_weight"], "float")
+        r = t.row(0)
+        self.assertEqual(r["gap_symmetry"], "B1")
+        self.assertAlmostEqual(r["gap_symmetry_weight"], oracle.weights["B1"],
+                               delta=1e-12)
+        self.assertGreaterEqual(r["gap_symmetry_weight"], 1.0 - 1e-8)
+        self.assertEqual(t.meta["point_group"], "C4v")
+        self.assertEqual(t.problems, ())
+        self.assertEqual(dict(t.undefined), {})
+        assert_deep_frozen(t)
+
+    def test_one_call_per_row(self):
+        from hwave.results.symmetry import gap_symmetry as real
+        spy = mock.Mock(side_effect=real)
+        with mock.patch.object(scan_module, "gap_symmetry", spy):
+            t = scan([self.dwave, self.dwave], observables=list(GAP_COLUMNS),
+                     point_group="C4v")
+        self.assertEqual(spy.call_count, 2)
+        for call in spy.call_args_list:
+            self.assertEqual(call.kwargs, {"point_group": "C4v", "legacy": False,
+                                           "lattice_tol": 1e-6})
+        self.assertEqual(list(t.columns["gap_symmetry"]), ["B1", "B1"])
+
+    def test_weight_only(self):
+        t = scan([self.dwave], observables=["gap_symmetry_weight"], point_group="C4v")
+        self.assertEqual(t.names, ("path", "mode", "gap_symmetry_weight"))
+        self.assertGreaterEqual(t.row(0)["gap_symmetry_weight"], 1.0 - 1e-8)
+        self.assertEqual(t.meta["point_group"], "C4v")
+        self.assertEqual(t.problems, ())
+
+    def test_point_group_pairing_rules(self):
+        never = mock.Mock(side_effect=AssertionError("opened"))
+        missing = "no/such/input.toml"
+        cases = (
+            dict(observables=["lambda"], point_group="C4v"),
+            dict(point_group="C4v"),
+            dict(observables=["gap_symmetry"]),
+            dict(observables=["gap_symmetry_weight"]),
+            dict(observables=list(GAP_COLUMNS), point_group="D4h"),
+            dict(observables=list(GAP_COLUMNS), point_group="c4v"),
+            dict(observables=list(GAP_COLUMNS), point_group=4),
+        )
+        with mock.patch.object(scan_module, "_open", never):
+            for kwargs in cases:
+                with self.subTest(**{k: str(v) for k, v in kwargs.items()}):
+                    with self.assertRaises(ValueError) as cm:
+                        scan([missing], **kwargs)
+                    self.assertIn("point_group", str(cm.exception))
+        never.assert_not_called()
+
+    def test_lattice_tol_passed_through(self):
+        import inspect
+        from hwave.results.symmetry import gap_symmetry as real
+        default = inspect.signature(real).parameters["lattice_tol"].default
+        t = scan([self.dwave], observables=list(GAP_COLUMNS), point_group="C4v")
+        self.assertEqual(t.meta["lattice_tol"], default)
+        spy = mock.Mock(side_effect=real)
+        with mock.patch.object(scan_module, "gap_symmetry", spy):
+            t = scan([self.dwave], observables=["gap_symmetry"], point_group="C4v",
+                     lattice_tol=1e-4)
+        self.assertEqual(spy.call_args.kwargs["lattice_tol"], 1e-4)
+        self.assertEqual(t.meta["lattice_tol"], 1e-4)
+        self.assertEqual(t.row(0)["gap_symmetry"], "B1")
+        self.assertIsNone(scan([self.dwave], observables=["lambda"])
+                          .meta["lattice_tol"])
+
+    def test_lattice_tol_rules(self):
+        never = mock.Mock(side_effect=AssertionError("opened"))
+        missing = "no/such/input.toml"
+        cases = (
+            dict(observables=["lambda"], lattice_tol=1e-4),
+            dict(lattice_tol=1e-4),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v", lattice_tol=0.1),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v", lattice_tol=-1),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v", lattice_tol=True),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v",
+                 lattice_tol=float("nan")),
+            dict(observables=list(GAP_COLUMNS), point_group="C4v", lattice_tol="1e-4"),
+        )
+        with mock.patch.object(scan_module, "_open", never):
+            for kwargs in cases:
+                with self.subTest(**{k: str(v) for k, v in kwargs.items()}):
+                    with self.assertRaises(ValueError) as cm:
+                        scan([missing], **kwargs)
+                    self.assertIn("lattice_tol", str(cm.exception))
+        never.assert_not_called()
+
+    def test_lattice_tol_accepts_coarse_geometry(self):
+        # a Geometry off by 1e-5 (fewer digits): refused at the default
+        # tolerance, accepted with lattice_tol=1e-4
+        toml = copy_fixture("sc_1orb_dwave")
+        geom = toml.parent / "geom.dat"
+        lines = geom.read_text().splitlines()
+        row = lines[1].split()
+        self.assertEqual([float(x) for x in row], [0.0, 1.0, 0.0])
+        lines[1] = "  0.000000000000   1.00001   0.000000000000"
+        geom.write_text("\n".join(lines) + "\n")
+        t = scan([toml], observables=list(GAP_COLUMNS), point_group="C4v")
+        self.assertIsNone(t.row(0)["gap_symmetry"])
+        self.assertEqual(t.problems[0].severity, "error")
+        t = scan([toml], observables=list(GAP_COLUMNS), point_group="C4v",
+                 lattice_tol=1e-4)
+        self.assertEqual(t.row(0)["gap_symmetry"], "B1")
+        self.assertEqual(t.problems, ())
+
+    def test_defaults_exclude_gap(self):
+        from hwave.results import DEFAULT_OBSERVABLES
+        t = scan([self.dwave])
+        self.assertEqual(t.names, ("path", "mode") + DEFAULT_OBSERVABLES)
+        for name in GAP_COLUMNS:
+            self.assertNotIn(name, t.names)
+            self.assertNotIn(name, DEFAULT_OBSERVABLES)
+        self.assertIsNone(t.meta["point_group"])
+
+    def test_unsupported_row(self):
+        t = scan([self.two_orb], observables=list(GAP_COLUMNS), point_group="C4v")
+        r = t.row(0)
+        self.assertIsNone(r["gap_symmetry"])
+        self.assertTrue(math.isnan(r["gap_symmetry_weight"]))
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.column, p.columns, p.exception),
+                         ("error", "error", "gap_symmetry", GAP_COLUMNS,
+                          "hwave.results.errors.UnsupportedLayoutError"))
+        self.assertIn("orbitals", p.message)
+        with self.assertRaises(UnsupportedLayoutError):
+            scan([self.two_orb], observables=list(GAP_COLUMNS), point_group="C4v",
+                 strict=True)
+
+    def test_unsupported_row_strict_same_object(self):
+        exc = UnsupportedLayoutError("x", path=self.two_orb, hint="h")
+        with mock.patch.object(scan_module, "gap_symmetry", side_effect=exc):
+            with self.assertRaises(UnsupportedLayoutError) as cm:
+                scan([self.two_orb], observables=list(GAP_COLUMNS),
+                     point_group="C4v", strict=True)
+        self.assertIs(cm.exception, exc)
+
+    def test_missing_output(self):
+        toml = copy_fixture("sc_1orb_dwave")
+        for path in toml.parent.rglob("gap*.dat"):
+            path.unlink()
+        t = scan([toml], observables=["gap_symmetry_weight", "gap_symmetry"],
+                 point_group="C4v")
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns),
+                         ("missing_output", "warning",
+                          ("gap_symmetry_weight", "gap_symmetry")))
+
+    def test_not_converged_warning(self):
+        from hwave.results.symmetry import gap_symmetry as real
+        result = real(self.dwave, point_group="C4v")
+        unconverged = dataclasses.replace(result, converged=False)
+        with mock.patch.object(scan_module, "gap_symmetry", return_value=unconverged):
+            t = scan([self.dwave], observables=["lambda"] + list(GAP_COLUMNS),
+                     point_group="C4v")
+        r = t.row(0)
+        self.assertEqual(r["gap_symmetry"], "B1")
+        self.assertEqual(r["gap_symmetry_weight"], result.weights["B1"])
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns, p.exception),
+                         ("not_converged", "warning", GAP_COLUMNS, None))
+        t = scan([self.dwave], observables=["gap_symmetry_weight"], point_group="C4v")
+        self.assertEqual(t.problems, ())
+
+    def test_legacy_forwarded(self):
+        from hwave.results.symmetry import gap_symmetry as real
+        result = real(self.dwave, point_group="C4v")
+        spy = mock.Mock(return_value=result)
+        with mock.patch.object(scan_module, "gap_symmetry", spy):
+            t = scan([self.dwave], observables=["gap_symmetry"], point_group="C4v",
+                     legacy=True)
+        spy.assert_called_once()
+        self.assertIs(spy.call_args.kwargs["legacy"], True)
+        self.assertIs(t.meta["legacy"], True)
+
+
+class TestScanGapSymmetryMore(unittest.TestCase):
+    """The point-group columns on runs without ``[eliashberg]``, and on a
+    dynamic FLEX run."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.uhfk = fixture("uhfk_u8")
+        cls.flex = fixture("flex_1orb_dynamic")
+
+    def test_undefined_without_table(self):
+        never = mock.Mock(side_effect=AssertionError("read"))
+        with mock.patch.object(scan_module, "gap_symmetry", never):
+            t = scan([self.uhfk], observables=list(GAP_COLUMNS), point_group="C4v")
+        never.assert_not_called()
+        self.assertEqual(dict(t.undefined), {c: (0,) for c in GAP_COLUMNS})
+        self.assertEqual(t.problems, ())
+
+    def test_config_free_needs_input(self):
+        free = open_output(self.uhfk.parent / "output" / "energy.dat")
+        never = mock.Mock(side_effect=AssertionError("read"))
+        with mock.patch.object(scan_module, "gap_symmetry", never):
+            t = scan([free], observables=list(GAP_COLUMNS), point_group="C4v")
+        never.assert_not_called()
+        self.assertNotIn("gap_symmetry", t.undefined)
+        (p,) = t.problems
+        self.assertEqual((p.kind, p.severity, p.columns),
+                         ("needs_input", "info", GAP_COLUMNS))
+
+    def test_flex_dynamic(self):
+        from hwave.results.symmetry import gap_symmetry
+        oracle = gap_symmetry(self.flex, point_group="C4v")
+        t = scan([self.flex], observables=list(GAP_COLUMNS), point_group="C4v")
+        r = t.row(0)
+        self.assertEqual(r["gap_symmetry"], oracle.dominant)
+        self.assertAlmostEqual(r["gap_symmetry_weight"],
+                               oracle.weights[oracle.dominant], delta=1e-12)
+        self.assertEqual(t.problems, ())
+
+    def test_flex_scf_warning_covers_gap(self):
+        """The gap of a FLEX run is computed on the FLEX run's last iterate,
+        as the pairing eigenvalue: an unconverged FLEX SCF warns on it."""
+        self.assertTrue(scan_module._scf_derived(
+            scan_module._BUILTINS["gap_symmetry"], open_run(self.flex)))
+        self.assertFalse(scan_module._scf_derived(
+            scan_module._BUILTINS["gap_symmetry"], open_run(fixture("sc_1orb_dwave"))))
+
+
 class TestScanDefaults(unittest.TestCase):
     """The public column set."""
 
@@ -1830,6 +2079,9 @@ class TestScanDefaults(unittest.TestCase):
         self.assertEqual(DEFAULT_OBSERVABLES, DEFAULTS_LITERAL)
         self.assertEqual(len(DEFAULT_OBSERVABLES), 20)
         self.assertEqual(tuple(OBSERVABLES)[:20], DEFAULT_OBSERVABLES)
+        self.assertEqual(tuple(OBSERVABLES)[20:], GAP_COLUMNS)
+        self.assertEqual((OBSERVABLES["gap_symmetry"], OBSERVABLES["gap_symmetry_weight"]),
+                         ("str", "float"))
         with self.assertRaises(TypeError):
             OBSERVABLES["x"] = 1
         self.assertIsInstance(OBSERVABLES, MappingProxyType)

@@ -112,7 +112,8 @@ The table is read-only:
 - ``table.problems`` holds the recorded problems (see `Missing values and problems`_).
 - ``table.undefined[name]`` lists the rows where a column does not apply.
 - ``table.meta`` records how the table was made: ``legacy``,
-  ``order_options``, ``order_options_ignored`` and ``reader_version``.
+  ``order_options``, ``order_options_ignored``, ``point_group``,
+  ``lattice_tol`` (see `Point-group columns`_) and ``reader_version``.
 
 Writing into a column raises ``ValueError`` (the arrays are read-only);
 take a copy with ``numpy.array(table.columns[name])`` to change values.
@@ -206,7 +207,9 @@ Built-in observables
 
 ``hr.OBSERVABLES`` maps the name of every built-in observable to its column
 type, in table order. ``hr.DEFAULT_OBSERVABLES`` lists the names that are
-read by default (all 20 of them, in that order).
+read by default (the first 20, in that order). The last two,
+``gap_symmetry`` and ``gap_symmetry_weight``, are read only on request and
+need ``point_group=`` (see `Point-group columns`_).
 
 .. list-table::
    :header-rows: 1
@@ -316,6 +319,39 @@ The order-parameter columns follow ``read_uhfr_order_parameters`` and
 ``read_pairing_eigenvalues``. The definitions and conventions are in the
 docstrings of these functions and in :doc:`ho-index`.
 
+Point-group columns
+-------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 8 18 52
+
+   * - Name
+     - Type
+     - Modes
+     - Definition
+   * - ``gap_symmetry``
+     - str
+     - any mode with an ``[eliashberg]`` table
+     - The irrep of largest weight of the ``hwave_sc`` gap
+       (``gap_symmetry(run, point_group=...).dominant``, for example
+       ``"B1"``).
+   * - ``gap_symmetry_weight``
+     - float
+     - any mode with an ``[eliashberg]`` table
+     - Its weight, between 0 and 1.
+
+They are not in ``hr.DEFAULT_OBSERVABLES``. Request them by name and give
+``point_group="C4v"`` or ``"C6v"``; ``point_group=`` without either column,
+or either column without it, raises ``ValueError`` before any run is
+opened. The group is recorded in ``table.meta["point_group"]``.
+``lattice_tol=`` (default 1e-6, at most 1e-3) is passed on to
+``gap_symmetry``; it is accepted only together with either column and
+recorded in ``table.meta["lattice_tol"]``. One-orbital
+runs that are not spin-orbital only; other runs give an ``error``. The group
+is your choice and the Hamiltonian's symmetry is not checked: see
+:doc:`results_symmetry`.
+
 Units
 -----
 
@@ -327,7 +363,7 @@ Units
 - ``energy_total`` and ``mu`` are in the units of the Transfer energies.
 - The susceptibilities are in inverse Transfer energy, per (super)cell:
   with a ``SubShape``, the totals sum over the orbitals of the supercell.
-- ``lambda`` is dimensionless.
+- ``lambda`` and ``gap_symmetry_weight`` are dimensionless.
 
 The range of q
 --------------
@@ -547,7 +583,8 @@ For a UHFr, UHFk or FLEX run whose status is ``"not_converged"`` or
 ``"failed"``, ``scan`` records one ``not_converged`` warning per row. It is
 attached to the first requested SCF-derived column and lists all of them.
 The SCF-derived columns are the ``scf_*``, energy and order columns, and,
-for FLEX runs only, ``lambda`` and the χ columns. The status is read
+for FLEX runs only, ``lambda``, the point-group columns and the χ columns.
+The status is read
 even when no ``scf_*`` column is requested. The warning is left out when:
 
 - no SCF-derived built-in column is requested (a scan of custom

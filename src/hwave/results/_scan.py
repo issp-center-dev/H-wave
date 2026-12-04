@@ -38,6 +38,8 @@ from hwave.results.axes import config_lattice
 from hwave.results.chi import chi_peak, read_spin_charge
 from hwave.results.pairing import read_pairing_eigenvalues
 from hwave.results.status import read_scf_status
+from hwave.results.symmetry import (
+    POINT_GROUPS, _DEFAULT_LATTICE_TOL, _check_tol, gap_symmetry)
 from hwave.results.uhf import (
     _site_of_orbital, read_energy, read_uhfk_order_parameters,
     read_uhfr_order_parameters)
@@ -601,11 +603,14 @@ class _Row:
     result or its exception is cached under a key), and a failure is
     recorded once, listing every requested column that depends on it."""
 
-    def __init__(self, index, run, legacy, order_options, requested, strict):
+    def __init__(self, index, run, legacy, order_options, requested, strict,
+                 point_group=None, lattice_tol=None):
         self.index = index
         self.run = run
         self.legacy = legacy
         self.order_options = order_options
+        self.point_group = point_group
+        self.lattice_tol = lattice_tol
         self.requested = tuple(requested)
         self.strict = strict
         self.problems = []
@@ -701,6 +706,39 @@ def _refuse_single(what, value):
                         if what == "targets" else
                         "{} must be a list (or another iterable) of items, got {}; "
                         "wrap a single item in a list".format(what, type(value).__name__))
+
+
+#: the built-in observables that need ``point_group``
+_GAP_COLUMNS = ("gap_symmetry", "gap_symmetry_weight")
+
+
+def _check_point_group(point_group, observables, lattice_tol=None):
+    """Refuse a ``point_group`` that is not in :data:`POINT_GROUPS`, one given
+    without a point-group column, a point-group column requested without
+    it, and a ``lattice_tol`` given without a point-group column or not
+    accepted by :func:`hwave.results.gap_symmetry`. Returns the tolerance
+    the columns use (None without them)."""
+    requested = [name for name, _, fn in observables
+                 if fn is None and name in _GAP_COLUMNS]
+    if point_group is not None and (not isinstance(point_group, str)
+                                    or point_group not in POINT_GROUPS):
+        raise ValueError("point_group must be None or one of {}, got {!r}".format(
+            ", ".join(POINT_GROUPS), point_group))
+    if point_group is None and requested:
+        raise ValueError("the observables {} need point_group= (one of {}): the "
+                         "point group is the caller's choice".format(
+                             ", ".join(requested), ", ".join(POINT_GROUPS)))
+    if point_group is not None and not requested:
+        raise ValueError("point_group={!r} is used only by the observables {}; "
+                         "request at least one of them".format(
+                             point_group, ", ".join(_GAP_COLUMNS)))
+    if lattice_tol is not None and not requested:
+        raise ValueError("lattice_tol={!r} is used only by the observables {}; "
+                         "request at least one of them".format(
+                             lattice_tol, ", ".join(_GAP_COLUMNS)))
+    if not requested:
+        return None
+    return _check_tol(_DEFAULT_LATTICE_TOL if lattice_tol is None else lattice_tol)
 
 
 def _check_arguments(targets, observables, params, legacy, order_options, strict):
@@ -815,7 +853,7 @@ def _infer_type(values):
 
 
 def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
-         order_options=None, strict=False):
+         order_options=None, point_group=None, lattice_tol=None, strict=False):
     """Observables of many runs, one row per target, as a :class:`ScanTable`.
 
     Parameters
@@ -845,6 +883,18 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
         to the order-parameter readers of the modes that take them; the
         keys a mode does not take are listed in
         ``meta["order_options_ignored"]``.
+    point_group : str or None
+        ``"C4v"`` or ``"C6v"`` (:data:`hwave.results.POINT_GROUPS`):
+        the group of the columns ``gap_symmetry`` and
+        ``gap_symmetry_weight`` (:func:`hwave.results.gap_symmetry`), which
+        are not read by default. It must be given when either column is
+        requested, and only then; it is recorded in
+        ``meta["point_group"]``.
+    lattice_tol : float or None
+        Passed to :func:`hwave.results.gap_symmetry` by the same two
+        columns (None: its default, 1e-6; at most 1e-3). It may be given
+        only together with one of them; the tolerance used is recorded in
+        ``meta["lattice_tol"]`` (None without the columns).
     strict : bool
         Re-raise the first caught exception whose problem is an error or a
         warning, as the same object, instead of recording it (see below).
@@ -877,6 +927,7 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
     """
     targets, observables, params, order_options = _check_arguments(
         targets, observables, params, legacy, order_options, strict)
+    lattice_tol = _check_point_group(point_group, observables, lattice_tol)
     from hwave.results import READER_VERSION
     from hwave.results.errors import ResultsError
 
@@ -907,7 +958,8 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
                 index, (), "error", "error", "{}: {}".format(type(exc).__name__, exc),
                 _exception_name(exc)))
             continue
-        row = _Row(index, run, legacy, order_options, builtin_requested, strict)
+        row = _Row(index, run, legacy, order_options, builtin_requested, strict,
+                   point_group, lattice_tol)
         cells["path"].append(str(run.root if run.config_free else run.input_path))
         cells["mode"].append(None if run.config_free else run.mode)
         if not run.config_free and run.mode not in modes:
@@ -977,7 +1029,9 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
             if keys:
                 ignored[mode] = keys
     meta = {"legacy": legacy, "order_options": order_options,
-            "order_options_ignored": ignored, "reader_version": READER_VERSION}
+            "order_options_ignored": ignored, "point_group": point_group,
+            "lattice_tol": lattice_tol,
+            "reader_version": READER_VERSION}
     return _build_table(names, types, cells, problems,
                         {k: tuple(v) for k, v in undefined.items()}, meta)
 
@@ -1022,11 +1076,11 @@ _SCF_MODES = ("UHFr", "UHFk", "FLEX")
 _SCF_GROUPS = ("scf", "energy", "order")
 
 #: the groups that are SCF-derived for FLEX runs only: the susceptibilities
-#: (those of RPA come from no loop) and the pairing eigenvalue, which
+#: (those of RPA come from no loop) and the pairing eigenvalue and gap, which
 #: hwave_sc solves on the FLEX run's last iterate. An RPA-mode hwave_sc input
 #: that loads the archive of another FLEX run is not covered: its
 #: convergence is not that of the scanned run
-_FLEX_SCF_GROUPS = ("lambda", "chi_s", "chi_c")
+_FLEX_SCF_GROUPS = ("lambda", "gap", "chi_s", "chi_c")
 
 
 def _register(name, type_, group, keys, defined, read, config_free_ok=False):
@@ -1406,10 +1460,45 @@ _register_chi("s")
 _register_chi("c")
 
 
+# --------------------------------------------------------------------------
+# Point-group weights of the gap (not in DEFAULT_OBSERVABLES)
+
+
+def _gap_symmetry(row):
+    """``gap_symmetry(run)`` of the row, once, with ``scan``'s
+    ``point_group``, ``lattice_tol`` and ``legacy``. A gap that is not converged adds one
+    ``not_converged`` warning on the requested gap columns; the values are
+    kept."""
+    run = row.run
+    result = row.get("gap", lambda: gap_symmetry(
+        run, point_group=row.point_group, legacy=row.legacy,
+        lattice_tol=row.lattice_tol))
+    if result.converged is False:
+        row.note_once("gap_not_converged", "not_converged", "warning",
+                      "the gap of {} is not converged: the point-group weights are "
+                      "those of the last iterate".format(
+                          ", ".join(str(p) for p in result.sources[:-1])),
+                      _GAP_COLUMNS)
+    return result
+
+
+def _read_gap_symmetry_weight(row):
+    result = _gap_symmetry(row)
+    return _Cell(result.weights[result.dominant])
+
+
+_register("gap_symmetry", "str", "gap", ("gap",), _lambda_defined,
+          lambda row: _Cell(_gap_symmetry(row).dominant))
+_register("gap_symmetry_weight", "float", "gap", ("gap",), _lambda_defined,
+          _read_gap_symmetry_weight)
+
+
 #: the built-in observables (name -> column type), read-only; the first
 #: entries are :data:`DEFAULT_OBSERVABLES`, in that order. ``chi_<c>_max_q``
 #: is in [-1/2, 1/2) (:func:`hwave.results.chi_peak`), ``m_ordering_q`` and
-#: ``charge_order_q`` in (-1/2, 1/2] (the order-parameter readers)
+#: ``charge_order_q`` in (-1/2, 1/2] (the order-parameter readers). The
+#: last two, ``gap_symmetry`` (the dominant irrep) and
+#: ``gap_symmetry_weight`` (its weight), need ``point_group=``
 OBSERVABLES = MappingProxyType({name: b.type for name, b in _BUILTINS.items()})
 
 if tuple(OBSERVABLES)[:len(DEFAULT_OBSERVABLES)] != DEFAULT_OBSERVABLES:
