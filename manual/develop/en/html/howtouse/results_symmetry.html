@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>2.3. Point-group decomposition of the gap &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
+    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
+    <script src="../_static/documentation_options.js?v=51b770b3"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="3. Coordinate-space UHF (UHFr)" href="../uhfr/uhfr-index.html" />
+    <link rel="prev" title="2.2. Tables of observables across runs" href="results_scan.html" />
+   
+  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="point-group-decomposition-of-the-gap">
+<span id="results-symmetry"></span><h1><span class="section-number">2.3. </span>Point-group decomposition of the gap<a class="headerlink" href="#point-group-decomposition-of-the-gap" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results.gap_symmetry</span></code> reads the gap of a <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run and
+gives its weights in the irreducible representations (irreps) of a lattice
+point group: how much of the gap is <span class="math notranslate nohighlight">\(s\)</span>-wave, <span class="math notranslate nohighlight">\(d_{x^2-y^2}\)</span>-wave,
+and so on. <code class="docutils literal notranslate"><span class="pre">hwave.results.decompose</span></code> does the same for a gap held in
+memory.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p><strong>The symmetry of the Hamiltonian is not checked.</strong> You choose the point
+group. <code class="docutils literal notranslate"><span class="pre">scan</span></code> and <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> check only that the lattice vectors
+and the k mesh are invariant under the group. A Transfer or interaction
+file that breaks the group (a next-nearest-neighbour hopping on one
+diagonal only, say) is accepted, and the weights then describe the gap
+only, not a symmetry of the model. <code class="docutils literal notranslate"><span class="pre">meta[&quot;hamiltonian_symmetry&quot;]</span></code> is
+<code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">checked&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">meta[&quot;notes&quot;]</span></code> says so in every result.</p>
+</div>
+<nav class="contents local" id="contents">
+<ul class="simple">
+<li><p><a class="reference internal" href="#a-worked-example" id="id7">A worked example</a></p></li>
+<li><p><a class="reference internal" href="#scope" id="id8">Scope</a></p></li>
+<li><p><a class="reference internal" href="#choosing-the-group" id="id9">Choosing the group</a></p></li>
+<li><p><a class="reference internal" href="#the-frame-and-the-irrep-labels" id="id10">The frame and the irrep labels</a></p></li>
+<li><p><a class="reference internal" href="#lattice-and-mesh-validation" id="id11">Lattice and mesh validation</a></p></li>
+<li><p><a class="reference internal" href="#the-weights" id="id12">The weights</a></p></li>
+<li><p><a class="reference internal" href="#dynamic-gaps" id="id13">Dynamic gaps</a></p></li>
+<li><p><a class="reference internal" href="#a-gap-in-memory" id="id14">A gap in memory</a></p></li>
+<li><p><a class="reference internal" href="#scan-columns" id="id15">Scan columns</a></p></li>
+<li><p><a class="reference internal" href="#errors" id="id16">Errors</a></p></li>
+</ul>
+</nav>
+<section id="a-worked-example">
+<h2><a class="toc-backref" href="#id7" role="doc-backlink"><span class="section-number">2.3.1. </span>A worked example</a><a class="headerlink" href="#a-worked-example" title="Link to this heading">¶</a></h2>
+<p>A one-orbital square lattice with nearest-neighbour hopping <span class="math notranslate nohighlight">\(t = 1\)</span>
+and on-site <span class="math notranslate nohighlight">\(U = 2\)</span>, reduced RPA at <span class="math notranslate nohighlight">\(T = 0.3\)</span> and filling 0.4 on
+an 8×8 mesh, followed by the static singlet <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>. Put the four files
+in one directory.</p>
+<div class="literal-block-wrapper docutils container" id="id1">
+<div class="code-block-caption"><span class="caption-number">Listing 2.1 </span><span class="caption-text">geom.dat</span><a class="headerlink" href="#id1" title="Link to this code">¶</a></div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>1.0 0.0 0.0
+0.0 1.0 0.0
+0.0 0.0 1.0
+1
+0.0 0.0 0.0
+</pre></div>
+</div>
+</div>
+<div class="literal-block-wrapper docutils container" id="id2">
+<div class="code-block-caption"><span class="caption-number">Listing 2.2 </span><span class="caption-text">transfer.dat</span><a class="headerlink" href="#id2" title="Link to this code">¶</a></div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Transfer (nearest neighbours)
+1
+4
+ 1 1 1 1
+  -1    0    0    1    1  1.0  0.0
+   0   -1    0    1    1  1.0  0.0
+   0    1    0    1    1  1.0  0.0
+   1    0    0    1    1  1.0  0.0
+</pre></div>
+</div>
+</div>
+<div class="literal-block-wrapper docutils container" id="id3">
+<div class="code-block-caption"><span class="caption-number">Listing 2.3 </span><span class="caption-text">coulombintra.dat</span><a class="headerlink" href="#id3" title="Link to this code">¶</a></div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>CoulombIntra
+1
+1
+ 1
+   0    0    0    1    1  2.0  0.0
+</pre></div>
+</div>
+</div>
+<div class="literal-block-wrapper docutils container" id="id4">
+<div class="code-block-caption"><span class="caption-number">Listing 2.4 </span><span class="caption-text">input.toml</span><a class="headerlink" href="#id4" title="Link to this code">¶</a></div>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[log]</span>
+<span class="n">print_level</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span>
+
+<span class="k">[mode]</span>
+<span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"RPA"</span>
+<span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"reduced"</span>
+
+<span class="k">[mode.param]</span>
+<span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.3</span>
+<span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.4</span>
+<span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">8</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">64</span>
+
+<span class="k">[file.input]</span>
+<span class="n">path_to_input</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./"</span>
+
+<span class="k">[file.input.interaction]</span>
+<span class="n">path_to_input</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"./"</span>
+<span class="n">Geometry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"geom.dat"</span>
+<span class="n">Transfer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"transfer.dat"</span>
+<span class="n">CoulombIntra</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"coulombintra.dat"</span>
+
+<span class="k">[file.output]</span>
+<span class="n">path_to_output</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"output"</span>
+<span class="n">chi0q</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"chi0q"</span>
+<span class="n">chiq</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"chiq"</span>
+
+<span class="k">[eliashberg]</span>
+<span class="n">solver_mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"eigenvalue"</span>
+<span class="n">chi0q_mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"load"</span>
+<span class="n">pairing_type</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"singlet"</span>
+<span class="n">num_eigenvalues</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span>
+</pre></div>
+</div>
+</div>
+<p>Run both programs in that directory (each takes well under a second):</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>hwave input.toml
+hwave_sc input.toml
+</pre></div>
+</div>
+<p>Then, in Python, in the same directory:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="n">hr</span><span class="o">.</span><span class="n">lattice_point_groups</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">)</span>      <span class="c1"># ('C4v',)</span>
+<span class="n">sym</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">gap_symmetry</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">,</span> <span class="n">point_group</span><span class="o">=</span><span class="s2">"C4v"</span><span class="p">)</span>
+<span class="n">sym</span><span class="o">.</span><span class="n">dominant</span>                               <span class="c1"># 'B1'</span>
+<span class="n">sym</span><span class="o">.</span><span class="n">labels</span><span class="p">[</span><span class="n">sym</span><span class="o">.</span><span class="n">dominant</span><span class="p">]</span>                   <span class="c1"># 'd_{x²−y²}'</span>
+<span class="n">sym</span><span class="o">.</span><span class="n">weights</span><span class="p">[</span><span class="s2">"B1"</span><span class="p">]</span>                          <span class="c1"># 1.0 (the others are 0.0)</span>
+<span class="n">sym</span><span class="o">.</span><span class="n">parity_consistent</span><span class="p">,</span> <span class="n">sym</span><span class="o">.</span><span class="n">converged</span>       <span class="c1"># (True, True)</span>
+<span class="n">sym</span><span class="o">.</span><span class="n">meta</span><span class="p">[</span><span class="s2">"action_basis"</span><span class="p">]</span>                   <span class="c1"># 'a1,a2'</span>
+</pre></div>
+</div>
+<p>The leading eigenvalue is <span class="math notranslate nohighlight">\(\lambda = 0.1749\)</span> and the gap is a pure
+<span class="math notranslate nohighlight">\(d_{x^2-y^2}\)</span> state (B1 of C4v). The same weights from the gap in
+memory:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="n">pg</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_gap</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">)</span>
+<span class="n">lattice</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">loadtxt</span><span class="p">(</span><span class="s2">"geom.dat"</span><span class="p">,</span> <span class="n">max_rows</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>   <span class="c1"># rows a1, a2, a3</span>
+<span class="n">same</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">decompose</span><span class="p">(</span><span class="n">pg</span><span class="o">.</span><span class="n">gap</span><span class="p">,</span> <span class="n">mesh_shape</span><span class="o">=</span><span class="n">pg</span><span class="o">.</span><span class="n">gap</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">2</span><span class="p">:</span><span class="mi">5</span><span class="p">],</span>
+                    <span class="n">lattice_vectors</span><span class="o">=</span><span class="n">lattice</span><span class="p">,</span> <span class="n">point_group</span><span class="o">=</span><span class="s2">"C4v"</span><span class="p">,</span>
+                    <span class="n">k_fractional</span><span class="o">=</span><span class="n">pg</span><span class="o">.</span><span class="n">k_fractional</span><span class="p">)</span>
+<span class="n">same</span><span class="o">.</span><span class="n">weights</span><span class="p">[</span><span class="s2">"B1"</span><span class="p">]</span>                         <span class="c1"># 1.0</span>
+</pre></div>
+</div>
+<p>And as columns of a table (see <a class="reference internal" href="#scan-columns">Scan columns</a>):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">([</span><span class="s2">"input.toml"</span><span class="p">],</span> <span class="n">point_group</span><span class="o">=</span><span class="s2">"C4v"</span><span class="p">,</span>
+                <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">,</span> <span class="s2">"gap_symmetry"</span><span class="p">,</span> <span class="s2">"gap_symmetry_weight"</span><span class="p">])</span>
+<span class="n">table</span><span class="o">.</span><span class="n">row</span><span class="p">(</span><span class="mi">0</span><span class="p">)[</span><span class="s2">"gap_symmetry"</span><span class="p">]</span>               <span class="c1"># 'B1'</span>
+</pre></div>
+</div>
+</section>
+<section id="scope">
+<h2><a class="toc-backref" href="#id8" role="doc-backlink"><span class="section-number">2.3.2. </span>Scope</a><a class="headerlink" href="#scope" title="Link to this heading">¶</a></h2>
+<ul class="simple">
+<li><p><strong>One orbital, not spin-orbital.</strong> The Geometry file must declare one
+orbital, and the run must not use <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>. Other runs are
+refused with <code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code> naming the Geometry file: a gap
+with several orbitals needs the representation matrices of the orbitals,
+which are not available yet.</p></li>
+<li><p><strong>Static and dynamic gaps</strong> (<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">frequency</span></code>), as
+<code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> reads them; <code class="docutils literal notranslate"><span class="pre">legacy=</span></code> is passed on to it.</p></li>
+<li><p><strong>The groups</strong> <code class="docutils literal notranslate"><span class="pre">hr.POINT_GROUPS</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;C4v&quot;</span></code> (square lattices) and
+<code class="docutils literal notranslate"><span class="pre">&quot;C6v&quot;</span></code> (triangular lattices), acting in the plane of a1 and a2. The
+name is exact (<code class="docutils literal notranslate"><span class="pre">&quot;c4v&quot;</span></code> is refused with <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>).</p></li>
+</ul>
+</section>
+<section id="choosing-the-group">
+<h2><a class="toc-backref" href="#id9" role="doc-backlink"><span class="section-number">2.3.3. </span>Choosing the group</a><a class="headerlink" href="#choosing-the-group" title="Link to this heading">¶</a></h2>
+<p>The group is always your choice (<code class="docutils literal notranslate"><span class="pre">point_group=</span></code> has no default).
+<code class="docutils literal notranslate"><span class="pre">hr.lattice_point_groups(run)</span></code> lists the groups of <code class="docutils literal notranslate"><span class="pre">hr.POINT_GROUPS</span></code>
+under which the lattice vectors of the Geometry file and the k mesh
+(<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>) are invariant. It is a suggestion only: the Hamiltonian is
+not checked. An empty tuple means that no supported group fits. A square
+lattice on an 8×4 mesh, for example, gives <code class="docutils literal notranslate"><span class="pre">()</span></code>.</p>
+</section>
+<section id="the-frame-and-the-irrep-labels">
+<h2><a class="toc-backref" href="#id10" role="doc-backlink"><span class="section-number">2.3.4. </span>The frame and the irrep labels</a><a class="headerlink" href="#the-frame-and-the-irrep-labels" title="Link to this heading">¶</a></h2>
+<p>The group elements act in a right-handed orthonormal frame anchored to a1:</p>
+<div class="math notranslate nohighlight" id="equation-howtouse-results-symmetry-0">
+<span class="eqno">(2.2)<a class="headerlink" href="#equation-howtouse-results-symmetry-0" title="Link to this equation">¶</a></span>\[\hat e_1 = \frac{a_1}{|a_1|}, \qquad
+\hat n = \frac{a_1 \times a_2}{|a_1 \times a_2|}, \qquad
+\hat e_2 = \hat n \times \hat e_1 .\]</div>
+<p>Rotations are counter-clockwise about <span class="math notranslate nohighlight">\(\hat n\)</span> (from
+<span class="math notranslate nohighlight">\(\hat e_1\)</span> toward <span class="math notranslate nohighlight">\(\hat e_2\)</span>). A mirror “<span class="math notranslate nohighlight">\(\sigma(\varphi)\)</span>”
+contains <span class="math notranslate nohighlight">\(\hat n\)</span> and the in-plane direction at angle
+<span class="math notranslate nohighlight">\(\varphi\)</span> from <span class="math notranslate nohighlight">\(\hat e_1\)</span>. In C4v the mirrors
+<span class="math notranslate nohighlight">\(\sigma_v\)</span> are at 0° and 90° and <span class="math notranslate nohighlight">\(\sigma_d\)</span> at 45° and 135°; in
+C6v <span class="math notranslate nohighlight">\(\sigma_v\)</span> are at 0°, 60°, 120° and <span class="math notranslate nohighlight">\(\sigma_d\)</span> at 30°, 90°,
+150°. Below, <span class="math notranslate nohighlight">\(k_x\)</span> and <span class="math notranslate nohighlight">\(k_y\)</span> are the components of
+<span class="math notranslate nohighlight">\(k\)</span> along <span class="math notranslate nohighlight">\(\hat e_1\)</span> and <span class="math notranslate nohighlight">\(\hat e_2\)</span>.</p>
+<p>In C6v the class called <span class="math notranslate nohighlight">\(\sigma_v\)</span> is the one whose mirrors contain
+a1 (and the other lattice vectors of the same length); the mirrors at 30°
+from a1 are <span class="math notranslate nohighlight">\(\sigma_d\)</span>. Some tables use the opposite naming, calling
+the mirrors at 30° <span class="math notranslate nohighlight">\(\sigma_v\)</span>. Swapping the two names swaps B1 and B2
+(and the labels f and f′), so compare with such a table after exchanging
+them.</p>
+<p>The labels are relative to this frame, not to the Cartesian axes of the
+Geometry file. A rotated or mirrored copy of the same lattice gives the same
+labels, and so does swapping a1 and a2 (the frame follows). A cell whose a1
+is rotated by 45° from the x axis, for example a1 = (1, 1, 0) and
+a2 = (−1, 1, 0), turns the frame by 45°. B1 and B2 then swap relative to
+the Cartesian axes: with <span class="math notranslate nohighlight">\(k_x, k_y\)</span> the Cartesian components, the gap
+<span class="math notranslate nohighlight">\(\cos 2k_x - \cos 2k_y\)</span> (<span class="math notranslate nohighlight">\(x^2 - y^2\)</span> like) is B2, and
+<span class="math notranslate nohighlight">\(\sin k_x \sin k_y\)</span> (<span class="math notranslate nohighlight">\(xy\)</span> like) is B1.</p>
+<p>The C4v basis functions are those of a square lattice with
+<span class="math notranslate nohighlight">\(|a_1| = 1\)</span>. The labels describe the gap as a function of the in-plane
+components <span class="math notranslate nohighlight">\(k_x, k_y\)</span>. On a mesh with <span class="math notranslate nohighlight">\(N_z &gt; 1\)</span> the group still
+acts in the plane, so a gap such as <span class="math notranslate nohighlight">\(\sin k_x \sin k_z\)</span> is E
+(labelled p) although it is even under <span class="math notranslate nohighlight">\(k \to -k\)</span>; the parity check
+below does not use the labels.</p>
+<table class="docutils align-default" id="id5">
+<caption><span class="caption-number">Table 2.1 </span><span class="caption-text">C4v (classes E, 2C4, C2, 2σv, 2σd)</span><a class="headerlink" href="#id5" title="Link to this table">¶</a></caption>
+<colgroup>
+<col style="width: 10.0%" />
+<col style="width: 30.0%" />
+<col style="width: 15.0%" />
+<col style="width: 45.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Irrep</p></th>
+<th class="head"><p>Characters</p></th>
+<th class="head"><p>Label</p></th>
+<th class="head"><p>A basis function</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>A1</p></td>
+<td><p>1, 1, 1, 1, 1</p></td>
+<td><p>s</p></td>
+<td><p><span class="math notranslate nohighlight">\(1\)</span>, <span class="math notranslate nohighlight">\(\cos k_x + \cos k_y\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>A2</p></td>
+<td><p>1, 1, 1, −1, −1</p></td>
+<td><p>g</p></td>
+<td><p><span class="math notranslate nohighlight">\(\sin k_x \sin k_y (\cos k_x - \cos k_y)\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>B1</p></td>
+<td><p>1, −1, 1, 1, −1</p></td>
+<td><p>d_{x²−y²}</p></td>
+<td><p><span class="math notranslate nohighlight">\(\cos k_x - \cos k_y\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>B2</p></td>
+<td><p>1, −1, 1, −1, 1</p></td>
+<td><p>d_{xy}</p></td>
+<td><p><span class="math notranslate nohighlight">\(\sin k_x \sin k_y\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>E</p></td>
+<td><p>2, 0, −2, 0, 0</p></td>
+<td><p>p</p></td>
+<td><p><span class="math notranslate nohighlight">\((\sin k_x, \sin k_y)\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<table class="docutils align-default" id="id6">
+<caption><span class="caption-number">Table 2.2 </span><span class="caption-text">C6v (classes E, 2C6, 2C3, C2, 3σv, 3σd)</span><a class="headerlink" href="#id6" title="Link to this table">¶</a></caption>
+<colgroup>
+<col style="width: 10.0%" />
+<col style="width: 30.0%" />
+<col style="width: 15.0%" />
+<col style="width: 45.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Irrep</p></th>
+<th class="head"><p>Characters</p></th>
+<th class="head"><p>Label</p></th>
+<th class="head"><p>A basis function (near <span class="math notranslate nohighlight">\(k = 0\)</span>)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>A1</p></td>
+<td><p>1, 1, 1, 1, 1, 1</p></td>
+<td><p>s</p></td>
+<td><p><span class="math notranslate nohighlight">\(1\)</span>, <span class="math notranslate nohighlight">\(k_x^2 + k_y^2\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>A2</p></td>
+<td><p>1, 1, 1, 1, −1, −1</p></td>
+<td><p>i</p></td>
+<td><p><span class="math notranslate nohighlight">\(k_x k_y (3k_x^2 - k_y^2)(k_x^2 - 3k_y^2)\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>B1</p></td>
+<td><p>1, −1, 1, −1, 1, −1</p></td>
+<td><p>f</p></td>
+<td><p><span class="math notranslate nohighlight">\(k_x (k_x^2 - 3k_y^2)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>B2</p></td>
+<td><p>1, −1, 1, −1, −1, 1</p></td>
+<td><p>f′</p></td>
+<td><p><span class="math notranslate nohighlight">\(k_y (3k_x^2 - k_y^2)\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>E1</p></td>
+<td><p>2, 1, −1, −2, 0, 0</p></td>
+<td><p>p</p></td>
+<td><p><span class="math notranslate nohighlight">\((k_x, k_y)\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>E2</p></td>
+<td><p>2, −1, −1, 2, 0, 0</p></td>
+<td><p>d</p></td>
+<td><p><span class="math notranslate nohighlight">\((k_x^2 - k_y^2, 2k_x k_y)\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">GapSymmetry.labels</span></code> holds the labels of the table for display only.
+<code class="docutils literal notranslate"><span class="pre">dominant</span></code> and the keys of <code class="docutils literal notranslate"><span class="pre">weights</span></code> are the irrep names (<code class="docutils literal notranslate"><span class="pre">&quot;B1&quot;</span></code>).</p>
+</section>
+<section id="lattice-and-mesh-validation">
+<h2><a class="toc-backref" href="#id11" role="doc-backlink"><span class="section-number">2.3.5. </span>Lattice and mesh validation</a><a class="headerlink" href="#lattice-and-mesh-validation" title="Link to this heading">¶</a></h2>
+<p>With <span class="math notranslate nohighlight">\(A\)</span> the matrix whose columns are a1, a2, a3 and <span class="math notranslate nohighlight">\(R\)</span> an
+element in Cartesian coordinates, the action of the element on the lattice
+is <span class="math notranslate nohighlight">\(D = A^{-1} R A\)</span>. It must be an integer matrix within
+<code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code> (default 1e-6, dimensionless) with determinant ±1. A
+Geometry file written with six digits deviates by about 5e-7 on a
+triangular lattice and is accepted; the largest deviation found is
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;lattice_deviation&quot;]</span></code>. <code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code> must be at most 1e-3, and a
+larger value raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>: a looser tolerance would accept, for
+example, a rectangle 5 % longer in one direction as C4v. The deviation
+found is reported in <code class="docutils literal notranslate"><span class="pre">meta</span></code>; it is not bounded further. The tests that
+a1 and a2 are not collinear and that the lattice vectors are not singular
+use the unit vectors, so they do not depend on the length unit of the
+Geometry file. The k mesh must be mapped onto itself: with
+<span class="math notranslate nohighlight">\(M = (D^{-1})^T\)</span>, <span class="math notranslate nohighlight">\(M_{ab} N_a / N_b\)</span> must be an integer for
+every pair of axes, so C4v needs <span class="math notranslate nohighlight">\(N_x = N_y\)</span>.</p>
+<p>On a one-layer mesh (<code class="docutils literal notranslate"><span class="pre">CellShape</span></code> with <span class="math notranslate nohighlight">\(N_z = 1\)</span>) only the in-plane
+2×2 block of <span class="math notranslate nohighlight">\(D\)</span> is checked and used, and <code class="docutils literal notranslate"><span class="pre">meta[&quot;action_basis&quot;]</span></code>
+is <code class="docutils literal notranslate"><span class="pre">&quot;a1,a2&quot;</span></code>. A tilted a3 (for example a3 = (1, 0, 1)) then does not
+matter, since the mesh has no component along the third reciprocal vector.
+With <span class="math notranslate nohighlight">\(N_z &gt; 1\)</span> the full 3×3 action is used (<code class="docutils literal notranslate"><span class="pre">&quot;a1,a2,a3&quot;</span></code>), and a
+tilted a3 can make the mesh not invariant.</p>
+<p>A refusal names the element concerned, for example <code class="docutils literal notranslate"><span class="pre">C4(90°)</span></code>, and comes
+as <code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code> from <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code>: a lattice that does not
+have the symmetry of the group names the Geometry file, a mesh that is not
+invariant names the input file. Its <code class="docutils literal notranslate"><span class="pre">hint</span></code> lists the supported groups
+that do fit, if any.</p>
+</section>
+<section id="the-weights">
+<h2><a class="toc-backref" href="#id12" role="doc-backlink"><span class="section-number">2.3.6. </span>The weights</a><a class="headerlink" href="#the-weights" title="Link to this heading">¶</a></h2>
+<p>With the projector
+<span class="math notranslate nohighlight">\(P_\Gamma = (d_\Gamma/|G|) \sum_g \chi_\Gamma(g)\, O_g\)</span>, where
+<span class="math notranslate nohighlight">\((O_g \Delta)(k) = \Delta(g^{-1}k)\)</span> on the mesh, the weight of the
+irrep <span class="math notranslate nohighlight">\(\Gamma\)</span> is</p>
+<div class="math notranslate nohighlight" id="equation-howtouse-results-symmetry-1">
+<span class="eqno">(2.3)<a class="headerlink" href="#equation-howtouse-results-symmetry-1" title="Link to this equation">¶</a></span>\[w_\Gamma = \frac{\sum |P_\Gamma \Delta|^2}{\sum |\Delta|^2},\]</div>
+<p>summed over k (and over frequency for a dynamic gap). The weights are in
+the table order of the group.</p>
+<ul class="simple">
+<li><p><strong>Completeness.</strong> The weights sum to 1; <code class="docutils literal notranslate"><span class="pre">completeness_residual</span></code>
+(<span class="math notranslate nohighlight">\(|1 - \sum_\Gamma w_\Gamma|\)</span>) is at most 1e-10.</p></li>
+<li><p><strong>Tie rule.</strong> <code class="docutils literal notranslate"><span class="pre">dominant</span></code> is the irrep of the largest weight. When
+several weights are within 1e-12 of the largest, <code class="docutils literal notranslate"><span class="pre">dominant</span></code> is the
+first of them in table order, <code class="docutils literal notranslate"><span class="pre">tied_irreps</span></code> lists the others, and
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;notes&quot;]</span></code> says so.</p></li>
+<li><p><strong>Parity.</strong> <code class="docutils literal notranslate"><span class="pre">parity_consistent</span></code> compares the gap with the spin parity
+directly, <span class="math notranslate nohighlight">\(\Delta(k)\)</span> with <span class="math notranslate nohighlight">\(\Delta(-k)\)</span> on the mesh
+(<span class="math notranslate nohighlight">\(-k\)</span> reduced to the mesh, on every k axis), without the point
+group. A singlet gap must have its part odd under <span class="math notranslate nohighlight">\(k \to -k\)</span>
+below 1e-8 of the total weight, and a triplet gap its even part. On a
+one-layer mesh <span class="math notranslate nohighlight">\(k \to -k\)</span> is the in-plane C2, so the odd part is
+the weight of the irreps odd under C2 (C4v E; C6v B1, B2, E1). On a mesh
+with <span class="math notranslate nohighlight">\(N_z &gt; 1\)</span> it is not: <span class="math notranslate nohighlight">\(\sin k_x \sin k_z\)</span> is E and even
+under <span class="math notranslate nohighlight">\(k \to -k\)</span> (a consistent singlet), <span class="math notranslate nohighlight">\(\sin k_z\)</span> is A1
+and odd (a consistent triplet). It is None, with <code class="docutils literal notranslate"><span class="pre">meta[&quot;parity_note&quot;]</span></code>, for
+a pairing type other than singlet or triplet and for a dynamic gap whose
+<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> is not <code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code>.</p></li>
+<li><p><strong>Convergence.</strong> <code class="docutils literal notranslate"><span class="pre">converged</span></code> is that of the gap. A gap that is not
+converged is the last iterate of the eigen-solver; its note is in
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;notes&quot;]</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sources</span></code> lists the gap files, then the Geometry file.</p></li>
+</ul>
+</section>
+<section id="dynamic-gaps">
+<h2><a class="toc-backref" href="#id13" role="doc-backlink"><span class="section-number">2.3.7. </span>Dynamic gaps</a><a class="headerlink" href="#dynamic-gaps" title="Link to this heading">¶</a></h2>
+<p>A dynamic gap has a frequency axis. Its weights are summed over all the
+stored frequencies with equal weight. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> stores the gap on the
+uniform fermionic grid <span class="math notranslate nohighlight">\(\omega_n = (2n + 1 - N_\mathrm{mat})\pi T\)</span>,
+<span class="math notranslate nohighlight">\(n = 0, \ldots, N_\mathrm{mat} - 1\)</span>, and <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> checks the
+stored frequencies against that grid. A gap computed with
+<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> is stored on the same uniform grid, evaluated
+from its IR expansion. The sum therefore runs over the
+<span class="math notranslate nohighlight">\(N_\mathrm{mat}\)</span> uniform frequencies, never over the IR sampling
+frequencies.</p>
+<p>For the weights at one frequency, decompose one slice:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">pg</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_gap</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">)</span>     <span class="c1"># a dynamic run</span>
+<span class="n">lattice</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">loadtxt</span><span class="p">(</span><span class="s2">"geom.dat"</span><span class="p">,</span> <span class="n">max_rows</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">per_frequency</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="n">hr</span><span class="o">.</span><span class="n">decompose</span><span class="p">(</span><span class="n">pg</span><span class="o">.</span><span class="n">gap</span><span class="p">[</span><span class="o">...</span><span class="p">,</span> <span class="n">i</span><span class="p">:</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="n">mesh_shape</span><span class="o">=</span><span class="n">pg</span><span class="o">.</span><span class="n">gap</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">2</span><span class="p">:</span><span class="mi">5</span><span class="p">],</span>
+                 <span class="n">lattice_vectors</span><span class="o">=</span><span class="n">lattice</span><span class="p">,</span> <span class="n">point_group</span><span class="o">=</span><span class="s2">"C4v"</span><span class="p">,</span>
+                 <span class="n">k_fractional</span><span class="o">=</span><span class="n">pg</span><span class="o">.</span><span class="n">k_fractional</span><span class="p">)</span><span class="o">.</span><span class="n">weights</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">pg</span><span class="o">.</span><span class="n">gap</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])]</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">pg.freq.values[i]</span></code> is the frequency of slice <code class="docutils literal notranslate"><span class="pre">i</span></code>. A slice that is zero
+everywhere is refused (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>).</p>
+</section>
+<section id="a-gap-in-memory">
+<h2><a class="toc-backref" href="#id14" role="doc-backlink"><span class="section-number">2.3.8. </span>A gap in memory</a><a class="headerlink" href="#a-gap-in-memory" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">decompose(gap,</span> <span class="pre">*,</span> <span class="pre">mesh_shape,</span> <span class="pre">lattice_vectors,</span> <span class="pre">point_group,</span> <span class="pre">k_fractional,</span>
+<span class="pre">lattice_tol=1e-6)</span></code> takes the gap as <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> gives it:
+<code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">Nx,</span> <span class="pre">Ny,</span> <span class="pre">Nz)</span></code> (static) or <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">Nx,</span> <span class="pre">Ny,</span> <span class="pre">Nz,</span> <span class="pre">nω)</span></code>
+(dynamic). Mesh position <code class="docutils literal notranslate"><span class="pre">i</span></code> is the k point
+<span class="math notranslate nohighlight">\(k = \sum_a (i_a/N_a) b_a\)</span>. The k order is that of the writer:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">k_fractional</span></code> is required. Each of its three axes must equal
+<code class="docutils literal notranslate"><span class="pre">arange(N)/N</span></code> modulo 1 within 1e-12; otherwise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> names the
+axis. Pass <code class="docutils literal notranslate"><span class="pre">pg.k_fractional</span></code>.</p></li>
+<li><p>The gap is never reordered. A gap in another order, such as an
+<code class="docutils literal notranslate"><span class="pre">fftshift</span></code>-ed one, is refused rather than reinterpreted.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parity_consistent</span></code> and <code class="docutils literal notranslate"><span class="pre">converged</span></code> are None and <code class="docutils literal notranslate"><span class="pre">sources</span></code> is
+empty: these need the run.</p></li>
+</ul>
+<p>The decomposition keeps one gathered copy of the gap per element (8 in C4v,
+12 in C6v), each of 16·Nx·Ny·Nz·nω bytes: a 64×64 dynamic gap with 2048
+frequencies needs about 1.8 GB.</p>
+</section>
+<section id="scan-columns">
+<h2><a class="toc-backref" href="#id15" role="doc-backlink"><span class="section-number">2.3.9. </span>Scan columns</a><a class="headerlink" href="#scan-columns" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">scan</span></code> has two columns that read <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> once per row:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 10.0%" />
+<col style="width: 65.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Name</p></th>
+<th class="head"><p>Type</p></th>
+<th class="head"><p>Value</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code></p></td>
+<td><p>str</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dominant</span></code>, the irrep name (<code class="docutils literal notranslate"><span class="pre">&quot;B1&quot;</span></code>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_symmetry_weight</span></code></p></td>
+<td><p>float</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">weights[dominant]</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>They are not in <code class="docutils literal notranslate"><span class="pre">hr.DEFAULT_OBSERVABLES</span></code>. Request them by name and give
+<code class="docutils literal notranslate"><span class="pre">point_group=</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;C4v&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;C6v&quot;</span></code>). <code class="docutils literal notranslate"><span class="pre">point_group=</span></code> is accepted
+only together with at least one of them; the weight alone is a valid
+request. A missing or extra <code class="docutils literal notranslate"><span class="pre">point_group</span></code> and an unknown group raise
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before any run is opened.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">lattice_tol=</span></code> of <code class="docutils literal notranslate"><span class="pre">scan</span></code> is passed on to <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> (default
+1e-6, at most 1e-3), for a Geometry file written with fewer digits. Like
+<code class="docutils literal notranslate"><span class="pre">point_group=</span></code>, it is accepted only together with one of the columns,
+and a bad value raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> before any run is opened.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">table.meta[&quot;point_group&quot;]</span></code> records the group (None when not given),
+<code class="docutils literal notranslate"><span class="pre">table.meta[&quot;lattice_tol&quot;]</span></code> the tolerance used (None without the
+columns).</p></li>
+<li><p>They are defined for runs whose input has a top-level <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
+table (exact case), as <code class="docutils literal notranslate"><span class="pre">lambda</span></code>; other rows are in <code class="docutils literal notranslate"><span class="pre">undefined</span></code>. A run
+opened without its input file gives a <code class="docutils literal notranslate"><span class="pre">needs_input</span></code> info.</p></li>
+<li><p>A refusal of <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> (two orbitals, a spin-orbital run, a
+lattice or mesh without the symmetry) is one <code class="docutils literal notranslate"><span class="pre">error</span></code> listing both
+columns; a missing gap file is a <code class="docutils literal notranslate"><span class="pre">missing_output</span></code> warning. With
+<code class="docutils literal notranslate"><span class="pre">strict=True</span></code> the exception is raised.</p></li>
+<li><p>A gap that is not converged keeps its values and adds a
+<code class="docutils literal notranslate"><span class="pre">not_converged</span></code> warning on the requested gap columns. For a FLEX-mode
+input, whose <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> works on the FLEX run’s own last iterate, the
+gap columns are also covered by the SCF warning (see <a class="reference internal" href="results_scan.html"><span class="doc">Tables of observables across runs</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">legacy=</span></code> of <code class="docutils literal notranslate"><span class="pre">scan</span></code> is passed on to <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code>.</p></li>
+</ul>
+</section>
+<section id="errors">
+<h2><a class="toc-backref" href="#id16" role="doc-backlink"><span class="section-number">2.3.10. </span>Errors</a><a class="headerlink" href="#errors" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for a <code class="docutils literal notranslate"><span class="pre">point_group</span></code> not in
+<code class="docutils literal notranslate"><span class="pre">hr.POINT_GROUPS</span></code> and a bad <code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code> before any file is read.
+Then, in this order:</p>
+<ol class="arabic simple">
+<li><p>the errors of reading the input file;</p></li>
+<li><p>the Geometry file (missing: <code class="docutils literal notranslate"><span class="pre">MissingOutputError</span></code>) and the k mesh
+(<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>: <code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code> naming the Geometry file for a spin-orbital
+run or one with more than one orbital;</p></li>
+<li><p>the errors of <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code> for the decomposition: lattice vectors that
+are not finite, singular or collinear, or without the symmetry of the
+group (the Geometry file); a mesh the group does not map onto itself
+(the input file); a gap that is zero everywhere or breaks the array
+contract (the gap file).</p></li>
+</ol>
+<p><code class="docutils literal notranslate"><span class="pre">decompose</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for all of these.</p>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<p class="logo">
+  <a href="../index.html">
+    <img class="logo" src="../_static/Hwave_logo.png" alt="Logo" />
+    
+  </a>
+</p>
+
+
+
+
+
+
+
+
+<h3>Navigation</h3>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. What is H-wave?</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="ho-index.html">2. Basic usage</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="initial_states.html">2.1. Candidate initial states (preview)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_scan.html">2.2. Tables of observables across runs</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">2.3. Point-group decomposition of the gap</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#a-worked-example">2.3.1. A worked example</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#scope">2.3.2. Scope</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#choosing-the-group">2.3.3. Choosing the group</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-frame-and-the-irrep-labels">2.3.4. The frame and the irrep labels</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#lattice-and-mesh-validation">2.3.5. Lattice and mesh validation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#the-weights">2.3.6. The weights</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#dynamic-gaps">2.3.7. Dynamic gaps</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#a-gap-in-memory">2.3.8. A gap in memory</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#scan-columns">2.3.9. Scan columns</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#errors">2.3.10. Errors</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">5. Random Phase Approximation (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../algorithm/al-index.html">7. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">8. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">9. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">10. Appendix</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="../index.html">Documentation overview</a><ul>
+  <li><a href="ho-index.html"><span class="section-number">2. </span>Basic usage</a><ul>
+      <li>Previous: <a href="results_scan.html" title="previous chapter"><span class="section-number">2.2. </span>Tables of observables across runs</a></li>
+      <li>Next: <a href="../uhfr/uhfr-index.html" title="next chapter"><span class="section-number">3. </span>Coordinate-space UHF (UHFr)</a></li>
+  </ul></li>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;2022-, The University of Tokyo.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../_sources/howtouse/results_symmetry.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>
