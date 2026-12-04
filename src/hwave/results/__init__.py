@@ -43,6 +43,10 @@ archive members and 0-d markers, without loading an array (an
 format ``hwave-results-inventory``, :data:`INVENTORY_SCHEMA` version
 :data:`INVENTORY_SCHEMA_VERSION`; :func:`to_jsonable` converts values the
 same way).
+:func:`scan` tabulates parameters and observables of many runs in a
+:class:`ScanTable`, one row per run, with a :class:`Problem` for every cell
+that could not be read; :data:`OBSERVABLES` lists its built-in observables
+and :data:`DEFAULT_OBSERVABLES` those it reads by default.
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -65,6 +69,9 @@ from hwave.results.order import (
 from hwave.results.pairing import (
     PairingEigenvalues, PairingGap, read_pairing_eigenvalues, read_pairing_gap)
 from hwave.results.provenance import Provenance, check_same_run, read_provenance
+from hwave.results._scan import (
+    COLUMN_TYPES, DEFAULT_OBSERVABLES, OBSERVABLES, ORDER_OPTION_KEYS, PROBLEM_KINDS,
+    SEVERITIES, Problem, ScanTable, scan)
 from hwave.results.run import (
     Run, as_run, open_run, read_run_record, run_record_path, write_run_record)
 from hwave.results.status import ScfStatus, read_scf_status
@@ -101,4 +108,6 @@ __all__ = [
     "FileKind", "detect_kind", "open_output", "discover_run", "find_runs",
     "Inventory", "InventoryEntry", "MemberInfo", "inventory", "to_jsonable",
     "INVENTORY_SCHEMA", "INVENTORY_SCHEMA_VERSION",
+    "Problem", "ScanTable", "scan", "COLUMN_TYPES", "PROBLEM_KINDS", "SEVERITIES",
+    "ORDER_OPTION_KEYS", "OBSERVABLES", "DEFAULT_OBSERVABLES",
 ]

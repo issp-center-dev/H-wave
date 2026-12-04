@@ -110,12 +110,14 @@ class Energy:
         with no solver ``missing_keys`` is ``()`` and
         ``missing_keys_unchecked`` is True.
 
-    FLEX (flex.py ``FLEX.save_results``) writes ``NCond``, ``Sz``, in
-    spin-orbital runs ``Sx`` and ``Sy``, and ``ChemicalPotential`` (the
-    chemical potential of the stored Green function): ``ncond``, ``sz``,
-    ``sx``/``sy`` (spin-orbital) and ``mu`` are filled; ``total``, ``band``,
-    ``free_total`` and ``free_band`` are None, and ``missing_keys`` lists
-    only absent keys of those FLEX writes.
+    FLEX (flex.py ``FLEX.save_results``) writes ``NCond``, ``Sz``, ``Sx``
+    and ``Sy`` for every run of its spinful route (spin-orbital runs and
+    runs with a spin-resolved, 9-column Transfer), and
+    ``ChemicalPotential`` (the chemical potential of the stored Green
+    function): ``ncond``, ``sz``, ``sx``/``sy`` (when written) and ``mu``
+    are filled; ``total``, ``band``, ``free_total`` and ``free_band`` are
+    None, and ``missing_keys`` lists only absent keys of those FLEX writes
+    (``Sx``/``Sy`` are expected for spin-orbital runs only).
 
     The keys are matched case-insensitively (the solvers write them in
     different case).

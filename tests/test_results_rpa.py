@@ -588,6 +588,36 @@ class TestFrozen(unittest.TestCase):
             self.assertTrue(hasattr(results, name))
 
 
+class TestChiPeakUnstable(unittest.TestCase):
+    """``chi_peak`` past the Stoner instability (U = 6)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sc = read_spin_charge(fixture("rpa_1orb_unstable"))
+
+    def test_chi_peak_min_static_q(self):
+        sc = self.sc
+        static = np.asarray(sc.chi_s_total[sc.freq.static_position]).real
+        argmin = int(np.argmin(static))
+        peak = chi_peak(sc)
+        self.assertEqual(peak.meta["min_static_index"], argmin)
+        self.assertIsInstance(peak.meta["min_static_index"], int)
+        self.assertEqual(peak.meta["min_static_q"],
+                         tuple(float(x) for x in sc.q.fractional[argmin]))
+        self.assertEqual(peak.meta["min_static_real"], float(static[argmin]))
+        self.assertAlmostEqual(peak.meta["min_static_real"], -6.0016, delta=1e-4)
+        self.assertEqual(peak.meta["min_static_q"], (0.0, 0.375, 0.0))
+        self.assertTrue(all(-0.5 <= x < 0.5 for x in peak.meta["min_static_q"]))
+        self.assertIn("Stoner", peak.meta["note"])
+        # the first q of the minimum, in stored order, when it is tied
+        total = np.array(sc.chi_s_total)
+        later = argmin + 1 + int(np.argmax(static[argmin + 1:] > static[argmin]))
+        total[sc.freq.static_position, later] = static[argmin]
+        tied = chi_peak(dataclasses.replace(sc, chi_s_total=total))
+        self.assertEqual(tied.meta["min_static_index"], argmin)
+        assert_deep_frozen(peak)
+
+
 class TestFlexEntry(unittest.TestCase):
 
     def test_read_chiq_non_so_flex_refused(self):

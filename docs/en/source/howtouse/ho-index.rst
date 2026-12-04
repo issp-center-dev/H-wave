@@ -435,6 +435,8 @@ Basic usage
     file left by an earlier run in the same directory is taken as the
     status of the current files; keep one output directory per parameter
     point.
+  - **Tables across runs.** ``scan`` reads parameters and observables of many
+    runs into one table; see :doc:`results_scan`.
 
 - Candidate initial states (preview)
 
@@ -557,3 +559,4 @@ Basic usage
    :hidden:
 
    initial_states
+   results_scan

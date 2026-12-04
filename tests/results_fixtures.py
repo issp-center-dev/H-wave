@@ -65,6 +65,10 @@ Fixtures (each later task adds the ones it uses):
 * ``rpa_1orb_reduced``: the one-orbital model of sample/RPA/input (t = 1,
   t' = 0.5, U = 4), ``calc_scheme = "reduced"``, T 0.6, mu 0, CellShape
   [8, 8, 1], Nmat 64; ``chi0q`` and ``chiq``.
+* ``rpa_1orb_unstable``: ``rpa_1orb_reduced`` with U = 6 (CoulombIntra
+  6.0): past the Stoner instability, the static ``chi_s`` is negative over
+  part of the zone (minimum -6.0016 at q = (0, 0.375, 0), maximum 9.019 at
+  (0.125, -0.25, 0)).
 * ``rpa_1orb_chi0_only``: the same without CoulombIntra: ``chiq`` is
   configured but not written.
 * ``rpa_1orb_general``: ``rpa_1orb_reduced`` with ``calc_scheme =
@@ -668,6 +672,22 @@ def _build_rpa_1orb_general(dest):
     return _build_rpa_1orb(dest, "general")
 
 
+def _build_rpa_1orb_unstable(dest):
+    # rpa_1orb_reduced with U = 6: past the Stoner instability
+    dest.mkdir(parents=True)
+    for name in ("geom.dat", "transfer.dat"):
+        shutil.copy(_RPA_SAMPLE / name, dest / name)
+    text = (_RPA_SAMPLE / "coulombintra.dat").read_text()
+    if text.count("4.000000000000") != 1:
+        raise RuntimeError("unexpected sample/RPA/input/coulombintra.dat")
+    (dest / "coulombintra.dat").write_text(text.replace("4.000000000000",
+                                                        "6.000000000000"))
+    toml = dest / "input.toml"
+    _write_toml(toml, _rpa_1orb_config("reduced"))
+    _run(toml)
+    return toml
+
+
 def _build_rpa_1orb_window(dest, window=(30, 34)):
     dest.mkdir(parents=True)
     for name in ("geom.dat", "transfer.dat", "coulombintra.dat"):
@@ -994,6 +1014,32 @@ def _build_so_flex(dest):
     return toml
 
 
+def _build_flex_spin9(dest):
+    """The model of ``so_flex`` with its one-body term given as a
+    spin-resolved (9-column, ``w90spin/1``) Transfer over one physical
+    orbital instead of ``enable_spin_orbital``: FLEX takes its spinful
+    route and writes ``Sx`` and ``Sy`` although the run is not
+    spin-orbital."""
+    config = _so_config(dest, "FLEX")
+    del config["mode"]["enable_spin_orbital"]
+    (dest / "geom.dat").write_text(
+        "1.0 0.0 0.0\n0.0 1.0 0.0\n0.0 0.0 1.0\n1\n0.0 0.0 0.0\n")
+    rows = ((1, 0, 0, 0, 0, 0.7, 0.0), (-1, 0, 0, 0, 0, 0.7, 0.0),
+            (1, 0, 0, 1, 1, 0.7, 0.0), (-1, 0, 0, 1, 1, 0.7, 0.0),
+            (0, 0, 0, 0, 1, 0.35, 0.15), (0, 0, 0, 1, 0, 0.35, -0.15))
+    (dest / "transfer.dat").write_text(
+        "Transfer spin-resolved (1 orbital) w90spin/1\n1\n3\n1 1 1\n" + "".join(
+            "{:2d} {} {} 1 1 {} {} {:.12f} {:.12f}\n".format(*row) for row in rows))
+    config["mode"]["param"].update(flex_hartree_fock=True, IterationMax=200,
+                                   EPS=8, Mix=0.5)
+    config["file"]["output"].update(green="green", sigma="sigma",
+                                    energy="energy.dat")
+    toml = dest / "input.toml"
+    _write_toml(toml, config)
+    _run(toml)
+    return toml
+
+
 def _build_so_flex_dynamic(dest):
     # a copy of the so_flex tree with a second input: the dynamic
     # spin-orbital Eliashberg solve of the same FLEX run (gap_dynamic.npz,
@@ -1126,6 +1172,7 @@ def _build_flex_so_bond_sidecar(dest):
 _BUILDERS = {
     "rpa_1orb_reduced": _build_rpa_1orb_reduced,
     "rpa_1orb_general": _build_rpa_1orb_general,
+    "rpa_1orb_unstable": _build_rpa_1orb_unstable,
     "rpa_1orb_window": _build_rpa_1orb_window,
     "rpa_1orb_window_nostatic": _build_rpa_1orb_window_nostatic,
     "rpa_1orb_from_init": _build_rpa_1orb_from_init,
@@ -1150,6 +1197,7 @@ _BUILDERS = {
     "sc_static_triplet": _build_sc_static_triplet,
     "so_rpa": _build_so_rpa,
     "so_flex": _build_so_flex,
+    "flex_spin9": _build_flex_spin9,
     "so_flex_dynamic": _build_so_flex_dynamic,
     "sc_static_not_converged": _build_sc_static_not_converged,
     "sc_legacy": _build_sc_legacy,
