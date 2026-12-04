@@ -193,8 +193,9 @@ scan の後で ``table.types`` を確認してください。 ``params=[("U", "f
 ==============
 
 ``hr.OBSERVABLES`` は、すべての組み込み観測量の名前から列の型への対応を、表の
-順に保持します。 ``hr.DEFAULT_OBSERVABLES`` は既定で読む名前の一覧です（20 個
-すべて、この順）。
+順に保持します。 ``hr.DEFAULT_OBSERVABLES`` は既定で読む名前の一覧です（最初の
+20 個、この順）。最後の二つ、 ``gap_symmetry`` と ``gap_symmetry_weight`` は
+要求したときだけ読まれ、 ``point_group=`` が必要です（ `点群の列`_ を参照）。
 
 .. list-table::
    :header-rows: 1
@@ -299,6 +300,36 @@ scan の後で ``table.types`` を確認してください。 ``params=[("U", "f
 ``read_pairing_eigenvalues`` に従います。定義と規約はこれらの関数の docstring と
 :doc:`ho-index` にあります。
 
+点群の列
+--------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 8 18 52
+
+   * - 名前
+     - 型
+     - モード
+     - 定義
+   * - ``gap_symmetry``
+     - str
+     - ``[eliashberg]`` テーブルを持つすべてのモード
+     - ``hwave_sc`` のギャップの重みが最大の既約表現
+       （ ``gap_symmetry(run, point_group=...).dominant``\ 。たとえば
+       ``"B1"``\ ）。
+   * - ``gap_symmetry_weight``
+     - float
+     - ``[eliashberg]`` テーブルを持つすべてのモード
+     - その重み（0 以上 1 以下）。
+
+これらは ``hr.DEFAULT_OBSERVABLES`` に含まれません。名前で要求し、
+``point_group="C4v"`` または ``"C6v"`` を指定してください。どちらの列もなしに
+``point_group=`` を指定したり、 ``point_group=`` なしにどちらかの列を要求したり
+すると、どの計算も開く前に ``ValueError`` になります。群は
+``table.meta["point_group"]`` に記録されます。対象は 1 軌道でスピン軌道結合の
+モードでない計算だけで、それ以外の計算は ``error`` になります。群は利用者が選び、
+ハミルトニアンの対称性は検査しません。 :doc:`results_symmetry` を参照してください。
+
 単位
 ----
 
@@ -310,7 +341,7 @@ scan の後で ``table.types`` を確認してください。 ``params=[("U", "f
 - ``energy_total`` と ``mu`` の単位は Transfer のエネルギーの単位です。
 - 感受率の単位は Transfer のエネルギーの逆数で、(超)セルあたりの値です。
   ``SubShape`` がある場合、合計は超セルの軌道にわたります。
-- ``lambda`` は無次元です。
+- ``lambda`` と ``gap_symmetry_weight`` は無次元です。
 
 q の範囲
 --------
@@ -521,8 +552,8 @@ None と NaN
 状態が ``"not_converged"`` または ``"failed"`` の UHFr、UHFk、FLEX の計算では、
 ``scan`` は行ごとに一つ ``not_converged`` の警告を記録します。警告は要求された
 SCF 由来の列の最初のものに付き、それらすべてを挙げます。SCF 由来の列は
-``scf_*``\ 、エネルギー、秩序の列で、FLEX の計算に限り ``lambda`` と χ の列も
-含みます。状態は ``scf_*`` の列を要求していなくても読まれます。次の場合は
+``scf_*``\ 、エネルギー、秩序の列で、FLEX の計算に限り ``lambda``\ 、点群の列、
+χ の列も含みます。状態は ``scf_*`` の列を要求していなくても読まれます。次の場合は
 この警告は付きません:
 
 - SCF 由来の組み込みの列を一つも要求していない（カスタム観測量だけの表。状態を

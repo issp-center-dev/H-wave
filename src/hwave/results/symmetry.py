@@ -787,9 +787,13 @@ def gap_symmetry(run_or_toml, *, point_group, base_dir=None, legacy=False,
     C6v B1, B2, E1) below 1e-8 in total, a triplet gap the even ones. It is
     checked for static gaps and for dynamic gaps with ``sector_selection =
     "channel"`` (the even-frequency sector); otherwise it is None with
-    ``meta["parity_note"]``. ``converged`` is the gap's; a gap that is not
-    converged carries its note in ``meta["notes"]``. ``sources`` are the
-    gap's files, then the Geometry file.
+    ``meta["parity_note"]``. A dynamic gap is summed over the ``Nmat``
+    frequencies of the stored uniform grid with equal weight; a gap
+    computed with ``matsubara_basis = "ir"`` is stored by hwave_sc on that
+    grid too (evaluated from its IR expansion), so the IR sampling
+    frequencies are never the axis of the sum. ``converged`` is the gap's;
+    a gap that is not converged carries its note in ``meta["notes"]``.
+    ``sources`` are the gap's files, then the Geometry file.
 
     Raises ValueError for a ``point_group`` not in :data:`POINT_GROUPS` and
     a ``lattice_tol`` that is not a finite real number >= 0, before any

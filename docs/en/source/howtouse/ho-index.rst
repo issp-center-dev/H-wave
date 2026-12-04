@@ -437,6 +437,10 @@ Basic usage
     point.
   - **Tables across runs.** ``scan`` reads parameters and observables of many
     runs into one table; see :doc:`results_scan`.
+  - **Point-group decomposition of the gap.** ``gap_symmetry`` gives the
+    weights of a one-orbital ``hwave_sc`` gap in the irreps of C4v or C6v
+    (the group is your choice; the Hamiltonian's symmetry is not checked);
+    see :doc:`results_symmetry`.
 
 - Candidate initial states (preview)
 
@@ -560,3 +564,4 @@ Basic usage
 
    initial_states
    results_scan
+   results_symmetry

@@ -4,6 +4,9 @@ shared hwave_sc lattice helper ``hwave.results._lattice``."""
 import dataclasses
 import itertools
 import math
+import os
+import shutil
+import tempfile
 import unittest
 from fractions import Fraction
 from pathlib import Path
@@ -24,7 +27,7 @@ from hwave.results.symmetry import (
     _group, _InvalidGap, _InvalidLattice, _LatticeNotSymmetric, _MeshNotInvariant,
     _validate_lattice, _ZeroGap, decompose, gap_symmetry, lattice_point_groups)
 from tests.results_fixtures import (
-    _run_sc, _write_toml, assert_deep_frozen, copy_fixture, fixture, run_input)
+    REPO, _run, _run_sc, _write_toml, assert_deep_frozen, copy_fixture, fixture, run_input)
 
 SQUARE = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 TRIANGULAR = [[1.0, 0.0, 0.0], [0.5, math.sqrt(3.0) / 2.0, 0.0], [0.0, 0.0, 1.0]]
@@ -848,7 +851,11 @@ class TestDecompose(unittest.TestCase):
 # ------------------------------------------------------- gap_symmetry on runs
 
 #: recorded at implementation (flex_1orb_dynamic, C4v): a pure B1 gap
-#: (the other weights below 1e-29)
+#: (the other weights below 1e-29). The purity is structural, not evidence
+#: about the dynamics: the tutorial t' (on (1,1) and (-1,-1) only) breaks the
+#: σv mirrors, which would mix A2 into B1, but on the 4 x 4 mesh every k
+#: orbit is special (i, j in {0, 1, 2, 3} with -1 = 3 and -2 = 2, so no orbit
+#: has the eight points of a generic one) and the A2 subspace is empty
 FLEX_DOMINANT = "B1"
 FLEX_WEIGHTS = {"A1": 0.0, "A2": 0.0, "B1": 1.0, "B2": 0.0, "E": 0.0}
 ORBITAL_HINT = "the decomposition needs orbital representation matrices, not available yet"
@@ -1188,6 +1195,126 @@ class TestGapSymmetryRefusals(unittest.TestCase):
                     gap_symmetry(self.two_orbital, **kwargs)
                 self.assertNotIsInstance(ctx.exception, UnsupportedLayoutError)
         reader.assert_not_called()
+
+
+# ------------------------------------------------------------- the docs page
+
+#: the page of the point-group decomposition, in each language
+DOCS_PAGES = {lang: REPO / "docs" / lang / "source" / "howtouse" / "results_symmetry.rst"
+              for lang in ("en", "ja")}
+
+
+def _code_blocks(path):
+    """``[(language, caption, text)]`` of the ``code-block`` directives of an
+    rst page, in order, the text dedented."""
+    import textwrap
+    lines = path.read_text(encoding="utf-8").splitlines()
+    blocks = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if not line.startswith(".. code-block::"):
+            i += 1
+            continue
+        language = line.split("::", 1)[1].strip()
+        caption = None
+        i += 1
+        while i < len(lines) and lines[i].strip().startswith(":"):
+            option = lines[i].strip()
+            if option.startswith(":caption:"):
+                caption = option[len(":caption:"):].strip()
+            i += 1
+        body = []
+        while i < len(lines) and (not lines[i].strip() or lines[i].startswith("   ")):
+            body.append(lines[i])
+            i += 1
+        blocks.append((language, caption, textwrap.dedent("\n".join(body)).strip("\n")
+                       + "\n"))
+    return blocks
+
+
+class TestDocsSymmetryExample(unittest.TestCase):
+    """The worked example of docs/*/source/howtouse/results_symmetry.rst,
+    run as written: its four files are written from the page, ``hwave`` and
+    ``hwave_sc`` run on them, then the Python blocks run in order."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.blocks = _code_blocks(DOCS_PAGES["en"])
+        cls.cwd = Path(tempfile.mkdtemp(prefix="symmetry-docs-"))
+        for _, caption, text in cls.blocks:
+            if caption is not None:
+                (cls.cwd / caption).write_text(text, encoding="utf-8")
+        _run(cls.cwd / "input.toml")
+        _run_sc(cls.cwd / "input.toml")
+        cls.flex = fixture("flex_1orb_dynamic")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.cwd, ignore_errors=True)
+
+    def _python(self):
+        return [text for language, _, text in self.blocks if language == "python"]
+
+    def _exec(self, sources, cwd):
+        here = os.getcwd()
+        os.chdir(cwd)
+        try:
+            namespace = {}
+            for source in sources:
+                exec(compile(source, str(DOCS_PAGES["en"]), "exec"), namespace)
+            return namespace
+        finally:
+            os.chdir(here)
+
+    def test_same_code_in_both_languages(self):
+        ja = _code_blocks(DOCS_PAGES["ja"])
+        self.assertEqual([(lang, cap, text) for lang, cap, text in ja],
+                         [(lang, cap, text) for lang, cap, text in self.blocks])
+        self.assertEqual(sorted(c for _, c, _ in self.blocks if c),
+                         ["coulombintra.dat", "geom.dat", "input.toml", "transfer.dat"])
+
+    def test_input_is_the_fixture(self):
+        """The page's input equals that of the ``sc_1orb_dwave`` fixture."""
+        from tests.results_fixtures import _sc_1orb_dwave_config
+        with open(self.cwd / "input.toml", "rb") as f:
+            self.assertEqual(tomli.load(f), _sc_1orb_dwave_config())
+
+    def test_worked_example(self):
+        ns = self._exec(self._python()[:3], self.cwd)
+        hr = ns["hr"]
+        self.assertEqual(hr.lattice_point_groups(self.cwd / "input.toml"), ("C4v",))
+        sym = ns["sym"]
+        self.assertEqual(sym.dominant, "B1")
+        self.assertEqual(sym.labels[sym.dominant], "d_{x²−y²}")
+        self.assertAlmostEqual(sym.weights["B1"], 1.0, delta=1e-12)
+        for irrep in ("A1", "A2", "B2", "E"):
+            self.assertLess(sym.weights[irrep], 1e-12)
+        self.assertEqual((sym.parity_consistent, sym.converged), (True, True))
+        self.assertEqual(sym.meta["action_basis"], "a1,a2")
+        self.assertEqual(sym.meta["hamiltonian_symmetry"], "not checked")
+        self.assertAlmostEqual(ns["same"].weights["B1"], 1.0, delta=1e-12)
+        self.assertEqual(ns["table"].row(0)["gap_symmetry"], "B1")
+        self.assertAlmostEqual(ns["table"].row(0)["lambda"], 0.1749, delta=5e-5)
+        self.assertEqual(ns["table"].problems, ())
+        # the fixture of the same input gives the same weights
+        fixture_sym = gap_symmetry(fixture("sc_1orb_dwave"), point_group="C4v")
+        for irrep, weight in fixture_sym.weights.items():
+            self.assertAlmostEqual(sym.weights[irrep], weight, delta=1e-12)
+
+    def test_per_frequency(self):
+        sources = self._python()
+        ns = self._exec(["import hwave.results as hr\nimport numpy as np\n",
+                         sources[3]], self.flex.parent)
+        per_frequency = ns["per_frequency"]
+        pg = ns["pg"]
+        self.assertEqual(len(per_frequency), pg.gap.shape[-1])
+        total = gap_symmetry(self.flex, point_group="C4v")
+        # the weights summed over frequency are the |Δ|²-weighted mean
+        norms = np.sum(np.abs(pg.gap) ** 2, axis=(0, 1, 2, 3, 4))
+        for irrep in total.weights:
+            mean = sum(w[irrep] * n for w, n in zip(per_frequency, norms)) / norms.sum()
+            self.assertAlmostEqual(mean, total.weights[irrep], delta=1e-12)
 
 
 if __name__ == "__main__":

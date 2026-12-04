@@ -47,6 +47,12 @@ same way).
 :class:`ScanTable`, one row per run, with a :class:`Problem` for every cell
 that could not be read; :data:`OBSERVABLES` lists its built-in observables
 and :data:`DEFAULT_OBSERVABLES` those it reads by default.
+:func:`gap_symmetry` decomposes the gap of a one-orbital hwave_sc run into
+the irreducible representations of a lattice point group chosen by the
+caller (:data:`POINT_GROUPS`: C4v, C6v), as a :class:`GapSymmetry`;
+:func:`decompose` does the same for a gap in memory, and
+:func:`lattice_point_groups` lists the groups that a run's lattice and k mesh
+allow (the Hamiltonian is not checked).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -75,6 +81,8 @@ from hwave.results._scan import (
 from hwave.results.run import (
     Run, as_run, open_run, read_run_record, run_record_path, write_run_record)
 from hwave.results.status import ScfStatus, read_scf_status
+from hwave.results.symmetry import (
+    POINT_GROUPS, GapSymmetry, decompose, gap_symmetry, lattice_point_groups)
 from hwave.results.uhf import (
     Bands, Energy, GreenR, OneBodyG, UHFrEigen, UHFrGreen, read_bands,
     read_energy, read_onebodyg, read_uhfk_green, read_uhfk_order_parameters,
@@ -110,4 +118,6 @@ __all__ = [
     "INVENTORY_SCHEMA", "INVENTORY_SCHEMA_VERSION",
     "Problem", "ScanTable", "scan", "COLUMN_TYPES", "PROBLEM_KINDS", "SEVERITIES",
     "ORDER_OPTION_KEYS", "OBSERVABLES", "DEFAULT_OBSERVABLES",
+    "POINT_GROUPS", "GapSymmetry", "decompose", "gap_symmetry",
+    "lattice_point_groups",
 ]
