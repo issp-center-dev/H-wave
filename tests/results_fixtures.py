@@ -137,6 +137,12 @@ Fixtures (each later task adds the ones it uses):
   ``input_nc.toml``: ``solver_mode = "iteration"``, ``max_iter = 3``,
   outputs ``eigenvalue_nc.dat``/``gap_nc.dat`` (nan, ``eigen_converged =
   false``).
+* ``sc_1orb_dwave``: a one-orbital square lattice with nearest-neighbour
+  hopping only (sample/RPA/input/geom.dat; t = 1 on (+-1, 0, 0) and
+  (0, +-1, 0)) and CoulombIntra U = 2, reduced RPA at T 0.3, filling 0.4,
+  CellShape [8, 8, 1], Nmat 64 (``chi0q``, ``chiq``), then hwave_sc
+  (static, singlet, ``solver_mode = "eigenvalue"``, ``chi0q_mode =
+  "load"``, 4 eigenvalues): a pure d_{x^2-y^2} (C4v B1) gap.
 * ``sc_legacy``: **not run**; tests/sc/legacy_golden/eigenvalue.dat (no
   ``eigen_converged``) with the ``rpa_legacy`` input plus the
   ``[eliashberg]`` table of tests/sc/legacy_golden/generate_golden.py.
@@ -948,6 +954,41 @@ def _build_sc_static_not_converged(dest):
     return toml
 
 
+def _sc_1orb_dwave_config():
+    return {
+        "log": {"print_level": 0},
+        "mode": {"mode": "RPA", "calc_scheme": "reduced", "param": {
+            "T": 0.3, "filling": 0.4, "CellShape": [8, 8, 1],
+            "SubShape": [1, 1, 1], "Nmat": 64}},
+        "file": {"input": {"path_to_input": "./", "interaction": {
+            "path_to_input": "./", "Geometry": "geom.dat",
+            "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat"}},
+            "output": {"path_to_output": "output", "chi0q": "chi0q",
+                       "chiq": "chiq"}},
+        "eliashberg": {"solver_mode": "eigenvalue", "chi0q_mode": "load",
+                       "pairing_type": "singlet", "num_eigenvalues": 4},
+    }
+
+
+def _build_sc_1orb_dwave(dest):
+    # nearest-neighbour hopping only, so the model has the full C4v symmetry
+    dest.mkdir(parents=True)
+    shutil.copy(_RPA_SAMPLE / "geom.dat", dest / "geom.dat")
+    rows = ((-1, 0), (0, -1), (0, 1), (1, 0))
+    (dest / "transfer.dat").write_text(
+        "Transfer (nearest neighbours)\n1\n4\n 1 1 1 1\n" + "".join(
+            "{:4d} {:4d}    0    1    1  1.000000000000  0.000000000000\n".format(*r)
+            for r in rows))
+    (dest / "coulombintra.dat").write_text(
+        "CoulombIntra\n1\n1\n 1\n   0    0    0    1    1   2.000000000000"
+        "   0.000000000000\n")
+    toml = dest / "input.toml"
+    _write_toml(toml, _sc_1orb_dwave_config())
+    _run(toml)
+    _run_sc(toml)
+    return toml
+
+
 def _build_sc_legacy(dest):
     # not run: the committed eigenvalue.dat written before the eigen
     # reporting contract (no eigen_converged) with the rpa_legacy input and
@@ -1194,6 +1235,7 @@ _BUILDERS = {
     "flex_bond_five_steps": _build_flex_bond_five_steps,
     "flex_so_bond_sidecar": _build_flex_so_bond_sidecar,
     "sc_static": _build_sc_static,
+    "sc_1orb_dwave": _build_sc_1orb_dwave,
     "sc_static_triplet": _build_sc_static_triplet,
     "so_rpa": _build_so_rpa,
     "so_flex": _build_so_flex,

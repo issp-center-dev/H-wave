@@ -14,6 +14,7 @@ import tomli
 
 from hwave.results import (
     MissingOutputError, UnsupportedLayoutError, read_pairing_gap)
+from hwave.results import symmetry as results_symmetry
 from hwave.results import _io
 from hwave.results import pairing as results_pairing
 from hwave.results._lattice import ScLattice, sc_geometry, sc_lattice, sc_mesh
@@ -21,9 +22,9 @@ from hwave.results.run import as_run
 from hwave.results.symmetry import (
     POINT_GROUPS, GapSymmetry, _actions, _compatible, _dominant, _frame, _gathers,
     _group, _InvalidGap, _InvalidLattice, _LatticeNotSymmetric, _MeshNotInvariant,
-    _validate_lattice, _ZeroGap, decompose, lattice_point_groups)
+    _validate_lattice, _ZeroGap, decompose, gap_symmetry, lattice_point_groups)
 from tests.results_fixtures import (
-    _write_toml, assert_deep_frozen, copy_fixture, fixture)
+    _run_sc, _write_toml, assert_deep_frozen, copy_fixture, fixture, run_input)
 
 SQUARE = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 TRIANGULAR = [[1.0, 0.0, 0.0], [0.5, math.sqrt(3.0) / 2.0, 0.0], [0.0, 0.0, 1.0]]
@@ -780,6 +781,44 @@ class TestDecompose(unittest.TestCase):
         self.assertWeights(_decompose(values.tolist(), mesh=(8, 8, 1)),
                            dict(reference.weights))
 
+    def test_extreme_magnitudes(self):
+        phi = _square()
+        values = _gap(_mix(phi["B1"], phi["A1"], 0.3, 0.7))
+        reference = _decompose(values)
+        # components near the largest float: |gap| overflows, the components
+        # do not
+        huge = values / np.max(np.abs(values)) * 1.5e308
+        self.assertTrue(np.all(np.isfinite(huge)))
+        self.assertWeights(_decompose(huge), dict(reference.weights))
+        both = huge.real + 1j * huge.real
+        self.assertFalse(np.all(np.isfinite(np.abs(both))))
+        self.assertWeights(_decompose(both), dict(reference.weights))
+        # a subnormal gap is refused (too few significant bits), as a
+        # ValueError, never an internal error
+        for tiny in (1e-310, 5e-324):
+            with self.assertRaises(_InvalidGap, msg=tiny) as ctx:
+                _decompose(values / np.max(np.abs(values)) * tiny)
+            self.assertIn("subnormal", str(ctx.exception))
+
+    def test_empty_frequency_axis(self):
+        with self.assertRaises(_InvalidGap) as ctx:
+            _decompose(np.zeros((1, 1, 8, 8, 1, 0), dtype=complex))
+        self.assertIn("frequency axis", str(ctx.exception))
+        self.assertIn("nω = 0", str(ctx.exception))
+
+    def test_direct_construction_messages(self):
+        base = dict(point_group="C4v", dominant="A1",
+                    labels=dict(_group("C4v").labels), parity_consistent=None,
+                    frequency="static", converged=None, sources=(), meta={})
+        weights = {g: 0.0 for g in C4V_IRREPS}
+        with self.assertRaises(ValueError) as ctx:
+            GapSymmetry(weights=dict(weights, A1=1.5, B1=-0.5), **base)
+        self.assertIn("[-1e-12, 1 + 1e-10]", str(ctx.exception))
+        with self.assertRaises(ValueError) as ctx:
+            GapSymmetry(weights=dict(weights, A1=0.9), **base)
+        self.assertIn("they deviate from 1 by 0.1, more than 1e-10",
+                      str(ctx.exception))
+
     def test_frozen_result(self):
         result = _decompose(_gap(_square()["B1"]))
         assert_deep_frozen(result)
@@ -804,6 +843,351 @@ class TestDecompose(unittest.TestCase):
                                        axis=4))
         self.assertEqual(layered.meta["action_basis"], "a1,a2,a3")
         self.assertWeights(layered, {"B1": 1.0})
+
+
+# ------------------------------------------------------- gap_symmetry on runs
+
+#: recorded at implementation (flex_1orb_dynamic, C4v): a pure B1 gap
+#: (the other weights below 1e-29)
+FLEX_DOMINANT = "B1"
+FLEX_WEIGHTS = {"A1": 0.0, "A2": 0.0, "B1": 1.0, "B2": 0.0, "E": 0.0}
+ORBITAL_HINT = "the decomposition needs orbital representation matrices, not available yet"
+HAMILTONIAN_NOTE = ("the Hamiltonian's symmetry is not checked: the weights describe "
+                    "the gap only")
+#: the C4v character table (classes E, 2C4, C2, 2σv, 2σd), for the oracle
+_C4V_TABLE = {"A1": (1, 1, 1, 1, 1), "A2": (1, 1, 1, -1, -1), "B1": (1, -1, 1, 1, -1),
+              "B2": (1, -1, 1, -1, 1), "E": (2, 0, -2, 0, 0)}
+#: the eight operations of the unit square on mesh indices, with their class
+_SQUARE_MAPS = ((0, lambda i, j: (i, j)), (1, lambda i, j: (j, -i)),
+                (1, lambda i, j: (-j, i)), (2, lambda i, j: (-i, -j)),
+                (3, lambda i, j: (i, -j)), (3, lambda i, j: (-i, j)),
+                (4, lambda i, j: (j, i)), (4, lambda i, j: (-j, -i)))
+
+
+def _oracle_weights(values):
+    """C4v weights of a static ``(N, N)`` array by explicit index maps."""
+    n = values.shape[0]
+    i, j = np.indices(values.shape)
+    moved = [(cls, values[tuple(np.mod(m(i, j), n))]) for cls, m in _SQUARE_MAPS]
+    norm = np.sum(np.abs(values) ** 2)
+    out = {}
+    for irrep, chars in _C4V_TABLE.items():
+        proj = sum(chars[cls] * x for cls, x in moved) * chars[0] / 8.0
+        out[irrep] = float(np.sum(np.abs(proj) ** 2) / norm)
+    return out
+
+
+def _odd_fraction(gap):
+    """``Σ|Δ − Δ(−k)|² / (4 Σ|Δ|²)`` over every axis of a one-orbital gap."""
+    flipped = gap
+    for axis in (2, 3, 4):
+        n = gap.shape[axis]
+        flipped = np.take(flipped, (-np.arange(n)) % n, axis=axis)
+    return float(np.sum(np.abs(gap - flipped) ** 2) / (4.0 * np.sum(np.abs(gap) ** 2)))
+
+
+def _replacing_gap(**changes):
+    """A stand-in for ``pairing._read_pairing_gap`` returning the real gap
+    with ``changes`` applied (``meta`` entries merged)."""
+    real = results_pairing._read_pairing_gap
+    meta_changes = changes.pop("meta", {})
+
+    def fake(*args, **kwargs):
+        gap = real(*args, **kwargs)
+        meta = dict(gap.meta)
+        meta.update(meta_changes)
+        return dataclasses.replace(gap, meta=meta, **changes)
+    return mock.patch.object(results_pairing, "_read_pairing_gap", side_effect=fake)
+
+
+class TestGapSymmetryRuns(unittest.TestCase):
+    """``gap_symmetry`` on real hwave_sc runs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dwave = fixture("sc_1orb_dwave")
+        cls.flex = fixture("flex_1orb_dynamic")
+
+    def test_dwave_run(self):
+        result = gap_symmetry(self.dwave, point_group="C4v")
+        self.assertEqual(result.dominant, "B1")
+        self.assertGreaterEqual(result.weights["B1"], 1.0 - 1e-8)
+        self.assertIs(result.parity_consistent, True)
+        self.assertIs(result.converged, True)
+        self.assertEqual(result.frequency, "static")
+        self.assertEqual(result.point_group, "C4v")
+        self.assertEqual(result.labels["B1"], "d_{x²−y²}")
+        self.assertEqual(result.sources[-1].name, "geom.dat")
+        gap = read_pairing_gap(self.dwave)
+        self.assertEqual(result.sources[:-1], gap.sources)
+        self.assertEqual(result.meta["action_basis"], "a1,a2")
+        self.assertEqual(result.meta["hamiltonian_symmetry"], "not checked")
+        self.assertIn(HAMILTONIAN_NOTE, result.meta["notes"])
+        self.assertNotIn("parity_note", result.meta)
+        self.assertLessEqual(result.completeness_residual, 1e-10)
+        assert_deep_frozen(result)
+        self.assertEqual(lattice_point_groups(self.dwave), ("C4v",))
+
+    def test_brute_force_oracle(self):
+        result = gap_symmetry(self.dwave, point_group="C4v")
+        values = read_pairing_gap(self.dwave).gap[0, 0, :, :, 0]
+        for irrep, weight in _oracle_weights(values).items():
+            self.assertAlmostEqual(result.weights[irrep], weight, delta=1e-12,
+                                   msg=irrep)
+
+    def test_odd_weight_vs_parity_residual(self):
+        result = gap_symmetry(self.dwave, point_group="C4v")
+        gap = read_pairing_gap(self.dwave)
+        self.assertAlmostEqual(result.weights["E"], _odd_fraction(gap.gap),
+                               delta=1e-12)
+        n_k = gap.gap[0, 0].size
+        self.assertLessEqual(result.weights["E"],
+                             n_k * gap.parity_residual ** 2 / 4.0 + 1e-15)
+
+    def test_flex_dynamic_run(self):
+        result = gap_symmetry(self.flex, point_group="C4v")
+        gap = read_pairing_gap(self.flex)
+        self.assertEqual(result.frequency, "dynamic")
+        self.assertEqual(gap.meta["sector_selection"], "channel")
+        self.assertLessEqual(result.completeness_residual, 1e-10)
+        self.assertIs(result.parity_consistent, True)
+        self.assertIs(result.converged, gap.converged)
+        self.assertAlmostEqual(result.weights["E"], _odd_fraction(gap.gap),
+                               delta=1e-12)
+        n_total = gap.gap[0, 0].size          # N_k · nω
+        self.assertLessEqual(result.weights["E"],
+                             n_total * gap.parity_residual ** 2 / 4.0 + 1e-15)
+        self.assertEqual(result.dominant, FLEX_DOMINANT)
+        for irrep, weight in FLEX_WEIGHTS.items():
+            self.assertAlmostEqual(result.weights[irrep], weight, delta=1e-6,
+                                   msg=irrep)
+
+
+class TestGapSymmetryCopies(unittest.TestCase):
+    """``gap_symmetry`` on edited copies of ``sc_1orb_dwave``."""
+
+    def test_hand_written_gap_dat(self):
+        toml = copy_fixture("sc_1orb_dwave")
+        lines = ["# kx ky kz Re(sigma_00) Im(sigma_00)"]
+        for i in range(8):
+            for j in range(8):
+                kx, ky = (2.0 * np.pi * n / 8 for n in (i, j))
+                value = np.cos(kx) - np.cos(ky)
+                kx, ky = (k - 2.0 * np.pi if k > np.pi else k for k in (kx, ky))
+                lines.append("{:.8f} {:.8f} {:.8f} {:.8e} {:.8e}".format(
+                    kx, ky, 0.0, value, 0.0))
+        (toml.parent / "output" / "gap.dat").write_text("\n".join(lines) + "\n")
+        result = gap_symmetry(toml, point_group="C4v")
+        self.assertEqual(result.dominant, "B1")
+        self.assertAlmostEqual(result.weights["B1"], 1.0, delta=1e-7)
+        self.assertIs(result.parity_consistent, True)
+
+    def test_attractive_u_swave(self):
+        # the same model with U = -1, rerun: an s-wave (A1) gap
+        toml = copy_fixture("sc_1orb_dwave")
+        intra = toml.parent / "coulombintra.dat"
+        text = intra.read_text()
+        self.assertEqual(text.count("2.000000000000"), 1)
+        intra.write_text(text.replace("2.000000000000", "-1.000000000000"))
+        run_input(toml)
+        _run_sc(toml)
+        result = gap_symmetry(toml, point_group="C4v")
+        self.assertEqual(result.dominant, "A1")
+        self.assertGreaterEqual(result.weights["A1"], 1.0 - 1e-8)
+        self.assertIs(result.parity_consistent, True)
+        self.assertIs(result.converged, True)
+        values = read_pairing_gap(toml).gap[0, 0, :, :, 0]
+        for irrep, weight in _oracle_weights(values).items():
+            self.assertAlmostEqual(result.weights[irrep], weight, delta=1e-12,
+                                   msg=irrep)
+
+    def _triangular_copy(self):
+        toml = copy_fixture("sc_1orb_dwave")
+        (toml.parent / "geom.dat").write_text(
+            "1.0 0.0 0.0\n0.5 {!r} 0.0\n0.0 0.0 1.0\n1\n0.0 0.0 0.0\n".format(
+                math.sqrt(3.0) / 2.0))
+        return toml
+
+    def test_c4v_on_triangular_refused(self):
+        toml = self._triangular_copy()
+        geom = toml.parent / "geom.dat"
+        with self.assertRaises(UnsupportedLayoutError) as ctx:
+            gap_symmetry(toml, point_group="C4v")
+        self.assertEqual(ctx.exception.path.resolve(), geom.resolve())
+        self.assertIn("C6v", ctx.exception.hint)
+        self.assertIn("this lattice and mesh support C6v", ctx.exception.hint)
+        self.assertEqual(lattice_point_groups(toml), ("C6v",))
+        # the decomposition runs in C6v (the gap is not the model's, but it
+        # is a function on the mesh)
+        result = gap_symmetry(toml, point_group="C6v")
+        self.assertLessEqual(result.completeness_residual, 1e-10)
+
+    def test_nx_ne_ny_refused(self):
+        toml = copy_fixture("sc_1orb_dwave")
+        _edit_toml(toml, lambda c: c["mode"]["param"].update(CellShape=[8, 4, 1]))
+        run_input(toml)
+        _run_sc(toml)
+        self.assertEqual(read_pairing_gap(toml).gap.shape[2:], (8, 4, 1))
+        with self.assertRaises(UnsupportedLayoutError) as ctx:
+            gap_symmetry(toml, point_group="C4v")
+        self.assertEqual(ctx.exception.path.resolve(), toml.resolve())
+        self.assertEqual(ctx.exception.hint, "the lattice and k mesh are not invariant "
+                         "under any supported group (C4v, C6v)")
+        self.assertEqual(lattice_point_groups(toml), ())
+
+    def test_nan_geometry_raises(self):
+        toml = copy_fixture("sc_1orb_dwave")
+        geom = toml.parent / "geom.dat"
+        lines = geom.read_text().splitlines()
+        lines[1] = "  nan 1.0 0.0"
+        geom.write_text("\n".join(lines) + "\n")
+        for call in (lambda: lattice_point_groups(toml),
+                     lambda: gap_symmetry(toml, point_group="C4v")):
+            with self.assertRaises(UnsupportedLayoutError) as ctx:
+                call()
+            self.assertEqual(ctx.exception.path.resolve(), geom.resolve())
+            self.assertIn("geom.dat", str(ctx.exception))
+        self.assertEqual(ctx.exception.hint,
+                         "fix the lattice vectors of the Geometry file")
+
+    def test_zero_gap_refused(self):
+        toml = copy_fixture("sc_1orb_dwave")
+        gap_file = toml.parent / "output" / "gap.dat"
+        lines = gap_file.read_text().splitlines()
+        rows = [" ".join(line.split()[:3] + ["0.00000000e+00"] * 2)
+                for line in lines[1:]]
+        gap_file.write_text("\n".join(lines[:1] + rows) + "\n")
+        with self.assertRaises(UnsupportedLayoutError) as ctx:
+            gap_symmetry(toml, point_group="C4v")
+        self.assertEqual(ctx.exception.path.resolve(), gap_file.resolve())
+        self.assertEqual(ctx.exception.hint, "regenerate the gap with hwave_sc")
+        self.assertIn("zero", str(ctx.exception))
+
+    def test_exception_order(self):
+        # the lattice and the mesh are read before the gap: unlike
+        # read_pairing_gap, a bad CellShape wins over a bad frequency, and a
+        # missing Geometry over a bad CellShape and over a missing gap.dat
+        toml = copy_fixture("sc_1orb_dwave")
+        _edit_toml(toml, lambda c: (c["eliashberg"].update(frequency="bogus"),
+                                    c["mode"]["param"].update(CellShape=[0, 8, 1])))
+        with self.assertRaises(UnsupportedLayoutError) as ctx:
+            gap_symmetry(toml, point_group="C4v")
+        self.assertIn("CellShape", str(ctx.exception))
+        (toml.parent / "geom.dat").unlink()
+        with self.assertRaises(MissingOutputError) as ctx:
+            gap_symmetry(toml, point_group="C4v")
+        self.assertIn("geom.dat", str(ctx.exception))
+        toml = copy_fixture("sc_1orb_dwave")
+        (toml.parent / "geom.dat").unlink()
+        (toml.parent / "output" / "gap.dat").unlink()
+        with self.assertRaises(MissingOutputError) as ctx:
+            gap_symmetry(toml, point_group="C4v")
+        self.assertIn("geom.dat", str(ctx.exception))
+        # a bad frequency alone is the gap reader's refusal
+        toml = copy_fixture("sc_1orb_dwave")
+        _edit_toml(toml, lambda c: c["eliashberg"].update(frequency="bogus"))
+        with self.assertRaises(UnsupportedLayoutError) as ctx:
+            gap_symmetry(toml, point_group="C4v")
+        self.assertIn("[eliashberg] frequency = 'bogus'", str(ctx.exception))
+        # the arguments before any file: a bad point group with no input
+        with self.assertRaises(ValueError) as ctx:
+            gap_symmetry(toml.parent / "absent.toml", point_group="D4h")
+        self.assertNotIsInstance(ctx.exception, UnsupportedLayoutError)
+
+    def test_not_converged(self):
+        toml = fixture("sc_1orb_dwave")
+        note = results_pairing.LAST_ITERATE_NOTE
+        with _replacing_gap(converged=False, meta={"notes": [note]}):
+            result = gap_symmetry(toml, point_group="C4v")
+        self.assertIs(result.converged, False)
+        self.assertIn(note, result.meta["notes"])
+        self.assertIn(HAMILTONIAN_NOTE, result.meta["notes"])
+
+    def test_parity_rules(self):
+        toml = fixture("sc_1orb_dwave")
+        # a triplet B1 gap breaks the parity; an odd one does not
+        with _replacing_gap(pairing_type="triplet"):
+            self.assertIs(gap_symmetry(toml, point_group="C4v").parity_consistent,
+                          False)
+        real = read_pairing_gap(toml)
+        kx = 2.0 * np.pi * real.k_fractional[0][:, None, None]
+        odd = np.broadcast_to(np.sin(kx), real.gap.shape[2:])[None, None]
+        with _replacing_gap(pairing_type="triplet", gap=odd.astype(complex)):
+            result = gap_symmetry(toml, point_group="C4v")
+        self.assertEqual(result.dominant, "E")
+        self.assertIs(result.parity_consistent, True)
+        with _replacing_gap(gap=odd.astype(complex)):
+            self.assertIs(gap_symmetry(toml, point_group="C4v").parity_consistent,
+                          False)
+        # an unknown pairing type is not checked
+        with _replacing_gap(pairing_type=None):
+            result = gap_symmetry(toml, point_group="C4v")
+        self.assertIsNone(result.parity_consistent)
+        self.assertIn("pairing type", result.meta["parity_note"])
+        # a dynamic gap outside the channel sector is not checked
+        dyn = real.gap[..., None]
+        with _replacing_gap(frequency="dynamic", gap=dyn,
+                            meta={"sector_selection": "strict"}):
+            result = gap_symmetry(toml, point_group="C4v")
+        self.assertEqual(result.frequency, "dynamic")
+        self.assertIsNone(result.parity_consistent)
+        self.assertEqual(result.meta["parity_note"],
+                         "odd-frequency pairing reverses the spatial parity; not "
+                         "checked for sector_selection = 'strict'")
+        with _replacing_gap(frequency="dynamic", gap=dyn,
+                            meta={"sector_selection": "channel"}):
+            self.assertIs(gap_symmetry(toml, point_group="C4v").parity_consistent,
+                          True)
+
+    def test_geometry_read_once(self):
+        toml = fixture("sc_1orb_dwave")
+        with mock.patch.object(_io, "read_geometry", wraps=_io.read_geometry) as spy:
+            gap_symmetry(toml, point_group="C4v")
+        self.assertEqual(spy.call_count, 1)
+        with mock.patch.object(_io, "read_geometry", wraps=_io.read_geometry) as spy:
+            read_pairing_gap(toml)
+        self.assertGreaterEqual(spy.call_count, 1)
+
+
+class TestGapSymmetryRefusals(unittest.TestCase):
+    """Runs outside the scope (one orbital, not spin-orbital) and bad
+    arguments."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.two_orbital = fixture("sc_static")
+        cls.so = fixture("so_rpa")
+
+    def _refused(self, toml):
+        with mock.patch.object(results_pairing, "_read_pairing_gap",
+                               side_effect=AssertionError("gap read")) as reader:
+            with self.assertRaises(UnsupportedLayoutError) as ctx:
+                gap_symmetry(toml, point_group="C4v")
+        reader.assert_not_called()
+        self.assertEqual(ctx.exception.hint, ORBITAL_HINT)
+        self.assertEqual(ctx.exception.path.name, "geom.dat")
+        return ctx.exception
+
+    def test_two_orbital_refused(self):
+        exc = self._refused(self.two_orbital)
+        self.assertIn("2 orbitals", str(exc))
+
+    def test_spin_orbital_refused(self):
+        exc = self._refused(self.so)
+        self.assertIn("spin-orbital", str(exc))
+
+    def test_bad_arguments(self):
+        with mock.patch.object(results_symmetry, "sc_lattice",
+                               side_effect=AssertionError("read")) as reader:
+            for kwargs in (dict(point_group="D4h"), dict(point_group="c4v"),
+                           dict(point_group=None),
+                           dict(point_group="C4v", lattice_tol=-1),
+                           dict(point_group="C4v", lattice_tol=float("nan")),
+                           dict(point_group="C4v", lattice_tol=True)):
+                with self.assertRaises(ValueError, msg=kwargs) as ctx:
+                    gap_symmetry(self.two_orbital, **kwargs)
+                self.assertNotIsInstance(ctx.exception, UnsupportedLayoutError)
+        reader.assert_not_called()
 
 
 if __name__ == "__main__":

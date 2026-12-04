@@ -1,5 +1,9 @@
 """Lattice point groups for the gap of a one-orbital hwave_sc run.
 
+:func:`decompose` gives the weights of an in-memory gap in the irreducible
+representations of a point group; :func:`gap_symmetry` reads the gap, the
+lattice vectors and the k mesh of a hwave_sc run and decomposes it.
+
 The supported groups, :data:`POINT_GROUPS`, are C4v (square lattices) and
 C6v (triangular lattices), acting in the plane of the lattice vectors a1
 and a2. :func:`lattice_point_groups` lists the groups that a run's lattice
@@ -39,12 +43,14 @@ from typing import Optional
 
 import numpy as np
 
+from hwave.results import pairing as _pairing
 from hwave.results._frozen import _freeze, _read_only
 from hwave.results._lattice import sc_lattice
 from hwave.results.errors import UnsupportedLayoutError
 from hwave.results.run import as_run
 
-__all__ = ["POINT_GROUPS", "GapSymmetry", "decompose", "lattice_point_groups"]
+__all__ = ["POINT_GROUPS", "GapSymmetry", "decompose", "gap_symmetry",
+           "lattice_point_groups"]
 
 #: the point groups this module supports
 POINT_GROUPS = ("C4v", "C6v")
@@ -463,12 +469,13 @@ class GapSymmetry:
             if (not _is_real(value) or not math.isfinite(value)
                     or not -_TIE_TOL <= value <= 1.0 + _COMPLETENESS_TOL):
                 raise ValueError("GapSymmetry.weights[{!r}] must be a finite real "
-                                 "number in [0, 1], got {!r}".format(irrep, value))
+                                 "number in [-{:g}, 1 + {:g}], got {!r}".format(
+                                     irrep, _TIE_TOL, _COMPLETENESS_TOL, value))
         weights = {irrep: float(weights[irrep]) for irrep in irreps}
         residual = abs(1.0 - math.fsum(weights.values()))
         if not residual <= _COMPLETENESS_TOL:
-            raise ValueError("GapSymmetry.weights are inconsistent: they sum to 1 "
-                             "within {:.3g}, more than {:g}".format(
+            raise ValueError("GapSymmetry.weights are inconsistent: they deviate "
+                             "from 1 by {:.3g}, more than {:g}".format(
                                  residual, _COMPLETENESS_TOL))
         labels = self._keyed("labels", irreps)
         if not all(isinstance(labels[g], str) for g in irreps):
@@ -634,7 +641,15 @@ def decompose(gap, *, mesh_shape, lattice_vectors, point_group, k_fractional,
 
     The weights are ``w_Γ = Σ |P_Γ Δ|² / Σ |Δ|²`` (sums over k and
     frequency) with ``P_Γ = (d_Γ/|G|) Σ_g χ_Γ(g) O_g`` and
-    ``(O_g Δ)(k) = Δ(g⁻¹k)`` on the mesh; they sum to 1 within 1e-10."""
+    ``(O_g Δ)(k) = Δ(g⁻¹k)`` on the mesh; they sum to 1 within 1e-10. The
+    weights are computed on ``Δ / s``, ``s`` the largest real or imaginary
+    component, so no square under- or overflows; a gap whose ``s`` is
+    subnormal is refused.
+
+    Memory: one gathered copy of the gap per symmetry operation (8 in C4v,
+    12 in C6v) is kept, plus the normalised gap and one projection, each
+    ``16 Nx Ny Nz nω`` bytes: a 64 x 64 dynamic gap with 2048 frequencies
+    (128 MB) needs about 1.8 GB."""
     group = _group(point_group)
     mesh = _check_mesh(mesh_shape)
     lattice, tol = _validate_lattice(lattice_vectors, lattice_tol)
@@ -657,19 +672,30 @@ def decompose(gap, *, mesh_shape, lattice_vectors, point_group, k_fractional,
     if values.shape[2:5] != mesh:
         raise _InvalidGap("the k axes of the gap have shape {}, but mesh_shape is {}"
                           .format(values.shape[2:5], mesh))
+    if values.ndim == 6 and values.shape[5] == 0:
+        raise _InvalidGap("the frequency axis of the gap is empty (nω = 0); a dynamic "
+                          "gap needs at least one frequency")
     finite = np.isfinite(values)
     if not finite.all():
         first = tuple(int(i) for i in np.argwhere(~finite)[0])
         raise _InvalidGap("gap is not finite at index {}: {!r}".format(
             first, complex(values[first])))
-    scale = float(np.max(np.abs(values)))
+    # the largest real or imaginary component: finite, unlike |Δ| of a gap
+    # whose components are near the largest float
+    scale = max(float(np.max(np.abs(values.real))), float(np.max(np.abs(values.imag))))
     if scale == 0.0:
         raise _ZeroGap("the gap is zero everywhere")
+    if scale < np.finfo(np.float64).tiny:
+        raise _InvalidGap("the largest component of the gap, {:.3g}, is subnormal: it "
+                          "has too few significant digits for the weights; rescale "
+                          "the gap".format(scale))
     _check_k_fractional(k_fractional, mesh)
     actions, deviation, basis = _checked_actions(lattice, group, mesh, tol)
 
     nk = mesh[0] * mesh[1] * mesh[2]
-    X = (values / scale).reshape(nk, -1)
+    # each part divided by the scale: every component of X is at most 1 in
+    # magnitude, and the largest is 1, so 1 <= norm <= 2 nk nω
+    X = (values.real / scale + 1j * (values.imag / scale)).reshape(nk, -1)
     norm = float(np.sum(np.abs(X) ** 2))
     gathered = [X[idx] for idx in _gathers(actions, mesh)]
     order = len(group.elements)
@@ -701,3 +727,137 @@ def decompose(gap, *, mesh_shape, lattice_vectors, point_group, k_fractional,
         sources=(), meta={"lattice_deviation": float(deviation),
                           "action_basis": basis,
                           "hamiltonian_symmetry": "not checked", "notes": notes})
+
+
+# ------------------------------------------------- the gap of a hwave_sc run
+
+#: the hint of a run outside the scope (one orbital, not spin-orbital)
+_ORBITAL_HINT = ("the decomposition needs orbital representation matrices, not "
+                 "available yet")
+_HAMILTONIAN_NOTE = ("the Hamiltonian's symmetry is not checked: the weights "
+                     "describe the gap only")
+#: the largest weight of the irreps of the other k parity in a gap of a
+#: definite spin parity
+_PARITY_TOL = 1e-8
+
+
+def _group_hint(lattice_vectors, mesh, tol):
+    groups = _compatible(lattice_vectors, mesh, tol)
+    if groups:
+        return "this lattice and mesh support {}".format(", ".join(groups))
+    return ("the lattice and k mesh are not invariant under any supported group "
+            "({})".format(", ".join(POINT_GROUPS)))
+
+
+def _parity(result, gap):
+    """``(parity_consistent, parity_note)`` of the weights of ``result`` for
+    the gap ``gap`` (a :class:`~hwave.results.pairing.PairingGap`)."""
+    if gap.pairing_type not in ("singlet", "triplet"):
+        return None, ("no spin parity to check: the pairing type of the gap is {!r}"
+                      .format(gap.pairing_type))
+    selection = gap.meta.get("sector_selection")
+    if gap.frequency != "static" and selection != "channel":
+        return None, ("odd-frequency pairing reverses the spatial parity; not checked "
+                      "for sector_selection = {!r}".format(selection))
+    odd = _GROUPS[result.point_group].odd
+    if gap.pairing_type == "singlet":
+        other = math.fsum(w for g, w in result.weights.items() if g in odd)
+    else:
+        other = math.fsum(w for g, w in result.weights.items() if g not in odd)
+    return other < _PARITY_TOL, None
+
+
+def gap_symmetry(run_or_toml, *, point_group, base_dir=None, legacy=False,
+                 lattice_tol=1e-6):
+    """The weights of the gap of the hwave_sc run of ``run_or_toml`` (a
+    :class:`~hwave.results.Run` or its input TOML file) in the irreducible
+    representations of ``point_group`` (:func:`decompose`).
+
+    The run must have one orbital (Geometry norb 1) and not be
+    spin-orbital; the gap is read with
+    :func:`~hwave.results.read_pairing_gap` (``legacy`` is passed on), the
+    lattice vectors and the k mesh as hwave_sc reads them, the Geometry
+    file once. ``point_group`` is the caller's choice: the Hamiltonian is
+    not checked (``meta["hamiltonian_symmetry"]`` and a note say so);
+    :func:`lattice_point_groups` lists the groups the lattice and the mesh
+    allow.
+
+    ``parity_consistent`` compares the weights with the spin parity of the
+    gap: a singlet gap must have the irreps odd under ``k -> -k`` (C4v E;
+    C6v B1, B2, E1) below 1e-8 in total, a triplet gap the even ones. It is
+    checked for static gaps and for dynamic gaps with ``sector_selection =
+    "channel"`` (the even-frequency sector); otherwise it is None with
+    ``meta["parity_note"]``. ``converged`` is the gap's; a gap that is not
+    converged carries its note in ``meta["notes"]``. ``sources`` are the
+    gap's files, then the Geometry file.
+
+    Raises ValueError for a ``point_group`` not in :data:`POINT_GROUPS` and
+    a ``lattice_tol`` that is not a finite real number >= 0, before any
+    file is read. Then, in this order: the errors of reading the run's
+    input; the Geometry file (missing: MissingOutputError) and the k mesh
+    (CellShape, SubShape: UnsupportedLayoutError), as
+    :func:`lattice_point_groups`; UnsupportedLayoutError naming the
+    Geometry file for a spin-orbital run or one with more than one
+    orbital; the errors of :func:`~hwave.results.read_pairing_gap`; and
+    UnsupportedLayoutError for the decomposition: lattice vectors that are
+    not finite, singular or collinear, or not symmetric under the group
+    (the Geometry file), a k mesh the group does not map onto itself (the
+    input file), a gap that is zero or breaks the array contract (the gap
+    file)."""
+    group = _group(point_group)
+    tol = _check_tol(lattice_tol)
+    run = as_run(run_or_toml, base_dir=base_dir)
+    lattice = sc_lattice(run)
+    geometry = lattice.geometry
+    if run._sc_spin_orbital:
+        raise UnsupportedLayoutError(
+            "the run of {} is spin-orbital ([mode] enable_spin_orbital); the "
+            "point-group decomposition reads one-orbital gaps that are not "
+            "spin-orbital".format(run.input_path), path=geometry.source,
+            hint=_ORBITAL_HINT)
+    if geometry.norb != 1:
+        raise UnsupportedLayoutError(
+            "Geometry file {} declares {} orbitals; the point-group decomposition "
+            "reads one-orbital gaps only".format(geometry.source, geometry.norb),
+            path=geometry.source, hint=_ORBITAL_HINT)
+    gap = _pairing._read_pairing_gap(run, legacy=legacy, with_vectors=False,
+                                     lattice=lattice)
+    try:
+        result = decompose(gap.gap, mesh_shape=lattice.mesh,
+                           lattice_vectors=geometry.lattice_vectors,
+                           point_group=group.name, k_fractional=gap.k_fractional,
+                           lattice_tol=tol)
+    except _InvalidLattice as exc:
+        raise UnsupportedLayoutError(
+            "Geometry file {}: the lattice vectors (lines 1-3) cannot be used: {}"
+            .format(geometry.source, exc), path=geometry.source,
+            hint="fix the lattice vectors of the Geometry file") from None
+    except _LatticeNotSymmetric as exc:
+        raise UnsupportedLayoutError(
+            "Geometry file {}: the lattice does not have the symmetry of {}: {}"
+            .format(geometry.source, group.name, exc), path=geometry.source,
+            hint=_group_hint(geometry.lattice_vectors, lattice.mesh, tol)) from None
+    except _MeshNotInvariant as exc:
+        raise UnsupportedLayoutError(
+            "{}: the k mesh (CellShape) is not invariant under {}: {}".format(
+                run.input_path, group.name, exc), path=run.input_path,
+            hint=_group_hint(geometry.lattice_vectors, lattice.mesh, tol)) from None
+    except _InvalidGap as exc:
+        source = gap.sources[0]
+        raise UnsupportedLayoutError(
+            "{}: the gap cannot be decomposed: {}".format(source, exc), path=source,
+            hint="regenerate the gap with hwave_sc") from None
+
+    parity, parity_note = _parity(result, gap)
+    notes = list(result.meta["notes"]) + [_HAMILTONIAN_NOTE]
+    if gap.converged is False:
+        notes.extend(n for n in gap.meta["notes"]
+                     if n in (_pairing.LAST_ITERATE_NOTE, _pairing.ITERATION_GAP_NOTE))
+    notes.extend(n["text"] for n in gap.meta.get("legacy_notes", ()))
+    meta = dict(result.meta)
+    meta["notes"] = tuple(notes)
+    if parity_note is not None:
+        meta["parity_note"] = parity_note
+    return dataclasses.replace(
+        result, parity_consistent=parity, converged=gap.converged,
+        sources=tuple(gap.sources) + (geometry.source,), meta=meta)
