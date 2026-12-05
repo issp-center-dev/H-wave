@@ -278,7 +278,8 @@ metadata.json の最上位
        多数の計算の表のために予約されています。計画中）。
    * - ``reader_version``\ 、 ``inventory_schema_version``\ 、 ``hwave_version``
      - ``hwave.results`` の読み込み関数の版（ ``"1"``\ ）、埋め込んだ一覧の版
-       （ ``1``\ ）、H-wave の版。
+       （ ``1``\ ）、H-wave の版（書き出したコードの ``hwave.__version__``\ 。
+       H-wave のほかの来歴の記録と同じ）。
    * - ``created``\ 、 ``deterministic``
      - 書き出しの UTC 時刻（ISO 8601、秒まで）。 ``deterministic`` のときは
        ``null``\ 。それとオプションそのもの。
@@ -469,8 +470,10 @@ FREQ（松原振動数の軸）
 QGRID（運動量のメッシュ）
    ``q_index`` int64 ``[q, basis]`` index（c）。 ``q_fractional`` float64
    ``[q, basis]`` reciprocal_fractional（c、範囲 [−½, ½)）。 ``q_unit`` float64
-   ``[basis, xyz]`` inverse_length（逆格子の基本ベクトルを行に）。フィールド
-   ``q_shape``\ 。
+   ``[basis, xyz]`` inverse_length（逆格子の各基本ベクトルに沿ったメッシュの
+   デカルト座標での刻み ``b_i / N_i`` を行に、2π 込み。デカルト座標の q は
+   ``q_index @ q_unit`` で、 ``q_fractional @ q_unit`` ではありません）。
+   フィールド ``q_shape``\ 。
 
 ORDER（スピンと電荷の秩序）
    ``site_of_orbital`` int64 ``[orb]`` index。 ``site_positions`` float64
@@ -524,7 +527,9 @@ ORDER（スピンと電荷の秩序）
 
 ``bands``
    ``k_index`` int64 ``[k, basis]`` index（c）。 ``k_unit`` float64 ``[basis,
-   xyz]`` inverse_length。 ``k_cart`` float64 ``[k, xyz]`` inverse_length（c）。
+   xyz]`` inverse_length（逆格子の各基本ベクトルに沿ったメッシュのデカルト座標
+   での刻み ``b_i / N_i`` を行に、2π 込み）。 ``k_cart`` float64 ``[k, xyz]``
+   inverse_length（c、 ``k_index @ k_unit`` に等しい）。
    ``energies`` float64 ``[k, band]`` energy。 ``sort_index`` int64 ``[k,
    band]`` index。 ``with_vectors`` のとき ``eigenvectors`` complex128 ``[k,
    basis_state, band]`` dimensionless。フィールド ``single_reservoir``\ 、
@@ -769,7 +774,8 @@ JSON の値と上限
 ----
 
 ``inventory`` の外に書く元ファイルのパス（ ``sources``\ 、入力の記録、
-``options.base_dir``\ 、 ``source.input_path``\ 、来歴の元ファイル）はすべて
+``options.base_dir``\ 、 ``source.input_path``\ 、来歴の元ファイル、下に挙げる
+読み込み関数の ``meta`` のパスを持つフィールド）はすべて
 **パス対応表のキー**\ です。一覧と同じ形で、計算のルートディレクトリの中なら
 そこからの相対 POSIX パス、外なら絶対 POSIX パスです。 ``paths`` はこれらの
 キーを書き出しに対応づけます:
@@ -786,6 +792,20 @@ JSON の値と上限
 取ります。書き出しの中のファイル（ ``arrays.npz``\ 、 ``arrays.nc``\ 、
 ``input/...``\ ）は書き出しのディレクトリからの相対 POSIX パスで、 ``files`` と
 ``inputs[].copied_as`` にだけ現れます。
+
+読み込み関数の ``meta`` のうちパスを持つフィールド（ ``*`` はリストの各要素、
+``{}`` はマッピングの各キー）もパス対応表のキーで書きます:
+
+- ``scf_status``: ``meta.sources.*``\ 、 ``meta.residual_from``\ 、
+  ``meta.payload_kind``\ 、 ``meta.map_iteration``\ 、
+  ``meta.hf_density_error`` のキー（FLEX の計算）。
+- ``chi0q``\ 、 ``chiq``: ``meta.block_layout.file``\ 。
+- ``spin_charge``: ``meta.extra_members[].source``\ 。
+- ``flex_sigma``: ``meta.green``\ 。
+- ``bond_archive``: ``meta.green_file``\ 。
+
+読み込み関数のほかの文章（ ``notes``\ 、 ``legacy_notes``\ 、 ``meta`` の自由な
+文章の値）は書き換えません。
 
 入力の記録
 ----------
@@ -862,7 +882,8 @@ JSON の値と上限
   位置の同じ書き出し先（例: ``/tmp/run`` の計算に対して ``/tmp/a/out`` と
   ``/tmp/b/out``\ ）に書き出すと、 ``metadata.json`` と ``arrays.npz`` はバイト
   単位で一致します。
-- 計算のルートの中のパスはすべて相対で、ホストに依存しません。
+- 上の型付きのパスのフィールドと、読み込み関数の ``meta`` のパスを持つ
+  フィールドでは、計算のルートの中のパスはすべて相対で、ホストに依存しません。
 
 対象外: ``arrays.nc``\ （HDF5 のファイルはバイト単位で安定しません）と、元を
 指す絶対パスの文字列（ ``inventory.path_base``\ 、

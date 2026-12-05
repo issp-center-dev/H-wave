@@ -582,6 +582,25 @@ def _walk_json(value, pointer=""):
             yield from _walk_json(item, _export._pointer(pointer, i))
 
 
+def _meta_values(value, spec):
+    """The values at the key path ``spec`` of ``_export.PATH_META_FIELDS``
+    in a written ``meta`` block (``{}``: the keys of a mapping)."""
+    if value is None:
+        return
+    if not spec:
+        yield value
+        return
+    head, rest = spec[0], spec[1:]
+    if head == "*":
+        for item in value:
+            yield from _meta_values(item, rest)
+    elif head == "{}":
+        for key in value:
+            yield from _meta_values(key, rest)
+    elif isinstance(value, dict) and head in value:
+        yield from _meta_values(value[head], rest)
+
+
 @contextmanager
 def _wrapped(**wrappers):
     """Replace the extractor of each named entry by ``wrapper(original, run,
@@ -861,6 +880,44 @@ class TestJsonLimits(_ExportCase):
         self.assertEqual([s["entry"] for s in meta["skipped"]], ["scf_status"])
         self.assertEqual(len(warned), 1)
 
+    def test_set_element_pointers(self):
+        json_ = _export._Json(_export._PathMap(self.tmp))
+        value = {"s": frozenset({"b" * 20, "a" * 20, "short",
+                                 frozenset({"z" * 20, "y" * 20, 1})}),
+                 "t": {"c" * 20, "d"}}
+        with mock.patch.object(_export, "_MAX_STRING_BYTES", 10):
+            out = json_.convert(value, "/x", entry="e")
+        doc = {"x": out}
+        self.assertEqual(len(json_.notes), 5)
+        for note in json_.notes:
+            self.assertNotIn("/-", note["json_path"])
+            self.assertRegex(_resolve_pointer(doc, note["json_path"]),
+                             r"…\[truncated \d+ bytes\]$")
+        self.assertEqual(len({n["json_path"] for n in json_.notes}), 5)
+        self.assertEqual(out["s"], sorted(out["s"], key=_export._canonical))
+
+    def test_fit_drops_note_at_replaced_block(self):
+        json_ = _export._Json(_export._PathMap(self.tmp))
+        with mock.patch.object(_export, "_MAX_KEYS", 3):
+            block = json_.convert({str(i): i for i in range(5)}, "/entries/e/meta",
+                                  entry="e")
+        self.assertEqual(json_.notes, [{"json_path": "/entries/e/meta",
+                                        "kind": "mapping", "entry": "e"}])
+        meta = {"entries": {"e": {"meta": block, "fields": {"x": "y" * 400}}},
+                "truncation_notes": json_.notes}
+        size = len(_export._dumps(meta).encode("utf-8"))
+        with mock.patch.object(_export, "_MAX_TOTAL", size - 1):
+            text = _export._fit(meta, json_)
+        doc = json.loads(text)
+        notes = doc["truncation_notes"]
+        paths = [n["json_path"] for n in notes]
+        self.assertEqual(len(paths), len(set(paths)))
+        self.assertIn({"json_path": "/entries/e/meta", "kind": "size", "entry": "e"},
+                      notes)
+        self.assertNotIn({"json_path": "/entries/e/meta", "kind": "mapping",
+                          "entry": "e"}, notes)
+        self.assert_notes_resolve(doc)
+
     def test_options_limit(self):
         json_ = _export._Json(_export._PathMap(self.tmp))
         values = dict.fromkeys(_export._OPTION_KEYS)
@@ -1095,6 +1152,25 @@ class TestErrorPolicy(_ExportCase):
         self.assertIs(cm.exception, raised[0])
         self.assert_nothing_left(dest)
 
+    def test_reader_os_error(self):
+        # an OSError raised inside the reader call is a refusal: skipped
+        # without strict, the reader's own exception with strict
+        error = PermissionError(errno.EACCES, "denied")
+        with _wrapped(bands=_refusing(error)):
+            _, meta, warned = self.export(self.toml)
+        self.assertEqual([(s["entry"], s["error"]) for s in meta["skipped"]],
+                         [("bands", "PermissionError")])
+        self.assertNotIn("bands", meta["entries"])
+        self.assertIn("energy", meta["entries"])
+        self.assertEqual(len(warned), 1)
+        self.assertIn("bands", str(warned[0].message))
+        dest = self.tmp / "strict"
+        with _wrapped(bands=_refusing(error)), \
+                self.assertRaises(PermissionError) as cm:
+            hr.export(self.toml, dest, strict=True)
+        self.assertIs(cm.exception, error)
+        self.assert_nothing_left(dest)
+
     def test_ambiguous_candidates(self):
         directory = self.tmp / "loose"
         (directory / "output").mkdir(parents=True)
@@ -1322,6 +1398,9 @@ class TestArguments(_ExportCase):
             (TypeError, dict(order_options={"site_of_orbital": [True]})),
             (ValueError, dict(order_options={"site_of_orbital": [-1]})),
             (ValueError, dict(order_options={"site_of_orbital": [[0]]})),
+            # past the int64 range: refused before the conversion would wrap
+            (ValueError, dict(order_options={"site_of_orbital":
+                                             np.array([2**63], dtype=np.uint64)})),
             (TypeError, dict(order_options={"lattice_shape": (True, 1, 1)})),
             (TypeError, dict(order_options={"lattice_shape": (1, 1)})),
             (ValueError, dict(order_options={"lattice_shape": (0, 1, 1)})),
@@ -1348,6 +1427,20 @@ class TestArguments(_ExportCase):
                         hr.export(target, dest, **kwargs)
                     if isinstance(dest, Path):
                         self.assert_nothing_left(dest)
+
+    def test_site_of_orbital_int64_range(self):
+        big = np.array([2**63, 0], dtype=np.uint64)
+        self.assertLess(big.astype(np.int64).min(), 0)      # the wrap guarded against
+        dest = self.tmp / "out"
+        with self.no_open(), self.assertRaises(ValueError) as cm:
+            hr.export(self.toml, dest, order_options={"site_of_orbital": big})
+        self.assertIn("site_of_orbital", str(cm.exception))
+        self.assert_nothing_left(dest)
+        top = np.iinfo(np.int64).max
+        out = _export._check_order_options(
+            {"site_of_orbital": np.array([top], dtype=np.uint64)})
+        self.assertEqual(out["site_of_orbital"].dtype, np.int64)
+        self.assertEqual(int(out["site_of_orbital"][0]), top)
 
     def test_valid_options(self):
         _, meta, warned = self.export(
@@ -1507,6 +1600,77 @@ class TestExportRuns(_ExportCase):
         self.assertIn("flex_sigma", excluded)
         for name in meta["paths"]["files"]:
             self.assertFalse(PurePosixPath(name).is_absolute(), name)
+
+    def test_path_meta_fields(self):
+        seen = set()
+        for name in ("flex_1orb_dynamic", "flex_so_bond_chi"):
+            toml = copy_fixture(name)
+            root = str(toml.parent.resolve())
+            dest, meta, _ = self.export(toml, self.tmp / name, deterministic=True)
+            files = meta["paths"]["files"]
+            for entry, specs in _export.PATH_META_FIELDS.items():
+                if entry not in meta["entries"]:
+                    continue
+                block = meta["entries"][entry]["meta"]
+                for spec in specs:
+                    if spec[0] == "extra_members":
+                        values = [item["source"] for item in block.get(spec[0]) or ()]
+                    else:
+                        values = list(_meta_values(block, spec))
+                    for value in values:
+                        with self.subTest(fixture=name, entry=entry, spec=spec):
+                            self.assertIn(value, files)
+                            self.assertFalse(PurePosixPath(value).is_absolute())
+                            self.assertEqual(
+                                (dest / files[value]["export_relative"]).resolve(),
+                                (Path(root) / value).resolve())
+                    if values:
+                        seen.add((entry, spec))
+            # no reader meta of a deterministic export names the run's root
+            for pointer, value in _walk_json(meta["entries"]):
+                texts = [value] if isinstance(value, str) else (
+                    list(value) if isinstance(value, dict) else [])
+                for text in texts:
+                    if "/meta" in pointer or "/sources" in pointer:
+                        self.assertNotIn(root, text, (name, pointer))
+        expected = {(entry, spec) for entry, specs in _export.PATH_META_FIELDS.items()
+                    for spec in specs}
+        self.assertEqual(expected - seen, set())
+
+    def test_hwave_version(self):
+        import hwave
+        _, meta, _ = self.export(copy_fixture("uhfk_u8"), include=["energy"])
+        self.assertEqual(meta["hwave_version"], hwave.__version__)
+        with mock.patch.object(hwave, "__version__", "0.0.test"):
+            _, meta, _ = self.export(copy_fixture("uhfk_u8"), self.tmp / "out2",
+                                     include=["energy"])
+        self.assertEqual(meta["hwave_version"], "0.0.test")
+
+    def test_mesh_steps(self):
+        # k_unit and q_unit are the mesh steps b_i / N_i: the Cartesian
+        # points are index @ unit
+        toml = copy_fixture("uhfk_u8")
+        dest, meta, _ = self.export(toml, include=["bands"])
+        with np.load(dest / "arrays.npz") as npz:
+            k_index, k_unit = npz["bands__k_index"], npz["bands__k_unit"]
+            np.testing.assert_allclose(k_index @ k_unit, npz["bands__k_cart"],
+                                       rtol=0, atol=1e-12)
+        self.assertIn("b_i / N_i", meta["arrays"]["bands__k_unit"]["description"])
+        toml = copy_fixture("rpa_1orb_general")
+        dest, meta, _ = self.export(toml, self.tmp / "rpa", include=["chi0q"])
+        run = open_run(toml)
+        shape = np.array(run.param("CellShape"))
+        with np.load(dest / "arrays.npz") as npz:
+            q_index, q_unit = npz["chi0q__q_index"], npz["chi0q__q_unit"]
+            q_frac = npz["chi0q__q_fractional"]
+        self.assertIn("b_i / N_i", meta["arrays"]["chi0q__q_unit"]["description"])
+        # the rows of q_unit are the reciprocal basis divided by the mesh
+        # (a square lattice of unit spacing: b_i = 2 pi e_i)
+        np.testing.assert_allclose(q_unit * shape[:, None],
+                                   2 * np.pi * np.eye(3), rtol=0, atol=1e-12)
+        np.testing.assert_allclose(q_index @ q_unit,
+                                   (q_frac @ (2 * np.pi * np.eye(3))),
+                                   rtol=0, atol=1e-12)
 
     def test_extra_members_by_path_key(self):
         toml = copy_fixture("rpa_1orb_general")

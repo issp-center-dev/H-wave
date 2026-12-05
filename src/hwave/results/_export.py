@@ -31,10 +31,8 @@ safe for it, a path on another drive has no relative form).
 import dataclasses
 import datetime
 import errno
-import errno as _errno
 import functools
 import hashlib
-import importlib.metadata
 import json
 import math
 import os
@@ -145,7 +143,7 @@ def _stat(path):
     except (FileNotFoundError, NotADirectoryError):
         return ("missing",)
     except OSError as exc:
-        name = _errno.errorcode.get(exc.errno) if exc.errno is not None else None
+        name = errno.errorcode.get(exc.errno) if exc.errno is not None else None
         return ("unstatable", name or type(exc).__name__)
     return ("present", st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
 
@@ -456,6 +454,10 @@ EXPORT_CONTENTS = ("run", "scan")
 EXPORT_ENTRIES = _registry.EXPORT_ENTRIES
 
 _FORMATS = ("npz", "netcdf")
+#: the keys of ``metadata["options"]``, in order
+_OPTION_KEYS = ("fmt", "include", "copy_inputs", "legacy", "with_vectors",
+                "order_options", "order_options_ignored", "point_group", "lattice_tol",
+                "lattice_tol_effective", "strict", "base_dir")
 
 #: the JSON limits (module constants; tests patch them)
 _MAX_STRING_BYTES = 16384
@@ -599,7 +601,8 @@ class _Json:
                 return {"truncated": {"kind": "mapping", "keys": len(value)}}
             items = {}
             for key, item in value.items():
-                text = str(key)
+                # a typed path as a key is its path-map key
+                text = self.paths.key(key) if isinstance(key, PurePath) else str(key)
                 if text in items:
                     raise ValueError("two keys of the mapping at {} are {!r} as text"
                                      .format(pointer or "/", text))
@@ -614,11 +617,24 @@ class _Json:
             return [self._walk(item, _pointer(pointer, i), depth + 1, entry, limits)
                     for i, item in enumerate(value)]
         # an unordered collection: sorted by the canonical text of each
-        # converted element (the pointers of its elements are their final
-        # positions only when nothing inside is truncated)
-        items = [self._walk(item, _pointer(pointer, "-"), depth + 1, entry, limits)
-                 for item in value]
-        return sorted(items, key=_canonical)
+        # converted element; the notes recorded inside an element are
+        # walked under the placeholder index "-" and rewritten to the
+        # element's final index once the order is known
+        placeholder = _pointer(pointer, "-")
+        items = []
+        for item in value:
+            start = len(self.notes)
+            converted = self._walk(item, placeholder, depth + 1, entry, limits)
+            items.append((converted, self.notes[start:]))
+            del self.notes[start:]
+        items.sort(key=lambda pair: _canonical(pair[0]))
+        for index, (_, notes) in enumerate(items):
+            final = _pointer(pointer, index)
+            for note in notes:
+                # the placeholder is the prefix of every note of the element
+                note["json_path"] = final + note["json_path"][len(placeholder):]
+                self.notes.append(note)
+        return [converted for converted, _ in items]
 
 
 def _dumps(meta):
@@ -642,11 +658,13 @@ def _fit(meta, json_):
         for nbytes, name in sizes:
             meta["entries"][name][block] = {"truncated": {"kind": "size",
                                                           "bytes": nbytes}}
-            # the notes of values inside the replaced block no longer resolve
-            inside = _pointer(_pointer("/entries", name), block) + "/"
+            # the notes of the block itself and of values inside it no
+            # longer resolve (a block truncated whole by a limit included)
+            path = _pointer(_pointer("/entries", name), block)
             json_.notes[:] = [note for note in json_.notes
-                              if not note["json_path"].startswith(inside)]
-            json_._note(_pointer(_pointer("/entries", name), block), "size", name)
+                              if note["json_path"] != path
+                              and not note["json_path"].startswith(path + "/")]
+            json_._note(path, "size", name)
             text = _dumps(meta)
             size = len(text.encode("utf-8"))
             if size <= _MAX_TOTAL:
@@ -741,6 +759,11 @@ def _check_order_options(order_options):
                                  "{}".format(array.shape))
             if array.size and array.min() < 0:
                 raise ValueError("order_options: site_of_orbital must be >= 0")
+            # checked before the conversion: a uint64 value past the int64
+            # range would wrap to a negative index
+            if array.size and int(array.max()) > np.iinfo(np.int64).max:
+                raise ValueError("order_options: site_of_orbital must be at most {}"
+                                 .format(np.iinfo(np.int64).max))
             out[key] = array.astype(np.int64)
         else:                                   # lattice_shape
             if isinstance(value, (str, bytes)) or not hasattr(value, "__len__"):
@@ -899,11 +922,11 @@ def _options_json(json_, values):
 
 
 def _hwave_version():
-    try:
-        return importlib.metadata.version("hwave")
-    except importlib.metadata.PackageNotFoundError:
-        import hwave
-        return hwave.__version__
+    """``hwave.__version__``: the version of the code that wrote the export
+    (the same source as every other H-wave provenance record), not the
+    metadata of whatever distribution is installed."""
+    import hwave
+    return hwave.__version__
 
 
 def _environment(fmt):
@@ -937,10 +960,52 @@ def _entry_fields(entry, extracted):
     return fields
 
 
+#: the reader ``meta`` fields that hold the path of a source file, per
+#: entry: each a key path into ``meta``, where ``"*"`` stands for every item
+#: of a list and ``"{}"`` for every key of a mapping. They are typed paths:
+#: written by the path-map rule (relative to the run root inside it,
+#: absolute outside, listed in ``paths.files``)
+PATH_META_FIELDS = {
+    "scf_status": (("sources", "*"), ("residual_from",), ("payload_kind", "{}"),
+                   ("map_iteration", "{}"), ("hf_density_error", "{}")),
+    "chi0q": (("block_layout", "file"),),
+    "chiq": (("block_layout", "file"),),
+    "spin_charge": (("extra_members", "{}"),),
+    "flex_sigma": (("green",),),
+    "bond_archive": (("green_file",),),
+}
+
+
+def _typed_meta_path(value, spec):
+    """``value`` with the strings at the key path ``spec`` made typed paths
+    (containers on the way copied; anything else is left as it is)."""
+    if not spec:
+        return Path(value) if isinstance(value, str) else value
+    head, rest = spec[0], spec[1:]
+    if head == "*":
+        if isinstance(value, (list, tuple)):
+            return [_typed_meta_path(item, rest) for item in value]
+        return value
+    if not isinstance(value, Mapping):
+        return value
+    if head == "{}":
+        return {(Path(key) if isinstance(key, str) else key): _typed_meta_path(item, rest)
+                for key, item in value.items()}
+    if head not in value:
+        return value
+    out = dict(value)
+    out[head] = _typed_meta_path(value[head], rest)
+    return out
+
+
 def _entry_meta(entry, extracted, paths):
-    """The reader's meta as the JSON rule walks it: the path-keyed
+    """The reader's meta as the JSON rule walks it: the path-valued fields
+    of :data:`PATH_META_FIELDS` as typed paths, and the path-keyed
     ``extra_members`` of SpinCharge as ``[{"source", "members"}]``."""
     meta = dict(extracted.meta)
+    for spec in PATH_META_FIELDS.get(entry.name, ()):
+        if spec[0] != "extra_members":
+            meta = _typed_meta_path(meta, spec)
     if entry.name == "spin_charge" and isinstance(meta.get("extra_members"), Mapping):
         meta["extra_members"] = [
             {"source": paths.key(Path(path)), "members": list(members)}
@@ -1219,8 +1284,3 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
                       UserWarning, stacklevel=2)
     return dest
 
-
-#: the keys of ``metadata["options"]``, in order
-_OPTION_KEYS = ("fmt", "include", "copy_inputs", "legacy", "with_vectors",
-                "order_options", "order_options_ignored", "point_group", "lattice_tol",
-                "lattice_tol_effective", "strict", "base_dir")

@@ -910,7 +910,8 @@ _QGRID = (
     _a("q_fractional", ["q", "basis"], "reciprocal_fractional", role="coordinate",
        description="q in the reciprocal basis, range [-1/2, 1/2)"),
     _a("q_unit", ["basis", "xyz"], "inverse_length",
-       description="the Cartesian reciprocal basis vectors (rows), 2*pi included"),
+       description="the Cartesian step of the q mesh along each reciprocal basis "
+                   "vector (b_i / N_i, rows), 2*pi included: q = q_index @ q_unit"),
 )
 
 _ORDER = (
@@ -1029,8 +1030,9 @@ REGISTRY = (
            (_a("k_index", ["k", "basis"], "index", role="coordinate",
                description="the integer k mesh index"),
             _a("k_unit", ["basis", "xyz"], "inverse_length",
-               description="the Cartesian reciprocal basis vectors (rows), 2*pi "
-                           "included"),
+               description="the Cartesian step of the k mesh along each reciprocal "
+                           "basis vector (b_i / N_i, rows), 2*pi included: "
+                           "k_cart = k_index @ k_unit"),
             _a("k_cart", ["k", "xyz"], "inverse_length", role="coordinate",
                description="the Cartesian k points, 2*pi included"),
             _a("energies", ["k", "band"], "energy", description="the band energies"),

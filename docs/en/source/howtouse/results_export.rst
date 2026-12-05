@@ -282,7 +282,9 @@ The keys, in this order:
        reserved for a table of many runs, planned).
    * - ``reader_version``, ``inventory_schema_version``, ``hwave_version``
      - The version of the readers of ``hwave.results`` (``"1"``), of the
-       embedded inventory (``1``) and of H-wave.
+       embedded inventory (``1``) and of H-wave (``hwave.__version__`` of
+       the code that wrote the export, as in the other H-wave provenance
+       records).
    * - ``created``, ``deterministic``
      - The UTC time of the export (ISO 8601, seconds), ``null`` with
        ``deterministic``; the option itself.
@@ -480,8 +482,10 @@ FREQ (the Matsubara axis)
 QGRID (the momentum mesh)
    ``q_index`` int64 ``[q, basis]`` index (c); ``q_fractional`` float64
    ``[q, basis]`` reciprocal_fractional (c, range [−½, ½)); ``q_unit``
-   float64 ``[basis, xyz]`` inverse_length (the reciprocal basis vectors as
-   rows). Field ``q_shape``.
+   float64 ``[basis, xyz]`` inverse_length (the Cartesian step of the mesh
+   along each reciprocal basis vector, ``b_i / N_i`` as rows, 2π included:
+   the Cartesian q is ``q_index @ q_unit``, not ``q_fractional @
+   q_unit``). Field ``q_shape``.
 
 ORDER (spin and charge order)
    ``site_of_orbital`` int64 ``[orb]`` index; ``site_positions`` float64
@@ -534,8 +538,10 @@ The entries:
 
 ``bands``
    ``k_index`` int64 ``[k, basis]`` index (c); ``k_unit`` float64
-   ``[basis, xyz]`` inverse_length; ``k_cart`` float64 ``[k, xyz]``
-   inverse_length (c); ``energies`` float64 ``[k, band]`` energy;
+   ``[basis, xyz]`` inverse_length (the Cartesian step of the mesh along
+   each reciprocal basis vector, ``b_i / N_i`` as rows, 2π included);
+   ``k_cart`` float64 ``[k, xyz]`` inverse_length (c, equal to ``k_index
+   @ k_unit``); ``energies`` float64 ``[k, band]`` energy;
    ``sort_index`` int64 ``[k, band]`` index; with ``with_vectors``
    ``eigenvectors`` complex128 ``[k, basis_state, band]`` dimensionless.
    Fields ``single_reservoir``, ``mu``, ``mu_groups``, ``homo``, ``lumo``,
@@ -798,8 +804,9 @@ Paths
 -----
 
 Every source path written outside ``inventory`` (``sources``, the input
-records, ``options.base_dir``, ``source.input_path``, provenance sources)
-is a **path-map key**: the inventory's form, POSIX relative to the run's
+records, ``options.base_dir``, ``source.input_path``, provenance sources,
+and the path-valued fields of the readers' ``meta`` listed below) is a
+**path-map key**: the inventory's form, POSIX relative to the run's
 root directory when inside it, absolute POSIX otherwise. ``paths`` maps
 these keys to the export:
 
@@ -817,6 +824,20 @@ source paths are taken lexically, as in the inventory. Files inside the
 export (``arrays.npz``, ``arrays.nc``, ``input/...``) are relative POSIX
 to the export directory and appear only in ``files`` and
 ``inputs[].copied_as``.
+
+The path-valued fields of the readers' ``meta`` (``*`` is every item of
+a list, ``{}`` every key of a mapping) are written as path-map keys too:
+
+- ``scf_status``: ``meta.sources.*``, ``meta.residual_from``, and the keys
+  of ``meta.payload_kind``, ``meta.map_iteration`` and
+  ``meta.hf_density_error`` (FLEX runs);
+- ``chi0q``, ``chiq``: ``meta.block_layout.file``;
+- ``spin_charge``: ``meta.extra_members[].source``;
+- ``flex_sigma``: ``meta.green``;
+- ``bond_archive``: ``meta.green_file``.
+
+Other reader text (``notes``, ``legacy_notes``, free-text ``meta``
+values) is not rewritten.
 
 Input records
 -------------
@@ -896,8 +917,9 @@ With ``deterministic=True``:
   version of H-wave and the same options to destinations at the same
   relative position (e.g. ``/tmp/a/out`` and ``/tmp/b/out`` for a run in
   ``/tmp/run``), gives byte-identical ``metadata.json`` and ``arrays.npz``;
-- every path inside the run's root is relative and does not depend on the
-  host.
+- every path inside the run's root, in the typed path fields above and
+  in the path-valued reader ``meta`` fields, is relative and does not
+  depend on the host.
 
 Not covered: ``arrays.nc`` (HDF5 files are not byte-stable), and the
 absolute strings that name the source: ``inventory.path_base``,
