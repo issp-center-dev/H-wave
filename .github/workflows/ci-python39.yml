@@ -198,7 +198,10 @@ jobs:
     - name: Install the optional extras of hwave.results (export)
       # pip, not poetry: the lock cannot express the numpy<2 leg (it pins numpy 2.x);
       # -U because the cached venv keeps old versions; the numpy pin goes into the
-      # same command so the resolver keeps numpy 1.26 on that leg (pandas 3.0.6 there)
+      # same command so the resolver keeps numpy 1.26 on that leg (pandas 3.0.6 there).
+      # Placed after "Install project and dependencies" on purpose: these packages
+      # are the pyproject extra "export", and a poetry install that does not request
+      # it removes them from a restored venv, so they are reinstalled here every run.
       run: |
         reqs="$(poetry run python tests/_extras_requirements.py export)"
         pin=""; if [ -n "${{ matrix.numpy }}" ]; then pin="numpy${{ matrix.numpy }}"; fi
