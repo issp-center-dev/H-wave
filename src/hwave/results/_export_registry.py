@@ -912,6 +912,10 @@ _TABLE = tuple(
     for column in ("index", "re", "im", "abs", "match", "w_psi", "w_dx", "w_dy",
                    "w_dz", "w_even_w", "w_odd_w"))
 
+# ``gap`` is optional although ``PairingGap.gap`` is never None today
+# (pairing.py PairingGap): the export contract keeps a pairing-gap entry
+# without its gap valid (a coordinate-only entry, NetCDF file-level
+# coordinates), so a future reader that omits it needs no format change.
 _GAP_ARRAYS = (
     _a("gap", ["orb_a", "orb_b", "kx", "ky", "kz"], "arbitrary", optional=True,
        description="the gap of the leading eigenvalue (a trailing freq axis in "

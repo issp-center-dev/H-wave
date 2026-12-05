@@ -13,9 +13,9 @@ from unittest import mock
 import numpy as np
 
 from hwave.results import (
-    AmbiguousRunError, MissingConfigError, Provenance, ResultsError,
+    AmbiguousRunError, MissingConfigError, Provenance,
     UnsupportedLayoutError, discover_run, gap_symmetry, open_run, read_bond_archive_summary,
-    read_chi0q, read_chiq, read_energy, read_flex_green, read_flex_sigma,
+    read_chi0q, read_energy, read_flex_green, read_flex_sigma,
     read_pairing_eigenvalues, read_pairing_gap, read_scf_status, read_spin_charge, uhf)
 from hwave.results import chi as chi_module
 from hwave.results import _export_registry as reg
@@ -864,7 +864,8 @@ class TestRPAExtract(unittest.TestCase):
         self.assertEqual(spec.dims, ("freq", "q", "o1", "o2", "o3", "o4"))
         self.assertEqual(out.fields["dims_note"], "spin-block index A = s * norb + a")
         self.assertEqual(values.shape, (64, 64, 2, 2, 2, 2))
-        self.assertTrue(np.array_equal(values, read_chiq(self.general).values))
+        with np.load(self.general.outputs["chiq"]) as raw:
+            self.assertTrue(np.array_equal(values, raw["chiq"]))
         out = _extract("chi0q", self.general)
         values, spec, _, _ = _by_name(out)["chi0q__values"]
         self.assertEqual(spec.dims, ("freq", "q", "o1", "o2", "o3", "o4"))
@@ -1219,7 +1220,7 @@ class TestPairingExtract(unittest.TestCase):
         toml.unlink()
         free = discover_run(toml.parent)
         for entry in ("pairing_eigenvalues", "pairing_gap", "gap_symmetry"):
-            with self.subTest(entry=entry), self.assertRaises(ResultsError):
+            with self.subTest(entry=entry), self.assertRaises(MissingConfigError):
                 _extract(entry, free, point_group="C4v")
 
 
