@@ -1,7 +1,11 @@
 """The export of an H-wave run (:func:`hwave.results.export`).
 
-This module holds the parts of the export that do not depend on the
-registry of arrays:
+:func:`export` validates its arguments, opens the run, calls the reader of
+each applicable registry entry (``_export_registry``), streams the arrays
+into ``arrays.npz`` (:class:`_NpzWriter`) and writes ``metadata.json`` last
+(the JSON rule :class:`_Json`, the limits, :func:`_fit`), all in a staging
+directory next to the destination (:func:`_stage`) that is renamed into
+place at the end (:func:`_finish`). Besides, the module holds:
 
 * the **input records** (:func:`_input_records`): the input TOML and the
   interaction files of the run, hashed and (with ``copy_inputs``) copied
@@ -23,18 +27,38 @@ registry of arrays:
 POSIX is supported; on Windows the export is best effort (names are made
 safe for it, a path on another drive has no relative form).
 """
+import dataclasses
+import datetime
+import errno
 import errno as _errno
+import functools
 import hashlib
+import importlib.metadata
+import json
+import math
 import os
 import re
+import secrets
+import shutil
 import stat
+import sys
+import warnings
+import zipfile
 from collections.abc import Mapping
-from pathlib import Path
+from fractions import Fraction
+from pathlib import Path, PurePath
 
+import numpy as np
+
+from hwave.results import _export_registry as _registry
 from hwave.results import _io
-from hwave.results._inventory import _PathRule
-from hwave.results.errors import UnsupportedLayoutError
-from hwave.results.run import _INPUT_KEYS, SUPPORTED_MODES
+from hwave.results import _optional
+from hwave.results._inventory import INVENTORY_SCHEMA_VERSION, _PathRule, inventory
+from hwave.results._scan import ORDER_OPTION_KEYS
+from hwave.results.discovery import discover_run
+from hwave.results.errors import ResultsError, UnsupportedLayoutError
+from hwave.results.run import _INPUT_KEYS, SUPPORTED_MODES, Run, open_run
+from hwave.results.symmetry import _DEFAULT_LATTICE_TOL, POINT_GROUPS, _check_tol
 
 #: block size of the single read that hashes and copies an input file
 _BLOCK = 1 << 20
@@ -86,7 +110,7 @@ class _PathMap:
         return key
 
     def files(self, dest):
-        dest = os.path.abspath(os.fspath(dest))
+        dest = _real_dest(dest)
         out = {}
         for key in sorted(self._paths):
             path = self._paths[key]
@@ -97,6 +121,14 @@ class _PathMap:
             out[key] = {"export_relative": relative,
                         "outside_root": self.rule.outside(path)}
         return out
+
+
+def _real_dest(dest):
+    """``dest`` with its parent resolved: the ``..`` of a relative path are
+    followed physically, so the relative forms start from the real
+    directory (``dest`` itself need not exist)."""
+    dest = os.path.abspath(os.fspath(dest))
+    return os.path.join(os.path.realpath(os.path.dirname(dest)), os.path.basename(dest))
 
 
 # ---------------------------------------------------------- source snapshot
@@ -405,3 +437,742 @@ def _input_records(run, stage, *, copy, paths=None, snapshot=None):
                       status="copied" if copy else "hashed")
         records.append(record)
     return records
+
+
+# ===================================================================== export
+#
+# The rest of the module is :func:`export` itself: argument validation, the
+# JSON rule of ``metadata.json``, the npz writer and the staged write.
+
+#: the format name written in ``metadata.json``
+EXPORT_FORMAT = "hwave-results-export"
+#: the version of the format
+EXPORT_FORMAT_VERSION = 1
+#: the values of ``metadata["content"]`` (``"scan"`` is reserved)
+EXPORT_CONTENTS = ("run", "scan")
+#: the registry entry names, in registry order
+EXPORT_ENTRIES = _registry.EXPORT_ENTRIES
+
+_FORMATS = ("npz", "netcdf")
+
+#: the JSON limits (module constants; tests patch them)
+_MAX_STRING_BYTES = 16384
+_MAX_LIST = 10000
+_MAX_KEYS = 1000
+_MAX_DEPTH = 32
+_MAX_TOTAL = 64 << 20
+#: the largest ndarray written into the metadata as nested lists
+_MAX_JSON_ARRAY = 4096
+
+#: the prefix of the staging directory (a sibling of ``dest``)
+STAGE_PREFIX = ".hwave-export-"
+
+#: the hook of the NetCDF writer: ``(path, global_attrs) -> writer`` with
+#: ``write_entry(entry, arrays) -> {name: netcdf record}`` and ``close()``;
+#: None while no NetCDF writer is available
+_NETCDF_WRITER = None
+
+_ZIP_DATE = (1980, 1, 1, 0, 0, 0)
+
+_NAMES_TEXT = (
+    "an array is <entry>__<field>[__<component>], a dimension <entry>__dim_<d>; every "
+    "part matches [a-z0-9]+(_[a-z0-9]+)*; the final parts real, imag and missing and "
+    "the prefix dim_ are reserved; dimensions are never shared across entries")
+_COMPLEX_NETCDF_TEXT = (
+    "a complex array <name> is stored as <name>__real and <name>__imag (the dtype of "
+    "its real part), with the attributes complex_name and part")
+_BOOL_NETCDF_TEXT = "a bool array is stored as int8 with the attribute dtype = \"bool\""
+_PATHS_TEXT = (
+    "a path-map key is the inventory's form of a source path: relative POSIX to the "
+    "source root when inside it, absolute POSIX otherwise; paths.files gives its "
+    "path relative to the export directory (null on another drive). Files of the "
+    "export are relative POSIX to the export directory. The inventory is embedded "
+    "unchanged (format hwave-results-inventory version 1). Free text has the "
+    "absolute source root removed; it may name a file outside the root by its "
+    "absolute path")
+_JSON_TEXT = (
+    "mappings sorted by key; sets sorted by the compact JSON of their converted "
+    "elements; a non-finite float is {\"nonfinite\": \"nan\" | \"inf\" | \"-inf\"} "
+    "(the embedded inventory keeps its own strings); complex {\"real\", \"imag\"}; "
+    "bytes {\"bytes_hex\"}; fractions \"p/q\"; ndarrays of at most 4096 numeric "
+    "elements as nested lists, others {\"omitted_array\": {\"shape\", \"dtype\"}}. "
+    "Limits (entries' fields, meta, notes, legacy_notes, provenance, reader_args; "
+    "skipped; inputs; options): a string over 16384 UTF-8 bytes is cut on a code "
+    "point and marked \"…[truncated <n> bytes]\"; a list over 10000 items, a "
+    "mapping over 1000 keys and nesting over 32 levels become {\"truncated\": "
+    "{...}}; a metadata.json over 64 MiB has the entries' meta, then fields blocks "
+    "replaced, largest first; every truncation is listed in truncation_notes")
+
+
+def _pointer(parent, key):
+    """``parent`` extended by ``key`` as an RFC 6901 JSON Pointer."""
+    return "{}/{}".format(parent, str(key).replace("~", "~0").replace("/", "~1"))
+
+
+def _truncate_text(text, limit):
+    """``(text, removed bytes)``: ``text`` cut to the longest prefix of whole
+    code points whose UTF-8 encoding fits in ``limit`` bytes, followed by the
+    marker; ``removed`` is 0 when the text fits."""
+    encoded = text.encode("utf-8")
+    if len(encoded) <= limit:
+        return text, 0
+    kept = encoded[:limit].decode("utf-8", errors="ignore")
+    removed = len(encoded) - len(kept.encode("utf-8"))
+    return "{}…[truncated {} bytes]".format(kept, removed), removed
+
+
+def _canonical(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+                      allow_nan=False)
+
+
+class _Json:
+    """The JSON rule of ``metadata.json`` (:meth:`convert`), with the path
+    map that typed paths are registered in and the ``truncation_notes``
+    collected while walking with limits."""
+
+    def __init__(self, paths):
+        self.paths = paths
+        self.notes = []
+
+    def convert(self, value, pointer, *, entry=None, limits=True):
+        """``value`` as JSON types; ``pointer`` is its JSON Pointer in
+        ``metadata.json`` and ``entry`` the entry it belongs to (None
+        outside ``entries``). With ``limits`` the string, list, mapping and
+        depth limits apply (each truncation is noted)."""
+        return self._walk(value, pointer, 0, entry, limits)
+
+    def _note(self, pointer, kind, entry):
+        self.notes.append({"json_path": pointer, "kind": kind, "entry": entry})
+
+    def _walk(self, value, pointer, depth, entry, limits):
+        if isinstance(value, np.generic):
+            value = value.item()
+        if value is None or isinstance(value, (bool, int)):
+            return value
+        if isinstance(value, float):
+            if math.isfinite(value):
+                return value
+            return {"nonfinite": "nan" if math.isnan(value) else
+                    ("inf" if value > 0 else "-inf")}
+        if isinstance(value, str):
+            if limits:
+                value, removed = _truncate_text(value, _MAX_STRING_BYTES)
+                if removed:
+                    self._note(pointer, "string", entry)
+            return value
+        if isinstance(value, complex):
+            return {"real": self._walk(value.real, _pointer(pointer, "real"), depth + 1,
+                                       entry, limits),
+                    "imag": self._walk(value.imag, _pointer(pointer, "imag"), depth + 1,
+                                       entry, limits)}
+        if isinstance(value, Fraction):
+            return "{}/{}".format(value.numerator, value.denominator)
+        if isinstance(value, PurePath):
+            # a typed path: its path-map key (never truncated, it is a key)
+            return self.paths.key(value)
+        if isinstance(value, (bytes, bytearray)):
+            return {"bytes_hex": self._walk(bytes(value).hex(),
+                                            _pointer(pointer, "bytes_hex"), depth + 1,
+                                            entry, limits)}
+        if isinstance(value, np.ndarray):
+            if value.dtype.kind in "biufc" and value.size <= _MAX_JSON_ARRAY:
+                return self._walk(value.tolist(), pointer, depth, entry, limits)
+            return {"omitted_array": {"shape": list(value.shape),
+                                      "dtype": value.dtype.str}}
+        container = (Mapping, list, tuple, set, frozenset)
+        if not isinstance(value, container) and not (
+                dataclasses.is_dataclass(value) and not isinstance(value, type)):
+            raise TypeError("{} at {} is not written to metadata.json".format(
+                type(value).__name__, pointer or "/"))
+        if limits and depth >= _MAX_DEPTH:
+            self._note(pointer, "depth", entry)
+            return {"truncated": {"kind": "depth", "depth": _MAX_DEPTH}}
+        if dataclasses.is_dataclass(value):
+            return {f.name: self._walk(getattr(value, f.name), _pointer(pointer, f.name),
+                                       depth + 1, entry, limits)
+                    for f in dataclasses.fields(value)}
+        if isinstance(value, Mapping):
+            if limits and len(value) > _MAX_KEYS:
+                self._note(pointer, "mapping", entry)
+                return {"truncated": {"kind": "mapping", "keys": len(value)}}
+            items = {}
+            for key, item in value.items():
+                text = str(key)
+                if text in items:
+                    raise ValueError("two keys of the mapping at {} are {!r} as text"
+                                     .format(pointer or "/", text))
+                items[text] = item
+            return {key: self._walk(items[key], _pointer(pointer, key), depth + 1,
+                                    entry, limits)
+                    for key in sorted(items)}
+        if limits and len(value) > _MAX_LIST:
+            self._note(pointer, "list", entry)
+            return {"truncated": {"kind": "list", "length": len(value)}}
+        if isinstance(value, (list, tuple)):
+            return [self._walk(item, _pointer(pointer, i), depth + 1, entry, limits)
+                    for i, item in enumerate(value)]
+        # an unordered collection: sorted by the canonical text of each
+        # converted element (the pointers of its elements are their final
+        # positions only when nothing inside is truncated)
+        items = [self._walk(item, _pointer(pointer, "-"), depth + 1, entry, limits)
+                 for item in value]
+        return sorted(items, key=_canonical)
+
+
+def _dumps(meta):
+    return json.dumps(meta, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
+
+
+def _fit(meta, json_):
+    """The text of ``metadata.json``: when it exceeds :data:`_MAX_TOTAL`
+    bytes, the ``meta`` blocks of the entries, then their ``fields``, are
+    replaced, largest serialized block first, until it fits (each noted in
+    ``truncation_notes``); ValueError when it still does not fit."""
+    text = _dumps(meta)
+    size = len(text.encode("utf-8"))
+    if size <= _MAX_TOTAL:
+        return text
+    for block in ("meta", "fields"):
+        sizes = sorted(((len(_canonical(entry[block]).encode("utf-8")), name)
+                        for name, entry in meta["entries"].items()),
+                       key=lambda item: (-item[0], item[1]))
+        for nbytes, name in sizes:
+            meta["entries"][name][block] = {"truncated": {"kind": "size",
+                                                          "bytes": nbytes}}
+            json_._note(_pointer(_pointer("/entries", name), block), "size", name)
+            text = _dumps(meta)
+            size = len(text.encode("utf-8"))
+            if size <= _MAX_TOTAL:
+                return text
+    raise ValueError("metadata.json would be {} bytes, more than the limit of {} bytes "
+                     "even with the meta and fields of every entry truncated; export "
+                     "fewer entries (include=)".format(size, _MAX_TOTAL))
+
+
+# --------------------------------------------------------------- validation
+
+
+def _check_bool(name, value):
+    if not isinstance(value, bool):
+        raise TypeError("{} must be True or False, got {!r}".format(name, value))
+
+
+def _check_pathlike(name, value):
+    if value is not None and not isinstance(value, (str, os.PathLike)):
+        raise TypeError("{} must be None or a path, got {}".format(
+            name, type(value).__name__))
+
+
+def _check_include(include, point_group):
+    if include is None:
+        return None
+    if isinstance(include, (str, bytes)):
+        raise TypeError("include must be an iterable of entry names, not a single "
+                        "string; pass include=[{!r}]".format(include))
+    try:
+        names = list(include)
+    except TypeError:
+        raise TypeError("include must be None or an iterable of entry names, got {}"
+                        .format(type(include).__name__)) from None
+    valid = ", ".join(EXPORT_ENTRIES)
+    for name in names:
+        if not isinstance(name, str):
+            raise TypeError("include: {!r} is not an entry name (entries: {})".format(
+                name, valid))
+    unknown = [name for name in names if name not in EXPORT_ENTRIES]
+    if unknown:
+        raise ValueError("include: unknown entr{} {} (entries: {})".format(
+            "y" if len(unknown) == 1 else "ies", ", ".join(map(repr, unknown)), valid))
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise ValueError("include: {} given more than once (entries: {})".format(
+            ", ".join(map(repr, repeated)), valid))
+    if "gap_symmetry" in names and point_group is None:
+        raise ValueError("include: gap_symmetry needs point_group= (one of {})".format(
+            ", ".join(POINT_GROUPS)))
+    return tuple(name for name in EXPORT_ENTRIES if name in names)
+
+
+def _integer(value):
+    return (isinstance(value, (int, np.integer))
+            and not isinstance(value, (bool, np.bool_)))
+
+
+def _check_order_options(order_options):
+    """``order_options`` validated: a dict with the keys given, the arrays as
+    read-only numpy arrays and ``lattice_shape`` a tuple of ints."""
+    if order_options is None:
+        return {}
+    if not isinstance(order_options, Mapping):
+        raise TypeError("order_options must be None or a mapping, got {}".format(
+            type(order_options).__name__))
+    out = {}
+    for key, value in order_options.items():
+        if key not in ORDER_OPTION_KEYS:
+            raise ValueError("order_options: unknown key {!r} (keys: {})".format(
+                key, ", ".join(ORDER_OPTION_KEYS)))
+        if value is None:
+            out[key] = None
+        elif key == "site_positions":
+            array = np.asarray(value)
+            if array.dtype.kind not in "iuf":
+                raise TypeError("order_options: site_positions must be real numbers, "
+                                "got dtype {}".format(array.dtype))
+            if array.ndim != 2 or array.shape[1] != 3:
+                raise ValueError("order_options: site_positions must have shape "
+                                 "(n, 3), got {}".format(array.shape))
+            if not np.all(np.isfinite(array)):
+                raise ValueError("order_options: site_positions must be finite")
+            out[key] = array.astype(np.float64)
+        elif key == "site_of_orbital":
+            array = np.asarray(value)
+            if array.dtype.kind not in "iu":
+                raise TypeError("order_options: site_of_orbital must be integers, got "
+                                "dtype {}".format(array.dtype))
+            if array.ndim != 1:
+                raise ValueError("order_options: site_of_orbital must be 1-d, got shape "
+                                 "{}".format(array.shape))
+            if array.size and array.min() < 0:
+                raise ValueError("order_options: site_of_orbital must be >= 0")
+            out[key] = array.astype(np.int64)
+        else:                                   # lattice_shape
+            if isinstance(value, (str, bytes)) or not hasattr(value, "__len__"):
+                raise TypeError("order_options: lattice_shape must be three positive "
+                                "integers, got {!r}".format(value))
+            items = list(value)
+            if len(items) != 3 or not all(_integer(v) for v in items):
+                raise TypeError("order_options: lattice_shape must be three positive "
+                                "integers (bool excluded), got {!r}".format(value))
+            if any(v <= 0 for v in items):
+                raise ValueError("order_options: lattice_shape must be three positive "
+                                 "integers, got {!r}".format(value))
+            out[key] = tuple(int(v) for v in items)
+        if isinstance(out[key], np.ndarray):
+            out[key].flags.writeable = False
+    return out
+
+
+def _validate(target, dest, *, fmt, include, copy_inputs, deterministic, legacy,
+              with_vectors, order_options, point_group, lattice_tol, base_dir,
+              input_file, strict):
+    """Check every argument of :func:`export` (nothing is read or written).
+    Returns ``(how, include, order_options, dest)``: ``how`` is ``"run"``,
+    ``"toml"`` or ``"dir"``; ``dest`` absolute."""
+    if fmt not in _FORMATS:
+        raise ValueError("fmt must be one of {}, got {!r}".format(
+            ", ".join(map(repr, _FORMATS)), fmt))
+    for name, value in (("copy_inputs", copy_inputs), ("deterministic", deterministic),
+                        ("legacy", legacy), ("with_vectors", with_vectors),
+                        ("strict", strict)):
+        _check_bool(name, value)
+    if point_group is not None and point_group not in POINT_GROUPS:
+        raise ValueError("point_group must be one of {} or None, got {!r}".format(
+            ", ".join(POINT_GROUPS), point_group))
+    if lattice_tol is not None:
+        if point_group is None:
+            raise ValueError("lattice_tol is used only with point_group=")
+        _check_tol(lattice_tol)
+    include = _check_include(include, point_group)
+    order_options = _check_order_options(order_options)
+    _check_pathlike("base_dir", base_dir)
+    _check_pathlike("input_file", input_file)
+    if isinstance(target, Run):
+        if base_dir is not None or input_file is not None:
+            raise ValueError("base_dir= and input_file= cannot be given with a Run; it "
+                             "was opened with its own; open the run again instead")
+        how = "run"
+    elif isinstance(target, (str, os.PathLike)):
+        path = Path(os.fspath(target))
+        if path.is_dir():
+            how = "dir"
+        elif path.suffix.lower() == ".toml" or not os.path.lexists(path):
+            how = "toml"                        # open_run refuses a missing file
+        else:
+            raise ValueError("{} is not an input TOML file or a directory; export a "
+                             "run: pass its input TOML file or its directory".format(
+                                 path))
+        if how == "toml" and input_file is not None:
+            raise ValueError("input_file= is used only with a directory; {} is an "
+                             "input TOML file".format(path))
+    else:
+        raise TypeError("export a run: pass a Run, its input TOML file or its "
+                        "directory, not a {}".format(type(target).__name__))
+    if not isinstance(dest, (str, os.PathLike)):
+        raise TypeError("dest must be a path, got {}".format(type(dest).__name__))
+    dest = Path(os.fspath(dest)).absolute()
+    if os.path.lexists(dest):
+        raise FileExistsError(errno.EEXIST, "the export destination exists; export "
+                              "writes a new directory", str(dest))
+    if not dest.parent.is_dir():
+        raise FileNotFoundError(errno.ENOENT, "the parent of the export destination is "
+                                "not an existing directory", str(dest.parent))
+    if fmt == "netcdf":
+        _optional.check_extra("export", feature="export(fmt='netcdf')")
+        if _NETCDF_WRITER is None:
+            raise NotImplementedError("fmt='netcdf' is not available in this version; "
+                                      "use fmt='npz'")
+    return how, include, order_options, dest
+
+
+# ---------------------------------------------------------------- npz writer
+
+
+class _NpzWriter:
+    """``arrays.npz`` streamed member by member: ZIP_STORED, ZIP64, a fixed
+    time stamp and mode per member, written with
+    ``np.lib.format.write_array(..., allow_pickle=False)``."""
+
+    def __init__(self, path):
+        self._zip = zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED,
+                                    allowZip64=True)
+        self.members = 0
+
+    def write(self, name, array):
+        info = zipfile.ZipInfo(name + ".npy", date_time=_ZIP_DATE)
+        info.compress_type = zipfile.ZIP_STORED
+        info.external_attr = 0o644 << 16
+        with self._zip.open(info, "w", force_zip64=True) as member:
+            np.lib.format.write_array(member, array, allow_pickle=False)
+        self.members += 1
+
+    def close(self):
+        self._zip.close()
+
+
+def _sha256_array(array):
+    """The sha256 of the C-contiguous bytes of ``array`` (no copy when it is
+    already contiguous)."""
+    contiguous = np.ascontiguousarray(array)
+    return hashlib.sha256(memoryview(contiguous.reshape(-1)).cast("B")).hexdigest()
+
+
+# ------------------------------------------------------------- staged write
+
+
+def _stage(dest):
+    """Create and return the staging directory, a sibling of ``dest`` (the
+    process umask applies; ``os.umask`` is never called)."""
+    stage = dest.parent / "{}{}".format(STAGE_PREFIX, secrets.token_hex(8))
+    os.mkdir(stage, 0o777)
+    return stage
+
+
+def _finish(stage, dest):
+    """Rename ``stage`` to ``dest``. A destination created meanwhile (a file,
+    a symlink, a non-empty directory) is reported as FileExistsError raised
+    from the original error; any other OSError propagates. On POSIX a
+    concurrently created *empty* directory is replaced (accepted)."""
+    try:
+        os.rename(stage, dest)
+    except (FileExistsError, IsADirectoryError, NotADirectoryError) as exc:
+        raise FileExistsError(errno.EEXIST, "the export destination was created while "
+                              "the export was being written", str(dest)) from exc
+    except OSError as exc:
+        if exc.errno in (errno.ENOTEMPTY, errno.EEXIST):
+            raise FileExistsError(errno.EEXIST, "the export destination was created "
+                                  "while the export was being written",
+                                  str(dest)) from exc
+        raise
+
+
+def _reader_version():
+    from hwave.results import READER_VERSION
+    return READER_VERSION
+
+
+def _options_json(json_, values):
+    """``metadata["options"]``: each value of ``values`` (keys in the order
+    of :data:`_OPTION_KEYS`) converted by the JSON rule with the limits."""
+    return {key: json_.convert(values[key], _pointer("/options", key))
+            for key in _OPTION_KEYS}
+
+
+def _hwave_version():
+    try:
+        return importlib.metadata.version("hwave")
+    except importlib.metadata.PackageNotFoundError:
+        import hwave
+        return hwave.__version__
+
+
+def _environment():
+    import platform
+    env = {"python": platform.python_version(), "numpy": np.__version__}
+    for name in ("h5netcdf", "h5py"):
+        module = sys.modules.get(name)
+        if module is not None:
+            env[name] = getattr(module, "__version__", None)
+    return env
+
+
+def _open(how, target, base_dir, input_file):
+    if how == "run":
+        return target
+    if how == "toml":
+        return open_run(target, base_dir=base_dir)
+    return discover_run(target, input_file=input_file, base_dir=base_dir)
+
+
+def _entry_fields(entry, extracted):
+    """The fields of an entry as the JSON rule walks them: ``energy``
+    ``values`` as ``[key, value]`` pairs in file order."""
+    fields = dict(extracted.fields)
+    if entry.name == "energy" and isinstance(fields.get("values"), Mapping):
+        fields["values"] = [[key, value] for key, value in fields["values"].items()]
+    return fields
+
+
+def _entry_meta(entry, extracted, paths):
+    """The reader's meta as the JSON rule walks it: the path-keyed
+    ``extra_members`` of SpinCharge as ``[{"source", "members"}]``."""
+    meta = dict(extracted.meta)
+    if entry.name == "spin_charge" and isinstance(meta.get("extra_members"), Mapping):
+        meta["extra_members"] = [
+            {"source": paths.key(Path(path)), "members": list(members)}
+            for path, members in sorted(meta["extra_members"].items(),
+                                        key=lambda item: paths.key(Path(item[0])))]
+    return meta
+
+
+def _export_entry(entry, run, options, ctx):
+    """Call the reader of ``entry`` and write its arrays; returns the entry's
+    metadata, or None when the reader refused (recorded in ``ctx.skipped``,
+    or raised with ``strict``). The arrays are released on return."""
+    try:
+        extracted = entry.extract(run, options)
+    except (ResultsError, ValueError, OSError) as exc:
+        if ctx.strict:
+            raise
+        message = ctx.rule.text(str(exc))
+        pointer = _pointer(_pointer("/skipped", len(ctx.skipped)), "message")
+        ctx.skipped.append(
+            {"entry": entry.name,
+             "output_keys": list(_registry.entry_output_keys(entry, run)),
+             "error": type(exc).__name__,
+             "message": ctx.json.convert(message, pointer)})
+        return None
+    for source in extracted.sources:
+        ctx.snapshot.add(source)
+    names = []
+    for name, array, spec, component, original in extracted.arrays:
+        ctx.npz.write(name, array)
+        ctx.arrays[name] = {
+            "entry": entry.name, "field": spec.field, "component": component,
+            "component_original": original,
+            "dims": [_registry.dim_name(entry.name, d) for d in spec.dims],
+            "shape": list(array.shape), "dtype": array.dtype.str, "units": spec.units,
+            "role": spec.role, "description": spec.description,
+            "sha256": _sha256_array(array), "netcdf": None, "netcdf_coordinate": None}
+        names.append(name)
+    base = _pointer("/entries", entry.name)
+    convert = functools.partial(ctx.json.convert, entry=entry.name)
+    fields = _entry_fields(entry, extracted)
+    reader_args = dict(extracted.reader_args, base_dir=ctx.base_dir_key)
+    return {
+        "reader": entry.reader,
+        "reader_args": convert(reader_args, _pointer(base, "reader_args")),
+        "output_keys": list(extracted.output_keys),
+        "sources": convert(list(extracted.sources), _pointer(base, "sources"),
+                           limits=False),
+        "arrays": names,
+        "fields": convert(fields, _pointer(base, "fields")),
+        "units": {key: entry.field_units[key] for key in sorted(entry.field_units)
+                  if key in fields},
+        "notes": convert([ctx.rule.text(note) for note in extracted.notes],
+                         _pointer(base, "notes")),
+        "legacy_notes": convert(list(extracted.legacy_notes),
+                                _pointer(base, "legacy_notes")),
+        "provenance": convert(extracted.provenance, _pointer(base, "provenance")),
+        "meta": convert(_entry_meta(entry, extracted, ctx.json.paths),
+                        _pointer(base, "meta")),
+    }
+
+
+class _Context:
+    """The state of one export while its entries are written."""
+
+    def __init__(self, *, json_, rule, snapshot, npz, strict, base_dir_key):
+        self.json = json_
+        self.rule = rule
+        self.snapshot = snapshot
+        self.npz = npz
+        self.strict = strict
+        self.base_dir_key = base_dir_key
+        self.skipped = []
+        self.arrays = {}
+
+
+def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
+           deterministic=False, legacy=False, with_vectors=False, order_options=None,
+           point_group=None, lattice_tol=None, base_dir=None, input_file=None,
+           strict=False) -> Path:
+    """Export one run as a self-describing dataset in the new directory
+    ``dest``: ``metadata.json`` (format ``hwave-results-export`` version 1,
+    content ``"run"``) and ``arrays.npz`` (and, with ``fmt="netcdf"``,
+    ``arrays.nc``), plus copies of the input files under ``input/``.
+
+    ``target`` is a :class:`hwave.results.Run`, an input TOML file
+    (:func:`hwave.results.open_run` with ``base_dir``) or a directory
+    (:func:`hwave.results.discover_run` with ``input_file`` and
+    ``base_dir``). Each entry of :data:`EXPORT_ENTRIES` that applies to the
+    run (and is in ``include``, an iterable of entry names) is read through
+    its public reader, with ``legacy``, ``with_vectors``, ``order_options``
+    (keys of ``ORDER_OPTION_KEYS``), ``point_group`` and ``lattice_tol``
+    where the reader takes them.
+
+    Every argument is checked before anything is read: ValueError or
+    TypeError for a bad value, FileExistsError when ``dest`` exists (any
+    path, an empty directory or a dangling symlink included),
+    FileNotFoundError when its parent is not a directory.
+
+    A reader that refuses (ResultsError, ValueError, OSError) skips its
+    entry (``metadata["skipped"]``, one UserWarning), or with ``strict``
+    the error is raised. Any other error, and every error of writing,
+    propagates. Nothing is left behind on an error: the export is written
+    in a sibling directory ``.hwave-export-<hex>`` and renamed to ``dest``
+    at the end; a ``dest`` created meanwhile gives FileExistsError (a
+    concurrently created *empty* directory is replaced on POSIX). The write
+    is not crash-durable (nothing is fsynced): after a power loss a
+    ``.hwave-export-*`` directory may remain or ``dest`` may be incomplete;
+    treat an export as complete only when its ``metadata.json`` parses.
+
+    Order options no exported entry takes, and source files that changed
+    (or were missing) while the export ran, each give one UserWarning and
+    are recorded in the metadata. With ``deterministic`` the time stamp and
+    the environment are left out, so an unchanged run exported twice to the
+    same relative position gives identical files. Returns ``dest``."""
+    how, include, order_options, dest = _validate(
+        target, dest, fmt=fmt, include=include, copy_inputs=copy_inputs,
+        deterministic=deterministic, legacy=legacy, with_vectors=with_vectors,
+        order_options=order_options, point_group=point_group, lattice_tol=lattice_tol,
+        base_dir=base_dir, input_file=input_file, strict=strict)
+    run = _open(how, target, base_dir, input_file)
+    inv = inventory(run).to_dict()
+    created = None if deterministic else datetime.datetime.now(
+        datetime.timezone.utc).replace(microsecond=0).isoformat()
+
+    options = _registry.ExportOptions(legacy=legacy, with_vectors=with_vectors,
+                                      order_options=order_options,
+                                      point_group=point_group, lattice_tol=lattice_tol)
+    entries, not_exported = _registry.plan_entries(run, options, include)
+    taken = set()
+    for entry in entries:
+        taken.update(_registry._ORDER_OPTIONS_BY_ENTRY.get(entry.name, ()))
+    ignored = sorted(key for key in order_options if key not in taken)
+    if ignored:
+        warnings.warn("export: order_options {} not taken by any exported entry of "
+                      "this run; ignored".format(", ".join(ignored)), UserWarning,
+                      stacklevel=2)
+
+    paths = _PathMap(run.root)
+    snapshot = _Snapshot(paths)
+    for path in run.outputs.values():
+        snapshot.add(path)
+    if run.input_path is not None:
+        snapshot.add(run.input_path)
+    json_ = _Json(paths)
+    rule = _PathRule(run.root)
+    base_dir_key = paths.key(base_dir) if base_dir is not None else None
+
+    stage = _stage(dest)
+    npz = None
+    try:
+        npz = _NpzWriter(stage / "arrays.npz")
+        ctx = _Context(json_=json_, rule=rule, snapshot=snapshot, npz=npz,
+                       strict=strict, base_dir_key=base_dir_key)
+        entry_meta = {}
+        for entry in entries:
+            result = _export_entry(entry, run, options, ctx)
+            if result is not None:
+                entry_meta[entry.name] = result
+        npz.close()
+        members, npz = npz.members, None
+
+        if run.config_free or run.input_path is None:
+            inputs = []
+            not_exported.append({"kind": "input", "name": "input",
+                                 "reason": "the run was opened without its input file"})
+        else:
+            inputs = _input_records(run, stage, copy=copy_inputs, paths=paths,
+                                    snapshot=snapshot)
+        # the record order of the fields is kept (the JSON rule would sort them)
+        inputs = [{key: json_.convert(value, _pointer(_pointer("/inputs", i), key))
+                   for key, value in record.items()}
+                  for i, record in enumerate(inputs)]
+        options_json = _options_json(json_, {
+            "fmt": fmt, "include": None if include is None else list(include),
+            "copy_inputs": copy_inputs, "legacy": legacy, "with_vectors": with_vectors,
+            "order_options": order_options, "order_options_ignored": ignored,
+            "point_group": point_group, "lattice_tol": lattice_tol,
+            "lattice_tol_effective": (None if point_group is None else
+                                      (_DEFAULT_LATTICE_TOL if lattice_tol is None
+                                       else lattice_tol)),
+            "strict": strict, "base_dir": base_dir_key})
+        source = {"input_path": paths.key(run.input_path),
+                  "mode": run.mode, "spin_orbital": run.spin_orbital,
+                  "config_source": run.config_source,
+                  "base_dir_source": run.base_dir_source}
+        changes = snapshot.changes()
+        try:
+            source_root = Path(os.path.relpath(os.path.abspath(run.root),
+                                               _real_dest(dest))).as_posix()
+        except ValueError:                      # another drive
+            source_root = None
+        meta = {
+            "format": EXPORT_FORMAT, "format_version": EXPORT_FORMAT_VERSION,
+            "content": "run", "reader_version": _reader_version(),
+            "inventory_schema_version": INVENTORY_SCHEMA_VERSION,
+            "hwave_version": _hwave_version(),
+            "created": created, "deterministic": deterministic,
+            "options": options_json,
+            "source": source,
+            "paths": {"source_root": source_root,
+                      "source_root_absolute": Path(os.path.abspath(run.root)).as_posix(),
+                      "files": paths.files(dest)},
+            "files": {"arrays.npz": {"members": members}},
+            "conventions": {"units": dict(_registry.UNITS), "names": _NAMES_TEXT,
+                            "complex_netcdf": _COMPLEX_NETCDF_TEXT,
+                            "bool_netcdf": _BOOL_NETCDF_TEXT, "paths": _PATHS_TEXT,
+                            "json": _JSON_TEXT},
+            "entries": entry_meta,
+            "arrays": ctx.arrays,
+            "skipped": ctx.skipped,
+            "not_exported": not_exported,
+            "inputs": inputs,
+            "changed_during_export": changes,
+            "truncation_notes": json_.notes,
+            "inventory": inv,
+            "environment": None if deterministic else _environment(),
+        }
+        text = _fit(meta, json_)
+        with open(stage / "metadata.json", "x", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        _finish(stage, dest)
+    except BaseException:
+        if npz is not None:
+            try:
+                npz.close()
+            except Exception:                   # the original error matters
+                pass
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    if ctx.skipped:
+        warnings.warn("export: entries skipped (their readers refused): {}; see "
+                      "metadata.json \"skipped\"".format(
+                          ", ".join(s["entry"] for s in ctx.skipped)),
+                      UserWarning, stacklevel=2)
+    if changes:
+        warnings.warn("export: source files changed during the export or were "
+                      "missing from the start: {}; see metadata.json "
+                      "\"changed_during_export\"".format(
+                          ", ".join("{} ({})".format(c["path"], c["change"])
+                                    for c in changes)),
+                      UserWarning, stacklevel=2)
+    return dest
+
+
+#: the keys of ``metadata["options"]``, in order
+_OPTION_KEYS = ("fmt", "include", "copy_inputs", "legacy", "with_vectors",
+                "order_options", "order_options_ignored", "point_group", "lattice_tol",
+                "lattice_tol_effective", "strict", "base_dir")
