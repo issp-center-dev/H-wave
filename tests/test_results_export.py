@@ -1349,12 +1349,6 @@ class TestArguments(_ExportCase):
                     if isinstance(dest, Path):
                         self.assert_nothing_left(dest)
 
-    def test_netcdf_hook(self):
-        with self.no_open(), mock.patch.object(_export._optional, "check_extra"), \
-                mock.patch.object(_export, "_NETCDF_WRITER", None):
-            with self.assertRaises(NotImplementedError):
-                hr.export(self.toml, self.tmp / "out", fmt="netcdf")
-
     def test_valid_options(self):
         _, meta, warned = self.export(
             self.toml, include=("uhfk_order", "energy"),

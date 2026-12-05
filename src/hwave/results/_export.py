@@ -2,7 +2,8 @@
 
 :func:`export` validates its arguments, opens the run, calls the reader of
 each applicable registry entry (``_export_registry``), streams the arrays
-into ``arrays.npz`` (:class:`_NpzWriter`) and writes ``metadata.json`` last
+into ``arrays.npz`` (:class:`_NpzWriter`) and, with ``fmt="netcdf"``, into
+``arrays.nc`` (``_netcdf.NetcdfWriter``), and writes ``metadata.json`` last
 (the JSON rule :class:`_Json`, the limits, :func:`_fit`), all in a staging
 directory next to the destination (:func:`_stage`) that is renamed into
 place at the end (:func:`_finish`). Besides, the module holds:
@@ -52,6 +53,7 @@ import numpy as np
 
 from hwave.results import _export_registry as _registry
 from hwave.results import _io
+from hwave.results import _netcdf
 from hwave.results import _optional
 from hwave.results._inventory import INVENTORY_SCHEMA_VERSION, _PathRule, inventory
 from hwave.results._scan import ORDER_OPTION_KEYS
@@ -467,12 +469,6 @@ _MAX_JSON_ARRAY = 4096
 #: the prefix of the staging directory (a sibling of ``dest``)
 STAGE_PREFIX = ".hwave-export-"
 
-#: the hook of the NetCDF writer (until it is set, fmt="netcdf" raises
-#: NotImplementedError after the preflight; the NetCDF writer replaces
-#: that refusal and its test): ``(path, global_attrs) -> writer`` with
-#: ``write_entry(entry, arrays) -> {name: netcdf record}`` and ``close()``;
-#: None while no NetCDF writer is available
-_NETCDF_WRITER = None
 
 _ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 
@@ -819,9 +815,6 @@ def _validate(target, dest, *, fmt, include, copy_inputs, deterministic, legacy,
                                 "not an existing directory", str(dest.parent))
     if fmt == "netcdf":
         _optional.check_extra("export", feature="export(fmt='netcdf')")
-        if _NETCDF_WRITER is None:
-            raise NotImplementedError("fmt='netcdf' is not available in this version; "
-                                      "use fmt='npz'")
     return how, include, order_options, dest
 
 
@@ -886,6 +879,13 @@ def _finish(stage, dest):
         raise
 
 
+def _netcdf_attrs():
+    """The global attributes of ``arrays.nc`` (strings and ints only)."""
+    return {"format": EXPORT_FORMAT, "format_version": EXPORT_FORMAT_VERSION,
+            "content": "run", "metadata_file": "metadata.json",
+            "complex_rule": _COMPLEX_NETCDF_TEXT, "bool_rule": _BOOL_NETCDF_TEXT}
+
+
 def _reader_version():
     from hwave.results import READER_VERSION
     return READER_VERSION
@@ -906,13 +906,17 @@ def _hwave_version():
         return hwave.__version__
 
 
-def _environment():
+def _environment(fmt):
+    """Python and numpy, and with ``fmt="netcdf"`` the h5netcdf and h5py
+    that wrote ``arrays.nc`` (not recorded for an npz export, even when
+    another part of the process loaded them)."""
     import platform
     env = {"python": platform.python_version(), "numpy": np.__version__}
-    for name in ("h5netcdf", "h5py"):
-        module = sys.modules.get(name)
-        if module is not None:
-            env[name] = getattr(module, "__version__", None)
+    if fmt == "netcdf":
+        for name in ("h5netcdf", "h5py"):
+            module = sys.modules.get(name)
+            if module is not None:
+                env[name] = getattr(module, "__version__", None)
     return env
 
 
@@ -972,6 +976,11 @@ def _export_entry(entry, run, options, ctx):
     for source in extracted.sources:
         ctx.snapshot.add(source)
     names = []
+    if ctx.nc is not None:
+        dims_note = extracted.fields.get("dims_note")
+        netcdf = ctx.nc.write_entry(entry.name, extracted.arrays,
+                                    dims_note=dims_note if isinstance(dims_note, str)
+                                    else None)
     for name, array, spec, component, original in extracted.arrays:
         ctx.npz.write(name, array)
         ctx.arrays[name] = {
@@ -981,6 +990,8 @@ def _export_entry(entry, run, options, ctx):
             "shape": list(array.shape), "dtype": array.dtype.str, "units": spec.units,
             "role": spec.role, "description": spec.description,
             "sha256": _sha256_array(array), "netcdf": None, "netcdf_coordinate": None}
+        if ctx.nc is not None:
+            ctx.arrays[name].update(netcdf[name])
         names.append(name)
     base = _pointer("/entries", entry.name)
     convert = functools.partial(ctx.json.convert, entry=entry.name)
@@ -1009,11 +1020,12 @@ def _export_entry(entry, run, options, ctx):
 class _Context:
     """The state of one export while its entries are written."""
 
-    def __init__(self, *, json_, rule, snapshot, npz, strict, base_dir_key):
+    def __init__(self, *, json_, rule, snapshot, npz, nc, strict, base_dir_key):
         self.json = json_
         self.rule = rule
         self.snapshot = snapshot
         self.npz = npz
+        self.nc = nc
         self.strict = strict
         self.base_dir_key = base_dir_key
         self.skipped = []
@@ -1103,10 +1115,12 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
     base_dir_key = paths.key(base_dir) if base_dir is not None else None
 
     stage = _stage(dest)
-    npz = None
+    npz = nc = None
     try:
         npz = _NpzWriter(stage / "arrays.npz")
-        ctx = _Context(json_=json_, rule=rule, snapshot=snapshot, npz=npz,
+        if fmt == "netcdf":
+            nc = _netcdf.NetcdfWriter(stage / "arrays.nc", _netcdf_attrs())
+        ctx = _Context(json_=json_, rule=rule, snapshot=snapshot, npz=npz, nc=nc,
                        strict=strict, base_dir_key=base_dir_key)
         entry_meta = {}
         for entry in entries:
@@ -1115,6 +1129,12 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
                 entry_meta[entry.name] = result
         npz.close()
         members, npz = npz.members, None
+        files = {"arrays.npz": {"members": members}}
+        if nc is not None:
+            nc.close()
+            files["arrays.nc"] = {"variables": nc.variables,
+                                  "dimensions": nc.dimensions, "writer": "h5netcdf"}
+            nc = None
 
         if run.config_free or run.input_path is None:
             inputs = []
@@ -1157,7 +1177,7 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
             "paths": {"source_root": source_root,
                       "source_root_absolute": Path(os.path.abspath(run.root)).as_posix(),
                       "files": paths.files(dest)},
-            "files": {"arrays.npz": {"members": members}},
+            "files": files,
             "conventions": {"units": dict(_registry.UNITS), "names": _NAMES_TEXT,
                             "complex_netcdf": _COMPLEX_NETCDF_TEXT,
                             "bool_netcdf": _BOOL_NETCDF_TEXT, "paths": _PATHS_TEXT,
@@ -1170,18 +1190,19 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
             "changed_during_export": changes,
             "truncation_notes": json_.notes,
             "inventory": inv,
-            "environment": None if deterministic else _environment(),
+            "environment": None if deterministic else _environment(fmt),
         }
         text = _fit(meta, json_)
         with open(stage / "metadata.json", "x", encoding="utf-8", newline="\n") as f:
             f.write(text)
         _finish(stage, dest)
     except BaseException:
-        if npz is not None:
-            try:
-                npz.close()
-            except Exception:                   # the original error matters
-                pass
+        for writer in (npz, nc):
+            if writer is not None:
+                try:
+                    writer.close()
+                except Exception:               # the original error matters
+                    pass
         shutil.rmtree(stage, ignore_errors=True)
         raise
     if ctx.skipped:
