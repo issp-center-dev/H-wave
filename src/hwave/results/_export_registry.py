@@ -1206,4 +1206,3 @@ def plan_entries(run, options, include):
                                    key, run.mode))
         records.append({"kind": "output_key", "name": key, "reason": reason})
     return to_call, records
-
