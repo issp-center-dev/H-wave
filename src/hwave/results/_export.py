@@ -151,7 +151,7 @@ def _stat(path):
 
 
 class _Snapshot:
-    """The source snapshot of an export (E15): :meth:`add` stats a path the
+    """The source snapshot of an export: :meth:`add` stats a path the
     first time it is met (a later ``add`` keeps that baseline) and
     registers it in the path map; :meth:`changes` stats every path again
     and returns the ``changed_during_export`` records, sorted by path-map

@@ -795,7 +795,7 @@ def _extract_bond_archive(run, options):
 # ---------------------------------------------------------------------------
 # hwave_sc extractors
 
-#: the dtype of each eigenvalue-table column (E16): anything else is a bug
+#: the dtype of each eigenvalue-table column: anything else is a bug
 _TABLE_DTYPES = {column: np.dtype(np.int64) if column in ("index", "match")
                  else np.dtype(np.float64)
                  for column in ("index", "re", "im", "abs", "match", "w_psi", "w_dx",

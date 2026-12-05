@@ -56,7 +56,10 @@ allow (the Hamiltonian is not checked).
 :func:`export` writes one run as a self-describing dataset (format
 :data:`EXPORT_FORMAT` version :data:`EXPORT_FORMAT_VERSION`):
 ``metadata.json`` and ``arrays.npz``, one entry of :data:`EXPORT_ENTRIES`
-per reader, with copies of the input files.
+per reader, with copies of the input files; with ``fmt="netcdf"`` also
+``arrays.nc`` (needs the optional extra: ``pip install "hwave[export]"``).
+The format is documented for readers that do not use H-wave (the page
+"Exporting results" of the manual).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (

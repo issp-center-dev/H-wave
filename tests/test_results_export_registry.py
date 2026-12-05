@@ -155,7 +155,7 @@ class TestNames(unittest.TestCase):
                 for entry in reg.REGISTRY for spec in entry.arrays for d in spec.dims}
         self.assertTrue(dims)
         self.assertEqual(variables & dims, set())
-        # no dimension is shared across entries (E4)
+        # no dimension is shared across entries
         for entry in reg.REGISTRY:
             for spec in entry.arrays:
                 for d in spec.dims:

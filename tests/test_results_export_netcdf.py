@@ -295,11 +295,23 @@ class TestNetcdfWriter(_NetcdfCase):
         bad_spec = _Spec("b", ["n"], units=None)
         with self.assertRaises(TypeError):
             w.write_entry("e", [("e__b", np.zeros(2), bad_spec, None, None)])
+        # the attributes are checked before the entry's dimensions are created
+        self.assertNotIn("e__dim_n", w._file.dimensions)
         # optional attributes given as None are omitted
         records = w.write_entry("f", [("f__a", np.zeros(2), spec, "c", None)],
                                 dims_note=None)
         self.assertEqual(records, {"f__a": {"netcdf": {"name": "f__a"},
                                             "netcdf_coordinate": None}})
+
+    def test_zero_length_dimension(self):
+        need(self, "export")
+        import xarray as xr
+        w = self.writer()
+        w.write_entry("e", [("e__a", np.zeros((0, 2)), _Spec("a", ["n", "m"]), None, None)])
+        w.close()
+        with xr.open_dataset(self.tmp / "a.nc", engine="h5netcdf") as ds:
+            self.assertEqual(ds["e__a"].shape, (0, 2))
+            self.assertEqual(ds.sizes["e__dim_n"], 0)
 
     def test_namespace_collision(self):
         need(self, "export")

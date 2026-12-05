@@ -20,8 +20,11 @@ file:
   :meth:`NetcdfWriter.close`), which xarray also promotes to a coordinate.
 
 Before anything of an entry is written, its names are checked against the
-name grammar and its variables and dimensions against everything already
-in the file (RuntimeError, an internal error, on a clash). The module
+name grammar, its variables and dimensions against everything already in
+the file (RuntimeError, an internal error, on a clash) and its attribute
+values against the attribute rule (TypeError). A dimension of length 0 is
+created by h5netcdf as an unlimited dimension; xarray reads it as an
+ordinary dimension of length 0. The module
 imports h5netcdf only when a writer is created (through
 :func:`hwave.results._optional.require`).
 """
@@ -95,22 +98,29 @@ class NetcdfWriter:
             refs_of[name] = refs
             referenced.update(refs)
 
-        lengths = {}
-        for _, array, spec, _, _, dims, _ in plan:
-            lengths.update(zip(dims, array.shape))
-        for dim, length in lengths.items():
-            self._file.dimensions[dim] = length
-            self.dimensions += 1
-        self._names.update(lengths)
-
+        # every attribute is checked before the first dimension is created
+        all_attrs = []
         for name, array, spec, original, vnames, dims, role in plan:
             attrs = {"units": _attr("units", spec.units),
-                     "entry": entry, "field": _attr("field", spec.field),
+                     "entry": _attr("entry", entry), "field": _attr("field", spec.field),
                      "description": _attr("description", spec.description)}
             if role != "coordinate" and dims_note is not None:
                 attrs["dims_note"] = _attr("dims_note", dims_note)
             if original is not None:
                 attrs["component_original"] = _attr("component_original", original)
+            all_attrs.append(attrs)
+
+        lengths = {}
+        for _, array, spec, _, _, dims, _ in plan:
+            lengths.update(zip(dims, array.shape))
+        for dim, length in lengths.items():
+            # h5netcdf creates a dimension of length 0 as unlimited; xarray
+            # reads it as an ordinary dimension of length 0
+            self._file.dimensions[dim] = length
+            self.dimensions += 1
+        self._names.update(lengths)
+
+        for (name, array, spec, original, vnames, dims, role), attrs in zip(plan, all_attrs):
             if role == "coordinate":
                 attrs["hwave_role"] = "coordinate"
                 in_file = all(v not in referenced for v in vnames)
