@@ -15,17 +15,29 @@ only as a separator. A field may name a fixed sub-array in two parts
 (``sublattice__green``, ``table__re``); dynamic components (the UHFr
 eigenvector blocks) are sanitised by :func:`sanitize_component` and made
 unique by :meth:`_Names.claim`. The final parts ``real``, ``imag`` and
-``missing``, and any part starting with ``dim_``, are reserved.
+``missing`` are reserved, and no entry or field part starts with ``dim_``; a
+dynamic component whose sanitised text is reserved gets a numbered suffix
+(``dim_x`` becomes ``dim_x_2``: an array name with a component has three or
+more parts, a dimension name two, so they cannot collide).
+
+Extractors return numeric and bool arrays only (checked by
+:func:`_check_arrays`); strings and other objects go to the fields and the
+metadata.
 """
 import dataclasses
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Optional
+
+import numpy as np
 
 from hwave.results._frozen import _freeze
 from hwave.results.status import read_scf_status
-from hwave.results.uhf import read_energy
+from hwave.results.uhf import (
+    read_bands, read_energy, read_uhfk_green, read_uhfk_order_parameters,
+    read_uhfr_eigen, read_uhfr_green, read_uhfr_order_parameters)
 
 #: the unit vocabulary: every array and field unit is one of these keys
 UNITS = {
@@ -78,7 +90,7 @@ class ArraySpec:
     ``"coordinate"``, written as a NetCDF non-index coordinate), a
     description, and whether the reader may not give it."""
     field: str
-    dims: tuple
+    dims: tuple[str, ...]
     units: str
     role: str = "data"
     description: str = ""
@@ -95,10 +107,10 @@ class EntrySpec:
     optional ``applies(run, options) -> bool`` narrowing the rule."""
     name: str
     reader: str
-    modes: Optional[tuple]
-    keys: tuple
+    modes: Optional[tuple[str, ...]]
+    keys: tuple[str, ...]
     config_free_ok: bool
-    arrays: tuple
+    arrays: tuple[ArraySpec, ...]
     field_units: Mapping = field(default_factory=dict)
     extract: Callable
     applies: Optional[Callable] = None
@@ -115,15 +127,15 @@ class Extracted:
     ``provenance``, the reader's ``meta``, the keyword arguments passed to
     the reader (``reader_args``; the export adds ``base_dir``) and the
     output keys read."""
-    arrays: tuple
+    arrays: tuple[tuple, ...]
     fields: Mapping
-    sources: tuple
-    notes: tuple
+    sources: tuple[Path, ...]
+    notes: tuple[str, ...]
     legacy_notes: tuple
     provenance: object
     meta: Mapping
     reader_args: Mapping
-    output_keys: tuple
+    output_keys: tuple[str, ...]
 
     def __post_init__(self):
         _freeze_fields(self, ("fields", "meta", "reader_args"))
@@ -207,8 +219,9 @@ class _Names:
         (RuntimeError, an internal error, the second time). A dynamic
         component is sanitised; a reserved result or a name already taken
         gets ``_2``, ``_3``, ... appended. ``component_original`` is the
-        original text when sanitising changed it, else None. Callers claim
-        the originals of one field in sorted order."""
+        original text whenever the final component differs from it
+        (sanitised, numbered or both), else None. Callers claim the
+        originals of one field in sorted order."""
         if component is None:
             name = array_name(entry, field_name)
             if name in self._taken:
@@ -224,7 +237,7 @@ class _Names:
             candidate = "{}_{}".format(base, n)
             name = array_name(entry, field_name, candidate)
         self._taken.add(name)
-        return name, candidate, (component if base != component else None)
+        return name, candidate, (component if candidate != component else None)
 
 
 # ---------------------------------------------------------------------------
@@ -271,6 +284,280 @@ def _extract_scf_status(run, options):
 
 def _pending(run, options):
     raise NotImplementedError("this entry's extractor is not available yet")
+
+
+# ---------------------------------------------------------------------------
+# array checks
+
+#: the dtypes an extractor may return (native byte order)
+_ACCEPTED_DTYPES = tuple(np.dtype(t) for t in (
+    np.bool_, np.int8, np.int16, np.int32, np.int64, np.uint8, np.uint16,
+    np.uint32, np.uint64, np.float32, np.float64, np.complex64, np.complex128))
+
+
+def _check_arrays(entry, arrays):
+    """The ``(name, array, spec, component, component_original)`` rows of
+    the entry named ``entry``, checked and in native byte order.
+
+    TypeError (naming the array) for anything but an ndarray of an accepted
+    dtype: bool, int8-int64, uint8-uint64, float32, float64, complex64,
+    complex128 after conversion to native byte order
+    (``a.astype(a.dtype.newbyteorder("="), copy=False)``); object, string,
+    bytes, structured, datetime, timedelta, float16 and extended floats are
+    refused. RuntimeError (an internal error) for an array whose number of
+    axes is 0 (a 0-d value is a field) or differs from its dimensions, and
+    for a dimension given two lengths within the entry. An array already in
+    native byte order is returned as it is (no copy)."""
+    lengths, out = {}, []
+    for name, array, spec, component, original in arrays:
+        if not isinstance(array, np.ndarray):
+            raise TypeError("array {} is a {}, not an ndarray".format(
+                name, type(array).__name__))
+        native = array.dtype.newbyteorder("=")
+        if array.dtype.fields is not None or not any(
+                native == accepted for accepted in _ACCEPTED_DTYPES):
+            raise TypeError("array {} has dtype {}, which is not exported (bool, "
+                            "integer, float32/64 or complex64/128 only)".format(
+                                name, array.dtype))
+        array = array.astype(native, copy=False)
+        dims = tuple(spec.dims)
+        if array.ndim == 0 or array.ndim != len(dims):
+            raise RuntimeError("array {} has shape {} but dimensions {}".format(
+                name, array.shape, dims))
+        for dim, length in zip(dims, array.shape):
+            if lengths.setdefault(dim, length) != length:
+                raise RuntimeError("dimension {} has lengths {} and {}".format(
+                    dim_name(entry, dim), lengths[dim], length))
+        out.append((name, array, spec, component, original))
+    return tuple(out)
+
+
+class _Rows:
+    """The array rows of one extractor call, their names claimed in turn."""
+
+    def __init__(self, entry):
+        self.entry = entry
+        self.specs = {spec.field: spec for spec in entry.arrays}
+        self.names = _Names()
+        self.rows = []
+
+    def add(self, field_name, array, component=None, dims=None):
+        """Add ``array`` as ``field_name`` (with a dynamic ``component``);
+        ``dims`` replaces the template dimensions of the spec, ``{c}`` in
+        each standing for the final component."""
+        spec = self.specs[field_name]
+        name, comp, original = self.names.claim(self.entry.name, field_name, component)
+        if dims is not None:
+            spec = dataclasses.replace(spec, dims=tuple(d.format(c=comp) for d in dims))
+        self.rows.append((name, array, spec, comp, original))
+
+    def add_present(self, result, field_names):
+        """Add each named attribute of ``result`` that is not None."""
+        for field_name in field_names:
+            value = getattr(result, field_name)
+            if value is not None:
+                self.add(field_name, value)
+
+
+def _plain(value):
+    """``value`` with every ndarray inside a mapping, list or tuple turned
+    into nested lists (``tolist``), for the metadata."""
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+    if isinstance(value, Mapping):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)) and not hasattr(value, "_fields"):
+        return type(value)(_plain(item) for item in value)
+    return value
+
+
+def _extracted(entry, run, rows, *, fields, sources, meta, reader_args, notes=(),
+               legacy_notes=()):
+    """The checked :class:`Extracted` of one call; ndarrays in ``meta`` (the
+    reader's metadata, e.g. ``site_of_orbital_arg``) become lists."""
+    return Extracted(arrays=_check_arrays(entry.name, rows.rows), fields=fields,
+                     sources=tuple(sources), notes=tuple(notes),
+                     legacy_notes=tuple(legacy_notes), provenance=None,
+                     meta=_plain(meta),
+                     reader_args=reader_args, output_keys=entry_output_keys(entry, run))
+
+
+def _omitted(field_name, key, reason):
+    """The note of an array the reader did not give, with the reader's
+    reason (``key``, its ``meta`` key)."""
+    return "{} omitted ({}): {}".format(field_name, key, reason)
+
+
+def _fraction_text(value):
+    return "{}/{}".format(value.numerator, value.denominator)
+
+
+def _vector_text(vector):
+    return None if vector is None else tuple(_fraction_text(c) for c in vector)
+
+
+_ORDER_FOURIER = ("q_frac", "spin_fourier", "spin_amplitude", "charge_fourier",
+                  "charge_amplitude")
+
+
+def _order_arrays(op):
+    """The ORDER arrays, fields and notes of ``op`` (OrderParameters):
+    ``(rows, fields, notes)`` with ``rows`` as ``(field, array)`` pairs.
+    ``q_frac`` becomes float64 ``(nq, 3)``, its exact values ``"p/q"``
+    strings in the field ``q_frac_exact``; each None array is omitted, its
+    reason (``meta["fourier_unavailable"]``, ``["staggered_unavailable"]``)
+    in the notes."""
+    rows, notes = [], []
+    for name in ("site_of_orbital", "site_positions", "charge", "spin", "moment",
+                 "uniform"):
+        value = getattr(op, name)
+        if value is not None:
+            rows.append((name, value))
+        else:
+            notes.append(_omitted(name, "site_positions",
+                                  "the reader gives no site positions (order "
+                                  "option site_positions)"))
+    fourier_reason = op.meta.get("fourier_unavailable")
+    q_exact = None
+    if op.q_frac is not None:
+        q_exact = tuple(tuple(_fraction_text(c) for c in q) for q in op.q_frac)
+        rows.append(("q_frac", np.array([[float(c) for c in q] for q in op.q_frac],
+                                        dtype=np.float64).reshape(-1, 3)))
+    for name in _ORDER_FOURIER[1:]:
+        if getattr(op, name) is not None:
+            rows.append((name, getattr(op, name)))
+    missing = [name for name in _ORDER_FOURIER if getattr(op, name) is None]
+    if missing:
+        notes.append(_omitted(", ".join(missing), "fourier_unavailable",
+                              fourier_reason))
+    if op.staggered is not None:
+        rows.append(("staggered", op.staggered))
+    elif "staggered_unavailable" in op.meta:
+        notes.append(_omitted("staggered", "staggered_unavailable",
+                              op.meta["staggered_unavailable"]))
+    else:
+        notes.append(_omitted("staggered", "fourier_unavailable", fourier_reason))
+    fields = {
+        "uniform_norm": op.uniform_norm, "mean_local_moment": op.mean_local_moment,
+        "staggered_norm": op.staggered_norm,
+        "charge_order_amplitude": op.charge_order_amplitude,
+        "spin_ordering_vector": _vector_text(op.spin_ordering_vector),
+        "charge_ordering_vector": _vector_text(op.charge_ordering_vector),
+        "q_frac_exact": q_exact, "cell_shape": op.cell_shape,
+        "lattice_shape": op.lattice_shape, "n_cell": op.n_cell,
+        "transverse_available": op.transverse_available,
+        "units_text": dict(op.units)}
+    return rows, fields, notes
+
+
+def _order_args(entry, options):
+    return {key: options.order_options.get(key)
+            for key in _ORDER_OPTIONS_BY_ENTRY[entry.name]}
+
+
+def _extract_order(entry, run, op, args):
+    pairs, fields, notes = _order_arrays(op)
+    rows = _Rows(entry)
+    for name, value in pairs:
+        rows.add(name, value)
+    return _extracted(entry, run, rows, fields=fields, sources=(op.source,),
+                      meta=op.meta, reader_args=args, notes=notes,
+                      legacy_notes=op.meta.get("legacy_notes") or ())
+
+
+# ---------------------------------------------------------------------------
+# UHF extractors
+
+def _extract_uhfr_eigen(run, options):
+    entry = _BY_NAME["uhfr_eigen"]
+    args = {"with_vectors": bool(options.with_vectors)}
+    result = read_uhfr_eigen(run, **args)
+    rows = _Rows(entry)
+    blocks = tuple(result.energies)
+    for block in sorted(blocks):
+        rows.add("energies", result.energies[block], block, ["state_{c}"])
+    if result.eigenvectors is not None:
+        for block in sorted(blocks):
+            rows.add("eigenvectors", result.eigenvectors[block], block,
+                     ["basis_{c}", "state_{c}"])
+    return _extracted(entry, run, rows,
+                      fields={"nsite": result.meta["nsite"],
+                              "two_sz": result.meta["two_sz"], "blocks": blocks},
+                      sources=result.sources, meta=result.meta, reader_args=args)
+
+
+def _extract_uhfr_green(run, options):
+    entry = _BY_NAME["uhfr_green"]
+    result = read_uhfr_green(run)
+    rows = _Rows(entry)
+    rows.add_present(result, ("green", "pairs", "mask"))
+    meta = result.meta
+    return _extracted(entry, run, rows,
+                      fields={key: meta[key]
+                              for key in ("nsite", "two_sz", "onebodyg", "index")},
+                      sources=(result.source,), meta=meta, reader_args={})
+
+
+def _extract_uhfr_order(run, options):
+    entry = _BY_NAME["uhfr_order"]
+    args = _order_args(entry, options)
+    return _extract_order(entry, run, read_uhfr_order_parameters(run, **args), args)
+
+
+def _index_convention(spin_orbital):
+    if spin_orbital:
+        return "interleaved 2*orb+spin (spin-orbital mode; spin axis of length 1)"
+    return "spin axis, then orbital"
+
+
+def _extract_bands(run, options):
+    entry = _BY_NAME["bands"]
+    args = {"with_vectors": bool(options.with_vectors), "legacy": bool(options.legacy)}
+    result = read_bands(run, **args)
+    rows = _Rows(entry)
+    rows.add_present(result, ("k_index", "k_unit", "k_cart", "energies", "sort_index",
+                              "eigenvectors"))
+    sources = [result.source]
+    if result.meta.get("energy_source") is not None:
+        sources.append(result.meta["energy_source"])
+    fields = {key: getattr(result, key) for key in (
+        "single_reservoir", "mu", "mu_groups", "homo", "lumo", "gap", "spin_orbital")}
+    fields["index_convention"] = _index_convention(result.spin_orbital)
+    return _extracted(entry, run, rows, fields=fields, sources=sources,
+                      meta=result.meta, reader_args=args,
+                      legacy_notes=result.meta.get("legacy_notes") or ())
+
+
+def _extract_uhfk_green(run, options):
+    entry = _BY_NAME["uhfk_green"]
+    args = {"legacy": bool(options.legacy)}
+    result = read_uhfk_green(run, **args)
+    rows = _Rows(entry)
+    notes = []
+    if result.green is not None:
+        rows.add("green", result.green)
+    else:
+        notes.append(_omitted("green", "green_unavailable",
+                              result.meta.get("green_unavailable")))
+    rows.add("r_index", result.r_index)
+    sub = result.sublattice
+    if sub is not None:
+        rows.add("sublattice__green", sub.green)
+        rows.add("sublattice__r_index", sub.r_index)
+    fields = {"cell_shape": result.cell_shape,
+              "sublattice_cell_shape": None if sub is None else sub.cell_shape,
+              "spin_orbital": result.spin_orbital,
+              "index_convention": _index_convention(result.spin_orbital),
+              "member": result.meta.get("member")}
+    return _extracted(entry, run, rows, fields=fields, sources=(result.source,),
+                      meta=result.meta, reader_args=args, notes=notes,
+                      legacy_notes=result.meta.get("legacy_notes") or ())
+
+
+def _extract_uhfk_order(run, options):
+    entry = _BY_NAME["uhfk_order"]
+    args = dict(_order_args(entry, options), legacy=bool(options.legacy))
+    return _extract_order(entry, run, read_uhfk_order_parameters(run, **args), args)
 
 
 # ---------------------------------------------------------------------------
@@ -399,16 +686,19 @@ REGISTRY = (
                description="the eigenvalues of a block (dimension state_<block>)"),
             _a("eigenvectors", ["basis", "state"], "dimensionless", optional=True,
                description="the eigenvectors of a block (columns; dimensions "
-                           "basis_<block>, state_<block>)"))),
+                           "basis_<block>, state_<block>)")),
+           extract=_extract_uhfr_eigen),
     _entry("uhfr_green", "read_uhfr_green", ("UHFr",), ["green"],
            (_a("green", ["so_i", "so_j"], "dimensionless",
                description="<c^dag_i c_j> over spin-orbitals"),
             _a("pairs", ["line", "pair_field"], "index",
                description="the index lines of the onebodyg file"),
             _a("mask", ["so_i", "so_j"], "dimensionless",
-               description="True where the element was written"))),
+               description="bool, True where the file has the element (unit "
+                           "dimensionless: a flag)")),
+           extract=_extract_uhfr_green),
     _entry("uhfr_order", "read_uhfr_order_parameters", ("UHFr",), ["green"], _ORDER,
-           _ORDER_UNITS),
+           _ORDER_UNITS, extract=_extract_uhfr_order),
     _entry("bands", "read_bands", ("UHFk",), ["eigen"],
            (_a("k_index", ["k", "basis"], "index", role="coordinate",
                description="the integer k mesh index"),
@@ -423,7 +713,7 @@ REGISTRY = (
             _a("eigenvectors", ["k", "basis_state", "band"], "dimensionless",
                optional=True, description="the eigenvectors (columns; with_vectors)")),
            {"mu": "energy", "mu_groups": "energy", "homo": "energy", "lumo": "energy",
-            "gap": "energy"}),
+            "gap": "energy"}, extract=_extract_bands),
     _entry("uhfk_green", "read_uhfk_green", ("UHFk",), ["green"],
            (_a("green", ["r", "spin_i", "orb_i", "spin_j", "orb_j"], "dimensionless",
                optional=True, description="<c^dag c> per lattice vector r"),
@@ -433,9 +723,10 @@ REGISTRY = (
                "dimensionless", optional=True,
                description="the Green function on the sublattice cell"),
             _a("sublattice__r_index", ["r_sub", "basis"], "index", role="coordinate",
-               optional=True, description="the sublattice vector of each r_sub"))),
+               optional=True, description="the sublattice vector of each r_sub")),
+           extract=_extract_uhfk_green),
     _entry("uhfk_order", "read_uhfk_order_parameters", ("UHFk",), ["green"], _ORDER,
-           _ORDER_UNITS),
+           _ORDER_UNITS, extract=_extract_uhfk_order),
     _entry("chi0q", "read_chi0q", ("RPA", "FLEX"), ["chi0q"], _sus("values"),
            _FREQ_UNITS),
     _entry("chiq", "read_chiq", ("RPA", "FLEX"), ["chiq"], _sus("values"),
