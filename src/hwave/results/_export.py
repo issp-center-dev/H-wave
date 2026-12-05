@@ -27,6 +27,7 @@ import errno as _errno
 import hashlib
 import os
 import re
+import stat
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -45,6 +46,13 @@ _SUFFIX_MAX = 16
 _NAME_MAX = 160
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
+
+#: ``detail`` of a ``changed_during_export`` record of kind ``missing``: the
+#: file did not exist when the export first met it (not a deletion)
+MISSING_DETAIL = "missing when first met"
+
+#: ``note`` of an input that names something other than a regular file
+NOT_A_FILE_NOTE = "not a regular file (e.g. a directory); not hashed or copied"
 
 START_FILE_NOTE = "a [file.input] file; not resolved or copied"
 
@@ -137,7 +145,7 @@ class _Snapshot:
 
 def _change(first, last):
     if first[0] == "missing":
-        return ("missing", None)
+        return ("missing", MISSING_DETAIL)
     if first[0] == "unstatable":
         return ("unstatable", first[1])
     if last[0] == "unstatable":
@@ -237,7 +245,13 @@ def _start_items(run):
     case; UHFk, RPA and FLEX the exact-case keys of ``_INPUT_KEYS`` (minus
     ``path_to_input``, ``interaction``, ``initial_mode``); RPA and FLEX
     also ``trans_mod``, ``green_init``, ``chi0q_init`` in any case (two
-    spellings: an error record)."""
+    spellings: an error record). A run whose mode is not one of
+    :data:`SUPPORTED_MODES` is read by hwave_sc alone, which reads
+    ``trans_mod`` and ``green_init`` in any case for its one-body band
+    (eliashberg/band.py ``_ONE_BODY_FILE_KEYS``, io.py, two spellings
+    refused) and, with ``[eliashberg] chi0q_mode = "calc"`` (default
+    ``"load"``), ``chi0q_init`` through the RPA ``read_init``
+    (eliashberg/io.py)."""
     info_input = _exact(_exact(run.config, "file", {}), "input", {})
     if not isinstance(info_input, Mapping):
         return []
@@ -246,6 +260,11 @@ def _start_items(run):
         for key, value in info_input.items():
             if str(key).lower() in ("initial", "onebodyg"):
                 items.append((key.lower(), key, value, None))
+    elif run.mode not in SUPPORTED_MODES:
+        keys = ["trans_mod", "green_init"]
+        if run.eliashberg("chi0q_mode", "load") == "calc":
+            keys.append("chi0q_init")
+        items += _any_case_items(run, info_input, keys)
     elif run.mode in _INPUT_KEYS:
         for key in _INPUT_KEYS[run.mode]:
             if key in ("path_to_input", "interaction", "initial_mode"):
@@ -253,15 +272,23 @@ def _start_items(run):
             if key in info_input:
                 items.append((key, key, info_input[key], None))
         if run.mode in ("RPA", "FLEX"):
-            for key in _io.CASE_INSENSITIVE_FILE_INPUT:
-                try:
-                    _io.file_input_value(run, key)
-                except UnsupportedLayoutError as exc:
-                    items.append((key, None, None, str(exc)))
-                    continue
-                for spelling in info_input:
-                    if str(spelling).lower() == key:
-                        items.append((key, spelling, info_input[spelling], None))
+            items += _any_case_items(run, info_input, _io.CASE_INSENSITIVE_FILE_INPUT)
+    return items
+
+
+def _any_case_items(run, info_input, keys):
+    """The start-file items of ``keys``, matched in any case through
+    :func:`_io.file_input_value`; two spellings give one error item."""
+    items = []
+    for key in keys:
+        try:
+            _io.file_input_value(run, key)
+        except UnsupportedLayoutError as exc:
+            items.append((key, None, None, str(exc)))
+            continue
+        for spelling in info_input:
+            if str(spelling).lower() == key:
+                items.append((key, spelling, info_input[spelling], None))
     return items
 
 
@@ -307,7 +334,13 @@ def _input_records(run, stage, *, copy, paths=None, snapshot=None):
     ``paths`` (a :class:`_PathMap`), and both paths are added to
     ``snapshot`` (a :class:`_Snapshot`) when their record is made. A run
     without its input file has no records. A read or write OSError
-    propagates."""
+    propagates. An input that exists but is not a regular file (e.g. a
+    directory) is ``invalid`` with :data:`NOT_A_FILE_NOTE`; it is not read.
+
+    The TOML record's ``source`` is the resolved path of the input file:
+    :func:`hwave.results.open_run` resolves it (``Run.input_path``), so a
+    TOML reached through a symlink is recorded by its target and its
+    ``symlink`` is false; the lexical path of the link is not kept."""
     if run.input_path is None or run.config_free:
         return []
     if paths is None:
@@ -352,6 +385,10 @@ def _input_records(run, stage, *, copy, paths=None, snapshot=None):
             records.append(record)
             continue
         st = os.stat(real)
+        if not stat.S_ISREG(st.st_mode):
+            record.update(exists=True, status="invalid", note=NOT_A_FILE_NOTE)
+            records.append(record)
+            continue
         same = (st.st_dev, st.st_ino)
         if same not in done:
             copied_as = None

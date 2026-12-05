@@ -243,9 +243,10 @@ class TestInputRecords(_StageCase):
         self.assertEqual(dangling["resolved"], "no-such-file.dat")
         self.assertEqual(sorted(os.listdir(self.stage / "input")), [
             "coulombintra__coulombintra.dat", "toml__input.toml.copy"])
-        changes = {c["path"]: c["change"] for c in snapshot.changes()}
-        self.assertEqual(changes, {"transfer.dat": "missing", "geom.dat": "missing",
-                                   "no-such-file.dat": "missing"})
+        changes = {c["path"]: (c["change"], c["detail"]) for c in snapshot.changes()}
+        first = ("missing", "missing when first met")
+        self.assertEqual(changes, {"transfer.dat": first, "geom.dat": first,
+                                   "no-such-file.dat": first})
 
     def test_toml_copy_not_a_run(self):
         run = open_run(copy_fixture("uhfk_u8"))
@@ -353,6 +354,66 @@ class TestInputRecords(_StageCase):
         for name in NULL_FIELDS:
             self.assertIsNone(invalid[name])
 
+    def _sc_run(self, *, chi0q_mode=None, start=()):
+        toml = copy_fixture("sc_1orb_dwave")
+        _edit_toml(toml, 'mode = "RPA"', 'mode = "SC"')
+        lines = "".join('\n  {} = "{}"'.format(k, v) for k, v in start)
+        _edit_toml(toml, '[file.input]\n  path_to_input = "./"',
+                   '[file.input]\n  path_to_input = "./"' + lines)
+        if chi0q_mode is not None:
+            _edit_toml(toml, 'chi0q_mode = "load"', 'chi0q_mode = "{}"'.format(chi0q_mode))
+        return open_run(toml)
+
+    def test_sc_start_files(self):
+        start = (("Trans_Mod", "tm.dat"), ("green_init", "g.npz"),
+                 ("CHI0Q_INIT", "chi0q.npz"), ("initial", "x.npz"))
+        for chi0q_mode, expected in (("load", ["green_init", "trans_mod"]),
+                                     ("calc", ["chi0q_init", "green_init", "trans_mod"])):
+            with self.subTest(chi0q_mode=chi0q_mode):
+                self.stage = Path(tempfile.mkdtemp(dir=self.tmp))
+                run = self._sc_run(chi0q_mode=chi0q_mode, start=start)
+                records = [r for r in self.records(run) if r["status"] == "not_copied"]
+                self.assertEqual([r["role"] for r in records], expected)
+                keys = {r["role"]: r["key"] for r in records}
+                self.assertEqual(keys["trans_mod"], "Trans_Mod")
+                if "chi0q_init" in keys:
+                    self.assertEqual(keys["chi0q_init"], "CHI0Q_INIT")
+                for record in records:
+                    self.assertEqual(record["note"],
+                                     "a [file.input] file; not resolved or copied")
+                    for name in NULL_FIELDS:
+                        self.assertIsNone(record[name])
+
+    def test_sc_start_file_two_spellings(self):
+        run = self._sc_run(start=(("trans_mod", "a.dat"), ("TRANS_MOD", "b.dat")))
+        records = [r for r in self.records(run) if r["role"] == "trans_mod"]
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["status"], "invalid")
+        self.assertIn("more than once", records[0]["note"])
+
+    def test_directory_value_invalid(self):
+        toml = copy_fixture("uhfk_u8")
+        (toml.parent / "adir").mkdir()
+        _edit_toml(toml, 'CoulombIntra = "coulombintra.dat"',
+                   'CoulombIntra = "coulombintra.dat"\n  Hund = "adir"')
+        record = self.by_role(self.records(open_run(toml)))["hund"]
+        self.assertEqual(record["status"], "invalid")
+        self.assertEqual(record["note"], _export.NOT_A_FILE_NOTE)
+        self.assertTrue(record["exists"])
+        self.assertEqual(record["source"], "adir")
+        for name in ("size", "sha256", "copied_as"):
+            self.assertIsNone(record[name])
+
+    def test_symlinked_toml_recorded_by_target(self):
+        toml = copy_fixture("uhfk_u8")
+        os.symlink(toml, toml.parent / "link.toml")
+        run = open_run(toml.parent / "link.toml")
+        record = self.records(run)[0]
+        self.assertEqual(record["role"], "toml")
+        self.assertEqual(record["source"], "input.toml")
+        self.assertFalse(record["symlink"])
+        self.assertEqual(record["copied_as"], "input/toml__input.toml.copy")
+
     def test_config_free_run(self):
         from hwave.results import discover_run
         toml = copy_fixture("uhfk_u8")
@@ -435,7 +496,8 @@ class TestSnapshot(_StageCase):
             changes = snapshot.changes()
         self.assertEqual(changes, [
             {"path": "deleted", "change": "deleted", "detail": None},
-            {"path": "missing", "change": "missing", "detail": None},
+            {"path": "missing", "change": "missing",
+             "detail": "missing when first met"},
             {"path": "modified", "change": "modified", "detail": None},
             {"path": "replaced", "change": "replaced", "detail": None},
             {"path": "unstatable", "change": "unstatable", "detail": "EACCES"},
