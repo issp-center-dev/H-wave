@@ -219,6 +219,18 @@ class TestVersionCompare(unittest.TestCase):
             _optional.check_extra("export", feature="test")
         self.assertIn("h5py version 'abc' cannot be read", str(cm.exception))
 
+    def test_version_none_is_unreadable(self):
+        # a dist-info without a Version field: metadata.version gives None
+        versions = dict(GOOD, h5py=None)
+        for blocked in ({}, NO_PACKAGING):
+            with self.subTest(fallback=bool(blocked)):
+                with mock.patch.dict(sys.modules, blocked), \
+                        mock.patch("importlib.metadata.version", _versions(versions)), \
+                        self.assertRaises(ImportError) as cm:
+                    _optional.check_extra("export", feature="test")
+                self.assertIn("h5py version None cannot be read", str(cm.exception))
+                self.assertIsNone(_optional._compare(None, (3, 11), (4,)))
+
 
 class TestRequire(unittest.TestCase):
 

@@ -82,7 +82,13 @@ def _release_key(release):
 def _compare(text, floor, cap):
     """``(at or above floor, below cap)`` for the version ``text``, or None
     when it cannot be read. ``packaging.version`` is used when it can be
-    imported, the grammar of this module otherwise."""
+    imported, the grammar of this module otherwise. The fallback grammar is
+    stricter than ``packaging`` for some forms that ``packaging`` normalises
+    (e.g. ``"2.0rc"``, ``"1.0RC1"``, surrounding spaces): it refuses them as
+    unreadable, by design. A value that is not a ``str`` (``None`` from a
+    distribution without a version field) is unreadable on both paths."""
+    if not isinstance(text, str):
+        return None
     try:
         import packaging.version as pv
     except ImportError:
