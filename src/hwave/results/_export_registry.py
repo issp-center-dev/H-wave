@@ -24,6 +24,8 @@ Extractors return numeric and bool arrays only (checked by
 :func:`_check_arrays`); strings and other objects go to the fields and the
 metadata.
 """
+import contextlib
+import contextvars
 import dataclasses
 import re
 from collections.abc import Mapping
@@ -34,6 +36,7 @@ from typing import Callable, Optional
 import numpy as np
 
 from hwave.results._frozen import _freeze
+from hwave.results.errors import ResultsError
 from hwave.results.chi import _LAYOUTS, read_chi0q, read_chiq, read_spin_charge
 from hwave.results.flex import read_bond_archive_summary, read_flex_green, read_flex_sigma
 from hwave.results.pairing import read_pairing_eigenvalues, read_pairing_gap
@@ -246,6 +249,46 @@ class _Names:
 
 
 # ---------------------------------------------------------------------------
+# reader calls
+
+class _ReaderRefusal(Exception):
+    """A refusal of a public reader (``ResultsError``, ``ValueError`` or
+    ``OSError`` raised inside the reader call itself), carrying the original
+    exception as ``original``. Raised only inside :func:`_refusals_marked`;
+    anything an extractor raises outside the reader call is never one."""
+
+    def __init__(self, original):
+        super().__init__(str(original))
+        self.original = original
+
+
+_MARK_REFUSALS = contextvars.ContextVar("hwave_export_mark_refusals", default=False)
+
+
+@contextlib.contextmanager
+def _refusals_marked():
+    """Within the block, :func:`_read` wraps a reader refusal in
+    :class:`_ReaderRefusal` (the export uses it to tell a refusal from an
+    internal error); outside it the original exception propagates."""
+    token = _MARK_REFUSALS.set(True)
+    try:
+        yield
+    finally:
+        _MARK_REFUSALS.reset(token)
+
+
+def _read(reader, run, **kwargs):
+    """Call the public ``reader``: the only step of an extractor whose
+    ``ResultsError``, ``ValueError`` or ``OSError`` is a refusal."""
+    try:
+        return reader(run, **kwargs)
+    except (ResultsError, ValueError, OSError) as exc:
+        if _MARK_REFUSALS.get():
+            raise _ReaderRefusal(exc) from exc
+        raise
+
+
+# ---------------------------------------------------------------------------
 # extractors
 
 def _present(run):
@@ -272,14 +315,14 @@ def _plain_fields(result, skip=("source", "meta")):
 
 
 def _extract_energy(run, options):
-    energy = read_energy(run)
+    energy = _read(read_energy, run)
     return Extracted(arrays=(), fields=_plain_fields(energy), sources=(energy.source,),
                      notes=(), legacy_notes=(), provenance=None, meta=energy.meta,
                      reader_args={}, output_keys=entry_output_keys(_BY_NAME["energy"], run))
 
 
 def _extract_scf_status(run, options):
-    status = read_scf_status(run)
+    status = _read(read_scf_status, run)
     sources = () if status.source is None else (status.source,)
     return Extracted(arrays=(), fields=_plain_fields(status), sources=sources,
                      notes=(), legacy_notes=(), provenance=None, meta=status.meta,
@@ -464,7 +507,7 @@ def _extract_order(entry, run, op, args):
 def _extract_uhfr_eigen(run, options):
     entry = _BY_NAME["uhfr_eigen"]
     args = {"with_vectors": bool(options.with_vectors)}
-    result = read_uhfr_eigen(run, **args)
+    result = _read(read_uhfr_eigen, run, **args)
     rows = _Rows(entry)
     blocks = tuple(result.energies)
     for block in sorted(blocks):
@@ -481,7 +524,7 @@ def _extract_uhfr_eigen(run, options):
 
 def _extract_uhfr_green(run, options):
     entry = _BY_NAME["uhfr_green"]
-    result = read_uhfr_green(run)
+    result = _read(read_uhfr_green, run)
     rows = _Rows(entry)
     rows.add_present(result, ("green", "pairs", "mask"))
     meta = result.meta
@@ -494,7 +537,7 @@ def _extract_uhfr_green(run, options):
 def _extract_uhfr_order(run, options):
     entry = _BY_NAME["uhfr_order"]
     args = _order_args(entry, options)
-    return _extract_order(entry, run, read_uhfr_order_parameters(run, **args), args)
+    return _extract_order(entry, run, _read(read_uhfr_order_parameters, run, **args), args)
 
 
 def _index_convention(spin_orbital):
@@ -506,7 +549,7 @@ def _index_convention(spin_orbital):
 def _extract_bands(run, options):
     entry = _BY_NAME["bands"]
     args = {"with_vectors": bool(options.with_vectors), "legacy": bool(options.legacy)}
-    result = read_bands(run, **args)
+    result = _read(read_bands, run, **args)
     rows = _Rows(entry)
     rows.add_present(result, ("k_index", "k_unit", "k_cart", "energies", "sort_index",
                               "eigenvectors"))
@@ -524,7 +567,7 @@ def _extract_bands(run, options):
 def _extract_uhfk_green(run, options):
     entry = _BY_NAME["uhfk_green"]
     args = {"legacy": bool(options.legacy)}
-    result = read_uhfk_green(run, **args)
+    result = _read(read_uhfk_green, run, **args)
     rows = _Rows(entry)
     notes = []
     if result.green is not None:
@@ -550,7 +593,7 @@ def _extract_uhfk_green(run, options):
 def _extract_uhfk_order(run, options):
     entry = _BY_NAME["uhfk_order"]
     args = dict(_order_args(entry, options), legacy=bool(options.legacy))
-    return _extract_order(entry, run, read_uhfk_order_parameters(run, **args), args)
+    return _extract_order(entry, run, _read(read_uhfk_order_parameters, run, **args), args)
 
 
 # ---------------------------------------------------------------------------
@@ -642,7 +685,7 @@ def _legacy_notes(meta):
 def _extract_sus(name, reader, run, options):
     entry = _BY_NAME[name]
     args = {"legacy": bool(options.legacy)}
-    sus = reader(run, **args)
+    sus = _read(reader, run, **args)
     dims, dims_note = _sus_dims(sus)
     rows = _Rows(entry)
     rows.add("values", sus.values, dims=dims)
@@ -667,7 +710,7 @@ def _extract_chiq(run, options):
 def _extract_spin_charge(run, options):
     entry = _BY_NAME["spin_charge"]
     args = {"legacy": bool(options.legacy)}
-    sc = read_spin_charge(run, **args)
+    sc = _read(read_spin_charge, run, **args)
     rows = _Rows(entry)
     rows.add_present(sc, ("chi_s", "chi_c", "chi_s_total", "chi_c_total"))
     fields, notes = _axes_rows(rows, sc.freq, sc.q)
@@ -680,7 +723,7 @@ def _extract_spin_charge(run, options):
 def _extract_flex_green(run, options):
     entry = _BY_NAME["flex_green"]
     args = {"legacy": bool(options.legacy)}
-    green = read_flex_green(run, **args)
+    green = _read(read_flex_green, run, **args)
     rows = _Rows(entry)
     rows.add("green", green.green)
     fields, notes = _axes_rows(rows, green.freq, green.q)
@@ -707,7 +750,7 @@ def _static_dims(static, sigma):
 def _extract_flex_sigma(run, options):
     entry = _BY_NAME["flex_sigma"]
     args = {"legacy": bool(options.legacy)}
-    sigma = read_flex_sigma(run, **args)
+    sigma = _read(read_flex_sigma, run, **args)
     rows = _Rows(entry)
     rows.add("sigma", sigma.sigma)
     if sigma.sigma_fluct is not None:
@@ -736,7 +779,7 @@ _BOND_FIELDS = ("schema", "spin_orbital", "layout", "block_layout", "n_channels"
 def _extract_bond_archive(run, options):
     entry = _BY_NAME["bond_archive"]
     args = {"legacy": bool(options.legacy)}
-    summary = read_bond_archive_summary(run, **args)
+    summary = _read(read_bond_archive_summary, run, **args)
     rows = _Rows(entry)
     rows.add("delta_r", summary.delta_r)
     fields = {key: getattr(summary, key) for key in _BOND_FIELDS}
@@ -765,7 +808,7 @@ SO_GAP_NOTE = "gap.dat is not read in spin-orbital runs"
 def _extract_pairing_eigenvalues(run, options):
     entry = _BY_NAME["pairing_eigenvalues"]
     args = {"legacy": bool(options.legacy)}
-    ev = read_pairing_eigenvalues(run, **args)
+    ev = _read(read_pairing_eigenvalues, run, **args)
     rows = _Rows(entry)
     for column, values in ev.table.items():
         name = "table__" + column
@@ -796,7 +839,7 @@ _GAP_FIELDS = ("pairing_type", "channel_model", "frequency", "index_convention",
 def _extract_pairing_gap(run, options):
     entry = _BY_NAME["pairing_gap"]
     args = {"legacy": bool(options.legacy), "with_vectors": bool(options.with_vectors)}
-    gap = read_pairing_gap(run, **args)
+    gap = _read(read_pairing_gap, run, **args)
     rows = _Rows(entry)
     dims = ["orb_a", "orb_b", "kx", "ky", "kz"]
     if gap.frequency == "dynamic":
@@ -827,7 +870,7 @@ def _extract_gap_symmetry(run, options):
     args = {"point_group": options.point_group, "legacy": bool(options.legacy)}
     if options.lattice_tol is not None:
         args["lattice_tol"] = options.lattice_tol
-    result = gap_symmetry(run, **args)
+    result = _read(gap_symmetry, run, **args)
     fields = {"point_group": result.point_group, "weights": dict(result.weights),
               "dominant": result.dominant, "labels": dict(result.labels),
               "completeness_residual": result.completeness_residual,

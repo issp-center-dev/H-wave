@@ -611,6 +611,23 @@ def _with_fields(**extra):
     return wrap
 
 
+def _with_meta(**extra):
+    """A wrapper that adds ``extra`` to the meta of an entry."""
+    def wrap(inner, run, options):
+        extracted = inner(run, options)
+        return dataclasses.replace(extracted, meta=dict(extracted.meta, **extra))
+    return wrap
+
+
+def _refusing(exc):
+    """A wrapper whose reader call refuses with ``exc``."""
+    def wrap(inner, run, options):
+        def reader(run_):
+            raise exc
+        return reg._read(reader, run)
+    return wrap
+
+
 def _raising(exc):
     def wrap(inner, run, options):
         raise exc
@@ -813,7 +830,7 @@ class TestJsonLimits(_ExportCase):
                 _wrapped(energy=_with_fields(long="é" * 100, many=list(range(30)),
                                              wide={str(i): i for i in range(30)},
                                              deep=deep),
-                         scf_status=_raising(ValueError("y" * 200))):
+                         scf_status=_refusing(ValueError("y" * 200))):
             dest, meta, warned = self.export(toml, include=["energy", "scf_status"])
         fields = meta["entries"]["energy"]["fields"]
         self.assertTrue(fields["long"].startswith("é" * 35 + "…[truncated 130 bytes]"))
@@ -867,6 +884,15 @@ class TestJsonLimits(_ExportCase):
                                     "kind": "size", "entry": largest})
         self.assertEqual(meta["entries"][largest]["meta"]["truncated"]["kind"], "size")
         self.assert_notes_resolve(meta)
+        # a truncation inside a replaced block is no longer listed
+        with mock.patch.object(_export, "_MAX_TOTAL", size - 1), \
+                mock.patch.object(_export, "_MAX_STRING_BYTES", 30), \
+                _wrapped(**{largest: _with_meta(long="x" * 100)}):
+            dest, meta, _ = self.export(self.toml, self.tmp / "dropped",
+                                        deterministic=True)
+        self.assert_notes_resolve(meta)
+        self.assertFalse(any(n["json_path"].startswith("/entries/{}/meta/".format(
+            largest)) for n in meta["truncation_notes"]))
         out = self.tmp / "tiny"
         with mock.patch.object(_export, "_MAX_TOTAL", 1000):
             with self.assertRaises(ValueError):
@@ -1059,8 +1085,8 @@ class TestErrorPolicy(_ExportCase):
         def spy(inner, run, options):
             try:
                 return inner(run, options)
-            except Exception as exc:
-                raised.append(exc)
+            except reg._ReaderRefusal as exc:
+                raised.append(exc.original)
                 raise
 
         dest = self.tmp / "out"
@@ -1115,6 +1141,30 @@ class TestErrorPolicy(_ExportCase):
                     with self.assertRaises(OSError):
                         hr.export(self.toml, dest, strict=strict)
                 self.assert_nothing_left(dest)
+
+    def test_internal_value_error_propagates(self):
+        # a ValueError outside the reader call is a bug, never a refusal
+        for strict in (False, True):
+            with self.subTest(strict=strict):
+                dest = self.tmp / "out{}".format(int(strict))
+                with mock.patch.object(reg._Names, "claim",
+                                       side_effect=ValueError("internal naming bug")):
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("error")
+                        with self.assertRaisesRegex(ValueError, "internal naming bug"):
+                            hr.export(self.toml, dest, strict=strict)
+                self.assert_nothing_left(dest)
+
+    def test_refusal_marked_only_in_export(self):
+        # outside an export the extractors raise the reader's own error
+        toml = self.refusing_copy()
+        run = open_run(toml)
+        options = reg.ExportOptions(legacy=False, with_vectors=False)
+        with self.assertRaises(UnsupportedLayoutError):
+            reg._BY_NAME["uhfk_green"].extract(run, options)
+        with reg._refusals_marked(), self.assertRaises(reg._ReaderRefusal) as cm:
+            reg._BY_NAME["uhfk_green"].extract(run, options)
+        self.assertIsInstance(cm.exception.original, UnsupportedLayoutError)
 
     def test_interrupt_cleans_staging(self):
         dest = self.tmp / "out"

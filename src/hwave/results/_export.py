@@ -56,7 +56,7 @@ from hwave.results import _optional
 from hwave.results._inventory import INVENTORY_SCHEMA_VERSION, _PathRule, inventory
 from hwave.results._scan import ORDER_OPTION_KEYS
 from hwave.results.discovery import discover_run
-from hwave.results.errors import ResultsError, UnsupportedLayoutError
+from hwave.results.errors import UnsupportedLayoutError
 from hwave.results.run import _INPUT_KEYS, SUPPORTED_MODES, Run, open_run
 from hwave.results.symmetry import _DEFAULT_LATTICE_TOL, POINT_GROUPS, _check_tol
 
@@ -467,7 +467,9 @@ _MAX_JSON_ARRAY = 4096
 #: the prefix of the staging directory (a sibling of ``dest``)
 STAGE_PREFIX = ".hwave-export-"
 
-#: the hook of the NetCDF writer: ``(path, global_attrs) -> writer`` with
+#: the hook of the NetCDF writer (until it is set, fmt="netcdf" raises
+#: NotImplementedError after the preflight; the NetCDF writer replaces
+#: that refusal and its test): ``(path, global_attrs) -> writer`` with
 #: ``write_entry(entry, arrays) -> {name: netcdf record}`` and ``close()``;
 #: None while no NetCDF writer is available
 _NETCDF_WRITER = None
@@ -485,7 +487,10 @@ _BOOL_NETCDF_TEXT = "a bool array is stored as int8 with the attribute dtype = \
 _PATHS_TEXT = (
     "a path-map key is the inventory's form of a source path: relative POSIX to the "
     "source root when inside it, absolute POSIX otherwise; paths.files gives its "
-    "path relative to the export directory (null on another drive). Files of the "
+    "path relative to the export directory (null on another drive), computed from "
+    "the real path of the export directory's parent (symlinks resolved, so the "
+    "relative path is followed physically from the export directory); source "
+    "paths are taken lexically (absolute, not resolved). Files of the "
     "export are relative POSIX to the export directory. The inventory is embedded "
     "unchanged (format hwave-results-inventory version 1). Free text has the "
     "absolute source root removed; it may name a file outside the root by its "
@@ -628,7 +633,8 @@ def _fit(meta, json_):
     """The text of ``metadata.json``: when it exceeds :data:`_MAX_TOTAL`
     bytes, the ``meta`` blocks of the entries, then their ``fields``, are
     replaced, largest serialized block first, until it fits (each noted in
-    ``truncation_notes``); ValueError when it still does not fit."""
+    ``truncation_notes``, whose earlier records inside a replaced block are
+    dropped); ValueError when it still does not fit."""
     text = _dumps(meta)
     size = len(text.encode("utf-8"))
     if size <= _MAX_TOTAL:
@@ -640,6 +646,10 @@ def _fit(meta, json_):
         for nbytes, name in sizes:
             meta["entries"][name][block] = {"truncated": {"kind": "size",
                                                           "bytes": nbytes}}
+            # the notes of values inside the replaced block no longer resolve
+            inside = _pointer(_pointer("/entries", name), block) + "/"
+            json_.notes[:] = [note for note in json_.notes
+                              if not note["json_path"].startswith(inside)]
             json_._note(_pointer(_pointer("/entries", name), block), "size", name)
             text = _dumps(meta)
             size = len(text.encode("utf-8"))
@@ -939,11 +949,18 @@ def _export_entry(entry, run, options, ctx):
     """Call the reader of ``entry`` and write its arrays; returns the entry's
     metadata, or None when the reader refused (recorded in ``ctx.skipped``,
     or raised with ``strict``). The arrays are released on return."""
+    refusal = None
     try:
-        extracted = entry.extract(run, options)
-    except (ResultsError, ValueError, OSError) as exc:
+        with _registry._refusals_marked():
+            extracted = entry.extract(run, options)
+    except _registry._ReaderRefusal as exc:
+        refusal = exc.original
+    if refusal is not None:
+        # only the reader call itself is skippable; anything else the
+        # extractor raises (an internal error) propagates
         if ctx.strict:
-            raise
+            raise refusal                       # the reader's own exception
+        exc = refusal
         message = ctx.rule.text(str(exc))
         pointer = _pointer(_pointer("/skipped", len(ctx.skipped)), "message")
         ctx.skipped.append(
@@ -1028,8 +1045,10 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
 
     A reader that refuses (ResultsError, ValueError, OSError) skips its
     entry (``metadata["skipped"]``, one UserWarning), or with ``strict``
-    the error is raised. Any other error, and every error of writing,
-    propagates. Nothing is left behind on an error: the export is written
+    the error is raised. Only an error raised inside the public reader call
+    is a refusal: the same classes raised by the export's own processing of
+    the result (names, array checks), any other error, and every error of
+    writing propagate. Nothing is left behind on an error: the export is written
     in a sibling directory ``.hwave-export-<hex>`` and renamed to ``dest``
     at the end; a ``dest`` created meanwhile gives FileExistsError (a
     concurrently created *empty* directory is replaced on POSIX). The write
@@ -1037,9 +1056,17 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
     ``.hwave-export-*`` directory may remain or ``dest`` may be incomplete;
     treat an export as complete only when its ``metadata.json`` parses.
 
-    Order options no exported entry takes, and source files that changed
-    (or were missing) while the export ran, each give one UserWarning and
-    are recorded in the metadata. With ``deterministic`` the time stamp and
+    Order options that no called entry (applicable and included) takes,
+    and source files that changed (or were missing) while the export ran,
+    each give one UserWarning and are recorded in the metadata
+    (``options.order_options_ignored``, ``changed_during_export``). The
+    warnings of skipped entries and changed sources are emitted after
+    ``dest`` is complete: under ``-W error`` the call raises although the
+    export is in place.
+
+    The forms relative to ``dest`` (``paths``) are computed from the real
+    path of ``dest``'s parent, since ``..`` is followed physically; the
+    source paths are taken lexically, as in the inventory. With ``deterministic`` the time stamp and
     the environment are left out, so an unchanged run exported twice to the
     same relative position gives identical files. Returns ``dest``."""
     how, include, order_options, dest = _validate(
