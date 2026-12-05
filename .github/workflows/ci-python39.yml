@@ -195,15 +195,29 @@ jobs:
     - name: Install optional dependencies (IR basis)
       run: poetry run pip install sparse-ir
 
+    - name: Install the optional extras of hwave.results (export)
+      # pip, not poetry: the lock cannot express the numpy<2 leg (it pins numpy 2.x);
+      # -U because the cached venv keeps old versions; the numpy pin goes into the
+      # same command so the resolver keeps numpy 1.26 on that leg (pandas 3.0.6 there)
+      run: |
+        reqs="$(poetry run python tests/_extras_requirements.py export)"
+        pin=""; if [ -n "${{ matrix.numpy }}" ]; then pin="numpy${{ matrix.numpy }}"; fi
+        poetry run pip install -U $reqs $pin
+        poetry run python -c "import importlib.metadata as m; [print(p, m.version(p)) for p in ('numpy', 'xarray', 'pandas', 'h5netcdf', 'h5py')]"
+        echo "HWAVE_REQUIRE_EXTRAS=1" >> "$GITHUB_ENV"
+
     - name: Verify installation
       # The default leg must have resolved numpy 2: if a dependency (or a
       # restored venv) held it on 1.x, the "numpy 2 by default" legs would
       # silently repeat the numpy < 2 leg. Checked here, after the last
-      # install, so nothing installed later can change the major.
+      # install, so nothing installed later can change the major. The
+      # numpy < 2 leg is checked again here, after sparse-ir and the extras.
       run: |
         poetry run python -c "import numpy; print('numpy version:', numpy.__version__)"
         if [ -z "${{ matrix.numpy }}" ]; then
           poetry run python -c "import numpy; v = numpy.__version__; assert int(v.split('.')[0]) >= 2, f'expected numpy 2 on the default leg, got {v}'"
+        else
+          poetry run python -c "import numpy; v = numpy.__version__; assert int(v.split('.')[0]) < 2, f'expected numpy < 2 on this leg, got {v}'"
         fi
         poetry run python -c "import scipy; print('scipy version:', scipy.__version__)"
         poetry run python -c "import hwave; print('hwave imported successfully')"
