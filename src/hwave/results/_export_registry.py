@@ -34,7 +34,12 @@ from typing import Callable, Optional
 import numpy as np
 
 from hwave.results._frozen import _freeze
+from hwave.results.chi import _LAYOUTS, read_chi0q, read_chiq, read_spin_charge
+from hwave.results.flex import read_bond_archive_summary, read_flex_green, read_flex_sigma
+from hwave.results.pairing import read_pairing_eigenvalues, read_pairing_gap
+from hwave.results.provenance import Provenance
 from hwave.results.status import read_scf_status
+from hwave.results.symmetry import gap_symmetry
 from hwave.results.uhf import (
     read_bands, read_energy, read_uhfk_green, read_uhfk_order_parameters,
     read_uhfr_eigen, read_uhfr_green, read_uhfr_order_parameters)
@@ -131,8 +136,8 @@ class Extracted:
     fields: Mapping
     sources: tuple[Path, ...]
     notes: tuple[str, ...]
-    legacy_notes: tuple
-    provenance: object
+    legacy_notes: tuple[Mapping, ...]
+    provenance: Optional[Provenance]
     meta: Mapping
     reader_args: Mapping
     output_keys: tuple[str, ...]
@@ -282,10 +287,6 @@ def _extract_scf_status(run, options):
                      output_keys=entry_output_keys(_BY_NAME["scf_status"], run))
 
 
-def _pending(run, options):
-    raise NotImplementedError("this entry's extractor is not available yet")
-
-
 # ---------------------------------------------------------------------------
 # array checks
 
@@ -359,27 +360,17 @@ class _Rows:
                 self.add(field_name, value)
 
 
-def _plain(value):
-    """``value`` with every ndarray inside a mapping, list or tuple turned
-    into nested lists (``tolist``), for the metadata."""
-    if isinstance(value, np.ndarray):
-        return value.tolist()
-    if isinstance(value, Mapping):
-        return {key: _plain(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)) and not hasattr(value, "_fields"):
-        return type(value)(_plain(item) for item in value)
-    return value
-
-
 def _extracted(entry, run, rows, *, fields, sources, meta, reader_args, notes=(),
-               legacy_notes=()):
-    """The checked :class:`Extracted` of one call; ndarrays in ``meta`` (the
-    reader's metadata, e.g. ``site_of_orbital_arg``) become lists."""
+               legacy_notes=(), provenance=None):
+    """The checked :class:`Extracted` of one call. The reader's ``meta`` and
+    the ``fields`` keep their ndarrays (read-only copies): the JSON rule of
+    the export decides how they are written (small ones as lists, large
+    ones as an ``omitted_array`` marker)."""
     return Extracted(arrays=_check_arrays(entry.name, rows.rows), fields=fields,
-                     sources=tuple(sources), notes=tuple(notes),
-                     legacy_notes=tuple(legacy_notes), provenance=None,
-                     meta=_plain(meta),
-                     reader_args=reader_args, output_keys=entry_output_keys(entry, run))
+                     sources=tuple(Path(p) for p in sources), notes=tuple(notes),
+                     legacy_notes=tuple(legacy_notes), provenance=provenance,
+                     meta=meta, reader_args=reader_args,
+                     output_keys=entry_output_keys(entry, run))
 
 
 def _omitted(field_name, key, reason):
@@ -413,10 +404,12 @@ def _order_arrays(op):
         value = getattr(op, name)
         if value is not None:
             rows.append((name, value))
-        else:
-            notes.append(_omitted(name, "site_positions",
+        elif name == "site_positions":
+            notes.append(_omitted(name, "order option",
                                   "the reader gives no site positions (order "
                                   "option site_positions)"))
+        else:
+            raise RuntimeError("OrderParameters.{} is None".format(name))
     fourier_reason = op.meta.get("fourier_unavailable")
     q_exact = None
     if op.q_frac is not None:
@@ -561,6 +554,292 @@ def _extract_uhfk_order(run, options):
 
 
 # ---------------------------------------------------------------------------
+# frequency and momentum axes
+
+#: the note of a frequency axis without values
+FREQ_VALUES_UNKNOWN = "frequency values unknown: run started from chi0q_init"
+
+
+def _freq_arrays(freq):
+    """FREQ of the :class:`~hwave.results.FrequencyAxis` ``freq``:
+    ``(rows, fields, notes)``, ``rows`` as ``(field, array)`` pairs;
+    ``freq_values`` is omitted, with :data:`FREQ_VALUES_UNKNOWN` in the
+    notes, when the axis has no values."""
+    rows = [("freq_index", freq.index), ("freq_matsubara", freq.matsubara)]
+    notes = []
+    if freq.values is not None:
+        rows.append(("freq_values", freq.values))
+    else:
+        notes.append(FREQ_VALUES_UNKNOWN)
+    fields = {"freq_statistics": freq.statistics, "freq_nmat": freq.nmat,
+              "freq_T": freq.T, "freq_static_position": freq.static_position}
+    return rows, fields, notes
+
+
+def _q_arrays(q):
+    """QGRID of the :class:`~hwave.results.QGrid` ``q``: ``(rows,
+    fields)``."""
+    return ([("q_index", q.index), ("q_fractional", q.fractional), ("q_unit", q.unit)],
+            {"q_shape": tuple(q.shape)})
+
+
+#: the dimension of each layout letter of ``chi._LAYOUTS`` other than the
+#: orbital letters ``n``/``N``
+_LAYOUT_LETTERS = {"2": "spin", "F": "freq", "Q": "q"}
+_ORBITAL_DIMS = ("o1", "o2", "o3", "o4")
+_DIMS_NOTES = {
+    "spin_block": "spin-block index A = s * norb + a",
+    "spin_free": "orbitals, spin-independent",
+    "spin_diag": "leading spin axis; orbitals per spin",
+    "channel": ("a FLEX spin or charge channel: reduced files in the spin-block form "
+                "A = s * norb + a, general files over the orbital pairs (a, c, b, d)"),
+}
+
+
+def _sus_dims(sus):
+    """``(dims, dims_note)`` of the stored array of the susceptibility
+    ``sus`` (any object with ``producer``, ``kind``, ``scheme`` and
+    ``spin_layout``): the row of ``chi._LAYOUTS[(producer, kind)]`` with the
+    same scheme and spin layout; ``2`` is ``spin``, ``F`` ``freq``, ``Q``
+    ``q`` and the orbital letters in turn ``o1`` ... ``o4``. RuntimeError
+    (an internal error: the reader accepted the file) when no row
+    matches."""
+    rows = _LAYOUTS.get((sus.producer, sus.kind), ())
+    match = [axes for axes, scheme, layout in rows
+             if scheme == sus.scheme and layout == sus.spin_layout]
+    if len(match) != 1:
+        raise RuntimeError("no single layout of {} {} with scheme {!r} and spin layout "
+                           "{!r}".format(sus.producer, sus.kind, sus.scheme,
+                                         sus.spin_layout))
+    orbitals = iter(_ORBITAL_DIMS)
+    dims = tuple(_LAYOUT_LETTERS[a] if a in _LAYOUT_LETTERS else next(orbitals)
+                 for a in match[0])
+    return dims, _DIMS_NOTES[sus.spin_layout]
+
+
+def _axes_rows(rows, freq, q):
+    """Add FREQ (when ``freq`` is not None) and QGRID to ``rows``;
+    ``(fields, notes)``."""
+    fields, notes = {}, []
+    if freq is not None:
+        pairs, fields, notes = _freq_arrays(freq)
+        for name, value in pairs:
+            rows.add(name, value)
+    pairs, q_fields = _q_arrays(q)
+    for name, value in pairs:
+        rows.add(name, value)
+    fields.update(q_fields)
+    return fields, notes
+
+
+def _legacy_notes(meta):
+    return meta.get("legacy_notes") or ()
+
+
+# ---------------------------------------------------------------------------
+# RPA and FLEX extractors
+
+def _extract_sus(name, reader, run, options):
+    entry = _BY_NAME[name]
+    args = {"legacy": bool(options.legacy)}
+    sus = reader(run, **args)
+    dims, dims_note = _sus_dims(sus)
+    rows = _Rows(entry)
+    rows.add("values", sus.values, dims=dims)
+    fields, notes = _axes_rows(rows, sus.freq, sus.q)
+    fields.update({key: getattr(sus, key) for key in (
+        "kind", "producer", "scheme", "spin_layout", "norb", "nd", "chi_convention",
+        "spin_orbital")})
+    fields["dims_note"] = dims_note
+    return _extracted(entry, run, rows, fields=fields, sources=(sus.source,),
+                      meta=sus.meta, reader_args=args, notes=notes,
+                      legacy_notes=_legacy_notes(sus.meta), provenance=sus.provenance)
+
+
+def _extract_chi0q(run, options):
+    return _extract_sus("chi0q", read_chi0q, run, options)
+
+
+def _extract_chiq(run, options):
+    return _extract_sus("chiq", read_chiq, run, options)
+
+
+def _extract_spin_charge(run, options):
+    entry = _BY_NAME["spin_charge"]
+    args = {"legacy": bool(options.legacy)}
+    sc = read_spin_charge(run, **args)
+    rows = _Rows(entry)
+    rows.add_present(sc, ("chi_s", "chi_c", "chi_s_total", "chi_c_total"))
+    fields, notes = _axes_rows(rows, sc.freq, sc.q)
+    fields.update(su2_residual=sc.su2_residual, convention=sc.convention)
+    return _extracted(entry, run, rows, fields=fields, sources=sc.sources,
+                      meta=sc.meta, reader_args=args, notes=notes,
+                      legacy_notes=_legacy_notes(sc.meta))
+
+
+def _extract_flex_green(run, options):
+    entry = _BY_NAME["flex_green"]
+    args = {"legacy": bool(options.legacy)}
+    green = read_flex_green(run, **args)
+    rows = _Rows(entry)
+    rows.add("green", green.green)
+    fields, notes = _axes_rows(rows, green.freq, green.q)
+    fields.update(beta=green.beta, spin_orbital=green.spin_orbital,
+                  index_convention=green.index_convention)
+    return _extracted(entry, run, rows, fields=fields, sources=(green.source,),
+                      meta=green.meta, reader_args=args, notes=notes,
+                      legacy_notes=_legacy_notes(green.meta),
+                      provenance=green.provenance)
+
+
+def _static_dims(static, sigma):
+    """The dimensions of ``sigma_static`` by its stored shape (FlexSigma)."""
+    if static.shape == sigma.shape:
+        return _FLEX_BLOCK
+    if static.ndim == 5 and static.shape[1] == 1:
+        return ["block", "freq_static", "q", "o1", "o2"]
+    if static.ndim == 4:
+        return ["block", "q", "o1", "o2"]
+    raise RuntimeError("sigma_static has shape {}, not one the reader gives for sigma "
+                       "of shape {}".format(static.shape, sigma.shape))
+
+
+def _extract_flex_sigma(run, options):
+    entry = _BY_NAME["flex_sigma"]
+    args = {"legacy": bool(options.legacy)}
+    sigma = read_flex_sigma(run, **args)
+    rows = _Rows(entry)
+    rows.add("sigma", sigma.sigma)
+    if sigma.sigma_fluct is not None:
+        rows.add("sigma_fluct", sigma.sigma_fluct)
+    if sigma.sigma_static is not None:
+        rows.add("sigma_static", sigma.sigma_static,
+                 dims=_static_dims(sigma.sigma_static, sigma.sigma))
+    fields, notes = _axes_rows(rows, sigma.freq, sigma.q)
+    fields.update(convention=sigma.convention, cell_shape=sigma.cell_shape,
+                  spin_orbital=sigma.spin_orbital,
+                  index_convention=sigma.index_convention)
+    sources = [sigma.source]
+    if sigma.meta.get("green") is not None:
+        sources.append(Path(sigma.meta["green"]))
+    return _extracted(entry, run, rows, fields=fields, sources=sources,
+                      meta=sigma.meta, reader_args=args, notes=notes,
+                      legacy_notes=_legacy_notes(sigma.meta),
+                      provenance=sigma.provenance)
+
+
+_BOND_FIELDS = ("schema", "spin_orbital", "layout", "block_layout", "n_channels", "norb",
+                "nd", "nmat", "cell_shape", "beta", "types", "scf_converged",
+                "scf_iterations", "member_shapes")
+
+
+def _extract_bond_archive(run, options):
+    entry = _BY_NAME["bond_archive"]
+    args = {"legacy": bool(options.legacy)}
+    summary = read_bond_archive_summary(run, **args)
+    rows = _Rows(entry)
+    rows.add("delta_r", summary.delta_r)
+    fields = {key: getattr(summary, key) for key in _BOND_FIELDS}
+    fields["member_shapes"] = {key: tuple(value)
+                               for key, value in summary.member_shapes.items()}
+    return _extracted(entry, run, rows, fields=fields,
+                      sources=(summary.source,) + tuple(summary.sidecar_files),
+                      meta=summary.meta, reader_args=args,
+                      legacy_notes=_legacy_notes(summary.meta),
+                      provenance=summary.provenance)
+
+
+# ---------------------------------------------------------------------------
+# hwave_sc extractors
+
+#: the dtype of each eigenvalue-table column (E16): anything else is a bug
+_TABLE_DTYPES = {column: np.dtype(np.int64) if column in ("index", "match")
+                 else np.dtype(np.float64)
+                 for column in ("index", "re", "im", "abs", "match", "w_psi", "w_dx",
+                                "w_dy", "w_dz", "w_even_w", "w_odd_w")}
+
+#: the note of a spin-orbital static gap
+SO_GAP_NOTE = "gap.dat is not read in spin-orbital runs"
+
+
+def _extract_pairing_eigenvalues(run, options):
+    entry = _BY_NAME["pairing_eigenvalues"]
+    args = {"legacy": bool(options.legacy)}
+    ev = read_pairing_eigenvalues(run, **args)
+    rows = _Rows(entry)
+    for column, values in ev.table.items():
+        name = "table__" + column
+        if column not in _TABLE_DTYPES:
+            raise RuntimeError("eigenvalue table column {!r} is not in the registry"
+                               .format(column))
+        if not isinstance(values, np.ndarray) or values.dtype != _TABLE_DTYPES[column]:
+            raise TypeError("array {} has dtype {}, expected {}".format(
+                array_name(entry.name, name), getattr(values, "dtype", type(values)),
+                _TABLE_DTYPES[column]))
+        rows.add(name, values)
+    fields = {key: getattr(ev, key) for key in (
+        "leading", "leading_imag", "converged", "status", "iteration_converged",
+        "frequency", "channel", "spin_orbital", "iteration_value")}
+    fields["header"] = dict(ev.header)
+    fields["table_columns"] = tuple(ev.table)
+    return _extracted(entry, run, rows, fields=fields, sources=(ev.source,),
+                      meta=ev.meta, reader_args=args, notes=ev.notes,
+                      legacy_notes=_legacy_notes(ev.meta))
+
+
+_GAP_FIELDS = ("pairing_type", "channel_model", "frequency", "index_convention",
+               "spin_orbital", "converged", "spin_weights", "sz_report",
+               "sector_weights", "frequency_parity_weights", "pauli_leakage",
+               "eigenvalue", "parity_residual")
+
+
+def _extract_pairing_gap(run, options):
+    entry = _BY_NAME["pairing_gap"]
+    args = {"legacy": bool(options.legacy), "with_vectors": bool(options.with_vectors)}
+    gap = read_pairing_gap(run, **args)
+    rows = _Rows(entry)
+    dims = ["orb_a", "orb_b", "kx", "ky", "kz"]
+    if gap.frequency == "dynamic":
+        dims.append("freq")
+    rows.add("gap", gap.gap, dims=dims)
+    for axis, values in zip(("kx", "ky", "kz"), gap.k_fractional):
+        rows.add(axis + "_fractional", values)
+    fields, notes = {}, []
+    if gap.freq is not None:
+        pairs, fields, notes = _freq_arrays(gap.freq)
+        for name, value in pairs:
+            rows.add(name, value)
+    if gap.eigenvectors is not None:
+        rows.add("eigenvectors", gap.eigenvectors)
+    fields.update({key: getattr(gap, key) for key in _GAP_FIELDS})
+    notes = list(gap.meta.get("notes") or ()) + notes
+    if gap.spin_orbital and gap.frequency == "static":
+        notes.append(SO_GAP_NOTE)
+    return _extracted(entry, run, rows, fields=fields, sources=gap.sources,
+                      meta=gap.meta, reader_args=args, notes=notes,
+                      legacy_notes=_legacy_notes(gap.meta), provenance=gap.provenance)
+
+
+def _extract_gap_symmetry(run, options):
+    entry = _BY_NAME["gap_symmetry"]
+    if options.point_group is None:
+        raise RuntimeError("gap_symmetry is called without a point group")
+    args = {"point_group": options.point_group, "legacy": bool(options.legacy)}
+    if options.lattice_tol is not None:
+        args["lattice_tol"] = options.lattice_tol
+    result = gap_symmetry(run, **args)
+    fields = {"point_group": result.point_group, "weights": dict(result.weights),
+              "dominant": result.dominant, "labels": dict(result.labels),
+              "completeness_residual": result.completeness_residual,
+              "tied_irreps": tuple(result.tied_irreps),
+              "parity_consistent": result.parity_consistent,
+              "frequency": result.frequency, "converged": result.converged}
+    return _extracted(entry, run, _Rows(entry), fields=fields, sources=result.sources,
+                      meta=result.meta, reader_args=args,
+                      notes=result.meta.get("notes") or ())
+
+
+# ---------------------------------------------------------------------------
 # the shared array groups
 
 def _a(field_name, dims, units, *, role="data", description="", optional=False):
@@ -663,7 +942,7 @@ def _gap_symmetry_applies(run, options):
 
 
 def _entry(name, reader, modes, keys, arrays=(), field_units=None, *,
-           config_free_ok=False, extract=_pending, applies=None):
+           extract, config_free_ok=False, applies=None):
     return EntrySpec(name=name, reader=reader, modes=modes, keys=tuple(keys),
                      config_free_ok=config_free_ok, arrays=tuple(arrays),
                      field_units=dict(field_units or {}), extract=extract,
@@ -728,9 +1007,9 @@ REGISTRY = (
     _entry("uhfk_order", "read_uhfk_order_parameters", ("UHFk",), ["green"], _ORDER,
            _ORDER_UNITS, extract=_extract_uhfk_order),
     _entry("chi0q", "read_chi0q", ("RPA", "FLEX"), ["chi0q"], _sus("values"),
-           _FREQ_UNITS),
+           _FREQ_UNITS, extract=_extract_chi0q),
     _entry("chiq", "read_chiq", ("RPA", "FLEX"), ["chiq"], _sus("values"),
-           _FREQ_UNITS, applies=_chiq_applies),
+           _FREQ_UNITS, extract=_extract_chiq, applies=_chiq_applies),
     _entry("spin_charge", "read_spin_charge", ("RPA", "FLEX"), ["chiq", "chiq_s", "chiq_c"],
            (_a("chi_s", ["freq", "q", "orb_a", "orb_b"], "inverse_energy_per_cell",
                description="the spin susceptibility per orbital pair"),
@@ -741,11 +1020,12 @@ REGISTRY = (
             _a("chi_c_total", ["freq", "q"], "inverse_energy_per_cell",
                description="the charge susceptibility summed over orbitals"))
            + _freq() + _QGRID,
-           dict(_FREQ_UNITS, su2_residual="dimensionless")),
+           dict(_FREQ_UNITS, su2_residual="dimensionless"),
+           extract=_extract_spin_charge),
     _entry("flex_green", "read_flex_green", ("FLEX",), ["green"],
            (_a("green", _FLEX_BLOCK, "inverse_energy",
                description="the Green function G(iw, q)"),) + _freq() + _QGRID,
-           dict(_FREQ_UNITS, beta="inverse_energy")),
+           dict(_FREQ_UNITS, beta="inverse_energy"), extract=_extract_flex_green),
     _entry("flex_sigma", "read_flex_sigma", ("FLEX",), ["sigma"],
            (_a("sigma", _FLEX_BLOCK, "energy", description="the self-energy"),
             _a("sigma_fluct", _FLEX_BLOCK, "energy", optional=True,
@@ -754,25 +1034,26 @@ REGISTRY = (
                optional=True,
                description="the static part of the self-energy (dims by its stored "
                            "shape)")) + _freq() + _QGRID,
-           _FREQ_UNITS),
+           _FREQ_UNITS, extract=_extract_flex_sigma),
     _entry("bond_archive", "read_bond_archive_summary", ("FLEX",), ["longitudinal_bond"],
            (_a("delta_r", ["channel", "basis"], "lattice_vectors",
                description="the bond vector of each channel"),),
-           {"beta": "inverse_energy"}),
+           {"beta": "inverse_energy"}, extract=_extract_bond_archive),
     _entry("pairing_eigenvalues", "read_pairing_eigenvalues", None,
            ["eliashberg:eigenvalue"], _TABLE,
            {"leading": "dimensionless", "leading_imag": "dimensionless",
-            "iteration_value": "dimensionless"}),
+            "iteration_value": "dimensionless"}, extract=_extract_pairing_eigenvalues),
     _entry("pairing_gap", "read_pairing_gap", None,
            ["eliashberg:gap", "eliashberg:gap_npz", "eliashberg:gap_dynamic"],
            _GAP_ARRAYS,
            dict(_FREQ_UNITS, eigenvalue="dimensionless", spin_weights="dimensionless",
                 sector_weights="dimensionless", frequency_parity_weights="dimensionless",
-                pauli_leakage="dimensionless", parity_residual="dimensionless")),
+                pauli_leakage="dimensionless", parity_residual="dimensionless"),
+           extract=_extract_pairing_gap),
     _entry("gap_symmetry", "gap_symmetry", None,
            ["eliashberg:gap", "eliashberg:gap_npz", "eliashberg:gap_dynamic"], (),
            {"weights": "dimensionless", "completeness_residual": "dimensionless"},
-           applies=_gap_symmetry_applies),
+           extract=_extract_gap_symmetry, applies=_gap_symmetry_applies),
 )
 
 _BY_NAME = {entry.name: entry for entry in REGISTRY}

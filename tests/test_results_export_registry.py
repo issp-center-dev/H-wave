@@ -13,8 +13,11 @@ from unittest import mock
 import numpy as np
 
 from hwave.results import (
-    AmbiguousRunError, MissingConfigError, UnsupportedLayoutError, discover_run,
-    open_run, read_energy, read_scf_status, uhf)
+    AmbiguousRunError, MissingConfigError, Provenance, ResultsError,
+    UnsupportedLayoutError, discover_run, gap_symmetry, open_run, read_bond_archive_summary,
+    read_chi0q, read_chiq, read_energy, read_flex_green, read_flex_sigma,
+    read_pairing_eigenvalues, read_pairing_gap, read_scf_status, read_spin_charge, uhf)
+from hwave.results import chi as chi_module
 from hwave.results import _export_registry as reg
 from hwave.results.run import _LOG_KEYS, _OUTPUT_KEYS, SUPPORTED_MODES
 from tests.results_fixtures import copy_fixture, fixture
@@ -505,7 +508,11 @@ class TestUHFkExtract(unittest.TestCase):
             self.assertTrue(np.array_equal(arrays["uhfk_green__green"][0], raw["green"]))
             self.assertTrue(np.array_equal(arrays["uhfk_green__sublattice__green"][0],
                                            raw["green_sublattice"]))
-        self.assertTrue(np.array_equal(arrays["uhfk_green__r_index"][0], reader.r_index))
+        # r = rz + Nz (ry + Ny rx) on the 4 x 4 x 1 cell, built here
+        expected = np.array([(rx, ry, rz) for rx in range(4) for ry in range(4)
+                             for rz in range(1)], dtype=np.int64)
+        self.assertTrue(np.array_equal(arrays["uhfk_green__r_index"][0], expected))
+        self.assertEqual(arrays["uhfk_green__r_index"][0].dtype, np.int64)
         self.assertTrue(np.array_equal(arrays["uhfk_green__sublattice__r_index"][0],
                                        reader.sublattice.r_index))
         self.assertEqual(arrays["uhfk_green__sublattice__green"][1].dims,
@@ -572,8 +579,10 @@ class TestUHFkExtract(unittest.TestCase):
         self.assertEqual(out.fields["units_text"], dict(op.units))
         self.assertEqual(out.sources, (op.source,))
         self.assertEqual(out.sources, (self.target.outputs["green"],))
-        # objects go to the metadata, arrays there as lists
-        self.assertEqual(out.meta["site_of_orbital_arg"], [0])
+        # objects go to the metadata; an array stays an array there, for the
+        # JSON rule of the export (which omits large ones)
+        self.assertIsInstance(out.meta["site_of_orbital_arg"], np.ndarray)
+        self.assertEqual(out.meta["site_of_orbital_arg"].tolist(), [0])
         self.assertEqual(out.meta["green_member"], "green_sublattice")
         self.assertEqual(dict(out.reader_args),
                          {"site_of_orbital": None, "site_positions": None,
@@ -704,6 +713,49 @@ class TestUHFrExtract(unittest.TestCase):
         self.assertEqual(out.notes, ())
         self.assertEqual(out.fields["lattice_shape"], (8, 1, 1))
 
+    def test_uhfr_sz_free_and_transverse(self):
+        run = open_run(fixture("uhfr_u8"))
+        options = reg.ExportOptions(legacy=False, with_vectors=True, order_options={
+            "site_positions": [[float(i % 4), float(i // 4), 0.0] for i in range(16)],
+            "lattice_shape": (4, 4, 1)})
+        out = self.by_name["uhfr_eigen"].extract(run, options)
+        arrays = _by_name(out)
+        self.assertEqual(set(arrays), {"uhfr_eigen__energies__sz_free",
+                                       "uhfr_eigen__eigenvectors__sz_free"})
+        values, spec, comp, orig = arrays["uhfr_eigen__energies__sz_free"]
+        self.assertEqual((spec.dims, comp, orig), (("state_sz_free",), "sz_free",
+                                                   "sz-free"))
+        self.assertEqual(arrays["uhfr_eigen__eigenvectors__sz_free"][1].dims,
+                         ("basis_sz_free", "state_sz_free"))
+        with np.load(run.outputs["eigen:sz-free"]) as raw:
+            self.assertTrue(np.array_equal(values, raw["eigenvalue"]))
+            self.assertTrue(np.array_equal(arrays["uhfr_eigen__eigenvectors__sz_free"][0],
+                                           raw["eigenvector"]))
+        self.assertEqual(out.output_keys, ("eigen:sz-free",))
+        self.assertEqual(out.fields["blocks"], ("sz-free",))
+        out = self.by_name["uhfr_order"].extract(run, options)
+        arrays = _by_name(out)
+        self.assertIs(out.fields["transverse_available"], True)
+        self.assertEqual(out.notes, ())
+        for field in ("q_frac", "spin_fourier", "spin_amplitude", "charge_fourier",
+                      "charge_amplitude", "staggered", "site_positions"):
+            self.assertIn("uhfr_order__" + field, arrays)
+        # S^x, S^y and S^z of each site from the green text file, read here
+        nsite = 16
+        _, matrix = _read_uhfr_green_text(run.outputs["green"], nsite)
+        i = np.arange(nsite)
+        up_up, dn_dn = matrix[i, i], matrix[i + nsite, i + nsite]
+        up_dn = matrix[i, i + nsite]
+        dn_up = matrix[i + nsite, i]
+        sz = (up_up - dn_dn).real / 2
+        sx = (up_dn + dn_up).real / 2
+        np.testing.assert_allclose(arrays["uhfr_order__spin"][0][:, 2], sz, rtol=0,
+                                   atol=1e-12)
+        np.testing.assert_allclose(arrays["uhfr_order__spin"][0][:, 0], sx, rtol=0,
+                                   atol=1e-12)
+        np.testing.assert_allclose(arrays["uhfr_order__charge"][0],
+                                   (up_up + dn_dn).real, rtol=0, atol=1e-12)
+
     def test_uhfr_bad_green_refused(self):
         toml = copy_fixture("uhfr_tutorial")
         run = open_run(toml)
@@ -712,6 +764,494 @@ class TestUHFrExtract(unittest.TestCase):
         for entry in ("uhfr_green", "uhfr_order"):
             with self.subTest(entry=entry), self.assertRaises(UnsupportedLayoutError):
                 self.by_name[entry].extract(run, OPTIONS)
+
+
+def _extract(entry, run, **options):
+    options.setdefault("legacy", False)
+    options.setdefault("with_vectors", False)
+    return {e.name: e for e in reg.REGISTRY}[entry].extract(
+        run, reg.ExportOptions(**options))
+
+
+def _array(out, name):
+    return _by_name(out)[name][0]
+
+
+def _spec(out, name):
+    return _by_name(out)[name][1]
+
+
+class TestRPAExtract(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reduced = open_run(fixture("rpa_1orb_reduced"))
+        cls.general = open_run(fixture("rpa_1orb_general"))
+        cls.from_init = open_run(fixture("rpa_1orb_from_init"))
+
+    def test_rpa(self):
+        run = self.reduced
+        out = _extract("chi0q", run)
+        sus = read_chi0q(run)
+        values, spec, _, _ = _by_name(out)["chi0q__values"]
+        self.assertEqual(spec.dims, ("freq", "q", "o1", "o2"))
+        self.assertEqual(spec.units, "inverse_energy_per_cell")
+        with np.load(run.outputs["chi0q"]) as raw:
+            self.assertTrue(np.array_equal(values, raw["chi0q"]))
+            self.assertTrue(np.array_equal(_array(out, "chi0q__q_index"),
+                                           raw["wavevector_index"]))
+            self.assertTrue(np.array_equal(_array(out, "chi0q__freq_index"),
+                                           raw["freq_index"]))
+            np.testing.assert_allclose(_array(out, "chi0q__q_unit"),
+                                       raw["wavevector_unit"], rtol=0, atol=0)
+        self.assertTrue(np.array_equal(_array(out, "chi0q__freq_values"),
+                                       sus.freq.values))
+        # (2n - nmat) pi T for bosons, T = 0.6, nmat = 64
+        n = np.arange(64)
+        np.testing.assert_allclose(_array(out, "chi0q__freq_values"),
+                                   (2 * n - 64) * np.pi * 0.6, rtol=1e-14, atol=1e-12)
+        self.assertTrue(np.array_equal(_array(out, "chi0q__freq_matsubara"), n - 32))
+        q = _array(out, "chi0q__q_fractional")
+        self.assertTrue(np.all((q >= -0.5) & (q < 0.5)))
+        for name in ("chi0q__q_index", "chi0q__q_fractional", "chi0q__freq_index",
+                     "chi0q__freq_matsubara", "chi0q__freq_values"):
+            self.assertEqual(_spec(out, name).role, "coordinate", name)
+        self.assertEqual(_spec(out, "chi0q__q_unit").role, "data")
+        fields = dict(out.fields)
+        self.assertEqual(fields["freq_statistics"], "boson")
+        self.assertEqual(fields["freq_nmat"], 64)
+        self.assertAlmostEqual(fields["freq_T"], 0.6, delta=1e-14)
+        self.assertEqual(fields["freq_static_position"], 32)
+        self.assertEqual(fields["q_shape"], (8, 8, 1))
+        self.assertEqual((fields["kind"], fields["producer"], fields["scheme"],
+                          fields["spin_layout"], fields["norb"], fields["nd"]),
+                         ("chi0q", "RPA", "reduced", "spin_free", 1, 1))
+        self.assertEqual(fields["dims_note"], "orbitals, spin-independent")
+        self.assertIs(fields["spin_orbital"], False)
+        self.assertIsNone(fields["chi_convention"])
+        self.assertEqual(out.sources, (run.outputs["chi0q"],))
+        self.assertEqual(dict(out.reader_args), {"legacy": False})
+        self.assertEqual(out.output_keys, ("chi0q",))
+        self.assertIsNone(out.provenance)
+        self.assertEqual(out.notes, ())
+
+        out = _extract("spin_charge", run)
+        sc = read_spin_charge(run)
+        self.assertTrue(np.array_equal(_array(out, "spin_charge__chi_s_total"),
+                                       sc.chi_s_total))
+        # an independent read of chiq (spin-block A = s * norb + a, norb = 1)
+        with np.load(run.outputs["chiq"]) as raw:
+            chiq = raw["chiq"]
+        np.testing.assert_allclose(_array(out, "spin_charge__chi_s_total"),
+                                   chiq[..., 0, 0] - chiq[..., 0, 1], rtol=0, atol=1e-12)
+        np.testing.assert_allclose(_array(out, "spin_charge__chi_c")[..., 0, 0],
+                                   chiq[..., 0, 0] + chiq[..., 0, 1], rtol=0, atol=1e-12)
+        self.assertEqual(_spec(out, "spin_charge__chi_s").dims,
+                         ("freq", "q", "orb_a", "orb_b"))
+        self.assertEqual(out.fields["convention"], "spin_up_row")
+        self.assertEqual(out.sources, tuple(sc.sources))
+        self.assertEqual(out.output_keys, ("chiq",))
+
+        out = _extract("chiq", run)
+        self.assertEqual(out.fields["spin_layout"], "spin_block")
+        self.assertEqual(out.fields["dims_note"], "spin-block index A = s * norb + a")
+        with np.load(run.outputs["chiq"]) as raw:
+            self.assertTrue(np.array_equal(_array(out, "chiq__values"), raw["chiq"]))
+
+    def test_rpa_general(self):
+        out = _extract("chiq", self.general)
+        values, spec, _, _ = _by_name(out)["chiq__values"]
+        self.assertEqual(spec.dims, ("freq", "q", "o1", "o2", "o3", "o4"))
+        self.assertEqual(out.fields["dims_note"], "spin-block index A = s * norb + a")
+        self.assertEqual(values.shape, (64, 64, 2, 2, 2, 2))
+        self.assertTrue(np.array_equal(values, read_chiq(self.general).values))
+        out = _extract("chi0q", self.general)
+        values, spec, _, _ = _by_name(out)["chi0q__values"]
+        self.assertEqual(spec.dims, ("freq", "q", "o1", "o2", "o3", "o4"))
+        self.assertEqual(out.fields["dims_note"], "orbitals, spin-independent")
+        with np.load(self.general.outputs["chi0q"]) as raw:
+            self.assertTrue(np.array_equal(values, raw["chi0q"]))
+
+    def test_rpa_from_init(self):
+        out = _extract("chi0q", self.from_init)
+        arrays = _by_name(out)
+        self.assertNotIn("chi0q__freq_values", arrays)
+        self.assertIn("frequency values unknown: run started from chi0q_init",
+                      out.notes)
+        self.assertTrue(np.array_equal(arrays["chi0q__freq_matsubara"][0],
+                                       np.arange(64) - 32))
+        self.assertIsNone(out.fields["freq_T"])
+
+    def test_refusals(self):
+        # a legacy file needs legacy=True
+        legacy = open_run(fixture("rpa_legacy"))
+        with self.assertRaises(UnsupportedLayoutError):
+            _extract("chi0q", legacy)
+        out = _extract("chi0q", legacy, legacy=True)
+        self.assertTrue(out.legacy_notes)
+        self.assertEqual(dict(out.reader_args), {"legacy": True})
+        # another mode, and a file whose array the reader refuses
+        uhfk = open_run(fixture("uhfk_u8"))
+        for entry in ("chi0q", "chiq", "spin_charge", "flex_green", "flex_sigma",
+                      "bond_archive"):
+            with self.subTest(entry=entry), self.assertRaises(UnsupportedLayoutError):
+                _extract(entry, uhfk)
+        toml = copy_fixture("rpa_1orb_reduced")
+        run = open_run(toml)
+        path = run.outputs["chi0q"]
+        with np.load(path) as raw:
+            members = {k: raw[k] for k in raw.files}
+        members["wavevector_index"] = members["wavevector_index"][:-1]
+        np.savez(path, **members)
+        with self.assertRaises(UnsupportedLayoutError):
+            _extract("chi0q", run)
+        # without the input file, with two candidates of a key: refused
+        toml.unlink()
+        out = toml.parent / "output"
+        shutil.copy(out / "chiq.npz", out / "chiq_old.npz")
+        free = discover_run(toml.parent)
+        self.assertEqual(len(free.candidates["chiq"]), 2)
+        for entry in ("chi0q", "chiq", "spin_charge"):
+            with self.subTest(entry=entry), self.assertRaises(MissingConfigError):
+                _extract(entry, free)
+
+
+class TestFlexExtract(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.target = open_run(fixture("flex_1orb_dynamic"))
+        cls.so = open_run(fixture("so_flex"))
+
+    def test_flex_plain(self):
+        run = self.target
+        out = _extract("flex_green", run)
+        green, spec, _, _ = _by_name(out)["flex_green__green"]
+        self.assertEqual((spec.dims, spec.units),
+                         (("block", "freq", "q", "o1", "o2"), "inverse_energy"))
+        with np.load(run.outputs["green"]) as raw:
+            self.assertTrue(np.array_equal(green, raw["green"]))
+            self.assertTrue(np.array_equal(_array(out, "flex_green__q_index"),
+                                           raw["wavevector_index"]))
+        fields = dict(out.fields)
+        self.assertEqual(fields["freq_statistics"], "fermion")
+        self.assertIsNone(fields["freq_static_position"])
+        self.assertAlmostEqual(fields["beta"] * fields["freq_T"], 1.0, delta=1e-12)
+        self.assertIs(fields["spin_orbital"], False)
+        self.assertIsNone(fields["index_convention"])
+        nmat, T = fields["freq_nmat"], fields["freq_T"]
+        n = np.arange(nmat)
+        np.testing.assert_allclose(_array(out, "flex_green__freq_values"),
+                                   (2 * n + 1 - nmat) * np.pi * T, rtol=1e-14, atol=1e-12)
+        self.assertEqual(out.sources, (run.outputs["green"],))
+        self.assertEqual(out.output_keys, ("green",))
+
+        out = _extract("flex_sigma", run)
+        sigma, spec, _, _ = _by_name(out)["flex_sigma__sigma"]
+        self.assertEqual(spec.units, "energy")
+        with np.load(run.outputs["sigma"]) as raw:
+            self.assertTrue(np.array_equal(sigma, raw["sigma"]))
+        self.assertIn(run.outputs["green"], out.sources)
+        self.assertEqual(out.sources, (run.outputs["sigma"], run.outputs["green"]))
+        self.assertEqual(out.fields["convention"], read_flex_sigma(run).convention)
+        self.assertEqual(out.fields["cell_shape"], (4, 4, 1))
+
+        out = _extract("spin_charge", run)
+        self.assertTrue(out.fields["convention"].startswith("flex_channel:"))
+        self.assertEqual(out.output_keys, ("chiq_s", "chiq_c"))
+        self.assertEqual(out.sources, (run.outputs["chiq_s"], run.outputs["chiq_c"]))
+        with np.load(run.outputs["chiq_s"]) as raw:
+            chi_s = raw["chiq_s"]
+        # the reduced channel file in its up block, norb = 1
+        np.testing.assert_allclose(_array(out, "spin_charge__chi_s_total"),
+                                   chi_s[..., 0, 0], rtol=0, atol=1e-12)
+        # FLEX not spin-orbital: chiq is not an entry of this run
+        plan, records = reg.plan_entries(run, OPTIONS, None)
+        self.assertNotIn("chiq", [e.name for e in plan])
+        self.assertIn({"kind": "output_key", "name": "chiq",
+                       "reason": reg._NOT_EXPORTED[("FLEX", "chiq")]}, records)
+
+    def test_flex_sigma_split(self):
+        out = _extract("flex_sigma", self.so)
+        arrays = _by_name(out)
+        static, spec, _, _ = arrays["flex_sigma__sigma_static"]
+        self.assertEqual(static.shape, (1, 1, 4, 2, 2))
+        self.assertEqual(spec.dims, ("block", "freq_static", "q", "o1", "o2"))
+        self.assertEqual(arrays["flex_sigma__sigma_fluct"][1].dims,
+                         ("block", "freq", "q", "o1", "o2"))
+        with np.load(self.so.outputs["sigma"]) as raw:
+            self.assertTrue(np.array_equal(static, raw["sigma_static"]))
+            self.assertTrue(np.array_equal(arrays["flex_sigma__sigma_fluct"][0],
+                                           raw["sigma_fluct"]))
+        self.assertEqual(out.fields["convention"], "split")
+        self.assertEqual(out.fields["index_convention"], "spin_block")
+        self.assertIsInstance(out.provenance, Provenance)
+        sigma = read_flex_sigma(self.so)
+        # the other two stored shapes of sigma_static
+        for shape, dims in (((1, 16, 4, 2, 2), ("block", "freq", "q", "o1", "o2")),
+                            ((1, 4, 2, 2), ("block", "q", "o1", "o2"))):
+            other = dataclasses.replace(sigma, sigma_static=np.zeros(shape, complex))
+            with self.subTest(shape=shape), mock.patch.object(
+                    reg, "read_flex_sigma", return_value=other):
+                out = _extract("flex_sigma", self.so)
+                self.assertEqual(_spec(out, "flex_sigma__sigma_static").dims, dims)
+        odd = dataclasses.replace(sigma, sigma_static=np.zeros((1, 2, 4, 2, 2), complex))
+        with mock.patch.object(reg, "read_flex_sigma", return_value=odd), \
+                self.assertRaises(RuntimeError):
+            _extract("flex_sigma", self.so)
+        # the spin-orbital FLEX chiq is an entry
+        out = _extract("chiq", self.so)
+        self.assertEqual(out.fields["producer"], "FLEX")
+        self.assertEqual(_spec(out, "chiq__values").dims,
+                         ("freq", "q", "o1", "o2", "o3", "o4"))
+
+
+class TestBondArchiveExtract(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.target = open_run(fixture("flex_bond_sidecar"))
+
+    def test_bond_archive(self):
+        run = self.target
+        seen = []
+        real_read, real_memmap = np.lib.format.read_array, np.lib.format.open_memmap
+
+        def read_array(fp, *args, **kwargs):
+            array = real_read(fp, *args, **kwargs)
+            seen.append((str(getattr(fp, "name", "")), array.shape))
+            return array
+
+        def open_memmap(filename, *args, **kwargs):
+            seen.append((str(filename), "memmap"))
+            return real_memmap(filename, *args, **kwargs)
+
+        with mock.patch.object(np.lib.format, "read_array", read_array), \
+                mock.patch.object(np.lib.format, "open_memmap", open_memmap):
+            out = _extract("bond_archive", run)
+        self.assertTrue(seen)               # the instrument is in the path
+        summary = read_bond_archive_summary(run)
+        payload = {"chi_s_w", "chi_c_w", "S_bond", "C_bond"}
+        payload_shapes = {tuple(summary.member_shapes[m]) for m in payload}
+        for name, shape in seen:
+            base = Path(name).name
+            self.assertNotIn(base[:-4] if base.endswith(".npy") else base, payload)
+            self.assertFalse(name.endswith(".npy") and "/" in name, name)
+            self.assertNotIn(shape, payload_shapes, name)
+        delta_r, spec, _, _ = _by_name(out)["bond_archive__delta_r"]
+        self.assertEqual(delta_r.dtype, np.int64)
+        self.assertEqual((spec.dims, spec.units), (("channel", "basis"),
+                                                   "lattice_vectors"))
+        with np.load(run.outputs["longitudinal_bond"]) as raw:
+            self.assertTrue(np.array_equal(delta_r, raw["delta_r"]))
+        fields = dict(out.fields)
+        self.assertEqual(fields["member_shapes"]["chi_s_w"], (16, 16, 28, 28))
+        self.assertEqual(fields["layout"], "sidecar")
+        self.assertEqual(fields["n_channels"], len(delta_r))
+        self.assertEqual(out.sources, (run.outputs["longitudinal_bond"],)
+                         + tuple(summary.sidecar_files))
+        self.assertEqual(len(summary.sidecar_files), 2)
+        self.assertTrue(all(p.suffix == ".npy" for p in out.sources[1:]))
+        self.assertEqual(out.output_keys, ("longitudinal_bond",))
+        self.assertEqual(set(_by_name(out)), {"bond_archive__delta_r"})
+
+
+def _gap_dat(path, mesh):
+    """The gap.dat of a one-orbital run read here: ``(1, 1, Nx, Ny, Nz)``."""
+    gap = np.zeros((1, 1) + tuple(mesh), dtype=complex)
+    for line in Path(path).read_text().splitlines():
+        if line.startswith("#") or not line.split():
+            continue
+        kx, ky, kz, re_part, im_part = (float(v) for v in line.split())
+        index = tuple(int(round(k * n / (2 * np.pi))) % n
+                      for k, n in zip((kx, ky, kz), mesh))
+        gap[(0, 0) + index] = complex(re_part, im_part)
+    return gap
+
+
+def _eigen_table(path):
+    """The rows after ``# Eigenvalue analysis`` of an eigenvalue file."""
+    rows, active = [], False
+    for line in Path(path).read_text().splitlines():
+        if line.startswith("# Eigenvalue analysis"):
+            active = True
+        elif active and line.split() and not line.startswith("#"):
+            rows.append(line.split())
+    return rows
+
+
+class TestPairingExtract(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.static = open_run(fixture("sc_1orb_dwave"))
+        cls.dynamic = open_run(fixture("flex_1orb_dynamic"))
+        cls.so = open_run(fixture("so_rpa"))
+
+    def test_pairing_static(self):
+        run = self.static
+        out = _extract("pairing_eigenvalues", run)
+        arrays = _by_name(out)
+        self.assertEqual(arrays["pairing_eigenvalues__table__re"][0].dtype, np.float64)
+        self.assertEqual(arrays["pairing_eigenvalues__table__index"][0].dtype, np.int64)
+        self.assertEqual(arrays["pairing_eigenvalues__table__index"][1].units, "index")
+        self.assertEqual(arrays["pairing_eigenvalues__table__re"][1].units,
+                         "dimensionless")
+        rows = _eigen_table(run.outputs["eliashberg:eigenvalue"])
+        np.testing.assert_allclose(arrays["pairing_eigenvalues__table__re"][0],
+                                   [float(r[1]) for r in rows], rtol=1e-12, atol=0)
+        self.assertEqual(arrays["pairing_eigenvalues__table__index"][0].tolist(),
+                         [int(r[0]) for r in rows])
+        ev = read_pairing_eigenvalues(run)
+        self.assertEqual(out.fields["table_columns"], tuple(ev.table))
+        self.assertAlmostEqual(out.fields["leading"], 0.174934518, delta=1e-9)
+        self.assertEqual(out.fields["header"]["eigen_converged"], "true")
+        self.assertIs(out.fields["converged"], True)
+        self.assertEqual(out.sources, (run.outputs["eliashberg:eigenvalue"],))
+        self.assertEqual(out.notes, tuple(ev.notes))
+        # another dtype in the table is a bug of the reader: TypeError
+        bad = dataclasses.replace(ev, table=dict(ev.table, re=ev.table["re"].astype(
+            np.float32)))
+        with mock.patch.object(reg, "read_pairing_eigenvalues", return_value=bad), \
+                self.assertRaisesRegex(TypeError, "table__re"):
+            _extract("pairing_eigenvalues", run)
+
+        out = _extract("pairing_gap", run)
+        gap, spec, _, _ = _by_name(out)["pairing_gap__gap"]
+        self.assertEqual((spec.dims, spec.units),
+                         (("orb_a", "orb_b", "kx", "ky", "kz"), "arbitrary"))
+        np.testing.assert_allclose(gap, _gap_dat(run.outputs["eliashberg:gap"],
+                                                 (8, 8, 1)), rtol=0, atol=1e-12)
+        kx = _array(out, "pairing_gap__kx_fractional")
+        self.assertTrue(np.all((kx >= 0) & (kx < 1)))
+        np.testing.assert_allclose(kx, np.arange(8) / 8, rtol=0, atol=1e-15)
+        self.assertEqual(_spec(out, "pairing_gap__kx_fractional").role, "coordinate")
+        self.assertNotIn("pairing_gap__freq_index", _by_name(out))
+        self.assertEqual(out.fields["pairing_type"], "singlet")
+        self.assertEqual(out.fields["frequency"], "static")
+        self.assertEqual(out.sources, (run.outputs["eliashberg:gap"],
+                                       run.outputs["eliashberg:eigenvalue"]))
+        self.assertEqual(out.output_keys, ("eliashberg:gap",))
+        self.assertEqual(dict(out.reader_args), {"legacy": False, "with_vectors": False})
+
+        out = _extract("gap_symmetry", run, point_group="C4v")
+        self.assertEqual(out.fields["dominant"], "B1")
+        self.assertAlmostEqual(out.fields["weights"]["B1"], 1.0, delta=1e-8)
+        self.assertEqual(dict(out.reader_args), {"point_group": "C4v", "legacy": False})
+        sym = gap_symmetry(run, point_group="C4v")
+        self.assertEqual(out.sources, sym.sources)
+        self.assertEqual(out.fields["tied_irreps"], sym.tied_irreps)
+        self.assertLessEqual(out.fields["completeness_residual"], 1e-10)
+        self.assertEqual(out.arrays, ())
+        # lattice_tol is passed through when set
+        with mock.patch.object(reg, "gap_symmetry", wraps=gap_symmetry) as spy:
+            out = _extract("gap_symmetry", run, point_group="C4v", lattice_tol=1e-5)
+        self.assertEqual(spy.call_args.kwargs["lattice_tol"], 1e-5)
+        self.assertEqual(dict(out.reader_args), {"point_group": "C4v", "legacy": False,
+                                                 "lattice_tol": 1e-5})
+
+    def test_pairing_dynamic(self):
+        run = self.dynamic
+        out = _extract("pairing_gap", run)
+        gap, spec, _, _ = _by_name(out)["pairing_gap__gap"]
+        self.assertEqual(spec.dims[-1], "freq")
+        self.assertEqual(spec.dims, ("orb_a", "orb_b", "kx", "ky", "kz", "freq"))
+        self.assertEqual(out.fields["freq_statistics"], "fermion")
+        with np.load(run.outputs["eliashberg:gap_dynamic"]) as raw:
+            self.assertTrue(np.array_equal(gap, raw["gap"]))
+            np.testing.assert_allclose(_array(out, "pairing_gap__freq_values"),
+                                       raw["iomega"].imag if np.iscomplexobj(
+                                           raw["iomega"]) else raw["iomega"],
+                                       rtol=1e-12, atol=1e-12)
+        self.assertEqual(len(_array(out, "pairing_gap__freq_index")), gap.shape[-1])
+        self.assertEqual(out.fields["frequency"], "dynamic")
+        self.assertEqual(out.output_keys, ("eliashberg:gap", "eliashberg:gap_dynamic"))
+        self.assertIsNotNone(out.fields["eigenvalue"])
+        out = _extract("pairing_eigenvalues", run)
+        self.assertEqual(out.fields["frequency"], "dynamic")
+
+    def test_spin_orbital(self):
+        run = self.so
+        out = _extract("chiq", run)
+        self.assertIsInstance(out.provenance, Provenance)
+        self.assertEqual(out.provenance.kind, "chiq")
+        self.assertIs(out.fields["spin_orbital"], True)
+        with np.load(run.outputs["chiq"]) as raw:
+            self.assertTrue(np.array_equal(_array(out, "chiq__values"), raw["chiq"]))
+
+        out = _extract("pairing_gap", run, with_vectors=True)
+        self.assertIsInstance(out.provenance, Provenance)
+        self.assertEqual(out.provenance.kind, "gap")
+        self.assertEqual(set(out.fields["spin_weights"]), {"psi", "dx", "dy", "dz"})
+        self.assertEqual(out.output_keys, ("eliashberg:gap", "eliashberg:gap_npz"))
+        self.assertIn("gap.dat is not read in spin-orbital runs", out.notes)
+        # the gap files read: gap.npz only (gap.dat not), then the eigenvalue
+        # file the reader reconciles it with
+        self.assertEqual(out.sources[0], run.outputs["eliashberg:gap_npz"])
+        self.assertNotIn(run.outputs["eliashberg:gap"], out.sources)
+        self.assertEqual(out.sources, tuple(read_pairing_gap(run).sources))
+        with np.load(run.outputs["eliashberg:gap_npz"]) as raw:
+            self.assertTrue(np.array_equal(_array(out, "pairing_gap__gap"), raw["gap"]))
+            vectors = _array(out, "pairing_gap__eigenvectors")
+            self.assertTrue(np.array_equal(vectors, raw["eigenvectors"]))
+        self.assertEqual(_spec(out, "pairing_gap__eigenvectors").dims,
+                         ("eig", "orb_a", "orb_b", "kx", "ky", "kz"))
+        # the S_z report keeps its arrays for the JSON rule of the export
+        self.assertIsInstance(out.fields["sz_report"]["upup"], np.ndarray)
+        # gap_symmetry refuses a spin-orbital run
+        with self.assertRaises(UnsupportedLayoutError):
+            _extract("gap_symmetry", run, point_group="C4v")
+
+    def test_refusals(self):
+        legacy = open_run(fixture("sc_legacy"))
+        with self.assertRaises(UnsupportedLayoutError):
+            _extract("pairing_eigenvalues", legacy)
+        out = _extract("pairing_eigenvalues", legacy, legacy=True)
+        self.assertTrue(out.legacy_notes)
+        toml = copy_fixture("sc_1orb_dwave")
+        run = open_run(toml)
+        path = run.outputs["eliashberg:gap"]
+        lines = path.read_text().splitlines()
+        path.write_text("\n".join(lines[:-1]) + "\n")       # a missing k point
+        for entry in ("pairing_gap", "gap_symmetry"):
+            with self.subTest(entry=entry), self.assertRaises(UnsupportedLayoutError):
+                _extract(entry, run, point_group="C4v")
+        toml.unlink()
+        free = discover_run(toml.parent)
+        for entry in ("pairing_eigenvalues", "pairing_gap", "gap_symmetry"):
+            with self.subTest(entry=entry), self.assertRaises(ResultsError):
+                _extract(entry, free, point_group="C4v")
+
+
+class TestSusDims(unittest.TestCase):
+
+    def test_sus_dims_all_layouts(self):
+        notes = {"spin_block": "spin-block index A = s * norb + a",
+                 "spin_free": "orbitals, spin-independent",
+                 "spin_diag": "leading spin axis; orbitals per spin"}
+        seen = 0
+        for (producer, kind), rows in chi_module._LAYOUTS.items():
+            for axes, scheme, layout in rows:
+                sus = mock.Mock(producer=producer, kind=kind, scheme=scheme,
+                                spin_layout=layout)
+                with self.subTest(producer=producer, kind=kind, scheme=scheme,
+                                  layout=layout):
+                    dims, note = reg._sus_dims(sus)
+                    self.assertEqual(len(dims), len(axes))
+                    self.assertEqual(len(set(dims)), len(dims))
+                    letters = {"2": "spin", "F": "freq", "Q": "q"}
+                    orbitals = iter(("o1", "o2", "o3", "o4"))
+                    self.assertEqual(dims, tuple(letters[a] if a in letters
+                                                 else next(orbitals) for a in axes))
+                    if layout in notes:
+                        self.assertEqual(note, notes[layout])
+                    else:
+                        self.assertTrue(note)
+                    seen += 1
+        self.assertEqual(seen, sum(len(r) for r in chi_module._LAYOUTS.values()))
+        with self.assertRaises(RuntimeError):
+            reg._sus_dims(mock.Mock(producer="RPA", kind="chiq", scheme="reduced",
+                                    spin_layout="spin_free"))
 
 
 class TestCheckArrays(unittest.TestCase):
