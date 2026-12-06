@@ -527,8 +527,11 @@ _ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 
 _NAMES_TEXT = (
     "an array is <entry>__<field>[__<component>], a dimension <entry>__dim_<d>; every "
-    "part matches [a-z0-9]+(_[a-z0-9]+)*; the final parts real, imag and missing and "
-    "the prefix dim_ are reserved; dimensions are never shared across entries")
+    "part matches [a-z0-9]+(_[a-z0-9]+)*; no array name ends with the part real, imag "
+    "or missing, and no entry or field part starts with dim_; a dynamic component "
+    "that would be reserved gets a numbered suffix (dim_x becomes dim_x_2: an array "
+    "name with a component has three or more parts, a dimension name two); "
+    "dimensions are never shared across entries")
 _COMPLEX_NETCDF_TEXT = (
     "a complex array <name> is stored as <name>__real and <name>__imag (the dtype of "
     "its real part), with the attributes complex_name and part")
@@ -545,7 +548,8 @@ _PATHS_TEXT = (
     "absolute source root removed; it may name a file outside the root by its "
     "absolute path")
 _JSON_TEXT = (
-    "mappings sorted by key; sets sorted by the compact JSON of their converted "
+    "outside the embedded inventory (written by its own schema): mappings and "
+    "dataclasses sorted by key; sets sorted by the compact JSON of their converted "
     "elements; a non-finite float is {\"nonfinite\": \"nan\" | \"inf\" | \"-inf\"} "
     "(the embedded inventory keeps its own strings); complex {\"real\", \"imag\"}; "
     "bytes {\"bytes_hex\"}; fractions \"p/q\"; ndarrays of at most 4096 numeric "

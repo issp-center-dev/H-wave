@@ -58,7 +58,7 @@ UNITS = {
     "electrons": "number of electrons",
     "dimensionless": (
         "a pure number (<c^dag c>, eigenvectors of Hermitian matrices, weights, "
-        "lambda, residuals)"),
+        "lambda, residuals, flags)"),
     "arbitrary": "the normalisation of an eigenvector (the hwave_sc gap)",
     "index": "an integer index or label",
     "reciprocal_fractional": (

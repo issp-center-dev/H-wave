@@ -97,6 +97,9 @@ them) and raises one ``ImportError`` that lists every missing or
 unsupported package with the command that installs them. The supported
 ranges are listed under `Optional packages`_.
 
+From a source checkout of H-wave, install the extra with
+``pip install -e ".[export]"``, or with Poetry ``poetry install -E export``.
+
 Arguments
 =========
 
@@ -117,9 +120,11 @@ Arguments
      - The run: a ``Run``, the path of its input TOML file (opened with
        ``open_run(target, base_dir=base_dir)``) or its directory (opened
        with ``discover_run(target, input_file=input_file,
-       base_dir=base_dir)``). Any other file raises ``ValueError``. A run
-       opened without its input file exports ``energy`` and ``scf_status``
-       only.
+       base_dir=base_dir)``). Any other file raises ``ValueError``; a
+       dangling symlink, or a path that does not exist given with
+       ``input_file``, raises ``FileNotFoundError``. A run opened without
+       its input file exports ``energy``, and ``scf_status`` when its
+       ``scf_status`` file is present, only.
    * - ``dest``
      - The new directory. It **must not exist**: an existing path of any
        kind (a directory, even empty, a file, a symlink, a dangling
@@ -150,15 +155,19 @@ Arguments
    * - ``order_options``
      - A mapping with keys of ``hr.ORDER_OPTION_KEYS``: ``site_positions``
        (finite reals, shape ``(n, 3)``), ``site_of_orbital`` (1-d integers
-       ≥ 0) and ``lattice_shape`` (three positive integers); ``bool`` is
+       ≥ 0) and ``lattice_shape`` (a list, tuple or 1-d array of three
+       positive integers; another length is a ``ValueError``); ``bool`` is
        refused as an integer. ``uhfr_order`` takes ``site_positions`` and
        ``lattice_shape``, ``uhfk_order`` ``site_of_orbital`` and
-       ``site_positions``. A key that no exported entry takes is recorded
-       in ``options.order_options_ignored`` with a ``UserWarning``.
+       ``site_positions``. A key that no planned entry (applicable and
+       included) takes is recorded in ``options.order_options_ignored``
+       with a ``UserWarning``; a key taken by an entry whose reader then
+       refuses is not "ignored".
    * - ``point_group``
      - ``"C4v"`` or ``"C6v"`` (``hr.POINT_GROUPS``): also export
        ``gap_symmetry`` for an ``hwave_sc`` run. ``include`` with
-       ``"gap_symmetry"`` needs it.
+       ``"gap_symmetry"`` needs it. For a run without an ``[eliashberg]``
+       table nothing more is exported, without a warning.
    * - ``lattice_tol``
      - Passed to ``gap_symmetry``; allowed only together with
        ``point_group``. When it is not given, the reader's default
@@ -166,10 +175,16 @@ Arguments
    * - ``base_dir``, ``input_file``
      - Passed to ``open_run`` / ``discover_run``. Not allowed with a
        ``Run`` (it was opened with its own); ``input_file`` only with a
-       directory.
+       directory. ``options.base_dir`` records the argument;
+       ``entries[...].reader_args.base_dir`` the base directory the readers
+       used (the run's root when it was set by an argument, also for a
+       ``Run`` opened with ``base_dir=``; otherwise ``null``).
    * - ``strict``
      - ``False``: an entry whose reader refuses is skipped and recorded;
        ``True``: the reader's error is raised (`Errors and warnings`_).
+       A refusal can depend on the run (e.g. ``order_options`` that do not
+       fit its lattice): pass ``strict=True``, or check
+       ``metadata["skipped"]``, when every entry must be present.
 
 Every argument is checked before the run is opened: ``ValueError`` or
 ``TypeError`` for a bad value, ``FileExistsError`` or ``FileNotFoundError``
@@ -209,7 +224,8 @@ mesh: ``CellShape = [8, 8, 1]``, ``Nmat = 64``):
    i = np.argmax(chi[static].real)
    print(q[i], chi[static, i].real)                      # [-0.5 0. 0.] 3.63008476...
 
-In ``arrays.npz`` complex arrays stay complex. The dimension names of an
+In ``arrays.npz`` every array keeps its dtype (complex stays complex,
+bool stays bool, integers keep their width). The dimension names of an
 array are in ``meta["arrays"][name]["dims"]``, its scalar companions (here
 the static position) in ``meta["entries"][entry]["fields"]``.
 
@@ -243,8 +259,14 @@ The axes (``freq_matsubara``, ``q_fractional``, ``k_cart``, ...) are
 *non-index* coordinates: ``.sel`` works on a dimension only after
 ``swap_dims`` (a 1-d coordinate) or ``set_index``. A coordinate with two
 dimensions, such as ``q_fractional`` ``[q, basis]``, cannot be an index;
-find the position with numpy and use ``.isel``. Bool arrays come back as
-bool (they are stored as int8 with the attribute ``dtype = "bool"``).
+find the position with numpy and use ``.isel``. Such two-dimensional
+coordinates are coordinates of the dataset but not of a data array that
+lacks one of their dimensions (``q_fractional`` ``[q, basis]`` is not a
+coordinate of ``chi_s_total`` ``[freq, q]``): take them from ``ds``. Bool
+arrays come back as bool (they are stored as int8 with the attribute
+``dtype = "bool"``). To see the values as stored (int8 0 and 1, the
+coordinates as plain variables), open the file with
+``xr.open_dataset(..., decode_cf=False)``.
 
 Format reference
 ================
@@ -293,8 +315,8 @@ The keys, in this order:
        ``copy_inputs``, ``legacy``, ``with_vectors``, ``order_options``,
        ``order_options_ignored`` (sorted), ``point_group``,
        ``lattice_tol``, ``lattice_tol_effective`` (``null`` without a
-       point group), ``strict``, ``base_dir`` (a path-map key or
-       ``null``).
+       point group), ``strict``, ``base_dir`` (the argument as a path-map
+       key, or ``null``).
    * - ``source``
      - ``input_path`` (a path-map key or ``null``), ``mode``,
        ``spin_orbital``, ``config_source``, ``base_dir_source`` of the run.
@@ -315,13 +337,16 @@ The keys, in this order:
    * - ``skipped``
      - The entries whose reader refused:
        ``{"entry", "output_keys", "error", "message"}`` (``error`` the
-       class name of the exception).
+       class name of the exception). Check it, or export with
+       ``strict=True``, when an entry must be present.
    * - ``not_exported``
      - What was not exported and why: ``{"kind", "name", "reason"}`` with
        ``kind`` ``"entry"`` (``"not included"``, ``"needs the input
        file"``), ``"output_key"`` (an output no entry reads, `Outputs that
-       are not exported`_) or ``"input"`` (``"the run was opened without
-       its input file"``).
+       are not exported`_; ``"needs the input file"`` for an output that
+       an entry reads only with it) or ``"input"`` (``"the run was opened
+       without its input file"``). An entry that does not apply to the run
+       is not listed.
    * - ``inputs``
      - The input records (`Input records`_).
    * - ``changed_during_export``
@@ -334,28 +359,35 @@ The keys, in this order:
      - The inventory of the run (``hr.inventory(run).to_dict()``, format
        ``hwave-results-inventory`` version 1) **unchanged**: its own path
        rule (paths relative to ``path_base``, absolute outside it) and its
-       own strings for non-finite numbers (``"nan"``, ``"inf"``).
+       own strings for non-finite numbers (``"nan"``, ``"inf"``). The JSON
+       rule and the limits of this page do not apply to it.
    * - ``environment``
      - ``{"python", "numpy"}``, plus ``"h5netcdf"`` and ``"h5py"`` with
        ``fmt="netcdf"`` (the versions that wrote ``arrays.nc``; an npz
        export never lists them). ``null`` with ``deterministic``.
 
 ``entries[<entry>]`` has the keys ``reader`` (the public function called),
-``reader_args`` (the keyword arguments passed, plus ``base_dir``, the
-export option as a path-map key or ``null``), ``output_keys`` (the output
-keys read), ``sources`` (the files read, as path-map keys), ``arrays`` (the
-names of its arrays), ``fields`` (the scalar results), ``units``
-(``{field: unit key}`` for the fields that have a unit), ``notes`` (free
-text: e.g. why an array is missing), ``legacy_notes``, ``provenance``
-(the provenance record of a spin-orbital archive, or ``null``) and
-``meta`` (the reader's own ``meta``, by the JSON rule).
+``reader_args`` (the keyword arguments passed, plus ``base_dir``, the base
+directory the readers used as a path-map key, or ``null``), ``output_keys``
+(the output keys of the run the entry reads), ``sources`` (the files the
+reader actually read, as path-map keys: they may include files that are
+not outputs, such as the Geometry file of ``uhfk_order`` or the energy
+file of ``bands``), ``arrays`` (the names of its arrays), ``fields`` (the
+scalar results), ``units`` (``{field: unit key}`` for the fields that have
+a unit), ``notes`` (free text from the export and the reader: e.g. why an
+array is missing), ``legacy_notes``, ``provenance`` (the provenance record
+of a spin-orbital archive, or ``null``) and ``meta`` (the reader's own
+``meta``, by the JSON rule; it may hold notes of its own, e.g.
+``homo_lumo_note``, which are not copied into ``notes``).
 
 ``arrays[<name>]`` has the keys ``entry``, ``field``, ``component`` and
 ``component_original`` (``null`` unless the name has a dynamic component),
 ``dims`` (the full dimension names), ``shape``, ``dtype`` (numpy's
 ``dtype.str``, e.g. ``"<c16"``), ``units`` (a unit key), ``role``
 (``"data"`` or ``"coordinate"``), ``description``, ``sha256`` (of the
-C-ordered bytes of the array), ``netcdf`` (``{"name": ...}``, ``{"real":
+raw buffer of the array in C order and in the byte order of its ``dtype``,
+i.e. ``np.ascontiguousarray(a).tobytes()``; not of the ``.npy`` member,
+which adds a header), ``netcdf`` (``{"name": ...}``, ``{"real":
 ..., "imag": ...}``, or ``null`` without NetCDF) and ``netcdf_coordinate``
 (``"variable"``, ``"file"`` or ``null``, `NetCDF layout`_).
 
@@ -366,9 +398,10 @@ The registry lists 17 entries, in this order (``hr.EXPORT_ENTRIES``). An
 entry is exported when the run's mode is among its modes (the ``hwave_sc``
 entries: any mode, when the input has an ``[eliashberg]`` table) and one
 of its output keys was written. In a run opened without its input file the
-mode is ignored, ``energy`` and ``scf_status`` are read, and every other
-entry with an output present is listed in ``not_exported`` as "needs the
-input file".
+mode is ignored, ``energy`` is read, ``scf_status`` only from its
+``scf_status`` file (the other status sources need the input), and every
+other entry with an output present is listed in ``not_exported`` as "needs
+the input file".
 
 .. _results_export_entries:
 
@@ -386,9 +419,10 @@ input file".
      - ``energy``
    * - ``scf_status``
      - ``read_scf_status``
-     - UHFr, UHFk, FLEX; also without the input file
+     - UHFr, UHFk, FLEX; without the input file only from ``scf_status``
      - ``scf_status``, ``print_check``, ``energy``, ``green``, ``sigma``,
-       ``chi0q``
+       ``chiq_s``, ``chiq_c``, ``chi0q``, ``chiq`` (FLEX spin-orbital),
+       ``longitudinal_bond``
    * - ``uhfr_eigen``
      - ``read_uhfr_eigen`` (``with_vectors``)
      - UHFr
@@ -459,10 +493,22 @@ Each array is written as ``<entry>__<field>``; below, the field, its
 dimensions (without the prefix ``<entry>__dim_``), its unit and the dtype
 H-wave gives today (the dtype actually written is in
 ``arrays[name].dtype``). "(c)" marks a coordinate (role
-``"coordinate"``). An array that the reader does not give is left out, with
-the reason in the entry's ``notes``. The fields are scalars or small
-structures in ``entries[<entry>].fields``; the unit of a field is in
-``entries[<entry>].units``.
+``"coordinate"``). An array that the reader cannot give (unavailable in the
+files) is left out, with the reason in the entry's ``notes``; an array
+that was not requested (``with_vectors``) or does not apply to the run (a
+sublattice array of a run without SubShape) is simply absent, without a
+note. Every array is bool, int8 to int64, uint8 to uint64, float32,
+float64, complex64 or complex128, in the byte order of its ``dtype``. The
+fields are scalars or small structures in ``entries[<entry>].fields``; the
+unit of a field is in ``entries[<entry>].units``. An ndarray inside the
+fields or the ``meta`` is written by the JSON rule: as nested lists up to
+4096 numeric elements, otherwise as an ``omitted_array`` marker (not a
+truncation, so not listed in ``truncation_notes``).
+
+The dimension ``basis`` is the axis index *i* of the lattice vectors
+**a**\ :sub:`i` (``site_positions``, ``r_index``, ``delta_r``) or of the
+reciprocal vectors **b**\ :sub:`i` (``q_*``, ``k_*``, ``q_frac``), as the
+unit says; ``xyz`` is the Cartesian axis.
 
 Three groups of arrays are shared:
 
@@ -471,7 +517,7 @@ FREQ (the Matsubara axis)
    [0, ``nmat``), in stored order); ``freq_matsubara`` int64 ``[freq]``
    index (c; the Matsubara integer *m* = *n* − ``nmat`` // 2);
    ``freq_values`` float64 ``[freq]`` energy (c; the real number ν or ω of
-   each frequency; left out, with the note "frequency values unknown: run
+   each frequency, which is *i* times it; left out, with the note "frequency values unknown: run
    started from chi0q_init", when an RPA run started from
    ``chi0q_init``). Fields ``freq_statistics`` (``"boson"`` or
    ``"fermion"``), ``freq_nmat``, ``freq_T`` (energy; ``null`` when
@@ -501,7 +547,9 @@ ORDER (spin and charge order)
    complex128 ``[spin_xyz]`` hbar. Fields ``uniform_norm``,
    ``mean_local_moment``, ``staggered_norm`` (hbar),
    ``charge_order_amplitude`` (electrons), ``spin_ordering_vector``,
-   ``charge_ordering_vector`` (``"p/q"`` strings), ``q_frac_exact``,
+   ``charge_ordering_vector`` (three ``"p/q"`` strings, the components in
+   the reciprocal basis in (−½, ½], as ``q_frac``; ``null`` when there is
+   none), ``q_frac_exact``,
    ``cell_shape``, ``lattice_shape``, ``n_cell``, ``transverse_available``,
    ``units_text`` (the reader's units in words).
 
@@ -523,14 +571,18 @@ The entries:
    component ``sz_free``, ``spin_up``, ``spin_down``): ``energies__<b>``
    float64 ``[state_<b>]`` energy; with ``with_vectors``
    ``eigenvectors__<b>`` complex128 ``[basis_<b>, state_<b>]``
-   dimensionless (eigenvectors as columns). Fields ``nsite``, ``two_sz``,
-   ``blocks`` (the original block names).
+   dimensionless (eigenvectors as columns; the energies ascending). The
+   basis of ``sz-free`` is the spin-orbitals ``site + Nsite * spin``, that
+   of ``spin-up`` and ``spin-down`` the sites. Fields ``nsite``,
+   ``two_sz``, ``blocks`` (the original block names).
 
 ``uhfr_green``
    ``green`` complex128 ``[so_i, so_j]`` dimensionless
-   (:math:`\langle c^\dagger_i c_j\rangle` over spin-orbitals); ``pairs``
-   int64 ``[line, pair_field]`` index (the index lines of the file);
-   ``mask`` bool ``[so_i, so_j]`` (true where the file has the element).
+   (:math:`\langle c^\dagger_i c_j\rangle` over the spin-orbitals
+   ``site + Nsite * spin``); ``pairs`` int64 ``[line, pair_field]`` index
+   (the columns ``i, s, j, t`` of each line of the file, in file order);
+   ``mask`` bool ``[so_i, so_j]`` dimensionless (true where the file has
+   the element).
    Fields ``nsite``, ``two_sz``, ``onebodyg``, ``index``.
 
 ``uhfr_order``, ``uhfk_order``
@@ -541,16 +593,19 @@ The entries:
    ``[basis, xyz]`` inverse_length (the Cartesian step of the mesh along
    each reciprocal basis vector, ``b_i / N_i`` as rows, 2π included);
    ``k_cart`` float64 ``[k, xyz]`` inverse_length (c, equal to ``k_index
-   @ k_unit``); ``energies`` float64 ``[k, band]`` energy;
-   ``sort_index`` int64 ``[k, band]`` index; with ``with_vectors``
-   ``eigenvectors`` complex128 ``[k, basis_state, band]`` dimensionless.
+   @ k_unit``); ``energies`` float64 ``[k, band]`` energy (unsorted: the
+   blocks of the Hamiltonian one after another); ``sort_index`` int64
+   ``[k, band]`` index (``np.argsort(energies, axis=1, kind="stable")``);
+   with ``with_vectors`` ``eigenvectors`` complex128 ``[k, basis_state,
+   band]`` dimensionless (column ``l`` belongs to ``energies[k, l]``).
    Fields ``single_reservoir``, ``mu``, ``mu_groups``, ``homo``, ``lumo``,
    ``gap`` (energy), ``spin_orbital``, ``index_convention``.
 
 ``uhfk_green``
    ``green`` complex128 ``[r, spin_i, orb_i, spin_j, orb_j]``
    dimensionless (left out when the file has none, with the reason in
-   ``notes``); ``r_index`` int64 ``[r, basis]`` index (c); for a
+   ``notes``); ``r_index`` int64 ``[r, basis]`` index (c; ``(rx, ry, rz)``
+   with each in [0, N\ :sub:`i`), ``r = rz + Nz (ry + Ny rx)``); for a
    sublattice run also ``sublattice__green`` ``[r_sub, spin_i, sorb_i,
    spin_j, sorb_j]`` and ``sublattice__r_index`` ``[r_sub, basis]`` (c).
    Fields ``cell_shape``, ``sublattice_cell_shape``, ``spin_orbital``,
@@ -559,11 +614,17 @@ The entries:
 ``chi0q``, ``chiq``
    ``values`` complex128 inverse_energy_per_cell; its dimensions follow the
    stored layout: ``spin`` for a spin axis, ``freq``, ``q``, and ``o1`` …
-   ``o4`` for the orbital axes in order; the field ``dims_note`` explains
-   the orbital index (``"spin-block index A = s * norb + a"``,
-   ``"orbitals, spin-independent"``, ``"leading spin axis; orbitals per
-   spin"``, or the FLEX channel form). FREQ (boson) and QGRID. Fields
-   ``kind``, ``producer``, ``scheme``, ``spin_layout``, ``norb``, ``nd``,
+   ``o4`` for the orbital axes in order; the field ``dims_note`` (also an
+   attribute of ``values`` in NetCDF) explains the orbital index by the
+   field ``spin_layout``: ``spin_block`` (every ``chiq``; a spinful
+   bubble) ``"spin-block index A = s * norb + a"``, ``spin_free``
+   ``"orbitals, spin-independent"``, ``spin_diag`` ``"leading spin axis;
+   orbitals per spin"``. The ``reduced`` scheme has two orbital axes, the
+   ``general`` scheme four, ordered over the orbital pairs ``(a, c), (b,
+   d)``: the density element is ``o1 = o2``, ``o3 = o4``. The sign is that
+   of ``chi0 = -(T/N) Σ G G``, positive at the static frequency, the same
+   for every susceptibility. FREQ (boson) and QGRID. Fields ``kind``,
+   ``producer``, ``scheme``, ``spin_layout``, ``norb``, ``nd``,
    ``chi_convention``, ``spin_orbital``, ``dims_note``.
 
 ``spin_charge``
@@ -598,15 +659,19 @@ The entries:
    One array per column ``c`` of the eigenvalue table: ``table__<c>``
    ``[eig]``; ``index`` and ``match`` int64 index; ``re``, ``im``, ``abs``
    and the weights ``w_psi``, ``w_dx``, ``w_dy``, ``w_dz``, ``w_even_w``,
-   ``w_odd_w`` float64 dimensionless (a weight column only when the file
-   has it). Fields ``leading``, ``leading_imag``, ``iteration_value``
+   ``w_odd_w`` float64 dimensionless. Every column is optional: the table
+   is empty with ``solver_mode = "iteration"``, ``match`` is absent in
+   spin-orbital and legacy files, and a weight column is there only when
+   the file has it. Fields ``leading``, ``leading_imag``, ``iteration_value``
    (dimensionless), ``converged``, ``status``, ``iteration_converged``,
    ``frequency``, ``channel``, ``spin_orbital``, ``header``,
    ``table_columns``.
 
 ``pairing_gap``
    ``gap`` complex128 ``[orb_a, orb_b, kx, ky, kz]``, with a trailing
-   ``freq`` in dynamic runs, unit arbitrary (an eigenvector); ``kx_fractional``,
+   ``freq`` in dynamic runs, unit arbitrary (an eigenvector; ``orb_a`` and
+   ``orb_b`` run over ``2 norb`` spin-block indices ``A = spin * norb +
+   orb`` in spin-orbital runs); ``kx_fractional``,
    ``ky_fractional``, ``kz_fractional`` float64 ``[kx]``, ``[ky]``,
    ``[kz]`` reciprocal_fractional (c, range [0, 1)); FREQ (fermion) in
    dynamic runs; with ``with_vectors`` ``eigenvectors`` complex128
@@ -624,10 +689,14 @@ The entries:
    ``dominant``, ``labels``, ``completeness_residual`` (dimensionless),
    ``tied_irreps``, ``parity_consistent``, ``frequency``, ``converged``.
 
-Index conventions: in ``bands`` and ``uhfk_green`` the field
-``index_convention`` is ``"spin axis, then orbital"``, or in spin-orbital
-mode ``"interleaved 2*orb+spin (spin-orbital mode; spin axis of length
-1)"``.
+Index conventions: in ``uhfk_green`` the field ``index_convention`` is
+``"spin axis, then orbital"``, or in spin-orbital mode ``"interleaved
+2*orb+spin (spin-orbital mode; spin axis of length 1)"``. In ``bands`` it
+describes the eigenvector rows, which have no spin axis: ``"eigenvector
+rows: spin-block index s * norb + orb; columns: the Hamiltonian blocks one
+after another, unsorted"``, or in spin-orbital mode ``"eigenvector rows:
+interleaved 2*orb+spin (spin-orbital mode); columns: the Hamiltonian
+blocks one after another, unsorted"``.
 
 Outputs that are not exported
 -----------------------------
@@ -655,6 +724,15 @@ when the run wrote them:
      - ``chiq`` (not spin-orbital)
      - FLEX writes chiq only in spin-orbital mode; the spin and charge
        channels are exported as ``spin_charge``
+   * - FLEX
+     - ``chiq`` (not spin-orbital, spin-resolved Transfer file)
+     - FLEX writes the spinful chiq here, which this version reads only in
+       spin-orbital mode; ``chiq_s`` and ``chiq_c`` are not resolved
+       (``run.meta["unresolved_outputs"]``)
+
+In a run opened without its input file, an output that an entry reads only
+with the input file (e.g. ``print_check``) has the reason "needs the input
+file".
 
 Units
 -----
@@ -704,8 +782,11 @@ Names
   ``<entry>__dim_<d>``. Every part matches ``[a-z0-9]+(_[a-z0-9]+)*``, so
   ``__`` occurs only as a separator; a field may have two fixed parts
   (``sublattice__green``, ``table__re``).
-- The final parts ``real``, ``imag`` and ``missing``, and any part starting
-  with ``dim_``, are reserved: no array name ends with them.
+- No array name ends with the part ``real``, ``imag`` or ``missing``, and
+  no entry or field part starts with ``dim_``. A dynamic component (below)
+  that would be reserved gets a numbered suffix: ``dim_x`` becomes
+  ``dim_x_2``, which cannot collide with a dimension name (an array name
+  with a component has three or more parts, a dimension name two).
 - Dimensions are never shared across entries: ``chi0q__dim_q`` and
   ``chiq__dim_q`` are two dimensions, even when they have the same length.
   Within an entry a dimension has one length.
@@ -740,24 +821,28 @@ written with h5netcdf (not through xarray):
   array as int8 with the attribute ``dtype = "bool"`` (xarray decodes it to
   bool, other readers see 0 and 1).
 - Attributes of every variable: ``units``, ``entry``, ``field``,
-  ``description``; ``dims_note`` on the data variables of ``chi0q`` and
-  ``chiq``; ``component_original`` when the name was escaped.
+  ``description``; ``dims_note`` on ``values`` of ``chi0q`` and ``chiq``
+  (not on their axes); ``component_original`` when the name was escaped.
 - Coordinates: every coordinate variable has ``hwave_role =
   "coordinate"``. A data variable lists, in its ``coordinates`` attribute,
-  the coordinate variables of its entry that share a dimension with it, so
-  xarray makes them non-index coordinates
-  (``arrays[name].netcdf_coordinate = "variable"``). A coordinate variable
-  that no data variable lists (an entry with coordinates only, such as a
-  legacy ``uhfk_green`` without ``green``) is named in the file-level
-  ``coordinates`` attribute, which xarray also promotes to a coordinate
-  and does not show in ``ds.attrs`` (``netcdf_coordinate = "file"``).
+  the coordinate variables of its entry whose dimensions are all
+  dimensions of the data variable (the CF rule for auxiliary coordinates),
+  so xarray makes them non-index coordinates
+  (``arrays[name].netcdf_coordinate = "variable"``; e.g. the FREQ axes of
+  a susceptibility). A coordinate variable that no data variable lists
+  (e.g. ``q_index`` ``[q, basis]``, ``r_index`` ``[r, basis]``, the axes
+  of an entry with coordinates only) is named in the file-level
+  ``coordinates`` attribute, which xarray also promotes to a coordinate of
+  the dataset and does not show in ``ds.attrs`` (``netcdf_coordinate =
+  "file"``).
 - An export without arrays gives a valid file with the global attributes
   only.
 
 JSON values and limits
 ----------------------
 
-Outside the embedded ``inventory``, values are written by one rule:
+Outside the embedded ``inventory`` (which keeps the rules of its own
+format), values are written by one rule:
 
 - ``null``, booleans, integers and strings as they are; numpy scalars as
   their Python value.
@@ -767,13 +852,16 @@ Outside the embedded ``inventory``, values are written by one rule:
   ...}`` by the same rule.
 - A fraction as ``"p/q"``; bytes as ``{"bytes_hex": "..."}``; a path as its
   path-map key (`Paths`_).
-- A mapping as an object, **sorted by key** (exception: the energy
-  ``values`` are ``[key, value]`` pairs in file order). A list or tuple as a
+- A mapping, and a record with named fields, as an object **sorted by
+  key** (exception: the energy ``values`` are ``[key, value]`` pairs in
+  file order). A list or tuple as a
   list in its order; a set as a list sorted by the compact JSON text of
   each element.
 - A small numeric array (at most 4096 elements) as nested lists; a larger
-  one as ``{"omitted_array": {"shape": [...], "dtype": "..."}}`` (the
-  arrays of an entry are in ``arrays.npz``, not here).
+  one, or one that is not numeric, as ``{"omitted_array": {"shape":
+  [...], "dtype": "..."}}`` (the arrays of an entry are in
+  ``arrays.npz``, not here). This is not a truncation and is not listed in
+  ``truncation_notes``.
 
 Limits apply to the ``fields``, ``meta``, ``notes``, ``legacy_notes``,
 ``provenance`` and ``reader_args`` of the entries, and to ``skipped``,
@@ -787,8 +875,9 @@ Limits apply to the ``fields``, ``meta``, ``notes``, ``legacy_notes``,
   ``{"truncated": {"kind": "depth", "depth": 32}}``;
 - when the whole ``metadata.json`` would exceed 64 MiB, the ``meta``
   blocks of the entries, then their ``fields``, are replaced, largest
-  first, by ``{"truncated": {"kind": "size", "bytes": n}}`` until it fits;
-  if it still does not fit, the export fails with ``ValueError`` and
+  first (by their compact JSON size), by ``{"truncated": {"kind": "size",
+  "bytes": n}}`` until it fits; a block no larger than that replacement is
+  kept. If it still does not fit, the export fails with ``ValueError`` and
   leaves nothing.
 
 Each truncation adds a record to ``truncation_notes``:
@@ -804,7 +893,8 @@ Paths
 -----
 
 Every source path written outside ``inventory`` (``sources``, the input
-records, ``options.base_dir``, ``source.input_path``, provenance sources,
+records, ``options.base_dir``, ``reader_args.base_dir``,
+``source.input_path``, provenance sources,
 and the path-valued fields of the readers' ``meta`` listed below) is a
 **path-map key**: the inventory's form, POSIX relative to the run's
 root directory when inside it, absolute POSIX otherwise. ``paths`` maps
@@ -820,7 +910,9 @@ these keys to the export:
 
 The relative forms start from the real directory of the export (its
 parent with symlinks resolved), because ``..`` is followed physically;
-source paths are taken lexically, as in the inventory. Files inside the
+source paths are taken lexically, as in the inventory. (On macOS ``/tmp``
+is a symlink to ``/private/tmp``: an export written under ``/tmp`` gets
+relative forms that start from ``/private/tmp``.) Files inside the
 export (``arrays.npz``, ``arrays.nc``, ``input/...``) are relative POSIX
 to the export directory and appear only in ``files`` and
 ``inputs[].copied_as``.
@@ -829,7 +921,7 @@ The path-valued fields of the readers' ``meta`` (``*`` is every item of
 a list, ``{}`` every key of a mapping) are written as path-map keys too:
 
 - ``scf_status``: ``meta.sources.*``, ``meta.residual_from``, and the keys
-  of ``meta.payload_kind``, ``meta.map_iteration`` and
+  (not the values) of ``meta.payload_kind``, ``meta.map_iteration`` and
   ``meta.hf_density_error`` (FLEX runs);
 - ``chi0q``, ``chiq``: ``meta.block_layout.file``;
 - ``spin_charge``: ``meta.extra_members[].source``;
@@ -856,7 +948,9 @@ path, ``null`` when equal), ``symlink``, ``exists``, ``size``, ``sha256``,
 - ``"copied"`` (``copy_inputs=True``) or ``"hashed"``
   (``copy_inputs=False``): size and SHA-256 of the bytes read once from the
   real path (and, when copied, of the bytes written);
-- ``"missing"``: no file, or a dangling symlink (``exists`` false);
+- ``"missing"``: no file, or a dangling symlink (``exists`` false). Only
+  "does not exist" counts: any other error of looking at the file (no
+  permission, a symlink loop, an I/O error) makes the export fail;
 - ``"invalid"``: the key cannot be resolved (e.g. its value is not a
   string) or names something other than a regular file (e.g. a
   directory); the reason in ``note``;
@@ -868,7 +962,10 @@ path, ``null`` when equal), ``symlink``, ``exists``, ``size``, ``sha256``,
 A start file whose key the solver reads in any case (``trans_mod``,
 ``green_init``, ``chi0q_init``) and which is spelled twice (e.g.
 ``trans_mod`` and ``Trans_Mod``) gives one ``"invalid"`` record with
-``key`` and ``value`` ``null`` and the solver's message in ``note``.
+``key`` and ``value`` ``null`` and the solver's message in ``note``. UHFr
+reads the last of two spellings of ``initial`` or ``onebodyg``: that one
+is recorded as ``"not_copied"``, the earlier one as ``"invalid"`` with a
+note naming the one read.
 
 Start files are looked up as the solver reads them: UHFr ``initial`` and
 ``onebodyg`` in any case; UHFk, RPA and FLEX the keys of ``[file.input]``
@@ -882,7 +979,9 @@ the TOML file. Characters outside ``[A-Za-z0-9._-]`` become ``_``; leading
 dots and trailing dots and spaces are removed; the role is cut to 40
 characters, the file name to 100 (keeping a suffix of at most 16), the
 whole name to 160; names are unique when case is ignored (``__2``,
-``__3``, ... before the suffix). Two keys naming the same file share one
+``__3``, ... before the suffix). Two keys naming the same file (the same
+device and inode number, or the same real path where the file system has
+no inode numbers) share one copy. ``input/`` is created with the first
 copy. The TOML record names the resolved input file (``open_run`` resolves
 it), so a TOML reached through a symlink is recorded by its target.
 
@@ -893,8 +992,9 @@ Changed source files
 --------------------
 
 Every source file is stat'ed when the export first meets it (the outputs
-and the input file at the start, a reader's other files and the input
-files when they are read) and again before ``metadata.json`` is written.
+of the exported entries and the input file at the start, a reader's other
+files and the input files when they are read; outputs of entries that are
+not exported are not watched) and again before ``metadata.json`` is written.
 ``changed_during_export`` lists, sorted by ``path`` (a path-map key),
 ``{"path", "change", "detail"}`` with ``change`` ``"modified"`` (size or
 modification time), ``"replaced"`` (another file), ``"deleted"``,
@@ -917,6 +1017,9 @@ With ``deterministic=True``:
   version of H-wave and the same options to destinations at the same
   relative position (e.g. ``/tmp/a/out`` and ``/tmp/b/out`` for a run in
   ``/tmp/run``), gives byte-identical ``metadata.json`` and ``arrays.npz``;
+  only then: ``paths`` records where the source is (``source_root``,
+  ``source_root_absolute``, ``export_relative``), so another source or
+  destination position gives other bytes;
 - every path inside the run's root, in the typed path fields above and
   in the path-valued reader ``meta`` fields, is relative and does not
   depend on the host.
@@ -942,10 +1045,11 @@ Errors and warnings
   error, a NetCDF error, ``KeyboardInterrupt``. Nothing is left behind:
   ``dest`` does not exist afterwards.
 - **Warnings** (``UserWarning``, one each): skipped entries, order options
-  no exported entry takes, changed or missing source files. The warnings
-  about skipped entries and changed files are emitted after ``dest`` is
-  complete; under ``-W error`` the call raises although the export is in
-  place.
+  no planned entry takes, changed or missing source files. All are emitted
+  after ``dest`` is complete; under ``-W error`` the call raises although
+  the export is in place. Since a skipped entry is only a warning, pass
+  ``strict=True`` or check ``metadata["skipped"]`` when every entry must
+  be present.
 
 Destination and staging
 -----------------------
@@ -961,8 +1065,9 @@ is accepted.
 The export is **not crash-durable**: nothing is fsynced. After a power loss
 or a killed process a ``.hwave-export-*`` directory may remain, or a
 renamed ``dest`` may hold incomplete files. Treat an export as complete only
-when its ``metadata.json`` parses, and remove stale ``.hwave-export-*``
-directories by hand.
+when its ``metadata.json`` parses. A ``.hwave-export-*`` directory left
+behind belongs to no export and is safe to delete once no export is
+running in that directory.
 
 Platforms
 ---------
@@ -998,8 +1103,12 @@ The extra ``export`` (``pip install "hwave[export]"``) requires:
      - ≥ 2.2.2, < 3.1.2
      - needed by xarray; older wheels break under numpy 2
 
-The upper bounds of xarray and pandas only keep out releases that were
-younger than two weeks when this version was prepared (xarray 2026.12.0,
-released 2026-12-03; pandas 3.1.2, released 2026-11-30). They will be
-reviewed after 2026-12-17 (xarray) and 2026-12-14 (pandas). On Python 3.10
-pip installs xarray 2025.6.1, the last release for that Python.
+An upper bound excludes the pre-releases of that version too, as pip does
+(h5netcdf 2.0.0rc1 does not satisfy ``< 2``). The upper bounds of xarray and
+pandas only keep out releases that were younger than two weeks when this
+version was prepared (xarray 2026.12.0, released 2026-12-03; pandas 3.1.2,
+released 2026-11-30). They will be reviewed after 2026-12-17 (xarray) and
+2026-12-14 (pandas) and raised in a later version of H-wave once those
+releases are verified; until then the preflight reports such a release as
+newer than supported, with the supported range. On Python 3.10 pip
+installs xarray 2025.6.1, the last release for that Python.

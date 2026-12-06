@@ -59,7 +59,7 @@ allow (the Hamiltonian is not checked).
 per reader, with copies of the input files; with ``fmt="netcdf"`` also
 ``arrays.nc`` (needs the optional extra: ``pip install "hwave[export]"``).
 The format is documented for readers that do not use H-wave (the page
-"Exporting results" of the manual).
+"Exporting a run as arrays with metadata" of the manual).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (

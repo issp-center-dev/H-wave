@@ -52,6 +52,9 @@ Optional (IR Matsubara basis): `pip install "hwave[ir]"` (sparse-ir >= 2) for
 `matsubara_basis = "ir"` in the dynamic Eliashberg solver.
 Optional (threaded bond-channel dressing): `pip install "hwave[threads]"`
 (threadpoolctl) for `fft_workers > 1` with `longitudinal_bond_channels`.
+Optional (exporting results as NetCDF): `pip install "hwave[export]"`
+(h5netcdf, h5py, xarray, pandas) for `hwave.results.export(..., fmt="netcdf")`;
+the default `fmt="npz"` needs none of them.
 
 ## Quick Start
 
