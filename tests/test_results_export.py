@@ -472,6 +472,64 @@ class TestInputRecords(_StageCase):
         self.assertEqual(geometry["sha256"], _sha256(run.root / "geom.dat"))
 
 
+    def test_start_file_uhfr_two_spellings(self):
+        # UHFr reads the last spelling (a case-insensitive dict, qlms.py); the
+        # earlier one is invalid and names the one read
+        toml = copy_fixture("uhfr_u8")
+        _edit_toml(toml, "Initial =", 'initial = "other.dat"\n  Initial =')
+        records = [r for r in self.records(open_run(toml)) if r["role"] == "initial"]
+        self.assertEqual([(r["key"], r["status"]) for r in records],
+                         [("Initial", "not_copied"), ("initial", "invalid")])
+        self.assertIn("the solver reads 'Initial' only", records[1]["note"])
+
+    def test_unreadable_input_propagates(self):
+        # only "does not exist" is missing: a permission error is not
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("root reads a directory of mode 000")
+        toml = copy_fixture("uhfk_u8")
+        locked = toml.parent / "locked"
+        locked.mkdir()
+        shutil.move(toml.parent / "geom.dat", locked / "geom.dat")
+        _edit_toml(toml, 'Geometry = "geom.dat"', 'Geometry = "locked/geom.dat"')
+        run = open_run(toml)
+        os.chmod(locked, 0)
+        self.addCleanup(os.chmod, locked, 0o755)
+        with self.assertRaises(PermissionError):
+            self.records(run)
+
+    def test_no_inode_number_not_shared(self):
+        # a file system without inode numbers (st_ino 0) does not make two
+        # files one: they are told apart by their real paths
+        run = open_run(copy_fixture("uhfk_u8"))
+        real_stat = os.stat
+
+        def stat(path, *args, **kwargs):
+            st = real_stat(path, *args, **kwargs)
+            return mock.Mock(st_mode=st.st_mode, st_dev=st.st_dev, st_ino=0,
+                             st_size=st.st_size, st_mtime_ns=st.st_mtime_ns)
+
+        with mock.patch.object(_export.os, "stat", stat):
+            records = self.by_role(self.records(run))
+        copies = [records[r]["copied_as"] for r in
+                  ("toml", "coulombintra", "geometry", "transfer")]
+        self.assertEqual(len(set(copies)), 4, copies)
+        self.assertEqual(records["geometry"]["sha256"],
+                         _sha256(run.root / "geom.dat"))
+
+    def test_input_dir_only_with_a_copy(self):
+        # input/ is created with the first copy: none when nothing exists
+        run = open_run(copy_fixture("uhfk_u8"))
+        for name in ("input.toml", "coulombintra.dat", "geom.dat", "transfer.dat"):
+            (run.root / name).unlink()
+        records = self.records(run)
+        self.assertTrue(all(r["copied_as"] is None for r in records))
+        self.assertFalse((self.stage / "input").exists())
+
+    def test_safe_name_suffix_bound(self):
+        with self.assertRaises(ValueError):
+            _export._safe_name("toml", "input.toml", set(), suffix="." + "x" * 16)
+
+
 class TestSnapshot(_StageCase):
 
     def test_stat(self):
@@ -485,6 +543,8 @@ class TestSnapshot(_StageCase):
         with mock.patch.object(_export.os, "stat",
                                side_effect=PermissionError(errno.EACCES, "denied")):
             self.assertEqual(_export._stat(path), ("unstatable", "EACCES"))
+        # a path the system refuses as a value (an embedded NUL)
+        self.assertEqual(_export._stat(str(path) + "\0x"), ("unstatable", "ValueError"))
 
     def test_changes(self):
         paths = _export._PathMap(self.tmp)
@@ -803,6 +863,31 @@ class TestExportMetadata(_ExportCase):
         with self.assertRaises(TypeError):
             json_.convert(object(), "")
         self.assertEqual(json_.notes, [])
+
+    def test_dataclass_fields_sorted(self):
+        # a dataclass is written as a mapping: sorted by key
+        @dataclasses.dataclass
+        class Record:
+            zeta: int
+            alpha: int
+
+        json_ = _export._Json(_export._PathMap(self.tmp))
+        converted = json_.convert(Record(zeta=1, alpha=2), "")
+        self.assertEqual(list(converted), ["alpha", "zeta"])
+
+    def test_fit_keeps_blocks_that_would_grow(self):
+        # a block no larger than its replacement is kept: replacing it would
+        # make the file larger, not smaller
+        json_ = _export._Json(_export._PathMap(self.tmp))
+        meta = {"entries": {"a": {"meta": {}, "fields": {}},
+                            "b": {"meta": {"x": "y" * 400}, "fields": {}}},
+                "truncation_notes": json_.notes}
+        with mock.patch.object(_export, "_MAX_TOTAL", 1), \
+                self.assertRaisesRegex(ValueError, "include="):
+            _export._fit(meta, json_)
+        self.assertEqual(meta["entries"]["a"], {"meta": {}, "fields": {}})
+        self.assertEqual(meta["entries"]["b"]["meta"]["truncated"]["kind"], "size")
+        self.assertEqual([n["json_path"] for n in json_.notes], ["/entries/b/meta"])
 
 
 class TestJsonLimits(_ExportCase):
@@ -1277,6 +1362,16 @@ class TestDestination(_ExportCase):
                         hr.export(self.toml, self.tmp / name)
             with self.assertRaises(FileNotFoundError):
                 hr.export(self.toml, self.tmp / "missing" / "out")
+            # a target that does not exist: a directory meant (input_file=)
+            # or a dangling symlink, named in the error
+            with self.assertRaises(FileNotFoundError) as cm:
+                hr.export(self.tmp / "no-run", self.tmp / "out", input_file="input.toml")
+            self.assertEqual(cm.exception.filename, str(self.tmp / "no-run"))
+            for name in ("dangling.toml", "dangling.dat"):
+                os.symlink(self.tmp / "nowhere", self.tmp / name)
+                with self.subTest(target=name), \
+                        self.assertRaisesRegex(FileNotFoundError, "dangling symlink"):
+                    hr.export(self.tmp / name, self.tmp / "out")
         cwd = os.getcwd()
         self.addCleanup(os.chdir, cwd)
         os.chdir(self.tmp)
@@ -1402,7 +1497,13 @@ class TestArguments(_ExportCase):
             (ValueError, dict(order_options={"site_of_orbital":
                                              np.array([2**63], dtype=np.uint64)})),
             (TypeError, dict(order_options={"lattice_shape": (True, 1, 1)})),
-            (TypeError, dict(order_options={"lattice_shape": (1, 1)})),
+            (ValueError, dict(order_options={"lattice_shape": (1, 1)})),
+            (ValueError, dict(order_options={"lattice_shape": [1, 1, 1, 1]})),
+            # no axis order, or no items
+            (TypeError, dict(order_options={"lattice_shape": {1, 2, 3}})),
+            (TypeError, dict(order_options={"lattice_shape": {1: 1, 2: 2, 3: 3}})),
+            (TypeError, dict(order_options={"lattice_shape": np.array(3)})),
+
             (ValueError, dict(order_options={"lattice_shape": (0, 1, 1)})),
             (TypeError, dict(legacy="yes")),
             (TypeError, dict(with_vectors=1)),
@@ -1427,6 +1528,43 @@ class TestArguments(_ExportCase):
                         hr.export(target, dest, **kwargs)
                     if isinstance(dest, Path):
                         self.assert_nothing_left(dest)
+
+    def test_include_bytes_message(self):
+        with self.no_open(), self.assertRaises(TypeError) as cm:
+            hr.export(self.toml, self.tmp / "out", include=b"bands")
+        self.assertIn("not bytes", str(cm.exception))
+        self.assertNotIn("pass include=", str(cm.exception))
+
+    def test_order_options_warning_after_dest(self):
+        # the warning about ignored order options comes after dest is
+        # complete, as the other warnings: under -W error the export is in place
+        dest = self.tmp / "out"
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            with self.assertRaisesRegex(UserWarning, "lattice_shape"):
+                hr.export(self.toml, dest, include=["energy"],
+                          order_options={"lattice_shape": (4, 4, 1)})
+        self.assertTrue((dest / "metadata.json").is_file())
+
+    def test_reader_base_dir_of_a_run(self):
+        # a Run opened with base_dir= records the root the readers used; the
+        # option itself stays null (it cannot be given with a Run)
+        run = open_run(self.toml, base_dir=self.toml.parent)
+        self.assertEqual(run.base_dir_source, "argument")
+        _, meta, _ = self.export(run, include=["energy"])
+        self.assertIsNone(meta["options"]["base_dir"])
+        self.assertEqual(meta["entries"]["energy"]["reader_args"], {"base_dir": "."})
+        _, meta, _ = self.export(open_run(self.toml), self.tmp / "plain",
+                                 include=["energy"])
+        self.assertEqual(meta["entries"]["energy"]["reader_args"], {"base_dir": None})
+
+    def test_site_positions_finite_as_float64(self):
+        # finiteness is checked on the float64 values that are exported
+        if np.finfo(np.longdouble).max <= np.finfo(np.float64).max:
+            self.skipTest("long double is float64 on this platform")
+        big = np.full((1, 3), np.finfo(np.longdouble).max, dtype=np.longdouble)
+        with self.assertRaisesRegex(ValueError, "finite"):
+            _export._check_order_options({"site_positions": big})
 
     def test_site_of_orbital_int64_range(self):
         big = np.array([2**63, 0], dtype=np.uint64)
@@ -1541,8 +1679,9 @@ class TestExportRuns(_ExportCase):
         with _wrapped(energy=modify, uhfk_green=replace, bands=delete), \
                 mock.patch.object(_export._Snapshot, "changes", changes), \
                 mock.patch("os.stat", stat):
-            _, meta, warned = self.export(toml, include=["energy", "bands",
-                                                         "uhfk_green"])
+            # print_check (check.dat) is baselined as an output scf_status reads
+            _, meta, warned = self.export(toml, include=["energy", "scf_status",
+                                                         "bands", "uhfk_green"])
         changed = {c["path"]: (c["change"], c["detail"])
                    for c in meta["changed_during_export"]}
         self.assertEqual(changed, {
@@ -1556,6 +1695,23 @@ class TestExportRuns(_ExportCase):
                          sorted(changed))
         self.assertEqual(len(warned), 1)
         self.assertIn("output/energy.dat (modified)", str(warned[0].message))
+
+    def test_snapshot_planned_outputs_only(self):
+        # only the outputs of the exported entries (and the input file) are
+        # baselined: a change to another output of the run is not reported
+        toml = copy_fixture("uhfk_u8")
+        out = toml.parent / "output"
+
+        def touch(inner, run, options):
+            os.remove(out / "green.dat.npz")
+            return inner(run, options)
+
+        with _wrapped(energy=touch):
+            _, meta, warned = self.export(toml, include=["energy"])
+        self.assertEqual(meta["changed_during_export"], [])
+        self.assertEqual(warned, [])
+        self.assertNotIn("output/green.dat.npz", meta["paths"]["files"])
+        self.assertIn("output/energy.dat", meta["paths"]["files"])
 
     def test_entries_streamed(self):
         toml = copy_fixture("uhfk_u8")
@@ -1636,6 +1792,26 @@ class TestExportRuns(_ExportCase):
         expected = {(entry, spec) for entry, specs in _export.PATH_META_FIELDS.items()
                     for spec in specs}
         self.assertEqual(expected - seen, set())
+
+    def test_scf_status_payload_values_not_paths(self):
+        # only the keys of payload_kind, map_iteration and hf_density_error
+        # are paths (status.py); their values ("final_state", "last_map")
+        # are written as they are and never enter the path map
+        toml = copy_fixture("flex_bond")
+        _, meta, _ = self.export(toml, include=["scf_status"], deterministic=True)
+        status = meta["entries"]["scf_status"]["meta"]
+        raw = hr.read_scf_status(toml).meta
+        self.assertIn("final_state", raw["payload_kind"].values())
+        root = toml.parent.resolve()
+        for name in ("payload_kind", "map_iteration", "hf_density_error"):
+            with self.subTest(field=name):
+                expected = {Path(path).relative_to(root).as_posix(): value
+                            for path, value in raw[name].items()}
+                self.assertEqual(status[name], json.loads(json.dumps(expected)))
+        files = meta["paths"]["files"]
+        self.assertTrue(all(not key.endswith(("final_state", "last_map"))
+                            for key in files), list(files))
+        self.assertTrue(set(status["payload_kind"]) <= set(files))
 
     def test_hwave_version(self):
         import hwave

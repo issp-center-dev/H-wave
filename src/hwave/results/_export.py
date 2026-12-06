@@ -56,7 +56,7 @@ from hwave.results import _optional
 from hwave.results._inventory import INVENTORY_SCHEMA_VERSION, _PathRule, inventory
 from hwave.results._scan import ORDER_OPTION_KEYS
 from hwave.results.discovery import discover_run
-from hwave.results.errors import UnsupportedLayoutError
+from hwave.results.errors import ResultsError, UnsupportedLayoutError
 from hwave.results.run import _INPUT_KEYS, SUPPORTED_MODES, Run, open_run
 from hwave.results.symmetry import _DEFAULT_LATTICE_TOL, POINT_GROUPS, _check_tol
 
@@ -137,7 +137,9 @@ def _real_dest(dest):
 def _stat(path):
     """``("present", st_dev, st_ino, st_size, st_mtime_ns)`` of ``path``
     (symlinks followed), ``("missing",)`` when it does not exist, or
-    ``("unstatable", <errno name>)`` for any other OSError; never raises."""
+    ``("unstatable", <errno name or exception class name>)`` for any other
+    OSError and for a path the system refuses as a value (ValueError, e.g.
+    an embedded NUL); never raises."""
     try:
         st = os.stat(path)
     except (FileNotFoundError, NotADirectoryError):
@@ -145,6 +147,8 @@ def _stat(path):
     except OSError as exc:
         name = errno.errorcode.get(exc.errno) if exc.errno is not None else None
         return ("unstatable", name or type(exc).__name__)
+    except ValueError as exc:
+        return ("unstatable", type(exc).__name__)
     return ("present", st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
 
 
@@ -207,11 +211,16 @@ def _safe_name(role, base, taken, *, suffix=""):
 
     ``base`` is reduced to its last path component (``/`` or ``\\``);
     role and base are cleaned (:func:`_clean`); the role is cut to 40
-    characters, the base to 100 (the first ``100 - len(last suffix)``
-    characters, then the last suffix when it is at most 16 characters); an
-    empty base is ``file``. A name already taken gets ``__2``, ``__3``, ...
-    before the last suffix of the base. The final name is at most 160
-    characters (the base is shortened further when needed)."""
+    characters (an empty role is ``file``), the base to 100 (the first
+    ``100 - len(last suffix)`` characters, then the last suffix when it is
+    at most 16 characters); an empty base is ``file``. A name already taken
+    gets ``__2``, ``__3``, ... before the last suffix of the base. The final
+    name is at most 160 characters (the base is shortened further when
+    needed); the bound holds because ``suffix`` (``.copy`` or empty) is at
+    most 16 characters too (ValueError otherwise)."""
+    if len(suffix) > _SUFFIX_MAX:
+        raise ValueError("suffix {!r} is longer than {} characters".format(
+            suffix, _SUFFIX_MAX))
     role = _clean(role)[:_ROLE_MAX] or "file"
     base = _clean(re.split(r"[/\\]", base)[-1])
     dot = base.rfind(".")
@@ -265,9 +274,9 @@ def _interaction_items(run):
         try:
             path = _io.input_file_path(run, key, must_exist=False, reader=reader)
         except UnsupportedLayoutError as exc:
-            items.append((key.lower(), key, value, None, str(exc)))
+            items.append((str(key).lower(), key, value, None, str(exc)))
         else:
-            items.append((key.lower(), key, value, path, None))
+            items.append((str(key).lower(), key, value, path, None))
     return items
 
 
@@ -283,18 +292,38 @@ def _start_items(run):
     (eliashberg/band.py ``_ONE_BODY_FILE_KEYS``, io.py, two spellings
     refused) and, with ``[eliashberg] chi0q_mode = "calc"`` (default
     ``"load"``), ``chi0q_init`` through the RPA ``read_init``
-    (eliashberg/io.py)."""
+    (eliashberg/io.py); a ``chi0q_mode`` that cannot be read gives an error
+    item for ``chi0q_init``. UHFr reads the last of two spellings of
+    ``initial`` or ``onebodyg`` (qlms.py, a case-insensitive dict): the
+    earlier one is an error item naming the one read."""
     info_input = _exact(_exact(run.config, "file", {}), "input", {})
     if not isinstance(info_input, Mapping):
         return []
     items = []
     if run.mode == "UHFr":
-        for key, value in info_input.items():
+        spellings = {}
+        for key in info_input:
             if str(key).lower() in ("initial", "onebodyg"):
-                items.append((key.lower(), key, value, None))
+                spellings.setdefault(str(key).lower(), []).append(key)
+        for key, value in info_input.items():
+            role = str(key).lower()
+            if role not in spellings:
+                continue
+            last = spellings[role][-1]
+            if key == last:
+                items.append((role, key, value, None))
+            else:
+                items.append((role, key, value,
+                              "{!r} is given again as {!r}; the solver reads {!r} only"
+                              .format(key, last, last)))
     elif run.mode not in SUPPORTED_MODES:
         keys = ["trans_mod", "green_init"]
-        if run.eliashberg("chi0q_mode", "load") == "calc":
+        try:
+            calc = run.eliashberg("chi0q_mode", "load") == "calc"
+        except ResultsError as exc:
+            items.append(("chi0q_init", None, None, str(exc)))
+            calc = False
+        if calc:
             keys.append("chi0q_init")
         items += _any_case_items(run, info_input, keys)
     elif run.mode in _INPUT_KEYS:
@@ -349,14 +378,19 @@ def _hash_copy(real, target):
 
 def _input_records(run, stage, *, copy, paths=None, snapshot=None):
     """The input records of ``run`` (``metadata.inputs``), in order: the
-    TOML (role ``toml``) first, then by ``(role.casefold(), role, key)``.
+    TOML (role ``toml``) first, then by ``(role.casefold(), role, key, kind)``
+    (``kind``: interaction file before start file).
 
     With ``copy`` the files are copied to ``stage/input/<name>``
     (:func:`_safe_name`; the TOML gets ``.copy`` appended, so it is no
-    longer an input file for :func:`hwave.results.find_runs`); without it
-    they are only hashed and ``input/`` is not created. Each file is read
-    once from its real path, the digest computed on the bytes written. Two
-    roles naming one file share one copy (the first in order).
+    longer an input file for :func:`hwave.results.find_runs`); ``input/``
+    is created with the first copy, so it is absent when nothing is copied
+    (always without ``copy``: the files are only hashed). A copy left
+    partly written by an error is removed with the staging directory by
+    :func:`export`. Each file is read once from its real path, the digest
+    computed on the bytes written. Two roles naming one file share one copy
+    (the first in order): one file is ``(st_dev, st_ino)``, or its
+    normalised real path where the system gives no inode number (0).
 
     Status: ``invalid`` (the key cannot be resolved, e.g. a name that is
     not a string; the message in ``note``) > ``missing`` (no file, or a
@@ -365,9 +399,13 @@ def _input_records(run, stage, *, copy, paths=None, snapshot=None):
     (the real path, null when equal to the lexical path) are keys of
     ``paths`` (a :class:`_PathMap`), and both paths are added to
     ``snapshot`` (a :class:`_Snapshot`) when their record is made. A run
-    without its input file has no records. A read or write OSError
-    propagates. An input that exists but is not a regular file (e.g. a
-    directory) is ``invalid`` with :data:`NOT_A_FILE_NOTE`; it is not read.
+    without its input file has no records. An input is ``missing`` only
+    when the system says it does not exist (FileNotFoundError or
+    NotADirectoryError from ``lstat`` of the lexical path or ``stat`` of the
+    real path); any other OSError (a permission error, a symlink loop, an
+    I/O error), and every read or write OSError, propagates. An input that
+    exists but is not a regular file (e.g. a directory) is ``invalid`` with
+    :data:`NOT_A_FILE_NOTE`; it is not read.
 
     The TOML record's ``source`` is the resolved path of the input file:
     :func:`hwave.results.open_run` resolves it (``Run.input_path``), so a
@@ -387,8 +425,7 @@ def _input_records(run, stage, *, copy, paths=None, snapshot=None):
     items.sort(key=lambda it: (it[0] != 0, it[1].casefold(), it[1],
                                "" if it[2] is None else str(it[2]), it[0]))
     directory = Path(stage) / "input"
-    if copy:
-        os.mkdir(directory)
+    made = False
     taken, done, records = set(), {}, []
     for kind, role, key, value, path, note in items:
         if kind == 2:
@@ -405,27 +442,41 @@ def _input_records(run, stage, *, copy, paths=None, snapshot=None):
             continue
         lexical = os.path.normpath(os.path.abspath(os.fspath(path)))
         real = os.path.realpath(lexical)
-        symlink = os.path.islink(lexical)
         snapshot.add(lexical)
         if real != lexical:
             snapshot.add(real)
+        # one lstat and one stat: only "does not exist" is missing; any
+        # other error propagates rather than being reported as missing
+        try:
+            link = os.lstat(lexical)
+        except (FileNotFoundError, NotADirectoryError):
+            link = None
+        st = None
+        if link is not None:
+            try:
+                st = os.stat(real)
+            except (FileNotFoundError, NotADirectoryError):
+                st = None
         record = _record(role=role, key=key, value=value, source=paths.key(lexical),
                          resolved=paths.key(real) if real != lexical else None,
-                         symlink=symlink)
-        if not os.path.lexists(lexical) or not os.path.exists(real):
+                         symlink=link is not None and stat.S_ISLNK(link.st_mode))
+        if st is None:
             record.update(exists=False, status="missing")
             records.append(record)
             continue
-        st = os.stat(real)
         if not stat.S_ISREG(st.st_mode):
             record.update(exists=True, status="invalid", note=NOT_A_FILE_NOTE)
             records.append(record)
             continue
-        same = (st.st_dev, st.st_ino)
+        same = ((st.st_dev, st.st_ino) if st.st_ino != 0
+                else ("path", os.path.normcase(real)))
         if same not in done:
             copied_as = None
             target = None
             if copy:
+                if not made:
+                    os.mkdir(directory)
+                    made = True
                 name = _safe_name(role, Path(lexical).name, taken,
                                   suffix=".copy" if kind == 0 else "")
                 copied_as = "input/" + name
@@ -592,9 +643,10 @@ class _Json:
             self._note(pointer, "depth", entry)
             return {"truncated": {"kind": "depth", "depth": _MAX_DEPTH}}
         if dataclasses.is_dataclass(value):
-            return {f.name: self._walk(getattr(value, f.name), _pointer(pointer, f.name),
-                                       depth + 1, entry, limits)
-                    for f in dataclasses.fields(value)}
+            # sorted by name, as every mapping
+            return {name: self._walk(getattr(value, name), _pointer(pointer, name),
+                                     depth + 1, entry, limits)
+                    for name in sorted(f.name for f in dataclasses.fields(value))}
         if isinstance(value, Mapping):
             if limits and len(value) > _MAX_KEYS:
                 self._note(pointer, "mapping", entry)
@@ -644,9 +696,11 @@ def _dumps(meta):
 def _fit(meta, json_):
     """The text of ``metadata.json``: when it exceeds :data:`_MAX_TOTAL`
     bytes, the ``meta`` blocks of the entries, then their ``fields``, are
-    replaced, largest serialized block first, until it fits (each noted in
-    ``truncation_notes``, whose earlier records inside a replaced block are
-    dropped); ValueError when it still does not fit."""
+    replaced, largest first by their compact JSON size (not the indented
+    size of the file), until it fits (each noted in ``truncation_notes``,
+    whose earlier records inside a replaced block are dropped). A block no
+    larger than its replacement is kept: replacing it would not shrink the
+    file. ValueError when it still does not fit."""
     text = _dumps(meta)
     size = len(text.encode("utf-8"))
     if size <= _MAX_TOTAL:
@@ -656,8 +710,10 @@ def _fit(meta, json_):
                         for name, entry in meta["entries"].items()),
                        key=lambda item: (-item[0], item[1]))
         for nbytes, name in sizes:
-            meta["entries"][name][block] = {"truncated": {"kind": "size",
-                                                          "bytes": nbytes}}
+            stub = {"truncated": {"kind": "size", "bytes": nbytes}}
+            if nbytes <= len(_canonical(stub).encode("utf-8")):
+                continue
+            meta["entries"][name][block] = stub
             # the notes of the block itself and of values inside it no
             # longer resolve (a block truncated whole by a limit included)
             path = _pointer(_pointer("/entries", name), block)
@@ -691,9 +747,12 @@ def _check_pathlike(name, value):
 def _check_include(include, point_group):
     if include is None:
         return None
-    if isinstance(include, (str, bytes)):
+    if isinstance(include, str):
         raise TypeError("include must be an iterable of entry names, not a single "
                         "string; pass include=[{!r}]".format(include))
+    if isinstance(include, (bytes, bytearray)):
+        raise TypeError("include must be an iterable of entry names (str), not {}"
+                        .format(type(include).__name__))
     try:
         names = list(include)
     except TypeError:
@@ -746,9 +805,12 @@ def _check_order_options(order_options):
             if array.ndim != 2 or array.shape[1] != 3:
                 raise ValueError("order_options: site_positions must have shape "
                                  "(n, 3), got {}".format(array.shape))
+            # checked after the conversion: a long double past the float64
+            # range becomes infinite there
+            array = array.astype(np.float64)
             if not np.all(np.isfinite(array)):
                 raise ValueError("order_options: site_positions must be finite")
-            out[key] = array.astype(np.float64)
+            out[key] = array
         elif key == "site_of_orbital":
             array = np.asarray(value)
             if array.dtype.kind not in "iu":
@@ -766,13 +828,20 @@ def _check_order_options(order_options):
                                  .format(np.iinfo(np.int64).max))
             out[key] = array.astype(np.int64)
         else:                                   # lattice_shape
-            if isinstance(value, (str, bytes)) or not hasattr(value, "__len__"):
-                raise TypeError("order_options: lattice_shape must be three positive "
-                                "integers, got {!r}".format(value))
+            # an ordered sequence: a set or a mapping has no axis order, a
+            # 0-d array no items
+            ordered = (isinstance(value, (list, tuple))
+                       or (isinstance(value, np.ndarray) and value.ndim == 1))
+            if not ordered:
+                raise TypeError("order_options: lattice_shape must be a sequence of "
+                                "three positive integers, got {!r}".format(value))
             items = list(value)
-            if len(items) != 3 or not all(_integer(v) for v in items):
+            if not all(_integer(v) for v in items):
                 raise TypeError("order_options: lattice_shape must be three positive "
                                 "integers (bool excluded), got {!r}".format(value))
+            if len(items) != 3:
+                raise ValueError("order_options: lattice_shape must be three positive "
+                                 "integers, got {} values".format(len(items)))
             if any(v <= 0 for v in items):
                 raise ValueError("order_options: lattice_shape must be three positive "
                                  "integers, got {!r}".format(value))
@@ -815,6 +884,12 @@ def _validate(target, dest, *, fmt, include, copy_inputs, deterministic, legacy,
         path = Path(os.fspath(target))
         if path.is_dir():
             how = "dir"
+        elif not os.path.exists(path) and (input_file is not None
+                                           or os.path.lexists(path)):
+            # a directory was meant (input_file=), or a dangling symlink
+            raise FileNotFoundError(errno.ENOENT, "the export target does not exist"
+                                    + (" (a dangling symlink)" if os.path.lexists(path)
+                                       else ""), str(path))
         elif path.suffix.lower() == ".toml" or not os.path.lexists(path):
             how = "toml"                        # open_run refuses a missing file
         else:
@@ -943,6 +1018,18 @@ def _environment(fmt):
     return env
 
 
+def _planned_outputs(run, entries):
+    """The output files the planned ``entries`` read (several candidates of
+    a key in a run opened without its input file)."""
+    present = _registry._present(run)
+    out = []
+    for entry in entries:
+        for key in _registry.entry_output_keys(entry, run):
+            value = present[key]
+            out.extend(value if isinstance(value, (tuple, list)) else (value,))
+    return out
+
+
 def _open(how, target, base_dir, input_file):
     if how == "run":
         return target
@@ -978,7 +1065,11 @@ PATH_META_FIELDS = {
 
 def _typed_meta_path(value, spec):
     """``value`` with the strings at the key path ``spec`` made typed paths
-    (containers on the way copied; anything else is left as it is)."""
+    (containers on the way copied; anything else is left as it is). A
+    ``"{}"`` step makes the keys of a mapping paths; its values are walked
+    further only when ``spec`` continues after it (``("payload_kind",
+    "{}")``: the keys are paths, the values such as ``"final_state"`` are
+    not)."""
     if not spec:
         return Path(value) if isinstance(value, str) else value
     head, rest = spec[0], spec[1:]
@@ -989,7 +1080,8 @@ def _typed_meta_path(value, spec):
     if not isinstance(value, Mapping):
         return value
     if head == "{}":
-        return {(Path(key) if isinstance(key, str) else key): _typed_meta_path(item, rest)
+        return {(Path(key) if isinstance(key, str) else key):
+                (_typed_meta_path(item, rest) if rest else item)
                 for key, item in value.items()}
     if head not in value:
         return value
@@ -1166,20 +1258,21 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
     for entry in entries:
         taken.update(_registry._ORDER_OPTIONS_BY_ENTRY.get(entry.name, ()))
     ignored = sorted(key for key in order_options if key not in taken)
-    if ignored:
-        warnings.warn("export: order_options {} not taken by any exported entry of "
-                      "this run; ignored".format(", ".join(ignored)), UserWarning,
-                      stacklevel=2)
 
     paths = _PathMap(run.root)
     snapshot = _Snapshot(paths)
-    for path in run.outputs.values():
+    # the outputs the planned entries read, and the input file; a reader's
+    # other files are baselined when it names them
+    for path in _planned_outputs(run, entries):
         snapshot.add(path)
     if run.input_path is not None:
         snapshot.add(run.input_path)
     json_ = _Json(paths)
     rule = _PathRule(run.root)
     base_dir_key = paths.key(base_dir) if base_dir is not None else None
+    # the base directory the readers used: the run's root when it was set by
+    # an argument (also for a Run opened with base_dir=), else None
+    reader_base_dir = paths.key(run.root) if run.base_dir_source == "argument" else None
 
     stage = _stage(dest)
     npz = nc = None
@@ -1188,7 +1281,7 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
         if fmt == "netcdf":
             nc = _netcdf.NetcdfWriter(stage / "arrays.nc", _netcdf_attrs())
         ctx = _Context(json_=json_, rule=rule, snapshot=snapshot, npz=npz, nc=nc,
-                       strict=strict, base_dir_key=base_dir_key)
+                       strict=strict, base_dir_key=reader_base_dir)
         entry_meta = {}
         for entry in entries:
             result = _export_entry(entry, run, options, ctx)
@@ -1274,6 +1367,10 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
                     pass
         shutil.rmtree(stage, ignore_errors=True)
         raise
+    if ignored:
+        warnings.warn("export: order_options {} not taken by any exported entry of "
+                      "this run; ignored".format(", ".join(ignored)), UserWarning,
+                      stacklevel=2)
     if ctx.skipped:
         warnings.warn("export: entries skipped (their readers refused): {}; see "
                       "metadata.json \"skipped\"".format(
