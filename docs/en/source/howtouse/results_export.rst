@@ -421,8 +421,8 @@ the input file".
      - ``read_scf_status``
      - UHFr, UHFk, FLEX; without the input file only from ``scf_status``
      - ``scf_status``, ``print_check``, ``energy``, ``green``, ``sigma``,
-       ``chiq_s``, ``chiq_c``, ``chi0q``, ``chiq`` (FLEX: when its file
-       exists, as the reader reads it), ``longitudinal_bond``
+       ``chiq_s``, ``chiq_c``, ``chi0q``, ``chiq`` (FLEX: when the reader
+       reads it, below), ``longitudinal_bond``
    * - ``uhfr_eigen``
      - ``read_uhfr_eigen`` (``with_vectors``)
      - UHFr
@@ -702,7 +702,9 @@ Outputs that are not exported
 -----------------------------
 
 These output keys are listed in ``not_exported`` (kind ``"output_key"``)
-when the run wrote them:
+when the run's input configures them, whether or not their file exists
+(nothing reads a missing file; the change report then records it as
+``"missing"`` only if an exported entry reads that key):
 
 .. list-table::
    :header-rows: 1
@@ -731,7 +733,11 @@ when the run wrote them:
        (``run.meta["unresolved_outputs"]``)
 
 A FLEX ``chiq`` file that exists is read by ``scf_status`` (its convergence
-record), so it is not listed here.
+record), so it is not listed here, unless the run took zero SCF steps
+without ``flex_hartree_fock`` and ``longitudinal_bond_channels`` (zero
+iterations in the status file, or ``IterationMax`` 0 without one): then
+``read_scf_status`` reads no archive, and the file, left over from an
+earlier run, is listed with the reason above.
 
 In a run opened without its input file, an output that an entry reads only
 with the input file (e.g. ``print_check``) has the reason "needs the input

@@ -409,7 +409,7 @@ metadata.json の最上位
      - UHFr、UHFk、FLEX。入力ファイルなしでは ``scf_status`` からだけ
      - ``scf_status``\ 、 ``print_check``\ 、 ``energy``\ 、 ``green``\ 、
        ``sigma``\ 、 ``chiq_s``\ 、 ``chiq_c``\ 、 ``chi0q``\ 、 ``chiq``\ （FLEX では
-       読み込み関数と同じくファイルがあるとき）、 ``longitudinal_bond``
+       読み込み関数が読むとき。下記）、 ``longitudinal_bond``
    * - ``uhfr_eigen``
      - ``read_uhfr_eigen``\ （ ``with_vectors``\ ）
      - UHFr
@@ -678,8 +678,10 @@ one after another, unsorted"`` です。
 書き出さない出力
 ----------------
 
-次の出力キーは、計算が書いていれば ``not_exported``\ （ ``kind`` は
-``"output_key"``\ ）に挙げられます:
+次の出力キーは、計算の入力が設定していれば、そのファイルがあるかどうかに
+かかわらず ``not_exported``\ （ ``kind`` は ``"output_key"``\ ）に挙げられます
+（ないファイルは何も読みません。変化の報告がそれを ``"missing"`` と記録するのは、
+書き出すエントリがそのキーを読むときだけです）:
 
 .. list-table::
    :header-rows: 1
@@ -708,7 +710,11 @@ one after another, unsorted"`` です。
        （ ``run.meta["unresolved_outputs"]``\ ）
 
 存在する FLEX の ``chiq`` ファイルは ``scf_status`` が（その収束の記録を）読むので、
-ここには挙げません。
+ここには挙げません。ただし、計算が ``flex_hartree_fock`` も
+``longitudinal_bond_channels`` もなしに SCF を 0 回行ったとき（状態ファイルの
+反復回数が 0、状態ファイルがなければ ``IterationMax`` が 0）は、
+``read_scf_status`` はどのアーカイブも読まないので、以前の計算から残ったその
+ファイルは上の理由で挙げられます。
 
 入力ファイルなしで開いた計算では、入力ファイルがあるときだけエントリが読む出力
 （ ``print_check`` など）の理由は "needs the input file" です。
