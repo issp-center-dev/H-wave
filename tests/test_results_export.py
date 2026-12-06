@@ -1841,6 +1841,29 @@ class TestExportRuns(_ExportCase):
                       meta["changed_during_export"])
         self.assertEqual(len(warned), 1)
 
+    def test_zero_step_flex_does_not_read_chiq(self):
+        # zero SCF steps without flex_hartree_fock and
+        # longitudinal_bond_channels: read_scf_status returns before the
+        # archives (from the status file, or from IterationMax without one),
+        # so a chiq file left over is not read and stays "not exported"
+        for with_status in (True, False):
+            with self.subTest(status_file=with_status):
+                toml = copy_fixture("flex_1orb_zero_steps")
+                run = open_run(toml)
+                self.assertTrue(run.outputs["chiq"].is_file())
+                if not with_status:
+                    run.outputs["scf_status"].unlink()
+                raw = hr.read_scf_status(run)
+                self.assertNotIn(str(run.outputs["chiq"]), raw.meta["sources"])
+                dest = self.tmp / "out{}".format(int(with_status))
+                _, meta, _ = self.export(toml, dest, include=["scf_status"])
+                status = meta["entries"]["scf_status"]
+                self.assertNotIn("chiq", status["output_keys"])
+                self.assertNotIn("output/chiq.npz", status["meta"]["sources"])
+                self.assertIn({"kind": "output_key", "name": "chiq",
+                               "reason": reg._NOT_EXPORTED[("FLEX", "chiq")]},
+                              meta["not_exported"])
+
     def test_scf_status_payload_values_not_paths(self):
         # only the keys of payload_kind, map_iteration and hf_density_error
         # are paths (status.py); their values ("final_state", "last_map")

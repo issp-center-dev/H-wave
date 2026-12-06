@@ -27,6 +27,8 @@ metadata.
 import contextlib
 import contextvars
 import dataclasses
+import math
+import numbers
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -41,6 +43,7 @@ from hwave.results.chi import _LAYOUTS, read_chi0q, read_chiq, read_spin_charge
 from hwave.results.flex import read_bond_archive_summary, read_flex_green, read_flex_sigma
 from hwave.results.pairing import read_pairing_eigenvalues, read_pairing_gap
 from hwave.results.provenance import Provenance
+from hwave.results import status as _status
 from hwave.results.status import read_scf_status
 from hwave.results.symmetry import gap_symmetry
 from hwave.results.uhf import (
@@ -301,9 +304,10 @@ def entry_output_keys(entry, run):
     """The keys of ``entry`` the run has, in the entry's key order. In a FLEX
     run that is not spin-orbital, ``spin_charge`` does not read ``chiq``
     (``read_spin_charge`` reads the channel files ``chiq_s`` and ``chiq_c``)
-    and ``scf_status`` reads it only when the file exists, as its reader
-    does (status.py ``_from_flex``: every FLEX status output that is a
-    file; a spinful run with a spin-resolved Transfer file writes it). A
+    and ``scf_status`` reads it only when the file exists and the reader
+    reads the archives at all (status.py ``_from_flex``: every FLEX status
+    output that is a file, unless the run took zero steps without its two
+    switches; :func:`_flex_status_reads_archives`). A
     run opened without its input file has its status read from the
     ``scf_status`` file alone (status.py ``read_scf_status``), so
     ``scf_status`` has that key only."""
@@ -313,10 +317,55 @@ def entry_output_keys(entry, run):
         keys = tuple(key for key in keys if key == "scf_status")
     if (entry.name in ("spin_charge", "scf_status") and not run.config_free
             and run.mode == "FLEX" and not run.spin_orbital):
-        written = "chiq" in present and Path(present["chiq"]).is_file()
-        if entry.name == "spin_charge" or not written:
+        read = ("chiq" in present and Path(present["chiq"]).is_file()
+                and _flex_status_reads_archives(run))
+        if entry.name == "spin_charge" or not read:
             keys = tuple(key for key in keys if key != "chiq")
     return keys
+
+
+def _flex_steps_mirror(value):
+    """The SCF steps a FLEX run without its two switches takes from
+    ``IterationMax`` (``int()`` of it, status.py ``_flex_steps``), or None
+    when the reader would refuse the value."""
+    if isinstance(value, bool) or (isinstance(value, numbers.Real)
+                                   and math.isfinite(value) and value >= 0):
+        return int(value)
+    if isinstance(value, str):
+        try:
+            steps = int(value)
+        except ValueError:
+            return None
+        return steps if steps >= 0 else None
+    return None
+
+
+def _flex_status_reads_archives(run):
+    """Whether ``read_scf_status`` of the FLEX ``run`` may read its archives:
+    False only when it certainly returns before them, i.e. zero SCF steps
+    without ``flex_hartree_fock`` and ``longitudinal_bond_channels``, the
+    steps taken from the status file when there is one, else from
+    ``IterationMax`` (status.py ``_from_flex``, ``_from_flex_archives``).
+    A non-raising mirror of that test (planning runs outside the refusal
+    handling of the readers): whatever cannot be read cleanly counts as
+    "may read", and the reader then refuses inside its own call."""
+    try:
+        switches = [run.param(key, False) for key in _status._FLEX_SWITCHES]
+    except ResultsError:
+        return True
+    if not all(value is False for value in switches):
+        return True                     # on, or a value the reader refuses
+    try:
+        status = _status._flex_status_file(run)
+    except (ResultsError, OSError, ValueError):
+        return True
+    if status is not None:
+        return status.iterations != 0
+    try:
+        steps = _flex_steps_mirror(run.param("IterationMax"))
+    except ResultsError:
+        return True
+    return steps is None or steps != 0
 
 
 def _plain_fields(result, skip=("source", "meta")):
