@@ -299,10 +299,12 @@ def _present(run):
 
 def entry_output_keys(entry, run):
     """The keys of ``entry`` the run has, in the entry's key order. In a FLEX
-    run that is not spin-orbital, ``spin_charge`` and ``scf_status`` do not
-    read ``chiq`` (``read_spin_charge`` reads the channel files ``chiq_s``
-    and ``chiq_c``; FLEX writes ``chiq`` only in spin-orbital mode). A run
-    opened without its input file has its status read from the
+    run that is not spin-orbital, ``spin_charge`` does not read ``chiq``
+    (``read_spin_charge`` reads the channel files ``chiq_s`` and ``chiq_c``)
+    and ``scf_status`` reads it only when the file exists, as its reader
+    does (status.py ``_from_flex``: every FLEX status output that is a
+    file; a spinful run with a spin-resolved Transfer file writes it). A
+    run opened without its input file has its status read from the
     ``scf_status`` file alone (status.py ``read_scf_status``), so
     ``scf_status`` has that key only."""
     present = _present(run)
@@ -311,7 +313,9 @@ def entry_output_keys(entry, run):
         keys = tuple(key for key in keys if key == "scf_status")
     if (entry.name in ("spin_charge", "scf_status") and not run.config_free
             and run.mode == "FLEX" and not run.spin_orbital):
-        keys = tuple(key for key in keys if key != "chiq")
+        written = "chiq" in present and Path(present["chiq"]).is_file()
+        if entry.name == "spin_charge" or not written:
+            keys = tuple(key for key in keys if key != "chiq")
     return keys
 
 
@@ -1005,7 +1009,8 @@ _UHF_MODES = ("UHFr", "UHFk", "FLEX")
 
 
 def _chiq_applies(run, options):
-    """chiq: RPA, or a spin-orbital FLEX run (FLEX writes chiq only then)."""
+    """chiq: RPA, or a spin-orbital FLEX run (read_chiq reads FLEX chiq only
+    then)."""
     return run.config_free or run.mode == "RPA" or bool(run.spin_orbital)
 
 
@@ -1147,8 +1152,8 @@ _NOT_EXPORTED = {
     ("UHFk", "rpa"): _NO_READER,
     ("UHFk", "onebodyg"): "not read by this version (issue #357)",
     ("UHFk", "export_hamiltonian"): _NO_READER,
-    ("FLEX", "chiq"): ("FLEX writes chiq only in spin-orbital mode; the spin and "
-                       "charge channels are exported as spin_charge"),
+    ("FLEX", "chiq"): ("read_chiq reads the FLEX chiq only in spin-orbital mode; the "
+                       "spin and charge channels are exported as spin_charge"),
 }
 
 _NEEDS_INPUT = "needs the input file"
@@ -1157,8 +1162,8 @@ _NOT_INCLUDED = "not included"
 #: the reason of a FLEX ``chiq`` that is not spin-orbital but spinful (a
 #: spin-resolved Transfer file: run.py ``_without_flex_channels_if_spinful``)
 _FLEX_SPINFUL_CHIQ = (
-    "FLEX writes the spinful chiq here (spin-resolved Transfer file), which this "
-    "version reads only in spin-orbital mode; chiq_s and chiq_c are not resolved "
+    "FLEX writes the spinful chiq here (spin-resolved Transfer file), which "
+    "read_chiq reads only in spin-orbital mode; chiq_s and chiq_c are not resolved "
     "(run.meta[\"unresolved_outputs\"])")
 
 

@@ -700,11 +700,11 @@ def _dumps(meta):
 def _fit(meta, json_):
     """The text of ``metadata.json``: when it exceeds :data:`_MAX_TOTAL`
     bytes, the ``meta`` blocks of the entries, then their ``fields``, are
-    replaced, largest first by their compact JSON size (not the indented
-    size of the file), until it fits (each noted in ``truncation_notes``,
-    whose earlier records inside a replaced block are dropped). A block no
-    larger than its replacement is kept: replacing it would not shrink the
-    file. ValueError when it still does not fit."""
+    replaced, largest first by their compact JSON size, until it fits (each
+    noted in ``truncation_notes``, whose earlier records inside a replaced
+    block are dropped). A replacement is kept only when the written file
+    (indented, with its updated notes) becomes smaller; otherwise the block
+    and the notes are restored. ValueError when it still does not fit."""
     text = _dumps(meta)
     size = len(text.encode("utf-8"))
     if size <= _MAX_TOTAL:
@@ -714,10 +714,9 @@ def _fit(meta, json_):
                         for name, entry in meta["entries"].items()),
                        key=lambda item: (-item[0], item[1]))
         for nbytes, name in sizes:
-            stub = {"truncated": {"kind": "size", "bytes": nbytes}}
-            if nbytes <= len(_canonical(stub).encode("utf-8")):
-                continue
-            meta["entries"][name][block] = stub
+            original, notes = meta["entries"][name][block], list(json_.notes)
+            meta["entries"][name][block] = {"truncated": {"kind": "size",
+                                                          "bytes": nbytes}}
             # the notes of the block itself and of values inside it no
             # longer resolve (a block truncated whole by a limit included)
             path = _pointer(_pointer("/entries", name), block)
@@ -725,8 +724,14 @@ def _fit(meta, json_):
                               if note["json_path"] != path
                               and not note["json_path"].startswith(path + "/")]
             json_._note(path, "size", name)
-            text = _dumps(meta)
-            size = len(text.encode("utf-8"))
+            new_text = _dumps(meta)
+            new_size = len(new_text.encode("utf-8"))
+            if new_size >= size:
+                # the replacement and its note do not shrink the file
+                meta["entries"][name][block] = original
+                json_.notes[:] = notes
+                continue
+            text, size = new_text, new_size
             if size <= _MAX_TOTAL:
                 return text
     raise ValueError("metadata.json would be {} bytes, more than the limit of {} bytes "

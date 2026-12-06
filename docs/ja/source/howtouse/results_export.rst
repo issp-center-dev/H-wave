@@ -408,8 +408,8 @@ metadata.json の最上位
      - ``read_scf_status``
      - UHFr、UHFk、FLEX。入力ファイルなしでは ``scf_status`` からだけ
      - ``scf_status``\ 、 ``print_check``\ 、 ``energy``\ 、 ``green``\ 、
-       ``sigma``\ 、 ``chiq_s``\ 、 ``chiq_c``\ 、 ``chi0q``\ 、 ``chiq``\ （FLEX の
-       スピン軌道）、 ``longitudinal_bond``
+       ``sigma``\ 、 ``chiq_s``\ 、 ``chiq_c``\ 、 ``chi0q``\ 、 ``chiq``\ （FLEX では
+       読み込み関数と同じくファイルがあるとき）、 ``longitudinal_bond``
    * - ``uhfr_eigen``
      - ``read_uhfr_eigen``\ （ ``with_vectors``\ ）
      - UHFr
@@ -698,14 +698,17 @@ one after another, unsorted"`` です。
      - ``onebodyg``
      - not read by this version (issue #357)（この版では読まない）
    * - FLEX
-     - ``chiq``\ （スピン軌道でない）
-     - FLEX が chiq を書くのはスピン軌道モードだけ。スピンと電荷のチャネルは
-       ``spin_charge`` として書き出される
+     - ``chiq``\ （スピン軌道でなく、ファイルがない）
+     - read_chiq が FLEX の chiq を読むのはスピン軌道モードだけ。スピンと電荷の
+       チャネルは ``spin_charge`` として書き出される
    * - FLEX
-     - ``chiq``\ （スピン軌道でなく、スピン分解した Transfer ファイル）
-     - FLEX はここでスピンを持つ chiq を書くが、この版はそれをスピン軌道
+     - ``chiq``\ （スピン軌道でなく、スピン分解した Transfer ファイル、ファイルがない）
+     - FLEX はここでスピンを持つ chiq を書くが、read_chiq はそれをスピン軌道
        モードでだけ読む。 ``chiq_s`` と ``chiq_c`` は解決されない
        （ ``run.meta["unresolved_outputs"]``\ ）
+
+存在する FLEX の ``chiq`` ファイルは ``scf_status`` が（その収束の記録を）読むので、
+ここには挙げません。
 
 入力ファイルなしで開いた計算では、入力ファイルがあるときだけエントリが読む出力
 （ ``print_check`` など）の理由は "needs the input file" です。
@@ -835,8 +838,9 @@ JSON の値と上限
 - ``metadata.json`` 全体が 64 MiB を超えるときは、エントリの ``meta``\ 、次に
   ``fields`` のブロックを（コンパクトな JSON の大きさで）大きい順に
   ``{"truncated": {"kind": "size", "bytes": n}}`` で置き換え、収まるまで続けます。
-  その置き換えより大きくないブロックはそのまま残します。それでも収まらなければ
-  書き出しは ``ValueError`` で失敗し、何も残しません。
+  置き換えは、書かれるファイル（ ``truncation_notes`` の記録を含む）が小さく
+  なるときだけ行います。それでも収まらなければ書き出しは ``ValueError`` で
+  失敗し、何も残しません。
 
 切り詰めるたびに ``truncation_notes`` に記録を一つ加えます:
 ``{"json_path": <RFC 6901 の JSON ポインタ、例 "/entries/bands/meta/notes/3">,

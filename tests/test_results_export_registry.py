@@ -324,7 +324,10 @@ class TestApplicability(unittest.TestCase):
         self.assertEqual(len(needs) + len(keys), len(records))
 
     def test_applicability_flex_chiq(self):
-        run = open_run(fixture("flex_1orb_dynamic"))
+        # the chiq archive of this run is not written: no entry reads it
+        toml = copy_fixture("flex_1orb_dynamic")
+        run = open_run(toml)
+        run.outputs["chiq"].unlink()
         self.assertFalse(run.spin_orbital)
         to_call, records = reg.plan_entries(run, OPTIONS, None)
         names = self.names(to_call)
@@ -338,6 +341,7 @@ class TestApplicability(unittest.TestCase):
             "kind": "output_key", "name": "chiq",
             "reason": reg._NOT_EXPORTED[("FLEX", "chiq")]}])
         self.assertIn("spin and charge channels", records[0]["reason"])
+        self.assertNotIn("chiq", reg.entry_output_keys(to_call[1], run))
         spin_charge = to_call[names.index("spin_charge")]
         keys = reg.entry_output_keys(spin_charge, run)
         self.assertIn("chiq_s", keys)
@@ -371,7 +375,8 @@ class TestApplicability(unittest.TestCase):
         entry = reg._BY_NAME["scf_status"]
         keys = reg.entry_output_keys(entry, run)
         self.assertTrue({"chiq_s", "chiq_c", "longitudinal_bond"} <= set(keys), keys)
-        # FLEX writes chiq only in spin-orbital mode
+        # this run writes no chiq file: the reader does not read it
+        self.assertFalse(run.outputs.get("chiq", Path("/nonexistent")).is_file())
         self.assertNotIn("chiq", keys)
         outputs = {key: path for key, path in run.outputs.items()
                    if key in ("chiq_s", "chiq_c", "longitudinal_bond")}
@@ -385,8 +390,11 @@ class TestApplicability(unittest.TestCase):
 
     def test_flex_spinful_chiq_reason(self):
         # a FLEX run with a spin-resolved Transfer file writes the spinful
-        # chiq and leaves chiq_s/chiq_c unresolved: its own reason
-        run = open_run(fixture("flex_1orb_dynamic"))
+        # chiq and leaves chiq_s/chiq_c unresolved: its own reason when no
+        # entry reads the chiq archive (here: not written)
+        toml = copy_fixture("flex_1orb_dynamic")
+        run = open_run(toml)
+        run.outputs["chiq"].unlink()
         outputs = {k: v for k, v in run.outputs.items() if k not in ("chiq_s", "chiq_c")}
         spinful = dataclasses.replace(
             run, outputs=outputs,
@@ -1042,11 +1050,17 @@ class TestFlexExtract(unittest.TestCase):
         # the reduced channel file in its up block, norb = 1
         np.testing.assert_allclose(_array(out, "spin_charge__chi_s_total"),
                                    chi_s[..., 0, 0], rtol=0, atol=1e-12)
-        # FLEX not spin-orbital: chiq is not an entry of this run
+        # FLEX not spin-orbital: chiq is not an entry of this run; its file,
+        # when written, is read by scf_status (a status output)
         plan, records = reg.plan_entries(run, OPTIONS, None)
         self.assertNotIn("chiq", [e.name for e in plan])
-        self.assertIn({"kind": "output_key", "name": "chiq",
-                       "reason": reg._NOT_EXPORTED[("FLEX", "chiq")]}, records)
+        status = reg._BY_NAME["scf_status"]
+        if run.outputs["chiq"].is_file():
+            self.assertIn("chiq", reg.entry_output_keys(status, run))
+            self.assertNotIn("chiq", [r["name"] for r in records])
+        else:
+            self.assertIn({"kind": "output_key", "name": "chiq",
+                           "reason": reg._NOT_EXPORTED[("FLEX", "chiq")]}, records)
 
     def test_flex_sigma_split(self):
         out = _extract("flex_sigma", self.so)

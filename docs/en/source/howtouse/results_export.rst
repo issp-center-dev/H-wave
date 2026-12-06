@@ -421,8 +421,8 @@ the input file".
      - ``read_scf_status``
      - UHFr, UHFk, FLEX; without the input file only from ``scf_status``
      - ``scf_status``, ``print_check``, ``energy``, ``green``, ``sigma``,
-       ``chiq_s``, ``chiq_c``, ``chi0q``, ``chiq`` (FLEX spin-orbital),
-       ``longitudinal_bond``
+       ``chiq_s``, ``chiq_c``, ``chi0q``, ``chiq`` (FLEX: when its file
+       exists, as the reader reads it), ``longitudinal_bond``
    * - ``uhfr_eigen``
      - ``read_uhfr_eigen`` (``with_vectors``)
      - UHFr
@@ -721,14 +721,17 @@ when the run wrote them:
      - ``onebodyg``
      - not read by this version (issue #357)
    * - FLEX
-     - ``chiq`` (not spin-orbital)
-     - FLEX writes chiq only in spin-orbital mode; the spin and charge
-       channels are exported as ``spin_charge``
+     - ``chiq`` (not spin-orbital, no file)
+     - read_chiq reads the FLEX chiq only in spin-orbital mode; the spin
+       and charge channels are exported as ``spin_charge``
    * - FLEX
-     - ``chiq`` (not spin-orbital, spin-resolved Transfer file)
-     - FLEX writes the spinful chiq here, which this version reads only in
+     - ``chiq`` (not spin-orbital, spin-resolved Transfer file, no file)
+     - FLEX writes the spinful chiq here, which read_chiq reads only in
        spin-orbital mode; ``chiq_s`` and ``chiq_c`` are not resolved
        (``run.meta["unresolved_outputs"]``)
+
+A FLEX ``chiq`` file that exists is read by ``scf_status`` (its convergence
+record), so it is not listed here.
 
 In a run opened without its input file, an output that an entry reads only
 with the input file (e.g. ``print_check``) has the reason "needs the input
@@ -876,9 +879,10 @@ Limits apply to the ``fields``, ``meta``, ``notes``, ``legacy_notes``,
 - when the whole ``metadata.json`` would exceed 64 MiB, the ``meta``
   blocks of the entries, then their ``fields``, are replaced, largest
   first (by their compact JSON size), by ``{"truncated": {"kind": "size",
-  "bytes": n}}`` until it fits; a block no larger than that replacement is
-  kept. If it still does not fit, the export fails with ``ValueError`` and
-  leaves nothing.
+  "bytes": n}}`` until it fits; a replacement is made only when it makes
+  the written file (with its ``truncation_notes`` record) smaller. If it
+  still does not fit, the export fails with ``ValueError`` and leaves
+  nothing.
 
 Each truncation adds a record to ``truncation_notes``:
 ``{"json_path": <RFC 6901 JSON pointer, e.g. "/entries/bands/meta/notes/3">,

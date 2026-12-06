@@ -889,6 +889,24 @@ class TestExportMetadata(_ExportCase):
         self.assertEqual(meta["entries"]["b"]["meta"]["truncated"]["kind"], "size")
         self.assertEqual([n["json_path"] for n in json_.notes], ["/entries/b/meta"])
 
+    def test_fit_keeps_near_stub_block(self):
+        # a block a little larger than the replacement in compact JSON still
+        # grows the written (indented) file once the note is added: kept
+        json_ = _export._Json(_export._PathMap(self.tmp))
+        near = {"x": "a" * 35}
+        meta = {"entries": {"a": {"meta": dict(near), "fields": {}},
+                            "b": {"meta": {"x": "y" * 400}, "fields": {}}},
+                "truncation_notes": json_.notes}
+        stub = {"truncated": {"kind": "size",
+                              "bytes": len(_export._canonical(near).encode())}}
+        self.assertGreater(len(_export._canonical(near)), len(_export._canonical(stub)))
+        with mock.patch.object(_export, "_MAX_TOTAL", 1), \
+                self.assertRaisesRegex(ValueError, "include="):
+            _export._fit(meta, json_)
+        self.assertEqual(meta["entries"]["a"]["meta"], near)
+        self.assertEqual([n["json_path"] for n in json_.notes], ["/entries/b/meta"])
+        self.assertIs(meta["truncation_notes"], json_.notes)
+
 
 class TestJsonLimits(_ExportCase):
 
@@ -1792,6 +1810,36 @@ class TestExportRuns(_ExportCase):
         expected = {(entry, spec) for entry, specs in _export.PATH_META_FIELDS.items()
                     for spec in specs}
         self.assertEqual(expected - seen, set())
+
+    def test_spinful_flex_chiq_read_by_scf_status(self):
+        # a FLEX run with a spin-resolved Transfer file keeps chiq (run.py
+        # drops only chiq_s/chiq_c) and read_scf_status reads every FLEX
+        # status output that is a file: the entry lists it, nothing calls
+        # it not exported, and it is watched for changes
+        toml = copy_fixture("flex_1orb_dynamic")
+        run = open_run(toml)
+        chiq = run.outputs["chiq"]
+        self.assertTrue(chiq.is_file())
+        outputs = {k: v for k, v in run.outputs.items() if k not in ("chiq_s", "chiq_c")}
+        spinful = dataclasses.replace(
+            run, outputs=outputs,
+            meta=dict(run.meta, unresolved_outputs=("chiq_s", "chiq_c")))
+
+        def touch(inner, run_, options):
+            result = inner(run_, options)
+            st = os.stat(chiq)
+            os.utime(chiq, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
+            return result
+
+        with _wrapped(scf_status=touch):
+            _, meta, warned = self.export(spinful, include=["scf_status"])
+        status = meta["entries"]["scf_status"]
+        self.assertIn("chiq", status["output_keys"])
+        self.assertIn("output/chiq.npz", status["meta"]["sources"])
+        self.assertNotIn("chiq", [r["name"] for r in meta["not_exported"]])
+        self.assertIn({"path": "output/chiq.npz", "change": "modified", "detail": None},
+                      meta["changed_during_export"])
+        self.assertEqual(len(warned), 1)
 
     def test_scf_status_payload_values_not_paths(self):
         # only the keys of payload_kind, map_iteration and hf_density_error
