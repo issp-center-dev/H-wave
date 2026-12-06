@@ -85,7 +85,10 @@ class NetcdfWriter:
             for key, value in attrs.items():
                 self._file.attrs[key] = value
         except BaseException:
-            self.close(abort=True)
+            try:
+                self.close(abort=True)
+            except Exception:                   # the original error matters
+                pass
             raise
 
     def write_entry(self, entry, arrays, *, dims_notes=None):

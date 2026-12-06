@@ -355,6 +355,25 @@ class TestNetcdfWriter(_NetcdfCase):
         self.assertEqual(cm.exception.errno, errno.ENOSPC)
         self.assertEqual(closed, [True])
 
+    def test_attribute_failure_survives_close_failure(self):
+        # when closing fails too, the attribute error is the one raised
+        class Attrs(dict):
+            def __setitem__(self, key, value):
+                raise OSError(errno.ENOSPC, "full")
+
+        class File:
+            def __init__(self, path, mode):
+                self.attrs = Attrs()
+
+            def close(self):
+                raise OSError(errno.EIO, "close failed")
+
+        fake = mock.Mock(File=File)
+        with mock.patch.object(_netcdf._optional, "require", return_value=fake):
+            with self.assertRaises(OSError) as cm:
+                _netcdf.NetcdfWriter(self.tmp / "a.nc", {"format": "x"})
+        self.assertEqual(cm.exception.errno, errno.ENOSPC)
+
     def test_close_abort_writes_nothing(self):
         # close(abort=True) closes without writing the file-level
         # coordinates, so a failing write cannot hide the original error
