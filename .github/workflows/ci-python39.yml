@@ -219,8 +219,11 @@ jobs:
         poetry run python -c "import numpy; print('numpy version:', numpy.__version__)"
         if [ -z "${{ matrix.numpy }}" ]; then
           poetry run python -c "import numpy; v = numpy.__version__; assert int(v.split('.')[0]) >= 2, f'expected numpy 2 on the default leg, got {v}'"
-        else
+        elif [ "${{ matrix.numpy }}" = "<2" ]; then
           poetry run python -c "import numpy; v = numpy.__version__; assert int(v.split('.')[0]) < 2, f'expected numpy < 2 on this leg, got {v}'"
+        else
+          echo "no installation check for the numpy pin '${{ matrix.numpy }}'; add one here" >&2
+          exit 1
         fi
         poetry run python -c "import scipy; print('scipy version:', scipy.__version__)"
         poetry run python -c "import hwave; print('hwave imported successfully')"
