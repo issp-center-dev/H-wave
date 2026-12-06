@@ -185,7 +185,7 @@ def array_name(entry, field_name, component=None):
     if component is not None:
         # a numbered dynamic component may start with dim_ ("dim_x_2"): an
         # array name has at least three parts then, a dimension name two
-        if _PART.fullmatch(component) is None:
+        if not isinstance(component, str) or _PART.fullmatch(component) is None:
             raise ValueError("component {!r} does not match {}".format(
                 component, NAME_PART))
         parts.append(component)
@@ -299,12 +299,18 @@ def _present(run):
 
 def entry_output_keys(entry, run):
     """The keys of ``entry`` the run has, in the entry's key order. In a FLEX
-    run that is not spin-orbital, ``spin_charge`` reads the channel files
-    ``chiq_s`` and ``chiq_c``, not ``chiq`` (chi.py ``read_spin_charge``)."""
+    run that is not spin-orbital, ``spin_charge`` and ``scf_status`` do not
+    read ``chiq`` (``read_spin_charge`` reads the channel files ``chiq_s``
+    and ``chiq_c``; FLEX writes ``chiq`` only in spin-orbital mode). A run
+    opened without its input file has its status read from the
+    ``scf_status`` file alone (status.py ``read_scf_status``), so
+    ``scf_status`` has that key only."""
     present = _present(run)
     keys = tuple(key for key in entry.keys if key in present)
-    if (entry.name == "spin_charge" and not run.config_free and run.mode == "FLEX"
-            and not run.spin_orbital):
+    if entry.name == "scf_status" and run.config_free:
+        keys = tuple(key for key in keys if key == "scf_status")
+    if (entry.name in ("spin_charge", "scf_status") and not run.config_free
+            and run.mode == "FLEX" and not run.spin_orbital):
         keys = tuple(key for key in keys if key != "chiq")
     return keys
 
@@ -496,7 +502,11 @@ def _extract_order(entry, run, op, args):
     rows = _Rows(entry)
     for name, value in pairs:
         rows.add(name, value)
-    return _extracted(entry, run, rows, fields=fields, sources=(op.source,),
+    sources = [op.source]
+    if isinstance(op.meta.get("geometry"), (str, Path)):
+        # UHFk: the Geometry file gives the orbital centres
+        sources.append(op.meta["geometry"])
+    return _extracted(entry, run, rows, fields=fields, sources=sources,
                       meta=op.meta, reader_args=args, notes=notes,
                       legacy_notes=op.meta.get("legacy_notes") or ())
 
@@ -541,9 +551,20 @@ def _extract_uhfr_order(run, options):
 
 
 def _index_convention(spin_orbital):
+    """The orbital index of the UHFk Green function (``uhfk_green``)."""
     if spin_orbital:
         return "interleaved 2*orb+spin (spin-orbital mode; spin axis of length 1)"
     return "spin axis, then orbital"
+
+
+def _bands_index_convention(spin_orbital):
+    """The row index of the UHFk eigenvectors (``bands``): the Hamiltonian's
+    basis, which has no separate spin axis."""
+    if spin_orbital:
+        return ("eigenvector rows: interleaved 2*orb+spin (spin-orbital mode); "
+                "columns: the Hamiltonian blocks one after another, unsorted")
+    return ("eigenvector rows: spin-block index s * norb + orb; columns: the "
+            "Hamiltonian blocks one after another, unsorted")
 
 
 def _extract_bands(run, options):
@@ -558,7 +579,7 @@ def _extract_bands(run, options):
         sources.append(result.meta["energy_source"])
     fields = {key: getattr(result, key) for key in (
         "single_reservoir", "mu", "mu_groups", "homo", "lumo", "gap", "spin_orbital")}
-    fields["index_convention"] = _index_convention(result.spin_orbital)
+    fields["index_convention"] = _bands_index_convention(result.spin_orbital)
     return _extracted(entry, run, rows, fields=fields, sources=sources,
                       meta=result.meta, reader_args=args,
                       legacy_notes=result.meta.get("legacy_notes") or ())
@@ -896,9 +917,10 @@ def _freq(optional=False):
         _a("freq_index", ["freq"], "index", role="coordinate", optional=optional,
            description="the stored frequency index"),
         _a("freq_matsubara", ["freq"], "index", role="coordinate", optional=optional,
-           description="the Matsubara index n"),
+           description="the Matsubara integer m = n - nmat // 2 (n the stored index)"),
         _a("freq_values", ["freq"], "energy", role="coordinate", optional=True,
-           description="the Matsubara frequencies (omitted when unknown)"),
+           description="the real Matsubara frequency nu or omega of each m (the "
+                       "frequency is i times it; omitted when unknown)"),
     )
 
 
@@ -949,9 +971,11 @@ def _sus(field_name):
                description="the susceptibility; " + _SUS_NOTE),) + _freq() + _QGRID
 
 
+# every column is optional: the table is empty with solver_mode =
+# "iteration", and match is absent in spin-orbital and legacy files
 _TABLE = tuple(
     _a("table__" + column, ["eig"], "index" if column in ("index", "match")
-       else "dimensionless", optional=column not in ("index", "re", "im", "abs"),
+       else "dimensionless", optional=True,
        description="the eigenvalue table column " + column)
     for column in ("index", "re", "im", "abs", "match", "w_psi", "w_dx", "w_dy",
                    "w_dz", "w_even_w", "w_odd_w"))
@@ -1003,8 +1027,11 @@ REGISTRY = (
             "free_band": "energy", "mu": "energy", "ncond": "electrons",
             "sz": "hbar", "sx": "hbar", "sy": "hbar"},
            config_free_ok=True, extract=_extract_energy),
+    # the keys are the files read_scf_status may read (status.py; FLEX:
+    # FLEX_STATUS_OUTPUTS)
     _entry("scf_status", "read_scf_status", _UHF_MODES,
-           ["scf_status", "print_check", "energy", "green", "sigma", "chi0q"], (),
+           ["scf_status", "print_check", "energy", "green", "sigma", "chiq_s", "chiq_c",
+            "chi0q", "chiq", "longitudinal_bond"], (),
            {"residual": "dimensionless", "eps": "dimensionless"},
            config_free_ok=True, extract=_extract_scf_status),
     _entry("uhfr_eigen", "read_uhfr_eigen", ("UHFr",),
@@ -1127,6 +1154,13 @@ _NOT_EXPORTED = {
 _NEEDS_INPUT = "needs the input file"
 _NOT_INCLUDED = "not included"
 
+#: the reason of a FLEX ``chiq`` that is not spin-orbital but spinful (a
+#: spin-resolved Transfer file: run.py ``_without_flex_channels_if_spinful``)
+_FLEX_SPINFUL_CHIQ = (
+    "FLEX writes the spinful chiq here (spin-resolved Transfer file), which this "
+    "version reads only in spin-orbital mode; chiq_s and chiq_c are not resolved "
+    "(run.meta[\"unresolved_outputs\"])")
+
 
 # ---------------------------------------------------------------------------
 # applicability
@@ -1197,7 +1231,12 @@ def plan_entries(run, options, include):
         if key in read:
             continue
         if config_free:
-            reason = _reason_any_mode(key)
+            # a key some entry reads with the input file needs it
+            reason = (_NEEDS_INPUT if any(key in entry.keys for entry in REGISTRY)
+                      else _reason_any_mode(key))
+        elif (run.mode == "FLEX" and key == "chiq"
+              and run.meta.get("unresolved_outputs")):
+            reason = _FLEX_SPINFUL_CHIQ
         elif (run.mode, key) in _NOT_EXPORTED:
             reason = _NOT_EXPORTED[(run.mode, key)]
         else:

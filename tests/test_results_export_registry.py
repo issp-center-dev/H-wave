@@ -133,6 +133,19 @@ class TestNames(unittest.TestCase):
         for entry in reg.REGISTRY:
             self.assertRegex(entry.name, "^" + reg.NAME_PART + "$")
 
+    def test_component_not_a_string(self):
+        # refused as a bad name, not as the TypeError of the regular expression
+        for bad in (3, b"x", None.__class__):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                reg.array_name("uhfr_eigen", "energies", bad)
+
+    def test_table_columns_all_optional(self):
+        # an iteration-mode table is empty and match is absent in spin-orbital
+        # and legacy files: no column is promised
+        table = [spec for spec in reg._BY_NAME["pairing_eigenvalues"].arrays]
+        self.assertEqual(len(table), 11)
+        self.assertTrue(all(spec.optional for spec in table))
+
     def test_array_name_refuses_bad_parts(self):
         self.assertEqual(reg.array_name("bands", "energies"), "bands__energies")
         self.assertEqual(reg.array_name("uhfr_eigen", "energies", "spin_up"),
@@ -232,7 +245,7 @@ class TestRegistry(unittest.TestCase):
             self.assertIsNone(by_name[name].modes)
         self.assertEqual(by_name["scf_status"].keys,
                          ("scf_status", "print_check", "energy", "green", "sigma",
-                          "chi0q"))
+                          "chiq_s", "chiq_c", "chi0q", "chiq", "longitudinal_bond"))
         self.assertEqual(by_name["spin_charge"].keys, ("chiq", "chiq_s", "chiq_c"))
 
     def test_output_key_coverage(self):
@@ -251,12 +264,12 @@ class TestRegistry(unittest.TestCase):
                                     "{} {} is neither read nor listed".format(mode, key))
         self.assertNotIn("eigen", open_run(fixture("uhfr_tutorial")).outputs)
         # the table lists only keys no entry reads, except FLEX chiq, which
-        # the chiq entry reads in spin-orbital runs only
+        # the entries read in spin-orbital runs only
         for (mode, key) in reg._NOT_EXPORTED:
             read = [e.name for e in reg.REGISTRY if key in e.keys
                     and (e.modes is None or mode in e.modes)]
             if (mode, key) == ("FLEX", "chiq"):
-                self.assertEqual(read, ["chiq", "spin_charge"])
+                self.assertEqual(read, ["scf_status", "chiq", "spin_charge"])
             else:
                 self.assertEqual(read, [], (mode, key))
         self.assertEqual(set(reg._NOT_EXPORTED), {
@@ -302,9 +315,13 @@ class TestApplicability(unittest.TestCase):
                  if r == {"kind": "entry", "name": r["name"],
                           "reason": "needs the input file"}}
         self.assertTrue({"bands", "uhfk_green", "uhfk_order"} <= needs, records)
-        self.assertEqual(len(needs), len(records))
-        self.assertEqual(reg.entry_output_keys(to_call[1], run),
-                         ("scf_status", "print_check", "energy", "green"))
+        # without the input file the status is read from scf_status alone;
+        # print_check, which only that needs, is listed as needing the input
+        self.assertEqual(reg.entry_output_keys(to_call[1], run), ("scf_status",))
+        keys = [r for r in records if r["kind"] == "output_key"]
+        self.assertEqual(keys, [{"kind": "output_key", "name": "print_check",
+                                 "reason": "needs the input file"}])
+        self.assertEqual(len(needs) + len(keys), len(records))
 
     def test_applicability_flex_chiq(self):
         run = open_run(fixture("flex_1orb_dynamic"))
@@ -330,6 +347,58 @@ class TestApplicability(unittest.TestCase):
             run, reg.ExportOptions(legacy=False, with_vectors=False, point_group="C4v"),
             None)
         self.assertEqual(self.names(to_call)[-1], "gap_symmetry")
+
+    def test_scf_status_config_free_needs_status_file(self):
+        # without the input file read_scf_status reads the scf_status file
+        # only: with no such file the entry does not apply (it would refuse)
+        toml = copy_fixture("uhfk_u8")
+        toml.unlink()
+        (toml.parent / "output" / "scf_status.dat").unlink()
+        run = discover_run(toml.parent)
+        self.assertTrue(run.config_free)
+        self.assertNotIn("scf_status", run.candidates)
+        to_call, records = reg.plan_entries(run, OPTIONS, None)
+        self.assertEqual(self.names(to_call), ["energy"])
+        self.assertNotIn("scf_status", [r["name"] for r in records])
+        self.assertIn({"kind": "output_key", "name": "print_check",
+                       "reason": "needs the input file"}, records)
+
+    def test_scf_status_flex_keys(self):
+        # read_scf_status reads the FLEX status outputs (status.py
+        # FLEX_STATUS_OUTPUTS): a run with only the channel files and the bond
+        # archive still has its status exported
+        run = open_run(fixture("flex_bond"))
+        entry = reg._BY_NAME["scf_status"]
+        keys = reg.entry_output_keys(entry, run)
+        self.assertTrue({"chiq_s", "chiq_c", "longitudinal_bond"} <= set(keys), keys)
+        # FLEX writes chiq only in spin-orbital mode
+        self.assertNotIn("chiq", keys)
+        outputs = {key: path for key, path in run.outputs.items()
+                   if key in ("chiq_s", "chiq_c", "longitudinal_bond")}
+        only = dataclasses.replace(run, outputs=outputs)
+        to_call, _ = reg.plan_entries(only, OPTIONS, None)
+        self.assertIn("scf_status", self.names(to_call))
+        self.assertEqual(reg.entry_output_keys(entry, only),
+                         ("chiq_s", "chiq_c", "longitudinal_bond"))
+        so = open_run(fixture("flex_so_bond_chi"))
+        self.assertIn("chiq", reg.entry_output_keys(entry, so))
+
+    def test_flex_spinful_chiq_reason(self):
+        # a FLEX run with a spin-resolved Transfer file writes the spinful
+        # chiq and leaves chiq_s/chiq_c unresolved: its own reason
+        run = open_run(fixture("flex_1orb_dynamic"))
+        outputs = {k: v for k, v in run.outputs.items() if k not in ("chiq_s", "chiq_c")}
+        spinful = dataclasses.replace(
+            run, outputs=outputs,
+            meta=dict(run.meta, unresolved_outputs=("chiq_s", "chiq_c")))
+        _, records = reg.plan_entries(spinful, OPTIONS, None)
+        chiq = [r for r in records if r["name"] == "chiq"]
+        self.assertEqual(chiq, [{"kind": "output_key", "name": "chiq",
+                                 "reason": reg._FLEX_SPINFUL_CHIQ}])
+        self.assertIn("spin-resolved Transfer", chiq[0]["reason"])
+        _, records = reg.plan_entries(run, OPTIONS, None)
+        self.assertEqual([r["reason"] for r in records if r["name"] == "chiq"],
+                         [reg._NOT_EXPORTED[("FLEX", "chiq")]])
 
     def test_include_not_included(self):
         run = open_run(fixture("uhfk_u8"))
@@ -469,7 +538,11 @@ class TestUHFkExtract(unittest.TestCase):
         self.assertEqual(dict(out.reader_args), {"with_vectors": False, "legacy": False})
         self.assertEqual(out.output_keys, ("eigen",))
         fields = dict(out.fields)
-        self.assertEqual(fields["index_convention"], "spin axis, then orbital")
+        # the eigenvector rows are the Hamiltonian's spin-block basis (no
+        # separate spin axis, unlike the Green function)
+        self.assertEqual(fields["index_convention"],
+                         "eigenvector rows: spin-block index s * norb + orb; columns: "
+                         "the Hamiltonian blocks one after another, unsorted")
         self.assertIs(fields["spin_orbital"], False)
         for key in ("single_reservoir", "mu", "mu_groups", "homo", "lumo", "gap"):
             self.assertEqual(fields[key], getattr(bands, key), key)
@@ -489,7 +562,9 @@ class TestUHFkExtract(unittest.TestCase):
     def test_bands_and_green_spin_orbital(self):
         interleaved = "interleaved 2*orb+spin (spin-orbital mode; spin axis of length 1)"
         bands = self.extract("bands", self.so)
-        self.assertEqual(bands.fields["index_convention"], interleaved)
+        self.assertEqual(bands.fields["index_convention"],
+                         "eigenvector rows: interleaved 2*orb+spin (spin-orbital mode); "
+                         "columns: the Hamiltonian blocks one after another, unsorted")
         self.assertIs(bands.fields["spin_orbital"], True)
         out = self.extract("uhfk_green", self.so)
         self.assertEqual(out.fields["index_convention"], interleaved)
@@ -577,8 +652,9 @@ class TestUHFkExtract(unittest.TestCase):
                          tuple("{}/{}".format(c.numerator, c.denominator)
                                for c in op.spin_ordering_vector))
         self.assertEqual(out.fields["units_text"], dict(op.units))
-        self.assertEqual(out.sources, (op.source,))
-        self.assertEqual(out.sources, (self.target.outputs["green"],))
+        # the Green file, and the Geometry file that gives the orbital centres
+        self.assertEqual(out.sources, (op.source, op.meta["geometry"]))
+        self.assertEqual(out.sources[0], self.target.outputs["green"])
         # objects go to the metadata; an array stays an array there, for the
         # JSON rule of the export (which omits large ones)
         self.assertIsInstance(out.meta["site_of_orbital_arg"], np.ndarray)
