@@ -1042,10 +1042,12 @@ def _export_entry(entry, run, options, ctx):
         ctx.snapshot.add(source)
     names = []
     if ctx.nc is not None:
+        # the susceptibility's dims_note describes its stored array
+        # (field "values") only, not the axes written with it
         dims_note = extracted.fields.get("dims_note")
-        netcdf = ctx.nc.write_entry(entry.name, extracted.arrays,
-                                    dims_note=dims_note if isinstance(dims_note, str)
-                                    else None)
+        notes = ({name: dims_note for name, _, spec, _, _ in extracted.arrays
+                  if spec.field == "values"} if isinstance(dims_note, str) else None)
+        netcdf = ctx.nc.write_entry(entry.name, extracted.arrays, dims_notes=notes)
     for name, array, spec, component, original in extracted.arrays:
         ctx.npz.write(name, array)
         ctx.arrays[name] = {
@@ -1262,10 +1264,12 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
             f.write(text)
         _finish(stage, dest)
     except BaseException:
-        for writer in (npz, nc):
-            if writer is not None:
+        for close in ((npz.close if npz is not None else None),
+                      (functools.partial(nc.close, abort=True) if nc is not None
+                       else None)):
+            if close is not None:
                 try:
-                    writer.close()
+                    close()
                 except Exception:               # the original error matters
                     pass
         shutil.rmtree(stage, ignore_errors=True)

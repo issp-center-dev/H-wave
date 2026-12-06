@@ -126,6 +126,18 @@ class TestNetcdfRoundtrip(_NetcdfCase):
         self.assertEqual(meta["files"]["arrays.npz"], {"members": len(meta["arrays"])})
         self.assertEqual(len(ds.variables), n_vars)
         self.assertEqual(set(ds.sizes), dims)
+        # a data variable lists only coordinates whose dimensions are all its
+        # own (CF auxiliary coordinates); nothing attaches through one shared
+        # dimension
+        f = self.h5(dest)
+        for vname, var in f.variables.items():
+            for cname in var.attrs.get("coordinates", "").split():
+                with self.subTest(variable=vname, coordinate=cname):
+                    self.assertLessEqual(set(f.variables[cname].dimensions),
+                                         set(var.dimensions))
+        for vname in ds.data_vars:
+            for cname in ds[vname].coords:
+                self.assertLessEqual(set(ds[cname].dims), set(ds[vname].dims))
         import h5netcdf, h5py
         self.assertEqual(meta["environment"]["h5netcdf"], h5netcdf.__version__)
         self.assertEqual(meta["environment"]["h5py"], h5py.__version__)
@@ -135,12 +147,25 @@ class TestNetcdfRoundtrip(_NetcdfCase):
         need(self, "export")
         dest, meta, ds = self.check_roundtrip("uhfk_u8")
         self.assertIn("bands__energies", ds.data_vars)
+        # r_index [r, basis] is not a coordinate of green [r, spin_i, ...]
+        # (no basis dimension there): it is a file-level coordinate
         self.assertEqual(meta["arrays"]["uhfk_green__r_index"]["netcdf_coordinate"],
-                         "variable")
-        self.assertIn("uhfk_green__r_index",
-                      self.h5(dest).variables["uhfk_green__green__real"]
-                      .attrs["coordinates"].split())
+                         "file")
+        self.assertNotIn("uhfk_green__r_index",
+                         self.h5(dest).variables["uhfk_green__green__real"]
+                         .attrs.get("coordinates", "").split())
+        self.assertIn("uhfk_green__r_index", ds.coords)
         dest, meta, ds = self.check_roundtrip("rpa_1orb_reduced", name="rpa")
+        values = self.h5(dest).variables["chi0q__values__real"].attrs["coordinates"]
+        self.assertEqual(sorted(values.split()),
+                         ["chi0q__freq_index", "chi0q__freq_matsubara",
+                          "chi0q__freq_values"])
+        # q_unit [basis, xyz] shares the basis dimension with q_index and
+        # q_fractional [q, basis] but has neither as a coordinate
+        self.assertNotIn("coordinates", self.h5(dest).variables["chi0q__q_unit"].attrs)
+        self.assertNotIn("chi0q__q_index", ds["chi0q__q_unit"].coords)
+        self.assertNotIn("dims_note", ds["chi0q__q_unit"].attrs)
+        self.assertEqual(meta["arrays"]["chi0q__q_index"]["netcdf_coordinate"], "file")
         complex_arrays = [n for n, i in meta["arrays"].items() if i["dtype"][1] == "c"]
         self.assertTrue(complex_arrays)
         # the susceptibility's dims_note is an attribute of its data variable
@@ -196,7 +221,10 @@ class TestNetcdfRoundtrip(_NetcdfCase):
         info = meta["arrays"]["uhfk_green__r_index"]
         self.assertEqual(info["netcdf_coordinate"], "file")
         f = self.h5(dest)
-        self.assertEqual(f.attrs["coordinates"], "uhfk_green__r_index")
+        # the sublattice green [r_sub, spin_i, ...] has no basis dimension
+        # either, so sublattice__r_index is file-level too
+        self.assertEqual(f.attrs["coordinates"].split(),
+                         ["uhfk_green__r_index", "uhfk_green__sublattice__r_index"])
         self.assertEqual(f.variables["uhfk_green__r_index"].attrs["hwave_role"],
                          "coordinate")
         for var in f.variables.values():
@@ -205,12 +233,13 @@ class TestNetcdfRoundtrip(_NetcdfCase):
         self.assertIn("uhfk_green__r_index", ds.coords)
         self.assertNotIn("uhfk_green__r_index", ds.data_vars)
         self.assertNotIn("coordinates", ds.attrs)
-        # a non-legacy export references it from the green function
+        # with the green function present, r_index [r, basis] is still not
+        # one of its coordinates (green has no basis dimension)
         dest, meta = self.export(copy_fixture("uhfk_cdw"), name="plain",
                                  include=["uhfk_green"])
         self.assertEqual(meta["arrays"]["uhfk_green__r_index"]["netcdf_coordinate"],
-                         "variable")
-        self.assertNotIn("coordinates", self.h5(dest).attrs)
+                         "file")
+        self.assertIn("uhfk_green__r_index", self.h5(dest).attrs["coordinates"].split())
 
     def test_netcdf_no_arrays(self):
         need(self, "export")
@@ -299,9 +328,82 @@ class TestNetcdfWriter(_NetcdfCase):
         self.assertNotIn("e__dim_n", w._file.dimensions)
         # optional attributes given as None are omitted
         records = w.write_entry("f", [("f__a", np.zeros(2), spec, "c", None)],
-                                dims_note=None)
+                                dims_notes=None)
         self.assertEqual(records, {"f__a": {"netcdf": {"name": "f__a"},
                                             "netcdf_coordinate": None}})
+
+    def test_attribute_failure_closes_file(self):
+        # a global attribute that cannot be written closes the file it
+        # opened before the error propagates
+        closed = []
+
+        class Attrs(dict):
+            def __setitem__(self, key, value):
+                raise OSError(errno.ENOSPC, "full")
+
+        class File:
+            def __init__(self, path, mode):
+                self.attrs = Attrs()
+
+            def close(self):
+                closed.append(True)
+
+        fake = mock.Mock(File=File)
+        with mock.patch.object(_netcdf._optional, "require", return_value=fake):
+            with self.assertRaises(OSError) as cm:
+                _netcdf.NetcdfWriter(self.tmp / "a.nc", {"format": "x"})
+        self.assertEqual(cm.exception.errno, errno.ENOSPC)
+        self.assertEqual(closed, [True])
+
+    def test_close_abort_writes_nothing(self):
+        # close(abort=True) closes without writing the file-level
+        # coordinates, so a failing write cannot hide the original error
+        closed = []
+
+        class Attrs(dict):
+            def __setitem__(self, key, value):
+                if key == "coordinates":
+                    raise OSError(errno.EIO, "io")
+                super().__setitem__(key, value)
+
+        class File:
+            def __init__(self, path, mode):
+                self.attrs = Attrs()
+
+            def close(self):
+                closed.append(True)
+
+        fake = mock.Mock(File=File)
+        with mock.patch.object(_netcdf._optional, "require", return_value=fake):
+            w = _netcdf.NetcdfWriter(self.tmp / "a.nc", {"format": "x"})
+            w._file_coordinates.append("e__c")
+            w.close(abort=True)
+            self.assertEqual(closed, [True])
+            self.assertNotIn("coordinates", w._file.attrs)
+            w2 = _netcdf.NetcdfWriter(self.tmp / "b.nc", {"format": "x"})
+            w2._file_coordinates.append("e__c")
+            with self.assertRaises(OSError):
+                w2.close()
+            self.assertEqual(closed, [True, True])
+
+    def test_export_aborts_writer_on_error(self):
+        need(self, "export")
+        calls = []
+        real = _netcdf.NetcdfWriter.close
+
+        def close(self, *, abort=False):
+            calls.append(abort)
+            return real(self, abort=abort)
+
+        import h5netcdf
+        dest = self.tmp / "out"
+        with mock.patch.object(_netcdf.NetcdfWriter, "close", close), \
+                mock.patch.object(h5netcdf.File, "create_variable",
+                                  side_effect=OSError(errno.ENOSPC, "full")):
+            with self.assertRaises(OSError):
+                hr.export(copy_fixture("uhfk_u8"), dest, fmt="netcdf")
+        self.assertEqual(calls, [True])
+        self.assert_nothing_left(dest)
 
     def test_zero_length_dimension(self):
         need(self, "export")

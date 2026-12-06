@@ -13,11 +13,14 @@ file:
   to bool); attributes ``units``, ``entry``, ``field``, ``description``,
   ``dims_note`` and ``component_original`` (the last two only when set);
 * coordinates: every role-``coordinate`` variable carries
-  ``hwave_role = "coordinate"``; a data variable lists the coordinate
-  variables of its entry that share a dimension with it in its
-  ``coordinates`` attribute; a coordinate variable that no data variable
-  lists is named in the file-level ``coordinates`` attribute (written at
-  :meth:`NetcdfWriter.close`), which xarray also promotes to a coordinate.
+  ``hwave_role = "coordinate"``; a data variable lists, in its
+  ``coordinates`` attribute, the coordinate variables of its entry whose
+  dimensions are all dimensions of the data variable (the CF rule for
+  auxiliary coordinates: ``q_index [q, basis]`` is not listed by an
+  array without a ``basis`` dimension); a coordinate variable that no data
+  variable lists is named in the file-level ``coordinates`` attribute
+  (written at :meth:`NetcdfWriter.close`), which xarray also promotes to a
+  coordinate.
 
 Before anything of an entry is written, its names are checked against the
 name grammar, its variables and dimensions against everything already in
@@ -64,8 +67,10 @@ class NetcdfWriter:
     """``arrays.nc`` at ``path``, opened with ``h5netcdf.File(path, "w")`` and
     the ``global_attrs`` written first. :meth:`write_entry` adds the arrays
     of one entry, :meth:`close` writes the file-level ``coordinates``
-    attribute (when needed) and closes the file. ``variables`` and
-    ``dimensions`` count what was written."""
+    attribute (when needed) and closes the file; :meth:`close` with
+    ``abort=True`` only closes it. ``variables`` and ``dimensions`` count
+    what was written. When the global attributes cannot be written, the
+    file is closed before the error propagates."""
 
     def __init__(self, path, global_attrs):
         attrs = {key: _attr(key, value) for key, value in global_attrs.items()}
@@ -76,15 +81,20 @@ class NetcdfWriter:
         self._file_coordinates = []
         self.variables = 0
         self.dimensions = 0
-        for key, value in attrs.items():
-            self._file.attrs[key] = value
+        try:
+            for key, value in attrs.items():
+                self._file.attrs[key] = value
+        except BaseException:
+            self.close(abort=True)
+            raise
 
-    def write_entry(self, entry, arrays, *, dims_note=None):
+    def write_entry(self, entry, arrays, *, dims_notes=None):
         """Write the arrays of ``entry`` (``(name, array, spec, component,
         component_original)`` tuples, as ``Extracted.arrays``); returns
         ``{name: {"netcdf": ..., "netcdf_coordinate": ...}}``, the records
-        of ``metadata["arrays"]``. ``dims_note`` (when not None) is set on
-        the entry's data variables."""
+        of ``metadata["arrays"]``. ``dims_notes`` maps an array name to the
+        ``dims_note`` attribute of its variables (None: no array has
+        one)."""
         plan = self._plan(entry, arrays)
         coord_vars = [(vnames, dims) for _, _, _, _, vnames, dims, role in plan
                       if role == "coordinate"]
@@ -93,7 +103,7 @@ class NetcdfWriter:
         for name, _, _, _, vnames, dims, role in plan:
             if role == "coordinate":
                 continue
-            refs = [v for cnames, cdims in coord_vars if set(cdims) & set(dims)
+            refs = [v for cnames, cdims in coord_vars if set(cdims) <= set(dims)
                     for v in cnames]
             refs_of[name] = refs
             referenced.update(refs)
@@ -104,8 +114,9 @@ class NetcdfWriter:
             attrs = {"units": _attr("units", spec.units),
                      "entry": _attr("entry", entry), "field": _attr("field", spec.field),
                      "description": _attr("description", spec.description)}
-            if role != "coordinate" and dims_note is not None:
-                attrs["dims_note"] = _attr("dims_note", dims_note)
+            note = (dims_notes or {}).get(name)
+            if note is not None:
+                attrs["dims_note"] = _attr("dims_note", note)
             if original is not None:
                 attrs["component_original"] = _attr("component_original", original)
             all_attrs.append(attrs)
@@ -184,15 +195,17 @@ class NetcdfWriter:
         self._names.add(name)
         self.variables += 1
 
-    def close(self):
+    def close(self, *, abort=False):
         """Write the file-level ``coordinates`` attribute (only when a
         coordinate is referenced by no data variable) and close the file;
-        a second call does nothing."""
+        a second call does nothing. With ``abort`` (the export failed and
+        the file is discarded) nothing is written, so no error of that write
+        can hide the original one."""
         if self._closed:
             return
         self._closed = True
         try:
-            if self._file_coordinates:
+            if self._file_coordinates and not abort:
                 self._file.attrs["coordinates"] = " ".join(sorted(self._file_coordinates))
         finally:
             self._file.close()
