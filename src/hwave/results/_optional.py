@@ -20,7 +20,10 @@ EXTRAS = {"export": ("h5netcdf", "h5py", "xarray", "pandas")}
 FLOORS = {"xarray": (2024, 6), "h5netcdf": (1, 8, 0), "h5py": (3, 11),
           "pandas": (2, 2, 2)}
 
-#: the first unsupported release of each distribution (exclusive)
+#: the first unsupported release of each distribution (exclusive, its pre-
+#: and development releases excluded too, as pip does). The caps of xarray
+#: and pandas only keep out releases younger than two weeks when this
+#: version was prepared; they are raised once those releases are verified
 CAPS = {"xarray": (2026, 12), "h5netcdf": (2,), "h5py": (4,), "pandas": (3, 1, 2)}
 
 #: a note added to the message of an extra
@@ -43,8 +46,12 @@ def _dotted(release):
     return ".".join(str(n) for n in release)
 
 
+def _range(name):
+    return ">={},<{}".format(_dotted(FLOORS[name]), _dotted(CAPS[name]))
+
+
 def _spec(name):
-    return "{}>={},<{}".format(name, _dotted(FLOORS[name]), _dotted(CAPS[name]))
+    return name + _range(name)
 
 
 def _strip(release):
@@ -82,7 +89,10 @@ def _release_key(release):
 def _compare(text, floor, cap):
     """``(at or above floor, below cap)`` for the version ``text``, or None
     when it cannot be read. ``packaging.version`` is used when it can be
-    imported, the grammar of this module otherwise. The fallback grammar is
+    imported, the grammar of this module otherwise. "Below cap" follows
+    pip's exclusive ``<cap`` (PEP 440): a pre-release or development
+    release of the cap itself (``2.0.0rc1``, ``2.0.0.dev3`` for the cap
+    ``2``) is not below it, although it sorts before it. The fallback grammar is
     stricter than ``packaging`` for some forms that ``packaging`` normalises
     (e.g. ``"2.0rc"``, ``"1.0RC1"``, surrounding spaces): it refuses them as
     unreadable, by design. A value that is not a ``str`` (``None`` from a
@@ -98,11 +108,15 @@ def _compare(text, floor, cap):
             version = pv.Version(text)
         except pv.InvalidVersion:
             return None
-        return (version >= pv.Version(_dotted(floor)), version < pv.Version(_dotted(cap)))
+        below = version < pv.Version(_dotted(cap)) and not (
+            version.is_prerelease and _strip(version.release) == _strip(cap))
+        return (version >= pv.Version(_dotted(floor)), below)
     key = _fallback_key(text)
     if key is None:
         return None
-    return (key >= _release_key(floor), key < _release_key(cap))
+    # the release alone decides: a version of the cap's release that sorts
+    # before the cap is one of its pre- or development releases
+    return (key >= _release_key(floor), key[0] < _strip(cap))
 
 
 def _hint(extra, names):
@@ -136,11 +150,11 @@ def check_extra(extra: str, *, feature: str) -> None:
         if verdict is None:
             problems.append("{} version {!r} cannot be read".format(name, text))
         elif not verdict[0]:
-            problems.append("{} {} is older than {}".format(
-                name, text, _dotted(FLOORS[name])))
+            problems.append("{} {} is older than {} (supported: {})".format(
+                name, text, _dotted(FLOORS[name]), _range(name)))
         elif not verdict[1]:
-            problems.append("{} {} is not supported yet (needs < {})".format(
-                name, text, _dotted(CAPS[name])))
+            problems.append("{} {} is newer than this version of H-wave supports "
+                            "(supported: {})".format(name, text, _range(name)))
         else:
             continue
         names.append(name)

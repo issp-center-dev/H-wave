@@ -118,8 +118,17 @@ class TestPreflight(unittest.TestCase):
 
     def test_preflight_too_old(self):
         msg = self.message(dict(GOOD, h5netcdf="1.7.3"))
-        self.assertIn("h5netcdf 1.7.3 is older than 1.8.0", msg)
+        self.assertIn("h5netcdf 1.7.3 is older than 1.8.0 (supported: >=1.8.0,<2)", msg)
         self.assertIn('"h5netcdf>=1.8.0,<2"', msg)
+
+    def test_preflight_too_new_names_range(self):
+        # a release candidate of the cap is refused as pip refuses it
+        for blocked in ({}, NO_PACKAGING):
+            with self.subTest(fallback=bool(blocked)), \
+                    mock.patch.dict(sys.modules, blocked):
+                msg = self.message(dict(GOOD, h5netcdf="2.0.0rc1"))
+                self.assertIn("h5netcdf 2.0.0rc1 is newer than this version of H-wave "
+                              "supports (supported: >=1.8.0,<2)", msg)
 
     def test_unknown_extra(self):
         with self.assertRaises(ValueError):
@@ -135,14 +144,20 @@ CASES = [
     ("1.8.0+local", "h5netcdf", True, True),
     ("1.8", "h5netcdf", True, True),
     ("1.7.99", "h5netcdf", False, True),
-    ("2.0.0rc1", "h5netcdf", True, True),
-    ("2.0.0.dev3", "h5netcdf", True, True),
+    # pip's "<2" excludes the pre- and development releases of 2 itself
+    ("2.0.0rc1", "h5netcdf", True, False),
+    ("2.0.0.dev3", "h5netcdf", True, False),
+    ("2.0rc1", "h5netcdf", True, False),
+    ("1.99rc1", "h5netcdf", True, True),
+    ("4.0.0a1", "h5py", True, False),
     ("2", "h5netcdf", True, False),
-    ("3.1.2rc1", "pandas", True, True),
+    ("3.1.2rc1", "pandas", True, False),
     ("3.1.2.post1", "pandas", True, False),
     ("3.1.2", "pandas", True, False),
     ("3.1.1.post1.dev2", "pandas", True, True),
-    ("3.1.2a1.dev0", "pandas", True, True),
+    ("3.1.2a1.dev0", "pandas", True, False),
+    ("3.1.1rc1", "pandas", True, True),
+    ("2026.12.0rc1", "xarray", True, False),
     ("2.2.2.post1", "pandas", True, True),
     ("2.2.1", "pandas", False, True),
     ("2026.11.30", "xarray", True, True),
