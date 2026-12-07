@@ -445,6 +445,14 @@ Basic usage
     ``arrays.npz`` (optionally also NetCDF, with ``pip install
     "hwave[export]"``), a documented format that numpy, json and xarray read
     without H-wave; see :doc:`results_export`.
+  - **Exporting a scan table.** ``export_scan`` writes a table of ``scan``
+    in the same format: float, bool and q columns, and int columns within
+    int64, as arrays, the other columns in the metadata; see
+    :ref:`results_export_scan`.
+  - **Plots.** ``plot_bands``, ``plot_chi_q``, ``plot_order``, ``plot_gap``
+    and ``plot_scan`` draw bands, susceptibilities, order parameters, gaps
+    and scan columns as matplotlib figures (``pip install "hwave[plot]"``);
+    see :doc:`results_plots`.
 
 - Candidate initial states (preview)
 
@@ -570,3 +578,4 @@ Basic usage
    results_scan
    results_symmetry
    results_export
+   results_plots

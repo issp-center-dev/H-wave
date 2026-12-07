@@ -22,9 +22,10 @@ a subfigure).
 Values that would be drawn and are not finite are refused (ValueError).
 
 Paths. The corners are fractional coordinates of the reciprocal basis of
-the mesh (for UHFk the folded mesh of the supercell: with SubShape 2 x 2 the
-X point of the original square lattice is (0.25, 0, 0)), unwrapped: any real
-values on the mesh. A segment is stepped through every mesh point on it (as
+the mesh (for UHFk the folded mesh of the supercell: with SubShape 2 x 2 on
+a square lattice the basis vectors are half the original ones, so the corner
+(0.5, 0, 0) is (0.25, 0, 0) of the original basis and the original X point
+is (1, 0, 0), equivalent to Gamma), unwrapped: any real values on the mesh. A segment is stepped through every mesh point on it (as
 :func:`hwave.results.q_path`). The x axis is the Cartesian path length,
 2 pi included, in the inverse length unit of the Geometry file; the ticks
 are at the corners.

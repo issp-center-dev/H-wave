@@ -428,6 +428,15 @@
       ``arrays.npz``\ （ ``pip install "hwave[export]"`` があれば NetCDF にも）に
       書き出します。書式は文書化されていて、H-wave なしで numpy、json、xarray で
       読めます。 :doc:`results_export` を参照してください。
+    - **スキャン表の書き出し。** ``export_scan``\ は ``scan`` の表を同じ書式で、
+      float、bool、q の列と int64 に収まる int の列を配列に、その他の列を
+      メタデータに書き出します。
+      :ref:`results_export_scan` を参照してください。
+    - **図。** ``plot_bands``\ 、 ``plot_chi_q``\ 、 ``plot_order``\ 、
+      ``plot_gap``\ 、 ``plot_scan``\ は、バンド、感受率、秩序変数、ギャップ、
+      スキャン表の列を matplotlib の図として描きます
+      （ ``pip install "hwave[plot]"``\ ）。 :doc:`results_plots` を参照して
+      ください。
 
 - 初期状態の候補（プレビュー）
 
@@ -561,3 +570,4 @@
    results_scan
    results_symmetry
    results_export
+   results_plots

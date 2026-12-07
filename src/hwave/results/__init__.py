@@ -59,8 +59,11 @@ allow (the Hamiltonian is not checked).
 per reader, with copies of the input files; with ``fmt="netcdf"`` also
 ``arrays.nc`` (needs the optional extra: ``pip install "hwave[export]"``).
 :func:`export_scan` writes a :class:`ScanTable` the same way (content
-``"scan"``): one array per numeric column, with masks for missing cells, and
-the other columns, the problems and the paths of the rows in the metadata.
+``"scan"``): one array per ``float``, ``int``, ``bool`` and ``q`` column
+(NaN marks a missing cell of a ``float`` or ``q`` column; an ``int`` or
+``bool`` column has a mask of its missing cells), and the ``str`` and
+``object`` columns, an ``int`` column with a value outside int64, the
+problems and the paths of the rows in the metadata.
 The format is documented for readers that do not use H-wave (the page
 "Exporting a run as arrays with metadata" of the manual).
 :func:`plot_bands` draws the UHFk bands along a k path and
