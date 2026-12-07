@@ -6,9 +6,12 @@ analytic bands of a U = 0 run, and hard-coded rolled planes of synthetic
 data whose values encode their own mesh point."""
 import contextlib
 import dataclasses
+import functools
 import importlib.abc
 import math
+import subprocess
 import sys
+import textwrap
 import unittest
 from importlib import metadata
 from pathlib import Path
@@ -18,14 +21,18 @@ import numpy as np
 
 import hwave.results as hr
 from hwave.results import (
-    Bands, FrequencyAxis, QGrid, SpinCharge, on_grid, q_path, read_bands,
-    read_spin_charge)
+    Bands, FrequencyAxis, PairingGap, Problem, QGrid, ScanTable, SpinCharge,
+    gap_symmetry, on_grid, order_parameters_from_density, q_path, read_bands,
+    read_pairing_gap, read_spin_charge, read_uhfk_order_parameters,
+    read_uhfr_order_parameters)
 from hwave.results import chi
 from tests.results_extras import need
-from tests.results_fixtures import fixture
+from tests.results_fixtures import REPO, fixture
 
 SQRT3 = math.sqrt(3.0)
 PI = math.pi
+SRC = str((REPO / "src").resolve())
+U8_POSITIONS = np.array([(i % 4, i // 4, 0) for i in range(16)], dtype=float)
 
 
 class _PyplotBlocker(importlib.abc.MetaPathFinder):
@@ -148,6 +155,110 @@ def _quadmesh(ax):
 
 def _band_lines(ax):
     return [line for line in ax.lines if line.get_label() != "μ"]
+
+
+def _of_type(ax, name):
+    """The collections of ``ax`` whose class is exactly ``name``."""
+    return [c for c in ax.collections if type(c).__name__ == name]
+
+
+def _texts(ax):
+    return [t.get_text() for t in ax.texts]
+
+
+# ------------------------------------------------------- synthetic order data
+
+
+def make_order(positions, spins, charge=None):
+    """Order parameters of one orbital per site with spins ``S`` and charges
+    ``n``: the Green slots ``rho[o, s, t] = <c^dag_s c_t>`` are
+    ``[[n/2 + Sz, Sx + i Sy], [Sx - i Sy, n/2 - Sz]]`` (order.py)."""
+    if charge is None:
+        charge = [1.0] * len(spins)
+    rho = np.array([[[n / 2 + sz, sx + 1j * sy], [sx - 1j * sy, n / 2 - sz]]
+                    for (sx, sy, sz), n in zip(spins, charge)], dtype=complex)
+    return order_parameters_from_density(
+        rho, site_positions=np.array(positions, dtype=float))
+
+
+# --------------------------------------------------------- synthetic gaps
+
+
+def make_gap(array, *, freq=None, spin_orbital=False, converged=True, sources=()):
+    """A :class:`PairingGap` of ``array`` (n, n, Nx, Ny, Nz[, nmat]); the
+    array is used as given (not copied, not made read-only)."""
+    array = np.asarray(array)
+    return PairingGap(
+        gap=array, k_fractional=tuple(np.arange(n) / n for n in array.shape[2:5]),
+        freq=freq, pairing_type=None if spin_orbital else "singlet",
+        channel_model="fermion_antisymmetric" if spin_orbital else "singlet",
+        frequency="static" if freq is None else "dynamic",
+        index_convention="spin_block" if spin_orbital else None,
+        spin_orbital=spin_orbital, converged=converged, spin_weights=None,
+        sz_report=None, sector_weights=None, frequency_parity_weights=None,
+        pauli_leakage=None, eigenvalue=None, eigenvectors=None, parity_residual=None,
+        provenance=None, sources=tuple(sources), meta={})
+
+
+def fermion_axis(nmat, T):
+    """The full fermionic grid of ``nmat`` frequencies (axes.py)."""
+    index = np.arange(nmat, dtype=np.int64)
+    return FrequencyAxis(statistics="fermion", index=index, nmat=nmat, T=T,
+                         values=(2 * index + 1 - nmat) * PI * T,
+                         matsubara=index - nmat // 2, static_position=None)
+
+
+def phase_fixed(component):
+    """``component`` times ``conj(ref) / |ref|``, ``ref`` the first element in C
+    order (an explicit loop over the flat elements) whose modulus is at least
+    ``(1 - 1e-9)`` of the largest."""
+    flat = [complex(v) for v in np.asarray(component).ravel()]
+    top = max(abs(v) for v in flat)
+    for value in flat:
+        if abs(value) >= (1 - 1e-9) * top:
+            ref = value
+            break
+    return np.asarray(component, dtype=complex) * (ref.conjugate() / abs(ref))
+
+
+def _gap_array(ax, shape):
+    """The drawn plane of the gap plot ``ax`` as ``[iy, ix]``."""
+    return np.asarray(_quadmesh(ax).get_array()).reshape(shape[1], shape[0])
+
+
+# ---------------------------------------------------------- synthetic scans
+
+
+def make_table(columns, problems=(), meta=None):
+    """A :class:`ScanTable` from ``[(name, type, values), ...]``."""
+    arrays, types = {}, {}
+    for name, type_, values in columns:
+        types[name] = type_
+        if type_ == "float":
+            arrays[name] = np.array([np.nan if v is None else v for v in values],
+                                    dtype=np.float64)
+        else:
+            array = np.empty(len(values), dtype=object)
+            for i, value in enumerate(values):
+                array[i] = value
+            arrays[name] = array
+    return ScanTable(names=tuple(c[0] for c in columns), columns=arrays, types=types,
+                     problems=tuple(problems), undefined={}, meta=meta or {})
+
+
+def scan_table(problems=()):
+    return make_table([("T", "float", [0.3, 0.1, 0.2, None]),
+                       ("lambda", "float", [0.5, 0.9, None, 0.1]),
+                       ("n", "int", [1, None, 3, 4]),
+                       ("m", "int", [None, None, None, None]),
+                       ("mode", "str", ["RPA"] * 4),
+                       ("ok", "bool", [True, False, True, True]),
+                       ("q", "q", [(0.0, 0.0, 0.0)] * 4)], problems=problems)
+
+
+def error_problem(row, column):
+    return Problem(row=row, column=column, columns=(column,), kind="error",
+                   severity="error", message="synthetic", exception=None)
 
 
 class PlotCase(unittest.TestCase):
@@ -569,7 +680,515 @@ class TestChi(PlotCase):
                     hr.plot_chi_q(layered, kz=1)
 
 
+class TestOrder(PlotCase):
+
+    def quiver(self, ax):
+        quivers = _of_type(ax, "Quiver")
+        self.assertEqual(len(quivers), 1)
+        return quivers[0]
+
+    def test_order_generic_axis(self):
+        op = read_uhfk_order_parameters(fixture("uhfk_fm_axis"))
+        with _no_pyplot():
+            fig = hr.plot_order(op)
+        ax = fig.axes[0]
+        sites = _of_type(ax, "PathCollection")
+        self.assertEqual(len(sites), 1)
+        np.testing.assert_array_equal(sites[0].get_offsets(), op.site_positions[:, :2])
+        np.testing.assert_array_equal(sites[0].get_array(), op.charge)
+        q = self.quiver(ax)
+        # spins along (0.6, 0.2537, 0.7734): the plane of S^x and S^z
+        np.testing.assert_array_equal(q.U, op.spin[:, 0])
+        np.testing.assert_array_equal(q.V, op.spin[:, 2])
+        np.testing.assert_array_equal(np.column_stack([q.X, q.Y]),
+                                      op.site_positions[:, :2])
+        self.assertEqual(_texts(ax), ["spins (S^x, S^z) in ħ; dropped S^y: max |S^y| = "
+                                      "{:.3g}".format(abs(op.spin[0, 1]))])
+        self.assertEqual(len(fig.axes), 2)
+        self.assertEqual(fig.axes[1].get_ylabel(), "charge (e)")
+
+    def test_order_quiver_scale(self):
+        op = make_order([(0, 0, 0), (0.25, 0, 0)], [(0.5, 0, 0), (0, 0, 0.3)])
+        with _no_pyplot():
+            q = self.quiver(hr.plot_order(op).axes[0])
+        np.testing.assert_array_equal(q.U, op.spin[:, 0])
+        np.testing.assert_array_equal(q.V, op.spin[:, 2])
+        np.testing.assert_allclose(op.spin, [[0.5, 0, 0], [0, 0, 0.3]], rtol=0,
+                                   atol=1e-15)
+        self.assertEqual((q.angles, q.scale_units), ("xy", "xy"))
+        self.assertAlmostEqual(q.scale, 0.5 / (0.4 * 0.25), delta=1e-12)
+
+    def test_order_quiver_scale_coincident_sites(self):
+        # the first two sites project onto the same point: d_min is 0.5
+        op = make_order([(0, 0, 0), (0, 0, 0.5), (0.5, 0, 0)],
+                        [(0.5, 0, 0), (0.25, 0, 0), (0, 0, 0)])
+        with _no_pyplot():
+            q = self.quiver(hr.plot_order(op).axes[0])
+        self.assertAlmostEqual(q.scale, 0.5 / (0.4 * 0.5), delta=1e-12)
+
+    def test_order_quiver_scale_single_position(self):
+        op = make_order([(0, 0, 0), (0, 0, 0.5)], [(0.5, 0, 0), (0.3, 0, 0)])
+        with _no_pyplot():
+            q = self.quiver(hr.plot_order(op).axes[0])
+        self.assertAlmostEqual(q.scale, 0.5 / 0.4, delta=1e-12)
+
+    def test_order_collinear(self):
+        positions = [(0, 0, 0), (0.5, 0, 0)]
+        # along y: the plane (y, z), the next axis after y
+        op = make_order(positions, [(0, 0.2, 0), (0, -0.2, 0)])
+        with _no_pyplot():
+            ax = hr.plot_order(op).axes[0]
+        q = self.quiver(ax)
+        np.testing.assert_array_equal(q.U, op.spin[:, 1])
+        np.testing.assert_array_equal(q.V, op.spin[:, 2])
+        np.testing.assert_allclose(q.U, [0.2, -0.2], rtol=0, atol=1e-15)
+        self.assertEqual(_texts(ax), ["spins (S^y, S^z) in ħ; dropped S^x: max |S^x| = 0"])
+        # along z: the next axis is x, shown in the order (x, z)
+        op = make_order(positions, [(0, 0, 0.2), (0, 0, -0.1)])
+        with _no_pyplot():
+            ax = hr.plot_order(op).axes[0]
+        q = self.quiver(ax)
+        np.testing.assert_array_equal(q.U, op.spin[:, 0])
+        np.testing.assert_array_equal(q.V, op.spin[:, 2])
+        np.testing.assert_allclose(q.V, [0.2, -0.1], rtol=0, atol=1e-15)
+        self.assertEqual(_texts(ax), ["spins (S^x, S^z) in ħ; dropped S^y: max |S^y| = 0"])
+
+    def test_order_zero_spin(self):
+        for spins in ([(0, 0, 0), (0, 0, 0)], [(4e-11, 0, 0), (0, 0, -4e-11)]):
+            with self.subTest(spins=spins):
+                op = make_order([(0, 0, 0), (0.5, 0, 0)], spins, charge=[0.8, 1.2])
+                with _no_pyplot():
+                    fig = hr.plot_order(op)
+                ax = fig.axes[0]
+                self.assertEqual(_of_type(ax, "Quiver"), [])
+                self.assertEqual(_texts(ax), ["no spin moment (all |S| ≤ 1e-10)"])
+                sites = _of_type(ax, "PathCollection")
+                self.assertEqual(len(sites), 1)
+                self.assertEqual(sites[0].get_array().tolist(), [0.8, 1.2])
+
+    def test_order_needs_positions(self):
+        op = read_uhfr_order_parameters(fixture("uhfr_u8"))
+        self.assertIsNone(op.site_positions)
+        with self.assertRaisesRegex(
+                ValueError, r"^plot_order needs site positions: pass site_positions= to "
+                            r"read_uhfr_order_parameters or read_uhfk_order_parameters "
+                            r"\(or build them with order_parameters_from_density\)$"):
+            hr.plot_order(op)
+        op = read_uhfr_order_parameters(fixture("uhfr_u8"), site_positions=U8_POSITIONS)
+        with _no_pyplot():
+            ax = hr.plot_order(op).axes[0]
+        np.testing.assert_array_equal(_of_type(ax, "PathCollection")[0].get_offsets(),
+                                      U8_POSITIONS[:, :2])
+        # unit spacing of the 4 x 4 positions
+        q = self.quiver(ax)
+        n_max = max(math.hypot(u, v) for u, v in zip(q.U, q.V))
+        self.assertAlmostEqual(q.scale, n_max / 0.4, delta=1e-12 * n_max)
+
+    @staticmethod
+    def order_error_cases():
+        good = make_order([(0, 0, 0), (0.5, 0, 0)], [(0.1, 0, 0), (0, 0, 0.1)])
+        nan_pos = dataclasses.replace(good, site_positions=np.array(
+            [[0, 0, 0], [np.nan, 0, 0]], dtype=float))
+        inf_spin = dataclasses.replace(good, spin=np.array(
+            [[0.1, 0, 0], [0, 0, np.inf]], dtype=float))
+        nan_charge = dataclasses.replace(good, charge=np.array([1.0, np.nan]))
+        return [
+            (TypeError, "OrderParameters", (object(),), {}),
+            (ValueError, "plot_order needs site positions",
+             (dataclasses.replace(good, site_positions=None),), {}),
+            (ValueError, "not finite", (nan_pos,), {}),
+            (ValueError, "not finite", (inf_spin,), {}),
+            (ValueError, "not finite", (nan_charge,), {}),
+        ]
+
+    def test_order_errors(self):
+        for exc, text, args, kwargs in self.order_error_cases():
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(exc, text):
+                    hr.plot_order(*args, **kwargs)
+
+
+@functools.lru_cache(maxsize=None)
+def _gap_fixtures():
+    """The static (C4v B1) and dynamic gaps of the fixtures and their
+    symmetries, read once."""
+    return (read_pairing_gap(fixture("sc_1orb_dwave")),
+            gap_symmetry(fixture("sc_1orb_dwave"), point_group="C4v"),
+            read_pairing_gap(fixture("flex_1orb_dynamic")),
+            gap_symmetry(fixture("flex_1orb_dynamic"), point_group="C4v"))
+
+
+class TestGap(PlotCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.static, cls.static_sym, cls.dynamic, cls.dynamic_sym = _gap_fixtures()
+
+    def test_gap_static_symmetry(self):
+        gap, sym = self.static, self.static_sym
+        with _no_pyplot():
+            fig = hr.plot_gap(gap, symmetry=sym)
+        ax = fig.axes[0]
+        expected = np.roll(phase_fixed(gap.gap[0, 0])[:, :, 0].real, (4, 4), (0, 1)).T
+        np.testing.assert_allclose(_gap_array(ax, (8, 8)), expected, rtol=0,
+                                   atol=1e-14 * np.max(np.abs(expected)))
+        title = ax.get_title()
+        self.assertIn("Δ_{0,0}", title)
+        self.assertIn("B1 (d_{x²−y²}) weight " + "{:.3f}".format(sym.weights["B1"])
+                      + ", C4v", title)
+        self.assertNotIn("all stored frequencies", title)
+        self.assertNotIn("not converged", title)
+        self.assertEqual(len(fig.axes), 2)
+        self.assertEqual(fig.axes[1].get_ylabel(), "Re Δ")
+        edges = (np.arange(9) - 4.5) / 8
+        coords = _quadmesh(ax).get_coordinates()
+        np.testing.assert_array_equal(coords[0, :, 0], edges)
+        np.testing.assert_array_equal(coords[:, 0, 1], edges)
+        # without symmetry: no symmetry text
+        with _no_pyplot():
+            ax = hr.plot_gap(gap).axes[0]
+        self.assertNotIn("C4v", ax.get_title())
+        # not converged
+        with _no_pyplot():
+            ax = hr.plot_gap(dataclasses.replace(gap, converged=False)).axes[0]
+        self.assertIn("Δ_{0,0}, not converged", ax.get_title())
+
+    def tie_gap(self, later_larger):
+        c = 0.3 + 0.4j
+        d = np.zeros((1, 1, 4, 4, 1), dtype=complex)
+        d[0, 0, 1, 1, 0] = 0.1j
+        d[0, 0, 3, 2, 0] = -0.2
+        if later_larger:
+            d[0, 0, 0, 2, 0] = c
+            d[0, 0, 2, 0, 0] = -c * (1 + 2.0 ** -52)
+        else:
+            d[0, 0, 0, 2, 0] = c * (1 + 2.0 ** -52)
+            d[0, 0, 2, 0, 0] = -c
+        return d
+
+    def test_gap_phase_ties(self):
+        # the reference D[0, 2] (flat index 2), times conj(c) / |c| = 0.6 - 0.8i:
+        # D[0, 2] -> 0.5, D[2, 0] -> -0.5, D[1, 1] = 0.1i -> 0.08 + 0.06i,
+        # D[3, 2] = -0.2 -> -0.12 + 0.16i; rolled by (2, 2) and transposed
+        # drawn as [jy, jx] with j = i + 2 mod 4: D[ix, iy] lands at [iy + 2, ix + 2]
+        expected = np.zeros((4, 4))
+        expected[0, 2] = 0.5
+        expected[2, 0] = -0.5
+        expected[3, 3] = 0.08
+        expected[0, 1] = -0.12
+        for later_larger in (True, False):
+            with self.subTest(later_larger=later_larger):
+                d = self.tie_gap(later_larger)
+                self.assertEqual(int(np.argmax(np.abs(d[0, 0]).ravel())),
+                                 8 if later_larger else 2)
+                with _no_pyplot():
+                    ax = hr.plot_gap(make_gap(d)).axes[0]
+                np.testing.assert_allclose(_gap_array(ax, (4, 4)), expected, rtol=0,
+                                           atol=1e-15)
+                with _no_pyplot():
+                    ax = hr.plot_gap(make_gap(d * np.exp(0.7j))).axes[0]
+                np.testing.assert_allclose(_gap_array(ax, (4, 4)), expected, rtol=0,
+                                           atol=1e-12)
+                with _no_pyplot():
+                    ax = hr.plot_gap(make_gap(d), part="imag").axes[0]
+                im = np.zeros((4, 4))
+                im[3, 3] = 0.06
+                im[0, 1] = 0.16
+                np.testing.assert_allclose(_gap_array(ax, (4, 4)), im, rtol=0, atol=1e-15)
+
+    def test_gap_source_unchanged(self):
+        gap = self.static
+        before = np.array(gap.gap)
+        with _no_pyplot():
+            hr.plot_gap(gap, part="real")
+        np.testing.assert_array_equal(gap.gap, before)
+        self.assertFalse(gap.gap.flags.writeable)
+        # a writable synthetic array whose phase is not 1
+        d = self.tie_gap(True) * np.exp(0.7j)
+        before = d.copy()
+        for part in ("real", "imag", "abs"):
+            with _no_pyplot():
+                hr.plot_gap(make_gap(d), part=part)
+            np.testing.assert_array_equal(d, before)
+
+    @staticmethod
+    def gap_error_cases():
+        n1 = make_gap(np.ones((1, 1, 4, 4, 1), dtype=complex))
+        two = np.ones((2, 2, 4, 4, 1), dtype=complex)
+        two[0, 0] = 0
+        n2 = make_gap(two)
+        nan = np.ones((1, 1, 4, 4, 1), dtype=complex)
+        nan[0, 0, 1, 2, 0] = np.nan
+        inf = np.ones((2, 2, 4, 4, 1), dtype=complex)
+        inf[1, 0, 3, 0, 0] = np.inf
+        static, sym, dynamic, dynamic_sym = _gap_fixtures()
+        other_sources = dataclasses.replace(sym, sources=(Path("/elsewhere/gap.dat"),))
+        return [
+            (TypeError, "PairingGap", (object(),), {}),
+            (ValueError, r"the gap component \(0, 0\) is zero", (n2,), {"pair": (0, 0)}),
+            (ValueError, "part must be", (n1,), {"part": "phase"}),
+            (ValueError, r"kz = 1 is outside", (n1,), {"kz": 1}),
+            (ValueError, r"kz = -1 is outside", (n1,), {"kz": -1}),
+            (TypeError, "kz must be an int", (n1,), {"kz": True}),
+            (ValueError, "static", (n1,), {"matsubara": 1}),
+            (TypeError, "matsubara must be an int", (n1,), {"matsubara": True}),
+            (TypeError, "matsubara must be an int", (n1,), {"matsubara": 0.0}),
+            (ValueError, r"pair = \(0, 1\) is outside", (n1,), {"pair": (0, 1)}),
+            (TypeError, "pair must be two ints", (n1,), {"pair": (True, 0)}),
+            (TypeError, "pair must be two ints", (n1,), {"pair": "00"}),
+            (TypeError, "pair must be two ints", (n1,), {"pair": (0,)}),
+            (ValueError, r"plot_gap needs pair=\(A, B\) for a gap with n = 2 orbitals "
+                         r"\(spin-block index A = spin \* norb_phys \+ orb in "
+                         r"spin-orbital runs\)", (n2,), {}),
+            (ValueError, "the symmetry belongs to another gap", (static,),
+             {"symmetry": dynamic_sym}),
+            (ValueError, "the symmetry belongs to another gap", (static,),
+             {"symmetry": other_sources}),
+            (TypeError, "GapSymmetry", (static,), {"symmetry": "B1"}),
+            (ValueError, r"the gap component \(0, 0\) has non-finite values",
+             (make_gap(nan),), {}),
+            (ValueError, r"the gap component \(1, 0\) has non-finite values",
+             (make_gap(inf),), {"pair": (1, 0)}),
+            (ValueError, r"matsubara = 16 is not stored", (dynamic,),
+             {"matsubara": 16}),
+        ]
+
+    def test_gap_errors(self):
+        for exc, text, args, kwargs in self.gap_error_cases():
+            with self.subTest(text=text, kwargs=kwargs):
+                with self.assertRaisesRegex(exc, text):
+                    hr.plot_gap(*args, **kwargs)
+        # a synthetic gap (no sources) takes a symmetry of the same frequency
+        with _no_pyplot():
+            hr.plot_gap(make_gap(np.ones((1, 1, 8, 8, 1))), symmetry=self.static_sym)
+
+    def test_gap_dynamic(self):
+        gap = self.dynamic
+        nmat, T = gap.freq.nmat, gap.freq.T
+        component = phase_fixed(gap.gap[0, 0])
+        shape = gap.gap.shape[2:4]
+        for m, position, omega in ((0, nmat // 2, PI * T), (-1, nmat // 2 - 1, -PI * T)):
+            with self.subTest(matsubara=m):
+                with _no_pyplot():
+                    ax = (hr.plot_gap(gap) if m == 0 else
+                          hr.plot_gap(gap, matsubara=m)).axes[0]
+                expected = np.roll(component[:, :, 0, position].real,
+                                   (shape[0] // 2, shape[1] // 2), (0, 1)).T
+                np.testing.assert_allclose(_gap_array(ax, shape), expected, rtol=0,
+                                           atol=1e-14 * np.max(np.abs(component)))
+                self.assertIn("iω = (2m+1)πT = {:.6g} (m = {})".format(omega, m),
+                              ax.get_title())
+        text = r"matsubara = {} is not stored \(stored: {} to {}\)"
+        for m in (nmat // 2, -nmat // 2 - 1):
+            with self.subTest(matsubara=m):
+                with self.assertRaisesRegex(ValueError, text.format(
+                        m, -(nmat // 2), nmat // 2 - 1)):
+                    hr.plot_gap(gap, matsubara=m)
+        with _no_pyplot():
+            ax = hr.plot_gap(gap, symmetry=self.dynamic_sym).axes[0]
+        self.assertIn(" (all stored frequencies)", ax.get_title())
+        self.assertIn("C4v", ax.get_title())
+
+    def test_gap_dynamic_by_matsubara_integer(self):
+        # four frequencies m = -2, -1, 0, 1 whose gap is the constant j + 1 at
+        # position j: matsubara=0 is position 2 (value 3), not position 0
+        d = np.empty((1, 1, 2, 2, 1, 4), dtype=complex)
+        for j in range(4):
+            d[..., j] = j + 1
+        gap = make_gap(d, freq=fermion_axis(4, 0.1))
+        for m, value in ((0, 3), (-2, 1), (1, 4)):
+            with _no_pyplot():
+                ax = hr.plot_gap(gap, matsubara=m).axes[0]
+            np.testing.assert_array_equal(_gap_array(ax, (2, 2)), np.full((2, 2), value))
+            self.assertIn("(m = {})".format(m), ax.get_title())
+        with self.assertRaisesRegex(ValueError, r"stored: -2 to 1"):
+            hr.plot_gap(gap, matsubara=2)
+
+    def test_gap_pair_spin_block(self):
+        # norb_phys = 2, A = spin * 2 + orb; component (A, B) is 10 A + B
+        d = np.empty((4, 4, 2, 2, 1), dtype=complex)
+        for a in range(4):
+            for b in range(4):
+                d[a, b] = 10 * a + b
+        d[0, 0] = 1
+        gap = make_gap(d, spin_orbital=True)
+        cases = (((0, 2), 2, "Δ_{(0,↑),(0,↓)}"), ((1, 3), 13, "Δ_{(1,↑),(1,↓)}"),
+                 ((2, 1), 21, "Δ_{(0,↓),(1,↑)}"), ((3, 0), 30, "Δ_{(1,↓),(0,↑)}"))
+        for pair, value, name in cases:
+            with self.subTest(pair=pair):
+                with _no_pyplot():
+                    ax = hr.plot_gap(gap, pair=pair).axes[0]
+                np.testing.assert_array_equal(_gap_array(ax, (2, 2)),
+                                              np.full((2, 2), value))
+                self.assertIn(name, ax.get_title())
+        with self.assertRaisesRegex(ValueError, r"pair = \(0, 4\) is outside"):
+            hr.plot_gap(gap, pair=(0, 4))
+        # a gap that is not spin-orbital names the orbitals
+        with _no_pyplot():
+            ax = hr.plot_gap(make_gap(d), pair=(0, 2)).axes[0]
+        self.assertIn("Δ_{0,2}", ax.get_title())
+
+    def test_gap_odd_mesh(self):
+        # Nx = 3, Ny = 5: the value of (ix, iy) is 10 ix + iy, times a phase
+        d = np.empty((1, 1, 3, 5, 1), dtype=complex)
+        for ix in range(3):
+            for iy in range(5):
+                d[0, 0, ix, iy, 0] = (10 * ix + iy) * np.exp(0.3j)
+        expected = [[23, 3, 13], [24, 4, 14], [20, 0, 10], [21, 1, 11], [22, 2, 12]]
+        for part in ("real", "abs"):
+            with self.subTest(part=part):
+                with _no_pyplot():
+                    ax = hr.plot_gap(make_gap(d), part=part).axes[0]
+                np.testing.assert_allclose(_gap_array(ax, (3, 5)), expected, rtol=0,
+                                           atol=1e-12)
+        coords = _quadmesh(ax).get_coordinates()
+        np.testing.assert_allclose(coords[0, :, 0], [-0.5, -1 / 6, 1 / 6, 0.5], rtol=0,
+                                   atol=1e-15)
+        np.testing.assert_allclose(coords[:, 0, 1], [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5],
+                                   rtol=0, atol=1e-15)
+        self.assertEqual(ax.figure.axes[1].get_ylabel(), "|Δ|")
+        with _no_pyplot():
+            ax = hr.plot_gap(make_gap(d), part="imag").axes[0]
+        np.testing.assert_allclose(_gap_array(ax, (3, 5)), np.zeros((5, 3)), rtol=0,
+                                   atol=1e-12)
+        self.assertEqual(ax.figure.axes[1].get_ylabel(), "Im Δ")
+
+
+class TestScan(PlotCase):
+
+    def test_scan_lines(self):
+        table = scan_table()
+        with _no_pyplot():
+            fig = hr.plot_scan(table, "T", ["lambda", "n"])
+        ax = fig.axes[0]
+        self.assertEqual(len(ax.lines), 2)
+        self.assertEqual(ax.lines[0].get_xdata().tolist(), [0.1, 0.3])
+        self.assertEqual(ax.lines[0].get_ydata().tolist(), [0.9, 0.5])
+        self.assertEqual(ax.lines[1].get_xdata().tolist(), [0.2, 0.3])
+        self.assertEqual(ax.lines[1].get_ydata().tolist(), [3, 1])
+        legend = ax.get_legend()
+        self.assertIsNotNone(legend)
+        self.assertEqual([t.get_text() for t in legend.get_texts()], ["lambda", "n"])
+        self.assertEqual(ax.get_xlabel(), "T")
+        self.assertEqual(ax.get_ylabel(), "lambda, n")
+        self.assertEqual(len(ax.texts), 0)
+        self.assertEqual(len(ax.collections), 0)
+        # one name: no legend; ties in x keep the row order (stable sort)
+        table = make_table([("k", "int", [2, 1, 2, 1]),
+                            ("v", "float", [10.0, 20.0, 30.0, 40.0])])
+        with _no_pyplot():
+            ax = hr.plot_scan(table, "k", "v").axes[0]
+        self.assertEqual(ax.lines[0].get_xdata().tolist(), [1, 1, 2, 2])
+        self.assertEqual(ax.lines[0].get_ydata().tolist(), [20, 40, 10, 30])
+        self.assertIsNone(ax.get_legend())
+
+    def test_scan_labels_builtin_units(self):
+        columns = [("T", "float", [0.1, 0.2]), ("mu", "float", [0.5, 0.6]),
+                   ("m_uniform", "float", [0.0, 0.1]), ("lambda", "float", [0.3, 0.4])]
+        builtin = make_table(columns, meta={"builtin_columns": ("mu", "m_uniform",
+                                                                "lambda")})
+        with _no_pyplot():
+            ax = hr.plot_scan(builtin, "T", ["mu", "m_uniform", "lambda"]).axes[0]
+        self.assertEqual(ax.get_xlabel(), "T")
+        self.assertEqual(ax.get_ylabel(), "mu (energy), m_uniform (ħ), lambda")
+        self.assertEqual([t.get_text() for t in ax.get_legend().get_texts()],
+                         ["mu (energy)", "m_uniform (ħ)", "lambda"])
+        with _no_pyplot():
+            ax = hr.plot_scan(builtin, "mu", "m_uniform").axes[0]
+        self.assertEqual((ax.get_xlabel(), ax.get_ylabel()), ("mu (energy)",
+                                                              "m_uniform (ħ)"))
+        # the same names without builtin_columns: no unit
+        with _no_pyplot():
+            ax = hr.plot_scan(make_table(columns), "mu", "m_uniform").axes[0]
+        self.assertEqual((ax.get_xlabel(), ax.get_ylabel()), ("mu", "m_uniform"))
+
+    def test_scan_error_rows(self):
+        table = scan_table(problems=[
+            error_problem(0, "n"),
+            Problem(row=1, column="n", columns=("n",), kind="not_converged",
+                    severity="warning", message="w", exception=None),
+            Problem(row=None, column=None, columns=(), kind="error", severity="error",
+                    message="table", exception=None)])
+        with _no_pyplot():
+            ax = hr.plot_scan(table, "T", ["lambda", "n"]).axes[0]
+        marks = _of_type(ax, "PathCollection")
+        self.assertEqual(len(marks), 1)
+        self.assertEqual(np.asarray(marks[0].get_offsets()).tolist(),
+                         [[0.3, 0.5], [0.3, 1.0]])
+        self.assertEqual(marks[0].get_label(), "row with an error")
+        self.assertIn("row with an error",
+                      [t.get_text() for t in ax.get_legend().get_texts()])
+
+    def test_scan_error_row_without_points(self):
+        # row 2 has no lambda, row 3 no T: no point of theirs is drawn
+        table = scan_table(problems=[error_problem(2, "lambda"),
+                                     error_problem(3, "lambda")])
+        with _no_pyplot():
+            ax = hr.plot_scan(table, "T", "lambda").axes[0]
+        self.assertEqual(len(ax.collections), 0)
+        self.assertEqual(len(ax.lines), 1)
+
+    def test_scan_empty_series(self):
+        table = scan_table()
+        with _no_pyplot():
+            ax = hr.plot_scan(table, "T", ["lambda", "m"]).axes[0]
+        self.assertEqual(len(ax.lines), 1)
+        self.assertEqual(ax.lines[0].get_label(), "lambda")
+        self.assertIsNone(ax.get_legend())
+        self.assertEqual(_texts(ax), ["not drawn (no row has both T and the column): m"])
+        with self.assertRaisesRegex(ValueError, r"^plot_scan: no row has both T and m$"):
+            hr.plot_scan(table, "T", "m")
+        with self.assertRaisesRegex(ValueError, r"no row has both T and m, n"):
+            hr.plot_scan(make_table([("T", "float", [0.1, None]),
+                                     ("m", "int", [None, 1]),
+                                     ("n", "int", [None, 2])]), "T", ["m", "n"])
+
+    @staticmethod
+    def scan_error_cases():
+        table = scan_table()
+        inf = make_table([("T", "float", [0.1, np.inf]), ("v", "float", [1.0, 2.0])])
+        inf_y = make_table([("T", "float", [0.1, 0.2]), ("v", "float", [1.0, -np.inf])])
+        huge = make_table([("T", "float", [0.1, 0.2]), ("v", "int", [1, 10 ** 400])])
+        return [
+            (TypeError, "ScanTable", ([{"T": 1}],), {"x": "T", "y": "lambda"}),
+            (ValueError, r"x = 'mode' is a str column", (table,),
+             {"x": "mode", "y": "lambda"}),
+            (ValueError, r"x = 'ok' is a bool column", (table,),
+             {"x": "ok", "y": "lambda"}),
+            (ValueError, r"x = 'q' is a q column", (table,), {"x": "q", "y": "lambda"}),
+            (ValueError, r"y = 'mode' is a str column", (table,), {"x": "T", "y": "mode"}),
+            (ValueError, r"y = 'ok' is a bool column", (table,),
+             {"x": "T", "y": ["lambda", "ok"]}),
+            (ValueError, r"'U' is not a column", (table,), {"x": "U", "y": "lambda"}),
+            (ValueError, r"'U' is not a column", (table,), {"x": "T", "y": ["U"]}),
+            (ValueError, "y must name at least one column", (table,), {"x": "T", "y": []}),
+            (TypeError, "x must be a column name", (table,), {"x": 0, "y": "lambda"}),
+            (TypeError, "y must be a column name", (table,), {"x": "T", "y": 3}),
+            (TypeError, "y must be a column name", (table,),
+             {"x": "T", "y": ["lambda", None]}),
+            (ValueError, "no row has both", (table,), {"x": "T", "y": "m"}),
+            (ValueError, r"column 'T' is not finite in row 1", (inf,),
+             {"x": "T", "y": "v"}),
+            (ValueError, r"column 'v' is not finite in row 1", (inf_y,),
+             {"x": "T", "y": "v"}),
+            (ValueError, r"column 'v' is not finite in row 1", (huge,),
+             {"x": "T", "y": "v"}),
+        ]
+
+    def test_scan_errors(self):
+        for exc, text, args, kwargs in self.scan_error_cases():
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(exc, text):
+                    hr.plot_scan(*args, **kwargs)
+
+
 class TestCommon(PlotCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        _gap_fixtures()
 
     def test_argument_errors_leave_axes_untouched(self):
         bands = sheared_bands()
@@ -615,6 +1234,19 @@ class TestCommon(PlotCase):
                     with self.assertRaisesRegex(exc, text):
                         hr.plot_chi_q(*args, ax=ax, **kwargs)
                 self.assertEqual(_artists(ax), before)
+        others = [(hr.plot_order, TestOrder.order_error_cases()),
+                  (hr.plot_gap, TestGap.gap_error_cases()),
+                  (hr.plot_scan, TestScan.scan_error_cases())]
+        for function, cases in others:
+            for exc, text, args, kwargs in cases:
+                with self.subTest(function=function.__name__, text=text):
+                    fig, ax = self.new_ax()
+                    ax.plot([0, 1], [1, 0])
+                    before = _artists(ax)
+                    with _no_pyplot():
+                        with self.assertRaisesRegex(exc, text):
+                            function(*args, ax=ax, **kwargs)
+                    self.assertEqual(_artists(ax), before)
 
     @property
     def sc(self):
@@ -637,8 +1269,14 @@ class TestCommon(PlotCase):
             new = hr.plot_bands(sheared_bands(), [(0, 0, 0), (0.5, 0, 0)])
         self.assertIsInstance(new, Figure)
         self.assertEqual(len(new.axes), 1)
-        for function, args in ((hr.plot_bands, (sheared_bands(), [(0, 0, 0), (0.5, 0, 0)])),
-                               (hr.plot_chi_q, (make_spin_charge((4, 4, 1)),))):
+        for function, args in _small_calls()[2:]:
+            with self.subTest(function=function.__name__):
+                fig, ax = self.new_ax()
+                with _no_pyplot():
+                    self.assertIs(function(*args, ax=ax), fig)
+                    self.assertIs(function(*args, ax=sub_ax), root)
+                    self.assertIsInstance(function(*args), Figure)
+        for function, args in _small_calls():
             with self.subTest(function=function.__name__):
                 with self.assertRaisesRegex(TypeError, "ax must be a matplotlib Axes"):
                     function(*args, ax="x")
@@ -646,8 +1284,39 @@ class TestCommon(PlotCase):
                     function(*args, ax=fig)
 
     def test_exported(self):
-        for name in ("plot_bands", "plot_chi_q"):
+        for name in ("plot_bands", "plot_chi_q", "plot_order", "plot_gap", "plot_scan"):
             self.assertIn(name, hr.__all__)
+
+    def test_plots_never_import_pyplot(self):
+        code = textwrap.dedent("""
+            import sys
+            SRC = {src!r}
+            sys.path.insert(0, SRC)
+            sys.path.insert(1, {root!r})
+            import hwave
+            assert hwave.__file__.startswith(SRC + "/"), hwave.__file__
+            from tests import test_results_plots as t
+            for function, args in t._small_calls():
+                fig = function(*args)
+                assert fig.axes, function.__name__
+            print("matplotlib.pyplot" in sys.modules)
+            """).format(src=SRC, root=str(REPO.resolve()))
+        proc = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True,
+                              text=True, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.strip(), "False")
+
+
+def _small_calls():
+    """``(function, args)`` of every plot function on small synthetic data."""
+    return [
+        (hr.plot_bands, (sheared_bands(), [(0, 0, 0), (0.5, 0, 0)])),
+        (hr.plot_chi_q, (make_spin_charge((4, 4, 1)),)),
+        (hr.plot_order, (make_order([(0, 0, 0), (0.5, 0, 0)],
+                                    [(0.1, 0, 0), (0, 0, 0.1)]),)),
+        (hr.plot_gap, (make_gap(np.ones((1, 1, 4, 4, 1), dtype=complex)),)),
+        (hr.plot_scan, (scan_table(), "T", ["lambda", "n"])),
+    ]
 
 
 class TestPlotExtraMissing(unittest.TestCase):
@@ -660,9 +1329,7 @@ class TestPlotExtraMissing(unittest.TestCase):
                 raise metadata.PackageNotFoundError(name)
             return real(name)
 
-        cases = ((hr.plot_bands, (sheared_bands(), [(0, 0, 0), (0.5, 0, 0)])),
-                 (hr.plot_chi_q, (make_spin_charge((4, 4, 1)),)))
-        for function, args in cases:
+        for function, args in _small_calls():
             with self.subTest(function=function.__name__):
                 with mock.patch("hwave.results._optional.metadata.version", version):
                     with self.assertRaises(ImportError) as ctx:

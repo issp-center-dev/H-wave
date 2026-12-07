@@ -13,6 +13,13 @@ a subfigure).
   folded mesh.
 * :func:`plot_chi_q` draws the static spin or charge susceptibility along a
   path of q points, or on a plane of the q mesh.
+* :func:`plot_order` draws the sites of a magnetic cell coloured by their
+  charge, with their spins as arrows.
+* :func:`plot_gap` draws one component of a pairing gap on a plane of the
+  k mesh.
+* :func:`plot_scan` draws columns of a scan table against another.
+
+Values that would be drawn and are not finite are refused (ValueError).
 
 Paths. The corners are fractional coordinates of the reciprocal basis of
 the mesh (for UHFk the folded mesh of the supercell: with SubShape 2 x 2 the
@@ -366,4 +373,400 @@ def plot_chi_q(spin_charge, *, corners=None, labels=None, channel="s", kz=0, ax=
         signed = kz - shape[2] if kz >= shape[2] - shape[2] // 2 else kz
         ax.set_title("q3 = {}".format(fractions.Fraction(signed, shape[2])))
     _imag_note(ax, plane)
+    return fig
+
+
+# ------------------------------------------------------------ order parameters
+
+#: the names of the spin components
+_SPIN_AXES = ("x", "y", "z")
+#: the arrows of the largest spin are this fraction of the closest distance
+#: between two sites
+_ARROW_FRACTION = 0.4
+
+
+def _spin_plane(spin, floor):
+    """``(a, b, c)``: the components drawn (``a < b``) and the one dropped,
+    or None when ``sum_s |S_s|`` of every component is at most ``floor``.
+    The two largest sums (ties in the order x, y, z); when the second is at
+    most ``floor`` (collinear spins), the largest and the next one
+    cyclically."""
+    weight = np.sum(np.abs(spin), axis=0)
+    if float(np.max(weight)) <= floor:
+        return None
+    first, second = sorted(range(3), key=lambda i: (-weight[i], i))[:2]
+    if weight[second] <= floor:
+        second = (first + 1) % 3
+    a, b = sorted((first, second))
+    return a, b, 3 - a - b
+
+
+def _closest_distance(points):
+    """The smallest positive distance between the distinct ``points``
+    (rows); 1 when there are fewer than two."""
+    unique = np.unique(points, axis=0)
+    if unique.shape[0] < 2:
+        return 1.0
+    diff = unique[:, None, :] - unique[None, :, :]
+    dist = np.sqrt(np.sum(diff * diff, axis=-1))
+    positive = dist[dist > 0]
+    return float(np.min(positive)) if positive.size else 1.0
+
+
+def plot_order(order_parameters, *, ax=None):
+    """Draw the sites of a :class:`hwave.results.OrderParameters` coloured by
+    their charge, with their spins as arrows.
+
+    The sites are drawn at ``site_positions[:, :2]``, the fractional lattice
+    coordinates along a1 and a2 (the third coordinate is dropped), with a
+    colour bar of the charge in electrons. The spins are projected on the
+    plane of the two components with the largest ``sum_s |S_s|`` (ties in
+    the order x, y, z; for collinear spins, the spin axis and the next one
+    cyclically: y gives (S^y, S^z), z gives (S^x, S^z)); a text names the
+    plane and the largest dropped component. The arrows share one scale:
+    the longest projected spin is 0.4 of the smallest distance between two
+    distinct projected sites (1 when all sites project onto one point).
+    Without spin (every ``sum_s |S_s|`` at most 1e-10) no arrow is drawn and
+    a text says so.
+
+    Returns the root figure. ValueError: no ``site_positions`` (pass
+    ``site_positions=`` to the reader, or build the order parameters with
+    :func:`hwave.results.order_parameters_from_density`) and positions,
+    charges or spins that are not finite; TypeError: another reader, an
+    ``ax`` that is not an Axes."""
+    feature = "plot_order"
+    _check_plot_extra(feature)
+    from hwave.results.order import ORDER_FLOOR, OrderParameters
+    if not isinstance(order_parameters, OrderParameters):
+        raise TypeError("plot_order draws an OrderParameters (from "
+                        "hwave.results.read_uhfr_order_parameters, "
+                        "read_uhfk_order_parameters or order_parameters_from_density); "
+                        "got {}".format(type(order_parameters).__name__))
+    _check_ax(ax, feature)
+    op = order_parameters
+    if op.site_positions is None:
+        raise ValueError("plot_order needs site positions: pass site_positions= to "
+                         "read_uhfr_order_parameters or read_uhfk_order_parameters (or "
+                         "build them with order_parameters_from_density)")
+    positions = np.asarray(op.site_positions, dtype=float)[:, :2]
+    charge = np.asarray(op.charge, dtype=float)
+    spin = np.asarray(op.spin, dtype=float)
+    for name, values in (("site_positions", positions), ("charge", charge),
+                         ("spin", spin)):
+        if not np.all(np.isfinite(values)):
+            raise ValueError("plot_order: the {} of these order parameters are not "
+                             "finite".format(name))
+    plane = _spin_plane(spin, ORDER_FLOOR)
+
+    ax, fig = _new_axes(ax, feature)
+    sites = ax.scatter(positions[:, 0], positions[:, 1], c=charge, s=80, zorder=1)
+    fig.colorbar(sites, ax=ax, label=_label("charge", "electrons"))
+    if plane is None:
+        note = "no spin moment (all |S| ≤ {:g})".format(ORDER_FLOOR)
+    else:
+        a, b, c = plane
+        u, v = spin[:, a], spin[:, b]
+        n_max = float(np.max(np.hypot(u, v)))
+        d_min = _closest_distance(positions)
+        ax.quiver(positions[:, 0], positions[:, 1], u, v, angles="xy",
+                  scale_units="xy", scale=n_max / (_ARROW_FRACTION * d_min),
+                  pivot="middle", zorder=2)
+        note = "spins (S^{}, S^{}) in ħ; dropped S^{}: max |S^{}| = {:.3g}".format(
+            _SPIN_AXES[a], _SPIN_AXES[b], _SPIN_AXES[c], _SPIN_AXES[c],
+            float(np.max(np.abs(spin[:, c]))))
+    ax.text(0.01, 0.99, note, transform=ax.transAxes, ha="left", va="top",
+            fontsize="small")
+    ax.set_xlabel("a1 (fractional)")
+    ax.set_ylabel("a2 (fractional)")
+    ax.margins(0.15)
+    return fig
+
+
+# --------------------------------------------------------------------- gap
+
+_GAP_PARTS = {"real": "Re Δ", "imag": "Im Δ", "abs": "|Δ|"}
+#: elements within this fraction of the largest modulus tie for the phase
+#: reference
+_PHASE_RTOL = 1e-9
+
+
+def _check_pair(pair, n):
+    if pair is None:
+        if n != 1:
+            raise ValueError("plot_gap needs pair=(A, B) for a gap with n = {} orbitals "
+                             "(spin-block index A = spin * norb_phys + orb in "
+                             "spin-orbital runs)".format(n))
+        return 0, 0
+    if (not isinstance(pair, (tuple, list)) or len(pair) != 2
+            or not all(_is_int(i) for i in pair)):
+        raise TypeError("plot_gap: pair must be two ints (A, B), got {!r}".format(pair))
+    a, b = int(pair[0]), int(pair[1])
+    if not (0 <= a < n and 0 <= b < n):
+        raise ValueError("plot_gap: pair = ({}, {}) is outside the {} orbitals of the "
+                         "gap (0 <= A, B < {})".format(a, b, n, n))
+    return a, b
+
+
+def _check_symmetry(symmetry, gap):
+    if symmetry is None:
+        return
+    from hwave.results.symmetry import GapSymmetry
+    if not isinstance(symmetry, GapSymmetry):
+        raise TypeError("plot_gap: symmetry must be a GapSymmetry (from "
+                        "hwave.results.gap_symmetry), got {}".format(
+                            type(symmetry).__name__))
+    sources = tuple(gap.sources)
+    other = tuple(symmetry.sources)
+    if (symmetry.frequency != gap.frequency
+            or (sources and other and other[:len(sources)] != sources)):
+        raise ValueError("plot_gap: the symmetry belongs to another gap (its frequency "
+                         "{!r} and sources {} against {!r} and {})".format(
+                             symmetry.frequency, [str(p) for p in other],
+                             gap.frequency, [str(p) for p in sources]))
+
+
+def _orbital_text(index, gap):
+    """The orbital ``index`` of the title: ``(orb,↑)`` / ``(orb,↓)`` in
+    spin-orbital (spin-block) gaps, else the number."""
+    if not gap.spin_orbital:
+        return str(index)
+    norb_phys = gap.gap.shape[0] // 2
+    return "({},{})".format(index % norb_phys, "↑" if index < norb_phys else "↓")
+
+
+def _phase_reference(component):
+    """The first element in C order whose modulus is at least ``1 - 1e-9``
+    of the largest."""
+    modulus = np.abs(component).ravel()
+    first = int(np.argmax(modulus >= (1.0 - _PHASE_RTOL) * np.max(modulus)))
+    return component.ravel()[first]
+
+
+def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
+             ax=None):
+    """Draw one component of a :class:`hwave.results.PairingGap` (from
+    :func:`hwave.results.read_pairing_gap`) on the plane ``kz`` of its k
+    mesh (an FFT-order index, as for :func:`plot_chi_q`), rolled to
+    [-1/2, 1/2), with a colour bar.
+
+    ``pair = (A, B)`` selects the component ``gap.gap[A, B]``; it is needed
+    when the gap has more than one orbital. In spin-orbital runs the index is
+    the reader's spin-block index ``A = spin * norb_phys + orb``
+    (``gap.index_convention``), so ``(0, norb_phys)`` pairs orbital 0 up with
+    orbital 0 down; the title names the pairs ``(orb, ↑/↓)``. For a dynamic
+    gap ``matsubara`` is the Matsubara integer m of the frequency drawn,
+    ``omega = (2m + 1) pi T`` (default 0, ``omega = pi T``); a static gap
+    takes only 0.
+
+    The gap is an eigenvector: its overall phase is free. For ``part``
+    ``"real"`` and ``"imag"`` the component (all its k points and
+    frequencies) is multiplied by ``conj(ref) / |ref|``, ``ref`` the first
+    element in C order whose modulus is at least ``1 - 1e-9`` of the
+    largest, so that element becomes real and positive (the sign is a
+    convention); ``"abs"`` draws ``|Δ|``. The reader's array is not changed.
+    With ``symmetry`` (a :class:`hwave.results.GapSymmetry` of the same gap)
+    the title adds the dominant irrep, its label, its weight and the point
+    group; for a dynamic gap the weights are those of all stored
+    frequencies. The title says ", not converged" for a gap that is not.
+
+    Returns the root figure. ValueError: ``part`` not ``"real"``,
+    ``"imag"`` or ``"abs"``, ``kz`` outside the mesh, ``matsubara`` not
+    stored (or not 0 for a static gap), ``pair`` missing for several
+    orbitals or outside them, a ``symmetry`` of another gap, a component
+    that is zero or not finite; TypeError: another reader, ``kz``,
+    ``matsubara`` or ``pair`` not ints (``bool`` included), a ``symmetry``
+    that is not a GapSymmetry, an ``ax`` that is not an Axes."""
+    feature = "plot_gap"
+    _check_plot_extra(feature)
+    from hwave.results.pairing import PairingGap
+    if not isinstance(gap, PairingGap):
+        raise TypeError("plot_gap draws a PairingGap (from "
+                        "hwave.results.read_pairing_gap); got {}".format(
+                            type(gap).__name__))
+    if not isinstance(part, str) or part not in _GAP_PARTS:
+        raise ValueError("plot_gap: part must be 'real', 'imag' or 'abs', got {!r}"
+                         .format(part))
+    if not _is_int(kz):
+        raise TypeError("plot_gap: kz must be an int, got {!r}".format(kz))
+    if not _is_int(matsubara):
+        raise TypeError("plot_gap: matsubara must be an int, got {!r}".format(matsubara))
+    _check_ax(ax, feature)
+    array = gap.gap
+    n = int(array.shape[0])
+    a, b = _check_pair(pair, n)
+    shape = tuple(int(s) for s in array.shape[2:5])
+    if not 0 <= kz < shape[2]:
+        raise ValueError("plot_gap: kz = {} is outside the k mesh {} (0 <= kz < {})"
+                         .format(kz, shape, shape[2]))
+    dynamic = array.ndim == 6
+    position = None
+    if dynamic:
+        stored = np.asarray(gap.freq.matsubara)
+        hits = np.nonzero(stored == matsubara)[0]
+        if hits.size == 0:
+            raise ValueError("plot_gap: matsubara = {} is not stored (stored: {} to {})"
+                             .format(matsubara, int(stored.min()), int(stored.max())))
+        position = int(hits[0])
+    elif matsubara != 0:
+        raise ValueError("plot_gap: matsubara = {} given for a static gap (only 0)"
+                         .format(matsubara))
+    _check_symmetry(symmetry, gap)
+    component = np.array(array[a, b], dtype=complex)        # a copy
+    if not np.all(np.isfinite(component)):
+        raise ValueError("plot_gap: the gap component ({}, {}) has non-finite values"
+                         .format(a, b))
+    if float(np.max(np.abs(component))) == 0.0:
+        raise ValueError("plot_gap: the gap component ({}, {}) is zero".format(a, b))
+    if part == "abs":
+        values = np.abs(component)
+    else:
+        ref = _phase_reference(component)
+        component *= np.conj(ref) / np.abs(ref)
+        values = component.real if part == "real" else component.imag
+    plane = values[:, :, kz] if position is None else values[:, :, kz, position]
+
+    title = "Δ_{{{},{}}}".format(_orbital_text(a, gap), _orbital_text(b, gap))
+    if gap.converged is False:
+        title += ", not converged"
+    lines = [title]
+    if dynamic:
+        text = "iω = (2m+1)πT"
+        if gap.freq.values is not None:
+            text += " = {:.6g}".format(float(gap.freq.values[position]))
+        lines.append("{} (m = {})".format(text, matsubara))
+    if shape[2] > 1:
+        signed = kz - shape[2] if kz >= shape[2] - shape[2] // 2 else kz
+        lines.append("k3 = {}".format(fractions.Fraction(signed, shape[2])))
+    if symmetry is not None:
+        weight = symmetry.weights[symmetry.dominant]
+        text = "{} ({}) weight {:.3f}, {}".format(
+            symmetry.dominant, symmetry.labels[symmetry.dominant], weight,
+            symmetry.point_group)
+        if symmetry.frequency == "dynamic":
+            text += " (all stored frequencies)"
+        lines.append(text)
+
+    ax, fig = _new_axes(ax, feature)
+    mesh = ax.pcolormesh(_edges(shape[0]), _edges(shape[1]), _rolled(plane).T,
+                         shading="flat")
+    fig.colorbar(mesh, ax=ax, label=_GAP_PARTS[part])
+    ax.set_xlabel(_label("k1", "reciprocal_fractional"))
+    ax.set_ylabel(_label("k2", "reciprocal_fractional"))
+    ax.set_title("\n".join(lines))
+    return fig
+
+
+# --------------------------------------------------------------------- scan
+
+_SCAN_TYPES = ("int", "float")
+
+
+def _scan_names(value, what):
+    """The column names of ``x`` (one) or ``y`` (one or a non-empty list)."""
+    if isinstance(value, str):
+        return [value]
+    if what == "y" and isinstance(value, (list, tuple)):
+        if not value:
+            raise ValueError("plot_scan: y must name at least one column")
+        if all(isinstance(name, str) for name in value):
+            return list(value)
+    raise TypeError("plot_scan: {} must be a column name{}, got {!r}".format(
+        what, "" if what == "x" else " or a list of column names", value))
+
+
+def _scan_values(table, name):
+    """``(values as float, present)`` of the column ``name``; ValueError for
+    a present value that is not finite as a float."""
+    column = table.columns[name]
+    if table.types[name] == "float":
+        values = np.array(column, dtype=float)
+        present = ~np.isnan(values)
+    else:
+        present = np.array([v is not None for v in column], dtype=bool)
+        values = np.full(len(column), np.nan)
+        for i in np.nonzero(present)[0]:
+            try:
+                values[i] = float(column[i])
+            except OverflowError:
+                values[i] = np.inf
+    bad = np.nonzero(present & ~np.isfinite(values))[0]
+    if bad.size:
+        raise ValueError("plot_scan: column {!r} is not finite in row {} (value {!r})"
+                         .format(name, int(bad[0]), column[bad[0]]))
+    return values, present
+
+
+def plot_scan(table, x, y, *, ax=None):
+    """Draw int or float columns of a :class:`hwave.results.ScanTable`
+    against another: one line per name of ``y`` (a column name or a
+    non-empty list of them) over the column ``x``.
+
+    Each line takes the rows where both cells are present, stably sorted by
+    ``x``. A column with no such row is not drawn and a text names it;
+    ValueError when no column has one. The points of rows with a problem of
+    severity ``"error"`` are marked again with crosses ("row with an
+    error"). A legend is shown when more than one line is drawn. The axis
+    labels are the column names, with the unit of a built-in observable
+    (the columns ``table.meta["builtin_columns"]`` names).
+
+    Returns the root figure. ValueError: a name that is not a column, a
+    column that is not int or float, an empty ``y``, a present value that
+    is not finite (as a float), no row to draw; TypeError: a table that is
+    not a ScanTable, names that are not texts, an ``ax`` that is not an
+    Axes."""
+    feature = "plot_scan"
+    _check_plot_extra(feature)
+    from hwave.results._scan import ScanTable
+    from hwave.results._scan_export import scan_units
+    if not isinstance(table, ScanTable):
+        raise TypeError("plot_scan draws a ScanTable (from hwave.results.scan); got {}"
+                        .format(type(table).__name__))
+    x_name = _scan_names(x, "x")[0]
+    y_names = _scan_names(y, "y")
+    _check_ax(ax, feature)
+    for what, names in (("x", [x_name]), ("y", y_names)):
+        for name in names:
+            if name not in table.types:
+                raise ValueError("plot_scan: {!r} is not a column of the table "
+                                 "(columns: {})".format(name, ", ".join(table.names)))
+            if table.types[name] not in _SCAN_TYPES:
+                raise ValueError("plot_scan: {} = {!r} is a {} column; x and y must be "
+                                 "int or float columns".format(what, name,
+                                                               table.types[name]))
+    units = scan_units(table)
+    labels = {name: _label(name, units[name][0]) if units[name][0] else name
+              for name in [x_name] + y_names}
+    xs, x_present = _scan_values(table, x_name)
+    series, empty = [], []
+    for name in y_names:
+        ys, y_present = _scan_values(table, name)
+        rows = np.nonzero(x_present & y_present)[0]
+        if rows.size == 0:
+            empty.append(name)
+            continue
+        rows = rows[np.argsort(xs[rows], kind="stable")]
+        series.append((name, rows, ys))
+    if not series:
+        raise ValueError("plot_scan: no row has both {} and {}".format(
+            x_name, ", ".join(empty)))
+    error_rows = {p.row for p in table.problems
+                  if p.severity == "error" and p.row is not None}
+
+    ax, fig = _new_axes(ax, feature)
+    marks = []
+    for name, rows, ys in series:
+        ax.plot(xs[rows], ys[rows], marker="o", label=labels[name])
+        marks.extend((xs[r], ys[r]) for r in rows if int(r) in error_rows)
+    if marks:
+        marks = np.array(marks)
+        ax.scatter(marks[:, 0], marks[:, 1], marker="x", color="k", s=60, zorder=3,
+                   label="row with an error")
+    if empty:
+        ax.text(0.01, 0.99, "not drawn (no row has both {} and the column): {}".format(
+            x_name, ", ".join(empty)), transform=ax.transAxes, ha="left", va="top",
+            fontsize="small")
+    if len(series) > 1:
+        ax.legend(loc="best")
+    ax.set_xlabel(labels[x_name])
+    ax.set_ylabel(", ".join(labels[name] for name in y_names))
     return fig
