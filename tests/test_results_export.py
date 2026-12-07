@@ -2086,10 +2086,42 @@ class TestSharedMachinery(_ExportCase):
         other = self.tmp / "stage2"
         other.mkdir()
         store = _export._ArrayStore(other, "npz", "run")
+        writer = store._npz
+        self.addCleanup(writer._zip.close)
         with mock.patch.object(_export._NpzWriter, "close",
                                side_effect=OSError(errno.EIO, "io")):
             store.abort()
         store.abort()
+
+    def test_store_close_after_failure(self):
+        # a close that failed raises the same error again, never another one
+        for fail in ("npz", "netcdf"):
+            with self.subTest(fail=fail):
+                stage = self.tmp / ("stage-" + fail)
+                stage.mkdir()
+                store = _export._ArrayStore(stage, "npz", "run")
+                writer = store._npz
+                self.addCleanup(writer._zip.close)
+                nc = mock.Mock()
+                if fail == "npz":
+                    patch = mock.patch.object(_export._NpzWriter, "close",
+                                              side_effect=OSError(errno.EIO, "io"))
+                else:
+                    nc.close.side_effect = OSError(errno.ENOSPC, "full")
+                    store._nc = nc
+                    patch = mock.patch.object(_export._NpzWriter, "close",
+                                              _export._NpzWriter.close)
+                with patch:
+                    with self.assertRaises(OSError) as first:
+                        store.close()
+                    with self.assertRaises(OSError) as second:
+                        store.close()
+                    store.abort()
+                self.assertIs(second.exception, first.exception)
+                if fail == "netcdf":
+                    # the first close, then the quiet abort; nothing more
+                    self.assertEqual(nc.close.call_args_list,
+                                     [mock.call(), mock.call(abort=True)])
 
     def test_write_staged_cleans(self):
         dest = self.tmp / "out"
