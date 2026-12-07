@@ -441,6 +441,10 @@ Basic usage
     weights of a one-orbital ``hwave_sc`` gap in the irreps of C4v or C6v
     (the group is your choice; the Hamiltonian's symmetry is not checked);
     see :doc:`results_symmetry`.
+  - **Exporting a run.** ``export`` writes one run as ``metadata.json`` and
+    ``arrays.npz`` (optionally also NetCDF, with ``pip install
+    "hwave[export]"``), a documented format that numpy, json and xarray read
+    without H-wave; see :doc:`results_export`.
 
 - Candidate initial states (preview)
 
@@ -565,3 +569,4 @@ Basic usage
    initial_states
    results_scan
    results_symmetry
+   results_export

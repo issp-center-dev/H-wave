@@ -479,6 +479,10 @@ runs into one table; see <a class="reference internal" href="results_scan.html">
 weights of a one-orbital <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> gap in the irreps of C4v or C6v
 (the group is your choice; the Hamiltonian’s symmetry is not checked);
 see <a class="reference internal" href="results_symmetry.html"><span class="doc">Point-group decomposition of the gap</span></a>.</p></li>
+<li><p><strong>Exporting a run.</strong> <code class="docutils literal notranslate"><span class="pre">export</span></code> writes one run as <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> and
+<code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> (optionally also NetCDF, with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span>
+<span class="pre">&quot;hwave[export]&quot;</span></code>), a documented format that numpy, json and xarray read
+without H-wave; see <a class="reference internal" href="results_export.html"><span class="doc">Exporting a run as arrays with metadata</span></a>.</p></li>
 </ul>
 </li>
 <li><p>Candidate initial states (preview)</p>
@@ -622,6 +626,7 @@ form that a run with <code class="docutils literal notranslate"><span class="pre
 <li class="toctree-l2"><a class="reference internal" href="initial_states.html">2.1. Candidate initial states (preview)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_scan.html">2.2. Tables of observables across runs</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_symmetry.html">2.3. Point-group decomposition of the gap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_export.html">2.4. Exporting a run as arrays with metadata</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>

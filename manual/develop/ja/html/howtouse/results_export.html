@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+
+<html lang="ja" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>2.4. 計算結果を配列とメタデータで書き出す &#8212; H-waveマニュアル 2.0.0 ドキュメント</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
+    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
+    <script src="../_static/documentation_options.js?v=c8adcb1d"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/translations.js?v=4755f45a"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <link rel="index" title="索引" href="../genindex.html" />
+    <link rel="search" title="検索" href="../search.html" />
+    <link rel="next" title="3. 実空間UHF(UHFr)" href="../uhfr/uhfr-index.html" />
+    <link rel="prev" title="2.3. ギャップの点群分解" href="results_symmetry.html" />
+   
+  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="results-export">
+<span id="id1"></span><h1><span class="section-number">2.4. </span>計算結果を配列とメタデータで書き出す<a class="headerlink" href="#results-export" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results.export</span></code> は、一つの計算の結果を自己記述的なデータセットとして
+新しいディレクトリに書き出します。 <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> ファイル、 <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code>
+の配列（求めに応じて NetCDF ファイル <code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> にも）、そして入力ファイルの
+コピーです。データセットは版のある書式 <code class="docutils literal notranslate"><span class="pre">hwave-results-export</span></code> 第 1 版に従い、
+この書式をこのページで説明するので、他のプログラムも <strong>H-wave なしで</strong> 読めます。
+<code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> には numpy と <code class="docutils literal notranslate"><span class="pre">json</span></code> モジュール、 <code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> には xarray が
+あれば十分です。H-wave で計画中の MCP（Model Context Protocol）のツールも、
+この書式で結果を受け渡します。</p>
+<p>このページの前半は使い方、後半の <a class="reference internal" href="#id6">書式の仕様</a> は第 1 版の仕様です。</p>
+<nav class="contents local" id="id2">
+<ul class="simple">
+<li><p><a class="reference internal" href="#id3" id="id22">はじめに</a></p></li>
+<li><p><a class="reference internal" href="#id4" id="id23">書き出しの中身</a></p></li>
+<li><p><a class="reference internal" href="#netcdf" id="id24">NetCDF のための追加パッケージ</a></p></li>
+<li><p><a class="reference internal" href="#id5" id="id25">引数</a></p></li>
+<li><p><a class="reference internal" href="#h-wave" id="id26">H-wave なしで書き出しを読む</a></p>
+<ul>
+<li><p><a class="reference internal" href="#numpy-json" id="id27">numpy と json で</a></p></li>
+<li><p><a class="reference internal" href="#xarray" id="id28">xarray で</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#id6" id="id29">書式の仕様</a></p>
+<ul>
+<li><p><a class="reference internal" href="#id7" id="id30">ファイル</a></p></li>
+<li><p><a class="reference internal" href="#metadata-json" id="id31">metadata.json の最上位</a></p></li>
+<li><p><a class="reference internal" href="#id8" id="id32">エントリ</a></p></li>
+<li><p><a class="reference internal" href="#id9" id="id33">各エントリの配列とフィールド</a></p></li>
+<li><p><a class="reference internal" href="#id10" id="id34">書き出さない出力</a></p></li>
+<li><p><a class="reference internal" href="#id11" id="id35">単位</a></p></li>
+<li><p><a class="reference internal" href="#id12" id="id36">名前</a></p></li>
+<li><p><a class="reference internal" href="#id13" id="id37">NetCDF の構成</a></p></li>
+<li><p><a class="reference internal" href="#json" id="id38">JSON の値と上限</a></p></li>
+<li><p><a class="reference internal" href="#id14" id="id39">パス</a></p></li>
+<li><p><a class="reference internal" href="#id15" id="id40">入力の記録</a></p></li>
+<li><p><a class="reference internal" href="#id16" id="id41">元ファイルの変化</a></p></li>
+<li><p><a class="reference internal" href="#id17" id="id42">決定性</a></p></li>
+<li><p><a class="reference internal" href="#id18" id="id43">エラーと警告</a></p></li>
+<li><p><a class="reference internal" href="#id19" id="id44">書き出し先と一時ディレクトリ</a></p></li>
+<li><p><a class="reference internal" href="#id20" id="id45">プラットフォーム</a></p></li>
+<li><p><a class="reference internal" href="#id21" id="id46">追加パッケージの版</a></p></li>
+</ul>
+</li>
+</ul>
+</nav>
+<section id="id3">
+<h2><a class="toc-backref" href="#id22" role="doc-backlink"><span class="section-number">2.4.1. </span>はじめに</a><a class="headerlink" href="#id3" title="Link to this heading">¶</a></h2>
+<p>UHFk のチュートリアル（ <code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/UHFk</span></code>）のディレクトリで
+<code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code> を実行したあと:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="n">out</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">,</span> <span class="s2">"export"</span><span class="p">)</span>     <span class="c1"># 新しいディレクトリ "export"</span>
+
+<span class="n">meta</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">out</span><span class="p">,</span> <span class="s2">"metadata.json"</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+<span class="n">arrays</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">out</span> <span class="o">/</span> <span class="s2">"arrays.npz"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">list</span><span class="p">(</span><span class="n">meta</span><span class="p">[</span><span class="s2">"entries"</span><span class="p">]))</span>   <span class="c1"># ['energy', 'scf_status', 'bands', 'uhfk_green', 'uhfk_order']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">meta</span><span class="p">[</span><span class="s2">"entries"</span><span class="p">][</span><span class="s2">"energy"</span><span class="p">][</span><span class="s2">"fields"</span><span class="p">][</span><span class="s2">"total"</span><span class="p">])</span>     <span class="c1"># -2.26618176354...</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">arrays</span><span class="p">[</span><span class="s2">"uhfk_order__charge"</span><span class="p">])</span>     <span class="c1"># [1.99 0.01 0.01 1.99]: 電荷秩序</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">meta</span><span class="p">[</span><span class="s2">"arrays"</span><span class="p">][</span><span class="s2">"uhfk_order__charge"</span><span class="p">][</span><span class="s2">"units"</span><span class="p">])</span>    <span class="c1"># electrons</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">export</span></code> は新しいディレクトリのパスを返します。書き出しの各<em>エントリ</em>は
+<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> の一つの読み込み関数の結果です（ここでは <code class="docutils literal notranslate"><span class="pre">read_energy</span></code>、
+<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>、 <code class="docutils literal notranslate"><span class="pre">read_bands</span></code>、 <code class="docutils literal notranslate"><span class="pre">read_uhfk_green</span></code>、
+<code class="docutils literal notranslate"><span class="pre">read_uhfk_order_parameters</span></code>）。配列は <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__&lt;field&gt;</span></code> という名前で
+保存され、 <code class="docutils literal notranslate"><span class="pre">meta[&quot;arrays&quot;][name]</span></code> がその次元、単位、dtype、形、SHA-256
+ダイジェストを与えます。</p>
+</section>
+<section id="id4">
+<h2><a class="toc-backref" href="#id23" role="doc-backlink"><span class="section-number">2.4.2. </span>書き出しの中身</a><a class="headerlink" href="#id4" title="Link to this heading">¶</a></h2>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>export/
+  metadata.json      すべてのスカラー、単位、次元名、元ファイルのパス、オプション
+  arrays.npz         すべての配列（常に書かれ、numpy だけで読める）
+  arrays.nc          同じ配列の NetCDF-4 版（fmt="netcdf" のときだけ）
+  input/             入力 TOML と相互作用ファイルのコピー
+    toml__input.toml.copy
+    geometry__geom.dat
+    transfer__transfer.dat
+    ...
+</pre></div>
+</div>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> は最後に書かれます。 <strong>書き出しが完全なのは、その
+``metadata.json`` が存在し、解析できるときだけです</strong>（ <a class="reference internal" href="#id19">書き出し先と一時ディレクトリ</a>
+を参照）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> は書き出したすべての配列を持ち、 <code class="docutils literal notranslate"><span class="pre">np.load</span></code> で読めます。
+メンバーは普通の <code class="docutils literal notranslate"><span class="pre">.npy</span></code> ファイルです（pickle されたオブジェクトはありません）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> は <code class="docutils literal notranslate"><span class="pre">fmt=&quot;netcdf&quot;</span></code> のとき <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> に<strong>加えて</strong>書かれます。
+同じ配列を持つので、使うディスク容量は 2 倍になります。必要なエントリだけを
+書き出すには <code class="docutils literal notranslate"><span class="pre">include=</span></code> を使ってください。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">input/</span></code> は入力 TOML ファイルと <code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code> のファイルの
+コピーを持ちます。これは<strong>保存用のスナップショット</strong>で、そのままでは
+実行できません。TOML ファイルは <code class="docutils literal notranslate"><span class="pre">toml__&lt;名前&gt;.toml.copy</span></code> としてコピーされ
+（ <code class="docutils literal notranslate"><span class="pre">find_runs</span></code> が書き出しを計算と取り違えないように）、コピーには新しい名前が
+付きます。 <code class="docutils literal notranslate"><span class="pre">[file.input]</span></code> の開始ファイル（ <code class="docutils literal notranslate"><span class="pre">initial</span></code>、 <code class="docutils literal notranslate"><span class="pre">onebodyg</span></code>、
+<code class="docutils literal notranslate"><span class="pre">geometry_uhf</span></code>、 <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>、 <code class="docutils literal notranslate"><span class="pre">green_init</span></code>、 <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code> など）は
+名前が記録されるだけで<strong>コピーされません</strong>（大きくなりうるため）。
+<a class="reference internal" href="#id15">入力の記録</a> を参照してください。</p></li>
+</ul>
+</section>
+<section id="netcdf">
+<h2><a class="toc-backref" href="#id24" role="doc-backlink"><span class="section-number">2.4.3. </span>NetCDF のための追加パッケージ</a><a class="headerlink" href="#netcdf" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">fmt=&quot;npz&quot;</span></code>（既定）は H-wave 自身の依存パッケージ以外を必要としません。
+<code class="docutils literal notranslate"><span class="pre">fmt=&quot;netcdf&quot;</span></code> には追加パッケージ群（extra） <code class="docutils literal notranslate"><span class="pre">export</span></code> が必要です:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"hwave[export]"</span>
+</pre></div>
+</div>
+<p>この extra は <code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> を書く h5netcdf と h5py、それを読み戻す xarray と
+pandas を入れます。NetCDF の書き出しを始める前に、 <code class="docutils literal notranslate"><span class="pre">export</span></code> は四つのパッケージと
+その版を（インポートせずに）調べ、足りないものや対応外のものをすべて挙げた一つの
+<code class="docutils literal notranslate"><span class="pre">ImportError</span></code> を、それらを入れるコマンドとともに送出します。対応する版の範囲は
+<a class="reference internal" href="#id21">追加パッケージの版</a> にあります。</p>
+<p>H-wave のソースから入れる場合は <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">&quot;.[export]&quot;</span></code>、Poetry なら
+<code class="docutils literal notranslate"><span class="pre">poetry</span> <span class="pre">install</span> <span class="pre">-E</span> <span class="pre">export</span></code> で extra を入れます。</p>
+</section>
+<section id="id5">
+<h2><a class="toc-backref" href="#id25" role="doc-backlink"><span class="section-number">2.4.4. </span>引数</a><a class="headerlink" href="#id5" title="Link to this heading">¶</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">target</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="s2">"npz"</span><span class="p">,</span> <span class="n">include</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">copy_inputs</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+          <span class="n">deterministic</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">legacy</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">with_vectors</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+          <span class="n">order_options</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">point_group</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">lattice_tol</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+          <span class="n">base_dir</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">input_file</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 78.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>引数</p></th>
+<th class="head"><p>意味</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">target</span></code></p></td>
+<td><p>計算: <code class="docutils literal notranslate"><span class="pre">Run</span></code>、その入力 TOML ファイルのパス
+（ <code class="docutils literal notranslate"><span class="pre">open_run(target,</span> <span class="pre">base_dir=base_dir)</span></code> で開きます）、またはその
+ディレクトリ（ <code class="docutils literal notranslate"><span class="pre">discover_run(target,</span> <span class="pre">input_file=input_file,</span>
+<span class="pre">base_dir=base_dir)</span></code> で開きます）。それ以外のファイルは <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>、
+リンク切れのシンボリックリンクと、 <code class="docutils literal notranslate"><span class="pre">input_file</span></code> とともに与えた存在しない
+パスは <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code> です。入力ファイルなしで開いた計算では
+<code class="docutils literal notranslate"><span class="pre">energy</span></code> と、 <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> ファイルがあれば <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> だけを
+書き出します。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dest</span></code></p></td>
+<td><p>新しいディレクトリ。<strong>存在してはいけません</strong>。どんな種類でも既存のパス
+（空のディレクトリ、ファイル、シンボリックリンク、リンク切れのシンボリック
+リンク）は <code class="docutils literal notranslate"><span class="pre">FileExistsError</span></code> になり、上書きのオプションはありません。
+親は既存のディレクトリでなければなりません（そうでなければ
+<code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code>）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fmt</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;npz&quot;</span></code> または <code class="docutils literal notranslate"><span class="pre">&quot;netcdf&quot;</span></code>（ <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> と <code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code>）。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">include</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code>（該当するすべてのエントリ）またはエントリ名（ <a class="reference internal" href="#id8">エントリ</a> ）の
+反復可能オブジェクト。文字列そのものは拒否され（ <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>）、未知の名前や
+重複は <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> です。エントリは常にレジストリの順に書かれます。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">copy_inputs</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: 入力ファイルを <code class="docutils literal notranslate"><span class="pre">input/</span></code> にコピーします。 <code class="docutils literal notranslate"><span class="pre">False</span></code>: ハッシュだけを
+取ります（大きさと SHA-256 を記録し、 <code class="docutils literal notranslate"><span class="pre">input/</span></code> は作りません）。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">deterministic</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: 時刻と環境を省き、書き出しをバイト単位で比べられるようにします
+（ <a class="reference internal" href="#id17">決定性</a> ）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">legacy</span></code></p></td>
+<td><p>これを取る読み込み関数に渡します。古い版の H-wave が書いた出力を、
+<code class="docutils literal notranslate"><span class="pre">legacy_notes</span></code> に挙げた仮定のもとで読みます。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">with_vectors</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_uhfr_eigen</span></code>、 <code class="docutils literal notranslate"><span class="pre">read_bands</span></code>、 <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> に渡します。
+固有ベクトルも書き出します（大きくなります）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">order_options</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">hr.ORDER_OPTION_KEYS</span></code> のキーを持つマッピング: <code class="docutils literal notranslate"><span class="pre">site_positions</span></code>（有限の
+実数、形 <code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">3)</span></code>）、 <code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>（0 以上の整数の 1 次元配列）、
+<code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code>（三つの正の整数のリスト、タプルまたは 1 次元配列。
+長さが違えば <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>）。 <code class="docutils literal notranslate"><span class="pre">bool</span></code> は整数として認めません。
+<code class="docutils literal notranslate"><span class="pre">uhfr_order</span></code> は <code class="docutils literal notranslate"><span class="pre">site_positions</span></code> と <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code>、 <code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code> は
+<code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code> と <code class="docutils literal notranslate"><span class="pre">site_positions</span></code> を使います。予定したどのエントリ
+（該当し、含めるもの）も使わないキーは <code class="docutils literal notranslate"><span class="pre">options.order_options_ignored</span></code> に
+記録され、 <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code> が出ます。使うエントリの読み込み関数がそのあと
+拒否したキーは「使われない」には入りません。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">point_group</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;C4v&quot;</span></code> または <code class="docutils literal notranslate"><span class="pre">&quot;C6v&quot;</span></code>（ <code class="docutils literal notranslate"><span class="pre">hr.POINT_GROUPS</span></code>）: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> の計算で
+<code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> も書き出します。 <code class="docutils literal notranslate"><span class="pre">include</span></code> に <code class="docutils literal notranslate"><span class="pre">&quot;gap_symmetry&quot;</span></code> を入れる
+ときは必須です。 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> の表のない計算では何も増えず、警告も
+出ません。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code> に渡します。 <code class="docutils literal notranslate"><span class="pre">point_group</span></code> と一緒にだけ指定できます。
+指定しなければ読み込み関数の既定値（ <code class="docutils literal notranslate"><span class="pre">1e-6</span></code>）が使われ、
+<code class="docutils literal notranslate"><span class="pre">options.lattice_tol_effective</span></code> に記録されます。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">base_dir</span></code>、 <code class="docutils literal notranslate"><span class="pre">input_file</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">open_run</span></code> / <code class="docutils literal notranslate"><span class="pre">discover_run</span></code> に渡します。 <code class="docutils literal notranslate"><span class="pre">Run</span></code> とは一緒に使えません
+（それ自身の値で開かれています）。 <code class="docutils literal notranslate"><span class="pre">input_file</span></code> はディレクトリとだけ
+使えます。 <code class="docutils literal notranslate"><span class="pre">options.base_dir</span></code> は引数を、
+<code class="docutils literal notranslate"><span class="pre">entries[...].reader_args.base_dir</span></code> は読み込み関数が使った基準
+ディレクトリ（引数で決めたときは計算のルート。 <code class="docutils literal notranslate"><span class="pre">base_dir=</span></code> で開いた
+<code class="docutils literal notranslate"><span class="pre">Run</span></code> でも同じ。そうでなければ <code class="docutils literal notranslate"><span class="pre">null</span></code>）を記録します。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">strict</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">False</span></code>: 読み込み関数が拒否したエントリは飛ばして記録します。 <code class="docutils literal notranslate"><span class="pre">True</span></code>:
+読み込み関数のエラーを送出します（ <a class="reference internal" href="#id18">エラーと警告</a> ）。拒否は計算によって
+起こりうる（格子に合わない <code class="docutils literal notranslate"><span class="pre">order_options</span></code> など）ので、すべてのエントリが
+必要なら <code class="docutils literal notranslate"><span class="pre">strict=True</span></code> を渡すか、 <code class="docutils literal notranslate"><span class="pre">metadata[&quot;skipped&quot;]</span></code> を確かめて
+ください。</p></td>
+</tr>
+</tbody>
+</table>
+<p>すべての引数は計算を開く前に検査されます。値が不正なら <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> または
+<code class="docutils literal notranslate"><span class="pre">TypeError</span></code>、 <code class="docutils literal notranslate"><span class="pre">dest</span></code> については <code class="docutils literal notranslate"><span class="pre">FileExistsError</span></code> または
+<code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code>、extra については <code class="docutils literal notranslate"><span class="pre">ImportError</span></code> です。そのとき何も
+読み書きしません。</p>
+</section>
+<section id="h-wave">
+<h2><a class="toc-backref" href="#id26" role="doc-backlink"><span class="section-number">2.4.5. </span>H-wave なしで書き出しを読む</a><a class="headerlink" href="#h-wave" title="Link to this heading">¶</a></h2>
+<section id="numpy-json">
+<h3><a class="toc-backref" href="#id27" role="doc-backlink">numpy と json で</a><a class="headerlink" href="#numpy-json" title="Link to this heading">¶</a></h3>
+<p>超伝導のチュートリアル（ <code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/SC</span></code>、ここでは 8×8 の
+メッシュ: <code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">=</span> <span class="pre">[8,</span> <span class="pre">8,</span> <span class="pre">1]</span></code>、 <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">64</span></code>）のディレクトリで
+<code class="docutils literal notranslate"><span class="pre">hwave</span> <span class="pre">input.toml</span></code>、 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">input.toml</span></code>、
+<code class="docutils literal notranslate"><span class="pre">hr.export(&quot;input.toml&quot;,</span> <span class="pre">&quot;export&quot;,</span> <span class="pre">fmt=&quot;netcdf&quot;)</span></code> を実行したあと:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">"export/metadata.json"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">meta</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"format"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"hwave-results-export"</span> <span class="ow">and</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"format_version"</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span>
+
+<span class="n">arrays</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"export/arrays.npz"</span><span class="p">)</span>
+<span class="n">name</span> <span class="o">=</span> <span class="s2">"spin_charge__chi_s_total"</span>
+<span class="n">info</span> <span class="o">=</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"arrays"</span><span class="p">][</span><span class="n">name</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s2">"dims"</span><span class="p">],</span> <span class="n">info</span><span class="p">[</span><span class="s2">"units"</span><span class="p">])</span>
+<span class="c1"># ['spin_charge__dim_freq', 'spin_charge__dim_q'] inverse_energy_per_cell</span>
+
+<span class="n">chi</span> <span class="o">=</span> <span class="n">arrays</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>                                    <span class="c1"># complex128, [freq, q]</span>
+<span class="n">fields</span> <span class="o">=</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"entries"</span><span class="p">][</span><span class="s2">"spin_charge"</span><span class="p">][</span><span class="s2">"fields"</span><span class="p">]</span>
+<span class="n">static</span> <span class="o">=</span> <span class="n">fields</span><span class="p">[</span><span class="s2">"freq_static_position"</span><span class="p">]</span>               <span class="c1"># iw = 0 の位置</span>
+<span class="n">q</span> <span class="o">=</span> <span class="n">arrays</span><span class="p">[</span><span class="s2">"spin_charge__q_fractional"</span><span class="p">]</span>               <span class="c1"># [q, basis]</span>
+<span class="n">i</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="n">chi</span><span class="p">[</span><span class="n">static</span><span class="p">]</span><span class="o">.</span><span class="n">real</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">chi</span><span class="p">[</span><span class="n">static</span><span class="p">,</span> <span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">real</span><span class="p">)</span>                      <span class="c1"># [-0.5 0. 0.] 3.63008476...</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> ではどの配列も dtype を保ちます（複素数は複素数、bool は bool、
+整数は幅もそのまま）。配列の次元名は
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;arrays&quot;][name][&quot;dims&quot;]</span></code>、それに付随するスカラー（ここでは静的な
+振動数の位置）は <code class="docutils literal notranslate"><span class="pre">meta[&quot;entries&quot;][entry][&quot;fields&quot;]</span></code> にあります。</p>
+</section>
+<section id="xarray">
+<h3><a class="toc-backref" href="#id28" role="doc-backlink">xarray で</a><a class="headerlink" href="#xarray" title="Link to this heading">¶</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">xarray</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">xr</span>
+
+<span class="n">ds</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">open_dataset</span><span class="p">(</span><span class="s2">"export/arrays.nc"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"h5netcdf"</span><span class="p">)</span>
+
+<span class="c1"># 複素数の配列は二つの実数の変数として保存されている</span>
+<span class="n">name</span> <span class="o">=</span> <span class="s2">"spin_charge__chi_s_total"</span>
+<span class="n">chi</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="n">name</span> <span class="o">+</span> <span class="s2">"__real"</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">ds</span><span class="p">[</span><span class="n">name</span> <span class="o">+</span> <span class="s2">"__imag"</span><span class="p">]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">chi</span><span class="o">.</span><span class="n">dims</span><span class="p">,</span> <span class="n">ds</span><span class="p">[</span><span class="n">name</span> <span class="o">+</span> <span class="s2">"__real"</span><span class="p">]</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"units"</span><span class="p">])</span>
+
+<span class="c1"># 松原の添字で選ぶ: 振動数の次元のインデックスにする</span>
+<span class="n">chi</span> <span class="o">=</span> <span class="n">chi</span><span class="o">.</span><span class="n">swap_dims</span><span class="p">({</span><span class="s2">"spin_charge__dim_freq"</span><span class="p">:</span> <span class="s2">"spin_charge__freq_matsubara"</span><span class="p">})</span>
+<span class="n">static</span> <span class="o">=</span> <span class="n">chi</span><span class="o">.</span><span class="n">sel</span><span class="p">(</span><span class="n">spin_charge__freq_matsubara</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">i</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">static</span><span class="o">.</span><span class="n">real</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="s2">"spin_charge__dim_q"</span><span class="p">))</span>
+<span class="c1"># q_fractional の次元は [q, basis]: データセットから取る</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">ds</span><span class="p">[</span><span class="s2">"spin_charge__q_fractional"</span><span class="p">][</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="n">static</span><span class="p">[</span><span class="n">i</span><span class="p">]</span><span class="o">.</span><span class="n">real</span><span class="p">))</span>
+
+<span class="c1"># ファイルのすべての複素数の配列を組み立て直す</span>
+<span class="n">pairs</span> <span class="o">=</span> <span class="p">{</span><span class="n">v</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"complex_name"</span><span class="p">]</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">ds</span><span class="o">.</span><span class="n">data_vars</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="k">if</span> <span class="s2">"complex_name"</span> <span class="ow">in</span> <span class="n">v</span><span class="o">.</span><span class="n">attrs</span><span class="p">}</span>
+<span class="n">values</span> <span class="o">=</span> <span class="p">{</span><span class="n">n</span><span class="p">:</span> <span class="n">ds</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="s2">"__real"</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">ds</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="s2">"__imag"</span><span class="p">]</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">pairs</span><span class="p">)}</span>
+<span class="n">ds</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>軸（ <code class="docutils literal notranslate"><span class="pre">freq_matsubara</span></code>、 <code class="docutils literal notranslate"><span class="pre">q_fractional</span></code>、 <code class="docutils literal notranslate"><span class="pre">k_cart</span></code> など）は<em>インデックスでない</em>
+座標です。次元に対して <code class="docutils literal notranslate"><span class="pre">.sel</span></code> を使うには、まず <code class="docutils literal notranslate"><span class="pre">swap_dims</span></code>（1 次元の座標）
+または <code class="docutils literal notranslate"><span class="pre">set_index</span></code> が必要です。 <code class="docutils literal notranslate"><span class="pre">q_fractional</span></code> <code class="docutils literal notranslate"><span class="pre">[q,</span> <span class="pre">basis]</span></code> のような 2 次元の
+座標はインデックスにできないので、位置を numpy で求めて <code class="docutils literal notranslate"><span class="pre">.isel</span></code> を使って
+ください。このような 2 次元の座標はデータセットの座標ですが、その次元の一つを
+持たないデータ配列の座標ではありません（ <code class="docutils literal notranslate"><span class="pre">q_fractional</span></code> <code class="docutils literal notranslate"><span class="pre">[q,</span> <span class="pre">basis]</span></code> は
+<code class="docutils literal notranslate"><span class="pre">chi_s_total</span></code> <code class="docutils literal notranslate"><span class="pre">[freq,</span> <span class="pre">q]</span></code> の座標ではない）。 <code class="docutils literal notranslate"><span class="pre">ds</span></code> から取ってください。
+bool の配列は bool として戻ります（属性 <code class="docutils literal notranslate"><span class="pre">dtype</span> <span class="pre">=</span> <span class="pre">&quot;bool&quot;</span></code> を付けた int8
+として保存されています）。保存されたとおりの値（int8 の 0 と 1、座標も普通の
+変数として）を見るには <code class="docutils literal notranslate"><span class="pre">xr.open_dataset(...,</span> <span class="pre">decode_cf=False)</span></code> で開きます。</p>
+</section>
+</section>
+<section id="id6">
+<h2><a class="toc-backref" href="#id29" role="doc-backlink"><span class="section-number">2.4.6. </span>書式の仕様</a><a class="headerlink" href="#id6" title="Link to this heading">¶</a></h2>
+<p>この節は <code class="docutils literal notranslate"><span class="pre">hwave-results-export</span></code> 第 1 版の、内容 <code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code>（一つの計算）の
+仕様です。読む側はまず <code class="docutils literal notranslate"><span class="pre">format</span></code>、 <code class="docutils literal notranslate"><span class="pre">format_version</span></code>、 <code class="docutils literal notranslate"><span class="pre">content</span></code> を
+確かめてください。</p>
+<section id="id7">
+<h3><a class="toc-backref" href="#id30" role="doc-backlink">ファイル</a><a class="headerlink" href="#id7" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">metadata.json</span></code>: UTF-8 の JSON。
+<code class="docutils literal notranslate"><span class="pre">json.dumps(meta,</span> <span class="pre">indent=1,</span> <span class="pre">ensure_ascii=False,</span> <span class="pre">allow_nan=False)</span></code> に改行を
+加えて書かれ、 <code class="docutils literal notranslate"><span class="pre">NaN</span></code> や <code class="docutils literal notranslate"><span class="pre">Infinity</span></code> のリテラルは決して含みません。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code>: <code class="docutils literal notranslate"><span class="pre">.npy</span></code> のメンバー <code class="docutils literal notranslate"><span class="pre">&lt;配列名&gt;.npy</span></code> からなる ZIP ファイル
+（無圧縮、ZIP64）で、pickle なしで書かれます。各メンバーの時刻は
+1980-01-01 00:00:00、モードは 0644 です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code>（ <code class="docutils literal notranslate"><span class="pre">fmt=&quot;netcdf&quot;</span></code> のときだけ）: NetCDF-4/HDF5。 <a class="reference internal" href="#id13">NetCDF の構成</a>
+を参照してください。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">input/</span></code>: <a class="reference internal" href="#id15">入力の記録</a> を参照してください。</p></li>
+</ul>
+</section>
+<section id="metadata-json">
+<h3><a class="toc-backref" href="#id31" role="doc-backlink">metadata.json の最上位</a><a class="headerlink" href="#metadata-json" title="Link to this heading">¶</a></h3>
+<p>キーは次の順に並びます:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 75.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>キー</p></th>
+<th class="head"><p>値</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">format</span></code>、 <code class="docutils literal notranslate"><span class="pre">format_version</span></code>、 <code class="docutils literal notranslate"><span class="pre">content</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;hwave-results-export&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">1</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code>（ <code class="docutils literal notranslate"><span class="pre">&quot;scan&quot;</span></code> は
+多数の計算の表のために予約されています。計画中）。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">reader_version</span></code>、 <code class="docutils literal notranslate"><span class="pre">inventory_schema_version</span></code>、 <code class="docutils literal notranslate"><span class="pre">hwave_version</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> の読み込み関数の版（ <code class="docutils literal notranslate"><span class="pre">&quot;1&quot;</span></code>）、埋め込んだ一覧の版
+（ <code class="docutils literal notranslate"><span class="pre">1</span></code>）、H-wave の版（書き出したコードの <code class="docutils literal notranslate"><span class="pre">hwave.__version__</span></code>。
+H-wave のほかの来歴の記録と同じ）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">created</span></code>、 <code class="docutils literal notranslate"><span class="pre">deterministic</span></code></p></td>
+<td><p>書き出しの UTC 時刻（ISO 8601、秒まで）。 <code class="docutils literal notranslate"><span class="pre">deterministic</span></code> のときは
+<code class="docutils literal notranslate"><span class="pre">null</span></code>。それとオプションそのもの。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">options</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fmt</span></code>、 <code class="docutils literal notranslate"><span class="pre">include</span></code>（レジストリ順のリストまたは <code class="docutils literal notranslate"><span class="pre">null</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">copy_inputs</span></code>、 <code class="docutils literal notranslate"><span class="pre">legacy</span></code>、 <code class="docutils literal notranslate"><span class="pre">with_vectors</span></code>、 <code class="docutils literal notranslate"><span class="pre">order_options</span></code>、
+<code class="docutils literal notranslate"><span class="pre">order_options_ignored</span></code>（整列済み）、 <code class="docutils literal notranslate"><span class="pre">point_group</span></code>、
+<code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code>、 <code class="docutils literal notranslate"><span class="pre">lattice_tol_effective</span></code>（点群がなければ <code class="docutils literal notranslate"><span class="pre">null</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">strict</span></code>、 <code class="docutils literal notranslate"><span class="pre">base_dir</span></code>（引数をパス対応表のキーで、または <code class="docutils literal notranslate"><span class="pre">null</span></code>）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">source</span></code></p></td>
+<td><p>計算の <code class="docutils literal notranslate"><span class="pre">input_path</span></code>（パス対応表のキーまたは <code class="docutils literal notranslate"><span class="pre">null</span></code>）、 <code class="docutils literal notranslate"><span class="pre">mode</span></code>、
+<code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">config_source</span></code>、 <code class="docutils literal notranslate"><span class="pre">base_dir_source</span></code>。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">paths</span></code></p></td>
+<td><p>パス対応表（ <a class="reference internal" href="#id14">パス</a> ）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">files</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">{&quot;arrays.npz&quot;:</span> <span class="pre">{&quot;members&quot;:</span> <span class="pre">n}}</span></code>、NetCDF があれば加えて
+<code class="docutils literal notranslate"><span class="pre">&quot;arrays.nc&quot;:</span> <span class="pre">{&quot;variables&quot;:</span> <span class="pre">n,</span> <span class="pre">&quot;dimensions&quot;:</span> <span class="pre">m,</span> <span class="pre">&quot;writer&quot;:</span>
+<span class="pre">&quot;h5netcdf&quot;}</span></code>。 <code class="docutils literal notranslate"><span class="pre">n</span></code> は 0 のこともあります。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">conventions</span></code></p></td>
+<td><p>このページの規則を繰り返す文章: <code class="docutils literal notranslate"><span class="pre">units</span></code>（単位の語彙、 <a class="reference internal" href="#id11">単位</a> ）、
+<code class="docutils literal notranslate"><span class="pre">names</span></code>、 <code class="docutils literal notranslate"><span class="pre">complex_netcdf</span></code>、 <code class="docutils literal notranslate"><span class="pre">bool_netcdf</span></code>、 <code class="docutils literal notranslate"><span class="pre">paths</span></code>、
+<code class="docutils literal notranslate"><span class="pre">json</span></code>。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">entries</span></code></p></td>
+<td><p>書き出した各エントリのオブジェクト。レジストリの順（下記）。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">arrays</span></code></p></td>
+<td><p>各配列のオブジェクト。書いた順（下記）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skipped</span></code></p></td>
+<td><p>読み込み関数が拒否したエントリ:
+<code class="docutils literal notranslate"><span class="pre">{&quot;entry&quot;,</span> <span class="pre">&quot;output_keys&quot;,</span> <span class="pre">&quot;error&quot;,</span> <span class="pre">&quot;message&quot;}</span></code>（ <code class="docutils literal notranslate"><span class="pre">error</span></code> は例外の
+クラス名）。エントリが必ず要るときは、これを確かめるか <code class="docutils literal notranslate"><span class="pre">strict=True</span></code> で
+書き出してください。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">not_exported</span></code></p></td>
+<td><p>書き出さなかったものとその理由: <code class="docutils literal notranslate"><span class="pre">{&quot;kind&quot;,</span> <span class="pre">&quot;name&quot;,</span> <span class="pre">&quot;reason&quot;}</span></code>。
+<code class="docutils literal notranslate"><span class="pre">kind</span></code> は <code class="docutils literal notranslate"><span class="pre">&quot;entry&quot;</span></code>（ <code class="docutils literal notranslate"><span class="pre">&quot;not</span> <span class="pre">included&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;needs</span> <span class="pre">the</span> <span class="pre">input</span>
+<span class="pre">file&quot;</span></code>）、 <code class="docutils literal notranslate"><span class="pre">&quot;output_key&quot;</span></code>（どのエントリも読まない出力、
+<a class="reference internal" href="#id10">書き出さない出力</a> 。入力ファイルがあるときだけエントリが読む出力は
+<code class="docutils literal notranslate"><span class="pre">&quot;needs</span> <span class="pre">the</span> <span class="pre">input</span> <span class="pre">file&quot;</span></code>）、または <code class="docutils literal notranslate"><span class="pre">&quot;input&quot;</span></code>（ <code class="docutils literal notranslate"><span class="pre">&quot;the</span> <span class="pre">run</span> <span class="pre">was</span> <span class="pre">opened</span>
+<span class="pre">without</span> <span class="pre">its</span> <span class="pre">input</span> <span class="pre">file&quot;</span></code>）。計算に該当しないエントリは挙げません。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">inputs</span></code></p></td>
+<td><p>入力の記録（ <a class="reference internal" href="#id15">入力の記録</a> ）。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">changed_during_export</span></code></p></td>
+<td><p>書き出しの間に変わった元ファイル（ <a class="reference internal" href="#id16">元ファイルの変化</a> ）。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">truncation_notes</span></code></p></td>
+<td><p>JSON の規則の上限で短くした値のすべて（ <a class="reference internal" href="#json">JSON の値と上限</a> ）。なければ
+<code class="docutils literal notranslate"><span class="pre">[]</span></code>。</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">inventory</span></code></p></td>
+<td><p>計算の一覧（ <code class="docutils literal notranslate"><span class="pre">hr.inventory(run).to_dict()</span></code>、書式
+<code class="docutils literal notranslate"><span class="pre">hwave-results-inventory</span></code> 第 1 版）を<strong>そのまま</strong>。独自のパスの規則
+（ <code class="docutils literal notranslate"><span class="pre">path_base</span></code> からの相対パス、その外は絶対パス）と、有限でない数の独自の
+文字列（ <code class="docutils literal notranslate"><span class="pre">&quot;nan&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;inf&quot;</span></code>）を持ちます。このページの JSON の規則と
+上限はこれには適用しません。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">environment</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">{&quot;python&quot;,</span> <span class="pre">&quot;numpy&quot;}</span></code>、 <code class="docutils literal notranslate"><span class="pre">fmt=&quot;netcdf&quot;</span></code> では加えて <code class="docutils literal notranslate"><span class="pre">&quot;h5netcdf&quot;</span></code> と
+<code class="docutils literal notranslate"><span class="pre">&quot;h5py&quot;</span></code>（ <code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> を書いた版。npz の書き出しには決して
+含まれません）。 <code class="docutils literal notranslate"><span class="pre">deterministic</span></code> のときは <code class="docutils literal notranslate"><span class="pre">null</span></code>。</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">entries[&lt;entry&gt;]</span></code> のキーは <code class="docutils literal notranslate"><span class="pre">reader</span></code>（呼んだ公開関数）、 <code class="docutils literal notranslate"><span class="pre">reader_args</span></code>
+（渡したキーワード引数と、読み込み関数が使った基準ディレクトリ <code class="docutils literal notranslate"><span class="pre">base_dir</span></code> を
+パス対応表のキーまたは <code class="docutils literal notranslate"><span class="pre">null</span></code> で）、 <code class="docutils literal notranslate"><span class="pre">output_keys</span></code>（エントリが読む計算の
+出力キー）、 <code class="docutils literal notranslate"><span class="pre">sources</span></code>（読み込み関数が実際に読んだファイル、パス対応表の
+キーで。出力でないファイル、例えば <code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code> の Geometry ファイルや
+<code class="docutils literal notranslate"><span class="pre">bands</span></code> の energy ファイルも含みえます）、 <code class="docutils literal notranslate"><span class="pre">arrays</span></code>（その配列の名前）、
+<code class="docutils literal notranslate"><span class="pre">fields</span></code>（スカラーの結果）、 <code class="docutils literal notranslate"><span class="pre">units</span></code>（単位のあるフィールドの
+<code class="docutils literal notranslate"><span class="pre">{field:</span> <span class="pre">単位キー}</span></code>）、 <code class="docutils literal notranslate"><span class="pre">notes</span></code>（書き出しと読み込み関数からの自由な文章。
+配列がない理由など）、 <code class="docutils literal notranslate"><span class="pre">legacy_notes</span></code>、 <code class="docutils literal notranslate"><span class="pre">provenance</span></code>（スピン軌道
+アーカイブの来歴の記録、または <code class="docutils literal notranslate"><span class="pre">null</span></code>）、 <code class="docutils literal notranslate"><span class="pre">meta</span></code>（読み込み関数自身の
+<code class="docutils literal notranslate"><span class="pre">meta</span></code> を JSON の規則で。 <code class="docutils literal notranslate"><span class="pre">homo_lumo_note</span></code> のような独自の注記を持つことが
+あり、それは <code class="docutils literal notranslate"><span class="pre">notes</span></code> には写しません）です。</p>
+<p><code class="docutils literal notranslate"><span class="pre">arrays[&lt;name&gt;]</span></code> のキーは <code class="docutils literal notranslate"><span class="pre">entry</span></code>、 <code class="docutils literal notranslate"><span class="pre">field</span></code>、 <code class="docutils literal notranslate"><span class="pre">component</span></code> と
+<code class="docutils literal notranslate"><span class="pre">component_original</span></code>（名前に動的な成分がなければ <code class="docutils literal notranslate"><span class="pre">null</span></code>）、 <code class="docutils literal notranslate"><span class="pre">dims</span></code>
+（次元の完全な名前）、 <code class="docutils literal notranslate"><span class="pre">shape</span></code>、 <code class="docutils literal notranslate"><span class="pre">dtype</span></code>（numpy の <code class="docutils literal notranslate"><span class="pre">dtype.str</span></code>、例:
+<code class="docutils literal notranslate"><span class="pre">&quot;&lt;c16&quot;</span></code>）、 <code class="docutils literal notranslate"><span class="pre">units</span></code>（単位キー）、 <code class="docutils literal notranslate"><span class="pre">role</span></code>（ <code class="docutils literal notranslate"><span class="pre">&quot;data&quot;</span></code> または
+<code class="docutils literal notranslate"><span class="pre">&quot;coordinate&quot;</span></code>）、 <code class="docutils literal notranslate"><span class="pre">description</span></code>、 <code class="docutils literal notranslate"><span class="pre">sha256</span></code>（C 順で <code class="docutils literal notranslate"><span class="pre">dtype</span></code> の
+バイト順の、配列の生のバッファ、つまり <code class="docutils literal notranslate"><span class="pre">np.ascontiguousarray(a).tobytes()</span></code>
+の。ヘッダを加える <code class="docutils literal notranslate"><span class="pre">.npy</span></code> のメンバーのものではありません）、
+<code class="docutils literal notranslate"><span class="pre">netcdf</span></code>（ <code class="docutils literal notranslate"><span class="pre">{&quot;name&quot;:</span> <span class="pre">...}</span></code>、 <code class="docutils literal notranslate"><span class="pre">{&quot;real&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;imag&quot;:</span> <span class="pre">...}</span></code>、NetCDF が
+なければ <code class="docutils literal notranslate"><span class="pre">null</span></code>）、 <code class="docutils literal notranslate"><span class="pre">netcdf_coordinate</span></code>（ <code class="docutils literal notranslate"><span class="pre">&quot;variable&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;file&quot;</span></code>
+または <code class="docutils literal notranslate"><span class="pre">null</span></code>、 <a class="reference internal" href="#id13">NetCDF の構成</a> ）です。</p>
+</section>
+<section id="id8">
+<h3><a class="toc-backref" href="#id32" role="doc-backlink">エントリ</a><a class="headerlink" href="#id8" title="Link to this heading">¶</a></h3>
+<p>レジストリには 17 のエントリが次の順に並びます（ <code class="docutils literal notranslate"><span class="pre">hr.EXPORT_ENTRIES</span></code>）。
+エントリは、計算のモードがそのモードの一つで（ <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> のエントリは、入力に
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> の表があれば任意のモード）、その出力キーのどれかが書かれていれば
+書き出されます。入力ファイルなしで開いた計算ではモードを問わず、 <code class="docutils literal notranslate"><span class="pre">energy</span></code> を
+読み、 <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> はその <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> ファイルからだけ読み（他の状態の元は
+入力を要する）、出力のある他のエントリは <code class="docutils literal notranslate"><span class="pre">not_exported</span></code> に
+&quot;needs the input file&quot; として挙げます。</p>
+<table class="docutils align-default" id="results-export-entries">
+<colgroup>
+<col style="width: 18.0%" />
+<col style="width: 30.0%" />
+<col style="width: 17.0%" />
+<col style="width: 35.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>エントリ</p></th>
+<th class="head"><p>読み込み関数（キーワード引数）</p></th>
+<th class="head"><p>モード</p></th>
+<th class="head"><p>出力キー（どれか）</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_energy</span></code></p></td>
+<td><p>UHFr、UHFk、FLEX。入力ファイルなしでも</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">energy</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scf_status</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code></p></td>
+<td><p>UHFr、UHFk、FLEX。入力ファイルなしでは <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> からだけ</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">scf_status</span></code>、 <code class="docutils literal notranslate"><span class="pre">print_check</span></code>、 <code class="docutils literal notranslate"><span class="pre">energy</span></code>、 <code class="docutils literal notranslate"><span class="pre">green</span></code>、
+<code class="docutils literal notranslate"><span class="pre">sigma</span></code>、 <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、 <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>、 <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、 <code class="docutils literal notranslate"><span class="pre">chiq</span></code>（FLEX では
+読み込み関数が読むとき。下記）、 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uhfr_eigen</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_uhfr_eigen</span></code>（ <code class="docutils literal notranslate"><span class="pre">with_vectors</span></code>）</p></td>
+<td><p>UHFr</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">eigen:sz-free</span></code>、 <code class="docutils literal notranslate"><span class="pre">eigen:spin-up</span></code>、 <code class="docutils literal notranslate"><span class="pre">eigen:spin-down</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uhfr_green</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_uhfr_green</span></code></p></td>
+<td><p>UHFr</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">green</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uhfr_order</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_uhfr_order_parameters</span></code>（ <code class="docutils literal notranslate"><span class="pre">site_positions</span></code>、
+<code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code>）</p></td>
+<td><p>UHFr</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">green</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bands</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_bands</span></code>（ <code class="docutils literal notranslate"><span class="pre">with_vectors</span></code>、 <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>UHFk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">eigen</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uhfk_green</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_uhfk_green</span></code>（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>UHFk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">green</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_uhfk_order_parameters</span></code>（ <code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>、
+<code class="docutils literal notranslate"><span class="pre">site_positions</span></code>、 <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>UHFk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">green</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi0q</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_chi0q</span></code>（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>RPA、FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chi0q</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chiq</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_chiq</span></code>（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>RPA。FLEX はスピン軌道モードのとき</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chiq</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">spin_charge</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>RPA、FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chiq</span></code>。FLEX（スピン軌道でない）: <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、 <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flex_green</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_flex_green</span></code>（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">green</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_flex_sigma</span></code>（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">sigma</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bond_archive</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code>（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pairing_eigenvalues</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code>（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code>）</p></td>
+<td><p>任意（ <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> があるとき）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">eliashberg:eigenvalue</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pairing_gap</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code>、 <code class="docutils literal notranslate"><span class="pre">with_vectors</span></code>）</p></td>
+<td><p>任意（ <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> があるとき）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">eliashberg:gap</span></code>、 <code class="docutils literal notranslate"><span class="pre">eliashberg:gap_npz</span></code>、 <code class="docutils literal notranslate"><span class="pre">eliashberg:gap_dynamic</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code>（ <code class="docutils literal notranslate"><span class="pre">point_group</span></code>、 <code class="docutils literal notranslate"><span class="pre">legacy</span></code>、 <code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code>）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pairing_gap</span></code> と同じ。 <code class="docutils literal notranslate"><span class="pre">point_group</span></code> があるときだけ</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pairing_gap</span></code> と同じ</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="id9">
+<h3><a class="toc-backref" href="#id33" role="doc-backlink">各エントリの配列とフィールド</a><a class="headerlink" href="#id9" title="Link to this heading">¶</a></h3>
+<p>各配列は <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__&lt;field&gt;</span></code> として書かれます。以下では、フィールド、その次元
+（接頭辞 <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__dim_</span></code> を除く）、単位、H-wave が現在与える dtype を示します
+（実際に書かれた dtype は <code class="docutils literal notranslate"><span class="pre">arrays[name].dtype</span></code> にあります）。「(c)」は座標
+（ <code class="docutils literal notranslate"><span class="pre">role</span></code> が <code class="docutils literal notranslate"><span class="pre">&quot;coordinate&quot;</span></code>）を表します。読み込み関数が与えられない配列
+（ファイルにない）は省かれ、その理由がエントリの <code class="docutils literal notranslate"><span class="pre">notes</span></code> に入ります。求めなかった
+配列（ <code class="docutils literal notranslate"><span class="pre">with_vectors</span></code>）や計算に該当しない配列（SubShape のない計算の副格子の
+配列）は注記なしに単に現れません。配列はどれも bool、int8〜int64、uint8〜uint64、
+float32、float64、complex64、complex128 のいずれかで、 <code class="docutils literal notranslate"><span class="pre">dtype</span></code> のバイト順です。
+フィールドは <code class="docutils literal notranslate"><span class="pre">entries[&lt;entry&gt;].fields</span></code> のスカラーまたは小さな構造で、その単位は
+<code class="docutils literal notranslate"><span class="pre">entries[&lt;entry&gt;].units</span></code> にあります。フィールドや <code class="docutils literal notranslate"><span class="pre">meta</span></code> の中の ndarray は
+JSON の規則で書かれます。数値で 4096 要素以下なら入れ子のリスト、そうでなければ
+<code class="docutils literal notranslate"><span class="pre">omitted_array</span></code> の印です（切り詰めではないので <code class="docutils literal notranslate"><span class="pre">truncation_notes</span></code> には
+挙げません）。</p>
+<p>次元 <code class="docutils literal notranslate"><span class="pre">basis</span></code> は、単位が示すとおり、格子ベクトル <strong>a</strong><sub>i</sub>
+（ <code class="docutils literal notranslate"><span class="pre">site_positions</span></code>、 <code class="docutils literal notranslate"><span class="pre">r_index</span></code>、 <code class="docutils literal notranslate"><span class="pre">delta_r</span></code>）または逆格子ベクトル
+<strong>b</strong><sub>i</sub>（ <code class="docutils literal notranslate"><span class="pre">q_*</span></code>、 <code class="docutils literal notranslate"><span class="pre">k_*</span></code>、 <code class="docutils literal notranslate"><span class="pre">q_frac</span></code>）の軸の番号 <em>i</em> です。
+<code class="docutils literal notranslate"><span class="pre">xyz</span></code> はデカルト座標の軸です。</p>
+<p>三つの配列の組は共通です:</p>
+<dl class="simple">
+<dt>FREQ（松原振動数の軸）</dt><dd><p><code class="docutils literal notranslate"><span class="pre">freq_index</span></code> int64 <code class="docutils literal notranslate"><span class="pre">[freq]</span></code> index（c。保存された添字 <em>n</em>、[0, <code class="docutils literal notranslate"><span class="pre">nmat</span></code>)、
+保存の順）。 <code class="docutils literal notranslate"><span class="pre">freq_matsubara</span></code> int64 <code class="docutils literal notranslate"><span class="pre">[freq]</span></code> index（c。松原の整数
+<em>m</em> = <em>n</em> − <code class="docutils literal notranslate"><span class="pre">nmat</span></code> // 2）。 <code class="docutils literal notranslate"><span class="pre">freq_values</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[freq]</span></code> energy（c。
+各振動数の実数 ν または ω で、振動数はその <em>i</em> 倍。 <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code> から始めた
+RPA の計算では省かれ、
+注記 &quot;frequency values unknown: run started from chi0q_init&quot; が付きます）。
+フィールド <code class="docutils literal notranslate"><span class="pre">freq_statistics</span></code>（ <code class="docutils literal notranslate"><span class="pre">&quot;boson&quot;</span></code> または <code class="docutils literal notranslate"><span class="pre">&quot;fermion&quot;</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">freq_nmat</span></code>、 <code class="docutils literal notranslate"><span class="pre">freq_T</span></code>（energy。不明なら <code class="docutils literal notranslate"><span class="pre">null</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">freq_static_position</span></code>（ボソンの軸での静的な振動数の位置。保存されて
+いないときとフェルミオンの軸では <code class="docutils literal notranslate"><span class="pre">null</span></code>）。</p>
+</dd>
+<dt>QGRID（運動量のメッシュ）</dt><dd><p><code class="docutils literal notranslate"><span class="pre">q_index</span></code> int64 <code class="docutils literal notranslate"><span class="pre">[q,</span> <span class="pre">basis]</span></code> index（c）。 <code class="docutils literal notranslate"><span class="pre">q_fractional</span></code> float64
+<code class="docutils literal notranslate"><span class="pre">[q,</span> <span class="pre">basis]</span></code> reciprocal_fractional（c、範囲 [−½, ½)）。 <code class="docutils literal notranslate"><span class="pre">q_unit</span></code> float64
+<code class="docutils literal notranslate"><span class="pre">[basis,</span> <span class="pre">xyz]</span></code> inverse_length（逆格子の各基本ベクトルに沿ったメッシュの
+デカルト座標での刻み <code class="docutils literal notranslate"><span class="pre">b_i</span> <span class="pre">/</span> <span class="pre">N_i</span></code> を行に、2π 込み。デカルト座標の q は
+<code class="docutils literal notranslate"><span class="pre">q_index</span> <span class="pre">&#64;</span> <span class="pre">q_unit</span></code> で、 <code class="docutils literal notranslate"><span class="pre">q_fractional</span> <span class="pre">&#64;</span> <span class="pre">q_unit</span></code> ではありません）。
+フィールド <code class="docutils literal notranslate"><span class="pre">q_shape</span></code>。</p>
+</dd>
+<dt>ORDER（スピンと電荷の秩序）</dt><dd><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code> int64 <code class="docutils literal notranslate"><span class="pre">[orb]</span></code> index。 <code class="docutils literal notranslate"><span class="pre">site_positions</span></code> float64
+<code class="docutils literal notranslate"><span class="pre">[site,</span> <span class="pre">basis]</span></code> lattice_fractional（与えられたか分かるときだけ）。
+<code class="docutils literal notranslate"><span class="pre">charge</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[site]</span></code> electrons。 <code class="docutils literal notranslate"><span class="pre">spin</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[site,</span>
+<span class="pre">spin_xyz]</span></code> hbar。 <code class="docutils literal notranslate"><span class="pre">moment</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[site]</span></code> hbar。 <code class="docutils literal notranslate"><span class="pre">uniform</span></code> float64
+<code class="docutils literal notranslate"><span class="pre">[spin_xyz]</span></code> hbar。 <code class="docutils literal notranslate"><span class="pre">q_frac</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[q_order,</span> <span class="pre">basis]</span></code>
+reciprocal_fractional（c、範囲 (−½, ½]。厳密な値は <code class="docutils literal notranslate"><span class="pre">&quot;p/q&quot;</span></code> の文字列として
+フィールド <code class="docutils literal notranslate"><span class="pre">q_frac_exact</span></code> に）。 <code class="docutils literal notranslate"><span class="pre">spin_fourier</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[q_order,</span>
+<span class="pre">spin_xyz]</span></code> hbar。 <code class="docutils literal notranslate"><span class="pre">spin_amplitude</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[q_order]</span></code> hbar。
+<code class="docutils literal notranslate"><span class="pre">charge_fourier</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[q_order]</span></code> electrons。 <code class="docutils literal notranslate"><span class="pre">charge_amplitude</span></code>
+float64 <code class="docutils literal notranslate"><span class="pre">[q_order]</span></code> electrons。 <code class="docutils literal notranslate"><span class="pre">staggered</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[spin_xyz]</span></code>
+hbar。フィールド <code class="docutils literal notranslate"><span class="pre">uniform_norm</span></code>、 <code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code>、
+<code class="docutils literal notranslate"><span class="pre">staggered_norm</span></code>（hbar）、 <code class="docutils literal notranslate"><span class="pre">charge_order_amplitude</span></code>（electrons）、
+<code class="docutils literal notranslate"><span class="pre">spin_ordering_vector</span></code>、 <code class="docutils literal notranslate"><span class="pre">charge_ordering_vector</span></code>（三つの <code class="docutils literal notranslate"><span class="pre">&quot;p/q&quot;</span></code> の
+文字列で、逆格子の基底での成分、 <code class="docutils literal notranslate"><span class="pre">q_frac</span></code> と同じく (−½, ½]。なければ
+<code class="docutils literal notranslate"><span class="pre">null</span></code>）、 <code class="docutils literal notranslate"><span class="pre">q_frac_exact</span></code>、 <code class="docutils literal notranslate"><span class="pre">cell_shape</span></code>、 <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code>、
+<code class="docutils literal notranslate"><span class="pre">n_cell</span></code>、 <code class="docutils literal notranslate"><span class="pre">transverse_available</span></code>、 <code class="docutils literal notranslate"><span class="pre">units_text</span></code>（読み込み関数の
+単位の説明文）。</p>
+</dd>
+</dl>
+<p>各エントリ:</p>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">energy</span></code></dt><dd><p>配列なし。フィールド <code class="docutils literal notranslate"><span class="pre">values</span></code>（energy ファイルの各行を <code class="docutils literal notranslate"><span class="pre">[key,</span> <span class="pre">value]</span></code>
+の組で、ファイルの順に）、 <code class="docutils literal notranslate"><span class="pre">total</span></code>、 <code class="docutils literal notranslate"><span class="pre">band</span></code>、 <code class="docutils literal notranslate"><span class="pre">free_total</span></code>、
+<code class="docutils literal notranslate"><span class="pre">free_band</span></code>、 <code class="docutils literal notranslate"><span class="pre">mu</span></code>（energy）、 <code class="docutils literal notranslate"><span class="pre">ncond</span></code>（electrons）、 <code class="docutils literal notranslate"><span class="pre">sz</span></code>、
+<code class="docutils literal notranslate"><span class="pre">sx</span></code>、 <code class="docutils literal notranslate"><span class="pre">sy</span></code>（hbar）、 <code class="docutils literal notranslate"><span class="pre">solver</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">scf_status</span></code></dt><dd><p>配列なし。フィールド <code class="docutils literal notranslate"><span class="pre">status</span></code>、 <code class="docutils literal notranslate"><span class="pre">converged</span></code>、 <code class="docutils literal notranslate"><span class="pre">residual</span></code> と <code class="docutils literal notranslate"><span class="pre">eps</span></code>
+（dimensionless。 <code class="docutils literal notranslate"><span class="pre">residual</span></code> は有限でないこともあります）、 <code class="docutils literal notranslate"><span class="pre">iterations</span></code>、
+<code class="docutils literal notranslate"><span class="pre">iteration_max</span></code>、 <code class="docutils literal notranslate"><span class="pre">residual_definition</span></code>、 <code class="docutils literal notranslate"><span class="pre">source_kind</span></code>、
+<code class="docutils literal notranslate"><span class="pre">note</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">uhfr_eigen</span></code></dt><dd><p>ブロック <code class="docutils literal notranslate"><span class="pre">b</span></code>（ <code class="docutils literal notranslate"><span class="pre">sz-free</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin-up</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin-down</span></code>。成分としては
+<code class="docutils literal notranslate"><span class="pre">sz_free</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin_up</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin_down</span></code> と書かれます）ごとに:
+<code class="docutils literal notranslate"><span class="pre">energies__&lt;b&gt;</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[state_&lt;b&gt;]</span></code> energy。 <code class="docutils literal notranslate"><span class="pre">with_vectors</span></code> のとき
+<code class="docutils literal notranslate"><span class="pre">eigenvectors__&lt;b&gt;</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[basis_&lt;b&gt;,</span> <span class="pre">state_&lt;b&gt;]</span></code> dimensionless
+（固有ベクトルを列に。エネルギーは昇順）。 <code class="docutils literal notranslate"><span class="pre">sz-free</span></code> の基底はスピン軌道
+<code class="docutils literal notranslate"><span class="pre">site</span> <span class="pre">+</span> <span class="pre">Nsite</span> <span class="pre">*</span> <span class="pre">spin</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin-up</span></code> と <code class="docutils literal notranslate"><span class="pre">spin-down</span></code> の基底はサイトです。
+フィールド <code class="docutils literal notranslate"><span class="pre">nsite</span></code>、 <code class="docutils literal notranslate"><span class="pre">two_sz</span></code>、 <code class="docutils literal notranslate"><span class="pre">blocks</span></code>（元のブロック名）。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">uhfr_green</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">green</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[so_i,</span> <span class="pre">so_j]</span></code> dimensionless（スピン軌道
+<code class="docutils literal notranslate"><span class="pre">site</span> <span class="pre">+</span> <span class="pre">Nsite</span> <span class="pre">*</span> <span class="pre">spin</span></code> についての <span class="math notranslate nohighlight">\(\langle c^\dagger_i c_j\rangle\)</span>）。
+<code class="docutils literal notranslate"><span class="pre">pairs</span></code> int64 <code class="docutils literal notranslate"><span class="pre">[line,</span> <span class="pre">pair_field]</span></code> index（ファイルの各行の列 <code class="docutils literal notranslate"><span class="pre">i,</span> <span class="pre">s,</span> <span class="pre">j,</span> <span class="pre">t</span></code>、
+ファイルの順）。 <code class="docutils literal notranslate"><span class="pre">mask</span></code> bool <code class="docutils literal notranslate"><span class="pre">[so_i,</span> <span class="pre">so_j]</span></code> dimensionless（ファイルに
+その要素があるところで真）。フィールド <code class="docutils literal notranslate"><span class="pre">nsite</span></code>、
+<code class="docutils literal notranslate"><span class="pre">two_sz</span></code>、 <code class="docutils literal notranslate"><span class="pre">onebodyg</span></code>、 <code class="docutils literal notranslate"><span class="pre">index</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">uhfr_order</span></code>、 <code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code></dt><dd><p>ORDER。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">bands</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">k_index</span></code> int64 <code class="docutils literal notranslate"><span class="pre">[k,</span> <span class="pre">basis]</span></code> index（c）。 <code class="docutils literal notranslate"><span class="pre">k_unit</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[basis,</span>
+<span class="pre">xyz]</span></code> inverse_length（逆格子の各基本ベクトルに沿ったメッシュのデカルト座標
+での刻み <code class="docutils literal notranslate"><span class="pre">b_i</span> <span class="pre">/</span> <span class="pre">N_i</span></code> を行に、2π 込み）。 <code class="docutils literal notranslate"><span class="pre">k_cart</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[k,</span> <span class="pre">xyz]</span></code>
+inverse_length（c、 <code class="docutils literal notranslate"><span class="pre">k_index</span> <span class="pre">&#64;</span> <span class="pre">k_unit</span></code> に等しい）。
+<code class="docutils literal notranslate"><span class="pre">energies</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[k,</span> <span class="pre">band]</span></code> energy（整列していない。ハミルトニアンの
+ブロックを順に並べたもの）。 <code class="docutils literal notranslate"><span class="pre">sort_index</span></code> int64 <code class="docutils literal notranslate"><span class="pre">[k,</span> <span class="pre">band]</span></code> index
+（ <code class="docutils literal notranslate"><span class="pre">np.argsort(energies,</span> <span class="pre">axis=1,</span> <span class="pre">kind=&quot;stable&quot;)</span></code>）。 <code class="docutils literal notranslate"><span class="pre">with_vectors</span></code> の
+とき <code class="docutils literal notranslate"><span class="pre">eigenvectors</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[k,</span> <span class="pre">basis_state,</span> <span class="pre">band]</span></code> dimensionless
+（列 <code class="docutils literal notranslate"><span class="pre">l</span></code> が <code class="docutils literal notranslate"><span class="pre">energies[k,</span> <span class="pre">l]</span></code> に対応）。フィールド <code class="docutils literal notranslate"><span class="pre">single_reservoir</span></code>、
+<code class="docutils literal notranslate"><span class="pre">mu</span></code>、 <code class="docutils literal notranslate"><span class="pre">mu_groups</span></code>、 <code class="docutils literal notranslate"><span class="pre">homo</span></code>、 <code class="docutils literal notranslate"><span class="pre">lumo</span></code>、 <code class="docutils literal notranslate"><span class="pre">gap</span></code>（energy）、
+<code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">index_convention</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">uhfk_green</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">green</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[r,</span> <span class="pre">spin_i,</span> <span class="pre">orb_i,</span> <span class="pre">spin_j,</span> <span class="pre">orb_j]</span></code> dimensionless
+（ファイルになければ省かれ、理由は <code class="docutils literal notranslate"><span class="pre">notes</span></code> に）。 <code class="docutils literal notranslate"><span class="pre">r_index</span></code> int64 <code class="docutils literal notranslate"><span class="pre">[r,</span>
+<span class="pre">basis]</span></code> index（c。 <code class="docutils literal notranslate"><span class="pre">(rx,</span> <span class="pre">ry,</span> <span class="pre">rz)</span></code> でそれぞれ [0, N<sub>i</sub>)、
+<code class="docutils literal notranslate"><span class="pre">r</span> <span class="pre">=</span> <span class="pre">rz</span> <span class="pre">+</span> <span class="pre">Nz</span> <span class="pre">(ry</span> <span class="pre">+</span> <span class="pre">Ny</span> <span class="pre">rx)</span></code>）。副格子の計算では加えて <code class="docutils literal notranslate"><span class="pre">sublattice__green</span></code> <code class="docutils literal notranslate"><span class="pre">[r_sub,</span>
+<span class="pre">spin_i,</span> <span class="pre">sorb_i,</span> <span class="pre">spin_j,</span> <span class="pre">sorb_j]</span></code> と <code class="docutils literal notranslate"><span class="pre">sublattice__r_index</span></code> <code class="docutils literal notranslate"><span class="pre">[r_sub,</span>
+<span class="pre">basis]</span></code>（c）。フィールド <code class="docutils literal notranslate"><span class="pre">cell_shape</span></code>、 <code class="docutils literal notranslate"><span class="pre">sublattice_cell_shape</span></code>、
+<code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">index_convention</span></code>、 <code class="docutils literal notranslate"><span class="pre">member</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、 <code class="docutils literal notranslate"><span class="pre">chiq</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">values</span></code> complex128 inverse_energy_per_cell。次元は保存された配置に従い、
+スピンの軸は <code class="docutils literal notranslate"><span class="pre">spin</span></code>、 <code class="docutils literal notranslate"><span class="pre">freq</span></code>、 <code class="docutils literal notranslate"><span class="pre">q</span></code>、軌道の軸は順に <code class="docutils literal notranslate"><span class="pre">o1</span></code> …
+<code class="docutils literal notranslate"><span class="pre">o4</span></code> です。フィールド <code class="docutils literal notranslate"><span class="pre">dims_note</span></code>（NetCDF では <code class="docutils literal notranslate"><span class="pre">values</span></code> の属性にも）が
+フィールド <code class="docutils literal notranslate"><span class="pre">spin_layout</span></code> に応じて軌道の添字を説明します: <code class="docutils literal notranslate"><span class="pre">spin_block</span></code>
+（すべての <code class="docutils literal notranslate"><span class="pre">chiq</span></code>。スピンを持つバブル）は <code class="docutils literal notranslate"><span class="pre">&quot;spin-block</span> <span class="pre">index</span> <span class="pre">A</span> <span class="pre">=</span> <span class="pre">s</span> <span class="pre">*</span> <span class="pre">norb</span>
+<span class="pre">+</span> <span class="pre">a&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin_free</span></code> は <code class="docutils literal notranslate"><span class="pre">&quot;orbitals,</span> <span class="pre">spin-independent&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin_diag</span></code>
+は <code class="docutils literal notranslate"><span class="pre">&quot;leading</span> <span class="pre">spin</span> <span class="pre">axis;</span> <span class="pre">orbitals</span> <span class="pre">per</span> <span class="pre">spin&quot;</span></code>。 <code class="docutils literal notranslate"><span class="pre">reduced</span></code> の方式は軌道の軸が
+二つ、 <code class="docutils literal notranslate"><span class="pre">general</span></code> の方式は四つで、軌道の組 <code class="docutils literal notranslate"><span class="pre">(a,</span> <span class="pre">c),</span> <span class="pre">(b,</span> <span class="pre">d)</span></code> の順に並び、
+密度の要素は <code class="docutils literal notranslate"><span class="pre">o1</span> <span class="pre">=</span> <span class="pre">o2</span></code>、 <code class="docutils literal notranslate"><span class="pre">o3</span> <span class="pre">=</span> <span class="pre">o4</span></code> です。符号は
+<code class="docutils literal notranslate"><span class="pre">chi0</span> <span class="pre">=</span> <span class="pre">-(T/N)</span> <span class="pre">Σ</span> <span class="pre">G</span> <span class="pre">G</span></code> のもので、静的な振動数で正、どの感受率も同じです。
+FREQ（ボソン）と QGRID。フィールド <code class="docutils literal notranslate"><span class="pre">kind</span></code>、
+<code class="docutils literal notranslate"><span class="pre">producer</span></code>、 <code class="docutils literal notranslate"><span class="pre">scheme</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin_layout</span></code>、 <code class="docutils literal notranslate"><span class="pre">norb</span></code>、 <code class="docutils literal notranslate"><span class="pre">nd</span></code>、
+<code class="docutils literal notranslate"><span class="pre">chi_convention</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">dims_note</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">spin_charge</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">chi_s</span></code>、 <code class="docutils literal notranslate"><span class="pre">chi_c</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[freq,</span> <span class="pre">q,</span> <span class="pre">orb_a,</span> <span class="pre">orb_b]</span></code>。
+<code class="docutils literal notranslate"><span class="pre">chi_s_total</span></code>、 <code class="docutils literal notranslate"><span class="pre">chi_c_total</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[freq,</span> <span class="pre">q]</span></code>（すべての軌道の
+組についての和）。inverse_energy_per_cell で、 <code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code> の規約
+（スピン上向きの行、因子 1/2 なし）に従います。FREQ と QGRID。フィールド
+<code class="docutils literal notranslate"><span class="pre">su2_residual</span></code>（dimensionless）、 <code class="docutils literal notranslate"><span class="pre">convention</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">flex_green</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">green</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[block,</span> <span class="pre">freq,</span> <span class="pre">q,</span> <span class="pre">o1,</span> <span class="pre">o2]</span></code> inverse_energy。FREQ
+（フェルミオン）と QGRID。フィールド <code class="docutils literal notranslate"><span class="pre">beta</span></code>（inverse_energy）、
+<code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">index_convention</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">sigma</span></code> と <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[block,</span> <span class="pre">freq,</span> <span class="pre">q,</span> <span class="pre">o1,</span> <span class="pre">o2]</span></code> energy。
+<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> energy、次元は保存された形に従い <code class="docutils literal notranslate"><span class="pre">[block,</span> <span class="pre">freq_static,</span> <span class="pre">q,</span>
+<span class="pre">o1,</span> <span class="pre">o2]</span></code>（ <code class="docutils literal notranslate"><span class="pre">freq_static</span></code> は長さ 1）、 <code class="docutils literal notranslate"><span class="pre">[block,</span> <span class="pre">freq,</span> <span class="pre">q,</span> <span class="pre">o1,</span> <span class="pre">o2]</span></code> または
+<code class="docutils literal notranslate"><span class="pre">[block,</span> <span class="pre">q,</span> <span class="pre">o1,</span> <span class="pre">o2]</span></code>。FREQ と QGRID。フィールド <code class="docutils literal notranslate"><span class="pre">convention</span></code>、
+<code class="docutils literal notranslate"><span class="pre">cell_shape</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">index_convention</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">bond_archive</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">delta_r</span></code> int64 <code class="docutils literal notranslate"><span class="pre">[channel,</span> <span class="pre">basis]</span></code> lattice_vectors。フィールド
+<code class="docutils literal notranslate"><span class="pre">schema</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">layout</span></code>、 <code class="docutils literal notranslate"><span class="pre">block_layout</span></code>、
+<code class="docutils literal notranslate"><span class="pre">n_channels</span></code>、 <code class="docutils literal notranslate"><span class="pre">norb</span></code>、 <code class="docutils literal notranslate"><span class="pre">nd</span></code>、 <code class="docutils literal notranslate"><span class="pre">nmat</span></code>、 <code class="docutils literal notranslate"><span class="pre">cell_shape</span></code>、
+<code class="docutils literal notranslate"><span class="pre">beta</span></code>（inverse_energy）、 <code class="docutils literal notranslate"><span class="pre">types</span></code>、 <code class="docutils literal notranslate"><span class="pre">scf_converged</span></code>、
+<code class="docutils literal notranslate"><span class="pre">scf_iterations</span></code>、 <code class="docutils literal notranslate"><span class="pre">member_shapes</span></code>。アーカイブのヘッダだけを書き出し、
+感受率の配列は書き出しません。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">pairing_eigenvalues</span></code></dt><dd><p>固有値の表の列 <code class="docutils literal notranslate"><span class="pre">c</span></code> ごとに一つの配列 <code class="docutils literal notranslate"><span class="pre">table__&lt;c&gt;</span></code> <code class="docutils literal notranslate"><span class="pre">[eig]</span></code>。 <code class="docutils literal notranslate"><span class="pre">index</span></code> と
+<code class="docutils literal notranslate"><span class="pre">match</span></code> は int64 index、 <code class="docutils literal notranslate"><span class="pre">re</span></code>、 <code class="docutils literal notranslate"><span class="pre">im</span></code>、 <code class="docutils literal notranslate"><span class="pre">abs</span></code> と重み <code class="docutils literal notranslate"><span class="pre">w_psi</span></code>、
+<code class="docutils literal notranslate"><span class="pre">w_dx</span></code>、 <code class="docutils literal notranslate"><span class="pre">w_dy</span></code>、 <code class="docutils literal notranslate"><span class="pre">w_dz</span></code>、 <code class="docutils literal notranslate"><span class="pre">w_even_w</span></code>、 <code class="docutils literal notranslate"><span class="pre">w_odd_w</span></code> は float64
+dimensionless。どの列も省かれることがあります: <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;iteration&quot;</span></code> では表は空、スピン軌道と古い形式のファイルには <code class="docutils literal notranslate"><span class="pre">match</span></code> が
+なく、重みの列はファイルにあるときだけです。フィールド <code class="docutils literal notranslate"><span class="pre">leading</span></code>、
+<code class="docutils literal notranslate"><span class="pre">leading_imag</span></code>、 <code class="docutils literal notranslate"><span class="pre">iteration_value</span></code>（dimensionless）、 <code class="docutils literal notranslate"><span class="pre">converged</span></code>、
+<code class="docutils literal notranslate"><span class="pre">status</span></code>、 <code class="docutils literal notranslate"><span class="pre">iteration_converged</span></code>、 <code class="docutils literal notranslate"><span class="pre">frequency</span></code>、 <code class="docutils literal notranslate"><span class="pre">channel</span></code>、
+<code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">header</span></code>、 <code class="docutils literal notranslate"><span class="pre">table_columns</span></code>。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">pairing_gap</span></code></dt><dd><p><code class="docutils literal notranslate"><span class="pre">gap</span></code> complex128 <code class="docutils literal notranslate"><span class="pre">[orb_a,</span> <span class="pre">orb_b,</span> <span class="pre">kx,</span> <span class="pre">ky,</span> <span class="pre">kz]</span></code>（動的な計算では末尾に
+<code class="docutils literal notranslate"><span class="pre">freq</span></code>）、単位 arbitrary（固有ベクトル。スピン軌道の計算では <code class="docutils literal notranslate"><span class="pre">orb_a</span></code> と
+<code class="docutils literal notranslate"><span class="pre">orb_b</span></code> は <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">norb</span></code> 個のスピンブロックの添字 <code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">=</span> <span class="pre">spin</span> <span class="pre">*</span> <span class="pre">norb</span> <span class="pre">+</span> <span class="pre">orb</span></code>）。
+<code class="docutils literal notranslate"><span class="pre">kx_fractional</span></code>、
+<code class="docutils literal notranslate"><span class="pre">ky_fractional</span></code>、 <code class="docutils literal notranslate"><span class="pre">kz_fractional</span></code> float64 <code class="docutils literal notranslate"><span class="pre">[kx]</span></code>、 <code class="docutils literal notranslate"><span class="pre">[ky]</span></code>、
+<code class="docutils literal notranslate"><span class="pre">[kz]</span></code> reciprocal_fractional（c、範囲 [0, 1)）。動的な計算では FREQ
+（フェルミオン）。 <code class="docutils literal notranslate"><span class="pre">with_vectors</span></code> のとき <code class="docutils literal notranslate"><span class="pre">eigenvectors</span></code> complex128
+<code class="docutils literal notranslate"><span class="pre">[eig,</span> <span class="pre">orb_a,</span> <span class="pre">orb_b,</span> <span class="pre">kx,</span> <span class="pre">ky,</span> <span class="pre">kz]</span></code> arbitrary。フィールド <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>、
+<code class="docutils literal notranslate"><span class="pre">channel_model</span></code>、 <code class="docutils literal notranslate"><span class="pre">frequency</span></code>、 <code class="docutils literal notranslate"><span class="pre">index_convention</span></code>、
+<code class="docutils literal notranslate"><span class="pre">spin_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">converged</span></code>、 <code class="docutils literal notranslate"><span class="pre">spin_weights</span></code>、 <code class="docutils literal notranslate"><span class="pre">sz_report</span></code>、
+<code class="docutils literal notranslate"><span class="pre">sector_weights</span></code>、 <code class="docutils literal notranslate"><span class="pre">frequency_parity_weights</span></code>、 <code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code>、
+<code class="docutils literal notranslate"><span class="pre">eigenvalue</span></code>、 <code class="docutils literal notranslate"><span class="pre">parity_residual</span></code>（重みと残差は dimensionless）。
+スピン軌道の静的な計算では <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code> だけを読みます（注記 &quot;gap.dat is not
+read in spin-orbital runs&quot;）。</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code></dt><dd><p>配列なし。フィールド <code class="docutils literal notranslate"><span class="pre">point_group</span></code>、 <code class="docutils literal notranslate"><span class="pre">weights</span></code>（dimensionless）、
+<code class="docutils literal notranslate"><span class="pre">dominant</span></code>、 <code class="docutils literal notranslate"><span class="pre">labels</span></code>、 <code class="docutils literal notranslate"><span class="pre">completeness_residual</span></code>（dimensionless）、
+<code class="docutils literal notranslate"><span class="pre">tied_irreps</span></code>、 <code class="docutils literal notranslate"><span class="pre">parity_consistent</span></code>、 <code class="docutils literal notranslate"><span class="pre">frequency</span></code>、 <code class="docutils literal notranslate"><span class="pre">converged</span></code>。</p>
+</dd>
+</dl>
+<p>添字の規約: <code class="docutils literal notranslate"><span class="pre">uhfk_green</span></code> のフィールド <code class="docutils literal notranslate"><span class="pre">index_convention</span></code> は
+<code class="docutils literal notranslate"><span class="pre">&quot;spin</span> <span class="pre">axis,</span> <span class="pre">then</span> <span class="pre">orbital&quot;</span></code>、スピン軌道モードでは <code class="docutils literal notranslate"><span class="pre">&quot;interleaved</span>
+<span class="pre">2*orb+spin</span> <span class="pre">(spin-orbital</span> <span class="pre">mode;</span> <span class="pre">spin</span> <span class="pre">axis</span> <span class="pre">of</span> <span class="pre">length</span> <span class="pre">1)&quot;</span></code> です。 <code class="docutils literal notranslate"><span class="pre">bands</span></code> では
+スピンの軸を持たない固有ベクトルの行を説明し、 <code class="docutils literal notranslate"><span class="pre">&quot;eigenvector</span> <span class="pre">rows:</span>
+<span class="pre">spin-block</span> <span class="pre">index</span> <span class="pre">s</span> <span class="pre">*</span> <span class="pre">norb</span> <span class="pre">+</span> <span class="pre">orb;</span> <span class="pre">columns:</span> <span class="pre">the</span> <span class="pre">Hamiltonian</span> <span class="pre">blocks</span> <span class="pre">one</span> <span class="pre">after</span>
+<span class="pre">another,</span> <span class="pre">unsorted&quot;</span></code>、スピン軌道モードでは <code class="docutils literal notranslate"><span class="pre">&quot;eigenvector</span> <span class="pre">rows:</span>
+<span class="pre">interleaved</span> <span class="pre">2*orb+spin</span> <span class="pre">(spin-orbital</span> <span class="pre">mode);</span> <span class="pre">columns:</span> <span class="pre">the</span> <span class="pre">Hamiltonian</span> <span class="pre">blocks</span>
+<span class="pre">one</span> <span class="pre">after</span> <span class="pre">another,</span> <span class="pre">unsorted&quot;</span></code> です。</p>
+</section>
+<section id="id10">
+<h3><a class="toc-backref" href="#id34" role="doc-backlink">書き出さない出力</a><a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
+<p>次の出力キーは、計算の入力が設定していれば、そのファイルがあるかどうかに
+かかわらず <code class="docutils literal notranslate"><span class="pre">not_exported</span></code>（ <code class="docutils literal notranslate"><span class="pre">kind</span></code> は <code class="docutils literal notranslate"><span class="pre">&quot;output_key&quot;</span></code>）に挙げられます
+（ないファイルは何も読みません。変化の報告がそれを <code class="docutils literal notranslate"><span class="pre">&quot;missing&quot;</span></code> と記録するのは、
+書き出すエントリがそのキーを読むときだけです）:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 12.0%" />
+<col style="width: 35.0%" />
+<col style="width: 53.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>モード</p></th>
+<th class="head"><p>出力キー</p></th>
+<th class="head"><p>理由</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>UHFr</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">initial</span></code>、 <code class="docutils literal notranslate"><span class="pre">fij</span></code></p></td>
+<td><p>no reader in this version（この版には読み込み関数がない）</p></td>
+</tr>
+<tr class="row-odd"><td><p>UHFk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">initial</span></code>、 <code class="docutils literal notranslate"><span class="pre">rpa</span></code>、 <code class="docutils literal notranslate"><span class="pre">export_hamiltonian</span></code></p></td>
+<td><p>no reader in this version（この版には読み込み関数がない）</p></td>
+</tr>
+<tr class="row-even"><td><p>UHFk</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">onebodyg</span></code></p></td>
+<td><p>not read by this version (issue #357)（この版では読まない）</p></td>
+</tr>
+<tr class="row-odd"><td><p>FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chiq</span></code>（スピン軌道でなく、ファイルがない）</p></td>
+<td><p>read_chiq が FLEX の chiq を読むのはスピン軌道モードだけ。スピンと電荷の
+チャネルは <code class="docutils literal notranslate"><span class="pre">spin_charge</span></code> として書き出される</p></td>
+</tr>
+<tr class="row-even"><td><p>FLEX</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chiq</span></code>（スピン軌道でなく、スピン分解した Transfer ファイル、ファイルがない）</p></td>
+<td><p>FLEX はここでスピンを持つ chiq を書くが、read_chiq はそれをスピン軌道
+モードでだけ読む。 <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code> と <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> は解決されない
+（ <code class="docutils literal notranslate"><span class="pre">run.meta[&quot;unresolved_outputs&quot;]</span></code>）</p></td>
+</tr>
+</tbody>
+</table>
+<p>存在する FLEX の <code class="docutils literal notranslate"><span class="pre">chiq</span></code> ファイルは <code class="docutils literal notranslate"><span class="pre">scf_status</span></code> が（その収束の記録を）読むので、
+ここには挙げません。ただし、計算が <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> も
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> もなしに SCF を 0 回行ったとき（状態ファイルの
+反復回数が 0、状態ファイルがなければ <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> が 0）は、
+<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> はどのアーカイブも読まないので、以前の計算から残ったその
+ファイルは上の理由で挙げられます。</p>
+<p>入力ファイルなしで開いた計算では、入力ファイルがあるときだけエントリが読む出力
+（ <code class="docutils literal notranslate"><span class="pre">print_check</span></code> など）の理由は &quot;needs the input file&quot; です。</p>
+</section>
+<section id="id11">
+<h3><a class="toc-backref" href="#id35" role="doc-backlink">単位</a><a class="headerlink" href="#id11" title="Link to this heading">¶</a></h3>
+<p>すべての配列とフィールドの単位は次のキーのどれかです（ <code class="docutils literal notranslate"><span class="pre">conventions.units</span></code>
+にもあります）:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 72.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>キー</p></th>
+<th class="head"><p>意味</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy</span></code></p></td>
+<td><p>Transfer（ホッピング）ファイルのエネルギーの単位</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">inverse_energy</span></code></p></td>
+<td><p>その逆数（G(iω)、β）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">inverse_energy_per_cell</span></code></p></td>
+<td><p>（超）格子あたりのエネルギーの逆数: 超格子の軌道を数えるので、和は
+SubShape の体積に比例する（χ、χ0）</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hbar</span></code></p></td>
+<td><p>ħ を単位とするスピン。 <code class="docutils literal notranslate"><span class="pre">energy.dat</span></code> の <code class="docutils literal notranslate"><span class="pre">Sz</span></code> の規約</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">electrons</span></code></p></td>
+<td><p>電子の数</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dimensionless</span></code></p></td>
+<td><p>無次元の数（⟨c†c⟩、エルミート行列の固有ベクトル、重み、λ、残差、フラグ）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">arbitrary</span></code></p></td>
+<td><p>固有ベクトルの規格化（ <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> のギャップ）</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">index</span></code></p></td>
+<td><p>整数の添字またはラベル</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">reciprocal_fractional</span></code></p></td>
+<td><p>逆格子の基底での座標、2π を含まない（範囲は配列ごとに記載）</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">inverse_length</span></code></p></td>
+<td><p>デカルト座標の波数ベクトル、2π を含む、Geometry の長さの単位の逆数</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">lattice_fractional</span></code></p></td>
+<td><p>格子ベクトルを単位とする座標</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lattice_vectors</span></code></p></td>
+<td><p>格子ベクトルの整数倍</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="id12">
+<h3><a class="toc-backref" href="#id36" role="doc-backlink">名前</a><a class="headerlink" href="#id12" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p>配列は <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__&lt;field&gt;[__&lt;component&gt;]</span></code>、次元は <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__dim_&lt;d&gt;</span></code> です。
+各部分は <code class="docutils literal notranslate"><span class="pre">[a-z0-9]+(_[a-z0-9]+)*</span></code> に合うので、 <code class="docutils literal notranslate"><span class="pre">__</span></code> は区切りとしてだけ
+現れます。フィールドは二つの固定した部分を持つこともあります
+（ <code class="docutils literal notranslate"><span class="pre">sublattice__green</span></code>、 <code class="docutils literal notranslate"><span class="pre">table__re</span></code>）。</p></li>
+<li><p>配列名が部分 <code class="docutils literal notranslate"><span class="pre">real</span></code>、 <code class="docutils literal notranslate"><span class="pre">imag</span></code>、 <code class="docutils literal notranslate"><span class="pre">missing</span></code> で終わることはなく、
+エントリやフィールドの部分が <code class="docutils literal notranslate"><span class="pre">dim_</span></code> で始まることもありません。予約された
+形になる動的な成分（下記）には番号が付きます: <code class="docutils literal notranslate"><span class="pre">dim_x</span></code> は <code class="docutils literal notranslate"><span class="pre">dim_x_2</span></code> になり、
+次元名とは衝突しません（成分を持つ配列名は三つ以上の部分、次元名は二つの部分
+からなる）。</p></li>
+<li><p>次元はエントリの間で共有されません。 <code class="docutils literal notranslate"><span class="pre">chi0q__dim_q</span></code> と <code class="docutils literal notranslate"><span class="pre">chiq__dim_q</span></code> は、
+長さが同じでも別の次元です。エントリの中では、次元の長さは一つです。</p></li>
+<li><p>動的な成分（UHFr のブロック名）はエスケープされます: 小文字にし、
+<code class="docutils literal notranslate"><span class="pre">[a-z0-9]</span></code> 以外の文字を <code class="docutils literal notranslate"><span class="pre">_</span></code> に、続く <code class="docutils literal notranslate"><span class="pre">_</span></code> を一つにし、先頭と末尾の <code class="docutils literal notranslate"><span class="pre">_</span></code> を
+除きます。空になれば <code class="docutils literal notranslate"><span class="pre">x</span></code>、予約された結果や使用済みの名前には <code class="docutils literal notranslate"><span class="pre">_2</span></code>、
+<code class="docutils literal notranslate"><span class="pre">_3</span></code>、... を付けます（元の名前は整列した順に処理します）。
+<code class="docutils literal notranslate"><span class="pre">arrays[name].component</span></code> はエスケープ後の文字列、 <code class="docutils literal notranslate"><span class="pre">component_original</span></code> は
+両者が異なるときの元の文字列です（ <code class="docutils literal notranslate"><span class="pre">sz-free</span></code> → <code class="docutils literal notranslate"><span class="pre">sz_free</span></code>）。</p></li>
+<li><p>複素数の配列: <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> では複素数のままです。NetCDF では配列
+<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;</span></code> は二つの変数 <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;__real</span></code> と <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;__imag</span></code>（実部の dtype）に
+なります。最後の部分 <code class="docutils literal notranslate"><span class="pre">real</span></code> と <code class="docutils literal notranslate"><span class="pre">imag</span></code> が予約されているのはこのためです。</p></li>
+</ul>
+</section>
+<section id="id13">
+<h3><a class="toc-backref" href="#id37" role="doc-backlink">NetCDF の構成</a><a class="headerlink" href="#id13" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> はすべてをルートグループに持つ一つの NetCDF-4/HDF5 ファイルで、
+（xarray を通さず）h5netcdf で書かれます:</p>
+<ul class="simple">
+<li><p>大域属性: <code class="docutils literal notranslate"><span class="pre">format</span></code>、 <code class="docutils literal notranslate"><span class="pre">format_version</span></code>、 <code class="docutils literal notranslate"><span class="pre">content</span></code>、
+<code class="docutils literal notranslate"><span class="pre">metadata_file</span> <span class="pre">=</span> <span class="pre">&quot;metadata.json&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">complex_rule</span></code>、 <code class="docutils literal notranslate"><span class="pre">bool_rule</span></code>、
+必要なら <code class="docutils literal notranslate"><span class="pre">coordinates</span></code>（下記）。属性は文字列か整数で、空（None）の属性は
+ありません。</p></li>
+<li><p>次元 <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__dim_&lt;d&gt;</span></code> とその長さ。h5netcdf は長さ 0 の次元を<em>無制限</em>の
+次元として作りますが、xarray は長さ 0 の普通の次元として読みます。</p></li>
+<li><p>変数: bool、整数、実数の配列は配列名で。複素数の配列は <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;__real</span></code> と
+<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;__imag</span></code> で、属性 <code class="docutils literal notranslate"><span class="pre">complex_name</span> <span class="pre">=</span> <span class="pre">&quot;&lt;name&gt;&quot;</span></code> と <code class="docutils literal notranslate"><span class="pre">part</span> <span class="pre">=</span> <span class="pre">&quot;real&quot;</span></code>
+または <code class="docutils literal notranslate"><span class="pre">&quot;imag&quot;</span></code> を持ちます。bool の配列は属性 <code class="docutils literal notranslate"><span class="pre">dtype</span> <span class="pre">=</span> <span class="pre">&quot;bool&quot;</span></code> を付けた int8
+です（xarray は bool に戻し、他の読み手には 0 と 1 に見えます）。</p></li>
+<li><p>各変数の属性: <code class="docutils literal notranslate"><span class="pre">units</span></code>、 <code class="docutils literal notranslate"><span class="pre">entry</span></code>、 <code class="docutils literal notranslate"><span class="pre">field</span></code>、 <code class="docutils literal notranslate"><span class="pre">description</span></code>。
+<code class="docutils literal notranslate"><span class="pre">chi0q</span></code> と <code class="docutils literal notranslate"><span class="pre">chiq</span></code> の <code class="docutils literal notranslate"><span class="pre">values</span></code> には <code class="docutils literal notranslate"><span class="pre">dims_note</span></code>（その軸には付けない）、
+名前をエスケープしたときは <code class="docutils literal notranslate"><span class="pre">component_original</span></code>。</p></li>
+<li><p>座標: どの座標変数も <code class="docutils literal notranslate"><span class="pre">hwave_role</span> <span class="pre">=</span> <span class="pre">&quot;coordinate&quot;</span></code> を持ちます。データ変数は
+<code class="docutils literal notranslate"><span class="pre">coordinates</span></code> 属性に、同じエントリの座標変数のうち、その次元がすべてデータ
+変数の次元であるもの（CF の補助座標の規則）を挙げるので、xarray はそれらを
+インデックスでない座標にします（ <code class="docutils literal notranslate"><span class="pre">arrays[name].netcdf_coordinate</span> <span class="pre">=</span>
+<span class="pre">&quot;variable&quot;</span></code>。例: 感受率の FREQ の軸）。どのデータ変数にも挙げられない
+座標変数（ <code class="docutils literal notranslate"><span class="pre">q_index</span></code> <code class="docutils literal notranslate"><span class="pre">[q,</span> <span class="pre">basis]</span></code>、 <code class="docutils literal notranslate"><span class="pre">r_index</span></code> <code class="docutils literal notranslate"><span class="pre">[r,</span> <span class="pre">basis]</span></code>、座標だけの
+エントリの軸など）はファイル全体の <code class="docutils literal notranslate"><span class="pre">coordinates</span></code> 属性に書かれ、xarray は
+これもデータセットの座標にし、 <code class="docutils literal notranslate"><span class="pre">ds.attrs</span></code> には表示しません
+（ <code class="docutils literal notranslate"><span class="pre">netcdf_coordinate</span> <span class="pre">=</span> <span class="pre">&quot;file&quot;</span></code>）。</p></li>
+<li><p>配列のない書き出しは、大域属性だけを持つ正しいファイルになります。</p></li>
+</ul>
+</section>
+<section id="json">
+<h3><a class="toc-backref" href="#id38" role="doc-backlink">JSON の値と上限</a><a class="headerlink" href="#json" title="Link to this heading">¶</a></h3>
+<p>埋め込んだ <code class="docutils literal notranslate"><span class="pre">inventory</span></code>（それ自身の書式の規則に従う）の外では、値は一つの
+規則で書かれます:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">null</span></code>、真偽値、整数、文字列はそのまま。numpy のスカラーは Python の値に。</p></li>
+<li><p>有限の浮動小数点数は数として。有限でない数は <code class="docutils literal notranslate"><span class="pre">{&quot;nonfinite&quot;:</span> <span class="pre">&quot;nan&quot;}</span></code>、
+<code class="docutils literal notranslate"><span class="pre">{&quot;nonfinite&quot;:</span> <span class="pre">&quot;inf&quot;}</span></code> または <code class="docutils literal notranslate"><span class="pre">{&quot;nonfinite&quot;:</span> <span class="pre">&quot;-inf&quot;}</span></code>。複素数は同じ規則で
+<code class="docutils literal notranslate"><span class="pre">{&quot;real&quot;:</span> <span class="pre">...,</span> <span class="pre">&quot;imag&quot;:</span> <span class="pre">...}</span></code>。</p></li>
+<li><p>分数は <code class="docutils literal notranslate"><span class="pre">&quot;p/q&quot;</span></code>、バイト列は <code class="docutils literal notranslate"><span class="pre">{&quot;bytes_hex&quot;:</span> <span class="pre">&quot;...&quot;}</span></code>、パスはそのパス
+対応表のキー（ <a class="reference internal" href="#id14">パス</a> ）。</p></li>
+<li><p>マッピングと名前付きのフィールドを持つ記録はオブジェクトとして、<strong>キーで
+整列</strong>（例外: energy の <code class="docutils literal notranslate"><span class="pre">values</span></code> はファイルの順の <code class="docutils literal notranslate"><span class="pre">[key,</span> <span class="pre">value]</span></code> の組）。リストとタプルはその順のリスト。集合は
+各要素のコンパクトな JSON の文字列で整列したリスト。</p></li>
+<li><p>小さな数値の配列（4096 要素以下）は入れ子のリスト。それより大きいものや
+数値でないものは <code class="docutils literal notranslate"><span class="pre">{&quot;omitted_array&quot;:</span> <span class="pre">{&quot;shape&quot;:</span> <span class="pre">[...],</span> <span class="pre">&quot;dtype&quot;:</span> <span class="pre">&quot;...&quot;}}</span></code>
+（エントリの配列はここではなく <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> にあります）。これは切り詰め
+ではなく、 <code class="docutils literal notranslate"><span class="pre">truncation_notes</span></code> には挙げません。</p></li>
+</ul>
+<p>上限はエントリの <code class="docutils literal notranslate"><span class="pre">fields</span></code>、 <code class="docutils literal notranslate"><span class="pre">meta</span></code>、 <code class="docutils literal notranslate"><span class="pre">notes</span></code>、 <code class="docutils literal notranslate"><span class="pre">legacy_notes</span></code>、
+<code class="docutils literal notranslate"><span class="pre">provenance</span></code>、 <code class="docutils literal notranslate"><span class="pre">reader_args</span></code> と、 <code class="docutils literal notranslate"><span class="pre">skipped</span></code>、 <code class="docutils literal notranslate"><span class="pre">inputs</span></code>、 <code class="docutils literal notranslate"><span class="pre">options</span></code>
+に適用されます:</p>
+<ul class="simple">
+<li><p>UTF-8 で 16 384 バイトを超える文字列は文字の境界で切られ、
+<code class="docutils literal notranslate"><span class="pre">&quot;…[truncated</span> <span class="pre">&lt;n&gt;</span> <span class="pre">bytes]&quot;</span></code> で終わります。</p></li>
+<li><p>10 000 項目を超えるリストは <code class="docutils literal notranslate"><span class="pre">{&quot;truncated&quot;:</span> <span class="pre">{&quot;kind&quot;:</span> <span class="pre">&quot;list&quot;,</span> <span class="pre">&quot;length&quot;:</span>
+<span class="pre">n}}</span></code>、1 000 キーを超えるマッピングは <code class="docutils literal notranslate"><span class="pre">{&quot;truncated&quot;:</span> <span class="pre">{&quot;kind&quot;:</span> <span class="pre">&quot;mapping&quot;,</span>
+<span class="pre">&quot;keys&quot;:</span> <span class="pre">n}}</span></code>、32 段より深い入れ子は <code class="docutils literal notranslate"><span class="pre">{&quot;truncated&quot;:</span> <span class="pre">{&quot;kind&quot;:</span> <span class="pre">&quot;depth&quot;,</span>
+<span class="pre">&quot;depth&quot;:</span> <span class="pre">32}}</span></code> になります。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> 全体が 64 MiB を超えるときは、エントリの <code class="docutils literal notranslate"><span class="pre">meta</span></code>、次に
+<code class="docutils literal notranslate"><span class="pre">fields</span></code> のブロックを（コンパクトな JSON の大きさで）大きい順に
+<code class="docutils literal notranslate"><span class="pre">{&quot;truncated&quot;:</span> <span class="pre">{&quot;kind&quot;:</span> <span class="pre">&quot;size&quot;,</span> <span class="pre">&quot;bytes&quot;:</span> <span class="pre">n}}</span></code> で置き換え、収まるまで続けます。
+置き換えは、書かれるファイル（ <code class="docutils literal notranslate"><span class="pre">truncation_notes</span></code> の記録を含む）が小さく
+なるときだけ行います。それでも収まらなければ書き出しは <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> で
+失敗し、何も残しません。</p></li>
+</ul>
+<p>切り詰めるたびに <code class="docutils literal notranslate"><span class="pre">truncation_notes</span></code> に記録を一つ加えます:
+<code class="docutils literal notranslate"><span class="pre">{&quot;json_path&quot;:</span> <span class="pre">&lt;RFC</span> <span class="pre">6901</span> <span class="pre">の</span> <span class="pre">JSON</span> <span class="pre">ポインタ、例</span> <span class="pre">&quot;/entries/bands/meta/notes/3&quot;&gt;,</span>
+<span class="pre">&quot;kind&quot;:</span> <span class="pre">&quot;string&quot;</span> <span class="pre">|</span> <span class="pre">&quot;list&quot;</span> <span class="pre">|</span> <span class="pre">&quot;mapping&quot;</span> <span class="pre">|</span> <span class="pre">&quot;depth&quot;</span> <span class="pre">|</span> <span class="pre">&quot;size&quot;,</span> <span class="pre">&quot;entry&quot;:</span> <span class="pre">&lt;エントリ名、</span>
+<span class="pre">エントリの外なら</span> <span class="pre">null&gt;}</span></code>。上限のためにエントリが飛ばされることはありません。</p>
+<p>自由な文章（ <code class="docutils literal notranslate"><span class="pre">notes</span></code>、 <code class="docutils literal notranslate"><span class="pre">skipped[].message</span></code>）からは、計算のルート
+ディレクトリの絶対パスが除かれます（ <code class="docutils literal notranslate"><span class="pre">&lt;root&gt;/</span></code> は空に、 <code class="docutils literal notranslate"><span class="pre">&lt;root&gt;</span></code> だけなら
+<code class="docutils literal notranslate"><span class="pre">.</span></code> に）。ルートの外のファイルは絶対パスのまま現れることがあります。</p>
+</section>
+<section id="id14">
+<h3><a class="toc-backref" href="#id39" role="doc-backlink">パス</a><a class="headerlink" href="#id14" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">inventory</span></code> の外に書く元ファイルのパス（ <code class="docutils literal notranslate"><span class="pre">sources</span></code>、入力の記録、
+<code class="docutils literal notranslate"><span class="pre">options.base_dir</span></code>、 <code class="docutils literal notranslate"><span class="pre">reader_args.base_dir</span></code>、 <code class="docutils literal notranslate"><span class="pre">source.input_path</span></code>、
+来歴の元ファイル、下に挙げる
+読み込み関数の <code class="docutils literal notranslate"><span class="pre">meta</span></code> のパスを持つフィールド）はすべて
+<strong>パス対応表のキー</strong>です。一覧と同じ形で、計算のルートディレクトリの中なら
+そこからの相対 POSIX パス、外なら絶対 POSIX パスです。 <code class="docutils literal notranslate"><span class="pre">paths</span></code> はこれらの
+キーを書き出しに対応づけます:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">source_root</span></code>: 書き出しのディレクトリから見た計算のルート（POSIX）、
+求められないとき（別のドライブ）は <code class="docutils literal notranslate"><span class="pre">null</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">source_root_absolute</span></code>: ルートの絶対 POSIX パス（一覧の <code class="docutils literal notranslate"><span class="pre">path_base</span></code> と
+同じ）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">files</span></code>: <code class="docutils literal notranslate"><span class="pre">{key:</span> <span class="pre">{&quot;export_relative&quot;:</span> <span class="pre">&lt;書き出しのディレクトリからの相対</span> <span class="pre">POSIX</span>
+<span class="pre">パス、別のドライブなら</span> <span class="pre">null&gt;,</span> <span class="pre">&quot;outside_root&quot;:</span> <span class="pre">bool}}</span></code>、キーの順。</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">..</span></code> は物理的にたどられるので、相対の形は書き出しの実ディレクトリ（シンボリック
+リンクを解決した親）から求めます。元ファイルのパスは一覧と同じく字句どおりに
+取ります（macOS では <code class="docutils literal notranslate"><span class="pre">/tmp</span></code> は <code class="docutils literal notranslate"><span class="pre">/private/tmp</span></code> へのシンボリックリンクなので、
+<code class="docutils literal notranslate"><span class="pre">/tmp</span></code> の下に書いた書き出しの相対の形は <code class="docutils literal notranslate"><span class="pre">/private/tmp</span></code> から求まります）。
+書き出しの中のファイル（ <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code>、 <code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code>、
+<code class="docutils literal notranslate"><span class="pre">input/...</span></code>）は書き出しのディレクトリからの相対 POSIX パスで、 <code class="docutils literal notranslate"><span class="pre">files</span></code> と
+<code class="docutils literal notranslate"><span class="pre">inputs[].copied_as</span></code> にだけ現れます。</p>
+<p>読み込み関数の <code class="docutils literal notranslate"><span class="pre">meta</span></code> のうちパスを持つフィールド（ <code class="docutils literal notranslate"><span class="pre">*</span></code> はリストの各要素、
+<code class="docutils literal notranslate"><span class="pre">{}</span></code> はマッピングの各キー）もパス対応表のキーで書きます:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">scf_status</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.sources.*</span></code>、 <code class="docutils literal notranslate"><span class="pre">meta.residual_from</span></code>、
+<code class="docutils literal notranslate"><span class="pre">meta.payload_kind</span></code>、 <code class="docutils literal notranslate"><span class="pre">meta.map_iteration</span></code>、
+<code class="docutils literal notranslate"><span class="pre">meta.hf_density_error</span></code> のキー（値ではない。FLEX の計算）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、 <code class="docutils literal notranslate"><span class="pre">chiq</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.block_layout.file</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">spin_charge</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.extra_members[].source</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.green</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bond_archive</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.green_file</span></code>。</p></li>
+</ul>
+<p>読み込み関数のほかの文章（ <code class="docutils literal notranslate"><span class="pre">notes</span></code>、 <code class="docutils literal notranslate"><span class="pre">legacy_notes</span></code>、 <code class="docutils literal notranslate"><span class="pre">meta</span></code> の自由な
+文章の値）は書き換えません。</p>
+</section>
+<section id="id15">
+<h3><a class="toc-backref" href="#id40" role="doc-backlink">入力の記録</a><a class="headerlink" href="#id15" title="Link to this heading">¶</a></h3>
+<p>入力ファイルがあるとき、 <code class="docutils literal notranslate"><span class="pre">inputs</span></code> は TOML ファイル（役割 <code class="docutils literal notranslate"><span class="pre">toml</span></code>）を最初に、
+続いて <code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code> の相互作用ファイル（役割はキーの小文字）と
+<code class="docutils literal notranslate"><span class="pre">[file.input]</span></code> の開始ファイルをまとめて、役割（大文字小文字を区別せず）、
+キーの順に並べます。各記録のキーは <code class="docutils literal notranslate"><span class="pre">role</span></code>、 <code class="docutils literal notranslate"><span class="pre">key</span></code>（TOML に書かれたとおり）、
+<code class="docutils literal notranslate"><span class="pre">value</span></code>、 <code class="docutils literal notranslate"><span class="pre">source</span></code>（字句どおりのパスのパス対応表のキー）、 <code class="docutils literal notranslate"><span class="pre">resolved</span></code>
+（実パスのパス対応表のキー、同じなら <code class="docutils literal notranslate"><span class="pre">null</span></code>）、 <code class="docutils literal notranslate"><span class="pre">symlink</span></code>、 <code class="docutils literal notranslate"><span class="pre">exists</span></code>、
+<code class="docutils literal notranslate"><span class="pre">size</span></code>、 <code class="docutils literal notranslate"><span class="pre">sha256</span></code>、 <code class="docutils literal notranslate"><span class="pre">copied_as</span></code>（ <code class="docutils literal notranslate"><span class="pre">&quot;input/...&quot;</span></code> または <code class="docutils literal notranslate"><span class="pre">null</span></code>）、
+<code class="docutils literal notranslate"><span class="pre">status</span></code>、 <code class="docutils literal notranslate"><span class="pre">note</span></code> です。</p>
+<p><code class="docutils literal notranslate"><span class="pre">status</span></code> は次のどれかです:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;copied&quot;</span></code>（ <code class="docutils literal notranslate"><span class="pre">copy_inputs=True</span></code>）または <code class="docutils literal notranslate"><span class="pre">&quot;hashed&quot;</span></code>
+（ <code class="docutils literal notranslate"><span class="pre">copy_inputs=False</span></code>）: 実パスから一度だけ読んだバイト列（コピーした
+ときは書いたバイト列）の大きさと SHA-256。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;missing&quot;</span></code>: ファイルがないか、リンク切れのシンボリックリンク（ <code class="docutils literal notranslate"><span class="pre">exists</span></code> は
+偽）。「存在しない」だけが該当し、ファイルを調べるときのそれ以外のエラー
+（権限がない、シンボリックリンクの循環、入出力のエラー）では書き出しが
+失敗します。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;invalid&quot;</span></code>: キーを解決できない（値が文字列でないなど）か、普通のファイル
+以外（ディレクトリなど）を指す。理由は <code class="docutils literal notranslate"><span class="pre">note</span></code> に。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;not_copied&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">[file.input]</span></code> の開始ファイル。 <code class="docutils literal notranslate"><span class="pre">key</span></code> と <code class="docutils literal notranslate"><span class="pre">value</span></code> と
+<code class="docutils literal notranslate"><span class="pre">note</span> <span class="pre">=</span> <span class="pre">&quot;a</span> <span class="pre">[file.input]</span> <span class="pre">file;</span> <span class="pre">not</span> <span class="pre">resolved</span> <span class="pre">or</span> <span class="pre">copied&quot;</span></code> を記録し、
+<code class="docutils literal notranslate"><span class="pre">source</span></code>、 <code class="docutils literal notranslate"><span class="pre">resolved</span></code>、 <code class="docutils literal notranslate"><span class="pre">symlink</span></code>、 <code class="docutils literal notranslate"><span class="pre">exists</span></code>、 <code class="docutils literal notranslate"><span class="pre">size</span></code>、
+<code class="docutils literal notranslate"><span class="pre">sha256</span></code>、 <code class="docutils literal notranslate"><span class="pre">copied_as</span></code> は <code class="docutils literal notranslate"><span class="pre">null</span></code> です。</p></li>
+</ul>
+<p>ソルバーが大文字小文字を区別せずに読む開始ファイルのキー（ <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>、
+<code class="docutils literal notranslate"><span class="pre">green_init</span></code>、 <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>）が二通りに書かれている（例: <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> と
+<code class="docutils literal notranslate"><span class="pre">Trans_Mod</span></code>）と、 <code class="docutils literal notranslate"><span class="pre">key</span></code> と <code class="docutils literal notranslate"><span class="pre">value</span></code> が <code class="docutils literal notranslate"><span class="pre">null</span></code> でソルバーのメッセージを
+<code class="docutils literal notranslate"><span class="pre">note</span></code> に持つ <code class="docutils literal notranslate"><span class="pre">&quot;invalid&quot;</span></code> の記録が一つできます。UHFr は <code class="docutils literal notranslate"><span class="pre">initial</span></code> や
+<code class="docutils literal notranslate"><span class="pre">onebodyg</span></code> の二通りの書き方のうち最後のものを読みます。それを
+<code class="docutils literal notranslate"><span class="pre">&quot;not_copied&quot;</span></code>、前のものを読まれる方を挙げた注記付きの <code class="docutils literal notranslate"><span class="pre">&quot;invalid&quot;</span></code> として
+記録します。</p>
+<p>開始ファイルはソルバーが読むとおりに探します: UHFr の <code class="docutils literal notranslate"><span class="pre">initial</span></code> と
+<code class="docutils literal notranslate"><span class="pre">onebodyg</span></code> は大文字小文字を区別せず、UHFk、RPA、FLEX は <code class="docutils literal notranslate"><span class="pre">[file.input]</span></code> の
+キーを大文字小文字どおりに、RPA と FLEX はさらに <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>、
+<code class="docutils literal notranslate"><span class="pre">green_init</span></code>、 <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code> を大文字小文字を区別せずに探します。これらの
+モードでない <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> の計算では <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> と <code class="docutils literal notranslate"><span class="pre">green_init</span></code>、
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> なら <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code> も探します。</p>
+<p>コピーの名前は <code class="docutils literal notranslate"><span class="pre">input/&lt;役割&gt;__&lt;ファイル名&gt;</span></code> で、TOML ファイルには <code class="docutils literal notranslate"><span class="pre">.copy</span></code> が
+付きます。 <code class="docutils literal notranslate"><span class="pre">[A-Za-z0-9._-]</span></code> 以外の文字は <code class="docutils literal notranslate"><span class="pre">_</span></code> になり、先頭のドットと末尾の
+ドットや空白は除かれます。役割は 40 文字、ファイル名は 100 文字（16 文字以下の
+拡張子は残す）、名前全体は 160 文字で切られ、名前は大文字小文字を区別せずに一意に
+されます（拡張子の前に <code class="docutils literal notranslate"><span class="pre">__2</span></code>、 <code class="docutils literal notranslate"><span class="pre">__3</span></code>、...）。同じファイル（デバイスと
+inode 番号が同じもの、inode 番号のないファイルシステムでは実パスが同じもの）を
+指す二つのキーはコピーを一つ共有します。 <code class="docutils literal notranslate"><span class="pre">input/</span></code> は最初のコピーのときに
+作られます。TOML の記録は解決した入力ファイルを指します
+（ <code class="docutils literal notranslate"><span class="pre">open_run</span></code> が解決するため）。シンボリックリンクを通した TOML はリンク先で
+記録されます。</p>
+<p>入力ファイルなしで開いた計算では <code class="docutils literal notranslate"><span class="pre">inputs</span> <span class="pre">=</span> <span class="pre">[]</span></code> で、 <code class="docutils literal notranslate"><span class="pre">not_exported</span></code> に
+<code class="docutils literal notranslate"><span class="pre">kind</span></code> が <code class="docutils literal notranslate"><span class="pre">&quot;input&quot;</span></code> の記録が入ります。</p>
+</section>
+<section id="id16">
+<h3><a class="toc-backref" href="#id41" role="doc-backlink">元ファイルの変化</a><a class="headerlink" href="#id16" title="Link to this heading">¶</a></h3>
+<p>元ファイルは、書き出しが最初に出会ったとき（書き出すエントリの出力と入力ファイル
+は開始時、読み込み関数の他のファイルと入力ファイルは読んだとき。書き出さない
+エントリの出力は見ません）と、 <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> を書く前に
+もう一度 stat されます。 <code class="docutils literal notranslate"><span class="pre">changed_during_export</span></code> は <code class="docutils literal notranslate"><span class="pre">path</span></code>（パス対応表の
+キー）の順に <code class="docutils literal notranslate"><span class="pre">{&quot;path&quot;,</span> <span class="pre">&quot;change&quot;,</span> <span class="pre">&quot;detail&quot;}</span></code> を挙げます。 <code class="docutils literal notranslate"><span class="pre">change</span></code> は
+<code class="docutils literal notranslate"><span class="pre">&quot;modified&quot;</span></code>（大きさまたは更新時刻）、 <code class="docutils literal notranslate"><span class="pre">&quot;replaced&quot;</span></code>（別のファイル）、
+<code class="docutils literal notranslate"><span class="pre">&quot;deleted&quot;</span></code>、 <code class="docutils literal notranslate"><span class="pre">&quot;missing&quot;</span></code>（最初に出会ったときになかった。
+<code class="docutils literal notranslate"><span class="pre">detail</span> <span class="pre">=</span> <span class="pre">&quot;missing</span> <span class="pre">when</span> <span class="pre">first</span> <span class="pre">met&quot;</span></code>。例: 入力で設定されているが計算が
+書かなかった出力）、 <code class="docutils literal notranslate"><span class="pre">&quot;unstatable&quot;</span></code>（ <code class="docutils literal notranslate"><span class="pre">detail</span></code> はエラー名）です。記録が
+あれば <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code> も一つ出ます。これは最善努力の変化の報告で、一貫性の検査
+ではありません。ファイルは最初に出会ったときの状態と比べられ、何もロックしません。</p>
+</section>
+<section id="id17">
+<h3><a class="toc-backref" href="#id42" role="doc-backlink">決定性</a><a class="headerlink" href="#id17" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">deterministic=True</span></code> のとき:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">created</span></code> と <code class="docutils literal notranslate"><span class="pre">environment</span></code> は <code class="docutils literal notranslate"><span class="pre">null</span></code>。キーの順は固定され、マッピングと
+集合は整列され、 <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> のメンバーの時刻は固定です。</p></li>
+<li><p>同じ絶対位置にある変わらない計算を、同じ版の H-wave と同じオプションで、相対
+位置の同じ書き出し先（例: <code class="docutils literal notranslate"><span class="pre">/tmp/run</span></code> の計算に対して <code class="docutils literal notranslate"><span class="pre">/tmp/a/out</span></code> と
+<code class="docutils literal notranslate"><span class="pre">/tmp/b/out</span></code>）に書き出すと、 <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> と <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> はバイト
+単位で一致します。一致するのはこのときだけです。 <code class="docutils literal notranslate"><span class="pre">paths</span></code> は元の位置
+（ <code class="docutils literal notranslate"><span class="pre">source_root</span></code>、 <code class="docutils literal notranslate"><span class="pre">source_root_absolute</span></code>、 <code class="docutils literal notranslate"><span class="pre">export_relative</span></code>）を
+記録するので、元や書き出し先の位置が違えばバイト列も違います。</p></li>
+<li><p>上の型付きのパスのフィールドと、読み込み関数の <code class="docutils literal notranslate"><span class="pre">meta</span></code> のパスを持つ
+フィールドでは、計算のルートの中のパスはすべて相対で、ホストに依存しません。</p></li>
+</ul>
+<p>対象外: <code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code>（HDF5 のファイルはバイト単位で安定しません）と、元を
+指す絶対パスの文字列（ <code class="docutils literal notranslate"><span class="pre">inventory.path_base</span></code>、
+<code class="docutils literal notranslate"><span class="pre">paths.source_root_absolute</span></code>、ルートの外のパス）。</p>
+</section>
+<section id="id18">
+<h3><a class="toc-backref" href="#id43" role="doc-backlink">エラーと警告</a><a class="headerlink" href="#id18" title="Link to this heading">¶</a></h3>
+<ul class="simple">
+<li><p><strong>引数のエラー</strong>（ <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>、 <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>、 <code class="docutils literal notranslate"><span class="pre">FileExistsError</span></code>、
+<code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code>、 <code class="docutils literal notranslate"><span class="pre">ImportError</span></code>）は計算を開く前に送出されます。
+計算を開くと <code class="docutils literal notranslate"><span class="pre">open_run</span></code> と <code class="docutils literal notranslate"><span class="pre">discover_run</span></code> のエラーが送出されることが
+あります。</p></li>
+<li><p><strong>読み込み関数の拒否</strong>だけが、書き出しで飛ばせるエラーです: エントリの公開の
+読み込み関数の呼び出しの中で送出された <code class="docutils literal notranslate"><span class="pre">ResultsError</span></code>、 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
+または <code class="docutils literal notranslate"><span class="pre">OSError</span></code>。 <code class="docutils literal notranslate"><span class="pre">strict=False</span></code> ではエントリを <code class="docutils literal notranslate"><span class="pre">skipped</span></code> に記録し、
+飛ばしたエントリを挙げる <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code> を一つ出します。 <code class="docutils literal notranslate"><span class="pre">strict=True</span></code> では
+読み込み関数の例外を送出します。</p></li>
+<li><p><strong>それ以外はすべて伝わります</strong>（ <code class="docutils literal notranslate"><span class="pre">strict</span></code> によらず）: 読み込み関数の結果を
+処理する書き出し自身のエラー、書き込み、コピー、ハッシュのエラー、NetCDF の
+エラー、 <code class="docutils literal notranslate"><span class="pre">KeyboardInterrupt</span></code>。何も残りません。そのあと <code class="docutils literal notranslate"><span class="pre">dest</span></code> は存在
+しません。</p></li>
+<li><p><strong>警告</strong>（ <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code>、それぞれ一つ）: 飛ばしたエントリ、予定したどの
+エントリも使わない秩序のオプション、変わったかなかった元ファイル。どれも
+<code class="docutils literal notranslate"><span class="pre">dest</span></code> が完成してから出ます。 <code class="docutils literal notranslate"><span class="pre">-W</span> <span class="pre">error</span></code> のもとでは、書き出しができて
+いるのに呼び出しが例外を送出します。飛ばしたエントリは警告だけなので、
+すべてのエントリが必要なら <code class="docutils literal notranslate"><span class="pre">strict=True</span></code> を渡すか <code class="docutils literal notranslate"><span class="pre">metadata[&quot;skipped&quot;]</span></code>
+を確かめてください。</p></li>
+</ul>
+</section>
+<section id="id19">
+<h3><a class="toc-backref" href="#id44" role="doc-backlink">書き出し先と一時ディレクトリ</a><a class="headerlink" href="#id19" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">dest</span></code> は新しくなければなりません。書き出しは兄弟の一時ディレクトリ
+<code class="docutils literal notranslate"><span class="pre">.hwave-export-&lt;16</span> <span class="pre">桁の</span> <span class="pre">16</span> <span class="pre">進数&gt;</span></code>（プロセスの umask で作成）に書かれ、
+<code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> を書いたあと <code class="docutils literal notranslate"><span class="pre">dest</span></code> に名前を変えます。エラーのときは一時
+ディレクトリを削除します。書き出しの間に他から <code class="docutils literal notranslate"><span class="pre">dest</span></code> が作られると、名前の変更が
+失敗し <code class="docutils literal notranslate"><span class="pre">FileExistsError</span></code> になります。POSIX では、同時に作られた<em>空の</em>ディレクトリは
+名前の変更で置き換えられ、これは許容しています。</p>
+<p>書き出しは<strong>クラッシュに対して耐久的ではありません</strong>。何も fsync しません。
+停電やプロセスの強制終了のあと、 <code class="docutils literal notranslate"><span class="pre">.hwave-export-*</span></code> ディレクトリが残ったり、
+名前を変えた <code class="docutils literal notranslate"><span class="pre">dest</span></code> が不完全なファイルを持ったりすることがあります。
+<code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> が解析できるときだけ書き出しを完全とみなしてください。残った
+<code class="docutils literal notranslate"><span class="pre">.hwave-export-*</span></code> ディレクトリはどの書き出しのものでもなく、そのディレクトリで
+書き出しが動いていなければ削除して構いません。</p>
+</section>
+<section id="id20">
+<h3><a class="toc-backref" href="#id45" role="doc-backlink">プラットフォーム</a><a class="headerlink" href="#id20" title="Link to this heading">¶</a></h3>
+<p>Linux と macOS に対応し、テストしています。Windows は最善努力で、テストして
+いません。コピーにはそこで有効な名前が付き、別のドライブのパスには相対の形が
+なく（ <code class="docutils literal notranslate"><span class="pre">paths</span></code> では <code class="docutils literal notranslate"><span class="pre">null</span></code>）、最後の名前の変更は既存の <code class="docutils literal notranslate"><span class="pre">dest</span></code> を拒否します。</p>
+</section>
+<section id="id21">
+<h3><a class="toc-backref" href="#id46" role="doc-backlink">追加パッケージの版</a><a class="headerlink" href="#id21" title="Link to this heading">¶</a></h3>
+<p>extra <code class="docutils literal notranslate"><span class="pre">export</span></code>（ <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[export]&quot;</span></code>）が求めるもの:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>パッケージ</p></th>
+<th class="head"><p>版</p></th>
+<th class="head"><p>この範囲の理由</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>h5netcdf</p></td>
+<td><p>≥ 1.8.0、&lt; 2</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> を書く。xarray ≥ 2026.9 は h5netcdf &lt; 1.8.0 のファイルを
+開けない</p></td>
+</tr>
+<tr class="row-odd"><td><p>h5py</p></td>
+<td><p>≥ 3.11、&lt; 4</p></td>
+<td><p>h5netcdf の HDF5 の層。3.11 が numpy 2 向けの最初のビルド</p></td>
+</tr>
+<tr class="row-even"><td><p>xarray</p></td>
+<td><p>≥ 2024.6、&lt; 2026.12</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> を読む。2024.6 が numpy 2 に対応した最初の版</p></td>
+</tr>
+<tr class="row-odd"><td><p>pandas</p></td>
+<td><p>≥ 2.2.2、&lt; 3.1.2</p></td>
+<td><p>xarray が必要とする。それより古い wheel は numpy 2 で壊れる</p></td>
+</tr>
+</tbody>
+</table>
+<p>上限は、pip と同じく、その版のプレリリースも除きます（h5netcdf 2.0.0rc1 は
+<code class="docutils literal notranslate"><span class="pre">&lt;</span> <span class="pre">2</span></code> を満たしません）。xarray と pandas の上限は、この版を用意したときに公開
+から 2 週間たっていなかった版（xarray 2026.12.0、2026-12-03 公開。pandas 3.1.2、
+2026-11-30 公開）を除くためだけのものです。xarray は 2026-12-17 以降、pandas は
+2026-12-14 以降に見直し、それらの版を確かめたあと H-wave の後の版で上げます。
+それまでは、事前の検査はそのような版を対応範囲より新しいと、対応する範囲を
+添えて報告します。Python 3.10 では、pip はその Python に対応した最後の版
+xarray 2025.6.1 を入れます。</p>
+</section>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<p class="logo">
+  <a href="../index.html">
+    <img class="logo" src="../_static/Hwave_logo.png" alt="Logo" />
+    
+  </a>
+</p>
+
+
+
+
+
+
+
+
+<h3>ナビゲーション</h3>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. H-waveとは？</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="ho-index.html">2. 基本的な使用方法</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="initial_states.html">2.1. 初期状態の候補（プレビュー）</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_scan.html">2.2. 複数の計算の観測量の表</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_symmetry.html">2.3. ギャップの点群分解</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">2.4. 計算結果を配列とメタデータで書き出す</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#id3">2.4.1. はじめに</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id4">2.4.2. 書き出しの中身</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#netcdf">2.4.3. NetCDF のための追加パッケージ</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id5">2.4.4. 引数</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#h-wave">2.4.5. H-wave なしで書き出しを読む</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id6">2.4.6. 書式の仕様</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">4. 波数空間UHF(UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">5. 乱雑位相近似 (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">6. ゆらぎ交換近似 (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../algorithm/al-index.html">7. アルゴリズム</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">8. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">9. 謝辞</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">10. Appendix</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="../index.html">Documentation overview</a><ul>
+  <li><a href="ho-index.html"><span class="section-number">2. </span>基本的な使用方法</a><ul>
+      <li>Previous: <a href="results_symmetry.html" title="前の章へ"><span class="section-number">2.3. </span>ギャップの点群分解</a></li>
+      <li>Next: <a href="../uhfr/uhfr-index.html" title="次の章へ"><span class="section-number">3. </span>実空間UHF(UHFr)</a></li>
+  </ul></li>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">クイック検索</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="検索" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;2022-, The University of Tokyo.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../_sources/howtouse/results_export.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

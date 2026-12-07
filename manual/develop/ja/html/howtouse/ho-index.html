@@ -456,6 +456,10 @@ true です。自由記述のテキスト（問題、<code class="docutils liter
 ギャップの、C4v または C6v の既約表現ごとの重みを返します（群は利用者が選び、
 ハミルトニアンの対称性は検査しません）。 <a class="reference internal" href="results_symmetry.html"><span class="doc">ギャップの点群分解</span></a> を参照して
 ください。</p></li>
+<li><p><strong>計算の書き出し。</strong> <code class="docutils literal notranslate"><span class="pre">export</span></code>は一つの計算を <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> と
+<code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code>（ <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[export]&quot;</span></code> があれば NetCDF にも）に
+書き出します。書式は文書化されていて、H-wave なしで numpy、json、xarray で
+読めます。 <a class="reference internal" href="results_export.html"><span class="doc">計算結果を配列とメタデータで書き出す</span></a> を参照してください。</p></li>
 </ul>
 </div></blockquote>
 </li>
@@ -612,6 +616,7 @@ $<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </sp
 <li class="toctree-l2"><a class="reference internal" href="initial_states.html">2.1. 初期状態の候補（プレビュー）</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_scan.html">2.2. 複数の計算の観測量の表</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_symmetry.html">2.3. ギャップの点群分解</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_export.html">2.4. 計算結果を配列とメタデータで書き出す</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>
