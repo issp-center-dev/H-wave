@@ -526,20 +526,22 @@ def _check_symmetry(symmetry, gap):
 
 
 def _orbital_text(index, gap):
-    """The orbital ``index`` of the title: ``(orb,↑)`` / ``(orb,↓)`` in
-    spin-orbital (spin-block) gaps, else the number."""
-    if not gap.spin_orbital:
+    """The orbital ``index`` of the title: ``(orb,↑)`` / ``(orb,↓)`` for the
+    spin-block index (``gap.index_convention == "spin_block"``), else the
+    number."""
+    if gap.index_convention != "spin_block":
         return str(index)
     norb_phys = gap.gap.shape[0] // 2
     return "({},{})".format(index % norb_phys, "↑" if index < norb_phys else "↓")
 
 
 def _phase_reference(component):
-    """The first element in C order whose modulus is at least ``1 - 1e-9``
-    of the largest."""
-    modulus = np.abs(component).ravel()
+    """The first element of ``component`` (any array) in C order whose
+    modulus is at least ``1 - 1e-9`` of the largest."""
+    flat = np.asarray(component).ravel()
+    modulus = np.abs(flat)
     first = int(np.argmax(modulus >= (1.0 - _PHASE_RTOL) * np.max(modulus)))
-    return component.ravel()[first]
+    return complex(flat[first])
 
 
 def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
@@ -558,12 +560,17 @@ def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
     ``omega = (2m + 1) pi T`` (default 0, ``omega = pi T``); a static gap
     takes only 0.
 
-    The gap is an eigenvector: its overall phase is free. For ``part``
-    ``"real"`` and ``"imag"`` the component (all its k points and
-    frequencies) is multiplied by ``conj(ref) / |ref|``, ``ref`` the first
-    element in C order whose modulus is at least ``1 - 1e-9`` of the
-    largest, so that element becomes real and positive (the sign is a
-    convention); ``"abs"`` draws ``|Δ|``. The reader's array is not changed.
+    The gap is an eigenvector: one global phase of the whole gap is free.
+    For ``part`` ``"real"`` and ``"imag"`` that phase is fixed once for the
+    whole array ``gap.gap`` (every pair (A, B), every k point and every
+    stored frequency): it is multiplied by ``conj(ref) / |ref|``, ``ref``
+    the first element of the whole array in C order whose modulus is at
+    least ``1 - 1e-9`` of the largest, so that element becomes real and
+    positive (the overall sign is a convention). The relative signs between
+    components, k planes and frequencies are kept: the two orbitals of an
+    s+- gap are drawn with opposite signs. ``"abs"`` draws ``|Δ|``. The
+    reader's array is not changed; for these two parts the whole gap must
+    be finite.
     With ``symmetry`` (a :class:`hwave.results.GapSymmetry` of the same gap)
     the title adds the dominant irrep, its label, its weight and the point
     group; for a dynamic gap the weights are those of all stored
@@ -573,7 +580,8 @@ def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
     ``"imag"`` or ``"abs"``, ``kz`` outside the mesh, ``matsubara`` not
     stored (or not 0 for a static gap), ``pair`` missing for several
     orbitals or outside them, a ``symmetry`` of another gap, a component
-    that is zero or not finite; TypeError: another reader, ``kz``,
+    that is zero or not finite, a gap with non-finite values in another
+    component (``part`` ``"real"`` or ``"imag"``); TypeError: another reader, ``kz``,
     ``matsubara`` or ``pair`` not ints (``bool`` included), a ``symmetry``
     that is not a GapSymmetry, an ``ax`` that is not an Axes."""
     feature = "plot_gap"
@@ -620,8 +628,13 @@ def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
     if part == "abs":
         values = np.abs(component)
     else:
-        ref = _phase_reference(component)
-        component *= np.conj(ref) / np.abs(ref)
+        finite = np.isfinite(array).reshape(n, n, -1).all(axis=2)
+        if not finite.all():
+            bad = tuple(int(i) for i in np.argwhere(~finite)[0])
+            raise ValueError("plot_gap: the gap has non-finite values in component "
+                             "({}, {}); the phase is fixed over the whole gap".format(*bad))
+        ref = _phase_reference(array)          # one phase for the whole gap
+        component *= ref.conjugate() / abs(ref)
         values = component.real if part == "real" else component.imag
     plane = values[:, :, kz] if position is None else values[:, :, kz, position]
 

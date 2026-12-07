@@ -209,9 +209,9 @@ def fermion_axis(nmat, T):
 
 
 def phase_fixed(component):
-    """``component`` times ``conj(ref) / |ref|``, ``ref`` the first element in C
-    order (an explicit loop over the flat elements) whose modulus is at least
-    ``(1 - 1e-9)`` of the largest."""
+    """``component`` (the whole gap array) times ``conj(ref) / |ref|``, ``ref``
+    the first element in C order (an explicit loop over the flat elements) whose
+    modulus is at least ``(1 - 1e-9)`` of the largest."""
     flat = [complex(v) for v in np.asarray(component).ravel()]
     top = max(abs(v) for v in flat)
     for value in flat:
@@ -703,9 +703,17 @@ class TestOrder(PlotCase):
         np.testing.assert_array_equal(np.column_stack([q.X, q.Y]),
                                       op.site_positions[:, :2])
         self.assertEqual(_texts(ax), ["spins (S^x, S^z) in ħ; dropped S^y: max |S^y| = "
-                                      "{:.3g}".format(abs(op.spin[0, 1]))])
+                                      "{:.3g}".format(np.max(np.abs(op.spin[:, 1])))])
         self.assertEqual(len(fig.axes), 2)
         self.assertEqual(fig.axes[1].get_ylabel(), "charge (e)")
+
+    def test_order_dropped_maximum_over_sites(self):
+        # the largest dropped |S^y| is on site 1, not site 0
+        op = make_order([(0, 0, 0), (0.5, 0, 0)], [(0.5, 0.01, 0.4), (0.4, -0.05, 0.5)])
+        with _no_pyplot():
+            ax = hr.plot_order(op).axes[0]
+        self.assertEqual(_texts(ax), ["spins (S^x, S^z) in ħ; dropped S^y: max |S^y| = "
+                                      "0.05"])
 
     def test_order_quiver_scale(self):
         op = make_order([(0, 0, 0), (0.25, 0, 0)], [(0.5, 0, 0), (0, 0, 0.3)])
@@ -830,7 +838,7 @@ class TestGap(PlotCase):
         with _no_pyplot():
             fig = hr.plot_gap(gap, symmetry=sym)
         ax = fig.axes[0]
-        expected = np.roll(phase_fixed(gap.gap[0, 0])[:, :, 0].real, (4, 4), (0, 1)).T
+        expected = np.roll(phase_fixed(gap.gap)[0, 0, :, :, 0].real, (4, 4), (0, 1)).T
         np.testing.assert_allclose(_gap_array(ax, (8, 8)), expected, rtol=0,
                                    atol=1e-14 * np.max(np.abs(expected)))
         title = ax.get_title()
@@ -950,6 +958,8 @@ class TestGap(PlotCase):
              (make_gap(nan),), {}),
             (ValueError, r"the gap component \(1, 0\) has non-finite values",
              (make_gap(inf),), {"pair": (1, 0)}),
+            (ValueError, r"the gap has non-finite values in component \(1, 0\)",
+             (make_gap(inf),), {"pair": (0, 1)}),
             (ValueError, r"matsubara = 16 is not stored", (dynamic,),
              {"matsubara": 16}),
         ]
@@ -966,7 +976,7 @@ class TestGap(PlotCase):
     def test_gap_dynamic(self):
         gap = self.dynamic
         nmat, T = gap.freq.nmat, gap.freq.T
-        component = phase_fixed(gap.gap[0, 0])
+        component = phase_fixed(gap.gap)[0, 0]
         shape = gap.gap.shape[2:4]
         for m, position, omega in ((0, nmat // 2, PI * T), (-1, nmat // 2 - 1, -PI * T)):
             with self.subTest(matsubara=m):
@@ -1028,6 +1038,75 @@ class TestGap(PlotCase):
         with _no_pyplot():
             ax = hr.plot_gap(make_gap(d), pair=(0, 2)).axes[0]
         self.assertIn("Δ_{0,2}", ax.get_title())
+
+    def test_gap_global_phase_s_pm(self):
+        # two orbitals, s+-: Delta_00 = +1 (its largest 1.2 at k = 0), Delta_11 =
+        # -0.8, the whole gap times exp(0.7i). One phase for the whole gap keeps
+        # the opposite signs; a phase per component would make both positive.
+        d = np.zeros((2, 2, 2, 2, 1), dtype=complex)
+        d[0, 0] = 1.0
+        d[0, 0, 0, 0, 0] = 1.2
+        d[1, 1] = -0.8
+        gap = make_gap(d * np.exp(0.7j))
+        with _no_pyplot():
+            ax00 = hr.plot_gap(gap, pair=(0, 0)).axes[0]
+            ax11 = hr.plot_gap(gap, pair=(1, 1)).axes[0]
+        # rolled by (1, 1): k = 0 is drawn at [1, 1]
+        np.testing.assert_allclose(_gap_array(ax00, (2, 2)), [[1.0, 1.0], [1.0, 1.2]],
+                                   rtol=0, atol=1e-12)
+        np.testing.assert_allclose(_gap_array(ax11, (2, 2)), np.full((2, 2), -0.8),
+                                   rtol=0, atol=1e-12)
+        # the reference is chosen over every component: the largest is in (1, 1)
+        d[1, 1] = -2.0
+        with _no_pyplot():
+            ax00 = hr.plot_gap(make_gap(d * np.exp(0.7j)), pair=(0, 0)).axes[0]
+        np.testing.assert_allclose(_gap_array(ax00, (2, 2)), [[-1.0, -1.0], [-1.0, -1.2]],
+                                   rtol=0, atol=1e-12)
+
+    def test_gap_global_phase_across_slices(self):
+        # Nz = 3 layers of the constants 1, -3, 2 (times exp(0.4i)): the reference
+        # is in layer kz = 1, so every layer is drawn times -1; a reference
+        # per drawn layer would draw 1, 3, 2
+        d = np.empty((1, 1, 2, 2, 3), dtype=complex)
+        for kz, value in enumerate((1.0, -3.0, 2.0)):
+            d[..., kz] = value
+        gap = make_gap(d * np.exp(0.4j))
+        for kz, value, k3 in ((0, -1.0, None), (1, 3.0, "k3 = 1/3"),
+                              (2, -2.0, "k3 = -1/3")):
+            with self.subTest(kz=kz):
+                with _no_pyplot():
+                    ax = hr.plot_gap(gap, kz=kz).axes[0]
+                np.testing.assert_allclose(_gap_array(ax, (2, 2)), np.full((2, 2), value),
+                                           rtol=0, atol=1e-12)
+                lines = ax.get_title().split("\n")
+                if k3 is None:
+                    self.assertIn("k3 = 0", lines)
+                else:
+                    self.assertIn(k3, lines)
+        # dynamic: the largest |Delta| (-2) is at m = -1; m = 0 (the constant 1)
+        # is drawn times -1
+        d = np.empty((1, 1, 2, 2, 1, 2), dtype=complex)
+        d[..., 0] = -2.0
+        d[..., 1] = 1.0
+        gap = make_gap(d * np.exp(1.1j), freq=fermion_axis(2, 0.1))
+        with _no_pyplot():
+            ax = hr.plot_gap(gap).axes[0]
+        np.testing.assert_allclose(_gap_array(ax, (2, 2)), np.full((2, 2), -1.0),
+                                   rtol=0, atol=1e-12)
+        self.assertNotIn("k3", ax.get_title())
+
+    def test_gap_index_convention_titles(self):
+        d = np.ones((4, 4, 2, 2, 1), dtype=complex)
+        gap = make_gap(d, spin_orbital=True)
+        with _no_pyplot():
+            ax = hr.plot_gap(gap, pair=(0, 2)).axes[0]
+        self.assertIn("Δ_{(0,↑),(0,↓)}", ax.get_title())
+        # spin-orbital without the spin-block convention: plain indices
+        other = dataclasses.replace(gap, index_convention=None)
+        with _no_pyplot():
+            ax = hr.plot_gap(other, pair=(0, 2)).axes[0]
+        self.assertIn("Δ_{0,2}", ax.get_title())
+        self.assertNotIn("↑", ax.get_title())
 
     def test_gap_odd_mesh(self):
         # Nx = 3, Ny = 5: the value of (ix, iy) is 10 ix + iy, times a phase
