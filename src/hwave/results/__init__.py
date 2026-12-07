@@ -53,6 +53,13 @@ caller (:data:`POINT_GROUPS`: C4v, C6v), as a :class:`GapSymmetry`;
 :func:`decompose` does the same for a gap in memory, and
 :func:`lattice_point_groups` lists the groups that a run's lattice and k mesh
 allow (the Hamiltonian is not checked).
+:func:`export` writes one run as a self-describing dataset (format
+:data:`EXPORT_FORMAT` version :data:`EXPORT_FORMAT_VERSION`):
+``metadata.json`` and ``arrays.npz``, one entry of :data:`EXPORT_ENTRIES`
+per reader, with copies of the input files; with ``fmt="netcdf"`` also
+``arrays.nc`` (needs the optional extra: ``pip install "hwave[export]"``).
+The format is documented for readers that do not use H-wave (the page
+"Exporting a run as arrays with metadata" of the manual).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -88,6 +95,8 @@ from hwave.results.uhf import (
     read_energy, read_onebodyg, read_uhfk_green, read_uhfk_order_parameters,
     read_uhfr_eigen, read_uhfr_green, read_uhfr_order_parameters,
     so_density_from_green)
+from hwave.results._export import (
+    EXPORT_CONTENTS, EXPORT_ENTRIES, EXPORT_FORMAT, EXPORT_FORMAT_VERSION, export)
 
 #: the version of the readers' interpretation of the output files
 READER_VERSION = "1"
@@ -120,4 +129,6 @@ __all__ = [
     "ORDER_OPTION_KEYS", "OBSERVABLES", "DEFAULT_OBSERVABLES",
     "POINT_GROUPS", "GapSymmetry", "decompose", "gap_symmetry",
     "lattice_point_groups",
+    "export", "EXPORT_FORMAT", "EXPORT_FORMAT_VERSION", "EXPORT_CONTENTS",
+    "EXPORT_ENTRIES",
 ]

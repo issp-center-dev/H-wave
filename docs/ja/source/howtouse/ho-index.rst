@@ -424,6 +424,10 @@
       ギャップの、C4v または C6v の既約表現ごとの重みを返します（群は利用者が選び、
       ハミルトニアンの対称性は検査しません）。 :doc:`results_symmetry` を参照して
       ください。
+    - **計算の書き出し。** ``export``\ は一つの計算を ``metadata.json`` と
+      ``arrays.npz``\ （ ``pip install "hwave[export]"`` があれば NetCDF にも）に
+      書き出します。書式は文書化されていて、H-wave なしで numpy、json、xarray で
+      読めます。 :doc:`results_export` を参照してください。
 
 - 初期状態の候補（プレビュー）
 
@@ -556,3 +560,4 @@
    initial_states
    results_scan
    results_symmetry
+   results_export
