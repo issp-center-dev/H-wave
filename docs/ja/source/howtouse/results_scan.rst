@@ -107,8 +107,8 @@ problems: 0 error, 0 warning, 0 info)``\ ）。Jupyter では表が HTML で表�
   ``order_options_ignored``\ 、 ``point_group``\ 、 ``lattice_tol``\ （ `点群の列`_
   を参照）、 ``reader_version``\ 、 ``builtin_columns``\ 。 ``builtin_columns``
   は組み込みの観測量で読んだ列を表の順に並べたタプルです（組み込みと同じ名前の
-  独自の観測量は含みません）。表をエクスポートするとき、組み込みの単位はこれらの
-  列にだけ付きます。
+  独自の観測量は含みません）。表をエクスポートするとき（ ``export_scan``\ ）、
+  組み込みの単位はこれらの列にだけ付きます。
 
 列に書き込むと ``ValueError`` になります（配列は読み出し専用です）。値を変える
 には ``numpy.array(table.columns[name])`` でコピーしてください。二つの表の

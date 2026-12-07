@@ -81,7 +81,7 @@ _PART = re.compile(NAME_PART)
 RESERVED_LAST = ("real", "imag", "missing")
 
 #: the prefix of a dimension part, reserved in array names
-_DIM_PREFIX = "dim_"
+DIM_PREFIX = "dim_"
 
 #: the role of a missing-value mask: a bool array named by
 #: :func:`missing_name`, True where a cell of the array it masks is missing
@@ -177,9 +177,9 @@ class ExportOptions:
 def _check_part(part, what):
     if not isinstance(part, str) or _PART.fullmatch(part) is None:
         raise ValueError("{} {!r} does not match {}".format(what, part, NAME_PART))
-    if part.startswith(_DIM_PREFIX):
+    if part.startswith(DIM_PREFIX):
         raise ValueError("{} {!r} starts with the reserved {!r}".format(
-            what, part, _DIM_PREFIX))
+            what, part, DIM_PREFIX))
 
 
 def array_name(entry, field_name, component=None):
@@ -225,7 +225,7 @@ def dim_name(entry, dim):
     """``<entry>__dim_<dim>`` (ValueError for a part outside the grammar)."""
     _check_part(entry, "entry")
     _check_part(dim, "dimension")
-    return "{}__{}{}".format(entry, _DIM_PREFIX, dim)
+    return "{}__{}{}".format(entry, DIM_PREFIX, dim)
 
 
 def sanitize_component(text):
@@ -238,7 +238,7 @@ def sanitize_component(text):
 
 
 def _reserved(component):
-    return component in RESERVED_LAST or component.startswith(_DIM_PREFIX)
+    return component in RESERVED_LAST or component.startswith(DIM_PREFIX)
 
 
 class _Names:

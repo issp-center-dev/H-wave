@@ -58,6 +58,9 @@ allow (the Hamiltonian is not checked).
 ``metadata.json`` and ``arrays.npz``, one entry of :data:`EXPORT_ENTRIES`
 per reader, with copies of the input files; with ``fmt="netcdf"`` also
 ``arrays.nc`` (needs the optional extra: ``pip install "hwave[export]"``).
+:func:`export_scan` writes a :class:`ScanTable` the same way (content
+``"scan"``): one array per numeric column, with masks for missing cells, and
+the other columns, the problems and the paths of the rows in the metadata.
 The format is documented for readers that do not use H-wave (the page
 "Exporting a run as arrays with metadata" of the manual).
 """
@@ -97,6 +100,7 @@ from hwave.results.uhf import (
     so_density_from_green)
 from hwave.results._export import (
     EXPORT_CONTENTS, EXPORT_ENTRIES, EXPORT_FORMAT, EXPORT_FORMAT_VERSION, export)
+from hwave.results._scan_export import export_scan
 
 #: the version of the readers' interpretation of the output files
 READER_VERSION = "1"
@@ -130,5 +134,5 @@ __all__ = [
     "POINT_GROUPS", "GapSymmetry", "decompose", "gap_symmetry",
     "lattice_point_groups",
     "export", "EXPORT_FORMAT", "EXPORT_FORMAT_VERSION", "EXPORT_CONTENTS",
-    "EXPORT_ENTRIES",
+    "EXPORT_ENTRIES", "export_scan",
 ]

@@ -9,15 +9,22 @@ a ``str`` or ``object`` column and for an ``int`` column with a value
 outside int64. ``<part>`` is the column name as a name part (see
 :func:`_column_part`); it depends on the columns before it, so key on the
 column name, not on the part.
+
+:func:`export_scan` writes the export (content ``"scan"``) with the staged
+writer, the array store and the JSON rule of :mod:`hwave.results._export`.
 """
 import datetime
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
 
+from hwave.results import _export
 from hwave.results import _export_registry as _registry
+from hwave.results import _optional
 from hwave.results._scan import OBSERVABLES, ScanTable
 
 #: the entry of every array of a scan export
@@ -177,7 +184,7 @@ def _column_part(name, taken):
     ``taken``. ``column_original`` is None when the part equals the name,
     otherwise the name."""
     base = _registry.sanitize_component(name)
-    if base.startswith(_registry._DIM_PREFIX):
+    if base.startswith(_registry.DIM_PREFIX):
         base = "x_" + base
     n = 2 if base in _registry.RESERVED_LAST else 1
     part = base if n == 1 else "{}_{}".format(base, n)
@@ -294,3 +301,231 @@ def _columns(table, units):
                            storage="array" if rows else "metadata", rows=rows,
                            values=values, note=note))
     return tuple(out)
+
+
+# ------------------------------------------------------------------ export
+
+#: the keys of a column record of ``metadata["scan"]["columns"]``, in order
+_COLUMN_KEYS = ("name", "type", "part", "column_original", "storage", "array",
+                "missing_array", "units", "units_source", "q_range", "values",
+                "undefined_rows", "note")
+#: the fields of a problem record, in order
+_PROBLEM_KEYS = ("row", "column", "columns", "kind", "severity", "message", "exception")
+#: the column whose cells are the paths of the rows' runs
+_PATH_COLUMN = "path"
+#: the blocks of the metadata that may be replaced to fit the size limit
+_FIT_BLOCKS = (("scan", "meta"),)
+_FIT_HINT = "export fewer rows or columns"
+
+_NAMES_TEXT = (
+    "an array is scan__<part>, the mask of an int or bool column "
+    "scan__<part>__missing, a dimension scan__dim_row or scan__dim_basis (the "
+    "latter only with a q column); <part> is the column name lowercased, each run "
+    "of characters outside [a-z0-9] made one _, leading and trailing _ removed (x "
+    "when nothing is left); a part starting with dim_ gets the prefix x_, a part "
+    "real, imag or missing gets _2, and a part an earlier column took gets _2, _3, "
+    "... (the first number free), so a part depends on the columns before it: key "
+    "on scan.columns[*].name; column_original is the column name when it differs "
+    "from the part, else null. Row i of every array is row i of the column values "
+    "and of scan.row_paths (there is no row coordinate)")
+_ROLES_TEXT = (
+    "data; mask: True where the cell of the array named by mask_of is missing "
+    "(mask_of holds the masked array name, e.g. scan__u)")
+_MISSING_TEXT = (
+    "float: a float64 array, NaN where missing (a NaN value reads as missing too); "
+    "int with every value in int64: an int64 array, 0 where missing, and its mask "
+    "scan__<part>__missing, always written; bool: a bool array, False where "
+    "missing, and its mask; q: a float64 (row, basis) array, a NaN row where "
+    "missing; str and object columns, and an int column with a value outside "
+    "int64, are stored in the metadata (scan.columns[*].values, null where "
+    "missing): when one value of an int column is outside int64, every present "
+    "value of that column is written as {\"integer\": \"<decimal digits>\"}, the "
+    "values inside int64 included. undefined_rows lists the rows where the "
+    "observable is not defined for the run (missing without a problem). A column "
+    "without a unit has units null in its record and its array records, and its "
+    "NetCDF variables have no units attribute")
+_PATHS_TEXT = (
+    "a path-map key is the absolute POSIX form of a path, normalised lexically "
+    "(symlinks not resolved); a scan has no source root, so paths.source_root, "
+    "paths.source_root_absolute and every outside_root are null; paths.files gives "
+    "each key's path relative to the export directory (null on another drive), "
+    "computed from the real path of the export directory's parent (symlinks "
+    "resolved, so the relative path is followed physically from the export "
+    "directory). scan.row_paths holds, per row, the key of the path cell when it is "
+    "an absolute path, else null (a missing cell, a target given as relative text "
+    "or not as a path, or no path column); typed paths in scan.meta are written as "
+    "keys. Files of the export are relative POSIX to the export directory")
+_JSON_TEXT = (
+    "mappings and dataclasses sorted by key; sets sorted by the compact JSON of "
+    "their converted elements; a non-finite float is {{\"nonfinite\": \"nan\" | "
+    "\"inf\" | \"-inf\"}}; complex {{\"real\", \"imag\"}}; bytes {{\"bytes_hex\"}}; "
+    "fractions \"p/q\"; ndarrays of at most {array} numeric elements as nested "
+    "lists, others {{\"omitted_array\": {{\"shape\", \"dtype\"}}}}. Limits (the "
+    "elements of the lists of scan, which are never cut themselves; scan.meta; "
+    "options): a string over {string} UTF-8 bytes is cut on a code point and "
+    "marked \"…[truncated <n> bytes]\"; a list over {list} items, a mapping over "
+    "{keys} keys and nesting over {depth} levels become {{\"truncated\": {{...}}}}; "
+    "a metadata.json over {total} MiB has scan.meta replaced, and the export "
+    "fails when it still does not fit; every truncation is listed in "
+    "truncation_notes; date and time values of object columns are "
+    "{{\"isoformat\", \"type\"}}; in scan column cells only (int columns stored in "
+    "the metadata, values of object columns), integers outside int64 are "
+    "{{\"integer\": \"<digits>\"}}; scan.meta follows the general rule")
+
+
+def _json_text():
+    return _JSON_TEXT.format(array=_export._MAX_JSON_ARRAY,
+                             string=_export._MAX_STRING_BYTES, list=_export._MAX_LIST,
+                             keys=_export._MAX_KEYS, depth=_export._MAX_DEPTH,
+                             total=_export._MAX_TOTAL >> 20)
+
+
+def _conventions():
+    return {"units": dict(_registry.UNITS), "names": _NAMES_TEXT,
+            "bool_netcdf": _export._BOOL_NETCDF_TEXT, "roles": _ROLES_TEXT,
+            "missing": _MISSING_TEXT, "paths": _PATHS_TEXT, "json": _json_text()}
+
+
+def _row_paths(table, paths):
+    """``(row_path_column, row_paths)``: the ``path`` column (a ``str``
+    column) or None, and per row the path-map key of its cell when the cell
+    is an absolute path, else None."""
+    if table.types.get(_PATH_COLUMN) != "str":
+        return None, [None] * len(table)
+    keys = []
+    for value in table.columns[_PATH_COLUMN]:
+        absolute = value is not None and os.path.isabs(value)
+        keys.append(paths.key(value) if absolute else None)
+    return _PATH_COLUMN, keys
+
+
+def _column_record(column, units, undefined, json_, pointer):
+    """The record of one column: every key of :data:`_COLUMN_KEYS`, each
+    value converted on its own; the values one by one."""
+    unit, source, q_range = units
+    rows = column.rows
+    record = {"name": column.name, "type": column.type, "part": column.part,
+              "column_original": column.column_original, "storage": column.storage,
+              "array": rows[0][0] if rows else None,
+              "missing_array": rows[1][0] if len(rows) > 1 else None,
+              "units": unit, "units_source": source, "q_range": q_range,
+              "note": column.note}
+    out = {}
+    for key in _COLUMN_KEYS:
+        where = _export._pointer(pointer, key)
+        if key == "values":
+            out[key] = None if column.values is None else [
+                json_.convert(value, _export._pointer(where, i))
+                for i, value in enumerate(column.values)]
+        elif key == "undefined_rows":
+            out[key] = [int(row) for row in undefined]
+        else:
+            out[key] = json_.convert(record[key], where)
+    return out
+
+
+def _problem_record(problem, json_, pointer):
+    out = {}
+    for key in _PROBLEM_KEYS:
+        where = _export._pointer(pointer, key)
+        value = getattr(problem, key)
+        if key == "columns":
+            out[key] = [json_.convert(name, _export._pointer(where, i))
+                        for i, name in enumerate(value)]
+        else:
+            out[key] = json_.convert(value, where)
+    return out
+
+
+def _scan_block(table, builtin, columns, units, json_):
+    """``metadata["scan"]``: every list built element by element (only its
+    elements are subject to the limits); ``meta`` by the JSON rule."""
+    column_name, row_paths = _row_paths(table, json_.paths)
+    pointer = "/scan"
+    return {
+        "rows": len(table),
+        "row_path_column": column_name,
+        "row_paths": row_paths,
+        "builtin_columns": [json_.convert(name, "{}/builtin_columns/{}".format(
+            pointer, i)) for i, name in enumerate(builtin)],
+        "columns": [_column_record(c, units[c.name], table.undefined.get(c.name, ()),
+                                   json_, "{}/columns/{}".format(pointer, i))
+                    for i, c in enumerate(columns)],
+        "problems": [_problem_record(p, json_, "{}/problems/{}".format(pointer, i))
+                     for i, p in enumerate(table.problems)],
+        "meta": json_.convert(table.meta, pointer + "/meta"),
+    }
+
+
+def export_scan(table, dest, *, fmt="npz", deterministic=False, units=None) -> Path:
+    """Export a scan table as a self-describing dataset in the new directory
+    ``dest``: ``metadata.json`` (format ``hwave-results-export`` version 1,
+    content ``"scan"``) and ``arrays.npz`` (and, with ``fmt="netcdf"``,
+    ``arrays.nc``, which needs the extra ``hwave[export]``).
+
+    Each ``float``, ``int``, ``bool`` and ``q`` column becomes the array
+    ``scan__<part>`` with dimension ``row`` (and ``basis`` for ``q``), an
+    ``int`` or ``bool`` column also its mask ``scan__<part>__missing``
+    (True where the cell is missing); a ``str`` or ``object`` column, and an
+    ``int`` column with a value outside int64, is written as values in the
+    metadata. ``metadata["scan"]`` holds the rows, the path of each row,
+    the column records (name, part, storage, array names, unit, values,
+    undefined rows), the problems and the table's ``meta``.
+
+    A column listed in ``table.meta["builtin_columns"]`` (a table from
+    :func:`hwave.results.scan`) has the unit of its built-in observable;
+    ``units``, a mapping from column name to a unit name (or None to clear
+    it), sets the unit of an ``int``, ``float`` or ``q`` column (a ``q``
+    column takes ``reciprocal_fractional`` or ``inverse_length``).
+
+    Every argument is checked before anything is written: TypeError when
+    ``table`` is not a :class:`hwave.results.ScanTable`, ``deterministic``
+    not a bool, ``units`` not a mapping or ``dest`` not a path; ValueError
+    for another ``fmt``, a malformed ``builtin_columns`` or ``units``;
+    FileExistsError when ``dest`` exists, FileNotFoundError when its parent
+    is not a directory; ImportError for ``fmt="netcdf"`` without the
+    extra. The export is written in a sibling directory and renamed to
+    ``dest`` at the end; on any error nothing is left behind and the error
+    propagates. With ``deterministic`` the time stamp and the environment
+    are left out, so one table exported twice to the same relative position
+    gives identical files. Returns ``dest`` (absolute)."""
+    if not isinstance(table, ScanTable):
+        raise TypeError("export_scan exports a ScanTable (from hwave.results.scan); "
+                        "got {}".format(type(table).__name__))
+    builtin = _check_builtin_columns(table)
+    if fmt not in _export._FORMATS:
+        raise ValueError("fmt must be one of {}, got {!r}".format(
+            ", ".join(map(repr, _export._FORMATS)), fmt))
+    _export._check_bool("deterministic", deterministic)
+    column_units = scan_units(table, units)
+    dest = _export._check_dest(dest)
+    if fmt == "netcdf":
+        _optional.check_extra("export", feature="export_scan(fmt='netcdf')")
+
+    header = _export._header("scan", deterministic=deterministic)
+    json_ = _export._Json(_export._PathMap(None))
+    options = {"fmt": json_.convert(fmt, "/options/fmt"),
+               "units": json_.convert(units, "/options/units")}
+    columns = _columns(table, column_units)
+    # converted before anything is created: a value the JSON rule refuses
+    # raises here
+    block = _scan_block(table, builtin, columns, column_units, json_)
+
+    def build(store, stage):
+        store.write(_ENTRY, [row for column in columns for row in column.rows])
+        files = store.close()
+        meta = dict(header)
+        meta.update({
+            "options": options,
+            "paths": {"source_root": None, "source_root_absolute": None,
+                      "files": json_.paths.files(dest)},
+            "files": files,
+            "conventions": _conventions(),
+            "scan": block,
+            "arrays": store.records,
+            "truncation_notes": json_.notes,
+            "environment": None if deterministic else _export._environment(fmt),
+        })
+        return _export._fit(meta, json_, _FIT_BLOCKS, hint=_FIT_HINT)
+
+    return _export._write_staged(dest, fmt, "scan", build)
