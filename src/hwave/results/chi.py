@@ -796,7 +796,7 @@ def chi_peak(sc, *, channel="s") -> ChiPeak:
                    meta=_freeze(meta))
 
 
-def _mesh_path(shape, corners, *, noun="q"):
+def _mesh_path(shape, corners, *, noun="q", with_corners=False):
     """The mesh points of the path through ``corners`` on the mesh ``shape``
     (three positive ints): ``(m, frac)``, the integer points ``m`` (int64,
     ``(n, 3)``, unwrapped: the corners as given times ``shape``) and
@@ -804,7 +804,8 @@ def _mesh_path(shape, corners, *, noun="q"):
     mesh within 1e-9; each segment ``c0 -> c1`` is stepped as described in
     :func:`q_path`. ValueError (its text names ``noun``, ``"q"`` or ``"k"``)
     for a corner that is not three finite numbers or is off the mesh, fewer
-    than two corners, and two equal consecutive corners."""
+    than two corners, and two equal consecutive corners. With
+    ``with_corners``, also the rows of ``m`` that are the corners (int64)."""
     shape = np.array(shape)
     pts = []
     for c in corners:
@@ -825,6 +826,7 @@ def _mesh_path(shape, corners, *, noun="q"):
         raise ValueError("a {} path needs at least two corners, got {}".format(
             noun, len(pts)))
     mesh = [pts[0]]
+    rows = [0]
     for c0, c1 in zip(pts[:-1], pts[1:]):
         delta = c1 - c0
         g = math.gcd(*(abs(int(d)) for d in delta))
@@ -833,7 +835,10 @@ def _mesh_path(shape, corners, *, noun="q"):
                 tuple((c0 / shape).tolist())))
         step = delta // g
         mesh.extend(c0 + j * step for j in range(1, g + 1))
+        rows.append(len(mesh) - 1)
     mesh = np.array(mesh, dtype=np.int64)
+    if with_corners:
+        return mesh, mesh / shape, np.array(rows, dtype=np.int64)
     return mesh, mesh / shape
 
 

@@ -82,7 +82,8 @@ def make_bands(k_index, k_unit, energies, *, single_reservoir=False, mu=None):
         source=Path("synthetic.npz"), meta={})
 
 
-#: the reciprocal basis of the 120-degree lattice a1 = (1, 0), a2 = (-1/2, sqrt3/2)
+#: the reciprocal basis (rows b_i, a_i . b_j = 2 pi delta_ij) of the triangular
+#: lattice in its 60-degree form a1 = (1, 0), a2 = (1/2, sqrt3/2)
 SHEARED_B = np.array([[2 * PI, -2 * PI / SQRT3, 0.0],
                       [0.0, 4 * PI / SQRT3, 0.0],
                       [0.0, 0.0, 2 * PI]])
@@ -98,14 +99,21 @@ def sheared_bands(k_unit=None):
     return make_bands(index, k_unit, np.stack([code + 1000.0, code], axis=1))
 
 
-def make_spin_charge(shape, *, imag=0.0, rng_order=True):
+def make_spin_charge(shape, *, imag=0.0, rng_order=True, unit=None, bad=None):
     """A SpinCharge on ``shape`` whose static totals are the codes of the q
-    points (times ``1 + i imag``) and whose other frequency is -999."""
+    points (times ``1 + i imag``) and whose other frequency is -999.
+    ``unit`` replaces the square unit; ``bad = (value, q)`` puts ``value``
+    at the static q point ``q`` (integer mesh coordinates)."""
     index = _mesh(shape)
     if rng_order:
         index = index[np.random.default_rng(7).permutation(len(index))]
     code = _code(index, shape).astype(float)
     static = code * (1 + 1j * imag)
+    if bad is not None:
+        value, point = bad
+        hit = np.all(np.mod(index, np.array(shape)) == np.mod(point, np.array(shape)),
+                     axis=1)
+        static[hit] = value
     total = np.stack([np.full(len(index), -999.0 + 0j), static])
     nq = len(index)
     freq = FrequencyAxis(statistics="boson", index=np.array([0, 1]), nmat=2, T=1.0,
@@ -113,7 +121,9 @@ def make_spin_charge(shape, *, imag=0.0, rng_order=True):
                          static_position=1)
     fractional = (np.mod(index + np.array(shape) // 2, np.array(shape))
                   - np.array(shape) // 2) / np.array(shape)
-    q = QGrid(index=index, unit=2 * PI * np.eye(3) / np.array(shape)[:, None],
+    if unit is None:
+        unit = 2 * PI * np.eye(3) / np.array(shape)[:, None]
+    q = QGrid(index=index, unit=unit,
               shape=tuple(shape), fractional=fractional)
     zeros = np.zeros((2, nq, 1, 1), dtype=complex)
     return SpinCharge(chi_s=zeros, chi_c=zeros, chi_s_total=total, chi_c_total=-total,
@@ -206,6 +216,24 @@ class TestMeshPath(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, text):
                     chi._mesh_path((5, 5, 1), corners, noun="k")
 
+    def test_mesh_path_corner_rows(self):
+        cases = [((8, 8, 1), [(0, 0, 0), (0.5, 0, 0), (0.5, 0.5, 0), (0, 0, 0)],
+                  [0, 4, 8, 12]),
+                 ((5, 5, 1), [(0, 0, 0), (0.4, 0, 0), (0.4, 0.4, 0)], [0, 2, 4]),
+                 ((6, 6, 1), [(0, 0, 0), (0.5, 0, 0), (2 / 3, 1 / 3, 0), (0, 0, 0)],
+                  [0, 3, 4, 6]),
+                 ((4, 4, 2), [(-0.5, 0, 0), (0.5, 0, 0), (0.5, 0, 1)], [0, 4, 6]),
+                 ((4, 4, 2), [(-0.5, 0, 0), (0.5, 0, 0.5), (0.5, 0, 1.5)], [0, 1, 3])]
+        for shape, corners, rows in cases:
+            with self.subTest(shape=shape):
+                m, frac, got = chi._mesh_path(shape, corners, with_corners=True)
+                self.assertEqual(got.tolist(), rows)
+                np.testing.assert_array_equal(
+                    m[got], np.round(np.array(corners) * np.array(shape)))
+                m2, frac2 = chi._mesh_path(shape, corners)
+                np.testing.assert_array_equal(m, m2)
+                np.testing.assert_array_equal(frac, frac2)
+
     def test_q_path_uses_mesh_path(self):
         sc = read_spin_charge(fixture("rpa_1orb_reduced"))
         corners = [(0, 0, 0), (0.5, 0, 0), (0.5, 0.5, 0), (0, 0, 0), (-0.25, 0.75, 0)]
@@ -260,6 +288,13 @@ class TestBands(PlotCase):
         lines = _band_lines(ax)
         self.assertEqual(len(lines), 8)
         self.assertEqual(len(ax.lines), 8 + int(bands.single_reservoir))
+        # the multiset at each folded point K = (m / 2) pi: the band energies
+        # -2 (cos kx + cos ky) of t = -1 at the four k = K + pi g. On this
+        # 2 x 2 fold the multiset is unchanged by the sign of t (the shift by
+        # pi g negates the cosines) and by swapping x and y, so this checks
+        # the reader-to-plot path at the folded points, the 2 pi factor (via
+        # the ticks) and the sorting, not the sign of t or the axis order
+        # (the sheared test covers the axis order)
         for j, (mx, my) in enumerate(points):
             expected = sorted(
                 -2.0 * (math.cos(PI * (mx / 2 + gx)) + math.cos(PI * (my / 2 + gy)))
@@ -440,6 +475,14 @@ class TestChi(PlotCase):
              {"corners": [(0, 0, 0), (0.1, 0, 0)]}),
             (ValueError, "at least two corners", (sc,), {"corners": [(0, 0, 0)]}),
             (TypeError, "SpinCharge", (object(),), {}),
+            (ValueError, "not finite",
+             (make_spin_charge((4, 4, 1), bad=(np.nan, (1, 0, 0))),), {}),
+            (ValueError, "not finite",
+             (make_spin_charge((4, 4, 1), bad=(np.inf, (1, 0, 0))),), {"corners": path}),
+            (TypeError, "labels must be a list", (sc,), {"corners": path, "labels": "ΓX"}),
+            (TypeError, "labels must be texts", (sc,), {"corners": path, "labels": [1, 2]}),
+            (TypeError, "corners must be a sequence", (sc,), {"corners": "ΓX"}),
+            (TypeError, "corners must be a sequence", (sc,), {"corners": 5}),
         ]
 
     def test_chi_errors(self):
@@ -469,12 +512,61 @@ class TestChi(PlotCase):
         self.assertEqual(notes, ["Im χ up to 1e-06 of max |Re χ| is not drawn"])
         notes, _ = self.imag_notes(1e-10)
         self.assertEqual(notes, [])
+        # the threshold 1e-8 from both sides
+        notes, _ = self.imag_notes(1.1e-8)
+        self.assertEqual(notes, ["Im χ up to 1.1e-08 of max |Re χ| is not drawn"])
+        notes, _ = self.imag_notes(9e-9)
+        self.assertEqual(notes, [])
 
     def test_chi_imag_note_plane(self):
         _, notes = self.imag_notes(1e-6)
         self.assertEqual(notes, ["Im χ up to 1e-06 of max |Re χ| is not drawn"])
         _, notes = self.imag_notes(1e-10)
         self.assertEqual(notes, [])
+        _, notes = self.imag_notes(1.1e-8)
+        self.assertEqual(notes, ["Im χ up to 1.1e-08 of max |Re χ| is not drawn"])
+        _, notes = self.imag_notes(9e-9)
+        self.assertEqual(notes, [])
+
+    def test_chi_path_sheared(self):
+        shape = (6, 6, 1)
+        sc = make_spin_charge(shape, unit=SHEARED_B / np.array(shape)[:, None])
+        corners = [(0, 0, 0), (0.5, 0, 0), (2 / 3, 1 / 3, 0), (0, 0, 0)]
+        with _no_pyplot():
+            ax = hr.plot_chi_q(sc, corners=corners).axes[0]
+        gm, mk, kg = 2 * PI / SQRT3, 2 * PI / 3, 4 * PI / 3
+        np.testing.assert_allclose(ax.get_xticks(), [0, gm, gm + mk, gm + mk + kg],
+                                   rtol=1e-12, atol=0)
+        self.assertEqual(ax.lines[0].get_ydata().tolist(), [0, 10, 20, 30, 42, 21, 0])
+        self.assertEqual([t.get_text() for t in ax.get_xticklabels()],
+                         ["(0, 0, 0)", "(1/2, 0, 0)", "(2/3, 1/3, 0)", "(0, 0, 0)"])
+        # the oracle tells a transposed unit apart
+        other = make_spin_charge(shape, unit=(SHEARED_B / np.array(shape)[:, None]).T)
+        ax = hr.plot_chi_q(other, corners=corners).axes[0]
+        self.assertFalse(np.allclose(ax.get_xticks(), [0, gm, gm + mk, gm + mk + kg],
+                                     rtol=1e-6))
+
+    def test_chi_not_finite(self):
+        path = [(0, 0, 0), (0.5, 0, 0)]
+        for value in (np.nan, np.inf):
+            with self.subTest(value=value):
+                # on the path (q = (1/4, 0, 0)) and on the plane
+                sc = make_spin_charge((4, 4, 1), bad=(value, (1, 0, 0)))
+                text = (r"^plot_chi_q: the static chi_s_total is not finite at "
+                        r"q = \(0.25, 0.0, 0.0\) \(position \d+\)$")
+                with self.assertRaisesRegex(ValueError, text):
+                    hr.plot_chi_q(sc, corners=path)
+                with self.assertRaisesRegex(ValueError, text):
+                    hr.plot_chi_q(sc)
+                # only the drawn values count: off the path, another layer
+                with _no_pyplot():
+                    hr.plot_chi_q(sc, corners=[(0, 0, 0), (0, 0.5, 0)])
+                layered = make_spin_charge((4, 4, 2), bad=(value, (1, 0, 1)))
+                with _no_pyplot():
+                    hr.plot_chi_q(layered)
+                with self.assertRaisesRegex(ValueError, "not finite at q = "
+                                                        r"\(0.25, 0.0, -0.5\)"):
+                    hr.plot_chi_q(layered, kz=1)
 
 
 class TestCommon(PlotCase):
@@ -498,6 +590,11 @@ class TestCommon(PlotCase):
             ((bands, [(0, 0, 0), (0.25, 0, 0)]), {}),
             ((bands, [(0, 0, 0)]), {}),
             ((object(), corners), {}),
+            ((bands, None), {}),
+            ((bands, "ΓM"), {}),
+            ((bands, 5), {}),
+            ((bands, corners), {"labels": "ΓM"}),
+            ((bands, corners), {"labels": ("Γ", 1)}),
         ]
         chi_cases = TestChi.chi_error_cases(self)
         for args, kwargs in band_cases:

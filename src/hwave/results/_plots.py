@@ -169,19 +169,14 @@ def _corners_list(corners, feature):
             feature, corners)) from None
 
 
-def _corner_ticks(shape, corners, distance):
+def _corner_ticks(shape, m, rows, distance):
     """The distances of the corners along the path and their coordinate
-    texts (the corners were checked by ``chi._mesh_path``)."""
-    shape = np.array(shape)
-    points = [np.round(np.asarray(c, dtype=float).reshape(-1) * shape).astype(np.int64)
-              for c in corners]
-    where = [0]
-    for c0, c1 in zip(points[:-1], points[1:]):
-        where.append(where[-1] + math.gcd(*(abs(int(d)) for d in c1 - c0)))
+    texts, from the points ``m`` and the corner ``rows`` of
+    ``chi._mesh_path``."""
     texts = ["({})".format(", ".join(
-        str(fractions.Fraction(int(n), int(d))) for n, d in zip(p, shape)))
-        for p in points]
-    return distance[where], texts
+        str(fractions.Fraction(int(n), int(d))) for n, d in zip(m[r], shape)))
+        for r in rows]
+    return distance[rows], texts
 
 
 def _check_labels(labels, n, feature):
@@ -204,6 +199,17 @@ def _path_axis(ax, distance, ticks, texts, labels):
     ax.set_xlim(distance[0], distance[-1])
     ax.grid(axis="x", linewidth=0.5)
     ax.set_xlabel(_label("path length", "inverse_length"))
+
+
+def _check_finite(sc, channel, values, positions):
+    """ValueError unless the χ ``values`` to draw (at the stored q
+    ``positions``) are finite."""
+    bad = np.nonzero(~np.isfinite(values))[0]
+    if bad.size:
+        i = int(positions[bad[0]])
+        q = tuple(float(x) for x in sc.q.fractional[i])
+        raise ValueError("plot_chi_q: the static chi_{}_total is not finite at q = {} "
+                         "(position {})".format(channel, q, i))
 
 
 def _imag_note(ax, values):
@@ -258,11 +264,11 @@ def plot_bands(bands, corners, *, mesh_shape=None, labels=None, ax=None):
         raise ValueError("plot_bands: the energies of these bands are not all finite")
     shape = _bands_shape(k_index, mesh_shape, feature)
     corners = _corners_list(corners, feature)
-    m, _ = _mesh_path(shape, corners, noun="k")
+    m, _, rows = _mesh_path(shape, corners, noun="k", with_corners=True)
     labels = _check_labels(labels, len(corners), feature)
     pos = _positions(k_index, shape, m)
     distance = _cartesian(m, k_unit)
-    ticks, texts = _corner_ticks(shape, corners, distance)
+    ticks, texts = _corner_ticks(shape, m, rows, distance)
     ordered = np.take_along_axis(energies, np.asarray(bands.sort_index), 1)[pos]
 
     ax, fig = _new_axes(ax, feature)
@@ -289,14 +295,15 @@ def plot_chi_q(spin_charge, *, corners=None, labels=None, channel="s", kz=0, ax=
     that path, with ``labels`` (one text per corner) at the ticks.
     Without: on the plane ``kz`` of the q mesh (an FFT-order index:
     ``kz = Lz - 1`` is ``q3 = -1/Lz``), rolled to [-1/2, 1/2) with a colour
-    bar naming the convention of the values. When the largest imaginary
+    bar naming the convention of the values. Non-finite values among those
+    to be drawn are refused (ValueError). When the largest imaginary
     part of the drawn values exceeds 1e-8 of the largest real part, a note
     says so.
 
     Returns the root figure. ValueError: another channel, ``kz`` outside
     the mesh, ``kz`` other than 0 with ``corners``, ``labels`` without
-    ``corners``, a ``labels`` of the wrong length, and data without the
-    static frequency; TypeError: another reader, a
+    ``corners``, a ``labels`` of the wrong length, data without the static
+    frequency, and a drawn value that is not finite; TypeError: another reader, a
     ``kz`` that is not an int (``bool`` included), an ``ax`` that is not an
     Axes."""
     feature = "plot_chi_q"
@@ -321,10 +328,12 @@ def plot_chi_q(spin_charge, *, corners=None, labels=None, channel="s", kz=0, ax=
         corners = _corners_list(corners, feature)
         path = chi.q_path(sc, corners, channel=channel)
         labels = _check_labels(labels, len(corners), feature)
-        m = np.rint(np.asarray(path.fractional) * np.array(shape)).astype(np.int64)
+        # the points of q_path (its fractional coordinates are m / shape)
+        m, _, rows = chi._mesh_path(shape, corners, with_corners=True)
         distance = _cartesian(m, sc.q.unit)
-        ticks, texts = _corner_ticks(shape, corners, distance)
+        ticks, texts = _corner_ticks(shape, m, rows, distance)
         values = np.asarray(path.values)
+        _check_finite(sc, channel, values, np.asarray(path.q_index))
 
         ax, fig = _new_axes(ax, feature)
         ax.plot(distance, values.real, color="C0")
@@ -344,6 +353,7 @@ def plot_chi_q(spin_charge, *, corners=None, labels=None, channel="s", kz=0, ax=
     ix, iy, iz = np.mod(np.asarray(sc.q.index), np.array(shape)).T
     grid[ix, iy, iz] = static
     plane = grid[:, :, kz]
+    _check_finite(sc, channel, static[iz == kz], np.nonzero(iz == kz)[0])
 
     ax, fig = _new_axes(ax, feature)
     mesh = ax.pcolormesh(_edges(shape[0]), _edges(shape[1]), _rolled(plane.real).T,
