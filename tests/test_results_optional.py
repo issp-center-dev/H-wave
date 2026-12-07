@@ -33,6 +33,10 @@ EXPORT_SPECS = ["xarray>=2024.6,<2026.12", "h5netcdf>=1.8.0,<2", "h5py>=3.11,<4"
                 "pandas>=2.2.2,<3.1.2"]
 
 
+#: the specs of the extra "plot"
+PLOT_SPECS = ["matplotlib>=3.8.4,<4"]
+
+
 def _versions(mapping):
     """A replacement of ``importlib.metadata.version``: the version text of
     ``mapping[name]``, or PackageNotFoundError when the name is absent."""
@@ -129,6 +133,26 @@ class TestPreflight(unittest.TestCase):
                 msg = self.message(dict(GOOD, h5netcdf="2.0.0rc1"))
                 self.assertIn("h5netcdf 2.0.0rc1 is newer than this version of H-wave "
                               "supports (supported: >=1.8.0,<2)", msg)
+
+    def test_plot_preflight_missing(self):
+        msg = self.message({}, extra="plot", feature="plot_bands")
+        self.assertIn("plot_bands needs the optional packages of hwave[plot]", msg)
+        self.assertIn("matplotlib is missing", msg)
+        self.assertIn('"matplotlib>=3.8.4,<4"', msg)
+        self.assertIn('pip install "hwave[plot]"', msg)
+
+    def test_plot_preflight_too_new(self):
+        for blocked in ({}, NO_PACKAGING):
+            with self.subTest(fallback=bool(blocked)), \
+                    mock.patch.dict(sys.modules, blocked):
+                self.check({"matplotlib": "3.10.9"}, extra="plot", feature="plot_bands")
+                msg = self.message({"matplotlib": "4.0.0rc1"}, extra="plot",
+                                   feature="plot_bands")
+                self.assertIn("matplotlib 4.0.0rc1 is newer", msg)
+                self.assertIn("<4", msg)
+                msg = self.message({"matplotlib": "3.8.3"}, extra="plot",
+                                   feature="plot_bands")
+                self.assertIn("older than 3.8.4", msg)
 
     def test_unknown_extra(self):
         with self.assertRaises(ValueError):
@@ -280,14 +304,15 @@ class TestPyproject(unittest.TestCase):
         data = _pyproject()
         deps = data["tool"]["poetry"]["dependencies"]
         extras = data["tool"]["poetry"]["extras"]
-        self.assertEqual(sorted(extras["export"]), sorted(_optional.EXTRAS["export"]))
-        self.assertEqual(set(_optional.FLOORS), set(_optional.EXTRAS["export"]))
-        self.assertEqual(set(_optional.CAPS), set(_optional.EXTRAS["export"]))
-        for name in _optional.EXTRAS["export"]:
-            entry = deps[name]
-            self.assertEqual(entry, {"version": ">={},<{}".format(
-                _dotted(_optional.FLOORS[name]), _dotted(_optional.CAPS[name])),
-                "optional": True}, name)
+        every = {name for names in _optional.EXTRAS.values() for name in names}
+        self.assertEqual(set(_optional.FLOORS), every)
+        self.assertEqual(set(_optional.CAPS), every)
+        for extra, names in _optional.EXTRAS.items():
+            self.assertEqual(sorted(extras[extra]), sorted(names), extra)
+            for name in names:
+                self.assertEqual(deps[name], {"version": ">={},<{}".format(
+                    _dotted(_optional.FLOORS[name]), _dotted(_optional.CAPS[name])),
+                    "optional": True}, name)
 
     def run_script(self, *args):
         return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True,
@@ -297,6 +322,13 @@ class TestPyproject(unittest.TestCase):
         proc = self.run_script("export")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.split(), EXPORT_SPECS)
+        proc = self.run_script("plot")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.split(), PLOT_SPECS)
+        proc = self.run_script("export", "plot")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.split(), EXPORT_SPECS + PLOT_SPECS)
+        self.assertEqual(len(proc.stdout.split()), 5)
 
     def test_requirements_script_refuses(self):
         text = (REPO / "pyproject.toml").read_text()
@@ -352,6 +384,13 @@ class TestNeed(unittest.TestCase):
     def test_required_extras_present(self):
         results_extras.need(self, "export")
         for name in _optional.EXTRAS["export"]:
+            self.assertEqual(_optional._compare(importlib.metadata.version(name),
+                                                _optional.FLOORS[name], _optional.CAPS[name]),
+                             (True, True), name)
+
+    def test_required_extras_present_plot(self):
+        results_extras.need(self, "plot")
+        for name in _optional.EXTRAS["plot"]:
             self.assertEqual(_optional._compare(importlib.metadata.version(name),
                                                 _optional.FLOORS[name], _optional.CAPS[name]),
                              (True, True), name)

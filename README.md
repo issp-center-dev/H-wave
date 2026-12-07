@@ -55,6 +55,7 @@ Optional (threaded bond-channel dressing): `pip install "hwave[threads]"`
 Optional (exporting results as NetCDF): `pip install "hwave[export]"`
 (h5netcdf, h5py, xarray, pandas) for `hwave.results.export(..., fmt="netcdf")`;
 the default `fmt="npz"` needs none of them.
+Optional (plots of results): `pip install "hwave[plot]"` (matplotlib).
 
 ## Quick Start
 
