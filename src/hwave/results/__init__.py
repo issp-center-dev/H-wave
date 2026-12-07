@@ -63,6 +63,10 @@ per reader, with copies of the input files; with ``fmt="netcdf"`` also
 the other columns, the problems and the paths of the rows in the metadata.
 The format is documented for readers that do not use H-wave (the page
 "Exporting a run as arrays with metadata" of the manual).
+:func:`plot_bands` draws the UHFk bands along a k path and
+:func:`plot_chi_q` the static spin or charge susceptibility along a q path
+or on a plane of the q mesh, as matplotlib figures made without pyplot
+(needs the optional extra: ``pip install "hwave[plot]"``).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -101,6 +105,7 @@ from hwave.results.uhf import (
 from hwave.results._export import (
     EXPORT_CONTENTS, EXPORT_ENTRIES, EXPORT_FORMAT, EXPORT_FORMAT_VERSION, export)
 from hwave.results._scan_export import export_scan
+from hwave.results._plots import plot_bands, plot_chi_q
 
 #: the version of the readers' interpretation of the output files
 READER_VERSION = "1"
@@ -135,4 +140,5 @@ __all__ = [
     "lattice_point_groups",
     "export", "EXPORT_FORMAT", "EXPORT_FORMAT_VERSION", "EXPORT_CONTENTS",
     "EXPORT_ENTRIES", "export_scan",
+    "plot_bands", "plot_chi_q",
 ]
