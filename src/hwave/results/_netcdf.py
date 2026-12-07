@@ -11,7 +11,12 @@ file:
   part, attributes ``complex_name`` and ``part``) for complex ones; a bool
   array as int8 with the attribute ``dtype = "bool"`` (xarray decodes it
   to bool); attributes ``units``, ``entry``, ``field``, ``description``,
-  ``dims_note`` and ``component_original`` (the last two only when set);
+  ``dims_note`` and ``component_original`` (the last two only when set;
+  ``units`` omitted for an array without a unit when the writer allows
+  that, ``units_required=False``);
+* masks (role ``mask``): a bool array ``<name>__missing`` written with the
+  others of its entry, with the attribute ``mask_of = "<name>"``; the final
+  part ``missing`` is refused for every other role;
 * coordinates: every role-``coordinate`` variable carries
   ``hwave_role = "coordinate"``; a data variable lists, in its
   ``coordinates`` attribute, the coordinate variables of its entry whose
@@ -50,11 +55,19 @@ def _attr(name, value):
         name, value))
 
 
-def _check_name(name):
+def _check_name(name, *, mask=False):
     """``name`` as an array name: parts of the grammar joined by ``__``, the
-    last part not reserved (ValueError)."""
+    last part not reserved (ValueError). With ``mask``, ``name`` is the
+    name of a mask, :func:`_registry.missing_name` of an array name."""
     if not isinstance(name, str):
         raise ValueError("array name {!r} is not a string".format(name))
+    if mask:
+        base, sep, last = name.rpartition("__")
+        if not sep or last != "missing":
+            raise ValueError("mask name {!r} does not end with __missing".format(name))
+        if _registry.missing_name(base) != name:     # ValueError for a bad base
+            raise ValueError("mask name {!r} is not a mask name".format(name))
+        return
     parts = name.split("__")
     if len(parts) < 2 or any(_registry._PART.fullmatch(p) is None for p in parts):
         raise ValueError("array name {!r} does not match the name grammar".format(name))
@@ -70,13 +83,16 @@ class NetcdfWriter:
     attribute (when needed) and closes the file; :meth:`close` with
     ``abort=True`` only closes it. ``variables`` and ``dimensions`` count
     what was written. When the global attributes cannot be written, the
-    file is closed before the error propagates."""
+    file is closed before the error propagates. With ``units_required``
+    (the default) an array whose spec has no unit is refused (TypeError);
+    without it, its ``units`` attribute is omitted."""
 
-    def __init__(self, path, global_attrs):
+    def __init__(self, path, global_attrs, *, units_required=True):
         attrs = {key: _attr(key, value) for key, value in global_attrs.items()}
         h5netcdf = _optional.require("h5netcdf", extra="export", feature=_FEATURE)
         self._file = h5netcdf.File(path, "w")
         self._closed = False
+        self._units_required = units_required
         self._names = set()
         self._file_coordinates = []
         self.variables = 0
@@ -114,14 +130,19 @@ class NetcdfWriter:
         # every attribute is checked before the first dimension is created
         all_attrs = []
         for name, array, spec, original, vnames, dims, role in plan:
-            attrs = {"units": _attr("units", spec.units),
-                     "entry": _attr("entry", entry), "field": _attr("field", spec.field),
-                     "description": _attr("description", spec.description)}
+            attrs = {}
+            if spec.units is not None or self._units_required:
+                attrs["units"] = _attr("units", spec.units)
+            attrs.update({"entry": _attr("entry", entry),
+                          "field": _attr("field", spec.field),
+                          "description": _attr("description", spec.description)})
             note = (dims_notes or {}).get(name)
             if note is not None:
                 attrs["dims_note"] = _attr("dims_note", note)
             if original is not None:
                 attrs["component_original"] = _attr("component_original", original)
+            if role == _registry.ROLE_MASK:
+                attrs["mask_of"] = name[:-len("__missing")]
             all_attrs.append(attrs)
 
         lengths = {}
@@ -166,8 +187,17 @@ class NetcdfWriter:
         ``(name, array, spec, component_original, variable names, dimension
         names, role)`` per array."""
         plan, new, lengths = [], [], {}
+        names_of_entry = {item[0] for item in arrays}
         for name, array, spec, _component, original in arrays:
-            _check_name(name)
+            mask = spec.role == _registry.ROLE_MASK
+            _check_name(name, mask=mask)
+            if mask:
+                if array.dtype != np.bool_:
+                    raise RuntimeError("mask {} has dtype {}, not bool".format(
+                        name, array.dtype))
+                if name[:-len("__missing")] not in names_of_entry:
+                    raise RuntimeError("mask {} masks no array of entry {}".format(
+                        name, entry))
             dims = tuple(_registry.dim_name(entry, d) for d in spec.dims)
             if len(dims) != array.ndim:
                 raise RuntimeError("array {} has shape {} but dimensions {}".format(
@@ -181,7 +211,7 @@ class NetcdfWriter:
             else:
                 vnames = (name,)
             new.extend(vnames)
-            if spec.role not in ("data", "coordinate"):
+            if spec.role not in ("data", "coordinate", _registry.ROLE_MASK):
                 raise RuntimeError("array {} has the role {!r}".format(name, spec.role))
             plan.append((name, array, spec, original, vnames, dims, spec.role))
         names = new + list(lengths)

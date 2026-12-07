@@ -1929,6 +1929,190 @@ class TestExportRuns(_ExportCase):
                 self.assertIn(item["source"], meta["paths"]["files"])
 
 
+class TestSharedMachinery(_ExportCase):
+    """The helpers export() shares with the export of a scan table: the
+    header, the rootless path map, the size fitting of named blocks, the
+    NetCDF global attributes and the array store with its cleanup."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.toml = copy_fixture("uhfk_u8")
+
+    def test_header_key_order_run(self):
+        header = _export._header("run", deterministic=True)
+        self.assertEqual(list(header), SCHEMA_KEYS[:SCHEMA_KEYS.index("options")])
+        self.assertEqual(header["content"], "run")
+        self.assertEqual(header["inventory_schema_version"], hr.INVENTORY_SCHEMA_VERSION)
+        self.assertIsNone(header["created"])
+        self.assertTrue(header["deterministic"])
+        scan = _export._header("scan", deterministic=False)
+        self.assertEqual(list(scan), ["format", "format_version", "content",
+                                      "reader_version", "hwave_version", "created",
+                                      "deterministic"])
+        self.assertEqual(scan["content"], "scan")
+        self.assertIsInstance(scan["created"], str)
+        self.assertFalse(scan["deterministic"])
+        with self.assertRaises(ValueError):
+            _export._header("other", deterministic=True)
+        # the run's full key list is unchanged
+        _, meta, _ = self.export(self.toml, deterministic=True)
+        self.assertEqual(list(meta), SCHEMA_KEYS)
+
+    def test_pathmap_rootless(self):
+        paths = _export._PathMap(None)
+        base = Path(os.path.realpath(self.tmp))
+        key = paths.key(base / "a" / ".." / "b" / "input.toml")
+        self.assertEqual(key, (base / "b" / "input.toml").as_posix())
+        cwd = os.getcwd()
+        os.chdir(base)
+        try:
+            self.assertEqual(paths.key("c.dat"), (base / "c.dat").as_posix())
+        finally:
+            os.chdir(cwd)
+        self.assertEqual(paths.key(PurePosixPath(key)), key)
+        self.assertIsNone(paths.key(None))
+        files = paths.files(base / "out")
+        self.assertEqual(list(files), sorted(files))
+        self.assertEqual(files[key], {"export_relative": "../b/input.toml",
+                                      "outside_root": None})
+        self.assertEqual(files[(base / "c.dat").as_posix()],
+                         {"export_relative": "../c.dat", "outside_root": None})
+
+    def test_fit_blocks_scan(self):
+        json_ = _export._Json(_export._PathMap(None))
+        big = {"x": "y" * 400}
+        meta = {"scan": {"rows": 1, "meta": dict(big)}, "truncation_notes": json_.notes}
+        size = len(_export._dumps(meta).encode("utf-8"))
+        with mock.patch.object(_export, "_MAX_TOTAL", size - 1):
+            text = _export._fit(meta, json_, [("scan", "meta")],
+                                hint="export fewer rows or columns")
+        written = json.loads(text)
+        self.assertEqual(written["scan"]["meta"], {"truncated": {
+            "kind": "size", "bytes": len(_export._canonical(big).encode("utf-8"))}})
+        self.assertEqual(written["scan"]["rows"], 1)
+        self.assertEqual(written["truncation_notes"],
+                         [{"json_path": "/scan/meta", "kind": "size", "entry": None}])
+        meta = {"scan": {"rows": 1, "meta": dict(big)}, "truncation_notes": []}
+        json_ = _export._Json(_export._PathMap(None))
+        meta["truncation_notes"] = json_.notes
+        with mock.patch.object(_export, "_MAX_TOTAL", 1), \
+                self.assertRaisesRegex(ValueError, "export fewer rows or columns$"):
+            _export._fit(meta, json_, [("scan", "meta")],
+                         hint="export fewer rows or columns")
+        # an absent block is passed over
+        json_ = _export._Json(_export._PathMap(None))
+        meta = {"scan": {"rows": 1}, "truncation_notes": json_.notes}
+        with mock.patch.object(_export, "_MAX_TOTAL", 1), \
+                self.assertRaisesRegex(ValueError, "export fewer rows or columns$"):
+            _export._fit(meta, json_, [("scan", "meta")],
+                         hint="export fewer rows or columns")
+        self.assertEqual(json_.notes, [])
+
+    def test_netcdf_attrs_content(self):
+        for content in ("run", "scan"):
+            attrs = _export._netcdf_attrs(content)
+            self.assertEqual(list(attrs), ["format", "format_version", "content",
+                                           "metadata_file", "complex_rule",
+                                           "bool_rule"])
+            self.assertEqual(attrs["content"], content)
+            self.assertEqual(attrs["format"], _export.EXPORT_FORMAT)
+        with self.assertRaises(ValueError):
+            _export._netcdf_attrs("other")
+
+    def test_check_dest(self):
+        dest = _export._check_dest(str(self.tmp / "new"))
+        self.assertEqual(dest, (self.tmp / "new").absolute())
+        self.assertIsInstance(dest, Path)
+        with self.assertRaisesRegex(TypeError, "dest must be a path"):
+            _export._check_dest(3)
+        with self.assertRaises(FileExistsError):
+            _export._check_dest(self.tmp)
+        with self.assertRaises(FileNotFoundError):
+            _export._check_dest(self.tmp / "no" / "out")
+
+    def test_store_npz_ctor_failure(self):
+        dest = self.tmp / "out"
+        with mock.patch.object(_export._NpzWriter, "__init__",
+                               side_effect=OSError(errno.ENOSPC, "full")):
+            with self.assertRaises(OSError) as cm:
+                hr.export(self.toml, dest)
+        self.assertEqual(cm.exception.errno, errno.ENOSPC)
+        self.assert_nothing_left(dest)
+
+    def test_store_netcdf_ctor_failure(self):
+        dest = self.tmp / "out"
+        closes = []
+        real = _export._NpzWriter.close
+
+        def close(writer):
+            closes.append(writer)
+            return real(writer)
+
+        with mock.patch.object(_export._NpzWriter, "close", close), \
+                mock.patch.object(_export._netcdf.NetcdfWriter, "__init__",
+                                  side_effect=OSError(errno.EIO, "io")), \
+                mock.patch.object(_export._optional, "check_extra"):
+            with self.assertRaises(OSError) as cm:
+                hr.export(self.toml, dest, fmt="netcdf")
+        self.assertEqual(cm.exception.errno, errno.EIO)
+        self.assertEqual(len(closes), 1)
+        self.assert_nothing_left(dest)
+
+    def test_store_close_idempotent(self):
+        stage = self.tmp / "stage"
+        stage.mkdir()
+        spec = reg.ArraySpec(field="a", dims=("n",), units="dimensionless")
+        store = _export._ArrayStore(stage, "npz", "run")
+        names = store.write("e", [("e__a", np.arange(3.0), spec, None, None)])
+        self.assertEqual(names, ["e__a"])
+        self.assertEqual(list(store.records["e__a"]), ARRAY_KEYS)
+        self.assertEqual(store.records["e__a"]["dims"], ["e__dim_n"])
+        closes = []
+        real = _export._NpzWriter.close
+
+        def close(writer):
+            closes.append(writer)
+            return real(writer)
+
+        with mock.patch.object(_export._NpzWriter, "close", close):
+            files = store.close()
+            self.assertEqual(files, {"arrays.npz": {"members": 1}})
+            self.assertIs(store.close(), files)
+            store.abort()
+        self.assertEqual(len(closes), 1)
+        with np.load(stage / "arrays.npz", allow_pickle=False) as npz:
+            np.testing.assert_array_equal(npz["e__a"], np.arange(3.0))
+        # abort before close closes quietly, even when closing fails
+        other = self.tmp / "stage2"
+        other.mkdir()
+        store = _export._ArrayStore(other, "npz", "run")
+        with mock.patch.object(_export._NpzWriter, "close",
+                               side_effect=OSError(errno.EIO, "io")):
+            store.abort()
+        store.abort()
+
+    def test_write_staged_cleans(self):
+        dest = self.tmp / "out"
+
+        def build(store, stage):
+            store.close()
+            raise KeyboardInterrupt
+
+        with self.assertRaises(KeyboardInterrupt):
+            _export._write_staged(dest, "npz", "run", build)
+        self.assert_nothing_left(dest)
+
+        def good(store, stage):
+            files = store.close()
+            return json.dumps(files)
+
+        out = _export._write_staged(dest, "npz", "run", good)
+        self.assertEqual(out, dest)
+        self.assertEqual(sorted(os.listdir(dest)), ["arrays.npz", "metadata.json"])
+        self.assertEqual(json.loads((dest / "metadata.json").read_text()),
+                         {"arrays.npz": {"members": 0}})
+
+
 class TestPublic(unittest.TestCase):
 
     def test_public_exports(self):

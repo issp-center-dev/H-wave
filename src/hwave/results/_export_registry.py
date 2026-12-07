@@ -83,6 +83,10 @@ RESERVED_LAST = ("real", "imag", "missing")
 #: the prefix of a dimension part, reserved in array names
 _DIM_PREFIX = "dim_"
 
+#: the role of a missing-value mask: a bool array named by
+#: :func:`missing_name`, True where a cell of the array it masks is missing
+ROLE_MASK = "mask"
+
 #: the order options each entry takes (the keys of ``order_options``)
 _ORDER_OPTIONS_BY_ENTRY = {"uhfr_order": ("site_positions", "lattice_shape"),
                            "uhfk_order": ("site_of_orbital", "site_positions")}
@@ -97,12 +101,14 @@ def _freeze_fields(obj, names):
 class ArraySpec:
     """One array of an entry: ``field`` (one part, or a fixed sub-array in
     two parts such as ``table__re``), its dimensions (without the entry
-    prefix), its unit (a key of :data:`UNITS`), its role (``"data"`` or
-    ``"coordinate"``, written as a NetCDF non-index coordinate), a
-    description, and whether the reader may not give it."""
+    prefix), its unit (a key of :data:`UNITS`; None for an array without a
+    unit, which the export of a run never has), its role (``"data"``,
+    ``"coordinate"``, written as a NetCDF non-index coordinate, or
+    :data:`ROLE_MASK`), a description, and whether the reader may not give
+    it."""
     field: str
     dims: tuple[str, ...]
-    units: str
+    units: Optional[str]
     role: str = "data"
     description: str = ""
     optional: bool = False
@@ -196,6 +202,23 @@ def array_name(entry, field_name, component=None):
         raise ValueError("name {!r} ends with the reserved part {!r}".format(
             "__".join(parts), parts[-1]))
     return "__".join(parts)
+
+
+def missing_name(name):
+    """``<name>__missing``, the name of the missing-value mask of the array
+    ``name`` (role :data:`ROLE_MASK`). ``name`` must be an array name: two
+    or more parts of :data:`NAME_PART`, the last not in
+    :data:`RESERVED_LAST` (ValueError). Only a mask ends with ``missing``:
+    :func:`array_name` refuses that part."""
+    if not isinstance(name, str):
+        raise ValueError("array name {!r} is not a string".format(name))
+    parts = name.split("__")
+    if len(parts) < 2 or any(_PART.fullmatch(p) is None for p in parts):
+        raise ValueError("array name {!r} does not match the name grammar".format(name))
+    if parts[-1] in RESERVED_LAST:
+        raise ValueError("array name {!r} ends with the reserved part {!r}".format(
+            name, parts[-1]))
+    return name + "__missing"
 
 
 def dim_name(entry, dim):
