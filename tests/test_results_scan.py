@@ -393,6 +393,20 @@ class TestScanDriver(unittest.TestCase):
             self.assertIn(name, results.__all__)
             self.assertIs(getattr(results, name), getattr(scan_module, name))
 
+    def test_builtin_columns_recorded(self):
+        from hwave.results import DEFAULT_OBSERVABLES
+        t = scan([self.uhfk], params=["T"],
+                 observables=["mu", ("custom", "float", _fixed(1.0))])
+        self.assertEqual(t.meta["builtin_columns"], ("mu",))
+        self.assertIsInstance(t.meta["builtin_columns"], tuple)
+        # a custom column named like a built-in is not recorded
+        t = scan([self.uhfk], observables=[("mu", "float", _fixed(1.0)), "ncond"])
+        self.assertEqual(t.meta["builtin_columns"], ("ncond",))
+        t = scan([self.uhfk], observables=[("custom", "float", _fixed(1.0))])
+        self.assertEqual(t.meta["builtin_columns"], ())
+        t = scan([self.uhfk], params=["T"])
+        self.assertEqual(t.meta["builtin_columns"], DEFAULT_OBSERVABLES)
+
     def test_huge_int_values(self):
         huge = 2 ** 1100
         t = scan([self.uhfk], observables=[("f", "float", _fixed(huge)),

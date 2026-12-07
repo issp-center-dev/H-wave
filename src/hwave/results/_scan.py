@@ -871,6 +871,8 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
         ``"q"``, not ``"object"``; ``bool`` is not an int, an int is
         accepted as a float, a ``q`` is a tuple or list of three finite real
         numbers (a numpy array is refused); None is a missing value).
+        The columns read by built-in observables are recorded, in table
+        order, in ``meta["builtin_columns"]`` (a tuple).
     params : iterable
         ``[mode.param]`` names, read with :meth:`hwave.results.Run.param`
         (the solver's case rule and defaults), or ``(name, type)`` tuples.
@@ -1031,7 +1033,8 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
     meta = {"legacy": legacy, "order_options": order_options,
             "order_options_ignored": ignored, "point_group": point_group,
             "lattice_tol": lattice_tol,
-            "reader_version": READER_VERSION}
+            "reader_version": READER_VERSION,
+            "builtin_columns": tuple(builtin_requested)}
     return _build_table(names, types, cells, problems,
                         {k: tuple(v) for k, v in undefined.items()}, meta)
 
