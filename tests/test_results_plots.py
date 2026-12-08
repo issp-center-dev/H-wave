@@ -297,6 +297,18 @@ class PlotCase(unittest.TestCase):
         return fig, fig.add_subplot()
 
 
+class TestDisplayUnits(unittest.TestCase):
+
+    def test_every_builtin_unit_has_a_display_form(self):
+        # plot_scan labels a built-in column by its unit in display form: a
+        # built-in unit without one would raise KeyError there
+        from hwave.results._plots import _DISPLAY_UNITS
+        from hwave.results._scan_export import _BUILTIN_UNITS
+        units = {unit for unit, _ in _BUILTIN_UNITS.values()} - {None}
+        self.assertTrue(units)
+        self.assertEqual(sorted(units - set(_DISPLAY_UNITS)), [])
+
+
 class TestMeshPath(unittest.TestCase):
 
     def test_mesh_path_points(self):

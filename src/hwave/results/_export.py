@@ -735,7 +735,7 @@ def _fit_candidates(meta, block):
             if isinstance(value, Mapping) and last in value]
 
 
-def _fit(meta, json_, blocks=_ENTRY_BLOCKS, *, hint=_ENTRY_HINT, what=None):
+def _fit(meta, json_, blocks=_ENTRY_BLOCKS, *, hint=_ENTRY_HINT):
     """The text of ``metadata.json``: when it exceeds :data:`_MAX_TOTAL`
     bytes, the values at the key paths ``blocks`` (in their order; ``"*"``
     stands for every key of a mapping, default: the ``meta`` blocks of the
@@ -745,9 +745,9 @@ def _fit(meta, json_, blocks=_ENTRY_BLOCKS, *, hint=_ENTRY_HINT, what=None):
     whose earlier records inside a replaced block are dropped). A
     replacement is kept only when the written file (indented, with its
     updated notes) becomes smaller; otherwise the block and the notes are
-    restored. ValueError, naming the blocks (``what``; by default the
-    run's text for the default blocks, else the dotted key paths such as
-    ``scan.meta``) and ending with ``hint``, when it still does not fit."""
+    restored. ValueError, naming the blocks (the run's text for the
+    default blocks, else the dotted key paths such as ``scan.meta``) and
+    ending with ``hint``, when it still does not fit."""
     text = _dumps(meta)
     size = len(text.encode("utf-8"))
     if size <= _MAX_TOTAL:
@@ -778,7 +778,7 @@ def _fit(meta, json_, blocks=_ENTRY_BLOCKS, *, hint=_ENTRY_HINT, what=None):
                 return text
     raise ValueError("metadata.json would be {} bytes, more than the limit of {} bytes "
                      "even with {} truncated; {}".format(
-                         size, _MAX_TOTAL, what or _blocks_text(blocks), hint))
+                         size, _MAX_TOTAL, _blocks_text(blocks), hint))
 
 
 def _blocks_text(blocks):
