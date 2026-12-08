@@ -71,18 +71,52 @@ class TestHoldbacks(unittest.TestCase):
                 found = _expired([(1, line)], today)
                 self.assertEqual(found, [(1, until, line)] if expired else [])
 
-    def test_holdbacks_copied_by_ci(self):
+    def _jobs(self):
         text = WORKFLOW.read_text()
         test_job = text[text.index("\n  test:"):text.index("\n  test-full-shard:")]
-        self.assertIn("Write the pip constraints of this job", test_job)
-        self.assertIn(".github/pip-holdbacks.txt", test_job)
-        self.assertIn('"$RUNNER_TEMP/pip-constraints.txt"', test_job)
-        self.assertIn('PIP_CONSTRAINT=$RUNNER_TEMP/pip-constraints.txt', test_job)
-        self.assertLess(test_job.index("Write the pip constraints of this job"),
-                        test_job.index("Pin numpy for this leg"))
-        # the numpy step appends to that file, it does not write its own
-        self.assertNotIn("numpy-pin.txt", test_job)
+        shard_job = text[text.index("\n  test-full-shard:"):text.index("\n  test-full:")]
+        return {"test": test_job, "test-full-shard": shard_job}
 
+    @staticmethod
+    def _step(job, name):
+        step = job[job.index(name):]
+        return step[:step.index("\n    - name:")]
+
+    def test_holdbacks_copied_by_ci(self):
+        # both jobs that run pip after Poetry hold the young releases back
+        for name, job in self._jobs().items():
+            with self.subTest(job=name):
+                self.assertIn("Write the pip constraints of this job", job)
+                self.assertIn(".github/pip-holdbacks.txt", job)
+                self.assertIn('"$RUNNER_TEMP/pip-constraints.txt"', job)
+                self.assertIn('PIP_CONSTRAINT=$RUNNER_TEMP/pip-constraints.txt', job)
+                self.assertLess(job.index("Write the pip constraints of this job"),
+                                job.index("Pin numpy for this leg"))
+                # the numpy step appends to that file, it does not write its own
+                self.assertNotIn("numpy-pin.txt", job)
+                pin = self._step(job, "Pin numpy for this leg")
+                self.assertIn('>> "$RUNNER_TEMP/pip-constraints.txt"', pin)
+
+    def test_numpy_pin_starts_on_a_new_line(self):
+        # appending after a last line without a newline would join two
+        # requirements into one; the step starts its text with a newline
+        for name, job in self._jobs().items():
+            with self.subTest(job=name):
+                pin = self._step(job, "Pin numpy for this leg")
+                self.assertIn("printf '\\n%s\\n' ", pin)
+
+    def test_holdbacks_end_with_newline(self):
+        text = HOLDBACKS.read_text()
+        self.assertTrue(text.endswith("\n"), "the last line of {} needs a "
+                        "newline".format(HOLDBACKS.relative_to(REPO)))
+
+    def test_version_printout_tolerates_absent_packages(self):
+        # contourpy and fonttools are transitive: a missing one is printed
+        # as absent, not a failure of the step
+        step = self._step(self._jobs()["test"],
+                          "Install the optional extras of hwave.results")
+        self.assertIn("PackageNotFoundError", step)
+        self.assertIn("absent", step)
 
 if __name__ == "__main__":
     unittest.main()
