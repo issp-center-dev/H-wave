@@ -363,8 +363,10 @@ COLUMN_KEYS = ["name", "type", "part", "column_original", "storage", "array",
                "undefined_rows", "note"]
 PROBLEM_KEYS = ["row", "column", "columns", "kind", "severity", "message", "exception"]
 CONVENTION_KEYS = ["units", "names", "bool_netcdf", "roles", "missing", "paths", "json"]
-ROLES_TEXT = ("data; mask: True where the cell of the array named by mask_of is missing "
-              "(mask_of holds the masked array name, e.g. scan__u)")
+ROLES_TEXT = ("data; mask: True where the cell of the masked array is missing; in "
+              "metadata.json a column's mask is the array named by its "
+              "scan.columns[*].missing_array; mask_of (the masked array name, e.g. "
+              "scan__u) is an attribute of the mask variable in arrays.nc only")
 
 
 def _no_constant(name):
@@ -467,6 +469,9 @@ class TestExportScan(_ScanExportCase):
         self.assertIn("{\"isoformat\", \"type\"}", conv["json"])
         self.assertIn("scan.meta follows the general rule", conv["json"])
         self.assertIn("scan__dim_row", conv["names"])
+        # an array is found through its column record, not by building its name
+        self.assertIn("match the record of scan.columns by its name and read its "
+                      "array and missing_array fields", conv["names"])
         self.assertEqual(meta["truncation_notes"], [])
 
         block = meta["scan"]

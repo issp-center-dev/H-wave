@@ -396,8 +396,9 @@ leading and trailing ``_`` removed (``x`` when nothing is left). A part
 that starts with ``dim_`` gets the prefix ``x_``; a part ``real``, ``imag``
 or ``missing`` gets ``_2``; a part an earlier column took gets ``_2``,
 ``_3``, ... (the first number free). A part therefore depends on the
-columns before it: find an array through ``scan.columns[i].name``, not by
-building its name. ``column_original`` holds the column name when it
+columns before it: do not build an array name, but match the record of
+``scan.columns`` by its ``name`` and read its ``array`` field (and
+``missing_array`` for the mask). ``column_original`` holds the column name when it
 differs from the part (``T`` → ``t``), else ``null``.
 
 Scan units
@@ -538,9 +539,12 @@ the JSON rule apply to their elements, never to the lists themselves.
 (the hint of the error is "export fewer rows or columns").
 
 In ``arrays``, the records have ``entry = "scan"`` and ``role`` ``"data"``
-or ``"mask"``. In NetCDF a mask is an int8 variable with the attributes
+or ``"mask"``. In ``metadata.json`` a mask is linked to its column through
+``scan.columns[*].missing_array``; the records of ``arrays`` have no
+``mask_of``. ``mask_of`` is an attribute of NetCDF variables only: in
+``arrays.nc`` a mask is an int8 variable with the attributes
 ``dtype = "bool"`` and ``mask_of`` (the name of the masked array, e.g.
-``scan__nmat``); there are no coordinates.
+``scan__nmat``). There are no coordinates.
 
 Scan paths
 ----------
@@ -557,7 +561,8 @@ What a scan export does not hold
 --------------------------------
 
 Compared with the export of a run, a scan export has no ``input/``
-directory (nothing is copied or hashed) and no ``source``, ``entries``,
+directory (nothing is copied or hashed) and no ``inventory_schema_version``,
+``source``, ``entries``,
 ``skipped``, ``not_exported``, ``inputs``, ``changed_during_export`` or
 ``inventory`` key. The values come from the table alone: export each run
 with ``export`` when its arrays are needed.
@@ -599,6 +604,8 @@ With xarray, from an export with ``fmt="netcdf"``:
 
    import xarray as xr
 
+   # assumes a table scanned with params=["T", "Nmat"] (for scan__nmat)
+   # and exported with export_scan(table, "scan_export", fmt="netcdf")
    ds = xr.open_dataset("scan_export/arrays.nc", engine="h5netcdf")
    lam = ds["scan__lambda"]                    # dimension scan__dim_row
    print(lam.values, lam.attrs["units"])       # dimensionless

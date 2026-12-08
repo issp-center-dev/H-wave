@@ -324,13 +324,17 @@ _NAMES_TEXT = (
     "of characters outside [a-z0-9] made one _, leading and trailing _ removed (x "
     "when nothing is left); a part starting with dim_ gets the prefix x_, a part "
     "real, imag or missing gets _2, and a part an earlier column took gets _2, _3, "
-    "... (the first number free), so a part depends on the columns before it: key "
-    "on scan.columns[*].name; column_original is the column name when it differs "
-    "from the part, else null. Row i of every array is row i of the column values "
+    "... (the first number free), so a part depends on the columns before it: "
+    "match the record of scan.columns by its name and read its array and "
+    "missing_array fields instead of building a name; column_original is the "
+    "column name when it differs from the part, else null. Row i of every array "
+    "is row i of the column values "
     "and of scan.row_paths (there is no row coordinate)")
 _ROLES_TEXT = (
-    "data; mask: True where the cell of the array named by mask_of is missing "
-    "(mask_of holds the masked array name, e.g. scan__u)")
+    "data; mask: True where the cell of the masked array is missing; in "
+    "metadata.json a column's mask is the array named by its "
+    "scan.columns[*].missing_array; mask_of (the masked array name, e.g. "
+    "scan__u) is an attribute of the mask variable in arrays.nc only")
 _MISSING_TEXT = (
     "float: a float64 array, NaN where missing (a NaN value reads as missing too); "
     "int with every value in int64: an int64 array, 0 where missing, and its mask "

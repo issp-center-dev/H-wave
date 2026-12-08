@@ -385,8 +385,9 @@ export_scan の引数
 残らなければ ``x``\ ）。 ``dim_`` で始まる部分には接頭辞 ``x_`` を付け、
 ``real``\ 、 ``imag``\ 、 ``missing`` には ``_2`` を付け、前の列が使った部分には
 ``_2``\ 、 ``_3``\ 、…（空いている最初の番号）を付けます。そのため部分は前の
-列に依存します。配列は名前を組み立てずに ``scan.columns[i].name`` から探して
-ください。 ``column_original`` は、列名が部分と違うとき（ ``T`` → ``t``\ ）は
+列に依存します。配列の名前は組み立てず、 ``scan.columns`` の記録を ``name`` で
+選び、その ``array`` の欄（マスクは ``missing_array``\ ）を読んでください。
+``column_original`` は、列名が部分と違うとき（ ``T`` → ``t``\ ）は
 列名、同じなら ``null`` です。
 
 スキャンの単位
@@ -524,7 +525,10 @@ metadata.json の scan ブロック
 columns"）。
 
 ``arrays`` の記録は ``entry = "scan"`` で、 ``role`` は ``"data"`` か
-``"mask"`` です。NetCDF ではマスクは int8 の変数で、属性 ``dtype = "bool"`` と
+``"mask"`` です。 ``metadata.json`` では、マスクは
+``scan.columns[*].missing_array`` で列に結び付けられ、 ``arrays`` の記録には
+``mask_of`` がありません。 ``mask_of`` は NetCDF の変数の属性だけです:
+``arrays.nc`` ではマスクは int8 の変数で、属性 ``dtype = "bool"`` と
 ``mask_of``\ （マスクする配列の名前、例 ``scan__nmat``\ ）を持ちます。座標は
 ありません。
 
@@ -543,7 +547,8 @@ null>, "outside_root": null}`` に対応させます。相対パスは、計算�
 ----------------------------
 
 計算の書き出しと比べると、スキャンの書き出しには ``input/`` ディレクトリが
-なく（何もコピーもハッシュもしない）、 ``source``\ 、 ``entries``\ 、
+なく（何もコピーもハッシュもしない）、 ``inventory_schema_version``\ 、
+``source``\ 、 ``entries``\ 、
 ``skipped``\ 、 ``not_exported``\ 、 ``inputs``\ 、 ``changed_during_export``\ 、
 ``inventory`` のキーもありません。値は表だけから来ます。各計算の配列が必要なら、
 計算ごとに ``export`` で書き出してください。
@@ -584,6 +589,8 @@ xarray で（ ``fmt="netcdf"`` の書き出しから）:
 
    import xarray as xr
 
+   # params=["T", "Nmat"] でスキャンし（scan__nmat のため）、
+   # export_scan(table, "scan_export", fmt="netcdf") で書き出した表を仮定
    ds = xr.open_dataset("scan_export/arrays.nc", engine="h5netcdf")
    lam = ds["scan__lambda"]                    # 次元 scan__dim_row
    print(lam.values, lam.attrs["units"])       # dimensionless
