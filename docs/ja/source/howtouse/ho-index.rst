@@ -29,6 +29,13 @@
       スレッド並列化します。\ ``pip install "hwave[threads]"``\ （または\
       ``pip install threadpoolctl``\ ）でインストールできます。未導入の場合は
       警告を出して直列実行します。）
+    - h5netcdf、h5py、xarray、pandas モジュール（任意。 ``hwave.results`` の
+      ``export`` と ``export_scan`` の NetCDF 出力 ``fmt="netcdf"`` にのみ
+      必要です。 ``pip install "hwave[export]"`` でインストールできます。
+      :doc:`results_export` を参照してください。）
+    - matplotlib モジュール（任意。 ``hwave.results`` の描画関数にのみ
+      必要です。 ``pip install "hwave[plot]"`` でインストールできます。
+      :doc:`results_plots` を参照してください。）
 
     なお、H-waveのUHFk、RPA、FLEXモードでは\ `numpy.fft <https://numpy.org/doc/stable/reference/generated/numpy.fft.fft.html>`_\ をFFT計算に利用しています。
     RPA・FLEX・動的Eliashbergソルバーの空間FFTは、オプトインの\ ``fft_workers``

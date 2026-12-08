@@ -28,6 +28,13 @@ Basic usage
     algebra of the bond channels. Install with ``pip install "hwave[threads]"``
     (or ``pip install threadpoolctl``); without it that work runs serially,
     with a warning.)
+  - h5netcdf, h5py, xarray and pandas modules (optional; only for the
+    NetCDF output of ``hwave.results.export`` and ``export_scan``,
+    ``fmt="netcdf"``. Install with ``pip install "hwave[export]"``; see
+    :doc:`results_export`.)
+  - matplotlib module (optional; only for the plot functions of
+    ``hwave.results``. Install with ``pip install "hwave[plot]"``; see
+    :doc:`results_plots`.)
 
   Note that `numpy.fft <https://numpy.org/doc/stable/reference/generated/numpy.fft.fft.html>`_ is used for FFT calculations in H-wave UHFk, RPA, and FLEX modes.
   The spatial FFTs of the RPA/FLEX/dynamic-Eliashberg solvers switch to
