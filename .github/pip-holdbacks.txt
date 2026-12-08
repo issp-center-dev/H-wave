@@ -3,4 +3,3 @@
 # Format: <requirement with an upper bound>  # until YYYY-MM-DD: <reason>
 # Remove a line on or after its date (tests/test_ci_holdbacks.py fails from that
 # date on).
-fonttools<4.69  # until 2026-12-09: 4.69.0 and 4.69.1 released 2026-11-25
