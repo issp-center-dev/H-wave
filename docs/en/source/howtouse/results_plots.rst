@@ -360,9 +360,15 @@ In ``docs/tutorial/results``:
    python analyse.py
 
 Runs written elsewhere with ``python make_runs.py --dest DIR`` are read
-with ``python analyse.py --runs DIR``. A run whose T cannot be read is
-passed over when the lowest T is chosen; when no run has a T, the script
-stops with a message.
+with ``python analyse.py --runs DIR``. T is read as a float column, so a
+run whose T cannot be read holds NaN there and is passed over when the
+lowest T is chosen; when no run has a T, the script stops with a message.
+
+``analyse.py`` needs the extra ``plot`` (``pip install "hwave[plot]"``);
+without matplotlib it stops with that hint. It writes into a fresh output
+directory (``analysis`` by default) and never overwrites an export: to run
+it again, pass another ``OUT_DIR`` (``python analyse.py OUT_DIR``) or
+remove the old one.
 
 The three runs (``hwave`` and ``hwave_sc`` each) took about 3 s in all on a laptop, the analysis under 1 s. Every run converged
 and none is past the RPA instability (``chi_s_min_static`` is positive, so

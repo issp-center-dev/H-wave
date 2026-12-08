@@ -8,7 +8,8 @@ reads the runs ``T_*/input.toml`` (next to this file, or under the
 directory given with ``--runs``) into one scan table, exports the table and
 the run at the lowest T, and draws the gap of that run and lambda against
 T. OUT_DIR must not hold the outputs of an earlier call (an export never
-overwrites).
+overwrites): to run the script again, pass another OUT_DIR or remove the
+old one.
 
 Needs the optional extra ``plot`` (``pip install "hwave[plot]"``).
 """
@@ -24,11 +25,19 @@ OBSERVABLES = ["lambda", "chi_s_max", "chi_s_min_static", "gap_symmetry",
                "gap_symmetry_weight"]
 
 
+def scan_runs(run_tomls):
+    """One row per run: path, mode, T and the observables. T is read as a
+    float column, so a run whose T cannot be read holds NaN there."""
+    return hr.scan(run_tomls, params=[("T", "float")], observables=OBSERVABLES,
+                   point_group="C4v")
+
+
 def lowest_T_row(table):
-    """The row of ``table`` with the lowest T. T is a float column: a run
-    whose T could not be read holds NaN there and is passed over."""
+    """The row of ``table`` with the lowest T. A run whose T could not be
+    read (NaN, or None in a column of another type) is passed over."""
     temperatures = table.columns["T"]
-    rows = [i for i in range(len(table)) if math.isfinite(temperatures[i])]
+    rows = [i for i in range(len(table))
+            if temperatures[i] is not None and math.isfinite(temperatures[i])]
     if not rows:
         raise SystemExit("no run of the scan has a temperature T (see the problems "
                          "printed above)")
@@ -60,16 +69,17 @@ def parse_args(argv=None):
 def main(run_tomls, out_dir):
     """Scan, export and plot the runs of ``run_tomls`` into the directory
     ``out_dir`` (created when missing); returns the paths written."""
-    import matplotlib
-    matplotlib.use("Agg")                  # draw into files, no window
-    import matplotlib.pyplot as plt
+    try:
+        import matplotlib
+        matplotlib.use("Agg")              # draw into files, no window
+        import matplotlib.pyplot as plt
+    except ImportError:
+        raise SystemExit('analyse.py needs matplotlib: pip install "hwave[plot]"')
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # one row per run: path, mode, T and the observables
-    table = hr.scan(run_tomls, params=["T"], observables=OBSERVABLES,
-                    point_group="C4v")
+    table = scan_runs(run_tomls)
     for i in range(len(table)):
         print("  ".join("{}={}".format(name, table.columns[name][i])
                         for name in ["T"] + OBSERVABLES))

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import tomli
@@ -175,6 +176,53 @@ class TestWorkedExample(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "no run of the scan has a "
                                                         "temperature T"):
                     analyse.lowest_T_row(self.t_table(values))
+
+    def test_example_no_readable_T(self):
+        # a real scan by the script whose targets hold no readable T: an input
+        # that cannot be opened, and a run whose T is a text. The T column
+        # stays a float column (NaN there), and the script stops with its
+        # message. (A run whose input has no T gets the solver default.)
+        analyse = _load_module(EXAMPLE / "analyse.py", "hwave_example_analyse")
+        run = self.tmp / "T_text"
+        run.mkdir()
+        for name in MODEL_FILES:
+            shutil.copyfile(EXAMPLE / name, run / name)
+        text = self.toml.read_text(encoding="utf-8")
+        text, count = re.subn(r"(?m)^(\s*)T\s*=.*$", r'\1T = "warm"', text)
+        self.assertEqual(count, 1)
+        (run / "input.toml").write_text(text, encoding="utf-8")
+        with open(run / "input.toml", "rb") as f:
+            self.assertEqual(tomli.load(f)["mode"]["param"]["T"], "warm")
+        missing = self.tmp / "missing" / "input.toml"
+        for targets in ([missing], [missing, run / "input.toml"]):
+            with self.subTest(targets=[str(t) for t in targets]):
+                table = analyse.scan_runs(targets)
+                self.assertEqual(table.types["T"], "float")
+                self.assertTrue(np.all(np.isnan(table.columns["T"])))
+                with self.assertRaisesRegex(SystemExit, "^no run of the scan has a "
+                                                        "temperature T"):
+                    analyse.lowest_T_row(table)
+
+    def test_example_lowest_T_none(self):
+        # robust also to a T column of another type (None where missing)
+        analyse = _load_module(EXAMPLE / "analyse.py", "hwave_example_analyse")
+        table = ScanTable(names=("path", "T"),
+                          columns={"path": np.array(["a", "b", "c"], dtype=object),
+                                   "T": np.array([None, 0.3, None], dtype=object)},
+                          types={"path": "str", "T": "object"}, problems=(),
+                          undefined={}, meta={})
+        self.assertEqual(analyse.lowest_T_row(table), 1)
+
+    def test_example_needs_matplotlib(self):
+        # without matplotlib the script stops with the install hint, before
+        # it creates or scans anything
+        analyse = _load_module(EXAMPLE / "analyse.py", "hwave_example_analyse")
+        out = self.tmp / "out"
+        with mock.patch.dict(sys.modules, {"matplotlib": None,
+                                           "matplotlib.pyplot": None}):
+            with self.assertRaisesRegex(SystemExit, r'pip install "hwave\[plot\]"'):
+                analyse.main([self.tmp / "missing" / "input.toml"], out)
+        self.assertFalse(out.exists())
 
     def test_example_runs_dest(self):
         # runs written with make_runs.py --dest DIR are found with --runs DIR

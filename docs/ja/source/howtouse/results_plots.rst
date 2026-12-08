@@ -341,9 +341,15 @@ T = 0.25、0.30、0.35 で実行します。ファイルは H-wave のソース�
    python analyse.py
 
 ``python make_runs.py --dest DIR`` で別の場所に書いた計算は
-``python analyse.py --runs DIR`` で読みます。T を読めない計算は、最も低い T を
-選ぶときに飛ばします。T を持つ計算が一つもなければ、スクリプトはメッセージを
-出して止まります。
+``python analyse.py --runs DIR`` で読みます。T は float の列として読むので、
+T を読めない計算はそこが NaN になり、最も低い T を選ぶときに飛ばします。T を
+持つ計算が一つもなければ、スクリプトはメッセージを出して止まります。
+
+``analyse.py`` には extra ``plot``\ （ ``pip install "hwave[plot]"``\ ）が
+必要で、matplotlib がなければこのヒントを出して止まります。出力は新しい
+ディレクトリ（既定は ``analysis``\ ）に書き、書き出しを上書きすることは
+ありません。もう一度実行するときは、別の ``OUT_DIR``
+（ ``python analyse.py OUT_DIR``\ ）を渡すか、古いディレクトリを消してください。
 
 三つの計算（それぞれ ``hwave`` と ``hwave_sc``\ ）はノート PC で合わせて約 3 秒、
 解析は 1 秒未満でした。どの計算も収束し、RPA の不安定点を越えたものはありません
