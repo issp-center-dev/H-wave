@@ -10,7 +10,8 @@ singlet) on the stored chi0q.
 
     python make_runs.py               # write the inputs, run hwave and hwave_sc
     python make_runs.py --write-only  # write the inputs only
-    python make_runs.py --dest DIR    # write under DIR (default: next to this file)
+    python make_runs.py --dest DIR    # write under DIR (default: next to this file);
+                                      # then python analyse.py --runs DIR
 
 The commands ``hwave`` and ``hwave_sc`` must be on the PATH.
 """

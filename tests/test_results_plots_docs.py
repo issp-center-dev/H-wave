@@ -15,9 +15,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 import tomli
 
-from hwave.results import _optional
+from hwave.results import ScanTable, _optional
 from hwave.results._scan_export import _BUILTIN_UNITS
 
 from tests.results_extras import need
@@ -149,6 +150,51 @@ class TestWorkedExample(unittest.TestCase):
                 for name in MODEL_FILES:
                     self.assertEqual((dest / run / name).read_bytes(),
                                      (EXAMPLE / name).read_bytes())
+
+    @staticmethod
+    def t_table(values):
+        """A scan table with the float column T (NaN where missing)."""
+        return ScanTable(names=("path", "T"),
+                         columns={"path": np.array(["r{}".format(i) for i in
+                                                    range(len(values))], dtype=object),
+                                  "T": np.array(values, dtype=np.float64)},
+                         types={"path": "str", "T": "float"}, problems=(),
+                         undefined={}, meta={})
+
+    def test_example_lowest_T(self):
+        analyse = _load_module(EXAMPLE / "analyse.py", "hwave_example_analyse")
+        # a float column holds NaN for a missing T (a run that could not be
+        # read): the first row missing, the lowest valid T later
+        for values, expected in (([np.nan, 0.35, 0.25, np.nan, 0.30], 2),
+                                 ([0.30, np.nan, 0.25], 2),
+                                 ([0.25], 0)):
+            with self.subTest(values=values):
+                self.assertEqual(analyse.lowest_T_row(self.t_table(values)), expected)
+        for values in ([np.nan, np.nan], []):
+            with self.subTest(values=values):
+                with self.assertRaisesRegex(SystemExit, "no run of the scan has a "
+                                                        "temperature T"):
+                    analyse.lowest_T_row(self.t_table(values))
+
+    def test_example_runs_dest(self):
+        # runs written with make_runs.py --dest DIR are found with --runs DIR
+        analyse = _load_module(EXAMPLE / "analyse.py", "hwave_example_analyse")
+        dest = self.tmp / "elsewhere"
+        subprocess.run([sys.executable, "-I", str(EXAMPLE / "make_runs.py"),
+                        "--write-only", "--dest", str(dest)],
+                       check=True, capture_output=True, cwd=self.tmp)
+        args = analyse.parse_args(["--runs", str(dest), str(self.tmp / "out")])
+        self.assertEqual(Path(args.runs), dest)
+        self.assertEqual(Path(args.out_dir), self.tmp / "out")
+        self.assertEqual(analyse.find_runs(args.runs),
+                         [dest / run / "input.toml" for run in sorted(TEMPERATURES)])
+        # the defaults: the runs next to the script, the output "analysis"
+        args = analyse.parse_args([])
+        self.assertEqual(Path(args.runs), EXAMPLE)
+        self.assertEqual(args.out_dir, "analysis")
+        with self.assertRaisesRegex(SystemExit, r"no run under .*empty: call python "
+                                                r"make_runs\.py --dest"):
+            analyse.find_runs(self.tmp / "empty")
 
     def test_example_analysis(self):
         need(self, "plot")

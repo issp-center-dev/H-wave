@@ -333,6 +333,11 @@ T = 0.25、0.30、0.35 で実行します。ファイルは H-wave のソース�
    python make_runs.py
    python analyse.py
 
+``python make_runs.py --dest DIR`` で別の場所に書いた計算は
+``python analyse.py --runs DIR`` で読みます。T を読めない計算は、最も低い T を
+選ぶときに飛ばします。T を持つ計算が一つもなければ、スクリプトはメッセージを
+出して止まります。
+
 三つの計算（それぞれ ``hwave`` と ``hwave_sc``\ ）はノート PC で合わせて約 3 秒、
 解析は 1 秒未満でした。どの計算も収束し、RPA の不安定点を越えたものはありません
 （ ``chi_s_min_static`` は正で、表に ``instability`` の警告はありません）。下の
