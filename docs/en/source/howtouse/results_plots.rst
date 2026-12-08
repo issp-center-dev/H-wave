@@ -152,9 +152,10 @@ crossing. With a single reservoir, the chemical potential is a dashed line
 labelled ``μ``; the chemical potentials of mu groups are not drawn. Labels:
 ``path length (1/length)`` and ``eigenvalue (energy)``.
 
-``ValueError`` for ``k_unit`` or energies that are not finite, a mesh the k
-points do not form, corners off the mesh, and ``labels`` of the wrong
-length; ``TypeError`` for a ``mesh_shape`` of non-integers.
+``ValueError`` for ``k_unit`` or energies that are not finite, a chemical
+potential that is not finite when it would be drawn (single reservoir), a
+mesh the k points do not form, corners off the mesh, and ``labels`` of the
+wrong length; ``TypeError`` for a ``mesh_shape`` of non-integers.
 
 ``plot_chi_q``: the static susceptibility
 =========================================
@@ -261,6 +262,16 @@ The phase
    (``ValueError`` naming the first component with a non-finite value).
    ``"abs"`` draws :math:`|\Delta|`, which needs no phase. The reader's
    array is not changed.
+
+The part not drawn
+   After the phase is fixed, only the element of reference is sure to be
+   real; a gap may be complex (for example d + id, or complex
+   inter-orbital components). The rule of ``plot_chi_q`` applies to the
+   drawn plane: for ``part="real"``, when the largest imaginary part
+   exceeds 1e-8 of the largest real part, the axes carry the note
+   ``Im Δ up to <ratio> of max |Re Δ| is not drawn``; for ``part="imag"``,
+   symmetrically, ``Re Δ up to <ratio> of max |Im Δ| is not drawn``.
+   ``"abs"`` has no note.
 
 ``symmetry``
    A ``GapSymmetry`` of the same gap (from ``gap_symmetry``). The title then

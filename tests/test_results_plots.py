@@ -478,6 +478,29 @@ class TestBands(PlotCase):
         self.assertEqual(len(fig.axes[0].lines), nd)
         self.assertFalse([line for line in fig.axes[0].lines if line.get_label() == "μ"])
 
+    def test_bands_mu_not_finite(self):
+        # a single-reservoir mu read from energy.dat may be NaN or inf: refused
+        # before anything is drawn, the given axes untouched
+        bands = sheared_bands()
+        corners = [(0, 0, 0), (0.5, 0, 0)]
+        for mu in (math.nan, math.inf, -math.inf):
+            with self.subTest(mu=mu):
+                fig, ax = self.new_ax()
+                ax.plot([0, 1], [1, 0])
+                before = _artists(ax)
+                bad = dataclasses.replace(bands, single_reservoir=True, mu=mu)
+                with _no_pyplot():
+                    with self.assertRaisesRegex(
+                            ValueError, "plot_bands: the chemical potential mu of "
+                                        "these bands is not finite"):
+                        hr.plot_bands(bad, corners, ax=ax)
+                self.assertEqual(_artists(ax), before)
+                self.assertEqual(len(fig.axes), 1)
+        # a mu that is not drawn (mu groups) is not checked
+        with _no_pyplot():
+            hr.plot_bands(dataclasses.replace(bands, single_reservoir=False,
+                                              mu=math.nan), corners)
+
 
 class TestChi(PlotCase):
 
@@ -1094,6 +1117,49 @@ class TestGap(PlotCase):
         np.testing.assert_allclose(_gap_array(ax, (2, 2)), np.full((2, 2), -1.0),
                                    rtol=0, atol=1e-12)
         self.assertNotIn("k3", ax.get_title())
+
+    @staticmethod
+    def part_notes(ratio, part):
+        """The notes of ``plot_gap(part=part, kz=1)`` for a gap whose layer
+        kz = 0 holds the reference 1 (real and positive, so the global phase
+        factor is 1) and whose drawn layer kz = 1 is ``0.5`` except one
+        element ``0.5 + 0.5i ratio`` (``part="real"``), or ``0.5i`` except
+        one element ``0.5i + 0.5 ratio`` (``part="imag"``)."""
+        d = np.zeros((1, 1, 4, 4, 2), dtype=complex)
+        d[..., 0] = 0.25
+        d[0, 0, 0, 0, 0] = 1.0
+        if part == "real":
+            d[..., 1] = 0.5
+            d[0, 0, 2, 1, 1] += 0.5j * ratio
+        else:
+            d[..., 1] = 0.5j
+            d[0, 0, 2, 1, 1] += 0.5 * ratio
+        with _no_pyplot():
+            ax = hr.plot_gap(make_gap(d), kz=1, part=part).axes[0]
+        return _texts(ax)
+
+    def test_gap_part_notes(self):
+        # the rule of plot_chi_q over the drawn plane after the global phase:
+        # a note when the part not drawn exceeds 1e-8 of the largest drawn one
+        for part, text in (("real", "Im Δ up to {} of max |Re Δ| is not drawn"),
+                           ("imag", "Re Δ up to {} of max |Im Δ| is not drawn")):
+            with self.subTest(part=part):
+                self.assertEqual(self.part_notes(1e-6, part), [text.format("1e-06")])
+                self.assertEqual(self.part_notes(1.1e-8, part), [text.format("1.1e-08")])
+                self.assertEqual(self.part_notes(9e-9, part), [])
+                self.assertEqual(self.part_notes(0.0, part), [])
+        # the plane, not the whole gap: a large imaginary part in another layer
+        # gives no note
+        d = np.ones((1, 1, 2, 2, 2), dtype=complex)
+        d[..., 1] = 0.5j
+        with _no_pyplot():
+            self.assertEqual(_texts(hr.plot_gap(make_gap(d), kz=0).axes[0]), [])
+            # the drawn real part of kz = 1 is zero: the ratio is infinite
+            self.assertEqual(_texts(hr.plot_gap(make_gap(d), kz=1).axes[0]),
+                             ["Im Δ up to inf of max |Re Δ| is not drawn"])
+            # "abs" draws everything: no note
+            self.assertEqual(_texts(hr.plot_gap(make_gap(d), kz=1, part="abs").axes[0]),
+                             [])
 
     def test_gap_index_convention_titles(self):
         d = np.ones((4, 4, 2, 2, 1), dtype=complex)

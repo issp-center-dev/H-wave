@@ -220,14 +220,22 @@ def _check_finite(sc, channel, values, positions):
                          "(position {})".format(channel, q, i))
 
 
-def _imag_note(ax, values):
-    """The note on a non-negligible imaginary part of the drawn values."""
+def _imag_note(ax, values, symbol="χ", part="real"):
+    """The note on a non-negligible part of the complex ``values`` that is
+    not drawn: the imaginary part when the real ``part`` is drawn, the real
+    part when the imaginary one is; a note when the largest modulus of the
+    part not drawn exceeds :data:`_IMAG_RTOL` of that of the part drawn."""
     values = np.asarray(values)
     re = float(np.max(np.abs(values.real))) if values.size else 0.0
     im = float(np.max(np.abs(values.imag))) if values.size else 0.0
-    if im > _IMAG_RTOL * re:
-        ratio = im / re if re > 0 else math.inf
-        ax.text(0.01, 0.99, "Im χ up to {:.3g} of max |Re χ| is not drawn".format(ratio),
+    if part == "real":
+        drawn, hidden, names = re, im, ("Re", "Im")
+    else:
+        drawn, hidden, names = im, re, ("Im", "Re")
+    if hidden > _IMAG_RTOL * drawn:
+        ratio = hidden / drawn if drawn > 0 else math.inf
+        ax.text(0.01, 0.99, "{1} {2} up to {3:.3g} of max |{0} {2}| is not drawn".format(
+                    names[0], names[1], symbol, ratio),
                 transform=ax.transAxes, ha="left", va="top", fontsize="small")
 
 
@@ -250,11 +258,11 @@ def plot_bands(bands, corners, *, mesh_shape=None, labels=None, ax=None):
     mu groups are not drawn). ``labels``: one text per corner for the ticks
     (by default the corner coordinates).
 
-    Returns the root figure. ValueError for non-finite ``k_unit`` or
-    energies, a mesh that the k points do not form, corners off the mesh,
-    and a ``labels`` of the wrong length; TypeError for another reader, an
-    ``ax`` that is not an Axes and a ``mesh_shape`` of non-integers
-    (``bool`` included)."""
+    Returns the root figure. ValueError for non-finite ``k_unit``,
+    energies or (single reservoir) ``mu``, a mesh that the k points do not
+    form, corners off the mesh, and a ``labels`` of the wrong length;
+    TypeError for another reader, an ``ax`` that is not an Axes and a
+    ``mesh_shape`` of non-integers (``bool`` included)."""
     feature = "plot_bands"
     _check_plot_extra(feature)
     from hwave.results.chi import _mesh_path
@@ -270,6 +278,10 @@ def plot_bands(bands, corners, *, mesh_shape=None, labels=None, ax=None):
         raise ValueError("plot_bands: k_unit of these bands is not finite")
     if not np.all(np.isfinite(energies)):
         raise ValueError("plot_bands: the energies of these bands are not all finite")
+    draw_mu = bands.single_reservoir and bands.mu is not None
+    if draw_mu and not math.isfinite(float(bands.mu)):
+        raise ValueError("plot_bands: the chemical potential mu of these bands is not "
+                         "finite ({!r})".format(bands.mu))
     shape = _bands_shape(k_index, mesh_shape, feature)
     corners = _corners_list(corners, feature)
     m, _, rows = _mesh_path(shape, corners, noun="k", with_corners=True)
@@ -282,7 +294,7 @@ def plot_bands(bands, corners, *, mesh_shape=None, labels=None, ax=None):
     ax, fig = _new_axes(ax, feature)
     for b in range(ordered.shape[1]):
         ax.plot(distance, ordered[:, b], color="C0", linewidth=1.0)
-    if bands.single_reservoir and bands.mu is not None:
+    if draw_mu:
         ax.axhline(bands.mu, color="k", linestyle="--", linewidth=0.8, label="μ")
         ax.legend(loc="best")
     _path_axis(ax, distance, ticks, texts, labels)
@@ -571,7 +583,10 @@ def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
     components, k planes and frequencies are kept: the two orbitals of an
     s+- gap are drawn with opposite signs. ``"abs"`` draws ``|Δ|``. The
     reader's array is not changed; for these two parts the whole gap must
-    be finite.
+    be finite. As in :func:`plot_chi_q`, the axes carry a note when the part
+    not drawn is not negligible on the drawn plane (after the phase): "Im Δ
+    up to <ratio> of max |Re Δ| is not drawn" for ``"real"`` when
+    ``max |Im Δ| > 1e-8 max |Re Δ|``, and "Re Δ up to ..." for ``"imag"``.
     With ``symmetry`` (a :class:`hwave.results.GapSymmetry` of the same gap)
     the title adds the dominant irrep, its label, its weight and the point
     group; for a dynamic gap the weights are those of all stored
@@ -636,8 +651,9 @@ def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
                              "({}, {}); the phase is fixed over the whole gap".format(*bad))
         ref = _phase_reference(array)          # one phase for the whole gap
         component *= ref.conjugate() / abs(ref)
-        values = component.real if part == "real" else component.imag
+        values = component
     plane = values[:, :, kz] if position is None else values[:, :, kz, position]
+    drawn = plane.real if part == "real" else plane.imag if part == "imag" else plane
 
     title = "Δ_{{{},{}}}".format(_orbital_text(a, gap), _orbital_text(b, gap))
     if gap.converged is False:
@@ -661,9 +677,11 @@ def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
         lines.append(text)
 
     ax, fig = _new_axes(ax, feature)
-    mesh = ax.pcolormesh(_edges(shape[0]), _edges(shape[1]), _rolled(plane).T,
+    mesh = ax.pcolormesh(_edges(shape[0]), _edges(shape[1]), _rolled(drawn).T,
                          shading="flat")
     fig.colorbar(mesh, ax=ax, label=_GAP_PARTS[part])
+    if part != "abs":
+        _imag_note(ax, plane, symbol="Δ", part=part)
     ax.set_xlabel(_label("k1", "reciprocal_fractional"))
     ax.set_ylabel(_label("k2", "reciprocal_fractional"))
     ax.set_title("\n".join(lines))
