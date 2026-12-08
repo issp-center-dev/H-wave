@@ -611,7 +611,7 @@ class TestChi(PlotCase):
             (TypeError, "kz must be an int", (sc,), {"kz": 0.0}),
             (ValueError, "labels= is used only with corners=", (sc,), {"labels": ["Γ"]}),
             (ValueError, "plot_chi_q needs the static frequency", (nostatic,), {}),
-            (ValueError, "q_path needs the static frequency", (nostatic,),
+            (ValueError, "plot_chi_q needs the static frequency", (nostatic,),
              {"corners": path}),
             (ValueError, "kz= is used only without corners=", (layered,),
              {"corners": path, "kz": 1}),
@@ -638,6 +638,16 @@ class TestChi(PlotCase):
                     hr.plot_chi_q(*args, **kwargs)
         self.assertIn("static frequency", str(self.chi_error(
             read_spin_charge(fixture("rpa_1orb_window_nostatic")))))
+
+    def test_chi_missing_static_same_message(self):
+        # with and without corners the error is plot_chi_q's own, with the
+        # stored frequency positions
+        nostatic = read_spin_charge(fixture("rpa_1orb_window_nostatic"))
+        plane = str(self.chi_error(nostatic))
+        path = str(self.chi_error(nostatic, corners=[(0, 0, 0), (0.5, 0, 0)]))
+        self.assertTrue(plane.startswith("plot_chi_q needs the static frequency"),
+                        plane)
+        self.assertEqual(path, plane)
 
     def chi_error(self, sc, **kwargs):
         try:
@@ -814,8 +824,10 @@ class TestOrder(PlotCase):
         self.assertIsNone(op.site_positions)
         with self.assertRaisesRegex(
                 ValueError, r"^plot_order needs site positions: pass site_positions= to "
-                            r"read_uhfr_order_parameters or read_uhfk_order_parameters "
-                            r"\(or build them with order_parameters_from_density\)$"):
+                            r"read_uhfr_order_parameters or to "
+                            r"order_parameters_from_density "
+                            r"\(read_uhfk_order_parameters sets them from the Geometry "
+                            r"file\)$"):
             hr.plot_order(op)
         op = read_uhfr_order_parameters(fixture("uhfr_u8"), site_positions=U8_POSITIONS)
         with _no_pyplot():
@@ -1022,8 +1034,9 @@ class TestGap(PlotCase):
                                    (shape[0] // 2, shape[1] // 2), (0, 1)).T
                 np.testing.assert_allclose(_gap_array(ax, shape), expected, rtol=0,
                                            atol=1e-14 * np.max(np.abs(component)))
-                self.assertIn("iω = (2m+1)πT = {:.6g} (m = {})".format(omega, m),
+                self.assertIn("ω_m = (2m+1)πT = {:.6g} (m = {})".format(omega, m),
                               ax.get_title())
+                self.assertNotIn("iω", ax.get_title())
         text = r"matsubara = {} is not stored \(stored: {} to {}\)"
         for m in (nmat // 2, -nmat // 2 - 1):
             with self.subTest(matsubara=m):
@@ -1277,6 +1290,17 @@ class TestScan(PlotCase):
         self.assertEqual(marks[0].get_label(), "row with an error")
         self.assertIn("row with an error",
                       [t.get_text() for t in ax.get_legend().get_texts()])
+
+    def test_scan_error_rows_one_column(self):
+        # one y column with marked rows: the legend tells the crosses apart
+        table = scan_table(problems=[error_problem(0, "lambda")])
+        with _no_pyplot():
+            ax = hr.plot_scan(table, "T", "lambda").axes[0]
+        self.assertEqual(len(_of_type(ax, "PathCollection")), 1)
+        legend = ax.get_legend()
+        self.assertIsNotNone(legend)
+        self.assertEqual([t.get_text() for t in legend.get_texts()],
+                         ["lambda", "row with an error"])
 
     def test_scan_error_row_without_points(self):
         # row 2 has no lambda, row 3 no T: no point of theirs is drawn

@@ -177,12 +177,16 @@ cell)``).
 - Without ``corners``: on the plane ``kz`` of the q mesh, with a colour bar.
   ``labels`` is refused.
 
-The static frequency must be stored (``ValueError`` "plot_chi_q needs the
-static frequency, which these data do not hold" otherwise). A drawn value
-that is not finite raises ``ValueError`` naming its q and its position,
-before anything is drawn. Only the real part is drawn. When the largest
-imaginary part of the drawn values exceeds 1e-8 of the largest real part,
-the axes carry the note ``Im χ up to <ratio> of max |Re χ| is not drawn``.
+The static frequency must be stored, with or without ``corners``
+(``ValueError`` "plot_chi_q needs the static frequency, which these data
+do not hold" otherwise; ``plot_chi_q`` checks it before calling
+``q_path``). A drawn value that is not finite raises ``ValueError`` naming
+its q and its position, before anything is drawn. Only the real part is
+drawn. When the largest imaginary part of the drawn values exceeds 1e-8 of
+the largest real part, the axes carry the note ``Im χ up to <ratio> of max
+|Re χ| is not drawn``. When the drawn real part is zero everywhere, the
+note gives the largest modulus instead of a ratio: ``Re χ is zero; Im χ up
+to <value> is not drawn``.
 
 ``plot_order``: sites, charges and spins
 ========================================
@@ -191,9 +195,10 @@ the axes carry the note ``Im χ up to <ratio> of max |Re χ| is not drawn``.
 
    hr.plot_order(order_parameters, *, ax=None)
 
-The order parameters need site positions: pass ``site_positions=`` to
-``read_uhfr_order_parameters`` or ``read_uhfk_order_parameters``, or build
-them with ``order_parameters_from_density`` (``ValueError`` otherwise).
+The order parameters need site positions. ``read_uhfk_order_parameters``
+sets them from the Geometry file; ``read_uhfr_order_parameters`` and ``order_parameters_from_density`` need
+``site_positions=`` (``ValueError`` "plot_order needs site positions ..."
+otherwise).
 
 The sites are drawn at ``site_positions[:, :2]``, the fractional
 coordinates along the lattice vectors a1 and a2 (labels ``a1
@@ -243,7 +248,7 @@ the component ``gap.gap[A, B]`` on the plane ``kz`` of the k mesh (see
    It is the integer m, not a position in the stored array (whose position
    0 is the most negative frequency). A value that is not stored raises
    ``ValueError`` with the stored range; a static gap takes only 0. The
-   title gives the frequency, ``iω = (2m+1)πT = <value> (m = <m>)``.
+   title gives the frequency, ``ω_m = (2m+1)πT = <value> (m = <m>)``.
 
 The phase
    The gap is an eigenvector, so one global phase of the whole gap is free.
@@ -311,7 +316,8 @@ present, sorted by ``x`` (a stable sort: equal ``x`` keep the row order).
   row, ``ValueError`` "no row has both <x> and <names>".
 - The points of rows with a problem of severity ``"error"`` are marked again
   with black crosses, labelled "row with an error".
-- A legend is shown when more than one line is drawn.
+- A legend is shown when more than one line is drawn or when rows with an
+  error are marked.
 - The axis labels are the column names. A built-in observable listed in
   ``table.meta["builtin_columns"]`` gets its unit (e.g. ``chi_s_max
   (1/energy per cell)``); the y label joins the labels of all ``y`` names.

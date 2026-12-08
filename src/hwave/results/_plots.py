@@ -325,7 +325,8 @@ def plot_chi_q(spin_charge, *, corners=None, labels=None, channel="s", kz=0, ax=
     bar naming the convention of the values. Non-finite values among those
     to be drawn are refused (ValueError). When the largest imaginary
     part of the drawn values exceeds 1e-8 of the largest real part, a note
-    says so.
+    says so ("Im χ up to <ratio> of max |Re χ| is not drawn"; "Re χ is zero;
+    Im χ up to <value> is not drawn" when the drawn real part is zero).
 
     Returns the root figure. ValueError: another channel, ``kz`` outside
     the mesh, ``kz`` other than 0 with ``corners``, ``labels`` without
@@ -353,6 +354,9 @@ def plot_chi_q(spin_charge, *, corners=None, labels=None, channel="s", kz=0, ax=
         if kz != 0:
             raise ValueError("kz= is used only without corners=")
         corners = _corners_list(corners, feature)
+        # the static frequency is checked here, so that the error is the
+        # same with and without corners
+        chi._static(sc, channel, feature)
         path = chi.q_path(sc, corners, channel=channel)
         labels = _check_labels(labels, len(corners), feature)
         # the points of q_path (its fractional coordinates are m / shape)
@@ -450,8 +454,10 @@ def plot_order(order_parameters, *, ax=None):
     a text says so.
 
     Returns the root figure. ValueError: no ``site_positions`` (pass
-    ``site_positions=`` to the reader, or build the order parameters with
-    :func:`hwave.results.order_parameters_from_density`) and positions,
+    ``site_positions=`` to :func:`hwave.results.read_uhfr_order_parameters`
+    or to :func:`hwave.results.order_parameters_from_density`;
+    :func:`hwave.results.read_uhfk_order_parameters` sets them from the
+    Geometry file) and positions,
     charges or spins that are not finite; TypeError: another reader, an
     ``ax`` that is not an Axes."""
     feature = "plot_order"
@@ -466,8 +472,10 @@ def plot_order(order_parameters, *, ax=None):
     op = order_parameters
     if op.site_positions is None:
         raise ValueError("plot_order needs site positions: pass site_positions= to "
-                         "read_uhfr_order_parameters or read_uhfk_order_parameters (or "
-                         "build them with order_parameters_from_density)")
+                         "read_uhfr_order_parameters or to "
+                         "order_parameters_from_density "
+                         "(read_uhfk_order_parameters sets them from the Geometry "
+                         "file)")
     positions = np.asarray(op.site_positions, dtype=float)[:, :2]
     charge = np.asarray(op.charge, dtype=float)
     spin = np.asarray(op.spin, dtype=float)
@@ -593,7 +601,11 @@ def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
     be finite. As in :func:`plot_chi_q`, the axes carry a note when the part
     not drawn is not negligible on the drawn plane (after the phase): "Im Δ
     up to <ratio> of max |Re Δ| is not drawn" for ``"real"`` when
-    ``max |Im Δ| > 1e-8 max |Re Δ|``, and "Re Δ up to ..." for ``"imag"``.
+    ``max |Im Δ| > 1e-8 max |Re Δ|``, and "Re Δ up to ..." for ``"imag"``;
+    when the drawn part is zero on the whole plane, the note gives the
+    largest modulus of the other part instead of a ratio ("Re Δ is zero; Im
+    Δ up to <value> is not drawn" for ``"imag"``). For a dynamic gap the
+    title gives the frequency, "ω_m = (2m+1)πT = <value> (m = <m>)".
     With ``symmetry`` (a :class:`hwave.results.GapSymmetry` of the same gap)
     the title adds the dominant irrep, its label, its weight and the point
     group; for a dynamic gap the weights are those of all stored
@@ -667,7 +679,7 @@ def plot_gap(gap, *, kz=0, matsubara=0, pair=None, symmetry=None, part="real",
         title += ", not converged"
     lines = [title]
     if dynamic:
-        text = "iω = (2m+1)πT"
+        text = "ω_m = (2m+1)πT"
         if gap.freq.values is not None:
             text += " = {:.6g}".format(float(gap.freq.values[position]))
         lines.append("{} (m = {})".format(text, matsubara))
@@ -744,7 +756,8 @@ def plot_scan(table, x, y, *, ax=None):
     ``x``. A column with no such row is not drawn and a text names it;
     ValueError when no column has one. The points of rows with a problem of
     severity ``"error"`` are marked again with crosses ("row with an
-    error"). A legend is shown when more than one line is drawn. The axis
+    error"). A legend is shown when more than one line is drawn or rows are
+    marked. The axis
     labels are the column names, with the unit of a built-in observable
     (the columns ``table.meta["builtin_columns"]`` names).
 
@@ -804,7 +817,7 @@ def plot_scan(table, x, y, *, ax=None):
         ax.text(0.01, 0.99, "not drawn (no row has both {} and the column): {}".format(
             x_name, ", ".join(empty)), transform=ax.transAxes, ha="left", va="top",
             fontsize="small")
-    if len(series) > 1:
+    if len(series) > 1 or len(marks):
         ax.legend(loc="best")
     ax.set_xlabel(labels[x_name])
     ax.set_ylabel(", ".join(labels[name] for name in y_names))

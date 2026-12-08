@@ -167,11 +167,15 @@ UHFk の折りたたまれたメッシュ
 - ``corners`` がないとき: q メッシュの面 ``kz`` の上に、カラーバー付きで
   描きます。 ``labels`` は受け付けません。
 
-静的な振動数が保存されていなければなりません（そうでなければ ``ValueError``
-"plot_chi_q needs the static frequency, which these data do not hold"）。描く値が
-有限でないときは、何かを描く前に、その q と位置を示す ``ValueError`` になります。
-描くのは実部だけです。描く値の虚部の最大が実部の最大の 1e-8 倍を超えるときは、
-軸に ``Im χ up to <ratio> of max |Re χ| is not drawn`` という注記が付きます。
+``corners`` の有無によらず、静的な振動数が保存されていなければなりません
+（そうでなければ ``ValueError`` "plot_chi_q needs the static frequency, which
+these data do not hold"。 ``plot_chi_q`` は ``q_path`` を呼ぶ前にこれを
+確かめます）。描く値が有限でないときは、何かを描く前に、その q と位置を示す
+``ValueError`` になります。描くのは実部だけです。描く値の虚部の最大が実部の
+最大の 1e-8 倍を超えるときは、軸に ``Im χ up to <ratio> of max |Re χ| is not
+drawn`` という注記が付きます。描く実部がどこでもゼロのときは、比の代わりに
+最大の絶対値を示し、 ``Re χ is zero; Im χ up to <value> is not drawn`` と
+なります。
 
 ``plot_order``\ : サイト、電荷、スピン
 ======================================
@@ -180,10 +184,10 @@ UHFk の折りたたまれたメッシュ
 
    hr.plot_order(order_parameters, *, ax=None)
 
-秩序変数にはサイトの位置が必要です。 ``read_uhfr_order_parameters`` か
-``read_uhfk_order_parameters`` に ``site_positions=`` を渡すか、
-``order_parameters_from_density`` で作ってください（そうでなければ
-``ValueError``\ ）。
+秩序変数にはサイトの位置が必要です。 ``read_uhfk_order_parameters`` は
+Geometry ファイルから位置を設定します。 ``read_uhfr_order_parameters`` と
+``order_parameters_from_density`` には ``site_positions=`` が必要です
+（そうでなければ ``ValueError`` "plot_order needs site positions ..."）。
 
 サイトは ``site_positions[:, :2]``\ 、つまり格子ベクトル a1、a2 に沿った分数
 座標（ラベル ``a1 (fractional)``\ 、 ``a2 (fractional)``\ 。第 3 の座標は
@@ -232,7 +236,7 @@ k メッシュの面 ``kz`` の上に描き（ `座標`_ を参照）、 ``part`
    保存配列の位置（その位置 0 は最も負の振動数）ではなく整数 m です。保存されて
    いない値は、保存された範囲を示す ``ValueError`` になります。静的なギャップは
    0 だけを受け付けます。タイトルには振動数が
-   ``iω = (2m+1)πT = <value> (m = <m>)`` と出ます。
+   ``ω_m = (2m+1)πT = <value> (m = <m>)`` と出ます。
 
 位相
    ギャップは固有ベクトルなので、ギャップ全体の大域的な位相は一つ自由です。
@@ -296,7 +300,8 @@ k メッシュの面 ``kz`` の上に描き（ `座標`_ を参照）、 ``part`
   列にも行がないときは ``ValueError`` "no row has both <x> and <names>" です。
 - 深刻度 ``"error"`` の問題がある行の点には、黒い × 印（ラベル
   ``row with an error``\ ）を重ねます。
-- 2 本以上の線を描くときは凡例を付けます。
+- 2 本以上の線を描くとき、または error の行に印を付けるときは凡例を
+  付けます。
 - 軸ラベルは列名です。 ``table.meta["builtin_columns"]`` にある組み込みの
   観測量には単位が付きます（例: ``chi_s_max (1/energy per cell)``\ ）。縦軸の
   ラベルはすべての ``y`` の名前のラベルをつないだものです。
