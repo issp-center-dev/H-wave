@@ -224,7 +224,9 @@ def _imag_note(ax, values, symbol="χ", part="real"):
     """The note on a non-negligible part of the complex ``values`` that is
     not drawn: the imaginary part when the real ``part`` is drawn, the real
     part when the imaginary one is; a note when the largest modulus of the
-    part not drawn exceeds :data:`_IMAG_RTOL` of that of the part drawn."""
+    part not drawn exceeds :data:`_IMAG_RTOL` of that of the part drawn (when
+    the part drawn is zero everywhere, the note gives the largest modulus of
+    the other part instead of a ratio)."""
     values = np.asarray(values)
     re = float(np.max(np.abs(values.real))) if values.size else 0.0
     im = float(np.max(np.abs(values.imag))) if values.size else 0.0
@@ -233,10 +235,15 @@ def _imag_note(ax, values, symbol="χ", part="real"):
     else:
         drawn, hidden, names = im, re, ("Im", "Re")
     if hidden > _IMAG_RTOL * drawn:
-        ratio = hidden / drawn if drawn > 0 else math.inf
-        ax.text(0.01, 0.99, "{1} {2} up to {3:.3g} of max |{0} {2}| is not drawn".format(
-                    names[0], names[1], symbol, ratio),
-                transform=ax.transAxes, ha="left", va="top", fontsize="small")
+        if drawn > 0:
+            text = "{1} {2} up to {3:.3g} of max |{0} {2}| is not drawn".format(
+                names[0], names[1], symbol, hidden / drawn)
+        else:
+            # nothing drawn is nonzero: a ratio would be infinite
+            text = "{0} {2} is zero; {1} {2} up to {3:.3g} is not drawn".format(
+                names[0], names[1], symbol, hidden)
+        ax.text(0.01, 0.99, text, transform=ax.transAxes, ha="left", va="top",
+                fontsize="small")
 
 
 # -------------------------------------------------------------------- bands

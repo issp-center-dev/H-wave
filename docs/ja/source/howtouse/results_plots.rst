@@ -256,7 +256,9 @@ k メッシュの面 ``kz`` の上に描き（ `座標`_ を参照）、 ``part`
    実部の最大の 1e-8 倍を超えるとき、軸に
    ``Im Δ up to <ratio> of max |Re Δ| is not drawn`` という注記が付きます。
    ``part="imag"`` では対称に ``Re Δ up to <ratio> of max |Im Δ| is not drawn``
-   です。 ``"abs"`` には注記がありません。
+   です。描く部分が面全体でゼロのとき（実数のギャップの ``part="imag"`` など）は、
+   比の代わりに最大の絶対値を示し、 ``Im Δ is zero; Re Δ up to <value> is not drawn``
+   となります。 ``"abs"`` には注記がありません。
 
 ``symmetry``
    同じギャップの ``GapSymmetry``\ （ ``gap_symmetry`` から）。タイトルに

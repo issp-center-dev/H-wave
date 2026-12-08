@@ -1166,9 +1166,10 @@ class TestGap(PlotCase):
         d[..., 1] = 0.5j
         with _no_pyplot():
             self.assertEqual(_texts(hr.plot_gap(make_gap(d), kz=0).axes[0]), [])
-            # the drawn real part of kz = 1 is zero: the ratio is infinite
+            # the drawn real part of kz = 1 is zero: the note gives the largest
+            # imaginary modulus, not an infinite ratio
             self.assertEqual(_texts(hr.plot_gap(make_gap(d), kz=1).axes[0]),
-                             ["Im Δ up to inf of max |Re Δ| is not drawn"])
+                             ["Re Δ is zero; Im Δ up to 0.5 is not drawn"])
             # "abs" draws everything: no note
             self.assertEqual(_texts(hr.plot_gap(make_gap(d), kz=1, part="abs").axes[0]),
                              [])

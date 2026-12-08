@@ -271,7 +271,9 @@ The part not drawn
    exceeds 1e-8 of the largest real part, the axes carry the note
    ``Im Δ up to <ratio> of max |Re Δ| is not drawn``; for ``part="imag"``,
    symmetrically, ``Re Δ up to <ratio> of max |Im Δ| is not drawn``.
-   ``"abs"`` has no note.
+   When the drawn part is zero on the whole plane (``part="imag"`` of a
+   real gap, say), the note gives the largest modulus instead of a ratio:
+   ``Im Δ is zero; Re Δ up to <value> is not drawn``. ``"abs"`` has no note.
 
 ``symmetry``
    A ``GapSymmetry`` of the same gap (from ``gap_symmetry``). The title then
