@@ -2,8 +2,9 @@
 
 A distribution that the pip installs of the CI job resolve after Poetry (the
 extras and sparse-ir) and that was released less than two weeks ago is held
-back there, with the date on which the hold-back ends. Every non-comment line
-is ``<requirement with an upper bound>  # until YYYY-MM-DD: <reason>``.
+back there, with the date on which the hold-back ends (the test fails from
+that date on). Every non-comment line is
+``<requirement with an upper bound>  # until YYYY-MM-DD: <reason>``.
 """
 import datetime
 import re
@@ -26,6 +27,21 @@ def _entries():
             yield number, line
 
 
+def _expired(entries, today):
+    """``[(line number, until, line)]`` of the hold-backs of ``entries``
+    (``(number, line)``) that have ended by ``today``: a hold-back ends on
+    its date, so it is expired on that day and after."""
+    found = []
+    for number, line in entries:
+        match = _LINE.match(line)
+        if match is None:
+            continue  # reported by test_holdback_format
+        until = datetime.date.fromisoformat(match["date"])
+        if today >= until:
+            found.append((number, until, line))
+    return found
+
+
 class TestHoldbacks(unittest.TestCase):
 
     def test_holdback_format(self):
@@ -40,14 +56,20 @@ class TestHoldbacks(unittest.TestCase):
 
     def test_no_expired_holdback(self):
         today = datetime.datetime.now(datetime.timezone.utc).date()
-        for number, line in _entries():
-            match = _LINE.match(line)
-            if match is None:
-                continue  # reported by test_holdback_format
-            until = datetime.date.fromisoformat(match["date"])
-            self.assertGreaterEqual(
-                until, today, "the hold-back ended on {}: remove line {} of {} ({!r})"
-                .format(until, number, HOLDBACKS.relative_to(REPO), line))
+        for number, until, line in _expired(_entries(), today):
+            self.fail("the hold-back ended on {}: remove line {} of {} ({!r})"
+                      .format(until, number, HOLDBACKS.relative_to(REPO), line))
+
+    def test_expiry_boundary(self):
+        # a hold-back ends ON its date: it is expired on that day and after
+        line = "fonttools<4.69  # until 2026-12-09: released 2026-11-25"
+        until = datetime.date(2026, 12, 9)
+        for today, expired in ((until - datetime.timedelta(days=1), False),
+                               (until, True),
+                               (until + datetime.timedelta(days=1), True)):
+            with self.subTest(today=today):
+                found = _expired([(1, line)], today)
+                self.assertEqual(found, [(1, until, line)] if expired else [])
 
     def test_holdbacks_copied_by_ci(self):
         text = WORKFLOW.read_text()
