@@ -63,6 +63,13 @@ sparse-ir 2.0 以降が必要です。<code class="docutils literal notranslate"
 <code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>を 2 以上にしたとき、ボンドチャネルのホスト側バッチ計算を
 スレッド並列化します。<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[threads]&quot;</span></code>（または<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">threadpoolctl</span></code>）でインストールできます。未導入の場合は
 警告を出して直列実行します。）</p></li>
+<li><p>h5netcdf、h5py、xarray、pandas モジュール（任意。 <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> の
+<code class="docutils literal notranslate"><span class="pre">export</span></code> と <code class="docutils literal notranslate"><span class="pre">export_scan</span></code> の NetCDF 出力 <code class="docutils literal notranslate"><span class="pre">fmt=&quot;netcdf&quot;</span></code> にのみ
+必要です。 <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[export]&quot;</span></code> でインストールできます。
+<a class="reference internal" href="results_export.html"><span class="doc">計算結果を配列とメタデータで書き出す</span></a> を参照してください。）</p></li>
+<li><p>matplotlib モジュール（任意。 <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> の描画関数にのみ
+必要です。 <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[plot]&quot;</span></code> でインストールできます。
+<a class="reference internal" href="results_plots.html"><span class="doc">計算結果を図にする</span></a> を参照してください。）</p></li>
 </ul>
 <p>なお、H-waveのUHFk、RPA、FLEXモードでは<a class="reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.fft.fft.html">numpy.fft</a>をFFT計算に利用しています。
 RPA・FLEX・動的Eliashbergソルバーの空間FFTは、オプトインの<code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>
@@ -460,6 +467,15 @@ true です。自由記述のテキスト（問題、<code class="docutils liter
 <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code>（ <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[export]&quot;</span></code> があれば NetCDF にも）に
 書き出します。書式は文書化されていて、H-wave なしで numpy、json、xarray で
 読めます。 <a class="reference internal" href="results_export.html"><span class="doc">計算結果を配列とメタデータで書き出す</span></a> を参照してください。</p></li>
+<li><p><strong>スキャン表の書き出し。</strong> <code class="docutils literal notranslate"><span class="pre">export_scan</span></code>は <code class="docutils literal notranslate"><span class="pre">scan</span></code> の表を同じ書式で、
+float、bool、q の列と int64 に収まる int の列を配列に、その他の列を
+メタデータに書き出します。
+<a class="reference internal" href="results_export.html#results-export-scan"><span class="std std-ref">スキャン表</span></a> を参照してください。</p></li>
+<li><p><strong>図。</strong> <code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>、 <code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code>、 <code class="docutils literal notranslate"><span class="pre">plot_order</span></code>、
+<code class="docutils literal notranslate"><span class="pre">plot_gap</span></code>、 <code class="docutils literal notranslate"><span class="pre">plot_scan</span></code>は、バンド、感受率、秩序変数、ギャップ、
+スキャン表の列を matplotlib の図として描きます
+（ <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[plot]&quot;</span></code>）。 <a class="reference internal" href="results_plots.html"><span class="doc">計算結果を図にする</span></a> を参照して
+ください。</p></li>
 </ul>
 </div></blockquote>
 </li>
@@ -617,6 +633,7 @@ $<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </sp
 <li class="toctree-l2"><a class="reference internal" href="results_scan.html">2.2. 複数の計算の観測量の表</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_symmetry.html">2.3. ギャップの点群分解</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_export.html">2.4. 計算結果を配列とメタデータで書き出す</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_plots.html">2.5. 計算結果を図にする</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>

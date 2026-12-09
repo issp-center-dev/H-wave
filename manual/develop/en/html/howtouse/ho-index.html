@@ -62,6 +62,13 @@ fail-fast error with this install hint.)</p></li>
 algebra of the bond channels. Install with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[threads]&quot;</span></code>
 (or <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">threadpoolctl</span></code>); without it that work runs serially,
 with a warning.)</p></li>
+<li><p>h5netcdf, h5py, xarray and pandas modules (optional; only for the
+NetCDF output of <code class="docutils literal notranslate"><span class="pre">hwave.results.export</span></code> and <code class="docutils literal notranslate"><span class="pre">export_scan</span></code>,
+<code class="docutils literal notranslate"><span class="pre">fmt=&quot;netcdf&quot;</span></code>. Install with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[export]&quot;</span></code>; see
+<a class="reference internal" href="results_export.html"><span class="doc">Exporting a run as arrays with metadata</span></a>.)</p></li>
+<li><p>matplotlib module (optional; only for the plot functions of
+<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>. Install with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[plot]&quot;</span></code>; see
+<a class="reference internal" href="results_plots.html"><span class="doc">Plotting results</span></a>.)</p></li>
 </ul>
 <p>Note that <a class="reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.fft.fft.html">numpy.fft</a> is used for FFT calculations in H-wave UHFk, RPA, and FLEX modes.
 The spatial FFTs of the RPA/FLEX/dynamic-Eliashberg solvers switch to
@@ -483,6 +490,14 @@ see <a class="reference internal" href="results_symmetry.html"><span class="doc"
 <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> (optionally also NetCDF, with <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span>
 <span class="pre">&quot;hwave[export]&quot;</span></code>), a documented format that numpy, json and xarray read
 without H-wave; see <a class="reference internal" href="results_export.html"><span class="doc">Exporting a run as arrays with metadata</span></a>.</p></li>
+<li><p><strong>Exporting a scan table.</strong> <code class="docutils literal notranslate"><span class="pre">export_scan</span></code> writes a table of <code class="docutils literal notranslate"><span class="pre">scan</span></code>
+in the same format: float, bool and q columns, and int columns within
+int64, as arrays, the other columns in the metadata; see
+<a class="reference internal" href="results_export.html#results-export-scan"><span class="std std-ref">Scan tables</span></a>.</p></li>
+<li><p><strong>Plots.</strong> <code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>, <code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code>, <code class="docutils literal notranslate"><span class="pre">plot_order</span></code>, <code class="docutils literal notranslate"><span class="pre">plot_gap</span></code>
+and <code class="docutils literal notranslate"><span class="pre">plot_scan</span></code> draw bands, susceptibilities, order parameters, gaps
+and scan columns as matplotlib figures (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[plot]&quot;</span></code>);
+see <a class="reference internal" href="results_plots.html"><span class="doc">Plotting results</span></a>.</p></li>
 </ul>
 </li>
 <li><p>Candidate initial states (preview)</p>
@@ -627,6 +642,7 @@ form that a run with <code class="docutils literal notranslate"><span class="pre
 <li class="toctree-l2"><a class="reference internal" href="results_scan.html">2.2. Tables of observables across runs</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_symmetry.html">2.3. Point-group decomposition of the gap</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_export.html">2.4. Exporting a run as arrays with metadata</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_plots.html">2.5. Plotting results</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>

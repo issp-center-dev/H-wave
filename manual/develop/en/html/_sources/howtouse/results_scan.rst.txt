@@ -113,7 +113,11 @@ The table is read-only:
 - ``table.undefined[name]`` lists the rows where a column does not apply.
 - ``table.meta`` records how the table was made: ``legacy``,
   ``order_options``, ``order_options_ignored``, ``point_group``,
-  ``lattice_tol`` (see `Point-group columns`_) and ``reader_version``.
+  ``lattice_tol`` (see `Point-group columns`_), ``reader_version`` and
+  ``builtin_columns``, the tuple of the columns read by built-in
+  observables, in table order (a custom observable named like a built-in
+  one is not listed). The export of a table (``export_scan``) gives the
+  built-in units only to these columns.
 
 Writing into a column raises ``ValueError`` (the arrays are read-only);
 take a copy with ``numpy.array(table.columns[name])`` to change values.

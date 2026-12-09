@@ -149,7 +149,10 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">table.undefined[name]</span></code> は、その列が適用されない行の一覧です。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">table.meta</span></code> は表の作り方を記録します: <code class="docutils literal notranslate"><span class="pre">legacy</span></code>、 <code class="docutils literal notranslate"><span class="pre">order_options</span></code>、
 <code class="docutils literal notranslate"><span class="pre">order_options_ignored</span></code>、 <code class="docutils literal notranslate"><span class="pre">point_group</span></code>、 <code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code>（ <a class="reference internal" href="#id8">点群の列</a>
-を参照）、 <code class="docutils literal notranslate"><span class="pre">reader_version</span></code>。</p></li>
+を参照）、 <code class="docutils literal notranslate"><span class="pre">reader_version</span></code>、 <code class="docutils literal notranslate"><span class="pre">builtin_columns</span></code>。 <code class="docutils literal notranslate"><span class="pre">builtin_columns</span></code>
+は組み込みの観測量で読んだ列を表の順に並べたタプルです（組み込みと同じ名前の
+独自の観測量は含みません）。表をエクスポートするとき（ <code class="docutils literal notranslate"><span class="pre">export_scan</span></code>）、
+組み込みの単位はこれらの列にだけ付きます。</p></li>
 </ul>
 <p>列に書き込むと <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> になります（配列は読み出し専用です）。値を変える
 には <code class="docutils literal notranslate"><span class="pre">numpy.array(table.columns[name])</span></code> でコピーしてください。二つの表の
@@ -782,6 +785,7 @@ SCF 由来の列の最初のものに付き、それらすべてを挙げます�
 </li>
 <li class="toctree-l2"><a class="reference internal" href="results_symmetry.html">2.3. ギャップの点群分解</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_export.html">2.4. 計算結果を配列とメタデータで書き出す</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_plots.html">2.5. 計算結果を図にする</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. 実空間UHF(UHFr)</a></li>

@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>2.5. Plotting results &#8212; H-wave Users Guide 2.0.0 documentation</title>
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../_static/basic.css?v=b08954a9" />
+    <link rel="stylesheet" type="text/css" href="../_static/alabaster.css?v=9814fe92" />
+    <script src="../_static/documentation_options.js?v=51b770b3"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="3. Coordinate-space UHF (UHFr)" href="../uhfr/uhfr-index.html" />
+    <link rel="prev" title="2.4. Exporting a run as arrays with metadata" href="results_export.html" />
+   
+  <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
+  
+
+  
+  
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="plotting-results">
+<span id="results-plots"></span><h1><span class="section-number">2.5. </span>Plotting results<a class="headerlink" href="#plotting-results" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> draws five kinds of figures from the results of H-wave
+runs:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 75.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Function</p></th>
+<th class="head"><p>What it draws</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">plot_bands</span></code></p></td>
+<td><p>The UHFk bands (<code class="docutils literal notranslate"><span class="pre">read_bands</span></code>) along a path of k points.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code></p></td>
+<td><p>The static spin or charge susceptibility (<code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>)
+along a path of q points, or on a plane of the q mesh.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">plot_order</span></code></p></td>
+<td><p>The sites of a magnetic cell (<code class="docutils literal notranslate"><span class="pre">read_uhfr_order_parameters</span></code>,
+<code class="docutils literal notranslate"><span class="pre">read_uhfk_order_parameters</span></code>, <code class="docutils literal notranslate"><span class="pre">order_parameters_from_density</span></code>)
+coloured by their charge, with their spins as arrows.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">plot_gap</span></code></p></td>
+<td><p>One component of a pairing gap (<code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>) on a plane of
+the k mesh.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">plot_scan</span></code></p></td>
+<td><p>Columns of a scan table (<code class="docutils literal notranslate"><span class="pre">scan</span></code>) against another column.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Each function returns a <code class="xref py py-class docutils literal notranslate"><span class="pre">matplotlib.figure.Figure</span></code>. The figures are
+made without <code class="xref py py-mod docutils literal notranslate"><span class="pre">matplotlib.pyplot</span></code>, and nothing is shown or saved: you
+choose where the figure goes (see <a class="reference internal" href="#drawing-and-saving">Drawing and saving</a>).</p>
+<nav class="contents local" id="contents">
+<ul class="simple">
+<li><p><a class="reference internal" href="#installing-the-extra" id="id1">Installing the extra</a></p></li>
+<li><p><a class="reference internal" href="#drawing-and-saving" id="id2">Drawing and saving</a></p></li>
+<li><p><a class="reference internal" href="#coordinates" id="id3">Coordinates</a></p></li>
+<li><p><a class="reference internal" href="#plot-bands-bands-along-a-k-path" id="id4"><code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>: bands along a k path</a></p></li>
+<li><p><a class="reference internal" href="#plot-chi-q-the-static-susceptibility" id="id5"><code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code>: the static susceptibility</a></p></li>
+<li><p><a class="reference internal" href="#plot-order-sites-charges-and-spins" id="id6"><code class="docutils literal notranslate"><span class="pre">plot_order</span></code>: sites, charges and spins</a></p></li>
+<li><p><a class="reference internal" href="#plot-gap-a-pairing-gap-on-the-k-mesh" id="id7"><code class="docutils literal notranslate"><span class="pre">plot_gap</span></code>: a pairing gap on the k mesh</a></p></li>
+<li><p><a class="reference internal" href="#plot-scan-columns-of-a-scan-table" id="id8"><code class="docutils literal notranslate"><span class="pre">plot_scan</span></code>: columns of a scan table</a></p></li>
+<li><p><a class="reference internal" href="#a-worked-example" id="id9">A worked example</a></p></li>
+<li><p><a class="reference internal" href="#optional-packages" id="id10">Optional packages</a></p></li>
+</ul>
+</nav>
+<section id="installing-the-extra">
+<h2><a class="toc-backref" href="#id1" role="doc-backlink"><span class="section-number">2.5.1. </span>Installing the extra</a><a class="headerlink" href="#installing-the-extra" title="Link to this heading">¶</a></h2>
+<p>The plots need matplotlib, which is the optional extra <code class="docutils literal notranslate"><span class="pre">plot</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"hwave[plot]"</span>
+</pre></div>
+</div>
+<p>From a source checkout of H-wave, use <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">&quot;.[plot]&quot;</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">poetry</span> <span class="pre">install</span> <span class="pre">-E</span> <span class="pre">plot</span></code> with Poetry. Before it draws anything, every plot
+function checks that matplotlib is installed and its version is in the
+supported range (without importing it). If not, it raises one
+<code class="docutils literal notranslate"><span class="pre">ImportError</span></code> with the command that installs the extra. The rest of
+<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> does not need matplotlib. The supported range is listed
+under <a class="reference internal" href="#optional-packages">Optional packages</a>.</p>
+</section>
+<section id="drawing-and-saving">
+<h2><a class="toc-backref" href="#id2" role="doc-backlink"><span class="section-number">2.5.2. </span>Drawing and saving</a><a class="headerlink" href="#drawing-and-saving" title="Link to this heading">¶</a></h2>
+<p>Make the axes with pyplot, pass them as <code class="docutils literal notranslate"><span class="pre">ax=</span></code>, and save the figure:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span>
+<span class="n">matplotlib</span><span class="o">.</span><span class="n">use</span><span class="p">(</span><span class="s2">"Agg"</span><span class="p">)</span>                <span class="c1"># only when there is no display</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">()</span>
+<span class="n">hr</span><span class="o">.</span><span class="n">plot_scan</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="s2">"T"</span><span class="p">,</span> <span class="s2">"lambda"</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">)</span>
+<span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="s2">"lambda_T.png"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>With <code class="docutils literal notranslate"><span class="pre">ax=None</span></code> (the default) a function makes a new <code class="docutils literal notranslate"><span class="pre">Figure</span></code> with one
+axes and returns it. Such a figure is not registered with pyplot, so
+<code class="docutils literal notranslate"><span class="pre">plt.show()</span></code> does not show it. Save it with <code class="docutils literal notranslate"><span class="pre">fig.savefig(...)</span></code>, or use
+the pattern above, whose figure pyplot does know. With <code class="docutils literal notranslate"><span class="pre">ax=</span></code>, the plot is
+drawn into those axes, and the function returns the figure they belong to
+(the root figure when the axes lie in a subfigure). A colour bar is added
+next to the given axes.</p>
+<p>Rules shared by the five functions:</p>
+<ul class="simple">
+<li><p>Every argument is checked before anything is drawn. An error leaves the
+given <code class="docutils literal notranslate"><span class="pre">ax</span></code> and its figure untouched. A wrong reader type, an <code class="docutils literal notranslate"><span class="pre">ax</span></code>
+that is not a matplotlib <code class="docutils literal notranslate"><span class="pre">Axes</span></code>, and an integer argument given as
+another type (<code class="docutils literal notranslate"><span class="pre">bool</span></code> included) raise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. A wrong value
+raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p></li>
+<li><p>A value that would be drawn and is not finite (NaN or an infinity)
+raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. Nothing is skipped silently.</p></li>
+<li><p>The arrays of the readers are not changed.</p></li>
+<li><p>The axis labels carry units in display form: <code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">1/energy</span> <span class="pre">per</span>
+<span class="pre">cell</span></code>, <code class="docutils literal notranslate"><span class="pre">r.l.u.</span></code> (reciprocal lattice units, 2π excluded), <code class="docutils literal notranslate"><span class="pre">1/length</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ħ</span></code>, <code class="docutils literal notranslate"><span class="pre">e</span></code>. A dimensionless quantity has no unit in its label.</p></li>
+</ul>
+</section>
+<section id="coordinates">
+<h2><a class="toc-backref" href="#id3" role="doc-backlink"><span class="section-number">2.5.3. </span>Coordinates</a><a class="headerlink" href="#coordinates" title="Link to this heading">¶</a></h2>
+<dl class="simple">
+<dt>Paths (<code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>, <code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code> with <code class="docutils literal notranslate"><span class="pre">corners=</span></code>)</dt><dd><p>The corners are fractional coordinates of the reciprocal basis of the
+mesh: three numbers each, at least two corners, each on the mesh within
+1e-9 (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> otherwise). They are <em>unwrapped</em>: any real values,
+so <code class="docutils literal notranslate"><span class="pre">(-0.5,</span> <span class="pre">0,</span> <span class="pre">0)</span></code> and <code class="docutils literal notranslate"><span class="pre">(0.5,</span> <span class="pre">0,</span> <span class="pre">0)</span></code> are both allowed and give
+different paths. Each segment is stepped through every mesh point on it,
+as in <code class="docutils literal notranslate"><span class="pre">q_path</span></code>. The x axis is the Cartesian path length, 2π included,
+in the inverse of the length unit of the Geometry file (label <code class="docutils literal notranslate"><span class="pre">path</span>
+<span class="pre">length</span> <span class="pre">(1/length)</span></code>). The ticks are at the corners, labelled with the
+corner coordinates as fractions (<code class="docutils literal notranslate"><span class="pre">(1/2,</span> <span class="pre">0,</span> <span class="pre">0)</span></code>) or with <code class="docutils literal notranslate"><span class="pre">labels=</span></code>,
+one text per corner (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for another number of texts).</p>
+</dd>
+<dt>The folded mesh of UHFk</dt><dd><p>For <code class="docutils literal notranslate"><span class="pre">plot_bands</span></code> the mesh is the k mesh of the UHFk run, which with a
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> is the <em>folded</em> mesh <code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">//</span> <span class="pre">SubShape</span></code> of the
+supercell. Its reciprocal basis is that of the supercell: with
+<code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">=</span> <span class="pre">[2,</span> <span class="pre">2,</span> <span class="pre">1]</span></code> on a square lattice the basis vectors are half
+the original ones. The corner <code class="docutils literal notranslate"><span class="pre">(0.5,</span> <span class="pre">0,</span> <span class="pre">0)</span></code> is then the Cartesian
+point <span class="math notranslate nohighlight">\((\pi/2a, 0)\)</span>, which is <code class="docutils literal notranslate"><span class="pre">(0.25,</span> <span class="pre">0,</span> <span class="pre">0)</span></code> in the original
+basis, and the X point <span class="math notranslate nohighlight">\((\pi/a, 0)\)</span> of the original lattice is
+<code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">0,</span> <span class="pre">0)</span></code>, equivalent to Γ. Without <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> the two bases agree.</p>
+</dd>
+<dt>Planes (<code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code> without <code class="docutils literal notranslate"><span class="pre">corners=</span></code>, <code class="docutils literal notranslate"><span class="pre">plot_gap</span></code>)</dt><dd><p>A plane of the mesh is drawn in the fractional coordinates of the first
+two reciprocal basis vectors (labels <code class="docutils literal notranslate"><span class="pre">q1</span></code>, <code class="docutils literal notranslate"><span class="pre">q2</span></code> or <code class="docutils literal notranslate"><span class="pre">k1</span></code>, <code class="docutils literal notranslate"><span class="pre">k2</span></code> in
+<code class="docutils literal notranslate"><span class="pre">r.l.u.</span></code>), rolled so that 0 is in the centre: the mesh points
+<code class="docutils literal notranslate"><span class="pre">j</span> <span class="pre">/</span> <span class="pre">L</span></code> with <code class="docutils literal notranslate"><span class="pre">j</span></code> from <code class="docutils literal notranslate"><span class="pre">-(L</span> <span class="pre">//</span> <span class="pre">2)</span></code> to <code class="docutils literal notranslate"><span class="pre">L</span> <span class="pre">-</span> <span class="pre">1</span> <span class="pre">-</span> <span class="pre">L</span> <span class="pre">//</span> <span class="pre">2</span></code>, i.e. the
+range [−½, ½). Each point is a cell of width <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">L</span></code>. On a lattice
+whose reciprocal vectors are not orthogonal (a triangular lattice, say)
+this picture is sheared: the axes are the basis vectors, not Cartesian
+axes.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">kz</span></code></dt><dd><p>The plane is chosen by <code class="docutils literal notranslate"><span class="pre">kz</span></code>, an index of the third mesh axis in FFT
+order: <code class="docutils literal notranslate"><span class="pre">kz</span> <span class="pre">=</span> <span class="pre">0</span></code> is the coordinate 0, and <code class="docutils literal notranslate"><span class="pre">kz</span> <span class="pre">=</span> <span class="pre">Lz</span> <span class="pre">-</span> <span class="pre">1</span></code> is <code class="docutils literal notranslate"><span class="pre">-1/Lz</span></code>.
+When <code class="docutils literal notranslate"><span class="pre">Lz</span> <span class="pre">&gt;</span> <span class="pre">1</span></code> the title gives the coordinate (<code class="docutils literal notranslate"><span class="pre">q3</span> <span class="pre">=</span> <span class="pre">-1/2</span></code>).</p>
+</dd>
+</dl>
+</section>
+<section id="plot-bands-bands-along-a-k-path">
+<h2><a class="toc-backref" href="#id4" role="doc-backlink"><span class="section-number">2.5.4. </span><code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>: bands along a k path</a><a class="headerlink" href="#plot-bands-bands-along-a-k-path" title="Link to this heading">¶</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_bands</span><span class="p">(</span><span class="n">bands</span><span class="p">,</span> <span class="n">corners</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">mesh_shape</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">bands</span></code> is a <code class="docutils literal notranslate"><span class="pre">Bands</span></code> from <code class="docutils literal notranslate"><span class="pre">read_bands</span></code>; the corners are those of the
+folded k mesh (see <a class="reference internal" href="#coordinates">Coordinates</a>). <code class="docutils literal notranslate"><span class="pre">mesh_shape</span></code> (three positive integers)
+is the folded mesh <code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">//</span> <span class="pre">SubShape</span></code>. By default it is inferred from
+the number of distinct values of each column of <code class="docutils literal notranslate"><span class="pre">bands.k_index</span></code>. Either
+way it is checked: when the k points do not form that mesh, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
+says so and asks for <code class="docutils literal notranslate"><span class="pre">mesh_shape=</span></code>.</p>
+<p>One line per band. At each k point the eigenvalues are sorted (by
+<code class="docutils literal notranslate"><span class="pre">bands.sort_index</span></code>), so the n-th line is the n-th lowest eigenvalue:
+bands of different Hamiltonian blocks that cross are drawn as touching, not
+crossing. With a single reservoir, the chemical potential is a dashed line
+labelled <code class="docutils literal notranslate"><span class="pre">μ</span></code>; the chemical potentials of mu groups are not drawn. Labels:
+<code class="docutils literal notranslate"><span class="pre">path</span> <span class="pre">length</span> <span class="pre">(1/length)</span></code> and <code class="docutils literal notranslate"><span class="pre">eigenvalue</span> <span class="pre">(energy)</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for <code class="docutils literal notranslate"><span class="pre">k_unit</span></code> or energies that are not finite, a chemical
+potential that is not finite when it would be drawn (single reservoir), a
+mesh the k points do not form, corners off the mesh, and <code class="docutils literal notranslate"><span class="pre">labels</span></code> of the
+wrong length; <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for a <code class="docutils literal notranslate"><span class="pre">mesh_shape</span></code> of non-integers.</p>
+</section>
+<section id="plot-chi-q-the-static-susceptibility">
+<h2><a class="toc-backref" href="#id5" role="doc-backlink"><span class="section-number">2.5.5. </span><code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code>: the static susceptibility</a><a class="headerlink" href="#plot-chi-q-the-static-susceptibility" title="Link to this heading">¶</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_chi_q</span><span class="p">(</span><span class="n">spin_charge</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">corners</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">channel</span><span class="o">=</span><span class="s2">"s"</span><span class="p">,</span>
+              <span class="n">kz</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">spin_charge</span></code> is a <code class="docutils literal notranslate"><span class="pre">SpinCharge</span></code> from <code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>; <code class="docutils literal notranslate"><span class="pre">channel</span></code>
+is <code class="docutils literal notranslate"><span class="pre">&quot;s&quot;</span></code> (spin) or <code class="docutils literal notranslate"><span class="pre">&quot;c&quot;</span></code> (charge). The function draws the real part of
+the static total <code class="docutils literal notranslate"><span class="pre">chi_s_total</span></code> or <code class="docutils literal notranslate"><span class="pre">chi_c_total</span></code> (the sum over the
+orbital pairs, in the convention of <code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>; the label names
+it in brackets, e.g. <code class="docutils literal notranslate"><span class="pre">Re</span> <span class="pre">χ_s(q,</span> <span class="pre">iν</span> <span class="pre">=</span> <span class="pre">0)</span> <span class="pre">[spin_up_row]</span> <span class="pre">(1/energy</span> <span class="pre">per</span>
+<span class="pre">cell)</span></code>).</p>
+<ul class="simple">
+<li><p>With <code class="docutils literal notranslate"><span class="pre">corners</span></code>: along the path, from <code class="docutils literal notranslate"><span class="pre">q_path</span></code> (whose errors the
+corners raise), with <code class="docutils literal notranslate"><span class="pre">labels</span></code> at the ticks. <code class="docutils literal notranslate"><span class="pre">kz</span></code> must stay 0.</p></li>
+<li><p>Without <code class="docutils literal notranslate"><span class="pre">corners</span></code>: on the plane <code class="docutils literal notranslate"><span class="pre">kz</span></code> of the q mesh, with a colour bar.
+<code class="docutils literal notranslate"><span class="pre">labels</span></code> is refused.</p></li>
+</ul>
+<p>The static frequency must be stored, with or without <code class="docutils literal notranslate"><span class="pre">corners</span></code>
+(<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> “plot_chi_q needs the static frequency, which these data
+do not hold” otherwise; <code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code> checks it before calling
+<code class="docutils literal notranslate"><span class="pre">q_path</span></code>). A drawn value that is not finite raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming
+its q and its position, before anything is drawn. Only the real part is
+drawn. When the largest imaginary part of the drawn values exceeds 1e-8 of
+the largest real part, the axes carry the note <code class="docutils literal notranslate"><span class="pre">Im</span> <span class="pre">χ</span> <span class="pre">up</span> <span class="pre">to</span> <span class="pre">&lt;ratio&gt;</span> <span class="pre">of</span> <span class="pre">max</span>
+<span class="pre">|Re</span> <span class="pre">χ|</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">drawn</span></code>. When the drawn real part is zero everywhere, the
+note gives the largest modulus instead of a ratio: <code class="docutils literal notranslate"><span class="pre">Re</span> <span class="pre">χ</span> <span class="pre">is</span> <span class="pre">zero;</span> <span class="pre">Im</span> <span class="pre">χ</span> <span class="pre">up</span>
+<span class="pre">to</span> <span class="pre">&lt;value&gt;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">drawn</span></code>.</p>
+</section>
+<section id="plot-order-sites-charges-and-spins">
+<h2><a class="toc-backref" href="#id6" role="doc-backlink"><span class="section-number">2.5.6. </span><code class="docutils literal notranslate"><span class="pre">plot_order</span></code>: sites, charges and spins</a><a class="headerlink" href="#plot-order-sites-charges-and-spins" title="Link to this heading">¶</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_order</span><span class="p">(</span><span class="n">order_parameters</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The order parameters need site positions. <code class="docutils literal notranslate"><span class="pre">read_uhfk_order_parameters</span></code>
+sets them from the Geometry file; <code class="docutils literal notranslate"><span class="pre">read_uhfr_order_parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">order_parameters_from_density</span></code> need
+<code class="docutils literal notranslate"><span class="pre">site_positions=</span></code> (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> “plot_order needs site positions …”
+otherwise).</p>
+<p>The sites are drawn at <code class="docutils literal notranslate"><span class="pre">site_positions[:,</span> <span class="pre">:2]</span></code>, the fractional
+coordinates along the lattice vectors a1 and a2 (labels <code class="docutils literal notranslate"><span class="pre">a1</span>
+<span class="pre">(fractional)</span></code>, <code class="docutils literal notranslate"><span class="pre">a2</span> <span class="pre">(fractional)</span></code>; the third coordinate is dropped),
+coloured by their charge, with a colour bar <code class="docutils literal notranslate"><span class="pre">charge</span> <span class="pre">(e)</span></code>. These are
+lattice coordinates, not Cartesian ones: on a non-square lattice the
+picture is sheared.</p>
+<p>The spins (in ħ) are arrows in one plane of spin space. The plane is spanned
+by the two components with the largest <span class="math notranslate nohighlight">\(\sum_s |S_s|\)</span> over the sites
+(ties in the order x, y, z). For collinear spins (the second sum at most
+1e-10), it is the spin axis and the next axis cyclically: an x axis gives
+(S<sup>x</sup>, S<sup>y</sup>), y gives (S<sup>y</sup>, S<sup>z</sup>), z gives
+(S<sup>x</sup>, S<sup>z</sup>). A text names the plane and the largest dropped
+component, e.g. <code class="docutils literal notranslate"><span class="pre">spins</span> <span class="pre">(S^x,</span> <span class="pre">S^z)</span> <span class="pre">in</span> <span class="pre">ħ;</span> <span class="pre">dropped</span> <span class="pre">S^y:</span> <span class="pre">max</span> <span class="pre">|S^y|</span> <span class="pre">=</span> <span class="pre">0</span></code>.
+All arrows share one scale: the longest projected spin is 0.4 of the
+smallest distance between two distinct projected sites (1 when all sites
+project onto one point). When every sum is at most 1e-10, no arrow is
+drawn and the text says <code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">spin</span> <span class="pre">moment</span> <span class="pre">(all</span> <span class="pre">|S|</span> <span class="pre">≤</span> <span class="pre">1e-10)</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> also for positions, charges or spins that are not finite.</p>
+</section>
+<section id="plot-gap-a-pairing-gap-on-the-k-mesh">
+<h2><a class="toc-backref" href="#id7" role="doc-backlink"><span class="section-number">2.5.7. </span><code class="docutils literal notranslate"><span class="pre">plot_gap</span></code>: a pairing gap on the k mesh</a><a class="headerlink" href="#plot-gap-a-pairing-gap-on-the-k-mesh" title="Link to this heading">¶</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_gap</span><span class="p">(</span><span class="n">gap</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">kz</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">matsubara</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">pair</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">symmetry</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+            <span class="n">part</span><span class="o">=</span><span class="s2">"real"</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">gap</span></code> is a <code class="docutils literal notranslate"><span class="pre">PairingGap</span></code> from <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>. The function draws
+the component <code class="docutils literal notranslate"><span class="pre">gap.gap[A,</span> <span class="pre">B]</span></code> on the plane <code class="docutils literal notranslate"><span class="pre">kz</span></code> of the k mesh (see
+<a class="reference internal" href="#coordinates">Coordinates</a>), with a colour bar <code class="docutils literal notranslate"><span class="pre">Re</span> <span class="pre">Δ</span></code>, <code class="docutils literal notranslate"><span class="pre">Im</span> <span class="pre">Δ</span></code> or <code class="docutils literal notranslate"><span class="pre">|Δ|</span></code> for
+<code class="docutils literal notranslate"><span class="pre">part</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;real&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;imag&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;abs&quot;</span></code>.</p>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">pair=(A,</span> <span class="pre">B)</span></code></dt><dd><p>Needed when the gap has more than one orbital (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> “plot_gap
+needs pair=(A, B) for a gap with n = &lt;n&gt; orbitals …”). In spin-orbital
+runs the index is the reader’s <strong>spin-block</strong> index <code class="docutils literal notranslate"><span class="pre">A</span> <span class="pre">=</span> <span class="pre">spin</span> <span class="pre">*</span>
+<span class="pre">norb_phys</span> <span class="pre">+</span> <span class="pre">orb</span></code> (<code class="docutils literal notranslate"><span class="pre">gap.index_convention</span> <span class="pre">==</span> <span class="pre">&quot;spin_block&quot;</span></code>), so <code class="docutils literal notranslate"><span class="pre">(0,</span>
+<span class="pre">norb_phys)</span></code> pairs orbital 0 up with orbital 0 down. The title then names
+the pairs, e.g. <code class="docutils literal notranslate"><span class="pre">Δ_{(0,↑),(0,↓)}</span></code>; otherwise <code class="docutils literal notranslate"><span class="pre">Δ_{0,0}</span></code>.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">matsubara</span></code></dt><dd><p>For a dynamic gap, the Matsubara integer m of the frequency drawn,
+<span class="math notranslate nohighlight">\(\omega_m = (2m + 1)\pi T\)</span>. The default 0 is <span class="math notranslate nohighlight">\(\omega = \pi T\)</span>.
+It is the integer m, not a position in the stored array (whose position
+0 is the most negative frequency). A value that is not stored raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> with the stored range; a static gap takes only 0. The
+title gives the frequency, <code class="docutils literal notranslate"><span class="pre">ω_m</span> <span class="pre">=</span> <span class="pre">(2m+1)πT</span> <span class="pre">=</span> <span class="pre">&lt;value&gt;</span> <span class="pre">(m</span> <span class="pre">=</span> <span class="pre">&lt;m&gt;)</span></code>.</p>
+</dd>
+<dt>The phase</dt><dd><p>The gap is an eigenvector, so one global phase of the whole gap is free.
+For <code class="docutils literal notranslate"><span class="pre">part=&quot;real&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;imag&quot;</span></code> the function fixes that phase once
+for the <strong>whole</strong> array <code class="docutils literal notranslate"><span class="pre">gap.gap</span></code>: every pair (A, B), every k point and
+every stored frequency are multiplied by one factor
+<span class="math notranslate nohighlight">\(\bar r / |r|\)</span>. Here <span class="math notranslate nohighlight">\(r\)</span> is the first element of the whole
+array in C order whose modulus is at least <span class="math notranslate nohighlight">\(1 - 10^{-9}\)</span> of the
+largest modulus; that element becomes real and positive. The relative
+tolerance 1e-9 makes elements that are equal up to the noise of the
+eigen-solver tie, so the choice does not depend on that noise. The
+relative signs between components, k planes and frequencies are kept:
+the two orbitals of an s± gap are drawn with opposite signs. Which sign
+is positive overall is a convention (the gap times −1 is the same
+eigenvector). For these two parts the whole gap must be finite
+(<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> naming the first component with a non-finite value).
+<code class="docutils literal notranslate"><span class="pre">&quot;abs&quot;</span></code> draws <span class="math notranslate nohighlight">\(|\Delta|\)</span>, which needs no phase. The reader’s
+array is not changed.</p>
+</dd>
+<dt>The part not drawn</dt><dd><p>After the phase is fixed, only the element of reference is sure to be
+real; a gap may be complex (for example d + id, or complex
+inter-orbital components). The rule of <code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code> applies to the
+drawn plane: for <code class="docutils literal notranslate"><span class="pre">part=&quot;real&quot;</span></code>, when the largest imaginary part
+exceeds 1e-8 of the largest real part, the axes carry the note
+<code class="docutils literal notranslate"><span class="pre">Im</span> <span class="pre">Δ</span> <span class="pre">up</span> <span class="pre">to</span> <span class="pre">&lt;ratio&gt;</span> <span class="pre">of</span> <span class="pre">max</span> <span class="pre">|Re</span> <span class="pre">Δ|</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">drawn</span></code>; for <code class="docutils literal notranslate"><span class="pre">part=&quot;imag&quot;</span></code>,
+symmetrically, <code class="docutils literal notranslate"><span class="pre">Re</span> <span class="pre">Δ</span> <span class="pre">up</span> <span class="pre">to</span> <span class="pre">&lt;ratio&gt;</span> <span class="pre">of</span> <span class="pre">max</span> <span class="pre">|Im</span> <span class="pre">Δ|</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">drawn</span></code>.
+When the drawn part is zero on the whole plane (<code class="docutils literal notranslate"><span class="pre">part=&quot;imag&quot;</span></code> of a
+real gap, say), the note gives the largest modulus instead of a ratio:
+<code class="docutils literal notranslate"><span class="pre">Im</span> <span class="pre">Δ</span> <span class="pre">is</span> <span class="pre">zero;</span> <span class="pre">Re</span> <span class="pre">Δ</span> <span class="pre">up</span> <span class="pre">to</span> <span class="pre">&lt;value&gt;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">drawn</span></code>. <code class="docutils literal notranslate"><span class="pre">&quot;abs&quot;</span></code> has no note.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">symmetry</span></code></dt><dd><p>A <code class="docutils literal notranslate"><span class="pre">GapSymmetry</span></code> of the same gap (from <code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code>). The title then
+adds the dominant irrep, its label, its weight and the point group, e.g.
+<code class="docutils literal notranslate"><span class="pre">B1</span> <span class="pre">(d_{x²−y²})</span> <span class="pre">weight</span> <span class="pre">1.000,</span> <span class="pre">C4v</span></code>. For a dynamic gap the weights are
+those of all stored frequencies, and the line ends with <code class="docutils literal notranslate"><span class="pre">(all</span> <span class="pre">stored</span>
+<span class="pre">frequencies)</span></code>. A <code class="docutils literal notranslate"><span class="pre">GapSymmetry</span></code> of another gap (another frequency
+kind, or sources that do not start with those of <code class="docutils literal notranslate"><span class="pre">gap</span></code>) raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> “the symmetry belongs to another gap”.</p>
+</dd>
+</dl>
+<p>The title ends with <code class="docutils literal notranslate"><span class="pre">,</span> <span class="pre">not</span> <span class="pre">converged</span></code> on its first line for a gap whose
+eigen-solver did not converge. <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> also for a component that is
+zero or not finite and <code class="docutils literal notranslate"><span class="pre">kz</span></code> outside the mesh; <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for <code class="docutils literal notranslate"><span class="pre">kz</span></code>,
+<code class="docutils literal notranslate"><span class="pre">matsubara</span></code> or <code class="docutils literal notranslate"><span class="pre">pair</span></code> that are not integers.</p>
+</section>
+<section id="plot-scan-columns-of-a-scan-table">
+<h2><a class="toc-backref" href="#id8" role="doc-backlink"><span class="section-number">2.5.8. </span><code class="docutils literal notranslate"><span class="pre">plot_scan</span></code>: columns of a scan table</a><a class="headerlink" href="#plot-scan-columns-of-a-scan-table" title="Link to this heading">¶</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">plot_scan</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">x</span></code> is the name of an <code class="docutils literal notranslate"><span class="pre">int</span></code> or <code class="docutils literal notranslate"><span class="pre">float</span></code> column of a <code class="docutils literal notranslate"><span class="pre">ScanTable</span></code>;
+<code class="docutils literal notranslate"><span class="pre">y</span></code> is one such name or a non-empty list of names. One line is drawn per
+name of <code class="docutils literal notranslate"><span class="pre">y</span></code>, through the rows where both the <code class="docutils literal notranslate"><span class="pre">x</span></code> and the <code class="docutils literal notranslate"><span class="pre">y</span></code> cells are
+present, sorted by <code class="docutils literal notranslate"><span class="pre">x</span></code> (a stable sort: equal <code class="docutils literal notranslate"><span class="pre">x</span></code> keep the row order).</p>
+<ul class="simple">
+<li><p>A missing cell is skipped: None in an <code class="docutils literal notranslate"><span class="pre">int</span></code> column, NaN in a <code class="docutils literal notranslate"><span class="pre">float</span></code>
+column. A scan table cannot tell a NaN value from a missing one (see
+<a class="reference internal" href="results_scan.html"><span class="doc">Tables of observables across runs</span></a>), so a NaN is skipped too.</p></li>
+<li><p>A present value that is not finite as a float raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>: an
+infinity, or an integer too large for a float.</p></li>
+<li><p>A <code class="docutils literal notranslate"><span class="pre">y</span></code> column with no such row is not drawn. A note names it: “not drawn
+(no row has both &lt;x&gt; and the column): &lt;names&gt;”. When no column has a
+row, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> “no row has both &lt;x&gt; and &lt;names&gt;”.</p></li>
+<li><p>The points of rows with a problem of severity <code class="docutils literal notranslate"><span class="pre">&quot;error&quot;</span></code> are marked again
+with black crosses, labelled “row with an error”.</p></li>
+<li><p>A legend is shown when more than one line is drawn or when rows with an
+error are marked.</p></li>
+<li><p>The axis labels are the column names. A built-in observable listed in
+<code class="docutils literal notranslate"><span class="pre">table.meta[&quot;builtin_columns&quot;]</span></code> gets its unit (e.g. <code class="docutils literal notranslate"><span class="pre">chi_s_max</span>
+<span class="pre">(1/energy</span> <span class="pre">per</span> <span class="pre">cell)</span></code>); the y label joins the labels of all <code class="docutils literal notranslate"><span class="pre">y</span></code> names.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for a name that is not a column, a column that is not
+<code class="docutils literal notranslate"><span class="pre">int</span></code> or <code class="docutils literal notranslate"><span class="pre">float</span></code>, and an empty <code class="docutils literal notranslate"><span class="pre">y</span></code>; <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for names that are
+not strings.</p>
+</section>
+<section id="a-worked-example">
+<h2><a class="toc-backref" href="#id9" role="doc-backlink"><span class="section-number">2.5.9. </span>A worked example</a><a class="headerlink" href="#a-worked-example" title="Link to this heading">¶</a></h2>
+<p>A temperature scan of the one-orbital model of <a class="reference internal" href="results_symmetry.html"><span class="doc">Point-group decomposition of the gap</span></a>: a
+square lattice with nearest-neighbour hopping <span class="math notranslate nohighlight">\(t = 1\)</span> and on-site
+<span class="math notranslate nohighlight">\(U = 2\)</span>, reduced RPA at filling 0.4 on an 8×8 mesh with 64 Matsubara
+frequencies, then the static singlet <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, at T = 0.25, 0.30 and
+0.35. The files are in <code class="docutils literal notranslate"><span class="pre">docs/tutorial/results</span></code> of the H-wave source:
+<code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">transfer.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">coulombintra.dat</span></code>, and the two scripts
+below.</p>
+<p><code class="docutils literal notranslate"><span class="pre">make_runs.py</span></code> writes one run directory per temperature, each with a copy
+of the three model files and an <code class="docutils literal notranslate"><span class="pre">input.toml</span></code> that differs only in <code class="docutils literal notranslate"><span class="pre">T</span></code>,
+and runs <code class="docutils literal notranslate"><span class="pre">hwave</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> there (<code class="docutils literal notranslate"><span class="pre">--write-only</span></code> writes the
+inputs only):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">"""Make (and run) the temperature scan of the worked example of the manual</span>
+<span class="sd">page "Plotting results".</span>
+
+<span class="sd">One run directory per temperature, ``T_0.25``, ``T_0.30`` and ``T_0.35``,</span>
+<span class="sd">each with a copy of the three model files (``geom.dat``, ``transfer.dat``,</span>
+<span class="sd">``coulombintra.dat``) and an ``input.toml`` that differs only in T: a</span>
+<span class="sd">one-orbital square lattice with nearest-neighbour hopping and U = 2, reduced</span>
+<span class="sd">RPA on an 8 x 8 mesh with 64 Matsubara frequencies, then hwave_sc (static,</span>
+<span class="sd">singlet) on the stored chi0q.</span>
+
+<span class="sd">    python make_runs.py               # write the inputs, run hwave and hwave_sc</span>
+<span class="sd">    python make_runs.py --write-only  # write the inputs only</span>
+<span class="sd">    python make_runs.py --dest DIR    # write under DIR (default: next to this file);</span>
+<span class="sd">                                      # then python analyse.py --runs DIR</span>
+
+<span class="sd">The commands ``hwave`` and ``hwave_sc`` must be on the PATH.</span>
+<span class="sd">"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">argparse</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">subprocess</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="n">HERE</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">parent</span>
+
+<span class="c1">#: the temperatures of the scan</span>
+<span class="n">TEMPERATURES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"0.25"</span><span class="p">,</span> <span class="s2">"0.30"</span><span class="p">,</span> <span class="s2">"0.35"</span><span class="p">)</span>
+
+<span class="c1">#: the model files copied into every run directory</span>
+<span class="n">MODEL_FILES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"geom.dat"</span><span class="p">,</span> <span class="s2">"transfer.dat"</span><span class="p">,</span> <span class="s2">"coulombintra.dat"</span><span class="p">)</span>
+
+<span class="n">INPUT</span> <span class="o">=</span> <span class="s2">"""</span><span class="se">\</span>
+<span class="s2">[mode]</span>
+<span class="s2">  mode = "RPA"</span>
+<span class="s2">  calc_scheme = "reduced"</span>
+<span class="s2">[mode.param]</span>
+<span class="s2">  T = </span><span class="si">{T}</span>
+<span class="s2">  filling = 0.4</span>
+<span class="s2">  CellShape = [8, 8, 1]</span>
+<span class="s2">  SubShape = [1, 1, 1]</span>
+<span class="s2">  Nmat = 64</span>
+<span class="s2">[file]</span>
+<span class="s2">[file.input]</span>
+<span class="s2">  path_to_input = "./"</span>
+<span class="s2">[file.input.interaction]</span>
+<span class="s2">  path_to_input = "./"</span>
+<span class="s2">  Geometry = "geom.dat"</span>
+<span class="s2">  Transfer = "transfer.dat"</span>
+<span class="s2">  CoulombIntra = "coulombintra.dat"</span>
+<span class="s2">[file.output]</span>
+<span class="s2">  path_to_output = "output"</span>
+<span class="s2">  chi0q = "chi0q"</span>
+<span class="s2">  chiq = "chiq"</span>
+<span class="s2">[eliashberg]</span>
+<span class="s2">  solver_mode = "eigenvalue"</span>
+<span class="s2">  chi0q_mode = "load"</span>
+<span class="s2">  pairing_type = "singlet"</span>
+<span class="s2">  num_eigenvalues = 4</span>
+<span class="s2">"""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">write_inputs</span><span class="p">(</span><span class="n">dest</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Write the run directories under ``dest``; returns their input files."""</span>
+    <span class="n">tomls</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">T</span> <span class="ow">in</span> <span class="n">TEMPERATURES</span><span class="p">:</span>
+        <span class="n">run</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"T_</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">T</span><span class="p">)</span>
+        <span class="n">run</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">MODEL_FILES</span><span class="p">:</span>
+            <span class="n">shutil</span><span class="o">.</span><span class="n">copyfile</span><span class="p">(</span><span class="n">HERE</span> <span class="o">/</span> <span class="n">name</span><span class="p">,</span> <span class="n">run</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span>
+        <span class="n">toml</span> <span class="o">=</span> <span class="n">run</span> <span class="o">/</span> <span class="s2">"input.toml"</span>
+        <span class="n">toml</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">INPUT</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">T</span><span class="o">=</span><span class="n">T</span><span class="p">))</span>
+        <span class="n">tomls</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">toml</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">tomls</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">run_all</span><span class="p">(</span><span class="n">tomls</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Run ``hwave`` and then ``hwave_sc`` in the directory of each input."""</span>
+    <span class="k">for</span> <span class="n">toml</span> <span class="ow">in</span> <span class="n">tomls</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">command</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"hwave"</span><span class="p">,</span> <span class="s2">"hwave_sc"</span><span class="p">):</span>
+            <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">([</span><span class="n">command</span><span class="p">,</span> <span class="n">toml</span><span class="o">.</span><span class="n">name</span><span class="p">],</span> <span class="n">cwd</span><span class="o">=</span><span class="n">toml</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">check</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">():</span>
+    <span class="n">parser</span> <span class="o">=</span> <span class="n">argparse</span><span class="o">.</span><span class="n">ArgumentParser</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="vm">__doc__</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--write-only"</span><span class="p">,</span> <span class="n">action</span><span class="o">=</span><span class="s2">"store_true"</span><span class="p">,</span>
+                        <span class="n">help</span><span class="o">=</span><span class="s2">"write the inputs without running H-wave"</span><span class="p">)</span>
+    <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--dest"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">HERE</span><span class="p">),</span>
+                        <span class="n">help</span><span class="o">=</span><span class="s2">"the directory of the run directories"</span><span class="p">)</span>
+    <span class="n">args</span> <span class="o">=</span> <span class="n">parser</span><span class="o">.</span><span class="n">parse_args</span><span class="p">()</span>
+    <span class="n">tomls</span> <span class="o">=</span> <span class="n">write_inputs</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">dest</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">args</span><span class="o">.</span><span class="n">write_only</span><span class="p">:</span>
+        <span class="n">run_all</span><span class="p">(</span><span class="n">tomls</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">toml</span> <span class="ow">in</span> <span class="n">tomls</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">toml</span><span class="p">)</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">main</span><span class="p">()</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">analyse.py</span></code> reads the three runs into one scan table, exports the table
+(see <a class="reference internal" href="results_export.html#results-export-scan"><span class="std std-ref">Scan tables</span></a>) and the run at the lowest T, and draws the gap of
+that run and λ against T:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="sd">"""Analyse the temperature scan of make_runs.py (the worked example of the</span>
+<span class="sd">manual page "Plotting results").</span>
+
+<span class="sd">    python analyse.py [OUT_DIR]               # default OUT_DIR: analysis</span>
+<span class="sd">    python analyse.py --runs DIR [OUT_DIR]    # runs of make_runs.py --dest DIR</span>
+
+<span class="sd">reads the runs ``T_*/input.toml`` (next to this file, or under the</span>
+<span class="sd">directory given with ``--runs``) into one scan table, exports the table and</span>
+<span class="sd">the run at the lowest T, and draws the gap of that run and lambda against</span>
+<span class="sd">T. OUT_DIR must not hold the outputs of an earlier call (an export never</span>
+<span class="sd">overwrites): to run the script again, pass another OUT_DIR or remove the</span>
+<span class="sd">old one.</span>
+
+<span class="sd">Needs the optional extra ``plot`` (``pip install "hwave[plot]"``).</span>
+<span class="sd">"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">argparse</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="n">HERE</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="vm">__file__</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">parent</span>
+
+<span class="n">OBSERVABLES</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"lambda"</span><span class="p">,</span> <span class="s2">"chi_s_max"</span><span class="p">,</span> <span class="s2">"chi_s_min_static"</span><span class="p">,</span> <span class="s2">"gap_symmetry"</span><span class="p">,</span>
+               <span class="s2">"gap_symmetry_weight"</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">scan_runs</span><span class="p">(</span><span class="n">run_tomls</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""One row per run: path, mode, T and the observables. T is read as a</span>
+<span class="sd">    float column, so a run whose T cannot be read holds NaN there."""</span>
+    <span class="k">return</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">run_tomls</span><span class="p">,</span> <span class="n">params</span><span class="o">=</span><span class="p">[(</span><span class="s2">"T"</span><span class="p">,</span> <span class="s2">"float"</span><span class="p">)],</span> <span class="n">observables</span><span class="o">=</span><span class="n">OBSERVABLES</span><span class="p">,</span>
+                   <span class="n">point_group</span><span class="o">=</span><span class="s2">"C4v"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">lowest_T_row</span><span class="p">(</span><span class="n">table</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The row of ``table`` with the lowest T. A run whose T could not be</span>
+<span class="sd">    read (NaN, or None in a column of another type) is passed over."""</span>
+    <span class="n">temperatures</span> <span class="o">=</span> <span class="n">table</span><span class="o">.</span><span class="n">columns</span><span class="p">[</span><span class="s2">"T"</span><span class="p">]</span>
+    <span class="n">rows</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">table</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">temperatures</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">temperatures</span><span class="p">[</span><span class="n">i</span><span class="p">])]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">rows</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="s2">"no run of the scan has a temperature T (see the problems "</span>
+                         <span class="s2">"printed above)"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">min</span><span class="p">(</span><span class="n">rows</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">i</span><span class="p">:</span> <span class="n">temperatures</span><span class="p">[</span><span class="n">i</span><span class="p">])</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">find_runs</span><span class="p">(</span><span class="n">runs_dir</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The input files ``T_*/input.toml`` under ``runs_dir``."""</span>
+    <span class="n">tomls</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">runs_dir</span><span class="p">)</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"T_*/input.toml"</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">tomls</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="s2">"no run under </span><span class="si">{}</span><span class="s2">: call python make_runs.py --dest </span><span class="si">{}</span><span class="s2"> first "</span>
+                         <span class="s2">"(or pass the directory of the runs with --runs)"</span>
+                         <span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">runs_dir</span><span class="p">,</span> <span class="n">runs_dir</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">tomls</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">parse_args</span><span class="p">(</span><span class="n">argv</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The command line: ``--runs`` (default: next to this file) and</span>
+<span class="sd">    ``OUT_DIR`` (default: analysis)."""</span>
+    <span class="n">parser</span> <span class="o">=</span> <span class="n">argparse</span><span class="o">.</span><span class="n">ArgumentParser</span><span class="p">(</span><span class="n">description</span><span class="o">=</span><span class="vm">__doc__</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"--runs"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">HERE</span><span class="p">),</span>
+                        <span class="n">help</span><span class="o">=</span><span class="s2">"the directory of the run directories T_* (the --dest "</span>
+                             <span class="s2">"of make_runs.py)"</span><span class="p">)</span>
+    <span class="n">parser</span><span class="o">.</span><span class="n">add_argument</span><span class="p">(</span><span class="s2">"out_dir"</span><span class="p">,</span> <span class="n">nargs</span><span class="o">=</span><span class="s2">"?"</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"analysis"</span><span class="p">,</span>
+                        <span class="n">help</span><span class="o">=</span><span class="s2">"the directory of the outputs"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">parser</span><span class="o">.</span><span class="n">parse_args</span><span class="p">(</span><span class="n">argv</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="n">run_tomls</span><span class="p">,</span> <span class="n">out_dir</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Scan, export and plot the runs of ``run_tomls`` into the directory</span>
+<span class="sd">    ``out_dir`` (created when missing); returns the paths written."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span>
+        <span class="n">matplotlib</span><span class="o">.</span><span class="n">use</span><span class="p">(</span><span class="s2">"Agg"</span><span class="p">)</span>              <span class="c1"># draw into files, no window</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="s1">'analyse.py needs matplotlib: pip install "hwave[plot]"'</span><span class="p">)</span>
+
+    <span class="n">out_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">out_dir</span><span class="p">)</span>
+    <span class="n">out_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+    <span class="n">table</span> <span class="o">=</span> <span class="n">scan_runs</span><span class="p">(</span><span class="n">run_tomls</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">table</span><span class="p">)):</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"  "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s2">"</span><span class="si">{}</span><span class="s2">=</span><span class="si">{}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">table</span><span class="o">.</span><span class="n">columns</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="n">i</span><span class="p">])</span>
+                        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"T"</span><span class="p">]</span> <span class="o">+</span> <span class="n">OBSERVABLES</span><span class="p">))</span>
+    <span class="k">for</span> <span class="n">problem</span> <span class="ow">in</span> <span class="n">table</span><span class="o">.</span><span class="n">problems</span><span class="p">:</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"problem:"</span><span class="p">,</span> <span class="n">problem</span><span class="o">.</span><span class="n">row</span><span class="p">,</span> <span class="n">problem</span><span class="o">.</span><span class="n">column</span><span class="p">,</span> <span class="n">problem</span><span class="o">.</span><span class="n">severity</span><span class="p">,</span>
+              <span class="n">problem</span><span class="o">.</span><span class="n">message</span><span class="p">)</span>
+    <span class="n">scan_dir</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">export_scan</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">out_dir</span> <span class="o">/</span> <span class="s2">"scan"</span><span class="p">)</span>
+
+    <span class="c1"># the run at the lowest temperature</span>
+    <span class="n">lowest</span> <span class="o">=</span> <span class="n">lowest_T_row</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
+    <span class="n">run</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">open_run</span><span class="p">(</span><span class="n">table</span><span class="o">.</span><span class="n">columns</span><span class="p">[</span><span class="s2">"path"</span><span class="p">][</span><span class="n">lowest</span><span class="p">])</span>
+    <span class="n">symmetry</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">gap_symmetry</span><span class="p">(</span><span class="n">run</span><span class="p">,</span> <span class="n">point_group</span><span class="o">=</span><span class="s2">"C4v"</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">"lowest T:"</span><span class="p">,</span> <span class="n">table</span><span class="o">.</span><span class="n">columns</span><span class="p">[</span><span class="s2">"T"</span><span class="p">][</span><span class="n">lowest</span><span class="p">],</span> <span class="s2">"dominant:"</span><span class="p">,</span> <span class="n">symmetry</span><span class="o">.</span><span class="n">dominant</span><span class="p">,</span>
+          <span class="n">symmetry</span><span class="o">.</span><span class="n">labels</span><span class="p">[</span><span class="n">symmetry</span><span class="o">.</span><span class="n">dominant</span><span class="p">],</span>
+          <span class="s2">"weight </span><span class="si">{:.6f}</span><span class="s2">"</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">symmetry</span><span class="o">.</span><span class="n">weights</span><span class="p">[</span><span class="n">symmetry</span><span class="o">.</span><span class="n">dominant</span><span class="p">]))</span>
+    <span class="n">run_dir</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="n">run</span><span class="p">,</span> <span class="n">out_dir</span> <span class="o">/</span> <span class="s2">"run_lowest_T"</span><span class="p">,</span> <span class="n">point_group</span><span class="o">=</span><span class="s2">"C4v"</span><span class="p">)</span>
+
+    <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">()</span>
+    <span class="n">hr</span><span class="o">.</span><span class="n">plot_gap</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_gap</span><span class="p">(</span><span class="n">run</span><span class="p">),</span> <span class="n">symmetry</span><span class="o">=</span><span class="n">symmetry</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">)</span>
+    <span class="n">gap_png</span> <span class="o">=</span> <span class="n">out_dir</span> <span class="o">/</span> <span class="s2">"gap.png"</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">gap_png</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+
+    <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">()</span>
+    <span class="n">hr</span><span class="o">.</span><span class="n">plot_scan</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="s2">"T"</span><span class="p">,</span> <span class="s2">"lambda"</span><span class="p">,</span> <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">)</span>
+    <span class="n">lambda_png</span> <span class="o">=</span> <span class="n">out_dir</span> <span class="o">/</span> <span class="s2">"lambda_T.png"</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="n">lambda_png</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"scan"</span><span class="p">:</span> <span class="n">scan_dir</span><span class="p">,</span> <span class="s2">"run"</span><span class="p">:</span> <span class="n">run_dir</span><span class="p">,</span> <span class="s2">"gap"</span><span class="p">:</span> <span class="n">gap_png</span><span class="p">,</span> <span class="s2">"lambda"</span><span class="p">:</span> <span class="n">lambda_png</span><span class="p">}</span>
+
+
+<span class="k">if</span> <span class="vm">__name__</span> <span class="o">==</span> <span class="s2">"__main__"</span><span class="p">:</span>
+    <span class="n">args</span> <span class="o">=</span> <span class="n">parse_args</span><span class="p">()</span>
+    <span class="n">main</span><span class="p">(</span><span class="n">find_runs</span><span class="p">(</span><span class="n">args</span><span class="o">.</span><span class="n">runs</span><span class="p">),</span> <span class="n">args</span><span class="o">.</span><span class="n">out_dir</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>In <code class="docutils literal notranslate"><span class="pre">docs/tutorial/results</span></code>:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>make_runs.py
+python<span class="w"> </span>analyse.py
+</pre></div>
+</div>
+<p>Runs written elsewhere with <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">make_runs.py</span> <span class="pre">--dest</span> <span class="pre">DIR</span></code> are read
+with <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">analyse.py</span> <span class="pre">--runs</span> <span class="pre">DIR</span></code>. T is read as a float column, so a
+run whose T cannot be read holds NaN there and is passed over when the
+lowest T is chosen; when no run has a T, the script stops with a message.</p>
+<p><code class="docutils literal notranslate"><span class="pre">analyse.py</span></code> needs the extra <code class="docutils literal notranslate"><span class="pre">plot</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[plot]&quot;</span></code>);
+without matplotlib it stops with that hint. It writes into a fresh output
+directory (<code class="docutils literal notranslate"><span class="pre">analysis</span></code> by default) and never overwrites an export: to run
+it again, pass another <code class="docutils literal notranslate"><span class="pre">OUT_DIR</span></code> (<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">analyse.py</span> <span class="pre">OUT_DIR</span></code>) or
+remove the old one.</p>
+<p>The three runs (<code class="docutils literal notranslate"><span class="pre">hwave</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> each) took about 3 s in all on a laptop, the analysis under 1 s. Every run converged
+and none is past the RPA instability (<code class="docutils literal notranslate"><span class="pre">chi_s_min_static</span></code> is positive, so
+the table has no <code class="docutils literal notranslate"><span class="pre">instability</span></code> warning). The numbers below are those of
+that run of the scripts; they illustrate the output and are not converged
+in the mesh (8×8 k points, 64 frequencies):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 10.0%" />
+<col style="width: 16.0%" />
+<col style="width: 26.0%" />
+<col style="width: 14.0%" />
+<col style="width: 17.0%" />
+<col style="width: 17.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>T</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">lambda</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code></p></th>
+<th class="head"><p>weight</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">chi_s_max</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">chi_s_min_static</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>0.25</p></td>
+<td><p>0.2238</p></td>
+<td><p>B1 (<span class="math notranslate nohighlight">\(d_{x^2-y^2}\)</span>)</p></td>
+<td><p>1.000</p></td>
+<td><p>1.0124</p></td>
+<td><p>0.2698</p></td>
+</tr>
+<tr class="row-odd"><td><p>0.30</p></td>
+<td><p>0.1749</p></td>
+<td><p>B1 (<span class="math notranslate nohighlight">\(d_{x^2-y^2}\)</span>)</p></td>
+<td><p>1.000</p></td>
+<td><p>0.8887</p></td>
+<td><p>0.2667</p></td>
+</tr>
+<tr class="row-even"><td><p>0.35</p></td>
+<td><p>0.1399</p></td>
+<td><p>B1 (<span class="math notranslate nohighlight">\(d_{x^2-y^2}\)</span>)</p></td>
+<td><p>1.000</p></td>
+<td><p>0.7908</p></td>
+<td><p>0.2618</p></td>
+</tr>
+</tbody>
+</table>
+<p>λ grows as T falls but stays well below 1: no superconducting transition
+in this range. The gap at T = 0.25 (<code class="docutils literal notranslate"><span class="pre">analysis/gap.png</span></code>) changes sign
+between the k1 and k2 axes, the <span class="math notranslate nohighlight">\(d_{x^2-y^2}\)</span> form; its title reads
+<code class="docutils literal notranslate"><span class="pre">Δ_{0,0}</span></code> and <code class="docutils literal notranslate"><span class="pre">B1</span> <span class="pre">(d_{x²−y²})</span> <span class="pre">weight</span> <span class="pre">1.000,</span> <span class="pre">C4v</span></code>.</p>
+</section>
+<section id="optional-packages">
+<h2><a class="toc-backref" href="#id10" role="doc-backlink"><span class="section-number">2.5.10. </span>Optional packages</a><a class="headerlink" href="#optional-packages" title="Link to this heading">¶</a></h2>
+<p>The extra <code class="docutils literal notranslate"><span class="pre">plot</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[plot]&quot;</span></code>) requires:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Package</p></th>
+<th class="head"><p>Versions</p></th>
+<th class="head"><p>Why these bounds</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>matplotlib</p></td>
+<td><p>≥ 3.8.4, &lt; 4</p></td>
+<td><p>draws the figures; 3.8.4 is the first release built for numpy 2;
+4.x is not known yet</p></td>
+</tr>
+</tbody>
+</table>
+<p>An upper bound excludes the pre-releases of that version too, as pip does.</p>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper">
+<p class="logo">
+  <a href="../index.html">
+    <img class="logo" src="../_static/Hwave_logo.png" alt="Logo" />
+    
+  </a>
+</p>
+
+
+
+
+
+
+
+
+<h3>Navigation</h3>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../about/index.html">1. What is H-wave?</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="ho-index.html">2. Basic usage</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="initial_states.html">2.1. Candidate initial states (preview)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_scan.html">2.2. Tables of observables across runs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_symmetry.html">2.3. Point-group decomposition of the gap</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_export.html">2.4. Exporting a run as arrays with metadata</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">2.5. Plotting results</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#installing-the-extra">2.5.1. Installing the extra</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#drawing-and-saving">2.5.2. Drawing and saving</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#coordinates">2.5.3. Coordinates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#plot-bands-bands-along-a-k-path">2.5.4. <code class="docutils literal notranslate"><span class="pre">plot_bands</span></code>: bands along a k path</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#plot-chi-q-the-static-susceptibility">2.5.5. <code class="docutils literal notranslate"><span class="pre">plot_chi_q</span></code>: the static susceptibility</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#plot-order-sites-charges-and-spins">2.5.6. <code class="docutils literal notranslate"><span class="pre">plot_order</span></code>: sites, charges and spins</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#plot-gap-a-pairing-gap-on-the-k-mesh">2.5.7. <code class="docutils literal notranslate"><span class="pre">plot_gap</span></code>: a pairing gap on the k mesh</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#plot-scan-columns-of-a-scan-table">2.5.8. <code class="docutils literal notranslate"><span class="pre">plot_scan</span></code>: columns of a scan table</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#a-worked-example">2.5.9. A worked example</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#optional-packages">2.5.10. Optional packages</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../uhfk/uhfk-index.html">4. Wave-number space UHF (UHFk)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../rpa/rpa-index.html">5. Random Phase Approximation (RPA)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../flex/flex-index.html">6. Fluctuation Exchange Approximation (FLEX)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../algorithm/al-index.html">7. Algorithms</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../faq/faq-index.html">8. FAQ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgement.html">9. Acknowledgments</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../appendix/app-index.html">10. Appendix</a></li>
+</ul>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="../index.html">Documentation overview</a><ul>
+  <li><a href="ho-index.html"><span class="section-number">2. </span>Basic usage</a><ul>
+      <li>Previous: <a href="results_export.html" title="previous chapter"><span class="section-number">2.4. </span>Exporting a run as arrays with metadata</a></li>
+      <li>Next: <a href="../uhfr/uhfr-index.html" title="next chapter"><span class="section-number">3. </span>Coordinate-space UHF (UHFr)</a></li>
+  </ul></li>
+  </ul></li>
+</ul>
+</div>
+<search id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="../search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</search>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &#169;2022-, The University of Tokyo.
+      
+      |
+      Powered by <a href="https://www.sphinx-doc.org/">Sphinx 9.0.4</a>
+      &amp; <a href="https://alabaster.readthedocs.io">Alabaster 1.0.0</a>
+      
+      |
+      <a href="../_sources/howtouse/results_plots.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

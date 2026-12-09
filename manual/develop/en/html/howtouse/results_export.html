@@ -15,7 +15,7 @@
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="3. Coordinate-space UHF (UHFr)" href="../uhfr/uhfr-index.html" />
+    <link rel="next" title="2.5. Plotting results" href="results_plots.html" />
     <link rel="prev" title="2.3. Point-group decomposition of the gap" href="results_symmetry.html" />
    
   <link rel="stylesheet" href="../_static/custom.css" type="text/css" />
@@ -43,7 +43,10 @@ of the input files. The dataset follows a versioned format,
 <code class="docutils literal notranslate"><span class="pre">hwave-results-export</span></code> version 1, described on this page so that other
 programs can read it <strong>without H-wave</strong>: numpy and the <code class="docutils literal notranslate"><span class="pre">json</span></code> module are
 enough for <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code>, xarray for <code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code>. The planned MCP (Model
-Context Protocol) tools of H-wave will hand results over in this format too.</p>
+Context Protocol) tools of H-wave will hand results over in this format too.
+<code class="docutils literal notranslate"><span class="pre">hwave.results.export_scan</span></code> writes a table of many runs (from
+<code class="docutils literal notranslate"><span class="pre">hwave.results.scan</span></code>) in the same format, with the content <code class="docutils literal notranslate"><span class="pre">&quot;scan&quot;</span></code>
+(see <a class="reference internal" href="#results-export-scan"><span class="std std-ref">Scan tables</span></a>).</p>
 <p>The first part of this page is a user guide; the second part,
 <a class="reference internal" href="#format-reference">Format reference</a>, is the specification of version 1.</p>
 <nav class="contents local" id="contents">
@@ -58,25 +61,37 @@ Context Protocol) tools of H-wave will hand results over in this format too.</p>
 <li><p><a class="reference internal" href="#with-xarray" id="id7">With xarray</a></p></li>
 </ul>
 </li>
-<li><p><a class="reference internal" href="#format-reference" id="id8">Format reference</a></p>
+<li><p><a class="reference internal" href="#scan-tables" id="id8">Scan tables</a></p>
 <ul>
-<li><p><a class="reference internal" href="#files" id="id9">Files</a></p></li>
-<li><p><a class="reference internal" href="#the-top-level-of-metadata-json" id="id10">The top level of metadata.json</a></p></li>
-<li><p><a class="reference internal" href="#entries" id="id11">Entries</a></p></li>
-<li><p><a class="reference internal" href="#arrays-and-fields-of-each-entry" id="id12">Arrays and fields of each entry</a></p></li>
-<li><p><a class="reference internal" href="#outputs-that-are-not-exported" id="id13">Outputs that are not exported</a></p></li>
-<li><p><a class="reference internal" href="#units" id="id14">Units</a></p></li>
-<li><p><a class="reference internal" href="#names" id="id15">Names</a></p></li>
-<li><p><a class="reference internal" href="#netcdf-layout" id="id16">NetCDF layout</a></p></li>
-<li><p><a class="reference internal" href="#json-values-and-limits" id="id17">JSON values and limits</a></p></li>
-<li><p><a class="reference internal" href="#paths" id="id18">Paths</a></p></li>
-<li><p><a class="reference internal" href="#input-records" id="id19">Input records</a></p></li>
-<li><p><a class="reference internal" href="#changed-source-files" id="id20">Changed source files</a></p></li>
-<li><p><a class="reference internal" href="#determinism" id="id21">Determinism</a></p></li>
-<li><p><a class="reference internal" href="#errors-and-warnings" id="id22">Errors and warnings</a></p></li>
-<li><p><a class="reference internal" href="#destination-and-staging" id="id23">Destination and staging</a></p></li>
-<li><p><a class="reference internal" href="#platforms" id="id24">Platforms</a></p></li>
-<li><p><a class="reference internal" href="#optional-packages" id="id25">Optional packages</a></p></li>
+<li><p><a class="reference internal" href="#arguments-of-export-scan" id="id9">Arguments of export_scan</a></p></li>
+<li><p><a class="reference internal" href="#scan-columns" id="id10">Scan columns</a></p></li>
+<li><p><a class="reference internal" href="#scan-array-names" id="id11">Scan array names</a></p></li>
+<li><p><a class="reference internal" href="#scan-units" id="id12">Scan units</a></p></li>
+<li><p><a class="reference internal" href="#the-scan-block-of-metadata-json" id="id13">The scan block of metadata.json</a></p></li>
+<li><p><a class="reference internal" href="#scan-paths" id="id14">Scan paths</a></p></li>
+<li><p><a class="reference internal" href="#what-a-scan-export-does-not-hold" id="id15">What a scan export does not hold</a></p></li>
+<li><p><a class="reference internal" href="#reading-a-scan-export" id="id16">Reading a scan export</a></p></li>
+</ul>
+</li>
+<li><p><a class="reference internal" href="#format-reference" id="id17">Format reference</a></p>
+<ul>
+<li><p><a class="reference internal" href="#files" id="id18">Files</a></p></li>
+<li><p><a class="reference internal" href="#the-top-level-of-metadata-json" id="id19">The top level of metadata.json</a></p></li>
+<li><p><a class="reference internal" href="#entries" id="id20">Entries</a></p></li>
+<li><p><a class="reference internal" href="#arrays-and-fields-of-each-entry" id="id21">Arrays and fields of each entry</a></p></li>
+<li><p><a class="reference internal" href="#outputs-that-are-not-exported" id="id22">Outputs that are not exported</a></p></li>
+<li><p><a class="reference internal" href="#units" id="id23">Units</a></p></li>
+<li><p><a class="reference internal" href="#names" id="id24">Names</a></p></li>
+<li><p><a class="reference internal" href="#netcdf-layout" id="id25">NetCDF layout</a></p></li>
+<li><p><a class="reference internal" href="#json-values-and-limits" id="id26">JSON values and limits</a></p></li>
+<li><p><a class="reference internal" href="#paths" id="id27">Paths</a></p></li>
+<li><p><a class="reference internal" href="#input-records" id="id28">Input records</a></p></li>
+<li><p><a class="reference internal" href="#changed-source-files" id="id29">Changed source files</a></p></li>
+<li><p><a class="reference internal" href="#determinism" id="id30">Determinism</a></p></li>
+<li><p><a class="reference internal" href="#errors-and-warnings" id="id31">Errors and warnings</a></p></li>
+<li><p><a class="reference internal" href="#destination-and-staging" id="id32">Destination and staging</a></p></li>
+<li><p><a class="reference internal" href="#platforms" id="id33">Platforms</a></p></li>
+<li><p><a class="reference internal" href="#optional-packages" id="id34">Optional packages</a></p></li>
 </ul>
 </li>
 </ul>
@@ -334,13 +349,385 @@ coordinates as plain variables), open the file with
 <code class="docutils literal notranslate"><span class="pre">xr.open_dataset(...,</span> <span class="pre">decode_cf=False)</span></code>.</p>
 </section>
 </section>
+<section id="scan-tables">
+<span id="results-export-scan"></span><h2><a class="toc-backref" href="#id8" role="doc-backlink"><span class="section-number">2.4.6. </span>Scan tables</a><a class="headerlink" href="#scan-tables" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">export_scan</span></code> writes a <code class="docutils literal notranslate"><span class="pre">ScanTable</span></code> (from <code class="docutils literal notranslate"><span class="pre">scan</span></code>, see
+<a class="reference internal" href="results_scan.html"><span class="doc">Tables of observables across runs</span></a>) as a dataset of the same format, with <code class="docutils literal notranslate"><span class="pre">content</span> <span class="pre">=</span>
+<span class="pre">&quot;scan&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code>, <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code> and, with <code class="docutils literal notranslate"><span class="pre">fmt=&quot;netcdf&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code>. The table is all that is written: the runs’ output files are
+not read again, and no input file is copied.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+
+<span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"runs"</span><span class="p">),</span> <span class="n">params</span><span class="o">=</span><span class="p">[</span><span class="s2">"T"</span><span class="p">],</span>
+                <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">,</span> <span class="s2">"chi_s_max"</span><span class="p">,</span> <span class="s2">"chi_s_min_static"</span><span class="p">])</span>
+<span class="n">out</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">export_scan</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="s2">"scan_export"</span><span class="p">)</span>
+</pre></div>
+</div>
+<section id="arguments-of-export-scan">
+<h3><a class="toc-backref" href="#id9" role="doc-backlink">Arguments of export_scan</a><a class="headerlink" href="#arguments-of-export-scan" title="Link to this heading">¶</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">hr</span><span class="o">.</span><span class="n">export_scan</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">fmt</span><span class="o">=</span><span class="s2">"npz"</span><span class="p">,</span> <span class="n">deterministic</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">units</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+</pre></div>
+</div>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 78.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Argument</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">table</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">ScanTable</span></code>. Anything else raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. A
+<code class="docutils literal notranslate"><span class="pre">table.meta[&quot;builtin_columns&quot;]</span></code> that is not a tuple of distinct
+column names, each a built-in observable whose column has the
+built-in type, raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">dest</span></code></p></td>
+<td><p>The new directory, as for <code class="docutils literal notranslate"><span class="pre">export</span></code>: it must not exist
+(<code class="docutils literal notranslate"><span class="pre">FileExistsError</span></code>), and its parent must be a directory
+(<code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fmt</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;npz&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;netcdf&quot;</span></code>; <code class="docutils literal notranslate"><span class="pre">&quot;netcdf&quot;</span></code> needs the extra <code class="docutils literal notranslate"><span class="pre">export</span></code>
+(<a class="reference internal" href="#installing-the-extra-for-netcdf">Installing the extra for NetCDF</a>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">deterministic</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: leave out the time stamp and the environment
+(<a class="reference internal" href="#determinism">Determinism</a>). One table exported to <code class="docutils literal notranslate"><span class="pre">/tmp/a/out</span></code> and to
+<code class="docutils literal notranslate"><span class="pre">/tmp/b/out</span></code> gives identical <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> and <code class="docutils literal notranslate"><span class="pre">arrays.npz</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">units</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">None</span></code> or a mapping from column name to a unit key of <a class="reference internal" href="#units">Units</a>,
+or <code class="docutils literal notranslate"><span class="pre">None</span></code> to clear a unit. Only <code class="docutils literal notranslate"><span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code> and <code class="docutils literal notranslate"><span class="pre">q</span></code>
+columns take a unit; a <code class="docutils literal notranslate"><span class="pre">q</span></code> column takes <code class="docutils literal notranslate"><span class="pre">reciprocal_fractional</span></code>
+or <code class="docutils literal notranslate"><span class="pre">inverse_length</span></code> only. A name that is not a column, a unit
+outside the vocabulary or a column of another type raises
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>; a value that is not a mapping, <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Every argument is checked before anything is created, and every value of
+the metadata is converted before the first file is written. On any error
+nothing is left behind and the error propagates. <code class="docutils literal notranslate"><span class="pre">export_scan</span></code> emits no
+warning. The export is staged and renamed like that of a run
+(<a class="reference internal" href="#destination-and-staging">Destination and staging</a>).</p>
+</section>
+<section id="scan-columns">
+<h3><a class="toc-backref" href="#id10" role="doc-backlink">Scan columns</a><a class="headerlink" href="#scan-columns" title="Link to this heading">¶</a></h3>
+<p>Each column becomes an array or a list of values in the metadata,
+according to its type (<code class="docutils literal notranslate"><span class="pre">table.types[name]</span></code>):</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 18.0%" />
+<col style="width: 37.0%" />
+<col style="width: 45.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Type</p></th>
+<th class="head"><p>Stored as</p></th>
+<th class="head"><p>Missing cell</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">float</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">scan__&lt;part&gt;</span></code>, float64 <code class="docutils literal notranslate"><span class="pre">[row]</span></code></p></td>
+<td><p>NaN. A NaN value of the table is NaN too, so the two cannot be told
+apart (the table itself cannot tell them apart either).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">int</span></code>, every value in int64</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">scan__&lt;part&gt;</span></code>, int64 <code class="docutils literal notranslate"><span class="pre">[row]</span></code>, and the mask
+<code class="docutils literal notranslate"><span class="pre">scan__&lt;part&gt;__missing</span></code>, bool <code class="docutils literal notranslate"><span class="pre">[row]</span></code> (always written)</p></td>
+<td><p>0 in the array, True in the mask.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">int</span></code>, a value outside int64</p></td>
+<td><p>the metadata: <code class="docutils literal notranslate"><span class="pre">scan.columns[i].values</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">null</span></code>. <strong>Every</strong> present value of the column is written as
+<code class="docutils literal notranslate"><span class="pre">{&quot;integer&quot;:</span> <span class="pre">&quot;&lt;decimal</span> <span class="pre">digits,</span> <span class="pre">sign</span> <span class="pre">included&gt;&quot;}</span></code>, the values inside
+int64 included, and the record’s <code class="docutils literal notranslate"><span class="pre">note</span></code> says so.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bool</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">scan__&lt;part&gt;</span></code>, bool <code class="docutils literal notranslate"><span class="pre">[row]</span></code>, and its mask
+<code class="docutils literal notranslate"><span class="pre">scan__&lt;part&gt;__missing</span></code></p></td>
+<td><p>False in the array, True in the mask.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">q</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">scan__&lt;part&gt;</span></code>, float64 <code class="docutils literal notranslate"><span class="pre">[row,</span> <span class="pre">basis]</span></code></p></td>
+<td><p>a row of NaN.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">str</span></code>, <code class="docutils literal notranslate"><span class="pre">object</span></code></p></td>
+<td><p>the metadata: <code class="docutils literal notranslate"><span class="pre">scan.columns[i].values</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">null</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Only <code class="docutils literal notranslate"><span class="pre">int</span></code> and <code class="docutils literal notranslate"><span class="pre">bool</span></code> columns have a mask. A <code class="docutils literal notranslate"><span class="pre">float</span></code> or <code class="docutils literal notranslate"><span class="pre">q</span></code> column
+marks a missing cell with NaN.</p>
+<p>The values in the metadata are written by the JSON rule
+(<a class="reference internal" href="#json-values-and-limits">JSON values and limits</a>), after these conversions of each cell: a
+<code class="docutils literal notranslate"><span class="pre">datetime</span></code> becomes <code class="docutils literal notranslate"><span class="pre">{&quot;isoformat&quot;:</span> <span class="pre">&quot;...&quot;,</span> <span class="pre">&quot;type&quot;:</span> <span class="pre">&quot;datetime&quot;}</span></code>, a
+<code class="docutils literal notranslate"><span class="pre">date</span></code> or <code class="docutils literal notranslate"><span class="pre">time</span></code> the same with <code class="docutils literal notranslate"><span class="pre">&quot;type&quot;:</span> <span class="pre">&quot;date&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;time&quot;</span></code>; a tuple
+becomes a list, converted element by element; an integer outside int64
+becomes <code class="docutils literal notranslate"><span class="pre">{&quot;integer&quot;:</span> <span class="pre">&quot;&lt;digits&gt;&quot;}</span></code>. These conversions apply to the cells of
+the columns only. <code class="docutils literal notranslate"><span class="pre">scan.meta</span></code> follows the general JSON rule, where a large
+integer stays a JSON number.</p>
+<p>Row <code class="docutils literal notranslate"><span class="pre">i</span></code> of every array is row <code class="docutils literal notranslate"><span class="pre">i</span></code> of the table, of the <code class="docutils literal notranslate"><span class="pre">values</span></code> lists
+and of <code class="docutils literal notranslate"><span class="pre">scan.row_paths</span></code>. There is no row coordinate.</p>
+</section>
+<section id="scan-array-names">
+<h3><a class="toc-backref" href="#id11" role="doc-backlink">Scan array names</a><a class="headerlink" href="#scan-array-names" title="Link to this heading">¶</a></h3>
+<p>An array is <code class="docutils literal notranslate"><span class="pre">scan__&lt;part&gt;</span></code> (a mask <code class="docutils literal notranslate"><span class="pre">scan__&lt;part&gt;__missing</span></code>), and the
+dimensions are <code class="docutils literal notranslate"><span class="pre">scan__dim_row</span></code> and, with a <code class="docutils literal notranslate"><span class="pre">q</span></code> column only,
+<code class="docutils literal notranslate"><span class="pre">scan__dim_basis</span></code>. <code class="docutils literal notranslate"><span class="pre">&lt;part&gt;</span></code> is the column name made a name part:
+lowercased, each run of characters outside <code class="docutils literal notranslate"><span class="pre">[a-z0-9]</span></code> made one <code class="docutils literal notranslate"><span class="pre">_</span></code>,
+leading and trailing <code class="docutils literal notranslate"><span class="pre">_</span></code> removed (<code class="docutils literal notranslate"><span class="pre">x</span></code> when nothing is left). A part
+that starts with <code class="docutils literal notranslate"><span class="pre">dim_</span></code> gets the prefix <code class="docutils literal notranslate"><span class="pre">x_</span></code>; a part <code class="docutils literal notranslate"><span class="pre">real</span></code>, <code class="docutils literal notranslate"><span class="pre">imag</span></code>
+or <code class="docutils literal notranslate"><span class="pre">missing</span></code> gets <code class="docutils literal notranslate"><span class="pre">_2</span></code>; a part an earlier column took gets <code class="docutils literal notranslate"><span class="pre">_2</span></code>,
+<code class="docutils literal notranslate"><span class="pre">_3</span></code>, … (the first number free). A part therefore depends on the
+columns before it: do not build an array name, but match the record of
+<code class="docutils literal notranslate"><span class="pre">scan.columns</span></code> by its <code class="docutils literal notranslate"><span class="pre">name</span></code> and read its <code class="docutils literal notranslate"><span class="pre">array</span></code> field (and
+<code class="docutils literal notranslate"><span class="pre">missing_array</span></code> for the mask). <code class="docutils literal notranslate"><span class="pre">column_original</span></code> holds the column name when it
+differs from the part (<code class="docutils literal notranslate"><span class="pre">T</span></code> → <code class="docutils literal notranslate"><span class="pre">t</span></code>), else <code class="docutils literal notranslate"><span class="pre">null</span></code>.</p>
+</section>
+<section id="scan-units">
+<h3><a class="toc-backref" href="#id12" role="doc-backlink">Scan units</a><a class="headerlink" href="#scan-units" title="Link to this heading">¶</a></h3>
+<p>A column listed in <code class="docutils literal notranslate"><span class="pre">table.meta[&quot;builtin_columns&quot;]</span></code> (the columns <code class="docutils literal notranslate"><span class="pre">scan</span></code>
+read with a built-in observable) gets the unit of that observable, with
+<code class="docutils literal notranslate"><span class="pre">units_source</span> <span class="pre">=</span> <span class="pre">&quot;builtin&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">units=</span></code> sets or clears the unit of any
+<code class="docutils literal notranslate"><span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code> or <code class="docutils literal notranslate"><span class="pre">q</span></code> column (<code class="docutils literal notranslate"><span class="pre">units_source</span> <span class="pre">=</span> <span class="pre">&quot;argument&quot;</span></code>). Every
+other column has <code class="docutils literal notranslate"><span class="pre">units</span></code> and <code class="docutils literal notranslate"><span class="pre">units_source</span></code> <code class="docutils literal notranslate"><span class="pre">null</span></code>: a custom column,
+a parameter, or any column of a table made by hand (without
+<code class="docutils literal notranslate"><span class="pre">builtin_columns</span></code>). The built-in units:</p>
+<table class="docutils align-default" id="results-export-scan-units">
+<colgroup>
+<col style="width: 32.0%" />
+<col style="width: 38.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Column</p></th>
+<th class="head"><p>Unit</p></th>
+<th class="head"><p>Range of q</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scf_status</span></code></p></td>
+<td><p>none</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scf_converged</span></code></p></td>
+<td><p>none</p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scf_residual</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dimensionless</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scf_iterations</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dimensionless</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">energy_total</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">energy</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ncond</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">electrons</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mu</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">energy</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">m_uniform</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">hbar</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">m_staggered</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">hbar</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">reciprocal_fractional</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">(-1/2,</span> <span class="pre">1/2]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">hbar</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">charge_order</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">electrons</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">reciprocal_fractional</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">(-1/2,</span> <span class="pre">1/2]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lambda</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dimensionless</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi_s_max</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">inverse_energy_per_cell</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chi_s_max_q</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">reciprocal_fractional</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[-1/2,</span> <span class="pre">1/2)</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi_s_min_static</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">inverse_energy_per_cell</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chi_c_max</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">inverse_energy_per_cell</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi_c_max_q</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">reciprocal_fractional</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[-1/2,</span> <span class="pre">1/2)</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chi_c_min_static</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">inverse_energy_per_cell</span></code></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_symmetry</span></code></p></td>
+<td><p>none</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_symmetry_weight</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dimensionless</span></code></p></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>The range of a <code class="docutils literal notranslate"><span class="pre">q</span></code> column (<code class="docutils literal notranslate"><span class="pre">q_range</span></code>) is recorded only while its unit
+stays <code class="docutils literal notranslate"><span class="pre">reciprocal_fractional</span></code>; <code class="docutils literal notranslate"><span class="pre">units=</span></code> with <code class="docutils literal notranslate"><span class="pre">inverse_length</span></code> drops
+it. A mask has the unit <code class="docutils literal notranslate"><span class="pre">dimensionless</span></code>. A column without a unit has
+<code class="docutils literal notranslate"><span class="pre">units:</span> <span class="pre">null</span></code> in its column and array records, and its NetCDF variables
+have no <code class="docutils literal notranslate"><span class="pre">units</span></code> attribute.</p>
+</section>
+<section id="the-scan-block-of-metadata-json">
+<h3><a class="toc-backref" href="#id13" role="doc-backlink">The scan block of metadata.json</a><a class="headerlink" href="#the-scan-block-of-metadata-json" title="Link to this heading">¶</a></h3>
+<p>The top-level keys of a scan export, in this order: <code class="docutils literal notranslate"><span class="pre">format</span></code>,
+<code class="docutils literal notranslate"><span class="pre">format_version</span></code>, <code class="docutils literal notranslate"><span class="pre">content</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;scan&quot;</span></code>), <code class="docutils literal notranslate"><span class="pre">reader_version</span></code>,
+<code class="docutils literal notranslate"><span class="pre">hwave_version</span></code>, <code class="docutils literal notranslate"><span class="pre">created</span></code>, <code class="docutils literal notranslate"><span class="pre">deterministic</span></code>, <code class="docutils literal notranslate"><span class="pre">options</span></code> (<code class="docutils literal notranslate"><span class="pre">fmt</span></code> and
+<code class="docutils literal notranslate"><span class="pre">units</span></code>, the argument by the JSON rule or <code class="docutils literal notranslate"><span class="pre">null</span></code>), <code class="docutils literal notranslate"><span class="pre">paths</span></code>,
+<code class="docutils literal notranslate"><span class="pre">files</span></code>, <code class="docutils literal notranslate"><span class="pre">conventions</span></code>, <code class="docutils literal notranslate"><span class="pre">scan</span></code>, <code class="docutils literal notranslate"><span class="pre">arrays</span></code>, <code class="docutils literal notranslate"><span class="pre">truncation_notes</span></code>,
+<code class="docutils literal notranslate"><span class="pre">environment</span></code>. <code class="docutils literal notranslate"><span class="pre">files</span></code>, <code class="docutils literal notranslate"><span class="pre">arrays</span></code>, <code class="docutils literal notranslate"><span class="pre">truncation_notes</span></code> and
+<code class="docutils literal notranslate"><span class="pre">environment</span></code> are as for a run; <code class="docutils literal notranslate"><span class="pre">conventions</span></code> has <code class="docutils literal notranslate"><span class="pre">units</span></code>, <code class="docutils literal notranslate"><span class="pre">names</span></code>,
+<code class="docutils literal notranslate"><span class="pre">bool_netcdf</span></code>, <code class="docutils literal notranslate"><span class="pre">roles</span></code>, <code class="docutils literal notranslate"><span class="pre">missing</span></code>, <code class="docutils literal notranslate"><span class="pre">paths</span></code> and <code class="docutils literal notranslate"><span class="pre">json</span></code>, the texts
+of the rules of this section.</p>
+<p><code class="docutils literal notranslate"><span class="pre">scan</span></code> has these keys, in this order:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">rows</span></code>: the number of rows.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">row_path_column</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;path&quot;</span></code> when the table has a <code class="docutils literal notranslate"><span class="pre">str</span></code> column named
+<code class="docutils literal notranslate"><span class="pre">path</span></code> (every table from <code class="docutils literal notranslate"><span class="pre">scan</span></code> has one), else <code class="docutils literal notranslate"><span class="pre">null</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">row_paths</span></code>: per row, the path-map key of its <code class="docutils literal notranslate"><span class="pre">path</span></code> cell when the
+cell is an absolute path; <code class="docutils literal notranslate"><span class="pre">null</span></code> for a missing cell, a path given as
+relative text (a target that could not be opened keeps the text as
+given), or a table without a path column.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">builtin_columns</span></code>: <code class="docutils literal notranslate"><span class="pre">table.meta[&quot;builtin_columns&quot;]</span></code> as a list (<code class="docutils literal notranslate"><span class="pre">[]</span></code>
+when the table has none).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">columns</span></code>: one record per column, in table order, with exactly these
+keys in this order: <code class="docutils literal notranslate"><span class="pre">name</span></code>, <code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">part</span></code>, <code class="docutils literal notranslate"><span class="pre">column_original</span></code>,
+<code class="docutils literal notranslate"><span class="pre">storage</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;array&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;metadata&quot;</span></code>), <code class="docutils literal notranslate"><span class="pre">array</span></code> and
+<code class="docutils literal notranslate"><span class="pre">missing_array</span></code> (array names, or <code class="docutils literal notranslate"><span class="pre">null</span></code>), <code class="docutils literal notranslate"><span class="pre">units</span></code>, <code class="docutils literal notranslate"><span class="pre">units_source</span></code>
+(<code class="docutils literal notranslate"><span class="pre">&quot;builtin&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;argument&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">null</span></code>), <code class="docutils literal notranslate"><span class="pre">q_range</span></code> (text or
+<code class="docutils literal notranslate"><span class="pre">null</span></code>), <code class="docutils literal notranslate"><span class="pre">values</span></code> (a list for the metadata storage, else <code class="docutils literal notranslate"><span class="pre">null</span></code>),
+<code class="docutils literal notranslate"><span class="pre">undefined_rows</span></code> (the rows where the observable does not apply to the
+run, <code class="docutils literal notranslate"><span class="pre">table.undefined[name]</span></code>; <code class="docutils literal notranslate"><span class="pre">[]</span></code> when none) and <code class="docutils literal notranslate"><span class="pre">note</span></code> (text or
+<code class="docutils literal notranslate"><span class="pre">null</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">problems</span></code>: <code class="docutils literal notranslate"><span class="pre">table.problems</span></code>, each with the keys <code class="docutils literal notranslate"><span class="pre">row</span></code>,
+<code class="docutils literal notranslate"><span class="pre">column</span></code>, <code class="docutils literal notranslate"><span class="pre">columns</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code>, <code class="docutils literal notranslate"><span class="pre">severity</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code>,
+<code class="docutils literal notranslate"><span class="pre">exception</span></code>, in this order.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">meta</span></code>: <code class="docutils literal notranslate"><span class="pre">table.meta</span></code> by the JSON rule. Its path values become
+path-map keys.</p></li>
+</ul>
+<p>The lists of <code class="docutils literal notranslate"><span class="pre">scan</span></code> are built element by element, so the list limits of
+the JSON rule apply to their elements, never to the lists themselves.
+<code class="docutils literal notranslate"><span class="pre">scan.meta</span></code> is the only block that may be replaced to fit the size limit
+(the hint of the error is “export fewer rows or columns”).</p>
+<p>In <code class="docutils literal notranslate"><span class="pre">arrays</span></code>, the records have <code class="docutils literal notranslate"><span class="pre">entry</span> <span class="pre">=</span> <span class="pre">&quot;scan&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">role</span></code> <code class="docutils literal notranslate"><span class="pre">&quot;data&quot;</span></code>
+or <code class="docutils literal notranslate"><span class="pre">&quot;mask&quot;</span></code>. In <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> a mask is linked to its column through
+<code class="docutils literal notranslate"><span class="pre">scan.columns[*].missing_array</span></code>; the records of <code class="docutils literal notranslate"><span class="pre">arrays</span></code> have no
+<code class="docutils literal notranslate"><span class="pre">mask_of</span></code>. <code class="docutils literal notranslate"><span class="pre">mask_of</span></code> is an attribute of NetCDF variables only: in
+<code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> a mask is an int8 variable with the attributes
+<code class="docutils literal notranslate"><span class="pre">dtype</span> <span class="pre">=</span> <span class="pre">&quot;bool&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">mask_of</span></code> (the name of the masked array, e.g.
+<code class="docutils literal notranslate"><span class="pre">scan__nmat</span></code>). There are no coordinates.</p>
+</section>
+<section id="scan-paths">
+<h3><a class="toc-backref" href="#id14" role="doc-backlink">Scan paths</a><a class="headerlink" href="#scan-paths" title="Link to this heading">¶</a></h3>
+<p>A scan has no root directory: <code class="docutils literal notranslate"><span class="pre">paths.source_root</span></code> and
+<code class="docutils literal notranslate"><span class="pre">paths.source_root_absolute</span></code> are <code class="docutils literal notranslate"><span class="pre">null</span></code>. <code class="docutils literal notranslate"><span class="pre">paths.files</span></code> maps every
+absolute row path and every path in <code class="docutils literal notranslate"><span class="pre">table.meta</span></code> (as a path-map key: the
+absolute POSIX path, normalised lexically, symlinks not resolved) to
+<code class="docutils literal notranslate"><span class="pre">{&quot;export_relative&quot;:</span> <span class="pre">&lt;the</span> <span class="pre">path</span> <span class="pre">relative</span> <span class="pre">to</span> <span class="pre">the</span> <span class="pre">export</span> <span class="pre">directory,</span> <span class="pre">or</span> <span class="pre">null</span>
+<span class="pre">on</span> <span class="pre">another</span> <span class="pre">drive&gt;,</span> <span class="pre">&quot;outside_root&quot;:</span> <span class="pre">null}</span></code>. The relative form starts from
+the real directory of the export, as for a run.</p>
+</section>
+<section id="what-a-scan-export-does-not-hold">
+<h3><a class="toc-backref" href="#id15" role="doc-backlink">What a scan export does not hold</a><a class="headerlink" href="#what-a-scan-export-does-not-hold" title="Link to this heading">¶</a></h3>
+<p>Compared with the export of a run, a scan export has no <code class="docutils literal notranslate"><span class="pre">input/</span></code>
+directory (nothing is copied or hashed) and no <code class="docutils literal notranslate"><span class="pre">inventory_schema_version</span></code>,
+<code class="docutils literal notranslate"><span class="pre">source</span></code>, <code class="docutils literal notranslate"><span class="pre">entries</span></code>,
+<code class="docutils literal notranslate"><span class="pre">skipped</span></code>, <code class="docutils literal notranslate"><span class="pre">not_exported</span></code>, <code class="docutils literal notranslate"><span class="pre">inputs</span></code>, <code class="docutils literal notranslate"><span class="pre">changed_during_export</span></code> or
+<code class="docutils literal notranslate"><span class="pre">inventory</span></code> key. The values come from the table alone: export each run
+with <code class="docutils literal notranslate"><span class="pre">export</span></code> when its arrays are needed.</p>
+</section>
+<section id="reading-a-scan-export">
+<h3><a class="toc-backref" href="#id16" role="doc-backlink">Reading a scan export</a><a class="headerlink" href="#reading-a-scan-export" title="Link to this heading">¶</a></h3>
+<p>With numpy and json (the <code class="docutils literal notranslate"><span class="pre">scan</span></code> export of the worked example of
+<a class="reference internal" href="results_plots.html"><span class="doc">Plotting results</span></a>):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="s2">"analysis/scan/metadata.json"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+    <span class="n">meta</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
+<span class="k">assert</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"format"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"hwave-results-export"</span> <span class="ow">and</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"content"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"scan"</span>
+<span class="n">arrays</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"analysis/scan/arrays.npz"</span><span class="p">)</span>
+<span class="n">columns</span> <span class="o">=</span> <span class="p">{</span><span class="n">c</span><span class="p">[</span><span class="s2">"name"</span><span class="p">]:</span> <span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"scan"</span><span class="p">][</span><span class="s2">"columns"</span><span class="p">]}</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">column</span><span class="p">(</span><span class="n">name</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The values of a column: an array (masked where missing) or a list."""</span>
+    <span class="n">c</span> <span class="o">=</span> <span class="n">columns</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">c</span><span class="p">[</span><span class="s2">"storage"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"metadata"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">c</span><span class="p">[</span><span class="s2">"values"</span><span class="p">]</span>                 <span class="c1"># None where missing</span>
+    <span class="n">values</span> <span class="o">=</span> <span class="n">arrays</span><span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="s2">"array"</span><span class="p">]]</span>
+    <span class="k">if</span> <span class="n">c</span><span class="p">[</span><span class="s2">"missing_array"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>     <span class="c1"># int and bool columns</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">ma</span><span class="o">.</span><span class="n">masked_array</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">arrays</span><span class="p">[</span><span class="n">c</span><span class="p">[</span><span class="s2">"missing_array"</span><span class="p">]])</span>
+    <span class="k">return</span> <span class="n">values</span>                          <span class="c1"># float and q: NaN where missing</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">"T"</span><span class="p">),</span> <span class="n">column</span><span class="p">(</span><span class="s2">"lambda"</span><span class="p">))</span>   <span class="c1"># [0.25 0.3  0.35] [0.2237677  0.17493452 0.13987165]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">column</span><span class="p">(</span><span class="s2">"gap_symmetry"</span><span class="p">))</span>          <span class="c1"># ['B1', 'B1', 'B1']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">columns</span><span class="p">[</span><span class="s2">"chi_s_max"</span><span class="p">][</span><span class="s2">"units"</span><span class="p">])</span>   <span class="c1"># inverse_energy_per_cell</span>
+</pre></div>
+</div>
+<p>With xarray, from an export with <code class="docutils literal notranslate"><span class="pre">fmt=&quot;netcdf&quot;</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">xarray</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">xr</span>
+
+<span class="c1"># assumes a table scanned with params=["T", "Nmat"] (for scan__nmat)</span>
+<span class="c1"># and exported with export_scan(table, "scan_export", fmt="netcdf")</span>
+<span class="n">ds</span> <span class="o">=</span> <span class="n">xr</span><span class="o">.</span><span class="n">open_dataset</span><span class="p">(</span><span class="s2">"scan_export/arrays.nc"</span><span class="p">,</span> <span class="n">engine</span><span class="o">=</span><span class="s2">"h5netcdf"</span><span class="p">)</span>
+<span class="n">lam</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="s2">"scan__lambda"</span><span class="p">]</span>                    <span class="c1"># dimension scan__dim_row</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">lam</span><span class="o">.</span><span class="n">values</span><span class="p">,</span> <span class="n">lam</span><span class="o">.</span><span class="n">attrs</span><span class="p">[</span><span class="s2">"units"</span><span class="p">])</span>       <span class="c1"># dimensionless</span>
+<span class="c1"># an int column with its mask: NaN where missing</span>
+<span class="n">nmat</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="s2">"scan__nmat"</span><span class="p">]</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="o">~</span><span class="n">ds</span><span class="p">[</span><span class="s2">"scan__nmat__missing"</span><span class="p">])</span>
+<span class="n">ds</span><span class="o">.</span><span class="n">close</span><span class="p">()</span>
+</pre></div>
+</div>
+</section>
+</section>
 <section id="format-reference">
-<h2><a class="toc-backref" href="#id8" role="doc-backlink"><span class="section-number">2.4.6. </span>Format reference</a><a class="headerlink" href="#format-reference" title="Link to this heading">¶</a></h2>
+<h2><a class="toc-backref" href="#id17" role="doc-backlink"><span class="section-number">2.4.7. </span>Format reference</a><a class="headerlink" href="#format-reference" title="Link to this heading">¶</a></h2>
 <p>This section specifies <code class="docutils literal notranslate"><span class="pre">hwave-results-export</span></code> version 1 for the content
-<code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code> (one run). A reader should check <code class="docutils literal notranslate"><span class="pre">format</span></code>, <code class="docutils literal notranslate"><span class="pre">format_version</span></code>
-and <code class="docutils literal notranslate"><span class="pre">content</span></code> first.</p>
+<code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code> (one run); the content <code class="docutils literal notranslate"><span class="pre">&quot;scan&quot;</span></code> is specified in
+<a class="reference internal" href="#results-export-scan"><span class="std std-ref">Scan tables</span></a>. A reader should check <code class="docutils literal notranslate"><span class="pre">format</span></code>,
+<code class="docutils literal notranslate"><span class="pre">format_version</span></code> and <code class="docutils literal notranslate"><span class="pre">content</span></code> first.</p>
 <section id="files">
-<h3><a class="toc-backref" href="#id9" role="doc-backlink">Files</a><a class="headerlink" href="#files" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id18" role="doc-backlink">Files</a><a class="headerlink" href="#files" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">metadata.json</span></code>: UTF-8 JSON, written by
 <code class="docutils literal notranslate"><span class="pre">json.dumps(meta,</span> <span class="pre">indent=1,</span> <span class="pre">ensure_ascii=False,</span> <span class="pre">allow_nan=False)</span></code> plus
@@ -354,7 +741,7 @@ the time stamp 1980-01-01 00:00:00 and mode 0644.</p></li>
 </ul>
 </section>
 <section id="the-top-level-of-metadata-json">
-<h3><a class="toc-backref" href="#id10" role="doc-backlink">The top level of metadata.json</a><a class="headerlink" href="#the-top-level-of-metadata-json" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id19" role="doc-backlink">The top level of metadata.json</a><a class="headerlink" href="#the-top-level-of-metadata-json" title="Link to this heading">¶</a></h3>
 <p>The keys, in this order:</p>
 <table class="docutils align-default">
 <colgroup>
@@ -368,8 +755,8 @@ the time stamp 1980-01-01 00:00:00 and mode 0644.</p></li>
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">format</span></code>, <code class="docutils literal notranslate"><span class="pre">format_version</span></code>, <code class="docutils literal notranslate"><span class="pre">content</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;hwave-results-export&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;scan&quot;</span></code> is
-reserved for a table of many runs, planned).</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;hwave-results-export&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;run&quot;</span></code> (an export of a scan
+table has <code class="docutils literal notranslate"><span class="pre">&quot;scan&quot;</span></code> and the keys of <a class="reference internal" href="#results-export-scan"><span class="std std-ref">Scan tables</span></a>).</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">reader_version</span></code>, <code class="docutils literal notranslate"><span class="pre">inventory_schema_version</span></code>, <code class="docutils literal notranslate"><span class="pre">hwave_version</span></code></p></td>
 <td><p>The version of the readers of <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;1&quot;</span></code>), of the
@@ -477,7 +864,7 @@ which adds a header), <code class="docutils literal notranslate"><span class="pr
 (<code class="docutils literal notranslate"><span class="pre">&quot;variable&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;file&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">null</span></code>, <a class="reference internal" href="#netcdf-layout">NetCDF layout</a>).</p>
 </section>
 <section id="entries">
-<h3><a class="toc-backref" href="#id11" role="doc-backlink">Entries</a><a class="headerlink" href="#entries" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id20" role="doc-backlink">Entries</a><a class="headerlink" href="#entries" title="Link to this heading">¶</a></h3>
 <p>The registry lists 17 entries, in this order (<code class="docutils literal notranslate"><span class="pre">hr.EXPORT_ENTRIES</span></code>). An
 entry is exported when the run’s mode is among its modes (the <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
 entries: any mode, when the input has an <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table) and one
@@ -594,7 +981,7 @@ reads it, below), <code class="docutils literal notranslate"><span class="pre">l
 </table>
 </section>
 <section id="arrays-and-fields-of-each-entry">
-<h3><a class="toc-backref" href="#id12" role="doc-backlink">Arrays and fields of each entry</a><a class="headerlink" href="#arrays-and-fields-of-each-entry" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id21" role="doc-backlink">Arrays and fields of each entry</a><a class="headerlink" href="#arrays-and-fields-of-each-entry" title="Link to this heading">¶</a></h3>
 <p>Each array is written as <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__&lt;field&gt;</span></code>; below, the field, its
 dimensions (without the prefix <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__dim_</span></code>), its unit and the dtype
 H-wave gives today (the dtype actually written is in
@@ -787,7 +1174,7 @@ describes the eigenvector rows, which have no spin axis: <code class="docutils l
 <span class="pre">blocks</span> <span class="pre">one</span> <span class="pre">after</span> <span class="pre">another,</span> <span class="pre">unsorted&quot;</span></code>.</p>
 </section>
 <section id="outputs-that-are-not-exported">
-<h3><a class="toc-backref" href="#id13" role="doc-backlink">Outputs that are not exported</a><a class="headerlink" href="#outputs-that-are-not-exported" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id22" role="doc-backlink">Outputs that are not exported</a><a class="headerlink" href="#outputs-that-are-not-exported" title="Link to this heading">¶</a></h3>
 <p>These output keys are listed in <code class="docutils literal notranslate"><span class="pre">not_exported</span></code> (kind <code class="docutils literal notranslate"><span class="pre">&quot;output_key&quot;</span></code>)
 when the run’s input configures them, whether or not their file exists
 (nothing reads a missing file; the change report then records it as
@@ -841,7 +1228,7 @@ with the input file (e.g. <code class="docutils literal notranslate"><span class
 file”.</p>
 </section>
 <section id="units">
-<h3><a class="toc-backref" href="#id14" role="doc-backlink">Units</a><a class="headerlink" href="#units" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id23" role="doc-backlink">Units</a><a class="headerlink" href="#units" title="Link to this heading">¶</a></h3>
 <p>Every array and field unit is one of these keys (also in
 <code class="docutils literal notranslate"><span class="pre">conventions.units</span></code>):</p>
 <table class="docutils align-default">
@@ -899,7 +1286,7 @@ unit</p></td>
 </table>
 </section>
 <section id="names">
-<h3><a class="toc-backref" href="#id15" role="doc-backlink">Names</a><a class="headerlink" href="#names" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id24" role="doc-backlink">Names</a><a class="headerlink" href="#names" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>An array is <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__&lt;field&gt;[__&lt;component&gt;]</span></code>, a dimension
 <code class="docutils literal notranslate"><span class="pre">&lt;entry&gt;__dim_&lt;d&gt;</span></code>. Every part matches <code class="docutils literal notranslate"><span class="pre">[a-z0-9]+(_[a-z0-9]+)*</span></code>, so
@@ -927,7 +1314,7 @@ final parts <code class="docutils literal notranslate"><span class="pre">real</s
 </ul>
 </section>
 <section id="netcdf-layout">
-<h3><a class="toc-backref" href="#id16" role="doc-backlink">NetCDF layout</a><a class="headerlink" href="#netcdf-layout" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id25" role="doc-backlink">NetCDF layout</a><a class="headerlink" href="#netcdf-layout" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">arrays.nc</span></code> is one NetCDF-4/HDF5 file with everything in the root group,
 written with h5netcdf (not through xarray):</p>
 <ul class="simple">
@@ -963,7 +1350,7 @@ only.</p></li>
 </ul>
 </section>
 <section id="json-values-and-limits">
-<h3><a class="toc-backref" href="#id17" role="doc-backlink">JSON values and limits</a><a class="headerlink" href="#json-values-and-limits" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id26" role="doc-backlink">JSON values and limits</a><a class="headerlink" href="#json-values-and-limits" title="Link to this heading">¶</a></h3>
 <p>Outside the embedded <code class="docutils literal notranslate"><span class="pre">inventory</span></code> (which keeps the rules of its own
 format), values are written by one rule:</p>
 <ul class="simple">
@@ -1013,7 +1400,7 @@ run’s root directory removed (<code class="docutils literal notranslate"><span
 <code class="docutils literal notranslate"><span class="pre">.</span></code>); it may still name a file outside the root by its absolute path.</p>
 </section>
 <section id="paths">
-<h3><a class="toc-backref" href="#id18" role="doc-backlink">Paths</a><a class="headerlink" href="#paths" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id27" role="doc-backlink">Paths</a><a class="headerlink" href="#paths" title="Link to this heading">¶</a></h3>
 <p>Every source path written outside <code class="docutils literal notranslate"><span class="pre">inventory</span></code> (<code class="docutils literal notranslate"><span class="pre">sources</span></code>, the input
 records, <code class="docutils literal notranslate"><span class="pre">options.base_dir</span></code>, <code class="docutils literal notranslate"><span class="pre">reader_args.base_dir</span></code>,
 <code class="docutils literal notranslate"><span class="pre">source.input_path</span></code>, provenance sources,
@@ -1053,7 +1440,7 @@ a list, <code class="docutils literal notranslate"><span class="pre">{}</span></
 values) is not rewritten.</p>
 </section>
 <section id="input-records">
-<h3><a class="toc-backref" href="#id19" role="doc-backlink">Input records</a><a class="headerlink" href="#input-records" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id28" role="doc-backlink">Input records</a><a class="headerlink" href="#input-records" title="Link to this heading">¶</a></h3>
 <p>With the input file, <code class="docutils literal notranslate"><span class="pre">inputs</span></code> lists the TOML file (role <code class="docutils literal notranslate"><span class="pre">toml</span></code>) first,
 then the interaction files of <code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code> (role = the key
 in lower case) and the start files of <code class="docutils literal notranslate"><span class="pre">[file.input]</span></code> together, sorted by
@@ -1105,7 +1492,7 @@ it), so a TOML reached through a symlink is recorded by its target.</p>
 <code class="docutils literal notranslate"><span class="pre">not_exported</span></code> record of kind <code class="docutils literal notranslate"><span class="pre">&quot;input&quot;</span></code>.</p>
 </section>
 <section id="changed-source-files">
-<h3><a class="toc-backref" href="#id20" role="doc-backlink">Changed source files</a><a class="headerlink" href="#changed-source-files" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id29" role="doc-backlink">Changed source files</a><a class="headerlink" href="#changed-source-files" title="Link to this heading">¶</a></h3>
 <p>Every source file is stat’ed when the export first meets it (the outputs
 of the exported entries and the input file at the start, a reader’s other
 files and the input files when they are read; outputs of entries that are
@@ -1121,7 +1508,7 @@ check: a file is compared with its state when it was first met, and
 nothing is locked.</p>
 </section>
 <section id="determinism">
-<h3><a class="toc-backref" href="#id21" role="doc-backlink">Determinism</a><a class="headerlink" href="#determinism" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id30" role="doc-backlink">Determinism</a><a class="headerlink" href="#determinism" title="Link to this heading">¶</a></h3>
 <p>With <code class="docutils literal notranslate"><span class="pre">deterministic=True</span></code>:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">created</span></code> and <code class="docutils literal notranslate"><span class="pre">environment</span></code> are <code class="docutils literal notranslate"><span class="pre">null</span></code>; the key order is fixed,
@@ -1143,7 +1530,7 @@ absolute strings that name the source: <code class="docutils literal notranslate
 <code class="docutils literal notranslate"><span class="pre">paths.source_root_absolute</span></code> and paths outside the root.</p>
 </section>
 <section id="errors-and-warnings">
-<h3><a class="toc-backref" href="#id22" role="doc-backlink">Errors and warnings</a><a class="headerlink" href="#errors-and-warnings" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id31" role="doc-backlink">Errors and warnings</a><a class="headerlink" href="#errors-and-warnings" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p><strong>Argument errors</strong> (<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>, <code class="docutils literal notranslate"><span class="pre">FileExistsError</span></code>,
 <code class="docutils literal notranslate"><span class="pre">FileNotFoundError</span></code>, <code class="docutils literal notranslate"><span class="pre">ImportError</span></code>) are raised before the run is
@@ -1167,7 +1554,7 @@ be present.</p></li>
 </ul>
 </section>
 <section id="destination-and-staging">
-<h3><a class="toc-backref" href="#id23" role="doc-backlink">Destination and staging</a><a class="headerlink" href="#destination-and-staging" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id32" role="doc-backlink">Destination and staging</a><a class="headerlink" href="#destination-and-staging" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">dest</span></code> must be new. The export is written into a sibling directory
 <code class="docutils literal notranslate"><span class="pre">.hwave-export-&lt;16</span> <span class="pre">hex</span> <span class="pre">digits&gt;</span></code> (created with the process umask) and
 renamed to <code class="docutils literal notranslate"><span class="pre">dest</span></code> when <code class="docutils literal notranslate"><span class="pre">metadata.json</span></code> has been written. On any error
@@ -1183,14 +1570,14 @@ behind belongs to no export and is safe to delete once no export is
 running in that directory.</p>
 </section>
 <section id="platforms">
-<h3><a class="toc-backref" href="#id24" role="doc-backlink">Platforms</a><a class="headerlink" href="#platforms" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id33" role="doc-backlink">Platforms</a><a class="headerlink" href="#platforms" title="Link to this heading">¶</a></h3>
 <p>Linux and macOS are supported and tested. Windows is best effort and
 untested: the copies get names that are valid there, a path on another
 drive has no relative form (<code class="docutils literal notranslate"><span class="pre">null</span></code> in <code class="docutils literal notranslate"><span class="pre">paths</span></code>), and the final rename
 refuses an existing <code class="docutils literal notranslate"><span class="pre">dest</span></code>.</p>
 </section>
 <section id="optional-packages">
-<h3><a class="toc-backref" href="#id25" role="doc-backlink">Optional packages</a><a class="headerlink" href="#optional-packages" title="Link to this heading">¶</a></h3>
+<h3><a class="toc-backref" href="#id34" role="doc-backlink">Optional packages</a><a class="headerlink" href="#optional-packages" title="Link to this heading">¶</a></h3>
 <p>The extra <code class="docutils literal notranslate"><span class="pre">export</span></code> (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[export]&quot;</span></code>) requires:</p>
 <table class="docutils align-default">
 <colgroup>
@@ -1271,9 +1658,11 @@ installs xarray 2025.6.1, the last release for that Python.</p>
 <li class="toctree-l3"><a class="reference internal" href="#installing-the-extra-for-netcdf">2.4.3. Installing the extra for NetCDF</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#arguments">2.4.4. Arguments</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#reading-an-export-without-h-wave">2.4.5. Reading an export without H-wave</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#format-reference">2.4.6. Format reference</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#scan-tables">2.4.6. Scan tables</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#format-reference">2.4.7. Format reference</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="results_plots.html">2.5. Plotting results</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
@@ -1292,7 +1681,7 @@ installs xarray 2025.6.1, the last release for that Python.</p>
   <li><a href="../index.html">Documentation overview</a><ul>
   <li><a href="ho-index.html"><span class="section-number">2. </span>Basic usage</a><ul>
       <li>Previous: <a href="results_symmetry.html" title="previous chapter"><span class="section-number">2.3. </span>Point-group decomposition of the gap</a></li>
-      <li>Next: <a href="../uhfr/uhfr-index.html" title="next chapter"><span class="section-number">3. </span>Coordinate-space UHF (UHFr)</a></li>
+      <li>Next: <a href="results_plots.html" title="next chapter"><span class="section-number">2.5. </span>Plotting results</a></li>
   </ul></li>
   </ul></li>
 </ul>

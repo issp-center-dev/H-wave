@@ -28,6 +28,13 @@ Basic usage
     algebra of the bond channels. Install with ``pip install "hwave[threads]"``
     (or ``pip install threadpoolctl``); without it that work runs serially,
     with a warning.)
+  - h5netcdf, h5py, xarray and pandas modules (optional; only for the
+    NetCDF output of ``hwave.results.export`` and ``export_scan``,
+    ``fmt="netcdf"``. Install with ``pip install "hwave[export]"``; see
+    :doc:`results_export`.)
+  - matplotlib module (optional; only for the plot functions of
+    ``hwave.results``. Install with ``pip install "hwave[plot]"``; see
+    :doc:`results_plots`.)
 
   Note that `numpy.fft <https://numpy.org/doc/stable/reference/generated/numpy.fft.fft.html>`_ is used for FFT calculations in H-wave UHFk, RPA, and FLEX modes.
   The spatial FFTs of the RPA/FLEX/dynamic-Eliashberg solvers switch to
@@ -445,6 +452,14 @@ Basic usage
     ``arrays.npz`` (optionally also NetCDF, with ``pip install
     "hwave[export]"``), a documented format that numpy, json and xarray read
     without H-wave; see :doc:`results_export`.
+  - **Exporting a scan table.** ``export_scan`` writes a table of ``scan``
+    in the same format: float, bool and q columns, and int columns within
+    int64, as arrays, the other columns in the metadata; see
+    :ref:`results_export_scan`.
+  - **Plots.** ``plot_bands``, ``plot_chi_q``, ``plot_order``, ``plot_gap``
+    and ``plot_scan`` draw bands, susceptibilities, order parameters, gaps
+    and scan columns as matplotlib figures (``pip install "hwave[plot]"``);
+    see :doc:`results_plots`.
 
 - Candidate initial states (preview)
 
@@ -570,3 +585,4 @@ Basic usage
    results_scan
    results_symmetry
    results_export
+   results_plots

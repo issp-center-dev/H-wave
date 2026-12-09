@@ -12,6 +12,9 @@ of the input files. The dataset follows a versioned format,
 programs can read it **without H-wave**: numpy and the ``json`` module are
 enough for ``arrays.npz``, xarray for ``arrays.nc``. The planned MCP (Model
 Context Protocol) tools of H-wave will hand results over in this format too.
+``hwave.results.export_scan`` writes a table of many runs (from
+``hwave.results.scan``) in the same format, with the content ``"scan"``
+(see :ref:`results_export_scan`).
 
 The first part of this page is a user guide; the second part,
 `Format reference`_, is the specification of version 1.
@@ -268,12 +271,355 @@ arrays come back as bool (they are stored as int8 with the attribute
 coordinates as plain variables), open the file with
 ``xr.open_dataset(..., decode_cf=False)``.
 
+.. _results_export_scan:
+
+Scan tables
+===========
+
+``export_scan`` writes a ``ScanTable`` (from ``scan``, see
+:doc:`results_scan`) as a dataset of the same format, with ``content =
+"scan"``: ``metadata.json``, ``arrays.npz`` and, with ``fmt="netcdf"``,
+``arrays.nc``. The table is all that is written: the runs' output files are
+not read again, and no input file is copied.
+
+.. code-block:: python
+
+   import hwave.results as hr
+
+   table = hr.scan(hr.find_runs("runs"), params=["T"],
+                   observables=["lambda", "chi_s_max", "chi_s_min_static"])
+   out = hr.export_scan(table, "scan_export")
+
+Arguments of export_scan
+------------------------
+
+.. code-block:: python
+
+   hr.export_scan(table, dest, *, fmt="npz", deterministic=False, units=None)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Argument
+     - Meaning
+   * - ``table``
+     - A ``ScanTable``. Anything else raises ``TypeError``. A
+       ``table.meta["builtin_columns"]`` that is not a tuple of distinct
+       column names, each a built-in observable whose column has the
+       built-in type, raises ``ValueError``.
+   * - ``dest``
+     - The new directory, as for ``export``: it must not exist
+       (``FileExistsError``), and its parent must be a directory
+       (``FileNotFoundError``).
+   * - ``fmt``
+     - ``"npz"`` or ``"netcdf"``; ``"netcdf"`` needs the extra ``export``
+       (`Installing the extra for NetCDF`_).
+   * - ``deterministic``
+     - ``True``: leave out the time stamp and the environment
+       (`Determinism`_). One table exported to ``/tmp/a/out`` and to
+       ``/tmp/b/out`` gives identical ``metadata.json`` and ``arrays.npz``.
+   * - ``units``
+     - ``None`` or a mapping from column name to a unit key of `Units`_,
+       or ``None`` to clear a unit. Only ``int``, ``float`` and ``q``
+       columns take a unit; a ``q`` column takes ``reciprocal_fractional``
+       or ``inverse_length`` only. A name that is not a column, a unit
+       outside the vocabulary or a column of another type raises
+       ``ValueError``; a value that is not a mapping, ``TypeError``.
+
+Every argument is checked before anything is created, and every value of
+the metadata is converted before the first file is written. On any error
+nothing is left behind and the error propagates. ``export_scan`` emits no
+warning. The export is staged and renamed like that of a run
+(`Destination and staging`_).
+
+Scan columns
+------------
+
+Each column becomes an array or a list of values in the metadata,
+according to its type (``table.types[name]``):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 37 45
+
+   * - Type
+     - Stored as
+     - Missing cell
+   * - ``float``
+     - ``scan__<part>``, float64 ``[row]``
+     - NaN. A NaN value of the table is NaN too, so the two cannot be told
+       apart (the table itself cannot tell them apart either).
+   * - ``int``, every value in int64
+     - ``scan__<part>``, int64 ``[row]``, and the mask
+       ``scan__<part>__missing``, bool ``[row]`` (always written)
+     - 0 in the array, True in the mask.
+   * - ``int``, a value outside int64
+     - the metadata: ``scan.columns[i].values``
+     - ``null``. **Every** present value of the column is written as
+       ``{"integer": "<decimal digits, sign included>"}``, the values inside
+       int64 included, and the record's ``note`` says so.
+   * - ``bool``
+     - ``scan__<part>``, bool ``[row]``, and its mask
+       ``scan__<part>__missing``
+     - False in the array, True in the mask.
+   * - ``q``
+     - ``scan__<part>``, float64 ``[row, basis]``
+     - a row of NaN.
+   * - ``str``, ``object``
+     - the metadata: ``scan.columns[i].values``
+     - ``null``.
+
+Only ``int`` and ``bool`` columns have a mask. A ``float`` or ``q`` column
+marks a missing cell with NaN.
+
+The values in the metadata are written by the JSON rule
+(`JSON values and limits`_), after these conversions of each cell: a
+``datetime`` becomes ``{"isoformat": "...", "type": "datetime"}``, a
+``date`` or ``time`` the same with ``"type": "date"`` or ``"time"``; a tuple
+becomes a list, converted element by element; an integer outside int64
+becomes ``{"integer": "<digits>"}``. These conversions apply to the cells of
+the columns only. ``scan.meta`` follows the general JSON rule, where a large
+integer stays a JSON number.
+
+Row ``i`` of every array is row ``i`` of the table, of the ``values`` lists
+and of ``scan.row_paths``. There is no row coordinate.
+
+Scan array names
+----------------
+
+An array is ``scan__<part>`` (a mask ``scan__<part>__missing``), and the
+dimensions are ``scan__dim_row`` and, with a ``q`` column only,
+``scan__dim_basis``. ``<part>`` is the column name made a name part:
+lowercased, each run of characters outside ``[a-z0-9]`` made one ``_``,
+leading and trailing ``_`` removed (``x`` when nothing is left). A part
+that starts with ``dim_`` gets the prefix ``x_``; a part ``real``, ``imag``
+or ``missing`` gets ``_2``; a part an earlier column took gets ``_2``,
+``_3``, ... (the first number free). A part therefore depends on the
+columns before it: do not build an array name, but match the record of
+``scan.columns`` by its ``name`` and read its ``array`` field (and
+``missing_array`` for the mask). ``column_original`` holds the column name when it
+differs from the part (``T`` → ``t``), else ``null``.
+
+Scan units
+----------
+
+A column listed in ``table.meta["builtin_columns"]`` (the columns ``scan``
+read with a built-in observable) gets the unit of that observable, with
+``units_source = "builtin"``. ``units=`` sets or clears the unit of any
+``int``, ``float`` or ``q`` column (``units_source = "argument"``). Every
+other column has ``units`` and ``units_source`` ``null``: a custom column,
+a parameter, or any column of a table made by hand (without
+``builtin_columns``). The built-in units:
+
+.. _results_export_scan_units:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 38 30
+
+   * - Column
+     - Unit
+     - Range of q
+   * - ``scf_status``
+     - none
+     -
+   * - ``scf_converged``
+     - none
+     -
+   * - ``scf_residual``
+     - ``dimensionless``
+     -
+   * - ``scf_iterations``
+     - ``dimensionless``
+     -
+   * - ``energy_total``
+     - ``energy``
+     -
+   * - ``ncond``
+     - ``electrons``
+     -
+   * - ``mu``
+     - ``energy``
+     -
+   * - ``m_uniform``
+     - ``hbar``
+     -
+   * - ``m_staggered``
+     - ``hbar``
+     -
+   * - ``m_ordering_q``
+     - ``reciprocal_fractional``
+     - ``(-1/2, 1/2]``
+   * - ``mean_local_moment``
+     - ``hbar``
+     -
+   * - ``charge_order``
+     - ``electrons``
+     -
+   * - ``charge_order_q``
+     - ``reciprocal_fractional``
+     - ``(-1/2, 1/2]``
+   * - ``lambda``
+     - ``dimensionless``
+     -
+   * - ``chi_s_max``
+     - ``inverse_energy_per_cell``
+     -
+   * - ``chi_s_max_q``
+     - ``reciprocal_fractional``
+     - ``[-1/2, 1/2)``
+   * - ``chi_s_min_static``
+     - ``inverse_energy_per_cell``
+     -
+   * - ``chi_c_max``
+     - ``inverse_energy_per_cell``
+     -
+   * - ``chi_c_max_q``
+     - ``reciprocal_fractional``
+     - ``[-1/2, 1/2)``
+   * - ``chi_c_min_static``
+     - ``inverse_energy_per_cell``
+     -
+   * - ``gap_symmetry``
+     - none
+     -
+   * - ``gap_symmetry_weight``
+     - ``dimensionless``
+     -
+
+The range of a ``q`` column (``q_range``) is recorded only while its unit
+stays ``reciprocal_fractional``; ``units=`` with ``inverse_length`` drops
+it. A mask has the unit ``dimensionless``. A column without a unit has
+``units: null`` in its column and array records, and its NetCDF variables
+have no ``units`` attribute.
+
+The scan block of metadata.json
+-------------------------------
+
+The top-level keys of a scan export, in this order: ``format``,
+``format_version``, ``content`` (``"scan"``), ``reader_version``,
+``hwave_version``, ``created``, ``deterministic``, ``options`` (``fmt`` and
+``units``, the argument by the JSON rule or ``null``), ``paths``,
+``files``, ``conventions``, ``scan``, ``arrays``, ``truncation_notes``,
+``environment``. ``files``, ``arrays``, ``truncation_notes`` and
+``environment`` are as for a run; ``conventions`` has ``units``, ``names``,
+``bool_netcdf``, ``roles``, ``missing``, ``paths`` and ``json``, the texts
+of the rules of this section.
+
+``scan`` has these keys, in this order:
+
+- ``rows``: the number of rows.
+- ``row_path_column``: ``"path"`` when the table has a ``str`` column named
+  ``path`` (every table from ``scan`` has one), else ``null``.
+- ``row_paths``: per row, the path-map key of its ``path`` cell when the
+  cell is an absolute path; ``null`` for a missing cell, a path given as
+  relative text (a target that could not be opened keeps the text as
+  given), or a table without a path column.
+- ``builtin_columns``: ``table.meta["builtin_columns"]`` as a list (``[]``
+  when the table has none).
+- ``columns``: one record per column, in table order, with exactly these
+  keys in this order: ``name``, ``type``, ``part``, ``column_original``,
+  ``storage`` (``"array"`` or ``"metadata"``), ``array`` and
+  ``missing_array`` (array names, or ``null``), ``units``, ``units_source``
+  (``"builtin"``, ``"argument"`` or ``null``), ``q_range`` (text or
+  ``null``), ``values`` (a list for the metadata storage, else ``null``),
+  ``undefined_rows`` (the rows where the observable does not apply to the
+  run, ``table.undefined[name]``; ``[]`` when none) and ``note`` (text or
+  ``null``).
+- ``problems``: ``table.problems``, each with the keys ``row``,
+  ``column``, ``columns``, ``kind``, ``severity``, ``message``,
+  ``exception``, in this order.
+- ``meta``: ``table.meta`` by the JSON rule. Its path values become
+  path-map keys.
+
+The lists of ``scan`` are built element by element, so the list limits of
+the JSON rule apply to their elements, never to the lists themselves.
+``scan.meta`` is the only block that may be replaced to fit the size limit
+(the hint of the error is "export fewer rows or columns").
+
+In ``arrays``, the records have ``entry = "scan"`` and ``role`` ``"data"``
+or ``"mask"``. In ``metadata.json`` a mask is linked to its column through
+``scan.columns[*].missing_array``; the records of ``arrays`` have no
+``mask_of``. ``mask_of`` is an attribute of NetCDF variables only: in
+``arrays.nc`` a mask is an int8 variable with the attributes
+``dtype = "bool"`` and ``mask_of`` (the name of the masked array, e.g.
+``scan__nmat``). There are no coordinates.
+
+Scan paths
+----------
+
+A scan has no root directory: ``paths.source_root`` and
+``paths.source_root_absolute`` are ``null``. ``paths.files`` maps every
+absolute row path and every path in ``table.meta`` (as a path-map key: the
+absolute POSIX path, normalised lexically, symlinks not resolved) to
+``{"export_relative": <the path relative to the export directory, or null
+on another drive>, "outside_root": null}``. The relative form starts from
+the real directory of the export, as for a run.
+
+What a scan export does not hold
+--------------------------------
+
+Compared with the export of a run, a scan export has no ``input/``
+directory (nothing is copied or hashed) and no ``inventory_schema_version``,
+``source``, ``entries``,
+``skipped``, ``not_exported``, ``inputs``, ``changed_during_export`` or
+``inventory`` key. The values come from the table alone: export each run
+with ``export`` when its arrays are needed.
+
+Reading a scan export
+---------------------
+
+With numpy and json (the ``scan`` export of the worked example of
+:doc:`results_plots`):
+
+.. code-block:: python
+
+   import json
+   import numpy as np
+
+   with open("analysis/scan/metadata.json", encoding="utf-8") as f:
+       meta = json.load(f)
+   assert meta["format"] == "hwave-results-export" and meta["content"] == "scan"
+   arrays = np.load("analysis/scan/arrays.npz")
+   columns = {c["name"]: c for c in meta["scan"]["columns"]}
+
+   def column(name):
+       """The values of a column: an array (masked where missing) or a list."""
+       c = columns[name]
+       if c["storage"] == "metadata":
+           return c["values"]                 # None where missing
+       values = arrays[c["array"]]
+       if c["missing_array"] is not None:     # int and bool columns
+           return np.ma.masked_array(values, mask=arrays[c["missing_array"]])
+       return values                          # float and q: NaN where missing
+
+   print(column("T"), column("lambda"))   # [0.25 0.3  0.35] [0.2237677  0.17493452 0.13987165]
+   print(column("gap_symmetry"))          # ['B1', 'B1', 'B1']
+   print(columns["chi_s_max"]["units"])   # inverse_energy_per_cell
+
+With xarray, from an export with ``fmt="netcdf"``:
+
+.. code-block:: python
+
+   import xarray as xr
+
+   # assumes a table scanned with params=["T", "Nmat"] (for scan__nmat)
+   # and exported with export_scan(table, "scan_export", fmt="netcdf")
+   ds = xr.open_dataset("scan_export/arrays.nc", engine="h5netcdf")
+   lam = ds["scan__lambda"]                    # dimension scan__dim_row
+   print(lam.values, lam.attrs["units"])       # dimensionless
+   # an int column with its mask: NaN where missing
+   nmat = ds["scan__nmat"].where(~ds["scan__nmat__missing"])
+   ds.close()
+
 Format reference
 ================
 
 This section specifies ``hwave-results-export`` version 1 for the content
-``"run"`` (one run). A reader should check ``format``, ``format_version``
-and ``content`` first.
+``"run"`` (one run); the content ``"scan"`` is specified in
+:ref:`results_export_scan`. A reader should check ``format``,
+``format_version`` and ``content`` first.
 
 Files
 -----
@@ -300,8 +646,8 @@ The keys, in this order:
    * - Key
      - Value
    * - ``format``, ``format_version``, ``content``
-     - ``"hwave-results-export"``, ``1``, ``"run"`` (``"scan"`` is
-       reserved for a table of many runs, planned).
+     - ``"hwave-results-export"``, ``1``, ``"run"`` (an export of a scan
+       table has ``"scan"`` and the keys of :ref:`results_export_scan`).
    * - ``reader_version``, ``inventory_schema_version``, ``hwave_version``
      - The version of the readers of ``hwave.results`` (``"1"``), of the
        embedded inventory (``1``) and of H-wave (``hwave.__version__`` of

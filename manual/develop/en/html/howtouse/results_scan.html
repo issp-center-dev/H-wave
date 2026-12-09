@@ -156,7 +156,11 @@ gives all the rows. A missing float is NaN in both, so test it with
 <li><p><code class="docutils literal notranslate"><span class="pre">table.undefined[name]</span></code> lists the rows where a column does not apply.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">table.meta</span></code> records how the table was made: <code class="docutils literal notranslate"><span class="pre">legacy</span></code>,
 <code class="docutils literal notranslate"><span class="pre">order_options</span></code>, <code class="docutils literal notranslate"><span class="pre">order_options_ignored</span></code>, <code class="docutils literal notranslate"><span class="pre">point_group</span></code>,
-<code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code> (see <a class="reference internal" href="#point-group-columns">Point-group columns</a>) and <code class="docutils literal notranslate"><span class="pre">reader_version</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">lattice_tol</span></code> (see <a class="reference internal" href="#point-group-columns">Point-group columns</a>), <code class="docutils literal notranslate"><span class="pre">reader_version</span></code> and
+<code class="docutils literal notranslate"><span class="pre">builtin_columns</span></code>, the tuple of the columns read by built-in
+observables, in table order (a custom observable named like a built-in
+one is not listed). The export of a table (<code class="docutils literal notranslate"><span class="pre">export_scan</span></code>) gives the
+built-in units only to these columns.</p></li>
 </ul>
 <p>Writing into a column raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (the arrays are read-only);
 take a copy with <code class="docutils literal notranslate"><span class="pre">numpy.array(table.columns[name])</span></code> to change values.
@@ -816,6 +820,7 @@ state without charge order.</p></li>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="results_symmetry.html">2.3. Point-group decomposition of the gap</a></li>
 <li class="toctree-l2"><a class="reference internal" href="results_export.html">2.4. Exporting a run as arrays with metadata</a></li>
+<li class="toctree-l2"><a class="reference internal" href="results_plots.html">2.5. Plotting results</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../uhfr/uhfr-index.html">3. Coordinate-space UHF (UHFr)</a></li>
