@@ -796,6 +796,52 @@ def chi_peak(sc, *, channel="s") -> ChiPeak:
                    meta=_freeze(meta))
 
 
+def _mesh_path(shape, corners, *, noun="q", with_corners=False):
+    """The mesh points of the path through ``corners`` on the mesh ``shape``
+    (three positive ints): ``(m, frac)``, the integer points ``m`` (int64,
+    ``(n, 3)``, unwrapped: the corners as given times ``shape``) and
+    ``frac = m / shape``. Each corner is three fractional coordinates on the
+    mesh within 1e-9; each segment ``c0 -> c1`` is stepped as described in
+    :func:`q_path`. ValueError (its text names ``noun``, ``"q"`` or ``"k"``)
+    for a corner that is not three finite numbers or is off the mesh, fewer
+    than two corners, and two equal consecutive corners. With
+    ``with_corners``, also the rows of ``m`` that are the corners (int64)."""
+    shape = np.array(shape)
+    pts = []
+    for c in corners:
+        c = np.asarray(c, dtype=float).reshape(-1)
+        if c.size != 3:
+            raise ValueError("a corner needs three fractional coordinates, got {!r}"
+                             .format(c.tolist()))
+        if not np.all(np.isfinite(c)):
+            raise ValueError("a {} point needs three finite fractional coordinates, "
+                             "got {!r}".format(noun, c.tolist()))
+        m = c * shape
+        r = np.round(m)
+        if np.any(np.abs(m - r) / shape > 1e-9):
+            raise ValueError("{} = {} is not on the {} mesh".format(
+                noun, tuple(c.tolist()), tuple(int(n) for n in shape)))
+        pts.append(r.astype(np.int64))
+    if len(pts) < 2:
+        raise ValueError("a {} path needs at least two corners, got {}".format(
+            noun, len(pts)))
+    mesh = [pts[0]]
+    rows = [0]
+    for c0, c1 in zip(pts[:-1], pts[1:]):
+        delta = c1 - c0
+        g = math.gcd(*(abs(int(d)) for d in delta))
+        if g == 0:
+            raise ValueError("two consecutive corners are equal: {}".format(
+                tuple((c0 / shape).tolist())))
+        step = delta // g
+        mesh.extend(c0 + j * step for j in range(1, g + 1))
+        rows.append(len(mesh) - 1)
+    mesh = np.array(mesh, dtype=np.int64)
+    if with_corners:
+        return mesh, mesh / shape, np.array(rows, dtype=np.int64)
+    return mesh, mesh / shape
+
+
 def q_path(sc, corners, *, channel="s") -> QPath:
     """The static ``chi_s_total`` (or ``chi_c_total``) of the
     :class:`SpinCharge` ``sc`` along the path through ``corners`` (at least
@@ -810,28 +856,7 @@ def q_path(sc, corners, *, channel="s") -> QPath:
     two equal consecutive corners, another channel, and when the static
     frequency is not stored."""
     values, _ = _static(sc, channel, "q_path")
-    shape = np.array(sc.q.shape)
-    pts = []
-    for c in corners:
-        c = np.asarray(c, dtype=float).reshape(-1)
-        if c.size != 3:
-            raise ValueError("a corner needs three fractional coordinates, got {!r}"
-                             .format(c.tolist()))
-        sc.q.position(c)                    # ValueError off the mesh
-        pts.append(np.round(c * shape).astype(np.int64))
-    if len(pts) < 2:
-        raise ValueError("q_path needs at least two corners, got {}".format(len(pts)))
-    mesh = [pts[0]]
-    for c0, c1 in zip(pts[:-1], pts[1:]):
-        delta = c1 - c0
-        g = math.gcd(*(abs(int(d)) for d in delta))
-        if g == 0:
-            raise ValueError("two consecutive corners are equal: {}".format(
-                tuple((c0 / shape).tolist())))
-        step = delta // g
-        mesh.extend(c0 + j * step for j in range(1, g + 1))
-    mesh = np.array(mesh, dtype=np.int64)
-    frac = mesh / shape
+    _, frac = _mesh_path(sc.q.shape, corners)
     index = np.array([sc.q.position(f) for f in frac], dtype=np.int64)
     steps = np.linalg.norm(np.diff(frac, axis=0), axis=1)
     distance = np.concatenate([[0.0], np.cumsum(steps)])

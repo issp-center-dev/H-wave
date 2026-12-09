@@ -29,6 +29,13 @@
       スレッド並列化します。\ ``pip install "hwave[threads]"``\ （または\
       ``pip install threadpoolctl``\ ）でインストールできます。未導入の場合は
       警告を出して直列実行します。）
+    - h5netcdf、h5py、xarray、pandas モジュール（任意。 ``hwave.results`` の
+      ``export`` と ``export_scan`` の NetCDF 出力 ``fmt="netcdf"`` にのみ
+      必要です。 ``pip install "hwave[export]"`` でインストールできます。
+      :doc:`results_export` を参照してください。）
+    - matplotlib モジュール（任意。 ``hwave.results`` の描画関数にのみ
+      必要です。 ``pip install "hwave[plot]"`` でインストールできます。
+      :doc:`results_plots` を参照してください。）
 
     なお、H-waveのUHFk、RPA、FLEXモードでは\ `numpy.fft <https://numpy.org/doc/stable/reference/generated/numpy.fft.fft.html>`_\ をFFT計算に利用しています。
     RPA・FLEX・動的Eliashbergソルバーの空間FFTは、オプトインの\ ``fft_workers``
@@ -428,6 +435,15 @@
       ``arrays.npz``\ （ ``pip install "hwave[export]"`` があれば NetCDF にも）に
       書き出します。書式は文書化されていて、H-wave なしで numpy、json、xarray で
       読めます。 :doc:`results_export` を参照してください。
+    - **スキャン表の書き出し。** ``export_scan``\ は ``scan`` の表を同じ書式で、
+      float、bool、q の列と int64 に収まる int の列を配列に、その他の列を
+      メタデータに書き出します。
+      :ref:`results_export_scan` を参照してください。
+    - **図。** ``plot_bands``\ 、 ``plot_chi_q``\ 、 ``plot_order``\ 、
+      ``plot_gap``\ 、 ``plot_scan``\ は、バンド、感受率、秩序変数、ギャップ、
+      スキャン表の列を matplotlib の図として描きます
+      （ ``pip install "hwave[plot]"``\ ）。 :doc:`results_plots` を参照して
+      ください。
 
 - 初期状態の候補（プレビュー）
 
@@ -561,3 +577,4 @@
    results_scan
    results_symmetry
    results_export
+   results_plots

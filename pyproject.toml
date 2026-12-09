@@ -53,10 +53,16 @@ h5py = {version = ">=3.11,<4", optional = true}
 # (released 2026-11-30, younger than two weeks; raise after 2026-12-14 once verified)
 pandas = {version = ">=2.2.2,<3.1.2", optional = true}
 
+# Optional: the plots of hwave.results (plot_bands, plot_scan, ...) draw with matplotlib.
+# Checked before use (hwave.results._optional). Install with: pip install "hwave[plot]"
+# matplotlib: 3.8.4 is the first release built for numpy 2; 4.x unknown
+matplotlib = {version = ">=3.8.4,<4", optional = true}
+
 [tool.poetry.extras]
 ir = ["sparse-ir"]
 threads = ["threadpoolctl"]
 export = ["xarray", "h5netcdf", "h5py", "pandas"]
+plot = ["matplotlib"]
 
 [tool.poetry.group.dev.dependencies]
 flake8 = "^6.0.0"

@@ -470,5 +470,132 @@ class TestNetcdfWriter(_NetcdfCase):
             self.assertEqual(set(f.dimensions), {"e__dim_n"})
 
 
+class TestNetcdfShared(_NetcdfCase):
+    """Masks, arrays without a unit and the array store's cleanup, the parts
+    of the writer the export of a scan table uses."""
+
+    def test_netcdf_mask_only_for_masks(self):
+        need(self, "export")
+        from hwave.results import _export_registry as reg
+        self.assertEqual(reg.ROLE_MASK, "mask")
+        self.assertEqual(reg.missing_name("s__a"), "s__a__missing")
+        for bad in ("s__a__missing", "s__real", "s", "s__A", None):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                reg.missing_name(bad)
+        # the registry never makes a static or dynamic name ending with missing
+        with self.assertRaises(ValueError):
+            reg.array_name("s", "a__missing")
+        with self.assertRaises(ValueError):
+            reg.array_name("s", "a", "missing")
+        _netcdf._check_name("s__a__missing", mask=True)
+        for name, mask in (("s__a__missing", False), ("s__a", True),
+                           ("s__missing", True), ("s__real__missing", True),
+                           ("s__a__imag__missing", True)):
+            with self.subTest(name=name, mask=mask), self.assertRaises(ValueError):
+                _netcdf._check_name(name, mask=mask)
+
+        data = _Spec("a", ["row"])
+        mask = _Spec("a__missing", ["row"], role="mask")
+        values = np.array([1, 0, 3])
+        missing = np.array([False, True, False])
+        w = _netcdf.NetcdfWriter(self.tmp / "m.nc", {"format": "x"})
+        self.addCleanup(w.close)
+        # a mask role only for a name ending with missing, a missing name
+        # only for a mask
+        with self.assertRaisesRegex(ValueError, "reserved part 'missing'"):
+            w.write_entry("s", [("s__a", values, data, None, None),
+                                ("s__a__missing", missing, data, None, None)])
+        with self.assertRaises(ValueError):
+            w.write_entry("s", [("s__a", values, data, None, None),
+                                ("s__b", missing, mask, None, None)])
+        # a mask is bool and masks an array of its own entry
+        with self.assertRaises(RuntimeError):
+            w.write_entry("s", [("s__a", values, data, None, None),
+                                ("s__a__missing", missing.astype(int), mask, None, None)])
+        with self.assertRaises(RuntimeError):
+            w.write_entry("s", [("s__a__missing", missing, mask, None, None)])
+        self.assertEqual(w.variables, 0)
+        self.assertEqual(w.dimensions, 0)
+        records = w.write_entry("s", [("s__a", values, data, None, None),
+                                      ("s__a__missing", missing, mask, None, None)])
+        self.assertEqual(records["s__a__missing"],
+                         {"netcdf": {"name": "s__a__missing"}, "netcdf_coordinate": None})
+        w.close()
+        f = self.h5file(self.tmp / "m.nc")
+        var = f.variables["s__a__missing"]
+        self.assertEqual(var.dtype, np.int8)
+        self.assertEqual(dict(var.attrs), {
+            "units": "dimensionless", "entry": "s", "field": "a__missing",
+            "description": "", "mask_of": "s__a", "dtype": "bool"})
+        np.testing.assert_array_equal(var[...], missing.astype(np.int8))
+        self.assertNotIn("mask_of", f.variables["s__a"].attrs)
+        import xarray as xr
+        with xr.open_dataset(self.tmp / "m.nc", engine="h5netcdf") as ds:
+            self.assertEqual(ds["s__a__missing"].dtype, np.bool_)
+            np.testing.assert_array_equal(ds["s__a__missing"].values, missing)
+
+    def test_netcdf_units_none_omitted(self):
+        need(self, "export")
+        w = _netcdf.NetcdfWriter(self.tmp / "u.nc", {"format": "x"}, units_required=False)
+        self.addCleanup(w.close)
+        w.write_entry("s", [("s__a", np.zeros(2), _Spec("a", ["row"], units=None),
+                             None, None),
+                            ("s__b", np.zeros(2), _Spec("b", ["row"]), None, None)])
+        w.close()
+        f = self.h5file(self.tmp / "u.nc")
+        self.assertNotIn("units", f.variables["s__a"].attrs)
+        self.assertEqual(list(f.variables["s__a"].attrs),
+                         ["entry", "field", "description"])
+        self.assertEqual(f.variables["s__b"].attrs["units"], "dimensionless")
+        # a run export keeps requiring a unit on every array
+        w2 = _netcdf.NetcdfWriter(self.tmp / "v.nc", {"format": "x"})
+        self.addCleanup(w2.close)
+        with self.assertRaises(TypeError):
+            w2.write_entry("s", [("s__a", np.zeros(2), _Spec("a", ["row"], units=None),
+                                  None, None)])
+
+    def test_store_netcdf_global_attr_failure(self):
+        need(self, "export")
+        import h5netcdf
+        import h5py
+        dest = self.tmp / "out"
+
+        def open_files():
+            return len(h5py.h5f.get_obj_ids(types=h5py.h5f.OBJ_FILE))
+
+        before = open_files()
+        with mock.patch.object(h5netcdf.attrs.Attributes, "__setitem__",
+                               side_effect=OSError(errno.ENOSPC, "full")):
+            with self.assertRaises(OSError) as cm:
+                hr.export(copy_fixture("uhfk_u8"), dest, fmt="netcdf")
+        self.assertEqual(cm.exception.errno, errno.ENOSPC)
+        self.assert_nothing_left(dest)
+        self.assertEqual(open_files(), before)
+
+    def test_store_close_idempotent_netcdf(self):
+        need(self, "export")
+        stage = self.tmp / "stage"
+        stage.mkdir()
+        from hwave.results import _export_registry as reg
+        spec = reg.ArraySpec(field="a", dims=("n",), units="dimensionless")
+        store = _export._ArrayStore(stage, "netcdf", "scan")
+        store.write("s", [("s__a", np.arange(3.0), spec, None, None)])
+        self.assertEqual(store.records["s__a"]["netcdf"], {"name": "s__a"})
+        files = store.close()
+        self.assertEqual(files, {"arrays.npz": {"members": 1},
+                                 "arrays.nc": {"variables": 1, "dimensions": 1,
+                                               "writer": "h5netcdf"}})
+        self.assertIs(store.close(), files)
+        store.abort()
+        f = self.h5(stage)
+        self.assertEqual(f.attrs["content"], "scan")
+
+    def h5file(self, path):
+        import h5netcdf
+        f = h5netcdf.File(path, "r")
+        self.addCleanup(f.close)
+        return f
+
+
 if __name__ == "__main__":
     unittest.main()

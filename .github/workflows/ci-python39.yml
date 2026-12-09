@@ -120,22 +120,36 @@ jobs:
     - name: Install project and dependencies
       run: poetry install --no-interaction --with dev
 
+    - name: Write the pip constraints of this job
+      # Every leg. The constraints file holds back the releases younger than
+      # two weeks (.github/pip-holdbacks.txt, each line with its removal
+      # date) and, on the numpy < 2 leg, the numpy pins appended by the next
+      # step. PIP_CONSTRAINT is read by the pip installs after Poetry (the
+      # extras and sparse-ir), not by Poetry's own install: the core
+      # dependencies Poetry resolves are outside this policy. The published
+      # extras stay broad; only this job holds a young release back.
+      run: |
+        cp .github/pip-holdbacks.txt "$RUNNER_TEMP/pip-constraints.txt"
+        echo "PIP_CONSTRAINT=$RUNNER_TEMP/pip-constraints.txt" >> "$GITHUB_ENV"
+        cat "$RUNNER_TEMP/pip-constraints.txt"
+
     - name: Pin numpy for this leg
       # Only the numpy < 2 leg. pip, not Poetry, so the pin does not touch
       # pyproject.toml; the "Verify installation" step prints what was
       # actually installed and the assertion below fails the leg if the
       # pin did not take (a cached venv with the wrong major, say).
       #
-      # The pins also go into a pip constraints file (PIP_CONSTRAINT), so no
-      # later pip install of the job (sparse-ir, the extras) can lift them:
-      # SciPy 1.18 requires numpy 2, and a resolver that installs it for a
-      # dependency upgrades numpy with it. SciPy < 1.18 still supports
-      # numpy 1.26.
+      # The pins are appended to the pip constraints file written above
+      # (PIP_CONSTRAINT), so no later pip install of the job (sparse-ir, the
+      # extras) can lift them: SciPy 1.18 requires numpy 2, and a resolver
+      # that installs it for a dependency upgrades numpy with it. SciPy < 1.18
+      # still supports numpy 1.26.
       if: matrix.numpy != ''
       run: |
-        printf '%s\n' "numpy${{ matrix.numpy }}" "scipy<1.18" > "$RUNNER_TEMP/numpy-pin.txt"
-        echo "PIP_CONSTRAINT=$RUNNER_TEMP/numpy-pin.txt" >> "$GITHUB_ENV"
-        poetry run pip install -c "$RUNNER_TEMP/numpy-pin.txt" "numpy${{ matrix.numpy }}" "scipy<1.18"
+        # The leading newline keeps the pins on their own lines even when the
+        # last line of the hold-backs file has no newline.
+        printf '\n%s\n' "numpy${{ matrix.numpy }}" "scipy<1.18" >> "$RUNNER_TEMP/pip-constraints.txt"
+        poetry run pip install -c "$RUNNER_TEMP/pip-constraints.txt" "numpy${{ matrix.numpy }}" "scipy<1.18"
         poetry run python -c "import numpy; v = numpy.__version__; assert int(v.split('.')[0]) < 2, f'expected numpy < 2 on this leg, got {v}'"
 
     - name: Provision the reference revision for the compatibility comparisons
@@ -203,18 +217,25 @@ jobs:
     - name: Install optional dependencies (IR basis)
       run: poetry run pip install sparse-ir
 
-    - name: Install the optional extras of hwave.results (export)
+    - name: Install the optional extras of hwave.results (export, plot)
       # pip, not poetry: the lock cannot express the numpy<2 leg (it pins numpy 2.x);
       # -U because the cached venv keeps old versions; the numpy pin goes into the
       # same command so the resolver keeps numpy 1.26 on that leg (pandas 3.0.6 there).
       # Placed after "Install project and dependencies" on purpose: these packages
-      # are the pyproject extra "export", and a poetry install that does not request
+      # are the pyproject extras "export" and "plot", and a poetry install that does not request
       # it removes them from a restored venv, so they are reinstalled here every run.
       run: |
-        reqs="$(poetry run python tests/_extras_requirements.py export)"
+        reqs="$(poetry run python tests/_extras_requirements.py export plot)"
         pin=""; if [ -n "${{ matrix.numpy }}" ]; then pin="numpy${{ matrix.numpy }}"; fi
         poetry run pip install -U $reqs $pin
-        poetry run python -c "import importlib.metadata as m; [print(p, m.version(p)) for p in ('numpy', 'xarray', 'pandas', 'h5netcdf', 'h5py')]"
+        # contourpy and fonttools are transitive (through matplotlib): one that
+        # is not installed is printed as absent instead of failing the step.
+        poetry run python -c "import importlib.metadata as m
+        for p in ('numpy', 'xarray', 'pandas', 'h5netcdf', 'h5py', 'matplotlib', 'contourpy', 'fonttools'):
+            try:
+                print(p, m.version(p))
+            except m.PackageNotFoundError:
+                print(p, 'absent')"
         echo "HWAVE_REQUIRE_EXTRAS=1" >> "$GITHUB_ENV"
 
     - name: Verify installation
@@ -423,14 +444,25 @@ jobs:
     - name: Install project and dependencies
       run: poetry install --no-interaction --with dev
 
+    - name: Write the pip constraints of this job
+      # Every leg; see the same step of the `test` job (the young releases of
+      # .github/pip-holdbacks.txt are held back for the pip installs after
+      # Poetry).
+      run: |
+        cp .github/pip-holdbacks.txt "$RUNNER_TEMP/pip-constraints.txt"
+        echo "PIP_CONSTRAINT=$RUNNER_TEMP/pip-constraints.txt" >> "$GITHUB_ENV"
+        cat "$RUNNER_TEMP/pip-constraints.txt"
+
     - name: Pin numpy for this leg
       # Only the numpy < 2 leg; see the same step of the `test` job (the
-      # constraints file keeps sparse-ir from lifting the pin).
+      # pins are appended to the constraints file written above, which keeps
+      # sparse-ir from lifting them).
       if: matrix.numpy != ''
       run: |
-        printf '%s\n' "numpy${{ matrix.numpy }}" "scipy<1.18" > "$RUNNER_TEMP/numpy-pin.txt"
-        echo "PIP_CONSTRAINT=$RUNNER_TEMP/numpy-pin.txt" >> "$GITHUB_ENV"
-        poetry run pip install -c "$RUNNER_TEMP/numpy-pin.txt" "numpy${{ matrix.numpy }}" "scipy<1.18"
+        # The leading newline keeps the pins on their own lines even when the
+        # last line of the hold-backs file has no newline.
+        printf '\n%s\n' "numpy${{ matrix.numpy }}" "scipy<1.18" >> "$RUNNER_TEMP/pip-constraints.txt"
+        poetry run pip install -c "$RUNNER_TEMP/pip-constraints.txt" "numpy${{ matrix.numpy }}" "scipy<1.18"
         poetry run python -c "import numpy; v = numpy.__version__; assert int(v.split('.')[0]) < 2, f'expected numpy < 2 on this leg, got {v}'"
 
     - name: Provision the reference revision for the compatibility comparisons

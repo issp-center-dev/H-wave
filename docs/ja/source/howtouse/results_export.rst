@@ -12,6 +12,9 @@
 ``arrays.npz`` には numpy と ``json`` モジュール、 ``arrays.nc`` には xarray が
 あれば十分です。H-wave で計画中の MCP（Model Context Protocol）のツールも、
 この書式で結果を受け渡します。
+``hwave.results.export_scan`` は多数の計算の表（ ``hwave.results.scan`` の結果）を
+同じ書式で、内容 ``"scan"`` として書き出します（ :ref:`results_export_scan` を
+参照）。
 
 このページの前半は使い方、後半の `書式の仕様`_ は第 1 版の仕様です。
 
@@ -261,11 +264,346 @@ bool の配列は bool として戻ります（属性 ``dtype = "bool"`` を付�
 として保存されています）。保存されたとおりの値（int8 の 0 と 1、座標も普通の
 変数として）を見るには ``xr.open_dataset(..., decode_cf=False)`` で開きます。
 
+.. _results_export_scan:
+
+スキャン表
+==========
+
+``export_scan`` は ``ScanTable``\ （ ``scan`` の結果。 :doc:`results_scan` を
+参照）を同じ書式のデータセットとして、 ``content = "scan"`` で書き出します。
+``metadata.json``\ 、 ``arrays.npz``\ 、 ``fmt="netcdf"`` なら ``arrays.nc`` です。
+書き出すのは表だけで、計算の出力ファイルを読み直すことも、入力ファイルを
+コピーすることもありません。
+
+.. code-block:: python
+
+   import hwave.results as hr
+
+   table = hr.scan(hr.find_runs("runs"), params=["T"],
+                   observables=["lambda", "chi_s_max", "chi_s_min_static"])
+   out = hr.export_scan(table, "scan_export")
+
+export_scan の引数
+------------------
+
+.. code-block:: python
+
+   hr.export_scan(table, dest, *, fmt="npz", deterministic=False, units=None)
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - 引数
+     - 意味
+   * - ``table``
+     - ``ScanTable``\ 。それ以外は ``TypeError`` です。
+       ``table.meta["builtin_columns"]`` が、異なる列名のタプルで、それぞれが
+       組み込みの観測量で列の型が組み込みの型と同じ、という条件を満たさなければ
+       ``ValueError`` です。
+   * - ``dest``
+     - 新しいディレクトリ。 ``export`` と同じく、存在してはならず
+       （ ``FileExistsError``\ ）、親はディレクトリでなければなりません
+       （ ``FileNotFoundError``\ ）。
+   * - ``fmt``
+     - ``"npz"`` または ``"netcdf"``\ 。 ``"netcdf"`` には extra ``export`` が
+       必要です（ `NetCDF のための追加パッケージ`_ ）。
+   * - ``deterministic``
+     - ``True``\ : 時刻と環境を書きません（ `決定性`_ ）。一つの表を
+       ``/tmp/a/out`` と ``/tmp/b/out`` に書き出すと、 ``metadata.json`` と
+       ``arrays.npz`` は同一になります。
+   * - ``units``
+     - ``None``\ 、または列名から `単位`_ の単位キー（単位を消すときは
+       ``None``\ ）への対応。単位を取るのは ``int``\ 、 ``float``\ 、 ``q`` の
+       列だけで、 ``q`` の列は ``reciprocal_fractional`` か ``inverse_length``
+       だけを取ります。列でない名前、語彙にない単位、別の型の列は
+       ``ValueError``\ 、対応（mapping）でない値は ``TypeError`` です。
+
+何かを作る前にすべての引数を調べ、最初のファイルを書く前にメタデータのすべての
+値を変換します。どのエラーでも何も残さず、エラーをそのまま送出します。
+``export_scan`` は警告を出しません。一時ディレクトリに書いて名前を変える
+手順は計算の書き出しと同じです（ `書き出し先と一時ディレクトリ`_ ）。
+
+スキャンの列
+------------
+
+各列は、その型（ ``table.types[name]``\ ）に応じて配列か、メタデータの値の
+リストになります:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 37 45
+
+   * - 型
+     - 保存のしかた
+     - 欠けたセル
+   * - ``float``
+     - ``scan__<part>``\ 、float64 ``[row]``
+     - NaN。表の NaN の値も NaN なので、二つは区別できません（表自身も
+       区別できません）。
+   * - ``int``\ （すべての値が int64 に収まる）
+     - ``scan__<part>``\ 、int64 ``[row]`` と、マスク
+       ``scan__<part>__missing``\ 、bool ``[row]``\ （常に書かれる）
+     - 配列では 0、マスクでは True。
+   * - ``int``\ （int64 に収まらない値がある）
+     - メタデータ: ``scan.columns[i].values``
+     - ``null``\ 。その列の存在する値は\ **すべて**\ 、int64 に収まる値も含めて
+       ``{"integer": "<符号を含む 10 進の数字>"}`` と書かれ、記録の ``note`` が
+       そう告げます。
+   * - ``bool``
+     - ``scan__<part>``\ 、bool ``[row]`` と、そのマスク
+       ``scan__<part>__missing``
+     - 配列では False、マスクでは True。
+   * - ``q``
+     - ``scan__<part>``\ 、float64 ``[row, basis]``
+     - NaN の行。
+   * - ``str``\ 、 ``object``
+     - メタデータ: ``scan.columns[i].values``
+     - ``null``\ 。
+
+マスクがあるのは ``int`` と ``bool`` の列だけです。 ``float`` と ``q`` の列は
+欠けたセルを NaN で示します。
+
+メタデータの値は、各セルを次のように変換したあと、JSON の規則
+（ `JSON の値と上限`_ ）で書きます。 ``datetime`` は
+``{"isoformat": "...", "type": "datetime"}``\ 、 ``date`` と ``time`` は
+``"type": "date"`` または ``"time"`` の同じ形、タプルは要素ごとに変換した
+リスト、int64 に収まらない整数は ``{"integer": "<数字>"}`` です。この変換は
+列のセルにだけ適用します。 ``scan.meta`` は一般の JSON の規則に従い、大きな
+整数も JSON の数のままです。
+
+すべての配列の行 ``i`` は、表、 ``values`` のリスト、 ``scan.row_paths`` の
+行 ``i`` です。行の座標はありません。
+
+スキャンの配列の名前
+--------------------
+
+配列は ``scan__<part>``\ （マスクは ``scan__<part>__missing``\ ）、次元は
+``scan__dim_row`` と、 ``q`` の列があるときだけ ``scan__dim_basis`` です。
+``<part>`` は列名を名前の部分にしたもので、小文字にし、 ``[a-z0-9]`` 以外の
+文字の並びをそれぞれ一つの ``_`` にし、先頭と末尾の ``_`` を除きます（何も
+残らなければ ``x``\ ）。 ``dim_`` で始まる部分には接頭辞 ``x_`` を付け、
+``real``\ 、 ``imag``\ 、 ``missing`` には ``_2`` を付け、前の列が使った部分には
+``_2``\ 、 ``_3``\ 、…（空いている最初の番号）を付けます。そのため部分は前の
+列に依存します。配列の名前は組み立てず、 ``scan.columns`` の記録を ``name`` で
+選び、その ``array`` の欄（マスクは ``missing_array``\ ）を読んでください。
+``column_original`` は、列名が部分と違うとき（ ``T`` → ``t``\ ）は
+列名、同じなら ``null`` です。
+
+スキャンの単位
+--------------
+
+``table.meta["builtin_columns"]`` にある列（ ``scan`` が組み込みの観測量で
+読んだ列）は、その観測量の単位を ``units_source = "builtin"`` で持ちます。
+``units=`` は ``int``\ 、 ``float``\ 、 ``q`` のどの列の単位も設定または消去
+します（ ``units_source = "argument"``\ ）。それ以外の列、つまり独自の列、
+パラメータ、手で作った表（ ``builtin_columns`` がない）のすべての列では、
+``units`` と ``units_source`` は ``null`` です。組み込みの単位:
+
+.. _results_export_scan_units:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 32 38 30
+
+   * - 列
+     - 単位
+     - q の範囲
+   * - ``scf_status``
+     - なし
+     -
+   * - ``scf_converged``
+     - なし
+     -
+   * - ``scf_residual``
+     - ``dimensionless``
+     -
+   * - ``scf_iterations``
+     - ``dimensionless``
+     -
+   * - ``energy_total``
+     - ``energy``
+     -
+   * - ``ncond``
+     - ``electrons``
+     -
+   * - ``mu``
+     - ``energy``
+     -
+   * - ``m_uniform``
+     - ``hbar``
+     -
+   * - ``m_staggered``
+     - ``hbar``
+     -
+   * - ``m_ordering_q``
+     - ``reciprocal_fractional``
+     - ``(-1/2, 1/2]``
+   * - ``mean_local_moment``
+     - ``hbar``
+     -
+   * - ``charge_order``
+     - ``electrons``
+     -
+   * - ``charge_order_q``
+     - ``reciprocal_fractional``
+     - ``(-1/2, 1/2]``
+   * - ``lambda``
+     - ``dimensionless``
+     -
+   * - ``chi_s_max``
+     - ``inverse_energy_per_cell``
+     -
+   * - ``chi_s_max_q``
+     - ``reciprocal_fractional``
+     - ``[-1/2, 1/2)``
+   * - ``chi_s_min_static``
+     - ``inverse_energy_per_cell``
+     -
+   * - ``chi_c_max``
+     - ``inverse_energy_per_cell``
+     -
+   * - ``chi_c_max_q``
+     - ``reciprocal_fractional``
+     - ``[-1/2, 1/2)``
+   * - ``chi_c_min_static``
+     - ``inverse_energy_per_cell``
+     -
+   * - ``gap_symmetry``
+     - なし
+     -
+   * - ``gap_symmetry_weight``
+     - ``dimensionless``
+     -
+
+``q`` の列の範囲（ ``q_range``\ ）は、単位が ``reciprocal_fractional`` のままの
+ときだけ記録されます。 ``units=`` で ``inverse_length`` にすると消えます。
+マスクの単位は ``dimensionless`` です。単位のない列は、列と配列の記録で
+``units: null`` となり、その NetCDF 変数には ``units`` 属性がありません。
+
+metadata.json の scan ブロック
+------------------------------
+
+スキャンの書き出しの最上位のキーは次の順です: ``format``\ 、
+``format_version``\ 、 ``content``\ （ ``"scan"``\ ）、 ``reader_version``\ 、
+``hwave_version``\ 、 ``created``\ 、 ``deterministic``\ 、 ``options``
+（ ``fmt`` と ``units``\ 。引数を JSON の規則で書いたもの、または ``null``\ ）、
+``paths``\ 、 ``files``\ 、 ``conventions``\ 、 ``scan``\ 、 ``arrays``\ 、
+``truncation_notes``\ 、 ``environment``\ 。 ``files``\ 、 ``arrays``\ 、
+``truncation_notes``\ 、 ``environment`` は計算の書き出しと同じです。
+``conventions`` は ``units``\ 、 ``names``\ 、 ``bool_netcdf``\ 、 ``roles``\ 、
+``missing``\ 、 ``paths``\ 、 ``json`` を持ち、この節の規則を文で述べます。
+
+``scan`` は次のキーをこの順に持ちます:
+
+- ``rows``\ : 行の数。
+- ``row_path_column``\ : 表に ``path`` という名前の ``str`` の列があれば
+  （ ``scan`` の表には必ずあります） ``"path"``\ 、なければ ``null``\ 。
+- ``row_paths``\ : 行ごとに、 ``path`` のセルが絶対パスならそのパスマップの
+  キー。欠けたセル、相対的な文字列で与えたパス（開けなかった対象は与えた
+  文字列のままです）、パスの列のない表では ``null``\ 。
+- ``builtin_columns``\ : ``table.meta["builtin_columns"]`` をリストにしたもの
+  （なければ ``[]``\ ）。
+- ``columns``\ : 列ごとに一つの記録を表の順に並べたもの。キーはちょうど次の
+  とおりで、この順です: ``name``\ 、 ``type``\ 、 ``part``\ 、
+  ``column_original``\ 、 ``storage``\ （ ``"array"`` または ``"metadata"``\ ）、
+  ``array`` と ``missing_array``\ （配列名または ``null``\ ）、 ``units``\ 、
+  ``units_source``\ （ ``"builtin"``\ 、 ``"argument"``\ 、 ``null``\ ）、
+  ``q_range``\ （文字列または ``null``\ ）、 ``values``\ （メタデータに保存する
+  ときはリスト、そうでなければ ``null``\ ）、 ``undefined_rows``\ （観測量が
+  その計算に当てはまらない行、 ``table.undefined[name]``\ 。なければ
+  ``[]``\ ）、 ``note``\ （文字列または ``null``\ ）。
+- ``problems``\ : ``table.problems``\ 。それぞれキー ``row``\ 、 ``column``\ 、
+  ``columns``\ 、 ``kind``\ 、 ``severity``\ 、 ``message``\ 、 ``exception`` を
+  この順に持ちます。
+- ``meta``\ : ``table.meta`` を JSON の規則で書いたもの。パスの値はパスマップの
+  キーになります。
+
+``scan`` のリストは要素ごとに組み立てるので、JSON の規則のリストの上限は要素に
+かかり、リストそのものにはかかりません。大きさの上限に合わせて置き換えられる
+のは ``scan.meta`` だけです（エラーのヒントは "export fewer rows or
+columns"）。
+
+``arrays`` の記録は ``entry = "scan"`` で、 ``role`` は ``"data"`` か
+``"mask"`` です。 ``metadata.json`` では、マスクは
+``scan.columns[*].missing_array`` で列に結び付けられ、 ``arrays`` の記録には
+``mask_of`` がありません。 ``mask_of`` は NetCDF の変数の属性だけです:
+``arrays.nc`` ではマスクは int8 の変数で、属性 ``dtype = "bool"`` と
+``mask_of``\ （マスクする配列の名前、例 ``scan__nmat``\ ）を持ちます。座標は
+ありません。
+
+スキャンのパス
+--------------
+
+スキャンには根のディレクトリがありません。 ``paths.source_root`` と
+``paths.source_root_absolute`` は ``null`` です。 ``paths.files`` は、絶対パスの
+行のパスと ``table.meta`` のパスのすべてを（パスマップのキー、つまり字句的に
+正規化した絶対 POSIX パス。シンボリックリンクは解決しない）、
+``{"export_relative": <書き出し先ディレクトリからの相対パス。別のドライブでは
+null>, "outside_root": null}`` に対応させます。相対パスは、計算の場合と同じく、
+書き出し先ディレクトリの実際の位置から始まります。
+
+スキャンの書き出しにないもの
+----------------------------
+
+計算の書き出しと比べると、スキャンの書き出しには ``input/`` ディレクトリが
+なく（何もコピーもハッシュもしない）、 ``inventory_schema_version``\ 、
+``source``\ 、 ``entries``\ 、
+``skipped``\ 、 ``not_exported``\ 、 ``inputs``\ 、 ``changed_during_export``\ 、
+``inventory`` のキーもありません。値は表だけから来ます。各計算の配列が必要なら、
+計算ごとに ``export`` で書き出してください。
+
+スキャンの書き出しを読む
+------------------------
+
+numpy と json で（ :doc:`results_plots` の計算例の ``scan`` の書き出し）:
+
+.. code-block:: python
+
+   import json
+   import numpy as np
+
+   with open("analysis/scan/metadata.json", encoding="utf-8") as f:
+       meta = json.load(f)
+   assert meta["format"] == "hwave-results-export" and meta["content"] == "scan"
+   arrays = np.load("analysis/scan/arrays.npz")
+   columns = {c["name"]: c for c in meta["scan"]["columns"]}
+
+   def column(name):
+       """列の値: 配列（欠けたところはマスク）またはリスト。"""
+       c = columns[name]
+       if c["storage"] == "metadata":
+           return c["values"]                 # 欠けたところは None
+       values = arrays[c["array"]]
+       if c["missing_array"] is not None:     # int と bool の列
+           return np.ma.masked_array(values, mask=arrays[c["missing_array"]])
+       return values                          # float と q: 欠けたところは NaN
+
+   print(column("T"), column("lambda"))   # [0.25 0.3  0.35] [0.2237677  0.17493452 0.13987165]
+   print(column("gap_symmetry"))          # ['B1', 'B1', 'B1']
+   print(columns["chi_s_max"]["units"])   # inverse_energy_per_cell
+
+xarray で（ ``fmt="netcdf"`` の書き出しから）:
+
+.. code-block:: python
+
+   import xarray as xr
+
+   # params=["T", "Nmat"] でスキャンし（scan__nmat のため）、
+   # export_scan(table, "scan_export", fmt="netcdf") で書き出した表を仮定
+   ds = xr.open_dataset("scan_export/arrays.nc", engine="h5netcdf")
+   lam = ds["scan__lambda"]                    # 次元 scan__dim_row
+   print(lam.values, lam.attrs["units"])       # dimensionless
+   # int の列とそのマスク: 欠けたところは NaN
+   nmat = ds["scan__nmat"].where(~ds["scan__nmat__missing"])
+   ds.close()
+
 書式の仕様
 ==========
 
 この節は ``hwave-results-export`` 第 1 版の、内容 ``"run"``\ （一つの計算）の
-仕様です。読む側はまず ``format``\ 、 ``format_version``\ 、 ``content`` を
+仕様です。内容 ``"scan"`` の仕様は :ref:`results_export_scan` にあります。
+読む側はまず ``format``\ 、 ``format_version``\ 、 ``content`` を
 確かめてください。
 
 ファイル
@@ -293,8 +631,9 @@ metadata.json の最上位
    * - キー
      - 値
    * - ``format``\ 、 ``format_version``\ 、 ``content``
-     - ``"hwave-results-export"``\ 、 ``1``\ 、 ``"run"``\ （ ``"scan"`` は
-       多数の計算の表のために予約されています。計画中）。
+     - ``"hwave-results-export"``\ 、 ``1``\ 、 ``"run"``\ （スキャン表の
+       書き出しでは ``"scan"`` で、キーは :ref:`results_export_scan` の
+       とおりです）。
    * - ``reader_version``\ 、 ``inventory_schema_version``\ 、 ``hwave_version``
      - ``hwave.results`` の読み込み関数の版（ ``"1"``\ ）、埋め込んだ一覧の版
        （ ``1``\ ）、H-wave の版（書き出したコードの ``hwave.__version__``\ 。

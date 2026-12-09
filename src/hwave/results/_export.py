@@ -2,11 +2,14 @@
 
 :func:`export` validates its arguments, opens the run, calls the reader of
 each applicable registry entry (``_export_registry``), streams the arrays
-into ``arrays.npz`` (:class:`_NpzWriter`) and, with ``fmt="netcdf"``, into
-``arrays.nc`` (``_netcdf.NetcdfWriter``), and writes ``metadata.json`` last
-(the JSON rule :class:`_Json`, the limits, :func:`_fit`), all in a staging
-directory next to the destination (:func:`_stage`) that is renamed into
-place at the end (:func:`_finish`). Besides, the module holds:
+through the array store (:class:`_ArrayStore`) into ``arrays.npz``
+(:class:`_NpzWriter`) and, with ``fmt="netcdf"``, into ``arrays.nc``
+(``_netcdf.NetcdfWriter``), and writes ``metadata.json`` last (the header
+:func:`_header`, the JSON rule :class:`_Json`, the limits, :func:`_fit`),
+all in a staging directory next to the destination (:func:`_stage`) that
+is renamed into place at the end (:func:`_finish`); :func:`_write_staged`
+holds that sequence and its cleanup, shared with the export of a scan
+table. Besides, the module holds:
 
 * the **input records** (:func:`_input_records`): the input TOML and the
   interaction files of the run, hashed and (with ``copy_inputs``) copied
@@ -96,17 +99,21 @@ class _PathMap:
     absolute POSIX otherwise; ``os.path.normpath`` of the absolute path,
     so ``..`` is removed lexically). :meth:`files` gives, per key, the
     POSIX path relative to the export directory (null across drives) and
-    whether the file is outside the root."""
+    whether the file is outside the root.
+
+    A map without a root (``root=None``, the export of a scan table) keys
+    every path by its absolute POSIX form, and ``outside_root`` is None."""
 
     def __init__(self, root):
-        self.rule = _PathRule(root)
+        self.rule = None if root is None else _PathRule(root)
         self._paths = {}
 
     def key(self, path):
         if path is None:
             return None
-        key = self.rule(path)
-        self._paths.setdefault(key, os.path.normpath(os.path.abspath(os.fspath(path))))
+        absolute = os.path.normpath(os.path.abspath(os.fspath(path)))
+        key = Path(absolute).as_posix() if self.rule is None else self.rule(path)
+        self._paths.setdefault(key, absolute)
         return key
 
     def files(self, dest):
@@ -119,7 +126,8 @@ class _PathMap:
             except ValueError:                  # another drive (Windows)
                 relative = None
             out[key] = {"export_relative": relative,
-                        "outside_root": self.rule.outside(path)}
+                        "outside_root": (None if self.rule is None
+                                         else self.rule.outside(path))}
         return out
 
 
@@ -697,46 +705,88 @@ def _dumps(meta):
     return json.dumps(meta, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
 
 
-def _fit(meta, json_):
+#: the blocks of a run's metadata that :func:`_fit` may replace, in order
+_ENTRY_BLOCKS = (("entries", "*", "meta"), ("entries", "*", "fields"))
+#: what the error of :func:`_fit` names as truncated, and advises, for a run
+_ENTRY_WHAT = "the meta and fields of every entry"
+_ENTRY_HINT = "export fewer entries (include=)"
+
+
+def _fit_candidates(meta, block):
+    """``[(container, key, pointer, entry)]`` of the values at the key path
+    ``block`` of ``meta``: ``"*"`` stands for every key of a mapping (that
+    key is the ``entry`` of the candidate, None without a ``"*"``); a path
+    that does not reach a value gives no candidate."""
+    found = [(meta, "", None)]
+    for step in block[:-1]:
+        nxt = []
+        for value, pointer, entry in found:
+            if not isinstance(value, Mapping):
+                continue
+            if step == "*":
+                nxt.extend((item, _pointer(pointer, key), key)
+                           for key, item in value.items())
+            elif step in value:
+                nxt.append((value[step], _pointer(pointer, step), entry))
+        found = nxt
+    last = block[-1]
+    return [(value, last, _pointer(pointer, last), entry)
+            for value, pointer, entry in found
+            if isinstance(value, Mapping) and last in value]
+
+
+def _fit(meta, json_, blocks=_ENTRY_BLOCKS, *, hint=_ENTRY_HINT):
     """The text of ``metadata.json``: when it exceeds :data:`_MAX_TOTAL`
-    bytes, the ``meta`` blocks of the entries, then their ``fields``, are
-    replaced, largest first by their compact JSON size, until it fits (each
-    noted in ``truncation_notes``, whose earlier records inside a replaced
-    block are dropped). A replacement is kept only when the written file
-    (indented, with its updated notes) becomes smaller; otherwise the block
-    and the notes are restored. ValueError when it still does not fit."""
+    bytes, the values at the key paths ``blocks`` (in their order; ``"*"``
+    stands for every key of a mapping, default: the ``meta`` blocks of the
+    entries, then their ``fields``) are replaced, within one key path
+    largest first by their compact JSON size, until it fits (each noted in
+    ``truncation_notes``, with the key ``"*"`` stood for as its ``entry``,
+    whose earlier records inside a replaced block are dropped). A
+    replacement is kept only when the written file (indented, with its
+    updated notes) becomes smaller; otherwise the block and the notes are
+    restored. ValueError, naming the blocks (the run's text for the
+    default blocks, else the dotted key paths such as ``scan.meta``) and
+    ending with ``hint``, when it still does not fit."""
     text = _dumps(meta)
     size = len(text.encode("utf-8"))
     if size <= _MAX_TOTAL:
         return text
-    for block in ("meta", "fields"):
-        sizes = sorted(((len(_canonical(entry[block]).encode("utf-8")), name)
-                        for name, entry in meta["entries"].items()),
+    for block in blocks:
+        sizes = sorted(((len(_canonical(container[key]).encode("utf-8")),
+                         "" if entry is None else entry, container, key, path, entry)
+                        for container, key, path, entry in _fit_candidates(meta, block)),
                        key=lambda item: (-item[0], item[1]))
-        for nbytes, name in sizes:
-            original, notes = meta["entries"][name][block], list(json_.notes)
-            meta["entries"][name][block] = {"truncated": {"kind": "size",
-                                                          "bytes": nbytes}}
+        for nbytes, _, container, key, path, entry in sizes:
+            original, notes = container[key], list(json_.notes)
+            container[key] = {"truncated": {"kind": "size", "bytes": nbytes}}
             # the notes of the block itself and of values inside it no
             # longer resolve (a block truncated whole by a limit included)
-            path = _pointer(_pointer("/entries", name), block)
             json_.notes[:] = [note for note in json_.notes
                               if note["json_path"] != path
                               and not note["json_path"].startswith(path + "/")]
-            json_._note(path, "size", name)
+            json_._note(path, "size", entry)
             new_text = _dumps(meta)
             new_size = len(new_text.encode("utf-8"))
             if new_size >= size:
                 # the replacement and its note do not shrink the file
-                meta["entries"][name][block] = original
+                container[key] = original
                 json_.notes[:] = notes
                 continue
             text, size = new_text, new_size
             if size <= _MAX_TOTAL:
                 return text
     raise ValueError("metadata.json would be {} bytes, more than the limit of {} bytes "
-                     "even with the meta and fields of every entry truncated; export "
-                     "fewer entries (include=)".format(size, _MAX_TOTAL))
+                     "even with {} truncated; {}".format(
+                         size, _MAX_TOTAL, _blocks_text(blocks), hint))
+
+
+def _blocks_text(blocks):
+    """The blocks of :func:`_fit` in prose: the run's text for the default
+    blocks, else the dotted key paths joined by "and"."""
+    if tuple(map(tuple, blocks)) == _ENTRY_BLOCKS:
+        return _ENTRY_WHAT
+    return " and ".join(".".join(block) for block in blocks)
 
 
 # --------------------------------------------------------------- validation
@@ -860,6 +910,23 @@ def _check_order_options(order_options):
     return out
 
 
+def _check_dest(dest):
+    """``dest`` as an absolute :class:`Path` of a new directory: TypeError
+    when it is not a path, FileExistsError when it exists (any path, an
+    empty directory or a dangling symlink included), FileNotFoundError when
+    its parent is not a directory."""
+    if not isinstance(dest, (str, os.PathLike)):
+        raise TypeError("dest must be a path, got {}".format(type(dest).__name__))
+    dest = Path(os.fspath(dest)).absolute()
+    if os.path.lexists(dest):
+        raise FileExistsError(errno.EEXIST, "the export destination exists; export "
+                              "writes a new directory", str(dest))
+    if not dest.parent.is_dir():
+        raise FileNotFoundError(errno.ENOENT, "the parent of the export destination is "
+                                "not an existing directory", str(dest.parent))
+    return dest
+
+
 def _validate(target, dest, *, fmt, include, copy_inputs, deterministic, legacy,
               with_vectors, order_options, point_group, lattice_tol, base_dir,
               input_file, strict):
@@ -911,15 +978,7 @@ def _validate(target, dest, *, fmt, include, copy_inputs, deterministic, legacy,
     else:
         raise TypeError("export a run: pass a Run, its input TOML file or its "
                         "directory, not a {}".format(type(target).__name__))
-    if not isinstance(dest, (str, os.PathLike)):
-        raise TypeError("dest must be a path, got {}".format(type(dest).__name__))
-    dest = Path(os.fspath(dest)).absolute()
-    if os.path.lexists(dest):
-        raise FileExistsError(errno.EEXIST, "the export destination exists; export "
-                              "writes a new directory", str(dest))
-    if not dest.parent.is_dir():
-        raise FileNotFoundError(errno.ENOENT, "the parent of the export destination is "
-                                "not an existing directory", str(dest.parent))
+    dest = _check_dest(dest)
     if fmt == "netcdf":
         _optional.check_extra("export", feature="export(fmt='netcdf')")
     return how, include, order_options, dest
@@ -986,11 +1045,158 @@ def _finish(stage, dest):
         raise
 
 
-def _netcdf_attrs():
-    """The global attributes of ``arrays.nc`` (strings and ints only)."""
+def _check_content(content):
+    if content not in EXPORT_CONTENTS:
+        raise ValueError("content must be one of {}, got {!r}".format(
+            ", ".join(map(repr, EXPORT_CONTENTS)), content))
+
+
+def _netcdf_attrs(content):
+    """The global attributes of ``arrays.nc`` of an export of ``content``
+    (one of :data:`EXPORT_CONTENTS`; strings and ints only)."""
+    _check_content(content)
     return {"format": EXPORT_FORMAT, "format_version": EXPORT_FORMAT_VERSION,
-            "content": "run", "metadata_file": "metadata.json",
+            "content": content, "metadata_file": "metadata.json",
             "complex_rule": _COMPLEX_NETCDF_TEXT, "bool_rule": _BOOL_NETCDF_TEXT}
+
+
+def _header(content, *, deterministic):
+    """The first keys of ``metadata.json``, in order: ``format``,
+    ``format_version``, ``content``, ``reader_version`` (for a run then
+    ``inventory_schema_version``), ``hwave_version``, ``created`` (the UTC
+    time of this call to the second, null with ``deterministic``) and
+    ``deterministic``."""
+    _check_content(content)
+    header = {"format": EXPORT_FORMAT, "format_version": EXPORT_FORMAT_VERSION,
+              "content": content, "reader_version": _reader_version()}
+    if content == "run":
+        header["inventory_schema_version"] = INVENTORY_SCHEMA_VERSION
+    header["hwave_version"] = _hwave_version()
+    header["created"] = None if deterministic else datetime.datetime.now(
+        datetime.timezone.utc).replace(microsecond=0).isoformat()
+    header["deterministic"] = deterministic
+    return header
+
+
+class _ArrayStore:
+    """The array files of one export in the staging directory ``stage``:
+    ``arrays.npz`` always and, with ``fmt="netcdf"``, ``arrays.nc`` (its
+    global attributes those of ``content``; an array without a unit is
+    allowed only outside a run). The npz writer is opened first; when the
+    NetCDF writer cannot be created, the npz writer is closed (an error of
+    that close is suppressed) before the error propagates.
+
+    :meth:`write` adds the arrays of one entry and records them in
+    :attr:`records` (``metadata["arrays"]``); :meth:`close` closes the
+    files and returns the ``files`` block of the metadata (a second call
+    returns the same dict); :meth:`abort` closes whatever is still open,
+    quietly, and does nothing after a successful :meth:`close`."""
+
+    def __init__(self, stage, fmt, content):
+        self._npz = _NpzWriter(Path(stage) / "arrays.npz")
+        self._nc = None
+        try:
+            if fmt == "netcdf":
+                # a run never writes an array without a unit: every registry
+                # unit is checked against UNITS (test_units_vocabulary)
+                self._nc = _netcdf.NetcdfWriter(Path(stage) / "arrays.nc",
+                                                _netcdf_attrs(content),
+                                                units_required=content == "run")
+        except BaseException:
+            try:
+                self._npz.close()
+            except Exception:                   # the original error matters
+                pass
+            raise
+        self.records = {}
+        self._files = None
+        self._close_error = None
+
+    def write(self, entry, rows, *, dims_notes=None):
+        """Write the arrays ``rows`` of ``entry`` (``(name, array, spec,
+        component, component_original)`` tuples, as ``Extracted.arrays``):
+        to ``arrays.nc`` first (``dims_notes`` maps an array name to its
+        ``dims_note`` attribute), then member by member to ``arrays.npz``.
+        Returns the array names, in order."""
+        if self._nc is not None:
+            netcdf = self._nc.write_entry(entry, rows, dims_notes=dims_notes)
+        names = []
+        for name, array, spec, component, original in rows:
+            self._npz.write(name, array)
+            self.records[name] = {
+                "entry": entry, "field": spec.field, "component": component,
+                "component_original": original,
+                "dims": [_registry.dim_name(entry, d) for d in spec.dims],
+                "shape": list(array.shape), "dtype": array.dtype.str, "units": spec.units,
+                "role": spec.role, "description": spec.description,
+                "sha256": _sha256_array(array), "netcdf": None, "netcdf_coordinate": None}
+            if self._nc is not None:
+                self.records[name].update(netcdf[name])
+            names.append(name)
+        return names
+
+    def close(self):
+        """Close the files; returns the ``files`` block of the metadata.
+        When closing fails, what is still open is closed quietly and the
+        error propagates; every later call raises that same error."""
+        if self._files is not None:
+            return self._files
+        if self._close_error is not None:
+            raise self._close_error
+        try:
+            self._npz.close()
+            files = {"arrays.npz": {"members": self._npz.members}}
+            self._npz = None
+            if self._nc is not None:
+                self._nc.close()
+                files["arrays.nc"] = {"variables": self._nc.variables,
+                                      "dimensions": self._nc.dimensions,
+                                      "writer": "h5netcdf"}
+                self._nc = None
+        except BaseException as exc:
+            self._close_error = exc
+            self.abort()
+            raise
+        self._files = files
+        return files
+
+    def abort(self):
+        """Close what is still open without writing anything more; errors
+        are suppressed (the error that made the export fail matters)."""
+        for close in ((self._npz.close if self._npz is not None else None),
+                      (functools.partial(self._nc.close, abort=True)
+                       if self._nc is not None else None)):
+            if close is not None:
+                try:
+                    close()
+                except Exception:               # the original error matters
+                    pass
+        self._npz = self._nc = None
+
+
+def _write_staged(dest, fmt, content, build):
+    """Write an export of ``content`` to the new directory ``dest``: the
+    staging directory (:func:`_stage`) gets the array files
+    (:class:`_ArrayStore`), whatever ``build(store, stage)`` writes, and
+    ``metadata.json`` with the text ``build`` returns; it is then renamed
+    to ``dest`` (:func:`_finish`). ``build`` calls ``store.close()`` once,
+    before it assembles the metadata. On any error (an interrupt included)
+    the store is aborted and the staging directory removed before the
+    error propagates. Returns ``dest``."""
+    stage = _stage(dest)
+    store = None
+    try:
+        store = _ArrayStore(stage, fmt, content)
+        text = build(store, stage)
+        with open(stage / "metadata.json", "x", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        _finish(stage, dest)
+    except BaseException:
+        if store is not None:
+            store.abort()
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    return dest
 
 
 def _reader_version():
@@ -1141,26 +1347,12 @@ def _export_entry(entry, run, options, ctx):
         return None
     for source in extracted.sources:
         ctx.snapshot.add(source)
-    names = []
-    if ctx.nc is not None:
-        # the susceptibility's dims_note describes its stored array
-        # (field "values") only, not the axes written with it
-        dims_note = extracted.fields.get("dims_note")
-        notes = ({name: dims_note for name, _, spec, _, _ in extracted.arrays
-                  if spec.field == "values"} if isinstance(dims_note, str) else None)
-        netcdf = ctx.nc.write_entry(entry.name, extracted.arrays, dims_notes=notes)
-    for name, array, spec, component, original in extracted.arrays:
-        ctx.npz.write(name, array)
-        ctx.arrays[name] = {
-            "entry": entry.name, "field": spec.field, "component": component,
-            "component_original": original,
-            "dims": [_registry.dim_name(entry.name, d) for d in spec.dims],
-            "shape": list(array.shape), "dtype": array.dtype.str, "units": spec.units,
-            "role": spec.role, "description": spec.description,
-            "sha256": _sha256_array(array), "netcdf": None, "netcdf_coordinate": None}
-        if ctx.nc is not None:
-            ctx.arrays[name].update(netcdf[name])
-        names.append(name)
+    # the susceptibility's dims_note describes its stored array (field
+    # "values") only, not the axes written with it (NetCDF only)
+    dims_note = extracted.fields.get("dims_note")
+    notes = ({name: dims_note for name, _, spec, _, _ in extracted.arrays
+              if spec.field == "values"} if isinstance(dims_note, str) else None)
+    names = ctx.store.write(entry.name, extracted.arrays, dims_notes=notes)
     base = _pointer("/entries", entry.name)
     convert = functools.partial(ctx.json.convert, entry=entry.name)
     fields = _entry_fields(entry, extracted)
@@ -1188,16 +1380,14 @@ def _export_entry(entry, run, options, ctx):
 class _Context:
     """The state of one export while its entries are written."""
 
-    def __init__(self, *, json_, rule, snapshot, npz, nc, strict, base_dir_key):
+    def __init__(self, *, json_, rule, snapshot, store, strict, base_dir_key):
         self.json = json_
         self.rule = rule
         self.snapshot = snapshot
-        self.npz = npz
-        self.nc = nc
+        self.store = store
         self.strict = strict
         self.base_dir_key = base_dir_key
         self.skipped = []
-        self.arrays = {}
 
 
 def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
@@ -1256,8 +1446,7 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
         base_dir=base_dir, input_file=input_file, strict=strict)
     run = _open(how, target, base_dir, input_file)
     inv = inventory(run).to_dict()
-    created = None if deterministic else datetime.datetime.now(
-        datetime.timezone.utc).replace(microsecond=0).isoformat()
+    header = _header("run", deterministic=deterministic)
 
     options = _registry.ExportOptions(legacy=legacy, with_vectors=with_vectors,
                                       order_options=order_options,
@@ -1283,27 +1472,18 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
     # an argument (also for a Run opened with base_dir=), else None
     reader_base_dir = paths.key(run.root) if run.base_dir_source == "argument" else None
 
-    stage = _stage(dest)
-    npz = nc = None
-    try:
-        npz = _NpzWriter(stage / "arrays.npz")
-        if fmt == "netcdf":
-            nc = _netcdf.NetcdfWriter(stage / "arrays.nc", _netcdf_attrs())
-        ctx = _Context(json_=json_, rule=rule, snapshot=snapshot, npz=npz, nc=nc,
-                       strict=strict, base_dir_key=reader_base_dir)
+    ctx = _Context(json_=json_, rule=rule, snapshot=snapshot, store=None,
+                   strict=strict, base_dir_key=reader_base_dir)
+    changes = []
+
+    def build(store, stage):
+        ctx.store = store
         entry_meta = {}
         for entry in entries:
             result = _export_entry(entry, run, options, ctx)
             if result is not None:
                 entry_meta[entry.name] = result
-        npz.close()
-        members, npz = npz.members, None
-        files = {"arrays.npz": {"members": members}}
-        if nc is not None:
-            nc.close()
-            files["arrays.nc"] = {"variables": nc.variables,
-                                  "dimensions": nc.dimensions, "writer": "h5netcdf"}
-            nc = None
+        files = store.close()
 
         if run.config_free or run.input_path is None:
             inputs = []
@@ -1329,18 +1509,14 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
                   "mode": run.mode, "spin_orbital": run.spin_orbital,
                   "config_source": run.config_source,
                   "base_dir_source": run.base_dir_source}
-        changes = snapshot.changes()
+        changes.extend(snapshot.changes())
         try:
             source_root = Path(os.path.relpath(os.path.abspath(run.root),
                                                _real_dest(dest))).as_posix()
         except ValueError:                      # another drive
             source_root = None
-        meta = {
-            "format": EXPORT_FORMAT, "format_version": EXPORT_FORMAT_VERSION,
-            "content": "run", "reader_version": _reader_version(),
-            "inventory_schema_version": INVENTORY_SCHEMA_VERSION,
-            "hwave_version": _hwave_version(),
-            "created": created, "deterministic": deterministic,
+        meta = dict(header)
+        meta.update({
             "options": options_json,
             "source": source,
             "paths": {"source_root": source_root,
@@ -1352,7 +1528,7 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
                             "bool_netcdf": _BOOL_NETCDF_TEXT, "paths": _PATHS_TEXT,
                             "json": _JSON_TEXT},
             "entries": entry_meta,
-            "arrays": ctx.arrays,
+            "arrays": store.records,
             "skipped": ctx.skipped,
             "not_exported": not_exported,
             "inputs": inputs,
@@ -1360,22 +1536,10 @@ def export(target, dest, *, fmt="npz", include=None, copy_inputs=True,
             "truncation_notes": json_.notes,
             "inventory": inv,
             "environment": None if deterministic else _environment(fmt),
-        }
-        text = _fit(meta, json_)
-        with open(stage / "metadata.json", "x", encoding="utf-8", newline="\n") as f:
-            f.write(text)
-        _finish(stage, dest)
-    except BaseException:
-        for close in ((npz.close if npz is not None else None),
-                      (functools.partial(nc.close, abort=True) if nc is not None
-                       else None)):
-            if close is not None:
-                try:
-                    close()
-                except Exception:               # the original error matters
-                    pass
-        shutil.rmtree(stage, ignore_errors=True)
-        raise
+        })
+        return _fit(meta, json_)
+
+    _write_staged(dest, fmt, "run", build)
     if ignored:
         warnings.warn("export: order_options {} not taken by any exported entry of "
                       "this run; ignored".format(", ".join(ignored)), UserWarning,

@@ -14,17 +14,18 @@ import re
 from importlib import metadata
 
 #: the distributions of each extra
-EXTRAS = {"export": ("h5netcdf", "h5py", "xarray", "pandas")}
+EXTRAS = {"export": ("h5netcdf", "h5py", "xarray", "pandas"), "plot": ("matplotlib",)}
 
 #: the lowest supported release of each distribution (inclusive)
 FLOORS = {"xarray": (2024, 6), "h5netcdf": (1, 8, 0), "h5py": (3, 11),
-          "pandas": (2, 2, 2)}
+          "pandas": (2, 2, 2), "matplotlib": (3, 8, 4)}
 
 #: the first unsupported release of each distribution (exclusive, its pre-
 #: and development releases excluded too, as pip does). The caps of xarray
 #: and pandas only keep out releases younger than two weeks when this
 #: version was prepared; they are raised once those releases are verified
-CAPS = {"xarray": (2026, 12), "h5netcdf": (2,), "h5py": (4,), "pandas": (3, 1, 2)}
+CAPS = {"xarray": (2026, 12), "h5netcdf": (2,), "h5py": (4,), "pandas": (3, 1, 2),
+        "matplotlib": (4,)}
 
 #: a note added to the message of an extra
 _NOTES = {"export": ' fmt="npz" needs no optional package.'}

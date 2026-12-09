@@ -58,8 +58,20 @@ allow (the Hamiltonian is not checked).
 ``metadata.json`` and ``arrays.npz``, one entry of :data:`EXPORT_ENTRIES`
 per reader, with copies of the input files; with ``fmt="netcdf"`` also
 ``arrays.nc`` (needs the optional extra: ``pip install "hwave[export]"``).
+:func:`export_scan` writes a :class:`ScanTable` the same way (content
+``"scan"``): one array per ``float``, ``int``, ``bool`` and ``q`` column
+(NaN marks a missing cell of a ``float`` or ``q`` column; an ``int`` or
+``bool`` column has a mask of its missing cells), and the ``str`` and
+``object`` columns, an ``int`` column with a value outside int64, the
+problems and the paths of the rows in the metadata.
 The format is documented for readers that do not use H-wave (the page
 "Exporting a run as arrays with metadata" of the manual).
+:func:`plot_bands` draws the UHFk bands along a k path and
+:func:`plot_chi_q` the static spin or charge susceptibility along a q path
+or on a plane of the q mesh; :func:`plot_order` the sites with their charges
+and spins, :func:`plot_gap` a component of a pairing gap on the k mesh and
+:func:`plot_scan` columns of a scan table, as matplotlib figures made without pyplot
+(needs the optional extra: ``pip install "hwave[plot]"``).
 """
 from hwave.results.axes import FrequencyAxis, QGrid
 from hwave.results.chi import (
@@ -97,6 +109,9 @@ from hwave.results.uhf import (
     so_density_from_green)
 from hwave.results._export import (
     EXPORT_CONTENTS, EXPORT_ENTRIES, EXPORT_FORMAT, EXPORT_FORMAT_VERSION, export)
+from hwave.results._scan_export import export_scan
+from hwave.results._plots import (
+    plot_bands, plot_chi_q, plot_gap, plot_order, plot_scan)
 
 #: the version of the readers' interpretation of the output files
 READER_VERSION = "1"
@@ -130,5 +145,6 @@ __all__ = [
     "POINT_GROUPS", "GapSymmetry", "decompose", "gap_symmetry",
     "lattice_point_groups",
     "export", "EXPORT_FORMAT", "EXPORT_FORMAT_VERSION", "EXPORT_CONTENTS",
-    "EXPORT_ENTRIES",
+    "EXPORT_ENTRIES", "export_scan",
+    "plot_bands", "plot_chi_q", "plot_order", "plot_gap", "plot_scan",
 ]

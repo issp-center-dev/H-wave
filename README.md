@@ -53,8 +53,12 @@ Optional (IR Matsubara basis): `pip install "hwave[ir]"` (sparse-ir >= 2) for
 Optional (threaded bond-channel dressing): `pip install "hwave[threads]"`
 (threadpoolctl) for `fft_workers > 1` with `longitudinal_bond_channels`.
 Optional (exporting results as NetCDF): `pip install "hwave[export]"`
-(h5netcdf, h5py, xarray, pandas) for `hwave.results.export(..., fmt="netcdf")`;
-the default `fmt="npz"` needs none of them.
+(h5netcdf, h5py, xarray, pandas) for `hwave.results.export(..., fmt="netcdf")`
+and `hwave.results.export_scan(..., fmt="netcdf")`; the default `fmt="npz"`
+needs none of them.
+Optional (plots of results): `pip install "hwave[plot]"` (matplotlib) for
+`hwave.results.plot_bands`, `plot_chi_q`, `plot_order`, `plot_gap` and
+`plot_scan`.
 
 ## Quick Start
 
@@ -101,6 +105,9 @@ UHF/RPA/FLEX cases run directly with `hwave input.toml`. The Eliashberg samples
 are two-step: first generate the susceptibility with `hwave input.toml` (RPA),
 then solve the gap equation with `hwave_sc input.toml` (use
 `input_triplet.toml` for the triplet case).
+[docs/tutorial/results](docs/tutorial/results) holds a worked example of
+`hwave.results`: a temperature scan read into one table, exported and plotted
+(`make_runs.py`, then `analyse.py`, which needs `hwave[plot]`).
 See the [Tutorial](docs/tutorial) and the
 [User Manual](https://www.pasums.issp.u-tokyo.ac.jp/h-wave/en/doc/manual) for
 step-by-step walkthroughs.
