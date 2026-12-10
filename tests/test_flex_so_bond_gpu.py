@@ -33,11 +33,18 @@ cached device index arrays) and the cuFFT plan cache. The measured map
 runs with the sampler as its phase tracer (the ``trace`` argument the FLEX
 solve feeds with its ``_phase_tracer``): every phase starts from a pool
 without cached blocks, and the pool's total at the end of the phase is the
-phase's high-water. The checks, per traced phase ``ph``:
+phase's high-water. A CuPy memory hook follows the bytes in use through
+the phase (every pool ``malloc`` and ``free``), so the largest LIVE growth
+is read too. The checks, per traced phase ``ph``:
 
 * the high-water within ``plan.phase_total_device(ph)``;
-* the growth over the phase (high-water minus the bytes in use at its
-  start) within the device rows of ``ph`` alone;
+* the live growth over the phase (the largest bytes in use minus those at
+  its start) within the device rows of ``ph`` alone: the rows describe the
+  arrays alive at once;
+* the pool growth (high-water minus the bytes in use at the start: the
+  live arrays plus the blocks the pool could not reuse, its
+  fragmentation) within :data:`PLAN_MARGIN` times those rows, the margin
+  of the plan's device peak;
 * the resident bytes after the warm-up within the resident device rows,
   and the plan cache within the row ``fft_plan_cache``.
 
@@ -89,6 +96,9 @@ POOL_ROUND = 512
 COND_TOL = bond_channels._BOND_COND_FLOOR
 #: the tail of the map-level Green functions, a fraction of G
 TAIL = 0.25
+#: the margin of the plan's device peak (``peak_device = 1.25 *`` the largest
+#: phase total): what the pool may hold beyond the live arrays of a phase
+PLAN_MARGIN = 1.25
 #: the phases of one map
 MAP_PHASES = ("bubble", "dressing", "w_conversion", "transport")
 REPORT = os.environ.get("HWAVE_GPU_EQUIV_REPORT", "").strip().lower() \
@@ -197,7 +207,10 @@ class PoolSampler:
     pool's total, the phase's high-water (the pool only grows inside the
     phase). ``peaks[phase]`` is the largest high-water over the entries of
     ``phase``, ``growth[phase]`` the largest high-water minus bytes in use
-    at the same entry, ``starts[phase]`` the bytes in use at the first
+    at the same entry, ``live_growth[phase]`` the largest bytes in use
+    during the phase minus those at its entry (a ``cupy.cuda.MemoryHook``
+    on the pool's ``malloc`` / ``free``; empty when the module has no
+    memory hooks), ``starts[phase]`` the bytes in use at the first
     entry. ``fft_cache_bytes`` is the plan cache's memory at the last
     settle or phase exit; ``driver_free_before`` / ``driver_free_after``
     the driver's free memory around :meth:`measuring` (logged only).
@@ -213,6 +226,9 @@ class PoolSampler:
         self.peaks = {}
         self.starts = {}
         self.growth = {}
+        self.live_growth = {}
+        self._live = 0
+        self._live_peak = 0
         self.entries = {}
         self.fft_cache_bytes = 0
         self.fft_cache_plans = 0
@@ -260,19 +276,45 @@ class PoolSampler:
                     slack, used - expect, per))
         return used
 
+    def _live_hook(self):
+        """A memory hook following the pool's bytes in use, or ``None``
+        when the module has none."""
+        base = getattr(self.cupy.cuda, "MemoryHook", None)
+        if base is None:
+            return None
+        sampler = self
+
+        class _Live(base):
+            name = "PoolSamplerLive"
+
+            def malloc_postprocess(self, **kw):
+                if kw.get("mem_ptr", 0):
+                    sampler._live += int(kw["mem_size"])
+                    sampler._live_peak = max(sampler._live_peak, sampler._live)
+
+            def free_postprocess(self, **kw):
+                sampler._live -= int(kw["mem_size"])
+        return _Live()
+
     @contextlib.contextmanager
     def __call__(self, phase):
         self._sync()
         self.pool.free_all_blocks()
         used0 = int(self.pool.used_bytes())
         self.starts.setdefault(phase, used0)
+        self._live = self._live_peak = used0
+        hook = self._live_hook()
         try:
-            yield
+            with (hook if hook is not None else contextlib.nullcontext()):
+                yield
         finally:
             self._sync()
             total = int(self.pool.total_bytes())
             self.peaks[phase] = max(self.peaks.get(phase, 0), total)
             self.growth[phase] = max(self.growth.get(phase, 0), total - used0)
+            if hook is not None:
+                self.live_growth[phase] = max(self.live_growth.get(phase, 0),
+                                              self._live_peak - used0)
             self.entries[phase] = self.entries.get(phase, 0) + 1
             self._read_cache()
 
@@ -303,16 +345,25 @@ def _phase_device(plan, phase):
 
 def violations(plan, sampler):
     """The phases whose measurement exceeds the plan: ``[(phase, what,
-    measured, bound)]`` for the high-water against ``phase_total_device``
-    and the growth against the phase's own device rows."""
+    measured, bound)]`` for the high-water against ``phase_total_device``,
+    the live growth against the phase's own device rows and the pool growth
+    against :data:`PLAN_MARGIN` times them. Without a live reading (a
+    module without memory hooks) the pool growth is held to the rows
+    themselves."""
     out = []
     res = _resident_device(plan)
     for ph in sorted(sampler.peaks):
         bound = _phase_device(plan, ph)
+        own = bound - res
         if sampler.peaks[ph] > bound:
             out.append((ph, "high-water", sampler.peaks[ph], bound))
-        if sampler.growth[ph] > bound - res:
-            out.append((ph, "growth", sampler.growth[ph], bound - res))
+        if ph in sampler.live_growth:
+            if sampler.live_growth[ph] > own:
+                out.append((ph, "live growth", sampler.live_growth[ph], own))
+            if sampler.growth[ph] > PLAN_MARGIN * own:
+                out.append((ph, "pool growth", sampler.growth[ph], PLAN_MARGIN * own))
+        elif sampler.growth[ph] > own:
+            out.append((ph, "growth", sampler.growth[ph], own))
     return out
 
 
@@ -582,7 +633,8 @@ class TestFixtures(unittest.TestCase):
 
 class TestPoolSamplerOnAModel(unittest.TestCase):
     """:class:`PoolSampler` on a model pool (CPU): the settle accounting,
-    the per-phase high-water and growth, :func:`violations`."""
+    the per-phase high-water, pool growth and live growth (a model memory
+    hook), :func:`violations`."""
 
     class _Arr:
         def __init__(self, nbytes, base=None):
@@ -670,6 +722,54 @@ class TestPoolSamplerOnAModel(unittest.TestCase):
                          [("dressing", "high-water"), ("dressing", "growth"),
                           ("transport", "high-water"), ("transport", "growth")])
 
+    def test_live_growth_with_a_memory_hook(self):
+        """With memory hooks the live growth is read and held to the rows;
+        the pool growth (fragmentation included) to 1.25 times them."""
+        cp, st = self._module()
+        st.hooks = []
+
+        class MemoryHook:
+            name = "base"
+
+            def __enter__(self):
+                st.hooks.append(self)
+                return self
+
+            def __exit__(self, *a):
+                st.hooks.remove(self)
+
+        cp.cuda.MemoryHook = MemoryHook
+
+        def malloc(n, fresh):
+            st.used += n
+            if fresh:                        # no cached block fits: the pool grows
+                st.total += n
+            for h in st.hooks:
+                h.malloc_postprocess(size=n, mem_size=n, mem_ptr=1, pmem_id=1)
+
+        def free(n):
+            st.used -= n
+            for h in st.hooks:
+                h.free_postprocess(mem_size=n, mem_ptr=1, pmem_id=1)
+        st.used = st.total = 100
+        s = PoolSampler(cp, {})
+        with s("bubble"):
+            malloc(30, True)
+            free(30)
+            malloc(40, True)                 # the freed 30 does not fit
+            free(40)
+        self.assertEqual(st.hooks, [])
+        self.assertEqual((s.growth["bubble"], s.live_growth["bubble"]), (70, 40))
+
+        def plan(own):
+            return types.SimpleNamespace(device_rows=(("resident", "r", 150),
+                                                      ("bubble", "b", own)),
+                                         phase_total_device=lambda ph: 150 + own)
+        self.assertEqual(violations(plan(60), s), [])
+        self.assertEqual(violations(plan(50), s), [("bubble", "pool growth", 70, 62.5)])
+        self.assertEqual(violations(plan(39), s), [("bubble", "live growth", 40, 39),
+                                                   ("bubble", "pool growth", 70, 48.75)])
+
 
 # ---------------------------------------------------------------------------
 # The real device
@@ -718,6 +818,7 @@ class TestPoolMeasurementSelfTest(unittest.TestCase):
                     del arrays
                 self.assertEqual(sampler.peaks["phase {}".format(k)], start + k * rounded)
                 self.assertEqual(sampler.growth["phase {}".format(k)], k * rounded)
+                self.assertEqual(sampler.live_growth["phase {}".format(k)], k * rounded)
 
 
 @skip_unless_gpu
@@ -843,10 +944,12 @@ class TestDeviceMemory(unittest.TestCase):
         for ph in MAP_PHASES:
             bound = _phase_device(plan, ph)
             own = bound - _resident_device(plan)
-            _report("memory %-13s %-6s %-12s high-water %.4f GiB / %.4f GiB (%.3f); growth "
-                    "%.4f GiB / %.4f GiB (%.3f)", label, placement, ph, s.peaks[ph] / 2 ** 30,
-                    bound / 2 ** 30, s.peaks[ph] / bound, s.growth[ph] / 2 ** 30,
-                    own / 2 ** 30, s.growth[ph] / own if own else math.inf)
+            live = s.live_growth.get(ph, float("nan"))
+            _report("memory %-13s %-6s %-12s high-water %.4f GiB / %.4f GiB (%.3f); live growth "
+                    "%.4f GiB / %.4f GiB (%.3f); pool growth %.4f GiB (%.3f)", label, placement,
+                    ph, s.peaks[ph] / 2 ** 30, bound / 2 ** 30, s.peaks[ph] / bound,
+                    live / 2 ** 30, own / 2 ** 30, live / own if own else math.inf,
+                    s.growth[ph] / 2 ** 30, s.growth[ph] / own if own else math.inf)
         fft_row = _row(plan, "fft_plan_cache")
         _report("memory %-13s %-6s resident %.4f GiB / rows %.4f GiB; fft plan cache %.4f GiB / "
                 "%.4f GiB (%d plans); driver free %.4f -> %.4f GiB", label, placement,
