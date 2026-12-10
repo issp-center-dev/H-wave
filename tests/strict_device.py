@@ -20,8 +20,21 @@ accounting fake of ``tests/fake_device.py``:
   data and return device arrays;
 * in both modes a host ``ndarray`` of at least one dimension mixed into an
   operator, a module function, an index or an assignment with device
-  arrays raises ``TypeError`` (0-d arrays and scalars are accepted, as by
-  CuPy);
+  arrays raises ``TypeError``. Python scalars, and numpy scalars or 0-d
+  host arrays passed as the RIGHT operand of an operator or as an
+  argument of a module function, are accepted, as by CuPy. A numpy scalar
+  on the LEFT of an operator (``np.float64(2) * d``) reaches
+  ``__array_ufunc__`` and is refused in strict mode (it is a numpy ufunc
+  call; CuPy would accept it): put the device array first or use a Python
+  scalar. Lenient mode forwards it;
+* scalar indexing, iteration and full reductions (``d[0]``, ``list(d)``,
+  ``xp.max(d)``, ``d.sum()``) return 0-d DEVICE arrays, as CuPy's do;
+* ``item``, ``tolist``, ``tobytes`` and the scalar conversions
+  ``__float__``, ``__int__``, ``__complex__``, ``__bool__``, ``__index__``
+  copy device data to the host. Strict mode refuses them unless their name
+  is allow-listed (:func:`allow_numpy`); every one that runs is recorded
+  as a device -> host transfer. Device code pulls a scalar explicitly
+  (``float(backend.to_host(xp.max(...)))``);
 * arithmetic, comparison, indexing, ``reshape``, ``transpose``, ``conj``,
   ``copy``, ``astype`` and the other ``ndarray`` methods work directly on
   the device data, and the pinned staging calls ``get(out=)`` / ``set``
@@ -53,9 +66,15 @@ def _allowed():
 
 @contextlib.contextmanager
 def allow_numpy(*names):
-    """Admit the named numpy functions on device arrays of a strict fake
-    while the context is active (``"shape"``, ``"ndim"``; a submodule
-    function by its qualified name, e.g. ``"linalg.norm"``)."""
+    """Admit the named calls on device arrays of a strict fake while the
+    context is active. A name is the one the refusal prints:
+
+    * a numpy function: ``"shape"``, ``"ndim"``; a submodule function by
+      its qualified name, ``"linalg.norm"``;
+    * a ufunc call: ``"add"``; a ufunc method: ``"add.reduce"`` (allowing
+      ``"add"`` does not admit ``np.add.reduce``);
+    * a host pull: ``"item"``, ``"tolist"``, ``"tobytes"``, ``"__float__"``,
+      ``"__int__"``, ``"__complex__"``, ``"__bool__"``, ``"__index__"``."""
     prev = _allowed()
     _ALLOWED.names = prev | frozenset(names)
     try:
@@ -108,7 +127,7 @@ class StrictDeviceArray:
     def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
         name = ufunc.__name__ if method == "__call__" else "{}.{}".format(ufunc.__name__,
                                                                          method)
-        if self._m.strict and ufunc.__name__ not in _allowed():
+        if self._m.strict and name not in _allowed():
             raise TypeError("strict fake cupy: numpy ufunc np.{} called on a device array "
                             "(use the array module)".format(name))
         m = self._m
@@ -249,20 +268,38 @@ class StrictDeviceArray:
     def __iter__(self):
         return (self._m._wrap(x) for x in self._a)
 
+    def _pull(self, name):
+        """A device -> host copy by ``name``: refused in strict mode unless
+        allow-listed, recorded otherwise; returns the host data."""
+        if self._m.strict and name not in _allowed():
+            raise TypeError("strict fake cupy: {} copies device data to the host (use an "
+                            "explicit transfer, or allow_numpy({!r}))".format(name, name))
+        self._m._record("d2h", self._a)
+        return self._a
+
     def __bool__(self):
-        return bool(self._a)
+        return bool(self._pull("__bool__"))
 
     def __float__(self):
-        return float(self._a)
+        return float(self._pull("__float__"))
 
     def __complex__(self):
-        return complex(self._a)
+        return complex(self._pull("__complex__"))
 
     def __int__(self):
-        return int(self._a)
+        return int(self._pull("__int__"))
 
     def __index__(self):
-        return operator.index(self._a)
+        return operator.index(self._pull("__index__"))
+
+    def item(self, *args):
+        return self._pull("item").item(*args)
+
+    def tolist(self):
+        return self._pull("tolist").tolist()
+
+    def tobytes(self, order="C"):
+        return self._pull("tobytes").tobytes(order=order)
 
     def __repr__(self):
         return "StrictDeviceArray({!r})".format(self._a)
@@ -379,6 +416,9 @@ class StrictFakeCupy:
     def _wrap(self, x):
         if isinstance(x, np.ndarray):
             return StrictDeviceArray(x, self)
+        if isinstance(x, np.generic):
+            # a reduction / scalar index result: CuPy returns a 0-d array
+            return StrictDeviceArray(np.asarray(x), self)
         if isinstance(x, tuple):
             items = [self._wrap(y) for y in x]
             return type(x)(*items) if hasattr(x, "_fields") else tuple(items)
@@ -458,6 +498,7 @@ class StrictFakeCupy:
                 return a._a.copy()
             np.copyto(out, a._a)
             return out
+        self.to_host += 1          # counted, as the fake this one replaced did
         return np.asarray(a)
 
     def take(self, a, indices, axis=None, out=None):

@@ -4000,13 +4000,15 @@ class FLEX(RPA):
         n = self.norb
         xp = _bk.array_module_of(green_inv)
         A = np.asarray(green_inv) if xp is np else green_inv
-        off = max(float(xp.max(xp.abs(A[..., :n, n:]))), float(xp.max(xp.abs(A[..., n:, :n]))))
+        # explicit device -> host scalar copies (identity on numpy)
+        off = max(float(_bk.to_host(xp.max(xp.abs(A[..., :n, n:])))),
+                  float(_bk.to_host(xp.max(xp.abs(A[..., n:, :n])))))
         if off != 0.0:
             raise ValueError(
                 "spin-orbital bond FLEX: the Green function inverse has an S_z-off-sector entry "
                 "at {} (leak {:.3e}) although the input conserves S_z; this is an internal "
                 "inconsistency, please report it".format(
-                    self._so_dyson_where, off / float(xp.max(xp.abs(A)))))
+                    self._so_dyson_where, off / float(_bk.to_host(xp.max(xp.abs(A))))))
         return so_bond.inverse_per_sector(A, n)
 
     @do_profile

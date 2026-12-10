@@ -3759,7 +3759,8 @@ def so_bond_w_batch(X, Y, gamma_b, *, plan, out=None):
             if _shares(out, arr):
                 raise ValueError("{}: out shares memory with {}".format(name, arg))
     for arg, arr in (("X", X), ("Y", Y), ("gamma_b", gamma_b)):
-        if not all(xp.isfinite(b).all() for b in _blocks(arr)):
+        # an explicit device -> host copy of one flag per block (identity on numpy)
+        if not all(_bk.to_host(xp.isfinite(b).all()) for b in _blocks(arr)):
             raise NonFiniteError("{}: {} has non-finite entries".format(name, arg))
     M = _w_kernel(X, Y, gamma_b, 0.5)
     return p_b(M, plan.nd, out=out)
@@ -3823,10 +3824,12 @@ def inverse_per_sector(A, norb_phys):
         raise ValueError("inverse_per_sector: A must end in shape (2*norb_phys, 2*norb_phys) = "
                          "({0}, {0}), got shape {1}".format(2 * n, tuple(A.shape)))
     up, dn = _spin_halves(n)
-    off = max(float(xp.max(xp.abs(A[..., up, dn]))), float(xp.max(xp.abs(A[..., dn, up]))))
+    # explicit device -> host scalar copies (one sync each; identity on numpy)
+    off = max(float(_bk.to_host(xp.max(xp.abs(A[..., up, dn])))),
+              float(_bk.to_host(xp.max(xp.abs(A[..., dn, up])))))
     if off != 0.0:
         raise ValueError("inverse_per_sector: off-sector leak max|A_off| / max|A| = %.3e"
-                         % (off / float(xp.max(xp.abs(A)))))
+                         % (off / float(_bk.to_host(xp.max(xp.abs(A))))))
     out = xp.zeros(A.shape, dtype=np.complex128)
     out[..., up, up] = xp.linalg.inv(A[..., up, up])
     out[..., dn, dn] = xp.linalg.inv(A[..., dn, dn])
@@ -4653,6 +4656,10 @@ def _may_share(a, b):
             return bool(fn(a, b))
         except NotImplementedError:
             pass
+    # fails closed: interleaved strided views of one buffer (d[:, ::2] and
+    # d[:, 1::2]) overlap in their address ranges and are reported as
+    # sharing, so a legal ``out`` may be refused but an aliasing one never
+    # passes
     ra, rb = _address_range(a), _address_range(b)
     return ra is not None and rb is not None and ra[0] < rb[1] and rb[0] < ra[1]
 

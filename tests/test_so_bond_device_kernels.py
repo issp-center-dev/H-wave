@@ -175,7 +175,7 @@ class TestStrictFake(unittest.TestCase):
         self.assertTrue(is_device(d @ d) and is_device(d * 2) and is_device(-d.conj().T))
         self.assertTrue(np.array_equal(xp.asnumpy(xp.linalg.inv(d)),
                                        np.linalg.inv(np.eye(2) + 1j)))
-        self.assertTrue(bool(xp.all(xp.isfinite(d))))
+        self.assertTrue(xp.asnumpy(xp.all(xp.isfinite(d))))
         # host operands are refused everywhere
         h = np.ones((2, 2))
         for name, call in (("operator", lambda: d + h), ("module", lambda: xp.matmul(d, h)),
@@ -186,7 +186,94 @@ class TestStrictFake(unittest.TestCase):
                     call()
         with self.assertRaises(TypeError):
             xp.take(d, i, mode="clip")                    # cupy.take has no mode
-        self.assertEqual([t[0] for t in xp.transfers], ["h2d", "h2d", "d2h"])
+        self.assertEqual([t[0] for t in xp.transfers], ["h2d", "h2d", "d2h", "d2h"])
+
+    def test_zero_d_results_stay_on_device(self):
+        """Scalar indexing, iteration and full reductions give 0-d DEVICE
+        arrays (as CuPy's), so no host value leaks out of them."""
+        for strict in (True, False):
+            xp = StrictFakeCupy(strict=strict)
+            d = xp.asarray(np.array([1.0, 2.0, 3.0]))
+            parts = {"index": d[0], "iteration": list(d)[1], "xp.max": xp.max(d),
+                     "method sum": d.sum(), "method all": d.all(),
+                     "linalg.norm": xp.linalg.norm(d)}
+            for name, v in parts.items():
+                with self.subTest(strict=strict, result=name):
+                    self.assertTrue(is_device(v), type(v))
+                    self.assertEqual(v.ndim, 0)
+            host = np.ones(3)
+            refused = {"np.array(list(d))": lambda: np.array(list(d)),
+                       "host * xp.max(d)": lambda: host * xp.max(d),
+                       "xp.max(d) * host": lambda: xp.max(d) * host}
+            if strict:
+                refused["np.isfinite(d[0])"] = lambda: np.isfinite(d[0])
+            else:
+                self.assertTrue(is_device(np.isfinite(d[0])))
+            for name, call in refused.items():
+                with self.subTest(strict=strict, refused=name):
+                    with self.assertRaises(TypeError):
+                        call()
+            self.assertEqual(float(xp.asnumpy(xp.max(d))), 3.0)
+
+    def test_host_pulls(self):
+        """``item``, ``tolist``, ``tobytes`` and the scalar conversions copy
+        device data to the host: refused in strict mode unless allow-listed
+        by name, recorded as device-to-host transfers otherwise."""
+        pulls = {"__float__": lambda v: float(v), "__int__": lambda v: int(v),
+                 "__complex__": lambda v: complex(v), "__bool__": lambda v: bool(v),
+                 "__index__": lambda v: [0, 1][v], "item": lambda v: v.item(),
+                 "tolist": lambda v: v.tolist(), "tobytes": lambda v: v.tobytes()}
+        for name, pull in pulls.items():
+            with self.subTest(mode="strict", pull=name):
+                xp = StrictFakeCupy()
+                v = xp.asarray(np.array(1))
+                xp.reset()
+                with self.assertRaises(TypeError) as cm:
+                    pull(v)
+                self.assertIn(name, str(cm.exception))
+                other = next(n for n in pulls if n != name)
+                with allow_numpy(other), self.assertRaises(TypeError):
+                    pull(v)
+                with allow_numpy(name):
+                    self.assertEqual(pull(v), pull(np.array(1)))
+                self.assertEqual(xp.transfers, [("d2h", (), 8)])
+            with self.subTest(mode="lenient", pull=name):
+                xp = StrictFakeCupy(strict=False)
+                v = xp.asarray(np.array(1))
+                xp.reset()
+                self.assertEqual(pull(v), pull(np.array(1)))
+                self.assertEqual((xp.transfers, xp.to_host), ([("d2h", (), 8)], 1))
+
+    def test_ufunc_allow_list_keys_on_the_method(self):
+        xp = StrictFakeCupy()
+        d = xp.asarray(np.arange(3.0))
+        with allow_numpy("add"):
+            self.assertTrue(is_device(np.add(d, d)))
+            for call in (lambda: np.add.reduce(d), lambda: np.add.outer(d, d)):
+                with self.assertRaises(TypeError) as cm:
+                    call()
+                self.assertIn("np.add.", str(cm.exception))
+        with allow_numpy("add.reduce"):
+            self.assertTrue(is_device(np.add.reduce(d)))
+            with self.assertRaises(TypeError):
+                np.add(d, d)
+
+    def test_numpy_scalar_on_the_left(self):
+        """Strict mode refuses a numpy scalar left of a device array (it
+        reaches ``__array_ufunc__``); a Python scalar, or the device array
+        first, is accepted. Lenient mode forwards it."""
+        xp = StrictFakeCupy()
+        d = xp.asarray(np.arange(3.0))
+        with self.assertRaises(TypeError):
+            np.float64(2.0) * d
+        self.assertTrue(is_device(2.0 * d) and is_device(d * np.float64(2.0)))
+        lenient = StrictFakeCupy(strict=False)
+        self.assertTrue(is_device(np.float64(2.0) * lenient.asarray(np.arange(3.0))))
+
+    def test_lenient_asnumpy_of_host_input_counts(self):
+        xp = StrictFakeCupy(strict=False)
+        xp.asnumpy(np.ones(2))
+        self.assertEqual((xp.to_host, xp.transfers), (1, []))
 
     def test_lenient_forwards(self):
         xp = StrictFakeCupy(strict=False)
@@ -371,7 +458,7 @@ class TestStrictDevice(unittest.TestCase):
                                   dev.blocks[2]))
             z = PackedArrays.zeros(sm, (2,), xp=xp)
             self.assertIs(z.xp, xp)
-            self.assertTrue(all(is_device(b) and not bool(xp.any(b)) for b in z.blocks))
+            self.assertTrue(all(is_device(b) and not xp.asnumpy(xp.any(b)) for b in z.blocks))
             want = host.to_dense()
             got = dev.to_dense()
             self.assertTrue(is_device(got))
