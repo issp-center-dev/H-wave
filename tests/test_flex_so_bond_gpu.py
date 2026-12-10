@@ -1,0 +1,939 @@
+"""The spin-orbital bond FLEX on a real CUDA device: the device map and the
+FLEX entry against the host, and the device memory of the map against the
+plan's device rows.
+
+The real-device classes skip without a usable CUDA device and FAIL under
+``HWAVE_REQUIRE_GPU=1`` (:mod:`tests.gpu_requirement`). Set
+``HWAVE_GPU_EQUIV_REPORT=1`` to print the measured maxima, the condition
+numbers and the memory ratios. Each real-device class has a CPU dry run on
+the accounting fake of ``tests/fake_device.py`` (``...DryRun``): the same
+code paths and comparisons, so that a defect of the test itself shows on
+CPU; only the measurements of the real memory pool are left to the device.
+
+Tolerances. The device computes with cuBLAS / cuSOLVER / cuFFT, the host
+with its LAPACK and pocketfft, so the two agree to round-off amplified by
+the dressing solve ``chi_B = [1 + chibar_B Gamma_B]^{-1} chibar_B``. The
+amplification is bounded by :func:`kappa_dressing`, the largest 2-norm
+condition number of the dressing matrices of the host inputs:
+
+* map level (``TestMapEquivalence``, the same inputs on both modules):
+  ``sigma_fluct``, ``chi0_c0``, ``chi_c0`` and ``cond_min`` within
+  :data:`ARRAY_TOL` (max-norm relative) on fixtures whose ``kappa <=``
+  :data:`KAPPA_MAX` (asserted on the host inputs);
+* entry level (``TestEntryEquivalence``, fixed chemical potential): the
+  first map's ``Sigma_HF``, ``Sigma_fluct``, ``chi0q`` and ``chiq`` within
+  ``ENTRY_TOL * kappa``, ``kappa`` that of the host's first map; the
+  converged solutions within ``max(10 * 10**-EPS, 1e-8)``.
+
+Device memory (``TestDeviceMemory``). One map of each case runs as a
+warm-up; its result is released and :meth:`PoolSampler.settle` asserts
+that the default memory pool then holds exactly the declared resident
+arrays (the vertex, the Green functions and the tail, the device store, the
+cached device index arrays) and the cuFFT plan cache. The measured map
+runs with the sampler as its phase tracer (the ``trace`` argument the FLEX
+solve feeds with its ``_phase_tracer``): every phase starts from a pool
+without cached blocks, and the pool's total at the end of the phase is the
+phase's high-water. The checks, per traced phase ``ph``:
+
+* the high-water within ``plan.phase_total_device(ph)``;
+* the growth over the phase (high-water minus the bytes in use at its
+  start) within the device rows of ``ph`` alone;
+* the resident bytes after the warm-up within the resident device rows,
+  and the plan cache within the row ``fft_plan_cache``.
+
+The map-level solve allocates fewer resident arrays than the FLEX solve
+(``flex_arrays``, ``green_tails`` and ``eigenpairs`` are rows of the
+solve, not of the map), so the first check alone leaves that difference as
+slack; the second is the per-phase statement. Limitation: ``total_bytes()``
+covers the default pool only -- not the CUDA context, the cuBLAS /
+cuSOLVER handle workspaces allocated outside the pool, or the pinned pool.
+The driver's free memory before and after the measured map is printed as a
+diagnostic, not asserted.
+
+Tests must run from the repository root.
+"""
+import contextlib
+import dataclasses
+import functools
+import gc
+import math
+import os
+import types
+import unittest
+from unittest import mock
+
+import numpy as np
+
+from hwave.solver import bond_channels, flex_so_bond, so_bond
+from hwave.solver.so_bond import (PackedArrays, plan_so_bond, select_layout, slot_geometry,
+                                  so_bond_topology, so_bond_vertex, sz_sector_map)
+from hwave.solver.so_records import compile_interaction
+from tests import fake_device
+from tests import so_bond_entry_fixtures as F
+from tests import so_bond_flex_fixtures as X
+from tests.gpu_requirement import skip_unless_gpu
+from tests.so_bond_fixtures import NOCAP, c1a_green, canonical_green
+from tests.so_bond_oracles import CELL, FIXTURE_II, FIXTURE_SZ_GRID
+
+#: map level: max-norm relative agreement of the device and host maps
+ARRAY_TOL = 1e-12
+#: the largest dressing condition number of a map-level fixture
+KAPPA_MAX = 1e2
+#: entry level: the first map agrees within ENTRY_TOL * kappa
+ENTRY_TOL = 1e-10
+#: the allocation granularity of CuPy's default memory pool
+POOL_ROUND = 512
+COND_TOL = bond_channels._BOND_COND_FLOOR
+#: the tail of the map-level Green functions, a fraction of G
+TAIL = 0.25
+#: the phases of one map
+MAP_PHASES = ("bubble", "dressing", "w_conversion", "transport")
+REPORT = os.environ.get("HWAVE_GPU_EQUIV_REPORT", "").strip().lower() \
+    not in ("", "0", "false", "no", "off")
+
+
+def _report(fmt, *args):
+    if REPORT:
+        print(fmt % args)
+
+
+def rel(a, b):
+    """``max|a - b| / max|b|`` (max-norm relative; 0 when both vanish)."""
+    a, b = np.asarray(a), np.asarray(b)
+    den = float(np.abs(b).max()) if b.size else 0.0
+    num = float(np.abs(a - b).max()) if a.size else 0.0
+    if den == 0.0:
+        return 0.0 if num == 0.0 else math.inf
+    return num / den
+
+
+def kappa_dressing(X, gamma_b):
+    """``max over (l, q) of sigma_max(M) / sigma_min(M)``, ``M = 1 +
+    chibar_B(q, i nu_l) Gamma_B(q)`` of a HOST batch ``X`` ``(n, nvol, ND,
+    ND)`` (dense array, or ``PackedArrays`` with ``gamma_b`` packed too):
+    the 2-norm condition number of the dressing matrices, from
+    ``numpy.linalg.svd`` of every block. Packed: the singular values of the
+    dense block are the union of the sectors', so its extremes are the
+    minimum and maximum over the three sector blocks of that ``(l, q)``."""
+    if isinstance(X, PackedArrays):
+        pairs = list(zip(X.blocks, gamma_b.blocks))
+        lead = tuple(X.lead_shape)
+    else:
+        pairs = [(np.asarray(X), np.asarray(gamma_b))]
+        lead = tuple(np.shape(X)[:2])
+    n = int(np.prod(lead))
+    smin = np.full(n, np.inf)
+    smax = np.zeros(n)
+    for xb, gb in pairs:
+        k = xb.shape[-1]
+        if k == 0:
+            continue
+        m = np.matmul(xb, gb[None]) + np.eye(k)
+        sv = np.linalg.svd(m.reshape(n, k, k), compute_uv=False)
+        smin = np.minimum(smin, sv[:, -1])
+        smax = np.maximum(smax, sv[:, 0])
+    return float(np.max(smax / smin))
+
+
+@contextlib.contextmanager
+def kappa_spy(kappas):
+    """Append :func:`kappa_dressing` of every ``so_bond.so_bond_dress`` call
+    of a HOST map to ``kappas`` while active."""
+    real = so_bond.so_bond_dress
+
+    def spy(X, gamma_b, *a, **k):
+        kappas.append(kappa_dressing(X, gamma_b))
+        return real(X, gamma_b, *a, **k)
+    with mock.patch.object(so_bond, "so_bond_dress", spy):
+        yield kappas
+
+
+# ---------------------------------------------------------------------------
+# Pool sampling
+# ---------------------------------------------------------------------------
+
+def _flat_arrays(obj):
+    """The device arrays of ``obj`` (an array, ``PackedArrays``, a tuple /
+    list / dict of them; ``None`` skipped)."""
+    if obj is None:
+        return []
+    if isinstance(obj, PackedArrays):
+        return list(obj.blocks)
+    if isinstance(obj, dict):
+        return [a for v in obj.values() for a in _flat_arrays(v)]
+    if isinstance(obj, (tuple, list)):
+        return [a for v in obj for a in _flat_arrays(v)]
+    return [obj]
+
+
+def _allocations(arrays):
+    """``{id(root): nbytes}`` of the allocations behind ``arrays`` (a view
+    counts its root array once)."""
+    out = {}
+    for a in arrays:
+        root = a
+        while getattr(root, "base", None) is not None:
+            root = root.base
+        out[id(root)] = int(root.nbytes)
+    return out
+
+
+class PoolSampler:
+    """Phase-boundary sampling of CuPy's default memory pool.
+
+    ``declared_resident`` is ``{name: device array}`` (or ``PackedArrays``
+    / tuples of arrays) of the allocations meant to stay alive between the
+    phases. :meth:`settle` -- after the caller dropped the warm-up outputs
+    -- collects garbage, synchronizes, frees the cached blocks and asserts
+    that the pool's bytes in use are exactly the declared arrays plus the
+    cuFFT plan cache, within :data:`POOL_ROUND` per allocation.
+
+    ``sampler(phase)`` is a context manager (the ``trace`` of
+    ``so_bond_flex_map``): on entry it synchronizes, frees the cached blocks
+    and reads the bytes in use; on exit it synchronizes and reads the
+    pool's total, the phase's high-water (the pool only grows inside the
+    phase). ``peaks[phase]`` is the largest high-water over the entries of
+    ``phase``, ``growth[phase]`` the largest high-water minus bytes in use
+    at the same entry, ``starts[phase]`` the bytes in use at the first
+    entry. ``fft_cache_bytes`` is the plan cache's memory at the last
+    settle or phase exit; ``driver_free_before`` / ``driver_free_after``
+    the driver's free memory around :meth:`measuring` (logged only).
+
+    ``strict=False`` (the CPU dry run on a fake module) records without the
+    settle assertion."""
+
+    def __init__(self, cupy, declared_resident, *, strict=True):
+        self.cupy = cupy
+        self.pool = cupy.get_default_memory_pool()
+        self.declared = dict(declared_resident)
+        self.strict = strict
+        self.peaks = {}
+        self.starts = {}
+        self.growth = {}
+        self.entries = {}
+        self.fft_cache_bytes = 0
+        self.fft_cache_plans = 0
+        self.settled_used = None
+        self.driver_free_before = None
+        self.driver_free_after = None
+
+    def _sync(self):
+        self.cupy.cuda.Device().synchronize()
+
+    def _read_cache(self):
+        cache = self.cupy.fft.config.get_plan_cache()
+        self.fft_cache_bytes = int(cache.get_curr_memsize())
+        self.fft_cache_plans = int(cache.get_curr_size())
+
+    @property
+    def declared_allocations(self):
+        return _allocations(_flat_arrays(self.declared))
+
+    @property
+    def declared_bytes(self):
+        return int(sum(self.declared_allocations.values()))
+
+    def settle(self):
+        """Free everything but the declared arrays and the plan cache, and
+        check that nothing else stays in the pool. Returns the bytes in
+        use."""
+        gc.collect()
+        self._sync()
+        self.pool.free_all_blocks()
+        used = int(self.pool.used_bytes())
+        self._read_cache()
+        allocs = self.declared_allocations
+        expect = int(sum(allocs.values())) + self.fft_cache_bytes
+        slack = POOL_ROUND * (len(allocs) + self.fft_cache_plans)
+        self.settled_used = used
+        if self.strict:
+            per = sorted(((name, sum(_allocations(_flat_arrays(v)).values()))
+                          for name, v in self.declared.items()), key=lambda t: -t[1])
+            assert abs(used - expect) <= slack, (
+                "the pool holds {} bytes after the warm-up; the declared resident arrays and the "
+                "cuFFT plan cache are {} bytes ({} allocations, {} plans, {} bytes of plan "
+                "cache; tolerance {} bytes): {} bytes unaccounted. Declared: {}".format(
+                    used, expect, len(allocs), self.fft_cache_plans, self.fft_cache_bytes,
+                    slack, used - expect, per))
+        return used
+
+    @contextlib.contextmanager
+    def __call__(self, phase):
+        self._sync()
+        self.pool.free_all_blocks()
+        used0 = int(self.pool.used_bytes())
+        self.starts.setdefault(phase, used0)
+        try:
+            yield
+        finally:
+            self._sync()
+            total = int(self.pool.total_bytes())
+            self.peaks[phase] = max(self.peaks.get(phase, 0), total)
+            self.growth[phase] = max(self.growth.get(phase, 0), total - used0)
+            self.entries[phase] = self.entries.get(phase, 0) + 1
+            self._read_cache()
+
+    @contextlib.contextmanager
+    def measuring(self):
+        """Record the driver's free memory before and after the block."""
+        self._sync()
+        self.driver_free_before = int(self.cupy.cuda.runtime.memGetInfo()[0])
+        try:
+            yield self
+        finally:
+            self._sync()
+            self.driver_free_after = int(self.cupy.cuda.runtime.memGetInfo()[0])
+
+
+def _resident_device(plan):
+    return int(sum(b for ph, _, b in plan.device_rows if ph == "resident"))
+
+
+def _phase_device(plan, phase):
+    """The device bytes of ``phase``: ``plan.phase_total_device`` (the
+    resident rows alone for a phase the plan has no row of)."""
+    try:
+        return int(plan.phase_total_device(phase))
+    except ValueError:
+        return _resident_device(plan)
+
+
+def violations(plan, sampler):
+    """The phases whose measurement exceeds the plan: ``[(phase, what,
+    measured, bound)]`` for the high-water against ``phase_total_device``
+    and the growth against the phase's own device rows."""
+    out = []
+    res = _resident_device(plan)
+    for ph in sorted(sampler.peaks):
+        bound = _phase_device(plan, ph)
+        if sampler.peaks[ph] > bound:
+            out.append((ph, "high-water", sampler.peaks[ph], bound))
+        if sampler.growth[ph] > bound - res:
+            out.append((ph, "growth", sampler.growth[ph], bound - res))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Map-level cases
+# ---------------------------------------------------------------------------
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class Case:
+    """One map-level case: the compiled interaction, its topology and slot
+    geometry, the layout (with the selection's reason and the S_z sector
+    map), the Green function ``(1, nmat, nvol, nd, nd)`` and the batch
+    (hashed by identity: the builders are cached)."""
+    name: str
+    layout: str
+    nmat: int
+    nb: int
+    nvol: int
+    B: int
+    nd: int
+    reason: object
+    compiled: object
+    topo: object
+    geom: object
+    sector_map: object
+    green: np.ndarray
+    beta: float
+
+
+def _case(name, compiled, transfer, shape, nd, green, beta, nmat, nb):
+    topo = so_bond_topology(compiled, CELL)
+    geom = slot_geometry(topo, tuple(shape))
+    layout, reason = select_layout(compiled, transfer, override="auto")
+    sm = sz_sector_map(topo, nd) if layout == "sz_packed" else None
+    g = np.array(green, dtype=np.complex128)
+    if layout == "sz_packed":
+        n = nd // 2
+        g[..., :n, n:] = 0
+        g[..., n:, :n] = 0
+    g = np.ascontiguousarray(g)[None]
+    g.flags.writeable = False
+    return Case(name, layout, int(nmat), int(nb), int(np.prod(shape)), len(topo.delta_r), int(nd),
+                reason, compiled, topo, geom, sm, g, float(beta))
+
+
+@functools.lru_cache(maxsize=None)
+def spec_case(fx, nmat, nb):
+    """The case of a pinned oracle fixture (``FixtureSpec``): its band's
+    free Green function."""
+    c = compile_interaction(fx.tables_dict, fx.norb_phys)
+    if fx == FIXTURE_SZ_GRID:
+        g = canonical_green(fx, nmat)
+    else:
+        g = c1a_green(fx, "band", nmat)
+    return _case("{} nmat {}".format("grid" if fx == FIXTURE_SZ_GRID else "II", nmat), c,
+                 fx.transfer_dict, fx.spatial_shape, fx.nd, g, fx.beta, nmat, nb)
+
+
+@functools.lru_cache(maxsize=None)
+def entry_case(fx, nmat, nb):
+    """The case of an entry fixture (``EntryFixture``): its literal band's
+    Green function at ``beta = 1 / FLEX_T``."""
+    c = compile_interaction(X.interaction_tables(fx), fx.norb_phys)
+    transfer = {}
+    for R, ab, v in F._transfer_rows(fx):
+        transfer[(tuple(R), tuple(ab))] = transfer.get((tuple(R), tuple(ab)), 0) + v
+    beta = 1.0 / X.FLEX_T
+    G, _ = F.independent_green(fx, nmat=nmat, beta=beta)
+    nd = fx.nd
+    # (a, b, Nx, Ny, Nz, n) -> (n, k, a, b)
+    g = np.ascontiguousarray(np.moveaxis(G.reshape(nd, nd, fx.nvol, nmat), (2, 3), (1, 0)))
+    del G
+    return _case("{} nmat {}".format(fx.name, nmat), c, transfer, fx.shape, nd, g, beta, nmat,
+                 nb)
+
+
+def case_plan(case, compute="host", placement="host", drop=()):
+    """The ``flex_scf`` plan of ``case`` (unlimited caps); ``compute =
+    "device"`` adds the FLEX device rows (``flex_so_bond_device_rows``)
+    without the extra rows named in ``drop``."""
+    kw = dict(nmat=case.nmat, nvol=case.nvol, B=case.B, nd=case.nd, consumers=("flex_scf",),
+              caps=NOCAP, layout=case.layout, layout_reason=case.reason, nb=case.nb,
+              log_summary=False)
+    if compute == "device":
+        dres, dext = flex_so_bond.flex_so_bond_device_rows(
+            nmat=case.nmat, nvol=case.nvol, nd=case.nd, B=case.B, layout=case.layout)
+        dext = tuple(r for r in dext if r[1] not in drop)
+        kw.update(compute="device", placement_request=placement, device_resident_rows=dres,
+                  device_extra_rows=dext)
+    return plan_so_bond(**kw)
+
+
+@functools.lru_cache(maxsize=None)
+def case_gamma(case):
+    return so_bond_vertex(case.compiled, case.topo, case.geom.spatial_shape,
+                          plan=case_plan(case))
+
+
+def _greens(case):
+    g = case.green
+    tail = TAIL * g
+    return g, g - tail, tail
+
+
+def _buffers(case):
+    P = case.nd * case.nd
+    shape = (case.nmat, case.nvol, P, P)
+    return np.empty(shape, dtype=np.complex128), np.empty(shape, dtype=np.complex128)
+
+
+def host_map(case, kappas=None):
+    """The host map of ``case`` (``kappas`` collects the dressing condition
+    numbers of its batches)."""
+    plan = case_plan(case)
+    gamma = case_gamma(case)
+    g, gs, tail = _greens(case)
+    with contextlib.ExitStack() as stack:
+        if kappas is not None:
+            stack.enter_context(kappa_spy(kappas))
+        with so_bond.open_store(plan, case.sector_map) as st:
+            return flex_so_bond.so_bond_flex_map(st, gamma, g, gs, tail, case.beta, case.geom,
+                                                 plan=plan, cond_tol=COND_TOL, workers=1)
+
+
+def device_map(cp, case, placement, guard_exact="always"):
+    """The device map of ``case`` on ``cp`` with the production store of
+    ``placement``: ``(sigma on the host, chi0_c0, chi_c0, cond_min,
+    diagnostics)``."""
+    plan = case_plan(case, "device", placement)
+    gamma = case_gamma(case)
+    g, gs, tail = _greens(case)
+    diag = flex_so_bond.SOBondMapDiagnostics()
+    gd, gsd = cp.asarray(g), cp.asarray(gs)
+    with flex_so_bond.SOBondDeviceContext(cp, gamma, tail) as ctx, \
+            so_bond.open_store(plan, case.sector_map, xp=cp) as st:
+        assert st.resident == placement, (st.resident, placement)
+        res = flex_so_bond.so_bond_flex_map(st, ctx.gamma_b, gd, gsd, ctx.green0_tail, case.beta,
+                                            case.geom, plan=plan, cond_tol=COND_TOL, workers=1,
+                                            xp=cp, gamma_b_host=ctx.gamma_b_host,
+                                            guard_exact=guard_exact, diagnostics=diag)
+        assert type(res.sigma_fluct).__module__.split(".")[0] == "cupy"
+        sigma = cp.asnumpy(res.sigma_fluct)
+    return sigma, res.chi0_c0, res.chi_c0, res.cond_min, diag
+
+
+def _declared(cp, ctx, store, *arrays):
+    """The resident device arrays of a map-level solve: the device context's
+    vertex and tail, ``arrays`` (the Green functions), the device store's
+    slots and the cached device index arrays of ``cp``."""
+    out = {"gamma_b": ctx.gamma_b, "green0_tail": ctx.green0_tail}
+    for i, a in enumerate(arrays):
+        out["green_{}".format(i)] = a
+    if store.resident == "device":
+        for name, a in store._arrays.items():
+            out["store " + name] = a
+    for per_map in list(so_bond._DEVICE_INDEX.values()):
+        for key, hit in list(per_map.items()):
+            if hit[0] is cp:
+                out["index {}".format(key)] = hit[2]
+    return out
+
+
+def measure_map(cp, case, placement, *, drop=(), strict=True):
+    """``(plan, sampler)``: one warm-up map of ``case`` on ``cp``, the
+    settle, then one map traced by a :class:`PoolSampler` (exact guard on
+    every block: the largest device use of the dressing)."""
+    plan = case_plan(case, "device", placement, drop)
+    gamma = case_gamma(case)
+    g, gs, tail = _greens(case)
+    chi0, chi = _buffers(case)
+    gc.collect()
+    cp.cuda.Device().synchronize()
+    cp.fft.config.get_plan_cache().clear()
+    cp.get_default_memory_pool().free_all_blocks()
+    gd, gsd = cp.asarray(g), cp.asarray(gs)
+    with flex_so_bond.SOBondDeviceContext(cp, gamma, tail) as ctx, \
+            so_bond.open_store(plan, case.sector_map, xp=cp) as st:
+        kw = dict(plan=plan, cond_tol=COND_TOL, workers=1, chi0_out=chi0, chi_out=chi, xp=cp,
+                  gamma_b_host=ctx.gamma_b_host, guard_exact="always")
+        res = flex_so_bond.so_bond_flex_map(st, ctx.gamma_b, gd, gsd, ctx.green0_tail,
+                                            case.beta, case.geom, **kw)
+        del res
+        sampler = PoolSampler(cp, _declared(cp, ctx, st, gd, gsd), strict=strict)
+        sampler.settle()
+        with sampler.measuring():
+            res = flex_so_bond.so_bond_flex_map(st, ctx.gamma_b, gd, gsd, ctx.green0_tail,
+                                                case.beta, case.geom, trace=sampler, **kw)
+            del res
+            cp.cuda.Device().synchronize()
+        sampler.declared.clear()
+    del gd, gsd
+    return plan, sampler
+
+
+def _row(plan, name):
+    return int(sum(b for ph, n, b in plan.device_rows if ph == "resident" and n == name))
+
+
+# ---------------------------------------------------------------------------
+# CPU: the fixtures
+# ---------------------------------------------------------------------------
+
+#: the map-level cases: dense FIXTURE_II, S_z-packed FIXTURE_SZ_GRID
+MAP_NMAT, MAP_NB = 8, 4
+MAP_CASES = ((FIXTURE_II, "dense"), (FIXTURE_SZ_GRID, "sz_packed"))
+#: the entry cases
+ENTRY_CASES = ((X.ZEEMAN_SZ_ALL, "sz_packed"), (F.SOC_ALL_TYPES, "dense"))
+#: the memory cases: (label, fixture, nmat, nb)
+MEMORY_SMOKE = (("smoke packed", X.ZEEMAN_SZ_ALL, 8, 4), ("smoke dense", F.SOC_ALL_TYPES, 8, 4))
+MEMORY_LARGE = (("large packed", X.BENCH_2ORB_PACKED, 512, 16),
+                ("large dense", X.BENCH_2ORB_DENSE, 512, 16))
+
+
+class TestFixtures(unittest.TestCase):
+    """The fixtures of the device rows, on the host: the layouts, the
+    conditioning bound of the map-level fixtures and the shape of the
+    benchmark fixtures."""
+
+    def test_map_cases(self):
+        for fx, layout in MAP_CASES:
+            case = spec_case(fx, MAP_NMAT, MAP_NB)
+            with self.subTest(case=case.name):
+                self.assertEqual(case.layout, layout)
+                kappas = []
+                host_map(case, kappas)
+                self.assertEqual(len(kappas), -(-MAP_NMAT // MAP_NB))
+                _report("map fixture %-14s kappa %.3e", case.name, max(kappas))
+                self.assertLessEqual(max(kappas), KAPPA_MAX)
+                self.assertGreater(max(kappas), 1.0)
+
+    def test_entry_and_memory_cases(self):
+        for label, fx, nmat, nb in MEMORY_SMOKE:
+            with self.subTest(case=label):
+                case = entry_case(fx, nmat, nb)
+                self.assertEqual(case.layout, "sz_packed" if "packed" in label else "dense")
+                self.assertEqual((case.B, case.nd, case.nvol), (5, 2, 16))
+        for fx, layout in ((X.BENCH_2ORB_PACKED, "sz_packed"), (X.BENCH_2ORB_DENSE, "dense")):
+            with self.subTest(case=fx.name):
+                case = entry_case(fx, 4, 4)
+                self.assertEqual((case.layout, case.B, case.nd, case.nvol),
+                                 (layout, 5, 4, 256))
+
+    def test_kappa_dressing(self):
+        """Against a direct condition number: dense, and packed equal to the
+        dense block it packs."""
+        rng = np.random.default_rng(5)
+        n, nvol, k = 2, 3, 4
+        X_ = rng.normal(size=(n, nvol, k, k)) + 1j * rng.normal(size=(n, nvol, k, k))
+        G_ = 0.3 * (rng.normal(size=(nvol, k, k)) + 1j * rng.normal(size=(nvol, k, k)))
+        want = max(np.linalg.cond(np.eye(k) + X_[a, b] @ G_[b])
+                   for a in range(n) for b in range(nvol))
+        self.assertAlmostEqual(kappa_dressing(X_, G_), want, delta=1e-10 * want)
+        case = spec_case(FIXTURE_SZ_GRID, MAP_NMAT, MAP_NB)
+        sm = case.sector_map
+        packed = PackedArrays(sm, tuple(
+            0.2 * (rng.normal(size=(n, nvol, m, m)) + 1j * rng.normal(size=(n, nvol, m, m)))
+            for m in sm.sizes))
+        gam = PackedArrays(sm, tuple(
+            0.2 * (rng.normal(size=(nvol, m, m)) + 1j * rng.normal(size=(nvol, m, m)))
+            for m in sm.sizes))
+        dense_x = packed.to_dense()
+        dense_g = gam.to_dense()
+        want = max(np.linalg.cond(np.eye(sm.ND) + dense_x[a, b] @ dense_g[b])
+                   for a in range(n) for b in range(nvol))
+        self.assertAlmostEqual(kappa_dressing(packed, gam), want, delta=1e-10 * want)
+
+
+class TestPoolSamplerOnAModel(unittest.TestCase):
+    """:class:`PoolSampler` on a model pool (CPU): the settle accounting,
+    the per-phase high-water and growth, :func:`violations`."""
+
+    class _Arr:
+        def __init__(self, nbytes, base=None):
+            self.nbytes = nbytes
+            self.base = base
+
+    def _module(self):
+        state = types.SimpleNamespace(used=0, total=0, frees=0, syncs=0, memsize=0, plans=0)
+
+        class Pool:
+            def used_bytes(self):
+                return state.used
+
+            def total_bytes(self):
+                return state.total
+
+            def free_all_blocks(self):
+                state.frees += 1
+                state.total = state.used
+
+        cache = types.SimpleNamespace(get_curr_memsize=lambda: state.memsize,
+                                      get_curr_size=lambda: state.plans)
+        pool = Pool()
+        cp = types.SimpleNamespace(
+            get_default_memory_pool=lambda: pool,
+            fft=types.SimpleNamespace(config=types.SimpleNamespace(
+                get_plan_cache=lambda: cache)),
+            cuda=types.SimpleNamespace(
+                Device=lambda *a: types.SimpleNamespace(
+                    synchronize=lambda: setattr(state, "syncs", state.syncs + 1)),
+                runtime=types.SimpleNamespace(memGetInfo=lambda: (1000 - state.total, 1000))))
+        return cp, state
+
+    def _alloc(self, state, n):
+        state.used += n
+        state.total = max(state.total, state.used)
+
+    def test_settle(self):
+        cp, st = self._module()
+        a = self._Arr(4000)
+        view = self._Arr(100, base=a)
+        b = self._Arr(1000)
+        st.used, st.total, st.memsize, st.plans = 5000 + 2048 + 300, 9000, 2048, 1
+        s = PoolSampler(cp, {"a": a, "view": view, "pair": (b, None)})
+        self.assertEqual(s.declared_bytes, 5000)
+        self.assertEqual(s.settle(), 7348)
+        self.assertEqual((st.total, s.fft_cache_bytes, s.fft_cache_plans), (7348, 2048, 1))
+        st.used += 3 * POOL_ROUND           # beyond 512 B per allocation (2 + 1 plan)
+        with self.assertRaises(AssertionError) as cm:
+            s.settle()
+        self.assertIn("unaccounted", str(cm.exception))
+        PoolSampler(cp, {"a": a}, strict=False).settle()
+
+    def test_phases(self):
+        cp, st = self._module()
+        st.used = st.total = 100
+        s = PoolSampler(cp, {})
+        for k in (3, 5, 2):
+            st.total = 150                  # cached blocks, freed at the entry
+            with s("dressing"):
+                self.assertEqual(st.total, 100)
+                for _ in range(k):
+                    self._alloc(st, 10)
+                st.used -= 10 * k
+        with s("transport"):
+            self._alloc(st, 40)
+            st.used -= 40
+        self.assertEqual(s.peaks, {"dressing": 150, "transport": 140})
+        self.assertEqual(s.growth, {"dressing": 50, "transport": 40})
+        self.assertEqual(s.starts, {"dressing": 100, "transport": 100})
+        self.assertEqual(s.entries, {"dressing": 3, "transport": 1})
+        with s.measuring():
+            self._alloc(st, 50)
+        self.assertEqual((s.driver_free_before, s.driver_free_after), (860, 850))
+        plan = types.SimpleNamespace(
+            device_rows=(("resident", "r", 100), ("dressing", "d", 50), ("transport", "t", 30)),
+            phase_total_device=lambda ph: {"dressing": 150, "transport": 130}[ph])
+        self.assertEqual(violations(plan, s), [("transport", "high-water", 140, 130),
+                                               ("transport", "growth", 40, 30)])
+
+        def missing(ph):
+            raise ValueError(ph)
+        plan.phase_total_device = missing
+        self.assertEqual([v[:2] for v in violations(plan, s)],
+                         [("dressing", "high-water"), ("dressing", "growth"),
+                          ("transport", "high-water"), ("transport", "growth")])
+
+
+# ---------------------------------------------------------------------------
+# The real device
+# ---------------------------------------------------------------------------
+
+@skip_unless_gpu
+class TestPoolMeasurementSelfTest(unittest.TestCase):
+    """CuPy's default pool behaves as :class:`PoolSampler` assumes."""
+
+    N = 1000003          # complex128 entries: not a multiple of the rounding
+
+    def test_pool(self):
+        cp = self.cupy
+        pool = cp.get_default_memory_pool()
+        gc.collect()
+        cp.cuda.Device().synchronize()
+        pool.free_all_blocks()
+        used0, total0 = pool.used_bytes(), pool.total_bytes()
+        nbytes = 16 * self.N
+        rounded = -(-nbytes // POOL_ROUND) * POOL_ROUND
+        a = cp.zeros(self.N, dtype=np.complex128)
+        self.assertEqual(pool.used_bytes() - used0, rounded)
+        total1 = pool.total_bytes()
+        self.assertEqual(total1 - total0, rounded)
+        del a
+        self.assertEqual(pool.used_bytes(), used0)
+        self.assertEqual(pool.total_bytes(), total1)           # cached, not freed
+        b = cp.zeros(self.N, dtype=np.complex128)
+        self.assertEqual(pool.total_bytes(), total1)           # reused
+        self.assertEqual(pool.used_bytes() - used0, rounded)
+        del b
+        pool.free_all_blocks()
+        self.assertEqual(pool.total_bytes(), total0)
+
+    def test_sampler_peak_is_the_high_water(self):
+        cp = self.cupy
+        pool = cp.get_default_memory_pool()
+        gc.collect()
+        sampler = PoolSampler(cp, {})
+        rounded = -(-16 * self.N // POOL_ROUND) * POOL_ROUND
+        for k in (1, 3, 2):
+            with self.subTest(k=k):
+                with sampler("phase {}".format(k)):
+                    start = pool.used_bytes()
+                    arrays = [cp.zeros(self.N, dtype=np.complex128) for _ in range(k)]
+                    del arrays
+                self.assertEqual(sampler.peaks["phase {}".format(k)], start + k * rounded)
+                self.assertEqual(sampler.growth["phase {}".format(k)], k * rounded)
+
+
+@skip_unless_gpu
+class TestMapEquivalence(unittest.TestCase):
+    """The device map against the host map on the same host inputs, both
+    store placements, both layouts (``guard_exact = "always"``: every block
+    decomposed, so ``cond_min`` is exact on both)."""
+
+    def test_device_map_matches_host(self):
+        cp = self.cupy
+        for fx, layout in MAP_CASES:
+            case = spec_case(fx, MAP_NMAT, MAP_NB)
+            kappas = []
+            ref = host_map(case, kappas)
+            kappa = max(kappas)
+            self.assertLessEqual(kappa, KAPPA_MAX, case.name)
+            for placement in ("device", "host"):
+                with self.subTest(case=case.name, placement=placement):
+                    sigma, chi0, chi, cond, _ = device_map(cp, case, placement)
+                    dev = {"sigma_fluct": rel(sigma, ref.sigma_fluct),
+                           "chi0_c0": rel(chi0, ref.chi0_c0), "chi_c0": rel(chi, ref.chi_c0),
+                           "cond_min": abs(cond - ref.cond_min) / abs(ref.cond_min)}
+                    for k, v in dev.items():
+                        _report("map %-14s %-6s %-11s %.3e (kappa %.3e)", case.name, placement,
+                                k, v, kappa)
+                    for k, v in dev.items():
+                        self.assertLessEqual(v, ARRAY_TOL, k)
+
+    def test_decide_matches_host(self):
+        """Under ``"decide"`` the arrays are those of the exact guard."""
+        cp = self.cupy
+        for fx, layout in MAP_CASES:
+            case = spec_case(fx, MAP_NMAT, MAP_NB)
+            ref = host_map(case)
+            with self.subTest(case=case.name):
+                sigma, chi0, chi, cond, diag = device_map(cp, case, "device", "decide")
+                self.assertEqual(diag.guard_exact, "decide")
+                for k, a, b in (("sigma_fluct", sigma, ref.sigma_fluct),
+                                ("chi0_c0", chi0, ref.chi0_c0), ("chi_c0", chi, ref.chi_c0)):
+                    self.assertLessEqual(rel(a, b), ARRAY_TOL, k)
+                if math.isfinite(cond):
+                    self.assertGreaterEqual(cond, ref.cond_min * (1 - ARRAY_TOL))
+
+
+def _entry_param(store=None):
+    par = {"fft_workers": 1}
+    if store is not None:
+        par.update({"GPU": True, "GPU_Required": True, "Longitudinal_Bond_Store": store})
+    return par
+
+
+#: the payload members compared at the entry
+ENTRY_KEYS = ("static_new", "fluct_new", "chi0q", "chiq_s", "chiq_c")
+
+
+@skip_unless_gpu
+class TestEntryEquivalence(unittest.TestCase):
+    """The FLEX entry (fixed chemical potential, ``gpu_required = true``)
+    on the device against the host: the first map and the converged
+    solution, both store placements."""
+
+    def _check_device(self, solver, store):
+        self.assertEqual(solver._so_backend.compute, "device")
+        self.assertEqual(solver._so_backend.placement, store)
+
+    def test_first_map(self):
+        for fx, layout in ENTRY_CASES:
+            kappas = []
+            with kappa_spy(kappas):
+                ref, solver = X.one_map(fx, param=_entry_param())
+            self.assertEqual(solver._so_admission.layout, layout)
+            kappa = max(kappas)
+            for store in ("device", "host"):
+                with self.subTest(fixture=fx.name, store=store):
+                    got, solver = X.one_map(fx, param=_entry_param(store))
+                    self._check_device(solver, store)
+                    _report("entry %-14s %-6s mu difference %.3e", fx.name, store,
+                            abs(got["mu"] - ref["mu"]))
+                    self.assertEqual(got["mu"], ref["mu"])
+                    for k in ENTRY_KEYS:
+                        if ref[k] is None:
+                            self.assertIsNone(got[k], k)
+                            continue
+                        d = rel(got[k], ref[k])
+                        _report("entry %-14s %-6s %-10s %.3e (kappa %.3e, bound %.3e)",
+                                fx.name, store, k, d, kappa, ENTRY_TOL * kappa)
+                        self.assertLessEqual(d, ENTRY_TOL * kappa, k)
+
+    def test_converged(self):
+        eps = float(X.CONVERGE_PARAM["EPS"])
+        tol = max(10.0 * 10.0 ** -eps, 1e-8)
+        for fx, _ in ENTRY_CASES:
+            ref = X.converge(fx, param=_entry_param())
+            for store in ("device", "host"):
+                with self.subTest(fixture=fx.name, store=store):
+                    run = X.converge(fx, param=_entry_param(store))
+                    self._check_device(run.solver, store)
+                    self.assertTrue(run.solver.scf_converged)
+                    _report("entry converged %-14s %-6s iterations %d (host %d)", fx.name,
+                            store, run.solver.scf_iterations, ref.solver.scf_iterations)
+                    a, b = run.payloads[-1], ref.payloads[-1]
+                    for k in ENTRY_KEYS:
+                        if b[k] is None:
+                            continue
+                        d = rel(a[k], b[k])
+                        _report("entry converged %-14s %-6s %-10s %.3e (bound %.1e)", fx.name,
+                                store, k, d, tol)
+                        self.assertLessEqual(d, tol, k)
+
+
+@skip_unless_gpu
+class TestDeviceMemory(unittest.TestCase):
+    """The default pool's high-water of every phase of one map within the
+    plan's device rows (module docstring), both placements, both layouts,
+    a smoke and a large size."""
+
+    SIZES = MEMORY_SMOKE + MEMORY_LARGE
+    STRICT = True
+
+    def _check(self, label, case, placement):
+        plan, s = measure_map(self.cupy, case, placement, strict=self.STRICT)
+        self.assertEqual(set(s.peaks), set(MAP_PHASES))
+        for ph in MAP_PHASES:
+            bound = _phase_device(plan, ph)
+            own = bound - _resident_device(plan)
+            _report("memory %-13s %-6s %-12s high-water %.4f GiB / %.4f GiB (%.3f); growth "
+                    "%.4f GiB / %.4f GiB (%.3f)", label, placement, ph, s.peaks[ph] / 2 ** 30,
+                    bound / 2 ** 30, s.peaks[ph] / bound, s.growth[ph] / 2 ** 30,
+                    own / 2 ** 30, s.growth[ph] / own if own else math.inf)
+        fft_row = _row(plan, "fft_plan_cache")
+        _report("memory %-13s %-6s resident %.4f GiB / rows %.4f GiB; fft plan cache %.4f GiB / "
+                "%.4f GiB (%d plans); driver free %.4f -> %.4f GiB", label, placement,
+                s.settled_used / 2 ** 30, _resident_device(plan) / 2 ** 30,
+                s.fft_cache_bytes / 2 ** 30, fft_row / 2 ** 30, s.fft_cache_plans,
+                s.driver_free_before / 2 ** 30, s.driver_free_after / 2 ** 30)
+        self.assertEqual(violations(plan, s), [])
+        self.assertLessEqual(s.settled_used, _resident_device(plan))
+        self.assertLessEqual(s.fft_cache_bytes, fft_row)
+
+    def test_rows_bound_the_pool(self):
+        for label, fx, nmat, nb in self.SIZES:
+            case = entry_case(fx, nmat, nb)
+            for placement in ("device", "host"):
+                with self.subTest(case=label, placement=placement):
+                    self._check(label, case, placement)
+
+    def test_dropping_a_row_fails(self):
+        """Without the caller's ``transport`` row the transport phase is
+        over its bound."""
+        label, fx, nmat, nb = MEMORY_SMOKE[1]
+        case = entry_case(fx, nmat, nb)
+        plan, s = measure_map(self.cupy, case, "device", drop=("transport",))
+        self.assertNotIn("transport", [n for _, n, _ in plan.device_rows])
+        found = violations(plan, s)
+        _report("memory mutation (no transport row): %s", found)
+        self.assertIn("transport", [v[0] for v in found])
+
+
+# ---------------------------------------------------------------------------
+# CPU dry runs of the real-device classes (the accounting fake)
+# ---------------------------------------------------------------------------
+
+class _FakePlanCache:
+    def get_curr_memsize(self):
+        return 0
+
+    def get_curr_size(self):
+        return 0
+
+    def clear(self):
+        return None
+
+
+@contextlib.contextmanager
+def dry_cupy():
+    """The accounting fake with the pool, plan-cache and device calls the
+    real-device classes make (the pool reads 0)."""
+    with fake_device.fake_cupy() as cp:
+        cp.fft.config = types.SimpleNamespace(get_plan_cache=_FakePlanCache)
+        cp.cuda.Device = lambda *a: types.SimpleNamespace(synchronize=lambda: None)
+        yield cp
+
+
+class _DryRun:
+    """Runs a real-device class on :func:`dry_cupy` (no pool assertions)."""
+
+    STRICT = False
+
+    @classmethod
+    def setUpClass(cls):
+        cls._stack = contextlib.ExitStack()
+        cls.cupy = cls._stack.enter_context(dry_cupy())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._stack.close()
+
+
+class TestMapEquivalenceDryRun(_DryRun, TestMapEquivalence):
+    pass
+
+
+class TestEntryEquivalenceDryRun(_DryRun, TestEntryEquivalence):
+    pass
+
+
+class TestDeviceMemoryDryRun(_DryRun, TestDeviceMemory):
+    SIZES = MEMORY_SMOKE
+
+    def test_dropping_a_row_fails(self):
+        """The code path of the mutation (the fake pool reads 0, so the
+        violation itself needs the device)."""
+        label, fx, nmat, nb = MEMORY_SMOKE[1]
+        plan, s = measure_map(self.cupy, entry_case(fx, nmat, nb), "device",
+                              drop=("transport",), strict=False)
+        self.assertNotIn("transport", [n for _, n, _ in plan.device_rows])
+        self.assertEqual(set(s.peaks), set(MAP_PHASES))
+        self.assertEqual(violations(plan, s), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
