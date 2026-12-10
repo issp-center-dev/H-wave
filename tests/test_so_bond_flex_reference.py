@@ -47,12 +47,15 @@ so no equality row can pass by running one tree twice.
 Non-vacuity row: ``zeeman_packed`` with a different ``Nmat`` differs from
 the reference.
 
-NUMPY >= 2 ONLY. With numpy < 2 (1.26.4 measured) two runs of the same
-tree already differ at round-off in the batched matrix products of these
-paths, so a bitwise comparison says nothing about the code; it is a
-unittest skip with that reason even when the comparison is required (after
-the checkout check, so an unusable checkout still fails under the require
-flag).
+NUMPY >= 2 ONLY. With numpy 1.26.4 (its OpenBLAS build, measured also
+with one thread) two runs of ONE tree, each in its own process, already
+differ at round-off on these paths, so a bitwise comparison there says
+nothing about the code. That is a property of the BLAS build, not of the
+numpy version as such: numpy 2 linked to Accelerate and numpy 2 with its
+bundled scipy-openblas (arm64) reproduced every run bitwise. The gate stays
+on numpy < 2, the measured case; it is a unittest skip with that reason
+even when the comparison is required (after the checkout check, so an
+unusable checkout still fails under the require flag).
 
 OPT-IN. The comparison runs only when ``HWAVE_SO_BOND_REFERENCE_CHECKOUT``
 names a clean checkout at :data:`SO_BOND_REFERENCE_COMMIT` (verified by
@@ -79,7 +82,8 @@ SO_BOND_REFERENCE_PATH_ENV = "HWAVE_SO_BOND_REFERENCE_CHECKOUT"
 #: set to a true-ish value: an unusable reference checkout is a failure
 SO_BOND_REFERENCE_REQUIRE_ENV = "HWAVE_REQUIRE_SO_BOND_REFERENCE"
 
-#: numpy < 2 is not run-to-run reproducible on these paths (module docstring)
+#: the numpy 1.26 build is not reproducible from run to run on these paths
+#: (module docstring)
 NUMPY_BELOW_2 = int(np.__version__.split(".")[0]) < 2
 
 #: the [mode.param] keys every run shares
@@ -265,8 +269,8 @@ class TestSOBondFlexReference(unittest.TestCase):
             raise unittest.SkipTest(why)
         if NUMPY_BELOW_2:
             raise unittest.SkipTest(
-                "numpy {} < 2: two runs of one tree differ at round-off, so the bitwise "
-                "comparison needs numpy >= 2".format(np.__version__))
+                "numpy {} < 2: with this BLAS build two runs of one tree differ at round-off, "
+                "so the bitwise comparison needs numpy >= 2".format(np.__version__))
         if _device_present():
             raise unittest.SkipTest(
                 "a usable GPU is present: the gpu = true row would run on the device, so it "

@@ -12,10 +12,15 @@ fails here.
 * ``TestStrictFake``: the fake refuses what it must and admits what the
   allow-list or the lenient mode admits.
 * ``TestNumpyUnchanged``: the host results of the four kernels are
-  bitwise those of the code before the kernels became module-generic
-  (sha256 of fixed inputs). Pinned on numpy 2 only: on numpy 1.26 the
-  batched products of ``so_bond_w_batch`` are not repeatable run to run
-  and LAPACK's inverse differs from numpy 2's.
+  bitwise those of the code before the kernels became module-generic.
+  The pure copies (``channel0_block``, ``p_b``) are pinned by the sha256 of
+  their outputs on fixed inputs: they do no arithmetic, so their bytes do
+  not depend on the numpy version or the BLAS. ``so_bond_w_batch``
+  (complex matrix products) and ``inverse_per_sector`` (LAPACK inverse)
+  depend on the BLAS / LAPACK numpy is linked to, so they are compared
+  bitwise with a frozen copy of the earlier numpy code (:func:`_frozen_w_batch`,
+  :func:`_frozen_inverse_per_sector`), run in the same process on the same
+  library: platform independent, on every numpy.
 * ``TestStrictDevice``: on strict device inputs every kernel returns
   device arrays equal to the host results (the same numpy arithmetic),
   ``PackedArrays`` keeps one module, ``_may_share`` answers on the device
@@ -41,32 +46,24 @@ from tests.strict_device import StrictFakeCupy, allow_numpy, is_device, strict_f
 NB = 2
 NUMPY2 = int(np.__version__.split(".")[0]) >= 2
 
-#: sha256 of the kernel outputs on numpy 2 (recorded on the code before the
+#: sha256 of the pure-copy kernel outputs (recorded on the code before the
 #: kernels became module-generic; the recipe is :func:`_kernel_outputs`)
-KERNEL_SHA_NUMPY2 = {
+KERNEL_SHA = {
     "ii/dense/channel0_block": "6be53d3cb11353806223deb7b7e601ab2d233c202c5033c4c2d1b297d2192d96",
     "ii/dense/p_b": "8320038084a317f6b7392b1bb7bcbc18a0fa6057efaaffe4ed2718433f6c3bf4",
     "ii/dense/p_b_out": "8320038084a317f6b7392b1bb7bcbc18a0fa6057efaaffe4ed2718433f6c3bf4",
-    "ii/dense/so_bond_w_batch":
-        "188faf322bae28a852aca3c1b19aac8d95123e106daa57cd91687d65e25f48a8",
-    "ii/inverse_per_sector": "88292e614218700f55bcddda19511b86e8e4c5afec09463c9a1a404245f41b3f",
     "ring/dense/channel0_block":
         "4b87122e67fa40cfd40540520b34a10119511009354ef77a4252bf09719f1fea",
     "ring/dense/p_b": "d42617f918e3df1ec101bc26d1b4ca6c407f6465e69236561ad21c94da85c191",
     "ring/dense/p_b_out": "d42617f918e3df1ec101bc26d1b4ca6c407f6465e69236561ad21c94da85c191",
-    "ring/dense/so_bond_w_batch":
-        "d83011d34b1a4a8103567c3212336f47d3d4bb3cc4d72a551b7342c2ff01eea7",
-    "ring/inverse_per_sector":
-        "1b93b065f7ceb6c52918bd4f53e4cdfbfe7be3595dbfb239c0715d2729640055",
     "ring/sz_packed/channel0_block":
         "254c5a1f3af6a828898427c84dda57cd253ae2bebc46c68d6f13d3080dce5a85",
     "ring/sz_packed/p_b": "55ef5b2249988fb4e10cbacf4103e6657fe20fb068d7fa7e1566ee4972e068d8",
     "ring/sz_packed/p_b_out": "55ef5b2249988fb4e10cbacf4103e6657fe20fb068d7fa7e1566ee4972e068d8",
-    "ring/sz_packed/so_bond_w_batch":
-        "7daaf2568b80ff832ac96dea8f3bff275eb37373e2f35ab1c2e46e35f91045b7",
 }
-#: the rows whose bytes depend on the numpy version (see the module docstring)
-VERSION_DEPENDENT = ("so_bond_w_batch", "inverse_per_sector")
+#: the kernels whose bytes depend on the BLAS / LAPACK (see the module
+#: docstring): compared with the frozen copies below
+BLAS_DEPENDENT = ("so_bond_w_batch", "inverse_per_sector")
 
 #: (label, fixture, layouts); FIXTURE_II does not conserve S_z (dense only)
 CASES = (("ring", FIXTURE_SZ_RING, ("dense", "sz_packed")), ("ii", FIXTURE_II, ("dense",)))
@@ -139,6 +136,86 @@ def _kernel_outputs():
 
 def _blocks(a):
     return a.blocks if isinstance(a, PackedArrays) else (a,)
+
+
+# ---------------------------------------------------------------------------
+# Frozen copies of the numpy kernels before they became module-generic
+# (quoted from so_bond.py at caa18cd7: _w_kernel_dense, the numpy branches of
+# p_b / _p_b_packed, inverse_per_sector; argument checks left out). They
+# run on the BLAS of this process, so a bitwise comparison with the current
+# kernels holds on every platform.
+# ---------------------------------------------------------------------------
+
+def _frozen_w_kernel_dense(X, Y, gamma_b, half):
+    t = np.multiply(X, -half)
+    np.add(t, Y, out=t)                                  # Y - half X
+    m = np.matmul(gamma_b[None], t)
+    np.matmul(m, gamma_b[None], out=t)
+    return t
+
+
+def _frozen_p_b(M, nd):
+    npair = nd * nd
+    if isinstance(M, PackedArrays):
+        sm = M.sector_map
+        lead = M.lead_shape
+        out = PackedArrays(sm, tuple(np.empty(lead + (n, n), dtype=np.complex128)
+                                     for n in sm.sizes))
+        cm = so_bond._consumer_map("w_cross", sm)
+        for s, cross in enumerate(cm.pb_cross):
+            src = M.blocks[cm.sigmas.index(cross.source)]
+            dst = out.blocks[s]
+            perm = cross.perm
+            slices = range(src.shape[0]) if src.ndim > 2 else (Ellipsis,)
+            work = np.empty(src.shape[1:] if src.ndim > 2 else src.shape, dtype=np.complex128)
+            for i in slices:
+                np.take(src[i], perm, axis=-2, out=work, mode="clip")
+                np.take(work, perm, axis=-1, out=dst[i], mode="clip")
+            del work
+        return out
+    out = np.empty(M.shape, dtype=np.complex128)
+    lead = M.shape[:-2]
+    split = lead + (M.shape[-1] // npair, nd, nd) * 2
+    src = M.reshape(split).swapaxes(-5, -4).swapaxes(-2, -1)
+    np.copyto(out.reshape(split), src)
+    return out
+
+
+def _frozen_w_batch(X, Y, gamma_b, nd):
+    """``so_bond_w_batch`` before the change: ``p_b`` of ``_w_kernel``."""
+    if isinstance(X, PackedArrays):
+        M = PackedArrays(X.sector_map, tuple(
+            _frozen_w_kernel_dense(x, y, g, 0.5)
+            for x, y, g in zip(X.blocks, Y.blocks, gamma_b.blocks)))
+    else:
+        M = _frozen_w_kernel_dense(X, Y, gamma_b, 0.5)
+    return _frozen_p_b(M, nd)
+
+
+def _frozen_inverse_per_sector(A, n):
+    up, dn = slice(0, n), slice(n, 2 * n)
+    out = np.zeros(A.shape, dtype=np.complex128)
+    out[..., up, up] = np.linalg.inv(A[..., up, up])
+    out[..., dn, dn] = np.linalg.inv(A[..., dn, dn])
+    return out
+
+
+def _frozen_outputs():
+    """``{key: output}`` of the frozen copies of the BLAS-dependent kernels
+    on the inputs of :func:`_kernel_outputs`."""
+    out = {}
+    for label, fx, layouts in CASES:
+        for layout in layouts:
+            _, gamma, X, Y, nd = _inputs(fx, layout)
+            out[label + "/" + layout + "/so_bond_w_batch"] = _frozen_w_batch(X, Y, gamma, nd)
+        out[label + "/inverse_per_sector"] = _frozen_inverse_per_sector(_block_diag(fx),
+                                                                         fx.norb_phys)
+    return out
+
+
+def _same_bits(a, b):
+    return all(x.shape == y.shape and x.dtype == y.dtype and x.tobytes() == y.tobytes()
+               for x, y in zip(_blocks(a), _blocks(b)))
 
 
 class TestStrictFake(unittest.TestCase):
@@ -353,32 +430,52 @@ class TestStrictFake(unittest.TestCase):
 
 class TestNumpyUnchanged(unittest.TestCase):
 
-    def test_bitwise(self):
-        if not NUMPY2:
-            self.skipTest("the kernel bytes are pinned on numpy 2 (numpy {}: so_bond_w_batch "
-                          "is not repeatable run to run and the inverse differs from numpy "
-                          "2's)".format(np.__version__))
-        got = {k: _sha(v) for k, v in _kernel_outputs().items()}
-        self.assertEqual(sorted(got), sorted(KERNEL_SHA_NUMPY2))
-        for key, want in KERNEL_SHA_NUMPY2.items():
-            with self.subTest(key=key):
-                self.assertEqual(got[key], want)
-
-    def test_version_independent_rows(self):
-        """The pure copies (channel 0, ``p_b``) are bitwise on every numpy."""
+    def test_pure_copy_rows(self):
+        """The pure copies (channel 0, ``p_b``) against their recorded
+        sha256: no arithmetic, so the same bytes on every numpy and BLAS."""
         got = _kernel_outputs()
-        for key, want in KERNEL_SHA_NUMPY2.items():
-            if key.split("/")[-1] in VERSION_DEPENDENT:
-                continue
+        rows = {k for k in got if k.split("/")[-1] not in BLAS_DEPENDENT}
+        self.assertEqual(sorted(rows), sorted(KERNEL_SHA))
+        for key, want in KERNEL_SHA.items():
             with self.subTest(key=key):
                 self.assertEqual(_sha(got[key]), want)
+
+    def test_blas_rows_equal_the_frozen_numpy_code(self):
+        """``so_bond_w_batch`` and ``inverse_per_sector`` bitwise equal to the
+        frozen copy of the earlier numpy code, on the same BLAS."""
+        got = _kernel_outputs()
+        want = _frozen_outputs()
+        self.assertEqual(sorted(want),
+                         sorted(k for k in got if k.split("/")[-1] in BLAS_DEPENDENT))
+        for key, w in want.items():
+            with self.subTest(key=key):
+                self.assertTrue(_same_bits(got[key], w), key)
+
+    def test_the_frozen_comparison_sees_a_reassociation(self):
+        """Non-vacuity: ``Gamma ((Y - X/2) Gamma)`` instead of ``(Gamma (Y -
+        X/2)) Gamma`` changes the bytes of ``so_bond_w_batch``."""
+        from unittest import mock
+
+        def reassociated(X, Y, gamma_b, half):
+            t = np.multiply(X, -half)
+            np.add(t, Y, out=t)
+            return np.matmul(gamma_b[None], np.matmul(t, gamma_b[None]))
+        want = _frozen_outputs()
+        with mock.patch.object(so_bond, "_w_kernel_dense", reassociated):
+            got = _kernel_outputs()
+        changed = [k for k in want if k.endswith("so_bond_w_batch")
+                   and not _same_bits(got[k], want[k])]
+        self.assertTrue(changed, "the reassociation left every w_batch row bitwise equal")
 
 
 class TestStrictDevice(unittest.TestCase):
 
     def _same(self, got, want, *, exact_bits=True):
-        """``got`` (device) equals ``want`` (host): bitwise, or to 1e-14
-        relative where the numpy-1.26 batched products are not repeatable."""
+        """``got`` (device) equals ``want`` (host): bitwise; for the rows with
+        matrix products (``exact_bits=False``) on numpy < 2 to 1e-14
+        relative, a margin kept for the OpenBLAS builds of that CI leg (the
+        fake and the host run the same numpy code on differently allocated
+        operands)."""
         self.assertEqual(isinstance(got, PackedArrays), isinstance(want, PackedArrays))
         for g, w in zip(_blocks(got), _blocks(want)):
             self.assertTrue(is_device(g), type(g))
