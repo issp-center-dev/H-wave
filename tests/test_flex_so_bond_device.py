@@ -1581,19 +1581,32 @@ class TestBackendAdmission(unittest.TestCase):
 
     def test_auto_floor(self):
         """The device store fits only below the batch the host cap admits
-        (16, the floor here: min(16, ceil(4096 / 16))): "auto" computes on
-        the host (or, with the host-store rule, keeps the device compute with
-        the host store), "device" takes the device store at the smaller
-        batch."""
+        (16, the floor here: min(16, ceil(4096 / 16))): "auto" keeps the
+        computation on the device with the host store (the default rule,
+        set from the benchmark of the three modes); without that rule it
+        computes on the host, which gpu_required refuses. "device" takes
+        the device store at the smaller batch."""
+        self.assertIs(flex_so_bond.HOST_STORE_DEVICE_COMPUTE_AUTO, True)
         d16, d8 = _plan(self.st, "device", 16), _plan(self.st, "device", 8)
         free = int(0.5 * (d16.peak_device + d8.peak_device) / 0.9)
         b = self.admit("auto", free)
-        self.assertEqual((b.compute, b.placement), ("host", "host"))
+        self.assertEqual((b.compute, b.placement), ("device", "host"))
+        self.assertEqual(b.admission.nb, 8)
         self.assertIn("it fits at frequency batch 8 only, below the floor 16", b.store_reason)
-        self.assertEqual(b.device_cap, 0.9 * free)        # the reading is kept
-        with self.assertRaises(ValueError) as cm:
-            self.admit("auto", free, gpu_required=True)
-        self.assertTrue(str(cm.exception).startswith("gpu_required = true: "), cm.exception)
+        self.assertTrue(b.store_reason.startswith("the device store does not fit ("),
+                        b.store_reason)
+        b = self.admit("auto", free, gpu_required=True)          # not host-only: admitted
+        self.assertEqual((b.compute, b.placement), ("device", "host"))
+        with mock.patch.object(flex_so_bond, "HOST_STORE_DEVICE_COMPUTE_AUTO", False):
+            b = self.admit("auto", free)
+            self.assertEqual((b.compute, b.placement), ("host", "host"))
+            self.assertIn("it fits at frequency batch 8 only, below the floor 16",
+                          b.store_reason)
+            self.assertEqual(b.device_cap, 0.9 * free)    # the reading is kept
+            with self.assertRaises(ValueError) as cm:
+                self.admit("auto", free, gpu_required=True)
+            self.assertTrue(str(cm.exception).startswith("gpu_required = true: "),
+                            cm.exception)
         # the floor is the non-spin-orbital path's constant, read at call time
         from hwave.solver import flex_bond as fb
         with mock.patch.object(fb, "DEVICE_STORE_MIN_BLOCKS", 1):
@@ -1601,10 +1614,6 @@ class TestBackendAdmission(unittest.TestCase):
         self.assertEqual((b.compute, b.placement, b.admission.nb), ("device", "device", 8))
         b = self.admit("device", free)
         self.assertEqual((b.compute, b.placement, b.admission.nb), ("device", "device", 8))
-        with mock.patch.object(flex_so_bond, "HOST_STORE_DEVICE_COMPUTE_AUTO", True):
-            b = self.admit("auto", free)
-        self.assertEqual((b.compute, b.placement), ("device", "host"))
-        self.assertEqual(b.admission.nb, 8)
         # a device that admits batch 16: the device store
         b = self.admit("auto", 2 ** 40)
         self.assertEqual((b.compute, b.placement, b.admission.nb, b.nb_host),
@@ -1785,8 +1794,7 @@ class TestEntryFakeDevice(_Entry):
             run, _ = self.run_entry(layout, fixed, store="auto")
             self.assertIn(T_STORE_DEVICE.format(req="auto", size=size, layout=layout, nb=1),
                           _messages(run, "INFO"))
-        with self.subTest(row="host store"), \
-                mock.patch.object(flex_so_bond, "HOST_STORE_DEVICE_COMPUTE_AUTO", True):
+        with self.subTest(row="host store (the default rule of auto)"):
             run, _ = self.run_entry(layout, fixed, store="auto", fake_kw={"free": free})
             b = run.solver._so_backend
             self.assertEqual((b.compute, b.placement), ("device", "host"))
@@ -1798,7 +1806,8 @@ class TestEntryFakeDevice(_Entry):
                                               .format(why), nb=1),
                           _messages(run, "INFO"))
             self.assertEqual(run.solver._bond_xp_name, "cupy")
-        with self.subTest(row="host only"):
+        with self.subTest(row="host only (auto without the host-store rule)"), \
+                mock.patch.object(flex_so_bond, "HOST_STORE_DEVICE_COMPUTE_AUTO", False):
             run, cp = self.run_entry(layout, fixed, store="auto", fake_kw={"free": free})
             b = run.solver._so_backend
             self.assertEqual((b.compute, b.placement), ("host", "host"))
@@ -1825,6 +1834,18 @@ class TestEntryFakeDevice(_Entry):
         hwhy = ("need {:.4f} GiB in phase {} against 0.9 * available {:.4f} GiB at frequency "
                 "batch 1".format(hplan.peak_device / GIB, hplan.peak_device_phase,
                                  0.9 * 1024 / GIB))
+        dwhy = ("need {:.4f} GiB in phase {} against 0.9 * available {:.4f} GiB at frequency "
+                "batch 1".format(dplan.peak_device / GIB, dplan.peak_device_phase,
+                                 0.9 * 1024 / GIB))
+        both = "{}; the host store with device compute does not fit either ({})".format(
+            dwhy, hwhy)
+        with self.subTest(row="auto, neither store fits the device: host only"):
+            run, cp = self.run_entry(layout, fixed, store="auto", fake_kw={"free": 1024})
+            b = run.solver._so_backend
+            self.assertEqual((b.compute, b.placement), ("host", "host"))
+            self.assertIn(T_HOST_ONLY.format(req="auto", reason=both, nb=1),
+                          _messages(run, "WARNING"))
+            self.assertEqual(cp.transfers, [])
         with self.subTest(row="explicit host store over the device: host only"):
             run, cp = self.run_entry(layout, fixed, store="host", fake_kw={"free": 1024})
             b = run.solver._so_backend
@@ -1836,7 +1857,19 @@ class TestEntryFakeDevice(_Entry):
         # the host store with device compute is still taken
         for key in ("gpu_required", "GPU_Required"):
             req = {key: True}
+            with self.subTest(row="gpu_required, auto: the host store", key=key):
+                run, _ = self.run_entry(layout, dict(fixed, **req), store="auto",
+                                        fake_kw={"free": free})
+                b = run.solver._so_backend
+                self.assertEqual((b.compute, b.placement), ("device", "host"))
             with self.subTest(row="gpu_required, auto over the device", key=key), \
+                    self.assertRaises(ValueError) as cm:
+                self.run_entry(layout, dict(fixed, **req), store="auto", fake_kw={"free": 1024})
+            self.assertEqual(str(cm.exception), T_GPU_REQUIRED_HOST_ONLY.format(
+                req="auto", reason=both, need=hplan.peak_device / GIB, nb=1,
+                cap=0.9 * 1024 / GIB))
+            with self.subTest(row="gpu_required, auto without the host-store rule", key=key), \
+                    mock.patch.object(flex_so_bond, "HOST_STORE_DEVICE_COMPUTE_AUTO", False), \
                     self.assertRaises(ValueError) as cm:
                 self.run_entry(layout, dict(fixed, **req), store="auto", fake_kw={"free": free})
             self.assertEqual(str(cm.exception), T_GPU_REQUIRED_HOST_ONLY.format(

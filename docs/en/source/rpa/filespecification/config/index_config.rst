@@ -692,7 +692,9 @@ that has no effect under the current settings.
   With ``enable_spin_orbital = true`` (FLEX, the spin-orbital FLEX with
   bond channels) the values mean the same, with the admission of
   :ref:`flex_so_bond_gpu`: ``"auto"`` keeps the store in device memory
-  when it fits there and otherwise computes on the host (with a WARNING);
+  when it fits there, otherwise keeps it in host memory and computes on
+  the device when that fits, and otherwise computes on the host (with a
+  WARNING);
   ``"host"`` keeps the store in host memory and computes on the device,
   and computes on the host (with a WARNING) when the device cannot hold
   the rest of the working set; ``"device"`` is refused when the store

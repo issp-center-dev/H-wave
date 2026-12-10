@@ -1769,7 +1769,7 @@ use the device.
      - 32 x 32
      - 512
      - packed
-     - host only
+     - host store, nb 16
      - host store, nb 16
      - device store, nb 16
      - host store, nb 16
@@ -1778,9 +1778,9 @@ use the device.
      - 32 x 32
      - 512
      - dense
-     - host only
      - host store, nb 16
-     - host only
+     - host store, nb 16
+     - host store, nb 16
      - host store, nb 16
    * - 2
      - 5
@@ -1789,7 +1789,7 @@ use the device.
      - packed
      - host only
      - host only
-     - host only
+     - host store, nb 16
      - host store, nb 16
    * - 2
      - 5
@@ -1798,7 +1798,7 @@ use the device.
      - dense
      - host only
      - host only
-     - host only
+     - host store, nb 16
      - host store, nb 16
    * - 2
      - 9
@@ -1814,7 +1814,7 @@ use the device.
      - 16 x 16
      - 512
      - dense
-     - host only
+     - host store, nb 16
      - host store, nb 16
      - device store, nb 16
      - host store, nb 16
@@ -1823,18 +1823,18 @@ use the device.
      - 32 x 32
      - 512
      - packed
-     - host only
      - host store, nb 16
-     - host only
+     - host store, nb 16
+     - host store, nb 16
      - host store, nb 16
    * - 2
      - 9
      - 32 x 32
      - 512
      - dense
-     - host only
      - host store, nb 4
-     - host only
+     - host store, nb 4
+     - host store, nb 8
      - host store, nb 8
    * - 2
      - 9
@@ -1843,7 +1843,7 @@ use the device.
      - packed
      - host only
      - host only
-     - host only
+     - host store, nb 16
      - host store, nb 16
    * - 2
      - 9
@@ -1852,12 +1852,93 @@ use the device.
      - dense
      - host only
      - host only
-     - host only
+     - host store, nb 8
      - host store, nb 8
 
-.. The configurations run on an NVIDIA A100-PCIE-40GB are added here,
-   each labelled "measured", with the measured high-water of the device
-   memory pool per phase next to the estimate.
+**Measured on an A100.** On an NVIDIA A100-PCIE-40GB (CuPy 13.6.0, numpy
+1.26.4) one SCF map of a two-orbital case (``norb_phys = 2``, :math:`B = 5`,
+16 x 16, ``Nmat = 512``, ``nb = 16``) was traced phase by phase. The table
+gives, in GiB, the **measured** high-water of the CuPy memory pool in each
+phase against the device rows of that phase (the resident rows plus the
+phase's rows, without the 1.25 margin); "0.86 of 7.56" is the measured
+ratio to the estimate. The trace runs one map outside a whole solve, so it
+holds fewer resident FLEX arrays than the rows charge; the growth of each
+phase alone (the arrays it allocates) stayed within that phase's rows.
+
+.. list-table::
+   :header-rows: 1
+
+   * - layout, store
+     - ``bubble``
+     - ``dressing``
+     - ``w_conversion``
+     - ``transport``
+   * - packed, device memory
+     - 7.51 / 8.01
+     - 0.86 of 7.56
+     - 0.92 of 6.79
+     - 0.91 of 9.04
+   * - packed, host memory
+     - 2.82 / 3.32
+     - 1.46 / 3.02
+     - 1.31 / 2.25
+     - 2.95 / 4.85
+   * - dense, device memory
+     - 15.34 / 15.84
+     - 15.56 / 18.07
+     - 14.78 / 16.09
+     - 15.34 / 16.87
+   * - dense, host memory
+     - not measured
+     - not measured
+     - not measured
+     - not measured
+
+The cuFFT plan cache held 0.566 GiB against its row ``fft_plan_cache`` of
+1.0 GiB. The row ``bubble_fft_copy`` comes from this measurement.
+
+**Measured speed on an A100.** Wall time of one SCF map (the median of two
+maps after one warm-up map) for the packed layout of the same two-orbital
+case with ``Nmat = 64`` and ``nb = 16``, on the same card. The host-only
+run used 32 threads (OpenBLAS and the FFTs) on 32 physical cores; the GPU
+runs used one host thread. These numbers hold for this configuration only:
+
+.. list-table::
+   :header-rows: 1
+
+   * - mode
+     - map (s)
+     - ``bubble``
+     - ``dressing``
+     - ``w_conversion``
+     - ``transport``
+     - copied per map (counted; estimate)
+   * - host only
+     - 30.98
+     - 14.19
+     - 10.89
+     - 1.48
+     - 4.25
+     - none
+   * - store in host memory, computation on the device
+     - 3.56
+     - 0.64
+     - 2.30
+     - 0.08
+     - 0.50
+     - 1.26 GB to the device (1.26), 1.68 GB to the host (2.05)
+   * - store in device memory
+     - 2.41
+     - 0.05
+     - 2.25
+     - 0.03
+     - 0.05
+     - none to the device (256 B), 0.42 GB to the host (0.79)
+
+(GB = :math:`10^9` bytes; the phase columns are seconds.) Because the
+store in host memory with the computation on the device is several times
+faster than computing on the host, ``"auto"`` takes it when the store does
+not fit in device memory (:ref:`flex_so_bond_gpu`).
 
 .. _flex_so_bond_gpu:
 
@@ -1891,8 +1972,14 @@ for a dressing whose condition number :math:`\kappa` is at most
 :math:`10^2`) and chi0q, chiq and the self-energy of a run within
 :math:`10^{-10}\kappa`.
 
-.. The agreement measured on an NVIDIA A100-PCIE-40GB is added here
-   (largest relative difference per quantity, with kappa).
+**Measured on an A100.** On an NVIDIA A100-PCIE-40GB (CuPy 13.6.0, numpy
+1.26.4) the device map and the host map on the same inputs agreed to a
+largest relative difference of about :math:`5 \times 10^{-16}`
+(:math:`\kappa \approx 1.6`--1.7), in the dense and the packed layout and
+with the store in device and in host memory. Whole runs at a fixed
+chemical potential agreed to about :math:`5 \times 10^{-16}` after the
+first map and converged in the same number of iterations as on the host
+(23 for the packed and 22 for the dense test case).
 
 
 **The admission.** It has two stages.
@@ -1921,18 +2008,19 @@ The candidates are tried in this order:
   is the largest batch the host cap admits (a smaller batch underfills the
   device);
 - the store in **host memory** with the computation on the device, with
-  ``longitudinal_bond_store = "host"``. Every map then copies the store's
-  batches between host and device. ``"auto"`` does not choose this in
-  this version;
-- otherwise (``"auto"`` when the store does not fit in device memory,
-  ``"host"`` when the device cannot hold the batches and the transport)
-  the run **computes on the host** (numpy), with the admission of a CPU
-  run and the WARNING::
+  ``longitudinal_bond_store = "host"``, and with ``"auto"`` when the store
+  does not fit in device memory (or only below the batch above). Every map
+  then copies the store's batches between host and device; measured on an
+  A100-PCIE-40GB this is still several times faster than computing on the
+  host (*Measured speed on an A100* in :ref:`flex_so_bond_memory`);
+- otherwise (``"auto"`` or ``"host"`` when the device cannot hold the
+  batches and the transport either) the run **computes on the host**
+  (numpy), with the admission of a CPU run and the WARNING::
 
      longitudinal_bond_store = '<request>': the spin-orbital bond store does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
 
   ``<reason>`` gives the device need, the phase and 0.9 times the reading
-  of the candidate that failed. With ``gpu_required = true`` this run is
+  of each candidate that failed. With ``gpu_required = true`` this run is
   refused instead (below).
 
 The decision is logged at INFO level, one of::
@@ -1974,8 +2062,8 @@ when the backend is resolved (as every FLEX run with
 
 The remedies, in order: a smaller batch or ``Nmat`` (or k grid) lowers the
 device rows; ``longitudinal_bond_store = "host"`` keeps the computation on
-the device with the store in host memory (under ``"auto"`` that is not
-tried); ``gpu_required = false`` lets the run compute on the host.
+the device with the store in host memory (under ``"auto"`` that was
+already tried and did not fit either); ``gpu_required = false`` lets the run compute on the host.
 
 **longitudinal_bond_store = "device"** needs ``gpu = true`` (without it the
 input is refused when read: ``[mode.param] longitudinal_bond_store =
