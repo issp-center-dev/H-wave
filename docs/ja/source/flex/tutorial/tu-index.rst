@@ -976,6 +976,7 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
      # longitudinal_bond_memory_cap_gb = 32.0  # GiB。未指定: 利用可能メモリの 0.8 倍
      # longitudinal_bond_freq_batch = 8        # 未指定: 16, 8, 4, 2, 1 のうち収まる最大の値
      # longitudinal_bond_cond_tol = 1.0e-3     # ドレッシングの条件スコアの下限（デフォルト）
+     # gpu = true                              # GPU で実行。下の「GPU での実行」を参照
      # coeff_extern = 1.0                      # 下の Extern ファイルと併用
    [file.input]
      path_to_input = "."
@@ -1071,12 +1072,22 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
      - ドレッシングの条件スコア（逆条件数）の下限。すべての\ :math:`(q, i\nu)`\ での
        :math:`\hat I + \bar\chi_B\Gamma_B`\ の\ :math:`\sigma_{\min}/\sigma_{\max}`\ です
        （デフォルト\ ``1.0e-3``\ ）
+   * - ``gpu``
+     - ``true``\ で GPU 上で計算します。\ :ref:`flex_so_bond_gpu`\ を参照
+   * - ``gpu_required``
+     - ``true``\ で、ホストで計算することになる計算（使える GPU がない、または
+       ボンド FLEX がデバイスに収まらない）を拒否します。\ :ref:`flex_so_bond_gpu`\ を参照
    * - ``longitudinal_bond_store``
-     - ``"auto"``\ または\ ``"host"``\ （ストアはホストメモリに置かれます）
+     - GPU でのボンドのストアの置き場所。\ ``"auto"``\ （デフォルト）、\ ``"host"``\ 、
+       ``"device"``\ （\ ``gpu = true``\ が必要）。\ :ref:`flex_so_bond_gpu`\ を参照。
+       GPU を使わないときストアはホストメモリに置かれます
    * - ``longitudinal_bond_guard_freqs``
      - ``"all"``\ のみ（デフォルト）
    * - ``longitudinal_bond_guard_exact``
-     - 効果なし（INFO を1行出します）
+     - ``"decide"``\ （デフォルト）または\ ``"always"``\ 。デバイスで計算する計算の
+       ガードがブロックを厳密に分解するタイミングを指定します。
+       :ref:`flex_so_bond_gpu`\ を参照。ホストで計算する計算では効果なし（INFO を1行
+       出します）
    * - ``longitudinal_bond_pairing``
      - ``"none"``\ のみ（デフォルト）
    * - ``longitudinal_bond_output_full``
@@ -1096,21 +1107,13 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
 - ``"none"``\ 以外の\ ``longitudinal_bond_pairing``\ : ``<head> does not run
   the in-process pairing in this version (it arrives in a later version);
   remove longitudinal_bond_pairing.``
-- ``longitudinal_bond_store = "device"``\ （\ ``gpu = true``\ の有無によらない）:
-  ``<head> runs on the host only in this version (the device store arrives in
-  a later version); set longitudinal_bond_store = "host" or "auto", or remove
-  it.``
-- ``gpu_required = true``\ : ``<head> runs on the host only in this version
-  (the device path arrives in a later version); remove gpu_required or set it
-  to false.``
 - ``longitudinal_bond_guard_freqs = "static"``\ : ``<head> guards every
   bosonic frequency (the spin-orbital dressing decomposes every block
   exactly); remove longitudinal_bond_guard_freqs or set it to "all".``
 
-次の2つの設定は WARNING 付きで受け付けます。
+GPU の設定の拒否は\ :ref:`flex_so_bond_gpu`\ にまとめています。
+次の1つの設定は WARNING 付きで受け付けます。
 
-- ``gpu = true``\ : ``<head> runs on the host only in this version; gpu =
-  true is ignored for this run.``\ 計算全体が CPU で行われます。
 - ``flex_guard_policy = "warn"``\ : ``<head>: flex_guard_policy = "warn"
   relaxes the density guard only; the bond dressing guard refuses a
   near-singular block (lower longitudinal_bond_cond_tol to admit it).``
@@ -1158,7 +1161,8 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
 
 計算の受け入れ判定は、Green 関数やボンドの配列を作る前に1回だけ行われ、受け入れた
 計算が後でメモリを理由に拒否されることはありません（ドレッシングのガードが止めることは
-あります）。見積もりは最大のフェーズ合計（計算全体で常駐する配列と、1つのフェーズの
+あります）。\ ``gpu = true``\ では、受け入れ判定はバックエンドが決まるまで待ち、
+デバイスメモリも検査します（下の「デバイスメモリ」と\ :ref:`flex_so_bond_gpu`\ ）。見積もりは最大のフェーズ合計（計算全体で常駐する配列と、1つのフェーズの
 配列の和）の\ :math:`1.25`\ 倍です。以下の大きさの単位はバイトで、16 は complex128 の
 1成分のバイト数です。最大の配列は
 ストアのスロット\ :math:`\bar\chi_B`\ （\ :math:`W`\ はその上にそのまま書き込まれます）で、
@@ -1318,6 +1322,599 @@ false removes them.``\ という文が続きます。
 その行の最大の結合を示し、外側のシェルが結合ゼロだけを持つときは、それらを取り除く
 ``longitudinal_bond_max_shells``\ の値を示す節で終わります。
 
+**デバイスメモリ**\ （\ ``gpu = true``\ ）。デバイスで計算する計算は、2つの表に照らして
+受け入れられます（順序は\ :ref:`flex_so_bond_gpu`\ ）。
+
+- *ホストの表*\ は、上の行からデバイスに置かれる配列を除いたものです。除かれるのは
+  バブルの作業領域、ドレッシングのバッチ、W への変換の作業領域（アーカイブのフェーズでも）
+  と、ストアをデバイスメモリに置くときのストアのスロットです。加わるのは
+  ``pinned_stager``\ （常駐、256 MiB。ホストとデバイスの間のコピーに使うページロックされた
+  ステージングバッファ）、\ ``dressing``\ （と\ ``archive_dressing``\ ）の
+  ``guard_exact_gather = 16 nb nvol S``\ （ガードがホストでの厳密な分解のために集める
+  ブロック。最大で1バッチ）、およびストアをデバイスメモリに置き
+  ``longitudinal_bond_output_full = true``\ のときの\ ``archive_transfer``\ と
+  ``archive_write``\ の\ ``archive_slot_host = 16 Nmat nvol S``\ （アーカイブのスロットの
+  ホスト側のコピー）です。ホストの上限はこの表にだけ適用されます。
+- *デバイスの表*\ は下の行からなります。そのピークは最大のフェーズ合計（常駐する行と
+  1つのフェーズの和）の\ :math:`1.25`\ 倍で、デバイスメモリの読み取り値の 0.9 倍を
+  超えてはなりません。
+
+ここで\ ``S``\ は1つのスロット行列の成分数（密で\ ``ND^2``\ 、パックでその\ :math:`6/16`\ ）、
+``P = (2N)^2``\ 、\ ``G = 16 Nmat nvol (2N)^2``\ （Green 関数1つ分の大きさの配列）、
+``C = 16 Nmat nvol P^2``\ です。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 36 42
+
+   * - フェーズ
+     - 行
+     - バイト数
+   * - 常駐
+     - ``gamma_b``
+     - ``16 nvol S``
+   * - 常駐
+     - ``chibar``\ （ストアをデバイスメモリに置くときのみ）
+     - ``16 Nmat nvol S``
+   * - 常駐
+     - ``fft_plan_cache``\ （フェーズをまたいで保持される cuFFT の作業領域）
+     - ``2 C``
+   * - 常駐
+     - ``flex_arrays``\ 、\ ``green_tails``\ 、\ ``eigenpairs``
+     - ``5 G``\ 、\ ``2 G``\ 、\ ``2 x 16 nvol (2N)^2``
+   * - 常駐
+     - ``device_bookkeeping``\ （パックのレイアウトのインデックス配列）
+     - パックで\ ``8 (2 ND + 2 P) + P^2 + 65536``\ 、密で\ ``65536``
+   * - ``bubble``
+     - ``bubble_pair_block``
+     - ``16 nvol (3 Nmat P^2 + 3 Nmat P + 8 P)``
+   * - ``dressing``
+     - ``dress_batch``\ 、\ ``guard_workspace``\ 、\ ``channel0_copy``
+     - ``7 x 16 nb nvol S``\ 、\ ``4 x 16 nb nvol S``\ 、\ ``2 x 16 nb nvol P^2``
+   * - ``w_conversion``
+     - ``w_batch_workspace``\ 、\ ``y_batch``\ 、\ ``w_batch_out``
+     - ``4 x 16 nb nvol S``\ 、\ ``16 nb nvol S``\ 、\ ``16 nb nvol S``
+   * - ``transport``
+     - ``transport``
+     - ``4 G + 6 C``
+   * - ``green_mu``\ 、\ ``convergence``\ 、\ ``post_scf``
+     - ``dyson``
+     - ``3 G``
+   * - ``dressing``\ 、\ ``w_conversion``\ （ストアをホストメモリに置くときのみ）
+     - ``x_batch_staged``
+     - ``16 nb nvol S``
+   * - ``transport``\ （ストアをホストメモリに置くときのみ）
+     - ``transport_pair_staged``
+     - ``C``
+   * - ``archive_bubble``\ 、\ ``archive_dressing``\
+       （\ ``longitudinal_bond_output_full = true``\ のとき）
+     - ``bubble``\ の行と、\ ``channel0_copy``\ を除く\ ``dressing``\ の行
+     - 上と同じ（\ ``archive_transfer``\ にデバイスの行はありません）
+
+2つの表はどちらも INFO レベルで記録されます。ホストの表はすべての計算と同じく、
+デバイスの表は\ ``spin-orbital bond FLEX device plan (ESTIMATE): need <need> GiB in
+phase <phase> against 0.9 * available <cap> GiB at frequency batch <nb>``\ に続けて
+その行として記録されます。
+
+以下のピークは、上のホストの表の場合について\ **計画の行から見積もった値**\ です
+（GiB。\ ``nb = 16``\ 、\ ``anderson_depth = 8``\ 、アーカイブなし）。ストアの2つの
+置き場所について示します。ホストの列はデバイスで計算する計算のホストの表で、ホストの
+上限と比べられます。
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`N`
+     - :math:`B`
+     - k 点
+     - ``Nmat``
+     - レイアウト
+     - デバイスのストア: デバイス
+     - デバイスのストア: ホスト
+     - ホストのストア: デバイス
+     - ホストのストア: ホスト
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - パック
+     - 6.3
+     - 7.7
+     - 3.7
+     - 10.6
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - 密
+     - 11.2
+     - 7.7
+     - 3.7
+     - 15.5
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - パック
+     - 12.9
+     - 7.7
+     - 3.7
+     - 17.2
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - 密
+     - 30.9
+     - 7.7
+     - 6.0
+     - 33.0
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - パック
+     - 11.3
+     - 6.8
+     - 6.1
+     - 12.7
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - 密
+     - 22.6
+     - 6.8
+     - 7.5
+     - 22.5
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - パック
+     - 45.2
+     - 26.3
+     - 24.3
+     - 49.7
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - 密
+     - 90.4
+     - 26.4
+     - 29.8
+     - 88.9
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - パック
+     - 90.4
+     - 52.2
+     - 48.5
+     - 99.1
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - 密
+     - 168.6
+     - 52.3
+     - 48.6
+     - 177.3
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - パック
+     - 27.1
+     - 6.8
+     - 8.7
+     - 25.8
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - 密
+     - 69.7
+     - 6.9
+     - 20.6
+     - 57.5
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - パック
+     - 108.4
+     - 26.4
+     - 34.9
+     - 102.3
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - 密
+     - 278.8
+     - 26.6
+     - 82.6
+     - 229.1
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - パック
+     - 195.5
+     - 52.3
+     - 48.6
+     - 204.2
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - 密
+     - 487.3
+     - 52.6
+     - 88.7
+     - 457.6
+
+ストアをホストメモリに置くと、デバイスはバッチ、バブル、輸送を保持しますがストアは
+保持せず、ストアのスロットはホストの表に残ります。
+
+**A100（計画の行から見積もった値）。** 同じ場合について、
+``longitudinal_bond_store = "auto"``\ と\ ``"host"``\ のときに受け入れ判定が選ぶもの
+です。40 GB のカード（デバイスメモリの読み取り値 39.4 GiB。その 0.9 倍は 35.5 GiB）と
+80 GB のカード（79.4 GiB。71.5 GiB）について、上のホストの列を受け入れるホストの
+上限を仮定しています。「デバイスのストア」と「ホストのストア」は振動数バッチを示し、
+「ホストのみ」は計算がホストで行われることを意味します（\ ``gpu_required = true``\ では
+拒否されます）。他のプロセスがデバイスを使っていると読み取り値は小さくなります。
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`N`
+     - :math:`B`
+     - k 点
+     - ``Nmat``
+     - レイアウト
+     - 40 GB、\ ``"auto"``
+     - 40 GB、\ ``"host"``
+     - 80 GB、\ ``"auto"``
+     - 80 GB、\ ``"host"``
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - パック
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - 密
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - パック
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - 密
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - パック
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - 密
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - パック
+     - ホストのみ
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - 密
+     - ホストのみ
+     - ホストのストア、nb 16
+     - ホストのみ
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - パック
+     - ホストのみ
+     - ホストのみ
+     - ホストのみ
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - 密
+     - ホストのみ
+     - ホストのみ
+     - ホストのみ
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - パック
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - 密
+     - ホストのみ
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - パック
+     - ホストのみ
+     - ホストのストア、nb 16
+     - ホストのみ
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - 密
+     - ホストのみ
+     - ホストのストア、nb 4
+     - ホストのみ
+     - ホストのストア、nb 8
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - パック
+     - ホストのみ
+     - ホストのみ
+     - ホストのみ
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - 密
+     - ホストのみ
+     - ホストのみ
+     - ホストのみ
+     - ホストのストア、nb 8
+
+.. NVIDIA A100-PCIE-40GB で実行した構成をここに追加し、それぞれに「実測」と記し、
+   フェーズごとのデバイスメモリプールの最大使用量を見積もりの隣に示す。
+
+.. _flex_so_bond_gpu:
+
+GPU での実行
+""""""""""""
+
+.. important::
+
+   **動作の変更。** ``gpu = true``\ でスピン軌道ボンド FLEX が GPU 上で実行されるように
+   なりました。以前の版はこれを警告付きで無視し、ホストで実行していました。以前の版が
+   拒否していた\ ``gpu_required = true``\ と\ ``longitudinal_bond_store = "device"``\ も
+   受け付けるようになりました。そのような入力を CPU で実行し続けるには
+   ``gpu = false``\ にしてください。
+
+``gpu = true``\ で CuPy と CUDA デバイスが使えるとき、SCF の各写像はデバイス上で
+実行されます。Green 関数（\ :math:`S_z`\ が保存されるときはセクターごと）、密度、
+ボンドのバブル、条件数ガード付きのドレッシング、W への変換、自己エネルギーの輸送、
+新しい自己エネルギーの Green 関数です。ホストに残るのは、H0 の固有値分解と化学
+ポテンシャルの探索（すべての FLEX の GPU 計算と同じ）、自己エネルギーの混合、静的な
+RPA 極の指標（\ :math:`\nu = 0`\ のスライスをホストにコピーします）、ガードの厳密な
+分解、出力ファイルです。chi0q と chiq のチャネル 0 ブロックは写像ごとにホストに
+コピーされます。演算は CPU での計算と同じで、結果は丸め誤差の範囲で一致します。
+
+**受け入れ判定。** 2段階で行います。
+
+1. H0 を対角化する前の事前チェックは受け入れ判定を準備し（ボンドのトポロジー、
+   レイアウトとその理由の行、ホストの上限、アーカイブのレイアウト）、
+   ``spin-orbital bond FLEX: gpu = true is set; the memory admission runs once the
+   backend is known``\ と記録します。ここではメモリを理由に拒否することはありません。
+2. バックエンドが決まった後、計算の配列をデバイスに移す前に、計算で1回だけの
+   受け入れ判定を行います。CuPy のメモリプールの空きブロックを解放し、デバイスメモリを
+   1回読み取り、ストアの置き場所と振動数バッチを選びます。候補は、ホストの表がホストの
+   上限に収まり、デバイスのピークが読み取り値の 0.9 倍に収まる最大のバッチ（\ ``Nmat``\ を
+   超えない 16、8、4、2、1、または指定した\ ``longitudinal_bond_freq_batch``\ ）で
+   採られます（\ :ref:`flex_so_bond_memory`\ の「デバイスメモリ」）。ホストの上限が
+   制限するのはホストに置かれる量だけで、デバイスに置かれる配列はそこに数えません。
+
+候補は次の順に試されます。
+
+- **デバイスメモリ**\ のストア。\ ``longitudinal_bond_store = "auto"``\ （デフォルト）
+  または\ ``"device"``\ のとき。\ ``"auto"``\ がこれを採るのは、そのバッチが
+  ``min(nb_host, ceil(4096 / nvol))``\ 以上のときだけです。\ ``nb_host``\ はホストの上限が
+  受け入れる最大のバッチです（それより小さいバッチではデバイスを使い切れません）。
+- **ホストメモリ**\ のストアとデバイスでの計算。\ ``longitudinal_bond_store = "host"``\ の
+  とき。各写像はストアのバッチをホストとデバイスの間でコピーします。この版の
+  ``"auto"``\ はこれを選びません。
+- それ以外（\ ``"auto"``\ でストアがデバイスメモリに収まらないとき、\ ``"host"``\ で
+  バッチと輸送をデバイスが保持できないとき）は、計算は\ **ホストで**\ （numpy で）、
+  CPU での計算の受け入れ判定で行われ、次の WARNING が出ます::
+
+     longitudinal_bond_store = '<request>': the spin-orbital bond store does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
+
+  ``<reason>``\ は、採れなかった候補のデバイスの必要量、フェーズ、読み取り値の 0.9 倍を
+  示します。\ ``gpu_required = true``\ ではこの計算は代わりに拒否されます（下記）。
+
+決定は INFO レベルで、次のいずれかとして記録されます::
+
+   longitudinal_bond_store = '<request>': the spin-orbital bond store is kept in DEVICE memory (<size> GiB, layout <layout>); frequency batch <nb>.
+   longitudinal_bond_store = '<request>': the spin-orbital bond store is kept in HOST memory (<size> GiB, layout <layout>): <reason>; the bubble, the dressing and the transport run on the device; frequency batch <nb>.
+
+デバイスメモリを読み取れないときは、ストアはホストメモリに置かれ、デバイスの行は
+検査されません（WARNING ``the GPU backend is active but the device memory could not be
+queried; the spin-orbital bond store stays in host memory and the device rows are not
+checked (frequency batch <nb>).``\ ）。このとき\ ``"device"``\ は拒否されます。ストアを
+開くと、計算はその設定を INFO レベルで記録します::
+
+   spin-orbital bond FLEX on the device: guard_method <method>, guard_exact <mode>, frequency batch <nb>, bond store in <device|host> memory
+
+**転送量。** 受け入れ判定は、ホストとデバイスの間の転送量の見積もりを、SCF の写像
+1回あたりと、ボンドアーカイブを書き出すときはアーカイブの1回分について記録します
+（2次元以上の配列）::
+
+   spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map <h2d> GiB host-to-device, <d2h> GiB device-to-host; the bond archive once: <ah2d> GiB host-to-device, <ad2h> GiB device-to-host
+
+セミコロンより後の部分はアーカイブがあるときだけ出ます。ストアをデバイスメモリに
+置くと、写像はホストからデバイスへ何もコピーしません（パックのレイアウトでは
+``P x P``\ のインデックスのマスクを1回だけ）。デバイスからホストへの転送は、チャネル 0
+ブロック、極の指標の静的スライス、厳密なガードのブロック（最大ですべてのブロック）、
+Green 関数の大きさの配列5つです。ストアをホストメモリに置くと、写像ごとにスロット
+4つ分（各方向に2つ分）が加わります。
+
+**gpu_required。** ``gpu_required = true``\ は、計算がホストで行われることになるすべての
+場合を拒否します。使える CuPy / CUDA デバイスがないときは、バックエンドを決める時点で
+計算が止まります（\ ``gpu_required``\ を指定したすべての FLEX 計算と同じ）。ボンド FLEX が
+デバイスに収まらないとき::
+
+   gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '<request>': <reason>): device need <need> GiB at frequency batch <nb> against 0.9 * available <cap> GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store = "host" (the bond store in host memory, the computation on the device), or set gpu_required = false to allow the host run.
+
+対処は順に、小さいバッチや\ ``Nmat``\ （または k 点）でデバイスの行を減らす、
+``longitudinal_bond_store = "host"``\ でストアをホストメモリに置いたまま計算をデバイスで
+行う（\ ``"auto"``\ ではこれは試されません）、\ ``gpu_required = false``\ でホストでの
+計算を許す、です。
+
+**longitudinal_bond_store = "device"**\ には\ ``gpu = true``\ が必要です（ない場合は入力を
+読む時点で拒否されます: ``[mode.param] longitudinal_bond_store = "device" needs gpu =
+true (the bond block store can only be kept in device memory on the GPU backend); use
+"auto" or "host".``\ ）。GPU バックエンドが numpy にフォールバックしたとき:
+``[mode.param] longitudinal_bond_store = "device" needs the GPU backend (gpu = true with
+a usable CuPy / CUDA device); this run uses numpy. Use "auto" or "host".``\ 。最小の
+バッチでもストアが収まらないとき::
+
+   spin-orbital bond FLEX needs an estimated device peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>, frequency batch <nb>, bond store in device memory) but 0.9 × the available device memory is <cap> GiB. longitudinal_bond_store = "device" is set. Reduce Nmat or the k grid, set [mode.param] longitudinal_bond_store = "host" when the store is the excess, or run with gpu = false.
+   rows (phase  name  bytes):
+     ...
+
+その計画のホストの表がホストの上限を超えるときは、代わりに「メモリ」のホストの上限
+超過のメッセージが出ます（ストアはホストの行ではないので、最大のホストの行を示します）。
+
+**メモリ不足。** 受け入れ判定はデバイスを1回だけ読み取るので、他のプロセスや断片化に
+よってストアの確保が失敗することがあります。これはまだ何も計算していない時点で起こります。
+
+- ``"auto"``\ では、確保しかけたストアを解放し、メモリプールの空きブロックをドライバに
+  返し、ホストメモリのストア（計算はデバイスのまま）を同じ読み取り値に対して、バッチを
+  探し直して受け入れ直します。この時点で計算はすでにデバイス上にあるので、この
+  受け入れ直しはホストでの計算に切り替えません。ホストメモリのストアが収まらないときは、
+  計画のメッセージで拒否されます。計画がまだ必要とする量の空きがいまのデバイスにも
+  なければ\ ``longitudinal_bond_store = "auto": allocating the spin-orbital bond store on
+  the device failed (<error>) and the host store does not fit the device either
+  (non-resident need <need> GiB against 0.9 * available <cap> GiB now); run with gpu =
+  false or reduce Nmat or the k grid.``\ で拒否されます（その時点でデバイスを読み取れない
+  ときは、この検査は WARNING 付きで省かれます）。成功すれば、計算は WARNING
+  ``longitudinal_bond_store = "auto": allocating the spin-orbital bond store on the
+  device failed (<error>); it is kept in HOST memory instead. Nothing was computed yet,
+  so the run is otherwise unchanged.``\ を出して続きます。
+- ``"device"``\ では、エラーを記録して計算は止まります。
+
+反復中のメモリ不足は再試行しません。
+
+**デバイス上のガード。** ドレッシングの条件数ガード（\ ``longitudinal_bond_cond_tol``\ ）は、
+すべてのブロックの条件スコアをデバイス上で上下から抑え（パックのレイアウトでは
+:math:`S_z`\ セクターごと。ブロックの最小・最大の特異値はそのセクターでの最小・最大
+です）、バッチの最小値になり得るブロックだけをホストで厳密に分解します。
+``longitudinal_bond_guard_exact``\ は、非スピン軌道の GPU 経路と同じ規則で、それを行う
+タイミングを選びます。
+
+- ``"decide"``\ （デフォルト）: すべてのブロックの合格がバウンドだけで証明できる振動数
+  バッチは、厳密な分解なしで合格とします。それ以外は\ ``"always"``\ と同じく分解します。
+  最後の写像になり得る写像（\ ``IterationMax``\ 回目の写像と、収束判定を満たし得る
+  写像）は\ ``"always"``\ と同じく分解します。写像の最小値を厳密に計算していないとき、
+  ``guards:``\ 行には値の代わりに\ ``bond cond_min spinful in bracket [<low>, <up>]
+  (interval bound, no exact SVD; smallest upper end at flat index <i>)``\ が出て、
+  パックのレイアウトでは最小・最大の特異値のセクターは\ ``None``\ になります。
+- ``"always"``\ : すべての写像で、選んだブロックを厳密に分解します。
+
+ガードの拒否とそのメッセージはモードによりません。ボンドアーカイブの最後の感受率の
+パスは常に\ ``"always"``\ と同じく実行されます。ホストで計算する計算は、設定によらず
+すべてのブロックを厳密に分解します（\ ``gpu = true``\ のときは、計算の開始時にこのキーの
+INFO を記録します）。
+
+**CPU へのフォールバック。** CuPy や CUDA デバイスがないとき、\ ``gpu = true``\ は
+すべての FLEX 計算と同じ警告を出して numpy にフォールバックし、受け入れ判定は
+バックエンドが決まった時点で CPU での計算のもの（同じバッチ、同じメッセージ）になります。
+ボンド FLEX がデバイスに収まらないときも、受け入れ判定はホストを選びます（上記）。
+いずれの場合も計算全体が CPU で行われ、結果は\ ``gpu = false``\ の計算と同じで、
+ファイルに実行メンバーは書かれません。
+
+**ボンドアーカイブ。** ``longitudinal_bond_output_full = true``\ では、最後の感受率の
+パスもデバイス上で実行されます。そのスロットはホストにコピーされ（フェーズ
+``archive_transfer``\ ）、検査（complex128、C 連続）を経てからアーカイブが書き出されます。
+アーカイブは\ :ref:`flex_so_bond_archive`\ のもので、下の実行メンバーを持ちます。
+
+**実行メンバー。** デバイスで計算した計算は、その設定を\ ``green.npz``\ 、\ ``sigma.npz``\ 、
+``chi0q.npz``\ 、\ ``chiq.npz``\ とボンドアーカイブに、0 次元のメンバーとして記録します。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - メンバー
+     - 内容
+   * - ``longitudinal_bond_device``
+     - ``"cupy"``
+   * - ``longitudinal_bond_guard_method``
+     - デバイス上のドレッシングのガードの方法（\ ``"interval"``\ ）
+   * - ``longitudinal_bond_guard_exact``
+     - 設定値。\ ``"decide"``\ または\ ``"always"``
+   * - ``longitudinal_bond_nb``
+     - 振動数バッチ（整数）
+   * - ``longitudinal_bond_store_resident``
+     - ``"device"``\ または\ ``"host"``\ 。ボンドのストアを置いた場所
+
+これらは\ **条件付き**\ です。デバイスで計算した計算だけが書き出します。これらが
+ないことはホストで計算したことを意味しますが、それはこの版以降に書き出したファイル
+についてだけです。以前の版のファイルはこれらを持ちません。スピン軌道の読み込み側
+（\ ``[eliashberg] bond_green``\ の\ ``hwave_sc``\ 、\ ``load_so_bond_archive``\ ）は、
+これらがあってもなくてもファイルを受け付けます。
+
 反復のログ
 """"""""""
 
@@ -1326,7 +1923,8 @@ false removes them.``\ という文が続きます。
 0)``\ ）は、最初と最後の写像、および反復が初めて発散的に見えた写像では INFO レベルで、
 それ以外では DEBUG レベルで記録されます。各写像は INFO レベルで、ドレッシングの最小の
 条件スコア（\ ``bond cond_min spinful``\ 。パックのレイアウトでは最小・最大の特異値の
-:math:`S_z`\ セクターも）を記録します。最後の
+:math:`S_z`\ セクターも。デバイス上で厳密に計算しなかった最小値は区間で示されます。
+:ref:`flex_so_bond_gpu`\ を参照）を記録します。最後の
 写像の後に極をもう一度検査し、指標が 1 以上なら\ ``The final FLEX state (its
 effective interaction W and self-energy) is built on that susceptibility; it
 describes no physical state and is still reported.``\ で終わる WARNING が出ます
@@ -1345,8 +1943,8 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
   規約（\ ``(nmat, nvol, nd, nd, nd, nd)``\ 、\ ``chi_convention = "spin_orbital"``\ ）で
   持ちます。\ :math:`B = 1`\ ではオンサイトの配列に一致します。これらは
   ``[file.output]``\ で指定したときだけ書き出され、\ ``IterationMax = 0``\ （写像を1回も
-  行わない）では書き出されません。\ ``longitudinal_bond_*``\ のメンバーはこれらには
-  書き込まれません。chi0q か chiq を書き出すとき、計算は INFO レベルでそのことを
+  行わない）では書き出されません。\ ``longitudinal_bond_*``\ のメンバーは、デバイスで
+  計算した計算の実行メンバー（下記）を除き、これらには書き込まれません。chi0q か chiq を書き出すとき、計算は INFO レベルでそのことを
   記録します。ボンドアーカイブなしでは::
 
      spin-orbital bond FLEX: chi0q and chiq are the channel-0 blocks of chibar_B and chi_B of the last SCF iteration; the bond-resolved arrays are written only with longitudinal_bond_output_full = true.
@@ -1371,6 +1969,13 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
   ``state_*``\ のメンバーも同じ規則に従い、chi0q/chiq は最後の写像の状態点（その
   ``mu``\ と密度）を、green/sigma は最終状態の状態点を記録します。
 
+- 実行メンバー（条件付き）: デバイスで計算した計算は、green、sigma、chi0q、chiq に
+  ``longitudinal_bond_device``\ 、\ ``longitudinal_bond_guard_method``\ 、
+  ``longitudinal_bond_guard_exact``\ 、\ ``longitudinal_bond_nb``\ 、
+  ``longitudinal_bond_store_resident``\ を書き込みます（\ :ref:`flex_so_bond_gpu`\ の
+  「実行メンバー」を参照）。ホストでの計算は書き込みません。これらがないことがホストでの
+  計算を意味するのは、この版以降に書き出したファイルについてだけです。
+
 .. important::
 
    ``hwave_sc``\ はこの経路の\ ``green.npz``\ を\ ``[eliashberg] bond_green``\ で読みます
@@ -1389,7 +1994,7 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
    ``[file.output] green``\ を指定し、\ ``hwave_sc``\ の計算と同じ\ ``T``\ 、
    ``filling``\ 、\ ``Nmat``\ で実行してください。
 
-この版で使えないもの: プロセス内のペアリング、GPU、半分のボソン
+この版で使えないもの: プロセス内のペアリング、半分のボソン
 格子、初期値（\ ``sigma_init``\ 、\ ``trans_mod``\ 、\ ``green_init``\ 。オンサイトの
 スピン軌道 FLEX と同じ）。\ ``flex_hartree_fock``\ のその他の条件（一様松原格子、
 副格子なし、偶数の\ ``Nmat``\ ）も適用されます。Extern 場は受け付けます
@@ -1487,6 +2092,9 @@ function (one extra susceptibility pass after the self-consistency).``\ を記�
 アーカイブの\ ``fp_green``\ は\ ``green.npz``\ の\ ``fp_green``\ に等しくなります。
 
 *コスト。* このパスのコストは、有効相互作用と自己エネルギーを除いた SCF 反復1回分程度です。
+デバイスで計算する計算では、このパスもデバイス上で実行され、そのスロットは書き出しの前に
+1回だけホストにコピーされます（フェーズ\ ``archive_transfer``\ 。\ :ref:`flex_so_bond_gpu`\ を
+参照）。
 計算前のメモリ検査（上の\ :ref:`メモリ <flex_so_bond_memory>`\ ）にはこのパスの3つの
 フェーズ（\ ``archive_bubble``\ 、\ ``archive_dressing``\ 、\ ``archive_write``\ ）が
 加わります。
@@ -1585,6 +2193,13 @@ to skip that pass.``\ で終わります。\ ``longitudinal_bond_output_full = f
    * - ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_spinful``\ 、
        ``rpa_pole_q_spinful``
      - 極を超えたときだけ（上の「極の検査」）
+   * - ``longitudinal_bond_device``\ 、\ ``longitudinal_bond_guard_method``\ 、
+       ``longitudinal_bond_guard_exact``\ 、\ ``longitudinal_bond_nb``\ 、
+       ``longitudinal_bond_store_resident``
+     - 条件付き。デバイスで計算した計算が書き出したアーカイブにだけあります（0 次元。
+       :ref:`flex_so_bond_gpu`\ の「実行メンバー」）。これらがないことがホストでの計算を
+       意味するのは、この版以降に書き出したアーカイブについてだけです（以前のアーカイブは
+       これらを持ちません）。読み込み側は、これらがあってもなくてもアーカイブを受け付けます
 
 ``chibar_w``\ （裸の\ :math:`\bar\chi_B`\ ）は FLEX では書き出しません。読み込み側は、
 あれば受け付けます（\ ``has_slot("chibar_w")``\ ）。ログには、この経路のすべての計算と同じく\ ``chibar_w archive:

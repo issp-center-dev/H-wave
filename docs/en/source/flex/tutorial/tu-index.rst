@@ -1070,6 +1070,7 @@ Extern file:
      # longitudinal_bond_memory_cap_gb = 32.0  # GiB; unset: 0.8 x the available memory
      # longitudinal_bond_freq_batch = 8        # unset: the largest of 16, 8, 4, 2, 1 that fits
      # longitudinal_bond_cond_tol = 1.0e-3     # the conditioning floor of the dressing (default)
+     # gpu = true                              # run on the GPU; see "On the GPU" below
      # coeff_extern = 1.0                      # with the Extern file below
    [file.input]
      path_to_input = "."
@@ -1173,12 +1174,23 @@ The bond keys of the non-spin-orbital FLEX apply where they make sense:
        condition number :math:`\sigma_{\min}/\sigma_{\max}` of
        :math:`\hat I + \bar\chi_B\Gamma_B` at every :math:`(q, i\nu)`
        (default ``1.0e-3``)
+   * - ``gpu``
+     - ``true`` runs the solve on the GPU; see :ref:`flex_so_bond_gpu`
+   * - ``gpu_required``
+     - ``true`` refuses a run that would compute on the host (no usable
+       GPU, or the bond FLEX does not fit the device); see
+       :ref:`flex_so_bond_gpu`
    * - ``longitudinal_bond_store``
-     - ``"auto"`` or ``"host"`` (the store is in host memory)
+     - where the bond store lives on the GPU: ``"auto"`` (default),
+       ``"host"`` or ``"device"`` (needs ``gpu = true``); see
+       :ref:`flex_so_bond_gpu`. Without the GPU the store is in host memory
    * - ``longitudinal_bond_guard_freqs``
      - ``"all"`` only (the default)
    * - ``longitudinal_bond_guard_exact``
-     - no effect (one INFO line)
+     - ``"decide"`` (default) or ``"always"``: when the guard of a run that
+       computes on the device decomposes blocks exactly; see
+       :ref:`flex_so_bond_gpu`. No effect on a run that computes on the
+       host (one INFO line)
    * - ``longitudinal_bond_pairing``
      - ``"none"`` only (the default)
    * - ``longitudinal_bond_output_full``
@@ -1198,20 +1210,13 @@ The refusals name the setting and the reason. With the head
 - ``longitudinal_bond_pairing`` other than ``"none"``: ``<head> does not run
   the in-process pairing in this version (it arrives in a later version);
   remove longitudinal_bond_pairing.``;
-- ``longitudinal_bond_store = "device"`` (with or without ``gpu = true``): ``<head>
-  runs on the host only in this version (the device store arrives in a later
-  version); set longitudinal_bond_store = "host" or "auto", or remove it.``;
-- ``gpu_required = true``: ``<head> runs on the host only in this version
-  (the device path arrives in a later version); remove gpu_required or set
-  it to false.``;
 - ``longitudinal_bond_guard_freqs = "static"``: ``<head> guards every
   bosonic frequency (the spin-orbital dressing decomposes every block
   exactly); remove longitudinal_bond_guard_freqs or set it to "all".``
 
-Two settings are accepted with a WARNING:
+The refusals of the GPU settings are listed in :ref:`flex_so_bond_gpu`.
+One setting is accepted with a WARNING:
 
-- ``gpu = true``: ``<head> runs on the host only in this version; gpu =
-  true is ignored for this run.`` The whole run is on the CPU.
 - ``flex_guard_policy = "warn"``: ``<head>: flex_guard_policy = "warn"
   relaxes the density guard only; the bond dressing guard refuses a
   near-singular block (lower longitudinal_bond_cond_tol to admit it).`` A
@@ -1262,7 +1267,9 @@ Memory
 
 The run is admitted once, before the Green function and any bond array are
 built; an admitted run is not refused later for memory (the dressing
-guard can still stop it). The estimate is
+guard can still stop it). With ``gpu = true`` the admission waits until the
+backend is known and also checks the device memory (*Device memory* below
+and :ref:`flex_so_bond_gpu`). The estimate is
 :math:`1.25\times` the largest phase total (the arrays resident for the
 whole run plus those of one phase). The sizes below are in bytes, 16
 bytes per complex128 entry. The largest array is the store slot
@@ -1432,6 +1439,629 @@ rows; when the outer shells carry only zero couplings it ends with the
 clause naming the ``longitudinal_bond_max_shells`` value that removes
 them.
 
+**Device memory** (``gpu = true``). A run that computes on the device is
+admitted against two tables (the order is in :ref:`flex_so_bond_gpu`).
+
+- The *host table* keeps the rows above except the arrays that live on the
+  device: the bubble workspace, the dressing batch and the W-conversion
+  workspace (also in the archive phases) and, with the store in device
+  memory, the store slot. It adds ``pinned_stager`` (resident, 256 MiB:
+  the page-locked staging buffer of the host-device copies),
+  ``guard_exact_gather = 16 nb nvol S`` in ``dressing`` (and
+  ``archive_dressing``): the blocks the guard gathers for an exact
+  decomposition on the host, at most one batch; and, with the store in
+  device memory and ``longitudinal_bond_output_full = true``,
+  ``archive_slot_host = 16 Nmat nvol S`` in ``archive_transfer`` and
+  ``archive_write`` (the host copy of the archive's slot). The host cap
+  applies to this table only.
+- The *device table* has the rows below. Its peak is :math:`1.25\times` the
+  largest phase total (the resident rows plus one phase), and it must not
+  exceed 0.9 times the device memory reading.
+
+Here ``S`` is the number of entries of one slot matrix (``ND^2`` dense,
+:math:`6/16` of that packed), ``P = (2N)^2``, ``G = 16 Nmat nvol (2N)^2``
+(one Green-function-sized array) and ``C = 16 Nmat nvol P^2``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 36 42
+
+   * - phase
+     - row
+     - bytes
+   * - resident
+     - ``gamma_b``
+     - ``16 nvol S``
+   * - resident
+     - ``chibar`` (store in device memory only)
+     - ``16 Nmat nvol S``
+   * - resident
+     - ``fft_plan_cache`` (the cuFFT work areas kept across phases)
+     - ``2 C``
+   * - resident
+     - ``flex_arrays``, ``green_tails``, ``eigenpairs``
+     - ``5 G``, ``2 G``, ``2 x 16 nvol (2N)^2``
+   * - resident
+     - ``device_bookkeeping`` (the index arrays of the packed layout)
+     - ``8 (2 ND + 2 P) + P^2 + 65536`` packed, ``65536`` dense
+   * - ``bubble``
+     - ``bubble_pair_block``
+     - ``16 nvol (3 Nmat P^2 + 3 Nmat P + 8 P)``
+   * - ``dressing``
+     - ``dress_batch``, ``guard_workspace``, ``channel0_copy``
+     - ``7 x 16 nb nvol S``, ``4 x 16 nb nvol S``, ``2 x 16 nb nvol P^2``
+   * - ``w_conversion``
+     - ``w_batch_workspace``, ``y_batch``, ``w_batch_out``
+     - ``4 x 16 nb nvol S``, ``16 nb nvol S``, ``16 nb nvol S``
+   * - ``transport``
+     - ``transport``
+     - ``4 G + 6 C``
+   * - ``green_mu``, ``convergence``, ``post_scf``
+     - ``dyson``
+     - ``3 G``
+   * - ``dressing``, ``w_conversion`` (store in host memory only)
+     - ``x_batch_staged``
+     - ``16 nb nvol S``
+   * - ``transport`` (store in host memory only)
+     - ``transport_pair_staged``
+     - ``C``
+   * - ``archive_bubble``, ``archive_dressing`` (with
+       ``longitudinal_bond_output_full = true``)
+     - the rows of ``bubble`` and of ``dressing`` without ``channel0_copy``
+     - as above (``archive_transfer`` has no device row)
+
+Both tables are logged at INFO level: the host table as in every run, the
+device table as ``spin-orbital bond FLEX device plan (ESTIMATE): need
+<need> GiB in phase <phase> against 0.9 * available <cap> GiB at frequency
+batch <nb>`` followed by its rows.
+
+The peaks below are **estimated from the plan rows** for the cases of the
+host table above (GiB; ``nb = 16``, ``anderson_depth = 8``, no archive),
+for the two placements of the store. The host columns are the host table
+of the device run, against the host cap:
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`N`
+     - :math:`B`
+     - k grid
+     - ``Nmat``
+     - layout
+     - device store: device
+     - device store: host
+     - host store: device
+     - host store: host
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - packed
+     - 6.3
+     - 7.7
+     - 3.7
+     - 10.6
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - dense
+     - 11.2
+     - 7.7
+     - 3.7
+     - 15.5
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - packed
+     - 12.9
+     - 7.7
+     - 3.7
+     - 17.2
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - dense
+     - 30.9
+     - 7.7
+     - 6.0
+     - 33.0
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - packed
+     - 11.3
+     - 6.8
+     - 6.1
+     - 12.7
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - dense
+     - 22.6
+     - 6.8
+     - 7.5
+     - 22.5
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - packed
+     - 45.2
+     - 26.3
+     - 24.3
+     - 49.7
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - dense
+     - 90.4
+     - 26.4
+     - 29.8
+     - 88.9
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - packed
+     - 90.4
+     - 52.2
+     - 48.5
+     - 99.1
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - dense
+     - 168.6
+     - 52.3
+     - 48.6
+     - 177.3
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - packed
+     - 27.1
+     - 6.8
+     - 8.7
+     - 25.8
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - dense
+     - 69.7
+     - 6.9
+     - 20.6
+     - 57.5
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - packed
+     - 108.4
+     - 26.4
+     - 34.9
+     - 102.3
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - dense
+     - 278.8
+     - 26.6
+     - 82.6
+     - 229.1
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - packed
+     - 195.5
+     - 52.3
+     - 48.6
+     - 204.2
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - dense
+     - 487.3
+     - 52.6
+     - 88.7
+     - 457.6
+
+With the store in host memory the device holds the batches, the bubble
+and the transport but not the store, whose slot stays in the host table.
+
+**A100, estimated from the plan rows.** What the admission chooses under
+``longitudinal_bond_store = "auto"`` and ``"host"`` on a 40 GB card (a
+device memory reading of 39.4 GiB: 0.9 times that is 35.5 GiB) and on an 80
+GB card (79.4 GiB: 71.5 GiB), for the same cases, with a host cap that
+admits the host columns above. "device store" and "host store" give the
+frequency batch; "host only" means the run computes on the host (refused
+with ``gpu_required = true``). A reading is lower when other processes
+use the device.
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`N`
+     - :math:`B`
+     - k grid
+     - ``Nmat``
+     - layout
+     - 40 GB, ``"auto"``
+     - 40 GB, ``"host"``
+     - 80 GB, ``"auto"``
+     - 80 GB, ``"host"``
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - packed
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - dense
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - packed
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - dense
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - packed
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - dense
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - packed
+     - host only
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - dense
+     - host only
+     - host store, nb 16
+     - host only
+     - host store, nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - packed
+     - host only
+     - host only
+     - host only
+     - host store, nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - dense
+     - host only
+     - host only
+     - host only
+     - host store, nb 16
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - packed
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - dense
+     - host only
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - packed
+     - host only
+     - host store, nb 16
+     - host only
+     - host store, nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - dense
+     - host only
+     - host store, nb 4
+     - host only
+     - host store, nb 8
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - packed
+     - host only
+     - host only
+     - host only
+     - host store, nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - dense
+     - host only
+     - host only
+     - host only
+     - host store, nb 8
+
+.. The configurations run on an NVIDIA A100-PCIE-40GB are added here,
+   each labelled "measured", with the measured high-water of the device
+   memory pool per phase next to the estimate.
+
+.. _flex_so_bond_gpu:
+
+On the GPU
+""""""""""
+
+.. important::
+
+   **Behaviour change.** ``gpu = true`` now runs the spin-orbital bond FLEX
+   on the GPU; earlier versions ignored it with a warning and ran on the
+   host. ``gpu_required = true`` and ``longitudinal_bond_store =
+   "device"``, refused by earlier versions, are now accepted. To keep such
+   an input on the CPU, set ``gpu = false``.
+
+With ``gpu = true`` and a usable CuPy / CUDA device, every SCF map runs on
+the device: the Green function (sector by sector when :math:`S_z` is
+conserved), the density, the bond bubble, the dressing with its
+conditioning guard, the W conversion, the self-energy transport and the
+Green function of the new self-energy. The host keeps the H0
+eigendecomposition and the chemical-potential search (as in every FLEX GPU
+run), the self-energy mixing, the static RPA pole indicator (the
+:math:`\nu = 0` slice is copied to the host), the exact decompositions of
+the guard and the output files; the channel-0 blocks of chi0q and chiq are
+copied to the host on every map. The arithmetic is that of the CPU run,
+and the results agree with it to round-off.
+
+**The admission.** It has two stages.
+
+1. The pre-flight, before H0 is diagonalised, prepares the admission (the
+   bond topology, the layout and its reason line, the host cap, the
+   archive layout) and logs ``spin-orbital bond FLEX: gpu = true is set;
+   the memory admission runs once the backend is known``. Nothing is
+   refused on memory there.
+2. Once the backend is known, and before any array of the solve moves to
+   the device, the one admission of the run: the free blocks of the CuPy
+   memory pool are released, the device memory is read once, and the
+   placement of the store and the frequency batch are chosen. A candidate
+   is taken at the largest batch (of 16, 8, 4, 2, 1 not above ``Nmat``,
+   or the set ``longitudinal_bond_freq_batch``) at which its host table
+   fits the host cap and its device peak fits 0.9 times the reading
+   (*Device memory* in :ref:`flex_so_bond_memory`). The host cap bounds
+   the host residency only: arrays that live on the device are not charged
+   to it.
+
+The candidates are tried in this order:
+
+- the store in **device memory**, with ``longitudinal_bond_store =
+  "auto"`` (the default) or ``"device"``. ``"auto"`` takes it only when its
+  batch is at least ``min(nb_host, ceil(4096 / nvol))``, where ``nb_host``
+  is the largest batch the host cap admits (a smaller batch underfills the
+  device);
+- the store in **host memory** with the computation on the device, with
+  ``longitudinal_bond_store = "host"``. Every map then copies the store's
+  batches between host and device. ``"auto"`` does not choose this in
+  this version;
+- otherwise (``"auto"`` when the store does not fit in device memory,
+  ``"host"`` when the device cannot hold the batches and the transport)
+  the run **computes on the host** (numpy), with the admission of a CPU
+  run and the WARNING::
+
+     longitudinal_bond_store = '<request>': the spin-orbital bond store does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
+
+  ``<reason>`` gives the device need, the phase and 0.9 times the reading
+  of the candidate that failed. With ``gpu_required = true`` this run is
+  refused instead (below).
+
+The decision is logged at INFO level, one of::
+
+   longitudinal_bond_store = '<request>': the spin-orbital bond store is kept in DEVICE memory (<size> GiB, layout <layout>); frequency batch <nb>.
+   longitudinal_bond_store = '<request>': the spin-orbital bond store is kept in HOST memory (<size> GiB, layout <layout>): <reason>; the bubble, the dressing and the transport run on the device; frequency batch <nb>.
+
+When the device memory cannot be read, the store stays in host memory and
+the device rows are not checked (WARNING ``the GPU backend is active but
+the device memory could not be queried; the spin-orbital bond store stays
+in host memory and the device rows are not checked (frequency batch
+<nb>).``); ``"device"`` is then refused. Once the store is open the run
+logs its settings at INFO level::
+
+   spin-orbital bond FLEX on the device: guard_method <method>, guard_exact <mode>, frequency batch <nb>, bond store in <device|host> memory
+
+**The transfer volume.** The admission logs the estimated host-device
+traffic, per SCF map and, when the run writes the bond archive, for the
+archive once (arrays of more than one dimension)::
+
+   spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map <h2d> GiB host-to-device, <d2h> GiB device-to-host; the bond archive once: <ah2d> GiB host-to-device, <ad2h> GiB device-to-host
+
+The part after the semicolon is present only with the archive. With the
+store in device memory a map copies nothing host-to-device (in the packed
+layout a ``P x P`` index mask, once); the device-to-host part is the
+channel-0 blocks, the static slice of the pole indicator, the blocks of
+the exact guard (at most every block) and five Green-function-sized
+arrays. The store in host memory adds four slot
+volumes per map (two each way).
+
+**gpu_required.** ``gpu_required = true`` refuses every way the run could
+compute on the host. Without a usable CuPy / CUDA device the run stops
+when the backend is resolved (as every FLEX run with
+``gpu_required``). When the bond FLEX does not fit the device::
+
+   gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '<request>': <reason>): device need <need> GiB at frequency batch <nb> against 0.9 * available <cap> GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store = "host" (the bond store in host memory, the computation on the device), or set gpu_required = false to allow the host run.
+
+The remedies, in order: a smaller batch or ``Nmat`` (or k grid) lowers the
+device rows; ``longitudinal_bond_store = "host"`` keeps the computation on
+the device with the store in host memory (under ``"auto"`` that is not
+tried); ``gpu_required = false`` lets the run compute on the host.
+
+**longitudinal_bond_store = "device"** needs ``gpu = true`` (without it the
+input is refused when read: ``[mode.param] longitudinal_bond_store =
+"device" needs gpu = true (the bond block store can only be kept in device
+memory on the GPU backend); use "auto" or "host".``). When the GPU backend
+falls back to numpy: ``[mode.param] longitudinal_bond_store = "device"
+needs the GPU backend (gpu = true with a usable CuPy / CUDA device); this
+run uses numpy. Use "auto" or "host".`` When the store does not fit at the
+smallest batch::
+
+   spin-orbital bond FLEX needs an estimated device peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>, frequency batch <nb>, bond store in device memory) but 0.9 × the available device memory is <cap> GiB. longitudinal_bond_store = "device" is set. Reduce Nmat or the k grid, set [mode.param] longitudinal_bond_store = "host" when the store is the excess, or run with gpu = false.
+   rows (phase  name  bytes):
+     ...
+
+When the host table of that plan exceeds the host cap, the host over-cap
+message of *Memory* is given instead (it names the largest host row, since
+the store is not a host row).
+
+**Out of memory.** The admission reads the device once; another process
+or fragmentation can still make the store's allocation fail. That happens
+before anything is computed:
+
+- under ``"auto"`` the partial store is released, the free blocks of the
+  memory pool go back to the driver, and the store in host memory (with
+  the computation still on the device) is admitted again against the same
+  reading, with a new batch search. The solve is already on the device at
+  that point, so this re-admission never switches to the host: when the
+  store in host memory does not fit, the run is refused with the plan's
+  message. The device must also have room now for what that plan still
+  needs, else ``longitudinal_bond_store = "auto": allocating the
+  spin-orbital bond store on the device failed (<error>) and the host store
+  does not fit the device either (non-resident need <need> GiB against 0.9
+  * available <cap> GiB now); run with gpu = false or reduce Nmat or the k
+  grid.`` (when the device cannot be read at that point, this check is
+  skipped with a WARNING). On success the run continues with the WARNING
+  ``longitudinal_bond_store = "auto": allocating the spin-orbital bond
+  store on the device failed (<error>); it is kept in HOST memory instead.
+  Nothing was computed yet, so the run is otherwise unchanged.``;
+- under ``"device"`` the error is logged and the run stops.
+
+An out-of-memory error during an iteration is not retried.
+
+**The guard on the device.** The conditioning guard of the dressing
+(``longitudinal_bond_cond_tol``) bounds the conditioning score of every
+block on the device (in the packed layout per :math:`S_z` sector; the
+smallest and the largest singular value of the block are the minimum and
+the maximum over its sectors) and decomposes exactly, on the host, only the
+blocks that can attain the batch minimum. ``longitudinal_bond_guard_exact``
+selects when this happens, with the rule of the non-spin-orbital GPU path:
+
+- ``"decide"`` (default): a frequency batch whose bounds already prove that
+  every block passes is passed without any exact decomposition; the
+  others are decomposed as under ``"always"``. Every map that can be the
+  last one (the map of ``IterationMax`` and any map that can complete the
+  convergence criterion) is decomposed as under ``"always"``. When a map's
+  minimum was not computed exactly, the ``guards:`` line reports ``bond
+  cond_min spinful in bracket [<low>, <up>] (interval bound, no exact SVD;
+  smallest upper end at flat index <i>)`` instead of the value, and in the
+  packed layout the sectors of the smallest and largest singular value
+  are ``None``;
+- ``"always"``: every map decomposes the selected blocks exactly.
+
+A refusal of the guard, and its message, do not depend on the mode. The
+final susceptibility pass of the bond archive always runs as under
+``"always"``. A run that computes on the host decomposes every block
+exactly, whatever the setting (with ``gpu = true`` it then logs the INFO
+line of the key at the start of the solve).
+
+**The CPU fallback.** Without CuPy or a CUDA device, ``gpu = true`` falls
+back to numpy with the warning of every FLEX run; the admission is then
+that of a CPU run (same batch, same messages), made once the backend is
+known. The admission also chooses the host when the bond FLEX does not fit
+the device (above). Either way the whole run is on the CPU, its results are
+those of a run with ``gpu = false``, and its files carry no run members.
+
+**The bond archive.** With ``longitudinal_bond_output_full = true`` the
+final susceptibility pass runs on the device too. Its slot is copied to the
+host (phase ``archive_transfer``) and checked (complex128, C-contiguous)
+before the archive is written; the archive is the one of
+:ref:`flex_so_bond_archive`, with the run members below.
+
+**Run members.** A run that computes on the device records its settings
+in ``green.npz``, ``sigma.npz``, ``chi0q.npz``, ``chiq.npz`` and the bond
+archive, as 0-d members:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - member
+     - content
+   * - ``longitudinal_bond_device``
+     - ``"cupy"``
+   * - ``longitudinal_bond_guard_method``
+     - the method of the dressing guard on the device (``"interval"``)
+   * - ``longitudinal_bond_guard_exact``
+     - the setting, ``"decide"`` or ``"always"``
+   * - ``longitudinal_bond_nb``
+     - the frequency batch (integer)
+   * - ``longitudinal_bond_store_resident``
+     - ``"device"`` or ``"host"``: where the bond store lived
+
+They are **conditional**: they are written only by runs that computed on
+the device. Their absence means that the run computed on the host, but only
+for files written by this version or later: files of earlier versions never
+carry them. The spin-orbital readers (``hwave_sc`` with ``[eliashberg]
+bond_green``, ``load_so_bond_archive``) accept files with and without them.
+
 The iteration log
 """""""""""""""""
 
@@ -1440,7 +2070,9 @@ The RPA pole indicator of the spinful bond channel at :math:`\nu = 0`
 = 0)``) is logged at INFO level on the first and the last map, and on the
 map where the iteration first looks divergent (at DEBUG level otherwise). Every map logs at INFO level the smallest conditioning
 score of the dressing (``bond cond_min spinful``; in the packed layout with
-the :math:`S_z` sectors of the smallest and largest singular value). After the
+the :math:`S_z` sectors of the smallest and largest singular value; on the
+device, a minimum that was not computed exactly is given as a bracket, see
+:ref:`flex_so_bond_gpu`). After the
 last map the pole is checked once more; an indicator at or above 1 gives a
 WARNING ending with ``The final FLEX state (its effective interaction W and
 self-energy) is built on that susceptibility; it describes no physical
@@ -1462,7 +2094,8 @@ Outputs
   nd, nd)``, ``chi_convention = "spin_orbital"``); at :math:`B = 1` they
   equal the on-site arrays. They are written only when requested in
   ``[file.output]``, and not at all with ``IterationMax = 0`` (no map ran).
-  No ``longitudinal_bond_*`` member is written into them. When chi0q or
+  No ``longitudinal_bond_*`` member is written into them, except the run
+  members of a run that computed on the device (below). When chi0q or
   chiq is written the run says so at INFO level, without the bond
   archive::
 
@@ -1490,6 +2123,14 @@ Outputs
   the same rule: chi0q/chiq record the state point of the last map (its
   ``mu`` and density), green/sigma that of the final state.
 
+- Run members (conditional): a run that computed on the device writes
+  ``longitudinal_bond_device``, ``longitudinal_bond_guard_method``,
+  ``longitudinal_bond_guard_exact``, ``longitudinal_bond_nb`` and
+  ``longitudinal_bond_store_resident`` into green, sigma, chi0q and chiq
+  (see *Run members* in :ref:`flex_so_bond_gpu`). A host run writes none;
+  their absence means host compute only for files written by this
+  version or later.
+
 .. important::
 
    ``hwave_sc`` reads the ``green.npz`` of this path through
@@ -1509,7 +2150,7 @@ Outputs
    at the ``T``, ``filling`` and ``Nmat`` of the ``hwave_sc`` run.
 
 Not available in this version: the in-process pairing,
-the GPU, the half bosonic grid, and seeds (``sigma_init``, ``trans_mod``,
+the half bosonic grid, and seeds (``sigma_init``, ``trans_mod``,
 ``green_init``), as in the on-site spin-orbital FLEX. The other conditions
 of ``flex_hartree_fock`` apply (uniform Matsubara grid, no sublattice, even
 ``Nmat``); an Extern field is accepted (see :ref:`flex_spin_orbital`).
@@ -1616,7 +2257,9 @@ from ``chiq`` in general. The archive's ``fp_green`` equals the ``fp_green``
 of ``green.npz``.
 
 *Cost.* The pass costs about one SCF iteration without the effective
-interaction and the self-energy. The pre-flight memory check
+interaction and the self-energy. On a run that computes on the device the
+pass runs on the device as well, and its slot is copied to the host once
+before the write (phase ``archive_transfer``; see :ref:`flex_so_bond_gpu`). The pre-flight memory check
 (:ref:`Memory <flex_so_bond_memory>` above) adds its three phases
 (``archive_bubble``, ``archive_dressing``, ``archive_write``); they hold
 the final-state arrays together with the pass's own rows.
@@ -1725,6 +2368,14 @@ spin-block modes :math:`x, y`, :math:`S_z = +1/2` for :math:`x < N`) is
    * - ``rpa_past_pole``, ``rpa_pole_indicator_spinful``,
        ``rpa_pole_q_spinful``
      - only past the pole (*Pole check* above)
+   * - ``longitudinal_bond_device``, ``longitudinal_bond_guard_method``,
+       ``longitudinal_bond_guard_exact``, ``longitudinal_bond_nb``,
+       ``longitudinal_bond_store_resident``
+     - conditional: only in an archive written by a run that computed on
+       the device (0-d; *Run members* in :ref:`flex_so_bond_gpu`). Their
+       absence means host compute only for archives written by this
+       version or later (older archives never carry them); the reader
+       accepts the archive with or without them
 
 ``chibar_w`` (the bare :math:`\bar\chi_B`) is not written by FLEX; the
 reader accepts it when present (``has_slot("chibar_w")``), and the log line

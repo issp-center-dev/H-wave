@@ -73,8 +73,9 @@ TOML形式
     相互作用のみ（オフサイトの宣言は拒否されます）
   - ``longitudinal_bond_channels = true``\ に対応しています。すべての型のオフサイトの行を
     受け付け（複素数の係数は\ ``PairHop``\ のみ）、その交換をボンドチャネルの上で厳密に
-    扱います。CPU で動作し（\ ``gpu = true``\ は WARNING 付きで無視、\ ``gpu_required =
-    true``\ と\ ``longitudinal_bond_store = "device"``\ は拒否）、
+    扱います。\ ``gpu = true``\ では\ ``gpu_required``\ と\ ``longitudinal_bond_store``\ を
+    含めて GPU 上で動作し（\ **動作の変更**\ : 以前の版は\ ``gpu = true``\ を警告付きで
+    無視し、ホストで実行していました。\ :ref:`flex_so_bond_gpu`\ を参照）、
     ``longitudinal_bond_output_full = true``\ では最終 Green 関数のスピン軌道ボンド
     アーカイブ（スキーマ 4）を書き出し（このとき\ ``[file.output] green``\ が必要。
     :ref:`flex_so_bond_archive`\ を参照）、プロセス内のペアリングは行わず
@@ -322,8 +323,8 @@ TOML形式
   ``flex_hartree_fock = true``\ ・\ ``calc_scheme = "general"``\ ・
   スピンフリー系（または\ ``enable_spin_orbital = true``\ では
   :ref:`flex_so_bond_tutorial`\ のボンドチャネル付きスピン軌道 FLEX を選び、そこでは
-  以下の GPU・ペアリングのオプションは使えず、アーカイブは
-  :ref:`flex_so_bond_archive`\ のスピン軌道ボンドアーカイブです）・一様松原格子・
+  以下のペアリングのオプションは使えず、GPU の経路は\ :ref:`flex_so_bond_gpu`\ のもので、
+  アーカイブは\ :ref:`flex_so_bond_archive`\ のスピン軌道ボンドアーカイブです）・一様松原格子・
   副格子なし・偶数の\ ``Nmat``\ が必要。:ref:`flex_bond_hf`\ を参照）。\ ``longitudinal_bond_channels = true``\
   （\ ``flex_hartree_fock = true``\ が前提）かつ\ ``gpu = true``\ の場合、
   ドレッシング・有効相互作用・自己エネルギーの転送が GPU（CuPy）上で
@@ -427,6 +428,11 @@ TOML形式
   CPU 経路、および\ ``longitudinal_bond_guard_freqs = "static"``\ では
   この設定は何も変えません。\ ``longitudinal_bond_channels = true``
   でない場合は警告付きで無視されます。
+  ``enable_spin_orbital = true``\ （FLEX）では、デバイスで計算する計算に同じ規則が
+  適用されます（パックのレイアウトではバウンドを\ :math:`S_z`\ セクターについてまとめ、
+  ``guards:``\ 行は\ ``bond cond_min spinful in bracket ...``\ となります）。ホストで
+  計算する計算はすべてのブロックを厳密に分解し、このキーを指定したときは効果がないことを
+  INFO で1行記録します。\ :ref:`flex_so_bond_gpu`\ を参照してください。
 
 - ``longitudinal_bond_cond_tol``
 
@@ -590,6 +596,19 @@ TOML形式
   変わります。CPU 経路は変わりません（ストアは常にホストメモリに
   あります）。\ ``longitudinal_bond_channels = true``\ でない場合は警告付きで
   無視されます。
+
+  ``enable_spin_orbital = true``\ （FLEX。ボンドチャネル付きスピン軌道 FLEX）でも値の
+  意味は同じで、受け入れ判定は\ :ref:`flex_so_bond_gpu`\ のとおりです。\ ``"auto"``\ は、
+  ストアがデバイスメモリに収まればそこに置き、収まらなければ（WARNING 付きで）ホストで
+  計算します。\ ``"host"``\ はストアをホストメモリに置いてデバイスで計算し、作業領域の
+  残りをデバイスが保持できないときは（WARNING 付きで）ホストで計算します。
+  ``"device"``\ はストアが収まらないとき拒否されます。\ ``gpu_required = true``\ では、
+  ホストでの計算へのフォールバックはすべて代わりに拒否され、対処（より小さい
+  ``longitudinal_bond_freq_batch``\ や\ ``Nmat``\ 、\ ``"host"``\ 、
+  ``gpu_required = false``\ ）が示されます。デバイス上でのストアの確保がメモリ不足で
+  失敗すると、\ ``"auto"``\ は計算をデバイスのままストアをホストメモリに置いて受け入れ
+  直します。この受け入れ直しはホストでの計算には切り替えません（ホストメモリのストアも
+  収まらなければ計算は拒否されます）。
 
 - ``longitudinal_bond_pairing``
 
@@ -894,7 +913,7 @@ TOML形式
 
   **形式 :** bool型 (デフォルトは false)
 
-  **説明 :** ``true``\ にすると、計算の主要部（Green関数、感受率\ :math:`\chi_0(q)`\ のFFT、スピン展開、RPA方程式のバッチ解法。FLEXではSCFループ全体）を GPU（CuPy）で実行します。CuPy または CUDA デバイスが利用できない場合は、警告を出して CPU（numpy）実行に自動的にフォールバックします（結果は同一です）。CuPy は CUDA バージョンに合ったビルド済み wheel（CUDA 12.x なら\ ``pip install cupy-cuda12x``\ ）でのインストールを推奨します（`CuPyインストールガイド <https://docs.cupy.dev/en/stable/install.html>`_\ 参照）。\ ``flex_hartree_fock = true``\ を単独で指定した場合はこの通常の GPU 経路が使われます。\ ``longitudinal_bond_channels = true``\ （\ ``flex_hartree_fock = true``\ が前提）の場合は代わりに、上記の\ ``longitudinal_bond_channels``\ の項で説明するボンド分解した GPU 経路が使われます。
+  **説明 :** ``true``\ にすると、計算の主要部（Green関数、感受率\ :math:`\chi_0(q)`\ のFFT、スピン展開、RPA方程式のバッチ解法。FLEXではSCFループ全体）を GPU（CuPy）で実行します。CuPy または CUDA デバイスが利用できない場合は、警告を出して CPU（numpy）実行に自動的にフォールバックします（結果は同一です）。CuPy は CUDA バージョンに合ったビルド済み wheel（CUDA 12.x なら\ ``pip install cupy-cuda12x``\ ）でのインストールを推奨します（`CuPyインストールガイド <https://docs.cupy.dev/en/stable/install.html>`_\ 参照）。\ ``flex_hartree_fock = true``\ を単独で指定した場合はこの通常の GPU 経路が使われます。\ ``longitudinal_bond_channels = true``\ （\ ``flex_hartree_fock = true``\ が前提）の場合は代わりに、上記の\ ``longitudinal_bond_channels``\ の項で説明するボンド分解した GPU 経路が使われます。\ ``enable_spin_orbital = true``\ も指定すると、スピン軌道ボンド FLEX が GPU 上で実行されます（\ :ref:`flex_so_bond_gpu`\ ）。\ **動作の変更:** 以前の版はそこで\ ``gpu = true``\ を警告付きで無視し、ホストで実行していました。\ ``gpu_required = true``\ では、この経路でホストで計算することになる計算は拒否されます。
 
 - ``fft_workers``
 
