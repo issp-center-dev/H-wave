@@ -65,6 +65,7 @@ import math
 import numbers
 import re
 import types
+import weakref
 from dataclasses import dataclass
 from typing import NamedTuple, Optional
 
@@ -1020,13 +1021,19 @@ class PackedArrays:
                    else type(blocks).__name__)
             raise ValueError("PackedArrays: blocks must be a tuple of exactly 3 arrays "
                              "(sectors '0', '+1', '-1'), got {}".format(got))
-        lead0 = None
+        lead0 = xp0 = None
         for s, b in enumerate(blocks):
             name = _block_name(s)
-            if not isinstance(b, np.ndarray) or b.dtype != np.complex128:
-                got = str(b.dtype) if isinstance(b, np.ndarray) else type(b).__name__
+            if not _is_array(b) or b.dtype != np.complex128:
+                got = str(b.dtype) if _is_array(b) else type(b).__name__
                 raise ValueError("PackedArrays: block {} (sector '{}') must be a complex128 "
                                  "ndarray, got {}".format(s, name, got))
+            xp = _bk.array_module_of(b)
+            if xp0 is None:
+                xp0 = xp
+            elif xp is not xp0:
+                raise ValueError("PackedArrays: blocks on different array modules ({}, {})"
+                                 .format(_module_name(xp0), _module_name(xp)))
             n = int(sm.sizes[s])
             if b.ndim < 2 or b.shape[-2:] != (n, n):
                 raise ValueError("PackedArrays: block {} (sector '{}') must end in shape "
@@ -1038,10 +1045,11 @@ class PackedArrays:
                                  "block 0 has {}".format(s, name, b.shape[:-2], lead0))
 
     @classmethod
-    def zeros(cls, sector_map, lead_shape):
-        """Fresh zero blocks of leading shape ``lead_shape``."""
+    def zeros(cls, sector_map, lead_shape, xp=np):
+        """Fresh zero blocks of leading shape ``lead_shape`` on the array
+        module ``xp`` (numpy or CuPy)."""
         lead = tuple(int(n) for n in lead_shape)
-        return cls(sector_map, tuple(np.zeros(lead + (n, n), dtype=np.complex128)
+        return cls(sector_map, tuple(xp.zeros(lead + (n, n), dtype=np.complex128)
                                      for n in sector_map.sizes))
 
     @classmethod
@@ -1078,6 +1086,11 @@ class PackedArrays:
                        "{!r}".format(sigma))
 
     @property
+    def xp(self):
+        """The array module of the blocks (numpy or CuPy; one for all three)."""
+        return _bk.array_module_of(self.blocks[0])
+
+    @property
     def lead_shape(self):
         return tuple(self.blocks[0].shape[:-2])
 
@@ -1086,24 +1099,69 @@ class PackedArrays:
         return int(sum(b.nbytes for b in self.blocks))
 
     def to_dense(self, out=None):
-        """The dense ``lead_shape + (ND, ND)`` array (off-sector zeros); a new
-        array, or ``out`` (complex128, that shape) overwritten and returned."""
+        """The dense ``lead_shape + (ND, ND)`` array (off-sector zeros) on the
+        module of the blocks; a new array, or ``out`` (complex128, that
+        shape, that module) overwritten and returned."""
         sm = self.sector_map
+        xp = self.xp
         shape = self.lead_shape + (sm.ND, sm.ND)
         if out is None:
-            out = np.zeros(shape, dtype=np.complex128)
+            out = xp.zeros(shape, dtype=np.complex128)
         else:
-            if not isinstance(out, np.ndarray) or out.dtype != np.complex128 \
-                    or out.shape != shape:
+            if not _is_array(out) or _bk.array_module_of(out) is not xp \
+                    or out.dtype != np.complex128 or out.shape != shape:
                 raise ValueError("PackedArrays.to_dense: out must be a complex128 array of "
                                  "shape {}, got {} {}".format(
                                      shape, getattr(out, "dtype", type(out).__name__),
                                      getattr(out, "shape", None)))
             out[...] = 0
         for s, b in enumerate(self.blocks):
-            idx = sm.index[sm.offsets[s]:sm.offsets[s + 1]]
+            if xp is np:
+                idx = sm.index[sm.offsets[s]:sm.offsets[s + 1]]
+            else:
+                idx = _device_index(xp, sm, ("sector_index", s),
+                                    lambda: sm.index[sm.offsets[s]:sm.offsets[s + 1]])
             out[..., idx[:, None], idx] = b
         return out
+
+
+def _is_device(a):
+    """Whether ``a`` is a CuPy array (its type lives in a ``cupy`` module)."""
+    return type(a).__module__.split(".")[0] == "cupy"
+
+
+def _is_array(a):
+    """Whether ``a`` is a numpy or a CuPy array."""
+    return isinstance(a, np.ndarray) or _is_device(a)
+
+
+#: device copies of host index arrays, per sector map and array module:
+#: ``{sector_map: {key: (xp, device array)}}``; an entry lives as long as its
+#: (lru-cached) sector map
+_DEVICE_INDEX = weakref.WeakKeyDictionary()
+
+
+def _device_index(xp, sector_map, key, make):
+    """The device copy on ``xp`` of the host int64 index array ``make()`` of
+    ``sector_map`` named ``key``; transferred once per (map, module, key)."""
+    per_map = _DEVICE_INDEX.setdefault(sector_map, {})
+    hit = per_map.get(key)
+    if hit is not None and hit[0] is xp:
+        return hit[1]
+    arr = xp.asarray(np.ascontiguousarray(make(), dtype=np.int64))
+    per_map[key] = (xp, arr)
+    return arr
+
+
+def on_module(arr, xp):
+    """``arr`` (a dense array or :class:`PackedArrays`) on the array module
+    ``xp``: unchanged when it is already there, else a copy through
+    ``backend.to_device`` (block by block for a packed array)."""
+    if isinstance(arr, PackedArrays):
+        if arr.xp is xp:
+            return arr
+        return PackedArrays(arr.sector_map, tuple(_bk.to_device(b, xp) for b in arr.blocks))
+    return _bk.to_device(arr, xp)
 
 
 # ---------------------------------------------------------------------------
@@ -3443,9 +3501,19 @@ def _gamma_p_packed(gamma_b, geom, *, out):
 # ---------------------------------------------------------------------------
 
 def _describe(arr):
-    if isinstance(arr, np.ndarray):
-        return "{} {}".format(arr.dtype, arr.shape)
+    if _is_array(arr):
+        return "{} {}".format(arr.dtype, tuple(arr.shape))
     return type(arr).__name__
+
+
+def _module_refusal(name, arg, arr, ref, xp):
+    """``ValueError`` when ``arr`` (argument ``arg``) is not on ``xp``, the
+    module of the reference argument ``ref``; ``None`` otherwise."""
+    other = _bk.array_module_of(arr)
+    if other is xp:
+        return None
+    return ValueError("{}: {} is on the array module {}, {} on {}".format(
+        name, arg, _module_name(other), ref, _module_name(xp)))
 
 
 def p_b(M, nd, *, out=None):
@@ -3486,24 +3554,28 @@ def p_b(M, nd, *, out=None):
     if isinstance(out, PackedArrays):
         raise ValueError("p_b: M and out must both be PackedArrays or both dense arrays")
     npair = nd * nd
-    if not (isinstance(M, np.ndarray) and M.dtype == np.complex128 and M.ndim >= 2
+    if not (_is_array(M) and M.dtype == np.complex128 and M.ndim >= 2
             and M.shape[-1] == M.shape[-2] and M.shape[-1] > 0 and M.shape[-1] % npair == 0):
         raise ValueError("p_b: M must be a complex128 (..., ND, ND) array with ND a positive "
                          "multiple of nd**2 = {}, got {}".format(npair, _describe(M)))
+    xp = _bk.array_module_of(M)
     if out is None:
-        out = np.empty(M.shape, dtype=np.complex128)
+        out = xp.empty(M.shape, dtype=np.complex128)
     else:
-        if not (isinstance(out, np.ndarray) and out.dtype == np.complex128
-                and out.shape == M.shape):
+        if not (_is_array(out) and out.dtype == np.complex128
+                and tuple(out.shape) == tuple(M.shape)):
             raise ValueError("p_b: out must be a complex128 array of shape {}, got {}".format(
-                M.shape, _describe(out)))
-        if np.shares_memory(out, M):
+                tuple(M.shape), _describe(out)))
+        err = _module_refusal("p_b", "out", out, "M", xp)
+        if err is not None:
+            raise err
+        if _may_share(out, M):
             raise ValueError("p_b: out shares memory with M")
     lead = M.shape[:-2]
     split = lead + (M.shape[-1] // npair, nd, nd) * 2
     src = M.reshape(split).swapaxes(-5, -4).swapaxes(-2, -1)    # [(m; y, x), (m'; w, z)]
     if out.flags.c_contiguous:
-        np.copyto(out.reshape(split), src)                      # a view: no temporary
+        xp.copyto(out.reshape(split), src)                      # a view: no temporary
     else:
         out[...] = src.reshape(M.shape)
     return out
@@ -3516,8 +3588,9 @@ def _p_b_packed(M, nd, out):
         raise ValueError("p_b: the sector map of M has nd = {}, the call has nd = {}".format(
             sm.nd, nd))
     lead = M.lead_shape
+    xp = M.xp
     if out is None:
-        out = PackedArrays(sm, tuple(np.empty(lead + (n, n), dtype=np.complex128)
+        out = PackedArrays(sm, tuple(xp.empty(lead + (n, n), dtype=np.complex128)
                                      for n in sm.sizes))
     else:
         if not isinstance(out, PackedArrays):
@@ -3527,9 +3600,14 @@ def _p_b_packed(M, nd, out):
         if out.lead_shape != lead:
             raise ValueError("p_b: the packed out has leading shape {}, M has {}".format(
                 out.lead_shape, lead))
-        if any(np.shares_memory(o, b) for o in out.blocks for b in M.blocks):
+        err = _module_refusal("p_b", "out", out.blocks[0], "M", xp)
+        if err is not None:
+            raise err
+        if _shares(out, M):
             raise ValueError("p_b: out shares memory with M")
     cm = _consumer_map("w_cross", sm)
+    if xp is not np:
+        return _p_b_packed_device(M, out, cm, xp)
     for s, cross in enumerate(cm.pb_cross):
         src = M.blocks[cm.sigmas.index(cross.source)]
         dst = out.blocks[s]
@@ -3544,6 +3622,21 @@ def _p_b_packed(M, nd, out):
             np.take(src[i], perm, axis=-2, out=work, mode="clip")
             np.take(work, perm, axis=-1, out=dst[i], mode="clip")
         del work                    # one sector's workspace alive at a time
+    return out
+
+
+def _p_b_packed_device(M, out, cm, xp):
+    """The packed :func:`p_b` on a device module (``cupy.take`` has no
+    ``mode``): one leading slice at a time by a fancy-index copy through
+    the device copy of the swap permutation (transferred once per sector
+    map and module); the same one-slice workspace bound."""
+    for s, cross in enumerate(cm.pb_cross):
+        src = M.blocks[cm.sigmas.index(cross.source)]
+        dst = out.blocks[s]
+        pd = _device_index(xp, cm, ("pb_cross", s), lambda: cross.perm)
+        slices = range(src.shape[0]) if src.ndim > 2 else (Ellipsis,)
+        for i in slices:
+            dst[i] = src[i][..., pd[:, None], pd]
     return out
 
 
@@ -3564,11 +3657,13 @@ def _w_kernel(X, Y, gamma_b, half):
 
 
 def _w_kernel_dense(X, Y, gamma_b, half):
-    """:func:`_w_kernel` of dense arrays (one sector block of a packed one)."""
-    t = np.multiply(X, -half)
-    np.add(t, Y, out=t)                                  # Y - half X
-    m = np.matmul(gamma_b[None], t)
-    np.matmul(m, gamma_b[None], out=t)
+    """:func:`_w_kernel` of dense arrays (one sector block of a packed one),
+    on the array module of ``X``."""
+    xp = _bk.array_module_of(X)
+    t = xp.multiply(X, -half)
+    xp.add(t, Y, out=t)                                  # Y - half X
+    m = xp.matmul(gamma_b[None], t)
+    xp.matmul(m, gamma_b[None], out=t)
     return t
 
 
@@ -3612,7 +3707,8 @@ def so_bond_w_batch(X, Y, gamma_b, *, plan, out=None):
         layout, lead, ND = "sz_packed", X.lead_shape, X.sector_map.ND
         shape = lead + (ND, ND)
     else:
-        layout, shape = "dense", tuple(np.shape(X))
+        layout = "dense"
+        shape = tuple(X.shape) if _is_device(X) else tuple(np.shape(X))
     if len(shape) != 4 or shape[2] != shape[3]:
         raise ValueError("{}: X must be a batch (nb, nvol, ND, ND), got shape {}".format(
             name, shape))
@@ -3639,25 +3735,31 @@ def so_bond_w_batch(X, Y, gamma_b, *, plan, out=None):
                                  "leading shape {}".format(name, lead))
     else:
         for arg, arr in (("X", X), ("Y", Y)):
-            if not (isinstance(arr, np.ndarray) and arr.dtype == np.complex128
-                    and arr.shape == shape):
+            if not (_is_array(arr) and arr.dtype == np.complex128
+                    and tuple(arr.shape) == shape):
                 raise ValueError("{}: X and Y must both be complex128 (nb, nvol, ND, ND) arrays "
                                  "of shape {}, got {} {}".format(name, shape, arg,
                                                                  _describe(arr)))
-        if not (isinstance(gamma_b, np.ndarray) and gamma_b.dtype == np.complex128
-                and gamma_b.shape == shape[1:]):
+        if not (_is_array(gamma_b) and gamma_b.dtype == np.complex128
+                and tuple(gamma_b.shape) == shape[1:]):
             raise ValueError("{}: gamma_b must be a complex128 array of shape {}, got {}".format(
                 name, shape[1:], _describe(gamma_b)))
-        if out is not None and not (isinstance(out, np.ndarray) and out.dtype == np.complex128
-                                    and out.shape == shape):
+        if out is not None and not (_is_array(out) and out.dtype == np.complex128
+                                    and tuple(out.shape) == shape):
             raise ValueError("{}: out must be a complex128 array of shape {}, got {}".format(
                 name, shape, _describe(out)))
+    xp = _bk.array_module_of(_blocks(X)[0])
+    for arg, arr in (("Y", Y), ("gamma_b", gamma_b), ("out", out)):
+        if arr is not None:
+            err = _module_refusal(name, arg, _blocks(arr)[0], "X", xp)
+            if err is not None:
+                raise err
     if out is not None:
         for arg, arr in (("X", X), ("Y", Y), ("gamma_b", gamma_b)):
             if _shares(out, arr):
                 raise ValueError("{}: out shares memory with {}".format(name, arg))
     for arg, arr in (("X", X), ("Y", Y), ("gamma_b", gamma_b)):
-        if not all(np.isfinite(b).all() for b in _blocks(arr)):
+        if not all(xp.isfinite(b).all() for b in _blocks(arr)):
             raise NonFiniteError("{}: {} has non-finite entries".format(name, arg))
     M = _w_kernel(X, Y, gamma_b, 0.5)
     return p_b(M, plan.nd, out=out)
@@ -3679,11 +3781,16 @@ def channel0_block(X, *, nd=None):
             raise ValueError("channel0_block: the sector map of X has nd = {}, the call has nd "
                              "= {}".format(sm.nd, nd))
         P = sm.nd * sm.nd
-        out = np.zeros(X.lead_shape + (P, P), dtype=np.complex128)
+        xp = X.xp
+        out = xp.zeros(X.lead_shape + (P, P), dtype=np.complex128)
         for s, b in enumerate(X.blocks):
             idx = sm.index[sm.offsets[s]:sm.offsets[s + 1]]
             k = int(np.count_nonzero(idx < P))          # ascending: channel 0 is a prefix
             c0 = idx[:k]
+            if xp is not np:
+                if not k:
+                    continue
+                c0 = _device_index(xp, sm, ("channel0", s), lambda: c0)
             out[..., c0[:, None], c0] = b[..., :k, :k]
         return out
     if nd is None:
@@ -3693,7 +3800,7 @@ def channel0_block(X, *, nd=None):
         raise ValueError("channel0_block: nd must be a positive even integer (nd = 2*norb_phys), "
                          "got {!r}".format(nd))
     P = int(nd) ** 2
-    if not (isinstance(X, np.ndarray) and X.dtype == np.complex128 and X.ndim >= 2
+    if not (_is_array(X) and X.dtype == np.complex128 and X.ndim >= 2
             and X.shape[-1] == X.shape[-2] and X.shape[-1] > 0 and X.shape[-1] % P == 0):
         raise ValueError("channel0_block: X must be a complex128 (..., ND, ND) array with ND a "
                          "positive multiple of nd**2 = {}, got {}".format(P, _describe(X)))
@@ -3706,20 +3813,23 @@ def inverse_per_sector(A, norb_phys):
     ``A[..., n:, n:]`` are inverted separately and the result has exact
     zeros between them. Every off-sector entry of ``A`` must be exactly
     zero (``ValueError`` with the leak ``max|A_off| / max|A|`` otherwise).
-    A new complex128 array; ``A`` is not written."""
+    A new complex128 array on the array module of ``A``; ``A`` is not
+    written."""
     n = _check_norb_phys("inverse_per_sector", norb_phys)
-    A = np.asarray(A)
+    xp = _bk.array_module_of(A)
+    if xp is np:
+        A = np.asarray(A)
     if A.ndim < 2 or A.shape[-2:] != (2 * n, 2 * n):
         raise ValueError("inverse_per_sector: A must end in shape (2*norb_phys, 2*norb_phys) = "
-                         "({0}, {0}), got shape {1}".format(2 * n, A.shape))
+                         "({0}, {0}), got shape {1}".format(2 * n, tuple(A.shape)))
     up, dn = _spin_halves(n)
-    off = max(float(np.max(np.abs(A[..., up, dn]))), float(np.max(np.abs(A[..., dn, up]))))
+    off = max(float(xp.max(xp.abs(A[..., up, dn]))), float(xp.max(xp.abs(A[..., dn, up]))))
     if off != 0.0:
         raise ValueError("inverse_per_sector: off-sector leak max|A_off| / max|A| = %.3e"
-                         % (off / float(np.max(np.abs(A)))))
-    out = np.zeros(A.shape, dtype=np.complex128)
-    out[..., up, up] = np.linalg.inv(A[..., up, up])
-    out[..., dn, dn] = np.linalg.inv(A[..., dn, dn])
+                         % (off / float(xp.max(xp.abs(A)))))
+    out = xp.zeros(A.shape, dtype=np.complex128)
+    out[..., up, up] = xp.linalg.inv(A[..., up, up])
+    out[..., dn, dn] = xp.linalg.inv(A[..., dn, dn])
     return out
 
 
@@ -4524,7 +4634,41 @@ def _blocks(a):
 
 def _shares(a, b):
     """Whether any block of ``a`` shares memory with any block of ``b``."""
-    return any(np.shares_memory(x, y) for x in _blocks(a) for y in _blocks(b))
+    return any(_may_share(x, y) for x in _blocks(a) for y in _blocks(b))
+
+
+def _may_share(a, b):
+    """Whether arrays ``a`` and ``b`` share memory: ``np.shares_memory`` on
+    numpy; on CuPy ``xp.shares_memory`` when the module has it and answers,
+    else the overlap of the address ranges the two arrays span (a
+    conservative test). Arrays on different modules never share."""
+    xp = _bk.array_module_of(a)
+    if _bk.array_module_of(b) is not xp:
+        return False
+    if xp is np:
+        return np.shares_memory(a, b)
+    fn = getattr(xp, "shares_memory", None)
+    if fn is not None:
+        try:
+            return bool(fn(a, b))
+        except NotImplementedError:
+            pass
+    ra, rb = _address_range(a), _address_range(b)
+    return ra is not None and rb is not None and ra[0] < rb[1] and rb[0] < ra[1]
+
+
+def _address_range(a):
+    """``[low, high)`` of the bytes a device array spans (``None`` when
+    empty), from ``data.ptr``, the shape and the strides."""
+    low = high = int(a.data.ptr)
+    for n, st in zip(a.shape, a.strides):
+        if n == 0:
+            return None
+        if st >= 0:
+            high += (n - 1) * st
+        else:
+            low += (n - 1) * st
+    return low, high + a.itemsize
 
 
 def _parts_packed(gamma_b, chi_b, geom, *, plan):

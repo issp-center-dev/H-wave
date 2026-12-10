@@ -10,7 +10,8 @@ forwards on the dense full-spectrum branch) to the device and returns host
 arrays to the host-side eigensolvers.
 
 * ``TestFakeDeviceStatic`` / ``TestFakeDeviceDynamic`` run everywhere. A
-  numpy-backed fake CuPy (:class:`_FakeCupy`) is installed behind
+  numpy-backed fake CuPy (:class:`_FakeCupy`, the lenient
+  ``tests.strict_device.StrictFakeCupy``) is installed behind
   ``backend._import_cupy``, so ``get_backend`` selects it and
   ``backend.array_module_of`` routes its arrays to it -- the production
   device branch runs unmodified. The fake is STRICT like CuPy: its array
@@ -32,18 +33,17 @@ import contextlib
 import logging
 import shutil
 import tempfile
-import types
 import unittest
 from unittest import mock
 
 import numpy as np
-from numpy.lib.mixins import NDArrayOperatorsMixin
 
 import hwave.sc as sc
 from hwave.solver.eliashberg import static as sc_static
 from hwave.solver.eliashberg import so_solve as sc_so
 from hwave.solver import backend
 import tests.test_sc_spin_orbital as S
+from tests.strict_device import StrictFakeCupy
 
 #: Nmat of the dynamic runs (as the end-to-end tests of
 #: tests/test_eliashberg_dynamic_so.py)
@@ -64,145 +64,15 @@ def _quiet():
 # a strict, numpy-backed fake CuPy
 # ---------------------------------------------------------------------------
 
-class _FakeDeviceArray(NDArrayOperatorsMixin):
-    """A device array stand-in. ``__module__`` starts with ``cupy`` so
-    ``backend.array_module_of`` sends it to ``backend._import_cupy`` (the
-    fake module). It is NOT an ``np.ndarray``: ``__array__`` raises as
-    CuPy's does, and ufuncs / numpy functions refuse host ``ndarray``
-    operands (0-d arrays and scalars are accepted, as by CuPy)."""
-
-    def __init__(self, a):
-        self._a = a
-
-    def __array__(self, *args, **kwargs):
-        raise TypeError("Implicit conversion to a NumPy array is not allowed "
-                        "(fake device array)")
-
-    def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
-        if "out" in kwargs:
-            kwargs["out"] = tuple(_dev_unwrap(o) for o in kwargs["out"])
-        return _dev_wrap(getattr(ufunc, method)(
-            *[_dev_unwrap(x) for x in inputs], **kwargs))
-
-    def __array_function__(self, func, types_, args, kwargs):
-        return _dev_wrap(func(*_dev_unwrap_tree(args),
-                              **_dev_unwrap_tree(kwargs)))
-
-    def __getattr__(self, name):
-        if name.startswith("__"):
-            # never expose __array_interface__ / __array_struct__ etc.: numpy
-            # would read the host buffer through them
-            raise AttributeError(name)
-        attr = getattr(self._a, name)
-        if callable(attr):
-            def method(*args, **kwargs):
-                return _dev_wrap(attr(*_dev_unwrap_tree(args),
-                                      **_dev_unwrap_tree(kwargs)))
-            return method
-        return _dev_wrap(attr)
-
-    def __getitem__(self, key):
-        return _dev_wrap(self._a[_dev_unwrap_tree(key)])
-
-    def __setitem__(self, key, value):
-        self._a[_dev_unwrap_tree(key)] = _dev_unwrap(value)
-
-    def __len__(self):
-        return len(self._a)
-
-    def __iter__(self):
-        return (_dev_wrap(x) for x in self._a)
-
-    def __complex__(self):
-        return complex(self._a)
-
-    def __float__(self):
-        return float(self._a)
-
-    def get(self):
-        return self._a.copy()
-
-
-_FakeDeviceArray.__module__ = "cupy._core.core"
-
-
-def _dev_unwrap(x):
-    if isinstance(x, _FakeDeviceArray):
-        return x._a
-    if isinstance(x, np.ndarray) and x.ndim > 0:
-        raise TypeError("host numpy.ndarray operand mixed with a (fake) "
-                        "device array, shape {}".format(x.shape))
-    return x
-
-
-def _dev_unwrap_tree(x):
-    if isinstance(x, tuple):
-        return tuple(_dev_unwrap_tree(y) for y in x)
-    if isinstance(x, list):
-        return [_dev_unwrap_tree(y) for y in x]
-    if isinstance(x, dict):
-        return {k: _dev_unwrap_tree(v) for k, v in x.items()}
-    return _dev_unwrap(x)
-
-
-def _dev_wrap(x):
-    if isinstance(x, np.ndarray):
-        return _FakeDeviceArray(x)
-    if isinstance(x, tuple):
-        return tuple(_dev_wrap(y) for y in x)
-    return x
-
-
-class _FakeCupy:
-    """The module side: ``asarray`` (host->device, recorded), ``asnumpy``
-    (device->host, recorded), ``fft``, ``cuda.runtime``, a memory pool, and
-    every other ``numpy`` function applied to unwrapped device operands
-    (host ``ndarray`` operands refused) with device results. ``ops`` counts
-    the device-side calls by name."""
-
-    ndarray = _FakeDeviceArray
-    newaxis = None
+class _FakeCupy(StrictFakeCupy):
+    """The shared fake of ``tests/strict_device.py`` in lenient mode: numpy
+    functions reaching a device array are forwarded (the solver's
+    ``__array_function__`` dispatch is not what these tests check), while
+    implicit host conversion and host operands still raise ``TypeError``."""
 
     def __init__(self):
-        self.to_device = []        # shapes of host arrays moved to the device
-        self.to_host = 0           # device->host copies
-        self.ops = {}
-        self.cuda = types.SimpleNamespace(
-            runtime=types.SimpleNamespace(
-                getDeviceCount=lambda: 1,
-                memGetInfo=lambda: (64 * 2 ** 30, 80 * 2 ** 30)),
-            memory=types.SimpleNamespace(OutOfMemoryError=MemoryError))
-        pool = types.SimpleNamespace(used_bytes=lambda: 0, total_bytes=lambda: 0,
-                                     free_all_blocks=lambda: None)
-        self.get_default_memory_pool = lambda: pool
-        self.fft = types.SimpleNamespace(**{
-            n: self._device_fn("fft." + n, getattr(np.fft, n))
-            for n in ("fft", "ifft", "fftn", "ifftn")})
+        super().__init__(strict=False)
 
-    def _device_fn(self, name, fn):
-        def call(*args, **kwargs):
-            self.ops[name] = self.ops.get(name, 0) + 1
-            return _dev_wrap(fn(*_dev_unwrap_tree(args),
-                                **_dev_unwrap_tree(kwargs)))
-        return call
-
-    def __getattr__(self, name):
-        if name.startswith("__"):
-            raise AttributeError(name)
-        return self._device_fn(name, getattr(np, name))
-
-    def asarray(self, a, dtype=None):
-        if isinstance(a, _FakeDeviceArray):
-            return a if dtype is None else _FakeDeviceArray(a._a.astype(dtype))
-        host = np.array(a, dtype=dtype)          # a copy, as a transfer is
-        self.to_device.append(host.shape)
-        return _FakeDeviceArray(host)
-
-    def asnumpy(self, a):
-        self.to_host += 1
-        if isinstance(a, _FakeDeviceArray):
-            return a._a.copy()
-        return np.asarray(a)
 
 
 class TestFakeCupyIsStrict(unittest.TestCase):

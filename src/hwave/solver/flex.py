@@ -3992,19 +3992,21 @@ class FLEX(RPA):
 
     def _so_sector_inverse(self, green_inv):
         """:func:`hwave.solver.so_bond.inverse_per_sector` of ``green_inv``
-        (spin-block modes, ``norb`` physical orbitals). An S_z-off-sector
-        entry is an internal inconsistency on an admitted S_z-conserving run
-        (``ValueError`` naming ``_so_dyson_where`` and the leak)."""
+        (spin-block modes, ``norb`` physical orbitals), on the array module
+        of ``green_inv``. An S_z-off-sector entry is an internal
+        inconsistency on an admitted S_z-conserving run (``ValueError``
+        naming ``_so_dyson_where`` and the leak)."""
         from hwave.solver import so_bond
         n = self.norb
-        A = np.asarray(green_inv)
-        off = max(float(np.max(np.abs(A[..., :n, n:]))), float(np.max(np.abs(A[..., n:, :n]))))
+        xp = _bk.array_module_of(green_inv)
+        A = np.asarray(green_inv) if xp is np else green_inv
+        off = max(float(xp.max(xp.abs(A[..., :n, n:]))), float(xp.max(xp.abs(A[..., n:, :n]))))
         if off != 0.0:
             raise ValueError(
                 "spin-orbital bond FLEX: the Green function inverse has an S_z-off-sector entry "
                 "at {} (leak {:.3e}) although the input conserves S_z; this is an internal "
                 "inconsistency, please report it".format(
-                    self._so_dyson_where, off / float(np.max(np.abs(A)))))
+                    self._so_dyson_where, off / float(xp.max(xp.abs(A)))))
         return so_bond.inverse_per_sector(A, n)
 
     @do_profile

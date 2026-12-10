@@ -1,0 +1,448 @@
+"""The spin-orbital bond kernels on either array module.
+
+``so_bond.channel0_block``, ``inverse_per_sector``, ``so_bond_w_batch``
+(with ``_w_kernel_dense``) and ``p_b`` compute on the array module of their
+inputs, and ``PackedArrays`` holds its three sector blocks on ONE module
+(numpy or CuPy). These tests run everywhere on the strict fake CuPy of
+``tests/strict_device.py``: its arrays are not ``ndarray``s and, in strict
+mode, any numpy function reaching one raises ``TypeError`` -- so a device
+branch that still calls ``np.*`` (or converts a device array implicitly)
+fails here.
+
+* ``TestStrictFake``: the fake refuses what it must and admits what the
+  allow-list or the lenient mode admits.
+* ``TestNumpyUnchanged``: the host results of the four kernels are
+  bitwise those of the code before the kernels became module-generic
+  (sha256 of fixed inputs). Pinned on numpy 2 only: on numpy 1.26 the
+  batched products of ``so_bond_w_batch`` are not repeatable run to run
+  and LAPACK's inverse differs from numpy 2's.
+* ``TestStrictDevice``: on strict device inputs every kernel returns
+  device arrays equal to the host results (the same numpy arithmetic),
+  ``PackedArrays`` keeps one module, ``_may_share`` answers on the device
+  (also through its pointer-range fallback) and the refusal texts are the
+  host ones.
+
+Tests must run from the repository root.
+"""
+import hashlib
+import types
+import unittest
+
+import numpy as np
+
+from hwave.solver import backend, so_bond
+from hwave.solver.hartree_fock import NonFiniteError
+from hwave.solver.so_bond import PackedArrays
+from tests.so_bond_fixtures import (chain_gamma, chain_plan, chain_sector_map, chain_setup,
+                                    exact, random_packed)
+from tests.so_bond_oracles import FIXTURE_II, FIXTURE_SZ_RING
+from tests.strict_device import StrictFakeCupy, allow_numpy, is_device, strict_fake_cupy
+
+NB = 2
+NUMPY2 = int(np.__version__.split(".")[0]) >= 2
+
+#: sha256 of the kernel outputs on numpy 2 (recorded on the code before the
+#: kernels became module-generic; the recipe is :func:`_kernel_outputs`)
+KERNEL_SHA_NUMPY2 = {
+    "ii/dense/channel0_block": "6be53d3cb11353806223deb7b7e601ab2d233c202c5033c4c2d1b297d2192d96",
+    "ii/dense/p_b": "8320038084a317f6b7392b1bb7bcbc18a0fa6057efaaffe4ed2718433f6c3bf4",
+    "ii/dense/p_b_out": "8320038084a317f6b7392b1bb7bcbc18a0fa6057efaaffe4ed2718433f6c3bf4",
+    "ii/dense/so_bond_w_batch":
+        "188faf322bae28a852aca3c1b19aac8d95123e106daa57cd91687d65e25f48a8",
+    "ii/inverse_per_sector": "88292e614218700f55bcddda19511b86e8e4c5afec09463c9a1a404245f41b3f",
+    "ring/dense/channel0_block":
+        "4b87122e67fa40cfd40540520b34a10119511009354ef77a4252bf09719f1fea",
+    "ring/dense/p_b": "d42617f918e3df1ec101bc26d1b4ca6c407f6465e69236561ad21c94da85c191",
+    "ring/dense/p_b_out": "d42617f918e3df1ec101bc26d1b4ca6c407f6465e69236561ad21c94da85c191",
+    "ring/dense/so_bond_w_batch":
+        "d83011d34b1a4a8103567c3212336f47d3d4bb3cc4d72a551b7342c2ff01eea7",
+    "ring/inverse_per_sector":
+        "1b93b065f7ceb6c52918bd4f53e4cdfbfe7be3595dbfb239c0715d2729640055",
+    "ring/sz_packed/channel0_block":
+        "254c5a1f3af6a828898427c84dda57cd253ae2bebc46c68d6f13d3080dce5a85",
+    "ring/sz_packed/p_b": "55ef5b2249988fb4e10cbacf4103e6657fe20fb068d7fa7e1566ee4972e068d8",
+    "ring/sz_packed/p_b_out": "55ef5b2249988fb4e10cbacf4103e6657fe20fb068d7fa7e1566ee4972e068d8",
+    "ring/sz_packed/so_bond_w_batch":
+        "7daaf2568b80ff832ac96dea8f3bff275eb37373e2f35ab1c2e46e35f91045b7",
+}
+#: the rows whose bytes depend on the numpy version (see the module docstring)
+VERSION_DEPENDENT = ("so_bond_w_batch", "inverse_per_sector")
+
+#: (label, fixture, layouts); FIXTURE_II does not conserve S_z (dense only)
+CASES = (("ring", FIXTURE_SZ_RING, ("dense", "sz_packed")), ("ii", FIXTURE_II, ("dense",)))
+
+
+def _sha(a):
+    h = hashlib.sha256()
+    for b in (a.blocks if isinstance(a, PackedArrays) else (a,)):
+        b = np.ascontiguousarray(b)
+        h.update(str(b.dtype).encode())
+        h.update(repr(b.shape).encode())
+        h.update(b.tobytes())
+    return h.hexdigest()
+
+
+def _rand(rng, shape):
+    return rng.normal(size=shape) + 1j * rng.normal(size=shape)
+
+
+def _inputs(fx, layout, seed=7):
+    """``(plan, gamma_b, X, Y, nd)`` of a fixture: the production vertex and
+    two seeded random batches of ``NB`` slices."""
+    _, topo, _ = chain_setup(fx)
+    B, nd, nvol = len(topo.delta_r), fx.nd, fx.nvol
+    ND = B * nd * nd
+    plan = chain_plan(fx, layout, ("flex_scf",), 4, nb=NB)
+    gamma = chain_gamma(fx, layout)
+    if layout == "dense":
+        rng = np.random.default_rng(seed)
+        X, Y = _rand(rng, (NB, nvol, ND, ND)), _rand(rng, (NB, nvol, ND, ND))
+    else:
+        sm = chain_sector_map(fx)
+        X, Y = random_packed(sm, (NB, nvol), seed), random_packed(sm, (NB, nvol), seed + 1)
+    return plan, gamma, X, Y, nd
+
+
+def _block_diag(fx, seed=9):
+    """An S_z block-diagonal ``(NB, nvol, 2n, 2n)`` stack, well conditioned."""
+    n = fx.norb_phys
+    rng = np.random.default_rng(seed)
+    A = np.zeros((NB, fx.nvol, 2 * n, 2 * n), dtype=np.complex128)
+    A[..., :n, :n] = _rand(rng, (NB, fx.nvol, n, n)) + 3 * np.eye(n)
+    A[..., n:, n:] = _rand(rng, (NB, fx.nvol, n, n)) + 3 * np.eye(n)
+    return A
+
+
+def _empty_like(X, xp=np):
+    if isinstance(X, PackedArrays):
+        return PackedArrays.zeros(X.sector_map, X.lead_shape, xp=xp)
+    return xp.empty(X.shape, dtype=np.complex128)
+
+
+def _kernel_outputs():
+    """``{key: output}`` of the four kernels on the fixed inputs."""
+    out = {}
+    for label, fx, layouts in CASES:
+        for layout in layouts:
+            plan, gamma, X, Y, nd = _inputs(fx, layout)
+            key = label + "/" + layout
+            out[key + "/channel0_block"] = so_bond.channel0_block(X, nd=nd)
+            out[key + "/so_bond_w_batch"] = so_bond.so_bond_w_batch(X, Y, gamma, plan=plan)
+            out[key + "/p_b"] = so_bond.p_b(X, nd)
+            o = _empty_like(X)
+            assert so_bond.p_b(X, nd, out=o) is o
+            out[key + "/p_b_out"] = o
+        out[label + "/inverse_per_sector"] = so_bond.inverse_per_sector(_block_diag(fx),
+                                                                        fx.norb_phys)
+    return out
+
+
+def _blocks(a):
+    return a.blocks if isinstance(a, PackedArrays) else (a,)
+
+
+class TestStrictFake(unittest.TestCase):
+
+    def test_refuses_numpy_functions(self):
+        xp = StrictFakeCupy()
+        d = xp.asarray(np.eye(2) + 1j)
+        i = xp.asarray(np.array([1, 0]))
+        self.assertEqual(type(d).__module__.split(".")[0], "cupy")
+        self.assertFalse(isinstance(d, np.ndarray))
+        calls = {"isfinite": lambda: np.isfinite(d),
+                 "matmul": lambda: np.matmul(d, d),
+                 "linalg.solve": lambda: np.linalg.solve(d, d),
+                 "take": lambda: np.take(d, i, mode="clip"),
+                 "asarray": lambda: np.asarray(d),
+                 "shares_memory": lambda: np.shares_memory(d, d),
+                 "shape": lambda: np.shape(d),
+                 "ndim": lambda: np.ndim(d)}
+        for name, call in calls.items():
+            with self.subTest(name=name):
+                with self.assertRaises(TypeError) as cm:
+                    call()
+                if name != "asarray":
+                    self.assertIn("np." + name, str(cm.exception))
+        with allow_numpy("shape"):
+            self.assertEqual(np.shape(d), (2, 2))
+            for name in ("ndim", "isfinite", "take", "asarray"):
+                with self.subTest(allowed="shape", name=name):
+                    with self.assertRaises(TypeError):
+                        calls[name]()
+        with self.assertRaises(TypeError):
+            np.shape(d)                                   # the context is closed
+        # operators, methods and the module work on the device data
+        self.assertTrue(is_device(d @ d) and is_device(d * 2) and is_device(-d.conj().T))
+        self.assertTrue(np.array_equal(xp.asnumpy(xp.linalg.inv(d)),
+                                       np.linalg.inv(np.eye(2) + 1j)))
+        self.assertTrue(bool(xp.all(xp.isfinite(d))))
+        # host operands are refused everywhere
+        h = np.ones((2, 2))
+        for name, call in (("operator", lambda: d + h), ("module", lambda: xp.matmul(d, h)),
+                           ("assignment", lambda: d.__setitem__(0, h[0])),
+                           ("index", lambda: d[np.array([0])])):
+            with self.subTest(host=name):
+                with self.assertRaises(TypeError):
+                    call()
+        with self.assertRaises(TypeError):
+            xp.take(d, i, mode="clip")                    # cupy.take has no mode
+        self.assertEqual([t[0] for t in xp.transfers], ["h2d", "h2d", "d2h"])
+
+    def test_lenient_forwards(self):
+        xp = StrictFakeCupy(strict=False)
+        a = np.eye(2) + 1j
+        d = xp.asarray(a)
+        i = xp.asarray(np.array([1, 0]))
+        self.assertTrue(is_device(np.isfinite(d)))
+        self.assertTrue(np.array_equal(xp.asnumpy(np.matmul(d, d)), a @ a))
+        self.assertTrue(np.array_equal(xp.asnumpy(np.linalg.solve(d, d)),
+                                       np.linalg.solve(a, a)))
+        self.assertTrue(np.array_equal(xp.asnumpy(np.take(d, i, axis=0, mode="clip")),
+                                       a[[1, 0]]))
+        self.assertTrue(np.shares_memory(d, d))
+        self.assertEqual(np.shape(d), (2, 2))
+        with self.assertRaises(TypeError):
+            np.asarray(d)
+        with self.assertRaises(TypeError):
+            np.matmul(d, np.ones((2, 2)))
+
+    def test_patches_the_backend(self):
+        with strict_fake_cupy() as xp:
+            self.assertIs(backend.get_backend(True)[0], xp)
+            d = xp.zeros((2,), dtype=np.complex128)
+            self.assertIs(backend.array_module_of(d), xp)
+            self.assertTrue(np.array_equal(backend.to_host(d), np.zeros(2)))
+            host = np.empty(2, dtype=np.complex128)
+            d.get(out=host)
+            d.set(np.ones(2, dtype=np.complex128))
+        self.assertEqual([t[0] for t in xp.transfers], ["d2h", "d2h", "h2d"])
+
+
+class TestNumpyUnchanged(unittest.TestCase):
+
+    def test_bitwise(self):
+        if not NUMPY2:
+            self.skipTest("the kernel bytes are pinned on numpy 2 (numpy {}: so_bond_w_batch "
+                          "is not repeatable run to run and the inverse differs from numpy "
+                          "2's)".format(np.__version__))
+        got = {k: _sha(v) for k, v in _kernel_outputs().items()}
+        self.assertEqual(sorted(got), sorted(KERNEL_SHA_NUMPY2))
+        for key, want in KERNEL_SHA_NUMPY2.items():
+            with self.subTest(key=key):
+                self.assertEqual(got[key], want)
+
+    def test_version_independent_rows(self):
+        """The pure copies (channel 0, ``p_b``) are bitwise on every numpy."""
+        got = _kernel_outputs()
+        for key, want in KERNEL_SHA_NUMPY2.items():
+            if key.split("/")[-1] in VERSION_DEPENDENT:
+                continue
+            with self.subTest(key=key):
+                self.assertEqual(_sha(got[key]), want)
+
+
+class TestStrictDevice(unittest.TestCase):
+
+    def _same(self, got, want, *, exact_bits=True):
+        """``got`` (device) equals ``want`` (host): bitwise, or to 1e-14
+        relative where the numpy-1.26 batched products are not repeatable."""
+        self.assertEqual(isinstance(got, PackedArrays), isinstance(want, PackedArrays))
+        for g, w in zip(_blocks(got), _blocks(want)):
+            self.assertTrue(is_device(g), type(g))
+            h = backend.to_host(g)
+            if exact_bits or NUMPY2:
+                self.assertTrue(np.array_equal(h, w))
+            else:
+                scale = max(float(np.max(np.abs(w))), 1.0) if w.size else 1.0
+                self.assertLessEqual(float(np.max(np.abs(h - w))) if w.size else 0.0,
+                                     1e-14 * scale)
+
+    def test_kernels_match_host(self):
+        for label, fx, layouts in CASES:
+            for layout in layouts:
+                with self.subTest(fixture=label, layout=layout):
+                    plan, gamma, X, Y, nd = _inputs(fx, layout)
+                    want_c0 = so_bond.channel0_block(X, nd=nd)
+                    want_w = so_bond.so_bond_w_batch(X, Y, gamma, plan=plan)
+                    want_pb = so_bond.p_b(X, nd)
+                    with strict_fake_cupy() as xp:
+                        Xd, Yd, Gd = (so_bond.on_module(a, xp) for a in (X, Y, gamma))
+                        self._same(so_bond.channel0_block(Xd, nd=nd), want_c0)
+                        self._same(so_bond.so_bond_w_batch(Xd, Yd, Gd, plan=plan), want_w,
+                                   exact_bits=False)
+                        o = _empty_like(X, xp)
+                        self.assertIs(so_bond.so_bond_w_batch(Xd, Yd, Gd, plan=plan, out=o), o)
+                        self._same(o, want_w, exact_bits=False)
+                        self._same(so_bond.p_b(Xd, nd), want_pb)
+                        o = _empty_like(X, xp)
+                        self.assertIs(so_bond.p_b(Xd, nd, out=o), o)
+                        self._same(o, want_pb)
+                        if layout == "dense":
+                            # a non-contiguous out (the strided branch)
+                            big = xp.zeros(X.shape[:-1] + (2 * X.shape[-1],),
+                                           dtype=np.complex128)
+                            view = big[..., ::2]
+                            so_bond.p_b(Xd, nd, out=view)
+                            self.assertTrue(np.array_equal(backend.to_host(view), want_pb))
+                        # the inputs stay on the device and unchanged
+                        for d, h in ((Xd, X), (Yd, Y), (Gd, gamma)):
+                            for db, hb in zip(_blocks(d), _blocks(h)):
+                                self.assertTrue(np.array_equal(backend.to_host(db), hb))
+            with self.subTest(fixture=label, kernel="inverse_per_sector"):
+                A = _block_diag(fx)
+                want = so_bond.inverse_per_sector(A, fx.norb_phys)
+                with strict_fake_cupy() as xp:
+                    Ad = xp.asarray(A)
+                    self._same(so_bond.inverse_per_sector(Ad, fx.norb_phys), want,
+                               exact_bits=False)
+                    self.assertTrue(np.array_equal(xp.asnumpy(Ad), A))
+
+    def test_packed_device_p_b_caches_the_permutation(self):
+        plan, gamma, X, Y, nd = _inputs(FIXTURE_SZ_RING, "sz_packed")
+        with strict_fake_cupy() as xp:
+            Xd = so_bond.on_module(X, xp)
+            xp.reset()
+            so_bond.p_b(Xd, nd)
+            first = list(xp.transfers)
+            so_bond.p_b(Xd, nd)
+            so_bond.channel0_block(Xd)
+            second = list(xp.transfers[len(first):])
+        # the permutations go to the device once per (sector map, module);
+        # the channel-0 index once; no array of the payload's size moves
+        self.assertTrue(all(t[0] == "h2d" and len(t[1]) == 1 for t in first + second))
+        self.assertEqual(len(first), 3)
+        self.assertEqual(len(second), 3)                 # the channel-0 prefixes only
+
+    def test_refusals_on_device(self):
+        plan, gamma, X, Y, nd = _inputs(FIXTURE_SZ_RING, "dense")
+        with strict_fake_cupy() as xp:
+            Xd, Yd, Gd = (so_bond.on_module(a, xp) for a in (X, Y, gamma))
+            with self.assertRaisesRegex(ValueError, exact("p_b: out shares memory with M")):
+                so_bond.p_b(Xd, nd, out=Xd)
+            with self.assertRaisesRegex(ValueError, exact(
+                    "p_b: out is on the array module numpy, M on cupy")):
+                so_bond.p_b(Xd, nd, out=np.empty(X.shape, dtype=np.complex128))
+            with self.assertRaisesRegex(ValueError, exact(
+                    "so_bond_w_batch: Y is on the array module numpy, X on cupy")):
+                so_bond.so_bond_w_batch(Xd, Y, Gd, plan=plan)
+            with self.assertRaisesRegex(ValueError, exact(
+                    "so_bond_w_batch: out shares memory with Y")):
+                so_bond.so_bond_w_batch(Xd, Yd, Gd, plan=plan, out=Yd)
+            bad = Xd.copy()
+            bad[0, 0, 0, 0] = np.nan
+            with self.assertRaisesRegex(NonFiniteError, exact(
+                    "so_bond_w_batch: X has non-finite entries")):
+                so_bond.so_bond_w_batch(bad, Yd, Gd, plan=plan)
+            with self.assertRaisesRegex(ValueError, "^p_b: M must be a complex128 .* got "
+                                                    r"complex64 \(2,"):
+                so_bond.p_b(Xd.astype(np.complex64), nd)
+        plan, gamma, X, Y, nd = _inputs(FIXTURE_SZ_RING, "sz_packed")
+        with strict_fake_cupy() as xp:
+            Xd, Gd = so_bond.on_module(X, xp), so_bond.on_module(gamma, xp)
+            with self.assertRaisesRegex(ValueError, exact(
+                    "so_bond_w_batch: Y is on the array module numpy, X on cupy")):
+                so_bond.so_bond_w_batch(Xd, Y, Gd, plan=plan)
+            with self.assertRaisesRegex(ValueError, exact(
+                    "p_b: out is on the array module numpy, M on cupy")):
+                so_bond.p_b(Xd, nd, out=PackedArrays.zeros(X.sector_map, X.lead_shape))
+            with self.assertRaisesRegex(ValueError, exact("p_b: out shares memory with M")):
+                so_bond.p_b(Xd, nd, out=Xd)
+
+    def test_packed_arrays_module_rules(self):
+        sm = chain_sector_map(FIXTURE_SZ_RING)
+        host = random_packed(sm, (2,), 3)
+        self.assertIs(host.xp, np)
+        with strict_fake_cupy() as xp:
+            dev = so_bond.on_module(host, xp)
+            self.assertIs(dev.xp, xp)
+            self.assertTrue(all(is_device(b) for b in dev.blocks))
+            self.assertEqual(dev.nbytes, host.nbytes)
+            self.assertEqual(dev.lead_shape, (2,))
+            with self.assertRaisesRegex(ValueError, exact(
+                    "PackedArrays: blocks on different array modules (numpy, cupy)")):
+                PackedArrays(sm, (host.blocks[0], dev.blocks[1], host.blocks[2]))
+            with self.assertRaisesRegex(ValueError, exact(
+                    "PackedArrays: blocks on different array modules (cupy, numpy)")):
+                PackedArrays(sm, (dev.blocks[0], dev.blocks[1], host.blocks[2]))
+            with self.assertRaisesRegex(ValueError, exact(
+                    "PackedArrays: block 1 (sector '+1') must be a complex128 ndarray, got "
+                    "complex64")):
+                PackedArrays(sm, (dev.blocks[0], dev.blocks[1].astype(np.complex64),
+                                  dev.blocks[2]))
+            z = PackedArrays.zeros(sm, (2,), xp=xp)
+            self.assertIs(z.xp, xp)
+            self.assertTrue(all(is_device(b) and not bool(xp.any(b)) for b in z.blocks))
+            want = host.to_dense()
+            got = dev.to_dense()
+            self.assertTrue(is_device(got))
+            self.assertTrue(np.array_equal(backend.to_host(got), want))
+            out = xp.full(want.shape, 5.0 + 0j)
+            self.assertIs(dev.to_dense(out=out), out)
+            self.assertTrue(np.array_equal(backend.to_host(out), want))
+            with self.assertRaisesRegex(ValueError, "^PackedArrays.to_dense: out must be a "
+                                                    "complex128 array of shape"):
+                dev.to_dense(out=np.zeros(want.shape, dtype=np.complex128))
+            back = so_bond.on_module(dev, np)
+            self.assertIs(back.xp, np)
+            self.assertTrue(all(np.array_equal(b, h) for b, h in zip(back.blocks,
+                                                                      host.blocks)))
+            dense = xp.asarray(want)
+            self.assertIs(so_bond.on_module(dense, xp), dense)
+            self.assertTrue(np.array_equal(so_bond.on_module(dense, np), want))
+        self.assertIs(so_bond.on_module(want, np), want)
+        self.assertIs(PackedArrays.zeros(sm, (1,)).xp, np)
+
+    def test_inverse_leak_text_on_device(self):
+        A = _block_diag(FIXTURE_SZ_RING)
+        A[0, 0, 0, -1] = 1e-3
+        n = FIXTURE_SZ_RING.norb_phys
+        with self.assertRaises(ValueError) as host:
+            so_bond.inverse_per_sector(A, n)
+        self.assertIn("inverse_per_sector: off-sector leak", str(host.exception))
+        with strict_fake_cupy() as xp:
+            with self.assertRaises(ValueError) as dev:
+                so_bond.inverse_per_sector(xp.asarray(A), n)
+        self.assertEqual(str(dev.exception), str(host.exception))
+
+    def test_flex_sector_inverse_on_device(self):
+        from hwave.solver.flex import FLEX
+        fx = FIXTURE_SZ_RING
+        A = _block_diag(fx)
+        me = types.SimpleNamespace(norb=fx.norb_phys, _so_dyson_where="the test")
+        want = FLEX._so_sector_inverse(me, A)
+        bad = A.copy()
+        bad[0, 0, -1, 0] = 2e-3
+        with self.assertRaises(ValueError) as host:
+            FLEX._so_sector_inverse(me, bad)
+        with strict_fake_cupy() as xp:
+            self._same(FLEX._so_sector_inverse(me, xp.asarray(A)), want, exact_bits=False)
+            with self.assertRaises(ValueError) as dev:
+                FLEX._so_sector_inverse(me, xp.asarray(bad))
+        self.assertEqual(str(dev.exception), str(host.exception))
+
+    def test_may_share(self):
+        a = np.zeros((4, 4), dtype=np.complex128)
+        self.assertTrue(so_bond._may_share(a, a[1:]))
+        self.assertFalse(so_bond._may_share(a, a.copy()))
+        with strict_fake_cupy() as xp:
+            d = xp.asarray(a)
+            other = xp.zeros((4, 4), dtype=np.complex128)
+            self.assertFalse(so_bond._may_share(d, a))   # different modules
+            for label, fn in (("module", None), ("not implemented", "raise"),
+                              ("absent", "absent")):
+                with self.subTest(shares_memory=label):
+                    if fn == "raise":
+                        def refuse(*_a, **_k):
+                            raise NotImplementedError("bounded")
+                        xp.shares_memory = refuse
+                    elif fn == "absent":
+                        xp.shares_memory = None
+                    self.assertTrue(so_bond._may_share(d, d[1:]))
+                    self.assertTrue(so_bond._may_share(d[:, 1], d[::-1]))
+                    self.assertFalse(so_bond._may_share(d, other))
+                    self.assertFalse(so_bond._may_share(d[:2], d[2:]))
+                    self.assertFalse(so_bond._may_share(d[:0], d))
+
+
+if __name__ == "__main__":
+    unittest.main()
