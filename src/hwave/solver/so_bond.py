@@ -1135,6 +1135,24 @@ def _is_array(a):
     return isinstance(a, np.ndarray) or _is_device(a)
 
 
+def _shape_of(a):
+    """The shape of a host or device array as a tuple (``np.shape`` on the
+    host: it also takes nested sequences; ``a.shape`` on the device, where
+    numpy functions must not be called)."""
+    return tuple(a.shape) if _is_device(a) else tuple(np.shape(a))
+
+
+def _is_cupy(xp):
+    """Whether ``xp`` is the CuPy module of the backend
+    (``backend._import_cupy``; a test fake when one is patched in)."""
+    if xp is np:
+        return False
+    try:
+        return _bk._import_cupy() is xp
+    except Exception:                    # noqa: BLE001 - no CuPy: not CuPy
+        return False
+
+
 #: device copies of host index arrays, per sector map:
 #: ``{sector_map: {key: (xp, device id, device array)}}``. An entry is
 #: dropped by :func:`release_device_indices` (the spin-orbital bond FLEX
@@ -1152,16 +1170,16 @@ def _device_id(xp):
         return None
 
 
-def _device_index(xp, sector_map, key, make):
-    """The device copy on ``xp`` of the host int64 index array ``make()`` of
-    ``sector_map`` named ``key``; transferred once per (map, module, current
-    device, key)."""
+def _device_index(xp, sector_map, key, make, dtype=np.int64):
+    """The device copy on ``xp`` of the host index array ``make()`` (as
+    ``dtype``: int64, or bool for a mask) of ``sector_map`` named ``key``;
+    transferred once per (map, module, current device, key)."""
     per_map = _DEVICE_INDEX.setdefault(sector_map, {})
     dev = _device_id(xp)
     hit = per_map.get(key)
     if hit is not None and hit[0] is xp and hit[1] == dev:
         return hit[2]
-    arr = xp.asarray(np.ascontiguousarray(make(), dtype=np.int64))
+    arr = xp.asarray(np.ascontiguousarray(make(), dtype=dtype))
     per_map[key] = (xp, dev, arr)
     return arr
 
@@ -3738,7 +3756,7 @@ def so_bond_w_batch(X, Y, gamma_b, *, plan, out=None):
         shape = lead + (ND, ND)
     else:
         layout = "dense"
-        shape = tuple(X.shape) if _is_device(X) else tuple(np.shape(X))
+        shape = _shape_of(X)
     if len(shape) != 4 or shape[2] != shape[3]:
         raise ValueError("{}: X must be a batch (nb, nvol, ND, ND), got shape {}".format(
             name, shape))
@@ -3914,64 +3932,100 @@ def static_pole_indicator(X, gamma_b, shape):
 # The S_z-packed block store
 # ---------------------------------------------------------------------------
 
-_HOST_ONLY = "the S_z-packed store is host only"
-
-
 def _module_name(xp):
     return getattr(xp, "__name__", type(xp).__name__)
+
+
+#: the refusal of a pair block with an entry between two S_z sectors (the
+#: host and the device check)
+_PAIR_OFF_SECTOR = (
+    "PackedBondBlockStore: the pair block (%d, %d) of '%s' has S_z-off-sector entries (max "
+    "|entry| = %.3e): the Green function it was built from is not block-diagonal in spin; "
+    "build it per spin sector (canonical_band_eigen) or project a borrowed one "
+    "(project_borrowed_green)")
 
 
 class PackedBondBlockStore:
     """Owner of the S_z-packed ``(nmat, nvol, ND, ND)`` bond arrays.
 
     Every named slot holds the three diagonal sector blocks ``(nslices,
-    nvol, n_sigma, n_sigma)`` of :class:`SectorMap` ``sector_map`` (host
-    memory, full bosonic grid). The store implements an explicit subset of
-    the ``flex_bond.BondBlockStore`` protocol -- the part read by
-    ``flex_bond.assemble_bubble``, ``flex_bond.freq_batch_on``,
+    nvol, n_sigma, n_sigma)`` of :class:`SectorMap` ``sector_map`` (full
+    bosonic grid) on the array module ``xp``: numpy (the HOST store, the
+    default) or the CuPy module (the DEVICE store). The store implements an
+    explicit subset of the ``flex_bond.BondBlockStore`` protocol -- the
+    part read by ``flex_bond.assemble_bubble``, ``flex_bond.freq_batch_on``,
     ``flex_bond.calc_self_energy_bond``, ``eliashberg_bond.BondPairKernel``
     and this module:
 
     * attributes ``nmat``, ``nslices`` (``= nmat``), ``nvol``, ``ND``,
-      ``nd``, ``B``, ``half_grid`` (``False``), ``resident`` (``"host"``),
-      ``layout`` (``"sz_packed"``), ``sector_map``, ``slot_names``,
-      ``nbytes``, ``released``. As in ``BondBlockStore``, ``nd`` is the
-      PAIR size ``(2 norb_phys)**2`` of one channel block, while
-      ``sector_map.nd`` is the mode count ``2 norb_phys``;
+      ``nd``, ``B``, ``half_grid`` (``False``), ``xp``, ``resident``
+      (``"host"`` or ``"device"``), ``layout`` (``"sz_packed"``),
+      ``sector_map``, ``slot_names``, ``nbytes``, ``released``,
+      ``copy_workers``. As in ``BondBlockStore``, ``nd`` is the PAIR size
+      ``(2 norb_phys)**2`` of one channel block, while ``sector_map.nd`` is
+      the mode count ``2 norb_phys``;
     * pair access: :meth:`put_pair` scatters a dense pair block into the
       sector blocks and refuses one with a nonzero entry between two
-      sectors; :meth:`get_pair` and :meth:`get_pair_full` return a NEW
-      dense pair block (off-sector zeros; writes do not reach the store);
+      sectors; :meth:`get_pair` (on the store's module) and
+      :meth:`get_pair_full` (on the module asked for) return a NEW dense
+      pair block (off-sector zeros; writes do not reach the store);
     * frequency-batch access in :class:`PackedArrays`
       (:meth:`put_freq_batch`, :meth:`get_freq_batch`,
       :meth:`get_freq_batch_on`) and the whole slot (:meth:`packed`); the
-      returned objects hold VIEWS of the slot (writes reach the store; they
-      must not be used once the slot is released -- not enforced, as in
-      ``BondBlockStore``);
+      returned objects of the store's module hold VIEWS of the slot
+      (writes reach the store; they must not be used once the slot is
+      released -- not enforced, as in ``BondBlockStore``);
     * ``grid_index``, ``detach`` (the slot as an owned
-      :class:`PackedArrays`; the store then treats the name as released),
-      ``release_slot``, ``release``, ``to_host`` (a no-op) and the context
-      manager (``release`` on exit).
+      :class:`PackedArrays` on the store's module; the store then treats
+      the name as released), ``release_slot``, ``release``, ``to_host``,
+      ``stager`` and the context manager (``release`` on exit).
 
-    Deliberately absent, so that a half-grid or device consumer fails with
+    Across modules (device compute) the store moves sector pieces, never a
+    dense pair block (whose off-sector entries are zeros):
+
+    * a DEVICE store scatters a device pair block on the device; its
+      off-sector check is one device reduction per block and one host
+      synchronisation. A host argument is copied to the device first;
+    * a HOST store fed by a device pair block gathers the ``p_sigma x
+      p_sigma`` piece of every sector on the device (``p_sigma`` the pairs
+      of sector ``sigma`` in one channel), moves the three pieces through
+      the store's pinned stager and scatters them on the host;
+      :meth:`get_pair_full` to the device moves the host sector pieces of
+      the pair and expands them on the device; device frequency batches
+      arrive and leave sector block by sector block through the stager.
+      The pinned buffer holds at most ``staging_bytes`` (default
+      ``staging.PINNED_STAGING_BYTES``); ``copy_workers`` threads split its
+      host copies (``staging.PinnedStager``);
+    * :meth:`to_host` moves every slot of a device store to the host
+      through the stager (the store's module becomes numpy).
+
+    The device index arrays (sector-local positions, per-sector pair
+    positions, the off-sector mask) are cached once per sector map and
+    device (``so_bond._device_index``; released with the solve's device
+    context). A failed slot allocation (``MemoryError`` or the device
+    out-of-memory error) drops every slot allocated so far before it
+    propagates.
+
+    Deliberately absent, so that a half-grid consumer fails with
     ``AttributeError`` instead of mis-reading packed slots:
-    ``put_pair_fullgrid``, ``expand_full``, ``stager`` and ``copy_workers``.
-    ``flex_bond.dress_and_build_w``, ``flex_bond.HalfGridDressing`` and
+    ``put_pair_fullgrid`` and ``expand_full``. ``flex_bond.
+    dress_and_build_w``, ``flex_bond.HalfGridDressing`` and
     ``flex_bond.BondDeviceContext`` are not supported on this store.
 
     ``aliases`` maps extra names onto allocated slots (as in
     ``BondBlockStore``); an alias cannot be detached or released on its
-    own. ``half_grid=True`` and an array module other than numpy are
+    own. ``half_grid=True`` and a module other than numpy and CuPy are
     refused.
     """
 
-    def __init__(self, nmat, nvol, sector_map, names, aliases=None, *, half_grid=False, xp=np):
+    def __init__(self, nmat, nvol, sector_map, names, aliases=None, *, half_grid=False, xp=np,
+                 staging_bytes=None, copy_workers=1):
         if half_grid:
             raise ValueError("PackedBondBlockStore: the half bosonic grid is not available on "
                              "the S_z-packed store")
-        if xp is not np:
-            raise ValueError("PackedBondBlockStore: {} (xp must be numpy), got {}".format(
-                _HOST_ONLY, _module_name(xp)))
+        if not (xp is np or _is_cupy(xp)):
+            raise ValueError("PackedBondBlockStore: xp must be numpy or cupy, got {}".format(
+                _module_name(xp)))
         if not isinstance(sector_map, SectorMap):
             raise ValueError("PackedBondBlockStore: sector_map must be a SectorMap, got {}"
                              .format(type(sector_map).__name__))
@@ -3991,21 +4045,31 @@ class PackedBondBlockStore:
         self.nd = int(sector_map.nd) ** 2
         self.B = int(sector_map.B)
         self.half_grid = False
-        self.resident = "host"
         self.layout = "sz_packed"
+        self.xp = xp
+        self._staging_bytes = staging_bytes
+        self.copy_workers = copy_workers
+        self._stager = None
         self._arrays = {}
         self._released_slots = set()
         try:
             for name in names:
                 self._arrays[name] = tuple(
-                    np.zeros((self.nslices, self.nvol, n, n), dtype=np.complex128)
+                    xp.zeros((self.nslices, self.nvol, n, n), dtype=np.complex128)
                     for n in sector_map.sizes)
-        except MemoryError:
+        except (MemoryError,) + tuple(_bk.oom_error_types()):
+            # a partial allocation is rolled back (a device store hands its
+            # blocks back to the pool) before the error propagates
             self._arrays.clear()
             raise
         self._released = False
 
     # -- bookkeeping -------------------------------------------------------
+    @property
+    def resident(self):
+        """``"host"`` (numpy slots) or ``"device"``."""
+        return "host" if self.xp is np else "device"
+
     @property
     def slot_names(self):
         """The allocated slots (released or detached ones excluded) in
@@ -4029,6 +4093,15 @@ class PackedBondBlockStore:
         self.release()
         return False
 
+    def stager(self, xp_dev):
+        """The store's pinned stager for the device module ``xp_dev``
+        (created on first use, dropped by :meth:`release`)."""
+        if self._stager is None or self._stager.xp is not xp_dev:
+            if self._stager is not None:
+                self._stager.release()
+            self._stager = staging.PinnedStager(xp_dev, self._staging_bytes, self.copy_workers)
+        return self._stager
+
     def _arr(self, name):
         if self._released:
             raise RuntimeError("PackedBondBlockStore: released")
@@ -4050,15 +4123,23 @@ class PackedBondBlockStore:
                              "[0, {}) and be non-empty".format(l0, l1, self.nslices))
         return int(l0), int(l1)
 
-    def _host_only(self, method, xp):
-        if not (xp is None or xp is np):
-            raise ValueError("PackedBondBlockStore.{}: {} (xp must be None or numpy), got {}"
-                             .format(method, _HOST_ONLY, _module_name(xp)))
+    @staticmethod
+    def _check_module(method, xp):
+        if not (xp is None or xp is np or _is_cupy(xp)):
+            raise ValueError("PackedBondBlockStore.{}: xp must be None, numpy or cupy, got {}"
+                             .format(method, _module_name(xp)))
 
     # -- pair access -------------------------------------------------------
-    def _pair_maps(self, alpha, beta):
+    def _pair_maps(self, alpha, beta, xp=np):
         """Per sector: the pair positions ``rp`` (ascending) of that sector
-        and the local rows / columns of channel ``alpha`` / ``beta``."""
+        and the local rows / columns of channel ``alpha`` / ``beta``.
+
+        ``xp`` numpy: ``(psig, [(rp, rows, cols)] * 3)``, host arrays,
+        ``psig`` the sigma of every pair. A device module: ``(off_mask,
+        [(rp, rows, cols)] * 3)`` on the device, ``off_mask`` the bool
+        ``(nd, nd)`` mask of the pairs between two sectors; ``rp``,
+        ``off_mask`` and the sector-local positions are the cached device
+        index arrays, ``rows`` / ``cols`` are gathered from them per call."""
         B = self.B
         if not (_is_int(alpha) and _is_int(beta) and 0 <= int(alpha) < B
                 and 0 <= int(beta) < B):
@@ -4068,60 +4149,112 @@ class PackedBondBlockStore:
         P = self.nd
         psig = sm.sector_of[:P]                       # sigma of each pair (channel independent)
         out = []
-        for sigma in sm.sigmas:
-            rp = np.flatnonzero(psig == sigma)
-            out.append((rp, sm.local[int(alpha) * P + rp], sm.local[int(beta) * P + rp]))
-        return psig, out
+        if xp is np:
+            for sigma in sm.sigmas:
+                rp = np.flatnonzero(psig == sigma)
+                out.append((rp, sm.local[int(alpha) * P + rp], sm.local[int(beta) * P + rp]))
+            return psig, out
+        local = _device_index(xp, sm, ("store_local",), lambda: sm.local)
+        for s, sigma in enumerate(sm.sigmas):
+            rp = _device_index(xp, sm, ("store_rp", s),
+                               lambda sigma=sigma: np.flatnonzero(psig == sigma))
+            out.append((rp, local[int(alpha) * P + rp], local[int(beta) * P + rp]))
+        off = _device_index(xp, sm, ("store_off_mask",),
+                            lambda: psig[:, None] != psig[None, :], dtype=np.bool_)
+        return off, out
+
+    def _pair_shape(self, name, block):
+        want = (self.nslices, self.nvol, self.nd, self.nd)
+        if _shape_of(block) != want:
+            raise ValueError("PackedBondBlockStore.put_pair: the block of '{}' must have shape "
+                             "{}, got {}".format(name, want, _shape_of(block)))
 
     def put_pair(self, name, alpha, beta, block):
         """Scatter the dense pair block ``(alpha, beta)`` ``(nslices, nvol,
         nd, nd)`` into the sector blocks of slot ``name``. A block with a
         nonzero entry between two sectors is refused before anything is
-        written."""
+        written. A device block is checked and cut into its sector pieces on
+        its own module (for a host store the pieces then cross through the
+        stager); a host block of a device store is copied to the device
+        first."""
         arrs = self._arr(name)
-        psig, maps = self._pair_maps(alpha, beta)
-        P = self.nd
-        block = np.asarray(block)
-        want = (self.nslices, self.nvol, P, P)
-        if block.shape != want:
-            raise ValueError("PackedBondBlockStore.put_pair: the block of '{}' must have shape "
-                             "{}, got {}".format(name, want, block.shape))
-        off_mask = psig[:, None] != psig[None, :]
-        off_max = 0.0
-        for l in range(self.nslices):                 # one slice at a time: small temporaries
-            off = block[l][..., off_mask]
-            if off.size and np.any(off != 0):
-                v = float(np.max(np.abs(off)))
-                if not np.isfinite(v):                # NaN or inf: refused as such
-                    off_max = v
-                    break
-                off_max = max(off_max, v)
+        xb = _bk.array_module_of(block) if _is_device(block) else np
+        if self.xp is np and xb is np:
+            psig, maps = self._pair_maps(alpha, beta)
+            block = np.asarray(block)
+            self._pair_shape(name, block)
+            off_mask = psig[:, None] != psig[None, :]
+            off_max = 0.0
+            for l in range(self.nslices):             # one slice at a time: small temporaries
+                off = block[l][..., off_mask]
+                if off.size and np.any(off != 0):
+                    v = float(np.max(np.abs(off)))
+                    if not np.isfinite(v):            # NaN or inf: refused as such
+                        off_max = v
+                        break
+                    off_max = max(off_max, v)
+            if off_max != 0.0:
+                raise ValueError(_PAIR_OFF_SECTOR % (int(alpha), int(beta), name, off_max))
+            for arr, (rp, rows, cols) in zip(arrs, maps):
+                arr[:, :, rows[:, None], cols] = block[:, :, rp[:, None], rp]
+            return
+        if xb is np:
+            xb = self.xp
+        off_mask, dmaps = self._pair_maps(alpha, beta, xb)
+        self._pair_shape(name, block)
+        block = _bk.to_device(block, xb)
+        # the off-sector check: ONE device reduction, ONE host synchronisation
+        # (an off-sector NaN makes the maximum NaN, an inf without NaN inf).
+        # A masked select, not boolean indexing (which synchronises to size
+        # its result); its two float64 temporaries (|block| and the select,
+        # half the bytes of the pair block each) sit inside the bubble's
+        # pair-block row
+        off = xb.where(off_mask, xb.abs(block), 0.0)
+        off_max = float(_bk.to_host(xb.max(off)))
+        del off
         if off_max != 0.0:
-            raise ValueError(
-                "PackedBondBlockStore: the pair block (%d, %d) of '%s' has S_z-off-sector "
-                "entries (max |entry| = %.3e): the Green function it was built from is not "
-                "block-diagonal in spin; build it per spin sector (canonical_band_eigen) or "
-                "project a borrowed one (project_borrowed_green)"
-                % (int(alpha), int(beta), name, off_max))
-        for arr, (rp, rows, cols) in zip(arrs, maps):
-            arr[:, :, rows[:, None], cols] = block[:, :, rp[:, None], rp]
+            raise ValueError(_PAIR_OFF_SECTOR % (int(alpha), int(beta), name, off_max))
+        if self.xp is not np:
+            for arr, (rp, rows, cols) in zip(arrs, dmaps):
+                arr[:, :, rows[:, None], cols] = block[:, :, rp[:, None], rp]
+            return
+        _, hmaps = self._pair_maps(alpha, beta)
+        st = self.stager(xb)
+        for arr, (rp, _r, _c), (_p, rows, cols) in zip(arrs, dmaps, hmaps):
+            arr[:, :, rows[:, None], cols] = st.to_host(block[:, :, rp[:, None], rp])
 
     def get_pair(self, name, alpha, beta):
         """The dense pair block ``(alpha, beta)`` ``(nslices, nvol, nd, nd)``
-        of slot ``name``: a NEW array with exact zeros between sectors."""
+        of slot ``name`` on the store's module: a NEW array with exact zeros
+        between sectors."""
         arrs = self._arr(name)
-        _, maps = self._pair_maps(alpha, beta)
+        _, maps = self._pair_maps(alpha, beta, self.xp)
         P = self.nd
-        out = np.zeros((self.nslices, self.nvol, P, P), dtype=np.complex128)
+        out = self.xp.zeros((self.nslices, self.nvol, P, P), dtype=np.complex128)
         for arr, (rp, rows, cols) in zip(arrs, maps):
             out[:, :, rp[:, None], rp] = arr[:, :, rows[:, None], cols]
         return out
 
     def get_pair_full(self, name, alpha, beta, xp=None):
-        """:meth:`get_pair` (the full grid is stored); ``xp`` must be None or
-        numpy."""
-        self._host_only("get_pair_full", xp)
-        return self.get_pair(name, alpha, beta)
+        """:meth:`get_pair` (the full grid is stored) on the module ``xp``
+        (None: the store's). Across modules the sector pieces of the pair
+        cross through the stager and are expanded on ``xp``."""
+        self._check_module("get_pair_full", xp)
+        if xp is None or xp is self.xp:
+            return self.get_pair(name, alpha, beta)
+        arrs = self._arr(name)
+        src, dst = self.xp, xp
+        _, smaps = self._pair_maps(alpha, beta, src)
+        _, dmaps = self._pair_maps(alpha, beta, dst)
+        P = self.nd
+        if src is np:
+            move = self.stager(dst).to_device
+        else:
+            move = self.stager(src).to_host
+        out = dst.zeros((self.nslices, self.nvol, P, P), dtype=np.complex128)
+        for arr, (_p, rows, cols), (rp, _r, _c) in zip(arrs, smaps, dmaps):
+            out[:, :, rp[:, None], rp] = move(arr[:, :, rows[:, None], cols])
+        return out
 
     # -- frequency batches -------------------------------------------------
     def packed(self, name):
@@ -4131,19 +4264,30 @@ class PackedBondBlockStore:
 
     def get_freq_batch(self, name, l0, l1):
         """The slices ``l0 ... l1 - 1`` of slot ``name`` as
-        :class:`PackedArrays` of VIEWS."""
+        :class:`PackedArrays` of VIEWS (on the store's module)."""
         l0, l1 = self._range(l0, l1)
         return PackedArrays(self.sector_map, tuple(b[l0:l1] for b in self._arr(name)))
 
     def get_freq_batch_on(self, name, l0, l1, xp):
-        """:meth:`get_freq_batch`; ``xp`` must be None or numpy."""
-        self._host_only("get_freq_batch_on", xp)
-        return self.get_freq_batch(name, l0, l1)
+        """:meth:`get_freq_batch` on the module ``xp``: the views themselves
+        on the store's module (or ``xp`` None), otherwise new arrays moved
+        sector block by sector block through the stager."""
+        self._check_module("get_freq_batch_on", xp)
+        batch = self.get_freq_batch(name, l0, l1)
+        if xp is None or xp is self.xp:
+            return batch
+        if self.xp is np:
+            move = self.stager(xp).to_device
+        else:
+            move = self.stager(self.xp).to_host
+        return PackedArrays(self.sector_map, tuple(move(b) for b in batch.blocks))
 
     def put_freq_batch(self, name, l0, l1, batch):
         """Copy :class:`PackedArrays` ``batch`` (the store's sector map,
-        leading shape ``(l1 - l0, nvol)``) into the slices ``l0 ... l1 - 1``
-        of slot ``name``."""
+        leading shape ``(l1 - l0, nvol)``, either module) into the slices
+        ``l0 ... l1 - 1`` of slot ``name``: a device batch into a host
+        store through the stager, sector block by sector block; a host
+        batch into a device store by one copy per block."""
         arrs = self._arr(name)
         l0, l1 = self._range(l0, l1)
         if not (isinstance(batch, PackedArrays)
@@ -4152,8 +4296,17 @@ class PackedBondBlockStore:
             raise ValueError("PackedBondBlockStore.put_freq_batch: the batch of '{}' must be "
                              "PackedArrays of the store's sector map with leading shape {}"
                              .format(name, (l1 - l0, self.nvol)))
-        for dst, src in zip(arrs, batch.blocks):
-            dst[l0:l1] = src
+        xb = batch.xp
+        if xb is self.xp:
+            for dst, src in zip(arrs, batch.blocks):
+                dst[l0:l1] = src
+        elif self.xp is np:
+            st = self.stager(xb)
+            for dst, src in zip(arrs, batch.blocks):
+                st.copy_to_host(src, dst[l0:l1])
+        else:
+            for dst, src in zip(arrs, batch.blocks):
+                dst[l0:l1] = _bk.to_device(src, self.xp)
 
     def grid_index(self, s0, s1):
         """The grid index ``l`` of the stored slices ``s0 ... s1 - 1`` (the
@@ -4161,13 +4314,21 @@ class PackedBondBlockStore:
         return np.arange(int(s0), int(s1), dtype=np.int64)
 
     def to_host(self):
-        """The identity (the store is host memory)."""
+        """Move every slot of a device store to host memory, slot by slot
+        through the pinned stager (at most one slot is held twice); the
+        store's module becomes numpy. The identity for a host store."""
+        if self.xp is np:
+            return None
+        st = self.stager(self.xp)
+        for name in list(self._arrays):
+            self._arrays[name] = tuple(st.to_host(b) for b in self._arrays[name])
+        self.xp = np
         return None
 
     # -- ownership ---------------------------------------------------------
     def detach(self, name):
         """Remove slot ``name`` and return it as an owned
-        :class:`PackedArrays`."""
+        :class:`PackedArrays` (on the store's module)."""
         self._refuse_alias(name, "detach")
         arrs = self._arr(name)
         del self._arrays[name]
@@ -4190,24 +4351,40 @@ class PackedBondBlockStore:
     def release(self):
         self._arrays.clear()
         self._released = True
+        if self._stager is not None:
+            self._stager.release()
+            self._stager = None
 
 
-def open_store(plan, sector_map=None):
+def open_store(plan, sector_map=None, *, xp=np, copy_workers=1):
     """The block store of an admission plan: ``flex_bond.BondBlockStore(
     plan.nslices, plan.nvol, plan.ND, plan.nd**2, plan.slots,
     dict(plan.aliases))`` for a dense plan (no sector map), a
     :class:`PackedBondBlockStore` on ``sector_map`` (required; its ``B`` and
     ``nd`` must be the plan's) for an ``sz_packed`` plan. The plan carries no
     channel ``reverse``; the bubble checks the store's map against the bond
-    channels it is called with."""
+    channels it is called with.
+
+    ``xp`` is the compute module: a plan of placement ``"device"`` puts the
+    store on it (it must be the CuPy module); otherwise the store is host
+    memory (its stager serves a device ``xp`` on first use).
+    ``copy_workers`` is passed to the store (the threads of its staged host
+    copies)."""
     if not isinstance(plan, SOBondPlan):
         raise ValueError("open_store: plan must be a SOBondPlan (plan_so_bond), got {}"
                          .format(type(plan).__name__))
+    if plan.placement == "device":
+        if not _is_cupy(xp):
+            raise ValueError("open_store: a device plan needs the CuPy module")
+        module = xp
+    else:
+        module = np
     if plan.layout == "dense":
         if sector_map is not None:
             raise ValueError("open_store: a dense plan takes no sector map")
         return flex_bond.BondBlockStore(plan.nslices, plan.nvol, plan.ND, plan.nd ** 2,
-                                        plan.slots, dict(plan.aliases))
+                                        plan.slots, dict(plan.aliases), xp=module,
+                                        copy_workers=copy_workers)
     if sector_map is None:
         raise ValueError("open_store: an sz_packed plan needs the sector map (sz_sector_map)")
     if not isinstance(sector_map, SectorMap):
@@ -4217,7 +4394,7 @@ def open_store(plan, sector_map=None):
         raise ValueError("open_store: the sector map (B = {}, nd = {}) is not the plan's (B = {}, "
                          "nd = {})".format(sector_map.B, sector_map.nd, plan.B, plan.nd))
     return PackedBondBlockStore(plan.nslices, plan.nvol, sector_map, plan.slots,
-                                dict(plan.aliases))
+                                dict(plan.aliases), xp=module, copy_workers=copy_workers)
 
 
 # ---------------------------------------------------------------------------
@@ -4299,7 +4476,7 @@ def _bubble_on_geom(green_kw, green0_tail, beta, geom, *, plan, freq, sink):
                          .format(type(plan).__name__))
     if freq not in ("static", "all"):
         raise ValueError("so_bond_bubble: freq must be 'static' or 'all', got {!r}".format(freq))
-    shape = tuple(green_kw.shape) if _is_device(green_kw) else tuple(np.shape(green_kw))
+    shape = _shape_of(green_kw)
     if len(shape) != 5 or shape[0] != 1 or shape[2] != geom.nvol or shape[3] != shape[4]:
         raise ValueError("so_bond_bubble: green_kw must have shape (1, nmat, {}, nd, nd), got {}"
                          .format(geom.nvol, shape))
@@ -4458,7 +4635,7 @@ def _dress_impl(X, gamma_b, *, plan, l0, spatial_shape, cond_tol, diagnostics,
         shape = X.lead_shape + (X.sector_map.ND, X.sector_map.ND)
     else:
         layout = "dense"
-        shape = tuple(X.shape) if _is_device(X) else tuple(np.shape(X))
+        shape = _shape_of(X)
     if len(shape) != 4 or shape[2] != shape[3]:
         raise ValueError("so_bond_dress: X must be a batch (nb, nvol, ND, ND), got shape {}"
                          .format(shape))

@@ -17,30 +17,38 @@ out-of-memory diagnostic, the release of the cached device index arrays)
 and ``TestPrivateContracts`` the private helpers of the non-spin-orbital
 code this path relies on.
 
-The S_z-packed rows that need a packed store on the device (or a packed
-host store feeding device batches) use small test doubles of the store
-here (``_DevicePackedStore``, ``_StagedPackedStore``): the device-resident
-packed store itself is tested with its own module.
+The stores are the production ones (``so_bond.open_store(plan, sector_map,
+xp=...)``): the dense ``flex_bond.BondBlockStore`` and the S_z-packed
+``so_bond.PackedBondBlockStore``, on the device (placement device) or on the
+host with a pinned stager (placement host, device compute). The packed store
+on the device is pinned by ``TestStrictPackedStore`` (strict) and
+``TestPackedStoreDevice`` (accounting).
 
 Tests must run from the repository root.
 """
+import contextlib
 import functools
+import gc
 import inspect
 import logging
+import types
 import unittest
+import weakref
 from unittest import mock
 
 import numpy as np
 
-from hwave.solver import backend, bond_channels, flex_bond, flex_so_bond, so_bond, staging
+from hwave.solver import backend, bond_channels, flex_bond, flex_so_bond, so_bond
 from hwave.solver.so_bond import (PackedArrays, PackedBondBlockStore, plan_so_bond,
                                   select_layout, slot_geometry, so_bond_topology, so_bond_vertex,
                                   sz_sector_map)
 from hwave.solver.so_records import compile_interaction
 from tests import fake_device
-from tests.so_bond_fixtures import C1A_NMAT_FAST, NOCAP, PB_TABLES_SZ, c1a_green
+from tests.so_bond_fixtures import (C1A_NMAT_FAST, NOCAP, PB_TABLES_SZ, c1a_green, exact,
+                                   random_packed)
 from tests.so_bond_oracles import CELL, FIXTURE_II, FIXTURE_SZ_RING
 from tests.strict_device import allow_numpy, is_device, strict_fake_cupy
+from tests.test_so_bond_packed import PAIR_REFUSAL
 
 NMAT = C1A_NMAT_FAST
 NB = 3
@@ -50,6 +58,8 @@ NUMPY2 = int(np.__version__.split(".")[0]) >= 2
 #: reproducible, see tests/test_flex_so_bond_map.py)
 TOL = 1e-14
 COND_TOL = bond_channels._BOND_COND_FLOOR
+#: the smallest relative miss a mutation must cause
+MISS = 1e-3
 
 DENSE = ("II", FIXTURE_II, "fx", "dense")
 PACKED = ("S_z ring", FIXTURE_SZ_RING, ("pb", False), "sz_packed")
@@ -113,19 +123,51 @@ def _dense_store(plan, xp):
                                     dict(plan.aliases), xp=xp)
 
 
-def _device_map(case, xp, placement, tail=None, **kw):
-    """The device map of a dense case on the fake module ``xp``."""
-    plan, gamma, geom, _ = _setup(case, "device", placement)
+def _device_map(case, xp, placement, tail=None, store_spy=None, **kw):
+    """The device map of a case on the fake module ``xp`` with the
+    production store of the plan (``so_bond.open_store``): on ``xp``
+    (placement device) or on the host (placement host). ``store_spy(st)``
+    is called with the open store before the map."""
+    plan, gamma, geom, sm = _setup(case, "device", placement)
     g = _green(case)
     gs = g if tail is None else g - tail
     gd, gsd = xp.asarray(g), xp.asarray(gs)
     with flex_so_bond.SOBondDeviceContext(xp, gamma, tail) as ctx, \
-            _dense_store(plan, xp if placement == "device" else np) as st:
+            so_bond.open_store(plan, sm, xp=xp) as st:
+        if store_spy is not None:
+            store_spy(st)
         res = flex_so_bond.so_bond_flex_map(st, ctx.gamma_b, gd, gsd, ctx.green0_tail,
                                             case[1].beta, geom, plan=plan, cond_tol=COND_TOL,
                                             workers=1, xp=xp, gamma_b_host=ctx.gamma_b_host,
                                             **kw)
     return res
+
+
+@contextlib.contextmanager
+def _released_indices():
+    """Record ``(bytes, keys)`` of every ``so_bond.release_device_indices``
+    call (the device context's release) while active."""
+    seen = []
+    real = so_bond.release_device_indices
+
+    def spy(xp):
+        keys = _cached_bytes(xp)[1]
+        seen.append((real(xp), keys))
+        return seen[-1][0]
+    with mock.patch.object(so_bond, "release_device_indices", spy):
+        yield seen
+
+
+def _cached_bytes(xp):
+    """``(bytes, keys)`` of the device index arrays cached on ``xp`` (all
+    sector maps)."""
+    total, keys = 0, []
+    for per_map in list(so_bond._DEVICE_INDEX.values()):
+        for key, hit in per_map.items():
+            if hit[0] is xp:
+                total += int(hit[2].nbytes)
+                keys.append(key)
+    return total, keys
 
 
 def _same(tc, got, want, what):
@@ -146,46 +188,19 @@ def _same_float(tc, a, b, what="cond_min"):
 
 
 def _same_pole(tc, a, b):
+    """The pole indicator runs on the host on identical host inputs: bitwise
+    on numpy 2 (every field), the entry within ``TOL`` on numpy 1.26."""
+    if NUMPY2:
+        tc.assertEqual(repr(a), repr(b))
+        return
     tc.assertEqual(a[2], b[2])
     tc.assertEqual(a[0][1], b[0][1])
     tc.assertAlmostEqual(a[0][0], b[0][0], delta=TOL * max(1.0, abs(b[0][0])))
 
 
-class _DevicePackedStore(PackedBondBlockStore):
-    """A test double of a DEVICE S_z-packed store (slots on ``xp``) with
-    the frequency-batch part of the store protocol."""
-
-    def __init__(self, plan, sm, xp):
-        super().__init__(plan.nslices, plan.nvol, sm, plan.slots, dict(plan.aliases))
-        self._arrays = {n: tuple(xp.zeros(b.shape, dtype=b.dtype) for b in blocks)
-                        for n, blocks in self._arrays.items()}
-        self.xp = xp
-        self.resident = "device"
-
-    def get_freq_batch_on(self, name, l0, l1, xp):
-        assert xp is self.xp
-        return self.get_freq_batch(name, l0, l1)
-
-
-class _StagedPackedStore(PackedBondBlockStore):
-    """A test double of the HOST S_z-packed store under device compute:
-    device batches through a pinned stager, sector block by sector block."""
-
-    def __init__(self, plan, sm):
-        super().__init__(plan.nslices, plan.nvol, sm, plan.slots, dict(plan.aliases))
-        self._stager = None
-
-    def stager(self, xp_dev):
-        if self._stager is None:
-            self._stager = staging.PinnedStager(xp_dev)
-        return self._stager
-
-    def get_freq_batch_on(self, name, l0, l1, xp):
-        b = self.get_freq_batch(name, l0, l1)
-        if xp is None or xp is np:
-            return b
-        st = self.stager(xp)
-        return PackedArrays(b.sector_map, tuple(st.to_device(x) for x in b.blocks))
+def _same_sectors(tc, got, want):
+    tc.assertEqual((got.sigma_min_sector, got.sigma_max_sector),
+                   (want.sigma_min_sector, want.sigma_max_sector))
 
 
 def _filled_host_slot(case, keep_chi=True):
@@ -202,20 +217,11 @@ def _filled_host_slot(case, keep_chi=True):
 
 
 def _store_with(case, slot, xp, placement):
-    """A store of the device plan holding ``slot`` in ``chibar``: on ``xp``
-    (placement device) or on the host (placement host)."""
+    """The production store of the device plan holding ``slot`` in
+    ``chibar``: on ``xp`` (placement device) or on the host (placement
+    host)."""
     plan, _, _, sm = _setup(case, "device", placement, True)
-    if case[3] == "dense":
-        st = _dense_store(plan, xp if placement == "device" else np)
-        st.put_freq_batch("chibar", 0, plan.nmat, slot if placement == "host"
-                          else xp.asarray(slot))
-        return st
-    if placement == "device":
-        st = _DevicePackedStore(plan, sm, xp)
-        for d, b in zip(st._arrays["chibar"], slot.blocks):
-            d[...] = xp.asarray(b)
-        return st
-    st = _StagedPackedStore(plan, sm)
+    st = so_bond.open_store(plan, sm, xp=xp)
     st.put_freq_batch("chibar", 0, plan.nmat, slot)
     return st
 
@@ -360,22 +366,114 @@ class TestStrictArchive(unittest.TestCase):
                     else:
                         self.assertEqual(moved, [])
 
-    def test_archive_put_packed_host_store_without_stager(self):
-        """A packed host store with no stager receives the batch through
-        ``so_bond.on_module`` (one device-to-host copy per sector block)."""
-        slot = _filled_host_slot(PACKED)
-        plan, _, _, sm = _setup(PACKED, "device", "host", True)
-        with strict_fake_cupy() as xp, PackedBondBlockStore(
-                plan.nslices, plan.nvol, sm, plan.slots, dict(plan.aliases)) as st:
-            Y = PackedArrays(sm, tuple(xp.asarray(3.0 * b[0:2]) for b in slot.blocks))
-            xp.reset()
-            flex_so_bond._archive_put(st, 0, 2, Y)
-            self.assertEqual([t[0] for t in xp.transfers], ["d2h"] * 3)
-            for g, s in zip(st.get_freq_batch("chibar", 0, 2).blocks, slot.blocks):
-                np.testing.assert_array_equal(g, 3.0 * s[0:2])
+    def test_archive_put_through_the_store(self):
+        """``_archive_put`` is the store's ``put_freq_batch`` in both layouts
+        and both placements (no bypass), so the store's own validation
+        applies to a device batch going into a host store."""
+        for case in (DENSE, PACKED):
+            slot = _filled_host_slot(case)
+            for placement in ("device", "host"):
+                with self.subTest(case=case[0], placement=placement), \
+                        strict_fake_cupy() as xp:
+                    st = _store_with(case, slot, xp, placement)
+                    if case[3] == "dense":
+                        Y = xp.asarray(slot[0:2])
+                    else:
+                        Y = PackedArrays(slot.sector_map,
+                                         tuple(xp.asarray(b[0:2]) for b in slot.blocks))
+                    calls = []
+                    real = st.put_freq_batch
+
+                    def spy(name, l0, l1, batch):
+                        calls.append((name, l0, l1, batch))
+                        return real(name, l0, l1, batch)
+                    with mock.patch.object(st, "put_freq_batch", spy):
+                        flex_so_bond._archive_put(st, 0, 2, Y)
+                    self.assertEqual(len(calls), 1)
+                    self.assertEqual(calls[0][:3], ("chibar", 0, 2))
+                    self.assertIs(calls[0][3], Y)
+                    if case[3] == "sz_packed":
+                        # the store's validation: a batch of the wrong leading
+                        # shape is refused before anything moves
+                        xp.reset()
+                        with self.assertRaisesRegex(ValueError, "^PackedBondBlockStore."
+                                                    "put_freq_batch: the batch of 'chibar' "
+                                                    "must be PackedArrays"):
+                            flex_so_bond._archive_put(st, 0, 3, Y)
+                        self.assertEqual(xp.transfers, [])
+
+
+    def test_archive_pass_strict(self):
+        """The whole device archive pass (bubble, ``_dress_batch_step``,
+        ``_archive_put``) and the host payload in strict mode, both layouts,
+        both placements, equal to the host pass. Non-spin-orbital code
+        needs the allowances named in ``test_map_dense_device_store``
+        (``"host_index"`` only on the dense guard)."""
+        for case in (DENSE, PACKED):
+            plan_h, gamma, geom, sm = _setup(case, keep_chi=True)
+            g = _green(case)
+            with so_bond.open_store(plan_h, sm) as st:
+                want = flex_so_bond.so_bond_archive_pass(st, gamma, g, None, case[1].beta,
+                                                         geom, plan=plan_h, cond_tol=COND_TOL)
+                want_slot = st.detach("chibar")
+            allow = ("host_index", "__bool__") if case[3] == "dense" else ("__bool__",)
+            for placement in ("device", "host"):
+                plan = _setup(case, "device", placement, True)[0]
+                with self.subTest(case=case[0], placement=placement), \
+                        strict_fake_cupy() as xp, allow_numpy(*allow), \
+                        _no_device_to_dense(self), \
+                        flex_so_bond.SOBondDeviceContext(xp, gamma) as ctx, \
+                        so_bond.open_store(plan, sm, xp=xp) as st:
+                    got = flex_so_bond.so_bond_archive_pass(
+                        st, ctx.gamma_b, xp.asarray(g), None, case[1].beta, geom, plan=plan,
+                        cond_tol=COND_TOL, xp=xp, gamma_b_host=ctx.gamma_b_host)
+                    pay = flex_so_bond.host_archive_payload(st.detach("chibar"),
+                                                            ctx.gamma_b_host, {}, store=st)
+                    _same_float(self, got.cond_min, want.cond_min)
+                    _same_pole(self, got.pole, want.pole)
+                    gb = (pay.chi_w,) if case[3] == "dense" else pay.chi_w.blocks
+                    wb = (want_slot,) if case[3] == "dense" else want_slot.blocks
+                    for a, b in zip(gb, wb):
+                        self.assertIs(type(a), np.ndarray)
+                        _same(self, a, b, "chi_w")
 
 
 class TestStrictMap(unittest.TestCase):
+
+    def _map_packed(self, placement):
+        """The whole S_z-packed device map in strict mode with the
+        production packed store on ``placement``: equal to the host map,
+        sector attribution included, and the index arrays it leaves on the
+        device are exactly ``device_bookkeeping`` (no ``to_dense`` index).
+        The non-spin-orbital bubble assembly needs ``"__bool__"`` (see
+        ``test_map_dense_device_store``)."""
+        want = _host_map(PACKED)
+        plan = _setup(PACKED, "device", placement)[0]
+        with strict_fake_cupy() as xp, allow_numpy("__bool__"), _no_device_to_dense(self), \
+                _released_indices() as released:
+            got = _device_map(PACKED, xp, placement)
+            self.assertTrue(is_device(got.sigma_fluct))
+            sigma = xp.asnumpy(got.sigma_fluct)
+            if placement == "host":
+                self.assertGreater(len(xp.pinned_allocs), 0)
+        _same(self, sigma, want.sigma_fluct, "sigma")
+        _same(self, got.chi0_c0, want.chi0_c0, "chi0_c0")
+        _same(self, got.chi_c0, want.chi_c0, "chi_c0")
+        _same_float(self, got.cond_min, want.cond_min)
+        self.assertIsNotNone(want.sigma_min_sector)
+        _same_sectors(self, got, want)
+        _same_pole(self, got.pole, want.pole)
+        (dropped, keys), = released
+        self.assertEqual(dropped + flex_so_bond.HEADER_ALLOWANCE,
+                         flex_so_bond.device_bookkeeping_bytes(B=plan.B, nd=PACKED[1].nd,
+                                                               layout="sz_packed"))
+        self.assertFalse([k for k in keys if k[0] == "sector_index"])
+
+    def test_map_packed_device_store(self):
+        self._map_packed("device")
+
+    def test_map_packed_host_store(self):
+        self._map_packed("host")
 
     def test_map_dense_device_store(self):
         """The whole dense device map in strict mode on a device store,
@@ -407,11 +505,6 @@ class TestStrictMap(unittest.TestCase):
             with self.subTest(case=case[0]), strict_fake_cupy() as xp, \
                     _no_device_to_dense(self):
                 st = _store_with(case, slot, xp, "device")
-                if case[3] == "dense":
-                    st_stager = st
-                else:
-                    st_stager = _StagedPackedStore(plan_h, sm)
-                    st.stager = st_stager.stager
                 chi_w = st.detach("chibar")
                 xp.reset()
                 pay = flex_so_bond.host_archive_payload(chi_w, gamma, {"x": 1}, store=st)
@@ -426,6 +519,147 @@ class TestStrictMap(unittest.TestCase):
                 self.assertTrue(xp.transfers)
                 self.assertTrue(all(t[0] == "d2h" for t in xp.transfers))
                 self.assertGreater(len(xp.pinned_allocs), 0)    # through the stager
+
+
+def _store_inputs(n=4, seed=3):
+    """``(plan, sm, x, pairs)``: a seeded packed slot ``x`` of leading shape
+    ``(n, nvol)`` on the S_z ring's sector map and its dense pair blocks
+    ``{(alpha, beta): block}`` (read from a host store)."""
+    plan, _, _, sm = _setup(PACKED, "device", "device")
+    x = random_packed(sm, (n, plan.nvol), seed)
+    with PackedBondBlockStore(n, plan.nvol, sm, ("chibar",)) as hs:
+        hs.put_freq_batch("chibar", 0, n, x)
+        pairs = {(a, b): hs.get_pair("chibar", a, b) for a in range(sm.B) for b in range(sm.B)}
+    return plan, sm, x, pairs
+
+
+def _pair_counts(sm):
+    """The pair counts ``p_sigma`` of the sectors in one channel (storage
+    order)."""
+    psig = sm.sector_of[:sm.nd ** 2]
+    return tuple(int(np.count_nonzero(psig == s)) for s in sm.sigmas)
+
+
+def _payload(transfers):
+    """The recorded transfers of complex128 data (the slot entries), not
+    the int64 / bool index arrays cached on the device or a float64 scalar
+    synchronisation."""
+    return [t for t in transfers if len(t[1]) >= 2 and t[2] == 16 * int(np.prod(t[1]))]
+
+
+def _off_sector_entry(sm):
+    """A pair index ``(i, j)`` of one channel between two S_z sectors."""
+    psig = sm.sector_of[:sm.nd ** 2]
+    i, j = np.argwhere(psig[:, None] != psig[None, :])[0]
+    return int(i), int(j)
+
+
+class TestStrictPackedStore(unittest.TestCase):
+    """The S_z-packed store on the device and the host store under device
+    compute, in strict mode with no allowance: every store operation calls
+    the array module only."""
+
+    def test_device_store_ops(self):
+        plan, sm, x, pairs = _store_inputs()
+        n, nvol = 4, plan.nvol
+        P = sm.nd ** 2
+        with strict_fake_cupy() as xp, _no_device_to_dense(self):
+            with PackedBondBlockStore(n, nvol, sm, ("chibar", "chi"), aliases={"W": "chibar"},
+                                      xp=xp) as st:
+                self.assertIs(st.xp, xp)
+                self.assertEqual(st.resident, "device")
+                self.assertEqual(st.slot_names, ("chibar", "chi", "W"))
+                for (a, b), blk in pairs.items():
+                    st.put_pair("chibar", a, b, xp.asarray(blk))
+                for g, w in zip(st.packed("chibar").blocks, x.blocks):
+                    self.assertTrue(is_device(g))
+                    np.testing.assert_array_equal(xp.asnumpy(g), w)
+                for (a, b), blk in pairs.items():
+                    with self.subTest(pair=(a, b)):
+                        for res in (st.get_pair("chibar", a, b),
+                                    st.get_pair_full("chibar", a, b),
+                                    st.get_pair_full("chibar", a, b, xp=xp)):
+                            self.assertTrue(is_device(res))
+                            np.testing.assert_array_equal(xp.asnumpy(res), blk)
+                        h = st.get_pair_full("W", a, b, xp=np)
+                        self.assertIs(type(h), np.ndarray)
+                        np.testing.assert_array_equal(h, blk)
+                # frequency batches: views on the device, staged copies to the host
+                v = st.get_freq_batch_on("W", 1, 3, xp)
+                v.blocks[1][0, 0, 0, 0] = 7.0
+                self.assertEqual(complex(xp.asnumpy(st.packed("chibar")[+1][1, 0, 0, 0])), 7.0)
+                h = st.get_freq_batch_on("chibar", 1, 3, np)
+                for a, b in zip(h.blocks, st.get_freq_batch("chibar", 1, 3).blocks):
+                    self.assertIs(type(a), np.ndarray)
+                    np.testing.assert_array_equal(a, xp.asnumpy(b))
+                st.put_freq_batch("chi", 0, 2, PackedArrays(
+                    sm, tuple(xp.asarray(b[0:2]) for b in x.blocks)))      # device batch
+                st.put_freq_batch("chi", 2, 4, PackedArrays(
+                    sm, tuple(b[2:4] for b in x.blocks)))                  # host batch
+                for g, w in zip(st.packed("chi").blocks, x.blocks):
+                    np.testing.assert_array_equal(xp.asnumpy(g), w)
+                # the off-sector refusal on the device, the host text
+                i, j = _off_sector_entry(sm)
+                for val, text in ((1e-14, "1.000e-14"), (np.nan, "nan")):
+                    bad = xp.zeros((n, nvol, P, P), dtype=np.complex128)
+                    bad[2, 1, i, j] = val
+                    with self.subTest(entry=text), self.assertRaisesRegex(
+                            ValueError, exact(PAIR_REFUSAL.format(1, 0, "chibar", text))):
+                        st.put_pair("chibar", 1, 0, bad)
+                # ownership
+                with self.assertRaisesRegex(ValueError, exact(
+                        "PackedBondBlockStore: cannot detach 'W', an alias of 'chibar'")):
+                    st.detach("W")
+                d = st.detach("chi")
+                self.assertTrue(all(is_device(b) for b in d.blocks))
+                self.assertEqual(st.slot_names, ("chibar", "W"))
+                st.release_slot("chibar")
+                st.release_slot("chibar")
+                with self.assertRaisesRegex(KeyError, "slot 'chibar' was released"):
+                    st.packed("W")
+            self.assertTrue(st.released)
+
+    def test_host_store_device_compute_ops(self):
+        """A host store fed by and feeding the device: the pair blocks cross
+        as sector pieces through the strict pinned staging, the batches as
+        sector blocks."""
+        plan, sm, x, pairs = _store_inputs()
+        n, nvol = 4, plan.nvol
+        pieces = {(p, p) for p in _pair_counts(sm)}
+        with strict_fake_cupy() as xp, _no_device_to_dense(self), \
+                PackedBondBlockStore(n, nvol, sm, ("chibar", "chi")) as st:
+            self.assertIs(st.xp, np)
+            self.assertEqual(st.resident, "host")
+            dev = {k: xp.asarray(v) for k, v in pairs.items()}
+            xp.reset()
+            for (a, b), blk in dev.items():
+                st.put_pair("chibar", a, b, blk)
+            for g, w in zip(st.packed("chibar").blocks, x.blocks):
+                self.assertIs(type(g), np.ndarray)
+                np.testing.assert_array_equal(g, w)
+            moved = _payload(xp.transfers)
+            self.assertTrue(moved)
+            self.assertTrue(all(t[0] == "d2h" and t[1][-2:] in pieces for t in moved), moved)
+            self.assertGreater(len(xp.pinned_allocs), 0)
+            self.assertGreater(st.stager(xp).chunks, 0)
+            xp.reset()
+            full = {k: st.get_pair_full("chibar", *k, xp=xp) for k in pairs}
+            moved = _payload(xp.transfers)
+            for k, got in full.items():
+                self.assertTrue(is_device(got))
+                np.testing.assert_array_equal(xp.asnumpy(got), pairs[k])
+            self.assertTrue(moved)
+            self.assertTrue(all(t[0] == "h2d" and t[1][-2:] in pieces for t in moved), moved)
+            xp.reset()
+            b = st.get_freq_batch_on("chibar", 1, 3, xp)
+            for g, w in zip(b.blocks, x.blocks):
+                self.assertTrue(is_device(g))
+                np.testing.assert_array_equal(xp.asnumpy(g), w[1:3])
+            st.put_freq_batch("chi", 1, 3, b)
+            for g, w in zip(st.packed("chi").blocks, x.blocks):
+                np.testing.assert_array_equal(g[1:3], w[1:3])
+            sizes = {(m, m) for m in sm.sizes}
+            self.assertTrue(all(t[1][-2:] in sizes for t in _payload(xp.transfers)))
 
 
 # ---------------------------------------------------------------------------
@@ -529,30 +763,104 @@ class TestMapOnFakeDevice(unittest.TestCase):
         self.assertEqual(diag.guard_exact_blocks, diag.guard_blocks)
 
     def test_archive_pass_on_device(self):
-        plan_h, gamma, geom, sm = _setup(DENSE, keep_chi=True)
-        g = _green(DENSE)
-        with so_bond.open_store(plan_h, sm) as st:
-            want = flex_so_bond.so_bond_archive_pass(st, gamma, g, None, DENSE[1].beta, geom,
-                                                     plan=plan_h, cond_tol=COND_TOL)
-            want_slot = st.detach("chibar")
-        for placement in ("device", "host"):
-            plan = _setup(DENSE, "device", placement, True)[0]
-            with self.subTest(placement=placement), fake_device.fake_cupy() as xp, \
-                    flex_so_bond.SOBondDeviceContext(xp, gamma) as ctx, \
-                    _dense_store(plan, xp if placement == "device" else np) as st:
-                got = flex_so_bond.so_bond_archive_pass(
-                    st, ctx.gamma_b, xp.asarray(g), None, DENSE[1].beta, geom, plan=plan,
-                    cond_tol=COND_TOL, xp=xp, gamma_b_host=ctx.gamma_b_host)
+        for case in (DENSE, PACKED):
+            plan_h, gamma, geom, sm = _setup(case, keep_chi=True)
+            g = _green(case)
+            with so_bond.open_store(plan_h, sm) as st:
+                want = flex_so_bond.so_bond_archive_pass(st, gamma, g, None, case[1].beta,
+                                                         geom, plan=plan_h, cond_tol=COND_TOL)
+                want_slot = st.detach("chibar")
+            for placement in ("device", "host"):
+                plan = _setup(case, "device", placement, True)[0]
+                with self.subTest(case=case[0], placement=placement), \
+                        fake_device.fake_cupy() as xp, \
+                        flex_so_bond.SOBondDeviceContext(xp, gamma) as ctx, \
+                        so_bond.open_store(plan, sm, xp=xp) as st:
+                    got = flex_so_bond.so_bond_archive_pass(
+                        st, ctx.gamma_b, xp.asarray(g), None, case[1].beta, geom, plan=plan,
+                        cond_tol=COND_TOL, xp=xp, gamma_b_host=ctx.gamma_b_host)
+                    _same_float(self, got.cond_min, want.cond_min)
+                    _same_pole(self, got.pole, want.pole)
+                    pay = flex_so_bond.host_archive_payload(st.detach("chibar"),
+                                                            ctx.gamma_b_host, {}, store=st)
+                    gb = (pay.chi_w,) if case[3] == "dense" else pay.chi_w.blocks
+                    wb = (want_slot,) if case[3] == "dense" else want_slot.blocks
+                    for a, b in zip(gb, wb):
+                        self.assertIs(type(a), np.ndarray)
+                        _same(self, a, b, "chi_w")
+                    with self.assertRaises(ValueError):
+                        flex_so_bond.so_bond_archive_pass(
+                            st, ctx.gamma_b, xp.asarray(g), None, case[1].beta, geom,
+                            plan=plan, cond_tol=COND_TOL, xp=xp)      # no gamma_b_host
+
+    def test_one_map_host_store_device_compute(self):
+        """The host store under device compute, both layouts: the host map's
+        results (the packed sector attribution included)."""
+        for case in (DENSE, PACKED):
+            want = _host_map(case)
+            with self.subTest(case=case[0]), fake_device.fake_cupy() as xp:
+                got = _device_map(case, xp, "host")
+                _same(self, xp.asnumpy(got.sigma_fluct), want.sigma_fluct, "sigma")
+                _same(self, got.chi0_c0, want.chi0_c0, "chi0_c0")
+                _same(self, got.chi_c0, want.chi_c0, "chi_c0")
                 _same_float(self, got.cond_min, want.cond_min)
+                _same_sectors(self, got, want)
                 _same_pole(self, got.pole, want.pole)
-                pay = flex_so_bond.host_archive_payload(st.detach("chibar"), ctx.gamma_b_host,
-                                                        {}, store=st)
-                self.assertIs(type(pay.chi_w), np.ndarray)
-                _same(self, pay.chi_w, want_slot, "chi_w")
-                with self.assertRaises(ValueError):
-                    flex_so_bond.so_bond_archive_pass(
-                        st, ctx.gamma_b, xp.asarray(g), None, DENSE[1].beta, geom, plan=plan,
-                        cond_tol=COND_TOL, xp=xp)                  # no gamma_b_host
+
+    def test_one_map_packed_device_store(self):
+        want = _host_map(PACKED)
+        self.assertIsNotNone(want.sigma_min_sector)
+        with fake_device.fake_cupy() as xp:
+            got = _device_map(PACKED, xp, "device")
+            _same(self, xp.asnumpy(got.sigma_fluct), want.sigma_fluct, "sigma")
+            _same(self, got.chi0_c0, want.chi0_c0, "chi0_c0")
+            _same(self, got.chi_c0, want.chi_c0, "chi_c0")
+            _same_float(self, got.cond_min, want.cond_min)
+            _same_sectors(self, got, want)
+            _same_pole(self, got.pole, want.pole)
+
+    def test_packed_decide_reports_no_sectors(self):
+        """Under ``"decide"`` a packed map whose minimum is only bracketed
+        reports no sectors (the host map, exact, reports them)."""
+        want = _host_map(PACKED)
+        self.assertIsNotNone(want.sigma_min_sector)
+        for placement in ("device", "host"):
+            with self.subTest(placement=placement), fake_device.fake_cupy() as xp:
+                diag = flex_so_bond.SOBondMapDiagnostics()
+                got = _device_map(PACKED, xp, placement, guard_exact="decide",
+                                  diagnostics=diag)
+                _same(self, xp.asnumpy(got.sigma_fluct), want.sigma_fluct, "sigma")
+                self.assertIsNotNone(diag.cond_bracket)
+                low, up, _ = diag.cond_bracket
+                self.assertLessEqual(low, want.cond_min)
+                self.assertLessEqual(want.cond_min, up)
+                self.assertTrue(np.isnan(got.cond_min))
+                self.assertIsNone(got.sigma_min_sector)
+                self.assertIsNone(got.sigma_max_sector)
+
+    def test_scatter_drop_fails(self):
+        """Mutation: the packed store's pair maps without sector ``-1`` (the
+        last in storage order) leave that sector of every slot unwritten;
+        the channel-0 blocks then miss the host map's."""
+        want = _host_map(PACKED)
+        real = PackedBondBlockStore._pair_maps
+        applied = []
+
+        def drop(self, alpha, beta, xp=np):
+            first, maps = real(self, alpha, beta, xp)
+            applied.append(len(maps))
+            return first, maps[:2]
+        for placement in ("device", "host"):
+            del applied[:]
+            with self.subTest(placement=placement), fake_device.fake_cupy() as xp, \
+                    mock.patch.object(so_bond.PackedBondBlockStore, "_pair_maps", drop):
+                got = _device_map(PACKED, xp, placement)
+                self.assertTrue(applied)
+                self.assertTrue(all(n == 3 for n in applied))
+                scale = float(np.max(np.abs(want.chi_c0)))
+                for name in ("chi0_c0", "chi_c0"):
+                    miss = float(np.max(np.abs(getattr(got, name) - getattr(want, name))))
+                    self.assertGreaterEqual(miss / scale, MISS, name)
 
     def test_archive_payload_precondition(self):
         slot = _filled_host_slot(DENSE)
@@ -592,6 +900,240 @@ class TestMapOnFakeDevice(unittest.TestCase):
             np.testing.assert_array_equal(pay.chi_w, slot)
 
 
+class TestPackedStoreDevice(unittest.TestCase):
+    """The S_z-packed store on the accounting fake: slots, views and
+    conversions, the sector-sized traffic of the host store under device
+    compute, one host synchronisation per pair block, ownership and the
+    out-of-memory rollback, ``to_host``."""
+
+    def test_slots_views_and_conversion(self):
+        plan, _, _, sm = _setup(PACKED, "device", "device")
+        x = random_packed(sm, (NMAT, plan.nvol), 4)
+        with fake_device.fake_cupy() as xp:
+            with self.assertRaisesRegex(ValueError, exact(
+                    "open_store: a device plan needs the CuPy module")):
+                so_bond.open_store(plan, sm)
+            with so_bond.open_store(plan, sm, xp=xp, copy_workers=2) as st:
+                self.assertIs(type(st), PackedBondBlockStore)
+                self.assertEqual((st.resident, st.copy_workers), ("device", 2))
+                self.assertIs(st.xp, xp)
+                slot = st.packed("chibar")
+                self.assertTrue(all(fake_device.is_device(b) for b in slot.blocks))
+                xp.reset()
+                st.put_freq_batch("chibar", 0, NMAT, x)          # host batch: one copy each
+                self.assertEqual([t[0] for t in xp.transfers], ["h2d"] * 3)
+                xp.reset()
+                v = st.get_freq_batch_on("chibar", 1, 3, xp)       # the slot's view
+                self.assertEqual(xp.transfers, [])
+                for a, b in zip(v.blocks, slot.blocks):
+                    self.assertTrue(np.shares_memory(a, b))
+                xp.pinned_io.clear()
+                h = st.get_freq_batch_on("chibar", 1, 3, np)       # staged
+                for a, w in zip(h.blocks, x.blocks):
+                    self.assertIs(type(a), np.ndarray)
+                    np.testing.assert_array_equal(a, w[1:3])
+                self.assertTrue(xp.pinned_io)
+                self.assertTrue(all(io == ("d2h", True) for io in xp.pinned_io))
+            hplan = _setup(PACKED, "device", "host")[0]
+            with so_bond.open_store(hplan, sm, xp=xp) as hs:
+                self.assertEqual((hs.resident, type(hs.packed("chibar").blocks[0])),
+                                 ("host", np.ndarray))
+                self.assertIs(hs.xp, np)
+            dplan = _setup(DENSE, "device", "device")[0]
+            with self.assertRaisesRegex(ValueError, exact(
+                    "open_store: a device plan needs the CuPy module")):
+                so_bond.open_store(dplan)
+            with so_bond.open_store(dplan, xp=xp) as ds:
+                self.assertIs(type(ds), flex_bond.BondBlockStore)
+                self.assertEqual(ds.resident, "device")
+            with so_bond.open_store(_setup(DENSE, "device", "host")[0], xp=xp) as ds:
+                self.assertEqual(ds.resident, "host")
+
+    def test_host_store_moves_sector_pieces(self):
+        """A whole map on the host packed store under device compute: the
+        pair blocks of the bubble and of the transport cross as sector
+        pieces (``p_sigma x p_sigma``, never a dense ``P x P`` pair block),
+        the frequency batches as sector blocks."""
+        plan, _, _, sm = _setup(PACKED, "device", "host")
+        pieces = {(p, p) for p in _pair_counts(sm)}
+        sizes = {(n, n) for n in sm.sizes}
+        P = sm.nd ** 2
+        seen = {}
+        with fake_device.fake_cupy() as xp:
+            def store_spy(st):
+                for name in ("put_pair", "get_pair_full", "get_freq_batch_on",
+                             "put_freq_batch"):
+                    def wrapped(*a, _real=getattr(st, name), _name=name, **k):
+                        i = len(xp.transfers)
+                        r = _real(*a, **k)
+                        seen.setdefault(_name, []).extend(xp.transfers[i:])
+                        return r
+                    setattr(st, name, wrapped)
+            _device_map(PACKED, xp, "host", store_spy=store_spy)
+        nbytes = 16 * NMAT * plan.nvol * sum(p * p for p in _pair_counts(sm))
+        for name, dims, direction in (("put_pair", pieces, "d2h"),
+                                      ("get_pair_full", pieces, "h2d"),
+                                      ("get_freq_batch_on", sizes, "h2d"),
+                                      ("put_freq_batch", sizes, "d2h")):
+            moved = _payload(seen[name])
+            with self.subTest(op=name):
+                self.assertTrue(moved)
+                self.assertTrue(all(t[0] == direction and t[1][-2:] in dims for t in moved),
+                                moved)
+        for name in ("put_pair", "get_pair_full"):
+            per_pair = sum(t[2] for t in _payload(seen[name])) // plan.B ** 2
+            self.assertEqual(per_pair, nbytes)
+            self.assertLess(per_pair, 16 * NMAT * plan.nvol * P * P)
+
+    def test_one_sync_per_pair(self):
+        """The off-sector check of a device pair block is ONE device
+        reduction and ONE host synchronisation, on either placement."""
+        plan = _setup(PACKED, "device", "device")[0]
+        for placement in ("device", "host"):
+            with self.subTest(placement=placement), fake_device.fake_cupy() as xp:
+                n_max = [0]
+                real_max = xp.max
+
+                def max_spy(*a, **k):
+                    n_max[0] += 1
+                    return real_max(*a, **k)
+                counts = []
+
+                def store_spy(st):
+                    real = st.put_pair
+
+                    def wrapped(*a, **k):
+                        n0 = n_max[0]
+                        r = real(*a, **k)
+                        counts.append(n_max[0] - n0)
+                        return r
+                    st.put_pair = wrapped
+                with mock.patch.object(xp, "max", max_spy):
+                    _device_map(PACKED, xp, placement, store_spy=store_spy)
+                self.assertEqual(counts, [1] * plan.B ** 2)
+            # the synchronisation itself: the strict fake records the 0-d pull
+            with self.subTest(placement=placement, fake="strict"), strict_fake_cupy() as sx:
+                _, sm, _, pairs = _store_inputs()
+                dev = {k: sx.asarray(v) for k, v in pairs.items()}
+                with PackedBondBlockStore(4, plan.nvol, sm, ("chibar",),
+                                          xp=sx if placement == "device" else np) as st:
+                    for (a, b), blk in dev.items():
+                        sx.reset()
+                        st.put_pair("chibar", a, b, blk)
+                        self.assertEqual(sx.ops.get("max"), 1)
+                        self.assertEqual([t for t in sx.transfers if t[1] == ()],
+                                         [("d2h", (), 8)])
+
+    def test_aliases_release_rollback_on_device(self):
+        plan, _, _, sm = _setup(PACKED, "device", "device")
+        slot = 16 * NMAT * plan.nvol * sum(n * n for n in sm.sizes)
+        with fake_device.fake_cupy() as xp:
+            with PackedBondBlockStore(NMAT, plan.nvol, sm, ("chibar", "chi"),
+                                      aliases={"W": "chibar"}, xp=xp) as st:
+                self.assertEqual(st.slot_names, ("chibar", "chi", "W"))
+                self.assertEqual(st.nbytes, 2 * slot)
+                with self.assertRaisesRegex(ValueError, exact(
+                        "PackedBondBlockStore: cannot release 'W', an alias of 'chibar'")):
+                    st.release_slot("W")
+                d = st.detach("chi")
+                self.assertTrue(all(fake_device.is_device(b) for b in d.blocks))
+                self.assertEqual(st.nbytes, slot)
+                st.release_slot("chibar")
+                with self.assertRaisesRegex(KeyError, "slot 'chibar' was released"):
+                    st.get_freq_batch_on("W", 0, 1, xp)
+            with self.assertRaisesRegex(RuntimeError, exact("PackedBondBlockStore: released")):
+                st.packed("chibar")
+            # the out-of-memory rollback: the fifth block allocation fails
+            made = []
+            real_zeros = xp.zeros
+
+            def zeros(shape, dtype=float, order="C"):
+                if len(made) == 4:
+                    raise xp.cuda.memory.OutOfMemoryError("fake cupy: out of memory")
+                a = real_zeros(shape, dtype=dtype, order=order)
+                made.append(weakref.ref(a))
+                return a
+            with mock.patch.object(xp, "zeros", zeros):
+                with self.assertRaises(xp.cuda.memory.OutOfMemoryError):
+                    PackedBondBlockStore(NMAT, plan.nvol, sm, ("chibar", "chi"), xp=xp)
+            gc.collect()
+            self.assertEqual(len(made), 4)
+            self.assertEqual([r() for r in made], [None] * 4)    # handed back
+
+    def test_to_host(self):
+        plan, _, _, sm = _setup(PACKED, "device", "device")
+        x = random_packed(sm, (NMAT, plan.nvol), 6)
+        with fake_device.fake_cupy() as xp, PackedBondBlockStore(
+                NMAT, plan.nvol, sm, ("chibar",), aliases={"W": "chibar"}, xp=xp) as st:
+            st.put_freq_batch("chibar", 0, NMAT, x)
+            xp.pinned_io.clear()
+            self.assertIsNone(st.to_host())
+            self.assertIs(st.xp, np)
+            self.assertEqual(st.resident, "host")
+            for g, w in zip(st.packed("W").blocks, x.blocks):
+                self.assertIs(type(g), np.ndarray)
+                np.testing.assert_array_equal(g, w)
+            self.assertTrue(xp.pinned_io)
+            self.assertTrue(all(io == ("d2h", True) for io in xp.pinned_io))
+            xp.pinned_io.clear()
+            self.assertIsNone(st.to_host())                    # the identity now
+            self.assertEqual(xp.pinned_io, [])
+
+
+class TestDeviceBookkeeping(unittest.TestCase):
+
+    #: (B, nd) of the sector maps
+    CASES = ((1, 2), (3, 2), (5, 4), (9, 4))
+
+    @staticmethod
+    def _map(B, nd):
+        rev = np.arange(B)
+        for i in range(1, B - 1, 2):
+            rev[i], rev[i + 1] = i + 1, i
+        return sz_sector_map(types.SimpleNamespace(reverse=rev), nd)
+
+    def test_device_bookkeeping_matches_allocations(self):
+        """The index arrays a device solve keeps on the device (every store,
+        channel-0 and ``p_b`` operation run once, both placements of the
+        packed store) are exactly the row ``device_bookkeeping`` less the
+        header allowance; no ``to_dense`` index (``sector_index``) is among
+        them, and the dense layout keeps none."""
+        for B, nd in self.CASES:
+            sm = self._map(B, nd)
+            P = nd * nd
+            x = random_packed(sm, (2, 1), 7)
+            for layout in so_bond.LAYOUTS:
+                with self.subTest(B=B, nd=nd, layout=layout), fake_device.fake_cupy() as xp:
+                    if layout == "sz_packed":
+                        with PackedBondBlockStore(2, 1, sm, ("chibar",), xp=xp) as st, \
+                                PackedBondBlockStore(2, 1, sm, ("chibar",)) as hs:
+                            hs.put_freq_batch("chibar", 0, 2, x)
+                            for a in range(B):
+                                for b in range(B):
+                                    blk = xp.asarray(hs.get_pair("chibar", a, b))
+                                    st.put_pair("chibar", a, b, blk)
+                                    hs.put_pair("chibar", a, b, blk)
+                                    st.get_pair_full("chibar", a, b, xp=np)
+                                    hs.get_pair_full("chibar", a, b, xp=xp)
+                            X = st.get_freq_batch_on("chibar", 0, 2, xp)
+                            so_bond.channel0_block(X)
+                            so_bond.p_b(X, nd)
+                            hs.get_freq_batch_on("chibar", 0, 2, xp)
+                    else:
+                        with flex_bond.BondBlockStore(2, 1, B * P, P, ("chibar",),
+                                                      xp=xp) as st:
+                            st.put_pair("chibar", 0, 0, xp.zeros((2, 1, P, P), np.complex128))
+                            X = st.get_freq_batch("chibar", 0, 2)
+                            so_bond.channel0_block(X, nd=nd)
+                            so_bond.p_b(X, nd)
+                    cached, keys = _cached_bytes(xp)
+                    self.assertEqual(cached + flex_so_bond.HEADER_ALLOWANCE,
+                                     flex_so_bond.device_bookkeeping_bytes(B=B, nd=nd,
+                                                                           layout=layout))
+                    self.assertFalse([k for k in keys if k[0] == "sector_index"])
+                    self.assertEqual(so_bond.release_device_indices(xp), cached)
+
+
 # ---------------------------------------------------------------------------
 # The device context and the private contracts
 # ---------------------------------------------------------------------------
@@ -615,8 +1157,11 @@ class TestDeviceContext(unittest.TestCase):
                     if case[3] == "sz_packed":
                         so_bond.channel0_block(gd)           # fills the index cache
                 self.assertTrue(ctx.released)
-                with self.assertRaises(RuntimeError):
+                with self.assertRaisesRegex(AttributeError, exact(
+                        "SOBondDeviceContext: released ('gamma_b' is no longer held)")):
                     ctx.gamma_b
+                for name in ("gamma_b", "gamma_b_host", "green0_tail"):
+                    self.assertFalse(hasattr(ctx, name), name)
                 self.assertEqual(so_bond.release_device_indices(xp), 0)
             with strict_fake_cupy() as xp:
                 ctx = flex_so_bond.SOBondDeviceContext(xp, gamma)

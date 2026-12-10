@@ -417,6 +417,20 @@ class TestStrictDress(unittest.TestCase):
             with self.assertRaises(so_bond.NonFiniteError):
                 so_bond.so_bond_dress(bad, dgp, plan=plan, l0=l0,
                                       spatial_shape=fx.spatial_shape)
+            # the dense device check: one device reduction per input, pulled
+            # explicitly, refused before the dressing runs
+            dplan = dress_plan(fx, "dense", "batch")
+            for arg in ("X", "gamma_b"):
+                x_in, g_in = dxd.copy(), dgd.copy()
+                (x_in if arg == "X" else g_in)[(0,) * (x_in.ndim if arg == "X"
+                                                       else g_in.ndim)] = np.nan
+                with self.subTest(dense=arg), self.assertRaisesRegex(
+                        so_bond.NonFiniteError,
+                        "^so_bond_dress: {} has non-finite entries$".format(arg)), \
+                        mock.patch.object(bond_channels, "dress_batch",
+                                          side_effect=AssertionError("dressed")):
+                    so_bond.so_bond_dress(x_in, g_in, plan=dplan, l0=l0,
+                                          spatial_shape=fx.spatial_shape)
             for kw in (dict(guard_method="exact"), dict(guard_exact="never")):
                 with self.assertRaises(ValueError):
                     so_bond.so_bond_dress(dxp, dgp, plan=plan, l0=l0,

@@ -305,7 +305,11 @@ class SOBondDeviceContext:
     A context manager: :meth:`release` (on every exit of the ``with``
     block) drops the references and, on a device module, the cached device
     index arrays of that module (``so_bond.release_device_indices``): the
-    context owns them for the solve, whichever helper filled the cache."""
+    context owns them for the solve, whichever helper filled the cache
+    (the S_z-packed store's too: release the context after the store's last
+    use, or the store transfers them again). After the release the three
+    arrays are gone: reading one raises ``AttributeError`` (``hasattr`` is
+    False)."""
 
     _NAMES = ("gamma_b", "gamma_b_host", "green0_tail")
 
@@ -331,10 +335,13 @@ class SOBondDeviceContext:
         return False
 
     def __getattr__(self, name):
+        # after release the arrays are gone: AttributeError (so hasattr is
+        # False), naming the release
         if name in SOBondDeviceContext._NAMES:
             arrays = self.__dict__.get("_arrays")
             if self.__dict__.get("_released", True) or arrays is None:
-                raise RuntimeError("SOBondDeviceContext: released")
+                raise AttributeError("SOBondDeviceContext: released ({!r} is no longer "
+                                     "held)".format(name))
             return arrays[name]
         raise AttributeError(name)
 
@@ -365,11 +372,6 @@ class SOBondMapDiagnostics:
     guard_exact: str = "always"
     guard_exact_blocks: int = 0
     guard_blocks: int = 0
-
-
-def _shape_of(a):
-    """The shape of a host or device array (``np.shape`` on the host)."""
-    return tuple(a.shape) if so_bond._is_device(a) else tuple(np.shape(a))
 
 
 def _dress_batch_step(store, gamma_b, gamma_b_host, *, plan, l0, l1, shape, cond_tol,
@@ -413,21 +415,10 @@ def _dress_batch_step(store, gamma_b, gamma_b_host, *, plan, l0, l1, shape, cond
 
 
 def _archive_put(store, l0, l1, Y):
-    """``chibar[l0:l1] := Y`` on the store's array module: the store's
-    ``put_freq_batch`` (a dense host store stages a device batch through
-    its pinned buffer); a device S_z-packed batch into a host store goes
-    sector by sector through the store's stager when it has one, else
-    through ``so_bond.on_module``."""
-    if isinstance(Y, so_bond.PackedArrays) and Y.xp is not np \
-            and getattr(store, "xp", np) is np:
-        stager = getattr(store, "stager", None)
-        if stager is not None:
-            st = stager(Y.xp)
-            dst = store.get_freq_batch("chibar", l0, l1)
-            for d, b in zip(dst.blocks, Y.blocks):
-                st.copy_to_host(b, d)
-            return
-        Y = so_bond.on_module(Y, np)
+    """``chibar[l0:l1] := Y`` through the store's own ``put_freq_batch``
+    in both layouts (its validation applies; a host store stages a device
+    batch through its pinned buffer, the S_z-packed one sector block by
+    sector block)."""
     store.put_freq_batch("chibar", l0, l1, Y)
 
 
@@ -598,9 +589,9 @@ def _check_map_args(where, plan, greens, gamma_b_host, xp):
     for name, g in greens:
         if g is None and name == "green0_tail":
             continue
-        if _shape_of(g) != gshape:
+        if so_bond._shape_of(g) != gshape:
             raise ValueError("{}: {} must have shape {}, got {}".format(
-                where, name, gshape, _shape_of(g)))
+                where, name, gshape, so_bond._shape_of(g)))
     if gamma_b_host is None:
         raise ValueError("{}: a device pass (xp = {}) needs gamma_b_host".format(
             where, so_bond._module_name(xp)))
