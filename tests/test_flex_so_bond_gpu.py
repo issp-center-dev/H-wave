@@ -41,8 +41,8 @@ is read too. The checks, per traced phase ``ph``:
 * the live growth over the phase (the largest bytes in use minus those at
   its start) within the device rows of ``ph`` alone: the rows describe the
   arrays alive at once;
-* the pool growth (high-water minus the bytes in use at the start: the
-  live arrays plus the blocks the pool could not reuse, its
+* the pool growth (the pool's total at the end minus its total at the
+  start: the live arrays plus the blocks the pool could not reuse, its
   fragmentation) within :data:`PLAN_MARGIN` times those rows, the margin
   of the plan's device peak;
 * the resident bytes after the warm-up within the resident device rows,
@@ -206,8 +206,10 @@ class PoolSampler:
     and reads the bytes in use; on exit it synchronizes and reads the
     pool's total, the phase's high-water (the pool only grows inside the
     phase). ``peaks[phase]`` is the largest high-water over the entries of
-    ``phase``, ``growth[phase]`` the largest high-water minus bytes in use
-    at the same entry, ``live_growth[phase]`` the largest bytes in use
+    ``phase``, ``growth[phase]`` the largest growth of the pool's total over
+    one entry (the total at the exit minus the total right after the
+    entry's ``free_all_blocks``: blocks the pool cannot release -- free
+    parts of an allocation another live array still uses -- are left out), ``live_growth[phase]`` the largest bytes in use
     during the phase minus those at its entry (a ``cupy.cuda.MemoryHook``
     on the pool's ``malloc`` / ``free``; empty when the module has no
     memory hooks), ``starts[phase]`` the bytes in use at the first
@@ -301,6 +303,7 @@ class PoolSampler:
         self._sync()
         self.pool.free_all_blocks()
         used0 = int(self.pool.used_bytes())
+        total0 = int(self.pool.total_bytes())
         self.starts.setdefault(phase, used0)
         self._live = self._live_peak = used0
         hook = self._live_hook()
@@ -311,7 +314,7 @@ class PoolSampler:
             self._sync()
             total = int(self.pool.total_bytes())
             self.peaks[phase] = max(self.peaks.get(phase, 0), total)
-            self.growth[phase] = max(self.growth.get(phase, 0), total - used0)
+            self.growth[phase] = max(self.growth.get(phase, 0), total - total0)
             if hook is not None:
                 self.live_growth[phase] = max(self.live_growth.get(phase, 0),
                                               self._live_peak - used0)
@@ -775,29 +778,76 @@ class TestPoolSamplerOnAModel(unittest.TestCase):
 # The real device
 # ---------------------------------------------------------------------------
 
+def installed_memory_hooks(cp):
+    """The names of the CuPy memory hooks installed in this thread (empty
+    for a module without memory hooks)."""
+    mh = getattr(cp.cuda, "memory_hook", None)
+    get = getattr(mh, "get_memory_hooks", None)
+    return sorted(get()) if get is not None else []
+
+
+def release_pool(cp):
+    """Drop what earlier tests of the process left in the default pool:
+    collect garbage, synchronize, empty the cuFFT plan cache (its work
+    areas live in the pool) and free every releasable cached block.
+    Returns ``(used, total)`` afterwards."""
+    gc.collect()
+    cp.cuda.Device().synchronize()
+    cp.fft.config.get_plan_cache().clear()
+    pool = cp.get_default_memory_pool()
+    pool.free_all_blocks()
+    return int(pool.used_bytes()), int(pool.total_bytes())
+
+
+class _CleanPool:
+    """``setUp``: no memory hook left installed, the pool released;
+    ``tearDown``: the pool released again (the test's arrays are gone)."""
+
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(installed_memory_hooks(self.cupy), [],
+                         "a memory hook of an earlier test is still installed")
+        release_pool(self.cupy)
+
+    def tearDown(self):
+        try:
+            self.assertEqual(installed_memory_hooks(self.cupy), [])
+        finally:
+            release_pool(self.cupy)
+            super().tearDown()
+
 @skip_unless_gpu
-class TestPoolMeasurementSelfTest(unittest.TestCase):
-    """CuPy's default pool behaves as :class:`PoolSampler` assumes."""
+class TestPoolMeasurementSelfTest(_CleanPool, unittest.TestCase):
+    """CuPy's default pool behaves as :class:`PoolSampler` assumes,
+    whatever earlier tests of the process left behind: every reading is
+    relative to a baseline taken after :func:`release_pool`, and the test
+    arrays are larger than any cached block that could not be released
+    (the free part of an allocation a live array still uses), so none of
+    them can be served from such a block."""
 
     N = 1000003          # complex128 entries: not a multiple of the rounding
+
+    def _n(self):
+        """``(N, rounded bytes)``: at least :attr:`N` entries and larger
+        than the pool's cached bytes after the release."""
+        pool = self.cupy.get_default_memory_pool()
+        cached = int(pool.total_bytes()) - int(pool.used_bytes())
+        n = self.N + cached // 16
+        return n, -(-16 * n // POOL_ROUND) * POOL_ROUND
 
     def test_pool(self):
         cp = self.cupy
         pool = cp.get_default_memory_pool()
-        gc.collect()
-        cp.cuda.Device().synchronize()
-        pool.free_all_blocks()
-        used0, total0 = pool.used_bytes(), pool.total_bytes()
-        nbytes = 16 * self.N
-        rounded = -(-nbytes // POOL_ROUND) * POOL_ROUND
-        a = cp.zeros(self.N, dtype=np.complex128)
+        used0, total0 = release_pool(cp)
+        n, rounded = self._n()
+        a = cp.zeros(n, dtype=np.complex128)
         self.assertEqual(pool.used_bytes() - used0, rounded)
         total1 = pool.total_bytes()
         self.assertEqual(total1 - total0, rounded)
         del a
         self.assertEqual(pool.used_bytes(), used0)
         self.assertEqual(pool.total_bytes(), total1)           # cached, not freed
-        b = cp.zeros(self.N, dtype=np.complex128)
+        b = cp.zeros(n, dtype=np.complex128)
         self.assertEqual(pool.total_bytes(), total1)           # reused
         self.assertEqual(pool.used_bytes() - used0, rounded)
         del b
@@ -807,22 +857,23 @@ class TestPoolMeasurementSelfTest(unittest.TestCase):
     def test_sampler_peak_is_the_high_water(self):
         cp = self.cupy
         pool = cp.get_default_memory_pool()
-        gc.collect()
+        release_pool(cp)
         sampler = PoolSampler(cp, {})
-        rounded = -(-16 * self.N // POOL_ROUND) * POOL_ROUND
+        n, rounded = self._n()
         for k in (1, 3, 2):
             with self.subTest(k=k):
                 with sampler("phase {}".format(k)):
-                    start = pool.used_bytes()
-                    arrays = [cp.zeros(self.N, dtype=np.complex128) for _ in range(k)]
+                    start = pool.total_bytes()       # after the sampler's free_all_blocks
+                    arrays = [cp.zeros(n, dtype=np.complex128) for _ in range(k)]
                     del arrays
+                self.assertEqual(installed_memory_hooks(cp), [])
                 self.assertEqual(sampler.peaks["phase {}".format(k)], start + k * rounded)
                 self.assertEqual(sampler.growth["phase {}".format(k)], k * rounded)
                 self.assertEqual(sampler.live_growth["phase {}".format(k)], k * rounded)
 
 
 @skip_unless_gpu
-class TestMapEquivalence(unittest.TestCase):
+class TestMapEquivalence(_CleanPool, unittest.TestCase):
     """The device map against the host map on the same host inputs, both
     store placements, both layouts (``guard_exact = "always"``: every block
     decomposed, so ``cond_min`` is exact on both)."""
@@ -875,7 +926,7 @@ ENTRY_KEYS = ("static_new", "fluct_new", "chi0q", "chiq_s", "chiq_c")
 
 
 @skip_unless_gpu
-class TestEntryEquivalence(unittest.TestCase):
+class TestEntryEquivalence(_CleanPool, unittest.TestCase):
     """The FLEX entry (fixed chemical potential, ``gpu_required = true``)
     on the device against the host: the first map and the converged
     solution, both store placements."""
@@ -930,7 +981,7 @@ class TestEntryEquivalence(unittest.TestCase):
 
 
 @skip_unless_gpu
-class TestDeviceMemory(unittest.TestCase):
+class TestDeviceMemory(_CleanPool, unittest.TestCase):
     """The default pool's high-water of every phase of one map within the
     plan's device rows (module docstring), both placements, both layouts,
     a smoke and a large size."""
@@ -1039,6 +1090,202 @@ class TestDeviceMemoryDryRun(_DryRun, TestDeviceMemory):
         self.assertNotIn("transport", [n for _, n, _ in plan.device_rows])
         self.assertEqual(set(s.peaks), set(MAP_PHASES))
         self.assertEqual(violations(plan, s), [])
+
+
+# ---------------------------------------------------------------------------
+# CPU: the device self-test on a model of CuPy's pool, after residue
+# ---------------------------------------------------------------------------
+
+class _ModelPool:
+    """CuPy's default pool in miniature: an allocation is rounded to
+    :data:`POOL_ROUND`, served from the smallest cached free block that fits
+    (split, the rest stays cached) or from a new driver allocation (a
+    chunk); a freed block merges with its free neighbours; ``free_all_blocks``
+    releases only chunks with no block in use (the free part of a chunk
+    another array still uses stays cached). Memory hooks see every
+    ``malloc`` / ``free``."""
+
+    def __init__(self, module):
+        self.module = module
+        self.chunks = []                 # each: list of [size, token or None]
+
+    def malloc(self, nbytes):
+        n = -(-int(nbytes) // POOL_ROUND) * POOL_ROUND
+        tok = object()
+        best = None
+        for c in self.chunks:
+            for i, (size, owner) in enumerate(c):
+                if owner is None and size >= n and (best is None or size < best[2]):
+                    best = (c, i, size)
+        if best is None:
+            self.chunks.append([[n, tok]])
+        else:
+            c, i, size = best
+            c[i] = [n, tok]
+            if size > n:
+                c.insert(i + 1, [size - n, None])
+        for h in list(self.module.hooks.values()):
+            h.malloc_postprocess(device_id=0, size=int(nbytes), mem_size=n, mem_ptr=id(tok),
+                                 pmem_id=id(tok))
+        return tok
+
+    def free(self, tok):
+        for c in self.chunks:
+            for i, piece in enumerate(c):
+                if piece[1] is tok:
+                    piece[1] = None
+                    n = piece[0]
+                    j = 0
+                    while j < len(c) - 1:            # merge free neighbours
+                        if c[j][1] is None and c[j + 1][1] is None:
+                            c[j][0] += c.pop(j + 1)[0]
+                        else:
+                            j += 1
+                    for h in list(self.module.hooks.values()):
+                        h.free_postprocess(device_id=0, mem_size=n, mem_ptr=id(tok),
+                                           pmem_id=id(tok))
+                    return
+
+    def used_bytes(self):
+        return sum(p[0] for c in self.chunks for p in c if p[1] is not None)
+
+    def total_bytes(self):
+        return sum(p[0] for c in self.chunks for p in c)
+
+    def free_all_blocks(self):
+        self.chunks = [c for c in self.chunks if any(p[1] is not None for p in c)]
+
+
+class _ModelArray:
+    def __init__(self, pool, nbytes):
+        self.pool, self.nbytes, self.base = pool, int(nbytes), None
+        self._tok = pool.malloc(nbytes)
+
+    def __del__(self):
+        self.pool.free(self._tok)
+
+
+class _ModelPlanCache:
+    def __init__(self):
+        self.areas = []
+
+    def get_curr_memsize(self):
+        return sum(a.nbytes for a in self.areas)
+
+    def get_curr_size(self):
+        return len(self.areas)
+
+    def clear(self):
+        self.areas = []
+
+
+def model_cupy():
+    """A CPU module with the CuPy calls of the device self-test."""
+    m = types.SimpleNamespace(hooks={})
+    pool = _ModelPool(m)
+    cache = _ModelPlanCache()
+
+    class MemoryHook:
+        name = "MemoryHook"
+
+        def __enter__(self):
+            if self.name in m.hooks:
+                raise KeyError("memory hook %s already exists" % self.name)
+            m.hooks[self.name] = self
+            return self
+
+        def __exit__(self, *a):
+            del m.hooks[self.name]
+
+        def malloc_postprocess(self, **kw):
+            pass
+
+        def free_postprocess(self, **kw):
+            pass
+
+    m.get_default_memory_pool = lambda: pool
+    m.zeros = lambda n, dtype=np.complex128: _ModelArray(pool, int(n) * np.dtype(dtype).itemsize)
+    m.fft = types.SimpleNamespace(config=types.SimpleNamespace(get_plan_cache=lambda: cache))
+    m.cuda = types.SimpleNamespace(
+        MemoryHook=MemoryHook,
+        memory_hook=types.SimpleNamespace(get_memory_hooks=lambda: m.hooks),
+        Device=lambda *a: types.SimpleNamespace(synchronize=lambda: None),
+        runtime=types.SimpleNamespace(memGetInfo=lambda: (2 ** 40 - pool.total_bytes(), 2 ** 40)))
+    return m
+
+
+#: what the residue tests leave alive in the process (as a cache would)
+_LEFT = []
+
+
+class TestSelfTestOrderIndependence(unittest.TestCase):
+    """``TestPoolMeasurementSelfTest`` on :func:`model_cupy` passes alone
+    and after a test that leaves residue in the pool: a live small array
+    split off a large cached block (whose free part the pool can then never
+    release), a plan-cache work area and cached blocks. A memory hook left
+    installed by an earlier test fails its ``setUp``."""
+
+    def _classes(self, cp, leave_hook=False):
+        class Residue(unittest.TestCase):
+            def test_leave_residue(self):
+                big = cp.zeros(5 * TestPoolMeasurementSelfTest.N)
+                del big                                       # cached
+                _LEFT.append(cp.zeros(1))                     # splits the cached block
+                cp.fft.config.get_plan_cache().areas.append(cp.zeros(2048))
+                cached = cp.zeros(4096)
+                del cached
+                if leave_hook:
+                    hook = cp.cuda.MemoryHook()
+                    hook.name = "LeftBehind"
+                    hook.__enter__()
+
+        class SelfTest(TestPoolMeasurementSelfTest):
+            @classmethod
+            def setUpClass(cls):
+                cls.cupy = cp
+        return Residue, SelfTest
+
+    def _run(self, *classes):
+        suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(c)
+                                   for c in classes)
+        result = unittest.TestResult()
+        suite.run(result)
+        return result
+
+    def tearDown(self):
+        _LEFT.clear()
+
+    def test_alone_and_after_residue(self):
+        cp = model_cupy()
+        Residue, SelfTest = self._classes(cp)
+        alone = self._run(SelfTest)
+        self.assertTrue(alone.wasSuccessful(), alone.failures + alone.errors)
+        self.assertEqual(alone.testsRun, 2)
+        cp = model_cupy()
+        Residue, SelfTest = self._classes(cp)
+        self._run(Residue)
+        # the residue is there: after the release the pool keeps a cached
+        # block larger than the self-test's arrays, which a fixed-size
+        # allocation reuses (the total does not grow)
+        used, total = release_pool(cp)
+        n = TestPoolMeasurementSelfTest.N
+        self.assertGreater(total - used, 16 * n)
+        probe_total = cp.get_default_memory_pool().total_bytes()
+        a = cp.zeros(n)
+        self.assertEqual(cp.get_default_memory_pool().total_bytes(), probe_total)
+        del a
+        after = self._run(SelfTest)
+        self.assertTrue(after.wasSuccessful(), after.failures + after.errors)
+        self.assertEqual(after.testsRun, 2)
+
+    def test_hook_left_installed_fails(self):
+        cp = model_cupy()
+        Residue, SelfTest = self._classes(cp, leave_hook=True)
+        res = self._run(Residue, SelfTest)
+        self.assertEqual(len(res.failures), 2)
+        for _, text in res.failures:
+            self.assertIn("a memory hook of an earlier test is still installed", text)
+        cp.hooks.clear()
 
 
 # ---------------------------------------------------------------------------
