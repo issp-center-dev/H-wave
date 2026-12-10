@@ -2113,7 +2113,17 @@ def _device_plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi
       nvol S`` (and ``w_slot``, the same, without ``W`` in place);
       ``fft_plan_cache = 2 C`` (the cuFFT plan work areas the plan cache
       keeps across phases: the bubble's and the transport's);
-    * ``bubble``: ``bubble_pair_block`` (the host row);
+    * ``bubble``: ``bubble_pair_block`` (the host row) and
+      ``bubble_fft_copy = C``: on CuPy a 1-D FFT along an axis other than
+      the last one copies its (swapped, non-contiguous) input before the
+      cuFFT plan runs (``cupy.fft._fft._exec_fft``), while the caller
+      still holds the input and the previous result. The bond bubble's
+      spatial ``fftn`` over the axes ``(1, 2, 3)`` of a 6-D array cannot use
+      an N-D plan and runs axis by axis, and its ``tau_to_boson`` transforms
+      axis 0: both peak at four ``C``-sized arrays
+      (``bubble._bond_pair_full_block``, reached through
+      ``flex_bond.assemble_bubble``), one more than the three
+      ``bubble.BOND_BUBBLE_N4_BUFFERS`` of the host row;
     * ``dressing``: ``dress_batch = 7 * 16 nb nvol S``, ``guard_workspace =
       4 * 16 nb nvol S`` (with the exact-gather indices and the gathered
       copy; 0 with ``guard = False``, where the guard runs on the host),
@@ -2123,8 +2133,8 @@ def _device_plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi
       = w_batch_out = 16 nb nvol S``; a host store: ``x_batch_staged``;
     * ``transport``: a host store: ``transport_pair_staged = C`` (the
       transport's own rows come from the caller);
-    * with ``keep_chi``: ``bubble_pair_block`` in ``archive_bubble``;
-      ``dress_batch``, ``guard_workspace`` (and ``x_batch_staged`` for a
+    * with ``keep_chi``: ``bubble_pair_block`` and ``bubble_fft_copy`` in
+      ``archive_bubble``; ``dress_batch``, ``guard_workspace`` (and ``x_batch_staged`` for a
       host store) in ``archive_dressing``; nothing on the device in
       ``archive_transfer``.
 
@@ -2148,6 +2158,7 @@ def _device_plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi
         guard_ws = 4 * batch if guard else 0
         staged = [("x_batch_staged", batch)] if host_store else []
         rows += [("bubble", "bubble_pair_block", pair_block),
+                 ("bubble", "bubble_fft_copy", C),
                  ("dressing", "dress_batch", 7 * batch),
                  ("dressing", "guard_workspace", guard_ws),
                  ("dressing", "channel0_copy", 2 * _ENTRY * nb * nvol * P * P)]
@@ -2160,6 +2171,7 @@ def _device_plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi
             rows += [("transport", "transport_pair_staged", C)]
         if keep_chi:
             rows += [("archive_bubble", "bubble_pair_block", pair_block),
+                     ("archive_bubble", "bubble_fft_copy", C),
                      ("archive_dressing", "dress_batch", 7 * batch),
                      ("archive_dressing", "guard_workspace", guard_ws)]
             rows += [("archive_dressing",) + r for r in staged]

@@ -1487,8 +1487,10 @@ Here ``S`` is the number of entries of one slot matrix (``ND^2`` dense,
      - ``device_bookkeeping`` (the index arrays of the packed layout)
      - ``8 (2 ND + 2 P) + P^2 + 65536`` packed, ``65536`` dense
    * - ``bubble``
-     - ``bubble_pair_block``
-     - ``16 nvol (3 Nmat P^2 + 3 Nmat P + 8 P)``
+     - ``bubble_pair_block``; ``bubble_fft_copy`` (on the GPU an FFT along
+       an axis other than the last copies its input, so the bubble's FFTs
+       hold one more ``C``-sized array than on the host)
+     - ``16 nvol (3 Nmat P^2 + 3 Nmat P + 8 P)``; ``C``
    * - ``dressing``
      - ``dress_batch``, ``guard_workspace``, ``channel0_copy``
      - ``7 x 16 nb nvol S``, ``4 x 16 nb nvol S``, ``2 x 16 nb nvol P^2``

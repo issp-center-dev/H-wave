@@ -108,6 +108,7 @@ def _expected(nmat, nvol, B, nd, nb, layout, keep, placement, guard=True, in_pla
           ("resident", "eigenpairs", 2 * E * nvol * nd * nd),
           ("resident", "device_bookkeeping", book),
           ("bubble", "bubble_pair_block", pair),
+          ("bubble", "bubble_fft_copy", C),
           ("dressing", "dress_batch", 7 * E * nb * nvol * S),
           ("dressing", "guard_workspace", 4 * E * nb * nvol * S if guard else 0),
           ("dressing", "channel0_copy", 2 * E * nb * nvol * P * P)]
@@ -123,6 +124,7 @@ def _expected(nmat, nvol, B, nd, nb, layout, keep, placement, guard=True, in_pla
         d += [(ph, "dyson", 3 * G)]
     if keep:
         d += [("archive_bubble", "bubble_pair_block", pair),
+              ("archive_bubble", "bubble_fft_copy", C),
               ("archive_dressing", "dress_batch", 7 * E * nb * nvol * S),
               ("archive_dressing", "guard_workspace", 4 * E * nb * nvol * S if guard else 0)]
         d += [("archive_dressing",) + s for s in staged]

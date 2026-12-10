@@ -1367,8 +1367,10 @@ false removes them.``\ という文が続きます。
      - ``device_bookkeeping``\ （パックのレイアウトのインデックス配列）
      - パックで\ ``8 (2 ND + 2 P) + P^2 + 65536``\ 、密で\ ``65536``
    * - ``bubble``
-     - ``bubble_pair_block``
-     - ``16 nvol (3 Nmat P^2 + 3 Nmat P + 8 P)``
+     - ``bubble_pair_block``\ 、\ ``bubble_fft_copy``\ （GPU では最後以外の軸に沿う FFT
+       がその入力をコピーするため、バブルの FFT はホストより ``C`` の大きさの配列を
+       1 つ多く保持します）
+     - ``16 nvol (3 Nmat P^2 + 3 Nmat P + 8 P)``\ 、\ ``C``
    * - ``dressing``
      - ``dress_batch``\ 、\ ``guard_workspace``\ 、\ ``channel0_copy``
      - ``7 x 16 nb nvol S``\ 、\ ``4 x 16 nb nvol S``\ 、\ ``2 x 16 nb nvol P^2``
