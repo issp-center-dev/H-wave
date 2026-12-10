@@ -1075,7 +1075,10 @@ class TestMapEquivalenceDryRun(_DryRun, TestMapEquivalence):
 
 
 class TestEntryEquivalenceDryRun(_DryRun, TestEntryEquivalence):
-    pass
+    #: the converged solve on the accounting fake is already pinned by
+    #: tests/test_flex_so_bond_device.py (TestEntryFakeDevice.
+    #: test_converged_equals_host); the device run keeps it
+    test_converged = None
 
 
 class TestDeviceMemoryDryRun(_DryRun, TestDeviceMemory):
@@ -1270,9 +1273,9 @@ class TestSelfTestOrderIndependence(unittest.TestCase):
         used, total = release_pool(cp)
         n = TestPoolMeasurementSelfTest.N
         self.assertGreater(total - used, 16 * n)
-        probe_total = cp.get_default_memory_pool().total_bytes()
+        pool_total = cp.get_default_memory_pool().total_bytes()
         a = cp.zeros(n)
-        self.assertEqual(cp.get_default_memory_pool().total_bytes(), probe_total)
+        self.assertEqual(cp.get_default_memory_pool().total_bytes(), pool_total)
         del a
         after = self._run(SelfTest)
         self.assertTrue(after.wasSuccessful(), after.failures + after.errors)
