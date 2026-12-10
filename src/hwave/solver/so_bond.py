@@ -71,6 +71,7 @@ from typing import NamedTuple, Optional
 import numpy as np
 
 from . import backend as _bk, bond_channels, bubble, flex_bond, host_memory, matsubara as _ms
+from . import staging
 from .hartree_fock import NonFiniteError
 from .so_records import CompiledInteraction, _displacements
 
@@ -1626,8 +1627,9 @@ class SOBondPlan:
     consumers : tuple of str
         The transitively closed consumer set, canonical order.
     placement, layout, layout_reason, kernel_residency : str
-        ``"host"``, ``"dense"`` or ``"sz_packed"`` (with the reason line of
-        the selection) and ``"host"``.
+        The store placement (``"host"``, or ``"device"`` under device
+        compute), ``"dense"`` or ``"sz_packed"`` (with the reason line of
+        the selection) and the module the kernels run on (``compute``).
     slots : tuple of str
         The store slots (``("chibar",)`` for ``chi_dynamic``, plus ``"chi"``
         with ``keep_chi``; ``("chibar",)`` for ``flex_scf`` with ``W`` in
@@ -1641,17 +1643,27 @@ class SOBondPlan:
         unlimited); no consumer of this plan uses the small-array helper,
         so it is not allowed.
     rows : tuple of (phase, name, bytes)
-        One entry per logical allocation; phase ``"resident"`` lives
-        through every phase.
+        One entry per logical allocation in host memory; phase
+        ``"resident"`` lives through every phase.
     peak_host, peak_device : float, None
         ``max over phases P of 1.25 * phase_total(P)`` (the phases: the
-        closed consumers and every other phase of the rows); no device rows.
+        closed consumers and every other phase of the rows); the device
+        peak is the same over :attr:`device_rows` (``None`` under host
+        compute).
     cap_host, cap_host_raw, cap_device : float or None
     reason : str
         The admission summary (logged).
     peak_phase : str
         The phase of ``peak_host`` (the first maximum: the consumers in
         canonical order, then the other row phases in row order).
+    compute : str
+        ``"host"`` or ``"device"``: the module the solve computes on.
+    device_rows : tuple of (phase, name, bytes)
+        The rows in device memory (empty under host compute).
+    peak_device_phase : str
+        The phase of ``peak_device`` (the first maximum over the consumers,
+        then the phases of :attr:`rows`, then those of
+        :attr:`device_rows`); empty under host compute.
     """
 
     nmat: int
@@ -1681,6 +1693,9 @@ class SOBondPlan:
     cap_device: Optional[float]
     reason: str
     peak_phase: str = ""
+    compute: str = "host"
+    device_rows: tuple = ()
+    peak_device_phase: str = ""
 
     def phase_total(self, phase):
         """The bytes alive in ``phase`` without the 1.25 margin: the resident
@@ -1692,6 +1707,21 @@ class SOBondPlan:
         if not (isinstance(phase, str) and (phase in phases or phase in self.consumers)):
             raise ValueError("SOBondPlan.phase_total: the plan has no phase {!r}".format(phase))
         return _phase_total(self.rows, phase)
+
+    def phase_total_device(self, phase):
+        """The device bytes alive in ``phase`` without the 1.25 margin: the
+        resident device rows plus every device row of ``phase``. ``phase``
+        must be a closed consumer or the phase of a host or device row
+        other than ``"resident"``; a plan that computes on the host has no
+        device rows (``ValueError`` in both cases)."""
+        if self.compute != "device":
+            raise ValueError("SOBondPlan.phase_total_device: the plan computes on the host "
+                             "(no device rows)")
+        phases = {ph for ph, _, _ in self.rows + self.device_rows if ph != "resident"}
+        if not (isinstance(phase, str) and (phase in phases or phase in self.consumers)):
+            raise ValueError("SOBondPlan.phase_total_device: the plan has no phase {!r}"
+                             .format(phase))
+        return _phase_total(self.device_rows, phase)
 
     def require(self, helper, **observed):
         """Check a helper's boundary against the plan before it allocates.
@@ -1902,6 +1932,105 @@ def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layou
     return tuple((ph, name, int(b)) for ph, name, b in rows)
 
 
+#: the store placements and compute modules of a plan
+PLACEMENTS = ("host", "device")
+COMPUTES = ("host", "device")
+#: the refusal of a plan whose device peak exceeds the device cap
+DEVICE_OVER_TEXT = (
+    "spin-orbital bond {solver} needs an estimated device peak of {peak:.2f} GiB in phase "
+    "{phase} (B = {B} channels, ND = B·(2·norb_phys)² = {ND}, nvol = {nvol}, Nmat = {nmat}, "
+    "frequency batch {nb}, bond store in {placement} memory) but 0.9 × the available device "
+    "memory is {cap:.2f} GiB.{note} Reduce Nmat or the k grid, set [mode.param] "
+    "longitudinal_bond_store = \"host\" when the store is the excess, or run with gpu = false.\n"
+    "{rows}")
+
+
+def _device_host_rows(rows, *, nmat, nvol, S, dress_capacity, keep_chi, placement):
+    """The host rows of a plan that computes on the device: ``rows`` (the
+    host plan's) without the resident store slots ``chibar`` / ``w_slot``
+    when the store is on the device, plus the pinned stager (resident), the
+    blocks the exact guard gathers for the host SVD (``guard_exact_gather``,
+    at most one batch, in ``dressing``) and, for a device store with
+    ``keep_chi``, the host copy of the archive slot in ``archive_transfer``
+    and ``archive_write``."""
+    if placement == "device":
+        rows = tuple(r for r in rows if not (r[0] == "resident" and r[1] in ("chibar",
+                                                                               "w_slot")))
+    slot = _ENTRY * nmat * nvol * S
+    added = [("resident", "pinned_stager", staging.PINNED_STAGING_BYTES),
+             ("dressing", "guard_exact_gather", _ENTRY * dress_capacity * nvol * S)]
+    if placement == "device" and keep_chi:
+        added += [("archive_transfer", "archive_slot_host", slot),
+                  ("archive_write", "archive_slot_host", slot)]
+    return tuple(rows) + tuple((ph, name, int(b)) for ph, name, b in added)
+
+
+def _device_plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layout,
+                      placement, w_in_place, guard):
+    """The device rows of the bond plan (``(phase, name, bytes)``) for a
+    solve that computes on the device; the SCF rows of the FLEX solve
+    (:func:`hwave.solver.flex_so_bond.flex_so_bond_device_rows`) come from
+    the caller.
+
+    With ``S`` the entries of one code-slot matrix (:func:`_layout_entries`),
+    ``P = nd**2``, ``nb = dress_capacity`` and ``C = 16 nmat nvol P**2``:
+
+    * resident: ``gamma_b = 16 nvol S``; a device store: ``chibar = 16 nmat
+      nvol S`` (and ``w_slot``, the same, without ``W`` in place);
+      ``fft_plan_cache = 2 C`` (the cuFFT plan work areas the plan cache
+      keeps across phases: the bubble's and the transport's);
+    * ``bubble``: ``bubble_pair_block`` (the host row);
+    * ``dressing``: ``dress_batch = 7 * 16 nb nvol S``, ``guard_workspace =
+      4 * 16 nb nvol S`` (0 without the guard), ``channel0_copy = 2 * 16 nb
+      nvol P**2``; a host store: ``x_batch_staged = 16 nb nvol S``;
+    * ``w_conversion``: ``w_batch_workspace = 4 * 16 nb nvol S``, ``y_batch
+      = w_batch_out = 16 nb nvol S``; a host store: ``x_batch_staged``;
+    * ``transport``: a host store: ``transport_pair_staged = C`` (the
+      transport's own rows come from the caller);
+    * with ``keep_chi``: ``bubble_pair_block`` in ``archive_bubble``;
+      ``dress_batch``, ``guard_workspace`` (and ``x_batch_staged`` for a
+      host store) in ``archive_dressing``; nothing on the device in
+      ``archive_transfer``.
+
+    Only the consumer ``flex_scf`` computes on the device; the other
+    consumers add no device row beyond ``gamma_b``."""
+    S = _layout_entries(layout, ND // (nd * nd), nd)
+    P = nd * nd
+    nb = dress_capacity
+    batch = _ENTRY * nb * nvol * S
+    pair_block = _ENTRY * nvol * (bubble.BOND_BUBBLE_N4_BUFFERS * nmat * P * P
+                                  + bubble.BOND_BUBBLE_N2_BUFFERS * nmat * P + 8 * P)
+    C = _ENTRY * nmat * nvol * P * P
+    host_store = placement == "host"
+    rows = [("resident", "gamma_b", _ENTRY * nvol * S)]
+    if "flex_scf" in consumers:
+        slot = _ENTRY * nmat * nvol * S
+        if not host_store:
+            rows += [("resident", "chibar", slot)]
+            if not w_in_place:
+                rows += [("resident", "w_slot", slot)]
+        rows += [("resident", "fft_plan_cache", 2 * C)]
+        guard_ws = 4 * batch if guard else 0
+        staged = [("x_batch_staged", batch)] if host_store else []
+        rows += [("bubble", "bubble_pair_block", pair_block),
+                 ("dressing", "dress_batch", 7 * batch),
+                 ("dressing", "guard_workspace", guard_ws),
+                 ("dressing", "channel0_copy", 2 * _ENTRY * nb * nvol * P * P)]
+        rows += [("dressing",) + r for r in staged]
+        rows += [("w_conversion", "w_batch_workspace", 4 * batch),
+                 ("w_conversion", "y_batch", batch),
+                 ("w_conversion", "w_batch_out", batch)]
+        rows += [("w_conversion",) + r for r in staged]
+        if host_store:
+            rows += [("transport", "transport_pair_staged", C)]
+        if keep_chi:
+            rows += [("archive_bubble", "bubble_pair_block", pair_block),
+                     ("archive_dressing", "dress_batch", 7 * batch),
+                     ("archive_dressing", "guard_workspace", guard_ws)]
+            rows += [("archive_dressing",) + r for r in staged]
+    return tuple((ph, name, int(b)) for ph, name, b in rows)
+
+
 def _row_table(rows):
     return "rows (phase  name  bytes):\n" + "\n".join(
         "  {}  {}  {}".format(ph, name, b) for ph, name, b in rows)
@@ -1925,8 +2054,9 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
                  layout="dense", layout_reason=None, vertex_batch=False, cap_key=None,
                  shell_rows=(), max_shells_key=None, envelope="", extra_rows=(),
                  w_in_place=None, resident_rows=(), remedy_note=None, archive_remedy=None,
-                 log_summary=True):
-    """The admission plan of the spin-orbital bond helpers (host placement).
+                 log_summary=True, compute="host", device_resident_rows=(),
+                 device_extra_rows=(), device_guard=True):
+    """The admission plan of the spin-orbital bond helpers.
 
     Parameters
     ----------
@@ -2003,6 +2133,33 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         Log the plan's summary line (INFO) on success (default); ``False``
         leaves it out for this call only (e.g. the trial plans of a batch
         selection), without touching the module logger.
+    compute : str
+        ``"host"`` (default: the plan of a host solve, every row, peak and
+        text as without this argument) or ``"device"`` (the solve computes
+        on the device; needs the consumer ``flex_scf``).
+    placement_request : str
+        Where the store lives: ``"host"`` (default) or ``"device"`` (needs
+        ``compute = "device"``).
+    device_resident_rows, device_extra_rows : iterable
+        The device rows of the caller (e.g. :func:`hwave.solver.
+        flex_so_bond.flex_so_bond_device_rows`), in the forms of
+        ``resident_rows`` and ``extra_rows``; they need ``compute =
+        "device"``.
+    device_guard : bool
+        The dressing runs the conditioning guard on the device (default):
+        the ``guard_workspace`` rows; ``False`` makes them 0.
+
+    Device compute keeps the host rows except that a device store drops
+    the host ``chibar`` (and ``w_slot``) rows, and adds the host rows of a
+    device solve: ``pinned_stager = staging.PINNED_STAGING_BYTES``
+    (resident), ``guard_exact_gather = 16 nb nvol S`` in ``dressing`` and,
+    for a device store with ``keep_chi``, ``archive_slot_host = 16 nmat
+    nvol S`` in ``archive_transfer`` and ``archive_write``. The device rows
+    are those of :func:`_device_plan_rows` and the caller's; the device
+    peak is ``1.25`` times the largest device phase total over the closed
+    consumers and the phases of the host and device rows. Over the host cap
+    the refusal is the host text; otherwise over ``caps.device_bytes``
+    (``None``: unchecked) it is :data:`DEVICE_OVER_TEXT`.
 
     Rows (16 bytes per complex entry): ``gamma_b = 16 nvol ND^2``
     (resident); the per-shift ``bubble_pair_block = 16 nvol (3 nmat P^2 +
@@ -2042,9 +2199,19 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     if half_grid:
         raise ValueError("plan_so_bond: the half bosonic grid is not available on the "
                          "spin-orbital bond path")
-    if placement_request != "host":
-        raise ValueError("plan_so_bond: placement_request must be 'host' on the spin-orbital "
-                         "bond path, got {!r}".format(placement_request))
+    if not (isinstance(placement_request, str) and placement_request in PLACEMENTS):
+        raise ValueError("plan_so_bond: placement_request must be 'host' or 'device', got {!r}"
+                         .format(placement_request))
+    if not (isinstance(compute, str) and compute in COMPUTES):
+        raise ValueError("plan_so_bond: compute must be 'host' or 'device', got {!r}"
+                         .format(compute))
+    if compute == "host" and placement_request == "device":
+        raise ValueError("plan_so_bond: a device store needs compute = 'device'")
+    device_resident_rows = tuple(device_resident_rows)
+    device_extra_rows = tuple(device_extra_rows)
+    on_device = compute == "device"
+    if not on_device and (device_resident_rows or device_extra_rows):
+        raise ValueError("plan_so_bond: device rows need compute = 'device'")
     if not isinstance(caps, SOBondCaps):
         raise ValueError("plan_so_bond: caps must be a SOBondCaps, got {!r}".format(caps))
     if not (isinstance(layout, str) and layout in LAYOUTS):
@@ -2076,6 +2243,14 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         if not cap_ok:
             raise ValueError("plan_so_bond: caps.host_bytes must be None (unlimited) or a "
                              "finite number of bytes >= 0, got {!r}".format(caps.host_bytes))
+    if on_device and caps.device_bytes is not None:
+        try:
+            cap_ok = float(caps.device_bytes) >= 0.0 and np.isfinite(float(caps.device_bytes))
+        except (TypeError, ValueError):
+            cap_ok = False
+        if not cap_ok:
+            raise ValueError("plan_so_bond: caps.device_bytes must be None (unchecked) or a "
+                             "finite number of bytes >= 0, got {!r}".format(caps.device_bytes))
     nmat = _positive_int("nmat", nmat, even=True)
     nvol = _positive_int("nvol", nvol)
     B = _positive_int("B", B)
@@ -2083,6 +2258,9 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     nb = min(nmat, 16) if nb is None else _positive_int("nb", nb)
     nb = min(nb, nmat)
     closed = _close_consumers(consumers)
+    if on_device and "flex_scf" not in closed:
+        raise ValueError("plan_so_bond: compute = 'device' needs the consumer flex_scf, got the "
+                         "consumers {}".format(", ".join(closed)))
     if w_in_place is not None and not isinstance(w_in_place, (bool, np.bool_)):
         raise ValueError("plan_so_bond: w_in_place must be None, True or False, got {!r}"
                          .format(w_in_place))
@@ -2114,6 +2292,11 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     rows = _plan_rows(closed, nmat=nmat, nvol=nvol, nd=nd, ND=ND,
                       dress_capacity=dress_capacity, keep_chi=keep_chi, layout=layout,
                       vertex_batch=vertex_batch, w_in_place=w_in_place)
+    S = _layout_entries(layout, B, nd)
+    if on_device:
+        rows = _device_host_rows(rows, nmat=nmat, nvol=nvol, S=S,
+                                 dress_capacity=dress_capacity, keep_chi=keep_chi,
+                                 placement=placement_request)
     extra = _extra_rows(extra_rows)
     rows = rows + _resident_rows(resident_rows, rows + extra) + extra
     phases = list(closed)
@@ -2122,6 +2305,21 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
             phases.append(ph)
     peaks = [(1.25 * _phase_total(rows, c), c) for c in phases]
     peak, phase = max(peaks, key=lambda p: p[0])
+    device_rows, peak_device, device_phase = (), None, ""
+    if on_device:
+        device_rows = _device_plan_rows(
+            closed, nmat=nmat, nvol=nvol, nd=nd, ND=ND, dress_capacity=dress_capacity,
+            keep_chi=keep_chi, layout=layout, placement=placement_request,
+            w_in_place=w_in_place, guard=bool(device_guard))
+        dextra = _extra_rows(device_extra_rows, arg="device_extra_rows")
+        device_rows = (device_rows + _resident_rows(device_resident_rows, device_rows + dextra,
+                                                    device=True) + dextra)
+        dphases = list(phases)
+        for ph, _, _ in device_rows:
+            if ph != "resident" and ph not in dphases:
+                dphases.append(ph)
+        peak_device, device_phase = max(
+            ((1.25 * _phase_total(device_rows, c), c) for c in dphases), key=lambda p: p[0])
     slots = (("chibar",) + (("chi",) if keep_chi else ())) if "chi_dynamic" in closed else ()
     aliases = ()
     if flex:
@@ -2129,12 +2327,18 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         aliases = (("W", "chibar"),) if w_in_place else ()
     cap = caps.host_bytes
     small = small_array_bound(caps)
-    reason = ("spin-orbital bond plan: consumers {}; {} layout, host placement; nmat = {}, "
+    reason = ("spin-orbital bond plan: consumers {}; {} layout, {} placement; nmat = {}, "
               "nvol = {}, B = {}, nd = {}, ND = {}, nb = {}, dress_capacity = {}; estimated "
               "peak {:.3f} GiB in phase {}; host cap {}".format(
-                  ", ".join(closed), layout, nmat, nvol, B, nd, ND, nb, dress_capacity,
-                  peak / _GIB,
+                  ", ".join(closed), layout, placement_request, nmat, nvol, B, nd, ND, nb,
+                  dress_capacity, peak / _GIB,
                   phase, "unlimited" if cap is None else "{:.3f} GiB".format(cap / _GIB)))
+    dcap = caps.device_bytes
+    if on_device:
+        reason += ("; compute on the device, bond store in {} memory; estimated device peak "
+                   "{:.3f} GiB in phase {}; device cap {}".format(
+                       placement_request, peak_device / _GIB, device_phase,
+                       "unchecked" if dcap is None else "{:.3f} GiB".format(dcap / _GIB)))
     if cap is not None and peak > cap:
         solver = next((w for c, w in _SOLVER_WORD.items() if c in closed), "FLEX")
         note = "" if remedy_note is None else " " + remedy_note
@@ -2174,22 +2378,36 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
             "shells.\n{}".format(
                 solver, peak / _GIB, phase, B, ND, nvol, nmat, detail, cap / _GIB, note,
                 scaling, _row_table(rows)))
+    if on_device and dcap is not None and peak_device > dcap:
+        solver = next((w for c, w in _SOLVER_WORD.items() if c in closed), "FLEX")
+        note = "" if remedy_note is None else " " + remedy_note
+        if archive_remedy is not None and device_phase.startswith("archive_"):
+            note += " " + archive_remedy
+        raise ValueError(DEVICE_OVER_TEXT.format(
+            solver=solver, peak=peak_device / _GIB, phase=device_phase, B=B, ND=ND, nvol=nvol,
+            nmat=nmat, nb=nb, placement=placement_request, cap=float(dcap) / _GIB, note=note,
+            rows=_row_table(device_rows)))
     if log_summary:
         logger.info(reason)
     return SOBondPlan(
         nmat=nmat, nslices=nmat, nvol=nvol, B=B, nd=nd, ND=ND, nb=nb,
-        dress_capacity=dress_capacity, consumers=closed, placement="host", layout=layout,
-        layout_reason=layout_reason, kernel_residency="host", slots=slots, aliases=aliases,
-        keep_chi=keep_chi, write_chibar=write_chibar, small_array_allowed=False,
-        small_array_bytes=small, rows=rows, peak_host=peak, peak_device=None,
-        cap_host=None if cap is None else float(cap), cap_host_raw=caps.host_raw,
-        cap_device=caps.device_bytes, reason=reason, peak_phase=phase)
+        dress_capacity=dress_capacity, consumers=closed, placement=placement_request,
+        layout=layout, layout_reason=layout_reason, kernel_residency=compute, slots=slots,
+        aliases=aliases, keep_chi=keep_chi, write_chibar=write_chibar,
+        small_array_allowed=False, small_array_bytes=small, rows=rows, peak_host=peak,
+        peak_device=peak_device, cap_host=None if cap is None else float(cap),
+        cap_host_raw=caps.host_raw, cap_device=caps.device_bytes, reason=reason,
+        peak_phase=phase, compute=compute, device_rows=device_rows,
+        peak_device_phase=device_phase)
 
 
-def _resident_rows(resident_rows, others):
+def _resident_rows(resident_rows, others, *, device=False):
     """``resident_rows`` as a tuple of ``("resident", name, int bytes)``;
     a name that repeats one of ``others`` (the plan's other rows) or another
-    resident row is refused."""
+    resident row is refused (``device``: the texts name the device rows)."""
+    arg, row_word, plan_row = (
+        ("device_resident_rows", "device resident row", "a device row") if device
+        else ("resident_rows", "resident row", "a row"))
     names = {name for _, name, _ in others}
     out = []
     for row in tuple(resident_rows):
@@ -2198,19 +2416,20 @@ def _resident_rows(resident_rows, others):
             name, b = row
             ok = isinstance(name, str) and name and _is_int(b) and int(b) >= 0
         if not ok:
-            raise ValueError("plan_so_bond: resident_rows must hold (name, bytes) tuples with a "
+            raise ValueError("plan_so_bond: {} must hold (name, bytes) tuples with a "
                              "non-empty string name and bytes an integer >= 0, got {!r}"
-                             .format(row))
+                             .format(arg, row))
         if name in names:
-            raise ValueError("plan_so_bond: resident row {!r} duplicates a row of the plan"
-                             .format(name))
+            raise ValueError("plan_so_bond: {} {!r} duplicates {} of the plan"
+                             .format(row_word, name, plan_row))
         names.add(name)
         out.append(("resident", name, int(b)))
     return tuple(out)
 
 
-def _extra_rows(extra_rows):
-    """``extra_rows`` as a tuple of ``(phase, name, int bytes)``."""
+def _extra_rows(extra_rows, *, arg="extra_rows"):
+    """``extra_rows`` (the argument ``arg``) as a tuple of ``(phase, name,
+    int bytes)``."""
     out = []
     for row in tuple(extra_rows):
         ok = isinstance(row, tuple) and len(row) == 3
@@ -2219,9 +2438,9 @@ def _extra_rows(extra_rows):
             ok = (isinstance(ph, str) and ph and ph != "resident" and isinstance(name, str)
                   and name and _is_int(b) and int(b) >= 0)
         if not ok:
-            raise ValueError("plan_so_bond: extra_rows must hold (phase, name, bytes) tuples "
+            raise ValueError("plan_so_bond: {} must hold (phase, name, bytes) tuples "
                              "with non-empty string phase and name, a phase other than "
-                             "'resident' and bytes an integer >= 0, got {!r}".format(row))
+                             "'resident' and bytes an integer >= 0, got {!r}".format(arg, row))
         out.append((ph, name, int(b)))
     return tuple(out)
 

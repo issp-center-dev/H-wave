@@ -13,7 +13,9 @@ import numpy as np
 from . import flex_bond, so_bond
 
 __all__ = ["SOBondFlexMap", "so_bond_flex_map", "flex_so_bond_rows", "SOBondFlexAdmission",
-           "admit_so_bond_flex", "CAP_KEY", "MAX_SHELLS_KEY", "FREQ_BATCH_CANDIDATES"]
+           "admit_so_bond_flex", "CAP_KEY", "MAX_SHELLS_KEY", "FREQ_BATCH_CANDIDATES",
+           "flex_so_bond_device_rows", "IndexCacheSpec", "DEVICE_INDEX_CACHE",
+           "HEADER_ALLOWANCE", "device_bookkeeping_bytes"]
 
 _ENTRY = 16                     # bytes per complex128 entry
 #: the per-map Green-function digest hashes at most this many bytes per copy
@@ -117,6 +119,110 @@ def flex_so_bond_rows(*, nmat, nvol, nd, depth, mixing, n_types, split_seed=Fals
                    int(min(int(inline_max), _ZIP_CHUNK) + 2 ** 20)),
                   ("archive_write", "archive_index", 65536),
                   ("archive_write", "final_state_live", int(3 * G + 2 * H)))
+    return resident, extra
+
+
+# ---------------------------------------------------------------------------
+# The device rows of the FLEX SCF
+# ---------------------------------------------------------------------------
+
+class IndexCacheSpec(NamedTuple):
+    """One index array a device solve keeps on the device.
+
+    ``shape(B, nd)`` returns the shapes of the arrays of the entry (one
+    per S_z sector where the entry holds three); ``lifetime`` is
+    ``"store"`` (alive with the device store), ``"solve"`` (alive with the
+    device context) or ``"call"`` (built and dropped by one call: charged
+    in the row of that call's phase, not in ``device_bookkeeping``)."""
+    name: str
+    owner: str
+    layouts: tuple
+    shape: object
+    dtype: np.dtype
+    lifetime: str
+
+
+def _sector_pairs(nd):
+    """The pair counts of the S_z sectors ``0``, ``+1``, ``-1`` within one
+    channel: ``2 norb**2``, ``norb**2``, ``norb**2`` (they sum to
+    ``nd**2``)."""
+    n = (nd // 2) ** 2
+    return (2 * n, n, n)
+
+
+def _per_sector(scale):
+    return lambda B, nd: tuple((scale(B) * p,) for p in _sector_pairs(nd))
+
+
+_PACKED_ONLY = ("sz_packed",)
+_INT64 = np.dtype(np.int64)
+#: the index arrays of a device solve: the S_z-packed store's slot maps
+#: and the device context's channel-0 and p_b maps (the dense layout keeps
+#: none: its p_b is a reshape of the store's blocks). The pairing kernel's
+#: pp-sector gather and the Gamma_B packing permutations are never moved to
+#: the device (the FLEX solve does not read the first; Gamma_B is packed on
+#: the host before its one transfer)
+DEVICE_INDEX_CACHE = (
+    IndexCacheSpec("local_d", "packed store", _PACKED_ONLY,
+                   lambda B, nd: ((B * nd * nd,),), _INT64, "store"),
+    IndexCacheSpec("rp_d", "packed store", _PACKED_ONLY, _per_sector(lambda B: 1), _INT64,
+                   "store"),
+    IndexCacheSpec("off_mask_d", "packed store", _PACKED_ONLY,
+                   lambda B, nd: ((nd * nd, nd * nd),), np.dtype(np.bool_), "store"),
+    IndexCacheSpec("c0_d", "device context", _PACKED_ONLY, _per_sector(lambda B: 1), _INT64,
+                   "solve"),
+    IndexCacheSpec("pb_perm_d", "device context", _PACKED_ONLY, _per_sector(lambda B: B),
+                   _INT64, "solve"),
+    IndexCacheSpec("rows_d", "packed store", _PACKED_ONLY, _per_sector(lambda B: 1), _INT64,
+                   "call"),
+    IndexCacheSpec("cols_d", "packed store", _PACKED_ONLY, _per_sector(lambda B: 1), _INT64,
+                   "call"),
+)
+#: the array headers and small objects of the device solve
+HEADER_ALLOWANCE = 65536
+
+
+def device_bookkeeping_bytes(*, B, nd, layout):
+    """The device row ``device_bookkeeping``: the bytes of every entry of
+    :data:`DEVICE_INDEX_CACHE` with lifetime ``"store"`` or ``"solve"`` in
+    ``layout`` plus :data:`HEADER_ALLOWANCE`; S_z-packed ``8 (2 ND + 2 P) +
+    P**2 + 65536`` (``P = nd**2``, ``ND = B P``), dense ``65536``."""
+    if layout not in so_bond.LAYOUTS:
+        raise ValueError("device_bookkeeping_bytes: layout must be 'dense' or 'sz_packed', "
+                         "got {!r}".format(layout))
+    B, nd = int(B), int(nd)
+    total = 0
+    for spec in DEVICE_INDEX_CACHE:
+        if spec.lifetime in ("store", "solve") and layout in spec.layouts:
+            total += sum(math.prod(shape) for shape in spec.shape(B, nd)) * spec.dtype.itemsize
+    return int(total + HEADER_ALLOWANCE)
+
+
+def flex_so_bond_device_rows(*, nmat, nvol, nd, B, layout):
+    """The device rows of the FLEX SCF beside the bond plan's own:
+    ``(resident_rows, extra_rows)`` for :func:`hwave.solver.so_bond.
+    plan_so_bond` (``device_resident_rows=`` and ``device_extra_rows=``).
+
+    With ``G = 16 nmat nvol nd^2`` and ``C = 16 nmat nvol nd^4``:
+
+    * resident: ``flex_arrays = 5 G`` (the Green function, the self-energy
+      and their companions on the device), ``green_tails = 2 G``,
+      ``eigenpairs = 2 * 16 nvol nd^2`` (the H0 eigenpairs) and
+      ``device_bookkeeping`` (:func:`device_bookkeeping_bytes`);
+    * extra: ``("transport", "transport", 4 G + 6 C)`` (the per-pair W block
+      is one of the six ``C``) and ``dyson = 3 G`` in ``green_mu``,
+      ``convergence`` and ``post_scf``.
+
+    Every byte count is an ``int``."""
+    nmat, nvol, nd, B = int(nmat), int(nvol), int(nd), int(B)
+    G = _ENTRY * nmat * nvol * nd * nd
+    C = _ENTRY * nmat * nvol * nd ** 4
+    resident = (("flex_arrays", int(5 * G)), ("green_tails", int(2 * G)),
+                ("eigenpairs", int(2 * _ENTRY * nvol * nd * nd)),
+                ("device_bookkeeping", device_bookkeeping_bytes(B=B, nd=nd, layout=layout)))
+    extra = (("transport", "transport", int(4 * G + 6 * C)),
+             ("green_mu", "dyson", int(3 * G)), ("convergence", "dyson", int(3 * G)),
+             ("post_scf", "dyson", int(3 * G)))
     return resident, extra
 
 
