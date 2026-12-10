@@ -1323,8 +1323,6 @@ class _Null:
         return False
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 # ---------------------------------------------------------------------------
@@ -1372,6 +1370,17 @@ T_TRANSFER_VOLUME = ("spin-orbital bond FLEX host <-> device transfer (ESTIMATE)
                      "{h2d:.4f} GiB host-to-device, {d2h:.4f} GiB device-to-host")
 T_TRANSFER_ARCHIVE = ("; the bond archive once: {ah2d:.4f} GiB host-to-device, {ad2h:.4f} GiB "
                       "device-to-host")
+T_GPU_REQUIRED_HOST_ONLY = (
+    "gpu_required = true: the spin-orbital bond FLEX does not fit the device "
+    "(longitudinal_bond_store = {req!r}: {reason}): device need {need:.4f} GiB at frequency "
+    "batch {nb} against 0.9 * available {cap:.4f} GiB, so it would compute on the host. Reduce "
+    "longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store = \"host\" (the bond "
+    "store in host memory, the computation on the device), or set gpu_required = false to "
+    "allow the host run.")
+T_OOM_NO_READING = ("longitudinal_bond_store = \"auto\": the device memory could not be queried "
+                    "after the device store failed to allocate; the host store is admitted "
+                    "against the admission's reading alone (the current-memory check is "
+                    "skipped).")
 T_RUN = ("spin-orbital bond FLEX on the device: guard_method {method}, guard_exact {exact}, "
          "frequency batch {nb}, bond store in {store} memory")
 T_OOM_FALLBACK = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond store on "
@@ -1583,6 +1592,15 @@ class TestBackendAdmission(unittest.TestCase):
         b = self.admit("auto", free)
         self.assertEqual((b.compute, b.placement), ("host", "host"))
         self.assertIn("it fits at frequency batch 8 only, below the floor 16", b.store_reason)
+        self.assertEqual(b.device_cap, 0.9 * free)        # the reading is kept
+        with self.assertRaises(ValueError) as cm:
+            self.admit("auto", free, gpu_required=True)
+        self.assertTrue(str(cm.exception).startswith("gpu_required = true: "), cm.exception)
+        # the floor is the non-spin-orbital path's constant, read at call time
+        from hwave.solver import flex_bond as fb
+        with mock.patch.object(fb, "DEVICE_STORE_MIN_BLOCKS", 1):
+            b = self.admit("auto", free)
+        self.assertEqual((b.compute, b.placement, b.admission.nb), ("device", "device", 8))
         b = self.admit("device", free)
         self.assertEqual((b.compute, b.placement, b.admission.nb), ("device", "device", 8))
         with mock.patch.object(flex_so_bond, "HOST_STORE_DEVICE_COMPUTE_AUTO", True):
@@ -1787,7 +1805,7 @@ class TestEntryFakeDevice(_Entry):
             b = run.solver._so_backend
             self.assertEqual((b.compute, b.placement), ("host", "host"))
             self.assertIn(T_HOST_ONLY.format(req="auto", reason=why, nb=1),
-                          _messages(run, "INFO"))
+                          _messages(run, "WARNING"))
             self.assertEqual(run.solver._bond_xp_name, "numpy")
             self.assertEqual(cp.transfers, [])        # nothing moved to the device
             want = self.host_run(layout, fixed)
@@ -1806,12 +1824,38 @@ class TestEntryFakeDevice(_Entry):
             self.assertTrue(text.startswith(T_DEVICE_OVER_HEAD), text)
             self.assertIn(" longitudinal_bond_store = \"device\" is set. ", text)
             self.assertIn(so_bond.DEVICE_OVER_REMEDY["device"], text)
-        with self.subTest(row="explicit host store over the device"):
-            with self.assertRaises(ValueError) as cm:
-                self.run_entry(layout, fixed, store="host", fake_kw={"free": 1024})
-            text = str(cm.exception)
-            self.assertTrue(text.startswith(T_DEVICE_OVER_HEAD), text)
-            self.assertIn(so_bond.DEVICE_OVER_REMEDY["host"], text)
+        hwhy = ("need {:.4f} GiB in phase {} against 0.9 * available {:.4f} GiB at frequency "
+                "batch 1".format(hplan.peak_device / GIB, hplan.peak_device_phase,
+                                 0.9 * 1024 / GIB))
+        with self.subTest(row="explicit host store over the device: host only"):
+            run, cp = self.run_entry(layout, fixed, store="host", fake_kw={"free": 1024})
+            b = run.solver._so_backend
+            self.assertEqual((b.compute, b.placement), ("host", "host"))
+            self.assertIn(T_HOST_ONLY.format(req="host", reason=hwhy, nb=1),
+                          _messages(run, "WARNING"))
+            self.assertEqual(cp.transfers, [])
+        # gpu_required = true: host-only compute is refused (mixed-case key);
+        # the host store with device compute is still taken
+        for key in ("gpu_required", "GPU_Required"):
+            req = {key: True}
+            with self.subTest(row="gpu_required, auto over the device", key=key), \
+                    self.assertRaises(ValueError) as cm:
+                self.run_entry(layout, dict(fixed, **req), store="auto", fake_kw={"free": free})
+            self.assertEqual(str(cm.exception), T_GPU_REQUIRED_HOST_ONLY.format(
+                req="auto", reason=why, need=dplan.peak_device / GIB, nb=1,
+                cap=0.9 * free / GIB))
+            with self.subTest(row="gpu_required, host store over the device", key=key), \
+                    self.assertRaises(ValueError) as cm:
+                self.run_entry(layout, dict(fixed, **req), store="host", fake_kw={"free": 1024})
+            self.assertEqual(str(cm.exception), T_GPU_REQUIRED_HOST_ONLY.format(
+                req="host", reason=hwhy, need=hplan.peak_device / GIB, nb=1,
+                cap=0.9 * 1024 / GIB))
+            with self.subTest(row="gpu_required, host store with device compute", key=key):
+                run, _ = self.run_entry(layout, dict(fixed, **req), store="host",
+                                        fake_kw={"free": free})
+                b = run.solver._so_backend
+                self.assertEqual((b.compute, b.placement), ("device", "host"))
+                self.assertTrue(run.solver.gpu_required)
 
     def test_table_and_transfer_lines(self):
         run, _ = self.run_entry("dense", FULL, store="auto", fake_kw={"free": 2 ** 33})
@@ -2062,8 +2106,10 @@ class TestTransfersAndDigest(_Entry):
                         else:
                             self.assertGreater(h2d, 0)
                     moved = per["_so_bond_archive_pass"][0]
+                    ad2h = sum(n for d, _s, n in moved if d == "d2h")
                     self.assertLessEqual(sum(n for d, _s, n in moved if d == "h2d"), ah2d_est)
-                    self.assertLessEqual(sum(n for d, _s, n in moved if d == "d2h"), ad2h_est)
+                    self.assertGreater(ad2h, 0)
+                    self.assertLessEqual(ad2h, ad2h_est)
                     self.assertGreater(ad2h_est, 0)
                     line = (T_TRANSFER_VOLUME.format(h2d=h2d_est / GIB, d2h=d2h_est / GIB)
                             + T_TRANSFER_ARCHIVE.format(ah2d=ah2d_est / GIB,
@@ -2126,9 +2172,15 @@ class TestTransfersAndDigest(_Entry):
                 got = real(green, layout, **kw)
             rows.append((tuple(green.shape), ref, got, bounds, shapes))
             return got
-        run, _ = self.run_entry("dense", store="auto",
-                                patches=(mock.patch.object(flex_mod.fingerprint, "green_digest",
-                                                           spy),))
+        for layout in ENTRY:
+            del rows[:]
+            with self.subTest(layout=layout):
+                self.run_entry(layout, store="auto",
+                               patches=(mock.patch.object(flex_mod.fingerprint, "green_digest",
+                                                          spy),))
+                self._check_digest_rows(rows)
+
+    def _check_digest_rows(self, rows):
         self.assertEqual(len(rows), 2)                 # one per map
         for shape, ref, got, bounds, shapes in rows:
             _, nmat, nvol, nd, _ = shape
@@ -2164,35 +2216,59 @@ class TestOutOfMemoryFallback(_Entry):
         return setup
 
     def test_oom_fallback_order(self):
+        """The written order: the store rolls its partial slots back (the
+        block allocated before the failure is freed), the pool goes back to
+        the driver, the host store is re-admitted and allocated; the run
+        equals the host-store run. ``"device"`` logs an ERROR and
+        re-raises."""
         from hwave.solver import backend as bk
-        st = _setup_of("sz_packed")
-        plan = _plan(st, "device", 16)
         events = []
+        state = {"in_store": False, "calls": 0, "partial": []}
         real_open = so_bond.open_store
         real_free = bk.free_device_pool
         real_admit = flex_so_bond.admit_so_bond_flex_backend
 
         def open_store(p, sm=None, **kw):
+            state["in_store"] = p.placement == "device"
             try:
                 out = real_open(p, sm, **kw)
             except MemoryError:
-                events.append("store rollback")
+                gc.collect()
+                alive = [r for r in state["partial"] if r() is not None]
+                events.append("store rollback" if state["partial"] and not alive
+                              else "no rollback ({} alive)".format(len(alive)))
                 raise
+            finally:
+                state["in_store"] = False
             events.append("{} open_store".format(p.placement))
             return out
+
+        def setup(cp):
+            real_zeros = cp.zeros
+
+            def zeros(shape, dtype=float, order="C"):
+                if state["in_store"]:
+                    state["calls"] += 1
+                    if state["calls"] == 2:         # the second block of the slot
+                        raise cp.cuda.memory.OutOfMemoryError("fake cupy: out of memory")
+                    out = real_zeros(shape, dtype, order)
+                    state["partial"].append(weakref.ref(out))
+                    return out
+                return real_zeros(shape, dtype, order)
+            cp.zeros = zeros
 
         def free():
             events.append("free_device_pool")
             return real_free()
 
-        def admit(setup, **kw):
+        def admit(setup_, **kw):
             events.append("admit({})".format(kw["store_request"]))
-            return real_admit(setup, **kw)
+            return real_admit(setup_, **kw)
         patches = (mock.patch.object(so_bond, "open_store", open_store),
                    mock.patch.object(bk, "free_device_pool", free),
                    mock.patch.object(flex_so_bond, "admit_so_bond_flex_backend", admit))
-        run, _ = self.run_entry("sz_packed", store="auto", setup=self._fail_store(plan),
-                                patches=patches)
+        run, _ = self.run_entry("sz_packed", store="auto", setup=setup, patches=patches)
+        self.assertEqual(len(state["partial"]), 1)          # one block was allocated
         i = events.index("store rollback")
         self.assertEqual(events[i:], ["store rollback", "free_device_pool", "admit(host)",
                                       "host open_store"])
@@ -2204,9 +2280,16 @@ class TestOutOfMemoryFallback(_Entry):
         want, _ = self.run_entry("sz_packed", store="host")
         for name in FILES:
             _assert_same_members(self, _outputs(run)[name], _outputs(want)[name], name)
-        # "device": logged and re-raised
-        with self.assertRaises(MemoryError):
-            self.run_entry("sz_packed", store="device", setup=self._fail_store(plan))
+        # "device": the ERROR line, then the error itself
+        state.update(calls=0, partial=[])
+        with self.assertLogs("hwave.solver.flex", level="ERROR") as cm, \
+                self.assertRaises(MemoryError):
+            self.run_entry("sz_packed", store="device", setup=setup,
+                           patches=(mock.patch.object(so_bond, "open_store", open_store),))
+        self.assertEqual(len(cm.records), 1)
+        self.assertTrue(cm.records[0].getMessage().startswith(
+            "longitudinal_bond_store = \"device\": allocating the spin-orbital bond store on "
+            "the device failed (device pool used "), cm.records[0].getMessage())
 
     def _onsite(self):
         st = _setup_of(X.ZEEMAN_EXTERN_ONSITE)
@@ -2217,54 +2300,25 @@ class TestOutOfMemoryFallback(_Entry):
         self.assertGreater(host.peak_device, dev.peak_device)
         return dev, host
 
-    def test_oom_fallback_no_double_charge(self):
-        """Snapshot ``F`` at which the host store fits exactly, with the
-        resident device rows ``R`` already allocated at the fallback (the
-        fake's free memory lowered by ``R``): the fallback succeeds; one byte
-        less and it refuses. Charging ``R`` twice would refuse at ``F``."""
-        dev, host = self._onsite()
-        F = int(math.ceil(host.peak_device / 0.9))
-        while 0.9 * (F - 1) >= host.peak_device:
-            F -= 1
-        self.assertLessEqual(host.peak_device, 0.9 * F)
-        R = sum(b for ph, _, b in host.device_rows if ph == "resident")
-        need = flex_so_bond.device_phase_need(host)
-        self.assertLessEqual(need, 0.9 * (F - R))
-        self.assertGreater(1.25 * (R + need / 1.25), 0.9 * (F - R))     # a double charge
+    @staticmethod
+    def _resident(plan):
+        """``(allocated, pending, phase)``: the resident device rows already
+        allocated when the device store fails (the H0 eigenpairs, the FLEX
+        arrays, their tails and the header allowance), those allocated
+        later (Gamma_B, the cuFFT plan cache, the device index arrays) and
+        the largest non-resident device phase total."""
+        rows = {nm: b for ph, nm, b in plan.device_rows if ph == "resident"}
+        H = flex_so_bond.HEADER_ALLOWANCE
+        allocated = rows["eigenpairs"] + rows["flex_arrays"] + rows["green_tails"] + H
+        pending = rows["gamma_b"] + rows["fft_plan_cache"] + rows["device_bookkeeping"] - H
+        phases = {ph for ph, _, _ in plan.device_rows if ph != "resident"}
+        phase = max(sum(b for ph, _, b in plan.device_rows if ph == p) for p in phases)
+        assert allocated + pending == sum(rows.values())
+        return allocated, pending, phase
 
-        for free, ok in ((F, True), (F - 1, False)):
-            def setup(cp, free=free):
-                self._fail_store(dev)(cp)
-                real_zeros = cp.zeros
-
-                def zeros(shape, dtype=float, order="C"):
-                    try:
-                        return real_zeros(shape, dtype, order)
-                    except MemoryError:
-                        cp.free = free - R      # the resident arrays are allocated
-                        raise
-                cp.zeros = zeros
-            with self.subTest(free=free):
-                if ok:
-                    run, cp = self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto",
-                                             fake_kw={"free": free}, setup=setup)
-                    b = run.solver._so_backend
-                    self.assertEqual((b.placement, b.device_available_snapshot), ("host", F))
-                    self.assertEqual(cp.free, F - R)
-                else:
-                    with self.assertRaises(ValueError) as cm:
-                        self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto",
-                                       fake_kw={"free": free}, setup=setup)
-                    text = str(cm.exception)
-                    self.assertTrue(text.startswith(T_DEVICE_OVER_HEAD)
-                                    or text.startswith(T_OOM_NO_FALLBACK_HEAD), text)
-
-    def test_oom_fallback_sees_memory_used_since(self):
-        """Another process takes device memory after the admission: the
-        snapshot alone would admit the host store, the reading now does not."""
-        dev, host = self._onsite()
-        need = flex_so_bond.device_phase_need(host)
-
+    def _lowered_at_failure(self, dev, free_now):
+        """A setup failing the device store's first block; at the failure the
+        fake's free memory becomes ``free_now``."""
         def setup(cp):
             self._fail_store(dev)(cp)
             real_zeros = cp.zeros
@@ -2273,15 +2327,83 @@ class TestOutOfMemoryFallback(_Entry):
                 try:
                     return real_zeros(shape, dtype, order)
                 except MemoryError:
-                    cp.free = int(need / 0.9) - 1
+                    cp.free = free_now
                     raise
             cp.zeros = zeros
-        with self.assertRaises(ValueError) as cm:
-            self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto", setup=setup)
-        text = str(cm.exception)
-        self.assertTrue(text.startswith(T_OOM_NO_FALLBACK_HEAD), text)
-        self.assertIn("(non-resident need {:.4f} GiB against 0.9 * available {:.4f} GiB now)"
-                      .format(need / GIB, 0.9 * (int(need / 0.9) - 1) / GIB), text)
+        return setup
+
+    def test_oom_fallback_no_double_charge(self):
+        """Snapshot ``F`` at which the host store fits exactly. At the
+        fallback the rows ``A`` (eigenpairs, FLEX arrays, tails, headers)
+        are allocated, so the fake's free memory is ``F - A``; the rows
+        ``T`` (Gamma_B, the cuFFT plan cache, the index arrays) are still to
+        be allocated. The fallback charges ``1.25 (T + phase)`` against
+        ``0.9 (F - A)`` and succeeds; one byte less of snapshot refuses.
+        Charging ``A`` again would refuse at ``F``."""
+        dev, host = self._onsite()
+        A, T, phase = self._resident(host)
+        need = flex_so_bond.device_need_after_oom(host)
+        self.assertEqual(need, 1.25 * (T + phase))
+        self.assertEqual(host.peak_device, 1.25 * (A + T + phase))
+        F = int(math.ceil(host.peak_device / 0.9))
+        while 0.9 * (F - 1) >= host.peak_device:
+            F -= 1
+        self.assertLessEqual(host.peak_device, 0.9 * F)
+        self.assertLessEqual(need, 0.9 * (F - A))
+        self.assertGreater(1.25 * (A + T + phase), 0.9 * (F - A))       # a double charge
+        for free, ok in ((F, True), (F - 1, False)):
+            with self.subTest(free=free):
+                setup = self._lowered_at_failure(dev, free - A)
+                if ok:
+                    run, cp = self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto",
+                                             fake_kw={"free": free}, setup=setup)
+                    b = run.solver._so_backend
+                    self.assertEqual((b.placement, b.device_available_snapshot), ("host", F))
+                    self.assertEqual(cp.free, F - A)
+                else:
+                    with self.assertRaises(ValueError) as cm:
+                        self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto",
+                                       fake_kw={"free": free}, setup=setup)
+                    text = str(cm.exception)
+                    self.assertTrue(text.startswith(T_DEVICE_OVER_HEAD), text)
+
+    def test_oom_fallback_sees_memory_used_since(self):
+        """Another process takes device memory after the admission: the
+        snapshot alone would admit the host store, the reading now does not
+        -- also when the reading covers the phase rows but not the resident
+        rows still to be allocated (Gamma_B, the plan cache, the index
+        arrays)."""
+        dev, host = self._onsite()
+        A, T, phase = self._resident(host)
+        need = flex_so_bond.device_need_after_oom(host)
+        for name, now in (("below the phase rows", int(1.25 * phase / 0.9) - 1),
+                          ("below the pending resident rows", int(need / 0.9) - 1)):
+            with self.subTest(row=name), self.assertRaises(ValueError) as cm:
+                self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto",
+                               setup=self._lowered_at_failure(dev, now))
+            text = str(cm.exception)
+            self.assertTrue(text.startswith(T_OOM_NO_FALLBACK_HEAD), text)
+            self.assertIn("(non-resident need {:.4f} GiB against 0.9 * available {:.4f} GiB "
+                          "now)".format(need / GIB, 0.9 * now / GIB), text)
+        self.assertGreater(int(need / 0.9) - 1, 1.25 * phase / 0.9)     # the second row
+
+    def test_oom_fallback_without_a_reading(self):
+        """The device cannot be queried after the failure: the host store is
+        admitted against the snapshot alone, with a WARNING."""
+        dev, _host = self._onsite()
+        calls = []
+        real = backend.device_available_bytes
+
+        def reading():
+            calls.append(True)
+            return real() if len(calls) == 1 else None
+        run, _ = self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto",
+                                setup=self._fail_store(dev),
+                                patches=(mock.patch.object(backend, "device_available_bytes",
+                                                           reading),))
+        self.assertEqual(run.solver._so_backend.placement, "host")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(_messages(run, "WARNING").count(T_OOM_NO_READING), 1)
 
     def test_oom_fallback_new_nb(self):
         """The host cap admits the device store at batch 16 but the host store
@@ -2362,3 +2484,7 @@ class TestStrictEntry(_Entry):
 
     def test_one_map_host_store_dense(self):
         self._check("dense", "host")
+
+
+if __name__ == "__main__":
+    unittest.main()

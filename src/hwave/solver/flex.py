@@ -2238,7 +2238,7 @@ class FLEX(RPA):
         setup = self._so_setup
         request = self.longitudinal_bond_store
         kw = dict(store_request=request, freq_batch=self.longitudinal_bond_freq_batch,
-                  device_guard=True, log=logger)
+                  device_guard=True, log=logger, gpu_required=bool(self.gpu_required))
         if xp is np:
             if request == "device":
                 raise ValueError(flex_so_bond.T_STORE_DEVICE_NUMPY)
@@ -3538,13 +3538,10 @@ class FLEX(RPA):
         method = (bond_channels._resolve_guard_method("auto", xp, np.complex128)
                   if backend.device_guard else "svd")
         nb = int(backend.admission.plan.nb)
-        values = dict(longitudinal_bond_device=np.str_("cupy"),
-                      longitudinal_bond_guard_method=np.str_(method),
-                      longitudinal_bond_guard_exact=np.str_(self.longitudinal_bond_guard_exact),
-                      longitudinal_bond_nb=np.int64(nb),
-                      longitudinal_bond_store_resident=np.str_(backend.placement))
-        assert tuple(values) == so_bond_archive.RUN_MEMBERS
-        self._so_run_members = values
+        # in the order of so_bond_archive.RUN_MEMBERS (the writer's key set)
+        self._so_run_members = dict(zip(so_bond_archive.RUN_MEMBERS, (
+            np.str_("cupy"), np.str_(method), np.str_(self.longitudinal_bond_guard_exact),
+            np.int64(nb), np.str_(backend.placement))))
         logger.info(flex_so_bond.T_RUN.format(method=method,
                                               exact=self.longitudinal_bond_guard_exact,
                                               nb=nb, store=backend.placement))

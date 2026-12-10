@@ -23,7 +23,7 @@ __all__ = ["SOBondFlexMap", "so_bond_flex_map", "flex_so_bond_rows", "SOBondFlex
            "SOBondMapDiagnostics", "so_bond_archive_pass", "host_archive_payload",
            "SOBondFlexSetup", "prepare_so_bond_flex", "SOBondBackendAdmission",
            "HOST_STORE_DEVICE_COMPUTE_AUTO", "admit_so_bond_flex_backend",
-           "map_transfer_estimate", "archive_transfer_estimate", "device_phase_need",
+           "map_transfer_estimate", "archive_transfer_estimate", "device_need_after_oom",
            "readmit_host_store_after_oom", "log_transfer_volume"]
 
 _ENTRY = 16                     # bytes per complex128 entry
@@ -1144,10 +1144,6 @@ HOST_STORE_DEVICE_COMPUTE_AUTO = False
 
 #: the share of the device memory reading a plan may use
 _DEVICE_SHARE = 0.9
-#: the smallest number of (frequency, k) blocks per batch "auto" accepts for
-#: a device store (the store must not force the batch below this floor;
-#: flex_bond.DEVICE_STORE_MIN_BLOCKS of the non-spin-orbital path)
-_DEVICE_STORE_MIN_BLOCKS = 4096
 
 T_PROVISIONAL = ("spin-orbital bond FLEX: gpu = true is set; the memory admission runs once the "
                  "backend is known")
@@ -1177,6 +1173,17 @@ T_OOM_NO_FALLBACK = ("longitudinal_bond_store = \"auto\": allocating the spin-or
                      "on the device failed ({exc}) and the host store does not fit the device "
                      "either (non-resident need {need:.4f} GiB against 0.9 * available "
                      "{cap:.4f} GiB now); run with gpu = false or reduce Nmat or the k grid.")
+T_GPU_REQUIRED_HOST_ONLY = (
+    "gpu_required = true: the spin-orbital bond FLEX does not fit the device "
+    "(longitudinal_bond_store = {req!r}: {reason}): device need {need:.4f} GiB at frequency "
+    "batch {nb} against 0.9 * available {cap:.4f} GiB, so it would compute on the host. Reduce "
+    "longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store = \"host\" (the bond "
+    "store in host memory, the computation on the device), or set gpu_required = false to "
+    "allow the host run.")
+T_OOM_NO_READING = ("longitudinal_bond_store = \"auto\": the device memory could not be queried "
+                    "after the device store failed to allocate; the host store is admitted "
+                    "against the admission's reading alone (the current-memory check is "
+                    "skipped).")
 T_RUN = ("spin-orbital bond FLEX on the device: guard_method {method}, guard_exact {exact}, "
          "frequency batch {nb}, bond store in {store} memory")
 T_OOM_FALLBACK = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond store on "
@@ -1209,8 +1216,10 @@ class SOBondBackendAdmission:
         The batch the host cap alone admits for the chosen placement (the
         cap of the batch search).
     device_need, device_cap : float or None
-        The device peak of the plan and ``0.9 x`` the reading (bytes);
-        ``None`` under host compute (``device_cap`` also without a reading).
+        The device peak of the plan (``None`` under host compute) and ``0.9
+        x`` the device reading (bytes; also kept when the CuPy admission
+        chose host compute; ``None`` on the numpy backend and without a
+        reading).
     store_reason : str
         Why the store lives where it does.
     device_available_snapshot : int or None
@@ -1415,8 +1424,8 @@ def log_transfer_volume(backend, log):
 
 
 def admit_so_bond_flex_backend(setup, *, compute, device_available, store_request, freq_batch,
-                               device_guard=True, log, _request_label=None,
-                               _host_reason=None):
+                               device_guard=True, log, gpu_required=False,
+                               _request_label=None, _host_reason=None, _no_host_only=False):
     """The ONE authoritative admission of a spin-orbital bond FLEX run, made
     once the backend is known and before any array of the solve moves to
     the device. Returns :class:`SOBondBackendAdmission`.
@@ -1439,14 +1448,16 @@ def admit_so_bond_flex_backend(setup, *, compute, device_available, store_reques
       2. ``store_request = "host"``, or ``"auto"`` with
          :data:`HOST_STORE_DEVICE_COMPUTE_AUTO`: the HOST store with device
          compute;
-      3. ``"auto"`` otherwise: the host admission (the run computes on the
-         host, :data:`T_HOST_ONLY`).
+      3. otherwise (``"auto"`` or ``"host"``): the host admission (the run
+         computes on the host, WARNING :data:`T_HOST_ONLY`); with
+         ``gpu_required`` this is refused instead
+         (:data:`T_GPU_REQUIRED_HOST_ONLY`, naming the device need, the
+         device cap and the remedies).
 
-      ``"device"`` when (1) fails and ``"host"`` when (2) fails are refused
-      with the plan's text at the smallest batch: the host over-cap text
-      when its host rows exceed the host cap, else
-      ``so_bond.DEVICE_OVER_TEXT`` (``"device"``: with the note
-      ``longitudinal_bond_store = "device" is set.``). Without a reading
+      ``"device"`` when (1) fails is refused with the plan's text at the
+      smallest batch: the host over-cap text when its host rows exceed the
+      host cap, else ``so_bond.DEVICE_OVER_TEXT`` with the note
+      ``longitudinal_bond_store = "device" is set.``. Without a reading
       ``"device"`` is refused (:data:`T_STORE_DEVICE_NO_READING`); otherwise
       the host store is taken with the device rows unchecked
       (:data:`T_NO_READING`).
@@ -1497,7 +1508,11 @@ def admit_so_bond_flex_backend(setup, *, compute, device_available, store_reques
         floor = None
         ok = found.nb is not None
         if ok and store_request == "auto":
-            floor = min(found.nb_cap, math.ceil(_DEVICE_STORE_MIN_BLOCKS / setup.plan_args["nvol"]))
+            # the smallest number of (frequency, k) blocks per batch "auto"
+            # accepts for a device store: the floor of the non-spin-orbital
+            # path (read at call time)
+            floor = min(found.nb_cap, math.ceil(flex_bond.DEVICE_STORE_MIN_BLOCKS
+                                                / setup.plan_args["nvol"]))
             ok = found.nb >= floor
         if ok:
             plan = _device_plan(setup, placement="device", nb=found.nb, caps=caps,
@@ -1526,14 +1541,23 @@ def admit_so_bond_flex_backend(setup, *, compute, device_available, store_reques
                                device_guard=device_guard)
             _log_device(setup, backend, freq_batch, req, log)
             return backend
-        if store_request == "host":
+        if _no_host_only:
+            # the re-admission after an out-of-memory failure: the solve is
+            # already on the device, so the plan's own refusal
             _refuse(setup, placement="host", freq_batch=freq_batch, caps=caps,
                     device_guard=device_guard, note=note)
-        why += "; the host store with device compute does not fit either ({})".format(
-            _why_not(found, dcap))
-    # "auto": the run computes on the host
+        host_why = _why_not(found, dcap)
+        why = host_why if why is None else (
+            why + "; the host store with device compute does not fit either ({})".format(
+                host_why))
+    # the run would compute on the host
+    if gpu_required:
+        last = found.last
+        raise ValueError(T_GPU_REQUIRED_HOST_ONLY.format(
+            req=req, reason=why, need=last.peak_device / so_bond._GIB, nb=last.nb,
+            cap=dcap / so_bond._GIB))
     adm = _host_admission(setup, freq_batch, log)
-    log.info(T_HOST_ONLY.format(req=req, reason=why, nb=adm.nb))
+    log.warning(T_HOST_ONLY.format(req=req, reason=why, nb=adm.nb))
     return SOBondBackendAdmission(
         admission=adm, compute="host", placement="host", nb_host=int(adm.nb), device_need=None,
         device_cap=dcap, store_reason=why, device_available_snapshot=snapshot,
@@ -1541,14 +1565,34 @@ def admit_so_bond_flex_backend(setup, *, compute, device_available, store_reques
         device_guard=bool(device_guard))
 
 
-def device_phase_need(plan):
-    """``1.25 x`` the largest device phase total of ``plan`` WITHOUT its
-    resident device rows (bytes): what a plan still needs on the device once
-    its resident arrays are allocated."""
+#: the resident device rows NOT yet allocated when the device store fails
+#: to allocate: Gamma_B (moved by the device context, after the store), the
+#: cuFFT plan work areas (made by the first bubble) and the device index
+#: arrays (built with the store and the context; the rest of
+#: device_bookkeeping, HEADER_ALLOWANCE, covers the headers of arrays that
+#: mostly exist already). The other resident rows (the H0 eigenpairs, the
+#: FLEX arrays and their tails) are allocated before the store
+_NOT_YET_ALLOCATED = ("gamma_b", "fft_plan_cache")
+
+
+def device_need_after_oom(plan):
+    """What ``plan`` (a host-store plan with device compute) still needs on
+    the device when its device store failed to allocate (bytes): ``1.25 x``
+    (the resident device rows not allocated yet -- ``gamma_b``,
+    ``fft_plan_cache`` and the index-array part of ``device_bookkeeping``
+    (``device_bookkeeping - HEADER_ALLOWANCE``) -- plus the largest
+    non-resident device phase total). The resident rows already allocated
+    (``eigenpairs``, ``flex_arrays``, ``green_tails`` and the header
+    allowance) are inside the current device usage and are not charged
+    again."""
+    pending = sum(b for ph, nm, b in plan.device_rows
+                  if ph == "resident" and nm in _NOT_YET_ALLOCATED)
+    pending += sum(max(0, b - HEADER_ALLOWANCE) for ph, nm, b in plan.device_rows
+                   if ph == "resident" and nm == "device_bookkeeping")
     phases = {ph for ph, _, _ in plan.device_rows if ph != "resident"}
-    if not phases:
-        return 0.0
-    return 1.25 * max(sum(b for ph, _, b in plan.device_rows if ph == p) for p in phases)
+    phase = max((sum(b for ph, _, b in plan.device_rows if ph == p) for p in phases),
+                default=0)
+    return 1.25 * (pending + phase)
 
 
 def readmit_host_store_after_oom(backend_adm, setup, *, log, exc=None):
@@ -1557,20 +1601,23 @@ def readmit_host_store_after_oom(backend_adm, setup, *, log, exc=None):
     plan with device compute is rebuilt against the SAME device reading
     (``backend_adm.device_available_snapshot``, taken before any array of
     the solve moved; the batch is searched again, and a refusal is the
-    plan's text), then the device must have room now for what that plan
-    still needs once its resident arrays are allocated
-    (:func:`device_phase_need` against ``0.9 x
-    backend.device_available_bytes()`` now; the resident arrays already
-    allocated are inside the current usage, so they are not charged twice);
-    otherwise ``ValueError`` (:data:`T_OOM_NO_FALLBACK`). Logs the plan's
-    lines again. Returns the new :class:`SOBondBackendAdmission`."""
+    plan's text, never host-only compute), then the device must have room
+    now for what that plan still needs (:func:`device_need_after_oom`
+    against ``0.9 x backend.device_available_bytes()`` now: the resident
+    arrays already allocated are inside the current usage and are not
+    charged twice, those not allocated yet are); otherwise ``ValueError``
+    (:data:`T_OOM_NO_FALLBACK`). When the device cannot be queried now the
+    check is skipped with a WARNING (:data:`T_OOM_NO_READING`). Logs the
+    plan's lines again. Returns the new :class:`SOBondBackendAdmission`."""
     new = admit_so_bond_flex_backend(
         setup, compute="device", device_available=backend_adm.device_available_snapshot,
         store_request="host", freq_batch=setup.freq_batch, device_guard=backend_adm.device_guard,
-        log=log, _request_label="auto", _host_reason=_REASON_OOM)
-    need = device_phase_need(new.admission.plan)
+        log=log, _request_label="auto", _host_reason=_REASON_OOM, _no_host_only=True)
+    need = device_need_after_oom(new.admission.plan)
     now = _bk.device_available_bytes()
-    if now is not None and need > _DEVICE_SHARE * now:
+    if now is None:
+        log.warning(T_OOM_NO_READING)
+    elif need > _DEVICE_SHARE * now:
         raise ValueError(T_OOM_NO_FALLBACK.format(exc=exc, need=need / so_bond._GIB,
                                                   cap=_DEVICE_SHARE * now / so_bond._GIB))
     return new
