@@ -49,10 +49,11 @@ from hwave.solver.eliashberg import bond as sc_bond
 from hwave.solver.eliashberg import so_solve as sc_so
 from hwave.solver.eliashberg import io as sc_io
 from hwave.solver.eliashberg import eigen as sc_eigen
-from hwave.solver import backend, bubble, so_pairing
+from hwave.solver import bubble, so_pairing
 from hwave.solver.eliashberg import dynamic as dyn
 from hwave.solver.eliashberg import dynamic_so as dso
 from hwave.solver.so_pairing import so_pairing_vertex, so_pairing_vertex_parts
+from tests.gpu_requirement import skip_unless_gpu
 from tests.heavy_tests import heavy
 import tests.test_sc_spin_orbital as S
 import tests.test_so_pairing_ed as E
@@ -1010,7 +1011,7 @@ class TestMemoryEstimate(unittest.TestCase):
         dso.check_memory(need, 0)
 
 
-@unittest.skipUnless(backend.gpu_available(), "needs CuPy with a CUDA device")
+@skip_unless_gpu(reason="needs CuPy with a CUDA device")
 class TestGPU(unittest.TestCase):
     """The device operator equals the host one (matvec to 1e-12, leading
     eigenvalue), on the complex-SOC chain."""

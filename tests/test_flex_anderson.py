@@ -10,6 +10,7 @@ import os
 
 import numpy as np
 import pytest
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _run_flex(mixing_scheme=None, depth=None, gpu=False, U=2.5, T=1.0,
@@ -85,11 +86,7 @@ def test_unknown_mixing_scheme_raises():
 
 def test_anderson_gpu_matches_cpu():
     """Anderson mixing under gpu=true must reproduce the CPU fixed point."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
     sol_c, gi_c = _run_flex(mixing_scheme="anderson", Lx=4, Ly=4, Nmat=32)
     sol_g, gi_g = _run_flex(mixing_scheme="anderson", Lx=4, Ly=4, Nmat=32,
                             gpu=True)

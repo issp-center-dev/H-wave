@@ -5,6 +5,7 @@ from unittest import mock
 import numpy as np
 
 from tests.eliashberg_bond_fixtures import physical_fixture
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _dev(fx):
@@ -630,7 +631,6 @@ class TestKernelUniform(unittest.TestCase):
                                delta=1e-8 * max(1.0, abs(lead)))
 
     def test_residency_modes_agree(self):                         # 10.1.6
-        from hwave.solver import backend
         from hwave.solver.eliashberg.bond_dynamic import BondPairKernel
         fx = physical_fixture(norb=2, shape=(4, 2, 1), nmat=4, beta=1.0)
         vert = _uniform_vertex(fx, "singlet")
@@ -643,9 +643,7 @@ class TestKernelUniform(unittest.TestCase):
         Ka = _kernel(fx, vert, residency="auto")
         self.assertEqual(Ka.residency, "host")
         np.testing.assert_allclose(Ka.matvec(phi), ref, atol=1e-13)
-        if not backend.gpu_available():
-            raise unittest.SkipTest("CUDA device required for the device residency")
-        import cupy
+        cupy = gpu_or_skip("CUDA device required for the device residency")
         Kd = BondPairKernel(vert, cupy.asarray(_g2(fx)), fx["view"], xp=cupy,
                             spatial_shape=fx["spatial_shape"], norb=2, beta=fx["beta"],
                             nfreq=4, residency="device", host_cap=10 ** 12,
@@ -1207,7 +1205,6 @@ class TestKernelIR(unittest.TestCase):
         Run with the bare vertex AND a retained constant, so the two
         frequency-flat terms (which live outside the hoisted blocks) are part
         of the comparison."""
-        from hwave.solver import backend
         from hwave.solver.eliashberg.bond_dynamic import (PairVertexAccumulator, BondPairKernel,
                                                   instantaneous_vertex)
         from hwave.solver.eliashberg.dynamic import calc_g2_dynamic, _ir_compress
@@ -1247,9 +1244,7 @@ class TestKernelIR(unittest.TestCase):
         Ka = kernel(np, G2, "auto")
         self.assertEqual(Ka.residency, "host")        # numpy has no separate device
         np.testing.assert_allclose(Ka.matvec(phi), ref, atol=1e-13)
-        if not backend.gpu_available():
-            raise unittest.SkipTest("CUDA device required for the device residency")
-        import cupy
+        cupy = gpu_or_skip("CUDA device required for the device residency")
         Kd = kernel(cupy, cupy.asarray(G2), "device")
         self.assertEqual(Kd.residency, "device")
         np.testing.assert_allclose(Kd.matvec(phi), ref, atol=1e-13)

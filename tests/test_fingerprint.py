@@ -13,13 +13,7 @@ from hwave.solver.so_records import compile_interaction
 from tests.so_bond_oracles import (BOND_MEMBERS, COMPILER_TABLES, EXPECTED_RPA_PRODUCER,
                                    PROVENANCE_MEMBERS, UNVERSIONED_REFUSAL_TEXT,
                                    V1_REFUSAL_TEXT, V2_ONLY_MEMBERS, closed_row)
-
-try:
-    import cupy
-    cupy.zeros(1)
-    _HAS_CUPY = True
-except Exception:  # pragma: no cover - no GPU
-    _HAS_CUPY = False
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _s(x):
@@ -305,8 +299,8 @@ class TestDigests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected"):
             fp.green_digest_blocks(2, 2, 2, lambda f0, f1, k0, k1: np.zeros((1, 1, 2, 2), complex))
 
-    @unittest.skipUnless(_HAS_CUPY, "cupy not available")
     def test_device_array_same_digest(self):
+        cupy = gpu_or_skip()
         g = _rand((1, 8, 6, 4, 4))
         self.assertEqual(fp.green_digest(cupy.asarray(g), "b_f_k_o_o_v1"),
                          fp.green_digest(g, "b_f_k_o_o_v1"))

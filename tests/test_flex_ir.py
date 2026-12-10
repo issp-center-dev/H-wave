@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from tests.gpu_requirement import gpu_or_skip
 
 try:
     import sparse_ir  # noqa: F401
@@ -250,11 +251,7 @@ def test_ir_with_anderson_mixing():
 
 
 def test_ir_gpu_matches_cpu():
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
     s_c, gi_c = _run(256, {'matsubara_basis': 'ir'}, iteration_max=10)
     s_g, gi_g = _run(256, {'matsubara_basis': 'ir', 'gpu': True},
                      iteration_max=10)

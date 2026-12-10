@@ -12,11 +12,7 @@ import unittest
 import numpy as np
 
 from hwave.solver.kgrid import reverse_fft_axes
-
-try:
-    import cupy as _cupy
-except ImportError:  # pragma: no cover - GPU-less environments
-    _cupy = None
+from tests.gpu_requirement import gpu_or_skip
 
 
 class TestReverseFftAxes(unittest.TestCase):
@@ -192,15 +188,10 @@ class TestCupyPath(unittest.TestCase):
     inside the transverse assembly's unflatten -> map -> flatten round
     trip, so exercise the helper and that round trip on device."""
 
-    @unittest.skipIf(_cupy is None, "cupy not installed")
     def test_reverse_fft_axes_on_device(self):
         # unittest-native skips throughout: CI runs this suite under
         # unittest, where pytest's Skipped exception counts as an ERROR.
-        cupy = _cupy
-        try:
-            cupy.zeros(1)
-        except Exception:
-            self.skipTest("cupy installed but no usable CUDA device")
+        cupy = gpu_or_skip()
 
         rng = np.random.default_rng(15)
         a = rng.standard_normal((60, 2, 2, 2, 2)) \

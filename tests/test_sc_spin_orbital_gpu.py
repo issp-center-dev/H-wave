@@ -44,6 +44,7 @@ from hwave.solver.eliashberg import so_solve as sc_so
 from hwave.solver import backend
 import tests.test_sc_spin_orbital as S
 from tests.strict_device import StrictFakeCupy
+from tests.gpu_requirement import gpu_or_skip
 
 #: Nmat of the dynamic runs (as the end-to-end tests of
 #: tests/test_eliashberg_dynamic_so.py)
@@ -533,8 +534,7 @@ class _RealDevice:
 
     @classmethod
     def setUpClass(cls):
-        if not backend.gpu_available():
-            raise unittest.SkipTest("no usable CUDA device / cupy")
+        gpu_or_skip()
 
     @contextlib.contextmanager
     def _device(self):

@@ -3,11 +3,12 @@ end-to-end run of the bond gate on both backends (spec 2026-09-17 section 5).
 
 Nothing here imports cupy at module import time: the whole module is
 collected on a CPU-only machine and every case is SKIPPED from
-``setUpClass`` (``unittest.SkipTest``) when
-:func:`hwave.solver.backend.gpu_available` says there is no usable CUDA
-device. That is a unittest-level skip on purpose -- ``python -m unittest
-discover`` is the gating runner, where a module-level ``pytest.skip``
-would degrade to a collection ERROR.
+``setUpClass`` (``unittest.SkipTest``, through
+:func:`tests.gpu_requirement.gpu_or_skip`; a failure under
+``HWAVE_REQUIRE_GPU=1``) when there is no usable CUDA device. That is
+a unittest-level skip on purpose -- ``python -m unittest discover`` is the
+gating runner, where a module-level ``pytest.skip`` would degrade to a
+collection ERROR.
 
 Tolerances. The two backends run the SAME algorithm on different BLAS /
 LAPACK / FFT implementations, so the results agree to floating-point
@@ -29,6 +30,7 @@ from unittest import mock
 
 import numpy as np
 
+from tests.gpu_requirement import gpu_or_skip
 from tests.heavy_tests import heavy
 from tests.test_flex_bond_dressing import _onsite_factors, _problem
 
@@ -81,11 +83,7 @@ class _GpuCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from hwave.solver import backend
-        if not backend.gpu_available():
-            raise unittest.SkipTest("no usable CUDA device / cupy")
-        import cupy
-        cls.cupy = cupy
+        cls.cupy = gpu_or_skip()
 
 
 class TestDressBatchEquivalence(_GpuCase):
