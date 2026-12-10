@@ -326,14 +326,16 @@ TOML形式
   以下のペアリングのオプションは使えず、GPU の経路は\ :ref:`flex_so_bond_gpu`\ のもので、
   アーカイブは\ :ref:`flex_so_bond_archive`\ のスピン軌道ボンドアーカイブです）・一様松原格子・
   副格子なし・偶数の\ ``Nmat``\ が必要。:ref:`flex_bond_hf`\ を参照）。\ ``longitudinal_bond_channels = true``\
-  （\ ``flex_hartree_fock = true``\ が前提）かつ\ ``gpu = true``\ の場合、
-  ドレッシング・有効相互作用・自己エネルギーの転送が GPU（CuPy）上で
-  実行されます。ボンド配列はホストメモリに置かれ、振動数バッチを1つずつ
+  （\ ``flex_hartree_fock = true``\ が前提）かつ\ ``gpu = true``\ の場合、非スピン軌道の
+  経路では、ドレッシング・有効相互作用・自己エネルギーの転送が GPU（CuPy）上で
+  実行されます。ボンド配列は（\ ``longitudinal_bond_store``\ でデバイスに置かない限り）
+  ホストメモリに置かれ、振動数バッチを1つずつ
   転送します。バッチ幅はホスト側の上限とデバイスの空きメモリの両方に
   照らして選ばれます（``longitudinal_bond_freq_batch``\ を指定すると
   両方に優先します。詳細は同キーの項を参照）。結果は丸め誤差の範囲で
-  CPU 実行と一致します。出力には\ ``longitudinal_bond_device``\ と
-  ``longitudinal_bond_nb``\ が記録されます。以下のボンド関連の補助キーは
+  CPU 実行と一致します。この経路の出力には\ ``longitudinal_bond_device``\ と
+  ``longitudinal_bond_nb``\ が記録されます。スピン軌道の経路には独自の GPU の受け入れ判定と
+  実行メンバーがあります（\ :ref:`flex_so_bond_gpu`\ ）。以下のボンド関連の補助キーは
   同じ意味を持ち、\ ``longitudinal_bond_output_full``\ と
   ``longitudinal_bond_freq_batch``\ は FLEX 専用です。
 

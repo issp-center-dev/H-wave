@@ -1267,9 +1267,11 @@ Memory
 
 The run is admitted once, before the Green function and any bond array are
 built; an admitted run is not refused later for memory (the dressing
-guard can still stop it). With ``gpu = true`` the admission waits until the
-backend is known and also checks the device memory (*Device memory* below
-and :ref:`flex_so_bond_gpu`). The estimate is
+guard can still stop it), except on the GPU, where the re-admission after
+an out-of-memory failure of the store's allocation can refuse the run
+(*Out of memory* in :ref:`flex_so_bond_gpu`). With ``gpu = true`` the
+admission waits until the backend is known and also checks the device
+memory (*Device memory* below and :ref:`flex_so_bond_gpu`). The estimate is
 :math:`1.25\times` the largest phase total (the arrays resident for the
 whole run plus those of one phase). The sizes below are in bytes, 16
 bytes per complex128 entry. The largest array is the store slot
@@ -1508,6 +1510,7 @@ Here ``S`` is the number of entries of one slot matrix (``ND^2`` dense,
    * - ``archive_bubble``, ``archive_dressing`` (with
        ``longitudinal_bond_output_full = true``)
      - the rows of ``bubble`` and of ``dressing`` without ``channel0_copy``
+       (with the store in host memory, ``x_batch_staged`` included)
      - as above (``archive_transfer`` has no device row)
 
 Both tables are logged at INFO level: the host table as in every run, the
@@ -1516,9 +1519,13 @@ device table as ``spin-orbital bond FLEX device plan (ESTIMATE): need
 batch <nb>`` followed by its rows.
 
 The peaks below are **estimated from the plan rows** for the cases of the
-host table above (GiB; ``nb = 16``, ``anderson_depth = 8``, no archive),
-for the two placements of the store. The host columns are the host table
-of the device run, against the host cap:
+host table above (GiB; ``nb = 16``, ``anderson_depth = 8``, two interaction
+types (``n_types = 2``: ``CoulombIntra`` and ``CoulombInter``), no
+archive), for the two placements of the store. The host columns are the
+host table of the device run, against the host cap. They are an **upper
+bound**: under device compute the FLEX rows of the host table (the
+Green-function and self-energy arrays, the transport and the Dyson phases)
+keep their CPU-run size, although that work runs on the device:
 
 .. list-table::
    :header-rows: 1
@@ -1528,10 +1535,10 @@ of the device run, against the host cap:
      - k grid
      - ``Nmat``
      - layout
-     - device store: device
-     - device store: host
-     - host store: device
-     - host store: host
+     - device peak, store on device
+     - host peak, store on device
+     - device peak, store on host
+     - host peak, store on host
    * - 1
      - 5
      - 32 x 32
@@ -1872,8 +1879,19 @@ eigendecomposition and the chemical-potential search (as in every FLEX GPU
 run), the self-energy mixing, the static RPA pole indicator (the
 :math:`\nu = 0` slice is copied to the host), the exact decompositions of
 the guard and the output files; the channel-0 blocks of chi0q and chiq are
-copied to the host on every map. The arithmetic is that of the CPU run,
-and the results agree with it to round-off.
+copied to the host on every map. The arithmetic is that of the CPU run.
+The test suite runs the device code on a stand-in for CuPy that computes
+with numpy, and checks that the maps, the archive pass and a whole run
+reproduce the CPU run to :math:`10^{-14}` relative to the size of each
+array (bit for bit for most arrays). On a real GPU the libraries round
+differently; the GPU tests accept a map within :math:`10^{-12}` (relative,
+for a dressing whose condition number :math:`\kappa` is at most
+:math:`10^2`) and chi0q, chiq and the self-energy of a run within
+:math:`10^{-10}\kappa`.
+
+.. The agreement measured on an NVIDIA A100-PCIE-40GB is added here
+   (largest relative difference per quantity, with kappa).
+
 
 **The admission.** It has two stages.
 
@@ -1931,7 +1949,9 @@ logs its settings at INFO level::
 
 **The transfer volume.** The admission logs the estimated host-device
 traffic, per SCF map and, when the run writes the bond archive, for the
-archive once (arrays of more than one dimension)::
+archive once. The figures count the arrays of more than one dimension
+(the blocks, batches and Green-function-sized arrays); scalars and small
+index vectors are left out::
 
    spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map <h2d> GiB host-to-device, <d2h> GiB device-to-host; the bond archive once: <ah2d> GiB host-to-device, <ad2h> GiB device-to-host
 
@@ -2011,9 +2031,12 @@ selects when this happens, with the rule of the non-spin-orbital GPU path:
   convergence criterion) is decomposed as under ``"always"``. When a map's
   minimum was not computed exactly, the ``guards:`` line reports ``bond
   cond_min spinful in bracket [<low>, <up>] (interval bound, no exact SVD;
-  smallest upper end at flat index <i>)`` instead of the value, and in the
-  packed layout the sectors of the smallest and largest singular value
-  are ``None``;
+  smallest upper end at flat index <i>)`` instead of the value: the exact
+  minimum lies in ``[<low>, <up>]`` and ``<i> = l * nvol + q`` is the
+  flattened (bosonic grid index, q-point) position of the smallest upper
+  bound, or ``n/a`` when no position was recorded. In the packed layout
+  the sectors of the smallest and largest singular value are then
+  ``None``;
 - ``"always"``: every map decomposes the selected blocks exactly.
 
 A refusal of the guard, and its message, do not depend on the mode. The

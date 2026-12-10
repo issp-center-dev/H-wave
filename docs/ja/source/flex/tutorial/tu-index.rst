@@ -1161,7 +1161,8 @@ GPU の設定の拒否は\ :ref:`flex_so_bond_gpu`\ にまとめています。
 
 計算の受け入れ判定は、Green 関数やボンドの配列を作る前に1回だけ行われ、受け入れた
 計算が後でメモリを理由に拒否されることはありません（ドレッシングのガードが止めることは
-あります）。\ ``gpu = true``\ では、受け入れ判定はバックエンドが決まるまで待ち、
+あります）。ただし GPU では、ストアの確保がメモリ不足で失敗した後の受け入れ直しが計算を
+拒否することがあります（\ :ref:`flex_so_bond_gpu`\ の「メモリ不足」）。\ ``gpu = true``\ では、受け入れ判定はバックエンドが決まるまで待ち、
 デバイスメモリも検査します（下の「デバイスメモリ」と\ :ref:`flex_so_bond_gpu`\ ）。見積もりは最大のフェーズ合計（計算全体で常駐する配列と、1つのフェーズの
 配列の和）の\ :math:`1.25`\ 倍です。以下の大きさの単位はバイトで、16 は complex128 の
 1成分のバイト数です。最大の配列は
@@ -1389,6 +1390,7 @@ false removes them.``\ という文が続きます。
    * - ``archive_bubble``\ 、\ ``archive_dressing``\
        （\ ``longitudinal_bond_output_full = true``\ のとき）
      - ``bubble``\ の行と、\ ``channel0_copy``\ を除く\ ``dressing``\ の行
+       （ストアをホストメモリに置くときは\ ``x_batch_staged``\ を含む）
      - 上と同じ（\ ``archive_transfer``\ にデバイスの行はありません）
 
 2つの表はどちらも INFO レベルで記録されます。ホストの表はすべての計算と同じく、
@@ -1397,9 +1399,12 @@ phase <phase> against 0.9 * available <cap> GiB at frequency batch <nb>``\ に�
 その行として記録されます。
 
 以下のピークは、上のホストの表の場合について\ **計画の行から見積もった値**\ です
-（GiB。\ ``nb = 16``\ 、\ ``anderson_depth = 8``\ 、アーカイブなし）。ストアの2つの
-置き場所について示します。ホストの列はデバイスで計算する計算のホストの表で、ホストの
-上限と比べられます。
+（GiB。\ ``nb = 16``\ 、\ ``anderson_depth = 8``\ 、相互作用の型は2つ
+（\ ``n_types = 2``\ : ``CoulombIntra``\ と\ ``CoulombInter``\ ）、アーカイブなし）。
+ストアの2つの置き場所について示します。ホストの列はデバイスで計算する計算のホストの表で、
+ホストの上限と比べられます。これは\ **上限値**\ です。デバイスで計算するとき、ホストの表の
+FLEX の行（Green 関数と自己エネルギーの配列、輸送と Dyson のフェーズ）は、その処理が
+デバイス上で行われるにもかかわらず CPU での計算と同じ大きさのまま数えられます。
 
 .. list-table::
    :header-rows: 1
@@ -1409,10 +1414,10 @@ phase <phase> against 0.9 * available <cap> GiB at frequency batch <nb>``\ に�
      - k 点
      - ``Nmat``
      - レイアウト
-     - デバイスのストア: デバイス
-     - デバイスのストア: ホスト
-     - ホストのストア: デバイス
-     - ホストのストア: ホスト
+     - デバイスのピーク（ストアはデバイス）
+     - ホストのピーク（ストアはデバイス）
+     - デバイスのピーク（ストアはホスト）
+     - ホストのピーク（ストアはホスト）
    * - 1
      - 5
      - 32 x 32
@@ -1749,7 +1754,16 @@ GPU での実行
 ポテンシャルの探索（すべての FLEX の GPU 計算と同じ）、自己エネルギーの混合、静的な
 RPA 極の指標（\ :math:`\nu = 0`\ のスライスをホストにコピーします）、ガードの厳密な
 分解、出力ファイルです。chi0q と chiq のチャネル 0 ブロックは写像ごとにホストに
-コピーされます。演算は CPU での計算と同じで、結果は丸め誤差の範囲で一致します。
+コピーされます。演算は CPU での計算と同じです。テストスイートは、numpy で計算する CuPy の
+代用品の上でデバイスのコードを実行し、写像、アーカイブのパス、計算全体が CPU での計算を
+各配列の大きさに対して相対\ :math:`10^{-14}`\ で再現することを確かめます（多くの配列は
+ビット単位で一致）。実際の GPU ではライブラリの丸めが異なります。GPU のテストは、写像を
+相対\ :math:`10^{-12}`\ 以内（条件数\ :math:`\kappa`\ が\ :math:`10^2`\ 以下のドレッシング
+について）、計算の chi0q、chiq、自己エネルギーを\ :math:`10^{-10}\kappa`\ 以内で
+受け入れます。
+
+.. NVIDIA A100-PCIE-40GB で測定した一致の程度をここに追加する
+   （量ごとの最大の相対差と kappa）。
 
 **受け入れ判定。** 2段階で行います。
 
@@ -1797,8 +1811,9 @@ checked (frequency batch <nb>).``\ ）。このとき\ ``"device"``\ は拒否�
    spin-orbital bond FLEX on the device: guard_method <method>, guard_exact <mode>, frequency batch <nb>, bond store in <device|host> memory
 
 **転送量。** 受け入れ判定は、ホストとデバイスの間の転送量の見積もりを、SCF の写像
-1回あたりと、ボンドアーカイブを書き出すときはアーカイブの1回分について記録します
-（2次元以上の配列）::
+1回あたりと、ボンドアーカイブを書き出すときはアーカイブの1回分について記録します。
+数えるのは2次元以上の配列（ブロック、バッチ、Green 関数の大きさの配列）で、スカラーや
+小さなインデックスのベクトルは含めません::
 
    spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map <h2d> GiB host-to-device, <d2h> GiB device-to-host; the bond archive once: <ah2d> GiB host-to-device, <ad2h> GiB device-to-host
 
@@ -1868,8 +1883,11 @@ a usable CuPy / CUDA device); this run uses numpy. Use "auto" or "host".``\ 。�
   最後の写像になり得る写像（\ ``IterationMax``\ 回目の写像と、収束判定を満たし得る
   写像）は\ ``"always"``\ と同じく分解します。写像の最小値を厳密に計算していないとき、
   ``guards:``\ 行には値の代わりに\ ``bond cond_min spinful in bracket [<low>, <up>]
-  (interval bound, no exact SVD; smallest upper end at flat index <i>)``\ が出て、
-  パックのレイアウトでは最小・最大の特異値のセクターは\ ``None``\ になります。
+  (interval bound, no exact SVD; smallest upper end at flat index <i>)``\ が出ます。
+  厳密な最小値は\ ``[<low>, <up>]``\ の範囲にあり、\ ``<i> = l * nvol + q``\ は上限が
+  最小となる（ボソン格子インデックス, :math:`q`\ 点）を平坦化した位置で、位置が記録されて
+  いないときは\ ``n/a``\ です。このときパックのレイアウトでは最小・最大の特異値の
+  セクターは\ ``None``\ になります。
 - ``"always"``\ : すべての写像で、選んだブロックを厳密に分解します。
 
 ガードの拒否とそのメッセージはモードによりません。ボンドアーカイブの最後の感受率の

@@ -391,15 +391,18 @@ that has no effect under the current settings.
   the archive is the spin-orbital bond archive of
   :ref:`flex_so_bond_archive`), the uniform Matsubara grid, no
   sublattice and an even ``Nmat``; see :ref:`flex_bond_hf`).
-  With ``longitudinal_bond_channels = true``
+  In the non-spin-orbital path, with ``longitudinal_bond_channels = true``
   (which requires ``flex_hartree_fock = true``) and ``gpu = true``,
   the dressing, the effective interaction and the self-energy
   transport run on the GPU (CuPy); the bond arrays stay in host memory
+  (unless ``longitudinal_bond_store`` puts them on the device)
   and one frequency batch is transferred at a time; the batch is
   chosen against both the host cap and the free device memory
   (``longitudinal_bond_freq_batch`` overrides both, see there). Results
-  agree with the CPU path to round-off; the outputs record
+  agree with the CPU path to round-off; the outputs of that path record
   ``longitudinal_bond_device`` and ``longitudinal_bond_nb``. The
+  spin-orbital path has its own GPU admission and run members
+  (:ref:`flex_so_bond_gpu`). The
   bond-specific companions below keep their meaning;
   ``longitudinal_bond_output_full`` and ``longitudinal_bond_freq_batch``
   are FLEX-only.
