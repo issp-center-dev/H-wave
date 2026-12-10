@@ -97,7 +97,7 @@ REPORT = os.environ.get("HWAVE_GPU_EQUIV_REPORT", "").strip().lower() \
 
 def _report(fmt, *args):
     if REPORT:
-        print(fmt % args)
+        print("\n[gpu-report] " + fmt % args)
 
 
 def rel(a, b):
