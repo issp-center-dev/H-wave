@@ -312,6 +312,13 @@ class FLEX(RPA):
     #: the admission of the spin-orbital bond FLEX (flex_so_bond.SOBondFlexAdmission);
     #: set by _phase_b_preflight
     _so_admission = None
+    #: gpu = true (#270): the prepared admission (flex_so_bond.SOBondFlexSetup),
+    #: the authoritative admission once the backend is known
+    #: (flex_so_bond.SOBondBackendAdmission) and the run members of a run
+    #: that computes on the device (empty otherwise); set by the solve
+    _so_setup = None
+    _so_backend = None
+    _so_run_members = None
     #: the longitudinal_bond_output_layout request of the spin-orbital bond
     #: archive (None: unset); set by _install_phase_b_keys
     _so_output_layout = None
@@ -333,6 +340,11 @@ class FLEX(RPA):
     #: the subject of every refusal / notice of the spin-orbital bond FLEX
     _SO_BOND_HEAD = ("[mode] enable_spin_orbital = true with [mode.param] "
                      "longitudinal_bond_channels = true (FLEX)")
+    #: the INFO of longitudinal_bond_guard_exact on a spin-orbital bond run
+    #: that computes on the host (the key acts on the device dressing only)
+    _SO_GUARD_EXACT_INFO = _SO_BOND_HEAD + (
+        ": longitudinal_bond_guard_exact has no effect (the spin-orbital dressing decomposes "
+        "every block exactly).")
     _SO_BOND_LAYOUT_IGNORED = (
         "[mode.param] so_bond_layout is used only with enable_spin_orbital = true and "
         "longitudinal_bond_channels = true; ignored.")
@@ -1634,6 +1646,14 @@ class FLEX(RPA):
         # the backend this solve actually runs on, for the bond provenance
         # members (the output block has no gpu_active of its own)
         self._bond_xp_name = "cupy" if gpu_active else "numpy"
+        if self._so_bond and self.use_gpu:
+            # the spin-orbital bond FLEX (#270): the one authoritative
+            # admission, before any array of the solve moves to the device;
+            # it may choose the host (then the solve runs on numpy)
+            xp = self._so_bond_backend_admission(xp)
+            if xp is np:
+                gpu_active = False
+                self._bond_xp_name = "numpy"
         if gpu_active:
             logger.info("FLEX: GPU backend active (CuPy); moving H0 "
                         "eigenpairs and interaction to the device.")
@@ -2017,6 +2037,9 @@ class FLEX(RPA):
         # the spin-orbital bond admission and its per-solve state (class
         # defaults None)
         self._so_admission = None
+        self._so_setup = None
+        self._so_backend = None
+        self._so_run_members = {}
         self._so_fp_green_map = None
         self._so_state_map = None
         self._so_dyson_where = None
@@ -2160,7 +2183,13 @@ class FLEX(RPA):
         """The admission of the spin-orbital bond FLEX (#270): its notices
         and :func:`hwave.solver.flex_so_bond.admit_so_bond_flex` (the one
         memory authority of the run; the non-spin-orbital estimate is not
-        made). Returns the :class:`~hwave.solver.flex_so_bond.SOBondFlexAdmission`."""
+        made). Returns the :class:`~hwave.solver.flex_so_bond.SOBondFlexAdmission`.
+
+        With ``gpu = true`` the admission waits for the backend: only
+        :func:`hwave.solver.flex_so_bond.prepare_so_bond_flex` runs here (kept
+        as ``self._so_setup``; nothing is refused on the plan rows) and
+        ``None`` is returned; :meth:`_so_bond_backend_admission` makes the
+        admission once the backend is known."""
         from hwave.solver import flex_so_bond
         logger.info("longitudinal_bond_channels with enable_spin_orbital: bond channels of "
                     "the single spinful channel; 'longitudinal' is historical")
@@ -2171,7 +2200,7 @@ class FLEX(RPA):
         transfer, extern = self._so_band_tables()[:2]
         n_types = sum(1 for t in (getattr(self._hf_tables, "inter_table", {}) or {}).values()
                       if t is not None)
-        adm = flex_so_bond.admit_so_bond_flex(
+        kw = dict(
             compiled=self.ham_info.so_context.compiled, transfer=transfer, extern=extern,
             cell=np.asarray(self.ham_info.param_ham["Geometry"]["rvec"]),
             shape=tuple(int(x) for x in self.lattice.shape), nmat=self.nmat,
@@ -2181,9 +2210,55 @@ class FLEX(RPA):
             mixing=self.mixing_scheme, n_types=n_types, log=logger,
             output_full=self.longitudinal_bond_output_full,
             output_layout=self._so_output_layout, max_iter=self.max_iter)
+        if self.use_gpu:
+            self._so_setup = flex_so_bond.prepare_so_bond_flex(**kw)
+            logger.info(flex_so_bond.T_PROVISIONAL)
+            adm = None
+        else:
+            adm = flex_so_bond.admit_so_bond_flex(**kw)
         logger.info("bond store: W is written over chibar in place (no later reader of "
                     "chibar; chibar_w archive: none)")
         return adm
+
+    def _so_bond_backend_admission(self, xp):
+        """The authoritative admission of a spin-orbital bond FLEX run with
+        ``gpu = true`` (#270), right after the backend is resolved and before
+        any array of the solve moves to the device:
+        :func:`hwave.solver.flex_so_bond.admit_so_bond_flex_backend` on the
+        prepared setup. ``xp`` is the backend's module.
+
+        * numpy (the GPU request fell back): today's host admission;
+          ``longitudinal_bond_store = "device"`` is refused first;
+        * CuPy: the cupy pool's free blocks are handed back to the driver,
+          the device memory is read once (kept as the admission's snapshot)
+          and the placement and batch are chosen against it.
+
+        Sets ``self._so_backend`` and ``self._so_admission``. Returns the
+        module the solve computes on: numpy when the admission chose the
+        host (the caller then switches the backend before any transfer).
+        A run that computes on the host says that
+        ``longitudinal_bond_guard_exact`` has no effect when it was set."""
+        from hwave.solver import flex_so_bond
+        setup = self._so_setup
+        request = self.longitudinal_bond_store
+        kw = dict(store_request=request, freq_batch=self.longitudinal_bond_freq_batch,
+                  device_guard=True, log=logger)
+        if xp is np:
+            if request == "device":
+                raise ValueError(flex_so_bond.T_STORE_DEVICE_NUMPY)
+            backend = flex_so_bond.admit_so_bond_flex_backend(
+                setup, compute="host", device_available=None, **kw)
+        else:
+            _bk.free_device_pool()
+            backend = flex_so_bond.admit_so_bond_flex_backend(
+                setup, compute="device", device_available=_bk.device_available_bytes(), **kw)
+        self._so_backend = backend
+        self._so_admission = backend.admission
+        if backend.compute == "host":
+            if self._phase_b_raw.get("so_guard_exact_set", False):
+                logger.info(FLEX._SO_GUARD_EXACT_INFO)
+            return np
+        return xp
 
     def _validate_phase_b_interactions(self):
         """Interaction admissibility shared by flex_hartree_fock and the

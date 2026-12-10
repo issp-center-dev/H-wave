@@ -17,6 +17,23 @@ out-of-memory diagnostic, the release of the cached device index arrays)
 and ``TestPrivateContracts`` the private helpers of the non-spin-orbital
 code this path relies on.
 
+The FLEX entry with ``gpu = true`` (``save_results`` included):
+
+* ``TestBackendAdmission`` -- ``flex_so_bond.admit_so_bond_flex_backend``
+  on a prepared setup: the candidates, the batch floor of ``"auto"``, the
+  host over-cap text, the device guard rows;
+* ``TestAdmissionStages`` -- the provisional preflight and the one
+  authoritative admission after the backend;
+* ``TestEntryFakeDevice`` (accounting fake) -- the device run equals the
+  host run (one map, converged), the run members, the archive, the decision
+  lines, the guard mode per map, the numpy fallback;
+* ``TestTransfersAndDigest`` -- the recorded transfers within the logged
+  estimates, the streamed per-map digest;
+* ``TestOutOfMemoryFallback`` -- the fallback to the host store when the
+  device store cannot be allocated;
+* ``TestStrictEntry`` -- the whole entry under the strict fake, both layouts
+  and placements.
+
 The stores are the production ones (``so_bond.open_store(plan, sector_map,
 xp=...)``): the dense ``flex_bond.BondBlockStore`` and the S_z-packed
 ``so_bond.PackedBondBlockStore``, on the device (placement device) or on the
@@ -31,6 +48,7 @@ import functools
 import gc
 import inspect
 import logging
+import os
 import types
 import unittest
 import weakref
@@ -44,6 +62,7 @@ from hwave.solver.so_bond import (PackedArrays, PackedBondBlockStore, plan_so_bo
                                   sz_sector_map)
 from hwave.solver.so_records import compile_interaction
 from tests import fake_device
+from tests import so_bond_flex_fixtures as X
 from tests.so_bond_fixtures import (C1A_NMAT_FAST, NOCAP, PB_TABLES_SZ, c1a_green, exact,
                                    random_packed)
 from tests.so_bond_oracles import CELL, FIXTURE_II, FIXTURE_SZ_RING
@@ -1292,3 +1311,201 @@ class _Null:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------------------
+# The FLEX entry on the device (gpu = true)
+# ---------------------------------------------------------------------------
+
+#: the entry fixture of each layout (4 x 4 mesh, B = 5, Nmat 16)
+ENTRY = {"dense": X.SOC_ALL_TYPES_CPH, "sz_packed": X.ZEEMAN_SZ_ALL}
+#: the longitudinal_bond_store request of each placement under device compute
+REQUEST = {"device": "device", "host": "host"}
+#: two maps (the first under "decide", the last always exact), one FFT worker
+ENTRY_PARAM = {"fft_workers": 1, "IterationMax": 2}
+#: the archive key of the [mode.param] table, in mixed case
+FULL = {"Longitudinal_Bond_Output_Full": True}
+#: the files of the entry rows that read their outputs
+FILES = ("green", "sigma", "chi0q", "chiq")
+#: the run members of a run that computed on the device
+RUN = ("longitudinal_bond_device", "longitudinal_bond_guard_method",
+       "longitudinal_bond_guard_exact", "longitudinal_bond_nb",
+       "longitudinal_bond_store_resident")
+GIB = float(2 ** 30)
+#: the texts of the admission on the GPU backend (literals: a changed text
+#: fails here)
+T_PROVISIONAL = ("spin-orbital bond FLEX: gpu = true is set; the memory admission runs once the "
+                 "backend is known")
+T_STORE_DEVICE = ("longitudinal_bond_store = {req!r}: the spin-orbital bond store is kept in "
+                  "DEVICE memory ({size:.4f} GiB, layout {layout}); frequency batch {nb}.")
+T_STORE_HOST = ("longitudinal_bond_store = {req!r}: the spin-orbital bond store is kept in HOST "
+                "memory ({size:.4f} GiB, layout {layout}): {reason}; the bubble, the dressing and "
+                "the transport run on the device; frequency batch {nb}.")
+T_HOST_ONLY = ("longitudinal_bond_store = {req!r}: the spin-orbital bond store does not fit on the "
+               "device ({reason}); this run computes on the host (numpy); frequency batch {nb}.")
+T_NO_READING = ("the GPU backend is active but the device memory could not be queried; the "
+                "spin-orbital bond store stays in host memory and the device rows are not checked "
+                "(frequency batch {nb}).")
+T_STORE_DEVICE_NO_READING = (
+    "[mode.param] longitudinal_bond_store = \"device\": the device memory could not be queried, "
+    "so the device store cannot be admitted. Use \"auto\" or \"host\".")
+T_STORE_DEVICE_NUMPY = (
+    "[mode.param] longitudinal_bond_store = \"device\" needs the GPU backend (gpu = true with a "
+    "usable CuPy / CUDA device); this run uses numpy. Use \"auto\" or \"host\".")
+T_DEVICE_TABLE = ("spin-orbital bond FLEX device plan (ESTIMATE): need {need:.4f} GiB in phase "
+                  "{phase} against 0.9 * available {cap:.4f} GiB at frequency batch {nb}\n")
+T_TRANSFER_VOLUME = ("spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map "
+                     "{h2d:.4f} GiB host-to-device, {d2h:.4f} GiB device-to-host")
+T_TRANSFER_ARCHIVE = ("; the bond archive once: {ah2d:.4f} GiB host-to-device, {ad2h:.4f} GiB "
+                      "device-to-host")
+T_RUN = ("spin-orbital bond FLEX on the device: guard_method {method}, guard_exact {exact}, "
+         "frequency batch {nb}, bond store in {store} memory")
+T_OOM_FALLBACK = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond store on "
+                  "the device failed ({exc}); it is kept in HOST memory instead. Nothing was "
+                  "computed yet, so the run is otherwise unchanged.")
+T_OOM_NO_FALLBACK_HEAD = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond "
+                          "store on the device failed (")
+T_GUARD_EXACT = ("[mode] enable_spin_orbital = true with [mode.param] longitudinal_bond_channels "
+                 "= true (FLEX): longitudinal_bond_guard_exact has no effect (the spin-orbital "
+                 "dressing decomposes every block exactly).")
+T_DEVICE_OVER_HEAD = "spin-orbital bond FLEX needs an estimated device peak of"
+T_HOST_OVER_HEAD = "spin-orbital bond FLEX needs an estimated peak of"
+
+
+def _gpu(store="auto"):
+    return {"GPU": True, "Longitudinal_Bond_Store": store}
+
+
+def _no_cupy():
+    """The backend without CuPy (``gpu = true`` falls back to numpy)."""
+    def missing():
+        raise ImportError("no cupy (test)")
+    return mock.patch.object(backend, "_import_cupy", missing)
+
+
+def _messages(run, level=None):
+    return [r.getMessage() for r in run.records if level is None or r.levelname == level]
+
+
+def _load(path):
+    with np.load(path, allow_pickle=False) as z:
+        return {k: z[k] for k in z.files}
+
+
+def _outputs(run):
+    return {name: _load(os.path.join(run.out, name + ".npz")) for name in FILES}
+
+
+def _assert_same_members(tc, got, want, what, skip=()):
+    """Every member of ``want`` (but ``skip``) equal in ``got``: bitwise on
+    numpy 2; on numpy < 2 (whose batched products are not run-to-run
+    reproducible) floating members within ``TOL`` (relative) and the
+    digests (``fp_*``, hashes of those values) not compared."""
+    tc.assertEqual(sorted(set(got) - set(skip)), sorted(set(want) - set(skip)), what)
+    for k in want:
+        if k in skip or (not NUMPY2 and str(k).startswith("fp_")):
+            continue
+        a, b = np.asarray(got[k]), np.asarray(want[k])
+        if NUMPY2 or a.dtype.kind not in "fc":
+            np.testing.assert_array_equal(a, b, err_msg="{}: {}".format(what, k))
+        else:
+            finite = np.abs(b[np.isfinite(b)]) if b.size else np.zeros(0)
+            scale = max(1.0, float(np.max(finite))) if finite.size else 1.0
+            np.testing.assert_allclose(a, b, rtol=0.0, atol=TOL * scale, equal_nan=True,
+                                       err_msg="{}: {}".format(what, k))
+
+
+def _setup_of(layout, param=None):
+    """The prepared admission (``SOBondFlexSetup``) of the entry fixture of
+    ``layout`` with ``param`` (no cap unless set)."""
+    import tempfile
+    par = {"longitudinal_bond_memory_cap_gb": 0, "GPU": True}
+    par.update(param or {})
+    with tempfile.TemporaryDirectory() as d:
+        s, gi = X.build_solver(X.write_flex_case(d, ENTRY.get(layout, layout), param=par))
+        s.use_gpu = True
+        s._phase_b_reset(gi)
+        s._phase_b_preflight(gi)
+        return s._so_setup
+
+
+def _plan(setup, placement, nb, device_guard=True):
+    """A quiet device-compute plan of ``setup`` (unlimited caps)."""
+    return flex_so_bond._device_plan(setup, placement=placement, nb=nb,
+                                     caps=so_bond.SOBondCaps(None, None, None),
+                                     device_guard=device_guard, log_summary=False)
+
+
+class TestBackendAdmission(unittest.TestCase):
+    """``flex_so_bond.admit_so_bond_flex_backend`` on a prepared setup: the
+    candidates, the batch floor of ``"auto"``, the refusal texts."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.st = _setup_of("sz_packed")
+        cls.log = logging.getLogger("test.flex_so_bond_device")
+
+    def admit(self, request, free, **kw):
+        return flex_so_bond.admit_so_bond_flex_backend(
+            self.st, compute="device", device_available=free, store_request=request,
+            freq_batch=None, log=self.log, **kw)
+
+    def test_host_compute_is_the_host_admission(self):
+        b = flex_so_bond.admit_so_bond_flex_backend(
+            self.st, compute="host", device_available=None, store_request="auto",
+            freq_batch=None, log=self.log)
+        want = flex_so_bond._host_admission(self.st, None, self.log)
+        self.assertEqual((b.compute, b.placement, b.map_transfer, b.archive_transfer),
+                         ("host", "host", (0, 0), (0, 0)))
+        self.assertEqual(b.admission.plan, want.plan)
+        self.assertEqual(b.admission.plan.compute, "host")
+
+    def test_auto_floor(self):
+        """The device store fits only below the batch the host cap admits
+        (16, the floor here: min(16, ceil(4096 / 16))): "auto" computes on
+        the host (or, with the host-store rule, keeps the device compute with
+        the host store), "device" takes the device store at the smaller
+        batch."""
+        d16, d8 = _plan(self.st, "device", 16), _plan(self.st, "device", 8)
+        free = int(0.5 * (d16.peak_device + d8.peak_device) / 0.9)
+        b = self.admit("auto", free)
+        self.assertEqual((b.compute, b.placement), ("host", "host"))
+        self.assertIn("it fits at frequency batch 8 only, below the floor 16", b.store_reason)
+        b = self.admit("device", free)
+        self.assertEqual((b.compute, b.placement, b.admission.nb), ("device", "device", 8))
+        with mock.patch.object(flex_so_bond, "HOST_STORE_DEVICE_COMPUTE_AUTO", True):
+            b = self.admit("auto", free)
+        self.assertEqual((b.compute, b.placement), ("device", "host"))
+        self.assertEqual(b.admission.nb, 8)
+        # a device that admits batch 16: the device store
+        b = self.admit("auto", 2 ** 40)
+        self.assertEqual((b.compute, b.placement, b.admission.nb, b.nb_host),
+                         ("device", "device", 16, 16))
+        self.assertEqual(b.device_available_snapshot, 2 ** 40)
+        self.assertEqual(b.device_cap, 0.9 * 2 ** 40)
+        self.assertEqual(b.device_reading_source, "memGetInfo+pool")
+
+    def test_host_cap_in_every_candidate(self):
+        """The host rows over the host cap at every batch: the host
+        over-cap text, never the device text (the device is ample)."""
+        st = _setup_of("sz_packed", {"Longitudinal_Bond_Memory_Cap_GB": 1e-6})
+        for request in ("auto", "device", "host"):
+            with self.subTest(request=request), self.assertRaises(ValueError) as cm:
+                flex_so_bond.admit_so_bond_flex_backend(
+                    st, compute="device", device_available=2 ** 40, store_request=request,
+                    freq_batch=None, log=self.log)
+            text = str(cm.exception)
+            self.assertTrue(text.startswith(T_HOST_OVER_HEAD), text)
+            self.assertIn("[mode.param] longitudinal_bond_memory_cap_gb", text)
+            self.assertIn(flex_so_bond._REMEDY_AUTO, text)
+
+    def test_device_guard_rows(self):
+        on = _plan(self.st, "device", 16, device_guard=True)
+        off = _plan(self.st, "device", 16, device_guard=False)
+        rows = {(ph, nm): b for ph, nm, b in on.device_rows}
+        self.assertGreater(rows[("dressing", "guard_workspace")], 0)
+        self.assertEqual({b for ph, nm, b in off.device_rows if nm == "guard_workspace"}, {0})
+        b = self.admit("auto", 2 ** 40, device_guard=False)
+        self.assertFalse(b.device_guard)
+        self.assertEqual({x for ph, nm, x in b.admission.plan.device_rows
+                          if nm == "guard_workspace"}, {0})

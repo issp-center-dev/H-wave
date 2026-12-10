@@ -20,7 +20,11 @@ __all__ = ["SOBondFlexMap", "so_bond_flex_map", "flex_so_bond_rows", "SOBondFlex
            "admit_so_bond_flex", "CAP_KEY", "MAX_SHELLS_KEY", "FREQ_BATCH_CANDIDATES",
            "flex_so_bond_device_rows", "IndexCacheSpec", "DEVICE_INDEX_CACHE",
            "HEADER_ALLOWANCE", "device_bookkeeping_bytes", "SOBondDeviceContext",
-           "SOBondMapDiagnostics", "so_bond_archive_pass", "host_archive_payload"]
+           "SOBondMapDiagnostics", "so_bond_archive_pass", "host_archive_payload",
+           "SOBondFlexSetup", "prepare_so_bond_flex", "SOBondBackendAdmission",
+           "HOST_STORE_DEVICE_COMPUTE_AUTO", "admit_so_bond_flex_backend",
+           "map_transfer_estimate", "archive_transfer_estimate", "device_phase_need",
+           "readmit_host_store_after_oom", "log_transfer_volume"]
 
 _ENTRY = 16                     # bytes per complex128 entry
 #: the per-map Green-function digest hashes at most this many bytes per copy
@@ -952,41 +956,40 @@ class SOBondFlexAdmission(NamedTuple):
     archive: object = None
 
 
-def admit_so_bond_flex(*, compiled, transfer, extern, cell, shape, nmat, max_shells,
-                       layout_request, cap_raw, freq_batch, depth, mixing, n_types, log,
-                       output_full=False, output_layout=None, max_iter=1):
-    """The :class:`SOBondFlexAdmission` of a spin-orbital bond FLEX run.
+class SOBondFlexSetup(NamedTuple):
+    """What the admission of a spin-orbital bond FLEX run knows before any
+    plan is built (:func:`prepare_so_bond_flex`): the bond topology and its
+    slot geometry, the layout and its reason line, the S_z sector map
+    (packed layout; ``None`` dense), the resolved host cap, the bond
+    provenance, the sector-Dyson flag, the archive layout (or ``None``),
+    the keyword arguments of :func:`hwave.solver.so_bond.plan_so_bond`
+    shared by every plan of the run (``plan_args``: everything except
+    ``caps``, ``nb``, the remedy note and the device arguments) and the set
+    frequency batch (``None``: chosen by the admission)."""
+    topo: object
+    geom: object
+    layout: str
+    reason: str
+    sector_map: object
+    caps: object
+    bond_inputs: object
+    sector_dyson: bool
+    archive: object
+    plan_args: dict
+    freq_batch: Optional[int] = None
 
-    ``compiled`` is the run's compiled interaction, ``transfer`` / ``extern``
-    its pre-fold Transfer and Extern tables, ``cell`` the lattice vectors
-    (rows; the Geometry ``rvec``), ``shape`` the k mesh, ``nmat`` the
-    Matsubara count, ``max_shells`` the shell cutoff (``None``: every
-    shell), ``layout_request`` the ``so_bond_layout`` value (``None``:
-    ``"auto"``), ``cap_raw`` the raw memory cap in GiB (``None``: ``0.8 x``
-    available, :func:`hwave.solver.so_bond.resolve_host_cap`),
-    ``freq_batch`` the set frequency batch (``None``: the largest of
-    :data:`FREQ_BATCH_CANDIDATES` not above ``nmat`` whose peak fits the
-    cap), ``depth`` / ``mixing`` / ``n_types`` the SCF rows' parameters
-    (:func:`flex_so_bond_rows`).
 
-    ``output_full`` is ``longitudinal_bond_output_full``, ``output_layout``
-    the ``longitudinal_bond_output_layout`` request (``None`` when unset)
-    and ``max_iter`` the ``IterationMax`` of the run. With ``output_full``
-    and ``max_iter > 0`` the run writes the bond archive: its output layout
-    is chosen once the cap is resolved
-    (:func:`hwave.solver.so_bond_archive.archive_layout`; an explicit
-    ``"npz"`` above the small-array bound is refused here, before any bond
-    array exists), and every plan is built with ``keep_chi = True`` and the
-    archive rows (:func:`flex_so_bond_rows` ``archive=``); an over-cap
-    refusal in an archive phase names the key that adds them. With
-    ``output_full`` and ``max_iter = 0`` no archive is written (one INFO).
-
-    Logs (on ``log``) the B = 1 notice, the layout's reason line, the cap,
-    the auto-selected batch, the forced sidecar layout of the archive and
-    the no-archive notice of ``max_iter = 0``. An over-cap run is refused
-    with :func:`hwave.solver.so_bond.plan_so_bond`'s text, which names how
-    the batch was chosen; no other exception of a candidate plan is
-    caught."""
+def prepare_so_bond_flex(*, compiled, transfer, extern, cell, shape, nmat, max_shells,
+                         layout_request, cap_raw, freq_batch, depth, mixing, n_types, log,
+                         output_full=False, output_layout=None, max_iter=1):
+    """The first stage of the admission of a spin-orbital bond FLEX run
+    (the arguments are those of :func:`admit_so_bond_flex`): the topology,
+    the slot geometry, the layout and its reason line, the sector map, the
+    cap, the archive layout and the sector-Dyson flag, with their notices
+    (the B = 1 notice, the layout's reason line, the cap, the no-archive
+    notice of ``max_iter = 0``). No plan is built, so nothing is refused on
+    the plan rows; an explicit ``"npz"`` archive above the small-array
+    bound is refused here. Returns :class:`SOBondFlexSetup`."""
     nd = 2 * int(compiled.norb_phys)
     topo, bond_inputs, _ = so_bond.bond_run(compiled, cell, max_shells)
     shape = tuple(int(x) for x in shape)
@@ -1027,8 +1030,31 @@ def admit_so_bond_flex(*, compiled, transfer, extern, cell, shape, nmat, max_she
         # the archive's final susceptibility pass dresses chibar in place
         # (keep_chi); its phases are named in an over-cap refusal
         common.update(keep_chi=True, archive_remedy=so_bond_archive.T_REMEDY_ARCHIVE)
+    sector_dyson = bool(so_bond.input_conserves_sz(transfer, extern, compiled,
+                                                   compiled.norb_phys).conserving)
+    return SOBondFlexSetup(topo, geom, layout, reason, sector_map, caps, bond_inputs,
+                           sector_dyson, arch, common,
+                           None if freq_batch is None else int(freq_batch))
+
+
+def _batches(setup, freq_batch):
+    """The frequency batches an admission tries, largest first, and the
+    remedy note of its over-cap refusal."""
     if freq_batch is None:
-        candidates = [n for n in FREQ_BATCH_CANDIDATES if n <= nmat]
+        nmat = setup.plan_args["nmat"]
+        return [n for n in FREQ_BATCH_CANDIDATES if n <= nmat], _REMEDY_AUTO
+    nb = int(freq_batch)
+    return [nb], (_REMEDY_SET_1 if nb == 1 else _REMEDY_SET.format(nb=nb))
+
+
+def _host_admission(setup, freq_batch, log):
+    """The host plan of today's admission (the arithmetic and the texts of
+    :func:`admit_so_bond_flex`): the largest batch whose host peak fits
+    (or the set one), the admitting plan, its notices."""
+    common = setup.plan_args
+    caps = setup.caps
+    candidates, note = _batches(setup, freq_batch)
+    if freq_batch is None:
         nb = candidates[-1]
         unlimited = so_bond.SOBondCaps(None, None, None)
         for n in candidates:
@@ -1038,18 +1064,513 @@ def admit_so_bond_flex(*, compiled, transfer, extern, cell, shape, nmat, max_she
             if caps.host_bytes is None or trial.peak_host <= caps.host_bytes:
                 nb = n
                 break
-        note = _REMEDY_AUTO
     else:
-        nb = int(freq_batch)
-        note = _REMEDY_SET_1 if nb == 1 else _REMEDY_SET.format(nb=nb)
+        nb = candidates[0]
     plan = so_bond.plan_so_bond(caps=caps, nb=nb, remedy_note=note, **common)
+    _log_plan_notices(setup, plan, freq_batch, log)
+    return _admission(setup, plan)
+
+
+def _log_plan_notices(setup, plan, freq_batch, log):
     if freq_batch is None:
         log.info(_NB_INFO.format(nb=plan.nb))
+    arch = setup.archive
     if arch is not None and arch.forced:
+        from . import so_bond_archive
         log.info(so_bond_archive.T_FORCED.format(
             member=arch.member, size=so_bond_archive.format_bytes(arch.member_bytes),
             bound=so_bond_archive.format_bytes(arch.bound)))
-    sector_dyson = bool(so_bond.input_conserves_sz(transfer, extern, compiled,
-                                                   compiled.norb_phys).conserving)
-    return SOBondFlexAdmission(topo, geom, layout, reason, sector_map, plan, caps, bond_inputs,
-                               int(plan.nb), sector_dyson, arch)
+
+
+def _admission(setup, plan):
+    return SOBondFlexAdmission(setup.topo, setup.geom, setup.layout, setup.reason,
+                               setup.sector_map, plan, setup.caps, setup.bond_inputs,
+                               int(plan.nb), setup.sector_dyson, setup.archive)
+
+
+def admit_so_bond_flex(*, compiled, transfer, extern, cell, shape, nmat, max_shells,
+                       layout_request, cap_raw, freq_batch, depth, mixing, n_types, log,
+                       output_full=False, output_layout=None, max_iter=1):
+    """The :class:`SOBondFlexAdmission` of a spin-orbital bond FLEX run
+    that computes on the host: :func:`prepare_so_bond_flex`, then the host
+    plan.
+
+    ``compiled`` is the run's compiled interaction, ``transfer`` / ``extern``
+    its pre-fold Transfer and Extern tables, ``cell`` the lattice vectors
+    (rows; the Geometry ``rvec``), ``shape`` the k mesh, ``nmat`` the
+    Matsubara count, ``max_shells`` the shell cutoff (``None``: every
+    shell), ``layout_request`` the ``so_bond_layout`` value (``None``:
+    ``"auto"``), ``cap_raw`` the raw memory cap in GiB (``None``: ``0.8 x``
+    available, :func:`hwave.solver.so_bond.resolve_host_cap`),
+    ``freq_batch`` the set frequency batch (``None``: the largest of
+    :data:`FREQ_BATCH_CANDIDATES` not above ``nmat`` whose peak fits the
+    cap), ``depth`` / ``mixing`` / ``n_types`` the SCF rows' parameters
+    (:func:`flex_so_bond_rows`).
+
+    ``output_full`` is ``longitudinal_bond_output_full``, ``output_layout``
+    the ``longitudinal_bond_output_layout`` request (``None`` when unset)
+    and ``max_iter`` the ``IterationMax`` of the run. With ``output_full``
+    and ``max_iter > 0`` the run writes the bond archive: its output layout
+    is chosen once the cap is resolved
+    (:func:`hwave.solver.so_bond_archive.archive_layout`; an explicit
+    ``"npz"`` above the small-array bound is refused here, before any bond
+    array exists), and every plan is built with ``keep_chi = True`` and the
+    archive rows (:func:`flex_so_bond_rows` ``archive=``); an over-cap
+    refusal in an archive phase names the key that adds them. With
+    ``output_full`` and ``max_iter = 0`` no archive is written (one INFO).
+
+    Logs (on ``log``) the B = 1 notice, the layout's reason line, the cap,
+    the auto-selected batch, the forced sidecar layout of the archive and
+    the no-archive notice of ``max_iter = 0``. An over-cap run is refused
+    with :func:`hwave.solver.so_bond.plan_so_bond`'s text, which names how
+    the batch was chosen; no other exception of a candidate plan is
+    caught."""
+    setup = prepare_so_bond_flex(
+        compiled=compiled, transfer=transfer, extern=extern, cell=cell, shape=shape,
+        nmat=nmat, max_shells=max_shells, layout_request=layout_request, cap_raw=cap_raw,
+        freq_batch=freq_batch, depth=depth, mixing=mixing, n_types=n_types, log=log,
+        output_full=output_full, output_layout=output_layout, max_iter=max_iter)
+    return _host_admission(setup, setup.freq_batch, log)
+
+
+# ---------------------------------------------------------------------------
+# The admission on the GPU backend
+# ---------------------------------------------------------------------------
+
+#: whether ``longitudinal_bond_store = "auto"`` takes the host store with
+#: device compute when the device store does not fit (instead of computing
+#: on the host); set from the wall-time benchmark of the three modes
+HOST_STORE_DEVICE_COMPUTE_AUTO = False
+
+#: the share of the device memory reading a plan may use
+_DEVICE_SHARE = 0.9
+#: the smallest number of (frequency, k) blocks per batch "auto" accepts for
+#: a device store (the store must not force the batch below this floor;
+#: flex_bond.DEVICE_STORE_MIN_BLOCKS of the non-spin-orbital path)
+_DEVICE_STORE_MIN_BLOCKS = 4096
+
+T_PROVISIONAL = ("spin-orbital bond FLEX: gpu = true is set; the memory admission runs once the "
+                 "backend is known")
+T_DEVICE_TABLE = ("spin-orbital bond FLEX device plan (ESTIMATE): need {need:.4f} GiB in phase "
+                  "{phase} against 0.9 * available {cap:.4f} GiB at frequency batch {nb}\n{table}")
+T_STORE_DEVICE = ("longitudinal_bond_store = {req!r}: the spin-orbital bond store is kept in "
+                  "DEVICE memory ({size:.4f} GiB, layout {layout}); frequency batch {nb}.")
+T_STORE_HOST = ("longitudinal_bond_store = {req!r}: the spin-orbital bond store is kept in HOST "
+                "memory ({size:.4f} GiB, layout {layout}): {reason}; the bubble, the dressing and "
+                "the transport run on the device; frequency batch {nb}.")
+T_HOST_ONLY = ("longitudinal_bond_store = {req!r}: the spin-orbital bond store does not fit on the "
+               "device ({reason}); this run computes on the host (numpy); frequency batch {nb}.")
+T_NO_READING = ("the GPU backend is active but the device memory could not be queried; the "
+                "spin-orbital bond store stays in host memory and the device rows are not checked "
+                "(frequency batch {nb}).")
+T_STORE_DEVICE_NO_READING = (
+    "[mode.param] longitudinal_bond_store = \"device\": the device memory could not be queried, "
+    "so the device store cannot be admitted. Use \"auto\" or \"host\".")
+T_STORE_DEVICE_NUMPY = (
+    "[mode.param] longitudinal_bond_store = \"device\" needs the GPU backend (gpu = true with a "
+    "usable CuPy / CUDA device); this run uses numpy. Use \"auto\" or \"host\".")
+T_TRANSFER_VOLUME = ("spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map "
+                     "{h2d:.4f} GiB host-to-device, {d2h:.4f} GiB device-to-host")
+T_TRANSFER_VOLUME_ARCHIVE = ("; the bond archive once: {ah2d:.4f} GiB host-to-device, "
+                             "{ad2h:.4f} GiB device-to-host")
+T_OOM_NO_FALLBACK = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond store "
+                     "on the device failed ({exc}) and the host store does not fit the device "
+                     "either (non-resident need {need:.4f} GiB against 0.9 * available "
+                     "{cap:.4f} GiB now); run with gpu = false or reduce Nmat or the k grid.")
+T_RUN = ("spin-orbital bond FLEX on the device: guard_method {method}, guard_exact {exact}, "
+         "frequency batch {nb}, bond store in {store} memory")
+T_OOM_FALLBACK = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond store on "
+                  "the device failed ({exc}); it is kept in HOST memory instead. Nothing was "
+                  "computed yet, so the run is otherwise unchanged.")
+#: the remedy note of a refused explicit device store
+_REMEDY_DEVICE_STORE = "longitudinal_bond_store = \"device\" is set."
+#: the reasons of the decision lines
+_REASON_REQUESTED = "longitudinal_bond_store = \"host\" is set"
+_REASON_OOM = "allocating the device store failed"
+_REASON_NO_READING = "no device memory reading"
+_READING_SOURCE = "memGetInfo+pool"
+
+
+@dataclasses.dataclass(frozen=True)
+class SOBondBackendAdmission:
+    """The authoritative admission of a spin-orbital bond FLEX run once the
+    backend is known (:func:`admit_so_bond_flex_backend`).
+
+    Fields
+    ------
+    admission : SOBondFlexAdmission
+        The admission (its ``plan`` is the plan of the chosen compute and
+        placement, ``nb`` its batch).
+    compute, placement : str
+        ``"host"`` or ``"device"``: where the solve computes and where the
+        bond store lives (``placement = "device"`` needs ``compute =
+        "device"``).
+    nb_host : int
+        The batch the host cap alone admits for the chosen placement (the
+        cap of the batch search).
+    device_need, device_cap : float or None
+        The device peak of the plan and ``0.9 x`` the reading (bytes);
+        ``None`` under host compute (``device_cap`` also without a reading).
+    store_reason : str
+        Why the store lives where it does.
+    device_available_snapshot : int or None
+        The device reading the admission was made against (bytes), taken
+        before any array of the solve moved to the device.
+    device_reading_source : str
+        ``"memGetInfo+pool"`` or ``"none"``.
+    map_transfer, archive_transfer : tuple
+        :func:`map_transfer_estimate` (per SCF map) and
+        :func:`archive_transfer_estimate` (once), ``(h2d, d2h)`` bytes;
+        ``(0, 0)`` under host compute.
+    device_guard : bool
+        Whether the dressing guard runs on the device (``False``: the exact
+        gather of every guarded block runs on the host, the map's
+        ``guard_method = "svd"``)."""
+    admission: object
+    compute: str
+    placement: str
+    nb_host: int
+    device_need: Optional[float]
+    device_cap: Optional[float]
+    store_reason: str
+    device_available_snapshot: Optional[int]
+    device_reading_source: str
+    map_transfer: tuple
+    archive_transfer: tuple
+    device_guard: bool = True
+
+
+def _slot_entries(plan):
+    return so_bond._layout_entries(plan.layout, plan.B, plan.nd)
+
+
+def map_transfer_estimate(plan, *, placement):
+    """The host <-> device traffic of ONE SCF map of a device solve, bytes
+    of arrays with more than one dimension: ``(h2d, d2h)``.
+
+    With ``S`` the entries of one code-slot matrix, ``P = nd**2``, ``G = 16
+    nmat nvol nd**2`` and the slot ``U = 16 nmat nvol S``: a device store
+    ``h2d = 0``, ``d2h = 2 * 16 nmat nvol P**2 + 16 nvol S + U + 5 G`` (the
+    channel-0 blocks of chibar_B and chi_B; the static slice of the pole
+    indicator; the exact blocks the guard gathers, at most every block; the
+    self-energy, the density's copy of the Green function, the two residual
+    copies and the streamed digest). A host store adds ``2 U`` each way
+    (in: the dressing batches and the W sector pieces of the transport;
+    out: the bubble's sector pieces and the W batches). The S_z-packed
+    layout adds ``P**2`` bytes host-to-device: the store's off-sector mask
+    (a ``P x P`` bool array, moved once, in the first map; found by the
+    transfer budget test)."""
+    if placement not in so_bond.PLACEMENTS:
+        raise ValueError("map_transfer_estimate: placement must be 'host' or 'device', got {!r}"
+                         .format(placement))
+    nmat, nvol, nd = plan.nmat, plan.nvol, plan.nd
+    P = nd * nd
+    G = _ENTRY * nmat * nvol * nd * nd
+    U = _ENTRY * nmat * nvol * _slot_entries(plan)
+    h2d = 0
+    d2h = 2 * _ENTRY * nmat * nvol * P * P + _ENTRY * nvol * _slot_entries(plan) + U + 5 * G
+    if placement == "host":
+        h2d += 2 * U
+        d2h += 2 * U
+    if plan.layout == "sz_packed":
+        h2d += P * P
+    return int(h2d), int(d2h)
+
+
+def archive_transfer_estimate(plan, *, placement):
+    """The host <-> device traffic of the one-off bond archive work (the
+    final susceptibility pass and the host copy of its slot), bytes of
+    arrays with more than one dimension: ``(h2d, d2h)``; ``(0, 0)`` for a
+    plan without the archive (``keep_chi`` false). With ``S`` and ``U`` as
+    in :func:`map_transfer_estimate`: a device store ``h2d = 0``, ``d2h =
+    16 nvol S + 2 U`` (the static slice, the exact gathers, the host copy
+    of the slot); a host store ``h2d = U`` (the dressing batches), ``d2h =
+    16 nvol S + 3 U`` (the static slice, the exact gathers, the bubble's
+    sector pieces, the dressed batches written back)."""
+    if placement not in so_bond.PLACEMENTS:
+        raise ValueError("archive_transfer_estimate: placement must be 'host' or 'device', "
+                         "got {!r}".format(placement))
+    if not plan.keep_chi:
+        return 0, 0
+    H = _ENTRY * plan.nvol * _slot_entries(plan)
+    U = _ENTRY * plan.nmat * plan.nvol * _slot_entries(plan)
+    if placement == "device":
+        return 0, int(H + 2 * U)
+    return int(U), int(H + 3 * U)
+
+
+def _device_plan(setup, *, placement, nb, caps, device_guard, remedy_note=None,
+                 log_summary=True):
+    a = setup.plan_args
+    dres, dext = flex_so_bond_device_rows(nmat=a["nmat"], nvol=a["nvol"], nd=a["nd"], B=a["B"],
+                                          layout=a["layout"])
+    return so_bond.plan_so_bond(caps=caps, nb=nb, remedy_note=remedy_note,
+                                log_summary=log_summary, compute="device",
+                                placement_request=placement, device_resident_rows=dres,
+                                device_extra_rows=dext, device_guard=bool(device_guard), **a)
+
+
+class _Search(NamedTuple):
+    nb_cap: Optional[int]       # the largest batch whose host peak fits
+    nb: Optional[int]           # the largest batch whose host and device peaks fit
+    last: object                # the last trial plan (the smallest batch tried)
+    host_fits_smallest: bool
+    host_cap: Optional[float]
+
+
+def _search(setup, *, placement, freq_batch, dcap, device_guard):
+    """The batch search of one placement: trial plans (unlimited caps,
+    quiet) from the largest batch down."""
+    candidates, _ = _batches(setup, freq_batch)
+    unlimited = so_bond.SOBondCaps(None, None, None)
+    host = setup.caps.host_bytes
+    nb_cap = chosen = None
+    trial = None
+    for n in candidates:
+        trial = _device_plan(setup, placement=placement, nb=n, caps=unlimited,
+                             device_guard=device_guard, log_summary=False)
+        if host is not None and trial.peak_host > host:
+            continue
+        if nb_cap is None:
+            nb_cap = trial.nb
+        if dcap is None or trial.peak_device <= dcap:
+            chosen = trial.nb
+            break
+    host_fits_smallest = host is None or trial.peak_host <= host
+    return _Search(nb_cap, chosen, trial, host_fits_smallest, host)
+
+
+def _why_not(search, dcap, floor=None):
+    """Why a candidate placement was not taken (the reason of the decision
+    lines)."""
+    t = search.last
+    if search.nb_cap is None:
+        return ("its host rows need {:.4f} GiB in phase {} above the host cap {:.4f} GiB at "
+                "frequency batch {}".format(t.peak_host / so_bond._GIB, t.peak_phase,
+                                            search.host_cap / so_bond._GIB, t.nb))
+    if search.nb is None:
+        return ("need {:.4f} GiB in phase {} against 0.9 * available {:.4f} GiB at frequency "
+                "batch {}".format(t.peak_device / so_bond._GIB, t.peak_device_phase,
+                                  dcap / so_bond._GIB, t.nb))
+    return ("it fits at frequency batch {} only, below the floor {} of the batch {} the host "
+            "cap admits".format(search.nb, floor, search.nb_cap))
+
+
+def _refuse(setup, *, placement, freq_batch, caps, device_guard, note):
+    """Raise the refusal of the smallest batch (the host text when its host
+    rows exceed the host cap, else the device text)."""
+    candidates, _ = _batches(setup, freq_batch)
+    _device_plan(setup, placement=placement, nb=candidates[-1], caps=caps,
+                 device_guard=device_guard, remedy_note=note, log_summary=False)
+    raise RuntimeError("internal error: the {} store plan at frequency batch {} fits but the "
+                       "batch search refused it".format(placement, candidates[-1]))
+
+
+def _store_bytes(plan):
+    return float(_ENTRY * plan.nmat * plan.nvol * _slot_entries(plan) * len(plan.slots))
+
+
+def _backend(setup, plan, *, placement, nb_host, dcap, reason, snapshot, source, device_guard):
+    return SOBondBackendAdmission(
+        admission=_admission(setup, plan), compute="device", placement=placement,
+        nb_host=int(nb_host), device_need=float(plan.peak_device), device_cap=dcap,
+        store_reason=reason, device_available_snapshot=snapshot, device_reading_source=source,
+        map_transfer=map_transfer_estimate(plan, placement=placement),
+        archive_transfer=archive_transfer_estimate(plan, placement=placement),
+        device_guard=bool(device_guard))
+
+
+def _log_device(setup, backend, freq_batch, req, log):
+    """The decision lines of a device-compute admission."""
+    plan = backend.admission.plan
+    gib = so_bond._GIB
+    _log_plan_notices(setup, plan, freq_batch, log)
+    if backend.device_cap is not None:
+        log.info(T_DEVICE_TABLE.format(need=backend.device_need / gib,
+                                       phase=plan.peak_device_phase,
+                                       cap=backend.device_cap / gib, nb=plan.nb,
+                                       table=so_bond._row_table(plan.device_rows)))
+    if backend.placement == "device":
+        log.info(T_STORE_DEVICE.format(req=req, size=_store_bytes(plan) / gib,
+                                       layout=plan.layout, nb=plan.nb))
+    elif backend.device_cap is None:
+        log.warning(T_NO_READING.format(nb=plan.nb))
+    else:
+        log.info(T_STORE_HOST.format(req=req, size=_store_bytes(plan) / gib,
+                                     layout=plan.layout, reason=backend.store_reason,
+                                     nb=plan.nb))
+    log_transfer_volume(backend, log)
+
+
+def log_transfer_volume(backend, log):
+    """The INFO line :data:`T_TRANSFER_VOLUME` of a device-compute
+    admission (with the archive's figures when the run writes one)."""
+    gib = so_bond._GIB
+    text = T_TRANSFER_VOLUME.format(h2d=backend.map_transfer[0] / gib,
+                                    d2h=backend.map_transfer[1] / gib)
+    if backend.admission.archive is not None:
+        text += T_TRANSFER_VOLUME_ARCHIVE.format(ah2d=backend.archive_transfer[0] / gib,
+                                                 ad2h=backend.archive_transfer[1] / gib)
+    log.info(text)
+
+
+def admit_so_bond_flex_backend(setup, *, compute, device_available, store_request, freq_batch,
+                               device_guard=True, log, _request_label=None,
+                               _host_reason=None):
+    """The ONE authoritative admission of a spin-orbital bond FLEX run, made
+    once the backend is known and before any array of the solve moves to
+    the device. Returns :class:`SOBondBackendAdmission`.
+
+    * ``compute = "host"`` (the numpy backend): today's host admission
+      (:func:`admit_so_bond_flex`'s plan, texts and batch rule).
+    * ``compute = "device"`` (the CuPy backend; ``device_available`` the
+      device reading in bytes, ``None`` when it could not be taken). Each
+      candidate is a plan of :func:`hwave.solver.so_bond.plan_so_bond` with
+      ``compute = "device"`` and the rows of :func:`flex_so_bond_device_rows`;
+      it is taken at the largest batch (of :data:`FREQ_BATCH_CANDIDATES`
+      not above Nmat, or the set ``freq_batch``) whose host peak fits the
+      host cap AND whose device peak fits ``0.9 x device_available``. In
+      order:
+
+      1. ``store_request`` ``"auto"`` or ``"device"``: the DEVICE store;
+         ``"auto"`` takes it only when its batch is not below
+         ``min(nb_cap, ceil(4096 / nvol))`` (``nb_cap`` the largest batch
+         its host peak admits);
+      2. ``store_request = "host"``, or ``"auto"`` with
+         :data:`HOST_STORE_DEVICE_COMPUTE_AUTO`: the HOST store with device
+         compute;
+      3. ``"auto"`` otherwise: the host admission (the run computes on the
+         host, :data:`T_HOST_ONLY`).
+
+      ``"device"`` when (1) fails and ``"host"`` when (2) fails are refused
+      with the plan's text at the smallest batch: the host over-cap text
+      when its host rows exceed the host cap, else
+      ``so_bond.DEVICE_OVER_TEXT`` (``"device"``: with the note
+      ``longitudinal_bond_store = "device" is set.``). Without a reading
+      ``"device"`` is refused (:data:`T_STORE_DEVICE_NO_READING`); otherwise
+      the host store is taken with the device rows unchecked
+      (:data:`T_NO_READING`).
+
+    ``device_guard`` is ``plan_so_bond``'s (``False``: the exact gather of
+    the guard runs on the host; the map then runs with ``guard_method =
+    "svd"``). Logs the plan's notices, the device table, the store decision
+    and the transfer volume (:data:`T_TRANSFER_VOLUME`)."""
+    if compute not in so_bond.COMPUTES:
+        raise ValueError("admit_so_bond_flex_backend: compute must be 'host' or 'device', got "
+                         "{!r}".format(compute))
+    if store_request not in ("auto", "host", "device"):
+        raise ValueError("admit_so_bond_flex_backend: store_request must be 'auto', 'host' or "
+                         "'device', got {!r}".format(store_request))
+    if compute == "host":
+        adm = _host_admission(setup, freq_batch, log)
+        return SOBondBackendAdmission(
+            admission=adm, compute="host", placement="host", nb_host=int(adm.nb),
+            device_need=None, device_cap=None, store_reason="host compute",
+            device_available_snapshot=None, device_reading_source="none",
+            map_transfer=(0, 0), archive_transfer=(0, 0), device_guard=bool(device_guard))
+    req = store_request if _request_label is None else _request_label
+    caps0 = setup.caps
+    if device_available is None:
+        if store_request == "device":
+            raise ValueError(T_STORE_DEVICE_NO_READING)
+        found = _search(setup, placement="host", freq_batch=freq_batch, dcap=None,
+                        device_guard=device_guard)
+        _, note = _batches(setup, freq_batch)
+        if found.nb is None:
+            _refuse(setup, placement="host", freq_batch=freq_batch, caps=caps0,
+                    device_guard=device_guard, note=note)
+        plan = _device_plan(setup, placement="host", nb=found.nb, caps=caps0,
+                            device_guard=device_guard, remedy_note=note)
+        backend = _backend(setup, plan, placement="host", nb_host=found.nb_cap, dcap=None,
+                           reason=_REASON_NO_READING, snapshot=None, source="none",
+                           device_guard=device_guard)
+        _log_device(setup, backend, freq_batch, req, log)
+        return backend
+    snapshot = int(device_available)
+    dcap = _DEVICE_SHARE * snapshot
+    caps = so_bond.SOBondCaps(caps0.host_bytes, caps0.host_raw, dcap)
+    _, note = _batches(setup, freq_batch)
+    why = None
+    if store_request in ("auto", "device"):
+        found = _search(setup, placement="device", freq_batch=freq_batch, dcap=dcap,
+                        device_guard=device_guard)
+        floor = None
+        ok = found.nb is not None
+        if ok and store_request == "auto":
+            floor = min(found.nb_cap, math.ceil(_DEVICE_STORE_MIN_BLOCKS / setup.plan_args["nvol"]))
+            ok = found.nb >= floor
+        if ok:
+            plan = _device_plan(setup, placement="device", nb=found.nb, caps=caps,
+                                device_guard=device_guard, remedy_note=note)
+            backend = _backend(setup, plan, placement="device", nb_host=found.nb_cap, dcap=dcap,
+                               reason="the device store fits", snapshot=snapshot,
+                               source=_READING_SOURCE, device_guard=device_guard)
+            _log_device(setup, backend, freq_batch, req, log)
+            return backend
+        if store_request == "device":
+            _refuse(setup, placement="device", freq_batch=freq_batch, caps=caps,
+                    device_guard=device_guard,
+                    note=_REMEDY_DEVICE_STORE if found.host_fits_smallest else note)
+        why = _why_not(found, dcap, floor)
+    if store_request == "host" or HOST_STORE_DEVICE_COMPUTE_AUTO:
+        found = _search(setup, placement="host", freq_batch=freq_batch, dcap=dcap,
+                        device_guard=device_guard)
+        if found.nb is not None:
+            plan = _device_plan(setup, placement="host", nb=found.nb, caps=caps,
+                                device_guard=device_guard, remedy_note=note)
+            reason = (_host_reason if _host_reason is not None else
+                      _REASON_REQUESTED if store_request == "host" else
+                      "the device store does not fit ({})".format(why))
+            backend = _backend(setup, plan, placement="host", nb_host=found.nb_cap, dcap=dcap,
+                               reason=reason, snapshot=snapshot, source=_READING_SOURCE,
+                               device_guard=device_guard)
+            _log_device(setup, backend, freq_batch, req, log)
+            return backend
+        if store_request == "host":
+            _refuse(setup, placement="host", freq_batch=freq_batch, caps=caps,
+                    device_guard=device_guard, note=note)
+        why += "; the host store with device compute does not fit either ({})".format(
+            _why_not(found, dcap))
+    # "auto": the run computes on the host
+    adm = _host_admission(setup, freq_batch, log)
+    log.info(T_HOST_ONLY.format(req=req, reason=why, nb=adm.nb))
+    return SOBondBackendAdmission(
+        admission=adm, compute="host", placement="host", nb_host=int(adm.nb), device_need=None,
+        device_cap=dcap, store_reason=why, device_available_snapshot=snapshot,
+        device_reading_source=_READING_SOURCE, map_transfer=(0, 0), archive_transfer=(0, 0),
+        device_guard=bool(device_guard))
+
+
+def device_phase_need(plan):
+    """``1.25 x`` the largest device phase total of ``plan`` WITHOUT its
+    resident device rows (bytes): what a plan still needs on the device once
+    its resident arrays are allocated."""
+    phases = {ph for ph, _, _ in plan.device_rows if ph != "resident"}
+    if not phases:
+        return 0.0
+    return 1.25 * max(sum(b for ph, _, b in plan.device_rows if ph == p) for p in phases)
+
+
+def readmit_host_store_after_oom(backend_adm, setup, *, log, exc=None):
+    """The one re-admission of a run: allocating the device store failed
+    (``exc``) under ``longitudinal_bond_store = "auto"``. The host-store
+    plan with device compute is rebuilt against the SAME device reading
+    (``backend_adm.device_available_snapshot``, taken before any array of
+    the solve moved; the batch is searched again, and a refusal is the
+    plan's text), then the device must have room now for what that plan
+    still needs once its resident arrays are allocated
+    (:func:`device_phase_need` against ``0.9 x
+    backend.device_available_bytes()`` now; the resident arrays already
+    allocated are inside the current usage, so they are not charged twice);
+    otherwise ``ValueError`` (:data:`T_OOM_NO_FALLBACK`). Logs the plan's
+    lines again. Returns the new :class:`SOBondBackendAdmission`."""
+    new = admit_so_bond_flex_backend(
+        setup, compute="device", device_available=backend_adm.device_available_snapshot,
+        store_request="host", freq_batch=setup.freq_batch, device_guard=backend_adm.device_guard,
+        log=log, _request_label="auto", _host_reason=_REASON_OOM)
+    need = device_phase_need(new.admission.plan)
+    now = _bk.device_available_bytes()
+    if now is not None and need > _DEVICE_SHARE * now:
+        raise ValueError(T_OOM_NO_FALLBACK.format(exc=exc, need=need / so_bond._GIB,
+                                                  cap=_DEVICE_SHARE * now / so_bond._GIB))
+    return new
