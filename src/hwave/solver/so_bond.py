@@ -1135,22 +1135,46 @@ def _is_array(a):
     return isinstance(a, np.ndarray) or _is_device(a)
 
 
-#: device copies of host index arrays, per sector map and array module:
-#: ``{sector_map: {key: (xp, device array)}}``; an entry lives as long as its
-#: (lru-cached) sector map
+#: device copies of host index arrays, per sector map:
+#: ``{sector_map: {key: (xp, device id, device array)}}``. An entry is
+#: dropped by :func:`release_device_indices` (the spin-orbital bond FLEX
+#: device context calls it when the solve releases its device arrays), or
+#: with its (lru-cached) sector map
 _DEVICE_INDEX = weakref.WeakKeyDictionary()
+
+
+def _device_id(xp):
+    """The current device of the array module ``xp`` (``None`` when the
+    module does not say, e.g. a test double)."""
+    try:
+        return int(xp.cuda.runtime.getDevice())
+    except Exception:                    # noqa: BLE001 - no device notion
+        return None
 
 
 def _device_index(xp, sector_map, key, make):
     """The device copy on ``xp`` of the host int64 index array ``make()`` of
-    ``sector_map`` named ``key``; transferred once per (map, module, key)."""
+    ``sector_map`` named ``key``; transferred once per (map, module, current
+    device, key)."""
     per_map = _DEVICE_INDEX.setdefault(sector_map, {})
+    dev = _device_id(xp)
     hit = per_map.get(key)
-    if hit is not None and hit[0] is xp:
-        return hit[1]
+    if hit is not None and hit[0] is xp and hit[1] == dev:
+        return hit[2]
     arr = xp.asarray(np.ascontiguousarray(make(), dtype=np.int64))
-    per_map[key] = (xp, arr)
+    per_map[key] = (xp, dev, arr)
     return arr
+
+
+def release_device_indices(xp):
+    """Drop every cached device index array of the array module ``xp`` (all
+    sector maps); the next use transfers it again. Returns the bytes
+    dropped."""
+    dropped = 0
+    for per_map in list(_DEVICE_INDEX.values()):
+        for key in [k for k, hit in per_map.items() if hit[0] is xp]:
+            dropped += int(per_map.pop(key)[2].nbytes)
+    return dropped
 
 
 def on_module(arr, xp):
@@ -4342,7 +4366,7 @@ def _bubble_on_geom(green_kw, green0_tail, beta, geom, *, plan, freq, sink):
 
 
 def so_bond_dress(X, gamma_b, *, plan, l0, spatial_shape, cond_tol=bond_channels._BOND_COND_FLOOR,
-                  diagnostics=None):
+                  diagnostics=None, guard_method="auto", guard_exact="always", stats=None):
     """The RPA dressing of a batch of spinful code bubbles:
 
     ``chi_B(q, i nu) = [1 + chibar_B(q, i nu) Gamma_B(q)]^{-1} chibar_B(q, i nu)``
@@ -4376,32 +4400,59 @@ def so_bond_dress(X, gamma_b, *, plan, l0, spatial_shape, cond_tol=bond_channels
     refusal is the ``bond_channels.BondConditioningError`` of
     ``dress_batch`` for the same block, its message followed by ``" (S_z
     sector of sigma_min: <s>; of sigma_max: <s'>)"`` (the second clause
-    omitted when the two sectors are the same). Like the dense call, the
-    packed guard always decomposes every block exactly on the host: there
-    is no ``guard_method``, ``guard_freqs`` or warn policy.
+    omitted when the two sectors are the same).
+
+    Array modules. ``X`` and ``gamma_b`` are on one module (numpy or CuPy;
+    a mix is refused) and the result is on it. ``guard_method`` is that of
+    ``dress_batch``: ``"auto"`` resolves through
+    ``bond_channels._resolve_guard_method`` (numpy: ``"svd"``, CuPy:
+    ``"interval"``). ``"svd"`` decomposes every guarded block on the host
+    (on a device batch: every block is gathered to the host -- the run
+    without device guard rows). ``"interval"`` bounds the singular values
+    on the batch's module and decomposes on the host only the blocks that
+    can hold the minimum; it reproduces the ``"svd"`` outputs. Packed,
+    under ``"interval"``, the per-sector intervals are combined by
+    :func:`combine_sector_intervals` (:func:`_dress_packed_interval`).
+    ``guard_exact`` (``"always"`` or ``"decide"``) matters only under
+    ``"interval"``: under ``"decide"`` a batch whose interval alone proves
+    that no block can fail is not decomposed and its ``cond_min`` is a
+    ``bond_channels.GuardBracket``; dense, its ``index`` is ``l * nvol +
+    q`` on the full grid (``dress_batch``), packed ``(l - l0) * nvol + q``
+    within the batch. ``stats`` (a dict, optional) accumulates
+    ``guard_exact_blocks`` and ``guard_blocks`` as ``dress_batch`` does.
+    With the defaults on numpy the host computation is unchanged.
 
     ``diagnostics`` (a dict, optional) receives ``cond_min``, the guard
-    score (``None`` without a guard); packed, also ``sigma_min_sector`` and
-    ``sigma_max_sector``, the sectors (``"0"``, ``"+1"``, ``"-1"``) of the
-    two singular values at the worst ``(l, q)`` (``None`` without a guard).
+    score (``None`` without a guard; a ``GuardBracket`` when the interval
+    decided); packed, also ``sigma_min_sector`` and ``sigma_max_sector``,
+    the sectors (``"0"``, ``"+1"``, ``"-1"``) of the two singular values at
+    the worst ``(l, q)`` (``None`` without a guard or with a bracket).
     """
     return _dress_impl(X, gamma_b, plan=plan, l0=l0, spatial_shape=spatial_shape,
-                       cond_tol=cond_tol, diagnostics=diagnostics)
+                       cond_tol=cond_tol, diagnostics=diagnostics, guard_method=guard_method,
+                       guard_exact=guard_exact, stats=stats)
 
 
-def _dress_impl(X, gamma_b, *, plan, l0, spatial_shape, cond_tol, diagnostics):
+def _dress_impl(X, gamma_b, *, plan, l0, spatial_shape, cond_tol, diagnostics,
+                guard_method="auto", guard_exact="always", stats=None):
     """:func:`so_bond_dress` (same checks and result, ``diagnostics`` as
     there). The dressing needs no geometry: only ``ND`` (dense) or the
     sector map of ``X`` (packed) and the mesh shape."""
     if not isinstance(plan, SOBondPlan):
         raise ValueError("so_bond_dress: plan must be a SOBondPlan (plan_so_bond), got {}"
                          .format(type(plan).__name__))
+    if guard_method not in bond_channels._GUARD_METHODS:
+        raise ValueError("so_bond_dress: guard_method must be one of {}, got {!r}"
+                         .format(list(bond_channels._GUARD_METHODS), guard_method))
+    if guard_exact not in bond_channels._GUARD_EXACT_MODES:
+        raise ValueError("so_bond_dress: guard_exact must be one of {}, got {!r}"
+                         .format(list(bond_channels._GUARD_EXACT_MODES), guard_exact))
     if isinstance(X, PackedArrays):
         layout = "sz_packed"
         shape = X.lead_shape + (X.sector_map.ND, X.sector_map.ND)
     else:
         layout = "dense"
-        shape = tuple(np.shape(X))
+        shape = tuple(X.shape) if _is_device(X) else tuple(np.shape(X))
     if len(shape) != 4 or shape[2] != shape[3]:
         raise ValueError("so_bond_dress: X must be a batch (nb, nvol, ND, ND), got shape {}"
                          .format(shape))
@@ -4409,21 +4460,118 @@ def _dress_impl(X, gamma_b, *, plan, l0, spatial_shape, cond_tol, diagnostics):
     if isinstance(X, PackedArrays) != isinstance(gamma_b, PackedArrays):
         raise ValueError("so_bond_dress: X and gamma_b must both be PackedArrays or both dense "
                          "arrays")
+    xp = X.xp if layout == "sz_packed" else _bk.array_module_of(X)
+    xp_g = gamma_b.xp if layout == "sz_packed" else _bk.array_module_of(gamma_b)
+    if xp_g is not xp:
+        raise ValueError("so_bond_dress: gamma_b is on the array module {}, X on {}".format(
+            _module_name(xp_g), _module_name(xp)))
     if layout == "sz_packed":
-        return _dress_packed(X, gamma_b, nmat=plan.nmat, l0=l0, spatial_shape=spatial_shape,
-                             cond_tol=cond_tol, diagnostics=diagnostics)
-    for arg, arr in (("X", X), ("gamma_b", gamma_b)):
-        if not np.isfinite(arr).all():
-            raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
+        method = bond_channels._resolve_guard_method(guard_method, xp, np.complex128)
+        if xp is np and method == "svd":
+            # the host path, unchanged
+            out = _dress_packed(X, gamma_b, nmat=plan.nmat, l0=l0, spatial_shape=spatial_shape,
+                                cond_tol=cond_tol, diagnostics=diagnostics)
+            if stats is not None and cond_tol is not None:
+                n = X.lead_shape[0] * X.lead_shape[1]
+                stats["guard_exact_blocks"] = stats.get("guard_exact_blocks", 0) + n
+                stats["guard_blocks"] = stats.get("guard_blocks", 0) + n
+            return out
+        return _dress_packed_interval(X, gamma_b, nmat=plan.nmat, l0=l0,
+                                      spatial_shape=spatial_shape, cond_tol=cond_tol,
+                                      diagnostics=diagnostics,
+                                      guard_exact=guard_exact if method == "interval" else None,
+                                      stats=stats, xp=xp)
+    if xp is np:
+        for arg, arr in (("X", X), ("gamma_b", gamma_b)):
+            if not np.isfinite(arr).all():
+                raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
+    else:
+        for arg, arr in (("X", X), ("gamma_b", gamma_b)):
+            if not bool(_bk.to_host(xp.all(xp.isfinite(arr)))):
+                raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
+    kw = {}
+    if (guard_method, guard_exact, stats) != ("auto", "always", None):
+        kw = dict(guard_method=guard_method, guard_exact=guard_exact, stats=stats)
     chi, cond_min = bond_channels.dress_batch(X, gamma_b, "spinful", l0=l0, nmat=plan.nmat,
-                                              spatial_shape=spatial_shape, cond_tol=cond_tol)
+                                              spatial_shape=spatial_shape, cond_tol=cond_tol,
+                                              **kw)
     if diagnostics is not None:
         diagnostics["cond_min"] = cond_min
     return chi
 
 
-def _dress_packed(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics):
-    """The packed branch of :func:`_dress_impl` (see :func:`so_bond_dress`)."""
+def combine_sector_intervals(intervals):
+    """The :class:`bond_channels.GuardInterval` of the dense block from those
+    of its S_z sector blocks (one interval per sector, each over the same
+    ``n`` blocks ``(l, q)``). The singular values of the dense block are the
+    union of the sectors', so its ``sigma_min`` (``sigma_max``) is the
+    minimum (maximum) over the sectors and lies in ``[min_s low_s, min_s
+    up_s]`` (``[max_s low_s, max_s up_s]``); a block is valid only where
+    every sector's interval is valid. ``rho`` is the largest sector
+    residual (``nan`` where any is ``nan``)."""
+    intervals = tuple(intervals)
+    if not intervals:
+        raise ValueError("combine_sector_intervals: no sector interval")
+    n = intervals[0].valid.shape[0]
+    if any(iv.valid.shape[0] != n for iv in intervals):
+        raise ValueError("combine_sector_intervals: the sector intervals cover different "
+                         "numbers of blocks ({})".format([iv.valid.shape[0] for iv in intervals]))
+
+    def stack(field):
+        return np.stack([np.asarray(getattr(iv, field)) for iv in intervals])
+
+    return bond_channels.GuardInterval(
+        sigma_max_low=stack("sigma_max_low").max(axis=0),
+        sigma_max_up=stack("sigma_max_up").max(axis=0),
+        sigma_min_low=stack("sigma_min_low").min(axis=0),
+        sigma_min_up=stack("sigma_min_up").min(axis=0),
+        rho=stack("rho").max(axis=0),
+        valid=stack("valid").all(axis=0))
+
+
+def _global_extremes(smin, smax):
+    """``(sigma_min, sigma_max)`` per block of the dense block from the
+    per-sector singular values ``smin`` / ``smax`` ``(n_sectors, n)``: the
+    minimum and the maximum over the sectors (an absent sector holds
+    ``+inf`` / ``-inf``)."""
+    return smin.min(axis=0), smax.max(axis=0)
+
+
+def _packed_scores(smin, smax):
+    """``(gmin, gmax, ratio, pole, score)`` per block from the per-sector
+    singular values (the two criteria of
+    ``bond_channels.bond_conditioning_score`` on the dense block)."""
+    gmin, gmax = _global_extremes(smin, smax)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = gmin / gmax
+    ratio = np.where(np.isfinite(ratio), ratio, 0.0)
+    pole = gmin / np.maximum(1.0, gmax)
+    pole = np.where(np.isfinite(pole), pole, 0.0)
+    return gmin, gmax, ratio, pole, np.minimum(ratio, pole)
+
+
+def _packed_refusal(*, cond_min, i, ratio, pole, smin, smax, s_min, s_max, l0, nvol, Ny, Nz,
+                    nmat, cond_tol):
+    """Raise the refusal of the packed guard at the batch-flattened block
+    ``i`` (see :func:`so_bond_dress`)."""
+    l, q = l0 + i // nvol, i % nvol
+    qx, rem = divmod(q, Ny * Nz)
+    qy, qz = divmod(rem, Nz)
+    worst = (cond_min, i, float(ratio), float(pole), float(smin), float(smax))
+    cause = bond_channels._conditioning_refusal("spinful", worst, cond_tol, 1, 1)
+    where = ("sigma_min: {}".format(s_min) if s_min == s_max else
+             "sigma_min: {}; of sigma_max: {}".format(s_min, s_max))
+    raise bond_channels.BondConditioningError(
+        bond_channels._dress_refusal_text("spinful", l, nmat, (qx, qy, qz))
+        + " (S_z sector of {})".format(where),
+        channel="spinful", iq=q, q=(qx, qy, qz), l=l, worst=cond_min,
+        ratio=worst[2], pole=worst[3], smin=worst[4], smax=worst[5],
+        cond_tol=cond_tol) from cause
+
+
+def _check_packed_dress(X, gamma_b, spatial_shape):
+    """``(sm, nb, nvol, Ny, Nz)`` after the argument checks of the packed
+    dressing."""
     sm = X.sector_map
     nb, nvol = X.lead_shape
     if not _same_sector_map(gamma_b.sector_map, sm):
@@ -4434,6 +4582,13 @@ def _dress_packed(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics)
     Nx, Ny, Nz = (int(x) for x in spatial_shape)
     if Nx * Ny * Nz != nvol:
         raise ValueError("so_bond_dress: prod(spatial_shape) != nvol")
+    return sm, nb, nvol, Ny, Nz
+
+
+def _dress_packed(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics):
+    """The packed branch of :func:`_dress_impl` on the host with every block
+    decomposed (see :func:`so_bond_dress`)."""
+    sm, nb, nvol, Ny, Nz = _check_packed_dress(X, gamma_b, spatial_shape)
     for arg, arr in (("X", X), ("gamma_b", gamma_b)):
         if not all(np.isfinite(b).all() for b in arr.blocks):
             raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
@@ -4456,35 +4611,110 @@ def _dress_packed(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics)
             n = mat.shape[-1]
             sv = np.linalg.svd(mat.reshape(nb * nvol, n, n), compute_uv=False)
             smin[s], smax[s] = sv[:, -1], sv[:, 0]
-        gmin, gmax = smin.min(axis=0), smax.max(axis=0)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = gmin / gmax
-        ratio = np.where(np.isfinite(ratio), ratio, 0.0)
-        pole = gmin / np.maximum(1.0, gmax)
-        pole = np.where(np.isfinite(pole), pole, 0.0)
-        score = np.minimum(ratio, pole)
+        gmin, gmax, ratio, pole, score = _packed_scores(smin, smax)
         i = int(np.argmin(score))
         cond_min = float(score[i])
         s_min = SECTOR_ORDER[int(np.argmin(smin[:, i]))]
         s_max = SECTOR_ORDER[int(np.argmax(smax[:, i]))]
         if cond_min <= cond_tol:
-            l, q = l0 + i // nvol, i % nvol
-            qx, rem = divmod(q, Ny * Nz)
-            qy, qz = divmod(rem, Nz)
-            worst = (cond_min, i, float(ratio[i]), float(pole[i]), float(gmin[i]),
-                     float(gmax[i]))
-            cause = bond_channels._conditioning_refusal("spinful", worst, cond_tol, 1, 1)
-            where = ("sigma_min: {}".format(s_min) if s_min == s_max else
-                     "sigma_min: {}; of sigma_max: {}".format(s_min, s_max))
-            raise bond_channels.BondConditioningError(
-                bond_channels._dress_refusal_text("spinful", l, nmat, (qx, qy, qz))
-                + " (S_z sector of {})".format(where),
-                channel="spinful", iq=q, q=(qx, qy, qz), l=l, worst=cond_min,
-                ratio=worst[2], pole=worst[3], smin=worst[4], smax=worst[5],
-                cond_tol=cond_tol) from cause
+            _packed_refusal(cond_min=cond_min, i=i, ratio=ratio[i], pole=pole[i], smin=gmin[i],
+                            smax=gmax[i], s_min=s_min, s_max=s_max, l0=l0, nvol=nvol, Ny=Ny,
+                            Nz=Nz, nmat=nmat, cond_tol=cond_tol)
     out = PackedArrays.zeros(sm, (nb, nvol))
     for s, mat in mats.items():
         out.blocks[s][...] = np.linalg.solve(mat, X.blocks[s])
+    if diagnostics is not None:
+        diagnostics["cond_min"] = cond_min
+        diagnostics["sigma_min_sector"] = s_min
+        diagnostics["sigma_max_sector"] = s_max
+    return out
+
+
+def _dress_packed_interval(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics,
+                           guard_exact, stats, xp):
+    """The packed dressing on the array module ``xp`` of ``X`` (numpy or
+    CuPy) with the conditioning guard of :func:`so_bond_dress`:
+
+    * per sector ``mat_s = X_s Gamma_s + 1`` on ``xp``;
+    * ``guard_exact`` ``"always"`` / ``"decide"`` (the interval guard): per
+      sector :func:`bond_channels.bond_conditioning_interval`, combined by
+      :func:`combine_sector_intervals`; under ``"decide"``
+      :func:`bond_channels.interval_decides_pass` with the LARGEST sector
+      dimension may pass the batch without any decomposition
+      (``cond_min`` is then a ``GuardBracket`` with the batch-flattened
+      index ``(l - l0) * nvol + q``); otherwise the blocks of
+      :func:`bond_channels.select_exact_blocks` are gathered per sector
+      with a DEVICE index (``mat_s[xp.asarray(idx)]``), copied to the host
+      and decomposed there; the global ``sigma_min`` / ``sigma_max`` of a
+      block are the minimum / maximum over its sectors
+      (:func:`_global_extremes`) and the score and the refusal are those
+      of :func:`_dress_packed`;
+    * ``guard_exact = None``: every block is copied to the host and
+      decomposed (the ``"svd"`` guard, no device guard workspace);
+    * ``xp.linalg.solve`` per sector.
+
+    On numpy under ``"always"`` the result, ``cond_min`` and the sectors
+    are bitwise those of :func:`_dress_packed`."""
+    sm, nb, nvol, Ny, Nz = _check_packed_dress(X, gamma_b, spatial_shape)
+    for arg, arr in (("X", X), ("gamma_b", gamma_b)):
+        for b in arr.blocks:
+            if not bool(_bk.to_host(xp.all(xp.isfinite(b)))):
+                raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
+    cm = _consumer_map("dress_sectors", sm)
+    sectors = [SECTOR_ORDER.index(name) for name in cm.sector_order]
+    mats = {}
+    for s in sectors:
+        mat = xp.matmul(X.blocks[s], gamma_b.blocks[s][None])
+        idx = xp.arange(mat.shape[-1])
+        mat[..., idx, idx] += 1.0
+        mats[s] = mat
+    n_blk = nb * nvol
+    cond_min = s_min = s_max = None
+    if cond_tol is not None:
+        flat = {s: mat.reshape(n_blk, mat.shape[-1], mat.shape[-1]) for s, mat in mats.items()
+                if mat.shape[-1] > 0}
+        bracket = None
+        if guard_exact is None:
+            idx = np.arange(n_blk, dtype=np.int64)
+        else:
+            combined = combine_sector_intervals(
+                [bond_channels.bond_conditioning_interval(m, xp) for m in flat.values()])
+            if guard_exact == "decide":
+                bracket = bond_channels.interval_decides_pass(
+                    combined, cond_tol, max(m.shape[-1] for m in flat.values()))
+            if bracket is None:
+                idx = bond_channels.select_exact_blocks(combined)
+        if bracket is not None:
+            cond_min = bracket
+            if stats is not None:
+                stats["guard_exact_blocks"] = stats.get("guard_exact_blocks", 0)
+                stats["guard_blocks"] = stats.get("guard_blocks", 0) + n_blk
+        else:
+            n_e = int(idx.shape[0])
+            smin = np.full((len(SECTOR_ORDER), n_e), np.inf)
+            smax = np.full((len(SECTOR_ORDER), n_e), -np.inf)
+            idx_d = None if guard_exact is None else xp.asarray(idx)
+            for s, m in flat.items():
+                g = _bk.to_host(m if idx_d is None else m[idx_d])
+                sv = np.linalg.svd(g, compute_uv=False)
+                smin[s], smax[s] = sv[:, -1], sv[:, 0]
+            del idx_d
+            gmin, gmax, ratio, pole, score = _packed_scores(smin, smax)
+            j = int(np.argmin(score))
+            i = int(idx[j])
+            cond_min = float(score[j])
+            s_min = SECTOR_ORDER[int(np.argmin(smin[:, j]))]
+            s_max = SECTOR_ORDER[int(np.argmax(smax[:, j]))]
+            if stats is not None:
+                stats["guard_exact_blocks"] = stats.get("guard_exact_blocks", 0) + n_e
+                stats["guard_blocks"] = stats.get("guard_blocks", 0) + n_blk
+            if cond_min <= cond_tol:
+                _packed_refusal(cond_min=cond_min, i=i, ratio=ratio[j], pole=pole[j],
+                                smin=gmin[j], smax=gmax[j], s_min=s_min, s_max=s_max, l0=l0,
+                                nvol=nvol, Ny=Ny, Nz=Nz, nmat=nmat, cond_tol=cond_tol)
+    out = PackedArrays.zeros(sm, (nb, nvol), xp=xp)
+    for s, mat in mats.items():
+        out.blocks[s][...] = xp.linalg.solve(mat, X.blocks[s])
     if diagnostics is not None:
         diagnostics["cond_min"] = cond_min
         diagnostics["sigma_min_sector"] = s_min

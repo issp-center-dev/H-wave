@@ -36,9 +36,17 @@ accounting fake of ``tests/fake_device.py``:
   as a device -> host transfer. Device code pulls a scalar explicitly
   (``float(backend.to_host(xp.max(...)))``);
 * arithmetic, comparison, indexing, ``reshape``, ``transpose``, ``conj``,
-  ``copy``, ``astype`` and the other ``ndarray`` methods work directly on
+  ``copy``, ``astype`` and the ``ndarray`` methods of an explicit
+  allow-list (``sum``, ``max``, ``all``, ``ravel``, ...) work directly on
   the device data, and the pinned staging calls ``get(out=)`` / ``set``
-  copy through host buffers;
+  copy through host buffers. Every other attribute -- those that hand out
+  host data (``flat``, ``dumps``, ``dump``, ``tofile``, ``ctypes``,
+  ``base``) and any unknown name -- raises ``AttributeError`` in both
+  modes;
+* a host integer or boolean index array is refused in both modes unless
+  ``allow_numpy("host_index")`` is active; CuPy admits it with an implicit
+  copy of the index, which the fake then records. Device code indexes
+  with ``xp.asarray(idx)``;
 * every host -> device and device -> host copy is recorded
   (:attr:`StrictFakeCupy.transfers`, plus the ``to_device`` shapes and the
   ``to_host`` count), and the module functions called are counted
@@ -74,7 +82,9 @@ def allow_numpy(*names):
     * a ufunc call: ``"add"``; a ufunc method: ``"add.reduce"`` (allowing
       ``"add"`` does not admit ``np.add.reduce``);
     * a host pull: ``"item"``, ``"tolist"``, ``"tobytes"``, ``"__float__"``,
-      ``"__int__"``, ``"__complex__"``, ``"__bool__"``, ``"__index__"``."""
+      ``"__int__"``, ``"__complex__"``, ``"__bool__"``, ``"__index__"``;
+    * ``"host_index"``: a host integer / boolean array as an index of a
+      device array (recorded as a host -> device copy)."""
     prev = _allowed()
     _ALLOWED.names = prev | frozenset(names)
     try:
@@ -216,11 +226,16 @@ class StrictDeviceArray:
         return self._m._wrap(self._a.astype(dtype, copy=copy, **kw))
 
     def __getattr__(self, name):
-        # the other ndarray methods (sum, max, all, any, ...), on the device
-        # data; never a dunder (no __array_interface__ / __array_struct__,
-        # through which numpy would read the host buffer)
+        # the other ndarray methods of _DEVICE_METHODS (sum, max, all, any,
+        # ...), on the device data. Everything else is refused: a dunder (no
+        # __array_interface__ / __array_struct__, through which numpy would
+        # read the host buffer), the attributes that hand out host data
+        # (flat, dumps, dump, tofile, ctypes, base, ...) and any unknown name
         if name.startswith("__") or name in ("_a", "_m"):
             raise AttributeError(name)
+        if name not in _DEVICE_METHODS:
+            raise AttributeError("strict fake cupy: ndarray attribute {!r} is not on the device "
+                                 "allow-list (it may hand out host data)".format(name))
         attr = getattr(self._a, name)
         m = self._m
         if callable(attr):
@@ -256,11 +271,11 @@ class StrictDeviceArray:
 
     # -- container protocol ---------------------------------------------------
     def __getitem__(self, key):
-        return self._m._wrap(self._a[self._m._unwrap_tree(key, "indexing")])
+        return self._m._wrap(self._a[self._m._unwrap_index(key)])
 
     def __setitem__(self, key, value):
         m = self._m
-        self._a[m._unwrap_tree(key, "indexing")] = m._unwrap(value, "assignment")
+        self._a[m._unwrap_index(key)] = m._unwrap(value, "assignment")
 
     def __len__(self):
         return len(self._a)
@@ -306,6 +321,14 @@ class StrictDeviceArray:
 
 
 StrictDeviceArray.__module__ = "cupy._core.core"
+
+#: the ndarray methods a device array forwards to its data through attribute
+#: access (the rest of its interface is defined on the class); anything else
+#: -- flat, dumps, dump, tofile, ctypes, base, setflags, ... -- is refused
+_DEVICE_METHODS = frozenset((
+    "sum", "prod", "max", "min", "all", "any", "mean", "var", "std", "argmax", "argmin",
+    "cumsum", "cumprod", "fill", "ravel", "flatten", "squeeze", "nonzero", "view", "diagonal",
+    "trace", "clip", "repeat", "take", "put", "dot", "sort", "argsort"))
 
 
 def _binary(ufunc):
@@ -441,6 +464,21 @@ class StrictFakeCupy:
         if isinstance(x, dict):
             return {k: self._unwrap_tree(v, what) for k, v in x.items()}
         return self._unwrap(x, what)
+
+    def _unwrap_index(self, key):
+        """An index: device arrays unwrapped; a host integer / boolean array
+        is refused unless ``allow_numpy("host_index")`` is active, then
+        admitted as CuPy admits it (an implicit host -> device copy of the
+        index, recorded)."""
+        if "host_index" in _allowed():
+            items = key if isinstance(key, tuple) else (key,)
+            for x in items:
+                if _is_host(x):
+                    self._record("h2d", x)
+            return tuple(x if _is_host(x) else self._unwrap(x, "indexing") for x in items) \
+                if isinstance(key, tuple) else (key if _is_host(key)
+                                                else self._unwrap(key, "indexing"))
+        return self._unwrap_tree(key, "indexing")
 
     def _device_fn(self, name, fn):
         def call(*args, **kwargs):

@@ -270,6 +270,52 @@ class TestStrictFake(unittest.TestCase):
         lenient = StrictFakeCupy(strict=False)
         self.assertTrue(is_device(np.float64(2.0) * lenient.asarray(np.arange(3.0))))
 
+    def test_attribute_allow_list(self):
+        """Only the listed ``ndarray`` methods reach the device data through
+        attribute access; the attributes that hand out host data (``flat``,
+        ``dumps``, ``dump``, ``tofile``, ``ctypes``, ...) and every unknown
+        name are refused (``AttributeError``) in both modes."""
+        for strict in (True, False):
+            xp = StrictFakeCupy(strict=strict)
+            d = xp.asarray(np.arange(6.0).reshape(2, 3))
+            xp.reset()
+            for name in ("flat", "dumps", "dump", "tofile", "ctypes", "base",
+                         "__array_interface__", "setflags", "byteswap", "no_such_name"):
+                with self.subTest(strict=strict, refused=name):
+                    with self.assertRaises(AttributeError) as cm:
+                        getattr(d, name)
+                    self.assertFalse(hasattr(d, name))
+                    if not name.startswith("__"):
+                        self.assertIn("allow-list", str(cm.exception))
+            for name, call in (("sum", lambda: d.sum(axis=0)), ("max", lambda: d.max()),
+                               ("min", lambda: d.min(axis=1)), ("all", lambda: d.all()),
+                               ("any", lambda: d.any()), ("argmin", lambda: d.argmin()),
+                               ("ravel", lambda: d.ravel()), ("squeeze", lambda: d.squeeze())):
+                with self.subTest(strict=strict, allowed=name):
+                    self.assertTrue(is_device(call()))
+            self.assertEqual(xp.transfers, [])
+
+    def test_host_index_arrays(self):
+        """A host integer index array is refused, also in lenient mode;
+        ``allow_numpy("host_index")`` admits it as CuPy does (an implicit
+        host -> device copy of the index, recorded)."""
+        for strict in (True, False):
+            xp = StrictFakeCupy(strict=strict)
+            d = xp.asarray(np.arange(6.0))
+            idx = np.array([4, 1])
+            xp.reset()
+            with self.subTest(strict=strict):
+                with self.assertRaises(TypeError):
+                    d[idx]
+                with allow_numpy("host_index"):
+                    got = d[idx]
+                    with self.assertRaises(TypeError):
+                        d + np.ones(6)                    # only indices are admitted
+                self.assertTrue(is_device(got))
+                self.assertEqual(float(xp.asnumpy(got)[0]), 4.0)
+                self.assertEqual(xp.transfers[0], ("h2d", (2,), 16))
+                self.assertTrue(is_device(d[xp.asarray(idx)]))
+
     def test_lenient_asnumpy_of_host_input_counts(self):
         xp = StrictFakeCupy(strict=False)
         xp.asnumpy(np.ones(2))
@@ -399,6 +445,39 @@ class TestStrictDevice(unittest.TestCase):
         self.assertTrue(all(t[0] == "h2d" and len(t[1]) == 1 for t in first + second))
         self.assertEqual(len(first), 3)
         self.assertEqual(len(second), 3)                 # the channel-0 prefixes only
+
+    def test_device_index_cache_device_id_and_release(self):
+        """The cached device index arrays are per (sector map, module,
+        current device); ``release_device_indices(xp)`` drops those of the
+        module (and only those), so the next use transfers again."""
+        plan, gamma, X, Y, nd = _inputs(FIXTURE_SZ_RING, "sz_packed")
+        with strict_fake_cupy() as xp:
+            other = StrictFakeCupy()
+            Xd, Xo = so_bond.on_module(X, xp), so_bond.on_module(X, other)
+            so_bond.p_b(Xd, nd)
+            so_bond.p_b(Xo, nd)
+            device = [0]
+            xp.cuda.runtime.getDevice = lambda: device[0]
+            xp.reset()
+            so_bond.p_b(Xd, nd)
+            self.assertEqual(len(xp.transfers), 3)        # the key now carries device 0
+            xp.reset()
+            so_bond.p_b(Xd, nd)
+            self.assertEqual(xp.transfers, [])
+            device[0] = 1
+            so_bond.p_b(Xd, nd)
+            self.assertEqual(len(xp.transfers), 3)        # another device: transferred again
+            dropped = so_bond.release_device_indices(xp)
+            self.assertEqual(dropped, 8 * sum(X.sector_map.sizes))
+            self.assertEqual(so_bond.release_device_indices(xp), 0)
+            xp.reset()
+            so_bond.p_b(Xd, nd)
+            self.assertEqual(len(xp.transfers), 3)
+            other.reset()
+            so_bond.p_b(Xo, nd)
+            self.assertEqual(other.transfers, [])         # the other module kept its copies
+            so_bond.release_device_indices(xp)
+            so_bond.release_device_indices(other)
 
     def test_refusals_on_device(self):
         plan, gamma, X, Y, nd = _inputs(FIXTURE_SZ_RING, "dense")
