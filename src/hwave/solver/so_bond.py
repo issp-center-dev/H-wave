@@ -1836,6 +1836,9 @@ class SOBondPlan:
           which must be ``nd**2 * nvol`` (the plan needs the rows of
           :func:`static_so_bond_rows`).
 
+        A needed row may be a host row or, under device compute, a device
+        row (:attr:`device_rows`).
+
         Raises ``ValueError`` naming the first mismatching field (or the
         first missing row) and :attr:`reason`."""
         key = helper
@@ -1885,7 +1888,10 @@ class SOBondPlan:
             elif got != getattr(self, f):
                 raise ValueError("{}: the admission plan has {} = {} but the call has {} = {} "
                                  "({})".format(helper, f, getattr(self, f), f, got, self.reason))
-        names = {name for _, name, _ in self.rows}
+        # under device compute the rows a device run allocates on the device
+        # (the bubble's pair block, the dressing batch, the device slot) are
+        # device rows; host plans have none
+        names = {name for _, name, _ in self.rows + self.device_rows}
         for name in needed:
             if name not in names:
                 raise ValueError("{}: the admission plan has no row '{}' (closed consumers: {}; "
@@ -4293,7 +4299,7 @@ def _bubble_on_geom(green_kw, green0_tail, beta, geom, *, plan, freq, sink):
                          .format(type(plan).__name__))
     if freq not in ("static", "all"):
         raise ValueError("so_bond_bubble: freq must be 'static' or 'all', got {!r}".format(freq))
-    shape = tuple(np.shape(green_kw))
+    shape = tuple(green_kw.shape) if _is_device(green_kw) else tuple(np.shape(green_kw))
     if len(shape) != 5 or shape[0] != 1 or shape[2] != geom.nvol or shape[3] != shape[4]:
         raise ValueError("so_bond_bubble: green_kw must have shape (1, nmat, {}, nd, nd), got {}"
                          .format(geom.nvol, shape))

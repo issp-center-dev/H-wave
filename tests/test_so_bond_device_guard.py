@@ -34,7 +34,7 @@ import numpy as np
 
 from hwave.solver import bond_channels, so_bond
 from hwave.solver.so_bond import PackedArrays
-from tests.so_bond_fixtures import BUBBLE_NMAT, dress_inputs, dress_plan
+from tests.so_bond_fixtures import dress_inputs, dress_plan
 from tests.so_bond_oracles import FIXTURE_LZSZ, FIXTURE_SZ_GRID
 from tests.strict_device import StrictDeviceArray, allow_numpy, is_device, strict_fake_cupy
 

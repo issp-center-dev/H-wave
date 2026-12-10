@@ -5,17 +5,22 @@ admission rows of the FLEX SCF beyond the bond plan's own
 with the consumer ``flex_scf``).
 """
 import contextlib
+import dataclasses
+import logging
 import math
 from typing import NamedTuple, Optional
 
 import numpy as np
 
-from . import flex_bond, so_bond
+from . import backend as _bk, bond_channels, flex_bond, so_bond
+
+logger = logging.getLogger(__name__)
 
 __all__ = ["SOBondFlexMap", "so_bond_flex_map", "flex_so_bond_rows", "SOBondFlexAdmission",
            "admit_so_bond_flex", "CAP_KEY", "MAX_SHELLS_KEY", "FREQ_BATCH_CANDIDATES",
            "flex_so_bond_device_rows", "IndexCacheSpec", "DEVICE_INDEX_CACHE",
-           "HEADER_ALLOWANCE", "device_bookkeeping_bytes"]
+           "HEADER_ALLOWANCE", "device_bookkeeping_bytes", "SOBondDeviceContext",
+           "SOBondMapDiagnostics", "so_bond_archive_pass", "host_archive_payload"]
 
 _ENTRY = 16                     # bytes per complex128 entry
 #: the per-map Green-function digest hashes at most this many bytes per copy
@@ -261,6 +266,11 @@ class SOBondFlexMap(NamedTuple):
     pole : tuple
         :func:`hwave.solver.so_bond.static_pole_indicator` of the ``nu =
         0`` slice of ``chibar_B``: ``(entry, per_sector, worst)``.
+
+    Residency on a device map (``xp`` given): ``sigma_fluct`` is an array of
+    the compute module ``xp``; ``chi0_c0`` and ``chi_c0`` are HOST arrays
+    (the caller's buffers); ``pole`` is computed on the host; the floats
+    are Python floats.
     """
 
     sigma_fluct: np.ndarray
@@ -276,6 +286,151 @@ def _null_trace(name):
     return contextlib.nullcontext()
 
 
+#: the diagnostic of an out-of-memory error while the device context moves
+#: its arrays (the error is re-raised)
+T_CONTEXT_OOM = ("spin-orbital bond device allocation failed in the \"device context\" phase "
+                 "(Gamma_B and the tail; device pool used %.3f GiB): %s")
+
+
+class SOBondDeviceContext:
+    """Owner of the solve's IMMUTABLE device inputs of the spin-orbital bond
+    FLEX: the vertex ``Gamma_B`` (dense array or ``so_bond.PackedArrays``)
+    on the compute module ``xp`` (:attr:`gamma_b`), the host vertex it came
+    from (:attr:`gamma_b_host`, for the static pole indicator, which runs on
+    the host) and the bubble's tail ``green0_tail`` on ``xp`` (or ``None``).
+    Each is moved once, at construction (the identity on numpy). An
+    out-of-memory error of that move logs :data:`T_CONTEXT_OOM` and
+    propagates.
+
+    A context manager: :meth:`release` (on every exit of the ``with``
+    block) drops the references and, on a device module, the cached device
+    index arrays of that module (``so_bond.release_device_indices``): the
+    context owns them for the solve, whichever helper filled the cache."""
+
+    _NAMES = ("gamma_b", "gamma_b_host", "green0_tail")
+
+    def __init__(self, xp, gamma_b, green0_tail=None):
+        self.xp = xp
+        self._released = True
+        self._arrays = None
+        host = so_bond.on_module(gamma_b, np)
+        try:
+            dev = so_bond.on_module(gamma_b, xp)
+            tail = None if green0_tail is None else _bk.to_device(green0_tail, xp)
+        except (MemoryError,) + tuple(_bk.oom_error_types()) as exc:
+            logger.error(T_CONTEXT_OOM, _bk.device_pool_used_bytes() / 2.0 ** 30, exc)
+            raise
+        self._arrays = {"gamma_b": dev, "gamma_b_host": host, "green0_tail": tail}
+        self._released = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.release()
+        return False
+
+    def __getattr__(self, name):
+        if name in SOBondDeviceContext._NAMES:
+            arrays = self.__dict__.get("_arrays")
+            if self.__dict__.get("_released", True) or arrays is None:
+                raise RuntimeError("SOBondDeviceContext: released")
+            return arrays[name]
+        raise AttributeError(name)
+
+    def release(self):
+        self._arrays = None
+        self._released = True
+        if self.xp is not np:
+            so_bond.release_device_indices(self.xp)
+
+    @property
+    def released(self):
+        return self._released
+
+
+@dataclasses.dataclass
+class SOBondMapDiagnostics:
+    """What a device map reports beside :class:`SOBondFlexMap` (filled by
+    :func:`so_bond_flex_map` when passed as ``diagnostics``; a host map
+    leaves it unchanged).
+
+    ``cond_bracket``: ``(low, up, index)`` when the guard minimum of the map
+    is only bracketed by the conditioning interval (``index`` the
+    flattened ``l * nvol + q`` of the bracketing block, or ``None``), else
+    ``None``. ``guard_exact``: the mode the map ran with.
+    ``guard_exact_blocks`` / ``guard_blocks``: the blocks decomposed
+    exactly / guarded over the map."""
+    cond_bracket: Optional[tuple] = None
+    guard_exact: str = "always"
+    guard_exact_blocks: int = 0
+    guard_blocks: int = 0
+
+
+def _shape_of(a):
+    """The shape of a host or device array (``np.shape`` on the host)."""
+    return tuple(a.shape) if so_bond._is_device(a) else tuple(np.shape(a))
+
+
+def _dress_batch_step(store, gamma_b, gamma_b_host, *, plan, l0, l1, shape, cond_tol,
+                      guard_exact, xp, l_static, guard_method="auto"):
+    """The device batch operation of :func:`so_bond_flex_map` and
+    :func:`so_bond_archive_pass`: ``(X, Y, diag, pole)``.
+
+    * ``X``: the slices ``[l0, l1)`` of the slot ``chibar`` on the compute
+      module ``xp`` (``flex_bond.freq_batch_on``: the slot's view on a
+      store of that module, a staged copy from a host store);
+    * ``pole``: when ``l0 <= l_static < l1``, the static pole indicator
+      (``so_bond.static_pole_indicator``) of that slice, moved to the host,
+      with the host vertex ``gamma_b_host``; else ``None``;
+    * ``Y``: ``so_bond.so_bond_dress(X, gamma_b, ...)`` with
+      ``guard_method``, ``guard_exact`` (on ``xp``);
+    * ``diag``: its diagnostics (``cond_min``, the sectors) and its
+      ``guard_exact_blocks`` / ``guard_blocks``. A ``GuardBracket`` index is
+      returned flattened over the map's grid, ``l * nvol + q``, in both
+      layouts."""
+    dense = plan.layout == "dense"
+    X = flex_bond.freq_batch_on(store, "chibar", l0, l1, xp)
+    pole = None
+    if l0 <= l_static < l1:
+        i = l_static - l0
+        static = X[i] if dense else so_bond.PackedArrays(X.sector_map,
+                                                         tuple(b[i] for b in X.blocks))
+        pole = so_bond.static_pole_indicator(so_bond.on_module(static, np), gamma_b_host, shape)
+        del static
+    diag, stats = {}, {"guard_exact_blocks": 0, "guard_blocks": 0}
+    Y = so_bond.so_bond_dress(X, gamma_b, plan=plan, l0=l0, spatial_shape=shape,
+                              cond_tol=cond_tol, diagnostics=diag, guard_method=guard_method,
+                              guard_exact=guard_exact, stats=stats)
+    c = diag.get("cond_min")
+    if not dense and isinstance(c, bond_channels.GuardBracket):
+        # the packed bracket index is batch-flattened; the dense one (from
+        # dress_batch) is already l * nvol + q
+        diag["cond_min"] = bond_channels.GuardBracket(
+            low=c.low, up=c.up, index=l0 * plan.nvol + c.index, n_blocks=c.n_blocks)
+    diag.update(stats)
+    return X, Y, diag, pole
+
+
+def _archive_put(store, l0, l1, Y):
+    """``chibar[l0:l1] := Y`` on the store's array module: the store's
+    ``put_freq_batch`` (a dense host store stages a device batch through
+    its pinned buffer); a device S_z-packed batch into a host store goes
+    sector by sector through the store's stager when it has one, else
+    through ``so_bond.on_module``."""
+    if isinstance(Y, so_bond.PackedArrays) and Y.xp is not np \
+            and getattr(store, "xp", np) is np:
+        stager = getattr(store, "stager", None)
+        if stager is not None:
+            st = stager(Y.xp)
+            dst = store.get_freq_batch("chibar", l0, l1)
+            for d, b in zip(dst.blocks, Y.blocks):
+                st.copy_to_host(b, d)
+            return
+        Y = so_bond.on_module(Y, np)
+    store.put_freq_batch("chibar", l0, l1, Y)
+
+
 def _check_buffer(name, buf, shape):
     if buf is None:
         return np.empty(shape, dtype=np.complex128)
@@ -286,7 +441,9 @@ def _check_buffer(name, buf, shape):
 
 
 def so_bond_flex_map(store, gamma_b, green_kw, green_scf, green0_tail, beta, geom, *,
-                     plan, cond_tol, workers=1, trace=None, chi0_out=None, chi_out=None):
+                     plan, cond_tol, workers=1, trace=None, chi0_out=None, chi_out=None,
+                     xp=None, gamma_b_host=None, guard_exact="always", diagnostics=None,
+                     guard_method="auto"):
     """One map of the spin-orbital bond FLEX: the fluctuation self-energy of
     the Green function ``green_kw``.
 
@@ -333,13 +490,45 @@ def so_bond_flex_map(store, gamma_b, green_kw, green_scf, green0_tail, beta, geo
     chi0_out, chi_out : ndarray, optional
         Caller-owned complex128 ``(nmat, nvol, nd**2, nd**2)`` buffers,
         overwritten in place and returned as ``chi0_c0`` / ``chi_c0``;
-        ``None`` allocates them.
+        ``None`` allocates them. Host arrays also on a device map.
+    xp : array module, optional
+        ``None`` (the default): the host map above. Otherwise the compute
+        module (CuPy) of a DEVICE map: ``gamma_b`` and ``green0_tail`` are
+        on ``xp`` (:class:`SOBondDeviceContext`), so are ``green_kw`` and
+        ``green_scf``; the store is a device store or a host store (its
+        batches are staged to ``xp``). Per batch :func:`_dress_batch_step`
+        (the batch on ``xp``, the static pole on the host with
+        ``gamma_b_host``, the dressing with ``guard_method`` and
+        ``guard_exact``), the channel-0 blocks copied to the host buffers,
+        ``so_bond_w_batch`` on ``xp``; the transport on ``xp``.
+    gamma_b_host : the host vertex (required with ``xp``).
+    guard_exact : ``"always"`` or ``"decide"`` (device map only; see
+        :func:`hwave.solver.so_bond.so_bond_dress`). When a batch is only
+        bracketed, the map's ``cond_min`` is the exact minimum over the
+        decomposed batches unless a bracket may lie below it: then it is
+        ``nan``, the bracket is reported in ``diagnostics.cond_bracket``
+        (``flex_bond._CondMin``) and the sectors are ``None``.
+    diagnostics : :class:`SOBondMapDiagnostics`, optional
+        Filled by a device map.
+    guard_method : ``"auto"`` (the interval guard on the device) or
+        ``"svd"`` (every guarded block gathered to the host: the run
+        without device guard rows). Device map only.
+
+    Residency of the results (device map): ``sigma_fluct`` on ``xp``;
+    ``chi0_c0``, ``chi_c0`` on the host (the buffers); ``pole`` on the
+    host; floats.
 
     Every module function is looked up at call time. Returns
     :class:`SOBondFlexMap`."""
     if not isinstance(plan, so_bond.SOBondPlan):
         raise ValueError("so_bond_flex_map: plan must be a SOBondPlan (plan_so_bond), got {}"
                          .format(type(plan).__name__))
+    if xp is not None:
+        return _device_map(store, gamma_b, green_kw, green_scf, green0_tail, beta, geom,
+                           plan=plan, cond_tol=cond_tol, workers=workers, trace=trace,
+                           chi0_out=chi0_out, chi_out=chi_out, xp=xp,
+                           gamma_b_host=gamma_b_host, guard_exact=guard_exact,
+                           diagnostics=diagnostics, guard_method=guard_method)
     if "flex_scf" not in plan.consumers:
         raise ValueError("so_bond_flex_map: the plan needs the consumer flex_scf (closed "
                          "consumers: {})".format(", ".join(plan.consumers)))
@@ -401,6 +590,91 @@ def so_bond_flex_map(store, gamma_b, green_kw, green_scf, green0_tail, beta, geo
     return SOBondFlexMap(sigma, chi0_c0, chi_c0, cond_min, s_min, s_max, pole)
 
 
+def _check_map_args(where, plan, greens, gamma_b_host, xp):
+    if "flex_scf" not in plan.consumers:
+        raise ValueError("{}: the plan needs the consumer flex_scf (closed consumers: {})"
+                         .format(where, ", ".join(plan.consumers)))
+    gshape = (1, plan.nmat, plan.nvol, plan.nd, plan.nd)
+    for name, g in greens:
+        if g is None and name == "green0_tail":
+            continue
+        if _shape_of(g) != gshape:
+            raise ValueError("{}: {} must have shape {}, got {}".format(
+                where, name, gshape, _shape_of(g)))
+    if gamma_b_host is None:
+        raise ValueError("{}: a device pass (xp = {}) needs gamma_b_host".format(
+            where, so_bond._module_name(xp)))
+
+
+def _device_map(store, gamma_b, green_kw, green_scf, green0_tail, beta, geom, *, plan,
+                cond_tol, workers, trace, chi0_out, chi_out, xp, gamma_b_host, guard_exact,
+                diagnostics, guard_method):
+    """The device map of :func:`so_bond_flex_map` (``xp`` given)."""
+    _check_map_args("so_bond_flex_map", plan, (("green_kw", green_kw),
+                                               ("green_scf", green_scf),
+                                               ("green0_tail", green0_tail)),
+                    gamma_b_host, xp)
+    nmat, nvol, nd, nb = plan.nmat, plan.nvol, plan.nd, plan.nb
+    P = nd * nd
+    cshape = (nmat, nvol, P, P)
+    chi0_c0 = _check_buffer("chi0_out", chi0_out, cshape)
+    chi_c0 = _check_buffer("chi_out", chi_out, cshape)
+    if np.shares_memory(chi0_c0, chi_c0):
+        raise ValueError("so_bond_flex_map: chi0_out and chi_out share memory")
+    traced = _null_trace if trace is None else trace
+    shape = tuple(geom.spatial_shape)
+
+    with traced("bubble"):
+        so_bond.so_bond_bubble(green_scf, green0_tail, beta, geom, shape, plan=plan, freq="all",
+                               sink=store)
+
+    cond = flex_bond._CondMin()
+    best, s_min, s_max = math.inf, None, None
+    n_exact = n_guarded = 0
+    pole = None
+    l_static = nmat // 2
+    for l0 in range(0, nmat, nb):
+        l1 = min(l0 + nb, nmat)
+        with traced("dressing"):
+            X, Y, diag, p = _dress_batch_step(store, gamma_b, gamma_b_host, plan=plan, l0=l0,
+                                              l1=l1, shape=shape, cond_tol=cond_tol,
+                                              guard_exact=guard_exact, xp=xp,
+                                              l_static=l_static, guard_method=guard_method)
+            if p is not None:
+                pole = p
+            chi0_c0[l0:l1] = _bk.to_host(so_bond.channel0_block(X, nd=nd))
+            chi_c0[l0:l1] = _bk.to_host(so_bond.channel0_block(Y, nd=nd))
+        with traced("w_conversion"):
+            Wb = so_bond.so_bond_w_batch(X, Y, gamma_b, plan=plan)
+            del Y
+            store.put_freq_batch("W", l0, l1, Wb)
+            del Wb, X
+        c = diag.get("cond_min")
+        cond.add(c)
+        if c is not None and not isinstance(c, bond_channels.GuardBracket) and c < best:
+            best = float(c)
+            s_min, s_max = diag.get("sigma_min_sector"), diag.get("sigma_max_sector")
+        n_exact += int(diag["guard_exact_blocks"])
+        n_guarded += int(diag["guard_blocks"])
+    cond_min, bracket = cond.result()
+    if bracket is not None:
+        s_min = s_max = None
+    if cond_tol is None or not math.isfinite(cond_min):
+        cond_min = float("nan")
+        if bracket is None:
+            s_min = s_max = None
+    if diagnostics is not None:
+        diagnostics.cond_bracket = bracket
+        diagnostics.guard_exact = guard_exact
+        diagnostics.guard_exact_blocks = n_exact
+        diagnostics.guard_blocks = n_guarded
+
+    with traced("transport"):
+        sigma = flex_bond.calc_self_energy_bond(store, green_kw, beta, geom, shape, nd, workers,
+                                                xp=xp)
+    return SOBondFlexMap(sigma, chi0_c0, chi_c0, cond_min, s_min, s_max, pole)
+
+
 # ---------------------------------------------------------------------------
 # The susceptibility pass of the bond archive
 # ---------------------------------------------------------------------------
@@ -424,7 +698,7 @@ class SOBondArchivePass(NamedTuple):
 
 
 def so_bond_archive_pass(store, gamma_b, green_scf, green0_tail, beta, geom, *, plan, cond_tol,
-                         trace=None):
+                         trace=None, xp=None, gamma_b_host=None, guard_method="auto"):
     """The susceptibility ``chi_B`` of the final Green function, written over
     the store slot ``chibar`` (the bond archive's ``chi_w``).
 
@@ -461,12 +735,23 @@ def so_bond_archive_pass(store, gamma_b, green_scf, green0_tail, beta, geom, *, 
     trace : callable, optional
         ``trace(phase)`` returns a context manager entered around each
         phase; ``None`` is a null context.
+    xp : array module, optional
+        ``None``: the host pass above. Otherwise a DEVICE pass on ``xp``
+        (``gamma_b`` and ``green0_tail`` on ``xp``, ``gamma_b_host`` the host
+        vertex, required): per batch :func:`_dress_batch_step` with
+        ``guard_exact = "always"`` (every refusal rests on exact singular
+        values) and :func:`_archive_put`; ``guard_method`` as in
+        :func:`so_bond_flex_map`.
 
     Every module function is looked up at call time. Returns
     :class:`SOBondArchivePass`."""
     if not isinstance(plan, so_bond.SOBondPlan):
         raise ValueError("so_bond_archive_pass: plan must be a SOBondPlan (plan_so_bond), got {}"
                          .format(type(plan).__name__))
+    if xp is not None:
+        return _device_archive_pass(store, gamma_b, green_scf, green0_tail, beta, geom,
+                                    plan=plan, cond_tol=cond_tol, trace=trace, xp=xp,
+                                    gamma_b_host=gamma_b_host, guard_method=guard_method)
     if "flex_scf" not in plan.consumers:
         raise ValueError("so_bond_archive_pass: the plan needs the consumer flex_scf (closed "
                          "consumers: {})".format(", ".join(plan.consumers)))
@@ -514,6 +799,103 @@ def so_bond_archive_pass(store, gamma_b, green_scf, green0_tail, beta, geom, *, 
     if cond_tol is None or not math.isfinite(cond_min):
         cond_min = float("nan")
     return SOBondArchivePass(cond_min, pole)
+
+
+def _device_archive_pass(store, gamma_b, green_scf, green0_tail, beta, geom, *, plan, cond_tol,
+                         trace, xp, gamma_b_host, guard_method):
+    """The device pass of :func:`so_bond_archive_pass` (``xp`` given)."""
+    _check_map_args("so_bond_archive_pass", plan, (("green_scf", green_scf),
+                                                   ("green0_tail", green0_tail)),
+                    gamma_b_host, xp)
+    if not plan.keep_chi:
+        raise ValueError("so_bond_archive_pass: the plan must be built with keep_chi = True "
+                         "(plan_so_bond(..., keep_chi=True))")
+    nmat, nb = plan.nmat, plan.nb
+    traced = _null_trace if trace is None else trace
+    shape = tuple(geom.spatial_shape)
+
+    with traced("archive_bubble"):
+        so_bond.so_bond_bubble(green_scf, green0_tail, beta, geom, shape, plan=plan, freq="all",
+                               sink=store)
+
+    cond_min = math.inf
+    pole = None
+    l_static = nmat // 2
+    for l0 in range(0, nmat, nb):
+        l1 = min(l0 + nb, nmat)
+        with traced("archive_dressing"):
+            X, Y, diag, p = _dress_batch_step(store, gamma_b, gamma_b_host, plan=plan, l0=l0,
+                                              l1=l1, shape=shape, cond_tol=cond_tol,
+                                              guard_exact="always", xp=xp, l_static=l_static,
+                                              guard_method=guard_method)
+            if p is not None:
+                pole = p
+            del X
+            _archive_put(store, l0, l1, Y)
+            del Y
+        c = diag.get("cond_min")
+        if c is not None and c < cond_min:
+            cond_min = float(c)
+    if cond_tol is None or not math.isfinite(cond_min):
+        cond_min = float("nan")
+    return SOBondArchivePass(cond_min, pole)
+
+
+#: the precondition of the bond archive writer on a device run
+T_PAYLOAD = ("internal: the bond archive payload must be host complex128 C-contiguous arrays "
+             "({member}: {what})")
+
+
+def _payload_problem(b):
+    if so_bond._is_device(b) or not isinstance(b, np.ndarray):
+        return "a {} array".format(type(b).__module__.split(".")[0]) \
+            if so_bond._is_device(b) else "a {}".format(type(b).__name__)
+    if b.dtype != np.complex128:
+        return "dtype {}".format(b.dtype)
+    if not b.flags.c_contiguous:
+        return "not C-contiguous"
+    return None
+
+
+def host_archive_payload(chi_w, gamma_b_host, pole_members, *, store):
+    """The :class:`~hwave.solver.so_bond_archive.SOBondArchivePayload` of a
+    pass on either module, on the host.
+
+    ``chi_w`` is the detached slot ``store.detach("chibar")`` (a dense array
+    or ``so_bond.PackedArrays``) on the store's module. A device slot is
+    copied to the host through the store's pinned stager (the dense
+    ``store.stager(xp)``; packed: sector block by sector block), else
+    ``backend.to_host``; only that slot crosses (``store.to_host()`` would
+    also move a separate ``W`` slot). ``gamma_b_host`` is the host vertex
+    and ``pole_members`` the pole group (host values). Before returning,
+    every block of ``chi_w`` and ``gamma_b_host`` must be a numpy
+    complex128 C-contiguous array; otherwise ``ValueError``
+    (:data:`T_PAYLOAD`, naming the member and the problem)."""
+    from . import so_bond_archive
+
+    def host(b):
+        if not so_bond._is_device(b):
+            return b
+        stager = getattr(store, "stager", None)
+        if stager is not None:
+            return stager(_bk.array_module_of(b)).to_host(b)
+        return _bk.to_host(b)
+
+    if isinstance(chi_w, so_bond.PackedArrays):
+        chi_w = so_bond.PackedArrays(chi_w.sector_map, tuple(host(b) for b in chi_w.blocks))
+    else:
+        chi_w = host(chi_w)
+    for name, arr in (("chi_w", chi_w), ("gamma_b", gamma_b_host)):
+        if isinstance(arr, so_bond.PackedArrays):
+            members = [("{}@{}".format(name, s), b)
+                       for s, b in zip(so_bond.SECTOR_ORDER, arr.blocks)]
+        else:
+            members = [(name, arr)]
+        for member, b in members:
+            what = _payload_problem(b)
+            if what is not None:
+                raise ValueError(T_PAYLOAD.format(member=member, what=what))
+    return so_bond_archive.SOBondArchivePayload(chi_w, gamma_b_host, pole_members)
 
 
 # ---------------------------------------------------------------------------
