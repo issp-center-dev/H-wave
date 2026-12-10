@@ -50,6 +50,9 @@ cuSOLVER handle workspaces allocated outside the pool, or the pinned pool.
 The driver's free memory before and after the measured map is printed as a
 diagnostic, not asserted.
 
+``TestBenchmarkScript`` runs ``benchmarks/bench_so_bond_flex_gpu.py`` on
+CPU (the host mode, and the device modes on the fake).
+
 Tests must run from the repository root.
 """
 import contextlib
@@ -933,6 +936,92 @@ class TestDeviceMemoryDryRun(_DryRun, TestDeviceMemory):
         self.assertNotIn("transport", [n for _, n, _ in plan.device_rows])
         self.assertEqual(set(s.peaks), set(MAP_PHASES))
         self.assertEqual(violations(plan, s), [])
+
+
+# ---------------------------------------------------------------------------
+# The benchmark script (CPU: the host mode, and the device modes on the fake)
+# ---------------------------------------------------------------------------
+
+def _bench_module():
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "benchmarks", "bench_so_bond_flex_gpu.py")
+    spec = importlib.util.spec_from_file_location("bench_so_bond_flex_gpu", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class TestBenchmarkScript(unittest.TestCase):
+    """``benchmarks/bench_so_bond_flex_gpu.py`` end to end on a small Nmat:
+    the JSON lines, the warm-up and measured maps, the admission of each
+    mode, the transfer counter."""
+
+    WANT = {"host": ("host", "host"), "host_store": ("host", "device"),
+            "device_store": ("device", "device")}
+
+    def _run(self, mode, layout):
+        import json
+        import tempfile
+        bench = _bench_module()
+        with tempfile.TemporaryDirectory() as d, contextlib.ExitStack() as stack:
+            if mode != "host":
+                stack.enter_context(dry_cupy())
+            path = os.path.join(d, "out.jsonl")
+            with contextlib.redirect_stdout(open(os.devnull, "w")):
+                code = bench.main(["--layout", layout, "--size", "small", "--nmat", "8",
+                                   "--mode", mode, "--maps", "2", "--json", path])
+            with open(path) as f:
+                lines = [json.loads(line) for line in f]
+        return code, lines
+
+    def test_modes(self):
+        for mode, layout in (("host", "packed"), ("host_store", "dense"),
+                             ("device_store", "packed"), ("device_store", "dense")):
+            with self.subTest(mode=mode, layout=layout):
+                code, lines = self._run(mode, layout)
+                summary = lines[-1]
+                self.assertEqual((code, summary["error"]), (0, None), summary.get("traceback"))
+                maps = [r for r in lines if r["kind"] == "map"]
+                self.assertEqual([r["warmup"] for r in maps], [True, False, False])
+                self.assertEqual(summary["maps_run"], 3)
+                self.assertEqual(len(summary["map_s"]), 2)
+                self.assertEqual((summary["placement"], summary["compute"]), self.WANT[mode])
+                self.assertEqual(summary["layout_selected"],
+                                 "sz_packed" if layout == "packed" else "dense")
+                for ph in MAP_PHASES:
+                    self.assertGreater(summary["phase_median_s"][ph], 0.0, ph)
+                moved = summary["transfer_measured_per_map_bytes"]
+                if mode == "host":
+                    self.assertIsNone(summary["transfer_estimate"])
+                    self.assertIsNone(summary["transfer_estimate_bytes"])
+                    self.assertEqual(moved, {"h2d": 0, "d2h": 0})
+                else:
+                    est = summary["transfer_estimate_bytes"]
+                    line = summary["transfer_estimate"]
+                    for k in ("h2d", "d2h"):
+                        self.assertAlmostEqual(line[k + "_gib"], est[k] / 2 ** 30, places=4)
+                        self.assertLessEqual(moved[k], est[k], k)
+                    self.assertGreater(moved["d2h"], 0)
+                    self.assertEqual(moved["h2d"] > 0, mode == "host_store")
+
+    def test_error_is_a_json_line(self):
+        """A device mode without CuPy ends with an error line and exit code
+        1."""
+        import json
+        import tempfile
+        bench = _bench_module()
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch("hwave.solver.backend._import_cupy",
+                           side_effect=ImportError("no cupy (test)")):
+            path = os.path.join(d, "out.jsonl")
+            with contextlib.redirect_stdout(open(os.devnull, "w")):
+                code = bench.main(["--layout", "packed", "--size", "small", "--nmat", "8",
+                                   "--mode", "device_store", "--maps", "1", "--json", path])
+            with open(path) as f:
+                last = json.loads(f.readlines()[-1])
+        self.assertEqual(code, 1)
+        self.assertEqual(last["error"], "ImportError: no cupy (test)")
 
 
 if __name__ == "__main__":
