@@ -421,7 +421,6 @@ class TestStrictArchive(unittest.TestCase):
                             flex_so_bond._archive_put(st, 0, 3, Y)
                         self.assertEqual(xp.transfers, [])
 
-
     def test_archive_pass_strict(self):
         """The whole device archive pass (bubble, ``_dress_batch_step``,
         ``_archive_put``) and the host payload in strict mode, both layouts,
@@ -520,7 +519,7 @@ class TestStrictMap(unittest.TestCase):
     def test_archive_conversion_strict(self):
         for case in (DENSE, PACKED):
             slot = _filled_host_slot(case)
-            plan_h, gamma, _, sm = _setup(case, keep_chi=True)
+            gamma = _setup(case, keep_chi=True)[1]
             with self.subTest(case=case[0]), strict_fake_cupy() as xp, \
                     _no_device_to_dense(self):
                 st = _store_with(case, slot, xp, "device")
@@ -619,7 +618,7 @@ class TestStrictPackedStore(unittest.TestCase):
                     np.testing.assert_array_equal(xp.asnumpy(g), w)
                 # the off-sector refusal on the device, the host text
                 i, j = _off_sector_entry(sm)
-                for val, text in ((1e-14, "1.000e-14"), (np.nan, "nan")):
+                for val, text in ((1e-14, "1.000e-14"), (np.nan, "nan"), (np.inf, "inf")):
                     bad = xp.zeros((n, nvol, P, P), dtype=np.complex128)
                     bad[2, 1, i, j] = val
                     with self.subTest(entry=text), self.assertRaisesRegex(
@@ -679,6 +678,19 @@ class TestStrictPackedStore(unittest.TestCase):
                 np.testing.assert_array_equal(g[1:3], w[1:3])
             sizes = {(m, m) for m in sm.sizes}
             self.assertTrue(all(t[1][-2:] in sizes for t in _payload(xp.transfers)))
+            # the off-sector refusal of a DEVICE block into the host store:
+            # the host text, nothing written (the slot keeps its values)
+            P = sm.nd ** 2
+            i, j = _off_sector_entry(sm)
+            before = tuple(np.array(b, copy=True) for b in st.packed("chibar").blocks)
+            for val, text in ((1e-14, "1.000e-14"), (np.nan, "nan"), (np.inf, "inf")):
+                bad = xp.zeros((n, nvol, P, P), dtype=np.complex128)
+                bad[2, 1, i, j] = val
+                with self.subTest(entry=text), self.assertRaisesRegex(
+                        ValueError, exact(PAIR_REFUSAL.format(1, 0, "chibar", text))):
+                    st.put_pair("chibar", 1, 0, bad)
+            for g, w in zip(st.packed("chibar").blocks, before):
+                np.testing.assert_array_equal(g, w)
 
 
 # ---------------------------------------------------------------------------
@@ -876,8 +888,9 @@ class TestMapOnFakeDevice(unittest.TestCase):
                 got = _device_map(PACKED, xp, placement)
                 self.assertTrue(applied)
                 self.assertTrue(all(n == 3 for n in applied))
-                scale = float(np.max(np.abs(want.chi_c0)))
                 for name in ("chi0_c0", "chi_c0"):
+                    # the relative miss of each quantity on its own scale
+                    scale = float(np.max(np.abs(getattr(want, name))))
                     miss = float(np.max(np.abs(getattr(got, name) - getattr(want, name))))
                     self.assertGreaterEqual(miss / scale, MISS, name)
 

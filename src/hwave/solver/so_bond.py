@@ -1144,7 +1144,12 @@ def _shape_of(a):
 
 def _is_cupy(xp):
     """Whether ``xp`` is the CuPy module of the backend
-    (``backend._import_cupy``; a test fake when one is patched in)."""
+    (``backend._import_cupy``; a test fake when one is patched in).
+
+    This is the one caller of the private ``backend._import_cupy`` outside
+    ``backend.py`` (``backend.array_module_of`` goes through it too, and it
+    is the hook the test fakes patch): a refactor of the backend must keep
+    it, or this check would refuse the real CuPy module."""
     if xp is np:
         return False
     try:
@@ -4139,7 +4144,11 @@ class PackedBondBlockStore:
         [(rp, rows, cols)] * 3)`` on the device, ``off_mask`` the bool
         ``(nd, nd)`` mask of the pairs between two sectors; ``rp``,
         ``off_mask`` and the sector-local positions are the cached device
-        index arrays, ``rows`` / ``cols`` are gathered from them per call."""
+        index arrays, ``rows`` / ``cols`` are gathered from them per call.
+        The cross-module paths (a device block into a host store,
+        ``get_pair_full`` across modules) read only ``rp`` and ``off_mask``;
+        they still get ``rows`` / ``cols`` (six small device gathers per
+        call) so that one ``_pair_maps(xp)`` serves both placements."""
         B = self.B
         if not (_is_int(alpha) and _is_int(beta) and 0 <= int(alpha) < B
                 and 0 <= int(beta) < B):

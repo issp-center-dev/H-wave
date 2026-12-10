@@ -66,6 +66,13 @@ POLE_MEMBERS = ("rpa_past_pole", "rpa_pole_indicator_spinful", "rpa_pole_q_spinf
 #: the provenance only)
 SCALAR_KEYS = ("norb_phys", "nd", "nmat", "B", "cell_shape", "beta", "types")
 MOMENTUM_KEYS = ("momentum_convention", "wavevector_unit", "wavevector_index")
+#: the run members of a run that computed on the device (written only by
+#: such a run; their absence means host compute): the device module, the
+#: dressing guard's method and exact mode, the frequency batch and where the
+#: bond store lived
+RUN_MEMBERS = ("longitudinal_bond_device", "longitudinal_bond_guard_method",
+               "longitudinal_bond_guard_exact", "longitudinal_bond_nb",
+               "longitudinal_bond_store_resident")
 TYPES_DTYPE = "<U12"
 
 _ENTRY = 16                       # bytes per complex128 entry
@@ -633,6 +640,26 @@ def _check_momentum(momentum, nvol):
             "wavevector_index": np.array(w, dtype=np.int64)}
 
 
+def _check_run_members(run_members):
+    """The run members of the writer as ``{name: 0-d array}``: ``{}`` for
+    ``None``, else exactly the keys :data:`RUN_MEMBERS`, each a 0-d value."""
+    if run_members is None:
+        return {}
+    if not isinstance(run_members, dict) or set(run_members) != set(RUN_MEMBERS):
+        got = ", ".join(sorted(run_members)) if isinstance(run_members, dict) else \
+            type(run_members).__name__
+        raise ValueError(_W + "run_members must be None or have exactly the keys {}, got {}"
+                         .format(", ".join(RUN_MEMBERS), got))
+    out = {}
+    for k in RUN_MEMBERS:
+        a = np.asarray(run_members[k])
+        if a.ndim != 0 or a.dtype.kind not in "Uiu":
+            raise ValueError(_W + "run member {} must be a 0-d string or integer, got {} {}"
+                             .format(k, a.dtype, a.shape))
+        out[k] = a[()]
+    return out
+
+
 def _remove_quietly(full, log):
     """Remove ``full``; a missing file is fine; another error is one
     :data:`T_CLEANUP_FAILED` WARNING (never raised)."""
@@ -647,7 +674,7 @@ def _remove_quietly(full, log):
 def write_so_bond_archive(path, *, chi_w, gamma_b, block_layout, output_layout, sector_map,
                           scalars, provenance, green_file, momentum, scf_converged,
                           chibar_w=None, extra_members=None, commit_companion=None,
-                          log) -> dict:
+                          log, run_members=None) -> dict:
     """Write the schema-4 spin-orbital bond archive to ``path`` (ending in
     ``.npz``).
 
@@ -672,6 +699,9 @@ def write_so_bond_archive(path, *, chi_w, gamma_b, block_layout, output_layout, 
     ``momentum`` holds ``momentum_convention``, ``wavevector_unit`` and
     ``wavevector_index``; ``scf_converged`` a bool. ``extra_members`` is
     empty or exactly the pole group (:func:`pole_group_problem`).
+    ``run_members`` is ``None`` (a host run: nothing is added) or exactly the
+    keys :data:`RUN_MEMBERS` with 0-d values (a run that computed on the
+    device).
 
     Every precondition is a ``ValueError`` before anything is written.
     Order: (i) the sidecar names of the index at ``path`` (if any) are read;
@@ -740,6 +770,7 @@ def write_so_bond_archive(path, *, chi_w, gamma_b, block_layout, output_layout, 
         raise ValueError(_W + "commit_companion must be callable or None, got {}".format(
             type(commit_companion).__name__))
     extra = dict(extra_members or {})
+    run = _check_run_members(run_members)
 
     nonce = _new_nonce()
     head = {
@@ -762,6 +793,7 @@ def write_so_bond_archive(path, *, chi_w, gamma_b, block_layout, output_layout, 
     tail.update(provenance)
     tail.update(mom)
     tail["scf_converged"] = np.bool_(scf_converged)
+    tail.update(run)
     taken = set(head) | set(blocks) | set(tail)
     for k in slot:
         taken |= {k, k + "_file", k + "_nbytes"}
