@@ -1860,10 +1860,10 @@ use the device.
 16 x 16, ``Nmat = 512``, ``nb = 16``) was traced phase by phase. The table
 gives, in GiB, the **measured** high-water of the CuPy memory pool in each
 phase against the device rows of that phase (the resident rows plus the
-phase's rows, without the 1.25 margin); "0.86 of 7.56" is the measured
-ratio to the estimate. The trace runs one map outside a whole solve, so it
-holds fewer resident FLEX arrays than the rows charge; the growth of each
-phase alone (the arrays it allocates) stayed within that phase's rows.
+phase's rows, without the 1.25 margin), as "measured / estimate". The
+trace runs one map outside a whole solve, so it holds fewer resident FLEX
+arrays than the rows charge; the growth of each phase alone (the arrays it
+allocates) stayed within that phase's rows.
 
 .. list-table::
    :header-rows: 1
@@ -1875,9 +1875,9 @@ phase alone (the arrays it allocates) stayed within that phase's rows.
      - ``transport``
    * - packed, device memory
      - 7.51 / 8.01
-     - 0.86 of 7.56
-     - 0.92 of 6.79
-     - 0.91 of 9.04
+     - 6.02 / 7.56
+     - 5.83 / 6.79
+     - 7.64 / 9.04
    * - packed, host memory
      - 2.82 / 3.32
      - 1.46 / 3.02
@@ -1889,10 +1889,10 @@ phase alone (the arrays it allocates) stayed within that phase's rows.
      - 14.78 / 16.09
      - 15.34 / 16.87
    * - dense, host memory
-     - not measured
-     - not measured
-     - not measured
-     - not measured
+     - 2.84 / 3.34
+     - 3.45 / 5.96
+     - 2.67 / 3.98
+     - 2.84 / 4.87
 
 The cuFFT plan cache held 0.566 GiB against its row ``fft_plan_cache`` of
 1.0 GiB. The row ``bubble_fft_copy`` comes from this measurement.
