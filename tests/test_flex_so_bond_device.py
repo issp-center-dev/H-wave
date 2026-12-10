@@ -48,6 +48,7 @@ import functools
 import gc
 import inspect
 import logging
+import math
 import os
 import types
 import unittest
@@ -1449,6 +1450,104 @@ def _plan(setup, placement, nb, device_guard=True):
                                      device_guard=device_guard, log_summary=False)
 
 
+class _Entry(unittest.TestCase):
+    """The FLEX solve of an entry fixture with ``save_results``
+    (``tests.test_so_bond_archive_flex.run_case``) under a fake CuPy."""
+
+    def run_entry(self, layout, param=None, *, store=None, fake="accounting", fake_kw=None,
+                  setup=None, output=None, allow=(), patches=()):
+        """``(run, module)``. ``store`` is the ``longitudinal_bond_store``
+        request of a ``gpu = true`` run (``None``: no ``gpu`` key, a host
+        run); ``fake`` is ``"accounting"``, ``"strict"`` (with the
+        allowances ``allow``) or ``None`` (no fake); ``setup(module)`` runs
+        before the solve; ``patches`` are entered around it."""
+        import shutil
+        import tempfile
+        from tests.test_so_bond_archive_flex import run_case
+        d = tempfile.mkdtemp(prefix="flex_so_bond_entry_")
+        self.addCleanup(shutil.rmtree, d, True)
+        par = dict(ENTRY_PARAM)
+        if store is not None:
+            par.update(_gpu(store))
+        par.update(param or {})
+        with contextlib.ExitStack() as stack:
+            cp = None
+            if fake == "accounting":
+                cp = stack.enter_context(fake_device.fake_cupy(**(fake_kw or {})))
+            elif fake == "strict":
+                cp = stack.enter_context(strict_fake_cupy(**(fake_kw or {})))
+                stack.enter_context(allow_numpy(*allow))
+            for p in patches:
+                stack.enter_context(p)
+            if setup is not None:
+                setup(cp)
+            run = run_case(d, ENTRY.get(layout, layout), par, output=output)
+        return run, cp
+
+    def host_run(self, layout, param=None, **kw):
+        return self.run_entry(layout, param, store=None, fake=None, **kw)[0]
+
+
+class TestAdmissionStages(_Entry):
+    """The two stages of the admission (gpu = true): the preflight is
+    provisional and never refuses on the plan rows; the authoritative
+    admission after the backend charges the host only for the host
+    residency of the placement it takes.
+
+    The fixture's bond store is tiny next to the 256 MiB pinned staging
+    buffer of a device run, so the case of a large run -- the host store
+    over the host cap, the device store's host rows under it -- is built
+    with a 4 KiB staging buffer (``staging.PINNED_STAGING_BYTES`` patched
+    for the whole row)."""
+
+    def _small_stager(self):
+        from hwave.solver import staging
+        return mock.patch.object(staging, "PINNED_STAGING_BYTES", 4096)
+
+    def test_device_store_admits_what_the_host_store_cannot(self):
+        nb = 4
+        fixed = {"Longitudinal_Bond_Freq_Batch": nb}
+        with self._small_stager():
+            st = _setup_of("sz_packed", fixed)
+            host = so_bond.plan_so_bond(caps=so_bond.SOBondCaps(None, None, None), nb=nb,
+                                        log_summary=False, **st.plan_args).peak_host
+            dev = _plan(st, "device", nb).peak_host
+        self.assertLess(dev, host)
+        cap = {"Longitudinal_Bond_Memory_Cap_GB": 0.5 * (host + dev) / GIB}
+        param = dict(fixed, **cap)
+        # without gpu: refused in the preflight (before H0 is diagonalised)
+        import hwave.solver.flex as flex_mod
+        with mock.patch.object(flex_mod.FLEX, "_calc_epsilon_k",
+                               side_effect=AssertionError("H0 reached")), \
+                self.assertRaises(ValueError) as cm:
+            self.host_run("sz_packed", param)
+        text = str(cm.exception)
+        self.assertTrue(text.startswith(T_HOST_OVER_HEAD), text)
+        self.assertIn("[mode.param] longitudinal_bond_memory_cap_gb", text)
+        # gpu = true on the fake device: no refusal, the device store
+        run, _ = self.run_entry("sz_packed", param, store="auto",
+                                patches=(self._small_stager(),))
+        self.assertIn(T_PROVISIONAL, _messages(run, "INFO"))
+        self.assertEqual(run.solver._so_backend.placement, "device")
+        self.assertEqual(run.solver._so_backend.compute, "device")
+        self.assertLessEqual(run.solver._so_admission.plan.peak_host,
+                             cap["Longitudinal_Bond_Memory_Cap_GB"] * GIB)
+        # gpu = true falling back to numpy: refused at the solve entry with
+        # the host text, after the provisional preflight
+        reached = []
+        real = flex_mod.FLEX._calc_epsilon_k
+
+        def spy(self_, *a, **k):
+            reached.append(True)
+            return real(self_, *a, **k)
+        with mock.patch.object(flex_mod.FLEX, "_calc_epsilon_k", spy), \
+                self.assertRaises(ValueError) as cm2:
+            self.run_entry("sz_packed", param, store="auto", fake=None,
+                           patches=(self._small_stager(), _no_cupy()))
+        self.assertTrue(reached)
+        self.assertEqual(str(cm2.exception), text)
+
+
 class TestBackendAdmission(unittest.TestCase):
     """``flex_so_bond.admit_so_bond_flex_backend`` on a prepared setup: the
     candidates, the batch floor of ``"auto"``, the refusal texts."""
@@ -1522,3 +1621,744 @@ class TestBackendAdmission(unittest.TestCase):
         self.assertFalse(b.device_guard)
         self.assertEqual({x for ph, nm, x in b.admission.plan.device_rows
                           if nm == "guard_workspace"}, {0})
+
+
+class TestEntryFakeDevice(_Entry):
+    """``gpu = true`` on the accounting fake: the spin-orbital bond FLEX
+    computes on the device and equals the host run (bitwise on numpy 2:
+    one FFT worker, numpy's arithmetic)."""
+
+    def test_one_map_equals_host(self):
+        for layout in ENTRY:
+            want = self.host_run(layout, {"IterationMax": 1})
+            for placement in ("device", "host"):
+                with self.subTest(layout=layout, placement=placement):
+                    got, cp = self.run_entry(layout, {"IterationMax": 1},
+                                             store=REQUEST[placement])
+                    b = got.solver._so_backend
+                    self.assertEqual((b.compute, b.placement), ("device", placement))
+                    self.assertEqual(got.solver._bond_xp_name, "cupy")
+                    self.assertTrue(cp.transfers)
+                    for name in FILES:
+                        _assert_same_members(self, _outputs(got)[name], _outputs(want)[name],
+                                             name, skip=RUN)
+                    _same_float(self, got.solver._bond_last.cond_min,
+                                want.solver._bond_last.cond_min)
+
+    def test_converged_equals_host(self):
+        tol = max(10 * 1e-12, 1e-8)
+        for layout in ENTRY:
+            want = self.host_run(layout, X.CONVERGE_PARAM)
+            got, _ = self.run_entry(layout, X.CONVERGE_PARAM, store="auto")
+            with self.subTest(layout=layout):
+                self.assertTrue(want.solver.scf_converged)
+                self.assertTrue(got.solver.scf_converged)
+                for name in ("sigma", "green"):
+                    a = _outputs(got)[name][name]
+                    b = _outputs(want)[name][name]
+                    self.assertLessEqual(float(np.max(np.abs(a - b))), tol, name)
+
+    def test_run_members(self):
+        """The five run members on a device run (and in its archive), none on
+        a host run; every other member equal; the archive reader and the
+        hwave_sc bond_green reader accept the device run's files."""
+        from hwave.solver import so_bond_archive
+        from tests.test_so_bond_archive_flex import dense, load
+        self.assertEqual(so_bond_archive.RUN_MEMBERS, RUN)
+        want = self.host_run("sz_packed", FULL)
+        for placement in ("device", "host"):
+            with self.subTest(placement=placement):
+                got, _ = self.run_entry("sz_packed", FULL, store=REQUEST[placement])
+                values = {"longitudinal_bond_device": "cupy",
+                          "longitudinal_bond_guard_method": "interval",
+                          "longitudinal_bond_guard_exact": "decide",
+                          "longitudinal_bond_nb": 16,
+                          "longitudinal_bond_store_resident": placement}
+                gout, wout = _outputs(got), _outputs(want)
+                for name in FILES:
+                    for k, v in values.items():
+                        a = gout[name][k]
+                        self.assertEqual(a.ndim, 0, (name, k))
+                        self.assertEqual(a[()], v, (name, k))
+                    self.assertFalse(set(RUN) & set(wout[name]), name)
+                    _assert_same_members(self, gout[name], wout[name], name, skip=RUN)
+                lb = _load(os.path.join(got.out, "longitudinal_bond.npz"))
+                lbh = _load(os.path.join(want.out, "longitudinal_bond.npz"))
+                for k, v in values.items():
+                    self.assertEqual(lb[k][()], v, k)
+                self.assertFalse(set(RUN) & set(lbh))
+                _assert_same_members(self, lb, lbh, "archive", skip=RUN + ("archive_nonce",))
+                self.assertEqual(got.written[0]["run_members"].keys(), set(RUN))
+                self.assertIsNone(want.written[0]["run_members"])
+                arch = load(os.path.join(got.out, "longitudinal_bond.npz"), got.solver)
+                _same(self, dense(arch.read_slot("chi_w")),
+                      dense(load(os.path.join(want.out, "longitudinal_bond.npz"),
+                                 want.solver).read_slot("chi_w")), "chi_w")
+
+    def test_bond_green_reader_accepts_a_device_green(self):
+        """hwave_sc reads the green.npz of a converged device run at its
+        state point (``[eliashberg] bond_green``), run members included."""
+        import shutil
+        import tempfile
+        from tests.test_sc_spin_orbital_bond_green import _borrow, _consumer
+        d = tempfile.mkdtemp(prefix="flex_so_bond_bg_")
+        self.addCleanup(shutil.rmtree, d, True)
+        with fake_device.fake_cupy():
+            path = X.write_sc_green(d, X.ZEEMAN_SZ_ALL, param=dict(_gpu("device"),
+                                                                    fft_workers=1))
+        z = _load(path)
+        self.assertEqual(z["longitudinal_bond_store_resident"][()], "device")
+        so_green = _borrow(_consumer(X.ZEEMAN_SZ_ALL), path)
+        self.assertIsNotNone(so_green)
+
+    def test_archive_on_device(self):
+        from tests.test_so_bond_archive_flex import dense, load
+        for layout in ENTRY:
+            for out_layout in ("npz", "sidecar"):
+                param = dict(FULL, Longitudinal_Bond_Output_Layout=out_layout)
+                want = self.host_run(layout, param)
+                ref = dense(load(os.path.join(want.out, "longitudinal_bond.npz"),
+                                 want.solver).read_slot("chi_w"))
+                for placement in ("device", "host"):
+                    with self.subTest(layout=layout, output=out_layout, placement=placement):
+                        got, _ = self.run_entry(layout, param, store=REQUEST[placement])
+                        a = load(os.path.join(got.out, "longitudinal_bond.npz"), got.solver)
+                        self.assertEqual(a.bond_archive_layout, out_layout)
+                        self.assertEqual(a.layout, layout)
+                        _same(self, dense(a.read_slot("chi_w")), ref, "chi_w")
+
+    def test_archive_payload_precondition(self):
+        """The writer receives host complex128 C-contiguous arrays only: a
+        spy on ``write_so_bond_archive`` checks every block of ``chi_w`` and
+        ``gamma_b`` of device runs (both layouts and placements)."""
+        from hwave.solver import so_bond_archive
+        seen = []
+        real = so_bond_archive.write_so_bond_archive
+
+        def spy(path, **kw):
+            for name in ("chi_w", "gamma_b"):
+                arr = kw[name]
+                blocks = arr.blocks if isinstance(arr, PackedArrays) else (arr,)
+                for b in blocks:
+                    seen.append((name, type(b), b.dtype, b.flags.c_contiguous))
+            return real(path, **kw)
+        for layout in ENTRY:
+            for placement in ("device", "host"):
+                with self.subTest(layout=layout, placement=placement):
+                    n0 = len(seen)
+                    self.run_entry(layout, FULL, store=REQUEST[placement],
+                                   patches=(mock.patch.object(so_bond_archive,
+                                                              "write_so_bond_archive", spy),))
+                    got = seen[n0:]
+                    self.assertEqual(len(got), 2 if layout == "dense" else 6)
+                    for name, typ, dtype, contiguous in got:
+                        self.assertIs(typ, np.ndarray, name)
+                        self.assertEqual(dtype, np.complex128, name)
+                        self.assertTrue(contiguous, name)
+
+    def test_store_decision_lines(self):
+        layout = "sz_packed"
+        fixed = {"Longitudinal_Bond_Freq_Batch": 1}
+        st = _setup_of(layout, fixed)
+        dplan, hplan = _plan(st, "device", 1), _plan(st, "host", 1)
+        self.assertGreater(dplan.peak_device, hplan.peak_device)
+        # a device reading between the host-store and the device-store needs
+        free = int(0.5 * (dplan.peak_device + hplan.peak_device) / 0.9)
+        size = 16 * 16 * 16 * so_bond._layout_entries(layout, dplan.B, dplan.nd) / GIB
+        with self.subTest(row="device store"):
+            run, _ = self.run_entry(layout, fixed, store="auto")
+            self.assertIn(T_STORE_DEVICE.format(req="auto", size=size, layout=layout, nb=1),
+                          _messages(run, "INFO"))
+        with self.subTest(row="host store"), \
+                mock.patch.object(flex_so_bond, "HOST_STORE_DEVICE_COMPUTE_AUTO", True):
+            run, _ = self.run_entry(layout, fixed, store="auto", fake_kw={"free": free})
+            b = run.solver._so_backend
+            self.assertEqual((b.compute, b.placement), ("device", "host"))
+            why = ("need {:.4f} GiB in phase {} against 0.9 * available {:.4f} GiB at frequency "
+                   "batch 1".format(dplan.peak_device / GIB, dplan.peak_device_phase,
+                                    0.9 * free / GIB))
+            self.assertIn(T_STORE_HOST.format(req="auto", size=size, layout=layout,
+                                              reason="the device store does not fit ({})"
+                                              .format(why), nb=1),
+                          _messages(run, "INFO"))
+            self.assertEqual(run.solver._bond_xp_name, "cupy")
+        with self.subTest(row="host only"):
+            run, cp = self.run_entry(layout, fixed, store="auto", fake_kw={"free": free})
+            b = run.solver._so_backend
+            self.assertEqual((b.compute, b.placement), ("host", "host"))
+            self.assertIn(T_HOST_ONLY.format(req="auto", reason=why, nb=1),
+                          _messages(run, "INFO"))
+            self.assertEqual(run.solver._bond_xp_name, "numpy")
+            self.assertEqual(cp.transfers, [])        # nothing moved to the device
+            want = self.host_run(layout, fixed)
+            for name in FILES:
+                _assert_same_members(self, _outputs(run)[name], _outputs(want)[name], name)
+        with self.subTest(row="explicit host store"):
+            run, _ = self.run_entry(layout, fixed, store="host")
+            self.assertIn(T_STORE_HOST.format(
+                req="host", size=size, layout=layout,
+                reason="longitudinal_bond_store = \"host\" is set", nb=1),
+                _messages(run, "INFO"))
+        with self.subTest(row="explicit device store over the device"):
+            with self.assertRaises(ValueError) as cm:
+                self.run_entry(layout, fixed, store="device", fake_kw={"free": free})
+            text = str(cm.exception)
+            self.assertTrue(text.startswith(T_DEVICE_OVER_HEAD), text)
+            self.assertIn(" longitudinal_bond_store = \"device\" is set. ", text)
+            self.assertIn(so_bond.DEVICE_OVER_REMEDY["device"], text)
+        with self.subTest(row="explicit host store over the device"):
+            with self.assertRaises(ValueError) as cm:
+                self.run_entry(layout, fixed, store="host", fake_kw={"free": 1024})
+            text = str(cm.exception)
+            self.assertTrue(text.startswith(T_DEVICE_OVER_HEAD), text)
+            self.assertIn(so_bond.DEVICE_OVER_REMEDY["host"], text)
+
+    def test_table_and_transfer_lines(self):
+        run, _ = self.run_entry("dense", FULL, store="auto", fake_kw={"free": 2 ** 33})
+        b = run.solver._so_backend
+        plan = b.admission.plan
+        info = _messages(run, "INFO")
+        head = T_DEVICE_TABLE.format(need=plan.peak_device / GIB, phase=plan.peak_device_phase,
+                                     cap=0.9 * 2 ** 33 / GIB, nb=plan.nb)
+        self.assertEqual(sum(m.startswith(head) for m in info), 1)
+        self.assertEqual(info.count(
+            T_TRANSFER_VOLUME.format(h2d=b.map_transfer[0] / GIB, d2h=b.map_transfer[1] / GIB)
+            + T_TRANSFER_ARCHIVE.format(ah2d=b.archive_transfer[0] / GIB,
+                                        ad2h=b.archive_transfer[1] / GIB)), 1)
+        self.assertEqual(info.count(T_RUN.format(method="interval", exact="decide", nb=plan.nb,
+                                                 store="device")), 1)
+
+    def test_no_reading(self):
+        none = mock.patch.object(backend, "device_available_bytes", lambda: None)
+        run, _ = self.run_entry("sz_packed", store="auto", patches=(none,))
+        b = run.solver._so_backend
+        self.assertEqual((b.compute, b.placement, b.device_cap, b.device_reading_source),
+                         ("device", "host", None, "none"))
+        self.assertIn(T_NO_READING.format(nb=16), _messages(run, "WARNING"))
+        self.assertIsNone(b.admission.plan.cap_device)
+        with self.assertRaises(ValueError) as cm:
+            self.run_entry("sz_packed", store="device", patches=(none,))
+        self.assertEqual(str(cm.exception), T_STORE_DEVICE_NO_READING)
+
+    def test_numpy_backend_device_store_refused(self):
+        for store in ("device", " DeViCe "):
+            with self.subTest(store=store), self.assertRaises(ValueError) as cm:
+                self.run_entry("sz_packed", store=store, fake=None, patches=(_no_cupy(),))
+            self.assertEqual(str(cm.exception), T_STORE_DEVICE_NUMPY)
+        # "auto" falls back to the host admission: the host run, and the
+        # guard_exact INFO at the solve entry when the key is set
+        run, _ = self.run_entry("sz_packed", {"Longitudinal_Bond_Guard_Exact": "Always"},
+                                store="auto", fake=None, patches=(_no_cupy(),))
+        self.assertEqual(run.solver._so_backend.compute, "host")
+        self.assertEqual(_messages(run, "INFO").count(T_GUARD_EXACT), 1)
+        want = self.host_run("sz_packed")
+        for name in FILES:
+            _assert_same_members(self, _outputs(run)[name], _outputs(want)[name], name)
+        run, _ = self.run_entry("sz_packed", store="auto", fake=None, patches=(_no_cupy(),))
+        self.assertNotIn(T_GUARD_EXACT, _messages(run, "INFO"))
+
+    def test_guard_exact_per_map(self):
+        """Under "decide" every map that cannot be the last one runs
+        "decide", the last map (IterationMax) "always"; "always" makes every
+        map exact. A bracketed map's guard line names the bracket."""
+        real = flex_so_bond.so_bond_flex_map
+        for setting, want in (("decide", ["decide", "decide", "always"]),
+                              ("always", ["always"] * 3)):
+            modes, diags = [], []
+
+            def spy(*a, **k):
+                modes.append(k.get("guard_exact"))
+                res = real(*a, **k)
+                diags.append(k["diagnostics"])
+                return res
+            with self.subTest(setting=setting):
+                run, _ = self.run_entry(
+                    "sz_packed", {"IterationMax": 3, "Longitudinal_Bond_Guard_Exact": setting},
+                    store="auto",
+                    patches=(mock.patch.object(flex_so_bond, "so_bond_flex_map", spy),))
+                self.assertEqual(modes, want)
+                self.assertEqual([d.guard_exact for d in diags], want)
+                lines = [m for m in _messages(run, "INFO") if "bond cond_min spinful" in m]
+                self.assertEqual(len(lines), 3)
+                for d, line in zip(diags, lines):
+                    if d.cond_bracket is not None:
+                        self.assertIn("in bracket [", line)
+                self.assertIsNone(diags[-1].cond_bracket)
+                self.assertTrue(np.isfinite(run.solver._bond_last.cond_min))
+
+    def test_sector_inverse_on_device(self):
+        """The S_z-conserving input inverts its Green function per sector on
+        the device (no host copy of the inverse)."""
+        real = so_bond.inverse_per_sector
+        mods = []
+
+        def spy(A, n):
+            mods.append(fake_device.is_device(A))
+            out = real(A, n)
+            mods.append(fake_device.is_device(out))
+            return out
+        run, _ = self.run_entry("sz_packed", store="auto",
+                                patches=(mock.patch.object(so_bond, "inverse_per_sector", spy),))
+        self.assertTrue(run.solver._so_admission.sector_dyson)
+        self.assertTrue(mods)
+        self.assertTrue(all(mods), mods)
+
+    def test_admission_before_any_transfer(self):
+        """The one authoritative admission reads the device after handing the
+        pool's free blocks back and before any array of the solve moves to
+        the device; the store is closed before the device context releases
+        (the release drops the device index arrays the store shares)."""
+        from hwave.solver import backend as bk
+        events = []
+        real_admit = flex_so_bond.admit_so_bond_flex_backend
+        real_free = bk.free_device_pool
+        real_release = flex_so_bond.SOBondDeviceContext.release
+        real_open = so_bond.open_store
+
+        def admit(setup, **kw):
+            events.append(("admit", len(bk._import_cupy().transfers), kw["device_available"]))
+            return real_admit(setup, **kw)
+
+        def free():
+            events.append(("free",))
+            return real_free()
+
+        def release(self_):
+            events.append(("context release",))
+            return real_release(self_)
+
+        def open_store(*a, **k):
+            st = real_open(*a, **k)
+            real_store_release = st.release
+
+            def store_release():
+                events.append(("store release",))
+                return real_store_release()
+            st.release = store_release
+            return st
+        for layout in ENTRY:
+            del events[:]
+            with self.subTest(layout=layout):
+                self.run_entry(layout, store="auto", fake_kw={"free": 2 ** 34}, patches=(
+                    mock.patch.object(flex_so_bond, "admit_so_bond_flex_backend", admit),
+                    mock.patch.object(bk, "free_device_pool", free),
+                    mock.patch.object(flex_so_bond.SOBondDeviceContext, "release", release),
+                    mock.patch.object(so_bond, "open_store", open_store)))
+                names = [e[0] for e in events]
+                i = names.index("admit")
+                self.assertEqual(names[i - 1], "free")
+                self.assertEqual(events[i][1:], (0, 2 ** 34))
+                self.assertEqual(names.count("admit"), 1)
+                self.assertLess(names.index("store release"), names.index("context release"))
+
+    def test_mixed_case_keys(self):
+        run, _ = self.run_entry("sz_packed", {"GPU": True, "GPU_Required": True,
+                                              "Longitudinal_Bond_Store": " DeViCe ",
+                                              "Longitudinal_Bond_Guard_Exact": "Decide"},
+                                store=None)
+        s = run.solver
+        self.assertTrue(s.use_gpu and s.gpu_required)
+        self.assertEqual(s.longitudinal_bond_store, "device")
+        self.assertEqual(s.longitudinal_bond_guard_exact, "decide")
+        self.assertEqual(s._so_backend.placement, "device")
+        g = _outputs(run)["green"]
+        self.assertEqual(g["longitudinal_bond_guard_exact"][()], "decide")
+        self.assertEqual(g["longitudinal_bond_store_resident"][()], "device")
+
+    def test_guard_on_the_host(self):
+        """``device_guard = False`` (the admission's argument): the plan has
+        no device guard rows, the map gathers every guarded block to the
+        host (``guard_method = "svd"``), the run member says so, and the run
+        equals the host run."""
+        real_admit = flex_so_bond.admit_so_bond_flex_backend
+        real_map = flex_so_bond.so_bond_flex_map
+        methods = []
+
+        def admit(setup, **kw):
+            return real_admit(setup, **dict(kw, device_guard=False))
+
+        def spy(*a, **k):
+            methods.append(k.get("guard_method"))
+            return real_map(*a, **k)
+        run, _ = self.run_entry(
+            "sz_packed", {"IterationMax": 1}, store="auto",
+            patches=(mock.patch.object(flex_so_bond, "admit_so_bond_flex_backend", admit),
+                     mock.patch.object(flex_so_bond, "so_bond_flex_map", spy)))
+        plan = run.solver._so_admission.plan
+        self.assertFalse(run.solver._so_backend.device_guard)
+        rows = [b for ph, nm, b in plan.device_rows if nm == "guard_workspace"]
+        self.assertTrue(rows)
+        self.assertEqual(set(rows), {0})
+        self.assertIn(("dressing", "guard_exact_gather"),
+                      {(ph, nm) for ph, nm, _ in plan.rows})
+        self.assertEqual(methods, ["svd"])
+        self.assertEqual(_outputs(run)["green"]["longitudinal_bond_guard_method"][()], "svd")
+        want = self.host_run("sz_packed", {"IterationMax": 1})
+        for name in FILES:
+            _assert_same_members(self, _outputs(run)[name], _outputs(want)[name], name,
+                                 skip=RUN)
+
+    def test_host_tail_breaks_device_map(self):
+        """Mutation: a device context that keeps the HOST tail; the device
+        bubble refuses it by name."""
+        real_init = flex_so_bond.SOBondDeviceContext.__init__
+        applied = []
+
+        def init(self_, xp, gamma_b, green0_tail=None):
+            real_init(self_, xp, gamma_b, green0_tail)
+            self_._arrays["green0_tail"] = green0_tail
+            applied.append(green0_tail is not None and not fake_device.is_device(green0_tail))
+        with self.assertRaises(ValueError) as cm:
+            self.run_entry("sz_packed", store="auto",
+                           patches=(mock.patch.object(flex_so_bond.SOBondDeviceContext,
+                                                      "__init__", init),))
+        self.assertEqual(applied, [True])
+        self.assertTrue(str(cm.exception).startswith(
+            "assemble_bubble: green0_tail lives on numpy but green_scf on cupy"),
+            str(cm.exception))
+
+
+class TestTransfersAndDigest(_Entry):
+
+    def test_recorded_transfers_are_bounded_by_the_estimate(self):
+        """Per SCF map and for the archive work (``longitudinal_bond_output_full``)
+        the recorded host <-> device copies (arrays of more than one
+        dimension) stay within the logged estimates, both placements and
+        layouts; a device store moves no complex array to the device."""
+        import hwave.solver.flex as flex_mod
+        for layout in ENTRY:
+            for placement in ("device", "host"):
+                per = {"_phase_b_so_bond_map": [], "_so_bond_archive_pass": []}
+
+                def wrap(name):
+                    real = getattr(flex_mod.FLEX, name)
+
+                    def w(self_, *a, **k):
+                        cp = backend._import_cupy()
+                        n0 = len(cp.transfers)
+                        out = real(self_, *a, **k)
+                        moved = [t for t in cp.transfers[n0:] if len(t[1]) > 1]
+                        per[name].append(moved)
+                        return out
+                    return mock.patch.object(flex_mod.FLEX, name, w)
+                with self.subTest(layout=layout, placement=placement):
+                    run, _ = self.run_entry(layout, FULL, store=REQUEST[placement],
+                                            patches=[wrap(n) for n in per])
+                    b = run.solver._so_backend
+                    h2d_est, d2h_est = b.map_transfer
+                    ah2d_est, ad2h_est = b.archive_transfer
+                    self.assertEqual(len(per["_phase_b_so_bond_map"]), 2)
+                    self.assertEqual(len(per["_so_bond_archive_pass"]), 1)
+                    for moved in per["_phase_b_so_bond_map"]:
+                        h2d = sum(n for d, _s, n in moved if d == "h2d")
+                        d2h = sum(n for d, _s, n in moved if d == "d2h")
+                        cplx = sum(n for d, s, n in moved
+                                   if d == "h2d" and n == 16 * int(np.prod(s)))
+                        self.assertLessEqual(h2d, h2d_est)
+                        self.assertGreater(d2h, 0)
+                        self.assertLessEqual(d2h, d2h_est)
+                        if placement == "device":
+                            self.assertEqual(cplx, 0)
+                        else:
+                            self.assertGreater(h2d, 0)
+                    moved = per["_so_bond_archive_pass"][0]
+                    self.assertLessEqual(sum(n for d, _s, n in moved if d == "h2d"), ah2d_est)
+                    self.assertLessEqual(sum(n for d, _s, n in moved if d == "d2h"), ad2h_est)
+                    self.assertGreater(ad2h_est, 0)
+                    line = (T_TRANSFER_VOLUME.format(h2d=h2d_est / GIB, d2h=d2h_est / GIB)
+                            + T_TRANSFER_ARCHIVE.format(ah2d=ah2d_est / GIB,
+                                                        ad2h=ad2h_est / GIB))
+                    self.assertEqual(_messages(run, "INFO").count(line), 1)
+
+    def test_transfer_estimate_formulas(self):
+        for layout in ENTRY:
+            st = _setup_of(layout, FULL)
+            for placement in ("device", "host"):
+                with self.subTest(layout=layout, placement=placement):
+                    p = _plan(st, placement, 16)
+                    S = so_bond._layout_entries(layout, p.B, p.nd)
+                    P = p.nd ** 2
+                    G = 16 * p.nmat * p.nvol * p.nd ** 2
+                    U = 16 * p.nmat * p.nvol * S
+                    h2d = (2 * U if placement == "host" else 0) + (
+                        P * P if layout == "sz_packed" else 0)
+                    d2h = (2 * 16 * p.nmat * p.nvol * P * P + 16 * p.nvol * S + U + 5 * G
+                           + (2 * U if placement == "host" else 0))
+                    self.assertEqual(flex_so_bond.map_transfer_estimate(p, placement=placement),
+                                     (h2d, d2h))
+                    self.assertEqual(
+                        flex_so_bond.archive_transfer_estimate(p, placement=placement),
+                        (0, 16 * p.nvol * S + 2 * U) if placement == "device"
+                        else (U, 16 * p.nvol * S + 3 * U))
+            p = _plan(_setup_of(layout), "device", 16)
+            self.assertEqual(flex_so_bond.archive_transfer_estimate(p, placement="device"),
+                             (0, 0))
+
+    def test_digest_streams(self):
+        """The per-map digest of a DEVICE Green function streams it block by
+        block (each block moved to the host on its own), with the digest of
+        the whole host copy."""
+        from hwave.solver import fingerprint
+        import hwave.solver.flex as flex_mod
+        real = fingerprint.green_digest
+        rows = []
+
+        def spy(green, layout, **kw):
+            if not fake_device.is_device(green):
+                return real(green, layout, **kw)
+            ref = real(backend.to_host(green), layout, **kw)     # before the patches
+            bounds, shapes = [], []
+            real_bc = fingerprint._block_chunks
+            real_th = backend.to_host
+
+            def bc(nmat, nvol, nd, block, max_freq=None):
+                def rec(f0, f1, k0, k1):
+                    bounds.append((f0, f1, k0, k1))
+                    return block(f0, f1, k0, k1)
+                return real_bc(nmat, nvol, nd, rec, max_freq)
+
+            def th(a):
+                shapes.append(tuple(a.shape))
+                return real_th(a)
+            with mock.patch.object(fingerprint, "CHUNK_BYTES", 4096), \
+                    mock.patch.object(fingerprint, "_block_chunks", bc), \
+                    mock.patch.object(fingerprint.backend, "to_host", th):
+                got = real(green, layout, **kw)
+            rows.append((tuple(green.shape), ref, got, bounds, shapes))
+            return got
+        run, _ = self.run_entry("dense", store="auto",
+                                patches=(mock.patch.object(flex_mod.fingerprint, "green_digest",
+                                                           spy),))
+        self.assertEqual(len(rows), 2)                 # one per map
+        for shape, ref, got, bounds, shapes in rows:
+            _, nmat, nvol, nd, _ = shape
+            self.assertEqual(got, ref)
+            self.assertEqual(bounds, sorted(bounds))
+            pos = (0, 0)
+            for f0, f1, k0, k1 in bounds:
+                self.assertEqual((f0, k0), pos)
+                pos = (f0, k1) if k1 < nvol else (f1, 0)
+                self.assertTrue(f1 == f0 + 1 or (k0, k1) == (0, nvol))
+                self.assertLessEqual((f1 - f0) * (k1 - k0) * nd * nd * 16,
+                                     max(4096, nd * nd * 16))
+            self.assertEqual(pos, (nmat, 0))
+            self.assertEqual(shapes, [(f1 - f0, k1 - k0, nd, nd) for f0, f1, k0, k1 in bounds])
+            self.assertGreater(len(bounds), 1)
+
+
+class TestOutOfMemoryFallback(_Entry):
+    """Allocating the DEVICE store fails (the fake's ``fail_zeros`` on the
+    store's first block): ``"auto"`` re-admits the host store against the
+    admission's snapshot and continues; ``"device"`` re-raises."""
+
+    @staticmethod
+    def _fail_store(plan):
+        """A setup that fails the first allocation of the store's largest
+        block (nothing of that size is allocated on the device before)."""
+        sizes = ([plan.ND] if plan.layout == "dense" else
+                 [2 * plan.B * (plan.nd // 2) ** 2])
+        big = 16 * plan.nmat * plan.nvol * max(sizes) ** 2
+
+        def setup(cp):
+            cp.fail_zeros, cp.fail_zeros_min = 1, big
+        return setup
+
+    def test_oom_fallback_order(self):
+        from hwave.solver import backend as bk
+        st = _setup_of("sz_packed")
+        plan = _plan(st, "device", 16)
+        events = []
+        real_open = so_bond.open_store
+        real_free = bk.free_device_pool
+        real_admit = flex_so_bond.admit_so_bond_flex_backend
+
+        def open_store(p, sm=None, **kw):
+            try:
+                out = real_open(p, sm, **kw)
+            except MemoryError:
+                events.append("store rollback")
+                raise
+            events.append("{} open_store".format(p.placement))
+            return out
+
+        def free():
+            events.append("free_device_pool")
+            return real_free()
+
+        def admit(setup, **kw):
+            events.append("admit({})".format(kw["store_request"]))
+            return real_admit(setup, **kw)
+        patches = (mock.patch.object(so_bond, "open_store", open_store),
+                   mock.patch.object(bk, "free_device_pool", free),
+                   mock.patch.object(flex_so_bond, "admit_so_bond_flex_backend", admit))
+        run, _ = self.run_entry("sz_packed", store="auto", setup=self._fail_store(plan),
+                                patches=patches)
+        i = events.index("store rollback")
+        self.assertEqual(events[i:], ["store rollback", "free_device_pool", "admit(host)",
+                                      "host open_store"])
+        b = run.solver._so_backend
+        self.assertEqual((b.compute, b.placement, b.store_reason),
+                         ("device", "host", "allocating the device store failed"))
+        warn = [m for m in _messages(run, "WARNING") if m.startswith(T_OOM_FALLBACK[:60])]
+        self.assertEqual(len(warn), 1)
+        want, _ = self.run_entry("sz_packed", store="host")
+        for name in FILES:
+            _assert_same_members(self, _outputs(run)[name], _outputs(want)[name], name)
+        # "device": logged and re-raised
+        with self.assertRaises(MemoryError):
+            self.run_entry("sz_packed", store="device", setup=self._fail_store(plan))
+
+    def _onsite(self):
+        st = _setup_of(X.ZEEMAN_EXTERN_ONSITE)
+        dev, host = _plan(st, "device", 16), _plan(st, "host", 16)
+        # B = 1 packed: the host store's staged transport pair block is
+        # larger than the device store's slot, so the host store needs MORE
+        # device memory than the device store
+        self.assertGreater(host.peak_device, dev.peak_device)
+        return dev, host
+
+    def test_oom_fallback_no_double_charge(self):
+        """Snapshot ``F`` at which the host store fits exactly, with the
+        resident device rows ``R`` already allocated at the fallback (the
+        fake's free memory lowered by ``R``): the fallback succeeds; one byte
+        less and it refuses. Charging ``R`` twice would refuse at ``F``."""
+        dev, host = self._onsite()
+        F = int(math.ceil(host.peak_device / 0.9))
+        while 0.9 * (F - 1) >= host.peak_device:
+            F -= 1
+        self.assertLessEqual(host.peak_device, 0.9 * F)
+        R = sum(b for ph, _, b in host.device_rows if ph == "resident")
+        need = flex_so_bond.device_phase_need(host)
+        self.assertLessEqual(need, 0.9 * (F - R))
+        self.assertGreater(1.25 * (R + need / 1.25), 0.9 * (F - R))     # a double charge
+
+        for free, ok in ((F, True), (F - 1, False)):
+            def setup(cp, free=free):
+                self._fail_store(dev)(cp)
+                real_zeros = cp.zeros
+
+                def zeros(shape, dtype=float, order="C"):
+                    try:
+                        return real_zeros(shape, dtype, order)
+                    except MemoryError:
+                        cp.free = free - R      # the resident arrays are allocated
+                        raise
+                cp.zeros = zeros
+            with self.subTest(free=free):
+                if ok:
+                    run, cp = self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto",
+                                             fake_kw={"free": free}, setup=setup)
+                    b = run.solver._so_backend
+                    self.assertEqual((b.placement, b.device_available_snapshot), ("host", F))
+                    self.assertEqual(cp.free, F - R)
+                else:
+                    with self.assertRaises(ValueError) as cm:
+                        self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto",
+                                       fake_kw={"free": free}, setup=setup)
+                    text = str(cm.exception)
+                    self.assertTrue(text.startswith(T_DEVICE_OVER_HEAD)
+                                    or text.startswith(T_OOM_NO_FALLBACK_HEAD), text)
+
+    def test_oom_fallback_sees_memory_used_since(self):
+        """Another process takes device memory after the admission: the
+        snapshot alone would admit the host store, the reading now does not."""
+        dev, host = self._onsite()
+        need = flex_so_bond.device_phase_need(host)
+
+        def setup(cp):
+            self._fail_store(dev)(cp)
+            real_zeros = cp.zeros
+
+            def zeros(shape, dtype=float, order="C"):
+                try:
+                    return real_zeros(shape, dtype, order)
+                except MemoryError:
+                    cp.free = int(need / 0.9) - 1
+                    raise
+            cp.zeros = zeros
+        with self.assertRaises(ValueError) as cm:
+            self.run_entry(X.ZEEMAN_EXTERN_ONSITE, store="auto", setup=setup)
+        text = str(cm.exception)
+        self.assertTrue(text.startswith(T_OOM_NO_FALLBACK_HEAD), text)
+        self.assertIn("(non-resident need {:.4f} GiB against 0.9 * available {:.4f} GiB now)"
+                      .format(need / GIB, 0.9 * (int(need / 0.9) - 1) / GIB), text)
+
+    def test_oom_fallback_new_nb(self):
+        """The host cap admits the device store at batch 16 but the host store
+        only at batch 8: the fallback runs at 8, everywhere."""
+        from hwave.solver import staging
+        small = mock.patch.object(staging, "PINNED_STAGING_BYTES", 4096)
+        with small:
+            st = _setup_of("sz_packed")
+            dev16 = _plan(st, "device", 16)
+            h16, h8 = _plan(st, "host", 16), _plan(st, "host", 8)
+        cap = h8.peak_host
+        self.assertLessEqual(dev16.peak_host, cap)
+        self.assertGreater(h16.peak_host, cap)
+        batches = []
+        real = so_bond.so_bond_dress
+
+        def dress(X_, *a, **k):
+            lead = X_.blocks[0] if isinstance(X_, PackedArrays) else X_
+            batches.append(int(lead.shape[0]))
+            return real(X_, *a, **k)
+        run, _ = self.run_entry(
+            "sz_packed", {"Longitudinal_Bond_Memory_Cap_GB": cap / GIB}, store="auto",
+            setup=self._fail_store(dev16),
+            patches=(mock.patch.object(staging, "PINNED_STAGING_BYTES", 4096),
+                     mock.patch.object(so_bond, "so_bond_dress", dress)))
+        s = run.solver
+        self.assertEqual((s._so_admission.nb, s._so_admission.plan.nb, s._so_backend.nb_host),
+                         (8, 8, 8))
+        self.assertIs(s._so_backend.admission, s._so_admission)
+        self.assertEqual(set(batches), {8})
+        info = _messages(run, "INFO")
+        self.assertIn(T_STORE_DEVICE.format(req="auto", size=dev16.nmat * 16 * dev16.nvol
+                                            * so_bond._layout_entries("sz_packed", dev16.B,
+                                                                      dev16.nd) / GIB,
+                                            layout="sz_packed", nb=16), info)
+        self.assertEqual(sum(m.startswith("longitudinal_bond_store = 'auto': the spin-orbital "
+                                          "bond store is kept in HOST memory") and
+                             m.endswith("frequency batch 8.") and
+                             "allocating the device store failed" in m for m in info), 1)
+        self.assertEqual(sum(m.startswith(T_TRANSFER_VOLUME[:60]) for m in info), 2)
+        self.assertEqual(sum("at frequency batch 8\n" in m for m in info), 1)
+        self.assertEqual(info.count(T_RUN.format(method="interval", exact="decide", nb=8,
+                                                 store="host")), 1)
+        self.assertEqual(_outputs(run)["green"]["longitudinal_bond_nb"][()], 8)
+
+
+class TestStrictEntry(_Entry):
+    """The FLEX entry under the STRICT fake (any numpy function on a device
+    array fails): both layouts, both placements, two maps (one under
+    "decide"), the archive and the writer. The only allowances are those of
+    the non-spin-orbital code the path calls (``tests/test_flex_so_bond_
+    device.py::TestStrictMap``): the bubble's per-pair finiteness flag
+    (``"__bool__"``, ``flex_bond.assemble_bubble``; and its tail flag in
+    ``bubble``) and, for the dense layout, the host index of
+    ``bond_channels.resolve_conditioning_guard`` (``"host_index"``)."""
+
+    def _check(self, layout, placement):
+        allow = ("__bool__",) + (("host_index",) if layout == "dense" else ())
+        want = self.host_run(layout, FULL)
+        with _no_device_to_dense(self):
+            got, cp = self.run_entry(layout, FULL, store=REQUEST[placement], fake="strict",
+                                     allow=allow)
+        b = got.solver._so_backend
+        self.assertEqual((b.compute, b.placement), ("device", placement))
+        self.assertTrue(cp.transfers)
+        for name in FILES:
+            _assert_same_members(self, _outputs(got)[name], _outputs(want)[name], name,
+                                 skip=RUN)
+
+    def test_one_map_device_store_packed(self):
+        self._check("sz_packed", "device")
+
+    def test_one_map_host_store_packed(self):
+        self._check("sz_packed", "host")
+
+    def test_one_map_device_store_dense(self):
+        self._check("dense", "device")
+
+    def test_one_map_host_store_dense(self):
+        self._check("dense", "host")

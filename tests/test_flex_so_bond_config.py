@@ -42,14 +42,14 @@ T_OUTPUT_LAYOUT_VALUE = (
     "two big channel members as memory-mappable .npy files next to it), got {!r}")
 T_PAIRING = (H + " does not run the in-process pairing in this version (it arrives in a later "
              "version); remove longitudinal_bond_pairing.")
-T_STORE = (H + " runs on the host only in this version (the device store arrives in a later "
-           "version); set longitudinal_bond_store = \"host\" or \"auto\", or remove it.")
+T_NONSO_NEEDS_GPU = ("[mode.param] longitudinal_bond_store = \"device\" needs gpu = true (the bond "
+                     "block store can only be kept in device memory on the GPU backend); use "
+                     "\"auto\" or \"host\".")
 T_GUARD_FREQS = (H + " guards every bosonic frequency (the spin-orbital dressing decomposes "
                  "every block exactly); remove longitudinal_bond_guard_freqs or set it to "
                  "\"all\".")
-T_GPU_REQUIRED = (H + " runs on the host only in this version (the device path arrives in a "
-                  "later version); remove gpu_required or set it to false.")
-T_GPU = H + " runs on the host only in this version; gpu = true is ignored for this run."
+T_PROVISIONAL = ("spin-orbital bond FLEX: gpu = true is set; the memory admission runs once the "
+                 "backend is known")
 T_GUARD_POLICY = (H + ": flex_guard_policy = \"warn\" relaxes the density guard only; the bond "
                   "dressing guard refuses a near-singular block (lower "
                   "longitudinal_bond_cond_tol to admit it).")
@@ -258,11 +258,9 @@ class TestRefusals(_Case):
             (T_OUTPUT_LAYOUT_VALUE, {"longitudinal_bond_output_layout": "bogus"}),
             (T_PAIRING, {"longitudinal_bond_pairing": "singlet"}),
             (T_PAIRING, {"longitudinal_bond_pairing": "both"}),
-            (T_STORE, {"gpu": True, "longitudinal_bond_store": "device"}),
-            (T_STORE, {"longitudinal_bond_store": "device"}),
-            (T_STORE, {"gpu": False, "longitudinal_bond_store": "device"}),
+            (T_NONSO_NEEDS_GPU, {"longitudinal_bond_store": "device"}),
+            (T_NONSO_NEEDS_GPU, {"gpu": False, "longitudinal_bond_store": "device"}),
             (T_GUARD_FREQS, {"longitudinal_bond_guard_freqs": "static"}),
-            (T_GPU_REQUIRED, {"gpu_required": True}),
             (T_LAYOUT_VALUE, {"so_bond_layout": "bogus"}),
             (T_LAYOUT_FORCED, {"so_bond_layout": "sz_packed"}),
         )
@@ -305,12 +303,27 @@ class TestRefusals(_Case):
                   {"longitudinal_bond_guard_freqs": "all"},
                   {"Longitudinal_Bond_Guard_Freqs": " All "},
                   {"longitudinal_bond_pairing": "none"}, {"Longitudinal_Bond_Pairing": "NONE"},
-                  {"gpu_required": False}, {"so_bond_layout": "Dense"},
+                  {"gpu_required": False}, {"gpu_required": True},
+                  {"GPU_Required": True}, {"so_bond_layout": "Dense"},
                   {"SO_Bond_Layout": " AUTO "}):
             with self.subTest(param=p):
                 s, gi = self.build(param=p)
                 self.assertTrue(s._so_bond)
                 self.assertIsNotNone(self.preflight(s, gi))
+        # gpu = true: the preflight prepares the admission only (the plan is
+        # made once the backend is known)
+        for p in ({"Longitudinal_Bond_Store": "DeViCe", "GPU": True},
+                  {"longitudinal_bond_store": "device", "gpu": True, "gpu_required": True},
+                  {"GPU": True, "Longitudinal_Bond_Store": " Host "}):
+            with self.subTest(param=p):
+                s, gi = self.build(param=p)
+                self.assertTrue(s._so_bond)
+                self.assertTrue(s.use_gpu)
+                self.assertIsNone(self.preflight(s, gi))
+                self.assertIsNotNone(s._so_setup)
+                self.assertEqual(s.longitudinal_bond_store,
+                                 [v for k, v in p.items() if "store" in k.lower()][0]
+                                 .strip().lower())
 
     def test_layout_request_case(self):
         s, gi = self.build(param={"SO_Bond_Layout": "DeNsE"})
@@ -327,8 +340,13 @@ class TestWarningsAndInfo(_Case):
         for key in ("gpu", "GPU"):
             with self.subTest(row="gpu", key=key):
                 s, msgs = self.run_logs(param={key: True})
-                self.assertOnce(msgs, "WARNING", T_GPU)
-                self.assertFalse(s.use_gpu)
+                # the request is honoured: no spin-orbital WARNING, the
+                # admission waits for the backend
+                self.assertFalse([m for lv, m in msgs if lv == "WARNING" and H in m], msgs)
+                self.assertTrue(s.use_gpu)
+                self.assertOnce(msgs, "INFO", T_PROVISIONAL)
+        _, msgs = self.run_logs()
+        self.assertNotIn(("INFO", T_PROVISIONAL), msgs)
         for key, value in (("flex_guard_policy", "warn"), ("Flex_Guard_Policy", "WaRn")):
             with self.subTest(row="flex_guard_policy", key=key):
                 _, msgs = self.run_logs(param={key: value})
@@ -338,6 +356,13 @@ class TestWarningsAndInfo(_Case):
             with self.subTest(row="guard_exact", key=key):
                 _, msgs = self.run_logs(param={key: value})
                 self.assertOnce(msgs, "INFO", T_GUARD_EXACT)
+            # with gpu = true the key takes effect on the device: no INFO at
+            # parse time (the solve entry says it when the run falls back to
+            # numpy)
+            for gkey in ("gpu", "GpU"):
+                with self.subTest(row="guard_exact with gpu", key=key, gpu=gkey):
+                    _, msgs = self.run_logs(param={key: value, gkey: True})
+                    self.assertNotIn(("INFO", T_GUARD_EXACT), msgs)
         for fx, kw in ((X.ZEEMAN_EXTERN_ONSITE, {"gate": False}),
                        (F.SU2_4X4, {"so": False})):
             for key in ("so_bond_layout", "SO_Bond_Layout"):

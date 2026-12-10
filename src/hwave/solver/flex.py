@@ -698,9 +698,7 @@ class FLEX(RPA):
                 "memory) or \"device\" (always in device memory; refused when it does not fit "
                 "or when the GPU backend is not active), got {!r}".format(bs))
         out["longitudinal_bond_store"] = bs.strip().lower()
-        # the spin-orbital bond FLEX refuses the device store itself (host
-        # only), so its refusal is the one shown, not "needs gpu = true"
-        if (out["longitudinal_bond_store"] == "device" and not so_gate
+        if (out["longitudinal_bond_store"] == "device"
                 and not _bk.as_bool(param.get("gpu", False))):
             raise ValueError(
                 "[mode.param] longitudinal_bond_store = \"device\" needs gpu = true (the bond "
@@ -754,19 +752,17 @@ class FLEX(RPA):
             raise ValueError(
                 H + " does not run the in-process pairing in this version (it arrives in a "
                 "later version); remove longitudinal_bond_pairing.")
-        if out["longitudinal_bond_store"] == "device":
-            raise ValueError(
-                H + " runs on the host only in this version (the device store arrives in a "
-                "later version); set longitudinal_bond_store = \"host\" or \"auto\", or "
-                "remove it.")
         if out["longitudinal_bond_guard_freqs"] == "static":
             raise ValueError(
                 H + " guards every bosonic frequency (the spin-orbital dressing decomposes "
                 "every block exactly); remove longitudinal_bond_guard_freqs or set it to "
                 "\"all\".")
-        if "longitudinal_bond_guard_exact" in param:
-            logger.info(H + ": longitudinal_bond_guard_exact has no effect (the spin-orbital "
-                        "dressing decomposes every block exactly).")
+        # longitudinal_bond_guard_exact acts on the device only: said here
+        # without gpu = true; with it, at the solve entry when the run
+        # computes on the host (FLEX._so_bond_backend_admission)
+        out["so_guard_exact_set"] = "longitudinal_bond_guard_exact" in param
+        if out["so_guard_exact_set"] and not _bk.as_bool(param.get("gpu", False)):
+            logger.info(FLEX._SO_GUARD_EXACT_INFO)
         if "so_bond_layout" in param:
             v = param["so_bond_layout"]
             if isinstance(v, str) and v.strip().lower() in so_bond.LAYOUT_KEY_VALUES:
@@ -974,9 +970,9 @@ class FLEX(RPA):
         "local"``). Without the bond channels it takes on-site interactions
         only (checked in :meth:`_validate_phase_b_interactions`); with
         ``longitudinal_bond_channels = true`` it is the spin-orbital
-        bond-resolved FLEX of #270 (``self._so_bond``, host only: a GPU
-        request is ignored with a WARNING, ``gpu_required`` refused),
-        admitted by :meth:`_phase_b_preflight`. The bond-resolved FLEX is
+        bond-resolved FLEX of #270 (``self._so_bond``), admitted by
+        :meth:`_phase_b_preflight` (with ``gpu = true``: once the backend is
+        known, :meth:`_so_bond_backend_admission`). The bond-resolved FLEX is
         built from the spin-orbital entry context, so a spin-resolved
         Transfer is refused with the bond channels."""
         g = "{} (FLEX)".format(_spinful_label(self.ham_info))
@@ -999,16 +995,8 @@ class FLEX(RPA):
                     g + " does not support longitudinal_bond_channels (the bond-resolved "
                     "spinful FLEX is available with [mode] enable_spin_orbital = true "
                     "only).")
-            # the spin-orbital bond FLEX (#270): host only in this version
+            # the spin-orbital bond FLEX (#270)
             H = FLEX._SO_BOND_HEAD
-            if self.gpu_required:
-                raise ValueError(
-                    H + " runs on the host only in this version (the device path arrives in "
-                    "a later version); remove gpu_required or set it to false.")
-            if self.use_gpu:
-                logger.warning(H + " runs on the host only in this version; gpu = true is "
-                               "ignored for this run.")
-                self.use_gpu = False
             if raw["flex_guard_policy"] == "warn":
                 logger.warning(
                     H + ": flex_guard_policy = \"warn\" relaxes the density guard only; the "
