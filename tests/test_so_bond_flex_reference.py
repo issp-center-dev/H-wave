@@ -6,16 +6,18 @@ must leave every host run unchanged, a run that asks for ``gpu = true`` on
 a machine without a usable device included. This module runs the same
 inputs on the reference checkout and on this tree, each in its own
 subprocess (``PYTHONPATH=<tree>/src``, BLAS/OpenMP threads pinned to one),
-and compares the outputs as :mod:`tests.test_so_onsite_reference` does
-(:func:`tests.test_so_onsite_reference.output_mismatches`): the same file
-names; every ``.npz`` member equal except ``producer_version`` (which names
-the producing tree); sidecar ``.npy`` files member by member as files of
-their own; every other file byte for byte, a ``# producer_version = ...``
-line only at the same place in both. The bond archive's ``archive_nonce``
-is a fresh random value of every write, carried by the sidecar file names
-and the index members ``archive_nonce`` and ``<block>_file``; this tree's
-nonce is replaced by the reference's there, and only there
-(:func:`nonce_normalised`), before the comparison.
+and compares the outputs (:func:`output_mismatches`, the rules of
+:mod:`tests.test_so_onsite_reference` with a bitwise member test): the
+same file names; every ``.npz`` member BITWISE equal -- the same dtype, the
+same shape and the same bytes, so ``+0.0`` and ``-0.0`` and two NaN
+payloads differ -- except ``producer_version`` (which names the producing
+tree); every other file (sidecar ``.npy`` files included) byte for byte, a
+``# producer_version = ...`` line only at the same place in both. The bond
+archive's ``archive_nonce`` is a fresh random value of every write, carried
+by the sidecar file names ``<block>.<nonce>.npy`` and the index members
+``archive_nonce`` and ``<block>_file``; this tree's nonce is replaced by
+the reference's there, and only there (:func:`nonce_normalised`), before
+the comparison.
 
 The runs (inputs written once, by this tree's fixture writers of
 :mod:`tests.so_bond_flex_fixtures`, and read by both trees), each at a
@@ -68,7 +70,7 @@ import unittest
 
 import numpy as np
 
-from tests.test_so_onsite_reference import _files, output_mismatches
+from tests.test_so_onsite_reference import EXCLUDED_MEMBERS, _files, _same_text
 
 #: the reference revision of this comparison
 SO_BOND_REFERENCE_COMMIT = "caa18cd7a8d78047d415b88e8e995cfed56c269a"
@@ -132,6 +134,56 @@ def _build(fixture_name, extra):
 _NONCE = re.compile(r"^[0-9a-f]{32}$")
 
 
+def member_difference(a, b):
+    """``None`` when the arrays ``a`` and ``b`` are bitwise equal (dtype,
+    shape and ``tobytes()``), otherwise a readable description of how they
+    differ."""
+    if a.dtype != b.dtype or a.shape != b.shape:
+        return "dtype/shape {} {} vs {} {}".format(a.dtype, a.shape, b.dtype, b.shape)
+    if a.tobytes() == b.tobytes():
+        return None
+    if a.dtype.kind in "fc":
+        # array_equal only words the message: equal values that differ in
+        # their bits are a signed zero or a NaN payload
+        if np.array_equal(a, b, equal_nan=True):
+            return "bits differ at equal values (a signed zero or a NaN payload)"
+        diff = np.abs(a.astype(np.complex128) - b.astype(np.complex128))
+        return "values differ (max abs difference {:.3e})".format(float(np.nanmax(diff)))
+    return "values differ"
+
+
+def output_mismatches(ref_dir, new_dir, excluded=EXCLUDED_MEMBERS):
+    """The list of differences between the reference output directory and
+    this tree's (empty when they agree): file sets; ``.npz`` member sets and
+    every member bitwise (:func:`member_difference`; ``excluded`` members
+    only required present where the reference has them); other files byte
+    for byte (``tests.test_so_onsite_reference._same_text``)."""
+    bad = []
+    ref_files, new_files = _files(ref_dir), _files(new_dir)
+    if ref_files != new_files:
+        bad.append("file sets differ: only reference {}, only this tree {}".format(
+            sorted(set(ref_files) - set(new_files)), sorted(set(new_files) - set(ref_files))))
+    for fn in sorted(set(ref_files) & set(new_files)):
+        a, b = os.path.join(ref_dir, fn), os.path.join(new_dir, fn)
+        if not fn.endswith(".npz"):
+            with open(a, "rb") as fa, open(b, "rb") as fb:
+                if not _same_text(fa.read(), fb.read()):
+                    bad.append("{}: bytes differ".format(fn))
+            continue
+        with np.load(a, allow_pickle=False) as da, np.load(b, allow_pickle=False) as db:
+            ra, rb = set(da.files), set(db.files)
+            if ra != rb:
+                bad.append("{}: member sets differ: only reference {}, only this tree {}"
+                           .format(fn, sorted(ra - rb), sorted(rb - ra)))
+            for m in sorted(ra & rb):
+                if m in excluded:
+                    continue
+                why = member_difference(da[m], db[m])
+                if why is not None:
+                    bad.append("{}: member {} differs: {}".format(fn, m, why))
+    return bad
+
+
 def _archive_nonce(out_dir):
     """``(file name, archive_nonce)`` of the bond archive index in
     ``out_dir`` (the ``.npz`` that carries ``archive_nonce``), or ``None``."""
@@ -145,7 +197,8 @@ def _archive_nonce(out_dir):
 
 def nonce_normalised(new_dir, ref_nonce, dest):
     """A copy of ``new_dir`` at ``dest`` in which this run's bond archive
-    nonce is replaced by ``ref_nonce``: in the sidecar file names and in the
+    nonce is replaced by ``ref_nonce``: in the sidecar file names
+    ``<block>.<nonce>.npy`` (no other file is renamed) and in the
     0-d string members of the index that carry it. Returns the names of the
     rewritten members.
 
@@ -163,11 +216,13 @@ def nonce_normalised(new_dir, ref_nonce, dest):
     if not (_NONCE.match(nonce) and _NONCE.match(ref_nonce)):
         raise AssertionError("archive_nonce is not 32 lowercase hex: {!r}, {!r}".format(
             nonce, ref_nonce))
+    suffix = ".{}.npy".format(nonce)
     for fn in _files(dest):
-        if nonce in os.path.basename(fn):
+        name = os.path.basename(fn)
+        if name.endswith(suffix) and len(name) > len(suffix):
             src = os.path.join(dest, fn)
             os.rename(src, os.path.join(os.path.dirname(src),
-                                        os.path.basename(fn).replace(nonce, ref_nonce)))
+                                        name[:-len(suffix)] + ".{}.npy".format(ref_nonce)))
     path = os.path.join(dest, index)
     with np.load(path, allow_pickle=False) as z:
         members = {k: z[k] for k in z.files}
@@ -373,6 +428,16 @@ class TestNonceNormalised(unittest.TestCase):
         self._write(self.b, self.NEW, value=2.0)
         self.assertTrue(any("member v differs" in s for s in self._compare()[1]))
 
+    def test_only_sidecar_names_are_renamed(self):
+        self._write(self.a, self.REF)
+        self._write(self.b, self.NEW)
+        for root, nonce in ((self.a, self.REF), (self.b, self.NEW)):
+            with open(os.path.join(root, "note.{}.txt".format(nonce)), "w") as fh:
+                fh.write("x")
+        rewritten, bad = self._compare()
+        self.assertEqual(rewritten, {"archive_nonce", "chi_w@0_file"})
+        self.assertTrue(any("file sets differ" in s and "note." in s for s in bad), bad)
+
     def test_nonce_in_another_member_is_refused(self):
         self._write(self.a, self.REF)
         for extra in ({"green_file": np.str_(self.NEW + ".npz")},
@@ -382,6 +447,72 @@ class TestNonceNormalised(unittest.TestCase):
                 self._write(self.b, self.NEW, extra=extra)
                 with self.assertRaises(AssertionError):
                     self._compare()
+
+
+class TestBitwiseComparison(unittest.TestCase):
+    """:func:`output_mismatches` tells apart arrays that differ in one ulp
+    or only in the sign of a zero, also after :func:`nonce_normalised`."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="so_bond_bitwise_")
+        self.a, self.b = os.path.join(self.d, "a"), os.path.join(self.d, "b")
+        for x in (self.a, self.b):
+            os.makedirs(x)
+
+    def tearDown(self):
+        shutil.rmtree(self.d, ignore_errors=True)
+
+    def _pair(self, v):
+        base = np.array([[0.25 + 1.0j, 0.0], [3.0, np.nan]], dtype=np.complex128)
+        for root, arr in ((self.a, base), (self.b, v(base.copy()))):
+            np.savez(os.path.join(root, "sigma.npz"), sigma=arr,
+                     producer_version=np.str_(root))
+            nonce = ("a" if root == self.a else "b") * 32
+            np.savez(os.path.join(root, "longitudinal_bond.npz"),
+                     archive_nonce=np.array(nonce, dtype="<U32"),
+                     chi=arr.real.copy())
+
+    def _bad(self):
+        direct = output_mismatches(self.a, self.b)
+        norm = os.path.join(self.d, "norm")
+        shutil.rmtree(norm, ignore_errors=True)
+        nonce_normalised(self.b, _archive_nonce(self.a)[1], norm)
+        return direct, output_mismatches(self.a, norm)
+
+    def test_equal_outputs_agree(self):
+        self._pair(lambda x: x)
+        self.assertEqual(self._bad()[1], [])
+
+    def test_one_ulp_is_reported(self):
+        def bump(x):
+            x[0, 0] = np.nextafter(x[0, 0].real, np.inf) + 1j * x[0, 0].imag
+            return x
+        self._pair(bump)
+        for bad in self._bad():
+            self.assertIn("sigma.npz: member sigma differs: values differ (max abs "
+                          "difference 5.551e-17)", bad)
+            self.assertIn("longitudinal_bond.npz: member chi differs: values differ (max "
+                          "abs difference 5.551e-17)", bad)
+
+    def test_signed_zero_is_reported(self):
+        def flip(x):
+            x[0, 1] = complex(-0.0, 0.0)
+            return x
+        self._pair(flip)
+        self.assertTrue(np.array_equal(np.complex128(-0.0), np.complex128(0.0)))
+        for bad in self._bad():
+            self.assertIn("sigma.npz: member sigma differs: bits differ at equal values "
+                          "(a signed zero or a NaN payload)", bad)
+
+    def test_nan_payload_is_reported(self):
+        payload = np.array([0x7FF8000000000001], dtype=np.uint64).view(np.float64)[0]
+        def renan(x):
+            x[1, 1] = complex(payload, 0.0)
+            return x
+        self._pair(renan)
+        for bad in self._bad():
+            self.assertIn("sigma.npz: member sigma differs: bits differ at equal values "
+                          "(a signed zero or a NaN payload)", bad)
 
 
 class TestNumpyBelow2Skip(unittest.TestCase):
