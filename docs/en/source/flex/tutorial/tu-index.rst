@@ -1897,48 +1897,90 @@ allocates) stayed within that phase's rows.
 The cuFFT plan cache held 0.566 GiB against its row ``fft_plan_cache`` of
 1.0 GiB. The row ``bubble_fft_copy`` comes from this measurement.
 
-**Measured speed on an A100.** Wall time of one SCF map (the median of two
-maps after one warm-up map) for the packed layout of the same two-orbital
-case with ``Nmat = 64`` and ``nb = 16``, on the same card. The host-only
-run used 32 threads (OpenBLAS and the FFTs) on 32 physical cores; the GPU
-runs used one host thread. These numbers hold for this configuration only:
+**Measured speed on an A100.** Wall time of one SCF map on an NVIDIA
+A100-PCIE-40GB (CuPy 13.6.0, numpy 1.26.4), the median of three maps after
+one warm-up map, ``benchmarks/bench_so_bond_flex_gpu.py``. The host-only
+runs used 32 threads (OpenBLAS and the FFTs) on 32 physical cores; the GPU
+runs used one host thread. *Large*: two orbitals (``norb_phys = 2``),
+:math:`B = 5`, 16 x 16, ``Nmat = 512``, ``nb = 16``. *Small*: one orbital,
+:math:`B = 5`, 8 x 8, ``Nmat = 64``, at the batch the admission chose (the
+packed case has an S\ :sub:`z`-conserving Zeeman band, the dense one a
+spin-flip hopping). These numbers hold for this configuration only:
 
 .. list-table::
    :header-rows: 1
 
-   * - mode
-     - map (s)
+   * - case
+     - host only (s)
+     - store in host memory, computation on the device (s)
+     - store in device memory (s)
+   * - packed, small
+     - 0.429
+     - 0.214 (2.0x)
+     - 0.185 (2.3x)
+   * - dense, small
+     - 0.677
+     - 0.116 (5.8x)
+     - 0.076 (8.9x)
+   * - packed, large
+     - 282.442
+     - 16.574 (17.0x)
+     - 2.157 (131x)
+   * - dense, large
+     - 666.601
+     - 6.680 (99.8x)
+     - 2.934 (227x)
+
+The factor in parentheses is the speed-up over the host-only run. The
+phases of the large cases (median seconds per map):
+
+.. list-table::
+   :header-rows: 1
+
+   * - case, mode
      - ``bubble``
      - ``dressing``
      - ``w_conversion``
      - ``transport``
-     - copied per map (counted; estimate)
-   * - host only
-     - 30.98
-     - 14.19
-     - 10.89
-     - 1.48
-     - 4.25
-     - none
-   * - store in host memory, computation on the device
-     - 3.56
-     - 0.64
-     - 2.30
-     - 0.08
-     - 0.50
-     - 1.26 GB to the device (1.26), 1.68 GB to the host (2.05)
-   * - store in device memory
-     - 2.41
-     - 0.05
-     - 2.25
-     - 0.03
-     - 0.05
-     - none to the device (256 B), 0.42 GB to the host (0.79)
+   * - packed, host only
+     - 145.8
+     - 86.2
+     - 11.8
+     - 37.4
+   * - packed, store in host memory
+     - 5.19
+     - 1.49
+     - 0.57
+     - 8.33
+   * - packed, store in device memory
+     - 0.25
+     - 1.07
+     - 0.21
+     - 0.34
+   * - dense, host only
+     - 140.4
+     - 316.4
+     - 27.7
+     - 180.8
+   * - dense, store in host memory
+     - 1.40
+     - 2.66
+     - 1.12
+     - 1.21
+   * - dense, store in device memory
+     - 0.21
+     - 1.84
+     - 0.26
+     - 0.32
 
-(GB = :math:`10^9` bytes; the phase columns are seconds.) Because the
-store in host memory with the computation on the device is several times
-faster than computing on the host, ``"auto"`` takes it when the store does
-not fit in device memory (:ref:`flex_so_bond_gpu`).
+With the store in host memory the packed layout is slower in the bubble and
+the transport than the dense one, although its store is smaller: for every
+channel pair it scatters (bubble) or gathers (transport) the sector pieces
+on the host through index arrays, while the dense store copies a strided
+view of the pair block. In every measured case the store in host memory
+with the computation on the device was faster than computing on the host,
+so ``"auto"`` takes it when the store does not fit in device memory
+(:ref:`flex_so_bond_gpu`).
 
 .. _flex_so_bond_gpu:
 
@@ -2014,9 +2056,10 @@ The candidates are tried in this order:
 - the store in **host memory** with the computation on the device, with
   ``longitudinal_bond_store = "host"``, and with ``"auto"`` when the store
   does not fit in device memory (or only below the batch above). Every map
-  then copies the store's batches between host and device; measured on an
-  A100-PCIE-40GB this is still several times faster than computing on the
-  host (*Measured speed on an A100* in :ref:`flex_so_bond_memory`);
+  then copies the store's batches between host and device; in every case
+  measured on an A100-PCIE-40GB it was still faster than computing on the
+  host, by 2 to 100 times (*Measured speed on an A100* in
+  :ref:`flex_so_bond_memory`);
 - otherwise (``"auto"`` or ``"host"`` when the device cannot hold the
   batches and the transport either) the run **computes on the host**
   (numpy), with the admission of a CPU run and the WARNING::

@@ -1148,9 +1148,11 @@ def admit_so_bond_flex(*, compiled, transfer, extern, cell, shape, nmat, max_she
 #: whether ``longitudinal_bond_store = "auto"`` takes the host store with
 #: device compute when the device store does not fit (instead of computing
 #: on the host); set from the wall-time benchmark of the three modes
-#: (``benchmarks/bench_so_bond_flex_gpu.py``: on an A100-PCIE-40GB the host
-#: store with device compute ran a map 8.7 times faster than the host alone
-#: with 32 threads, two orbitals, 16x16, Nmat 64, packed)
+#: (``benchmarks/bench_so_bond_flex_gpu.py`` on an A100-PCIE-40GB against
+#: the host alone with 32 threads: the host store with device compute ran a
+#: map 2 to 100 times faster in the four measured cases, dense and packed,
+#: one orbital 8x8 Nmat 64 and two orbitals 16x16 Nmat 512; measured there
+#: only)
 HOST_STORE_DEVICE_COMPUTE_AUTO = True
 
 #: the share of the device memory reading a plan may use
