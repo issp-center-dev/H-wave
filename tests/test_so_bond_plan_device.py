@@ -6,21 +6,26 @@
   set of ``tests/test_so_bond_plan_flex.py`` (``existing_plan_cases`` and the
   four ``_FLEX_ROWS`` keys) hash to the total recorded at caa18cd7
   (numpy 2.4.6 and 1.26.4 give the same total).
-* ``compute = "device"`` keeps the host rows except that a device store
-  (``placement_request = "device"``) drops the host ``chibar`` (and
-  ``w_slot``) rows; it adds the host rows of a device run (the pinned
-  stager, the exact-guard gathers, the host copy of the archive slot) and
-  the device rows, each checked here against a formula written out in this
-  module.
+* ``compute = "device"`` charges the host only for what a device run
+  allocates there in its placement: the host plan's rows without the
+  arrays that move to the device (the bubble's pair block, the dressing
+  batch, the W-conversion workspace; the store slot ``chibar`` / ``w_slot``
+  of a device store), plus the pinned stager, the exact-guard gathers and
+  the host copy of the archive slot; every host and device row is checked
+  here against a formula written out in this module.
 * The device peak is ``1.25 x`` the largest device phase total; over the
-  device cap the refusal is ``so_bond.DEVICE_OVER_TEXT``; over the host cap
-  the refusal is the host text, also under device compute.
+  device cap the refusal is ``so_bond.DEVICE_OVER_TEXT`` with the remedy of
+  the placement; over the host cap the refusal is the host text, also under
+  device compute (a device store's names the largest host row, not a store
+  slot).
 """
 import hashlib
 import itertools
 import json
 import unittest
 from unittest import mock
+
+import numpy as np
 
 from hwave.solver import flex_so_bond, so_bond, staging
 from hwave.solver.so_bond import SOBondCaps, plan_so_bond
@@ -34,7 +39,8 @@ _PACKED = "so bond layout: sz_packed (S_z conserved)"
 _HOST_TOTAL = "f442b3cfd63a869d36661fd0543c27e48ea3ace6baf0d8fbd9f94d9747511c71"
 #: the (nmat, nvol, B, nd, nb, layout) of the row-formula cases
 _CASES = ((8, 16, 3, 2, 4, "dense"), (8, 16, 3, 2, 4, "sz_packed"),
-          (32, 64, 5, 4, 8, "sz_packed"))
+          (32, 64, 5, 4, 8, "sz_packed"), (32, 64, 5, 4, 1, "sz_packed"),
+          (8, 16, 3, 2, None, "dense"), (8, 16, 3, 2, 64, "sz_packed"))
 _SCF = dict(depth=2, mixing="anderson", n_types=3)
 
 
@@ -65,8 +71,11 @@ def _kwargs(nmat, nvol, B, nd, nb, layout, keep, placement="host", compute="devi
     return kw
 
 
-def _expected(nmat, nvol, B, nd, nb, layout, keep, placement, guard=True):
-    """(host rows to add, host row names to drop, device rows): the formulas."""
+def _expected(nmat, nvol, B, nd, nb, layout, keep, placement, guard=True, in_place=True):
+    """(host rows to add, host row names to drop, device rows): the formulas.
+    ``nb`` is the batch the plan takes (``None``: ``min(nmat, 16)``; never
+    above ``nmat``)."""
+    nb = min(nmat, 16) if nb is None else min(nb, nmat)
     P = nd * nd
     ND = B * P
     S = _entries(layout, B, nd)
@@ -77,14 +86,23 @@ def _expected(nmat, nvol, B, nd, nb, layout, keep, placement, guard=True):
     book = 65536 + (0 if layout == "dense" else 8 * (2 * ND + 2 * P) + P * P)
     host_add = [("resident", "pinned_stager", 268435456),
                 ("dressing", "guard_exact_gather", E * nb * nvol * S)]
+    if keep:
+        host_add += [("archive_dressing", "guard_exact_gather", E * nb * nvol * S)]
     if dev and keep:
         host_add += [("archive_transfer", "archive_slot_host", E * nmat * nvol * S),
                      ("archive_write", "archive_slot_host", E * nmat * nvol * S)]
-    host_drop = {("resident", "chibar")} if dev else set()
+    # the arrays a device run allocates on the device, never on the host
+    host_drop = {("bubble", "bubble_pair_block"), ("dressing", "dress_batch"),
+                 ("w_conversion", "w_batch_workspace"), ("archive_bubble", "bubble_pair_block"),
+                 ("archive_dressing", "dress_batch")}
+    if dev:
+        host_drop |= {("resident", "chibar"), ("resident", "w_slot")}
     staged = [] if dev else [("x_batch_staged", E * nb * nvol * S)]
     d = [("resident", "gamma_b", E * nvol * S)]
     if dev:
         d += [("resident", "chibar", E * nmat * nvol * S)]
+        if not in_place:
+            d += [("resident", "w_slot", E * nmat * nvol * S)]
     d += [("resident", "fft_plan_cache", 2 * E * nmat * nvol * P * P),
           ("resident", "flex_arrays", 5 * G), ("resident", "green_tails", 2 * G),
           ("resident", "eigenpairs", 2 * E * nvol * nd * nd),
@@ -113,6 +131,13 @@ def _expected(nmat, nvol, B, nd, nb, layout, keep, placement, guard=True):
 
 def _all_cases():
     return itertools.product(_CASES, (False, True), ("host", "device"))
+
+
+def _host_text_head(peak, phase, detail, cap):
+    return ("spin-orbital bond FLEX needs an estimated peak of {:.2f} GiB in phase {} (B = 3 "
+            "channels, ND = B·(2·norb_phys)² = 12, nvol = 16, Nmat = 8; {}) but the cap is "
+            "{:.2f} GiB (caps.host_bytes).".format(peak / 2 ** 30, phase, detail,
+                                                    cap / 2 ** 30))
 
 
 def _host_literal_total(extra_kw):
@@ -196,14 +221,65 @@ class TestDeviceRows(unittest.TestCase):
                     self.assertEqual(getattr(plan, f), getattr(host, f))
 
     def test_w_slot_follows_placement(self):
-        for placement in ("host", "device"):
-            with self.subTest(placement=placement):
-                plan = plan_so_bond(**_kwargs(8, 16, 3, 2, 4, "dense", False,
-                                              placement=placement, w_in_place=False))
-                slot = E * 8 * 16 * _entries("dense", 3, 2)
+        for placement, keep in itertools.product(("host", "device"), (False, True)):
+            with self.subTest(placement=placement, keep=keep):
+                case = (8, 16, 3, 2, 4, "sz_packed")
+                host = plan_so_bond(**_kwargs(*case, keep, compute="host", w_in_place=False))
+                plan = plan_so_bond(**_kwargs(*case, keep, placement=placement,
+                                              w_in_place=False))
+                add, drop, dev_rows = _expected(*case, keep, placement, in_place=False)
+                self.assertEqual(sorted(plan.rows),
+                                 sorted([r for r in host.rows if r[:2] not in drop] + add))
+                self.assertEqual(sorted(plan.device_rows), sorted(dev_rows))
+                self.assertEqual(plan.slots, ("chibar", "W"))
+                slot = E * 8 * 16 * _entries("sz_packed", 3, 2)
                 dev = ("resident", "w_slot", slot) in plan.device_rows
                 hst = ("resident", "w_slot", slot) in plan.rows
                 self.assertEqual((dev, hst), (placement == "device", placement == "host"))
+
+    def test_batch_default_and_clamp(self):
+        for nb, want in ((None, 8), (64, 8), (4, 4)):
+            with self.subTest(nb=nb):
+                plan = plan_so_bond(**_kwargs(8, 16, 3, 2, nb, "dense", True,
+                                              placement="device"))
+                self.assertEqual((plan.nb, plan.dress_capacity), (want, want))
+                S = _entries("dense", 3, 2)
+                self.assertIn(("dressing", "dress_batch", 7 * E * want * 16 * S),
+                              plan.device_rows)
+                self.assertIn(("dressing", "guard_exact_gather", E * want * 16 * S), plan.rows)
+
+    def test_device_run_admitted_that_the_old_host_rows_refused(self):
+        # the host-store plan of a device run no longer charges the host for
+        # the bubble block, the dressing batch and the W-conversion workspace
+        case = (32, 64, 5, 4, 8, "sz_packed")
+        for placement in ("host", "device"):
+            with self.subTest(placement=placement):
+                host = plan_so_bond(**_kwargs(*case, True, compute="host"))
+                plan = plan_so_bond(**_kwargs(*case, True, placement=placement))
+                add, _, _ = _expected(*case, True, placement)
+                kept = {("resident", "chibar"), ("resident", "w_slot")} \
+                    if placement == "device" else set()
+                old = [r for r in host.rows if r[:2] not in kept] + add
+                phases = {ph for ph, _, _ in old if ph != "resident"} | set(plan.consumers)
+                resident = sum(b for ph, _, b in old if ph == "resident")
+                old_peak = 1.25 * max(resident + sum(b for p, _, b in old if p == ph)
+                                      for ph in phases)
+                self.assertGreater(old_peak, plan.peak_host * 1.05)
+                cap = 0.5 * (old_peak + plan.peak_host)
+                admitted = plan_so_bond(**_kwargs(*case, True, placement=placement,
+                                                  caps=SOBondCaps(cap, None, None)))
+                self.assertEqual(admitted.rows, plan.rows)
+
+    def test_phase_total_on_device_only_phases(self):
+        # a phase whose rows all moved to the device keeps a host total: the
+        # resident host rows
+        plan = plan_so_bond(**_kwargs(8, 16, 3, 2, 4, "dense", True, placement="device"))
+        resident = sum(b for ph, _, b in plan.rows if ph == "resident")
+        for ph in ("bubble", "w_conversion"):
+            self.assertNotIn(ph, {p for p, _, _ in plan.rows})
+            self.assertEqual(plan.phase_total(ph), resident)
+        with self.assertRaises(ValueError):
+            plan.phase_total("no_such_phase")
 
     def test_device_bookkeeping_formula(self):
         bb = flex_so_bond.device_bookkeeping_bytes
@@ -224,6 +300,11 @@ class TestDeviceRows(unittest.TestCase):
                             total += n * spec.dtype.itemsize
                 self.assertEqual(bb(B=B, nd=nd, layout=layout),
                                  total + flex_so_bond.HEADER_ALLOWANCE)
+        gather = [s for s in flex_so_bond.DEVICE_INDEX_CACHE if s.name == "exact_idx_d"]
+        self.assertEqual(len(gather), 1)
+        self.assertEqual((gather[0].layouts, gather[0].lifetime, gather[0].shape,
+                          gather[0].dtype), (("dense", "sz_packed"), "guard call", None,
+                                             np.dtype(np.int64)))
         cached = {s.name for s in flex_so_bond.DEVICE_INDEX_CACHE
                   if s.lifetime in ("store", "solve")}
         self.assertEqual(cached, {"local_d", "rp_d", "off_mask_d", "c0_d", "pb_perm_d"})
@@ -263,47 +344,112 @@ class TestDeviceRows(unittest.TestCase):
         self.assertTrue(plan.reason.endswith("; device cap 1.863 GiB"), plan.reason)
         self.assertEqual(plan.cap_device, 2.0e9)
 
+    def test_peak_phase_not_dressing(self):
+        # a frequency batch of 1 with a host store: the transport (with its
+        # staged pair) is the device peak
+        plan = plan_so_bond(**_kwargs(32, 64, 5, 4, 1, "sz_packed", False, placement="host"))
+        self.assertEqual(plan.peak_device_phase, "transport")
+        self.assertGreater(plan.phase_total_device("transport"),
+                           plan.phase_total_device("dressing"))
+        dev = plan_so_bond(**_kwargs(32, 64, 5, 4, 1, "sz_packed", False,
+                                     placement="device"))
+        self.assertEqual(dev.peak_device_phase, "transport")
+
+    def test_peak_device_first_maximum(self):
+        G = E * 8 * 16 * 4
+        N = 10 ** 9
+        # equal totals in a device-only phase (listed first among the device
+        # rows) and a host phase: the host phase comes first
+        kw = _kwargs(8, 16, 3, 2, 4, "dense", False, placement="device")
+        kw["device_extra_rows"] = (("zz_device_only", "big", N + 3 * G),) + \
+            kw["device_extra_rows"] + (("post_scf", "big", N),)
+        plan = plan_so_bond(**kw)
+        self.assertEqual(plan.phase_total_device("zz_device_only"),
+                         plan.phase_total_device("post_scf"))
+        self.assertEqual(plan.peak_device_phase, "post_scf")
+        # two host phases with equal totals: the earlier one in the host rows
+        kw = _kwargs(8, 16, 3, 2, 4, "dense", False, placement="device")
+        kw["device_extra_rows"] = kw["device_extra_rows"] + (("convergence", "big", N),
+                                                             ("green_mu", "big", N))
+        plan = plan_so_bond(**kw)
+        self.assertEqual(plan.phase_total_device("convergence"),
+                         plan.phase_total_device("green_mu"))
+        self.assertEqual(plan.peak_device_phase, "green_mu")
+
     def test_guard_row_zero_without_guard(self):
+        # device_guard = False: the guard runs on the host, so the host keeps
+        # its exact-gather rows and the device guard rows are 0
         for case, keep, placement in _all_cases():
             with self.subTest(case=case, keep=keep, placement=placement):
                 plan = plan_so_bond(**_kwargs(*case, keep, placement=placement,
                                               device_guard=False))
-                _, _, dev = _expected(*case, keep, placement, guard=False)
+                add, drop, dev = _expected(*case, keep, placement, guard=False)
                 self.assertEqual(sorted(plan.device_rows), sorted(dev))
                 guard = [r for r in plan.device_rows if r[1] == "guard_workspace"]
                 self.assertEqual(len(guard), 2 if keep else 1)
                 self.assertTrue(all(b == 0 for _, _, b in guard))
+                on = plan_so_bond(**_kwargs(*case, keep, placement=placement))
+                self.assertEqual(plan.rows, on.rows)
+                gathers = [r for r in plan.rows if r[1] == "guard_exact_gather"]
+                self.assertEqual(sorted(gathers),
+                                 sorted(r for r in add if r[1] == "guard_exact_gather"))
+                self.assertTrue(all(b > 0 for _, _, b in gathers))
 
-    def test_device_over_cap_text(self):
-        kw = _kwargs(*_CASES[1], True, placement="device")
-        ref = plan_so_bond(**kw)
-        cap = ref.peak_device * 0.9
+    def _device_text(self, kw, ref, cap, note, placement):
         table = "rows (phase  name  bytes):\n" + "\n".join(
             "  {}  {}  {}".format(*r) for r in ref.device_rows)
-        for note, rem in ((None, None), ("N.", None), ("N.", "A.")):
-            with self.subTest(note=note, rem=rem):
-                with self.assertRaises(ValueError) as cm:
-                    plan_so_bond(**dict(kw, caps=SOBondCaps(None, None, cap), remedy_note=note,
-                                        archive_remedy=rem))
-                text = ""
-                if note is not None:
-                    text = " " + note
-                if rem is not None and ref.peak_device_phase.startswith("archive_"):
-                    text += " " + rem
-                want = so_bond.DEVICE_OVER_TEXT.format(
-                    solver="FLEX", peak=ref.peak_device / 2 ** 30, phase=ref.peak_device_phase,
-                    B=3, ND=12, nvol=16, nmat=8, nb=4, placement="device", cap=cap / 2 ** 30,
-                    note=text, rows=table)
-                self.assertEqual(str(cm.exception), want)
-        self.assertTrue(so_bond.DEVICE_OVER_TEXT.startswith(
+        return so_bond.DEVICE_OVER_TEXT.format(
+            solver="FLEX", peak=ref.peak_device / 2 ** 30, phase=ref.peak_device_phase,
+            B=3, ND=12, nvol=16, nmat=8, nb=4, placement=placement, cap=cap / 2 ** 30,
+            note=note, remedy=so_bond.DEVICE_OVER_REMEDY[placement], rows=table)
+
+    def test_device_over_cap_text(self):
+        self.assertEqual(so_bond.DEVICE_OVER_TEXT, (
             "spin-orbital bond {solver} needs an estimated device peak of {peak:.2f} GiB in "
             "phase {phase} (B = {B} channels, ND = B·(2·norb_phys)² = {ND}, nvol = {nvol}, "
             "Nmat = {nmat}, frequency batch {nb}, bond store in {placement} memory) but 0.9 × "
-            "the available device memory is {cap:.2f} GiB.{note} Reduce Nmat or the k grid, "
-            "set [mode.param] longitudinal_bond_store = \"host\" when the store is the excess, "
-            "or run with gpu = false.\n{rows}"))
-        # at the cap: admitted
-        plan_so_bond(**dict(kw, caps=SOBondCaps(None, None, ref.peak_device)))
+            "the available device memory is {cap:.2f} GiB.{note} {remedy}\n{rows}"))
+        self.assertEqual(so_bond.DEVICE_OVER_REMEDY, {
+            "device": "Reduce Nmat or the k grid, set [mode.param] longitudinal_bond_store = "
+                      "\"host\" when the store is the excess, or run with gpu = false.",
+            "host": "Reduce [mode.param] longitudinal_bond_freq_batch, Nmat or the k grid, or "
+                    "run with gpu = false."})
+        for placement in ("host", "device"):
+            kw = _kwargs(*_CASES[1], True, placement=placement)
+            ref = plan_so_bond(**kw)
+            self.assertFalse(ref.peak_device_phase.startswith("archive_"))
+            cap = ref.peak_device * 0.9
+            for note, rem, text in ((None, None, ""), ("N.", None, " N."),
+                                    ("N.", "A.", " N.")):          # no archive peak: no A.
+                with self.subTest(placement=placement, note=note, rem=rem):
+                    with self.assertRaises(ValueError) as cm:
+                        plan_so_bond(**dict(kw, caps=SOBondCaps(None, None, cap),
+                                            remedy_note=note, archive_remedy=rem))
+                    self.assertEqual(str(cm.exception),
+                                     self._device_text(kw, ref, cap, text, placement))
+            # at the cap: admitted
+            plan_so_bond(**dict(kw, caps=SOBondCaps(None, None, ref.peak_device)))
+        msg = self._device_text(kw, ref, cap, "", "host")
+        self.assertIn("Reduce [mode.param] longitudinal_bond_freq_batch", msg)
+        self.assertNotIn("longitudinal_bond_store", msg)
+
+    def test_device_over_cap_text_archive_peak(self):
+        # a caller row makes archive_dressing the device peak: the archive
+        # remedy follows the note
+        for placement in ("host", "device"):
+            with self.subTest(placement=placement):
+                kw = _kwargs(*_CASES[1], True, placement=placement)
+                kw["device_extra_rows"] += (("archive_dressing", "big", 10 ** 9),)
+                ref = plan_so_bond(**kw)
+                self.assertEqual(ref.peak_device_phase, "archive_dressing")
+                cap = ref.peak_device * 0.9
+                for note, rem, text in ((None, "A.", " A."), ("N.", "A.", " N. A."),
+                                        ("N.", None, " N.")):
+                    with self.assertRaises(ValueError) as cm:
+                        plan_so_bond(**dict(kw, caps=SOBondCaps(None, None, cap),
+                                            remedy_note=note, archive_remedy=rem))
+                    self.assertEqual(str(cm.exception),
+                                     self._device_text(kw, ref, cap, text, placement))
 
     def test_host_over_cap_text_on_device_compute(self):
         for placement in ("host", "device"):
@@ -312,21 +458,32 @@ class TestDeviceRows(unittest.TestCase):
                     kw = _kwargs(*_CASES[0], False, placement=placement)
                     ref = plan_so_bond(**kw)
                     more = dict(cap_key=PF.KEY) if keyed else {}
+                    if placement == "host":
+                        detail = ("one store slot = 16·Nmat·nvol·ND² bytes = {:.2f} GiB".format(
+                            E * 8 * 16 * _entries("dense", 3, 2) / 2 ** 30))
+                    else:
+                        name, b = max(((n, b) for ph, n, b in ref.rows
+                                       if ph in ("resident", ref.peak_phase)),
+                                      key=lambda r: r[1])
+                        self.assertEqual(name, "pinned_stager")
+                        detail = ("the bond store is in device memory; largest host row in "
+                                  "that phase: {} = {:.2f} GiB".format(name, b / 2 ** 30))
                     for dcap in (None, ref.peak_device * 0.5):
-                        caps = SOBondCaps(ref.peak_host * 0.9, None, dcap)
+                        cap = ref.peak_host * 0.9
                         with self.assertRaises(ValueError) as cm:
-                            plan_so_bond(**dict(kw, caps=caps, **more))
+                            plan_so_bond(**dict(kw, caps=SOBondCaps(cap, None, dcap), **more))
                         msg = str(cm.exception)
-                        self.assertTrue(msg.startswith(
-                            "spin-orbital bond FLEX needs an estimated peak of {:.2f} GiB in "
-                            "phase {} (B = 3".format(ref.peak_host / 2 ** 30, ref.peak_phase)),
-                            msg)
-                        self.assertIn("but the cap is", msg)
-                        self.assertNotIn("device", msg.split("\n")[0])
+                        head = _host_text_head(ref.peak_host, ref.peak_phase, detail, cap)
+                        if keyed:
+                            head = head.replace("(caps.host_bytes).", "({}).".format(PF.KEY))
+                        self.assertTrue(msg.startswith(head + " Memory grows as "), msg)
+                        self.assertEqual("store slot" in msg, placement == "host")
                         self.assertIn("  resident  pinned_stager  268435456", msg)
 
     def test_refusals(self):
         base = dict(nmat=8, nvol=5, B=3, nd=2, consumers=("flex_scf",), caps=NOCAP)
+        only = ("plan_so_bond: compute = 'device' needs the consumer flex_scf alone (vertex is "
+                "implied), got the consumers {}")
         for kw, msg in (
                 (dict(placement_request="gpu"),
                  "plan_so_bond: placement_request must be 'host' or 'device', got 'gpu'"),
@@ -341,8 +498,12 @@ class TestDeviceRows(unittest.TestCase):
                 (dict(device_extra_rows=(("transport", "x", 1),), compute="host"),
                  "plan_so_bond: device rows need compute = 'device'"),
                 (dict(compute="device", consumers=("chi_dynamic",)),
-                 "plan_so_bond: compute = 'device' needs the consumer flex_scf, got the "
-                 "consumers vertex, chi_dynamic"),
+                 only.format("vertex, chi_dynamic")),
+                (dict(compute="device", consumers=("vertex",)), only.format("vertex")),
+                (dict(compute="device", consumers=("flex_scf", "pairing_static")),
+                 only.format("vertex, chi_static, pairing_static, flex_scf")),
+                (dict(compute="device", consumers=("flex_scf", "chi_static")),
+                 only.format("vertex, chi_static, flex_scf")),
                 (dict(compute="device", caps=SOBondCaps(None, None, -1.0)),
                  "plan_so_bond: caps.device_bytes must be None (unchecked) or a finite number "
                  "of bytes >= 0, got -1.0"),
@@ -357,6 +518,10 @@ class TestDeviceRows(unittest.TestCase):
                 with self.assertRaises(ValueError) as cm:
                     plan_so_bond(**dict(base, **kw))
                 self.assertEqual(str(cm.exception), msg)
+        # the closed set of flex_scf is admitted however it is named
+        for cons in (("flex_scf",), ("vertex", "flex_scf")):
+            self.assertEqual(plan_so_bond(**dict(base, compute="device", consumers=cons))
+                             .consumers, ("vertex", "flex_scf"))
         self.assertEqual(so_bond.PLACEMENTS, ("host", "device"))
         self.assertEqual(so_bond.COMPUTES, ("host", "device"))
 

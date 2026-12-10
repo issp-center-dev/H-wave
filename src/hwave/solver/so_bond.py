@@ -1700,10 +1700,10 @@ class SOBondPlan:
     def phase_total(self, phase):
         """The bytes alive in ``phase`` without the 1.25 margin: the resident
         rows plus every row of ``phase`` (``resident`` alone for a closed
-        consumer without rows). ``phase`` must be a closed consumer or the
-        phase of a row other than ``"resident"`` (``ValueError``
-        otherwise)."""
-        phases = {ph for ph, _, _ in self.rows if ph != "resident"}
+        consumer without rows, or for a phase whose rows are all device
+        rows). ``phase`` must be a closed consumer or the phase of a host or
+        device row other than ``"resident"`` (``ValueError`` otherwise)."""
+        phases = {ph for ph, _, _ in self.rows + self.device_rows if ph != "resident"}
         if not (isinstance(phase, str) and (phase in phases or phase in self.consumers)):
             raise ValueError("SOBondPlan.phase_total: the plan has no phase {!r}".format(phase))
         return _phase_total(self.rows, phase)
@@ -1867,6 +1867,16 @@ def small_array_bound(caps):
     return _GIB if cap is None else min(_GIB, float(cap) / 8.0)
 
 
+def _pair_block_bytes(nmat, nvol, P):
+    """The bond bubble's per-shift workspace (bytes): per k point its
+    P^2-sized and P-sized frequency-grid buffers
+    (bubble.BOND_BUBBLE_N4_BUFFERS and BOND_BUBBLE_N2_BUFFERS, the counts the
+    bubble's memory contract and sc's estimator use) plus 8 P per-k
+    temporaries; the same on the host and on the device."""
+    return _ENTRY * nvol * (bubble.BOND_BUBBLE_N4_BUFFERS * nmat * P * P
+                            + bubble.BOND_BUBBLE_N2_BUFFERS * nmat * P + 8 * P)
+
+
 def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layout="dense",
                vertex_batch=False, w_in_place=True):
     """The row table: ``(phase, name, bytes)``, one entry per logical
@@ -1880,12 +1890,7 @@ def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layou
     full = _ENTRY * nvol * S                                # one (nvol, ND, ND) object
     dense_full = _ENTRY * nvol * ND * ND                    # one dense (nvol, ND, ND) array
     P = nd * nd
-    # the bond bubble's per-shift workspace per k point: its P^2-sized and
-    # P-sized frequency-grid buffers (bubble.BOND_BUBBLE_N4_BUFFERS and
-    # BOND_BUBBLE_N2_BUFFERS, the counts the bubble's memory contract and
-    # sc's estimator use) plus 8 P per-k temporaries
-    pair_block = _ENTRY * nvol * (bubble.BOND_BUBBLE_N4_BUFFERS * nmat * P * P
-                                  + bubble.BOND_BUBBLE_N2_BUFFERS * nmat * P + 8 * P)
+    pair_block = _pair_block_bytes(nmat, nvol, P)
     dress = 7 * _ENTRY * dress_capacity * nvol * S
     rows = [("resident", "gamma_b", full)]
     if "chi_static" in consumers:
@@ -1940,25 +1945,43 @@ DEVICE_OVER_TEXT = (
     "spin-orbital bond {solver} needs an estimated device peak of {peak:.2f} GiB in phase "
     "{phase} (B = {B} channels, ND = B·(2·norb_phys)² = {ND}, nvol = {nvol}, Nmat = {nmat}, "
     "frequency batch {nb}, bond store in {placement} memory) but 0.9 × the available device "
-    "memory is {cap:.2f} GiB.{note} Reduce Nmat or the k grid, set [mode.param] "
-    "longitudinal_bond_store = \"host\" when the store is the excess, or run with gpu = false.\n"
-    "{rows}")
+    "memory is {cap:.2f} GiB.{note} {remedy}\n{rows}")
+#: the remedy sentence of DEVICE_OVER_TEXT per store placement
+DEVICE_OVER_REMEDY = {
+    "device": "Reduce Nmat or the k grid, set [mode.param] longitudinal_bond_store = \"host\" "
+              "when the store is the excess, or run with gpu = false.",
+    "host": "Reduce [mode.param] longitudinal_bond_freq_batch, Nmat or the k grid, or run with "
+            "gpu = false."}
+#: the host rows of the plan's own that a device run allocates on the
+#: device instead (phase, name)
+_MOVED_TO_DEVICE = frozenset((("bubble", "bubble_pair_block"), ("dressing", "dress_batch"),
+                              ("w_conversion", "w_batch_workspace"),
+                              ("archive_bubble", "bubble_pair_block"),
+                              ("archive_dressing", "dress_batch")))
 
 
 def _device_host_rows(rows, *, nmat, nvol, S, dress_capacity, keep_chi, placement):
-    """The host rows of a plan that computes on the device: ``rows`` (the
-    host plan's) without the resident store slots ``chibar`` / ``w_slot``
-    when the store is on the device, plus the pinned stager (resident), the
-    blocks the exact guard gathers for the host SVD (``guard_exact_gather``,
-    at most one batch, in ``dressing``) and, for a device store with
-    ``keep_chi``, the host copy of the archive slot in ``archive_transfer``
-    and ``archive_write``."""
+    """The host rows of a plan that computes on the device: exactly the host
+    residency of a device run in this placement. ``rows`` (the host plan's)
+    lose the arrays the device run allocates on the device (the bubble's
+    pair block, the dressing batch and the W-conversion workspace, also in
+    the archive phases) and, for a device store, the resident store slots
+    ``chibar`` / ``w_slot``; the pole slice stays (the pole indicator runs
+    on the host). Added: the pinned stager (resident), the blocks the exact
+    guard gathers for the host SVD (``guard_exact_gather``, at most one
+    batch, in ``dressing`` and, with ``keep_chi``, ``archive_dressing``)
+    and, for a device store with ``keep_chi``, the host copy of the archive
+    slot in ``archive_transfer`` and ``archive_write``."""
+    rows = tuple(r for r in rows if r[:2] not in _MOVED_TO_DEVICE)
     if placement == "device":
         rows = tuple(r for r in rows if not (r[0] == "resident" and r[1] in ("chibar",
                                                                                "w_slot")))
     slot = _ENTRY * nmat * nvol * S
+    gather = _ENTRY * dress_capacity * nvol * S
     added = [("resident", "pinned_stager", staging.PINNED_STAGING_BYTES),
-             ("dressing", "guard_exact_gather", _ENTRY * dress_capacity * nvol * S)]
+             ("dressing", "guard_exact_gather", gather)]
+    if keep_chi:
+        added += [("archive_dressing", "guard_exact_gather", gather)]
     if placement == "device" and keep_chi:
         added += [("archive_transfer", "archive_slot_host", slot),
                   ("archive_write", "archive_slot_host", slot)]
@@ -1981,7 +2004,9 @@ def _device_plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi
       keeps across phases: the bubble's and the transport's);
     * ``bubble``: ``bubble_pair_block`` (the host row);
     * ``dressing``: ``dress_batch = 7 * 16 nb nvol S``, ``guard_workspace =
-      4 * 16 nb nvol S`` (0 without the guard), ``channel0_copy = 2 * 16 nb
+      4 * 16 nb nvol S`` (with the exact-gather indices and the gathered
+      copy; 0 with ``guard = False``, where the guard runs on the host),
+      ``channel0_copy = 2 * 16 nb
       nvol P**2``; a host store: ``x_batch_staged = 16 nb nvol S``;
     * ``w_conversion``: ``w_batch_workspace = 4 * 16 nb nvol S``, ``y_batch
       = w_batch_out = 16 nb nvol S``; a host store: ``x_batch_staged``;
@@ -1998,8 +2023,7 @@ def _device_plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi
     P = nd * nd
     nb = dress_capacity
     batch = _ENTRY * nb * nvol * S
-    pair_block = _ENTRY * nvol * (bubble.BOND_BUBBLE_N4_BUFFERS * nmat * P * P
-                                  + bubble.BOND_BUBBLE_N2_BUFFERS * nmat * P + 8 * P)
+    pair_block = _pair_block_bytes(nmat, nvol, P)
     C = _ENTRY * nmat * nvol * P * P
     host_store = placement == "host"
     rows = [("resident", "gamma_b", _ENTRY * nvol * S)]
@@ -2146,20 +2170,33 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         ``resident_rows`` and ``extra_rows``; they need ``compute =
         "device"``.
     device_guard : bool
-        The dressing runs the conditioning guard on the device (default):
-        the ``guard_workspace`` rows; ``False`` makes them 0.
+        ``True`` (default): the dressing's conditioning guard runs on the
+        device, its workspace, exact-gather indices and gathered copy in
+        the device rows ``guard_workspace``; the exact blocks it selects
+        are gathered to the host for the SVD (host row
+        ``guard_exact_gather``). ``False``: the guard's exact gather runs
+        on the host; the host keeps ``guard_exact_gather`` and the device
+        ``guard_workspace`` rows are 0.
 
-    Device compute keeps the host rows except that a device store drops
-    the host ``chibar`` (and ``w_slot``) rows, and adds the host rows of a
-    device solve: ``pinned_stager = staging.PINNED_STAGING_BYTES``
-    (resident), ``guard_exact_gather = 16 nb nvol S`` in ``dressing`` and,
-    for a device store with ``keep_chi``, ``archive_slot_host = 16 nmat
-    nvol S`` in ``archive_transfer`` and ``archive_write``. The device rows
-    are those of :func:`_device_plan_rows` and the caller's; the device
-    peak is ``1.25`` times the largest device phase total over the closed
-    consumers and the phases of the host and device rows. Over the host cap
-    the refusal is the host text; otherwise over ``caps.device_bytes``
-    (``None``: unchecked) it is :data:`DEVICE_OVER_TEXT`.
+    Device compute charges the host exactly for the host residency of the
+    run in its placement: the host plan's rows without the arrays the run
+    allocates on the device (``bubble_pair_block``, ``dress_batch``,
+    ``w_batch_workspace``, also in the archive phases) and, for a device
+    store, without ``chibar`` (and ``w_slot``); plus ``pinned_stager =
+    staging.PINNED_STAGING_BYTES`` (resident), ``guard_exact_gather = 16
+    nb nvol S`` in ``dressing`` (and ``archive_dressing`` with
+    ``keep_chi``) and, for a device store with ``keep_chi``,
+    ``archive_slot_host = 16 nmat nvol S`` in ``archive_transfer`` and
+    ``archive_write``. The caller's ``resident_rows`` / ``extra_rows`` are
+    taken as given. The device rows are those of :func:`_device_plan_rows`
+    and the caller's; the device peak is ``1.25`` times the largest device
+    phase total over the closed consumers, then the phases of the host
+    rows, then those of the device rows (the first maximum names the
+    phase). Over the host cap the refusal is the host text (for a device
+    store it names the largest host row of the peak phase instead of a
+    store slot); otherwise over ``caps.device_bytes`` (``None``: unchecked)
+    it is :data:`DEVICE_OVER_TEXT` with the remedy of the placement
+    (:data:`DEVICE_OVER_REMEDY`).
 
     Rows (16 bytes per complex entry): ``gamma_b = 16 nvol ND^2``
     (resident); the per-shift ``bubble_pair_block = 16 nvol (3 nmat P^2 +
@@ -2258,9 +2295,9 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     nb = min(nmat, 16) if nb is None else _positive_int("nb", nb)
     nb = min(nb, nmat)
     closed = _close_consumers(consumers)
-    if on_device and "flex_scf" not in closed:
-        raise ValueError("plan_so_bond: compute = 'device' needs the consumer flex_scf, got the "
-                         "consumers {}".format(", ".join(closed)))
+    if on_device and closed != ("vertex", "flex_scf"):
+        raise ValueError("plan_so_bond: compute = 'device' needs the consumer flex_scf alone "
+                         "(vertex is implied), got the consumers {}".format(", ".join(closed)))
     if w_in_place is not None and not isinstance(w_in_place, (bool, np.bool_)):
         raise ValueError("plan_so_bond: w_in_place must be None, True or False, got {!r}"
                          .format(w_in_place))
@@ -2354,6 +2391,13 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
                                key=lambda r: r[1])
             detail = "largest row in that phase: {} = {:.2f} GiB".format(name, nbytes / _GIB)
             scaling = _STATIC_SCALING
+        elif on_device and placement_request == "device":
+            # the store slot is not a host row of a device store
+            name, nbytes = max(((nm, b) for ph, nm, b in rows if ph in ("resident", phase)),
+                               key=lambda r: r[1])
+            detail = ("the bond store is in device memory; largest host row in that phase: "
+                      "{} = {:.2f} GiB".format(name, nbytes / _GIB))
+            scaling = "Memory grows as Nmat · nvol · B² · norb_phys⁴."
         else:
             slot = ("16·Nmat·nvol·ND² bytes" if layout == "dense" else
                     "16·Nmat·nvol·Σn_σ² bytes (Σn_σ² = (6/16)·ND²)")
@@ -2386,7 +2430,7 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         raise ValueError(DEVICE_OVER_TEXT.format(
             solver=solver, peak=peak_device / _GIB, phase=device_phase, B=B, ND=ND, nvol=nvol,
             nmat=nmat, nb=nb, placement=placement_request, cap=float(dcap) / _GIB, note=note,
-            rows=_row_table(device_rows)))
+            remedy=DEVICE_OVER_REMEDY[placement_request], rows=_row_table(device_rows)))
     if log_summary:
         logger.info(reason)
     return SOBondPlan(

@@ -130,10 +130,13 @@ class IndexCacheSpec(NamedTuple):
     """One index array a device solve keeps on the device.
 
     ``shape(B, nd)`` returns the shapes of the arrays of the entry (one
-    per S_z sector where the entry holds three); ``lifetime`` is
+    per S_z sector where the entry holds three); ``None`` for an entry whose
+    shape depends on the call, not on ``(B, nd)``. ``lifetime`` is
     ``"store"`` (alive with the device store), ``"solve"`` (alive with the
-    device context) or ``"call"`` (built and dropped by one call: charged
-    in the row of that call's phase, not in ``device_bookkeeping``)."""
+    device context), ``"call"`` (built and dropped by one store call) or
+    ``"guard call"`` (built and dropped by one guard call of the
+    dressing); the last two are charged in the row of that call's phase,
+    not in ``device_bookkeeping``."""
     name: str
     owner: str
     layouts: tuple
@@ -158,10 +161,15 @@ _PACKED_ONLY = ("sz_packed",)
 _INT64 = np.dtype(np.int64)
 #: the index arrays of a device solve: the S_z-packed store's slot maps
 #: and the device context's channel-0 and p_b maps (the dense layout keeps
-#: none: its p_b is a reshape of the store's blocks). The pairing kernel's
-#: pp-sector gather and the Gamma_B packing permutations are never moved to
-#: the device (the FLEX solve does not read the first; Gamma_B is packed on
-#: the host before its one transfer)
+#: none of these: its p_b is a reshape of the store's blocks), the per-pair
+#: maps of the store's put_pair / get_pair_full (charged inside the bubble's
+#: pair block and the transport) and the indices of the exact blocks the
+#: dressing guard gathers (at most nb * nvol int64 per guard call, so their
+#: shape depends on the batch, not on (B, nd): charged inside the device row
+#: guard_workspace). The pairing kernel's pp-sector gather and the Gamma_B
+#: packing permutations are never moved to the device (the FLEX solve does
+#: not read the first; Gamma_B is packed on the host before its one
+#: transfer), so they are not entries
 DEVICE_INDEX_CACHE = (
     IndexCacheSpec("local_d", "packed store", _PACKED_ONLY,
                    lambda B, nd: ((B * nd * nd,),), _INT64, "store"),
@@ -177,6 +185,8 @@ DEVICE_INDEX_CACHE = (
                    "call"),
     IndexCacheSpec("cols_d", "packed store", _PACKED_ONLY, _per_sector(lambda B: 1), _INT64,
                    "call"),
+    IndexCacheSpec("exact_idx_d", "dressing guard", so_bond.LAYOUTS, None, _INT64,
+                   "guard call"),
 )
 #: the array headers and small objects of the device solve
 HEADER_ALLOWANCE = 65536
