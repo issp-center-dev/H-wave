@@ -327,6 +327,9 @@ class FLEX(RPA):
     _so_setup = None
     _so_backend = None
     _so_run_members = None
+    #: the diagnostics of the last device map (flex_so_bond.SOBondMapDiagnostics;
+    #: None on the host); reset per solve
+    _so_map_diag = None
     #: the longitudinal_bond_output_layout request of the spin-orbital bond
     #: archive (None: unset); set by _install_phase_b_keys
     _so_output_layout = None
@@ -1671,8 +1674,11 @@ class FLEX(RPA):
                 )
                 vertex_elems = nfreq_b * nvol * inflated_nd**2
             resident_bytes = max(green_elems, vertex_elems) * 16
-            _bk.warn_if_device_memory_short(
-                5 * resident_bytes, logger, label="the FLEX SCF loop")
+            if not self._so_bond:
+                # the spin-orbital bond FLEX admitted its own device rows
+                # against the device reading (_so_bond_backend_admission)
+                _bk.warn_if_device_memory_short(
+                    5 * resident_bytes, logger, label="the FLEX SCF loop")
             self.H0_eigenvalue = xp.asarray(self.H0_eigenvalue)
             self.H0_eigenvector = xp.asarray(self.H0_eigenvector)
             # Per-solve device mirror of the second-order factors (spec
@@ -2039,6 +2045,7 @@ class FLEX(RPA):
         self._so_fp_green_map = None
         self._so_state_map = None
         self._so_dyson_where = None
+        self._so_map_diag = None
         self.scf_converged = False
         self.scf_iterations = 0
         self.scf_sigma_residual = float("nan")
@@ -2237,6 +2244,10 @@ class FLEX(RPA):
         from hwave.solver import flex_so_bond
         setup = self._so_setup
         request = self.longitudinal_bond_store
+        # the guard always runs on the device here; device_guard=False (the
+        # exact gather of every guarded block on the host, guard_method
+        # "svd") is an internal option of admit_so_bond_flex_backend and the
+        # map, kept for tests and not reachable from an input
         kw = dict(store_request=request, freq_batch=self.longitudinal_bond_freq_batch,
                   device_guard=True, log=logger, gpu_required=bool(self.gpu_required))
         if xp is np:

@@ -1670,6 +1670,39 @@ class TestEntryFakeDevice(_Entry):
                     _same_float(self, got.solver._bond_last.cond_min,
                                 want.solver._bond_last.cond_min)
 
+    def test_no_generic_device_memory_warning(self):
+        """The spin-orbital bond FLEX admits its own device rows, so the
+        rough device-memory advisory of the other FLEX paths (``backend.
+        warn_if_device_memory_short``) is not called on its device runs;
+        a non-spin-orbital FLEX run on the device still calls it."""
+        import tempfile
+        calls = []
+
+        def spy(need, logger, label=""):
+            calls.append(label)
+        with mock.patch.object(backend, "warn_if_device_memory_short", spy):
+            run, _ = self.run_entry("sz_packed", {"IterationMax": 1}, store="auto")
+            self.assertEqual(run.solver._so_backend.compute, "device")
+            self.assertEqual(calls, [])
+            with tempfile.TemporaryDirectory() as d, fake_device.fake_cupy():
+                inp = X.write_flex_case(d, X.SU2_MIXED_6, gate=True, so=False,
+                                        param={"GPU": True, "IterationMax": 1})
+                solver, gi = X.build_solver(inp)
+                solver.solve(gi, inp["file"]["output"]["path_to_output"])
+            self.assertEqual(calls, ["the FLEX SCF loop"])
+
+    def test_map_diagnostics_reset_per_solve(self):
+        """``_so_map_diag`` (the device map's diagnostics) has a class
+        default and is dropped by the solve-entry reset, like the other
+        per-solve spin-orbital state."""
+        import hwave.solver.flex as flex_mod
+        self.assertIsNone(flex_mod.FLEX._so_map_diag)
+        run, _ = self.run_entry("sz_packed", {"IterationMax": 1}, store="auto")
+        s = run.solver
+        self.assertIsNotNone(s._so_map_diag)
+        s._phase_b_reset(run.green_info)
+        self.assertIsNone(s._so_map_diag)
+
     def test_converged_equals_host(self):
         tol = max(10 * 1e-12, 1e-8)
         for layout in ENTRY:

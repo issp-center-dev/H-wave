@@ -1192,7 +1192,10 @@ def _device_index(xp, sector_map, key, make, dtype=np.int64):
 def release_device_indices(xp):
     """Drop every cached device index array of the array module ``xp`` (all
     sector maps); the next use transfers it again. Returns the bytes
-    dropped."""
+    dropped. The cache is process-wide: a second solve running in the same
+    process at the same time would transfer its index arrays again, outside
+    its own ``device_bookkeeping`` row (correct, the arrays are rebuilt
+    lazily, but not accounted for)."""
     dropped = 0
     for per_map in list(_DEVICE_INDEX.values()):
         for key in [k for k, hit in per_map.items() if hit[0] is xp]:

@@ -553,6 +553,8 @@ def so_bond_flex_map(store, gamma_b, green_kw, green_scf, green0_tail, beta, geo
     cond_min, s_min, s_max = math.inf, None, None
     pole = None
     l_static = nmat // 2
+    # the host batch loop; _device_map runs the same loop on the device: a change here belongs
+    # there too
     for l0 in range(0, nmat, nb):
         l1 = min(l0 + nb, nmat)
         diag = {}
@@ -628,6 +630,8 @@ def _device_map(store, gamma_b, green_kw, green_scf, green0_tail, beta, geom, *,
     n_exact = n_guarded = 0
     pole = None
     l_static = nmat // 2
+    # the device batch loop; so_bond_flex_map runs the same loop on the host: a change here
+    # belongs there too
     for l0 in range(0, nmat, nb):
         l1 = min(l0 + nb, nmat)
         with traced("dressing"):
@@ -772,6 +776,8 @@ def so_bond_archive_pass(store, gamma_b, green_scf, green0_tail, beta, geom, *, 
     cond_min = math.inf
     pole = None
     l_static = nmat // 2
+    # the host batch loop; _device_archive_pass runs the same loop on the device: a change here
+    # belongs there too
     for l0 in range(0, nmat, nb):
         l1 = min(l0 + nb, nmat)
         diag = {}
@@ -816,6 +822,8 @@ def _device_archive_pass(store, gamma_b, green_scf, green0_tail, beta, geom, *, 
     cond_min = math.inf
     pole = None
     l_static = nmat // 2
+    # the device batch loop; so_bond_archive_pass runs the same loop on the host: a change here
+    # belongs there too
     for l0 in range(0, nmat, nb):
         l1 = min(l0 + nb, nmat)
         with traced("archive_dressing"):

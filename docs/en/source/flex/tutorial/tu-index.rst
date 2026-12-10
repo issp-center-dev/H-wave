@@ -1951,7 +1951,11 @@ On the GPU
    on the GPU; earlier versions ignored it with a warning and ran on the
    host. ``gpu_required = true`` and ``longitudinal_bond_store =
    "device"``, refused by earlier versions, are now accepted. To keep such
-   an input on the CPU, set ``gpu = false``.
+   an input on the CPU, set ``gpu = false``. With ``gpu = true`` the memory
+   admission is made once the backend is known, after H0 is diagonalised
+   and the initial chemical potential is found; on a host without a usable
+   GPU an input over the host cap is therefore refused there, not in the
+   pre-flight as with ``gpu = false``.
 
 With ``gpu = true`` and a usable CuPy / CUDA device, every SCF map runs on
 the device: the Green function (sector by sector when :math:`S_z` is
