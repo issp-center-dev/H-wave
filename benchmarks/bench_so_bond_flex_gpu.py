@@ -36,10 +36,18 @@ Output: JSON lines on stdout (``"kind": "map"`` per map and one
 output of the solver may follow on stdout; select the lines starting with
 ``{``.
 
-Usage (from the repository root)::
+The last map of a solve (the map of ``IterationMax``) decomposes every
+guarded block exactly (``longitudinal_bond_guard_exact`` acts as
+``"always"`` there), the other maps on the device only the blocks the
+interval cannot pass. With ``--maps 3`` or more the median is a map of the
+regular kind; with ``--maps 2`` it is the mean of one regular and one last
+map.
 
-    PYTHONPATH=$PWD/src:$PWD python benchmarks/bench_so_bond_flex_gpu.py \\
-        --layout packed --size large --nmat 64 --mode device_store --maps 2
+Usage (from the repository root; the script puts ``src`` and the root on
+``sys.path`` itself)::
+
+    python benchmarks/bench_so_bond_flex_gpu.py \\
+        --layout packed --size large --nmat 64 --mode device_store --maps 3
 
 For the host arm set ``OPENBLAS_NUM_THREADS`` (and ``--fft-workers``) to
 the node's physical cores; the GPU arms run with one host thread.
@@ -332,13 +340,28 @@ def run(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--layout", choices=("dense", "packed"), required=True)
-    ap.add_argument("--size", choices=("small", "large"), required=True)
+    ap = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Set OPENBLAS_NUM_THREADS (and --fft-workers) to the physical cores for the "
+               "host mode; the GPU modes run with one host thread. Output: JSON lines on "
+               "stdout (one \"kind\": \"map\" line per map and one \"kind\": \"summary\" "
+               "line); select the lines starting with '{'. Use --maps 3 or more: the last "
+               "map of a solve decomposes every guarded block exactly.")
+    ap.add_argument("--layout", choices=("dense", "packed"), required=True,
+                    help="the bond layout of the fixture: dense (spin-flip SOC) or packed "
+                         "(S_z conserved)")
+    ap.add_argument("--size", choices=("small", "large"), required=True,
+                    help="small: one orbital, 8x8; large: two orbitals, 16x16, B = 5")
     ap.add_argument("--nmat", type=int, default=None,
                     help="Matsubara count (default: 64 small, 512 large)")
-    ap.add_argument("--mode", choices=MODES, required=True)
-    ap.add_argument("--maps", type=int, default=3, help="measured maps after the warm-up")
+    ap.add_argument("--mode", choices=MODES, required=True,
+                    help="host: numpy only; host_store: the bond store in host memory, the "
+                         "computation on the device; device_store: the bond store in device "
+                         "memory (both with gpu_required = true)")
+    ap.add_argument("--maps", type=int, default=3,
+                    help="measured maps after the warm-up (default 3; the last one decomposes "
+                         "every guarded block exactly)")
     ap.add_argument("--fft-workers", type=int, default=1,
                     help="[mode.param] fft_workers (host FFT threads)")
     ap.add_argument("--cap-gb", type=float, default=None,
