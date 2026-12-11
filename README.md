@@ -119,6 +119,10 @@ step-by-step walkthroughs.
 pytest tests/ -v
 ```
 
+Tests that need a CUDA device skip without one. On a GPU host, run them
+with `HWAVE_REQUIRE_GPU=1` so that a missing or unusable device fails
+instead of skipping.
+
 ## Citing
 
 We would appreciate it if you cite the following article in your research with H-wave:
