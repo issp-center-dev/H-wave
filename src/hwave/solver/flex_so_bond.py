@@ -1219,8 +1219,8 @@ T_OOM_NO_READING = ("longitudinal_bond_store = \"auto\": the device memory could
 T_RUN = ("spin-orbital bond FLEX on the device: guard_method {method}, guard_exact {exact}, "
          "frequency batch {nb}, bond store in {store} memory")
 T_OOM_FALLBACK = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond store on "
-                  "the device failed ({exc}); it is kept in HOST memory instead. Nothing was "
-                  "computed yet, so the run is otherwise unchanged.")
+                  "the device failed ({exc}); it is kept in HOST memory instead. No SCF map has "
+                  "run yet, so the run is otherwise unchanged.")
 #: the remedy note of a refused explicit device store
 _REMEDY_DEVICE_STORE = "longitudinal_bond_store = \"device\" is set."
 #: the reasons of the decision lines

@@ -1991,7 +1991,8 @@ a usable CuPy / CUDA device); this run uses numpy. Use "auto" or "host".``\ 。�
 超過のメッセージが出ます（ストアはホストの行ではないので、最大のホストの行を示します）。
 
 **メモリ不足。** 受け入れ判定はデバイスを1回だけ読み取るので、他のプロセスや断片化に
-よってストアの確保が失敗することがあります。これはまだ何も計算していない時点で起こります。
+よってストアの確保が失敗することがあります。これは最初の SCF 写像の前（H0 の対角化と化学
+ポテンシャルの初期探索のあと）に起こります。
 
 - ``"auto"``\ では、確保しかけたストアを解放し、メモリプールの空きブロックをドライバに
   返し、ホストメモリのストア（計算はデバイスのまま）を同じ読み取り値に対して、バッチを
@@ -2006,7 +2007,7 @@ a usable CuPy / CUDA device); this run uses numpy. Use "auto" or "host".``\ 。�
   false.``\ で拒否されます（その時点でデバイスを読み取れない
   ときは、この検査は WARNING 付きで省かれます）。成功すれば、計算は WARNING
   ``longitudinal_bond_store = "auto": allocating the spin-orbital bond store on the
-  device failed (<error>); it is kept in HOST memory instead. Nothing was computed yet,
+  device failed (<error>); it is kept in HOST memory instead. No SCF map has run yet,
   so the run is otherwise unchanged.``\ を出して続きます。
 - ``"device"``\ では、エラーを助言\ ``use longitudinal_bond_store = "auto" (the host store
   when the device store cannot be allocated) or "host".``\ とともに記録して計算は止まります。

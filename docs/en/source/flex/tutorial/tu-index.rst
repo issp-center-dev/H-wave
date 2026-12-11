@@ -2142,7 +2142,8 @@ the store is not a host row).
 
 **Out of memory.** The admission reads the device once; another process
 or fragmentation can still make the store's allocation fail. That happens
-before anything is computed:
+before the first SCF map (after H0 is diagonalised and the initial chemical
+potential is found):
 
 - under ``"auto"`` the partial store is released, the free blocks of the
   memory pool go back to the driver, and the store in host memory (with
@@ -2161,7 +2162,7 @@ before anything is computed:
   skipped with a WARNING). On success the run continues with the WARNING
   ``longitudinal_bond_store = "auto": allocating the spin-orbital bond
   store on the device failed (<error>); it is kept in HOST memory instead.
-  Nothing was computed yet, so the run is otherwise unchanged.``;
+  No SCF map has run yet, so the run is otherwise unchanged.``;
 - under ``"device"`` the error is logged with the advice ``use
   longitudinal_bond_store = "auto" (the host store when the device store
   cannot be allocated) or "host".`` and the run stops.

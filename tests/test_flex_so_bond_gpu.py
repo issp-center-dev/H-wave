@@ -1358,6 +1358,18 @@ class TestBenchmarkScript(unittest.TestCase):
                     self.assertGreater(moved["d2h"], 0)
                     self.assertEqual(moved["h2d"] > 0, mode == "host_store")
 
+    def test_help_states_the_thread_requirement(self):
+        """The script neither sets nor checks OPENBLAS_NUM_THREADS: the help
+        states it as a requirement on the caller."""
+        import io
+        bench = _bench_module()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            bench.main(["--help"])
+        text = " ".join(out.getvalue().split())
+        self.assertIn("For the GPU arms set OPENBLAS_NUM_THREADS=1; for the host arm set it to "
+                      "the physical core count.", text)
+
     def test_error_is_a_json_line(self):
         """A device mode without CuPy ends with an error line and exit code
         1."""

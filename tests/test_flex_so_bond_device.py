@@ -1393,8 +1393,8 @@ T_OOM_NO_READING = ("longitudinal_bond_store = \"auto\": the device memory could
 T_RUN = ("spin-orbital bond FLEX on the device: guard_method {method}, guard_exact {exact}, "
          "frequency batch {nb}, bond store in {store} memory")
 T_OOM_FALLBACK = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond store on "
-                  "the device failed ({exc}); it is kept in HOST memory instead. Nothing was "
-                  "computed yet, so the run is otherwise unchanged.")
+                  "the device failed ({exc}); it is kept in HOST memory instead. No SCF map has "
+                  "run yet, so the run is otherwise unchanged.")
 T_OOM_NO_FALLBACK_HEAD = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond "
                           "store on the device failed (")
 T_GUARD_EXACT = ("[mode] enable_spin_orbital = true with [mode.param] longitudinal_bond_channels "
@@ -2368,7 +2368,7 @@ class TestOutOfMemoryFallback(_Entry):
         self.assertEqual((b.compute, b.placement, b.store_reason),
                          ("device", "host", "allocating the device store failed"))
         warn = [m for m in _messages(run, "WARNING") if m.startswith(T_OOM_FALLBACK[:60])]
-        self.assertEqual(len(warn), 1)
+        self.assertEqual(warn, [T_OOM_FALLBACK.format(exc="fake cupy: out of memory")])
         want, _ = self.run_entry("sz_packed", store="host")
         for name in FILES:
             _assert_same_members(self, _outputs(run)[name], _outputs(want)[name], name)

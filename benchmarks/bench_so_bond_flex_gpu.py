@@ -49,8 +49,9 @@ Usage (from the repository root; the script puts ``src`` and the root on
     python benchmarks/bench_so_bond_flex_gpu.py \\
         --layout packed --size large --nmat 64 --mode device_store --maps 3
 
-For the host arm set ``OPENBLAS_NUM_THREADS`` (and ``--fft-workers``) to
-the node's physical cores; the GPU arms run with one host thread.
+The script neither sets nor checks ``OPENBLAS_NUM_THREADS``: for the GPU
+arms set it to 1; for the host arm set it (and ``--fft-workers``) to the
+node's physical core count.
 """
 import argparse
 import contextlib
@@ -343,8 +344,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="Set OPENBLAS_NUM_THREADS (and --fft-workers) to the physical cores for the "
-               "host mode; the GPU modes run with one host thread. Output: JSON lines on "
+        epilog="The script neither sets nor checks the BLAS threads. For the GPU arms set "
+               "OPENBLAS_NUM_THREADS=1; for the host arm set it to the physical core count. "
+               "Give the host arm the same --fft-workers. Output: JSON lines on "
                "stdout (one \"kind\": \"map\" line per map and one \"kind\": \"summary\" "
                "line); select the lines starting with '{'. Use --maps 3 or more: the last "
                "map of a solve decomposes every guarded block exactly.")
