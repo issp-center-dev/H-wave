@@ -45,9 +45,9 @@ T_PAIRING = (H + " does not run the in-process pairing in this version (it arriv
 T_NONSO_NEEDS_GPU = ("[mode.param] longitudinal_bond_store = \"device\" needs gpu = true (the bond "
                      "block store can only be kept in device memory on the GPU backend); use "
                      "\"auto\" or \"host\".")
-T_GUARD_FREQS = (H + " guards every bosonic frequency (the spin-orbital dressing decomposes "
-                 "every block exactly); remove longitudinal_bond_guard_freqs or set it to "
-                 "\"all\".")
+T_GUARD_FREQS = (H + " guards every bosonic frequency (exactly on the host, with the "
+                 "conditioning interval on the device); remove longitudinal_bond_guard_freqs or "
+                 "set it to \"all\".")
 T_PROVISIONAL = ("spin-orbital bond FLEX: gpu = true is set; the memory admission runs once the "
                  "backend is known")
 T_GUARD_POLICY = (H + ": flex_guard_policy = \"warn\" relaxes the density guard only; the bond "

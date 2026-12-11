@@ -1177,8 +1177,8 @@ The bond keys of the non-spin-orbital FLEX apply where they make sense:
    * - ``gpu``
      - ``true`` runs the solve on the GPU; see :ref:`flex_so_bond_gpu`
    * - ``gpu_required``
-     - ``true`` refuses a run that would compute on the host (no usable
-       GPU, or the bond FLEX does not fit the device); see
+     - with ``gpu = true``: ``true`` refuses a run that would compute on the
+       host (no usable GPU, or the bond FLEX does not fit the device); see
        :ref:`flex_so_bond_gpu`
    * - ``longitudinal_bond_store``
      - where the bond store lives on the GPU: ``"auto"`` (default),
@@ -1211,8 +1211,8 @@ The refusals name the setting and the reason. With the head
   the in-process pairing in this version (it arrives in a later version);
   remove longitudinal_bond_pairing.``;
 - ``longitudinal_bond_guard_freqs = "static"``: ``<head> guards every
-  bosonic frequency (the spin-orbital dressing decomposes every block
-  exactly); remove longitudinal_bond_guard_freqs or set it to "all".``
+  bosonic frequency (exactly on the host, with the conditioning interval on
+  the device); remove longitudinal_bond_guard_freqs or set it to "all".``
 
 The refusals of the GPU settings are listed in :ref:`flex_so_bond_gpu`.
 One setting is accepted with a WARNING:
@@ -1379,8 +1379,9 @@ GiB), the packed layout admits up to :math:`N = 2`, :math:`B = 9`,
 :math:`32 \times 32`, ``Nmat = 1024`` (at the limit); the dense layout
 admits :math:`N = 2`, :math:`B = 5`, :math:`32 \times 32`, ``Nmat = 1024``,
 and :math:`B = 9` on :math:`32 \times 32` needs ``Nmat <= 256`` (about 154
-GiB). The dense multi-orbital spin-orbit coupled case is a long host-only
-run in this version.
+GiB). On the host alone the dense multi-orbital spin-orbit coupled case
+is a long run; with ``gpu = true`` it runs on the GPU (*Device memory*
+below, *Measured speed on an A100* and :ref:`flex_so_bond_gpu`).
 
 **The cap.** ``longitudinal_bond_memory_cap_gb`` has the meaning of
 ``[eliashberg] bond_memory_cap_gb`` of :ref:`sc_so_bond_memory` (the
@@ -2065,7 +2066,9 @@ The candidates are tried in this order:
   (numpy), with the admission of a CPU run and the WARNING::
 
      longitudinal_bond_store = '<request>': the spin-orbital bond store does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
+     longitudinal_bond_store = 'host': the spin-orbital bond FLEX does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
 
+  (the second line under ``"host"``, whose store is in host memory already).
   ``<reason>`` gives the device need, the phase and 0.9 times the reading
   of each candidate that failed. With ``gpu_required = true`` this run is
   refused instead (below).
@@ -2093,24 +2096,32 @@ index vectors are left out::
    spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map <h2d> GiB host-to-device, <d2h> GiB device-to-host; the bond archive once: <ah2d> GiB host-to-device, <ad2h> GiB device-to-host
 
 The part after the semicolon is present only with the archive. With the
-store in device memory a map copies nothing host-to-device (in the packed
-layout a ``P x P`` index mask, once); the device-to-host part is the
-channel-0 blocks, the static slice of the pole indicator, the blocks of
-the exact guard (at most every block) and five Green-function-sized
-arrays. The store in host memory adds four slot
-volumes per map (two each way).
+store in device memory the estimate of the host-to-device part is 0: the
+bond path copies nothing that way (in the packed layout a ``P x P`` index
+mask, once); the device-to-host part is the channel-0 blocks, the static
+slice of the pole indicator, the blocks of the exact guard (at most every
+block) and five Green-function-sized arrays. The store in host memory adds
+four slot volumes per map (two each way). The estimate leaves out the
+self-energy the host mixes, which the solve copies to the device directly
+(one Green-function-sized array per map); the benchmark's transfer count
+leaves it out as well.
 
-**gpu_required.** ``gpu_required = true`` refuses every way the run could
-compute on the host. Without a usable CuPy / CUDA device the run stops
+**gpu_required.** With ``gpu = true``, ``gpu_required = true`` refuses
+every way the run could compute on the host (with ``gpu = false`` it has
+no effect). Without a usable CuPy / CUDA device the run stops
 when the backend is resolved (as every FLEX run with
 ``gpu_required``). When the bond FLEX does not fit the device::
 
-   gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '<request>': <reason>): device need <need> GiB at frequency batch <nb> against 0.9 * available <cap> GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store = "host" (the bond store in host memory, the computation on the device), or set gpu_required = false to allow the host run.
+   gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '<request>': <reason>): device need <need> GiB at frequency batch <nb> against 0.9 * available <cap> GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch, Nmat or the k grid, or set gpu_required = false to allow the host run.
 
-The remedies, in order: a smaller batch or ``Nmat`` (or k grid) lowers the
-device rows; ``longitudinal_bond_store = "host"`` keeps the computation on
-the device with the store in host memory (under ``"auto"`` that was
-already tried and did not fit either); ``gpu_required = false`` lets the run compute on the host.
+The remedies: a smaller batch, ``Nmat`` or k grid lowers the device rows;
+``gpu_required = false`` lets the run compute on the host. The store in host
+memory with the computation on the device is not suggested, since ``"auto"``
+and ``"host"`` have already tried it. When the host rows of the device
+placements exceed the host cap at every batch, the refusal names the cap
+instead::
+
+   gpu_required = true: the host rows of the spin-orbital bond FLEX with the computation on the device exceed the host cap (longitudinal_bond_store = '<request>': <reason>), so it would compute on the host. Raise [mode.param] longitudinal_bond_memory_cap_gb, or reduce the k grid or Nmat.
 
 **longitudinal_bond_store = "device"** needs ``gpu = true`` (without it the
 input is refused when read: ``[mode.param] longitudinal_bond_store =
@@ -2142,14 +2153,18 @@ before anything is computed:
   message. The device must also have room now for what that plan still
   needs, else ``longitudinal_bond_store = "auto": allocating the
   spin-orbital bond store on the device failed (<error>) and the host store
-  does not fit the device either (non-resident need <need> GiB against 0.9
-  * available <cap> GiB now); run with gpu = false or reduce Nmat or the k
-  grid.`` (when the device cannot be read at that point, this check is
+  does not fit the device either (need <need> GiB still to allocate on the
+  device, the resident rows not allocated yet and the largest phase with
+  the 1.25 margin, against 0.9 * available <cap> GiB now); reduce
+  longitudinal_bond_freq_batch, Nmat or the k grid, or run with gpu =
+  false.`` (when the device cannot be read at that point, this check is
   skipped with a WARNING). On success the run continues with the WARNING
   ``longitudinal_bond_store = "auto": allocating the spin-orbital bond
   store on the device failed (<error>); it is kept in HOST memory instead.
   Nothing was computed yet, so the run is otherwise unchanged.``;
-- under ``"device"`` the error is logged and the run stops.
+- under ``"device"`` the error is logged with the advice ``use
+  longitudinal_bond_store = "auto" (the host store when the device store
+  cannot be allocated) or "host".`` and the run stops.
 
 An out-of-memory error during an iteration is not retried.
 
@@ -2168,10 +2183,11 @@ selects when this happens, with the rule of the non-spin-orbital GPU path:
   convergence criterion) is decomposed as under ``"always"``. When a map's
   minimum was not computed exactly, the ``guards:`` line reports ``bond
   cond_min spinful in bracket [<low>, <up>] (interval bound, no exact SVD;
-  smallest upper end at flat index <i>)`` instead of the value: the exact
-  minimum lies in ``[<low>, <up>]`` and ``<i> = l * nvol + q`` is the
-  flattened (bosonic grid index, q-point) position of the smallest upper
-  bound, or ``n/a`` when no position was recorded. In the packed layout
+  smallest upper end at <where>)`` instead of the value: the exact
+  minimum lies in ``[<low>, <up>]``, and ``<where>`` is ``flat index <i>``,
+  with ``<i> = l * nvol + q`` the flattened (bosonic grid index, q-point)
+  position of the smallest upper bound, or ``n/a`` when no position was
+  recorded. In the packed layout
   the sectors of the smallest and largest singular value are then
   ``None``;
 - ``"always"``: every map decomposes the selected blocks exactly.

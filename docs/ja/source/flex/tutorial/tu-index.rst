@@ -1075,8 +1075,8 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
    * - ``gpu``
      - ``true``\ で GPU 上で計算します。\ :ref:`flex_so_bond_gpu`\ を参照
    * - ``gpu_required``
-     - ``true``\ で、ホストで計算することになる計算（使える GPU がない、または
-       ボンド FLEX がデバイスに収まらない）を拒否します。\ :ref:`flex_so_bond_gpu`\ を参照
+     - ``gpu = true``\ のとき、\ ``true``\ で、ホストで計算することになる計算（使える GPU が
+       ない、またはボンド FLEX がデバイスに収まらない）を拒否します。\ :ref:`flex_so_bond_gpu`\ を参照
    * - ``longitudinal_bond_store``
      - GPU でのボンドのストアの置き場所。\ ``"auto"``\ （デフォルト）、\ ``"host"``\ 、
        ``"device"``\ （\ ``gpu = true``\ が必要）。\ :ref:`flex_so_bond_gpu`\ を参照。
@@ -1108,8 +1108,8 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
   the in-process pairing in this version (it arrives in a later version);
   remove longitudinal_bond_pairing.``
 - ``longitudinal_bond_guard_freqs = "static"``\ : ``<head> guards every
-  bosonic frequency (the spin-orbital dressing decomposes every block
-  exactly); remove longitudinal_bond_guard_freqs or set it to "all".``
+  bosonic frequency (exactly on the host, with the conditioning interval on
+  the device); remove longitudinal_bond_guard_freqs or set it to "all".``
 
 GPU の設定の拒否は\ :ref:`flex_so_bond_gpu`\ にまとめています。
 次の1つの設定は WARNING 付きで受け付けます。
@@ -1267,8 +1267,9 @@ GPU の設定の拒否は\ :ref:`flex_so_bond_gpu`\ にまとめています。
 :math:`B = 9`\ 、\ :math:`32 \times 32`\ 、\ ``Nmat = 1024``\ まで（ちょうど上限）、密な
 レイアウトは\ :math:`N = 2`\ 、\ :math:`B = 5`\ 、\ :math:`32 \times 32`\ 、\ ``Nmat = 1024``\ を
 受け入れます。\ :math:`32 \times 32`\ で\ :math:`B = 9`\ の密な場合は\ ``Nmat <= 256``\
-（約 154 GiB）が必要です。多軌道でスピン軌道結合のある密な場合は、この版ではホストだけの
-長い計算になります。
+（約 154 GiB）が必要です。多軌道でスピン軌道結合のある密な場合は、ホストだけでは長い
+計算になります。\ ``gpu = true``\ では GPU で実行されます（下の\ *デバイスメモリ*\ 、
+*A100 での実測速度*\ 、\ :ref:`flex_so_bond_gpu`\ ）。
 
 **上限。** ``longitudinal_bond_memory_cap_gb``\ は\ :ref:`sc_so_bond_memory`\ の
 ``[eliashberg] bond_memory_cap_gb``\ と同じ意味を持ちます（非スピン軌道 FLEX の
@@ -1925,7 +1926,9 @@ RPA 極の指標（\ :math:`\nu = 0`\ のスライスをホストにコピーし
   CPU での計算の受け入れ判定で行われ、次の WARNING が出ます::
 
      longitudinal_bond_store = '<request>': the spin-orbital bond store does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
+     longitudinal_bond_store = 'host': the spin-orbital bond FLEX does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
 
+  （2行目は、ストアがすでにホストメモリにある\ ``"host"``\ のとき）。
   ``<reason>``\ は、採れなかった各候補のデバイスの必要量、フェーズ、読み取り値の 0.9 倍を
   示します。\ ``gpu_required = true``\ ではこの計算は代わりに拒否されます（下記）。
 
@@ -1950,23 +1953,27 @@ checked (frequency batch <nb>).``\ ）。このとき\ ``"device"``\ は拒否�
    spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map <h2d> GiB host-to-device, <d2h> GiB device-to-host; the bond archive once: <ah2d> GiB host-to-device, <ad2h> GiB device-to-host
 
 セミコロンより後の部分はアーカイブがあるときだけ出ます。ストアをデバイスメモリに
-置くと、写像はホストからデバイスへ何もコピーしません（パックのレイアウトでは
-``P x P``\ のインデックスのマスクを1回だけ）。デバイスからホストへの転送は、チャネル 0
-ブロック、極の指標の静的スライス、厳密なガードのブロック（最大ですべてのブロック）、
-Green 関数の大きさの配列5つです。ストアをホストメモリに置くと、写像ごとにスロット
-4つ分（各方向に2つ分）が加わります。
+置くと、ホストからデバイスへの部分の見積もりは 0 です。ボンドの経路はその向きには何も
+コピーしません（パックのレイアウトでは\ ``P x P``\ のインデックスのマスクを1回だけ）。
+デバイスからホストへの転送は、チャネル 0 ブロック、極の指標の静的スライス、厳密なガードの
+ブロック（最大ですべてのブロック）、Green 関数の大きさの配列5つです。ストアをホストメモリに
+置くと、写像ごとにスロット4つ分（各方向に2つ分）が加わります。見積もりには、ホストで混合した
+自己エネルギーを計算がデバイスへ直接コピーする分（写像ごとに Green 関数の大きさの配列
+1つ）は含まれません。ベンチマークの転送の計数にも含まれません。
 
-**gpu_required。** ``gpu_required = true``\ は、計算がホストで行われることになるすべての
-場合を拒否します。使える CuPy / CUDA デバイスがないときは、バックエンドを決める時点で
+**gpu_required。** ``gpu = true``\ のとき、\ ``gpu_required = true``\ は、計算がホストで行われる
+ことになるすべての場合を拒否します（\ ``gpu = false``\ では効果を持ちません）。使える CuPy / CUDA デバイスがないときは、バックエンドを決める時点で
 計算が止まります（\ ``gpu_required``\ を指定したすべての FLEX 計算と同じ）。ボンド FLEX が
 デバイスに収まらないとき::
 
-   gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '<request>': <reason>): device need <need> GiB at frequency batch <nb> against 0.9 * available <cap> GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store = "host" (the bond store in host memory, the computation on the device), or set gpu_required = false to allow the host run.
+   gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '<request>': <reason>): device need <need> GiB at frequency batch <nb> against 0.9 * available <cap> GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch, Nmat or the k grid, or set gpu_required = false to allow the host run.
 
-対処は順に、小さいバッチや\ ``Nmat``\ （または k 点）でデバイスの行を減らす、
-``longitudinal_bond_store = "host"``\ でストアをホストメモリに置いたまま計算をデバイスで
-行う（\ ``"auto"``\ ではこれもすでに試され、収まりませんでした）、\ ``gpu_required = false``\ でホストでの
-計算を許す、です。
+対処は、小さいバッチ、\ ``Nmat``\ 、k 点でデバイスの行を減らすこと、\ ``gpu_required = false``\ で
+ホストでの計算を許すことです。ストアをホストメモリに置いて計算をデバイスで行うことは、
+``"auto"``\ と\ ``"host"``\ がすでに試しているので勧められません。デバイスでの配置のホストの
+行がすべてのバッチでホストの上限を超えるときは、拒否は代わりに上限を示します::
+
+   gpu_required = true: the host rows of the spin-orbital bond FLEX with the computation on the device exceed the host cap (longitudinal_bond_store = '<request>': <reason>), so it would compute on the host. Raise [mode.param] longitudinal_bond_memory_cap_gb, or reduce the k grid or Nmat.
 
 **longitudinal_bond_store = "device"**\ には\ ``gpu = true``\ が必要です（ない場合は入力を
 読む時点で拒否されます: ``[mode.param] longitudinal_bond_store = "device" needs gpu =
@@ -1993,13 +2000,16 @@ a usable CuPy / CUDA device); this run uses numpy. Use "auto" or "host".``\ 。�
   計画のメッセージで拒否されます。計画がまだ必要とする量の空きがいまのデバイスにも
   なければ\ ``longitudinal_bond_store = "auto": allocating the spin-orbital bond store on
   the device failed (<error>) and the host store does not fit the device either
-  (non-resident need <need> GiB against 0.9 * available <cap> GiB now); run with gpu =
-  false or reduce Nmat or the k grid.``\ で拒否されます（その時点でデバイスを読み取れない
+  (need <need> GiB still to allocate on the device, the resident rows not allocated
+  yet and the largest phase with the 1.25 margin, against 0.9 * available <cap> GiB
+  now); reduce longitudinal_bond_freq_batch, Nmat or the k grid, or run with gpu =
+  false.``\ で拒否されます（その時点でデバイスを読み取れない
   ときは、この検査は WARNING 付きで省かれます）。成功すれば、計算は WARNING
   ``longitudinal_bond_store = "auto": allocating the spin-orbital bond store on the
   device failed (<error>); it is kept in HOST memory instead. Nothing was computed yet,
   so the run is otherwise unchanged.``\ を出して続きます。
-- ``"device"``\ では、エラーを記録して計算は止まります。
+- ``"device"``\ では、エラーを助言\ ``use longitudinal_bond_store = "auto" (the host store
+  when the device store cannot be allocated) or "host".``\ とともに記録して計算は止まります。
 
 反復中のメモリ不足は再試行しません。
 
@@ -2015,10 +2025,10 @@ a usable CuPy / CUDA device); this run uses numpy. Use "auto" or "host".``\ 。�
   最後の写像になり得る写像（\ ``IterationMax``\ 回目の写像と、収束判定を満たし得る
   写像）は\ ``"always"``\ と同じく分解します。写像の最小値を厳密に計算していないとき、
   ``guards:``\ 行には値の代わりに\ ``bond cond_min spinful in bracket [<low>, <up>]
-  (interval bound, no exact SVD; smallest upper end at flat index <i>)``\ が出ます。
-  厳密な最小値は\ ``[<low>, <up>]``\ の範囲にあり、\ ``<i> = l * nvol + q``\ は上限が
-  最小となる（ボソン格子インデックス, :math:`q`\ 点）を平坦化した位置で、位置が記録されて
-  いないときは\ ``n/a``\ です。このときパックのレイアウトでは最小・最大の特異値の
+  (interval bound, no exact SVD; smallest upper end at <where>)``\ が出ます。
+  厳密な最小値は\ ``[<low>, <up>]``\ の範囲にあり、\ ``<where>``\ は\ ``flat index <i>``\ で、
+  ``<i> = l * nvol + q``\ は上限が最小となる（ボソン格子インデックス, :math:`q`\ 点）を平坦化
+  した位置です。位置が記録されていないときは\ ``<where>``\ は\ ``n/a``\ です。このときパックのレイアウトでは最小・最大の特異値の
   セクターは\ ``None``\ になります。
 - ``"always"``\ : すべての写像で、選んだブロックを厳密に分解します。
 

@@ -757,9 +757,9 @@ class FLEX(RPA):
                 "later version); remove longitudinal_bond_pairing.")
         if out["longitudinal_bond_guard_freqs"] == "static":
             raise ValueError(
-                H + " guards every bosonic frequency (the spin-orbital dressing decomposes "
-                "every block exactly); remove longitudinal_bond_guard_freqs or set it to "
-                "\"all\".")
+                H + " guards every bosonic frequency (exactly on the host, with the "
+                "conditioning interval on the device); remove longitudinal_bond_guard_freqs or "
+                "set it to \"all\".")
         # longitudinal_bond_guard_exact acts on the device only: said here
         # without gpu = true; with it, at the solve entry when the run
         # computes on the host (FLEX._so_bond_backend_admission)
@@ -2293,7 +2293,9 @@ class FLEX(RPA):
             if self.longitudinal_bond_store == "device":
                 logger.error("longitudinal_bond_store = \"device\": allocating the "
                              "spin-orbital bond store on the device failed (device pool used "
-                             "%.3f GiB): %s", _bk.device_pool_used_bytes() / 2.0 ** 30, exc)
+                             "%.3f GiB): %s; use longitudinal_bond_store = \"auto\" (the host "
+                             "store when the device store cannot be allocated) or \"host\".",
+                             _bk.device_pool_used_bytes() / 2.0 ** 30, exc)
                 raise
             _bk.free_device_pool()
             new = flex_so_bond.readmit_host_store_after_oom(backend, self._so_setup, log=logger,

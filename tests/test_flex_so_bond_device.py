@@ -1371,10 +1371,21 @@ T_TRANSFER_ARCHIVE = ("; the bond archive once: {ah2d:.4f} GiB host-to-device, {
 T_GPU_REQUIRED_HOST_ONLY = (
     "gpu_required = true: the spin-orbital bond FLEX does not fit the device "
     "(longitudinal_bond_store = {req!r}: {reason}): device need {need:.4f} GiB at frequency "
-    "batch {nb} against 0.9 * available {cap:.4f} GiB, so it would compute on the host. Reduce "
-    "longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store = \"host\" (the bond "
-    "store in host memory, the computation on the device), or set gpu_required = false to "
-    "allow the host run.")
+    "batch {nb} against 0.9 * available {cap:.4f} GiB, so it would compute on the host. {remedy}")
+#: the remedy when the host store with device compute was tried, and when not
+REMEDY_TRIED = ("Reduce longitudinal_bond_freq_batch, Nmat or the k grid, or set gpu_required = "
+                "false to allow the host run.")
+REMEDY_UNTRIED = ("Reduce longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store = "
+                  "\"host\" (the bond store in host memory, the computation on the device), or "
+                  "set gpu_required = false to allow the host run.")
+T_GPU_REQUIRED_HOST_CAP = (
+    "gpu_required = true: the host rows of the spin-orbital bond FLEX with the computation on "
+    "the device exceed the host cap (longitudinal_bond_store = {req!r}: {reason}), so it would "
+    "compute on the host. Raise [mode.param] longitudinal_bond_memory_cap_gb, or reduce the k "
+    "grid or Nmat.")
+T_HOST_ONLY_FLEX = ("longitudinal_bond_store = {req!r}: the spin-orbital bond FLEX does not fit "
+                    "on the device ({reason}); this run computes on the host (numpy); frequency "
+                    "batch {nb}.")
 T_OOM_NO_READING = ("longitudinal_bond_store = \"auto\": the device memory could not be queried "
                     "after the device store failed to allocate; the host store is admitted "
                     "against the admission's reading alone (the current-memory check is "
@@ -1636,6 +1647,23 @@ class TestBackendAdmission(unittest.TestCase):
             self.assertIn("[mode.param] longitudinal_bond_memory_cap_gb", text)
             self.assertIn(flex_so_bond._REMEDY_AUTO, text)
 
+    def test_host_cap_with_gpu_required(self):
+        """gpu_required = true with host rows over the host cap at every
+        batch: the host-cap text (naming longitudinal_bond_memory_cap_gb),
+        not the device text."""
+        st = _setup_of("sz_packed", {"Longitudinal_Bond_Memory_Cap_GB": 1e-6})
+        for request in ("auto", "host"):
+            with self.subTest(request=request), self.assertRaises(ValueError) as cm:
+                flex_so_bond.admit_so_bond_flex_backend(
+                    st, compute="device", device_available=2 ** 40, store_request=request,
+                    freq_batch=None, log=self.log, gpu_required=True)
+            text = str(cm.exception)
+            head = T_GPU_REQUIRED_HOST_CAP.split("{req!r}")[0]
+            self.assertTrue(text.startswith(head + repr(request) + ": "), text)
+            self.assertTrue(text.endswith(T_GPU_REQUIRED_HOST_CAP.split("{reason}")[1]), text)
+            self.assertIn("above the host cap", text)
+            self.assertNotIn("does not fit the device", text)
+
     def test_device_guard_rows(self):
         on = _plan(self.st, "device", 16, device_guard=True)
         off = _plan(self.st, "device", 16, device_guard=False)
@@ -1883,7 +1911,7 @@ class TestEntryFakeDevice(_Entry):
             run, cp = self.run_entry(layout, fixed, store="host", fake_kw={"free": 1024})
             b = run.solver._so_backend
             self.assertEqual((b.compute, b.placement), ("host", "host"))
-            self.assertIn(T_HOST_ONLY.format(req="host", reason=hwhy, nb=1),
+            self.assertIn(T_HOST_ONLY_FLEX.format(req="host", reason=hwhy, nb=1),
                           _messages(run, "WARNING"))
             self.assertEqual(cp.transfers, [])
         # gpu_required = true: host-only compute is refused (mixed-case key);
@@ -1900,20 +1928,20 @@ class TestEntryFakeDevice(_Entry):
                 self.run_entry(layout, dict(fixed, **req), store="auto", fake_kw={"free": 1024})
             self.assertEqual(str(cm.exception), T_GPU_REQUIRED_HOST_ONLY.format(
                 req="auto", reason=both, need=hplan.peak_device / GIB, nb=1,
-                cap=0.9 * 1024 / GIB))
+                cap=0.9 * 1024 / GIB, remedy=REMEDY_TRIED))
             with self.subTest(row="gpu_required, auto without the host-store rule", key=key), \
                     mock.patch.object(flex_so_bond, "HOST_STORE_DEVICE_COMPUTE_AUTO", False), \
                     self.assertRaises(ValueError) as cm:
                 self.run_entry(layout, dict(fixed, **req), store="auto", fake_kw={"free": free})
             self.assertEqual(str(cm.exception), T_GPU_REQUIRED_HOST_ONLY.format(
                 req="auto", reason=why, need=dplan.peak_device / GIB, nb=1,
-                cap=0.9 * free / GIB))
+                cap=0.9 * free / GIB, remedy=REMEDY_UNTRIED))
             with self.subTest(row="gpu_required, host store over the device", key=key), \
                     self.assertRaises(ValueError) as cm:
                 self.run_entry(layout, dict(fixed, **req), store="host", fake_kw={"free": 1024})
             self.assertEqual(str(cm.exception), T_GPU_REQUIRED_HOST_ONLY.format(
                 req="host", reason=hwhy, need=hplan.peak_device / GIB, nb=1,
-                cap=0.9 * 1024 / GIB))
+                cap=0.9 * 1024 / GIB, remedy=REMEDY_TRIED))
             with self.subTest(row="gpu_required, host store with device compute", key=key):
                 run, _ = self.run_entry(layout, dict(fixed, **req), store="host",
                                         fake_kw={"free": free})
@@ -2354,6 +2382,9 @@ class TestOutOfMemoryFallback(_Entry):
         self.assertTrue(cm.records[0].getMessage().startswith(
             "longitudinal_bond_store = \"device\": allocating the spin-orbital bond store on "
             "the device failed (device pool used "), cm.records[0].getMessage())
+        self.assertTrue(cm.records[0].getMessage().endswith(
+            "; use longitudinal_bond_store = \"auto\" (the host store when the device store "
+            "cannot be allocated) or \"host\"."), cm.records[0].getMessage())
 
     def _onsite(self):
         st = _setup_of(X.ZEEMAN_EXTERN_ONSITE)
@@ -2447,8 +2478,11 @@ class TestOutOfMemoryFallback(_Entry):
                                setup=self._lowered_at_failure(dev, now))
             text = str(cm.exception)
             self.assertTrue(text.startswith(T_OOM_NO_FALLBACK_HEAD), text)
-            self.assertIn("(non-resident need {:.4f} GiB against 0.9 * available {:.4f} GiB "
-                          "now)".format(need / GIB, 0.9 * now / GIB), text)
+            self.assertIn("(need {:.4f} GiB still to allocate on the device, the resident rows "
+                          "not allocated yet and the largest phase with the 1.25 margin, against "
+                          "0.9 * available {:.4f} GiB now); reduce longitudinal_bond_freq_batch, "
+                          "Nmat or the k grid, or run with gpu = false.".format(
+                              need / GIB, 0.9 * now / GIB), text)
         self.assertGreater(int(need / 0.9) - 1, 1.25 * phase / 0.9)     # the second row
 
     def test_oom_fallback_without_a_reading(self):

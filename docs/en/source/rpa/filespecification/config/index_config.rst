@@ -473,8 +473,9 @@ that has no effect under the current settings.
   member). The default does not depend on ``gpu``. Ignored with a
   warning unless ``longitudinal_bond_channels = true``. With
   ``enable_spin_orbital = true`` (FLEX) only ``"all"`` is accepted
-  (``"static"`` is refused: the spin-orbital dressing decomposes every block
-  exactly); see :ref:`flex_so_bond_tutorial`.
+  (``"static"`` is refused: the spin-orbital dressing guards every bosonic
+  frequency, exactly on the host and with the conditioning interval on the
+  device; see :ref:`flex_so_bond_gpu`); see :ref:`flex_so_bond_tutorial`.
 
 - ``longitudinal_bond_guard_exact``
 
@@ -700,8 +701,9 @@ that has no effect under the current settings.
   the rest of the working set; ``"device"`` is refused when the store
   does not fit. With ``gpu_required = true`` every fallback to host
   compute is refused instead, with the remedies (a smaller
-  ``longitudinal_bond_freq_batch`` or ``Nmat``, ``"host"``, or
-  ``gpu_required = false``). An out-of-memory failure while the store is
+  ``longitudinal_bond_freq_batch``, ``Nmat`` or k grid, or ``gpu_required =
+  false``; a raised ``longitudinal_bond_memory_cap_gb`` when the host cap
+  is the limit). An out-of-memory failure while the store is
   allocated on the device makes ``"auto"`` re-admit the store in host
   memory with the computation still on the device; that re-admission
   never switches to host compute (the run is refused when the store in
@@ -1053,6 +1055,20 @@ that has no effect under the current settings.
   versions ignored ``gpu = true`` there with a warning and ran on the host.
   With ``gpu_required = true`` a run of that path that would compute on
   the host is refused.
+
+- ``gpu_required``
+
+  **Type :**
+  Boolean (default value is false)
+
+  **Description :**
+  Strict GPU mode; it acts only together with ``gpu = true`` (with ``gpu =
+  false`` the run uses the CPU and this key has no effect). When CuPy is not
+  installed or no usable CUDA device is found, the RPA or FLEX run stops
+  with an error instead of falling back to the CPU, so a large batch job
+  fails fast rather than running much longer on the CPU. For the
+  spin-orbital bond FLEX it also refuses a memory admission that would
+  compute on the host (:ref:`flex_so_bond_gpu`).
 
 - ``fft_workers``
 

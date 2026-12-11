@@ -398,8 +398,9 @@ TOML形式
   （``longitudinal_bond_guard_freqs``\ メンバー）。デフォルト値は
   ``gpu``\ に依存しません。\ ``longitudinal_bond_channels = true``
   でない場合は警告付きで無視されます。\ ``enable_spin_orbital = true``\ の FLEX では
-  ``"all"``\ だけを受け付けます（スピン軌道のドレッシングはすべてのブロックを厳密に
-  分解するため、\ ``"static"``\ は拒否されます）。\ :ref:`flex_so_bond_tutorial`\ を
+  ``"all"``\ だけを受け付けます（スピン軌道のドレッシングはすべてのボソン振動数を、ホストでは
+  厳密に、デバイスでは条件数の区間で検査するため、\ ``"static"``\ は拒否されます。
+  :ref:`flex_so_bond_gpu`\ を参照）。\ :ref:`flex_so_bond_tutorial`\ を
   参照してください。
 
 - ``longitudinal_bond_guard_exact``
@@ -607,8 +608,8 @@ TOML形式
   残りをデバイスが保持できないときは（WARNING 付きで）ホストで計算します。
   ``"device"``\ はストアが収まらないとき拒否されます。\ ``gpu_required = true``\ では、
   ホストでの計算へのフォールバックはすべて代わりに拒否され、対処（より小さい
-  ``longitudinal_bond_freq_batch``\ や\ ``Nmat``\ 、\ ``"host"``\ 、
-  ``gpu_required = false``\ ）が示されます。デバイス上でのストアの確保がメモリ不足で
+  ``longitudinal_bond_freq_batch``\ 、\ ``Nmat``\ 、k 点、または\ ``gpu_required = false``\ 。
+  ホストの上限が制約のときは\ ``longitudinal_bond_memory_cap_gb``\ を上げること）が示されます。デバイス上でのストアの確保がメモリ不足で
   失敗すると、\ ``"auto"``\ は計算をデバイスのままストアをホストメモリに置いて受け入れ
   直します。この受け入れ直しはホストでの計算には切り替えません（ホストメモリのストアも
   収まらなければ計算は拒否されます）。
@@ -917,6 +918,12 @@ TOML形式
   **形式 :** bool型 (デフォルトは false)
 
   **説明 :** ``true``\ にすると、計算の主要部（Green関数、感受率\ :math:`\chi_0(q)`\ のFFT、スピン展開、RPA方程式のバッチ解法。FLEXではSCFループ全体）を GPU（CuPy）で実行します。CuPy または CUDA デバイスが利用できない場合は、警告を出して CPU（numpy）実行に自動的にフォールバックします（結果は同一です）。CuPy は CUDA バージョンに合ったビルド済み wheel（CUDA 12.x なら\ ``pip install cupy-cuda12x``\ ）でのインストールを推奨します（`CuPyインストールガイド <https://docs.cupy.dev/en/stable/install.html>`_\ 参照）。\ ``flex_hartree_fock = true``\ を単独で指定した場合はこの通常の GPU 経路が使われます。\ ``longitudinal_bond_channels = true``\ （\ ``flex_hartree_fock = true``\ が前提）の場合は代わりに、上記の\ ``longitudinal_bond_channels``\ の項で説明するボンド分解した GPU 経路が使われます。\ ``enable_spin_orbital = true``\ も指定すると、スピン軌道ボンド FLEX が GPU 上で実行されます（\ :ref:`flex_so_bond_gpu`\ ）。\ **動作の変更:** 以前の版はそこで\ ``gpu = true``\ を警告付きで無視し、ホストで実行していました。\ ``gpu_required = true``\ では、この経路でホストで計算することになる計算は拒否されます。
+
+- ``gpu_required``
+
+  **形式 :** bool型 (デフォルトは false)
+
+  **説明 :** 厳格な GPU モードです。\ ``gpu = true``\ と併せたときだけ働きます（\ ``gpu = false``\ では CPU で実行され、このキーは効果を持ちません）。CuPy がインストールされていないか、使える CUDA デバイスが見つからないとき、RPA や FLEX の計算は CPU にフォールバックせずにエラーで停止します。大きなバッチジョブが CPU でずっと長く走るのではなく、すぐに失敗するようにするためのものです。スピン軌道ボンド FLEX では、ホストで計算することになるメモリの受け入れ判定も拒否します（\ :ref:`flex_so_bond_gpu`\ ）。
 
 - ``fft_workers``
 

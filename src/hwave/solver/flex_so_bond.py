@@ -1184,15 +1184,34 @@ T_TRANSFER_VOLUME_ARCHIVE = ("; the bond archive once: {ah2d:.4f} GiB host-to-de
                              "{ad2h:.4f} GiB device-to-host")
 T_OOM_NO_FALLBACK = ("longitudinal_bond_store = \"auto\": allocating the spin-orbital bond store "
                      "on the device failed ({exc}) and the host store does not fit the device "
-                     "either (non-resident need {need:.4f} GiB against 0.9 * available "
-                     "{cap:.4f} GiB now); run with gpu = false or reduce Nmat or the k grid.")
+                     "either (need {need:.4f} GiB still to allocate on the device, the resident "
+                     "rows not allocated yet and the largest phase with the 1.25 margin, against "
+                     "0.9 * available {cap:.4f} GiB now); reduce longitudinal_bond_freq_batch, "
+                     "Nmat or the k grid, or run with gpu = false.")
+#: the refusal of host compute under gpu_required = true when the device
+#: cannot hold the run; ``remedy`` is :data:`_REMEDY_REQUIRED_TRIED` when the
+#: host store with device compute was tried, else :data:`_REMEDY_REQUIRED_HOST`
 T_GPU_REQUIRED_HOST_ONLY = (
     "gpu_required = true: the spin-orbital bond FLEX does not fit the device "
     "(longitudinal_bond_store = {req!r}: {reason}): device need {need:.4f} GiB at frequency "
-    "batch {nb} against 0.9 * available {cap:.4f} GiB, so it would compute on the host. Reduce "
-    "longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store = \"host\" (the bond "
-    "store in host memory, the computation on the device), or set gpu_required = false to "
-    "allow the host run.")
+    "batch {nb} against 0.9 * available {cap:.4f} GiB, so it would compute on the host. {remedy}")
+_REMEDY_REQUIRED_TRIED = ("Reduce longitudinal_bond_freq_batch, Nmat or the k grid, or set "
+                          "gpu_required = false to allow the host run.")
+_REMEDY_REQUIRED_HOST = ("Reduce longitudinal_bond_freq_batch or Nmat, set longitudinal_bond_store "
+                         "= \"host\" (the bond store in host memory, the computation on the "
+                         "device), or set gpu_required = false to allow the host run.")
+#: the same refusal when the host rows of the device placements exceed the
+#: host cap at every batch
+T_GPU_REQUIRED_HOST_CAP = (
+    "gpu_required = true: the host rows of the spin-orbital bond FLEX with the computation on "
+    "the device exceed the host cap (longitudinal_bond_store = {req!r}: {reason}), so it would "
+    "compute on the host. Raise [mode.param] longitudinal_bond_memory_cap_gb, or reduce the k "
+    "grid or Nmat.")
+#: the host-only WARNING of an explicit host store (the store is in host
+#: memory already: the rest of the run does not fit the device)
+T_HOST_ONLY_FLEX = ("longitudinal_bond_store = {req!r}: the spin-orbital bond FLEX does not fit "
+                    "on the device ({reason}); this run computes on the host (numpy); frequency "
+                    "batch {nb}.")
 T_OOM_NO_READING = ("longitudinal_bond_store = \"auto\": the device memory could not be queried "
                     "after the device store failed to allocate; the host store is admitted "
                     "against the admission's reading alone (the current-memory check is "
@@ -1462,10 +1481,13 @@ def admit_so_bond_flex_backend(setup, *, compute, device_available, store_reques
          :data:`HOST_STORE_DEVICE_COMPUTE_AUTO`: the HOST store with device
          compute;
       3. otherwise (``"auto"`` or ``"host"``): the host admission (the run
-         computes on the host, WARNING :data:`T_HOST_ONLY`); with
-         ``gpu_required`` this is refused instead
-         (:data:`T_GPU_REQUIRED_HOST_ONLY`, naming the device need, the
-         device cap and the remedies).
+         computes on the host, WARNING :data:`T_HOST_ONLY`, or
+         :data:`T_HOST_ONLY_FLEX` for ``"host"``); with ``gpu_required``
+         this is refused instead: :data:`T_GPU_REQUIRED_HOST_ONLY` (the
+         device need, the device cap and the remedies; the host store is
+         suggested only when it was not tried), or
+         :data:`T_GPU_REQUIRED_HOST_CAP` when the host rows exceed the host
+         cap at every batch.
 
       ``"device"`` when (1) fails is refused with the plan's text at the
       smallest batch: the host over-cap text when its host rows exceed the
@@ -1564,13 +1586,18 @@ def admit_so_bond_flex_backend(setup, *, compute, device_available, store_reques
             why + "; the host store with device compute does not fit either ({})".format(
                 host_why))
     # the run would compute on the host
+    host_tried = store_request == "host" or HOST_STORE_DEVICE_COMPUTE_AUTO
     if gpu_required:
         last = found.last
+        if found.nb_cap is None:
+            raise ValueError(T_GPU_REQUIRED_HOST_CAP.format(req=req, reason=why))
         raise ValueError(T_GPU_REQUIRED_HOST_ONLY.format(
             req=req, reason=why, need=last.peak_device / so_bond._GIB, nb=last.nb,
-            cap=dcap / so_bond._GIB))
+            cap=dcap / so_bond._GIB,
+            remedy=_REMEDY_REQUIRED_TRIED if host_tried else _REMEDY_REQUIRED_HOST))
     adm = _host_admission(setup, freq_batch, log)
-    log.warning(T_HOST_ONLY.format(req=req, reason=why, nb=adm.nb))
+    text = T_HOST_ONLY_FLEX if store_request == "host" else T_HOST_ONLY
+    log.warning(text.format(req=req, reason=why, nb=adm.nb))
     return SOBondBackendAdmission(
         admission=adm, compute="host", placement="host", nb_host=int(adm.nb), device_need=None,
         device_cap=dcap, store_reason=why, device_available_snapshot=snapshot,
