@@ -51,6 +51,14 @@ from .spin_orbital import spinful_term as _spinful_term
 from . import flex_diagnostics as _diag
 
 
+def _all_finite(arr):
+    """Whether every entry of ``arr`` is finite, evaluated on the array's own
+    module with ONE explicit device -> host copy of the flag (on numpy this
+    is ``np.all(np.isfinite(arr))``)."""
+    xp = _bk.array_module_of(arr)
+    return bool(_bk.to_host(xp.all(xp.isfinite(arr))))
+
+
 def _eigvals_small(M):
     """Eigenvalues of a batched ``(..., nd, nd)`` matrix for the mu search.
 
@@ -312,6 +320,16 @@ class FLEX(RPA):
     #: the admission of the spin-orbital bond FLEX (flex_so_bond.SOBondFlexAdmission);
     #: set by _phase_b_preflight
     _so_admission = None
+    #: gpu = true (#270): the prepared admission (flex_so_bond.SOBondFlexSetup),
+    #: the authoritative admission once the backend is known
+    #: (flex_so_bond.SOBondBackendAdmission) and the run members of a run
+    #: that computes on the device (empty otherwise); set by the solve
+    _so_setup = None
+    _so_backend = None
+    _so_run_members = None
+    #: the diagnostics of the last device map (flex_so_bond.SOBondMapDiagnostics;
+    #: None on the host); reset per solve
+    _so_map_diag = None
     #: the longitudinal_bond_output_layout request of the spin-orbital bond
     #: archive (None: unset); set by _install_phase_b_keys
     _so_output_layout = None
@@ -333,6 +351,11 @@ class FLEX(RPA):
     #: the subject of every refusal / notice of the spin-orbital bond FLEX
     _SO_BOND_HEAD = ("[mode] enable_spin_orbital = true with [mode.param] "
                      "longitudinal_bond_channels = true (FLEX)")
+    #: the INFO of longitudinal_bond_guard_exact on a spin-orbital bond run
+    #: that computes on the host (the key acts on the device dressing only)
+    _SO_GUARD_EXACT_INFO = _SO_BOND_HEAD + (
+        ": longitudinal_bond_guard_exact has no effect (the spin-orbital dressing decomposes "
+        "every block exactly).")
     _SO_BOND_LAYOUT_IGNORED = (
         "[mode.param] so_bond_layout is used only with enable_spin_orbital = true and "
         "longitudinal_bond_channels = true; ignored.")
@@ -678,9 +701,7 @@ class FLEX(RPA):
                 "memory) or \"device\" (always in device memory; refused when it does not fit "
                 "or when the GPU backend is not active), got {!r}".format(bs))
         out["longitudinal_bond_store"] = bs.strip().lower()
-        # the spin-orbital bond FLEX refuses the device store itself (host
-        # only), so its refusal is the one shown, not "needs gpu = true"
-        if (out["longitudinal_bond_store"] == "device" and not so_gate
+        if (out["longitudinal_bond_store"] == "device"
                 and not _bk.as_bool(param.get("gpu", False))):
             raise ValueError(
                 "[mode.param] longitudinal_bond_store = \"device\" needs gpu = true (the bond "
@@ -734,19 +755,17 @@ class FLEX(RPA):
             raise ValueError(
                 H + " does not run the in-process pairing in this version (it arrives in a "
                 "later version); remove longitudinal_bond_pairing.")
-        if out["longitudinal_bond_store"] == "device":
-            raise ValueError(
-                H + " runs on the host only in this version (the device store arrives in a "
-                "later version); set longitudinal_bond_store = \"host\" or \"auto\", or "
-                "remove it.")
         if out["longitudinal_bond_guard_freqs"] == "static":
             raise ValueError(
-                H + " guards every bosonic frequency (the spin-orbital dressing decomposes "
-                "every block exactly); remove longitudinal_bond_guard_freqs or set it to "
-                "\"all\".")
-        if "longitudinal_bond_guard_exact" in param:
-            logger.info(H + ": longitudinal_bond_guard_exact has no effect (the spin-orbital "
-                        "dressing decomposes every block exactly).")
+                H + " guards every bosonic frequency (exactly on the host, with the "
+                "conditioning interval on the device); remove longitudinal_bond_guard_freqs or "
+                "set it to \"all\".")
+        # longitudinal_bond_guard_exact acts on the device only: said here
+        # without gpu = true; with it, at the solve entry when the run
+        # computes on the host (FLEX._so_bond_backend_admission)
+        out["so_guard_exact_set"] = "longitudinal_bond_guard_exact" in param
+        if out["so_guard_exact_set"] and not _bk.as_bool(param.get("gpu", False)):
+            logger.info(FLEX._SO_GUARD_EXACT_INFO)
         if "so_bond_layout" in param:
             v = param["so_bond_layout"]
             if isinstance(v, str) and v.strip().lower() in so_bond.LAYOUT_KEY_VALUES:
@@ -954,9 +973,9 @@ class FLEX(RPA):
         "local"``). Without the bond channels it takes on-site interactions
         only (checked in :meth:`_validate_phase_b_interactions`); with
         ``longitudinal_bond_channels = true`` it is the spin-orbital
-        bond-resolved FLEX of #270 (``self._so_bond``, host only: a GPU
-        request is ignored with a WARNING, ``gpu_required`` refused),
-        admitted by :meth:`_phase_b_preflight`. The bond-resolved FLEX is
+        bond-resolved FLEX of #270 (``self._so_bond``), admitted by
+        :meth:`_phase_b_preflight` (with ``gpu = true``: once the backend is
+        known, :meth:`_so_bond_backend_admission`). The bond-resolved FLEX is
         built from the spin-orbital entry context, so a spin-resolved
         Transfer is refused with the bond channels."""
         g = "{} (FLEX)".format(_spinful_label(self.ham_info))
@@ -979,16 +998,8 @@ class FLEX(RPA):
                     g + " does not support longitudinal_bond_channels (the bond-resolved "
                     "spinful FLEX is available with [mode] enable_spin_orbital = true "
                     "only).")
-            # the spin-orbital bond FLEX (#270): host only in this version
+            # the spin-orbital bond FLEX (#270)
             H = FLEX._SO_BOND_HEAD
-            if self.gpu_required:
-                raise ValueError(
-                    H + " runs on the host only in this version (the device path arrives in "
-                    "a later version); remove gpu_required or set it to false.")
-            if self.use_gpu:
-                logger.warning(H + " runs on the host only in this version; gpu = true is "
-                               "ignored for this run.")
-                self.use_gpu = False
             if raw["flex_guard_policy"] == "warn":
                 logger.warning(
                     H + ": flex_guard_policy = \"warn\" relaxes the density guard only; the "
@@ -1634,6 +1645,14 @@ class FLEX(RPA):
         # the backend this solve actually runs on, for the bond provenance
         # members (the output block has no gpu_active of its own)
         self._bond_xp_name = "cupy" if gpu_active else "numpy"
+        if self._so_bond and self.use_gpu:
+            # the spin-orbital bond FLEX (#270): the one authoritative
+            # admission, before any array of the solve moves to the device;
+            # it may choose the host (then the solve runs on numpy)
+            xp = self._so_bond_backend_admission(xp)
+            if xp is np:
+                gpu_active = False
+                self._bond_xp_name = "numpy"
         if gpu_active:
             logger.info("FLEX: GPU backend active (CuPy); moving H0 "
                         "eigenpairs and interaction to the device.")
@@ -1655,8 +1674,11 @@ class FLEX(RPA):
                 )
                 vertex_elems = nfreq_b * nvol * inflated_nd**2
             resident_bytes = max(green_elems, vertex_elems) * 16
-            _bk.warn_if_device_memory_short(
-                5 * resident_bytes, logger, label="the FLEX SCF loop")
+            if not self._so_bond:
+                # the spin-orbital bond FLEX admitted its own device rows
+                # against the device reading (_so_bond_backend_admission)
+                _bk.warn_if_device_memory_short(
+                    5 * resident_bytes, logger, label="the FLEX SCF loop")
             self.H0_eigenvalue = xp.asarray(self.H0_eigenvalue)
             self.H0_eigenvector = xp.asarray(self.H0_eigenvector)
             # Per-solve device mirror of the second-order factors (spec
@@ -2017,9 +2039,13 @@ class FLEX(RPA):
         # the spin-orbital bond admission and its per-solve state (class
         # defaults None)
         self._so_admission = None
+        self._so_setup = None
+        self._so_backend = None
+        self._so_run_members = {}
         self._so_fp_green_map = None
         self._so_state_map = None
         self._so_dyson_where = None
+        self._so_map_diag = None
         self.scf_converged = False
         self.scf_iterations = 0
         self.scf_sigma_residual = float("nan")
@@ -2160,7 +2186,13 @@ class FLEX(RPA):
         """The admission of the spin-orbital bond FLEX (#270): its notices
         and :func:`hwave.solver.flex_so_bond.admit_so_bond_flex` (the one
         memory authority of the run; the non-spin-orbital estimate is not
-        made). Returns the :class:`~hwave.solver.flex_so_bond.SOBondFlexAdmission`."""
+        made). Returns the :class:`~hwave.solver.flex_so_bond.SOBondFlexAdmission`.
+
+        With ``gpu = true`` the admission waits for the backend: only
+        :func:`hwave.solver.flex_so_bond.prepare_so_bond_flex` runs here (kept
+        as ``self._so_setup``; nothing is refused on the plan rows) and
+        ``None`` is returned; :meth:`_so_bond_backend_admission` makes the
+        admission once the backend is known."""
         from hwave.solver import flex_so_bond
         logger.info("longitudinal_bond_channels with enable_spin_orbital: bond channels of "
                     "the single spinful channel; 'longitudinal' is historical")
@@ -2171,7 +2203,7 @@ class FLEX(RPA):
         transfer, extern = self._so_band_tables()[:2]
         n_types = sum(1 for t in (getattr(self._hf_tables, "inter_table", {}) or {}).values()
                       if t is not None)
-        adm = flex_so_bond.admit_so_bond_flex(
+        kw = dict(
             compiled=self.ham_info.so_context.compiled, transfer=transfer, extern=extern,
             cell=np.asarray(self.ham_info.param_ham["Geometry"]["rvec"]),
             shape=tuple(int(x) for x in self.lattice.shape), nmat=self.nmat,
@@ -2181,9 +2213,99 @@ class FLEX(RPA):
             mixing=self.mixing_scheme, n_types=n_types, log=logger,
             output_full=self.longitudinal_bond_output_full,
             output_layout=self._so_output_layout, max_iter=self.max_iter)
+        if self.use_gpu:
+            self._so_setup = flex_so_bond.prepare_so_bond_flex(**kw)
+            logger.info(flex_so_bond.T_PROVISIONAL)
+            adm = None
+        else:
+            adm = flex_so_bond.admit_so_bond_flex(**kw)
         logger.info("bond store: W is written over chibar in place (no later reader of "
                     "chibar; chibar_w archive: none)")
         return adm
+
+    def _so_bond_backend_admission(self, xp):
+        """The authoritative admission of a spin-orbital bond FLEX run with
+        ``gpu = true`` (#270), right after the backend is resolved and before
+        any array of the solve moves to the device:
+        :func:`hwave.solver.flex_so_bond.admit_so_bond_flex_backend` on the
+        prepared setup. ``xp`` is the backend's module.
+
+        * numpy (the GPU request fell back): today's host admission;
+          ``longitudinal_bond_store = "device"`` is refused first;
+        * CuPy: the cupy pool's free blocks are handed back to the driver,
+          the device memory is read once (kept as the admission's snapshot)
+          and the placement and batch are chosen against it.
+
+        Sets ``self._so_backend`` and ``self._so_admission``. Returns the
+        module the solve computes on: numpy when the admission chose the
+        host (the caller then switches the backend before any transfer).
+        A run that computes on the host says that
+        ``longitudinal_bond_guard_exact`` has no effect when it was set."""
+        from hwave.solver import flex_so_bond
+        setup = self._so_setup
+        request = self.longitudinal_bond_store
+        # the guard always runs on the device here; device_guard=False (the
+        # exact gather of every guarded block on the host, guard_method
+        # "svd") is an internal option of admit_so_bond_flex_backend and the
+        # map, kept for tests and not reachable from an input
+        kw = dict(store_request=request, freq_batch=self.longitudinal_bond_freq_batch,
+                  device_guard=True, log=logger, gpu_required=bool(self.gpu_required))
+        if xp is np:
+            if request == "device":
+                raise ValueError(flex_so_bond.T_STORE_DEVICE_NUMPY)
+            backend = flex_so_bond.admit_so_bond_flex_backend(
+                setup, compute="host", device_available=None, **kw)
+        else:
+            _bk.free_device_pool()
+            backend = flex_so_bond.admit_so_bond_flex_backend(
+                setup, compute="device", device_available=_bk.device_available_bytes(), **kw)
+        self._so_backend = backend
+        self._so_admission = backend.admission
+        if backend.compute == "host":
+            if self._phase_b_raw.get("so_guard_exact_set", False):
+                logger.info(FLEX._SO_GUARD_EXACT_INFO)
+            return np
+        return xp
+
+    def _so_bond_open_store(self, xp):
+        """The bond store of a spin-orbital bond run that computes on the
+        device (#270): ``so_bond.open_store`` of the admitting plan on the
+        compute module ``xp`` (its staged host copies threaded).
+
+        An out-of-memory error while a DEVICE store is allocated happens
+        before any arithmetic. Under ``longitudinal_bond_store = "device"``
+        it is logged and re-raised. Under ``"auto"``, in this order: (1) the
+        store has rolled back its partial slots; (2) the cupy pool's free
+        blocks go back to the driver; (3)
+        :func:`hwave.solver.flex_so_bond.readmit_host_store_after_oom`
+        rebuilds the host-store plan against the admission's device snapshot
+        and checks that the device has room now (refusing otherwise); (4)
+        the host store is allocated; (5) a WARNING says so. The run then
+        uses the new admission (its plan and batch)."""
+        from hwave.solver import flex_so_bond, so_bond
+        backend = self._so_backend
+        adm = backend.admission
+        try:
+            return so_bond.open_store(adm.plan, adm.sector_map, xp=xp, copy_workers=None)
+        except _bk.oom_error_types() as exc:
+            if backend.placement != "device":
+                raise
+            if self.longitudinal_bond_store == "device":
+                logger.error("longitudinal_bond_store = \"device\": allocating the "
+                             "spin-orbital bond store on the device failed (device pool used "
+                             "%.3f GiB): %s; use longitudinal_bond_store = \"auto\" (the host "
+                             "store when the device store cannot be allocated) or \"host\".",
+                             _bk.device_pool_used_bytes() / 2.0 ** 30, exc)
+                raise
+            _bk.free_device_pool()
+            new = flex_so_bond.readmit_host_store_after_oom(backend, self._so_setup, log=logger,
+                                                            exc=exc)
+            store = so_bond.open_store(new.admission.plan, new.admission.sector_map, xp=np,
+                                       copy_workers=None)
+            self._so_backend = new
+            self._so_admission = new.admission
+            logger.warning(flex_so_bond.T_OOM_FALLBACK.format(exc=exc))
+            return store
 
     def _validate_phase_b_interactions(self):
         """Interaction admissibility shared by flex_hartree_fock and the
@@ -2758,10 +2880,33 @@ class FLEX(RPA):
             # the block store and the vertex context below are not yet
             # allocated. A no-op on the numpy backend.
             self._bond_device_admission(xp)
+        # the spin-orbital bond FLEX on the device (#270): the device context
+        # of Gamma_B and the tail (None on the host)
+        so_ctx = None
         with contextlib.ExitStack() as stack:
             store = dev = None
             gamma_b = chi_bufs = None
-            if so_gate:
+            if so_gate and xp is not np:
+                # the store of the admitting plan (its out-of-memory fallback
+                # may rebuild the admission), then the device context of
+                # Gamma_B and the tail; the context is released AFTER the
+                # store (its release drops the device index arrays the store
+                # shares), so its release is registered first
+                from hwave.solver import flex_so_bond, so_bond
+                ctx_box = []
+                stack.callback(lambda: ctx_box and ctx_box[0].release())
+                store = stack.enter_context(self._so_bond_open_store(xp))
+                adm = self._so_admission
+                so_ctx = flex_so_bond.SOBondDeviceContext(
+                    xp, so_bond.so_bond_vertex(self.ham_info.so_context.compiled, adm.topo,
+                                               shape, plan=adm.plan),
+                    green0_tail=self.green0_tail)
+                ctx_box.append(so_ctx)
+                P = adm.plan.nd * adm.plan.nd
+                chi_bufs = (np.empty((nmat, nvol, P, P), dtype=np.complex128),
+                            np.empty((nmat, nvol, P, P), dtype=np.complex128))
+                self._so_device_run_start(xp)
+            elif so_gate:
                 # the store of the admitting plan (released with this scope),
                 # the vertex Gamma_B (a local of this method, not an
                 # attribute: dropped when the method returns) and the two
@@ -2823,7 +2968,7 @@ class FLEX(RPA):
                                                  .format(iteration + 1))
                     green_kw = self._calc_dressed_green(beta, mu, sigma)
                     del sigma
-                    if not np.all(np.isfinite(green_kw)):
+                    if not _all_finite(green_kw):
                         raise _hf.NonFiniteError("non-finite Green function at iteration {}"
                                                  .format(iteration + 1))
                 with self._traced("density_hf"):
@@ -2838,7 +2983,14 @@ class FLEX(RPA):
                     map_density = float(dens.n_per_spin)
                     del dens
                 green_scf = green_kw - green_tail_w if green_tail_w is not None else green_kw
-                if so_gate:
+                if so_gate and so_ctx is not None:
+                    chi0q_out, chi_s, sigma_fluct = self._phase_b_so_bond_map(
+                        store, so_ctx, green_kw, green_scf, beta,
+                        chi0_out=chi_bufs[0], chi_out=chi_bufs[1],
+                        guard_exact=self._bond_guard_exact_for_map(
+                            iteration + 1, counter.count, counter.needed))
+                    chi_c = None
+                elif so_gate:
                     chi0q_out, chi_s, sigma_fluct = self._phase_b_so_bond_map(
                         store, gamma_b, green_kw, green_scf, beta,
                         chi0_out=chi_bufs[0], chi_out=chi_bufs[1])
@@ -2870,7 +3022,7 @@ class FLEX(RPA):
                             name, iteration + 1))
                 with self._traced("convergence"):
                     g_new = self._calc_dressed_green(beta, mu, xp.asarray(new_state.total()))
-                    if not np.all(np.isfinite(g_new)):
+                    if not _all_finite(g_new):
                         raise _hf.NonFiniteError("non-finite Green function of the new "
                                                  "self-energy at iteration {}".format(iteration + 1))
                     res_sigma, res_g, res_comp = residuals(state, new_state, _bk.to_host(green_kw),
@@ -2880,8 +3032,10 @@ class FLEX(RPA):
                         # chi0q / chiq of this map carry the digest of the
                         # Green function the map was built from, and the
                         # state point (mu, density) of that Green function
+                        # (a device Green function is streamed block by
+                        # block, never copied whole to the host)
                         self._so_fp_green_map = fingerprint.green_digest(
-                            _bk.to_host(green_kw), fingerprint.GREEN_LAYOUT)
+                            green_kw, fingerprint.GREEN_LAYOUT)
                         _nv = self.lattice.cellvol    # ORIGINAL cells
                         self._so_state_map = fingerprint.so_state(
                             beta=beta, nmat=self.nmat, mu=mu,
@@ -2913,7 +3067,15 @@ class FLEX(RPA):
                 # an approach to an instability is visible before it refuses
                 guards = "  guards: density hermitian {:.3e} (tol {:.1e})".format(
                     dens_hermitian, self.flex_hf_density_tol)
-                if so_gate:
+                if so_gate and so_ctx is not None:
+                    res = self._bond_last
+                    guards += "  bond cond_min spinful {} (tol {:.1e})".format(
+                        self._format_bond_cond(res.cond_min, self._so_map_diag.cond_bracket),
+                        self.longitudinal_bond_cond_tol)
+                    if self._so_admission.layout == "sz_packed":
+                        guards += " (S_z sector of sigma_min: {}; of sigma_max: {})".format(
+                            res.sigma_min_sector, res.sigma_max_sector)
+                elif so_gate:
                     res = self._bond_last
                     guards += "  bond cond_min spinful {:.3e} (tol {:.1e})".format(
                         res.cond_min, self.longitudinal_bond_cond_tol)
@@ -2983,7 +3145,7 @@ class FLEX(RPA):
                 if not np.isfinite(mu):
                     raise _hf.NonFiniteError("non-finite final-state chemical potential")
                 green_kw = self._calc_dressed_green(beta, mu, sigma)
-                if not np.all(np.isfinite(green_kw)):
+                if not _all_finite(green_kw):
                     raise _hf.NonFiniteError("non-finite final-state Green function")
                 # the FINAL state is refused at flex_hf_density_tol whatever the
                 # policy is: flex_guard_policy tolerates a transient excursion of
@@ -3070,7 +3232,7 @@ class FLEX(RPA):
                 # vertex are alive in this scope); no W, no self-energy
                 green_scf = green_kw - green_tail_w if green_tail_w is not None else green_kw
                 green_info["so_bond_archive"] = self._so_bond_archive_pass(
-                    store, gamma_b, green_scf, beta)
+                    store, gamma_b if so_ctx is None else so_ctx, green_scf, beta)
                 del green_scf
         self._scf_record_valid = True
         logger.info("End FLEX calculations")
@@ -3373,8 +3535,32 @@ class FLEX(RPA):
         " (remedy: lower [mode.param] longitudinal_bond_cond_tol, a finite number in (0, 1), "
         "default 1.0e-3; the dressing guard is not relaxed by flex_guard_policy)")
 
+    def _so_device_run_start(self, xp):
+        """The run members of a spin-orbital bond run that computes on the
+        device (#270), and their INFO line (:data:`flex_so_bond.T_RUN`):
+        ``longitudinal_bond_device`` (``"cupy"``),
+        ``longitudinal_bond_guard_method`` (the method the dressing resolves
+        on ``xp`` for complex128, ``"svd"`` when the guard runs on the host),
+        ``longitudinal_bond_guard_exact`` (the setting),
+        ``longitudinal_bond_nb`` and ``longitudinal_bond_store_resident``
+        (``"device"`` or ``"host"``), as 0-d arrays. Called once the store
+        is open (an out-of-memory fallback may have changed the batch and
+        the placement)."""
+        from hwave.solver import bond_channels, flex_so_bond, so_bond_archive
+        backend = self._so_backend
+        method = (bond_channels._resolve_guard_method("auto", xp, np.complex128)
+                  if backend.device_guard else "svd")
+        nb = int(backend.admission.plan.nb)
+        # in the order of so_bond_archive.RUN_MEMBERS (the writer's key set)
+        self._so_run_members = dict(zip(so_bond_archive.RUN_MEMBERS, (
+            np.str_("cupy"), np.str_(method), np.str_(self.longitudinal_bond_guard_exact),
+            np.int64(nb), np.str_(backend.placement))))
+        logger.info(flex_so_bond.T_RUN.format(method=method,
+                                              exact=self.longitudinal_bond_guard_exact,
+                                              nb=nb, store=backend.placement))
+
     def _phase_b_so_bond_map(self, store, gamma_b, green_kw, green_scf, beta, *,
-                             chi0_out=None, chi_out=None):
+                             chi0_out=None, chi_out=None, guard_exact="always"):
         """One spin-orbital bond map (#270):
         :func:`hwave.solver.flex_so_bond.so_bond_flex_map` on the admitting
         plan. Returns ``(chi0q, chiq, sigma_fluct)``: the channel-0 blocks of
@@ -3386,16 +3572,36 @@ class FLEX(RPA):
         The map's static RPA pole indicator is this map's Stoner entry
         (``_stoner_last``); the map itself is ``_bond_last``. A refusal of
         the dressing guard keeps its type and attributes and gains the
-        ``longitudinal_bond_cond_tol`` remedy."""
+        ``longitudinal_bond_cond_tol`` remedy.
+
+        On the device ``gamma_b`` is the solve's
+        :class:`~hwave.solver.flex_so_bond.SOBondDeviceContext` (Gamma_B
+        and the tail on the device, the host vertex for the pole
+        indicator): the map runs on its module with ``guard_exact`` (the
+        mode of :meth:`_bond_guard_exact_for_map`) and the admission's
+        guard method; its diagnostics are ``_so_map_diag``."""
         from hwave.solver import bond_channels, flex_so_bond
         adm = self._so_admission
         nd = adm.plan.nd
         try:
-            res = flex_so_bond.so_bond_flex_map(
-                store, gamma_b, green_kw, green_scf, self.green0_tail, beta, adm.geom,
-                plan=adm.plan, cond_tol=self.longitudinal_bond_cond_tol,
-                workers=getattr(self, "fft_workers", 1), trace=self._traced,
-                chi0_out=chi0_out, chi_out=chi_out)
+            if isinstance(gamma_b, flex_so_bond.SOBondDeviceContext):
+                ctx = gamma_b
+                diag = flex_so_bond.SOBondMapDiagnostics()
+                res = flex_so_bond.so_bond_flex_map(
+                    store, ctx.gamma_b, green_kw, green_scf, ctx.green0_tail, beta, adm.geom,
+                    plan=adm.plan, cond_tol=self.longitudinal_bond_cond_tol,
+                    workers=getattr(self, "fft_workers", 1), trace=self._traced,
+                    chi0_out=chi0_out, chi_out=chi_out, xp=ctx.xp,
+                    gamma_b_host=ctx.gamma_b_host, guard_exact=guard_exact,
+                    diagnostics=diag,
+                    guard_method="auto" if self._so_backend.device_guard else "svd")
+                self._so_map_diag = diag
+            else:
+                res = flex_so_bond.so_bond_flex_map(
+                    store, gamma_b, green_kw, green_scf, self.green0_tail, beta, adm.geom,
+                    plan=adm.plan, cond_tol=self.longitudinal_bond_cond_tol,
+                    workers=getattr(self, "fft_workers", 1), trace=self._traced,
+                    chi0_out=chi0_out, chi_out=chi_out)
         except bond_channels.BondConditioningError as exc:
             exc.args = (str(exc) + FLEX._SO_BOND_COND_REMEDY,) + exc.args[1:]
             raise
@@ -3421,14 +3627,29 @@ class FLEX(RPA):
         dressing guard gains the ``longitudinal_bond_cond_tol`` remedy and
         the note that the archive's pass refused. Returns the
         :class:`~hwave.solver.so_bond_archive.SOBondArchivePayload` (the
-        detached slot, the vertex and the pole members)."""
+        detached slot, the vertex and the pole members).
+
+        On the device ``gamma_b`` is the solve's
+        :class:`~hwave.solver.flex_so_bond.SOBondDeviceContext`: the pass
+        runs on its module and the payload comes to the host through
+        :func:`hwave.solver.flex_so_bond.host_archive_payload` (phase
+        ``archive_transfer``), which checks that every block the writer gets
+        is a host complex128 C-contiguous array."""
         from hwave.solver import bond_channels, flex_so_bond, so_bond_archive
         adm = self._so_admission
         logger.info(so_bond_archive.T_PASS)
+        ctx = gamma_b if isinstance(gamma_b, flex_so_bond.SOBondDeviceContext) else None
         try:
-            res = flex_so_bond.so_bond_archive_pass(
-                store, gamma_b, green_scf, self.green0_tail, beta, adm.geom, plan=adm.plan,
-                cond_tol=self.longitudinal_bond_cond_tol, trace=self._traced)
+            if ctx is not None:
+                res = flex_so_bond.so_bond_archive_pass(
+                    store, ctx.gamma_b, green_scf, ctx.green0_tail, beta, adm.geom,
+                    plan=adm.plan, cond_tol=self.longitudinal_bond_cond_tol, trace=self._traced,
+                    xp=ctx.xp, gamma_b_host=ctx.gamma_b_host,
+                    guard_method="auto" if self._so_backend.device_guard else "svd")
+            else:
+                res = flex_so_bond.so_bond_archive_pass(
+                    store, gamma_b, green_scf, self.green0_tail, beta, adm.geom, plan=adm.plan,
+                    cond_tol=self.longitudinal_bond_cond_tol, trace=self._traced)
         except bond_channels.BondConditioningError as exc:
             exc.args = ((str(exc) + FLEX._SO_BOND_COND_REMEDY
                          + so_bond_archive.T_PASS_REFUSAL_NOTE),) + exc.args[1:]
@@ -3439,6 +3660,11 @@ class FLEX(RPA):
         report = bond_channels.check_rpa_pole(
             {"spinful": res.pole[0]}, where=FLEX._SO_ARCHIVE_POLE_WHERE,
             consequence=FLEX._SO_ARCHIVE_POLE_CONSEQUENCE, log=logger, info=True)
+        if ctx is not None:
+            with self._traced("archive_transfer"):
+                return flex_so_bond.host_archive_payload(store.detach("chibar"),
+                                                         ctx.gamma_b_host,
+                                                         report.npz_members(), store=store)
         return so_bond_archive.SOBondArchivePayload(store.detach("chibar"), gamma_b,
                                                     report.npz_members())
 
@@ -3992,19 +4218,23 @@ class FLEX(RPA):
 
     def _so_sector_inverse(self, green_inv):
         """:func:`hwave.solver.so_bond.inverse_per_sector` of ``green_inv``
-        (spin-block modes, ``norb`` physical orbitals). An S_z-off-sector
-        entry is an internal inconsistency on an admitted S_z-conserving run
-        (``ValueError`` naming ``_so_dyson_where`` and the leak)."""
+        (spin-block modes, ``norb`` physical orbitals), on the array module
+        of ``green_inv``. An S_z-off-sector entry is an internal
+        inconsistency on an admitted S_z-conserving run (``ValueError``
+        naming ``_so_dyson_where`` and the leak)."""
         from hwave.solver import so_bond
         n = self.norb
-        A = np.asarray(green_inv)
-        off = max(float(np.max(np.abs(A[..., :n, n:]))), float(np.max(np.abs(A[..., n:, :n]))))
+        xp = _bk.array_module_of(green_inv)
+        A = np.asarray(green_inv) if xp is np else green_inv
+        # explicit device -> host scalar copies (identity on numpy)
+        off = max(float(_bk.to_host(xp.max(xp.abs(A[..., :n, n:])))),
+                  float(_bk.to_host(xp.max(xp.abs(A[..., n:, :n])))))
         if off != 0.0:
             raise ValueError(
                 "spin-orbital bond FLEX: the Green function inverse has an S_z-off-sector entry "
                 "at {} (leak {:.3e}) although the input conserves S_z; this is an internal "
                 "inconsistency, please report it".format(
-                    self._so_dyson_where, off / float(np.max(np.abs(A)))))
+                    self._so_dyson_where, off / float(_bk.to_host(xp.max(xp.abs(A))))))
         return so_bond.inverse_per_sector(A, n)
 
     @do_profile
@@ -5828,7 +6058,7 @@ class FLEX(RPA):
         "spin-orbital bond FLEX: chi0q and chiq are the channel-0 blocks of chibar_B and chi_B "
         "of the last SCF iteration; the bond archive holds chi_B of the final Green function.")
 
-    def _save_so_bond_archive(self, paths, green_members, payload, so_prov):
+    def _save_so_bond_archive(self, paths, green_members, payload, so_prov, run_members=None):
         """Write green.npz and the spin-orbital bond archive as one companion
         pair (#270): green.npz goes to a temporary name next to its target,
         the archive writer
@@ -5837,7 +6067,9 @@ class FLEX(RPA):
         then renames the index over ``paths["longitudinal_bond"]``. The
         temporary green file is removed here whatever happens (a failed
         removal is one WARNING and never hides the original exception).
-        ``paths`` is the mapping the output paths were validated with."""
+        ``paths`` is the mapping the output paths were validated with;
+        ``run_members`` the run members of a run that computed on the device
+        (``None`` on the host)."""
         from hwave.solver import so_bond_archive
         from hwave.solver.eliashberg.bond_io import _tmp_name
         adm = self._so_admission
@@ -5869,7 +6101,7 @@ class FLEX(RPA):
                     green_file=os.path.relpath(green_path, os.path.dirname(path)),
                     momentum=momentum, scf_converged=bool(self.scf_converged),
                     extra_members=payload.pole_members, commit_companion=commit_companion,
-                    log=logger)
+                    log=logger, run_members=run_members)
         finally:
             try:
                 os.remove(green_tmp)
@@ -6045,6 +6277,11 @@ class FLEX(RPA):
         # predicate of the green commit and of the archive write. The payload
         # leaves green_info before any write, so a failed write cannot leak it
         so_payload = green_info.pop("so_bond_archive", None)
+        # the run members of a spin-orbital bond run that computed on the
+        # device (#270); empty on every other run, whose outputs keep their
+        # member sets
+        so_run = dict(getattr(self, "_so_run_members", None) or {}) if so_adm is not None \
+            else {}
         so_archive = (so_adm is not None and so_adm.archive is not None
                       and so_payload is not None)
         if (so_adm is not None and self.max_iter > 0
@@ -6187,7 +6424,8 @@ class FLEX(RPA):
                      # flex mode -- index_convention alone is on every file.
                      # A spin-resolved Transfer writes spin_resolved (#323)
                      **chi_mark,
-                     **so_prov_map)
+                     **so_prov_map,
+                     **so_run)
             logger.info("save_results: save chi0q in file {}".format(file_name))
 
         # Save susceptibilities (spin and charge channels separately for
@@ -6276,6 +6514,7 @@ class FLEX(RPA):
                 # the marker of this spinful run (see chi0q above)
                 save_dict.update(chi_mark)
                 save_dict.update(so_prov_map)
+                save_dict.update(so_run)
             np.savez(file_name, **save_dict)
             logger.info("save_results: save chiq in file {}".format(file_name))
 
@@ -6297,6 +6536,7 @@ class FLEX(RPA):
                 sigma_extra["index_convention"] = spin_orbital.INDEX_CONVENTION
                 sigma_extra.update(so_mark)
                 sigma_extra.update(so_prov)
+                sigma_extra.update(so_run)
             np.savez(file_name,
                      sigma=green_info.get("sigma"),
                      **sigma_extra,
@@ -6332,6 +6572,7 @@ class FLEX(RPA):
                 green_extra["green_layout"] = fingerprint.GREEN_LAYOUT
                 green_extra.update(so_mark)
                 green_extra.update(so_prov)
+                green_extra.update(so_run)
             green_members = dict(
                 green=green_info.get("green"),
                 wavevector_unit=self.kvec,
@@ -6351,7 +6592,8 @@ class FLEX(RPA):
                 **self._second_order_members())
             if so_archive:
                 # written with the archive, as its companion
-                self._save_so_bond_archive(_paths, green_members, so_payload, so_prov)
+                self._save_so_bond_archive(_paths, green_members, so_payload, so_prov,
+                                           run_members=so_run or None)
             elif so_adm is not None:
                 # the spin-orbital bond run writes to the validated path
                 np.savez(_paths["green"], **green_members)

@@ -29,6 +29,7 @@ import numpy as np
 
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as solver_rpa
+from tests.gpu_requirement import gpu_or_skip
 
 
 T = 0.5
@@ -599,11 +600,7 @@ class TestSpinfulGpuEquivalence(unittest.TestCase):
     Skips without a usable CUDA device."""
 
     def test_cpu_gpu_match(self):
-        try:
-            import cupy
-            cupy.zeros(1)
-        except Exception:
-            self.skipTest("cupy unavailable or no usable CUDA device")
+        gpu_or_skip()
         h = TestSpinConservingLimits
         t = h("test_all_types")
         for flag in (True, False):

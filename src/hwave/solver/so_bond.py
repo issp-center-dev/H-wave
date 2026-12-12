@@ -65,12 +65,14 @@ import math
 import numbers
 import re
 import types
+import weakref
 from dataclasses import dataclass
 from typing import NamedTuple, Optional
 
 import numpy as np
 
 from . import backend as _bk, bond_channels, bubble, flex_bond, host_memory, matsubara as _ms
+from . import staging
 from .hartree_fock import NonFiniteError
 from .so_records import CompiledInteraction, _displacements
 
@@ -1019,13 +1021,19 @@ class PackedArrays:
                    else type(blocks).__name__)
             raise ValueError("PackedArrays: blocks must be a tuple of exactly 3 arrays "
                              "(sectors '0', '+1', '-1'), got {}".format(got))
-        lead0 = None
+        lead0 = xp0 = None
         for s, b in enumerate(blocks):
             name = _block_name(s)
-            if not isinstance(b, np.ndarray) or b.dtype != np.complex128:
-                got = str(b.dtype) if isinstance(b, np.ndarray) else type(b).__name__
+            if not _is_array(b) or b.dtype != np.complex128:
+                got = str(b.dtype) if _is_array(b) else type(b).__name__
                 raise ValueError("PackedArrays: block {} (sector '{}') must be a complex128 "
                                  "ndarray, got {}".format(s, name, got))
+            xp = _bk.array_module_of(b)
+            if xp0 is None:
+                xp0 = xp
+            elif xp is not xp0:
+                raise ValueError("PackedArrays: blocks on different array modules ({}, {})"
+                                 .format(_module_name(xp0), _module_name(xp)))
             n = int(sm.sizes[s])
             if b.ndim < 2 or b.shape[-2:] != (n, n):
                 raise ValueError("PackedArrays: block {} (sector '{}') must end in shape "
@@ -1037,10 +1045,11 @@ class PackedArrays:
                                  "block 0 has {}".format(s, name, b.shape[:-2], lead0))
 
     @classmethod
-    def zeros(cls, sector_map, lead_shape):
-        """Fresh zero blocks of leading shape ``lead_shape``."""
+    def zeros(cls, sector_map, lead_shape, xp=np):
+        """Fresh zero blocks of leading shape ``lead_shape`` on the array
+        module ``xp`` (numpy or CuPy)."""
         lead = tuple(int(n) for n in lead_shape)
-        return cls(sector_map, tuple(np.zeros(lead + (n, n), dtype=np.complex128)
+        return cls(sector_map, tuple(xp.zeros(lead + (n, n), dtype=np.complex128)
                                      for n in sector_map.sizes))
 
     @classmethod
@@ -1077,6 +1086,11 @@ class PackedArrays:
                        "{!r}".format(sigma))
 
     @property
+    def xp(self):
+        """The array module of the blocks (numpy or CuPy; one for all three)."""
+        return _bk.array_module_of(self.blocks[0])
+
+    @property
     def lead_shape(self):
         return tuple(self.blocks[0].shape[:-2])
 
@@ -1085,24 +1099,119 @@ class PackedArrays:
         return int(sum(b.nbytes for b in self.blocks))
 
     def to_dense(self, out=None):
-        """The dense ``lead_shape + (ND, ND)`` array (off-sector zeros); a new
-        array, or ``out`` (complex128, that shape) overwritten and returned."""
+        """The dense ``lead_shape + (ND, ND)`` array (off-sector zeros) on the
+        module of the blocks; a new array, or ``out`` (complex128, that
+        shape, that module) overwritten and returned."""
         sm = self.sector_map
+        xp = self.xp
         shape = self.lead_shape + (sm.ND, sm.ND)
         if out is None:
-            out = np.zeros(shape, dtype=np.complex128)
+            out = xp.zeros(shape, dtype=np.complex128)
         else:
-            if not isinstance(out, np.ndarray) or out.dtype != np.complex128 \
-                    or out.shape != shape:
+            if not _is_array(out) or _bk.array_module_of(out) is not xp \
+                    or out.dtype != np.complex128 or out.shape != shape:
                 raise ValueError("PackedArrays.to_dense: out must be a complex128 array of "
                                  "shape {}, got {} {}".format(
                                      shape, getattr(out, "dtype", type(out).__name__),
                                      getattr(out, "shape", None)))
             out[...] = 0
         for s, b in enumerate(self.blocks):
-            idx = sm.index[sm.offsets[s]:sm.offsets[s + 1]]
+            if xp is np:
+                idx = sm.index[sm.offsets[s]:sm.offsets[s + 1]]
+            else:
+                idx = _device_index(xp, sm, ("sector_index", s),
+                                    lambda: sm.index[sm.offsets[s]:sm.offsets[s + 1]])
             out[..., idx[:, None], idx] = b
         return out
+
+
+def _is_device(a):
+    """Whether ``a`` is a CuPy array (its type lives in a ``cupy`` module)."""
+    return type(a).__module__.split(".")[0] == "cupy"
+
+
+def _is_array(a):
+    """Whether ``a`` is a numpy or a CuPy array."""
+    return isinstance(a, np.ndarray) or _is_device(a)
+
+
+def _shape_of(a):
+    """The shape of a host or device array as a tuple (``np.shape`` on the
+    host: it also takes nested sequences; ``a.shape`` on the device, where
+    numpy functions must not be called)."""
+    return tuple(a.shape) if _is_device(a) else tuple(np.shape(a))
+
+
+def _is_cupy(xp):
+    """Whether ``xp`` is the CuPy module of the backend
+    (``backend._import_cupy``; a test fake when one is patched in).
+
+    This is the one caller of the private ``backend._import_cupy`` outside
+    ``backend.py`` (``backend.array_module_of`` goes through it too, and it
+    is the hook the test fakes patch): a refactor of the backend must keep
+    it, or this check would refuse the real CuPy module."""
+    if xp is np:
+        return False
+    try:
+        return _bk._import_cupy() is xp
+    except Exception:                    # noqa: BLE001 - no CuPy: not CuPy
+        return False
+
+
+#: device copies of host index arrays, per sector map:
+#: ``{sector_map: {key: (xp, device id, device array)}}``. An entry is
+#: dropped by :func:`release_device_indices` (the spin-orbital bond FLEX
+#: device context calls it when the solve releases its device arrays), or
+#: with its (lru-cached) sector map
+_DEVICE_INDEX = weakref.WeakKeyDictionary()
+
+
+def _device_id(xp):
+    """The current device of the array module ``xp`` (``None`` when the
+    module does not say, e.g. a test double)."""
+    try:
+        return int(xp.cuda.runtime.getDevice())
+    except Exception:                    # noqa: BLE001 - no device notion
+        return None
+
+
+def _device_index(xp, sector_map, key, make, dtype=np.int64):
+    """The device copy on ``xp`` of the host index array ``make()`` (as
+    ``dtype``: int64, or bool for a mask) of ``sector_map`` named ``key``;
+    transferred once per (map, module, current device, key)."""
+    per_map = _DEVICE_INDEX.setdefault(sector_map, {})
+    dev = _device_id(xp)
+    hit = per_map.get(key)
+    if hit is not None and hit[0] is xp and hit[1] == dev:
+        return hit[2]
+    arr = xp.asarray(np.ascontiguousarray(make(), dtype=dtype))
+    per_map[key] = (xp, dev, arr)
+    return arr
+
+
+def release_device_indices(xp):
+    """Drop every cached device index array of the array module ``xp`` (all
+    sector maps); the next use transfers it again. Returns the bytes
+    dropped. The cache is process-wide: a second solve running in the same
+    process at the same time would transfer its index arrays again, outside
+    its own ``device_bookkeeping`` row (correct, the arrays are rebuilt
+    lazily, but not accounted for)."""
+    dropped = 0
+    for per_map in list(_DEVICE_INDEX.values()):
+        for key in [k for k, hit in per_map.items() if hit[0] is xp]:
+            dropped += int(per_map.pop(key)[2].nbytes)
+    return dropped
+
+
+def on_module(arr, xp):
+    """``arr`` (a dense array or :class:`PackedArrays`) on the array module
+    ``xp``: unchanged when it is already there, else a copy through
+    ``backend.to_device`` (block by block for a packed array)."""
+    if isinstance(arr, PackedArrays):
+        if arr.xp is xp:
+            return arr
+        return PackedArrays(arr.sector_map, tuple(_bk.to_device(b, xp) for b in arr.blocks))
+    return _bk.to_device(arr, xp)
 
 
 # ---------------------------------------------------------------------------
@@ -1626,8 +1735,9 @@ class SOBondPlan:
     consumers : tuple of str
         The transitively closed consumer set, canonical order.
     placement, layout, layout_reason, kernel_residency : str
-        ``"host"``, ``"dense"`` or ``"sz_packed"`` (with the reason line of
-        the selection) and ``"host"``.
+        The store placement (``"host"``, or ``"device"`` under device
+        compute), ``"dense"`` or ``"sz_packed"`` (with the reason line of
+        the selection) and the module the kernels run on (``compute``).
     slots : tuple of str
         The store slots (``("chibar",)`` for ``chi_dynamic``, plus ``"chi"``
         with ``keep_chi``; ``("chibar",)`` for ``flex_scf`` with ``W`` in
@@ -1641,17 +1751,27 @@ class SOBondPlan:
         unlimited); no consumer of this plan uses the small-array helper,
         so it is not allowed.
     rows : tuple of (phase, name, bytes)
-        One entry per logical allocation; phase ``"resident"`` lives
-        through every phase.
+        One entry per logical allocation in host memory; phase
+        ``"resident"`` lives through every phase.
     peak_host, peak_device : float, None
         ``max over phases P of 1.25 * phase_total(P)`` (the phases: the
-        closed consumers and every other phase of the rows); no device rows.
+        closed consumers and every other phase of the rows); the device
+        peak is the same over :attr:`device_rows` (``None`` under host
+        compute).
     cap_host, cap_host_raw, cap_device : float or None
     reason : str
         The admission summary (logged).
     peak_phase : str
         The phase of ``peak_host`` (the first maximum: the consumers in
         canonical order, then the other row phases in row order).
+    compute : str
+        ``"host"`` or ``"device"``: the module the solve computes on.
+    device_rows : tuple of (phase, name, bytes)
+        The rows in device memory (empty under host compute).
+    peak_device_phase : str
+        The phase of ``peak_device`` (the first maximum over the consumers,
+        then the phases of :attr:`rows`, then those of
+        :attr:`device_rows`); empty under host compute.
     """
 
     nmat: int
@@ -1681,17 +1801,35 @@ class SOBondPlan:
     cap_device: Optional[float]
     reason: str
     peak_phase: str = ""
+    compute: str = "host"
+    device_rows: tuple = ()
+    peak_device_phase: str = ""
 
     def phase_total(self, phase):
         """The bytes alive in ``phase`` without the 1.25 margin: the resident
         rows plus every row of ``phase`` (``resident`` alone for a closed
-        consumer without rows). ``phase`` must be a closed consumer or the
-        phase of a row other than ``"resident"`` (``ValueError``
-        otherwise)."""
-        phases = {ph for ph, _, _ in self.rows if ph != "resident"}
+        consumer without rows, or for a phase whose rows are all device
+        rows). ``phase`` must be a closed consumer or the phase of a host or
+        device row other than ``"resident"`` (``ValueError`` otherwise)."""
+        phases = {ph for ph, _, _ in self.rows + self.device_rows if ph != "resident"}
         if not (isinstance(phase, str) and (phase in phases or phase in self.consumers)):
             raise ValueError("SOBondPlan.phase_total: the plan has no phase {!r}".format(phase))
         return _phase_total(self.rows, phase)
+
+    def phase_total_device(self, phase):
+        """The device bytes alive in ``phase`` without the 1.25 margin: the
+        resident device rows plus every device row of ``phase``. ``phase``
+        must be a closed consumer or the phase of a host or device row
+        other than ``"resident"``; a plan that computes on the host has no
+        device rows (``ValueError`` in both cases)."""
+        if self.compute != "device":
+            raise ValueError("SOBondPlan.phase_total_device: the plan computes on the host "
+                             "(no device rows)")
+        phases = {ph for ph, _, _ in self.rows + self.device_rows if ph != "resident"}
+        if not (isinstance(phase, str) and (phase in phases or phase in self.consumers)):
+            raise ValueError("SOBondPlan.phase_total_device: the plan has no phase {!r}"
+                             .format(phase))
+        return _phase_total(self.device_rows, phase)
 
     def require(self, helper, **observed):
         """Check a helper's boundary against the plan before it allocates.
@@ -1723,6 +1861,9 @@ class SOBondPlan:
           ``B``, ``nd``, ``ND``, ``layout`` and the gap length ``n_gap``,
           which must be ``nd**2 * nvol`` (the plan needs the rows of
           :func:`static_so_bond_rows`).
+
+        A needed row may be a host row or, under device compute, a device
+        row (:attr:`device_rows`).
 
         Raises ``ValueError`` naming the first mismatching field (or the
         first missing row) and :attr:`reason`."""
@@ -1773,7 +1914,10 @@ class SOBondPlan:
             elif got != getattr(self, f):
                 raise ValueError("{}: the admission plan has {} = {} but the call has {} = {} "
                                  "({})".format(helper, f, getattr(self, f), f, got, self.reason))
-        names = {name for _, name, _ in self.rows}
+        # under device compute the rows a device run allocates on the device
+        # (the bubble's pair block, the dressing batch, the device slot) are
+        # device rows; host plans have none
+        names = {name for _, name, _ in self.rows + self.device_rows}
         for name in needed:
             if name not in names:
                 raise ValueError("{}: the admission plan has no row '{}' (closed consumers: {}; "
@@ -1837,6 +1981,16 @@ def small_array_bound(caps):
     return _GIB if cap is None else min(_GIB, float(cap) / 8.0)
 
 
+def _pair_block_bytes(nmat, nvol, P):
+    """The bond bubble's per-shift workspace (bytes): per k point its
+    P^2-sized and P-sized frequency-grid buffers
+    (bubble.BOND_BUBBLE_N4_BUFFERS and BOND_BUBBLE_N2_BUFFERS, the counts the
+    bubble's memory contract and sc's estimator use) plus 8 P per-k
+    temporaries; the same on the host and on the device."""
+    return _ENTRY * nvol * (bubble.BOND_BUBBLE_N4_BUFFERS * nmat * P * P
+                            + bubble.BOND_BUBBLE_N2_BUFFERS * nmat * P + 8 * P)
+
+
 def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layout="dense",
                vertex_batch=False, w_in_place=True):
     """The row table: ``(phase, name, bytes)``, one entry per logical
@@ -1850,12 +2004,7 @@ def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layou
     full = _ENTRY * nvol * S                                # one (nvol, ND, ND) object
     dense_full = _ENTRY * nvol * ND * ND                    # one dense (nvol, ND, ND) array
     P = nd * nd
-    # the bond bubble's per-shift workspace per k point: its P^2-sized and
-    # P-sized frequency-grid buffers (bubble.BOND_BUBBLE_N4_BUFFERS and
-    # BOND_BUBBLE_N2_BUFFERS, the counts the bubble's memory contract and
-    # sc's estimator use) plus 8 P per-k temporaries
-    pair_block = _ENTRY * nvol * (bubble.BOND_BUBBLE_N4_BUFFERS * nmat * P * P
-                                  + bubble.BOND_BUBBLE_N2_BUFFERS * nmat * P + 8 * P)
+    pair_block = _pair_block_bytes(nmat, nvol, P)
     dress = 7 * _ENTRY * dress_capacity * nvol * S
     rows = [("resident", "gamma_b", full)]
     if "chi_static" in consumers:
@@ -1902,6 +2051,136 @@ def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layou
     return tuple((ph, name, int(b)) for ph, name, b in rows)
 
 
+#: the store placements and compute modules of a plan
+PLACEMENTS = ("host", "device")
+COMPUTES = ("host", "device")
+#: the refusal of a plan whose device peak exceeds the device cap
+DEVICE_OVER_TEXT = (
+    "spin-orbital bond {solver} needs an estimated device peak of {peak:.2f} GiB in phase "
+    "{phase} (B = {B} channels, ND = B·(2·norb_phys)² = {ND}, nvol = {nvol}, Nmat = {nmat}, "
+    "frequency batch {nb}, bond store in {placement} memory) but 0.9 × the available device "
+    "memory is {cap:.2f} GiB.{note} {remedy}\n{rows}")
+#: the remedy sentence of DEVICE_OVER_TEXT per store placement
+DEVICE_OVER_REMEDY = {
+    "device": "Reduce Nmat or the k grid, set [mode.param] longitudinal_bond_store = \"host\" "
+              "when the store is the excess, or run with gpu = false.",
+    "host": "Reduce [mode.param] longitudinal_bond_freq_batch, Nmat or the k grid, or run with "
+            "gpu = false."}
+#: the host rows of the plan's own that a device run allocates on the
+#: device instead (phase, name)
+_MOVED_TO_DEVICE = frozenset((("bubble", "bubble_pair_block"), ("dressing", "dress_batch"),
+                              ("w_conversion", "w_batch_workspace"),
+                              ("archive_bubble", "bubble_pair_block"),
+                              ("archive_dressing", "dress_batch")))
+
+
+def _device_host_rows(rows, *, nmat, nvol, S, dress_capacity, keep_chi, placement):
+    """The host rows of a plan that computes on the device: exactly the host
+    residency of a device run in this placement. ``rows`` (the host plan's)
+    lose the arrays the device run allocates on the device (the bubble's
+    pair block, the dressing batch and the W-conversion workspace, also in
+    the archive phases) and, for a device store, the resident store slots
+    ``chibar`` / ``w_slot``; the pole slice stays (the pole indicator runs
+    on the host). Added: the pinned stager (resident), the blocks the exact
+    guard gathers for the host SVD (``guard_exact_gather``, at most one
+    batch, in ``dressing`` and, with ``keep_chi``, ``archive_dressing``)
+    and, for a device store with ``keep_chi``, the host copy of the archive
+    slot in ``archive_transfer`` and ``archive_write``."""
+    rows = tuple(r for r in rows if r[:2] not in _MOVED_TO_DEVICE)
+    if placement == "device":
+        rows = tuple(r for r in rows if not (r[0] == "resident" and r[1] in ("chibar",
+                                                                               "w_slot")))
+    slot = _ENTRY * nmat * nvol * S
+    gather = _ENTRY * dress_capacity * nvol * S
+    added = [("resident", "pinned_stager", staging.PINNED_STAGING_BYTES),
+             ("dressing", "guard_exact_gather", gather)]
+    if keep_chi:
+        added += [("archive_dressing", "guard_exact_gather", gather)]
+    if placement == "device" and keep_chi:
+        added += [("archive_transfer", "archive_slot_host", slot),
+                  ("archive_write", "archive_slot_host", slot)]
+    return tuple(rows) + tuple((ph, name, int(b)) for ph, name, b in added)
+
+
+def _device_plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layout,
+                      placement, w_in_place, guard):
+    """The device rows of the bond plan (``(phase, name, bytes)``) for a
+    solve that computes on the device; the SCF rows of the FLEX solve
+    (:func:`hwave.solver.flex_so_bond.flex_so_bond_device_rows`) come from
+    the caller.
+
+    With ``S`` the entries of one code-slot matrix (:func:`_layout_entries`),
+    ``P = nd**2``, ``nb = dress_capacity`` and ``C = 16 nmat nvol P**2``:
+
+    * resident: ``gamma_b = 16 nvol S``; a device store: ``chibar = 16 nmat
+      nvol S`` (and ``w_slot``, the same, without ``W`` in place);
+      ``fft_plan_cache = 2 C`` (the cuFFT plan work areas the plan cache
+      keeps across phases: the bubble's and the transport's);
+    * ``bubble``: ``bubble_pair_block`` (the host row) and
+      ``bubble_fft_copy = C``: on CuPy a 1-D FFT along an axis other than
+      the last one copies its (swapped, non-contiguous) input before the
+      cuFFT plan runs (``cupy.fft._fft._exec_fft``), while the caller
+      still holds the input and the previous result. The bond bubble's
+      spatial ``fftn`` over the axes ``(1, 2, 3)`` of a 6-D array cannot use
+      an N-D plan and runs axis by axis, and its ``tau_to_boson`` transforms
+      axis 0: both peak at four ``C``-sized arrays
+      (``bubble._bond_pair_full_block``, reached through
+      ``flex_bond.assemble_bubble``), one more than the three
+      ``bubble.BOND_BUBBLE_N4_BUFFERS`` of the host row;
+    * ``dressing``: ``dress_batch = 7 * 16 nb nvol S``, ``guard_workspace =
+      4 * 16 nb nvol S`` (with the exact-gather indices and the gathered
+      copy; 0 with ``guard = False``, where the guard runs on the host),
+      ``channel0_copy = 2 * 16 nb
+      nvol P**2``; a host store: ``x_batch_staged = 16 nb nvol S``;
+    * ``w_conversion``: ``w_batch_workspace = 4 * 16 nb nvol S``, ``y_batch
+      = w_batch_out = 16 nb nvol S``; a host store: ``x_batch_staged``;
+    * ``transport``: a host store: ``transport_pair_staged = C`` (the
+      transport's own rows come from the caller);
+    * with ``keep_chi``: ``bubble_pair_block`` and ``bubble_fft_copy`` in
+      ``archive_bubble``; ``dress_batch``, ``guard_workspace`` (and ``x_batch_staged`` for a
+      host store) in ``archive_dressing``; nothing on the device in
+      ``archive_transfer``.
+
+    Only the consumer ``flex_scf`` computes on the device; the other
+    consumers add no device row beyond ``gamma_b``."""
+    S = _layout_entries(layout, ND // (nd * nd), nd)
+    P = nd * nd
+    nb = dress_capacity
+    batch = _ENTRY * nb * nvol * S
+    pair_block = _pair_block_bytes(nmat, nvol, P)
+    C = _ENTRY * nmat * nvol * P * P
+    host_store = placement == "host"
+    rows = [("resident", "gamma_b", _ENTRY * nvol * S)]
+    if "flex_scf" in consumers:
+        slot = _ENTRY * nmat * nvol * S
+        if not host_store:
+            rows += [("resident", "chibar", slot)]
+            if not w_in_place:
+                rows += [("resident", "w_slot", slot)]
+        rows += [("resident", "fft_plan_cache", 2 * C)]
+        guard_ws = 4 * batch if guard else 0
+        staged = [("x_batch_staged", batch)] if host_store else []
+        rows += [("bubble", "bubble_pair_block", pair_block),
+                 ("bubble", "bubble_fft_copy", C),
+                 ("dressing", "dress_batch", 7 * batch),
+                 ("dressing", "guard_workspace", guard_ws),
+                 ("dressing", "channel0_copy", 2 * _ENTRY * nb * nvol * P * P)]
+        rows += [("dressing",) + r for r in staged]
+        rows += [("w_conversion", "w_batch_workspace", 4 * batch),
+                 ("w_conversion", "y_batch", batch),
+                 ("w_conversion", "w_batch_out", batch)]
+        rows += [("w_conversion",) + r for r in staged]
+        if host_store:
+            rows += [("transport", "transport_pair_staged", C)]
+        if keep_chi:
+            rows += [("archive_bubble", "bubble_pair_block", pair_block),
+                     ("archive_bubble", "bubble_fft_copy", C),
+                     ("archive_dressing", "dress_batch", 7 * batch),
+                     ("archive_dressing", "guard_workspace", guard_ws)]
+            rows += [("archive_dressing",) + r for r in staged]
+    return tuple((ph, name, int(b)) for ph, name, b in rows)
+
+
 def _row_table(rows):
     return "rows (phase  name  bytes):\n" + "\n".join(
         "  {}  {}  {}".format(ph, name, b) for ph, name, b in rows)
@@ -1925,8 +2204,9 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
                  layout="dense", layout_reason=None, vertex_batch=False, cap_key=None,
                  shell_rows=(), max_shells_key=None, envelope="", extra_rows=(),
                  w_in_place=None, resident_rows=(), remedy_note=None, archive_remedy=None,
-                 log_summary=True):
-    """The admission plan of the spin-orbital bond helpers (host placement).
+                 log_summary=True, compute="host", device_resident_rows=(),
+                 device_extra_rows=(), device_guard=True):
+    """The admission plan of the spin-orbital bond helpers.
 
     Parameters
     ----------
@@ -2003,6 +2283,46 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         Log the plan's summary line (INFO) on success (default); ``False``
         leaves it out for this call only (e.g. the trial plans of a batch
         selection), without touching the module logger.
+    compute : str
+        ``"host"`` (default: the plan of a host solve, every row, peak and
+        text as without this argument) or ``"device"`` (the solve computes
+        on the device; needs the consumer ``flex_scf``).
+    placement_request : str
+        Where the store lives: ``"host"`` (default) or ``"device"`` (needs
+        ``compute = "device"``).
+    device_resident_rows, device_extra_rows : iterable
+        The device rows of the caller (e.g. :func:`hwave.solver.
+        flex_so_bond.flex_so_bond_device_rows`), in the forms of
+        ``resident_rows`` and ``extra_rows``; they need ``compute =
+        "device"``.
+    device_guard : bool
+        ``True`` (default): the dressing's conditioning guard runs on the
+        device, its workspace, exact-gather indices and gathered copy in
+        the device rows ``guard_workspace``; the exact blocks it selects
+        are gathered to the host for the SVD (host row
+        ``guard_exact_gather``). ``False``: the guard's exact gather runs
+        on the host; the host keeps ``guard_exact_gather`` and the device
+        ``guard_workspace`` rows are 0.
+
+    Device compute charges the host exactly for the host residency of the
+    run in its placement: the host plan's rows without the arrays the run
+    allocates on the device (``bubble_pair_block``, ``dress_batch``,
+    ``w_batch_workspace``, also in the archive phases) and, for a device
+    store, without ``chibar`` (and ``w_slot``); plus ``pinned_stager =
+    staging.PINNED_STAGING_BYTES`` (resident), ``guard_exact_gather = 16
+    nb nvol S`` in ``dressing`` (and ``archive_dressing`` with
+    ``keep_chi``) and, for a device store with ``keep_chi``,
+    ``archive_slot_host = 16 nmat nvol S`` in ``archive_transfer`` and
+    ``archive_write``. The caller's ``resident_rows`` / ``extra_rows`` are
+    taken as given. The device rows are those of :func:`_device_plan_rows`
+    and the caller's; the device peak is ``1.25`` times the largest device
+    phase total over the closed consumers, then the phases of the host
+    rows, then those of the device rows (the first maximum names the
+    phase). Over the host cap the refusal is the host text (for a device
+    store it names the largest host row of the peak phase instead of a
+    store slot); otherwise over ``caps.device_bytes`` (``None``: unchecked)
+    it is :data:`DEVICE_OVER_TEXT` with the remedy of the placement
+    (:data:`DEVICE_OVER_REMEDY`).
 
     Rows (16 bytes per complex entry): ``gamma_b = 16 nvol ND^2``
     (resident); the per-shift ``bubble_pair_block = 16 nvol (3 nmat P^2 +
@@ -2042,9 +2362,19 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     if half_grid:
         raise ValueError("plan_so_bond: the half bosonic grid is not available on the "
                          "spin-orbital bond path")
-    if placement_request != "host":
-        raise ValueError("plan_so_bond: placement_request must be 'host' on the spin-orbital "
-                         "bond path, got {!r}".format(placement_request))
+    if not (isinstance(placement_request, str) and placement_request in PLACEMENTS):
+        raise ValueError("plan_so_bond: placement_request must be 'host' or 'device', got {!r}"
+                         .format(placement_request))
+    if not (isinstance(compute, str) and compute in COMPUTES):
+        raise ValueError("plan_so_bond: compute must be 'host' or 'device', got {!r}"
+                         .format(compute))
+    if compute == "host" and placement_request == "device":
+        raise ValueError("plan_so_bond: a device store needs compute = 'device'")
+    device_resident_rows = tuple(device_resident_rows)
+    device_extra_rows = tuple(device_extra_rows)
+    on_device = compute == "device"
+    if not on_device and (device_resident_rows or device_extra_rows):
+        raise ValueError("plan_so_bond: device rows need compute = 'device'")
     if not isinstance(caps, SOBondCaps):
         raise ValueError("plan_so_bond: caps must be a SOBondCaps, got {!r}".format(caps))
     if not (isinstance(layout, str) and layout in LAYOUTS):
@@ -2076,6 +2406,14 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         if not cap_ok:
             raise ValueError("plan_so_bond: caps.host_bytes must be None (unlimited) or a "
                              "finite number of bytes >= 0, got {!r}".format(caps.host_bytes))
+    if on_device and caps.device_bytes is not None:
+        try:
+            cap_ok = float(caps.device_bytes) >= 0.0 and np.isfinite(float(caps.device_bytes))
+        except (TypeError, ValueError):
+            cap_ok = False
+        if not cap_ok:
+            raise ValueError("plan_so_bond: caps.device_bytes must be None (unchecked) or a "
+                             "finite number of bytes >= 0, got {!r}".format(caps.device_bytes))
     nmat = _positive_int("nmat", nmat, even=True)
     nvol = _positive_int("nvol", nvol)
     B = _positive_int("B", B)
@@ -2083,6 +2421,9 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     nb = min(nmat, 16) if nb is None else _positive_int("nb", nb)
     nb = min(nb, nmat)
     closed = _close_consumers(consumers)
+    if on_device and closed != ("vertex", "flex_scf"):
+        raise ValueError("plan_so_bond: compute = 'device' needs the consumer flex_scf alone "
+                         "(vertex is implied), got the consumers {}".format(", ".join(closed)))
     if w_in_place is not None and not isinstance(w_in_place, (bool, np.bool_)):
         raise ValueError("plan_so_bond: w_in_place must be None, True or False, got {!r}"
                          .format(w_in_place))
@@ -2114,6 +2455,11 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     rows = _plan_rows(closed, nmat=nmat, nvol=nvol, nd=nd, ND=ND,
                       dress_capacity=dress_capacity, keep_chi=keep_chi, layout=layout,
                       vertex_batch=vertex_batch, w_in_place=w_in_place)
+    S = _layout_entries(layout, B, nd)
+    if on_device:
+        rows = _device_host_rows(rows, nmat=nmat, nvol=nvol, S=S,
+                                 dress_capacity=dress_capacity, keep_chi=keep_chi,
+                                 placement=placement_request)
     extra = _extra_rows(extra_rows)
     rows = rows + _resident_rows(resident_rows, rows + extra) + extra
     phases = list(closed)
@@ -2122,6 +2468,21 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
             phases.append(ph)
     peaks = [(1.25 * _phase_total(rows, c), c) for c in phases]
     peak, phase = max(peaks, key=lambda p: p[0])
+    device_rows, peak_device, device_phase = (), None, ""
+    if on_device:
+        device_rows = _device_plan_rows(
+            closed, nmat=nmat, nvol=nvol, nd=nd, ND=ND, dress_capacity=dress_capacity,
+            keep_chi=keep_chi, layout=layout, placement=placement_request,
+            w_in_place=w_in_place, guard=bool(device_guard))
+        dextra = _extra_rows(device_extra_rows, arg="device_extra_rows")
+        device_rows = (device_rows + _resident_rows(device_resident_rows, device_rows + dextra,
+                                                    device=True) + dextra)
+        dphases = list(phases)
+        for ph, _, _ in device_rows:
+            if ph != "resident" and ph not in dphases:
+                dphases.append(ph)
+        peak_device, device_phase = max(
+            ((1.25 * _phase_total(device_rows, c), c) for c in dphases), key=lambda p: p[0])
     slots = (("chibar",) + (("chi",) if keep_chi else ())) if "chi_dynamic" in closed else ()
     aliases = ()
     if flex:
@@ -2129,12 +2490,18 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         aliases = (("W", "chibar"),) if w_in_place else ()
     cap = caps.host_bytes
     small = small_array_bound(caps)
-    reason = ("spin-orbital bond plan: consumers {}; {} layout, host placement; nmat = {}, "
+    reason = ("spin-orbital bond plan: consumers {}; {} layout, {} placement; nmat = {}, "
               "nvol = {}, B = {}, nd = {}, ND = {}, nb = {}, dress_capacity = {}; estimated "
               "peak {:.3f} GiB in phase {}; host cap {}".format(
-                  ", ".join(closed), layout, nmat, nvol, B, nd, ND, nb, dress_capacity,
-                  peak / _GIB,
+                  ", ".join(closed), layout, placement_request, nmat, nvol, B, nd, ND, nb,
+                  dress_capacity, peak / _GIB,
                   phase, "unlimited" if cap is None else "{:.3f} GiB".format(cap / _GIB)))
+    dcap = caps.device_bytes
+    if on_device:
+        reason += ("; compute on the device, bond store in {} memory; estimated device peak "
+                   "{:.3f} GiB in phase {}; device cap {}".format(
+                       placement_request, peak_device / _GIB, device_phase,
+                       "unchecked" if dcap is None else "{:.3f} GiB".format(dcap / _GIB)))
     if cap is not None and peak > cap:
         solver = next((w for c, w in _SOLVER_WORD.items() if c in closed), "FLEX")
         note = "" if remedy_note is None else " " + remedy_note
@@ -2150,6 +2517,13 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
                                key=lambda r: r[1])
             detail = "largest row in that phase: {} = {:.2f} GiB".format(name, nbytes / _GIB)
             scaling = _STATIC_SCALING
+        elif on_device and placement_request == "device":
+            # the store slot is not a host row of a device store
+            name, nbytes = max(((nm, b) for ph, nm, b in rows if ph in ("resident", phase)),
+                               key=lambda r: r[1])
+            detail = ("the bond store is in device memory; largest host row in that phase: "
+                      "{} = {:.2f} GiB".format(name, nbytes / _GIB))
+            scaling = "Memory grows as Nmat · nvol · B² · norb_phys⁴."
         else:
             slot = ("16·Nmat·nvol·ND² bytes" if layout == "dense" else
                     "16·Nmat·nvol·Σn_σ² bytes (Σn_σ² = (6/16)·ND²)")
@@ -2174,22 +2548,36 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
             "shells.\n{}".format(
                 solver, peak / _GIB, phase, B, ND, nvol, nmat, detail, cap / _GIB, note,
                 scaling, _row_table(rows)))
+    if on_device and dcap is not None and peak_device > dcap:
+        solver = next((w for c, w in _SOLVER_WORD.items() if c in closed), "FLEX")
+        note = "" if remedy_note is None else " " + remedy_note
+        if archive_remedy is not None and device_phase.startswith("archive_"):
+            note += " " + archive_remedy
+        raise ValueError(DEVICE_OVER_TEXT.format(
+            solver=solver, peak=peak_device / _GIB, phase=device_phase, B=B, ND=ND, nvol=nvol,
+            nmat=nmat, nb=nb, placement=placement_request, cap=float(dcap) / _GIB, note=note,
+            remedy=DEVICE_OVER_REMEDY[placement_request], rows=_row_table(device_rows)))
     if log_summary:
         logger.info(reason)
     return SOBondPlan(
         nmat=nmat, nslices=nmat, nvol=nvol, B=B, nd=nd, ND=ND, nb=nb,
-        dress_capacity=dress_capacity, consumers=closed, placement="host", layout=layout,
-        layout_reason=layout_reason, kernel_residency="host", slots=slots, aliases=aliases,
-        keep_chi=keep_chi, write_chibar=write_chibar, small_array_allowed=False,
-        small_array_bytes=small, rows=rows, peak_host=peak, peak_device=None,
-        cap_host=None if cap is None else float(cap), cap_host_raw=caps.host_raw,
-        cap_device=caps.device_bytes, reason=reason, peak_phase=phase)
+        dress_capacity=dress_capacity, consumers=closed, placement=placement_request,
+        layout=layout, layout_reason=layout_reason, kernel_residency=compute, slots=slots,
+        aliases=aliases, keep_chi=keep_chi, write_chibar=write_chibar,
+        small_array_allowed=False, small_array_bytes=small, rows=rows, peak_host=peak,
+        peak_device=peak_device, cap_host=None if cap is None else float(cap),
+        cap_host_raw=caps.host_raw, cap_device=caps.device_bytes, reason=reason,
+        peak_phase=phase, compute=compute, device_rows=device_rows,
+        peak_device_phase=device_phase)
 
 
-def _resident_rows(resident_rows, others):
+def _resident_rows(resident_rows, others, *, device=False):
     """``resident_rows`` as a tuple of ``("resident", name, int bytes)``;
     a name that repeats one of ``others`` (the plan's other rows) or another
-    resident row is refused."""
+    resident row is refused (``device``: the texts name the device rows)."""
+    arg, row_word, plan_row = (
+        ("device_resident_rows", "device resident row", "a device row") if device
+        else ("resident_rows", "resident row", "a row"))
     names = {name for _, name, _ in others}
     out = []
     for row in tuple(resident_rows):
@@ -2198,19 +2586,20 @@ def _resident_rows(resident_rows, others):
             name, b = row
             ok = isinstance(name, str) and name and _is_int(b) and int(b) >= 0
         if not ok:
-            raise ValueError("plan_so_bond: resident_rows must hold (name, bytes) tuples with a "
+            raise ValueError("plan_so_bond: {} must hold (name, bytes) tuples with a "
                              "non-empty string name and bytes an integer >= 0, got {!r}"
-                             .format(row))
+                             .format(arg, row))
         if name in names:
-            raise ValueError("plan_so_bond: resident row {!r} duplicates a row of the plan"
-                             .format(name))
+            raise ValueError("plan_so_bond: {} {!r} duplicates {} of the plan"
+                             .format(row_word, name, plan_row))
         names.add(name)
         out.append(("resident", name, int(b)))
     return tuple(out)
 
 
-def _extra_rows(extra_rows):
-    """``extra_rows`` as a tuple of ``(phase, name, int bytes)``."""
+def _extra_rows(extra_rows, *, arg="extra_rows"):
+    """``extra_rows`` (the argument ``arg``) as a tuple of ``(phase, name,
+    int bytes)``."""
     out = []
     for row in tuple(extra_rows):
         ok = isinstance(row, tuple) and len(row) == 3
@@ -2219,9 +2608,9 @@ def _extra_rows(extra_rows):
             ok = (isinstance(ph, str) and ph and ph != "resident" and isinstance(name, str)
                   and name and _is_int(b) and int(b) >= 0)
         if not ok:
-            raise ValueError("plan_so_bond: extra_rows must hold (phase, name, bytes) tuples "
+            raise ValueError("plan_so_bond: {} must hold (phase, name, bytes) tuples "
                              "with non-empty string phase and name, a phase other than "
-                             "'resident' and bytes an integer >= 0, got {!r}".format(row))
+                             "'resident' and bytes an integer >= 0, got {!r}".format(arg, row))
         out.append((ph, name, int(b)))
     return tuple(out)
 
@@ -3180,9 +3569,19 @@ def _gamma_p_packed(gamma_b, geom, *, out):
 # ---------------------------------------------------------------------------
 
 def _describe(arr):
-    if isinstance(arr, np.ndarray):
-        return "{} {}".format(arr.dtype, arr.shape)
+    if _is_array(arr):
+        return "{} {}".format(arr.dtype, tuple(arr.shape))
     return type(arr).__name__
+
+
+def _module_refusal(name, arg, arr, ref, xp):
+    """``ValueError`` when ``arr`` (argument ``arg``) is not on ``xp``, the
+    module of the reference argument ``ref``; ``None`` otherwise."""
+    other = _bk.array_module_of(arr)
+    if other is xp:
+        return None
+    return ValueError("{}: {} is on the array module {}, {} on {}".format(
+        name, arg, _module_name(other), ref, _module_name(xp)))
 
 
 def p_b(M, nd, *, out=None):
@@ -3223,24 +3622,28 @@ def p_b(M, nd, *, out=None):
     if isinstance(out, PackedArrays):
         raise ValueError("p_b: M and out must both be PackedArrays or both dense arrays")
     npair = nd * nd
-    if not (isinstance(M, np.ndarray) and M.dtype == np.complex128 and M.ndim >= 2
+    if not (_is_array(M) and M.dtype == np.complex128 and M.ndim >= 2
             and M.shape[-1] == M.shape[-2] and M.shape[-1] > 0 and M.shape[-1] % npair == 0):
         raise ValueError("p_b: M must be a complex128 (..., ND, ND) array with ND a positive "
                          "multiple of nd**2 = {}, got {}".format(npair, _describe(M)))
+    xp = _bk.array_module_of(M)
     if out is None:
-        out = np.empty(M.shape, dtype=np.complex128)
+        out = xp.empty(M.shape, dtype=np.complex128)
     else:
-        if not (isinstance(out, np.ndarray) and out.dtype == np.complex128
-                and out.shape == M.shape):
+        if not (_is_array(out) and out.dtype == np.complex128
+                and tuple(out.shape) == tuple(M.shape)):
             raise ValueError("p_b: out must be a complex128 array of shape {}, got {}".format(
-                M.shape, _describe(out)))
-        if np.shares_memory(out, M):
+                tuple(M.shape), _describe(out)))
+        err = _module_refusal("p_b", "out", out, "M", xp)
+        if err is not None:
+            raise err
+        if _may_share(out, M):
             raise ValueError("p_b: out shares memory with M")
     lead = M.shape[:-2]
     split = lead + (M.shape[-1] // npair, nd, nd) * 2
     src = M.reshape(split).swapaxes(-5, -4).swapaxes(-2, -1)    # [(m; y, x), (m'; w, z)]
     if out.flags.c_contiguous:
-        np.copyto(out.reshape(split), src)                      # a view: no temporary
+        xp.copyto(out.reshape(split), src)                      # a view: no temporary
     else:
         out[...] = src.reshape(M.shape)
     return out
@@ -3253,8 +3656,9 @@ def _p_b_packed(M, nd, out):
         raise ValueError("p_b: the sector map of M has nd = {}, the call has nd = {}".format(
             sm.nd, nd))
     lead = M.lead_shape
+    xp = M.xp
     if out is None:
-        out = PackedArrays(sm, tuple(np.empty(lead + (n, n), dtype=np.complex128)
+        out = PackedArrays(sm, tuple(xp.empty(lead + (n, n), dtype=np.complex128)
                                      for n in sm.sizes))
     else:
         if not isinstance(out, PackedArrays):
@@ -3264,9 +3668,14 @@ def _p_b_packed(M, nd, out):
         if out.lead_shape != lead:
             raise ValueError("p_b: the packed out has leading shape {}, M has {}".format(
                 out.lead_shape, lead))
-        if any(np.shares_memory(o, b) for o in out.blocks for b in M.blocks):
+        err = _module_refusal("p_b", "out", out.blocks[0], "M", xp)
+        if err is not None:
+            raise err
+        if _shares(out, M):
             raise ValueError("p_b: out shares memory with M")
     cm = _consumer_map("w_cross", sm)
+    if xp is not np:
+        return _p_b_packed_device(M, out, cm, xp)
     for s, cross in enumerate(cm.pb_cross):
         src = M.blocks[cm.sigmas.index(cross.source)]
         dst = out.blocks[s]
@@ -3281,6 +3690,21 @@ def _p_b_packed(M, nd, out):
             np.take(src[i], perm, axis=-2, out=work, mode="clip")
             np.take(work, perm, axis=-1, out=dst[i], mode="clip")
         del work                    # one sector's workspace alive at a time
+    return out
+
+
+def _p_b_packed_device(M, out, cm, xp):
+    """The packed :func:`p_b` on a device module (``cupy.take`` has no
+    ``mode``): one leading slice at a time by a fancy-index copy through
+    the device copy of the swap permutation (transferred once per sector
+    map and module); the same one-slice workspace bound."""
+    for s, cross in enumerate(cm.pb_cross):
+        src = M.blocks[cm.sigmas.index(cross.source)]
+        dst = out.blocks[s]
+        pd = _device_index(xp, cm, ("pb_cross", s), lambda: cross.perm)
+        slices = range(src.shape[0]) if src.ndim > 2 else (Ellipsis,)
+        for i in slices:
+            dst[i] = src[i][..., pd[:, None], pd]
     return out
 
 
@@ -3301,11 +3725,13 @@ def _w_kernel(X, Y, gamma_b, half):
 
 
 def _w_kernel_dense(X, Y, gamma_b, half):
-    """:func:`_w_kernel` of dense arrays (one sector block of a packed one)."""
-    t = np.multiply(X, -half)
-    np.add(t, Y, out=t)                                  # Y - half X
-    m = np.matmul(gamma_b[None], t)
-    np.matmul(m, gamma_b[None], out=t)
+    """:func:`_w_kernel` of dense arrays (one sector block of a packed one),
+    on the array module of ``X``."""
+    xp = _bk.array_module_of(X)
+    t = xp.multiply(X, -half)
+    xp.add(t, Y, out=t)                                  # Y - half X
+    m = xp.matmul(gamma_b[None], t)
+    xp.matmul(m, gamma_b[None], out=t)
     return t
 
 
@@ -3349,7 +3775,8 @@ def so_bond_w_batch(X, Y, gamma_b, *, plan, out=None):
         layout, lead, ND = "sz_packed", X.lead_shape, X.sector_map.ND
         shape = lead + (ND, ND)
     else:
-        layout, shape = "dense", tuple(np.shape(X))
+        layout = "dense"
+        shape = _shape_of(X)
     if len(shape) != 4 or shape[2] != shape[3]:
         raise ValueError("{}: X must be a batch (nb, nvol, ND, ND), got shape {}".format(
             name, shape))
@@ -3376,25 +3803,32 @@ def so_bond_w_batch(X, Y, gamma_b, *, plan, out=None):
                                  "leading shape {}".format(name, lead))
     else:
         for arg, arr in (("X", X), ("Y", Y)):
-            if not (isinstance(arr, np.ndarray) and arr.dtype == np.complex128
-                    and arr.shape == shape):
+            if not (_is_array(arr) and arr.dtype == np.complex128
+                    and tuple(arr.shape) == shape):
                 raise ValueError("{}: X and Y must both be complex128 (nb, nvol, ND, ND) arrays "
                                  "of shape {}, got {} {}".format(name, shape, arg,
                                                                  _describe(arr)))
-        if not (isinstance(gamma_b, np.ndarray) and gamma_b.dtype == np.complex128
-                and gamma_b.shape == shape[1:]):
+        if not (_is_array(gamma_b) and gamma_b.dtype == np.complex128
+                and tuple(gamma_b.shape) == shape[1:]):
             raise ValueError("{}: gamma_b must be a complex128 array of shape {}, got {}".format(
                 name, shape[1:], _describe(gamma_b)))
-        if out is not None and not (isinstance(out, np.ndarray) and out.dtype == np.complex128
-                                    and out.shape == shape):
+        if out is not None and not (_is_array(out) and out.dtype == np.complex128
+                                    and tuple(out.shape) == shape):
             raise ValueError("{}: out must be a complex128 array of shape {}, got {}".format(
                 name, shape, _describe(out)))
+    xp = _bk.array_module_of(_blocks(X)[0])
+    for arg, arr in (("Y", Y), ("gamma_b", gamma_b), ("out", out)):
+        if arr is not None:
+            err = _module_refusal(name, arg, _blocks(arr)[0], "X", xp)
+            if err is not None:
+                raise err
     if out is not None:
         for arg, arr in (("X", X), ("Y", Y), ("gamma_b", gamma_b)):
             if _shares(out, arr):
                 raise ValueError("{}: out shares memory with {}".format(name, arg))
     for arg, arr in (("X", X), ("Y", Y), ("gamma_b", gamma_b)):
-        if not all(np.isfinite(b).all() for b in _blocks(arr)):
+        # an explicit device -> host copy of one flag per block (identity on numpy)
+        if not all(_bk.to_host(xp.isfinite(b).all()) for b in _blocks(arr)):
             raise NonFiniteError("{}: {} has non-finite entries".format(name, arg))
     M = _w_kernel(X, Y, gamma_b, 0.5)
     return p_b(M, plan.nd, out=out)
@@ -3416,11 +3850,16 @@ def channel0_block(X, *, nd=None):
             raise ValueError("channel0_block: the sector map of X has nd = {}, the call has nd "
                              "= {}".format(sm.nd, nd))
         P = sm.nd * sm.nd
-        out = np.zeros(X.lead_shape + (P, P), dtype=np.complex128)
+        xp = X.xp
+        out = xp.zeros(X.lead_shape + (P, P), dtype=np.complex128)
         for s, b in enumerate(X.blocks):
             idx = sm.index[sm.offsets[s]:sm.offsets[s + 1]]
             k = int(np.count_nonzero(idx < P))          # ascending: channel 0 is a prefix
             c0 = idx[:k]
+            if xp is not np:
+                if not k:
+                    continue
+                c0 = _device_index(xp, sm, ("channel0", s), lambda: c0)
             out[..., c0[:, None], c0] = b[..., :k, :k]
         return out
     if nd is None:
@@ -3430,7 +3869,7 @@ def channel0_block(X, *, nd=None):
         raise ValueError("channel0_block: nd must be a positive even integer (nd = 2*norb_phys), "
                          "got {!r}".format(nd))
     P = int(nd) ** 2
-    if not (isinstance(X, np.ndarray) and X.dtype == np.complex128 and X.ndim >= 2
+    if not (_is_array(X) and X.dtype == np.complex128 and X.ndim >= 2
             and X.shape[-1] == X.shape[-2] and X.shape[-1] > 0 and X.shape[-1] % P == 0):
         raise ValueError("channel0_block: X must be a complex128 (..., ND, ND) array with ND a "
                          "positive multiple of nd**2 = {}, got {}".format(P, _describe(X)))
@@ -3443,20 +3882,25 @@ def inverse_per_sector(A, norb_phys):
     ``A[..., n:, n:]`` are inverted separately and the result has exact
     zeros between them. Every off-sector entry of ``A`` must be exactly
     zero (``ValueError`` with the leak ``max|A_off| / max|A|`` otherwise).
-    A new complex128 array; ``A`` is not written."""
+    A new complex128 array on the array module of ``A``; ``A`` is not
+    written."""
     n = _check_norb_phys("inverse_per_sector", norb_phys)
-    A = np.asarray(A)
+    xp = _bk.array_module_of(A)
+    if xp is np:
+        A = np.asarray(A)
     if A.ndim < 2 or A.shape[-2:] != (2 * n, 2 * n):
         raise ValueError("inverse_per_sector: A must end in shape (2*norb_phys, 2*norb_phys) = "
-                         "({0}, {0}), got shape {1}".format(2 * n, A.shape))
+                         "({0}, {0}), got shape {1}".format(2 * n, tuple(A.shape)))
     up, dn = _spin_halves(n)
-    off = max(float(np.max(np.abs(A[..., up, dn]))), float(np.max(np.abs(A[..., dn, up]))))
+    # explicit device -> host scalar copies (one sync each; identity on numpy)
+    off = max(float(_bk.to_host(xp.max(xp.abs(A[..., up, dn])))),
+              float(_bk.to_host(xp.max(xp.abs(A[..., dn, up])))))
     if off != 0.0:
         raise ValueError("inverse_per_sector: off-sector leak max|A_off| / max|A| = %.3e"
-                         % (off / float(np.max(np.abs(A)))))
-    out = np.zeros(A.shape, dtype=np.complex128)
-    out[..., up, up] = np.linalg.inv(A[..., up, up])
-    out[..., dn, dn] = np.linalg.inv(A[..., dn, dn])
+                         % (off / float(_bk.to_host(xp.max(xp.abs(A))))))
+    out = xp.zeros(A.shape, dtype=np.complex128)
+    out[..., up, up] = xp.linalg.inv(A[..., up, up])
+    out[..., dn, dn] = xp.linalg.inv(A[..., dn, dn])
     return out
 
 
@@ -3508,64 +3952,100 @@ def static_pole_indicator(X, gamma_b, shape):
 # The S_z-packed block store
 # ---------------------------------------------------------------------------
 
-_HOST_ONLY = "the S_z-packed store is host only"
-
-
 def _module_name(xp):
     return getattr(xp, "__name__", type(xp).__name__)
+
+
+#: the refusal of a pair block with an entry between two S_z sectors (the
+#: host and the device check)
+_PAIR_OFF_SECTOR = (
+    "PackedBondBlockStore: the pair block (%d, %d) of '%s' has S_z-off-sector entries (max "
+    "|entry| = %.3e): the Green function it was built from is not block-diagonal in spin; "
+    "build it per spin sector (canonical_band_eigen) or project a borrowed one "
+    "(project_borrowed_green)")
 
 
 class PackedBondBlockStore:
     """Owner of the S_z-packed ``(nmat, nvol, ND, ND)`` bond arrays.
 
     Every named slot holds the three diagonal sector blocks ``(nslices,
-    nvol, n_sigma, n_sigma)`` of :class:`SectorMap` ``sector_map`` (host
-    memory, full bosonic grid). The store implements an explicit subset of
-    the ``flex_bond.BondBlockStore`` protocol -- the part read by
-    ``flex_bond.assemble_bubble``, ``flex_bond.freq_batch_on``,
+    nvol, n_sigma, n_sigma)`` of :class:`SectorMap` ``sector_map`` (full
+    bosonic grid) on the array module ``xp``: numpy (the HOST store, the
+    default) or the CuPy module (the DEVICE store). The store implements an
+    explicit subset of the ``flex_bond.BondBlockStore`` protocol -- the
+    part read by ``flex_bond.assemble_bubble``, ``flex_bond.freq_batch_on``,
     ``flex_bond.calc_self_energy_bond``, ``eliashberg_bond.BondPairKernel``
     and this module:
 
     * attributes ``nmat``, ``nslices`` (``= nmat``), ``nvol``, ``ND``,
-      ``nd``, ``B``, ``half_grid`` (``False``), ``resident`` (``"host"``),
-      ``layout`` (``"sz_packed"``), ``sector_map``, ``slot_names``,
-      ``nbytes``, ``released``. As in ``BondBlockStore``, ``nd`` is the
-      PAIR size ``(2 norb_phys)**2`` of one channel block, while
-      ``sector_map.nd`` is the mode count ``2 norb_phys``;
+      ``nd``, ``B``, ``half_grid`` (``False``), ``xp``, ``resident``
+      (``"host"`` or ``"device"``), ``layout`` (``"sz_packed"``),
+      ``sector_map``, ``slot_names``, ``nbytes``, ``released``,
+      ``copy_workers``. As in ``BondBlockStore``, ``nd`` is the PAIR size
+      ``(2 norb_phys)**2`` of one channel block, while ``sector_map.nd`` is
+      the mode count ``2 norb_phys``;
     * pair access: :meth:`put_pair` scatters a dense pair block into the
       sector blocks and refuses one with a nonzero entry between two
-      sectors; :meth:`get_pair` and :meth:`get_pair_full` return a NEW
-      dense pair block (off-sector zeros; writes do not reach the store);
+      sectors; :meth:`get_pair` (on the store's module) and
+      :meth:`get_pair_full` (on the module asked for) return a NEW dense
+      pair block (off-sector zeros; writes do not reach the store);
     * frequency-batch access in :class:`PackedArrays`
       (:meth:`put_freq_batch`, :meth:`get_freq_batch`,
       :meth:`get_freq_batch_on`) and the whole slot (:meth:`packed`); the
-      returned objects hold VIEWS of the slot (writes reach the store; they
-      must not be used once the slot is released -- not enforced, as in
-      ``BondBlockStore``);
+      returned objects of the store's module hold VIEWS of the slot
+      (writes reach the store; they must not be used once the slot is
+      released -- not enforced, as in ``BondBlockStore``);
     * ``grid_index``, ``detach`` (the slot as an owned
-      :class:`PackedArrays`; the store then treats the name as released),
-      ``release_slot``, ``release``, ``to_host`` (a no-op) and the context
-      manager (``release`` on exit).
+      :class:`PackedArrays` on the store's module; the store then treats
+      the name as released), ``release_slot``, ``release``, ``to_host``,
+      ``stager`` and the context manager (``release`` on exit).
 
-    Deliberately absent, so that a half-grid or device consumer fails with
+    Across modules (device compute) the store moves sector pieces, never a
+    dense pair block (whose off-sector entries are zeros):
+
+    * a DEVICE store scatters a device pair block on the device; its
+      off-sector check is one device reduction per block and one host
+      synchronisation. A host argument is copied to the device first;
+    * a HOST store fed by a device pair block gathers the ``p_sigma x
+      p_sigma`` piece of every sector on the device (``p_sigma`` the pairs
+      of sector ``sigma`` in one channel), moves the three pieces through
+      the store's pinned stager and scatters them on the host;
+      :meth:`get_pair_full` to the device moves the host sector pieces of
+      the pair and expands them on the device; device frequency batches
+      arrive and leave sector block by sector block through the stager.
+      The pinned buffer holds at most ``staging_bytes`` (default
+      ``staging.PINNED_STAGING_BYTES``); ``copy_workers`` threads split its
+      host copies (``staging.PinnedStager``);
+    * :meth:`to_host` moves every slot of a device store to the host
+      through the stager (the store's module becomes numpy).
+
+    The device index arrays (sector-local positions, per-sector pair
+    positions, the off-sector mask) are cached once per sector map and
+    device (``so_bond._device_index``; released with the solve's device
+    context). A failed slot allocation (``MemoryError`` or the device
+    out-of-memory error) drops every slot allocated so far before it
+    propagates.
+
+    Deliberately absent, so that a half-grid consumer fails with
     ``AttributeError`` instead of mis-reading packed slots:
-    ``put_pair_fullgrid``, ``expand_full``, ``stager`` and ``copy_workers``.
-    ``flex_bond.dress_and_build_w``, ``flex_bond.HalfGridDressing`` and
+    ``put_pair_fullgrid`` and ``expand_full``. ``flex_bond.
+    dress_and_build_w``, ``flex_bond.HalfGridDressing`` and
     ``flex_bond.BondDeviceContext`` are not supported on this store.
 
     ``aliases`` maps extra names onto allocated slots (as in
     ``BondBlockStore``); an alias cannot be detached or released on its
-    own. ``half_grid=True`` and an array module other than numpy are
+    own. ``half_grid=True`` and a module other than numpy and CuPy are
     refused.
     """
 
-    def __init__(self, nmat, nvol, sector_map, names, aliases=None, *, half_grid=False, xp=np):
+    def __init__(self, nmat, nvol, sector_map, names, aliases=None, *, half_grid=False, xp=np,
+                 staging_bytes=None, copy_workers=1):
         if half_grid:
             raise ValueError("PackedBondBlockStore: the half bosonic grid is not available on "
                              "the S_z-packed store")
-        if xp is not np:
-            raise ValueError("PackedBondBlockStore: {} (xp must be numpy), got {}".format(
-                _HOST_ONLY, _module_name(xp)))
+        if not (xp is np or _is_cupy(xp)):
+            raise ValueError("PackedBondBlockStore: xp must be numpy or cupy, got {}".format(
+                _module_name(xp)))
         if not isinstance(sector_map, SectorMap):
             raise ValueError("PackedBondBlockStore: sector_map must be a SectorMap, got {}"
                              .format(type(sector_map).__name__))
@@ -3585,21 +4065,31 @@ class PackedBondBlockStore:
         self.nd = int(sector_map.nd) ** 2
         self.B = int(sector_map.B)
         self.half_grid = False
-        self.resident = "host"
         self.layout = "sz_packed"
+        self.xp = xp
+        self._staging_bytes = staging_bytes
+        self.copy_workers = copy_workers
+        self._stager = None
         self._arrays = {}
         self._released_slots = set()
         try:
             for name in names:
                 self._arrays[name] = tuple(
-                    np.zeros((self.nslices, self.nvol, n, n), dtype=np.complex128)
+                    xp.zeros((self.nslices, self.nvol, n, n), dtype=np.complex128)
                     for n in sector_map.sizes)
-        except MemoryError:
+        except (MemoryError,) + tuple(_bk.oom_error_types()):
+            # a partial allocation is rolled back (a device store hands its
+            # blocks back to the pool) before the error propagates
             self._arrays.clear()
             raise
         self._released = False
 
     # -- bookkeeping -------------------------------------------------------
+    @property
+    def resident(self):
+        """``"host"`` (numpy slots) or ``"device"``."""
+        return "host" if self.xp is np else "device"
+
     @property
     def slot_names(self):
         """The allocated slots (released or detached ones excluded) in
@@ -3623,6 +4113,15 @@ class PackedBondBlockStore:
         self.release()
         return False
 
+    def stager(self, xp_dev):
+        """The store's pinned stager for the device module ``xp_dev``
+        (created on first use, dropped by :meth:`release`)."""
+        if self._stager is None or self._stager.xp is not xp_dev:
+            if self._stager is not None:
+                self._stager.release()
+            self._stager = staging.PinnedStager(xp_dev, self._staging_bytes, self.copy_workers)
+        return self._stager
+
     def _arr(self, name):
         if self._released:
             raise RuntimeError("PackedBondBlockStore: released")
@@ -3644,15 +4143,27 @@ class PackedBondBlockStore:
                              "[0, {}) and be non-empty".format(l0, l1, self.nslices))
         return int(l0), int(l1)
 
-    def _host_only(self, method, xp):
-        if not (xp is None or xp is np):
-            raise ValueError("PackedBondBlockStore.{}: {} (xp must be None or numpy), got {}"
-                             .format(method, _HOST_ONLY, _module_name(xp)))
+    @staticmethod
+    def _check_module(method, xp):
+        if not (xp is None or xp is np or _is_cupy(xp)):
+            raise ValueError("PackedBondBlockStore.{}: xp must be None, numpy or cupy, got {}"
+                             .format(method, _module_name(xp)))
 
     # -- pair access -------------------------------------------------------
-    def _pair_maps(self, alpha, beta):
+    def _pair_maps(self, alpha, beta, xp=np):
         """Per sector: the pair positions ``rp`` (ascending) of that sector
-        and the local rows / columns of channel ``alpha`` / ``beta``."""
+        and the local rows / columns of channel ``alpha`` / ``beta``.
+
+        ``xp`` numpy: ``(psig, [(rp, rows, cols)] * 3)``, host arrays,
+        ``psig`` the sigma of every pair. A device module: ``(off_mask,
+        [(rp, rows, cols)] * 3)`` on the device, ``off_mask`` the bool
+        ``(nd, nd)`` mask of the pairs between two sectors; ``rp``,
+        ``off_mask`` and the sector-local positions are the cached device
+        index arrays, ``rows`` / ``cols`` are gathered from them per call.
+        The cross-module paths (a device block into a host store,
+        ``get_pair_full`` across modules) read only ``rp`` and ``off_mask``;
+        they still get ``rows`` / ``cols`` (six small device gathers per
+        call) so that one ``_pair_maps(xp)`` serves both placements."""
         B = self.B
         if not (_is_int(alpha) and _is_int(beta) and 0 <= int(alpha) < B
                 and 0 <= int(beta) < B):
@@ -3662,60 +4173,112 @@ class PackedBondBlockStore:
         P = self.nd
         psig = sm.sector_of[:P]                       # sigma of each pair (channel independent)
         out = []
-        for sigma in sm.sigmas:
-            rp = np.flatnonzero(psig == sigma)
-            out.append((rp, sm.local[int(alpha) * P + rp], sm.local[int(beta) * P + rp]))
-        return psig, out
+        if xp is np:
+            for sigma in sm.sigmas:
+                rp = np.flatnonzero(psig == sigma)
+                out.append((rp, sm.local[int(alpha) * P + rp], sm.local[int(beta) * P + rp]))
+            return psig, out
+        local = _device_index(xp, sm, ("store_local",), lambda: sm.local)
+        for s, sigma in enumerate(sm.sigmas):
+            rp = _device_index(xp, sm, ("store_rp", s),
+                               lambda sigma=sigma: np.flatnonzero(psig == sigma))
+            out.append((rp, local[int(alpha) * P + rp], local[int(beta) * P + rp]))
+        off = _device_index(xp, sm, ("store_off_mask",),
+                            lambda: psig[:, None] != psig[None, :], dtype=np.bool_)
+        return off, out
+
+    def _pair_shape(self, name, block):
+        want = (self.nslices, self.nvol, self.nd, self.nd)
+        if _shape_of(block) != want:
+            raise ValueError("PackedBondBlockStore.put_pair: the block of '{}' must have shape "
+                             "{}, got {}".format(name, want, _shape_of(block)))
 
     def put_pair(self, name, alpha, beta, block):
         """Scatter the dense pair block ``(alpha, beta)`` ``(nslices, nvol,
         nd, nd)`` into the sector blocks of slot ``name``. A block with a
         nonzero entry between two sectors is refused before anything is
-        written."""
+        written. A device block is checked and cut into its sector pieces on
+        its own module (for a host store the pieces then cross through the
+        stager); a host block of a device store is copied to the device
+        first."""
         arrs = self._arr(name)
-        psig, maps = self._pair_maps(alpha, beta)
-        P = self.nd
-        block = np.asarray(block)
-        want = (self.nslices, self.nvol, P, P)
-        if block.shape != want:
-            raise ValueError("PackedBondBlockStore.put_pair: the block of '{}' must have shape "
-                             "{}, got {}".format(name, want, block.shape))
-        off_mask = psig[:, None] != psig[None, :]
-        off_max = 0.0
-        for l in range(self.nslices):                 # one slice at a time: small temporaries
-            off = block[l][..., off_mask]
-            if off.size and np.any(off != 0):
-                v = float(np.max(np.abs(off)))
-                if not np.isfinite(v):                # NaN or inf: refused as such
-                    off_max = v
-                    break
-                off_max = max(off_max, v)
+        xb = _bk.array_module_of(block) if _is_device(block) else np
+        if self.xp is np and xb is np:
+            psig, maps = self._pair_maps(alpha, beta)
+            block = np.asarray(block)
+            self._pair_shape(name, block)
+            off_mask = psig[:, None] != psig[None, :]
+            off_max = 0.0
+            for l in range(self.nslices):             # one slice at a time: small temporaries
+                off = block[l][..., off_mask]
+                if off.size and np.any(off != 0):
+                    v = float(np.max(np.abs(off)))
+                    if not np.isfinite(v):            # NaN or inf: refused as such
+                        off_max = v
+                        break
+                    off_max = max(off_max, v)
+            if off_max != 0.0:
+                raise ValueError(_PAIR_OFF_SECTOR % (int(alpha), int(beta), name, off_max))
+            for arr, (rp, rows, cols) in zip(arrs, maps):
+                arr[:, :, rows[:, None], cols] = block[:, :, rp[:, None], rp]
+            return
+        if xb is np:
+            xb = self.xp
+        off_mask, dmaps = self._pair_maps(alpha, beta, xb)
+        self._pair_shape(name, block)
+        block = _bk.to_device(block, xb)
+        # the off-sector check: ONE device reduction, ONE host synchronisation
+        # (an off-sector NaN makes the maximum NaN, an inf without NaN inf).
+        # A masked select, not boolean indexing (which synchronises to size
+        # its result); its two float64 temporaries (|block| and the select,
+        # half the bytes of the pair block each) sit inside the bubble's
+        # pair-block row
+        off = xb.where(off_mask, xb.abs(block), 0.0)
+        off_max = float(_bk.to_host(xb.max(off)))
+        del off
         if off_max != 0.0:
-            raise ValueError(
-                "PackedBondBlockStore: the pair block (%d, %d) of '%s' has S_z-off-sector "
-                "entries (max |entry| = %.3e): the Green function it was built from is not "
-                "block-diagonal in spin; build it per spin sector (canonical_band_eigen) or "
-                "project a borrowed one (project_borrowed_green)"
-                % (int(alpha), int(beta), name, off_max))
-        for arr, (rp, rows, cols) in zip(arrs, maps):
-            arr[:, :, rows[:, None], cols] = block[:, :, rp[:, None], rp]
+            raise ValueError(_PAIR_OFF_SECTOR % (int(alpha), int(beta), name, off_max))
+        if self.xp is not np:
+            for arr, (rp, rows, cols) in zip(arrs, dmaps):
+                arr[:, :, rows[:, None], cols] = block[:, :, rp[:, None], rp]
+            return
+        _, hmaps = self._pair_maps(alpha, beta)
+        st = self.stager(xb)
+        for arr, (rp, _r, _c), (_p, rows, cols) in zip(arrs, dmaps, hmaps):
+            arr[:, :, rows[:, None], cols] = st.to_host(block[:, :, rp[:, None], rp])
 
     def get_pair(self, name, alpha, beta):
         """The dense pair block ``(alpha, beta)`` ``(nslices, nvol, nd, nd)``
-        of slot ``name``: a NEW array with exact zeros between sectors."""
+        of slot ``name`` on the store's module: a NEW array with exact zeros
+        between sectors."""
         arrs = self._arr(name)
-        _, maps = self._pair_maps(alpha, beta)
+        _, maps = self._pair_maps(alpha, beta, self.xp)
         P = self.nd
-        out = np.zeros((self.nslices, self.nvol, P, P), dtype=np.complex128)
+        out = self.xp.zeros((self.nslices, self.nvol, P, P), dtype=np.complex128)
         for arr, (rp, rows, cols) in zip(arrs, maps):
             out[:, :, rp[:, None], rp] = arr[:, :, rows[:, None], cols]
         return out
 
     def get_pair_full(self, name, alpha, beta, xp=None):
-        """:meth:`get_pair` (the full grid is stored); ``xp`` must be None or
-        numpy."""
-        self._host_only("get_pair_full", xp)
-        return self.get_pair(name, alpha, beta)
+        """:meth:`get_pair` (the full grid is stored) on the module ``xp``
+        (None: the store's). Across modules the sector pieces of the pair
+        cross through the stager and are expanded on ``xp``."""
+        self._check_module("get_pair_full", xp)
+        if xp is None or xp is self.xp:
+            return self.get_pair(name, alpha, beta)
+        arrs = self._arr(name)
+        src, dst = self.xp, xp
+        _, smaps = self._pair_maps(alpha, beta, src)
+        _, dmaps = self._pair_maps(alpha, beta, dst)
+        P = self.nd
+        if src is np:
+            move = self.stager(dst).to_device
+        else:
+            move = self.stager(src).to_host
+        out = dst.zeros((self.nslices, self.nvol, P, P), dtype=np.complex128)
+        for arr, (_p, rows, cols), (rp, _r, _c) in zip(arrs, smaps, dmaps):
+            out[:, :, rp[:, None], rp] = move(arr[:, :, rows[:, None], cols])
+        return out
 
     # -- frequency batches -------------------------------------------------
     def packed(self, name):
@@ -3725,19 +4288,30 @@ class PackedBondBlockStore:
 
     def get_freq_batch(self, name, l0, l1):
         """The slices ``l0 ... l1 - 1`` of slot ``name`` as
-        :class:`PackedArrays` of VIEWS."""
+        :class:`PackedArrays` of VIEWS (on the store's module)."""
         l0, l1 = self._range(l0, l1)
         return PackedArrays(self.sector_map, tuple(b[l0:l1] for b in self._arr(name)))
 
     def get_freq_batch_on(self, name, l0, l1, xp):
-        """:meth:`get_freq_batch`; ``xp`` must be None or numpy."""
-        self._host_only("get_freq_batch_on", xp)
-        return self.get_freq_batch(name, l0, l1)
+        """:meth:`get_freq_batch` on the module ``xp``: the views themselves
+        on the store's module (or ``xp`` None), otherwise new arrays moved
+        sector block by sector block through the stager."""
+        self._check_module("get_freq_batch_on", xp)
+        batch = self.get_freq_batch(name, l0, l1)
+        if xp is None or xp is self.xp:
+            return batch
+        if self.xp is np:
+            move = self.stager(xp).to_device
+        else:
+            move = self.stager(self.xp).to_host
+        return PackedArrays(self.sector_map, tuple(move(b) for b in batch.blocks))
 
     def put_freq_batch(self, name, l0, l1, batch):
         """Copy :class:`PackedArrays` ``batch`` (the store's sector map,
-        leading shape ``(l1 - l0, nvol)``) into the slices ``l0 ... l1 - 1``
-        of slot ``name``."""
+        leading shape ``(l1 - l0, nvol)``, either module) into the slices
+        ``l0 ... l1 - 1`` of slot ``name``: a device batch into a host
+        store through the stager, sector block by sector block; a host
+        batch into a device store by one copy per block."""
         arrs = self._arr(name)
         l0, l1 = self._range(l0, l1)
         if not (isinstance(batch, PackedArrays)
@@ -3746,8 +4320,17 @@ class PackedBondBlockStore:
             raise ValueError("PackedBondBlockStore.put_freq_batch: the batch of '{}' must be "
                              "PackedArrays of the store's sector map with leading shape {}"
                              .format(name, (l1 - l0, self.nvol)))
-        for dst, src in zip(arrs, batch.blocks):
-            dst[l0:l1] = src
+        xb = batch.xp
+        if xb is self.xp:
+            for dst, src in zip(arrs, batch.blocks):
+                dst[l0:l1] = src
+        elif self.xp is np:
+            st = self.stager(xb)
+            for dst, src in zip(arrs, batch.blocks):
+                st.copy_to_host(src, dst[l0:l1])
+        else:
+            for dst, src in zip(arrs, batch.blocks):
+                dst[l0:l1] = _bk.to_device(src, self.xp)
 
     def grid_index(self, s0, s1):
         """The grid index ``l`` of the stored slices ``s0 ... s1 - 1`` (the
@@ -3755,13 +4338,21 @@ class PackedBondBlockStore:
         return np.arange(int(s0), int(s1), dtype=np.int64)
 
     def to_host(self):
-        """The identity (the store is host memory)."""
+        """Move every slot of a device store to host memory, slot by slot
+        through the pinned stager (at most one slot is held twice); the
+        store's module becomes numpy. The identity for a host store."""
+        if self.xp is np:
+            return None
+        st = self.stager(self.xp)
+        for name in list(self._arrays):
+            self._arrays[name] = tuple(st.to_host(b) for b in self._arrays[name])
+        self.xp = np
         return None
 
     # -- ownership ---------------------------------------------------------
     def detach(self, name):
         """Remove slot ``name`` and return it as an owned
-        :class:`PackedArrays`."""
+        :class:`PackedArrays` (on the store's module)."""
         self._refuse_alias(name, "detach")
         arrs = self._arr(name)
         del self._arrays[name]
@@ -3784,24 +4375,40 @@ class PackedBondBlockStore:
     def release(self):
         self._arrays.clear()
         self._released = True
+        if self._stager is not None:
+            self._stager.release()
+            self._stager = None
 
 
-def open_store(plan, sector_map=None):
+def open_store(plan, sector_map=None, *, xp=np, copy_workers=1):
     """The block store of an admission plan: ``flex_bond.BondBlockStore(
     plan.nslices, plan.nvol, plan.ND, plan.nd**2, plan.slots,
     dict(plan.aliases))`` for a dense plan (no sector map), a
     :class:`PackedBondBlockStore` on ``sector_map`` (required; its ``B`` and
     ``nd`` must be the plan's) for an ``sz_packed`` plan. The plan carries no
     channel ``reverse``; the bubble checks the store's map against the bond
-    channels it is called with."""
+    channels it is called with.
+
+    ``xp`` is the compute module: a plan of placement ``"device"`` puts the
+    store on it (it must be the CuPy module); otherwise the store is host
+    memory (its stager serves a device ``xp`` on first use).
+    ``copy_workers`` is passed to the store (the threads of its staged host
+    copies)."""
     if not isinstance(plan, SOBondPlan):
         raise ValueError("open_store: plan must be a SOBondPlan (plan_so_bond), got {}"
                          .format(type(plan).__name__))
+    if plan.placement == "device":
+        if not _is_cupy(xp):
+            raise ValueError("open_store: a device plan needs the CuPy module")
+        module = xp
+    else:
+        module = np
     if plan.layout == "dense":
         if sector_map is not None:
             raise ValueError("open_store: a dense plan takes no sector map")
         return flex_bond.BondBlockStore(plan.nslices, plan.nvol, plan.ND, plan.nd ** 2,
-                                        plan.slots, dict(plan.aliases))
+                                        plan.slots, dict(plan.aliases), xp=module,
+                                        copy_workers=copy_workers)
     if sector_map is None:
         raise ValueError("open_store: an sz_packed plan needs the sector map (sz_sector_map)")
     if not isinstance(sector_map, SectorMap):
@@ -3811,7 +4418,7 @@ def open_store(plan, sector_map=None):
         raise ValueError("open_store: the sector map (B = {}, nd = {}) is not the plan's (B = {}, "
                          "nd = {})".format(sector_map.B, sector_map.nd, plan.B, plan.nd))
     return PackedBondBlockStore(plan.nslices, plan.nvol, sector_map, plan.slots,
-                                dict(plan.aliases))
+                                dict(plan.aliases), xp=module, copy_workers=copy_workers)
 
 
 # ---------------------------------------------------------------------------
@@ -3893,7 +4500,7 @@ def _bubble_on_geom(green_kw, green0_tail, beta, geom, *, plan, freq, sink):
                          .format(type(plan).__name__))
     if freq not in ("static", "all"):
         raise ValueError("so_bond_bubble: freq must be 'static' or 'all', got {!r}".format(freq))
-    shape = tuple(np.shape(green_kw))
+    shape = _shape_of(green_kw)
     if len(shape) != 5 or shape[0] != 1 or shape[2] != geom.nvol or shape[3] != shape[4]:
         raise ValueError("so_bond_bubble: green_kw must have shape (1, nmat, {}, nd, nd), got {}"
                          .format(geom.nvol, shape))
@@ -3966,7 +4573,7 @@ def _bubble_on_geom(green_kw, green0_tail, beta, geom, *, plan, freq, sink):
 
 
 def so_bond_dress(X, gamma_b, *, plan, l0, spatial_shape, cond_tol=bond_channels._BOND_COND_FLOOR,
-                  diagnostics=None):
+                  diagnostics=None, guard_method="auto", guard_exact="always", stats=None):
     """The RPA dressing of a batch of spinful code bubbles:
 
     ``chi_B(q, i nu) = [1 + chibar_B(q, i nu) Gamma_B(q)]^{-1} chibar_B(q, i nu)``
@@ -4000,32 +4607,59 @@ def so_bond_dress(X, gamma_b, *, plan, l0, spatial_shape, cond_tol=bond_channels
     refusal is the ``bond_channels.BondConditioningError`` of
     ``dress_batch`` for the same block, its message followed by ``" (S_z
     sector of sigma_min: <s>; of sigma_max: <s'>)"`` (the second clause
-    omitted when the two sectors are the same). Like the dense call, the
-    packed guard always decomposes every block exactly on the host: there
-    is no ``guard_method``, ``guard_freqs`` or warn policy.
+    omitted when the two sectors are the same).
+
+    Array modules. ``X`` and ``gamma_b`` are on one module (numpy or CuPy;
+    a mix is refused) and the result is on it. ``guard_method`` is that of
+    ``dress_batch``: ``"auto"`` resolves through
+    ``bond_channels._resolve_guard_method`` (numpy: ``"svd"``, CuPy:
+    ``"interval"``). ``"svd"`` decomposes every guarded block on the host
+    (on a device batch: every block is gathered to the host -- the run
+    without device guard rows). ``"interval"`` bounds the singular values
+    on the batch's module and decomposes on the host only the blocks that
+    can hold the minimum; it reproduces the ``"svd"`` outputs. Packed,
+    under ``"interval"``, the per-sector intervals are combined by
+    :func:`combine_sector_intervals` (:func:`_dress_packed_interval`).
+    ``guard_exact`` (``"always"`` or ``"decide"``) matters only under
+    ``"interval"``: under ``"decide"`` a batch whose interval alone proves
+    that no block can fail is not decomposed and its ``cond_min`` is a
+    ``bond_channels.GuardBracket``; dense, its ``index`` is ``l * nvol +
+    q`` on the full grid (``dress_batch``), packed ``(l - l0) * nvol + q``
+    within the batch. ``stats`` (a dict, optional) accumulates
+    ``guard_exact_blocks`` and ``guard_blocks`` as ``dress_batch`` does.
+    With the defaults on numpy the host computation is unchanged.
 
     ``diagnostics`` (a dict, optional) receives ``cond_min``, the guard
-    score (``None`` without a guard); packed, also ``sigma_min_sector`` and
-    ``sigma_max_sector``, the sectors (``"0"``, ``"+1"``, ``"-1"``) of the
-    two singular values at the worst ``(l, q)`` (``None`` without a guard).
+    score (``None`` without a guard; a ``GuardBracket`` when the interval
+    decided); packed, also ``sigma_min_sector`` and ``sigma_max_sector``,
+    the sectors (``"0"``, ``"+1"``, ``"-1"``) of the two singular values at
+    the worst ``(l, q)`` (``None`` without a guard or with a bracket).
     """
     return _dress_impl(X, gamma_b, plan=plan, l0=l0, spatial_shape=spatial_shape,
-                       cond_tol=cond_tol, diagnostics=diagnostics)
+                       cond_tol=cond_tol, diagnostics=diagnostics, guard_method=guard_method,
+                       guard_exact=guard_exact, stats=stats)
 
 
-def _dress_impl(X, gamma_b, *, plan, l0, spatial_shape, cond_tol, diagnostics):
+def _dress_impl(X, gamma_b, *, plan, l0, spatial_shape, cond_tol, diagnostics,
+                guard_method="auto", guard_exact="always", stats=None):
     """:func:`so_bond_dress` (same checks and result, ``diagnostics`` as
     there). The dressing needs no geometry: only ``ND`` (dense) or the
     sector map of ``X`` (packed) and the mesh shape."""
     if not isinstance(plan, SOBondPlan):
         raise ValueError("so_bond_dress: plan must be a SOBondPlan (plan_so_bond), got {}"
                          .format(type(plan).__name__))
+    if guard_method not in bond_channels._GUARD_METHODS:
+        raise ValueError("so_bond_dress: guard_method must be one of {}, got {!r}"
+                         .format(list(bond_channels._GUARD_METHODS), guard_method))
+    if guard_exact not in bond_channels._GUARD_EXACT_MODES:
+        raise ValueError("so_bond_dress: guard_exact must be one of {}, got {!r}"
+                         .format(list(bond_channels._GUARD_EXACT_MODES), guard_exact))
     if isinstance(X, PackedArrays):
         layout = "sz_packed"
         shape = X.lead_shape + (X.sector_map.ND, X.sector_map.ND)
     else:
         layout = "dense"
-        shape = tuple(np.shape(X))
+        shape = _shape_of(X)
     if len(shape) != 4 or shape[2] != shape[3]:
         raise ValueError("so_bond_dress: X must be a batch (nb, nvol, ND, ND), got shape {}"
                          .format(shape))
@@ -4033,21 +4667,118 @@ def _dress_impl(X, gamma_b, *, plan, l0, spatial_shape, cond_tol, diagnostics):
     if isinstance(X, PackedArrays) != isinstance(gamma_b, PackedArrays):
         raise ValueError("so_bond_dress: X and gamma_b must both be PackedArrays or both dense "
                          "arrays")
+    xp = X.xp if layout == "sz_packed" else _bk.array_module_of(X)
+    xp_g = gamma_b.xp if layout == "sz_packed" else _bk.array_module_of(gamma_b)
+    if xp_g is not xp:
+        raise ValueError("so_bond_dress: gamma_b is on the array module {}, X on {}".format(
+            _module_name(xp_g), _module_name(xp)))
     if layout == "sz_packed":
-        return _dress_packed(X, gamma_b, nmat=plan.nmat, l0=l0, spatial_shape=spatial_shape,
-                             cond_tol=cond_tol, diagnostics=diagnostics)
-    for arg, arr in (("X", X), ("gamma_b", gamma_b)):
-        if not np.isfinite(arr).all():
-            raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
+        method = bond_channels._resolve_guard_method(guard_method, xp, np.complex128)
+        if xp is np and method == "svd":
+            # the host path, unchanged
+            out = _dress_packed(X, gamma_b, nmat=plan.nmat, l0=l0, spatial_shape=spatial_shape,
+                                cond_tol=cond_tol, diagnostics=diagnostics)
+            if stats is not None and cond_tol is not None:
+                n = X.lead_shape[0] * X.lead_shape[1]
+                stats["guard_exact_blocks"] = stats.get("guard_exact_blocks", 0) + n
+                stats["guard_blocks"] = stats.get("guard_blocks", 0) + n
+            return out
+        return _dress_packed_interval(X, gamma_b, nmat=plan.nmat, l0=l0,
+                                      spatial_shape=spatial_shape, cond_tol=cond_tol,
+                                      diagnostics=diagnostics,
+                                      guard_exact=guard_exact if method == "interval" else None,
+                                      stats=stats, xp=xp)
+    if xp is np:
+        for arg, arr in (("X", X), ("gamma_b", gamma_b)):
+            if not np.isfinite(arr).all():
+                raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
+    else:
+        for arg, arr in (("X", X), ("gamma_b", gamma_b)):
+            if not bool(_bk.to_host(xp.all(xp.isfinite(arr)))):
+                raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
+    kw = {}
+    if (guard_method, guard_exact, stats) != ("auto", "always", None):
+        kw = dict(guard_method=guard_method, guard_exact=guard_exact, stats=stats)
     chi, cond_min = bond_channels.dress_batch(X, gamma_b, "spinful", l0=l0, nmat=plan.nmat,
-                                              spatial_shape=spatial_shape, cond_tol=cond_tol)
+                                              spatial_shape=spatial_shape, cond_tol=cond_tol,
+                                              **kw)
     if diagnostics is not None:
         diagnostics["cond_min"] = cond_min
     return chi
 
 
-def _dress_packed(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics):
-    """The packed branch of :func:`_dress_impl` (see :func:`so_bond_dress`)."""
+def combine_sector_intervals(intervals):
+    """The :class:`bond_channels.GuardInterval` of the dense block from those
+    of its S_z sector blocks (one interval per sector, each over the same
+    ``n`` blocks ``(l, q)``). The singular values of the dense block are the
+    union of the sectors', so its ``sigma_min`` (``sigma_max``) is the
+    minimum (maximum) over the sectors and lies in ``[min_s low_s, min_s
+    up_s]`` (``[max_s low_s, max_s up_s]``); a block is valid only where
+    every sector's interval is valid. ``rho`` is the largest sector
+    residual (``nan`` where any is ``nan``)."""
+    intervals = tuple(intervals)
+    if not intervals:
+        raise ValueError("combine_sector_intervals: no sector interval")
+    n = intervals[0].valid.shape[0]
+    if any(iv.valid.shape[0] != n for iv in intervals):
+        raise ValueError("combine_sector_intervals: the sector intervals cover different "
+                         "numbers of blocks ({})".format([iv.valid.shape[0] for iv in intervals]))
+
+    def stack(field):
+        return np.stack([np.asarray(getattr(iv, field)) for iv in intervals])
+
+    return bond_channels.GuardInterval(
+        sigma_max_low=stack("sigma_max_low").max(axis=0),
+        sigma_max_up=stack("sigma_max_up").max(axis=0),
+        sigma_min_low=stack("sigma_min_low").min(axis=0),
+        sigma_min_up=stack("sigma_min_up").min(axis=0),
+        rho=stack("rho").max(axis=0),
+        valid=stack("valid").all(axis=0))
+
+
+def _global_extremes(smin, smax):
+    """``(sigma_min, sigma_max)`` per block of the dense block from the
+    per-sector singular values ``smin`` / ``smax`` ``(n_sectors, n)``: the
+    minimum and the maximum over the sectors (an absent sector holds
+    ``+inf`` / ``-inf``)."""
+    return smin.min(axis=0), smax.max(axis=0)
+
+
+def _packed_scores(smin, smax):
+    """``(gmin, gmax, ratio, pole, score)`` per block from the per-sector
+    singular values (the two criteria of
+    ``bond_channels.bond_conditioning_score`` on the dense block)."""
+    gmin, gmax = _global_extremes(smin, smax)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = gmin / gmax
+    ratio = np.where(np.isfinite(ratio), ratio, 0.0)
+    pole = gmin / np.maximum(1.0, gmax)
+    pole = np.where(np.isfinite(pole), pole, 0.0)
+    return gmin, gmax, ratio, pole, np.minimum(ratio, pole)
+
+
+def _packed_refusal(*, cond_min, i, ratio, pole, smin, smax, s_min, s_max, l0, nvol, Ny, Nz,
+                    nmat, cond_tol):
+    """Raise the refusal of the packed guard at the batch-flattened block
+    ``i`` (see :func:`so_bond_dress`)."""
+    l, q = l0 + i // nvol, i % nvol
+    qx, rem = divmod(q, Ny * Nz)
+    qy, qz = divmod(rem, Nz)
+    worst = (cond_min, i, float(ratio), float(pole), float(smin), float(smax))
+    cause = bond_channels._conditioning_refusal("spinful", worst, cond_tol, 1, 1)
+    where = ("sigma_min: {}".format(s_min) if s_min == s_max else
+             "sigma_min: {}; of sigma_max: {}".format(s_min, s_max))
+    raise bond_channels.BondConditioningError(
+        bond_channels._dress_refusal_text("spinful", l, nmat, (qx, qy, qz))
+        + " (S_z sector of {})".format(where),
+        channel="spinful", iq=q, q=(qx, qy, qz), l=l, worst=cond_min,
+        ratio=worst[2], pole=worst[3], smin=worst[4], smax=worst[5],
+        cond_tol=cond_tol) from cause
+
+
+def _check_packed_dress(X, gamma_b, spatial_shape):
+    """``(sm, nb, nvol, Ny, Nz)`` after the argument checks of the packed
+    dressing."""
     sm = X.sector_map
     nb, nvol = X.lead_shape
     if not _same_sector_map(gamma_b.sector_map, sm):
@@ -4058,6 +4789,13 @@ def _dress_packed(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics)
     Nx, Ny, Nz = (int(x) for x in spatial_shape)
     if Nx * Ny * Nz != nvol:
         raise ValueError("so_bond_dress: prod(spatial_shape) != nvol")
+    return sm, nb, nvol, Ny, Nz
+
+
+def _dress_packed(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics):
+    """The packed branch of :func:`_dress_impl` on the host with every block
+    decomposed (see :func:`so_bond_dress`)."""
+    sm, nb, nvol, Ny, Nz = _check_packed_dress(X, gamma_b, spatial_shape)
     for arg, arr in (("X", X), ("gamma_b", gamma_b)):
         if not all(np.isfinite(b).all() for b in arr.blocks):
             raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
@@ -4080,35 +4818,110 @@ def _dress_packed(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics)
             n = mat.shape[-1]
             sv = np.linalg.svd(mat.reshape(nb * nvol, n, n), compute_uv=False)
             smin[s], smax[s] = sv[:, -1], sv[:, 0]
-        gmin, gmax = smin.min(axis=0), smax.max(axis=0)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = gmin / gmax
-        ratio = np.where(np.isfinite(ratio), ratio, 0.0)
-        pole = gmin / np.maximum(1.0, gmax)
-        pole = np.where(np.isfinite(pole), pole, 0.0)
-        score = np.minimum(ratio, pole)
+        gmin, gmax, ratio, pole, score = _packed_scores(smin, smax)
         i = int(np.argmin(score))
         cond_min = float(score[i])
         s_min = SECTOR_ORDER[int(np.argmin(smin[:, i]))]
         s_max = SECTOR_ORDER[int(np.argmax(smax[:, i]))]
         if cond_min <= cond_tol:
-            l, q = l0 + i // nvol, i % nvol
-            qx, rem = divmod(q, Ny * Nz)
-            qy, qz = divmod(rem, Nz)
-            worst = (cond_min, i, float(ratio[i]), float(pole[i]), float(gmin[i]),
-                     float(gmax[i]))
-            cause = bond_channels._conditioning_refusal("spinful", worst, cond_tol, 1, 1)
-            where = ("sigma_min: {}".format(s_min) if s_min == s_max else
-                     "sigma_min: {}; of sigma_max: {}".format(s_min, s_max))
-            raise bond_channels.BondConditioningError(
-                bond_channels._dress_refusal_text("spinful", l, nmat, (qx, qy, qz))
-                + " (S_z sector of {})".format(where),
-                channel="spinful", iq=q, q=(qx, qy, qz), l=l, worst=cond_min,
-                ratio=worst[2], pole=worst[3], smin=worst[4], smax=worst[5],
-                cond_tol=cond_tol) from cause
+            _packed_refusal(cond_min=cond_min, i=i, ratio=ratio[i], pole=pole[i], smin=gmin[i],
+                            smax=gmax[i], s_min=s_min, s_max=s_max, l0=l0, nvol=nvol, Ny=Ny,
+                            Nz=Nz, nmat=nmat, cond_tol=cond_tol)
     out = PackedArrays.zeros(sm, (nb, nvol))
     for s, mat in mats.items():
         out.blocks[s][...] = np.linalg.solve(mat, X.blocks[s])
+    if diagnostics is not None:
+        diagnostics["cond_min"] = cond_min
+        diagnostics["sigma_min_sector"] = s_min
+        diagnostics["sigma_max_sector"] = s_max
+    return out
+
+
+def _dress_packed_interval(X, gamma_b, *, nmat, l0, spatial_shape, cond_tol, diagnostics,
+                           guard_exact, stats, xp):
+    """The packed dressing on the array module ``xp`` of ``X`` (numpy or
+    CuPy) with the conditioning guard of :func:`so_bond_dress`:
+
+    * per sector ``mat_s = X_s Gamma_s + 1`` on ``xp``;
+    * ``guard_exact`` ``"always"`` / ``"decide"`` (the interval guard): per
+      sector :func:`bond_channels.bond_conditioning_interval`, combined by
+      :func:`combine_sector_intervals`; under ``"decide"``
+      :func:`bond_channels.interval_decides_pass` with the LARGEST sector
+      dimension may pass the batch without any decomposition
+      (``cond_min`` is then a ``GuardBracket`` with the batch-flattened
+      index ``(l - l0) * nvol + q``); otherwise the blocks of
+      :func:`bond_channels.select_exact_blocks` are gathered per sector
+      with a DEVICE index (``mat_s[xp.asarray(idx)]``), copied to the host
+      and decomposed there; the global ``sigma_min`` / ``sigma_max`` of a
+      block are the minimum / maximum over its sectors
+      (:func:`_global_extremes`) and the score and the refusal are those
+      of :func:`_dress_packed`;
+    * ``guard_exact = None``: every block is copied to the host and
+      decomposed (the ``"svd"`` guard, no device guard workspace);
+    * ``xp.linalg.solve`` per sector.
+
+    On numpy under ``"always"`` the result, ``cond_min`` and the sectors
+    are bitwise those of :func:`_dress_packed`."""
+    sm, nb, nvol, Ny, Nz = _check_packed_dress(X, gamma_b, spatial_shape)
+    for arg, arr in (("X", X), ("gamma_b", gamma_b)):
+        for b in arr.blocks:
+            if not bool(_bk.to_host(xp.all(xp.isfinite(b)))):
+                raise NonFiniteError("so_bond_dress: {} has non-finite entries".format(arg))
+    cm = _consumer_map("dress_sectors", sm)
+    sectors = [SECTOR_ORDER.index(name) for name in cm.sector_order]
+    mats = {}
+    for s in sectors:
+        mat = xp.matmul(X.blocks[s], gamma_b.blocks[s][None])
+        idx = xp.arange(mat.shape[-1])
+        mat[..., idx, idx] += 1.0
+        mats[s] = mat
+    n_blk = nb * nvol
+    cond_min = s_min = s_max = None
+    if cond_tol is not None:
+        flat = {s: mat.reshape(n_blk, mat.shape[-1], mat.shape[-1]) for s, mat in mats.items()
+                if mat.shape[-1] > 0}
+        bracket = None
+        if guard_exact is None:
+            idx = np.arange(n_blk, dtype=np.int64)
+        else:
+            combined = combine_sector_intervals(
+                [bond_channels.bond_conditioning_interval(m, xp) for m in flat.values()])
+            if guard_exact == "decide":
+                bracket = bond_channels.interval_decides_pass(
+                    combined, cond_tol, max(m.shape[-1] for m in flat.values()))
+            if bracket is None:
+                idx = bond_channels.select_exact_blocks(combined)
+        if bracket is not None:
+            cond_min = bracket
+            if stats is not None:
+                stats["guard_exact_blocks"] = stats.get("guard_exact_blocks", 0)
+                stats["guard_blocks"] = stats.get("guard_blocks", 0) + n_blk
+        else:
+            n_e = int(idx.shape[0])
+            smin = np.full((len(SECTOR_ORDER), n_e), np.inf)
+            smax = np.full((len(SECTOR_ORDER), n_e), -np.inf)
+            idx_d = None if guard_exact is None else xp.asarray(idx)
+            for s, m in flat.items():
+                g = _bk.to_host(m if idx_d is None else m[idx_d])
+                sv = np.linalg.svd(g, compute_uv=False)
+                smin[s], smax[s] = sv[:, -1], sv[:, 0]
+            del idx_d
+            gmin, gmax, ratio, pole, score = _packed_scores(smin, smax)
+            j = int(np.argmin(score))
+            i = int(idx[j])
+            cond_min = float(score[j])
+            s_min = SECTOR_ORDER[int(np.argmin(smin[:, j]))]
+            s_max = SECTOR_ORDER[int(np.argmax(smax[:, j]))]
+            if stats is not None:
+                stats["guard_exact_blocks"] = stats.get("guard_exact_blocks", 0) + n_e
+                stats["guard_blocks"] = stats.get("guard_blocks", 0) + n_blk
+            if cond_min <= cond_tol:
+                _packed_refusal(cond_min=cond_min, i=i, ratio=ratio[j], pole=pole[j],
+                                smin=gmin[j], smax=gmax[j], s_min=s_min, s_max=s_max, l0=l0,
+                                nvol=nvol, Ny=Ny, Nz=Nz, nmat=nmat, cond_tol=cond_tol)
+    out = PackedArrays.zeros(sm, (nb, nvol), xp=xp)
+    for s, mat in mats.items():
+        out.blocks[s][...] = xp.linalg.solve(mat, X.blocks[s])
     if diagnostics is not None:
         diagnostics["cond_min"] = cond_min
         diagnostics["sigma_min_sector"] = s_min
@@ -4261,7 +5074,45 @@ def _blocks(a):
 
 def _shares(a, b):
     """Whether any block of ``a`` shares memory with any block of ``b``."""
-    return any(np.shares_memory(x, y) for x in _blocks(a) for y in _blocks(b))
+    return any(_may_share(x, y) for x in _blocks(a) for y in _blocks(b))
+
+
+def _may_share(a, b):
+    """Whether arrays ``a`` and ``b`` share memory: ``np.shares_memory`` on
+    numpy; on CuPy ``xp.shares_memory`` when the module has it and answers,
+    else the overlap of the address ranges the two arrays span (a
+    conservative test). Arrays on different modules never share."""
+    xp = _bk.array_module_of(a)
+    if _bk.array_module_of(b) is not xp:
+        return False
+    if xp is np:
+        return np.shares_memory(a, b)
+    fn = getattr(xp, "shares_memory", None)
+    if fn is not None:
+        try:
+            return bool(fn(a, b))
+        except NotImplementedError:
+            pass
+    # fails closed: interleaved strided views of one buffer (d[:, ::2] and
+    # d[:, 1::2]) overlap in their address ranges and are reported as
+    # sharing, so a legal ``out`` may be refused but an aliasing one never
+    # passes
+    ra, rb = _address_range(a), _address_range(b)
+    return ra is not None and rb is not None and ra[0] < rb[1] and rb[0] < ra[1]
+
+
+def _address_range(a):
+    """``[low, high)`` of the bytes a device array spans (``None`` when
+    empty), from ``data.ptr``, the shape and the strides."""
+    low = high = int(a.data.ptr)
+    for n, st in zip(a.shape, a.strides):
+        if n == 0:
+            return None
+        if st >= 0:
+            high += (n - 1) * st
+        else:
+            low += (n - 1) * st
+    return low, high + a.itemsize
 
 
 def _parts_packed(gamma_b, chi_b, geom, *, plan):

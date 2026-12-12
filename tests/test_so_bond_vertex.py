@@ -544,8 +544,9 @@ class TestMeshAndPlan(unittest.TestCase):
                 (dict(half_grid=True), "plan_so_bond: the half bosonic grid is not available on "
                                        "the spin-orbital bond path"),
                 (dict(placement_request="device"),
-                 "plan_so_bond: placement_request must be 'host' on the spin-orbital bond path, "
-                 "got 'device'"),
+                 "plan_so_bond: a device store needs compute = 'device'"),
+                (dict(placement_request="gpu"),
+                 "plan_so_bond: placement_request must be 'host' or 'device', got 'gpu'"),
                 (dict(nd=3), "plan_so_bond: nd must be a positive even integer (2·norb_phys), "
                              "got 3"),
                 (dict(nb=0), "plan_so_bond: nb must be a positive integer, got 0"),

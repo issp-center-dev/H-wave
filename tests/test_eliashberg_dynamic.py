@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _min_input(**eli):
@@ -798,11 +799,7 @@ def test_iteration_spectral_shift_labels_eigenvalue_dat(tmp_path):
 def test_kernel_cupy_matches_numpy():
     """The dynamic kernel applied to cupy arrays (GPU) must reproduce the
     numpy result to fp64 round-off, and stay on the device."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
     from hwave.solver.eliashberg import dynamic as ed
     norb, Nx, Ny, Nz, nmat = 2, 4, 2, 1, 8
     beta = 7.0
@@ -882,11 +879,7 @@ def test_solve_dynamic_gpu_falls_back_without_cupy(tmp_path, monkeypatch,
 
 def test_solve_dynamic_gpu_end_to_end_matches_cpu(tmp_path):
     """gpu=true with a real CUDA device must reproduce the CPU lambda."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
     import os
     from hwave.solver.eliashberg import dynamic as ed
     input_dir = str(tmp_path / "input")

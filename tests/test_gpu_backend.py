@@ -3,6 +3,7 @@ import logging
 
 import numpy as np
 import pytest
+from tests.gpu_requirement import gpu_or_skip
 
 
 def test_get_backend_cpu_returns_numpy():
@@ -82,13 +83,7 @@ def test_get_backend_non_strict_still_falls_back(monkeypatch, caplog):
 
 
 def test_get_backend_gpu_active_with_cupy():
-    cupy = pytest.importorskip("cupy")
-    try:
-        ndev = cupy.cuda.runtime.getDeviceCount()
-    except Exception:
-        ndev = 0
-    if ndev == 0:
-        pytest.skip("cupy installed but no CUDA device")
+    cupy = gpu_or_skip()
     from hwave.solver import backend
     xp, gpu_active = backend.get_backend(True)
     assert xp is cupy
@@ -107,11 +102,8 @@ def test_to_host_numpy_passthrough():
 
 
 def test_array_module_and_to_host_cupy():
-    cupy = pytest.importorskip("cupy")
-    try:
-        a = cupy.arange(4.0)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
+    a = cupy.arange(4.0)
     from hwave.solver import backend
     assert backend.array_module_of(a) is cupy
     back = backend.to_host(a)
@@ -148,11 +140,7 @@ def test_matsubara_transforms_cupy_match_numpy():
     """The matsubara transforms must give identical results (up to fp64
     round-off) on cupy arrays, since the dynamic Eliashberg GPU kernel calls
     them on device arrays."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
     from hwave.solver import matsubara as ms
     rng = np.random.default_rng(2)
     arr = rng.standard_normal((3, 8, 5)) + 1j * rng.standard_normal((3, 8, 5))

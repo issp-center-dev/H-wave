@@ -9,6 +9,7 @@ import os
 
 import numpy as np
 import pytest
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _run_rpa(gpu=False, calc_type="ring", Lx=4, Ly=4, Nmat=32, T=2.0, mu=0.0,
@@ -49,11 +50,7 @@ def _run_rpa(gpu=False, calc_type="ring", Lx=4, Ly=4, Nmat=32, T=2.0, mu=0.0,
 
 
 def _skip_without_device():
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
 
 
 def test_rpa_gpu_falls_back_without_cupy(monkeypatch, caplog):

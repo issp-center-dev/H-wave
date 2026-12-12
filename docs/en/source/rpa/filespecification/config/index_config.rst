@@ -85,9 +85,11 @@ that has no effect under the current settings.
     interactions only (an off-site declaration is refused);
   - ``longitudinal_bond_channels = true`` is supported: off-site rows of
     every type are accepted (a complex coefficient on ``PairHop`` only) and
-    their exchange is resolved exactly on the bond channels. It runs on the
-    CPU (``gpu = true`` is ignored with a WARNING; ``gpu_required = true``
-    and ``longitudinal_bond_store = "device"`` are refused), writes the
+    their exchange is resolved exactly on the bond channels. With ``gpu =
+    true`` it runs on the GPU, with ``gpu_required`` and
+    ``longitudinal_bond_store`` (**behaviour change**: earlier versions
+    ignored ``gpu = true`` with a warning and ran on the host; see
+    :ref:`flex_so_bond_gpu`), writes the
     spin-orbital bond archive (schema 4) of the final Green function with
     ``longitudinal_bond_output_full = true`` (``[file.output] green`` is
     then required; see :ref:`flex_so_bond_archive`), takes no in-process
@@ -384,19 +386,23 @@ that has no effect under the current settings.
   not SU(2) symmetric; requires ``flex_hartree_fock = true``,
   ``calc_scheme = "general"``, a spin-free system (or, with
   ``enable_spin_orbital = true``, the spin-orbital FLEX with bond channels
-  of :ref:`flex_so_bond_tutorial`, where the GPU and pairing options below
-  are not available and the archive is the spin-orbital bond archive of
+  of :ref:`flex_so_bond_tutorial`, where the pairing options below are
+  not available, the GPU path is the one of :ref:`flex_so_bond_gpu` and
+  the archive is the spin-orbital bond archive of
   :ref:`flex_so_bond_archive`), the uniform Matsubara grid, no
   sublattice and an even ``Nmat``; see :ref:`flex_bond_hf`).
-  With ``longitudinal_bond_channels = true``
+  In the non-spin-orbital path, with ``longitudinal_bond_channels = true``
   (which requires ``flex_hartree_fock = true``) and ``gpu = true``,
   the dressing, the effective interaction and the self-energy
   transport run on the GPU (CuPy); the bond arrays stay in host memory
+  (unless ``longitudinal_bond_store`` puts them on the device)
   and one frequency batch is transferred at a time; the batch is
   chosen against both the host cap and the free device memory
   (``longitudinal_bond_freq_batch`` overrides both, see there). Results
-  agree with the CPU path to round-off; the outputs record
+  agree with the CPU path to round-off; the outputs of that path record
   ``longitudinal_bond_device`` and ``longitudinal_bond_nb``. The
+  spin-orbital path has its own GPU admission and run members
+  (:ref:`flex_so_bond_gpu`). The
   bond-specific companions below keep their meaning;
   ``longitudinal_bond_output_full`` and ``longitudinal_bond_freq_batch``
   are FLEX-only.
@@ -467,8 +473,9 @@ that has no effect under the current settings.
   member). The default does not depend on ``gpu``. Ignored with a
   warning unless ``longitudinal_bond_channels = true``. With
   ``enable_spin_orbital = true`` (FLEX) only ``"all"`` is accepted
-  (``"static"`` is refused: the spin-orbital dressing decomposes every block
-  exactly); see :ref:`flex_so_bond_tutorial`.
+  (``"static"`` is refused: the spin-orbital dressing guards every bosonic
+  frequency, exactly on the host and with the conditioning interval on the
+  device; see :ref:`flex_so_bond_gpu`); see :ref:`flex_so_bond_tutorial`.
 
 - ``longitudinal_bond_guard_exact``
 
@@ -501,6 +508,12 @@ that has no effect under the current settings.
   behaviour of previous versions). The setting changes nothing on the
   CPU path, nor with ``longitudinal_bond_guard_freqs = "static"``.
   Ignored with a warning unless ``longitudinal_bond_channels = true``.
+  With ``enable_spin_orbital = true`` (FLEX) the same rule applies to a run
+  that computes on the device (in the packed layout the bounds are
+  combined over the :math:`S_z` sectors, and the ``guards:`` line reads
+  ``bond cond_min spinful in bracket ...``); a run that computes on the
+  host decomposes every block exactly and, when the key is set, logs one
+  INFO line that it has no effect. See :ref:`flex_so_bond_gpu`.
 
 - ``longitudinal_bond_cond_tol``
 
@@ -676,6 +689,25 @@ that has no effect under the current settings.
   the results at round-off level. The CPU path is unchanged (the store is
   always in host memory there). Ignored with a warning unless
   ``longitudinal_bond_channels = true``.
+
+  With ``enable_spin_orbital = true`` (FLEX, the spin-orbital FLEX with
+  bond channels) the values mean the same, with the admission of
+  :ref:`flex_so_bond_gpu`: ``"auto"`` keeps the store in device memory
+  when it fits there, otherwise keeps it in host memory and computes on
+  the device when that fits, and otherwise computes on the host (with a
+  WARNING);
+  ``"host"`` keeps the store in host memory and computes on the device,
+  and computes on the host (with a WARNING) when the device cannot hold
+  the rest of the working set; ``"device"`` is refused when the store
+  does not fit. With ``gpu_required = true`` every fallback to host
+  compute is refused instead, with the remedies (a smaller
+  ``longitudinal_bond_freq_batch``, ``Nmat`` or k grid, or ``gpu_required =
+  false``; a raised ``longitudinal_bond_memory_cap_gb`` when the host cap
+  is the limit). An out-of-memory failure while the store is
+  allocated on the device makes ``"auto"`` re-admit the store in host
+  memory with the computation still on the device; that re-admission
+  never switches to host compute (the run is refused when the store in
+  host memory does not fit either).
 
 - ``longitudinal_bond_pairing``
 
@@ -1018,6 +1050,25 @@ that has no effect under the current settings.
   ordinary GPU path; with ``longitudinal_bond_channels = true`` (which
   requires ``flex_hartree_fock = true``) the bond-resolved GPU path
   described under ``longitudinal_bond_channels`` above applies instead.
+  With ``enable_spin_orbital = true`` as well, the spin-orbital bond FLEX
+  runs on the GPU (:ref:`flex_so_bond_gpu`). **Behaviour change:** earlier
+  versions ignored ``gpu = true`` there with a warning and ran on the host.
+  With ``gpu_required = true`` a run of that path that would compute on
+  the host is refused.
+
+- ``gpu_required``
+
+  **Type :**
+  Boolean (default value is false)
+
+  **Description :**
+  Strict GPU mode; it acts only together with ``gpu = true`` (with ``gpu =
+  false`` the run uses the CPU and this key has no effect). When CuPy is not
+  installed or no usable CUDA device is found, the RPA or FLEX run stops
+  with an error instead of falling back to the CPU, so a large batch job
+  fails fast rather than running much longer on the CPU. For the
+  spin-orbital bond FLEX it also refuses a memory admission that would
+  compute on the host (:ref:`flex_so_bond_gpu`).
 
 - ``fft_workers``
 

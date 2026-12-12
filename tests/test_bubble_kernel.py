@@ -20,6 +20,7 @@ from tests.approx_util import assert_approx_array
 from hwave.solver import green as green_mod
 from hwave.solver import bubble as bubble_mod
 from tests.test_bond_channels import _bond_view
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _tiny_eig(nvol=4, p=2, seed=7):
@@ -2565,16 +2566,7 @@ class TestBubbleGpuParity(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        try:
-            import cupy
-        except ImportError:
-            raise unittest.SkipTest("cupy not installed")
-        try:
-            cupy.zeros(1)
-        except Exception:
-            raise unittest.SkipTest("cupy installed but no usable CUDA "
-                                    "device")
-        cls.cupy = cupy
+        cls.cupy = gpu_or_skip()
 
     def _to_device(self, arr):
         if arr is None:
