@@ -84,10 +84,6 @@ class TestArpackStart(unittest.TestCase):
         np.testing.assert_array_equal(seed, keep)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestContinuationStart(unittest.TestCase):
     """Issue #392: ``_solve_leading(start_vec=...)`` uses a continuation seed
     ONLY as the ARPACK start vector -- the normalized seed plus
@@ -181,3 +177,7 @@ class TestContinuationStart(unittest.TestCase):
         A, _ = _random_operator(self.N)()
         calls = self._captured_v0()
         np.testing.assert_array_equal(calls[0][1], sc_eigen._arpack_start(A))
+
+
+if __name__ == "__main__":
+    unittest.main()

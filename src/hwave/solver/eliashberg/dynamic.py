@@ -1721,6 +1721,25 @@ def _load_seed_gap(eli_param, gap_shape, use_ir, axF, nmat):
     return np.ascontiguousarray(gap).astype(complex).ravel()
 
 
+# The eigenvalue.dat note (and the gap_dynamic.npz ``eigenvalue_seed_branch``
+# member) of a seeded shift-invert run, where the seed selects the reported
+# eigenpair by its overlap (issue #392 review).
+SEED_BRANCH_NOTE = (
+    "eigenvalue selection: seed_eigenvector with a shift-invert method -- the "
+    "reported eigenpair is the returned one that overlaps the seed most (the "
+    "seed-tracked branch), NOT necessarily the largest real part")
+
+
+def seed_branch_meta(info):
+    """The gap_dynamic.npz member recording a seed-tracked eigenvalue:
+    ``{"eigenvalue_seed_branch": SEED_BRANCH_NOTE}`` when
+    ``run_leading_eigenproblem``'s ``info_out`` says the seed selected the
+    reported eigenpair, else ``{}``."""
+    if info and info.get("seed_tracked_branch"):
+        return {"eigenvalue_seed_branch": SEED_BRANCH_NOTE}
+    return {}
+
+
 def build_seed(eli_param, pairing_type, norb, kx, ky, kz, gap_shape, use_ir, axF, nmat):
     """The static init_gap form factor broadcast flat over the frequency
     axis (normalized), and the optional eigenvector-continuation seed.
@@ -1896,6 +1915,12 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     # only the power iteration can end without one (see info_out)
     eigen_converged = True
     iter_record = {}
+    # True when the seed selected the reported eigenpair (shift-invert only)
+    seed_tracked_branch = False
+    if seed_vec is not None and solver_mode == "iteration":
+        logger.info(
+            "%s: solver_mode = \"iteration\" ignores seed_eigenvector (the "
+            "iteration starts from init_gap).", logger_label)
     if solver_mode == "iteration":
         # Mirror the static _solve_iteration: project every iterate onto the
         # requested sector so numerical noise cannot let the power iteration
@@ -2005,6 +2030,17 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # eigenpairs by their overlap with it (seed_orders).
         arnoldi_start = (seed_vec if seed_vec is not None
                          and eigenvalue_method == "arnoldi" else None)
+        if arnoldi_start is not None:
+            logger.info(
+                "%s: seed_eigenvector is used only as the ARPACK start vector; "
+                "the reported eigenvalue is the largest real part, as in an "
+                "unseeded run.", logger_label)
+        elif seed_orders:
+            logger.info(
+                "%s: seed_eigenvector with eigenvalue_method = %r: the "
+                "reported eigenpair is the returned one that overlaps the "
+                "seed most (the seed-tracked branch), not necessarily the "
+                "largest real part.", logger_label, eigenvalue_method)
         channel_valid = False
         if eigenvalue_method == "arnoldi":
             A_probe, _ = make_operator()
@@ -2159,33 +2195,33 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     no_channel_pair = False
     if (solver_mode != "iteration" and sector_selection == "none"
             and np.isfinite(float(np.real(eigenvalue)))):
-        if not seed_orders:
-            # No computed eigenpair passed the channel's (even-frequency or
-            # combined-parity) match: either every retained eigenpair is of
-            # the other channel, or the kernel mixes parity. No
-            # channel-certified leader exists (as on the static path with a
-            # non-commuting kernel).
-            no_channel_pair = True
-            eigenvalue = complex(np.nan, np.nan)
-            eigen_converged = False
-            logger.warning(
-                "%s: no computed eigenpair passed the '%s' channel match "
-                "(even-frequency or combined parity) -- either all retained "
-                "eigenpairs are of the other channel, or the kernel mixes "
-                "parity -- so no channel-certified leading eigenvalue is "
-                "reported (NaN, eigen_converged = false). Increase "
-                "num_eigenvalues, or check that the kernel conserves the "
-                "channel's parity (more eigenvalues do not help a "
-                "parity-mixing kernel).",
-                logger_label, pairing_type)
-        else:
-            # shift-invert only: there the seed orders the eigenpairs
-            logger.warning(
-                "%s: the seeded continuation (seed_eigenvector) follows a "
-                "branch that passed neither the '%s' channel's even-frequency "
-                "nor its combined-parity match; its value is reported as the "
-                "continuation's, but it is not certified for the channel.",
-                logger_label, pairing_type)
+        # No computed eigenpair passed the channel's (even-frequency or
+        # combined-parity) match: either every retained eigenpair is of
+        # the other channel, or the kernel mixes parity. No
+        # channel-certified leader exists (as on the static path with a
+        # non-commuting kernel). This holds for a seeded shift-invert run
+        # too (issue #392 review): an uncertified value is never recorded
+        # as converged.
+        no_channel_pair = True
+        eigenvalue = complex(np.nan, np.nan)
+        eigen_converged = False
+        logger.warning(
+            "%s: no computed eigenpair passed the '%s' channel match "
+            "(even-frequency or combined parity) -- either all retained "
+            "eigenpairs are of the other channel, or the kernel mixes "
+            "parity -- so no channel-certified leading eigenvalue is "
+            "reported (NaN, eigen_converged = false). Increase "
+            "num_eigenvalues, or check that the kernel conserves the "
+            "channel's parity (more eigenvalues do not help a "
+            "parity-mixing kernel).",
+            logger_label, pairing_type)
+    if (seed_orders and solver_mode != "iteration" and not no_channel_pair
+            and np.isfinite(float(np.real(eigenvalue)))):
+        # a seeded shift-invert run: the seed picked the reported eigenpair,
+        # so the outputs say it is the seed-tracked branch
+        seed_tracked_branch = True
+        eigenvalue_note = (SEED_BRANCH_NOTE if not eigenvalue_note
+                           else eigenvalue_note + "\n" + SEED_BRANCH_NOTE)
     if no_channel_pair and eigenvalue_selection == "null-operator":
         # the solve found the zero operator, but its placeholder vectors carry
         # no channel parity, so nothing certified for the channel is
@@ -2221,6 +2257,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         logger.info("%s leading eigenvalue lambda = %.6f", logger_label, lam)
     if info_out is not None:
         info_out.update({"eigen_converged": bool(eigen_converged),
+                         "seed_tracked_branch": bool(seed_tracked_branch),
                          "n_iter": iter_record.get("n_iter"),
                          "two_cycle": bool(iter_record.get("two_cycle", False)),
                          "spectral_shift": iter_record.get("spectral_shift")})
@@ -2741,6 +2778,7 @@ def solve_dynamic(input_dict):
         )
     if zero_chi_s or zero_chi_c:
         extra_meta.update({"zero_chi_s": zero_chi_s, "zero_chi_c": zero_chi_c})
+    extra_meta.update(seed_branch_meta(eig_info))
     write_dynamic_outputs(
         output_dir,
         gap_w,

@@ -2036,6 +2036,65 @@ def test_solve_dynamic_seeded_run_keeps_the_largest_real_leader(tmp_path):
     assert ov > 0.99
 
 
+def test_solve_dynamic_seeded_shift_invert_records_the_seed_branch(tmp_path):
+    """Issue #392 review: a seeded shift-invert run reports the seed-tracked
+    branch; eigenvalue.dat carries the note and gap_dynamic.npz the
+    eigenvalue_seed_branch key, with the selection label still
+    "shift-invert". An unseeded shift-invert run carries neither."""
+    import os
+    from hwave.solver.eliashberg import dynamic as ed
+    extra = {"eigenvalue_method": "shift-invert-gmres", "spectral_shift": None}
+    inp, out = _dyn_input(tmp_path, extra, symmetric=True)
+    inp["eliashberg"].pop("spectral_shift")
+    ed.solve_dynamic(inp)
+    gap_path = os.path.join(out, "gap_dynamic.npz")
+    with np.load(gap_path) as z:
+        assert "eigenvalue_seed_branch" not in z.files
+        assert str(z["eigenvalue_selection"]) == "shift-invert"
+    assert ed.SEED_BRANCH_NOTE not in open(
+        os.path.join(out, "eigenvalue.dat")).read()
+    inp2, out2 = _dyn_input(tmp_path / "b",
+                            dict(extra, seed_eigenvector=gap_path),
+                            symmetric=True)
+    inp2["eliashberg"].pop("spectral_shift")
+    ed.solve_dynamic(inp2)
+    txt = open(os.path.join(out2, "eigenvalue.dat")).read()
+    assert "# eigenvalue_selection: shift-invert\n" in txt
+    assert ed.SEED_BRANCH_NOTE in txt
+    with np.load(os.path.join(out2, "gap_dynamic.npz")) as z:
+        assert str(z["eigenvalue_selection"]) == "shift-invert"
+        assert str(z["eigenvalue_seed_branch"]) == ed.SEED_BRANCH_NOTE
+
+
+def test_seeded_arnoldi_and_iteration_log_the_seed_role(caplog):
+    """An arnoldi run that receives a seed_eigenvector says at INFO that it
+    is used only as the start vector; the power iteration says it ignores
+    it."""
+    import logging
+    from hwave.solver.eliashberg import dynamic as ed
+    shape = (1, 1, 4, 4, 1, 8)
+    seed = _pure_sector(shape, "even_k_even_w", 7).ravel()
+
+    def matvec(x):
+        return 0.5 * np.asarray(x).ravel()
+    for mode, needle in (("eigenvalue", "only as the ARPACK start vector"),
+                         ("iteration", "ignores seed_eigenvector")):
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="qlms.eliashberg_dynamic"):
+            ed.run_leading_eigenproblem(
+                matvec, shape, {"solver_mode": mode, "num_eigenvalues": 2},
+                "singlet", phi0=_pure_sector(shape, "even_k_even_w", 8),
+                seed_vec=seed, use_ir=False, axF=None, nmat=shape[-1])
+        assert any(needle in r.getMessage() for r in caplog.records), mode
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="qlms.eliashberg_dynamic"):
+            ed.run_leading_eigenproblem(
+                matvec, shape, {"solver_mode": mode, "num_eigenvalues": 2},
+                "singlet", phi0=_pure_sector(shape, "even_k_even_w", 8),
+                seed_vec=None, use_ir=False, axF=None, nmat=shape[-1])
+        assert not any(needle in r.getMessage() for r in caplog.records)
+
+
 def test_seed_gap_nmat_mismatch_raises(tmp_path):
     import os
     from hwave.solver.eliashberg import dynamic as ed
@@ -2390,10 +2449,31 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
                "sigma_shift": -0.85}
         lam_unseeded = self._run(matvec, eli)[0]
         self.assertAlmostEqual(lam_unseeded, -0.7, places=5)
-        out = self._run(matvec, eli, seed_vec=basis[0].copy())
-        lam, gap, _e, _m, _note, _l, _w, sector, selection = out
+        info = {}
+        from hwave.solver.eliashberg import dynamic as ed
+        out = ed.run_leading_eigenproblem(
+            matvec, self.SHAPE, eli, "singlet",
+            phi0=_pure_sector(self.SHAPE, self.CHANNEL, 900),
+            seed_vec=basis[0].copy(), use_ir=False, axF=None,
+            nmat=self.SHAPE[-1], info_out=info)
+        lam, gap, _e, _m, note, _l, _w, sector, selection = out
         self.assertAlmostEqual(lam, -0.9, places=5)
         self.assertEqual(selection, "shift-invert")
+        # the outputs say the value is the seed-tracked branch (issue #392
+        # review); the unseeded run carries no such note
+        self.assertIs(info.get("seed_tracked_branch"), True)
+        self.assertIn(ed.SEED_BRANCH_NOTE, note)
+        self.assertEqual(ed.seed_branch_meta(info),
+                         {"eigenvalue_seed_branch": ed.SEED_BRANCH_NOTE})
+        info0 = {}
+        out0 = ed.run_leading_eigenproblem(
+            matvec, self.SHAPE, eli, "singlet",
+            phi0=_pure_sector(self.SHAPE, self.CHANNEL, 900),
+            seed_vec=None, use_ir=False, axF=None, nmat=self.SHAPE[-1],
+            info_out=info0)
+        self.assertFalse(info0.get("seed_tracked_branch", False))
+        self.assertNotIn("seed", out0[4] or "")
+        self.assertEqual(ed.seed_branch_meta(info0), {})
         self.assertEqual(sector, "channel")
         ov = abs(np.vdot(basis[0], np.asarray(gap).ravel())) \
             / np.linalg.norm(gap)

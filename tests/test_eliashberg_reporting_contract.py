@@ -1011,12 +1011,12 @@ class TestExactlyZeroOperator(unittest.TestCase):
                 self.assertEqual(res[1], (0.0, True, "channel",
                                           "LR_projected"))
 
-    def test_seeded_shift_invert_run_reports_an_uncertified_zero(self):
-        """A seeded shift-invert (continuation) run on a zero kernel keeps
-        the solve's value 0 with eigen_converged = true, the label
-        "null-operator" and sector_selection "none" (an uncertified
-        continuation, as for any seeded shift-invert run without a channel
-        match)."""
+    def test_seeded_shift_invert_run_on_a_zero_kernel_is_the_failed_case(self):
+        """A seeded shift-invert (continuation) run on a zero kernel: the
+        placeholder vectors carry no channel parity, so -- as for the
+        unseeded run and every other path (issue #392 review) -- it reports
+        NaN with eigen_converged = false, labelled "not-converged", never an
+        uncertified 0 recorded as converged."""
         from hwave.solver.eliashberg import dynamic as ed
         shape = (1, 1, 4, 1, 1, 4)
         phi0 = ed._project_seed_dynamic(np.ones(shape, complex), "singlet")
@@ -1033,10 +1033,10 @@ class TestExactlyZeroOperator(unittest.TestCase):
                      "eigenvalue_method": "shift-invert-gmres"},
                     "singlet", phi0=phi0, seed_vec=seed, use_ir=False,
                     axF=None, nmat=shape[-1], info_out=info)
-                self.assertEqual(out[0], 0.0)
-                self.assertIs(info["eigen_converged"], True)
+                self.assertTrue(np.isnan(out[0]))
+                self.assertIs(info["eigen_converged"], False)
                 self.assertEqual(out[7], "none")
-                self.assertEqual(out[8], "null-operator")
+                self.assertEqual(out[8], "not-converged")
 
     def test_nan_operator_is_a_failed_solve(self):
         """An operator that returns NaN has no eigendecomposition: the NaN
@@ -1224,11 +1224,9 @@ def _no_channel_kernel(shape=(1, 1, 4, 1, 1, 4)):
 
 class TestDynamicNoChannelEigenpair(unittest.TestCase):
     """Dynamic eigenvalue solve whose computed set holds no eigenpair of the
-    channel or combined parity (sector_selection "none"): an arnoldi run,
-    seeded or not, reports NaN with eigen_converged = false, not an
-    opposite-channel value (issue #392: on the arnoldi path the seed is only
-    the start vector); a seeded shift-invert continuation, where the seed
-    orders the eigenpairs, keeps its value with a WARNING."""
+    channel or combined parity (sector_selection "none"): every run, seeded
+    or not, arnoldi or shift-invert, reports NaN with eigen_converged =
+    false, not an opposite-channel or uncertified value (issue #392)."""
 
     def _run(self, seed_vec=None, **eli):
         from hwave.solver.eliashberg import dynamic as ed
@@ -1268,16 +1266,19 @@ class TestDynamicNoChannelEigenpair(unittest.TestCase):
                 self.assertIn("no computed eigenpair", msg)
                 self.assertNotIn("seeded continuation", msg)
 
-    def test_seeded_shift_invert_keeps_its_value_with_a_warning(self):
+    def test_seeded_shift_invert_reports_nan_too(self):
+        # issue #392 review: a seeded shift-invert run without a channel match
+        # reports NaN with eigen_converged = false, like every other path --
+        # an uncertified value is never recorded as converged
         _out, _info, _msg, M = self._run()
         ev, vec = np.linalg.eig(M)
         seed = vec[:, int(np.argmax(ev.real))]
         out, info, msg, _M = self._run(
             seed_vec=seed, eigenvalue_method="shift-invert-gmres")
         self.assertEqual(out[7], "none")
-        self.assertTrue(np.isfinite(out[0]))
-        self.assertIs(info["eigen_converged"], True)
-        self.assertIn("not certified", msg)
+        self.assertTrue(np.isnan(out[0]))
+        self.assertIs(info["eigen_converged"], False)
+        self.assertIn("no computed eigenpair", msg)
 
 
 class TestArpackErrorsInTheSharedDriver(unittest.TestCase):
