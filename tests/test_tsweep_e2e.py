@@ -43,6 +43,46 @@ def test_e2e_reentrancy_no_leakage(tmp_path):
     assert rows[0]["flex_iter"] == rows[1]["flex_iter"]
 
 
+def test_seeded_arnoldi_follows_attractive_gap(tmp_path):
+    """#392: six largest-magnitude modes on rung 1 are all repulsive.
+
+    The singlet of rung 0 has almost unit overlap with the attractive
+    solution on rung 1, and negligible overlap with those six modes.
+    """
+    base = _tsweep_base(tmp_path, [4.0, 3.0], run_eli=True)
+    base["mode"]["calc_scheme"] = "general"
+    # The leader is isolated here. On 4x4 it ties with odd-k modes.
+    base["mode"]["param"]["CellShape"] = [3, 3, 1]
+    base["file"]["output"].update(chiq_s="chiq_s", chiq_c="chiq_c", green="green")
+    base["eliashberg"] = dict(frequency="dynamic", chi0q_mode="flex",
+                              pairing_type="singlet", num_eigenvalues=6)
+    del base["continuation"]["seed_gap"]  # use the default continuation
+
+    def solve(directory):
+        base["continuation"]["output_dir"] = directory
+        rows = ts.run(base, base_dir=str(tmp_path))
+        assert [row["status"] for row in rows] == ["ok", "ok"]
+        return rows[1]["re"]
+
+    seeded = solve("seeded")
+    assert seeded > 0
+    gaps = []
+    for rung in ("000_T4", "001_T3"):
+        with np.load(tmp_path / "seeded" / rung / "output" / "gap_dynamic.npz") as data:
+            gaps.append(data["gap"])
+    assert abs(np.vdot(*gaps)) > 0.99  # saved gaps are normalized
+
+    # An independent unseeded solve on the same FLEX ladder projects onto
+    # the singlet sector. The followed branch is its leader in this model.
+    base["continuation"]["seed_gap"] = False
+    assert seeded == pytest.approx(solve("unseeded"), rel=1e-6)
+
+    # Explicitly asking for largest magnitude still gives the old result.
+    base["continuation"]["seed_gap"] = True
+    base["eliashberg"]["spectral_shift"] = "none"
+    assert solve("unshifted") < 0
+
+
 @pytest.mark.slow
 def test_e2e_dynamic_eliashberg_two_rungs_real_solver(tmp_path):
     """Real-solver end-to-end: hwave.tsweep.run() driving DYNAMIC Eliashberg

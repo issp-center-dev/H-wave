@@ -64,6 +64,21 @@ def eliashberg_frequency(base):
     return str(base.get("eliashberg", {}).get("frequency", "static"))
 
 
+def _auto_shift_seeded_rungs(base, run_eli):
+    """Use largest-real Arnoldi candidates for gap continuation (#392).
+
+    Seeded solves select by overlap and deliberately skip the largest-real
+    retry. A small attractive mode may be absent from the largest-magnitude
+    set altogether. Request the largest real parts up front, still letting
+    the previous gap pick the branch. An explicit "none" keeps the old set.
+    """
+    eli = base.get("eliashberg", {})
+    return (run_eli and base.get("continuation", {}).get("seed_gap", True)
+            and eliashberg_frequency(base) == "dynamic"
+            and eli.get("eigenvalue_method", "arnoldi") == "arnoldi"
+            and eli.get("spectral_shift") is None)
+
+
 def resolve_sigma_name(base):
     name = base.get("file", {}).get("output", {}).get("sigma", "sigma")
     return name if name.endswith(".npz") else name + ".npz"
@@ -362,6 +377,10 @@ def config_fingerprint(base, run_eli, base_dir="."):
         "interaction_files": {k: inter.get(k) for k in _INTERACTION_KEYS},
         "interaction_digests": digests,
     }
+    # An omitted shift used to select largest magnitude on seeded rungs.
+    # Reject a resume across that change only for the affected sweeps.
+    if _auto_shift_seeded_rungs(base, run_eli):
+        src["seeded_spectral_shift"] = "auto"
     blob = json.dumps(src, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -596,6 +615,9 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
             continue
         flex_dict, eli_dict = make_rung_dicts(
             input_dict, T, rout, run_eli, sigma_init=sigma_init, seed_gap=seed)
+        if seed is not None and _auto_shift_seeded_rungs(input_dict, run_eli):
+            eli_dict["eliashberg"]["spectral_shift"] = "auto"
+            logger.info("rung %d: using spectral_shift='auto' for gap continuation", idx)
         eig_name = eli_dict["eliashberg"].get("output_eigenvalue", "eigenvalue.dat") \
             if eli_dict is not None else "eigenvalue.dat"
         # Remove this rung's expected checkpoint/seed outputs before running it

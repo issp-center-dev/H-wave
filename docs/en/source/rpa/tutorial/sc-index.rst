@@ -403,11 +403,10 @@ This section controls the Eliashberg solver. Key parameters:
   holds no positive channel eigenvalue, the solver instead re-solves once with
   ``spectral_shift = "auto"`` (``"LR_retry"``). Both are recorded in
   ``eigenvalue_selection`` (see below). A user-supplied ``spectral_shift``
-  applies to the projected and the unprojected solve alike; a seeded
-  (eigenvector-continuation) run is
-  never re-solved, so a repulsive-dominant temperature scan should set
-  ``spectral_shift = "auto"`` for every point to keep the seeded continuation
-  consistent with the leading value.
+  applies to both solves. A seeded run follows a branch by overlap and
+  never retries. For manual continuation on a repulsive-dominant kernel,
+  set ``spectral_shift = "auto"`` to search among the largest real parts.
+  ``hwave_tsweep`` uses this setting by default on seeded Arnoldi rungs.
 - ``gpu``: ``true`` runs the kernel-apply (matvec/matmat, the FFT convolution)
   on the GPU (CuPy) for **both** ``frequency = "dynamic"`` and
   ``frequency = "static"`` (default ``false``). The eigensolver itself (ARPACK
@@ -1618,6 +1617,14 @@ The ``[continuation]`` section
   rung's ``seed_eigenvector``. This is only active for the dynamic
   Eliashberg solver (``[eliashberg] frequency = "dynamic"``); for a static
   ladder it has no effect, since ``seed_eigenvector`` itself is dynamic-only.
+  When the previous gap is available, the default Arnoldi search uses
+  ``spectral_shift = "auto"``. This keeps small attractive modes in reach
+  when the largest magnitudes all belong to repulsive modes. The previous
+  gap still selects by overlap among the returned candidates. To track
+  among the largest magnitudes, set ``[eliashberg] spectral_shift = "none"``.
+  To solve independently for the leader at each temperature, set
+  ``seed_gap = false``. Older sweeps using the previous seeded Arnoldi
+  default need a fresh run in a new output directory.
 - ``summary_file`` (default ``"lambda_vs_T.dat"``): filename of the summary
   table written to ``<output_dir>/<summary_file>``.
 

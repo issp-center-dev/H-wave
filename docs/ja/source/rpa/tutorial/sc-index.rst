@@ -381,9 +381,10 @@ Eliashberg方程式ソルバーの設定です。主なパラメータ:
   固有値が含まれない場合は、代わりに\ ``spectral_shift = "auto"``\ で一度だけ
   解き直します（``"LR_retry"``\ ）。いずれも\ ``eigenvalue_selection``\ に記録
   されます（下記参照）。利用者が指定した\ ``spectral_shift``\ は射影の求解にも
-  非射影の求解にも適用されます。シード（固有ベクトル継続）付きの実行は解き直されないため、斥力
-  優勢な温度スキャンでは各点で\ ``spectral_shift = "auto"``\ を指定して、シード
-  継続を主固有値と一致させてください。
+  非射影の求解にも適用されます。シード付きの実行では重なりでブランチを追跡し、
+  解き直しません。斥力が優勢な系で手動で継続する場合は、実部の大きい固有値から
+  選ぶために\ ``spectral_shift = "auto"``\ を指定してください。``hwave_tsweep``\ では
+  シード付きの Arnoldi 求解でこの設定が既定になります。
 - ``gpu``: ``true``\ でカーネル適用（matvec/matmat、FFT 畳み込み）を GPU（CuPy）で
   実行します。``frequency = "dynamic"``\ と\ ``frequency = "static"``\ の **両方** に
   対応します（デフォルト\ ``false``\ ）。固有値ソルバー本体（ARPACK Arnoldi・べき乗
@@ -1496,6 +1497,13 @@ Eliashberg ソルバー）を実行します。各段では、直前の段の\ *
   ``seed_eigenvector``\ として連鎖させます。これは動的 Eliashberg ソルバー
   （``[eliashberg] frequency = "dynamic"``\ ）でのみ有効です。``seed_eigenvector``
   自体が動的モード専用のため、静的ラダーでは効果を持ちません。
+  直前のギャップが利用できる段では、Arnoldi 法の既定値は\ ``spectral_shift = "auto"``\ です。
+  絶対値の大きい固有値がすべて斥力モードに属する場合でも、小さな正の固有値を
+  探索できます。得られた候補の中から直前のギャップとの重なりで選ぶ点は同じです。
+  絶対値の大きい候補から選ぶには\ ``[eliashberg] spectral_shift = "none"``\ を、
+  各温度の主固有値を独立に求めるには\ ``seed_gap = false``\ を指定してください。
+  シード付き Arnoldi 法の旧既定値を使った掃引は、新しい出力ディレクトリで
+  最初から実行してください。
 - ``summary_file``\ （デフォルト\ ``"lambda_vs_T.dat"``\ ）: ``<output_dir>/<summary_file>``
   に書き出されるサマリー表のファイル名。
 
