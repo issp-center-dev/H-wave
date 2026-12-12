@@ -275,8 +275,31 @@ def test_run_chains_seeds(monkeypatch, tmp_path):
     assert os.path.isabs(si1) and "000_T0.01" in si1 and si1.endswith("sigma.npz")
     seed1 = calls["eli"][1]["eliashberg"]["seed_eigenvector"]
     assert os.path.isabs(seed1) and "000_T0.01" in seed1 and seed1.endswith("gap_dynamic.npz")
+    assert "spectral_shift" not in calls["eli"][0]["eliashberg"]
+    assert calls["eli"][1]["eliashberg"]["spectral_shift"] == "auto"
     # summary file written under absolute output_dir
     assert os.path.exists(os.path.join(tmp_path, "sweep", "lambda_vs_T.dat"))
+
+
+@pytest.mark.parametrize("settings", [{"spectral_shift": "none"}, {"spectral_shift": 2.0},
+                                      {"eigenvalue_method": "shift-invert-gmres"}])
+def test_seeded_shift_respects_explicit_choices(monkeypatch, tmp_path, settings):
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    base["eliashberg"].update(settings)
+    ts.run(base, base_dir=str(tmp_path))
+    seeded = calls["eli"][1]["eliashberg"]
+    assert seeded.get("spectral_shift") == settings.get("spectral_shift")
+
+
+def test_resume_refuses_old_seeded_arnoldi_default(monkeypatch, tmp_path):
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    with monkeypatch.context() as old:
+        old.setattr(ts, "_auto_shift_seeded_rungs", lambda base, run_eli: False)
+        ts.run(base, base_dir=str(tmp_path))
+    with pytest.raises(ValueError, match="resume configuration mismatch"):
+        ts.run(base, base_dir=str(tmp_path), resume=True)
 
 
 def test_run_nan_leading_eigenpair_is_an_error_and_not_chained(monkeypatch,
@@ -301,6 +324,7 @@ def test_run_nan_leading_eigenpair_is_an_error_and_not_chained(monkeypatch,
     assert [r["status"] for r in rows] == ["ok", "error", "ok"]
     assert rows[1]["error_stage"] == "eliashberg"
     assert "seed_eigenvector" not in calls["eli"][2]["eliashberg"]
+    assert "spectral_shift" not in calls["eli"][2]["eliashberg"]
 
 
 def test_run_error_stops_chain(monkeypatch, tmp_path):
