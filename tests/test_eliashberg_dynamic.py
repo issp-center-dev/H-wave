@@ -2292,7 +2292,12 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
                                          "num_eigenvalues": 2})
         selection = out[8]
         note = out[4]
-        self.assertEqual(selection, "LR_retry")
+        # the swap kernel has no channel eigenpair at all: after the re-solve
+        # the run reports NaN, labelled "not-converged" (never the solve's
+        # "LR_retry" next to a NaN)
+        self.assertTrue(np.isnan(out[0]))
+        self.assertEqual(out[7], "none")
+        self.assertEqual(selection, "not-converged")
         # exactly one extra solve: the plain LM solve then the auto re-solve
         self.assertEqual(len(calls), 2, calls)
         self.assertEqual(calls[1], "auto")

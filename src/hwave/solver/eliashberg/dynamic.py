@@ -2222,11 +2222,11 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         seed_tracked_branch = True
         eigenvalue_note = (SEED_BRANCH_NOTE if not eigenvalue_note
                            else eigenvalue_note + "\n" + SEED_BRANCH_NOTE)
-    if no_channel_pair and eigenvalue_selection == "null-operator":
-        # the solve found the zero operator, but its placeholder vectors carry
-        # no channel parity, so nothing certified for the channel is
-        # reported: label the run as the failed case, never "null-operator"
-        # next to a NaN
+    if no_channel_pair:
+        # nothing certified for the channel is reported: label the run as the
+        # failed case whatever criterion the solve used ("LM", "LR_retry",
+        # "shift-invert", "null-operator", ...), never a solve label next to
+        # a NaN
         eigenvalue_selection = "not-converged"
     lam = float(np.real(eigenvalue))
     if solver_mode != "iteration" and not np.isfinite(lam):

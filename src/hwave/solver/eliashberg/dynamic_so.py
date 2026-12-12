@@ -811,6 +811,25 @@ def solve_dynamic_so(input_dict):
     gap_shape = basis.shape
     seed_path = eli.get("seed_eigenvector")
     seed_full = load_seed(seed_path, gap_shape) if seed_path else None
+    if seed_full is not None:
+        # what the seed does (issue #392), as dynamic.run_leading_eigenproblem
+        # says it for the non-spin-orbital solver
+        if solver_mode == "iteration":
+            logger.info(
+                "Spin-orbital dynamic Eliashberg: solver_mode = \"iteration\" "
+                "ignores seed_eigenvector (the iteration starts from init_gap).")
+        elif num_eigenvalues >= basis.dim - 1:
+            logger.info(
+                "Spin-orbital dynamic Eliashberg: seed_eigenvector is ignored on "
+                "the dense branch (num_eigenvalues = %d >= dim - 1 = %d of the "
+                "antisymmetric space): the complete spectrum is diagonalized and "
+                "the largest real part is reported.", num_eigenvalues,
+                basis.dim - 1)
+        else:
+            logger.info(
+                "Spin-orbital dynamic Eliashberg: seed_eigenvector is used only "
+                "as the ARPACK start vector; the reported eigenvalue is the "
+                "largest real part, as in an unseeded run.")
 
     # --- solve ---
     eigenvalues_eig = eig_weights = match = sz_weights = None

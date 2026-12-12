@@ -1279,6 +1279,25 @@ class TestDynamicNoChannelEigenpair(unittest.TestCase):
         self.assertTrue(np.isnan(out[0]))
         self.assertIs(info["eigen_converged"], False)
         self.assertIn("no computed eigenpair", msg)
+        self.assertEqual(out[8], "not-converged")
+
+    def test_every_no_match_run_is_labelled_not_converged(self):
+        # the NaN of a run without a channel eigenpair always travels with
+        # eigenvalue_selection "not-converged", never the solve's own label
+        _out, _info, _msg, M = self._run()
+        ev, vec = np.linalg.eig(M)
+        seed = vec[:, int(np.argmax(ev.real))]
+        for kw in ({}, {"spectral_shift": "auto"}, {"seed_vec": seed},
+                   {"eigenvalue_method": "shift-invert-gmres"},
+                   {"seed_vec": seed,
+                    "eigenvalue_method": "shift-invert-gmres"}):
+            with self.subTest(**{k: (v if k != "seed_vec" else "seed")
+                                 for k, v in kw.items()}):
+                out, info, _msg2, _M = self._run(**kw)
+                self.assertEqual(out[7], "none")
+                self.assertTrue(np.isnan(out[0]))
+                self.assertIs(info["eigen_converged"], False)
+                self.assertEqual(out[8], "not-converged")
 
 
 class TestArpackErrorsInTheSharedDriver(unittest.TestCase):

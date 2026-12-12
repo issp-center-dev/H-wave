@@ -811,6 +811,31 @@ class TestOutputs(_FlexFixture):
                                (S.ND, S.ND) + tuple(S.CELL) + (_NMAT_E2E,), False,
                                None, _NMAT_E2E)
 
+    def test_seed_role_is_logged(self):
+        """The spin-orbital dynamic solver says at INFO what a
+        seed_eigenvector does: only the ARPACK start vector (arnoldi),
+        ignored on the dense branch, ignored by the power iteration. No such
+        line without a seed."""
+        import logging
+        out1 = self._out("lg1")
+        cap1 = _run(self._flex_input(out1))
+        seed = os.path.join(out1, "gap_dynamic.npz")
+        dim = int(cap1["basis"].dim)
+        cases = (
+            ({"num_eigenvalues": 8}, "only as the ARPACK start vector"),
+            ({"num_eigenvalues": dim - 1}, "ignored on the dense branch"),
+            ({"solver_mode": "iteration"}, "ignores seed_eigenvector"))
+        for i, (kw, needle) in enumerate(cases):
+            for seeded in (True, False):
+                with self.subTest(needle=needle, seeded=seeded):
+                    extra = dict(kw, seed_eigenvector=seed) if seeded else kw
+                    with self.assertLogs("qlms.eliashberg_dynamic_so",
+                                         level=logging.INFO) as cm:
+                        sc.calc_eliashberg(self._flex_input(
+                            self._out("lg%d%d" % (i, seeded)), **extra))
+                    hit = any(needle in m for m in cm.output)
+                    self.assertIs(hit, seeded)
+
     def test_seeded_run_without_retry_keeps_a_plain_label(self):
         """Issue #392: a seeded run that needs no largest-real re-solve
         writes the plain label -- "LM" unshifted, "LR" with a spectral_shift

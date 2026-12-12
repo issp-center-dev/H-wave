@@ -1021,7 +1021,8 @@ table only for the eigenvalue solver.
    leading eigenvalue of the dynamic eigenvalue solver when no computed
    eigenpair passed the requested channel match (``sector_selection =
    "none"``). Such a run now reports ``NaN`` with ``eigen_converged = false``
-   (seeded or not), and ``hwave_sc`` exits with status ``3``. Increase
+   and ``eigenvalue_selection = "not-converged"`` (seeded or not), and
+   ``hwave_sc`` exits with status ``3``. Increase
    ``num_eigenvalues``, or check that the kernel conserves the channel's
    parity -- more eigenvalues do not help a parity-mixing kernel (see
    :ref:`sc_dynamic_channels`).
@@ -1309,7 +1310,9 @@ mode writes:
      largest-real re-solve when an unprojected ``"LM"`` set held no positive
      channel eigenvalue, or could not contain the largest real part),
      ``"dense-LR"`` (the tiny-operator dense largest-real
-     path), ``"shift-invert"``, or ``"iteration"`` (the power iteration). Also
+     path), ``"shift-invert"``, ``"iteration"`` (the power iteration), or
+     ``"not-converged"`` (no certified leader: a failed solve, or no
+     computed eigenpair of the channel; the value is ``NaN``). Also
      written as the ``# eigenvalue_selection: ...`` header line of
      ``eigenvalue.dat``.
    - ``eigenvalue_seed_branch`` (only in a seeded shift-invert run): a note
@@ -1415,8 +1418,9 @@ the requested channel, and the weights say what it is instead.
    match, even-frequency or combined-parity (``sector_selection = "none"``),
    either all retained eigenpairs are of the other channel or the kernel
    mixes parity, and no channel-certified leader exists: the run reports
-   ``NaN`` with ``eigen_converged = false`` (exit status ``3``) and a
-   WARNING naming the cause. Increase ``num_eigenvalues``, or check that the
+   ``NaN`` with ``eigen_converged = false`` and ``eigenvalue_selection =
+   "not-converged"`` (whatever criterion the solve used; exit status ``3``)
+   and a WARNING naming the cause. Increase ``num_eigenvalues``, or check that the
    kernel conserves the channel's parity (more eigenvalues do not help a
    parity-mixing kernel). A seeded run, ``arnoldi`` or shift-invert, is
    treated the same way: an uncertified value is never recorded as

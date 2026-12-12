@@ -362,7 +362,8 @@ longitudinal_bond_pairing``\ 。設定リファレンスを参照）です。
 最大、``"LR"``\ ＝利用者指定の\ ``spectral_shift``\ による実部最大、
 ``"LR_retry"``\ ＝非射影の\ ``"LM"``\ 集合に正のチャネル固有値が無かったときの
 実部最大を求める自動再求解、``"dense-LR"``\ ＝微小演算子の稠密な実部最大解、
-``"shift-invert"``\ 、``"iteration"``\ ）です。
+``"shift-invert"``\ 、``"iteration"``\ 、``"not-converged"``\ ＝保証された主固有値が無く
+値は\ ``NaN``\ ）です。
 :ref:`動的ソルバーのペアリングチャネル <sc_dynamic_channels>`\ を参照）に
 加えて、\ ``bond_channels``\ （``true``\ ）、\ ``bond_delta_r`` /
 ``bond_reverse``\ （アーカイブのボンドトポロジー。上記の
@@ -388,6 +389,11 @@ ir_fit_tol``\ を参照）を持ちます。\ ``eigenvalue.dat``\ には
 ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_spin``\ / ``_charge``\ 、\ ``rpa_pole_q_spin``\ /
 ``_charge``\ （npz のキー、および\ ``eigenvalue.dat``\ の\ ``# key=value``\ ヘッダー行）も
 加わります。値はアーカイブの dress した感受率から復元します（\ :ref:`bond_rpa_pole`\ ）。
+シード付きの shift-invert 実行（\ ``seed_eigenvector``\ と\ ``eigenvalue_method =
+"shift-invert-*"``\ 。シードが重なりで報告する固有対を選びます）では、npz のキー
+``eigenvalue_seed_branch``\ と、同じ文の\ ``eigenvalue.dat``\ のコメント行も書かれます。
+値はシードで追跡したブランチであり、実部最大とは限りません（\ :ref:`sc_seed_eigenvector`\ ）。
+それ以外の実行ではどちらも書かれません。
 
 動的ソルバーの\ ``eigenvalue.dat``\ は、オンサイトのものも含めて
 ``# gap_sector_weights even_k_even_w=... odd_k_even_w=...
@@ -395,7 +401,7 @@ even_k_odd_w=... odd_k_odd_w=...``\ のヘッダー行（小数6桁）を
 1行持ちます。これは npz の\ ``gap_sector_weights``\ キーと同じ4つの
 数値です。その直後に
 ``# sector_selection=<channel|combined_parity|none>``\ の行、続いて
-``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration>``\ の行が
+``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged>``\ の行が
 続きます。固有値表の\ ``match``\ 列の見出しも同じセクターに従い、
 ``match(1=channel even-frequency sector)``\ または
 ``match(1=combined-parity sector; no even-frequency eigenpair)``\ と

@@ -375,8 +375,9 @@ sector, the num_eigenvalues-independent criterion; ``"LM"`` = plain ``arnoldi``
 largest magnitude; ``"LR"`` = user ``spectral_shift`` largest real part;
 ``"LR_retry"`` = the automatic largest-real re-solve when an unprojected
 ``"LM"`` set held no positive channel eigenvalue; ``"dense-LR"`` = the
-tiny-operator dense largest-real path; ``"shift-invert"``; or
-``"iteration"``); see
+tiny-operator dense largest-real path; ``"shift-invert"``;
+``"iteration"``; or ``"not-converged"`` = no certified leader, the value is
+``NaN``); see
 :ref:`Pairing channels of the dynamic solver <sc_dynamic_channels>`):
 ``bond_channels``
 (``true``), ``bond_delta_r`` / ``bond_reverse`` (the archive's bond
@@ -402,13 +403,19 @@ files also carry ``rpa_past_pole``, ``rpa_pole_indicator_spin`` /
 ``_charge`` and ``rpa_pole_q_spin`` / ``_charge`` (npz keys, and
 ``# key=value`` header lines of ``eigenvalue.dat``), recovered from the
 archived dressed susceptibilities; see :ref:`bond_rpa_pole`.
+A seeded shift-invert run (``seed_eigenvector`` with ``eigenvalue_method =
+"shift-invert-*"``), where the seed selects the reported eigenpair by its
+overlap, also carries the npz key ``eigenvalue_seed_branch`` and the same
+text as a comment line of ``eigenvalue.dat``: the value is the
+seed-tracked branch, not necessarily the largest real part (see
+:ref:`sc_seed_eigenvector`). Neither is written otherwise.
 
 Every dynamic-solver ``eigenvalue.dat`` -- the on-site one included -- also
 carries one ``# gap_sector_weights even_k_even_w=... odd_k_even_w=...
 even_k_odd_w=... odd_k_odd_w=...`` header line (six decimals), the same four
 numbers as the ``gap_sector_weights`` npz key, followed by
 ``# sector_selection=<channel|combined_parity|none>`` and
-``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration>``.
+``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged>``.
 The
 ``match`` column of
 the per-eigenvalue table is named after that same sector:
