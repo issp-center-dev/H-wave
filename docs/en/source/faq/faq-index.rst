@@ -49,7 +49,10 @@ Estimating :math:`T_c` when :math:`\lambda` does not reach 1
 **Q. My leading eigenvalue never reaches 1. How do I estimate** :math:`T_c`\ **?**
 
 :math:`\lambda = 1` for a single physical branch, tracked continuously across
-temperature, marks *that branch's own* instability -- not necessarily the
+temperature (with the default ``eigenvalue_method = "arnoldi"`` the reported
+:math:`\lambda` is the largest real part at every temperature, which need
+not stay on one branch; tracking one branch needs a shift-invert method with
+``seed_eigenvector``, see :ref:`sc_seed_eigenvector`), marks *that branch's own* instability -- not necessarily the
 overall system :math:`T_c`, since a different pairing channel, or a
 different symmetry within the same channel, could reach :math:`\lambda = 1`
 at a higher temperature first. The system :math:`T_c` is the highest
