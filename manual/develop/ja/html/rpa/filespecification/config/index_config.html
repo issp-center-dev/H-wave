@@ -126,8 +126,9 @@ Hartree-Fock 項、ゆらぎ部分は反対称化したスピンフル頂点に�
 相互作用のみ（オフサイトの宣言は拒否されます）</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>に対応しています。すべての型のオフサイトの行を
 受け付け（複素数の係数は<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>のみ）、その交換をボンドチャネルの上で厳密に
-扱います。CPU で動作し（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>は WARNING 付きで無視、<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span>
-<span class="pre">true</span></code>と<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;device&quot;</span></code>は拒否）、
+扱います。<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>では<code class="docutils literal notranslate"><span class="pre">gpu_required</span></code>と<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span></code>を
+含めて GPU 上で動作し（<strong>動作の変更</strong>: 以前の版は<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>を警告付きで
+無視し、ホストで実行していました。<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を参照）、
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code>では最終 Green 関数のスピン軌道ボンド
 アーカイブ（スキーマ 4）を書き出し（このとき<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>が必要。
 <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>を参照）、プロセス内のペアリングは行わず
@@ -348,16 +349,18 @@ ring、FLEX の general（バーテックスと2次）、ボンド分解しな�
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>・<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>・
 スピンフリー系（または<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>では
 <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">ボンドチャネル付きのスピン軌道 FLEX（実験的機能）</span></a>のボンドチャネル付きスピン軌道 FLEX を選び、そこでは
-以下の GPU・ペアリングのオプションは使えず、アーカイブは
-<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>のスピン軌道ボンドアーカイブです）・一様松原格子・
-副格子なし・偶数の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>が必要。<a class="reference internal" href="../../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Hartree-Fock 繰り込み付きボンド分解 FLEX（実験的機能）</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>（<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>が前提）かつ<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>の場合、
-ドレッシング・有効相互作用・自己エネルギーの転送が GPU（CuPy）上で
-実行されます。ボンド配列はホストメモリに置かれ、振動数バッチを1つずつ
+以下のペアリングのオプションは使えず、GPU の経路は<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>のもので、
+アーカイブは<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>のスピン軌道ボンドアーカイブです）・一様松原格子・
+副格子なし・偶数の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>が必要。<a class="reference internal" href="../../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Hartree-Fock 繰り込み付きボンド分解 FLEX（実験的機能）</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>（<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>が前提）かつ<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>の場合、非スピン軌道の
+経路では、ドレッシング・有効相互作用・自己エネルギーの転送が GPU（CuPy）上で
+実行されます。ボンド配列は（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span></code>でデバイスに置かない限り）
+ホストメモリに置かれ、振動数バッチを1つずつ
 転送します。バッチ幅はホスト側の上限とデバイスの空きメモリの両方に
 照らして選ばれます（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_freq_batch</span></code>を指定すると
 両方に優先します。詳細は同キーの項を参照）。結果は丸め誤差の範囲で
-CPU 実行と一致します。出力には<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>と
-<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>が記録されます。以下のボンド関連の補助キーは
+CPU 実行と一致します。この経路の出力には<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>と
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>が記録されます。スピン軌道の経路には独自の GPU の受け入れ判定と
+実行メンバーがあります（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>）。以下のボンド関連の補助キーは
 同じ意味を持ち、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code>と
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_freq_batch</span></code>は FLEX 専用です。</p>
 </li>
@@ -411,8 +414,9 @@ CPU 経路は変更されません（<code class="docutils literal notranslate">
 （<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_freqs</span></code>メンバー）。デフォルト値は
 <code class="docutils literal notranslate"><span class="pre">gpu</span></code>に依存しません。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
 でない場合は警告付きで無視されます。<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>の FLEX では
-<code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>だけを受け付けます（スピン軌道のドレッシングはすべてのブロックを厳密に
-分解するため、<code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code>は拒否されます）。<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">ボンドチャネル付きのスピン軌道 FLEX（実験的機能）</span></a>を
+<code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>だけを受け付けます（スピン軌道のドレッシングはすべてのボソン振動数を、ホストでは
+厳密に、デバイスでは条件数の区間で検査するため、<code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code>は拒否されます。
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を参照）。<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">ボンドチャネル付きのスピン軌道 FLEX（実験的機能）</span></a>を
 参照してください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code></p>
@@ -440,7 +444,12 @@ GPU 経路で<code class="docutils literal notranslate"><span class="pre">longit
 <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>は全ての写像で厳密に分解します（旧バージョンの挙動）。
 CPU 経路、および<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_freqs</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>では
 この設定は何も変えません。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
-でない場合は警告付きで無視されます。</p>
+でない場合は警告付きで無視されます。
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>（FLEX）では、デバイスで計算する計算に同じ規則が
+適用されます（パックのレイアウトではバウンドを<span class="math notranslate nohighlight">\(S_z\)</span>セクターについてまとめ、
+<code class="docutils literal notranslate"><span class="pre">guards:</span></code>行は<code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">cond_min</span> <span class="pre">spinful</span> <span class="pre">in</span> <span class="pre">bracket</span> <span class="pre">...</span></code>となります）。ホストで
+計算する計算はすべてのブロックを厳密に分解し、このキーを指定したときは効果がないことを
+INFO で1行記録します。<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を参照してください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_cond_tol</span></code></p>
 <p><strong>形式 :</strong> float型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">1e-3</span></code>)</p>
@@ -594,6 +603,19 @@ GPU 経路（<code class="docutils literal notranslate"><span class="pre">gpu</s
 変わります。CPU 経路は変わりません（ストアは常にホストメモリに
 あります）。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>でない場合は警告付きで
 無視されます。</p>
+<p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>（FLEX。ボンドチャネル付きスピン軌道 FLEX）でも値の
+意味は同じで、受け入れ判定は<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>のとおりです。<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>は、
+ストアがデバイスメモリに収まればそこに置き、収まらなければ、ストアをホストメモリに
+置いてデバイスで計算することが収まればそうし、それも収まらなければ（WARNING 付きで）
+ホストで計算します。<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>はストアをホストメモリに置いてデバイスで計算し、作業領域の
+残りをデバイスが保持できないときは（WARNING 付きで）ホストで計算します。
+<code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code>はストアが収まらないとき拒否されます。<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>では、
+ホストでの計算へのフォールバックはすべて代わりに拒否され、対処（より小さい
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_freq_batch</span></code>、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>、k 点、または<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">false</span></code>。
+ホストの上限が制約のときは<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_memory_cap_gb</span></code>を上げること）が示されます。デバイス上でのストアの確保がメモリ不足で
+失敗すると、<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>は計算をデバイスのままストアをホストメモリに置いて受け入れ
+直します。この受け入れ直しはホストでの計算には切り替えません（ホストメモリのストアも
+収まらなければ計算は拒否されます）。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code></p>
 <p><strong>形式 :</strong> str型 (<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;singlet&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;triplet&quot;</span></code>・
@@ -862,7 +884,11 @@ SCF の経路は変わり得ます。2軌道の自己無撞着
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">gpu</span></code></p>
 <p><strong>形式 :</strong> bool型 (デフォルトは false)</p>
-<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">true</span></code>にすると、計算の主要部（Green関数、感受率<span class="math notranslate nohighlight">\(\chi_0(q)\)</span>のFFT、スピン展開、RPA方程式のバッチ解法。FLEXではSCFループ全体）を GPU（CuPy）で実行します。CuPy または CUDA デバイスが利用できない場合は、警告を出して CPU（numpy）実行に自動的にフォールバックします（結果は同一です）。CuPy は CUDA バージョンに合ったビルド済み wheel（CUDA 12.x なら<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">cupy-cuda12x</span></code>）でのインストールを推奨します（<a class="reference external" href="https://docs.cupy.dev/en/stable/install.html">CuPyインストールガイド</a>参照）。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>を単独で指定した場合はこの通常の GPU 経路が使われます。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>（<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>が前提）の場合は代わりに、上記の<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>の項で説明するボンド分解した GPU 経路が使われます。</p>
+<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">true</span></code>にすると、計算の主要部（Green関数、感受率<span class="math notranslate nohighlight">\(\chi_0(q)\)</span>のFFT、スピン展開、RPA方程式のバッチ解法。FLEXではSCFループ全体）を GPU（CuPy）で実行します。CuPy または CUDA デバイスが利用できない場合は、警告を出して CPU（numpy）実行に自動的にフォールバックします（結果は同一です）。CuPy は CUDA バージョンに合ったビルド済み wheel（CUDA 12.x なら<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">cupy-cuda12x</span></code>）でのインストールを推奨します（<a class="reference external" href="https://docs.cupy.dev/en/stable/install.html">CuPyインストールガイド</a>参照）。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>を単独で指定した場合はこの通常の GPU 経路が使われます。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>（<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>が前提）の場合は代わりに、上記の<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>の項で説明するボンド分解した GPU 経路が使われます。<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>も指定すると、スピン軌道ボンド FLEX が GPU 上で実行されます（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>）。<strong>動作の変更:</strong> 以前の版はそこで<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>を警告付きで無視し、ホストで実行していました。<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>では、この経路でホストで計算することになる計算は拒否されます。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gpu_required</span></code></p>
+<p><strong>形式 :</strong> bool型 (デフォルトは false)</p>
+<p><strong>説明 :</strong> 厳格な GPU モードです。<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>と併せたときだけ働きます（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">false</span></code>では CPU で実行され、このキーは効果を持ちません）。CuPy がインストールされていないか、使える CUDA デバイスが見つからないとき、RPA や FLEX の計算は CPU にフォールバックせずにエラーで停止します。大きなバッチジョブが CPU でずっと長く走るのではなく、すぐに失敗するようにするためのものです。スピン軌道ボンド FLEX では、ホストで計算することになるメモリの受け入れ判定も拒否します（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>）。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">fft_workers</span></code></p>
 <p><strong>形式 :</strong> int型 (デフォルトは 1)</p>

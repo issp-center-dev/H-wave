@@ -334,7 +334,11 @@ always stored in the index. ``green_file`` names the companion ``green.npz``
 relative to the index's directory, and the archive's ``fp_green`` equals
 that file's. There is no ``chi_s_w``, ``chi_c_w``, ``S_bond`` or
 ``C_bond``, and the non-spin-orbital bond consumers refuse the archive.
-The full member list, the layout rule, moving and re-running, and the
+A run that computed on the device (``gpu = true``) also writes the
+``longitudinal_bond_device``, ``longitudinal_bond_guard_method``,
+``longitudinal_bond_guard_exact``, ``longitudinal_bond_nb`` and
+``longitudinal_bond_store_resident`` run members (absent on host runs; see
+:ref:`flex_so_bond_gpu`). The full member list, the layout rule, moving and re-running, and the
 behaviour on a failed write are in :ref:`flex_so_bond_archive`.
 
 

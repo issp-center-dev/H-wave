@@ -137,9 +137,11 @@ version:</p>
 interactions only (an off-site declaration is refused);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> is supported: off-site rows of
 every type are accepted (a complex coefficient on <code class="docutils literal notranslate"><span class="pre">PairHop</span></code> only) and
-their exchange is resolved exactly on the bond channels. It runs on the
-CPU (<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> is ignored with a WARNING; <code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>
-and <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;device&quot;</span></code> are refused), writes the
+their exchange is resolved exactly on the bond channels. With <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span>
+<span class="pre">true</span></code> it runs on the GPU, with <code class="docutils literal notranslate"><span class="pre">gpu_required</span></code> and
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span></code> (<strong>behaviour change</strong>: earlier versions
+ignored <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> with a warning and ran on the host; see
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>), writes the
 spin-orbital bond archive (schema 4) of the final Green function with
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code> (<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code> is
 then required; see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>), takes no in-process
@@ -409,19 +411,23 @@ its second order built exactly and a warning when a bond’s spin part is
 not SU(2) symmetric; requires <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>,
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>, a spin-free system (or, with
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>, the spin-orbital FLEX with bond channels
-of <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>, where the GPU and pairing options below
-are not available and the archive is the spin-orbital bond archive of
+of <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>, where the pairing options below are
+not available, the GPU path is the one of <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a> and
+the archive is the spin-orbital bond archive of
 <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>), the uniform Matsubara grid, no
 sublattice and an even <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>; see <a class="reference internal" href="../../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)</span></a>).
-With <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
+In the non-spin-orbital path, with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
 (which requires <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>) and <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>,
 the dressing, the effective interaction and the self-energy
 transport run on the GPU (CuPy); the bond arrays stay in host memory
+(unless <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span></code> puts them on the device)
 and one frequency batch is transferred at a time; the batch is
 chosen against both the host cap and the free device memory
 (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_freq_batch</span></code> overrides both, see there). Results
-agree with the CPU path to round-off; the outputs record
+agree with the CPU path to round-off; the outputs of that path record
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code> and <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>. The
+spin-orbital path has its own GPU admission and run members
+(<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>). The
 bond-specific companions below keep their meaning;
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code> and <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_freq_batch</span></code>
 are FLEX-only.</p>
@@ -486,8 +492,9 @@ guard and is recorded in the outputs (<code class="docutils literal notranslate"
 member). The default does not depend on <code class="docutils literal notranslate"><span class="pre">gpu</span></code>. Ignored with a
 warning unless <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>. With
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> (FLEX) only <code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code> is accepted
-(<code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code> is refused: the spin-orbital dressing decomposes every block
-exactly); see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>.</p>
+(<code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code> is refused: the spin-orbital dressing guards every bosonic
+frequency, exactly on the host and with the conditioning interval on the
+device; see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>); see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code></p>
 <p><strong>Type :</strong>
@@ -517,7 +524,13 @@ criterion – runs the exact decomposition, so the
 always exact. <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code> decomposes exactly in every map (the
 behaviour of previous versions). The setting changes nothing on the
 CPU path, nor with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_freqs</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>.
-Ignored with a warning unless <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
+Ignored with a warning unless <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>.
+With <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> (FLEX) the same rule applies to a run
+that computes on the device (in the packed layout the bounds are
+combined over the <span class="math notranslate nohighlight">\(S_z\)</span> sectors, and the <code class="docutils literal notranslate"><span class="pre">guards:</span></code> line reads
+<code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">cond_min</span> <span class="pre">spinful</span> <span class="pre">in</span> <span class="pre">bracket</span> <span class="pre">...</span></code>); a run that computes on the
+host decomposes every block exactly and, when the key is set, logs one
+INFO line that it has no effect. See <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_cond_tol</span></code></p>
 <p><strong>Type :</strong>
@@ -683,6 +696,24 @@ memory the batch would otherwise use), and a different batch changes
 the results at round-off level. The CPU path is unchanged (the store is
 always in host memory there). Ignored with a warning unless
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> (FLEX, the spin-orbital FLEX with
+bond channels) the values mean the same, with the admission of
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>: <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> keeps the store in device memory
+when it fits there, otherwise keeps it in host memory and computes on
+the device when that fits, and otherwise computes on the host (with a
+WARNING);
+<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code> keeps the store in host memory and computes on the device,
+and computes on the host (with a WARNING) when the device cannot hold
+the rest of the working set; <code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code> is refused when the store
+does not fit. With <code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code> every fallback to host
+compute is refused instead, with the remedies (a smaller
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_freq_batch</span></code>, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> or k grid, or <code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span>
+<span class="pre">false</span></code>; a raised <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_memory_cap_gb</span></code> when the host cap
+is the limit). An out-of-memory failure while the store is
+allocated on the device makes <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> re-admit the store in host
+memory with the computation still on the device; that re-admission
+never switches to host compute (the run is refused when the store in
+host memory does not fit either).</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code></p>
 <p><strong>Type :</strong>
@@ -990,7 +1021,24 @@ the <a class="reference external" href="https://docs.cupy.dev/en/stable/install.
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> on its own is accepted and uses this
 ordinary GPU path; with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> (which
 requires <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>) the bond-resolved GPU path
-described under <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> above applies instead.</p>
+described under <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> above applies instead.
+With <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> as well, the spin-orbital bond FLEX
+runs on the GPU (<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>). <strong>Behaviour change:</strong> earlier
+versions ignored <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> there with a warning and ran on the host.
+With <code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code> a run of that path that would compute on
+the host is refused.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gpu_required</span></code></p>
+<p><strong>Type :</strong>
+Boolean (default value is false)</p>
+<p><strong>Description :</strong>
+Strict GPU mode; it acts only together with <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> (with <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span>
+<span class="pre">false</span></code> the run uses the CPU and this key has no effect). When CuPy is not
+installed or no usable CUDA device is found, the RPA or FLEX run stops
+with an error instead of falling back to the CPU, so a large batch job
+fails fast rather than running much longer on the CPU. For the
+spin-orbital bond FLEX it also refuses a memory admission that would
+compute on the host (<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>).</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">fft_workers</span></code></p>
 <p><strong>Type :</strong>

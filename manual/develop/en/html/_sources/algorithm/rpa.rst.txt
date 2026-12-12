@@ -1262,7 +1262,8 @@ non-spin-orbital bond FLEX of :ref:`flex_bond_hf` (self-energy times the
 unit matrix in spin; the susceptibility projects onto its charge,
 longitudinal and transverse spin channels). The run, its keys, its memory
 and its outputs are described in :ref:`flex_so_bond_tutorial`; in this
-version it runs on the CPU and writes ``chi0q``/``chiq`` as the channel-0
+version it runs on the CPU or, with ``gpu = true``, on the GPU
+(:ref:`flex_so_bond_gpu`), and writes ``chi0q``/``chiq`` as the channel-0
 blocks of the last SCF iteration; with ``longitudinal_bond_output_full =
 true`` it also writes the spin-orbital bond archive of the final Green
 function (:ref:`flex_so_bond_archive`). ``hwave_sc`` reads its

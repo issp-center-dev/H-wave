@@ -1065,6 +1065,7 @@ Extern file:</p>
 <span class="w">  </span><span class="c1"># longitudinal_bond_memory_cap_gb = 32.0  # GiB; unset: 0.8 x the available memory</span>
 <span class="w">  </span><span class="c1"># longitudinal_bond_freq_batch = 8        # unset: the largest of 16, 8, 4, 2, 1 that fits</span>
 <span class="w">  </span><span class="c1"># longitudinal_bond_cond_tol = 1.0e-3     # the conditioning floor of the dressing (default)</span>
+<span class="w">  </span><span class="c1"># gpu = true                              # run on the GPU; see "On the GPU" below</span>
 <span class="w">  </span><span class="c1"># coeff_extern = 1.0                      # with the Extern file below</span>
 <span class="k">[file.input]</span>
 <span class="w">  </span><span class="n">path_to_input</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"."</span>
@@ -1179,14 +1180,27 @@ condition number <span class="math notranslate nohighlight">\(\sigma_{\min}/\sig
 <span class="math notranslate nohighlight">\(\hat I + \bar\chi_B\Gamma_B\)</span> at every <span class="math notranslate nohighlight">\((q, i\nu)\)</span>
 (default <code class="docutils literal notranslate"><span class="pre">1.0e-3</span></code>)</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gpu</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code> runs the solve on the GPU; see <a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gpu_required</span></code></p></td>
+<td><p>with <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>: <code class="docutils literal notranslate"><span class="pre">true</span></code> refuses a run that would compute on the
+host (no usable GPU, or the bond FLEX does not fit the device); see
+<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a></p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code> (the store is in host memory)</p></td>
+<td><p>where the bond store lives on the GPU: <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> (default),
+<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code> (needs <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>); see
+<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>. Without the GPU the store is in host memory</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_freqs</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code> only (the default)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code></p></td>
-<td><p>no effect (one INFO line)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;decide&quot;</span></code> (default) or <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>: when the guard of a run that
+computes on the device decomposes blocks exactly; see
+<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>. No effect on a run that computes on the
+host (one INFO line)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> only (the default)</p></td>
@@ -1212,20 +1226,13 @@ bound); see <a class="reference internal" href="#flex-so-bond-archive"><span cla
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code> other than <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">run</span>
 <span class="pre">the</span> <span class="pre">in-process</span> <span class="pre">pairing</span> <span class="pre">in</span> <span class="pre">this</span> <span class="pre">version</span> <span class="pre">(it</span> <span class="pre">arrives</span> <span class="pre">in</span> <span class="pre">a</span> <span class="pre">later</span> <span class="pre">version);</span>
 <span class="pre">remove</span> <span class="pre">longitudinal_bond_pairing.</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;device&quot;</span></code> (with or without <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>): <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span>
-<span class="pre">runs</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">host</span> <span class="pre">only</span> <span class="pre">in</span> <span class="pre">this</span> <span class="pre">version</span> <span class="pre">(the</span> <span class="pre">device</span> <span class="pre">store</span> <span class="pre">arrives</span> <span class="pre">in</span> <span class="pre">a</span> <span class="pre">later</span>
-<span class="pre">version);</span> <span class="pre">set</span> <span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;host&quot;</span> <span class="pre">or</span> <span class="pre">&quot;auto&quot;,</span> <span class="pre">or</span> <span class="pre">remove</span> <span class="pre">it.</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span> <span class="pre">runs</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">host</span> <span class="pre">only</span> <span class="pre">in</span> <span class="pre">this</span> <span class="pre">version</span>
-<span class="pre">(the</span> <span class="pre">device</span> <span class="pre">path</span> <span class="pre">arrives</span> <span class="pre">in</span> <span class="pre">a</span> <span class="pre">later</span> <span class="pre">version);</span> <span class="pre">remove</span> <span class="pre">gpu_required</span> <span class="pre">or</span> <span class="pre">set</span>
-<span class="pre">it</span> <span class="pre">to</span> <span class="pre">false.</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_freqs</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span> <span class="pre">guards</span> <span class="pre">every</span>
-<span class="pre">bosonic</span> <span class="pre">frequency</span> <span class="pre">(the</span> <span class="pre">spin-orbital</span> <span class="pre">dressing</span> <span class="pre">decomposes</span> <span class="pre">every</span> <span class="pre">block</span>
-<span class="pre">exactly);</span> <span class="pre">remove</span> <span class="pre">longitudinal_bond_guard_freqs</span> <span class="pre">or</span> <span class="pre">set</span> <span class="pre">it</span> <span class="pre">to</span> <span class="pre">&quot;all&quot;.</span></code></p></li>
+<span class="pre">bosonic</span> <span class="pre">frequency</span> <span class="pre">(exactly</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">host,</span> <span class="pre">with</span> <span class="pre">the</span> <span class="pre">conditioning</span> <span class="pre">interval</span> <span class="pre">on</span>
+<span class="pre">the</span> <span class="pre">device);</span> <span class="pre">remove</span> <span class="pre">longitudinal_bond_guard_freqs</span> <span class="pre">or</span> <span class="pre">set</span> <span class="pre">it</span> <span class="pre">to</span> <span class="pre">&quot;all&quot;.</span></code></p></li>
 </ul>
-<p>Two settings are accepted with a WARNING:</p>
+<p>The refusals of the GPU settings are listed in <a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>.
+One setting is accepted with a WARNING:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span> <span class="pre">runs</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">host</span> <span class="pre">only</span> <span class="pre">in</span> <span class="pre">this</span> <span class="pre">version;</span> <span class="pre">gpu</span> <span class="pre">=</span>
-<span class="pre">true</span> <span class="pre">is</span> <span class="pre">ignored</span> <span class="pre">for</span> <span class="pre">this</span> <span class="pre">run.</span></code> The whole run is on the CPU.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flex_guard_policy</span> <span class="pre">=</span> <span class="pre">&quot;warn&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">flex_guard_policy</span> <span class="pre">=</span> <span class="pre">&quot;warn&quot;</span>
 <span class="pre">relaxes</span> <span class="pre">the</span> <span class="pre">density</span> <span class="pre">guard</span> <span class="pre">only;</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">dressing</span> <span class="pre">guard</span> <span class="pre">refuses</span> <span class="pre">a</span>
 <span class="pre">near-singular</span> <span class="pre">block</span> <span class="pre">(lower</span> <span class="pre">longitudinal_bond_cond_tol</span> <span class="pre">to</span> <span class="pre">admit</span> <span class="pre">it).</span></code> A
@@ -1270,7 +1277,11 @@ by sector.</p>
 <span id="flex-so-bond-memory"></span><h4>Memory<a class="headerlink" href="#memory" title="Link to this heading">¶</a></h4>
 <p>The run is admitted once, before the Green function and any bond array are
 built; an admitted run is not refused later for memory (the dressing
-guard can still stop it). The estimate is
+guard can still stop it), except on the GPU, where the re-admission after
+an out-of-memory failure of the store’s allocation can refuse the run
+(<em>Out of memory</em> in <a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>). With <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> the
+admission waits until the backend is known and also checks the device
+memory (<em>Device memory</em> below and <a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>). The estimate is
 <span class="math notranslate nohighlight">\(1.25\times\)</span> the largest phase total (the arrays resident for the
 whole run plus those of one phase). The sizes below are in bytes, 16
 bytes per complex128 entry. The largest array is the store slot
@@ -1387,8 +1398,9 @@ GiB), the packed layout admits up to <span class="math notranslate nohighlight">
 <span class="math notranslate nohighlight">\(32 \times 32\)</span>, <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code> (at the limit); the dense layout
 admits <span class="math notranslate nohighlight">\(N = 2\)</span>, <span class="math notranslate nohighlight">\(B = 5\)</span>, <span class="math notranslate nohighlight">\(32 \times 32\)</span>, <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>,
 and <span class="math notranslate nohighlight">\(B = 9\)</span> on <span class="math notranslate nohighlight">\(32 \times 32\)</span> needs <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">&lt;=</span> <span class="pre">256</span></code> (about 154
-GiB). The dense multi-orbital spin-orbit coupled case is a long host-only
-run in this version.</p>
+GiB). On the host alone the dense multi-orbital spin-orbit coupled case
+is a long run; with <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> it runs on the GPU (<em>Device memory</em>
+below, <em>Measured speed on an A100</em> and <a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>).</p>
 <p><strong>The cap.</strong> <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_memory_cap_gb</span></code> has the meaning of
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_memory_cap_gb</span></code> of <a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-memory"><span class="std std-ref">Memory</span></a> (the
 non-spin-orbital FLEX default of 8 GiB does not apply here):</p>
@@ -1444,6 +1456,873 @@ for every off-site shell, its bond length and the largest coupling of its
 rows; when the outer shells carry only zero couplings it ends with the
 clause naming the <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_max_shells</span></code> value that removes
 them.</p>
+<p><strong>Device memory</strong> (<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>). A run that computes on the device is
+admitted against two tables (the order is in <a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>).</p>
+<ul class="simple">
+<li><p>The <em>host table</em> keeps the rows above except the arrays that live on the
+device: the bubble workspace, the dressing batch and the W-conversion
+workspace (also in the archive phases) and, with the store in device
+memory, the store slot. It adds <code class="docutils literal notranslate"><span class="pre">pinned_stager</span></code> (resident, 256 MiB:
+the page-locked staging buffer of the host-device copies),
+<code class="docutils literal notranslate"><span class="pre">guard_exact_gather</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code> in <code class="docutils literal notranslate"><span class="pre">dressing</span></code> (and
+<code class="docutils literal notranslate"><span class="pre">archive_dressing</span></code>): the blocks the guard gathers for an exact
+decomposition on the host, at most one batch; and, with the store in
+device memory and <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code>,
+<code class="docutils literal notranslate"><span class="pre">archive_slot_host</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">S</span></code> in <code class="docutils literal notranslate"><span class="pre">archive_transfer</span></code> and
+<code class="docutils literal notranslate"><span class="pre">archive_write</span></code> (the host copy of the archive’s slot). The host cap
+applies to this table only.</p></li>
+<li><p>The <em>device table</em> has the rows below. Its peak is <span class="math notranslate nohighlight">\(1.25\times\)</span> the
+largest phase total (the resident rows plus one phase), and it must not
+exceed 0.9 times the device memory reading.</p></li>
+</ul>
+<p>Here <code class="docutils literal notranslate"><span class="pre">S</span></code> is the number of entries of one slot matrix (<code class="docutils literal notranslate"><span class="pre">ND^2</span></code> dense,
+<span class="math notranslate nohighlight">\(6/16\)</span> of that packed), <code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">=</span> <span class="pre">(2N)^2</span></code>, <code class="docutils literal notranslate"><span class="pre">G</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">(2N)^2</span></code>
+(one Green-function-sized array) and <code class="docutils literal notranslate"><span class="pre">C</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">P^2</span></code>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 36.0%" />
+<col style="width: 42.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>phase</p></th>
+<th class="head"><p>row</p></th>
+<th class="head"><p>bytes</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>resident</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gamma_b</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nvol</span> <span class="pre">S</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>resident</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chibar</span></code> (store in device memory only)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">S</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>resident</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fft_plan_cache</span></code> (the cuFFT work areas kept across phases)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">C</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>resident</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">flex_arrays</span></code>, <code class="docutils literal notranslate"><span class="pre">green_tails</span></code>, <code class="docutils literal notranslate"><span class="pre">eigenpairs</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">5</span> <span class="pre">G</span></code>, <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">G</span></code>, <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nvol</span> <span class="pre">(2N)^2</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>resident</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">device_bookkeeping</span></code> (the index arrays of the packed layout)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">(2</span> <span class="pre">ND</span> <span class="pre">+</span> <span class="pre">2</span> <span class="pre">P)</span> <span class="pre">+</span> <span class="pre">P^2</span> <span class="pre">+</span> <span class="pre">65536</span></code> packed, <code class="docutils literal notranslate"><span class="pre">65536</span></code> dense</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bubble</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bubble_pair_block</span></code>; <code class="docutils literal notranslate"><span class="pre">bubble_fft_copy</span></code> (on the GPU an FFT along
+an axis other than the last copies its input, so the bubble’s FFTs
+hold one more <code class="docutils literal notranslate"><span class="pre">C</span></code>-sized array than on the host)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nvol</span> <span class="pre">(3</span> <span class="pre">Nmat</span> <span class="pre">P^2</span> <span class="pre">+</span> <span class="pre">3</span> <span class="pre">Nmat</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">P)</span></code>; <code class="docutils literal notranslate"><span class="pre">C</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dressing</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dress_batch</span></code>, <code class="docutils literal notranslate"><span class="pre">guard_workspace</span></code>, <code class="docutils literal notranslate"><span class="pre">channel0_copy</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">7</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code>, <code class="docutils literal notranslate"><span class="pre">4</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code>, <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">P^2</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">w_conversion</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">w_batch_workspace</span></code>, <code class="docutils literal notranslate"><span class="pre">y_batch</span></code>, <code class="docutils literal notranslate"><span class="pre">w_batch_out</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">4</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code>, <code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code>, <code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">transport</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">transport</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">4</span> <span class="pre">G</span> <span class="pre">+</span> <span class="pre">6</span> <span class="pre">C</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">green_mu</span></code>, <code class="docutils literal notranslate"><span class="pre">convergence</span></code>, <code class="docutils literal notranslate"><span class="pre">post_scf</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dyson</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">3</span> <span class="pre">G</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dressing</span></code>, <code class="docutils literal notranslate"><span class="pre">w_conversion</span></code> (store in host memory only)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">x_batch_staged</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">transport</span></code> (store in host memory only)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">transport_pair_staged</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">C</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">archive_bubble</span></code>, <code class="docutils literal notranslate"><span class="pre">archive_dressing</span></code> (with
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code>)</p></td>
+<td><p>the rows of <code class="docutils literal notranslate"><span class="pre">bubble</span></code> and of <code class="docutils literal notranslate"><span class="pre">dressing</span></code> without <code class="docutils literal notranslate"><span class="pre">channel0_copy</span></code>
+(with the store in host memory, <code class="docutils literal notranslate"><span class="pre">x_batch_staged</span></code> included)</p></td>
+<td><p>as above (<code class="docutils literal notranslate"><span class="pre">archive_transfer</span></code> has no device row)</p></td>
+</tr>
+</tbody>
+</table>
+<p>Both tables are logged at INFO level: the host table as in every run, the
+device table as <code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX</span> <span class="pre">device</span> <span class="pre">plan</span> <span class="pre">(ESTIMATE):</span> <span class="pre">need</span>
+<span class="pre">&lt;need&gt;</span> <span class="pre">GiB</span> <span class="pre">in</span> <span class="pre">phase</span> <span class="pre">&lt;phase&gt;</span> <span class="pre">against</span> <span class="pre">0.9</span> <span class="pre">*</span> <span class="pre">available</span> <span class="pre">&lt;cap&gt;</span> <span class="pre">GiB</span> <span class="pre">at</span> <span class="pre">frequency</span>
+<span class="pre">batch</span> <span class="pre">&lt;nb&gt;</span></code> followed by its rows.</p>
+<p>The peaks below are <strong>estimated from the plan rows</strong> for the cases of the
+host table above (GiB; <code class="docutils literal notranslate"><span class="pre">nb</span> <span class="pre">=</span> <span class="pre">16</span></code>, <code class="docutils literal notranslate"><span class="pre">anderson_depth</span> <span class="pre">=</span> <span class="pre">8</span></code>, two interaction
+types (<code class="docutils literal notranslate"><span class="pre">n_types</span> <span class="pre">=</span> <span class="pre">2</span></code>: <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code> and <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>), no
+archive), for the two placements of the store. The host columns are the
+host table of the device run, against the host cap. They are an <strong>upper
+bound</strong>: under device compute the FLEX rows of the host table (the
+Green-function and self-energy arrays, the transport and the Dyson phases)
+keep their CPU-run size, although that work runs on the device:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(N\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(B\)</span></p></th>
+<th class="head"><p>k grid</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
+<th class="head"><p>layout</p></th>
+<th class="head"><p>device peak, store on device</p></th>
+<th class="head"><p>host peak, store on device</p></th>
+<th class="head"><p>device peak, store on host</p></th>
+<th class="head"><p>host peak, store on host</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>packed</p></td>
+<td><p>6.3</p></td>
+<td><p>7.7</p></td>
+<td><p>3.7</p></td>
+<td><p>10.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>1</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>dense</p></td>
+<td><p>11.2</p></td>
+<td><p>7.7</p></td>
+<td><p>3.7</p></td>
+<td><p>15.5</p></td>
+</tr>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>packed</p></td>
+<td><p>12.9</p></td>
+<td><p>7.7</p></td>
+<td><p>3.7</p></td>
+<td><p>17.2</p></td>
+</tr>
+<tr class="row-odd"><td><p>1</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>dense</p></td>
+<td><p>30.9</p></td>
+<td><p>7.7</p></td>
+<td><p>6.0</p></td>
+<td><p>33.0</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>packed</p></td>
+<td><p>11.3</p></td>
+<td><p>6.8</p></td>
+<td><p>6.1</p></td>
+<td><p>12.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>dense</p></td>
+<td><p>22.6</p></td>
+<td><p>6.8</p></td>
+<td><p>7.5</p></td>
+<td><p>22.5</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>packed</p></td>
+<td><p>45.2</p></td>
+<td><p>26.3</p></td>
+<td><p>24.3</p></td>
+<td><p>49.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>dense</p></td>
+<td><p>90.4</p></td>
+<td><p>26.4</p></td>
+<td><p>29.8</p></td>
+<td><p>88.9</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>packed</p></td>
+<td><p>90.4</p></td>
+<td><p>52.2</p></td>
+<td><p>48.5</p></td>
+<td><p>99.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>dense</p></td>
+<td><p>168.6</p></td>
+<td><p>52.3</p></td>
+<td><p>48.6</p></td>
+<td><p>177.3</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>packed</p></td>
+<td><p>27.1</p></td>
+<td><p>6.8</p></td>
+<td><p>8.7</p></td>
+<td><p>25.8</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>dense</p></td>
+<td><p>69.7</p></td>
+<td><p>6.9</p></td>
+<td><p>20.6</p></td>
+<td><p>57.5</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>packed</p></td>
+<td><p>108.4</p></td>
+<td><p>26.4</p></td>
+<td><p>34.9</p></td>
+<td><p>102.3</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>dense</p></td>
+<td><p>278.8</p></td>
+<td><p>26.6</p></td>
+<td><p>82.6</p></td>
+<td><p>229.1</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>packed</p></td>
+<td><p>195.5</p></td>
+<td><p>52.3</p></td>
+<td><p>48.6</p></td>
+<td><p>204.2</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>dense</p></td>
+<td><p>487.3</p></td>
+<td><p>52.6</p></td>
+<td><p>88.7</p></td>
+<td><p>457.6</p></td>
+</tr>
+</tbody>
+</table>
+<p>With the store in host memory the device holds the batches, the bubble
+and the transport but not the store, whose slot stays in the host table.</p>
+<p><strong>A100, estimated from the plan rows.</strong> What the admission chooses under
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code> on a 40 GB card (a
+device memory reading of 39.4 GiB: 0.9 times that is 35.5 GiB) and on an 80
+GB card (79.4 GiB: 71.5 GiB), for the same cases, with a host cap that
+admits the host columns above. “device store” and “host store” give the
+frequency batch; “host only” means the run computes on the host (refused
+with <code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>). A reading is lower when other processes
+use the device.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(N\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(B\)</span></p></th>
+<th class="head"><p>k grid</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
+<th class="head"><p>layout</p></th>
+<th class="head"><p>40 GB, <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></p></th>
+<th class="head"><p>40 GB, <code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code></p></th>
+<th class="head"><p>80 GB, <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></p></th>
+<th class="head"><p>80 GB, <code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>packed</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>1</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>dense</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>packed</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>1</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>dense</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>packed</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>dense</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>packed</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>dense</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>packed</p></td>
+<td><p>host only</p></td>
+<td><p>host only</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>dense</p></td>
+<td><p>host only</p></td>
+<td><p>host only</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>packed</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>dense</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>device store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>packed</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>dense</p></td>
+<td><p>host store, nb 4</p></td>
+<td><p>host store, nb 4</p></td>
+<td><p>host store, nb 8</p></td>
+<td><p>host store, nb 8</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>packed</p></td>
+<td><p>host only</p></td>
+<td><p>host only</p></td>
+<td><p>host store, nb 16</p></td>
+<td><p>host store, nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>dense</p></td>
+<td><p>host only</p></td>
+<td><p>host only</p></td>
+<td><p>host store, nb 8</p></td>
+<td><p>host store, nb 8</p></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Measured on an A100.</strong> On an NVIDIA A100-PCIE-40GB (CuPy 13.6.0, numpy
+1.26.4) one SCF map of a two-orbital case (<code class="docutils literal notranslate"><span class="pre">norb_phys</span> <span class="pre">=</span> <span class="pre">2</span></code>, <span class="math notranslate nohighlight">\(B = 5\)</span>,
+16 x 16, <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">512</span></code>, <code class="docutils literal notranslate"><span class="pre">nb</span> <span class="pre">=</span> <span class="pre">16</span></code>) was traced phase by phase. The table
+gives, in GiB, the <strong>measured</strong> high-water of the CuPy memory pool in each
+phase against the device rows of that phase (the resident rows plus the
+phase’s rows, without the 1.25 margin), as “measured / estimate”. The
+trace runs one map outside a whole solve, so it holds fewer resident FLEX
+arrays than the rows charge; the growth of each phase alone (the arrays it
+allocates) stayed within that phase’s rows.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>layout, store</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">bubble</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">dressing</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">w_conversion</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">transport</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>packed, device memory</p></td>
+<td><p>7.51 / 8.01</p></td>
+<td><p>6.02 / 7.56</p></td>
+<td><p>5.83 / 6.79</p></td>
+<td><p>7.64 / 9.04</p></td>
+</tr>
+<tr class="row-odd"><td><p>packed, host memory</p></td>
+<td><p>2.82 / 3.32</p></td>
+<td><p>1.46 / 3.02</p></td>
+<td><p>1.31 / 2.25</p></td>
+<td><p>2.95 / 4.85</p></td>
+</tr>
+<tr class="row-even"><td><p>dense, device memory</p></td>
+<td><p>15.34 / 15.84</p></td>
+<td><p>15.56 / 18.07</p></td>
+<td><p>14.78 / 16.09</p></td>
+<td><p>15.34 / 16.87</p></td>
+</tr>
+<tr class="row-odd"><td><p>dense, host memory</p></td>
+<td><p>2.84 / 3.34</p></td>
+<td><p>3.45 / 5.96</p></td>
+<td><p>2.67 / 3.98</p></td>
+<td><p>2.84 / 4.87</p></td>
+</tr>
+</tbody>
+</table>
+<p>The cuFFT plan cache held 0.566 GiB against its row <code class="docutils literal notranslate"><span class="pre">fft_plan_cache</span></code> of
+1.0 GiB. The row <code class="docutils literal notranslate"><span class="pre">bubble_fft_copy</span></code> comes from this measurement.</p>
+<p><strong>Measured speed on an A100.</strong> Wall time of one SCF map on an NVIDIA
+A100-PCIE-40GB (CuPy 13.6.0, numpy 1.26.4), the median of three maps after
+one warm-up map, <code class="docutils literal notranslate"><span class="pre">benchmarks/bench_so_bond_flex_gpu.py</span></code>. The host-only
+runs used 32 threads (OpenBLAS and the FFTs) on 32 physical cores; the GPU
+runs used one host thread. <em>Large</em>: two orbitals (<code class="docutils literal notranslate"><span class="pre">norb_phys</span> <span class="pre">=</span> <span class="pre">2</span></code>),
+<span class="math notranslate nohighlight">\(B = 5\)</span>, 16 x 16, <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">512</span></code>, <code class="docutils literal notranslate"><span class="pre">nb</span> <span class="pre">=</span> <span class="pre">16</span></code>. <em>Small</em>: one orbital,
+<span class="math notranslate nohighlight">\(B = 5\)</span>, 8 x 8, <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">64</span></code>, at the batch the admission chose (the
+packed case has an S<sub>z</sub>-conserving Zeeman band, the dense one a
+spin-flip hopping). These numbers hold for this configuration only:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>case</p></th>
+<th class="head"><p>host only (s)</p></th>
+<th class="head"><p>store in host memory, computation on the device (s)</p></th>
+<th class="head"><p>store in device memory (s)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>packed, small</p></td>
+<td><p>0.429</p></td>
+<td><p>0.214 (2.0x)</p></td>
+<td><p>0.185 (2.3x)</p></td>
+</tr>
+<tr class="row-odd"><td><p>dense, small</p></td>
+<td><p>0.677</p></td>
+<td><p>0.116 (5.8x)</p></td>
+<td><p>0.076 (8.9x)</p></td>
+</tr>
+<tr class="row-even"><td><p>packed, large</p></td>
+<td><p>282.442</p></td>
+<td><p>16.574 (17.0x)</p></td>
+<td><p>2.157 (131x)</p></td>
+</tr>
+<tr class="row-odd"><td><p>dense, large</p></td>
+<td><p>666.601</p></td>
+<td><p>6.680 (99.8x)</p></td>
+<td><p>2.934 (227x)</p></td>
+</tr>
+</tbody>
+</table>
+<p>The factor in parentheses is the speed-up over the host-only run. The
+phases of the large cases (median seconds per map):</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>case, mode</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">bubble</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">dressing</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">w_conversion</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">transport</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>packed, host only</p></td>
+<td><p>145.8</p></td>
+<td><p>86.2</p></td>
+<td><p>11.8</p></td>
+<td><p>37.4</p></td>
+</tr>
+<tr class="row-odd"><td><p>packed, store in host memory</p></td>
+<td><p>5.19</p></td>
+<td><p>1.49</p></td>
+<td><p>0.57</p></td>
+<td><p>8.33</p></td>
+</tr>
+<tr class="row-even"><td><p>packed, store in device memory</p></td>
+<td><p>0.25</p></td>
+<td><p>1.07</p></td>
+<td><p>0.21</p></td>
+<td><p>0.34</p></td>
+</tr>
+<tr class="row-odd"><td><p>dense, host only</p></td>
+<td><p>140.4</p></td>
+<td><p>316.4</p></td>
+<td><p>27.7</p></td>
+<td><p>180.8</p></td>
+</tr>
+<tr class="row-even"><td><p>dense, store in host memory</p></td>
+<td><p>1.40</p></td>
+<td><p>2.66</p></td>
+<td><p>1.12</p></td>
+<td><p>1.21</p></td>
+</tr>
+<tr class="row-odd"><td><p>dense, store in device memory</p></td>
+<td><p>0.21</p></td>
+<td><p>1.84</p></td>
+<td><p>0.26</p></td>
+<td><p>0.32</p></td>
+</tr>
+</tbody>
+</table>
+<p>With the store in host memory the packed layout is slower in the bubble and
+the transport than the dense one, although its store is smaller: for every
+channel pair it scatters (bubble) or gathers (transport) the sector pieces
+on the host through index arrays, while the dense store copies a strided
+view of the pair block. In every measured case the store in host memory
+with the computation on the device was faster than computing on the host,
+so <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> takes it when the store does not fit in device memory
+(<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>).</p>
+</section>
+<section id="on-the-gpu">
+<span id="flex-so-bond-gpu"></span><h4>On the GPU<a class="headerlink" href="#on-the-gpu" title="Link to this heading">¶</a></h4>
+<div class="admonition important">
+<p class="admonition-title">Important</p>
+<p><strong>Behaviour change.</strong> <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> now runs the spin-orbital bond FLEX
+on the GPU; earlier versions ignored it with a warning and ran on the
+host. <code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code> and <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span>
+<span class="pre">&quot;device&quot;</span></code>, refused by earlier versions, are now accepted. To keep such
+an input on the CPU, set <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">false</span></code>. With <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> the memory
+admission is made once the backend is known, after H0 is diagonalised
+and the initial chemical potential is found; on a host without a usable
+GPU an input over the host cap is therefore refused there, not in the
+pre-flight as with <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">false</span></code>.</p>
+</div>
+<p>With <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> and a usable CuPy / CUDA device, every SCF map runs on
+the device: the Green function (sector by sector when <span class="math notranslate nohighlight">\(S_z\)</span> is
+conserved), the density, the bond bubble, the dressing with its
+conditioning guard, the W conversion, the self-energy transport and the
+Green function of the new self-energy. The host keeps the H0
+eigendecomposition and the chemical-potential search (as in every FLEX GPU
+run), the self-energy mixing, the static RPA pole indicator (the
+<span class="math notranslate nohighlight">\(\nu = 0\)</span> slice is copied to the host), the exact decompositions of
+the guard and the output files; the channel-0 blocks of chi0q and chiq are
+copied to the host on every map. The arithmetic is that of the CPU run.
+The test suite runs the device code on a stand-in for CuPy that computes
+with numpy, and checks that the maps, the archive pass and a whole run
+reproduce the CPU run to <span class="math notranslate nohighlight">\(10^{-14}\)</span> relative to the size of each
+array (bit for bit for most arrays). On a real GPU the libraries round
+differently; the GPU tests accept a map within <span class="math notranslate nohighlight">\(10^{-12}\)</span> (relative,
+for a dressing whose condition number <span class="math notranslate nohighlight">\(\kappa\)</span> is at most
+<span class="math notranslate nohighlight">\(10^2\)</span>) and chi0q, chiq and the self-energy of a run within
+<span class="math notranslate nohighlight">\(10^{-10}\kappa\)</span>.</p>
+<p><strong>Measured on an A100.</strong> On an NVIDIA A100-PCIE-40GB (CuPy 13.6.0, numpy
+1.26.4) the device map and the host map on the same inputs agreed to a
+largest relative difference of about <span class="math notranslate nohighlight">\(5 \times 10^{-16}\)</span>
+(<span class="math notranslate nohighlight">\(\kappa \approx 1.6\)</span>–1.7), in the dense and the packed layout and
+with the store in device and in host memory. Whole runs at a fixed
+chemical potential agreed to about <span class="math notranslate nohighlight">\(5 \times 10^{-16}\)</span> after the
+first map and converged in the same number of iterations as on the host
+(23 for the packed and 22 for the dense test case).</p>
+<p><strong>The admission.</strong> It has two stages.</p>
+<ol class="arabic simple">
+<li><p>The pre-flight, before H0 is diagonalised, prepares the admission (the
+bond topology, the layout and its reason line, the host cap, the
+archive layout) and logs <code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX:</span> <span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">is</span> <span class="pre">set;</span>
+<span class="pre">the</span> <span class="pre">memory</span> <span class="pre">admission</span> <span class="pre">runs</span> <span class="pre">once</span> <span class="pre">the</span> <span class="pre">backend</span> <span class="pre">is</span> <span class="pre">known</span></code>. Nothing is
+refused on memory there.</p></li>
+<li><p>Once the backend is known, and before any array of the solve moves to
+the device, the one admission of the run: the free blocks of the CuPy
+memory pool are released, the device memory is read once, and the
+placement of the store and the frequency batch are chosen. A candidate
+is taken at the largest batch (of 16, 8, 4, 2, 1 not above <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>,
+or the set <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_freq_batch</span></code>) at which its host table
+fits the host cap and its device peak fits 0.9 times the reading
+(<em>Device memory</em> in <a class="reference internal" href="#flex-so-bond-memory"><span class="std std-ref">Memory</span></a>). The host cap bounds
+the host residency only: arrays that live on the device are not charged
+to it.</p></li>
+</ol>
+<p>The candidates are tried in this order:</p>
+<ul>
+<li><p>the store in <strong>device memory</strong>, with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span>
+<span class="pre">&quot;auto&quot;</span></code> (the default) or <code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> takes it only when its
+batch is at least <code class="docutils literal notranslate"><span class="pre">min(nb_host,</span> <span class="pre">ceil(4096</span> <span class="pre">/</span> <span class="pre">nvol))</span></code>, where <code class="docutils literal notranslate"><span class="pre">nb_host</span></code>
+is the largest batch the host cap admits (a smaller batch underfills the
+device);</p></li>
+<li><p>the store in <strong>host memory</strong> with the computation on the device, with
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;host&quot;</span></code>, and with <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> when the store
+does not fit in device memory (or only below the batch above). Every map
+then copies the store’s batches between host and device; in every case
+measured on an A100-PCIE-40GB it was still faster than computing on the
+host, by 2 to 100 times (<em>Measured speed on an A100</em> in
+<a class="reference internal" href="#flex-so-bond-memory"><span class="std std-ref">Memory</span></a>);</p></li>
+<li><p>otherwise (<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code> when the device cannot hold the
+batches and the transport either) the run <strong>computes on the host</strong>
+(numpy), with the admission of a CPU run and the WARNING:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>longitudinal_bond_store = '&lt;request&gt;': the spin-orbital bond store does not fit on the device (&lt;reason&gt;); this run computes on the host (numpy); frequency batch &lt;nb&gt;.
+longitudinal_bond_store = 'host': the spin-orbital bond FLEX does not fit on the device (&lt;reason&gt;); this run computes on the host (numpy); frequency batch &lt;nb&gt;.
+</pre></div>
+</div>
+<p>(the second line under <code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>, whose store is in host memory already).
+<code class="docutils literal notranslate"><span class="pre">&lt;reason&gt;</span></code> gives the device need, the phase and 0.9 times the reading
+of each candidate that failed. With <code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code> this run is
+refused instead (below).</p>
+</li>
+</ul>
+<p>The decision is logged at INFO level, one of:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>longitudinal_bond_store = '&lt;request&gt;': the spin-orbital bond store is kept in DEVICE memory (&lt;size&gt; GiB, layout &lt;layout&gt;); frequency batch &lt;nb&gt;.
+longitudinal_bond_store = '&lt;request&gt;': the spin-orbital bond store is kept in HOST memory (&lt;size&gt; GiB, layout &lt;layout&gt;): &lt;reason&gt;; the bubble, the dressing and the transport run on the device; frequency batch &lt;nb&gt;.
+</pre></div>
+</div>
+<p>When the device memory cannot be read, the store stays in host memory and
+the device rows are not checked (WARNING <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">GPU</span> <span class="pre">backend</span> <span class="pre">is</span> <span class="pre">active</span> <span class="pre">but</span>
+<span class="pre">the</span> <span class="pre">device</span> <span class="pre">memory</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">be</span> <span class="pre">queried;</span> <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">store</span> <span class="pre">stays</span>
+<span class="pre">in</span> <span class="pre">host</span> <span class="pre">memory</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">rows</span> <span class="pre">are</span> <span class="pre">not</span> <span class="pre">checked</span> <span class="pre">(frequency</span> <span class="pre">batch</span>
+<span class="pre">&lt;nb&gt;).</span></code>); <code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code> is then refused. Once the store is open the run
+logs its settings at INFO level:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond FLEX on the device: guard_method &lt;method&gt;, guard_exact &lt;mode&gt;, frequency batch &lt;nb&gt;, bond store in &lt;device|host&gt; memory
+</pre></div>
+</div>
+<p><strong>The transfer volume.</strong> The admission logs the estimated host-device
+traffic, per SCF map and, when the run writes the bond archive, for the
+archive once. The figures count the arrays of more than one dimension
+(the blocks, batches and Green-function-sized arrays); scalars and small
+index vectors are left out:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond FLEX host &lt;-&gt; device transfer (ESTIMATE): per SCF map &lt;h2d&gt; GiB host-to-device, &lt;d2h&gt; GiB device-to-host; the bond archive once: &lt;ah2d&gt; GiB host-to-device, &lt;ad2h&gt; GiB device-to-host
+</pre></div>
+</div>
+<p>The part after the semicolon is present only with the archive. With the
+store in device memory the estimate of the host-to-device part is 0: the
+bond path copies nothing that way (in the packed layout a <code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">x</span> <span class="pre">P</span></code> index
+mask, once); the device-to-host part is the channel-0 blocks, the static
+slice of the pole indicator, the blocks of the exact guard (at most every
+block) and five Green-function-sized arrays. The store in host memory adds
+four slot volumes per map (two each way). The estimate leaves out the
+self-energy the host mixes, which the solve copies to the device directly
+(one Green-function-sized array per map); the benchmark’s transfer count
+leaves it out as well.</p>
+<p><strong>gpu_required.</strong> With <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code> refuses
+every way the run could compute on the host (with <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">false</span></code> it has
+no effect). Without a usable CuPy / CUDA device the run stops
+when the backend is resolved (as every FLEX run with
+<code class="docutils literal notranslate"><span class="pre">gpu_required</span></code>). When the bond FLEX does not fit the device:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '&lt;request&gt;': &lt;reason&gt;): device need &lt;need&gt; GiB at frequency batch &lt;nb&gt; against 0.9 * available &lt;cap&gt; GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch, Nmat or the k grid, or set gpu_required = false to allow the host run.
+</pre></div>
+</div>
+<p>The remedies: a smaller batch, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> or k grid lowers the device rows;
+<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">false</span></code> lets the run compute on the host. The store in host
+memory with the computation on the device is not suggested, since <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>
+and <code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code> have already tried it. When the host rows of the device
+placements exceed the host cap at every batch, the refusal names the cap
+instead:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>gpu_required = true: the host rows of the spin-orbital bond FLEX with the computation on the device exceed the host cap (longitudinal_bond_store = '&lt;request&gt;': &lt;reason&gt;), so it would compute on the host. Raise [mode.param] longitudinal_bond_memory_cap_gb, or reduce the k grid or Nmat.
+</pre></div>
+</div>
+<p><strong>longitudinal_bond_store = “device”</strong> needs <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> (without it the
+input is refused when read: <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_store</span> <span class="pre">=</span>
+<span class="pre">&quot;device&quot;</span> <span class="pre">needs</span> <span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(the</span> <span class="pre">bond</span> <span class="pre">block</span> <span class="pre">store</span> <span class="pre">can</span> <span class="pre">only</span> <span class="pre">be</span> <span class="pre">kept</span> <span class="pre">in</span> <span class="pre">device</span>
+<span class="pre">memory</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">GPU</span> <span class="pre">backend);</span> <span class="pre">use</span> <span class="pre">&quot;auto&quot;</span> <span class="pre">or</span> <span class="pre">&quot;host&quot;.</span></code>). When the GPU backend
+falls back to numpy: <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;device&quot;</span>
+<span class="pre">needs</span> <span class="pre">the</span> <span class="pre">GPU</span> <span class="pre">backend</span> <span class="pre">(gpu</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span> <span class="pre">a</span> <span class="pre">usable</span> <span class="pre">CuPy</span> <span class="pre">/</span> <span class="pre">CUDA</span> <span class="pre">device);</span> <span class="pre">this</span>
+<span class="pre">run</span> <span class="pre">uses</span> <span class="pre">numpy.</span> <span class="pre">Use</span> <span class="pre">&quot;auto&quot;</span> <span class="pre">or</span> <span class="pre">&quot;host&quot;.</span></code> When the store does not fit at the
+smallest batch:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond FLEX needs an estimated device peak of &lt;peak&gt; GiB in phase &lt;phase&gt; (B = &lt;B&gt; channels, ND = B·(2·norb_phys)² = &lt;ND&gt;, nvol = &lt;nvol&gt;, Nmat = &lt;nmat&gt;, frequency batch &lt;nb&gt;, bond store in device memory) but 0.9 × the available device memory is &lt;cap&gt; GiB. longitudinal_bond_store = "device" is set. Reduce Nmat or the k grid, set [mode.param] longitudinal_bond_store = "host" when the store is the excess, or run with gpu = false.
+rows (phase  name  bytes):
+  ...
+</pre></div>
+</div>
+<p>When the host table of that plan exceeds the host cap, the host over-cap
+message of <em>Memory</em> is given instead (it names the largest host row, since
+the store is not a host row).</p>
+<p><strong>Out of memory.</strong> The admission reads the device once; another process
+or fragmentation can still make the store’s allocation fail. That happens
+before the first SCF map (after H0 is diagonalised and the initial chemical
+potential is found):</p>
+<ul class="simple">
+<li><p>under <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> the partial store is released, the free blocks of the
+memory pool go back to the driver, and the store in host memory (with
+the computation still on the device) is admitted again against the same
+reading, with a new batch search. The solve is already on the device at
+that point, so this re-admission never switches to the host: when the
+store in host memory does not fit, the run is refused with the plan’s
+message. The device must also have room now for what that plan still
+needs, else <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;:</span> <span class="pre">allocating</span> <span class="pre">the</span>
+<span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">store</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">failed</span> <span class="pre">(&lt;error&gt;)</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">host</span> <span class="pre">store</span>
+<span class="pre">does</span> <span class="pre">not</span> <span class="pre">fit</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">either</span> <span class="pre">(need</span> <span class="pre">&lt;need&gt;</span> <span class="pre">GiB</span> <span class="pre">still</span> <span class="pre">to</span> <span class="pre">allocate</span> <span class="pre">on</span> <span class="pre">the</span>
+<span class="pre">device,</span> <span class="pre">the</span> <span class="pre">resident</span> <span class="pre">rows</span> <span class="pre">not</span> <span class="pre">allocated</span> <span class="pre">yet</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">largest</span> <span class="pre">phase</span> <span class="pre">with</span>
+<span class="pre">the</span> <span class="pre">1.25</span> <span class="pre">margin,</span> <span class="pre">against</span> <span class="pre">0.9</span> <span class="pre">*</span> <span class="pre">available</span> <span class="pre">&lt;cap&gt;</span> <span class="pre">GiB</span> <span class="pre">now);</span> <span class="pre">reduce</span>
+<span class="pre">longitudinal_bond_freq_batch,</span> <span class="pre">Nmat</span> <span class="pre">or</span> <span class="pre">the</span> <span class="pre">k</span> <span class="pre">grid,</span> <span class="pre">or</span> <span class="pre">run</span> <span class="pre">with</span> <span class="pre">gpu</span> <span class="pre">=</span>
+<span class="pre">false.</span></code> (when the device cannot be read at that point, this check is
+skipped with a WARNING). On success the run continues with the WARNING
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;:</span> <span class="pre">allocating</span> <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span>
+<span class="pre">store</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">failed</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">it</span> <span class="pre">is</span> <span class="pre">kept</span> <span class="pre">in</span> <span class="pre">HOST</span> <span class="pre">memory</span> <span class="pre">instead.</span>
+<span class="pre">No</span> <span class="pre">SCF</span> <span class="pre">map</span> <span class="pre">has</span> <span class="pre">run</span> <span class="pre">yet,</span> <span class="pre">so</span> <span class="pre">the</span> <span class="pre">run</span> <span class="pre">is</span> <span class="pre">otherwise</span> <span class="pre">unchanged.</span></code>;</p></li>
+<li><p>under <code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code> the error is logged with the advice <code class="docutils literal notranslate"><span class="pre">use</span>
+<span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span> <span class="pre">(the</span> <span class="pre">host</span> <span class="pre">store</span> <span class="pre">when</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">store</span>
+<span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">allocated)</span> <span class="pre">or</span> <span class="pre">&quot;host&quot;.</span></code> and the run stops.</p></li>
+</ul>
+<p>An out-of-memory error during an iteration is not retried.</p>
+<p><strong>The guard on the device.</strong> The conditioning guard of the dressing
+(<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_cond_tol</span></code>) bounds the conditioning score of every
+block on the device (in the packed layout per <span class="math notranslate nohighlight">\(S_z\)</span> sector; the
+smallest and the largest singular value of the block are the minimum and
+the maximum over its sectors) and decomposes exactly, on the host, only the
+blocks that can attain the batch minimum. <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>
+selects when this happens, with the rule of the non-spin-orbital GPU path:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;decide&quot;</span></code> (default): a frequency batch whose bounds already prove that
+every block passes is passed without any exact decomposition; the
+others are decomposed as under <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>. Every map that can be the
+last one (the map of <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> and any map that can complete the
+convergence criterion) is decomposed as under <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>. When a map’s
+minimum was not computed exactly, the <code class="docutils literal notranslate"><span class="pre">guards:</span></code> line reports <code class="docutils literal notranslate"><span class="pre">bond</span>
+<span class="pre">cond_min</span> <span class="pre">spinful</span> <span class="pre">in</span> <span class="pre">bracket</span> <span class="pre">[&lt;low&gt;,</span> <span class="pre">&lt;up&gt;]</span> <span class="pre">(interval</span> <span class="pre">bound,</span> <span class="pre">no</span> <span class="pre">exact</span> <span class="pre">SVD;</span>
+<span class="pre">smallest</span> <span class="pre">upper</span> <span class="pre">end</span> <span class="pre">at</span> <span class="pre">&lt;where&gt;)</span></code> instead of the value: the exact
+minimum lies in <code class="docutils literal notranslate"><span class="pre">[&lt;low&gt;,</span> <span class="pre">&lt;up&gt;]</span></code>, and <code class="docutils literal notranslate"><span class="pre">&lt;where&gt;</span></code> is <code class="docutils literal notranslate"><span class="pre">flat</span> <span class="pre">index</span> <span class="pre">&lt;i&gt;</span></code>,
+with <code class="docutils literal notranslate"><span class="pre">&lt;i&gt;</span> <span class="pre">=</span> <span class="pre">l</span> <span class="pre">*</span> <span class="pre">nvol</span> <span class="pre">+</span> <span class="pre">q</span></code> the flattened (bosonic grid index, q-point)
+position of the smallest upper bound, or <code class="docutils literal notranslate"><span class="pre">n/a</span></code> when no position was
+recorded. In the packed layout
+the sectors of the smallest and largest singular value are then
+<code class="docutils literal notranslate"><span class="pre">None</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>: every map decomposes the selected blocks exactly.</p></li>
+</ul>
+<p>A refusal of the guard, and its message, do not depend on the mode. The
+final susceptibility pass of the bond archive always runs as under
+<code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>. A run that computes on the host decomposes every block
+exactly, whatever the setting (with <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> it then logs the INFO
+line of the key at the start of the solve).</p>
+<p><strong>The CPU fallback.</strong> Without CuPy or a CUDA device, <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> falls
+back to numpy with the warning of every FLEX run; the admission is then
+that of a CPU run (same batch, same messages), made once the backend is
+known. The admission also chooses the host when the bond FLEX does not fit
+the device (above). Either way the whole run is on the CPU, its results are
+those of a run with <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">false</span></code>, and its files carry no run members.</p>
+<p><strong>The bond archive.</strong> With <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code> the
+final susceptibility pass runs on the device too. Its slot is copied to the
+host (phase <code class="docutils literal notranslate"><span class="pre">archive_transfer</span></code>) and checked (complex128, C-contiguous)
+before the archive is written; the archive is the one of
+<a class="reference internal" href="#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>, with the run members below.</p>
+<p><strong>Run members.</strong> A run that computes on the device records its settings
+in <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code> and the bond
+archive, as 0-d members:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>member</p></th>
+<th class="head"><p>content</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;cupy&quot;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code></p></td>
+<td><p>the method of the dressing guard on the device (<code class="docutils literal notranslate"><span class="pre">&quot;interval&quot;</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code></p></td>
+<td><p>the setting, <code class="docutils literal notranslate"><span class="pre">&quot;decide&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code></p></td>
+<td><p>the frequency batch (integer)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>: where the bond store lived</p></td>
+</tr>
+</tbody>
+</table>
+<p>They are <strong>conditional</strong>: they are written only by runs that computed on
+the device. Their absence means that the run computed on the host, but only
+for files written by this version or later: files of earlier versions never
+carry them. The spin-orbital readers (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span>
+<span class="pre">bond_green</span></code>, <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code>) accept files with and without them.</p>
 </section>
 <section id="the-iteration-log">
 <h4>The iteration log<a class="headerlink" href="#the-iteration-log" title="Link to this heading">¶</a></h4>
@@ -1452,7 +2331,9 @@ them.</p>
 <span class="pre">=</span> <span class="pre">0)</span></code>) is logged at INFO level on the first and the last map, and on the
 map where the iteration first looks divergent (at DEBUG level otherwise). Every map logs at INFO level the smallest conditioning
 score of the dressing (<code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">cond_min</span> <span class="pre">spinful</span></code>; in the packed layout with
-the <span class="math notranslate nohighlight">\(S_z\)</span> sectors of the smallest and largest singular value). After the
+the <span class="math notranslate nohighlight">\(S_z\)</span> sectors of the smallest and largest singular value; on the
+device, a minimum that was not computed exactly is given as a bracket, see
+<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>). After the
 last map the pole is checked once more; an indicator at or above 1 gives a
 WARNING ending with <code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">final</span> <span class="pre">FLEX</span> <span class="pre">state</span> <span class="pre">(its</span> <span class="pre">effective</span> <span class="pre">interaction</span> <span class="pre">W</span> <span class="pre">and</span>
 <span class="pre">self-energy)</span> <span class="pre">is</span> <span class="pre">built</span> <span class="pre">on</span> <span class="pre">that</span> <span class="pre">susceptibility;</span> <span class="pre">it</span> <span class="pre">describes</span> <span class="pre">no</span> <span class="pre">physical</span>
@@ -1474,7 +2355,8 @@ conventions of the on-site spin-orbital outputs (<code class="docutils literal n
 <span class="pre">nd,</span> <span class="pre">nd)</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_convention</span> <span class="pre">=</span> <span class="pre">&quot;spin_orbital&quot;</span></code>); at <span class="math notranslate nohighlight">\(B = 1\)</span> they
 equal the on-site arrays. They are written only when requested in
 <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>, and not at all with <code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code> (no map ran).
-No <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_*</span></code> member is written into them. When chi0q or
+No <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_*</span></code> member is written into them, except the run
+members of a run that computed on the device (below). When chi0q or
 chiq is written the run says so at INFO level, without the bond
 archive:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond FLEX: chi0q and chiq are the channel-0 blocks of chibar_B and chi_B of the last SCF iteration; the bond-resolved arrays are written only with longitudinal_bond_output_full = true.
@@ -1501,6 +2383,13 @@ the last map’s Green function for chi0q/chiq, the final (mixed) one for
 green/sigma. The two differ in general. The <code class="docutils literal notranslate"><span class="pre">state_*</span></code> members follow
 the same rule: chi0q/chiq record the state point of the last map (its
 <code class="docutils literal notranslate"><span class="pre">mu</span></code> and density), green/sigma that of the final state.</p></li>
+<li><p>Run members (conditional): a run that computed on the device writes
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>,
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code> and
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code> into green, sigma, chi0q and chiq
+(see <em>Run members</em> in <a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>). A host run writes none;
+their absence means host compute only for files written by this
+version or later.</p></li>
 </ul>
 <div class="admonition important">
 <p class="admonition-title">Important</p>
@@ -1521,7 +2410,7 @@ filling mode (<code class="docutils literal notranslate"><span class="pre">filli
 at the <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">filling</span></code> and <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> of the <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run.</p>
 </div>
 <p>Not available in this version: the in-process pairing,
-the GPU, the half bosonic grid, and seeds (<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>, <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>,
+the half bosonic grid, and seeds (<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>, <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>,
 <code class="docutils literal notranslate"><span class="pre">green_init</span></code>), as in the on-site spin-orbital FLEX. The other conditions
 of <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> apply (uniform Matsubara grid, no sublattice, even
 <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>); an Extern field is accepted (see <a class="reference internal" href="../../algorithm/rpa.html#flex-spin-orbital"><span class="std std-ref">Spin-orbital FLEX (experimental)</span></a>).
@@ -1622,7 +2511,9 @@ iteration</strong> (<em>Outputs</em> above), so the channel-0 block of <code cla
 from <code class="docutils literal notranslate"><span class="pre">chiq</span></code> in general. The archive’s <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> equals the <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>
 of <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>.</p>
 <p><em>Cost.</em> The pass costs about one SCF iteration without the effective
-interaction and the self-energy. The pre-flight memory check
+interaction and the self-energy. On a run that computes on the device the
+pass runs on the device as well, and its slot is copied to the host once
+before the write (phase <code class="docutils literal notranslate"><span class="pre">archive_transfer</span></code>; see <a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>). The pre-flight memory check
 (<a class="reference internal" href="#flex-so-bond-memory"><span class="std std-ref">Memory</span></a> above) adds its three phases
 (<code class="docutils literal notranslate"><span class="pre">archive_bubble</span></code>, <code class="docutils literal notranslate"><span class="pre">archive_dressing</span></code>, <code class="docutils literal notranslate"><span class="pre">archive_write</span></code>); they hold
 the final-state arrays together with the pass’s own rows.</p>
@@ -1746,6 +2637,15 @@ int64 <span class="math notranslate nohighlight">\((n_{\rm vol}, 3)\)</span></p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>,
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code></p></td>
 <td><p>only past the pole (<em>Pole check</em> above)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>,
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>,
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code></p></td>
+<td><p>conditional: only in an archive written by a run that computed on
+the device (0-d; <em>Run members</em> in <a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">On the GPU</span></a>). Their
+absence means host compute only for archives written by this
+version or later (older archives never carry them); the reader
+accepts the archive with or without them</p></td>
 </tr>
 </tbody>
 </table>

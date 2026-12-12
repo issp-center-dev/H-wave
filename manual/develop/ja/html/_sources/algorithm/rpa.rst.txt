@@ -1162,7 +1162,8 @@ reduced スキームはスピン軌道入力を拒否します。Eliashberg ソ�
 なり、SU(2) 極限では\ :ref:`flex_bond_hf`\ の非スピン軌道のボンド FLEX を再現します
 （自己エネルギーはスピンの単位行列との積になり、感受率はその電荷・縦スピン・横スピンの
 チャネルに射影されます）。計算、キー、メモリ、出力は\ :ref:`flex_so_bond_tutorial`\ に
-まとめています。この版では CPU で動作し、\ ``chi0q``\ /\ ``chiq``\ を最後の SCF 反復の
+まとめています。この版では CPU で、\ ``gpu = true``\ では GPU で動作し
+（\ :ref:`flex_so_bond_gpu`\ ）、\ ``chi0q``\ /\ ``chiq``\ を最後の SCF 反復の
 チャネル 0 ブロックとして書き出します。\ ``longitudinal_bond_output_full = true``\ では、
 最終 Green 関数のスピン軌道ボンドアーカイブも書き出します（\ :ref:`flex_so_bond_archive`\ ）。
 ``hwave_sc``\ はその\ ``green.npz``\ を静的なボンド経路で\ ``[eliashberg] bond_green``\ により

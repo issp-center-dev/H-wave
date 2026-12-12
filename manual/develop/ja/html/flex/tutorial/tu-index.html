@@ -967,6 +967,7 @@ k依存性はスピンゆらぎによる準粒子の散乱を反映しており�
 <span class="w">  </span><span class="c1"># longitudinal_bond_memory_cap_gb = 32.0  # GiB。未指定: 利用可能メモリの 0.8 倍</span>
 <span class="w">  </span><span class="c1"># longitudinal_bond_freq_batch = 8        # 未指定: 16, 8, 4, 2, 1 のうち収まる最大の値</span>
 <span class="w">  </span><span class="c1"># longitudinal_bond_cond_tol = 1.0e-3     # ドレッシングの条件スコアの下限（デフォルト）</span>
+<span class="w">  </span><span class="c1"># gpu = true                              # GPU で実行。下の「GPU での実行」を参照</span>
 <span class="w">  </span><span class="c1"># coeff_extern = 1.0                      # 下の Extern ファイルと併用</span>
 <span class="k">[file.input]</span>
 <span class="w">  </span><span class="n">path_to_input</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"."</span>
@@ -1073,14 +1074,26 @@ SU(2) 極限（スピンに依存しないホッピングと、すべてのボ�
 <span class="math notranslate nohighlight">\(\hat I + \bar\chi_B\Gamma_B\)</span>の<span class="math notranslate nohighlight">\(\sigma_{\min}/\sigma_{\max}\)</span>です
 （デフォルト<code class="docutils literal notranslate"><span class="pre">1.0e-3</span></code>）</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gpu</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">true</span></code>で GPU 上で計算します。<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を参照</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gpu_required</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>のとき、<code class="docutils literal notranslate"><span class="pre">true</span></code>で、ホストで計算することになる計算（使える GPU が
+ない、またはボンド FLEX がデバイスに収まらない）を拒否します。<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を参照</p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>（ストアはホストメモリに置かれます）</p></td>
+<td><p>GPU でのボンドのストアの置き場所。<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>（デフォルト）、<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>、
+<code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code>（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>が必要）。<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を参照。
+GPU を使わないときストアはホストメモリに置かれます</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_freqs</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>のみ（デフォルト）</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code></p></td>
-<td><p>効果なし（INFO を1行出します）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;decide&quot;</span></code>（デフォルト）または<code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>。デバイスで計算する計算の
+ガードがブロックを厳密に分解するタイミングを指定します。
+<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を参照。ホストで計算する計算では効果なし（INFO を1行
+出します）</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>のみ（デフォルト）</p></td>
@@ -1106,21 +1119,13 @@ SU(2) 極限（スピンに依存しないホッピングと、すべてのボ�
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>以外の<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">run</span>
 <span class="pre">the</span> <span class="pre">in-process</span> <span class="pre">pairing</span> <span class="pre">in</span> <span class="pre">this</span> <span class="pre">version</span> <span class="pre">(it</span> <span class="pre">arrives</span> <span class="pre">in</span> <span class="pre">a</span> <span class="pre">later</span> <span class="pre">version);</span>
 <span class="pre">remove</span> <span class="pre">longitudinal_bond_pairing.</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;device&quot;</span></code>（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>の有無によらない）:
-<code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span> <span class="pre">runs</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">host</span> <span class="pre">only</span> <span class="pre">in</span> <span class="pre">this</span> <span class="pre">version</span> <span class="pre">(the</span> <span class="pre">device</span> <span class="pre">store</span> <span class="pre">arrives</span> <span class="pre">in</span>
-<span class="pre">a</span> <span class="pre">later</span> <span class="pre">version);</span> <span class="pre">set</span> <span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;host&quot;</span> <span class="pre">or</span> <span class="pre">&quot;auto&quot;,</span> <span class="pre">or</span> <span class="pre">remove</span>
-<span class="pre">it.</span></code></p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span> <span class="pre">runs</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">host</span> <span class="pre">only</span> <span class="pre">in</span> <span class="pre">this</span> <span class="pre">version</span>
-<span class="pre">(the</span> <span class="pre">device</span> <span class="pre">path</span> <span class="pre">arrives</span> <span class="pre">in</span> <span class="pre">a</span> <span class="pre">later</span> <span class="pre">version);</span> <span class="pre">remove</span> <span class="pre">gpu_required</span> <span class="pre">or</span> <span class="pre">set</span> <span class="pre">it</span>
-<span class="pre">to</span> <span class="pre">false.</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_freqs</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span> <span class="pre">guards</span> <span class="pre">every</span>
-<span class="pre">bosonic</span> <span class="pre">frequency</span> <span class="pre">(the</span> <span class="pre">spin-orbital</span> <span class="pre">dressing</span> <span class="pre">decomposes</span> <span class="pre">every</span> <span class="pre">block</span>
-<span class="pre">exactly);</span> <span class="pre">remove</span> <span class="pre">longitudinal_bond_guard_freqs</span> <span class="pre">or</span> <span class="pre">set</span> <span class="pre">it</span> <span class="pre">to</span> <span class="pre">&quot;all&quot;.</span></code></p></li>
+<span class="pre">bosonic</span> <span class="pre">frequency</span> <span class="pre">(exactly</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">host,</span> <span class="pre">with</span> <span class="pre">the</span> <span class="pre">conditioning</span> <span class="pre">interval</span> <span class="pre">on</span>
+<span class="pre">the</span> <span class="pre">device);</span> <span class="pre">remove</span> <span class="pre">longitudinal_bond_guard_freqs</span> <span class="pre">or</span> <span class="pre">set</span> <span class="pre">it</span> <span class="pre">to</span> <span class="pre">&quot;all&quot;.</span></code></p></li>
 </ul>
-<p>次の2つの設定は WARNING 付きで受け付けます。</p>
+<p>GPU の設定の拒否は<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>にまとめています。
+次の1つの設定は WARNING 付きで受け付けます。</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span> <span class="pre">runs</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">host</span> <span class="pre">only</span> <span class="pre">in</span> <span class="pre">this</span> <span class="pre">version;</span> <span class="pre">gpu</span> <span class="pre">=</span>
-<span class="pre">true</span> <span class="pre">is</span> <span class="pre">ignored</span> <span class="pre">for</span> <span class="pre">this</span> <span class="pre">run.</span></code>計算全体が CPU で行われます。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flex_guard_policy</span> <span class="pre">=</span> <span class="pre">&quot;warn&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">flex_guard_policy</span> <span class="pre">=</span> <span class="pre">&quot;warn&quot;</span>
 <span class="pre">relaxes</span> <span class="pre">the</span> <span class="pre">density</span> <span class="pre">guard</span> <span class="pre">only;</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">dressing</span> <span class="pre">guard</span> <span class="pre">refuses</span> <span class="pre">a</span>
 <span class="pre">near-singular</span> <span class="pre">block</span> <span class="pre">(lower</span> <span class="pre">longitudinal_bond_cond_tol</span> <span class="pre">to</span> <span class="pre">admit</span> <span class="pre">it).</span></code>
@@ -1161,7 +1166,9 @@ so bond layout: dense (reason: PairLift declared)
 <span id="id27"></span><h4>メモリ<a class="headerlink" href="#flex-so-bond-memory" title="Link to this heading">¶</a></h4>
 <p>計算の受け入れ判定は、Green 関数やボンドの配列を作る前に1回だけ行われ、受け入れた
 計算が後でメモリを理由に拒否されることはありません（ドレッシングのガードが止めることは
-あります）。見積もりは最大のフェーズ合計（計算全体で常駐する配列と、1つのフェーズの
+あります）。ただし GPU では、ストアの確保がメモリ不足で失敗した後の受け入れ直しが計算を
+拒否することがあります（<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>の「メモリ不足」）。<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>では、受け入れ判定はバックエンドが決まるまで待ち、
+デバイスメモリも検査します（下の「デバイスメモリ」と<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>）。見積もりは最大のフェーズ合計（計算全体で常駐する配列と、1つのフェーズの
 配列の和）の<span class="math notranslate nohighlight">\(1.25\)</span>倍です。以下の大きさの単位はバイトで、16 は complex128 の
 1成分のバイト数です。最大の配列は
 ストアのスロット<span class="math notranslate nohighlight">\(\bar\chi_B\)</span>（<span class="math notranslate nohighlight">\(W\)</span>はその上にそのまま書き込まれます）で、
@@ -1273,8 +1280,9 @@ so bond layout: dense (reason: PairLift declared)
 <code class="docutils literal notranslate"><span class="pre">0.8</span></code>倍、最大で約 205 GiB）のとき、パックのレイアウトは<span class="math notranslate nohighlight">\(N = 2\)</span>、
 <span class="math notranslate nohighlight">\(B = 9\)</span>、<span class="math notranslate nohighlight">\(32 \times 32\)</span>、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>まで（ちょうど上限）、密な
 レイアウトは<span class="math notranslate nohighlight">\(N = 2\)</span>、<span class="math notranslate nohighlight">\(B = 5\)</span>、<span class="math notranslate nohighlight">\(32 \times 32\)</span>、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>を
-受け入れます。<span class="math notranslate nohighlight">\(32 \times 32\)</span>で<span class="math notranslate nohighlight">\(B = 9\)</span>の密な場合は<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">&lt;=</span> <span class="pre">256</span></code>（約 154 GiB）が必要です。多軌道でスピン軌道結合のある密な場合は、この版ではホストだけの
-長い計算になります。</p>
+受け入れます。<span class="math notranslate nohighlight">\(32 \times 32\)</span>で<span class="math notranslate nohighlight">\(B = 9\)</span>の密な場合は<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">&lt;=</span> <span class="pre">256</span></code>（約 154 GiB）が必要です。多軌道でスピン軌道結合のある密な場合は、ホストだけでは長い
+計算になります。<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>では GPU で実行されます（下の<em>デバイスメモリ</em>、
+<em>A100 での実測速度</em>、<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>）。</p>
 <p><strong>上限。</strong> <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_memory_cap_gb</span></code>は<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-memory"><span class="std std-ref">メモリ</span></a>の
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_memory_cap_gb</span></code>と同じ意味を持ちます（非スピン軌道 FLEX の
 デフォルト 8 GiB はここでは使われません）。</p>
@@ -1324,6 +1332,828 @@ shells (shell  |dr|  max|v|):
 <p>行の表は見積もりのすべての行を示します。シェルごとの表は、各オフサイトシェルのボンド長と
 その行の最大の結合を示し、外側のシェルが結合ゼロだけを持つときは、それらを取り除く
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_max_shells</span></code>の値を示す節で終わります。</p>
+<p><strong>デバイスメモリ</strong>（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>）。デバイスで計算する計算は、2つの表に照らして
+受け入れられます（順序は<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>）。</p>
+<ul class="simple">
+<li><p><em>ホストの表</em>は、上の行からデバイスに置かれる配列を除いたものです。除かれるのは
+バブルの作業領域、ドレッシングのバッチ、W への変換の作業領域（アーカイブのフェーズでも）
+と、ストアをデバイスメモリに置くときのストアのスロットです。加わるのは
+<code class="docutils literal notranslate"><span class="pre">pinned_stager</span></code>（常駐、256 MiB。ホストとデバイスの間のコピーに使うページロックされた
+ステージングバッファ）、<code class="docutils literal notranslate"><span class="pre">dressing</span></code>（と<code class="docutils literal notranslate"><span class="pre">archive_dressing</span></code>）の
+<code class="docutils literal notranslate"><span class="pre">guard_exact_gather</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code>（ガードがホストでの厳密な分解のために集める
+ブロック。最大で1バッチ）、およびストアをデバイスメモリに置き
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code>のときの<code class="docutils literal notranslate"><span class="pre">archive_transfer</span></code>と
+<code class="docutils literal notranslate"><span class="pre">archive_write</span></code>の<code class="docutils literal notranslate"><span class="pre">archive_slot_host</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">S</span></code>（アーカイブのスロットの
+ホスト側のコピー）です。ホストの上限はこの表にだけ適用されます。</p></li>
+<li><p><em>デバイスの表</em>は下の行からなります。そのピークは最大のフェーズ合計（常駐する行と
+1つのフェーズの和）の<span class="math notranslate nohighlight">\(1.25\)</span>倍で、デバイスメモリの読み取り値の 0.9 倍を
+超えてはなりません。</p></li>
+</ul>
+<p>ここで<code class="docutils literal notranslate"><span class="pre">S</span></code>は1つのスロット行列の成分数（密で<code class="docutils literal notranslate"><span class="pre">ND^2</span></code>、パックでその<span class="math notranslate nohighlight">\(6/16\)</span>）、
+<code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">=</span> <span class="pre">(2N)^2</span></code>、<code class="docutils literal notranslate"><span class="pre">G</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">(2N)^2</span></code>（Green 関数1つ分の大きさの配列）、
+<code class="docutils literal notranslate"><span class="pre">C</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">P^2</span></code>です。</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 36.0%" />
+<col style="width: 42.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>フェーズ</p></th>
+<th class="head"><p>行</p></th>
+<th class="head"><p>バイト数</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>常駐</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gamma_b</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nvol</span> <span class="pre">S</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>常駐</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chibar</span></code>（ストアをデバイスメモリに置くときのみ）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">nvol</span> <span class="pre">S</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>常駐</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fft_plan_cache</span></code>（フェーズをまたいで保持される cuFFT の作業領域）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">C</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>常駐</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">flex_arrays</span></code>、<code class="docutils literal notranslate"><span class="pre">green_tails</span></code>、<code class="docutils literal notranslate"><span class="pre">eigenpairs</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">5</span> <span class="pre">G</span></code>、<code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">G</span></code>、<code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nvol</span> <span class="pre">(2N)^2</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>常駐</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">device_bookkeeping</span></code>（パックのレイアウトのインデックス配列）</p></td>
+<td><p>パックで<code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">(2</span> <span class="pre">ND</span> <span class="pre">+</span> <span class="pre">2</span> <span class="pre">P)</span> <span class="pre">+</span> <span class="pre">P^2</span> <span class="pre">+</span> <span class="pre">65536</span></code>、密で<code class="docutils literal notranslate"><span class="pre">65536</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bubble</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bubble_pair_block</span></code>、<code class="docutils literal notranslate"><span class="pre">bubble_fft_copy</span></code>（GPU では最後以外の軸に沿う FFT
+がその入力をコピーするため、バブルの FFT はホストより <code class="docutils literal notranslate"><span class="pre">C</span></code> の大きさの配列を
+1 つ多く保持します）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nvol</span> <span class="pre">(3</span> <span class="pre">Nmat</span> <span class="pre">P^2</span> <span class="pre">+</span> <span class="pre">3</span> <span class="pre">Nmat</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">P)</span></code>、<code class="docutils literal notranslate"><span class="pre">C</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dressing</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dress_batch</span></code>、<code class="docutils literal notranslate"><span class="pre">guard_workspace</span></code>、<code class="docutils literal notranslate"><span class="pre">channel0_copy</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">7</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code>、<code class="docutils literal notranslate"><span class="pre">4</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code>、<code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">P^2</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">w_conversion</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">w_batch_workspace</span></code>、<code class="docutils literal notranslate"><span class="pre">y_batch</span></code>、<code class="docutils literal notranslate"><span class="pre">w_batch_out</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">4</span> <span class="pre">x</span> <span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code>、<code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code>、<code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">transport</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">transport</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">4</span> <span class="pre">G</span> <span class="pre">+</span> <span class="pre">6</span> <span class="pre">C</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">green_mu</span></code>、<code class="docutils literal notranslate"><span class="pre">convergence</span></code>、<code class="docutils literal notranslate"><span class="pre">post_scf</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dyson</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">3</span> <span class="pre">G</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dressing</span></code>、<code class="docutils literal notranslate"><span class="pre">w_conversion</span></code>（ストアをホストメモリに置くときのみ）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">x_batch_staged</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">nb</span> <span class="pre">nvol</span> <span class="pre">S</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">transport</span></code>（ストアをホストメモリに置くときのみ）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">transport_pair_staged</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">C</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">archive_bubble</span></code>、<code class="docutils literal notranslate"><span class="pre">archive_dressing</span></code>（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code>のとき）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bubble</span></code>の行と、<code class="docutils literal notranslate"><span class="pre">channel0_copy</span></code>を除く<code class="docutils literal notranslate"><span class="pre">dressing</span></code>の行
+（ストアをホストメモリに置くときは<code class="docutils literal notranslate"><span class="pre">x_batch_staged</span></code>を含む）</p></td>
+<td><p>上と同じ（<code class="docutils literal notranslate"><span class="pre">archive_transfer</span></code>にデバイスの行はありません）</p></td>
+</tr>
+</tbody>
+</table>
+<p>2つの表はどちらも INFO レベルで記録されます。ホストの表はすべての計算と同じく、
+デバイスの表は<code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX</span> <span class="pre">device</span> <span class="pre">plan</span> <span class="pre">(ESTIMATE):</span> <span class="pre">need</span> <span class="pre">&lt;need&gt;</span> <span class="pre">GiB</span> <span class="pre">in</span>
+<span class="pre">phase</span> <span class="pre">&lt;phase&gt;</span> <span class="pre">against</span> <span class="pre">0.9</span> <span class="pre">*</span> <span class="pre">available</span> <span class="pre">&lt;cap&gt;</span> <span class="pre">GiB</span> <span class="pre">at</span> <span class="pre">frequency</span> <span class="pre">batch</span> <span class="pre">&lt;nb&gt;</span></code>に続けて
+その行として記録されます。</p>
+<p>以下のピークは、上のホストの表の場合について<strong>計画の行から見積もった値</strong>です
+（GiB。<code class="docutils literal notranslate"><span class="pre">nb</span> <span class="pre">=</span> <span class="pre">16</span></code>、<code class="docutils literal notranslate"><span class="pre">anderson_depth</span> <span class="pre">=</span> <span class="pre">8</span></code>、相互作用の型は2つ
+（<code class="docutils literal notranslate"><span class="pre">n_types</span> <span class="pre">=</span> <span class="pre">2</span></code>: <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>と<code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>）、アーカイブなし）。
+ストアの2つの置き場所について示します。ホストの列はデバイスで計算する計算のホストの表で、
+ホストの上限と比べられます。これは<strong>上限値</strong>です。デバイスで計算するとき、ホストの表の
+FLEX の行（Green 関数と自己エネルギーの配列、輸送と Dyson のフェーズ）は、その処理が
+デバイス上で行われるにもかかわらず CPU での計算と同じ大きさのまま数えられます。</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(N\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(B\)</span></p></th>
+<th class="head"><p>k 点</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
+<th class="head"><p>レイアウト</p></th>
+<th class="head"><p>デバイスのピーク（ストアはデバイス）</p></th>
+<th class="head"><p>ホストのピーク（ストアはデバイス）</p></th>
+<th class="head"><p>デバイスのピーク（ストアはホスト）</p></th>
+<th class="head"><p>ホストのピーク（ストアはホスト）</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>パック</p></td>
+<td><p>6.3</p></td>
+<td><p>7.7</p></td>
+<td><p>3.7</p></td>
+<td><p>10.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>1</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>密</p></td>
+<td><p>11.2</p></td>
+<td><p>7.7</p></td>
+<td><p>3.7</p></td>
+<td><p>15.5</p></td>
+</tr>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>パック</p></td>
+<td><p>12.9</p></td>
+<td><p>7.7</p></td>
+<td><p>3.7</p></td>
+<td><p>17.2</p></td>
+</tr>
+<tr class="row-odd"><td><p>1</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>密</p></td>
+<td><p>30.9</p></td>
+<td><p>7.7</p></td>
+<td><p>6.0</p></td>
+<td><p>33.0</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>パック</p></td>
+<td><p>11.3</p></td>
+<td><p>6.8</p></td>
+<td><p>6.1</p></td>
+<td><p>12.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>密</p></td>
+<td><p>22.6</p></td>
+<td><p>6.8</p></td>
+<td><p>7.5</p></td>
+<td><p>22.5</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>パック</p></td>
+<td><p>45.2</p></td>
+<td><p>26.3</p></td>
+<td><p>24.3</p></td>
+<td><p>49.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>密</p></td>
+<td><p>90.4</p></td>
+<td><p>26.4</p></td>
+<td><p>29.8</p></td>
+<td><p>88.9</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>パック</p></td>
+<td><p>90.4</p></td>
+<td><p>52.2</p></td>
+<td><p>48.5</p></td>
+<td><p>99.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>密</p></td>
+<td><p>168.6</p></td>
+<td><p>52.3</p></td>
+<td><p>48.6</p></td>
+<td><p>177.3</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>パック</p></td>
+<td><p>27.1</p></td>
+<td><p>6.8</p></td>
+<td><p>8.7</p></td>
+<td><p>25.8</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>密</p></td>
+<td><p>69.7</p></td>
+<td><p>6.9</p></td>
+<td><p>20.6</p></td>
+<td><p>57.5</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>パック</p></td>
+<td><p>108.4</p></td>
+<td><p>26.4</p></td>
+<td><p>34.9</p></td>
+<td><p>102.3</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>密</p></td>
+<td><p>278.8</p></td>
+<td><p>26.6</p></td>
+<td><p>82.6</p></td>
+<td><p>229.1</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>パック</p></td>
+<td><p>195.5</p></td>
+<td><p>52.3</p></td>
+<td><p>48.6</p></td>
+<td><p>204.2</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>密</p></td>
+<td><p>487.3</p></td>
+<td><p>52.6</p></td>
+<td><p>88.7</p></td>
+<td><p>457.6</p></td>
+</tr>
+</tbody>
+</table>
+<p>ストアをホストメモリに置くと、デバイスはバッチ、バブル、輸送を保持しますがストアは
+保持せず、ストアのスロットはホストの表に残ります。</p>
+<p><strong>A100（計画の行から見積もった値）。</strong> 同じ場合について、
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>と<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>のときに受け入れ判定が選ぶもの
+です。40 GB のカード（デバイスメモリの読み取り値 39.4 GiB。その 0.9 倍は 35.5 GiB）と
+80 GB のカード（79.4 GiB。71.5 GiB）について、上のホストの列を受け入れるホストの
+上限を仮定しています。「デバイスのストア」と「ホストのストア」は振動数バッチを示し、
+「ホストのみ」は計算がホストで行われることを意味します（<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>では
+拒否されます）。他のプロセスがデバイスを使っていると読み取り値は小さくなります。</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p><span class="math notranslate nohighlight">\(N\)</span></p></th>
+<th class="head"><p><span class="math notranslate nohighlight">\(B\)</span></p></th>
+<th class="head"><p>k 点</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
+<th class="head"><p>レイアウト</p></th>
+<th class="head"><p>40 GB、<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></p></th>
+<th class="head"><p>40 GB、<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code></p></th>
+<th class="head"><p>80 GB、<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code></p></th>
+<th class="head"><p>80 GB、<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>パック</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>1</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>密</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>パック</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>1</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>密</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>パック</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>密</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>パック</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>密</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>パック</p></td>
+<td><p>ホストのみ</p></td>
+<td><p>ホストのみ</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>5</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>密</p></td>
+<td><p>ホストのみ</p></td>
+<td><p>ホストのみ</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>パック</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>16 x 16</p></td>
+<td><p>512</p></td>
+<td><p>密</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>デバイスのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>パック</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>512</p></td>
+<td><p>密</p></td>
+<td><p>ホストのストア、nb 4</p></td>
+<td><p>ホストのストア、nb 4</p></td>
+<td><p>ホストのストア、nb 8</p></td>
+<td><p>ホストのストア、nb 8</p></td>
+</tr>
+<tr class="row-even"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>パック</p></td>
+<td><p>ホストのみ</p></td>
+<td><p>ホストのみ</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+<td><p>ホストのストア、nb 16</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>9</p></td>
+<td><p>32 x 32</p></td>
+<td><p>1024</p></td>
+<td><p>密</p></td>
+<td><p>ホストのみ</p></td>
+<td><p>ホストのみ</p></td>
+<td><p>ホストのストア、nb 8</p></td>
+<td><p>ホストのストア、nb 8</p></td>
+</tr>
+</tbody>
+</table>
+<p><strong>A100 での実測。</strong> NVIDIA A100-PCIE-40GB（CuPy 13.6.0、numpy 1.26.4）で、2 軌道の場合
+（<code class="docutils literal notranslate"><span class="pre">norb_phys</span> <span class="pre">=</span> <span class="pre">2</span></code>、<span class="math notranslate nohighlight">\(B = 5\)</span>、16 x 16、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">512</span></code>、<code class="docutils literal notranslate"><span class="pre">nb</span> <span class="pre">=</span> <span class="pre">16</span></code>）の
+SCF 写像 1 回をフェーズごとに追跡しました。表は、各フェーズでの CuPy メモリプールの
+最大使用量の<strong>実測値</strong>を、そのフェーズのデバイスの行（常駐の行とそのフェーズの行。
+1.25 の余裕は含めない）と並べ、「実測 / 見積もり」として GiB で示します。追跡は
+計算全体の外で写像を 1 回実行するので、保持する FLEX の常駐配列は行が計上する量より
+少なくなります。各フェーズだけの増加（そのフェーズが確保する配列）は
+そのフェーズの行に収まりました。</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>レイアウト、ストア</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">bubble</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">dressing</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">w_conversion</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">transport</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>パック、デバイスメモリ</p></td>
+<td><p>7.51 / 8.01</p></td>
+<td><p>6.02 / 7.56</p></td>
+<td><p>5.83 / 6.79</p></td>
+<td><p>7.64 / 9.04</p></td>
+</tr>
+<tr class="row-odd"><td><p>パック、ホストメモリ</p></td>
+<td><p>2.82 / 3.32</p></td>
+<td><p>1.46 / 3.02</p></td>
+<td><p>1.31 / 2.25</p></td>
+<td><p>2.95 / 4.85</p></td>
+</tr>
+<tr class="row-even"><td><p>密、デバイスメモリ</p></td>
+<td><p>15.34 / 15.84</p></td>
+<td><p>15.56 / 18.07</p></td>
+<td><p>14.78 / 16.09</p></td>
+<td><p>15.34 / 16.87</p></td>
+</tr>
+<tr class="row-odd"><td><p>密、ホストメモリ</p></td>
+<td><p>2.84 / 3.34</p></td>
+<td><p>3.45 / 5.96</p></td>
+<td><p>2.67 / 3.98</p></td>
+<td><p>2.84 / 4.87</p></td>
+</tr>
+</tbody>
+</table>
+<p>cuFFT のプランキャッシュは、行<code class="docutils literal notranslate"><span class="pre">fft_plan_cache</span></code>の 1.0 GiB に対して 0.566 GiB を
+保持しました。行<code class="docutils literal notranslate"><span class="pre">bubble_fft_copy</span></code>はこの測定に基づきます。</p>
+<p><strong>A100 での実測速度。</strong> NVIDIA A100-PCIE-40GB（CuPy 13.6.0、numpy 1.26.4）での SCF 写像
+1 回の実時間で、ウォームアップの写像 1 回のあとの 3 回の中央値です
+（<code class="docutils literal notranslate"><span class="pre">benchmarks/bench_so_bond_flex_gpu.py</span></code>）。ホストのみの計算は 32 物理コアで 32 スレッド
+（OpenBLAS と FFT）を使い、GPU の計算はホストのスレッド 1 つで実行しました。<em>大</em>: 2 軌道
+（<code class="docutils literal notranslate"><span class="pre">norb_phys</span> <span class="pre">=</span> <span class="pre">2</span></code>）、<span class="math notranslate nohighlight">\(B = 5\)</span>、16 x 16、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">512</span></code>、<code class="docutils literal notranslate"><span class="pre">nb</span> <span class="pre">=</span> <span class="pre">16</span></code>。
+<em>小</em>: 1 軌道、<span class="math notranslate nohighlight">\(B = 5\)</span>、8 x 8、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">64</span></code>、バッチは受け入れ判定が選んだもの
+（パックの場合は S<sub>z</sub> を保存するゼーマンのバンド、密の場合はスピン反転のホッピング）。
+これらの数値はこの構成に限ったものです:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>場合</p></th>
+<th class="head"><p>ホストのみ (s)</p></th>
+<th class="head"><p>ストアはホストメモリ、計算はデバイス (s)</p></th>
+<th class="head"><p>ストアはデバイスメモリ (s)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>パック、小</p></td>
+<td><p>0.429</p></td>
+<td><p>0.214 (2.0x)</p></td>
+<td><p>0.185 (2.3x)</p></td>
+</tr>
+<tr class="row-odd"><td><p>密、小</p></td>
+<td><p>0.677</p></td>
+<td><p>0.116 (5.8x)</p></td>
+<td><p>0.076 (8.9x)</p></td>
+</tr>
+<tr class="row-even"><td><p>パック、大</p></td>
+<td><p>282.442</p></td>
+<td><p>16.574 (17.0x)</p></td>
+<td><p>2.157 (131x)</p></td>
+</tr>
+<tr class="row-odd"><td><p>密、大</p></td>
+<td><p>666.601</p></td>
+<td><p>6.680 (99.8x)</p></td>
+<td><p>2.934 (227x)</p></td>
+</tr>
+</tbody>
+</table>
+<p>括弧内はホストのみの計算に対する速度比です。大きい場合のフェーズ（写像 1 回あたりの
+秒の中央値）:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>場合、モード</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">bubble</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">dressing</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">w_conversion</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">transport</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>パック、ホストのみ</p></td>
+<td><p>145.8</p></td>
+<td><p>86.2</p></td>
+<td><p>11.8</p></td>
+<td><p>37.4</p></td>
+</tr>
+<tr class="row-odd"><td><p>パック、ストアはホストメモリ</p></td>
+<td><p>5.19</p></td>
+<td><p>1.49</p></td>
+<td><p>0.57</p></td>
+<td><p>8.33</p></td>
+</tr>
+<tr class="row-even"><td><p>パック、ストアはデバイスメモリ</p></td>
+<td><p>0.25</p></td>
+<td><p>1.07</p></td>
+<td><p>0.21</p></td>
+<td><p>0.34</p></td>
+</tr>
+<tr class="row-odd"><td><p>密、ホストのみ</p></td>
+<td><p>140.4</p></td>
+<td><p>316.4</p></td>
+<td><p>27.7</p></td>
+<td><p>180.8</p></td>
+</tr>
+<tr class="row-even"><td><p>密、ストアはホストメモリ</p></td>
+<td><p>1.40</p></td>
+<td><p>2.66</p></td>
+<td><p>1.12</p></td>
+<td><p>1.21</p></td>
+</tr>
+<tr class="row-odd"><td><p>密、ストアはデバイスメモリ</p></td>
+<td><p>0.21</p></td>
+<td><p>1.84</p></td>
+<td><p>0.26</p></td>
+<td><p>0.32</p></td>
+</tr>
+</tbody>
+</table>
+<p>ストアをホストメモリに置くとき、パックのレイアウトはストアが小さいにもかかわらず
+バブルと輸送で密より遅くなります。チャネル対ごとにセクターの断片をインデックス配列で
+ホスト上に散らし（バブル）または集める（輸送）のに対し、密のストアは対ブロックの
+ストライド付きビューをそのままコピーするためです。測定したすべての場合で、ストアを
+ホストメモリに置いてデバイスで計算する方がホストで計算するより速かったため、
+<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>はストアがデバイスメモリに収まらないときこれを採ります
+（<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>）。</p>
+</section>
+<section id="gpu">
+<span id="flex-so-bond-gpu"></span><h4>GPU での実行<a class="headerlink" href="#gpu" title="Link to this heading">¶</a></h4>
+<div class="admonition important">
+<p class="admonition-title">重要</p>
+<p><strong>動作の変更。</strong> <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>でスピン軌道ボンド FLEX が GPU 上で実行されるように
+なりました。以前の版はこれを警告付きで無視し、ホストで実行していました。以前の版が
+拒否していた<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>と<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;device&quot;</span></code>も
+受け付けるようになりました。そのような入力を CPU で実行し続けるには
+<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">false</span></code>にしてください。<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>ではメモリの受け入れ判定は
+バックエンドが決まってから、つまり H0 の対角化と化学ポテンシャルの初期探索のあとに
+行われます。そのため、使える GPU のないホストでは、ホストの上限を超える入力は
+<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">false</span></code>のときのような事前チェックではなく、その時点で拒否されます。</p>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>で CuPy と CUDA デバイスが使えるとき、SCF の各写像はデバイス上で
+実行されます。Green 関数（<span class="math notranslate nohighlight">\(S_z\)</span>が保存されるときはセクターごと）、密度、
+ボンドのバブル、条件数ガード付きのドレッシング、W への変換、自己エネルギーの輸送、
+新しい自己エネルギーの Green 関数です。ホストに残るのは、H0 の固有値分解と化学
+ポテンシャルの探索（すべての FLEX の GPU 計算と同じ）、自己エネルギーの混合、静的な
+RPA 極の指標（<span class="math notranslate nohighlight">\(\nu = 0\)</span>のスライスをホストにコピーします）、ガードの厳密な
+分解、出力ファイルです。chi0q と chiq のチャネル 0 ブロックは写像ごとにホストに
+コピーされます。演算は CPU での計算と同じです。テストスイートは、numpy で計算する CuPy の
+代用品の上でデバイスのコードを実行し、写像、アーカイブのパス、計算全体が CPU での計算を
+各配列の大きさに対して相対<span class="math notranslate nohighlight">\(10^{-14}\)</span>で再現することを確かめます（多くの配列は
+ビット単位で一致）。実際の GPU ではライブラリの丸めが異なります。GPU のテストは、写像を
+相対<span class="math notranslate nohighlight">\(10^{-12}\)</span>以内（条件数<span class="math notranslate nohighlight">\(\kappa\)</span>が<span class="math notranslate nohighlight">\(10^2\)</span>以下のドレッシング
+について）、計算の chi0q、chiq、自己エネルギーを<span class="math notranslate nohighlight">\(10^{-10}\kappa\)</span>以内で
+受け入れます。</p>
+<p><strong>A100 での実測。</strong> NVIDIA A100-PCIE-40GB（CuPy 13.6.0、numpy 1.26.4）では、同じ入力での
+デバイスの写像とホストの写像の差は、相対値の最大でおよそ<span class="math notranslate nohighlight">\(5 \times 10^{-16}\)</span>
+（<span class="math notranslate nohighlight">\(\kappa \approx 1.6\)</span>--1.7）でした。密とパックの両方のレイアウト、ストアを
+デバイスメモリとホストメモリに置く両方の場合です。化学ポテンシャルを固定した計算全体も、
+最初の写像のあとでおよそ<span class="math notranslate nohighlight">\(5 \times 10^{-16}\)</span>まで一致し、ホストと同じ反復回数で
+収束しました（パックのテストケースで 23 回、密で 22 回）。</p>
+<p><strong>受け入れ判定。</strong> 2段階で行います。</p>
+<ol class="arabic simple">
+<li><p>H0 を対角化する前の事前チェックは受け入れ判定を準備し（ボンドのトポロジー、
+レイアウトとその理由の行、ホストの上限、アーカイブのレイアウト）、
+<code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX:</span> <span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">is</span> <span class="pre">set;</span> <span class="pre">the</span> <span class="pre">memory</span> <span class="pre">admission</span> <span class="pre">runs</span> <span class="pre">once</span> <span class="pre">the</span>
+<span class="pre">backend</span> <span class="pre">is</span> <span class="pre">known</span></code>と記録します。ここではメモリを理由に拒否することはありません。</p></li>
+<li><p>バックエンドが決まった後、計算の配列をデバイスに移す前に、計算で1回だけの
+受け入れ判定を行います。CuPy のメモリプールの空きブロックを解放し、デバイスメモリを
+1回読み取り、ストアの置き場所と振動数バッチを選びます。候補は、ホストの表がホストの
+上限に収まり、デバイスのピークが読み取り値の 0.9 倍に収まる最大のバッチ（<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を
+超えない 16、8、4、2、1、または指定した<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_freq_batch</span></code>）で
+採られます（<a class="reference internal" href="#flex-so-bond-memory"><span class="std std-ref">メモリ</span></a>の「デバイスメモリ」）。ホストの上限が
+制限するのはホストに置かれる量だけで、デバイスに置かれる配列はそこに数えません。</p></li>
+</ol>
+<p>候補は次の順に試されます。</p>
+<ul>
+<li><p><strong>デバイスメモリ</strong>のストア。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>（デフォルト）
+または<code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code>のとき。<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>がこれを採るのは、そのバッチが
+<code class="docutils literal notranslate"><span class="pre">min(nb_host,</span> <span class="pre">ceil(4096</span> <span class="pre">/</span> <span class="pre">nvol))</span></code>以上のときだけです。<code class="docutils literal notranslate"><span class="pre">nb_host</span></code>はホストの上限が
+受け入れる最大のバッチです（それより小さいバッチではデバイスを使い切れません）。</p></li>
+<li><p><strong>ホストメモリ</strong>のストアとデバイスでの計算。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;host&quot;</span></code>の
+とき、および<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>でストアがデバイスメモリに収まらない（または上のバッチより
+小さくしか収まらない）とき。各写像はストアのバッチをホストとデバイスの間でコピー
+しますが、A100-PCIE-40GB で測定したすべての場合で、それでもホストでの計算より 2 から
+100 倍速くなりました（<a class="reference internal" href="#flex-so-bond-memory"><span class="std std-ref">メモリ</span></a>の<em>A100 での実測速度</em>）。</p></li>
+<li><p>それ以外（<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>で、バッチと輸送もデバイスが保持できない
+とき）は、計算は<strong>ホストで</strong>（numpy で）、
+CPU での計算の受け入れ判定で行われ、次の WARNING が出ます:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>longitudinal_bond_store = '&lt;request&gt;': the spin-orbital bond store does not fit on the device (&lt;reason&gt;); this run computes on the host (numpy); frequency batch &lt;nb&gt;.
+longitudinal_bond_store = 'host': the spin-orbital bond FLEX does not fit on the device (&lt;reason&gt;); this run computes on the host (numpy); frequency batch &lt;nb&gt;.
+</pre></div>
+</div>
+<p>（2行目は、ストアがすでにホストメモリにある<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>のとき）。
+<code class="docutils literal notranslate"><span class="pre">&lt;reason&gt;</span></code>は、採れなかった各候補のデバイスの必要量、フェーズ、読み取り値の 0.9 倍を
+示します。<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>ではこの計算は代わりに拒否されます（下記）。</p>
+</li>
+</ul>
+<p>決定は INFO レベルで、次のいずれかとして記録されます:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>longitudinal_bond_store = '&lt;request&gt;': the spin-orbital bond store is kept in DEVICE memory (&lt;size&gt; GiB, layout &lt;layout&gt;); frequency batch &lt;nb&gt;.
+longitudinal_bond_store = '&lt;request&gt;': the spin-orbital bond store is kept in HOST memory (&lt;size&gt; GiB, layout &lt;layout&gt;): &lt;reason&gt;; the bubble, the dressing and the transport run on the device; frequency batch &lt;nb&gt;.
+</pre></div>
+</div>
+<p>デバイスメモリを読み取れないときは、ストアはホストメモリに置かれ、デバイスの行は
+検査されません（WARNING <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">GPU</span> <span class="pre">backend</span> <span class="pre">is</span> <span class="pre">active</span> <span class="pre">but</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">memory</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">be</span>
+<span class="pre">queried;</span> <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">store</span> <span class="pre">stays</span> <span class="pre">in</span> <span class="pre">host</span> <span class="pre">memory</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">rows</span> <span class="pre">are</span> <span class="pre">not</span>
+<span class="pre">checked</span> <span class="pre">(frequency</span> <span class="pre">batch</span> <span class="pre">&lt;nb&gt;).</span></code>）。このとき<code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code>は拒否されます。ストアを
+開くと、計算はその設定を INFO レベルで記録します:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond FLEX on the device: guard_method &lt;method&gt;, guard_exact &lt;mode&gt;, frequency batch &lt;nb&gt;, bond store in &lt;device|host&gt; memory
+</pre></div>
+</div>
+<p><strong>転送量。</strong> 受け入れ判定は、ホストとデバイスの間の転送量の見積もりを、SCF の写像
+1回あたりと、ボンドアーカイブを書き出すときはアーカイブの1回分について記録します。
+数えるのは2次元以上の配列（ブロック、バッチ、Green 関数の大きさの配列）で、スカラーや
+小さなインデックスのベクトルは含めません:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond FLEX host &lt;-&gt; device transfer (ESTIMATE): per SCF map &lt;h2d&gt; GiB host-to-device, &lt;d2h&gt; GiB device-to-host; the bond archive once: &lt;ah2d&gt; GiB host-to-device, &lt;ad2h&gt; GiB device-to-host
+</pre></div>
+</div>
+<p>セミコロンより後の部分はアーカイブがあるときだけ出ます。ストアをデバイスメモリに
+置くと、ホストからデバイスへの部分の見積もりは 0 です。ボンドの経路はその向きには何も
+コピーしません（パックのレイアウトでは<code class="docutils literal notranslate"><span class="pre">P</span> <span class="pre">x</span> <span class="pre">P</span></code>のインデックスのマスクを1回だけ）。
+デバイスからホストへの転送は、チャネル 0 ブロック、極の指標の静的スライス、厳密なガードの
+ブロック（最大ですべてのブロック）、Green 関数の大きさの配列5つです。ストアをホストメモリに
+置くと、写像ごとにスロット4つ分（各方向に2つ分）が加わります。見積もりには、ホストで混合した
+自己エネルギーを計算がデバイスへ直接コピーする分（写像ごとに Green 関数の大きさの配列
+1つ）は含まれません。ベンチマークの転送の計数にも含まれません。</p>
+<p><strong>gpu_required。</strong> <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>のとき、<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">true</span></code>は、計算がホストで行われる
+ことになるすべての場合を拒否します（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">false</span></code>では効果を持ちません）。使える CuPy / CUDA デバイスがないときは、バックエンドを決める時点で
+計算が止まります（<code class="docutils literal notranslate"><span class="pre">gpu_required</span></code>を指定したすべての FLEX 計算と同じ）。ボンド FLEX が
+デバイスに収まらないとき:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '&lt;request&gt;': &lt;reason&gt;): device need &lt;need&gt; GiB at frequency batch &lt;nb&gt; against 0.9 * available &lt;cap&gt; GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch, Nmat or the k grid, or set gpu_required = false to allow the host run.
+</pre></div>
+</div>
+<p>対処は、小さいバッチ、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>、k 点でデバイスの行を減らすこと、<code class="docutils literal notranslate"><span class="pre">gpu_required</span> <span class="pre">=</span> <span class="pre">false</span></code>で
+ホストでの計算を許すことです。ストアをホストメモリに置いて計算をデバイスで行うことは、
+<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>と<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>がすでに試しているので勧められません。デバイスでの配置のホストの
+行がすべてのバッチでホストの上限を超えるときは、拒否は代わりに上限を示します:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>gpu_required = true: the host rows of the spin-orbital bond FLEX with the computation on the device exceed the host cap (longitudinal_bond_store = '&lt;request&gt;': &lt;reason&gt;), so it would compute on the host. Raise [mode.param] longitudinal_bond_memory_cap_gb, or reduce the k grid or Nmat.
+</pre></div>
+</div>
+<p><strong>longitudinal_bond_store = &quot;device&quot;</strong>には<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>が必要です（ない場合は入力を
+読む時点で拒否されます: <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;device&quot;</span> <span class="pre">needs</span> <span class="pre">gpu</span> <span class="pre">=</span>
+<span class="pre">true</span> <span class="pre">(the</span> <span class="pre">bond</span> <span class="pre">block</span> <span class="pre">store</span> <span class="pre">can</span> <span class="pre">only</span> <span class="pre">be</span> <span class="pre">kept</span> <span class="pre">in</span> <span class="pre">device</span> <span class="pre">memory</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">GPU</span> <span class="pre">backend);</span> <span class="pre">use</span>
+<span class="pre">&quot;auto&quot;</span> <span class="pre">or</span> <span class="pre">&quot;host&quot;.</span></code>）。GPU バックエンドが numpy にフォールバックしたとき:
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;device&quot;</span> <span class="pre">needs</span> <span class="pre">the</span> <span class="pre">GPU</span> <span class="pre">backend</span> <span class="pre">(gpu</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span>
+<span class="pre">a</span> <span class="pre">usable</span> <span class="pre">CuPy</span> <span class="pre">/</span> <span class="pre">CUDA</span> <span class="pre">device);</span> <span class="pre">this</span> <span class="pre">run</span> <span class="pre">uses</span> <span class="pre">numpy.</span> <span class="pre">Use</span> <span class="pre">&quot;auto&quot;</span> <span class="pre">or</span> <span class="pre">&quot;host&quot;.</span></code>。最小の
+バッチでもストアが収まらないとき:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond FLEX needs an estimated device peak of &lt;peak&gt; GiB in phase &lt;phase&gt; (B = &lt;B&gt; channels, ND = B·(2·norb_phys)² = &lt;ND&gt;, nvol = &lt;nvol&gt;, Nmat = &lt;nmat&gt;, frequency batch &lt;nb&gt;, bond store in device memory) but 0.9 × the available device memory is &lt;cap&gt; GiB. longitudinal_bond_store = "device" is set. Reduce Nmat or the k grid, set [mode.param] longitudinal_bond_store = "host" when the store is the excess, or run with gpu = false.
+rows (phase  name  bytes):
+  ...
+</pre></div>
+</div>
+<p>その計画のホストの表がホストの上限を超えるときは、代わりに「メモリ」のホストの上限
+超過のメッセージが出ます（ストアはホストの行ではないので、最大のホストの行を示します）。</p>
+<p><strong>メモリ不足。</strong> 受け入れ判定はデバイスを1回だけ読み取るので、他のプロセスや断片化に
+よってストアの確保が失敗することがあります。これは最初の SCF 写像の前（H0 の対角化と化学
+ポテンシャルの初期探索のあと）に起こります。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>では、確保しかけたストアを解放し、メモリプールの空きブロックをドライバに
+返し、ホストメモリのストア（計算はデバイスのまま）を同じ読み取り値に対して、バッチを
+探し直して受け入れ直します。この時点で計算はすでにデバイス上にあるので、この
+受け入れ直しはホストでの計算に切り替えません。ホストメモリのストアが収まらないときは、
+計画のメッセージで拒否されます。計画がまだ必要とする量の空きがいまのデバイスにも
+なければ<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;:</span> <span class="pre">allocating</span> <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">store</span> <span class="pre">on</span>
+<span class="pre">the</span> <span class="pre">device</span> <span class="pre">failed</span> <span class="pre">(&lt;error&gt;)</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">host</span> <span class="pre">store</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">fit</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">either</span>
+<span class="pre">(need</span> <span class="pre">&lt;need&gt;</span> <span class="pre">GiB</span> <span class="pre">still</span> <span class="pre">to</span> <span class="pre">allocate</span> <span class="pre">on</span> <span class="pre">the</span> <span class="pre">device,</span> <span class="pre">the</span> <span class="pre">resident</span> <span class="pre">rows</span> <span class="pre">not</span> <span class="pre">allocated</span>
+<span class="pre">yet</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">largest</span> <span class="pre">phase</span> <span class="pre">with</span> <span class="pre">the</span> <span class="pre">1.25</span> <span class="pre">margin,</span> <span class="pre">against</span> <span class="pre">0.9</span> <span class="pre">*</span> <span class="pre">available</span> <span class="pre">&lt;cap&gt;</span> <span class="pre">GiB</span>
+<span class="pre">now);</span> <span class="pre">reduce</span> <span class="pre">longitudinal_bond_freq_batch,</span> <span class="pre">Nmat</span> <span class="pre">or</span> <span class="pre">the</span> <span class="pre">k</span> <span class="pre">grid,</span> <span class="pre">or</span> <span class="pre">run</span> <span class="pre">with</span> <span class="pre">gpu</span> <span class="pre">=</span>
+<span class="pre">false.</span></code>で拒否されます（その時点でデバイスを読み取れない
+ときは、この検査は WARNING 付きで省かれます）。成功すれば、計算は WARNING
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;:</span> <span class="pre">allocating</span> <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">store</span> <span class="pre">on</span> <span class="pre">the</span>
+<span class="pre">device</span> <span class="pre">failed</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">it</span> <span class="pre">is</span> <span class="pre">kept</span> <span class="pre">in</span> <span class="pre">HOST</span> <span class="pre">memory</span> <span class="pre">instead.</span> <span class="pre">No</span> <span class="pre">SCF</span> <span class="pre">map</span> <span class="pre">has</span> <span class="pre">run</span> <span class="pre">yet,</span>
+<span class="pre">so</span> <span class="pre">the</span> <span class="pre">run</span> <span class="pre">is</span> <span class="pre">otherwise</span> <span class="pre">unchanged.</span></code>を出して続きます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code>では、エラーを助言<code class="docutils literal notranslate"><span class="pre">use</span> <span class="pre">longitudinal_bond_store</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span> <span class="pre">(the</span> <span class="pre">host</span> <span class="pre">store</span>
+<span class="pre">when</span> <span class="pre">the</span> <span class="pre">device</span> <span class="pre">store</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">allocated)</span> <span class="pre">or</span> <span class="pre">&quot;host&quot;.</span></code>とともに記録して計算は止まります。</p></li>
+</ul>
+<p>反復中のメモリ不足は再試行しません。</p>
+<p><strong>デバイス上のガード。</strong> ドレッシングの条件数ガード（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_cond_tol</span></code>）は、
+すべてのブロックの条件スコアをデバイス上で上下から抑え（パックのレイアウトでは
+<span class="math notranslate nohighlight">\(S_z\)</span>セクターごと。ブロックの最小・最大の特異値はそのセクターでの最小・最大
+です）、バッチの最小値になり得るブロックだけをホストで厳密に分解します。
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>は、非スピン軌道の GPU 経路と同じ規則で、それを行う
+タイミングを選びます。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;decide&quot;</span></code>（デフォルト）: すべてのブロックの合格がバウンドだけで証明できる振動数
+バッチは、厳密な分解なしで合格とします。それ以外は<code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>と同じく分解します。
+最後の写像になり得る写像（<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>回目の写像と、収束判定を満たし得る
+写像）は<code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>と同じく分解します。写像の最小値を厳密に計算していないとき、
+<code class="docutils literal notranslate"><span class="pre">guards:</span></code>行には値の代わりに<code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">cond_min</span> <span class="pre">spinful</span> <span class="pre">in</span> <span class="pre">bracket</span> <span class="pre">[&lt;low&gt;,</span> <span class="pre">&lt;up&gt;]</span>
+<span class="pre">(interval</span> <span class="pre">bound,</span> <span class="pre">no</span> <span class="pre">exact</span> <span class="pre">SVD;</span> <span class="pre">smallest</span> <span class="pre">upper</span> <span class="pre">end</span> <span class="pre">at</span> <span class="pre">&lt;where&gt;)</span></code>が出ます。
+厳密な最小値は<code class="docutils literal notranslate"><span class="pre">[&lt;low&gt;,</span> <span class="pre">&lt;up&gt;]</span></code>の範囲にあり、<code class="docutils literal notranslate"><span class="pre">&lt;where&gt;</span></code>は<code class="docutils literal notranslate"><span class="pre">flat</span> <span class="pre">index</span> <span class="pre">&lt;i&gt;</span></code>で、
+<code class="docutils literal notranslate"><span class="pre">&lt;i&gt;</span> <span class="pre">=</span> <span class="pre">l</span> <span class="pre">*</span> <span class="pre">nvol</span> <span class="pre">+</span> <span class="pre">q</span></code>は上限が最小となる（ボソン格子インデックス, <span class="math notranslate nohighlight">\(q\)</span>点）を平坦化
+した位置です。位置が記録されていないときは<code class="docutils literal notranslate"><span class="pre">&lt;where&gt;</span></code>は<code class="docutils literal notranslate"><span class="pre">n/a</span></code>です。このときパックのレイアウトでは最小・最大の特異値の
+セクターは<code class="docutils literal notranslate"><span class="pre">None</span></code>になります。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>: すべての写像で、選んだブロックを厳密に分解します。</p></li>
+</ul>
+<p>ガードの拒否とそのメッセージはモードによりません。ボンドアーカイブの最後の感受率の
+パスは常に<code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code>と同じく実行されます。ホストで計算する計算は、設定によらず
+すべてのブロックを厳密に分解します（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>のときは、計算の開始時にこのキーの
+INFO を記録します）。</p>
+<p><strong>CPU へのフォールバック。</strong> CuPy や CUDA デバイスがないとき、<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>は
+すべての FLEX 計算と同じ警告を出して numpy にフォールバックし、受け入れ判定は
+バックエンドが決まった時点で CPU での計算のもの（同じバッチ、同じメッセージ）になります。
+ボンド FLEX がデバイスに収まらないときも、受け入れ判定はホストを選びます（上記）。
+いずれの場合も計算全体が CPU で行われ、結果は<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">false</span></code>の計算と同じで、
+ファイルに実行メンバーは書かれません。</p>
+<p><strong>ボンドアーカイブ。</strong> <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code>では、最後の感受率の
+パスもデバイス上で実行されます。そのスロットはホストにコピーされ（フェーズ
+<code class="docutils literal notranslate"><span class="pre">archive_transfer</span></code>）、検査（complex128、C 連続）を経てからアーカイブが書き出されます。
+アーカイブは<a class="reference internal" href="#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>のもので、下の実行メンバーを持ちます。</p>
+<p><strong>実行メンバー。</strong> デバイスで計算した計算は、その設定を<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>、
+<code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>とボンドアーカイブに、0 次元のメンバーとして記録します。</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 60.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>メンバー</p></th>
+<th class="head"><p>内容</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;cupy&quot;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code></p></td>
+<td><p>デバイス上のドレッシングのガードの方法（<code class="docutils literal notranslate"><span class="pre">&quot;interval&quot;</span></code>）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code></p></td>
+<td><p>設定値。<code class="docutils literal notranslate"><span class="pre">&quot;decide&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;always&quot;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code></p></td>
+<td><p>振動数バッチ（整数）</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;host&quot;</span></code>。ボンドのストアを置いた場所</p></td>
+</tr>
+</tbody>
+</table>
+<p>これらは<strong>条件付き</strong>です。デバイスで計算した計算だけが書き出します。これらが
+ないことはホストで計算したことを意味しますが、それはこの版以降に書き出したファイル
+についてだけです。以前の版のファイルはこれらを持ちません。スピン軌道の読み込み側
+（<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>、<code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code>）は、
+これらがあってもなくてもファイルを受け付けます。</p>
 </section>
 <section id="id28">
 <h4>反復のログ<a class="headerlink" href="#id28" title="Link to this heading">¶</a></h4>
@@ -1332,7 +2162,8 @@ shells (shell  |dr|  max|v|):
 <span class="pre">0)</span></code>）は、最初と最後の写像、および反復が初めて発散的に見えた写像では INFO レベルで、
 それ以外では DEBUG レベルで記録されます。各写像は INFO レベルで、ドレッシングの最小の
 条件スコア（<code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">cond_min</span> <span class="pre">spinful</span></code>。パックのレイアウトでは最小・最大の特異値の
-<span class="math notranslate nohighlight">\(S_z\)</span>セクターも）を記録します。最後の
+<span class="math notranslate nohighlight">\(S_z\)</span>セクターも。デバイス上で厳密に計算しなかった最小値は区間で示されます。
+<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を参照）を記録します。最後の
 写像の後に極をもう一度検査し、指標が 1 以上なら<code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">final</span> <span class="pre">FLEX</span> <span class="pre">state</span> <span class="pre">(its</span>
 <span class="pre">effective</span> <span class="pre">interaction</span> <span class="pre">W</span> <span class="pre">and</span> <span class="pre">self-energy)</span> <span class="pre">is</span> <span class="pre">built</span> <span class="pre">on</span> <span class="pre">that</span> <span class="pre">susceptibility;</span> <span class="pre">it</span>
 <span class="pre">describes</span> <span class="pre">no</span> <span class="pre">physical</span> <span class="pre">state</span> <span class="pre">and</span> <span class="pre">is</span> <span class="pre">still</span> <span class="pre">reported.</span></code>で終わる WARNING が出ます
@@ -1351,8 +2182,8 @@ shells (shell  |dr|  max|v|):
 規約（<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">nd,</span> <span class="pre">nd,</span> <span class="pre">nd,</span> <span class="pre">nd)</span></code>、<code class="docutils literal notranslate"><span class="pre">chi_convention</span> <span class="pre">=</span> <span class="pre">&quot;spin_orbital&quot;</span></code>）で
 持ちます。<span class="math notranslate nohighlight">\(B = 1\)</span>ではオンサイトの配列に一致します。これらは
 <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>で指定したときだけ書き出され、<code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code>（写像を1回も
-行わない）では書き出されません。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_*</span></code>のメンバーはこれらには
-書き込まれません。chi0q か chiq を書き出すとき、計算は INFO レベルでそのことを
+行わない）では書き出されません。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_*</span></code>のメンバーは、デバイスで
+計算した計算の実行メンバー（下記）を除き、これらには書き込まれません。chi0q か chiq を書き出すとき、計算は INFO レベルでそのことを
 記録します。ボンドアーカイブなしでは:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond FLEX: chi0q and chiq are the channel-0 blocks of chibar_B and chi_B of the last SCF iteration; the bond-resolved arrays are written only with longitudinal_bond_output_full = true.
 </pre></div>
@@ -1376,6 +2207,12 @@ sigma が記録します（このとき chi0q と chiq は書き出されませ�
 関数、green/sigma では最終（混合後）の Green 関数です。一般に両者は異なります。
 <code class="docutils literal notranslate"><span class="pre">state_*</span></code>のメンバーも同じ規則に従い、chi0q/chiq は最後の写像の状態点（その
 <code class="docutils literal notranslate"><span class="pre">mu</span></code>と密度）を、green/sigma は最終状態の状態点を記録します。</p></li>
+<li><p>実行メンバー（条件付き）: デバイスで計算した計算は、green、sigma、chi0q、chiq に
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>、
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>、
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code>を書き込みます（<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>の
+「実行メンバー」を参照）。ホストでの計算は書き込みません。これらがないことがホストでの
+計算を意味するのは、この版以降に書き出したファイルについてだけです。</p></li>
 </ul>
 <div class="admonition important">
 <p class="admonition-title">重要</p>
@@ -1395,7 +2232,7 @@ sigma が記録します（このとき chi0q と chiq は書き出されませ�
 <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>を指定し、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算と同じ<code class="docutils literal notranslate"><span class="pre">T</span></code>、
 <code class="docutils literal notranslate"><span class="pre">filling</span></code>、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>で実行してください。</p>
 </div>
-<p>この版で使えないもの: プロセス内のペアリング、GPU、半分のボソン
+<p>この版で使えないもの: プロセス内のペアリング、半分のボソン
 格子、初期値（<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>、<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>。オンサイトの
 スピン軌道 FLEX と同じ）。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>のその他の条件（一様松原格子、
 副格子なし、偶数の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>）も適用されます。Extern 場は受け付けます
@@ -1487,6 +2324,9 @@ sigma が記録します（このとき chi0q と chiq は書き出されませ�
 （上の「出力」）なので、<code class="docutils literal notranslate"><span class="pre">chi_w</span></code>のチャネル 0 ブロックは一般に<code class="docutils literal notranslate"><span class="pre">chiq</span></code>と異なります。
 アーカイブの<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>は<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>の<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>に等しくなります。</p>
 <p><em>コスト。</em> このパスのコストは、有効相互作用と自己エネルギーを除いた SCF 反復1回分程度です。
+デバイスで計算する計算では、このパスもデバイス上で実行され、そのスロットは書き出しの前に
+1回だけホストにコピーされます（フェーズ<code class="docutils literal notranslate"><span class="pre">archive_transfer</span></code>。<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を
+参照）。
 計算前のメモリ検査（上の<a class="reference internal" href="#flex-so-bond-memory"><span class="std std-ref">メモリ</span></a>）にはこのパスの3つの
 フェーズ（<code class="docutils literal notranslate"><span class="pre">archive_bubble</span></code>、<code class="docutils literal notranslate"><span class="pre">archive_dressing</span></code>、<code class="docutils literal notranslate"><span class="pre">archive_write</span></code>）が
 加わります。
@@ -1600,6 +2440,14 @@ INFO レベルで記録します: <code class="docutils literal notranslate"><sp
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>、
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code></p></td>
 <td><p>極を超えたときだけ（上の「極の検査」）</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>、
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>、
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code></p></td>
+<td><p>条件付き。デバイスで計算した計算が書き出したアーカイブにだけあります（0 次元。
+<a class="reference internal" href="#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>の「実行メンバー」）。これらがないことがホストでの計算を
+意味するのは、この版以降に書き出したアーカイブについてだけです（以前のアーカイブは
+これらを持ちません）。読み込み側は、これらがあってもなくてもアーカイブを受け付けます</p></td>
 </tr>
 </tbody>
 </table>

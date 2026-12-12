@@ -318,7 +318,11 @@ True``\ です。追加の感受率パス1回で求めた\ **最終**\ の Green
 置かれます。\ ``green_file``\ はインデックスのディレクトリからの相対パスで対となる
 ``green.npz``\ を示し、アーカイブの\ ``fp_green``\ はそのファイルのものに等しくなります。
 ``chi_s_w``\ 、\ ``chi_c_w``\ 、\ ``S_bond``\ 、\ ``C_bond``\ はなく、非スピン軌道の
-ボンドの読み込み側はこのアーカイブを拒否します。メンバーの一覧、レイアウトの規則、
+ボンドの読み込み側はこのアーカイブを拒否します。デバイスで計算した計算（\ ``gpu = true``\ ）は、
+実行メンバー\ ``longitudinal_bond_device``\ 、\ ``longitudinal_bond_guard_method``\ 、
+``longitudinal_bond_guard_exact``\ 、\ ``longitudinal_bond_nb``\ 、
+``longitudinal_bond_store_resident``\ も書き込みます（ホストでの計算にはありません。
+:ref:`flex_so_bond_gpu`\ を参照）。メンバーの一覧、レイアウトの規則、
 移動と再実行、書き出しが失敗したときの振る舞いは\ :ref:`flex_so_bond_archive`\ に
 あります。
 

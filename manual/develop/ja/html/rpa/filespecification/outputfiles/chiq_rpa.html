@@ -321,7 +321,11 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 置かれます。<code class="docutils literal notranslate"><span class="pre">green_file</span></code>はインデックスのディレクトリからの相対パスで対となる
 <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>を示し、アーカイブの<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>はそのファイルのものに等しくなります。
 <code class="docutils literal notranslate"><span class="pre">chi_s_w</span></code>、<code class="docutils literal notranslate"><span class="pre">chi_c_w</span></code>、<code class="docutils literal notranslate"><span class="pre">S_bond</span></code>、<code class="docutils literal notranslate"><span class="pre">C_bond</span></code>はなく、非スピン軌道の
-ボンドの読み込み側はこのアーカイブを拒否します。メンバーの一覧、レイアウトの規則、
+ボンドの読み込み側はこのアーカイブを拒否します。デバイスで計算した計算（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>）は、
+実行メンバー<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>、
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>、
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code>も書き込みます（ホストでの計算にはありません。
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-gpu"><span class="std std-ref">GPU での実行</span></a>を参照）。メンバーの一覧、レイアウトの規則、
 移動と再実行、書き出しが失敗したときの振る舞いは<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>に
 あります。</p>
 </section>
