@@ -811,6 +811,33 @@ class TestOutputs(_FlexFixture):
                                (S.ND, S.ND) + tuple(S.CELL) + (_NMAT_E2E,), False,
                                None, _NMAT_E2E)
 
+    def test_seeded_run_without_retry_keeps_a_plain_label(self):
+        """Issue #392: a seeded run that needs no largest-real re-solve
+        writes the plain label -- "LM" unshifted, "LR" with a spectral_shift
+        -- with no "_seed_overlap" suffix, in eigenvalue.dat and
+        gap_dynamic.npz, and the unseeded run's value."""
+        # num_eigenvalues = 8: the which='LM' set of this fixture then holds
+        # the largest real part (at the default 6 it is re-solved, LR_retry)
+        K = 8
+        out1 = self._out("p1")
+        cap1 = _run(self._flex_input(out1, num_eigenvalues=K))
+        seed = os.path.join(out1, "gap_dynamic.npz")
+        with np.load(seed) as z:
+            self.assertEqual(str(z["eigenvalue_selection"]), "LM")
+        for shift, label in ((None, "LM"), ("auto", "LR")):
+            with self.subTest(spectral_shift=shift):
+                kw = {} if shift is None else {"spectral_shift": shift}
+                out = self._out("p2" + label)
+                cap = _run(self._flex_input(out, seed_eigenvector=seed,
+                                            num_eigenvalues=K, **kw))
+                txt = open(os.path.join(out, "eigenvalue.dat")).read()
+                self.assertIn("# eigenvalue_selection: {}\n".format(label), txt)
+                self.assertNotIn("_seed_overlap", txt)
+                with np.load(os.path.join(out, "gap_dynamic.npz")) as z:
+                    self.assertEqual(str(z["eigenvalue_selection"]), label)
+                self.assertAlmostEqual(cap["lam"], cap1["lam"],
+                                       delta=1e-8 * max(1.0, abs(cap1["lam"])))
+
     def test_seed_without_index_convention_is_refused(self):
         """A marked seed without the index_convention tag (an interleaved gap
         has the same shape) is refused, as is one with another tag."""

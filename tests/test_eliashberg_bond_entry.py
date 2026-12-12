@@ -900,6 +900,37 @@ class TestPostProcessingRuns(unittest.TestCase):
         finally:
             shutil.rmtree(flex_dir, ignore_errors=True)
 
+    def test_seeded_run_reports_the_unseeded_leader(self):
+        """Issue #392 through the bond post-processing entry: a seeded
+        (seed_eigenvector) singlet run reports the unseeded run's
+        largest-real leader and selection, even when the seed is another
+        branch's gap (here the triplet leader of the same archive)."""
+        import hwave.sc as sc
+        flex_dir = tempfile.mkdtemp()
+        outs = [tempfile.mkdtemp() for _ in range(3)]
+        try:
+            _run_gate_1orb(flex_dir, nmat=64)
+            sc.calc_eliashberg(_sc_input(flex_dir, outs[0], 0.5, 64, (4, 4, 1),
+                                         pairing_type="triplet"))
+            seed = os.path.join(outs[0], "gap_dynamic.npz")
+            res = []
+            for out, kw in ((outs[1], {}), (outs[2], {"seed_eigenvector": seed})):
+                lam = sc.calc_eliashberg(_sc_input(flex_dir, out, 0.5, 64, (4, 4, 1),
+                                                   **kw))
+                with np.load(os.path.join(out, "gap_dynamic.npz")) as d:
+                    res.append((lam, str(d["eigenvalue_selection"]),
+                                np.array(d["gap"])))
+            (lam0, sel0, gap0), (lam1, sel1, gap1) = res
+            self.assertTrue(np.isfinite(lam0))
+            self.assertEqual(sel1, sel0)
+            self.assertAlmostEqual(lam1, lam0, delta=1e-8 * max(1.0, abs(lam0)))
+            ov = abs(np.vdot(gap0.ravel(), gap1.ravel())) / (
+                np.linalg.norm(gap0) * np.linalg.norm(gap1))
+            self.assertGreater(ov, 1.0 - 1e-6)
+        finally:
+            for d in [flex_dir] + outs:
+                shutil.rmtree(d, ignore_errors=True)
+
     @staticmethod
     def _solve_lambda_gap(sc, flex_dir, out, kw):
         lam = sc.calc_eliashberg(_sc_input(flex_dir, out, 0.5, 64, (4, 4, 1), **kw))

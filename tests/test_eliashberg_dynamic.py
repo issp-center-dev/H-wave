@@ -2008,11 +2008,12 @@ def _dyn_input(tmp_path, extra_eli, symmetric=False):
         "eliashberg": eli}, output_dir
 
 
-def test_solve_dynamic_seed_selects_overlapping_eigenpair(tmp_path):
-    """Seeding with a saved gap makes the run report the eigenpair that
-    overlaps the seed. Seeding from its own leading gap is self-consistent
-    (returns the same lambda); seeding from a sub-leading eigenvector selects
-    that branch instead of the algebraically-largest one."""
+def test_solve_dynamic_seeded_run_keeps_the_largest_real_leader(tmp_path):
+    """With eigenvalue_method = "arnoldi" a saved gap (seed_eigenvector) is
+    only the start vector (issue #392): seeding from the run's own leading
+    gap returns the same largest-real lambda and gap. Branch tracking by the
+    seed's overlap is the shift-invert path's
+    (TestDynamicArnoldiSelection.test_shift_invert_seed_tracks_the_overlapping_branch)."""
     import os
     from hwave.solver.eliashberg import dynamic as ed
     # a channel-conserving fixture: the un-seeded reference run has a
@@ -2324,6 +2325,79 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
             for s in starts:
                 self.assertIsNotNone(s)
                 self.assertGreater(np.linalg.norm(s), 0.5)
+
+    def _projected_start(self, seed):
+        from hwave.solver.eliashberg import eigen as sc_eigen
+        matvec, _basis = self._masked_negative_lm_kernel(conserving=True)
+        starts = []
+        real_solve = sc_eigen._solve_leading
+
+        def spy(*a, **k):
+            starts.append(k.get("start_vec"))
+            return real_solve(*a, **k)
+
+        with _mock.patch.object(sc_eigen, "_solve_leading", side_effect=spy):
+            out = self._run(matvec, {"solver_mode": "eigenvalue",
+                                     "num_eigenvalues": 2}, seed_vec=seed)
+        self.assertEqual(out[8], "LR_projected")
+        self.assertAlmostEqual(out[0], 0.15, places=5)
+        return starts
+
+    def test_projected_start_is_the_seeds_sector_part(self):
+        # a seed with in-sector and out-of-sector parts: only Q^H seed (the
+        # sector coordinates of its in-sector part) reaches the sector solve
+        from hwave.solver.eliashberg import dynamic as ed
+        _to_full, to_reduced, dim = ed._channel_sector_basis(self.SHAPE,
+                                                             "singlet")
+        inside = _pure_sector(self.SHAPE, self.CHANNEL, 501).ravel()
+        outside = (_pure_sector(self.SHAPE, "odd_k_even_w", 502).ravel()
+                   + _pure_sector(self.SHAPE, "even_k_odd_w", 503).ravel())
+        seed = 0.6 * inside + 2.0 * outside
+        before = seed.copy()
+        starts = self._projected_start(seed)
+        self.assertTrue(starts)
+        for st in starts:
+            st = np.asarray(st)
+            self.assertEqual(st.shape, (dim,))
+            np.testing.assert_allclose(st, to_reduced(seed), atol=1e-13)
+            np.testing.assert_allclose(st, to_reduced(0.6 * inside),
+                                       atol=1e-13)
+            self.assertAlmostEqual(np.linalg.norm(st),
+                                   0.6 * np.linalg.norm(inside), places=10)
+        np.testing.assert_array_equal(seed, before)
+
+    def test_projected_start_falls_back_below_the_threshold(self):
+        # an in-sector part below 1e-8 of the seed's norm: the sector solve
+        # starts from the generic vector (start_vec None), as unseeded
+        inside = _pure_sector(self.SHAPE, self.CHANNEL, 511).ravel()
+        outside = _pure_sector(self.SHAPE, "odd_k_even_w", 512).ravel()
+        for eps, unseeded in ((1e-10, True), (1e-6, False)):
+            with self.subTest(eps=eps):
+                seed = (outside / np.linalg.norm(outside)
+                        + eps * inside / np.linalg.norm(inside))
+                starts = self._projected_start(seed)
+                self.assertTrue(starts)
+                for st in starts:
+                    self.assertIs(st is None, unseeded)
+
+    def test_shift_invert_seed_tracks_the_overlapping_branch(self):
+        # With a shift-invert method the seed keeps its historical role: among
+        # the returned eigenpairs it selects the one overlapping it (here the
+        # -0.9 channel mode), not the largest real part (-0.5).
+        matvec, basis = self._all_negative_kernel()
+        eli = {"solver_mode": "eigenvalue", "num_eigenvalues": 2,
+               "eigenvalue_method": "shift-invert-gmres",
+               "sigma_shift": -0.85}
+        lam_unseeded = self._run(matvec, eli)[0]
+        self.assertAlmostEqual(lam_unseeded, -0.7, places=5)
+        out = self._run(matvec, eli, seed_vec=basis[0].copy())
+        lam, gap, _e, _m, _note, _l, _w, sector, selection = out
+        self.assertAlmostEqual(lam, -0.9, places=5)
+        self.assertEqual(selection, "shift-invert")
+        self.assertEqual(sector, "channel")
+        ov = abs(np.vdot(basis[0], np.asarray(gap).ravel())) \
+            / np.linalg.norm(gap)
+        self.assertGreater(ov, 0.999)
 
     def test_dense_path_reports_dense_selection(self):
         # A 2-dimensional operator routes through _solve_leading's dense path,
