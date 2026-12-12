@@ -94,15 +94,18 @@ Not necessarily. The dynamic (frequency-dependent) Eliashberg kernel is
 non-Hermitian and can have *exceptional points* where two real eigenvalues
 collide and split into a complex-conjugate pair, so the "leading" branch can
 jump discontinuously between neighbouring temperatures even when the FLEX
-self-energy varies smoothly. Setting ``[eliashberg] seed_eigenvector`` to a
-neighbouring run's ``gap_dynamic.npz`` helps track one physical branch (e.g.
-the d-wave mode) continuously across the sweep: among the eigenpairs actually
-*returned* by the eigensolver (governed by ``num_eigenvalues`` and, on the
-shift-invert path, ``sigma_shift``), it selects the one whose eigenvector
-best overlaps the seed, instead of the algebraically largest one. If the
-physical branch is not among the returned eigenpairs at all, increasing
-``num_eigenvalues`` or moving ``sigma_shift`` near it is what brings it back
-into range. See :ref:`sc_seed_eigenvector` for the full mechanism.
+self-energy varies smoothly. ``[eliashberg] seed_eigenvector`` (a
+neighbouring run's ``gap_dynamic.npz``) starts the eigensolver from that
+gap. With the default ``eigenvalue_method = "arnoldi"`` the seed is only the
+start vector: the reported eigenvalue stays the largest real part, as in an
+unseeded run. With a shift-invert method it also selects, among the
+eigenpairs actually *returned* by the eigensolver (governed by
+``num_eigenvalues`` and ``sigma_shift``), the one whose eigenvector best
+overlaps the seed, instead of the algebraically largest one -- the way to
+track one physical branch (e.g. the d-wave mode) across an exceptional
+point. If that branch is not among the returned eigenpairs at all,
+increasing ``num_eigenvalues`` or moving ``sigma_shift`` near it is what
+brings it back into range. See :ref:`sc_seed_eigenvector` for the full mechanism.
 
 How do I identify the gap symmetry I obtained? (the ``match`` column)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -142,8 +145,8 @@ exceptional point, where the "leading" eigenpair silently changes symmetry
 between rungs (:ref:`sc_seed_eigenvector`); and, on the IR path, an
 under-resolved ``ir_wmax`` or FLEX ``Nmat`` (:ref:`sc_dynamic_ir_en`). Step
 through the full temperature ladder (:ref:`sc_tsweep`), checking these one by
-one, and use ``seed_eigenvector`` to confirm you are tracking one physical
-branch, before treating a dip as a genuine non-monotonic effect.
+one, and use ``seed_eigenvector`` with a shift-invert method to confirm you
+are tracking one physical branch, before treating a dip as a genuine non-monotonic effect.
 
 Dynamic-mode prerequisites and choosing ``ir_wmax``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
