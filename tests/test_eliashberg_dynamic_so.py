@@ -649,6 +649,33 @@ class TestLMRetry(_FlexFixture):
         lr = eigs(red, k=6, which="LR", return_eigenvectors=False, tol=1e-12)
         self._check(cap, out, float(lr.real.max()))
 
+    def test_seeded_run_reports_the_same_positive_leader(self):
+        """Issue #392: a seeded run (seed_eigenvector) gets the same
+        largest-real re-solve; the seed is only the ARPACK start vector and
+        does not select the eigenvalue. The seed is a negative which='LM'
+        eigenvector of this model, so ordering by its overlap would report a
+        negative leader."""
+        out = self._out("lm32ref")
+        ref = self._run32(out)
+        from scipy.sparse.linalg import eigs
+        red = ref["basis"].reduce(ref["A"])
+        lm_vals, lm_vecs = eigs(red, k=4, which="LM", tol=1e-12)
+        self.assertTrue(np.all(lm_vals.real < 0))
+        seed_gap = ref["basis"].to_full(lm_vecs[:, 0]).reshape(ref["basis"].shape)
+        z = dict(np.load(os.path.join(out, "gap_dynamic.npz")))
+        z["gap"] = seed_gap
+        seed_dir = self._out("lm32seed")
+        os.makedirs(seed_dir, exist_ok=True)
+        seed = os.path.join(seed_dir, "seed.npz")
+        np.savez(seed, **z)
+        out2 = self._out("lm32seeded")
+        inp = S._input(self.d, self.files, True,
+                       _dyn_eli(chi0q_mode="calc", num_eigenvalues=4,
+                                seed_eigenvector=seed),
+                       nmat=self.NMAT, out=out2)
+        cap = _run(inp)
+        self._check(cap, out2, ref["lam"])
+
     def test_retry_at_num_eigenvalues_dim_minus_one(self):
         """At num_eigenvalues = dim - 1 the dense branch used to keep only the
         dim - 1 largest-magnitude eigenpairs: spectrum [-10, -9, -8, +1]
@@ -770,9 +797,8 @@ class TestOutputs(_FlexFixture):
     def test_seed_continuation(self):
         """A spin-orbital gap_dynamic.npz seeds a spin-orbital run (the
         leading eigenpair is kept); it is refused by a non-spin-orbital run."""
-        # largest real part in both runs: a seeded run is never re-solved
-        # (as on the non-spin-orbital path), so an unshifted which='LM' set
-        # need not contain the seeded state here
+        # largest real part in both runs up front (a seeded run would get the
+        # same automatic re-solve otherwise, issue #392)
         out1 = self._out("s1")
         cap1 = _run(self._flex_input(out1, spectral_shift="auto"))
         seed = os.path.join(out1, "gap_dynamic.npz")

@@ -739,7 +739,7 @@ def _so_dense_reduced_eigen(red, dim, num_eigenvalues, seed_vec=None):
 
 def _so_solve_eigenvalue(A, basis, num_eigenvalues, method, sigma_shift=None,
                          spectral_shift=None, seed_vec=None, map_back=True,
-                         info_out=None):
+                         info_out=None, start_vec=None):
     """The eigenvalue analysis of the spin-orbital kernel on the
     antisymmetric coordinates of ``basis``; returns ``(vals, gaps)`` with
     the eigenvectors mapped back by ``E``, shape ``(n_ev,) + shape``,
@@ -758,6 +758,11 @@ def _so_solve_eigenvalue(A, basis, num_eigenvalues, method, sigma_shift=None,
     ``min(num_eigenvalues, dim)`` eigenpairs are returned, selected by the
     largest real part (the dense spectrum is complete), so no physical
     eigenpair is dropped at the full-spectrum boundary. Only ``method = "arnoldi"`` is supported.
+
+    ``start_vec`` (reduced coordinates, optional): a continuation seed used
+    ONLY as the ARPACK start vector (``_solve_leading(start_vec=...)``,
+    issue #392); it does not order the eigenpairs, and the dense branch,
+    whose spectrum is complete, ignores it.
 
     ``info_out`` (dict, optional) receives ``selection``: the criterion that
     produced the eigenpairs (``"dense-LR"`` on the dense branch, else
@@ -785,7 +790,8 @@ def _so_solve_eigenvalue(A, basis, num_eigenvalues, method, sigma_shift=None,
         _, _, eig = _solve_leading(
             lambda: (red, dim), dim, method,
             num_eigenvalues=num_eigenvalues, sigma_shift=sigma_shift,
-            spectral_shift=spectral_shift, seed_vec=seed_vec)
+            spectral_shift=spectral_shift, seed_vec=seed_vec,
+            start_vec=start_vec)
         vals, vecs = eig["eigenvalues"], eig["eigenvectors"]
         selection = eig.get("selection")
     if info_out is not None:

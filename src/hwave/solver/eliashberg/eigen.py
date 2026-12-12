@@ -478,6 +478,34 @@ def _arpack_start(A, v0=None):
     return v / np.linalg.norm(v)
 
 
+# Relative weight of the fixed generic vector mixed into a continuation start
+# vector (``_solve_leading(start_vec=...)``): the Krylov space of a start
+# vector confined to one invariant subspace of the kernel never leaves it, so
+# a seed that lies in the wrong sector (or is an exact eigenvector) could hide
+# the largest real part from ARPACK. 1e-2 keeps the seed dominant.
+_START_VEC_ADMIX = 1.0e-2
+
+
+def _continuation_start(A, start_vec):
+    """The ARPACK start vector of a run with an eigenvector-continuation seed
+    used ONLY as a start vector (issue #392): the normalized seed plus
+    ``_START_VEC_ADMIX`` times the fixed generic vector of ``_arpack_start``,
+    normalized. ``None`` (or a zero / non-finite seed) gives the generic
+    vector alone."""
+    generic = _arpack_start(A)
+    if start_vec is None:
+        return generic
+    s = np.asarray(start_vec).ravel()
+    ns = float(np.linalg.norm(s)) if np.all(np.isfinite(s)) else 0.0
+    if s.size != generic.size or not ns > 0.0:
+        return generic
+    v = s / ns + _START_VEC_ADMIX * generic
+    if not np.issubdtype(generic.dtype, np.complexfloating):
+        v = v.real
+    v = v.astype(generic.dtype)
+    return v / np.linalg.norm(v)
+
+
 def _order_by_seed_overlap(vals, vecs, seed_vec):
     """Order eigenpairs by descending overlap ``|<seed, vec>|`` with a seed
     eigenvector (columns already L2-normalized by ARPACK).
@@ -1062,7 +1090,8 @@ _SIGMA_SHIFT_IGNORED = (
 def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                    max_iter=1000, convergence_tol=1.0e-5, init_vec=None,
                    sigma_shift=None, alpha=0.5, project_fn=None, seed_vec=None,
-                   spectral_shift=None, warn_negative_leading=True):
+                   spectral_shift=None, warn_negative_leading=True,
+                   start_vec=None):
     """Shared leading-eigenpair driver behind the static Eliashberg solvers.
 
     This holds the ARPACK/shift-invert eigen-selection-and-ordering body of
@@ -1120,6 +1149,14 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         unchanged by the shift. ``"auto"`` estimates sigma from the spectral
         radius (see ``_resolve_iteration_shift`` for the iteration path).
         Rejected for every other mode.
+    start_vec : ndarray, optional
+        Flat vector, shape ``(vec_size,)``, used ONLY as the ARPACK start
+        vector of the "arnoldi" solves (mixed with a small fixed generic
+        vector, ``_continuation_start``). Unlike ``seed_vec`` it does not
+        order the eigenpairs and does not exempt the run from the
+        largest-real re-solve, so the reported eigenvalue is the one an
+        unseeded run reports (issue #392). Ignored when ``seed_vec`` is
+        given.
     warn_negative_leading : bool, optional
         When True (default), the plain ``arnoldi`` (no ``spectral_shift``, no
         ``seed_vec``) path logs an advisory if the leading eigenvalue comes out
@@ -1134,8 +1171,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         ``_order_eigenpairs``; an unshifted ``which='LM'`` set that cannot
         contain the largest real part (its largest real part is below its
         smallest magnitude) is re-solved for it (``selection = "LR_retry"``,
-        unseeded runs only). Iteration path: the SIGNED Rayleigh eigenvalue
-        ``<v|K|v>/<v|v>`` of the converged iterate on the original K (with or
+        runs without ``seed_vec`` only). Iteration path: the SIGNED Rayleigh
+        eigenvalue ``<v|K|v>/<v|v>`` of the converged iterate on the original K (with or
         without ``spectral_shift``), and ``NaN`` whenever the iteration did not
         converge -- by ``max_iter``, by a detected sign-alternating two-cycle
         (a negative dominant eigenvalue of the iterated operator) or by a
@@ -1569,6 +1606,16 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
     retry_record = {}
     selection_label = None
 
+    def _start(op):
+        """The ARPACK start vector of an arnoldi solve on ``op``: the
+        seed (``seed_vec``) as is, else the ``start_vec`` continuation
+        start, else the fixed generic vector."""
+        if seed_vec is not None:
+            return _arpack_start(op, seed_vec)
+        if start_vec is not None:
+            return _continuation_start(op, start_vec)
+        return _arpack_start(op)
+
     def _largest_real_solve(shift_option):
         """``eigs(A + sigma*I, which='LR')`` with sigma subtracted back."""
         from scipy.sparse.linalg import LinearOperator as _LinOp
@@ -1612,7 +1659,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         A_sh = _LinOp(A.shape, matvec=lambda v: A.matvec(v) + sig * v,
                       dtype=A.dtype)
         vals_lr, vecs_lr = eigs(A_sh, k=max_ev, which='LR',
-                                v0=_arpack_start(A_sh, seed_vec))
+                                v0=_start(A_sh))
         if not np.all(np.isfinite(vals_lr)):
             raise _NonFiniteEigenvalues("non-finite eigenvalues returned")
         return vals_lr - sig, vecs_lr
@@ -1754,7 +1801,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             from scipy.sparse.linalg import ArpackError
             try:
                 vals, vecs = eigs(A, k=max_ev, which='LM',
-                                  v0=_arpack_start(A, seed_vec))
+                                  v0=_start(A))
                 if not np.all(np.isfinite(vals)):
                     raise _NonFiniteEigenvalues(
                         "non-finite eigenvalues returned")

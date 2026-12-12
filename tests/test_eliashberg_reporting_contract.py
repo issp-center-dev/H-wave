@@ -984,11 +984,39 @@ class TestExactlyZeroOperator(unittest.TestCase):
                 self.assertEqual(out[7], "none")
                 self.assertEqual(out[8], "not-converged")
 
-    def test_seeded_dynamic_run_reports_an_uncertified_zero(self):
-        """A seeded (continuation) run on a zero kernel keeps the solve's
-        value 0 with eigen_converged = true, the label "null-operator" and
-        sector_selection "none" (an uncertified continuation, as for any
-        seeded run without a channel match)."""
+    def test_seeded_arnoldi_run_reports_what_the_unseeded_one_does(self):
+        """Issue #392: on the arnoldi path the seed is only the start vector,
+        so a seeded run on a zero kernel reports exactly the unseeded result
+        (the projected channel solve: 0, converged, "LR_projected")."""
+        from hwave.solver.eliashberg import dynamic as ed
+        shape = (1, 1, 4, 1, 1, 4)
+        phi0 = ed._project_seed_dynamic(np.ones(shape, complex), "singlet")
+        seed = phi0.ravel() / np.linalg.norm(phi0)
+        for forced in (False, True):
+            with self.subTest(forced=forced), \
+                    mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1), \
+                    (_forced_arpack_error(-9) if forced
+                     else contextlib.nullcontext()):
+                res = []
+                for s in (None, seed):
+                    info = {}
+                    out = ed.run_leading_eigenproblem(
+                        lambda x: np.zeros_like(np.asarray(x).ravel()), shape,
+                        {"solver_mode": "eigenvalue", "num_eigenvalues": 2},
+                        "singlet", phi0=phi0, seed_vec=s, use_ir=False,
+                        axF=None, nmat=shape[-1], info_out=info)
+                    res.append((out[0], info["eigen_converged"], out[7],
+                                out[8]))
+                self.assertEqual(res[0], res[1])
+                self.assertEqual(res[1], (0.0, True, "channel",
+                                          "LR_projected"))
+
+    def test_seeded_shift_invert_run_reports_an_uncertified_zero(self):
+        """A seeded shift-invert (continuation) run on a zero kernel keeps
+        the solve's value 0 with eigen_converged = true, the label
+        "null-operator" and sector_selection "none" (an uncertified
+        continuation, as for any seeded shift-invert run without a channel
+        match)."""
         from hwave.solver.eliashberg import dynamic as ed
         shape = (1, 1, 4, 1, 1, 4)
         phi0 = ed._project_seed_dynamic(np.ones(shape, complex), "singlet")
@@ -1001,7 +1029,8 @@ class TestExactlyZeroOperator(unittest.TestCase):
                 info = {}
                 out = ed.run_leading_eigenproblem(
                     lambda x: np.zeros_like(np.asarray(x).ravel()), shape,
-                    {"solver_mode": "eigenvalue", "num_eigenvalues": 2},
+                    {"solver_mode": "eigenvalue", "num_eigenvalues": 2,
+                     "eigenvalue_method": "shift-invert-gmres"},
                     "singlet", phi0=phi0, seed_vec=seed, use_ir=False,
                     axF=None, nmat=shape[-1], info_out=info)
                 self.assertEqual(out[0], 0.0)
@@ -1195,9 +1224,11 @@ def _no_channel_kernel(shape=(1, 1, 4, 1, 1, 4)):
 
 class TestDynamicNoChannelEigenpair(unittest.TestCase):
     """Dynamic eigenvalue solve whose computed set holds no eigenpair of the
-    channel or combined parity (sector_selection "none"): an unseeded run
-    reports NaN with eigen_converged = false, not an opposite-channel
-    value; a seeded continuation keeps its value with a WARNING."""
+    channel or combined parity (sector_selection "none"): an arnoldi run,
+    seeded or not, reports NaN with eigen_converged = false, not an
+    opposite-channel value (issue #392: on the arnoldi path the seed is only
+    the start vector); a seeded shift-invert continuation, where the seed
+    orders the eigenpairs, keeps its value with a WARNING."""
 
     def _run(self, seed_vec=None, **eli):
         from hwave.solver.eliashberg import dynamic as ed
@@ -1224,11 +1255,25 @@ class TestDynamicNoChannelEigenpair(unittest.TestCase):
                 self.assertIs(info["eigen_converged"], False)
                 self.assertIn("no computed eigenpair", msg)
 
-    def test_seeded_continuation_keeps_its_value_with_a_warning(self):
+    def test_seeded_arnoldi_reports_nan_like_unseeded(self):
         _out, _info, _msg, M = self._run()
         ev, vec = np.linalg.eig(M)
         seed = vec[:, int(np.argmax(ev.real))]
-        out, info, msg, _M = self._run(seed_vec=seed)
+        for eli in ({}, {"spectral_shift": "auto"}):
+            with self.subTest(**eli):
+                out, info, msg, _M = self._run(seed_vec=seed, **eli)
+                self.assertEqual(out[7], "none")
+                self.assertTrue(np.isnan(out[0]))
+                self.assertIs(info["eigen_converged"], False)
+                self.assertIn("no computed eigenpair", msg)
+                self.assertNotIn("seeded continuation", msg)
+
+    def test_seeded_shift_invert_keeps_its_value_with_a_warning(self):
+        _out, _info, _msg, M = self._run()
+        ev, vec = np.linalg.eig(M)
+        seed = vec[:, int(np.argmax(ev.real))]
+        out, info, msg, _M = self._run(
+            seed_vec=seed, eigenvalue_method="shift-invert-gmres")
         self.assertEqual(out[7], "none")
         self.assertTrue(np.isfinite(out[0]))
         self.assertIs(info["eigen_converged"], True)
