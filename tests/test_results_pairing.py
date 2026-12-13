@@ -580,6 +580,33 @@ class TestGap(unittest.TestCase):
                     read_pairing_gap(toml)
                 self.assertIn(needle, str(cm.exception))
 
+    def test_eigenvalue_file_seed_note_is_validated(self):
+        # read_pairing_eigenvalues alone: the seed-branch note is accepted
+        # only in a converged dynamic file with eigenvalue_selection =
+        # "shift-invert"
+        from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
+        for name, selection, converged in (("LM", "LM", True),
+                                           ("not converged", "shift-invert", False)):
+            with self.subTest(name):
+                toml = copy_fixture("flex_1orb_dynamic")
+                ev = toml.parent / "output" / "eigenvalue.dat"
+                _replace_line(ev, "# eigenvalue_selection: LR_projected",
+                              "# eigenvalue_selection: {}\n# {}".format(
+                                  selection, SEED_BRANCH_NOTE))
+                if not converged:
+                    _replace_line(ev, "# eigen_converged=true",
+                                  "# eigen_converged=false")
+                    _replace_line(ev, "6.59471866e-02", "nan")
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    read_pairing_eigenvalues(toml)
+                self.assertIn("seed-tracked-branch note", str(cm.exception))
+        # the accepted case
+        toml = copy_fixture("flex_1orb_dynamic")
+        ev = toml.parent / "output" / "eigenvalue.dat"
+        _replace_line(ev, "# eigenvalue_selection: LR_projected",
+                      "# eigenvalue_selection: shift-invert\n# " + SEED_BRANCH_NOTE)
+        self.assertIs(read_pairing_eigenvalues(toml).meta["seed_tracked_branch"], True)
+
     def test_seed_branch_marker_requires_convergence(self):
         from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
         toml = copy_fixture("flex_1orb_dynamic")

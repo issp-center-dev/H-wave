@@ -665,11 +665,21 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
     status = {True: "converged", False: "not_converged", None: "unknown"}[converged]
 
     from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
+    seed_tracked = any(str(n).strip().lstrip("#").strip() == SEED_BRANCH_NOTE
+                       for n in notes)
+    if seed_tracked and not (dynamic_file
+                             and header.get("eigenvalue_selection") == "shift-invert"
+                             and converged is True):
+        # hwave_sc writes the note only in a dynamic file, with a seeded
+        # shift-invert selection and a finite channel-matched leader
+        raise _bad(path, "the seed-tracked-branch note is written only by a "
+                   "converged dynamic run with eigenvalue_selection = "
+                   "'shift-invert', but the file has eigenvalue_selection = {!r} "
+                   "and eigen_converged = {!r}".format(
+                       header.get("eigenvalue_selection"), converged))
     meta = {"legacy_notes": legacy_notes, "layout": layout,
             "eigenvalue_selection": header.get("eigenvalue_selection"),
-            "seed_tracked_branch": any(
-                str(n).strip().lstrip("#").strip() == SEED_BRANCH_NOTE
-                for n in notes)}
+            "seed_tracked_branch": seed_tracked}
     if p["meaning"] is not None:
         meta["match_meaning"] = p["meaning"]
     return PairingEigenvalues(
