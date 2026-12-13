@@ -483,6 +483,67 @@ class TestGap(unittest.TestCase):
         self.assertTrue(any("converged power iteration" in n for n in gap.meta["notes"]))
         self.assertFalse(any("last iterate" in n for n in gap.meta["notes"]))
 
+    def _dynamic_not_converged(self, selection, drop_selection=False):
+        toml = copy_fixture("flex_1orb_dynamic")
+        out = toml.parent / "output"
+        changes = {"eigen_converged": np.array(False),
+                   "eigenvalue": np.array(float("nan")),
+                   "eigenvalue_selection": np.array(selection)}
+        _rewrite_npz(out / "gap_dynamic.npz", **changes)
+        if drop_selection:
+            path = out / "gap_dynamic.npz"
+            with np.load(path) as data:
+                members = {k: data[k] for k in data.files
+                           if k != "eigenvalue_selection"}
+            np.savez(path, **members)
+        ev = out / "eigenvalue.dat"
+        _replace_line(ev, "# eigen_converged=true", "# eigen_converged=false")
+        _replace_line(ev, "# eigenvalue_selection: LR_projected",
+                      "# eigenvalue_selection: {}".format(selection))
+        _replace_line(ev, "6.59471866e-02", "nan")
+        return toml
+
+    def test_dynamic_gap_note_follows_the_selection(self):
+        # only a power iteration's gap is "the last iterate"; a NaN of the
+        # eigenvalue solver (no certified leader) or an unknown/legacy
+        # selection gets the neutral note
+        for selection, drop, note in (
+                ("iteration", False, results_pairing.LAST_ITERATE_NOTE),
+                ("not-converged", False, results_pairing.NOT_EIGENVECTOR_NOTE),
+                ("not-converged", True, results_pairing.NOT_EIGENVECTOR_NOTE)):
+            with self.subTest(selection=selection, legacy_npz=drop):
+                gap = read_pairing_gap(self._dynamic_not_converged(selection, drop))
+                self.assertIs(gap.converged, False)
+                self.assertIn(note, gap.meta["notes"])
+                other = ({results_pairing.LAST_ITERATE_NOTE,
+                          results_pairing.NOT_EIGENVECTOR_NOTE} - {note}).pop()
+                self.assertNotIn(other, gap.meta["notes"])
+                self.assertEqual(gap.meta["eigenvalue_selection"],
+                                 None if drop else selection)
+
+    def test_dynamic_seed_tracked_branch_is_a_field(self):
+        # a seeded shift-invert run: the seed-tracked branch is exposed as
+        # meta["seed_tracked_branch"] by both readers, not only as a note
+        from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
+        toml = fixture("flex_1orb_dynamic")
+        self.assertIs(read_pairing_gap(toml).meta["seed_tracked_branch"], False)
+        self.assertIs(read_pairing_eigenvalues(toml).meta["seed_tracked_branch"],
+                      False)
+        toml = copy_fixture("flex_1orb_dynamic")
+        out = toml.parent / "output"
+        _rewrite_npz(out / "gap_dynamic.npz",
+                     eigenvalue_selection=np.array("shift-invert"),
+                     eigenvalue_seed_branch=np.array(SEED_BRANCH_NOTE))
+        ev = out / "eigenvalue.dat"
+        _replace_line(ev, "# eigenvalue_selection: LR_projected",
+                      "# eigenvalue_selection: shift-invert\n# " + SEED_BRANCH_NOTE)
+        gap = read_pairing_gap(toml)
+        self.assertIs(gap.meta["seed_tracked_branch"], True)
+        self.assertEqual(gap.meta["eigenvalue_selection"], "shift-invert")
+        evs = read_pairing_eigenvalues(toml)
+        self.assertIs(evs.meta["seed_tracked_branch"], True)
+        self.assertTrue(evs.converged)
+
     def test_gap_npz_contract(self):
         for changes in ({"eigen_converged": np.array(False)},
                         {"eigenvalue": np.array(float("nan"))}):
