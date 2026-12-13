@@ -103,6 +103,34 @@ class TestContinuationStart(unittest.TestCase):
             s = s + 2j * rng.normal(size=self.N)
         return s.astype(dtype)
 
+    def test_seed_confined_to_an_invariant_subspace_hides_nothing(self):
+        """The admix's purpose: a seed lying entirely in an invariant
+        subspace of the operator (here the span of 60 modes with eigenvalues
+        in [-2, -1]) would confine the Krylov space to it and hide the
+        largest real part (+0.5) outside it. With the continuation start
+        the run (its which='LM' solve, then the largest-real re-solve) finds
+        what the unseeded run finds."""
+        # diagonal, so the subspace is invariant EXACTLY (no round-off leak
+        # out of it that ARPACK could amplify)
+        n = 100
+        rng = np.random.default_rng(21)
+        lam = np.zeros(n)
+        lam[:60] = np.linspace(-2.0, -1.0, 60)
+        lam[60] = 0.5
+
+        def make():
+            return LinearOperator((n, n), matvec=lambda v: lam * v,
+                                  dtype=complex), n
+        seed = np.zeros(n, dtype=complex)
+        seed[:60] = rng.normal(size=60) + 1j * rng.normal(size=60)
+        ref, _v, _i = sc_eigen._solve_leading(make, n, "arnoldi",
+                                              num_eigenvalues=4)
+        got, _v, _i = sc_eigen._solve_leading(make, n, "arnoldi",
+                                              num_eigenvalues=4,
+                                              start_vec=seed)
+        self.assertAlmostEqual(complex(ref).real, 0.5, places=8)
+        self.assertAlmostEqual(complex(got).real, 0.5, places=8)
+
     def test_admix_constant(self):
         self.assertEqual(sc_eigen._START_VEC_ADMIX, 1.0e-2)
 

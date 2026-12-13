@@ -2010,30 +2010,47 @@ def _dyn_input(tmp_path, extra_eli, symmetric=False):
 
 def test_solve_dynamic_seeded_run_keeps_the_largest_real_leader(tmp_path):
     """With eigenvalue_method = "arnoldi" a saved gap (seed_eigenvector) is
-    only the start vector (issue #392): seeding from the run's own leading
-    gap returns the same largest-real lambda and gap. Branch tracking by the
-    seed's overlap is the shift-invert path's
+    only the start vector (issue #392), through solve_dynamic and its files:
+    a seed that is an in-sector singlet state ORTHOGONAL to the leader (a
+    neighbouring branch) still gives the unseeded run's largest-real lambda,
+    selection and gap. Before the fix the seed ordered the eigenpairs by its
+    overlap and the run reported another eigenvalue. Self-seeding gives the
+    same answer too. Branch tracking by the seed's overlap is the
+    shift-invert path's
     (TestDynamicArnoldiSelection.test_shift_invert_seed_tracks_the_overlapping_branch)."""
     import os
     from hwave.solver.eliashberg import dynamic as ed
-    # a channel-conserving fixture: the un-seeded reference run has a
-    # channel eigenpair to report (the random archive has none)
+    # a channel-conserving fixture, unshifted (no spectral_shift), so the
+    # old code took the seed-ordered which='LM' path
     inp, out = _dyn_input(tmp_path, {}, symmetric=True)
+    inp["eliashberg"].pop("spectral_shift")
     lam0 = ed.solve_dynamic(inp)
     gap_path = os.path.join(out, "gap_dynamic.npz")
-    assert os.path.exists(gap_path)
+    with np.load(gap_path) as d:
+        z = {k: np.array(d[k]) for k in d.files}
+    sel0, gap0 = str(z["eigenvalue_selection"]), z["gap"]
 
-    # self-seed: same leading branch -> same lambda
-    inp2, out2 = _dyn_input(tmp_path / "b", {"seed_eigenvector": gap_path},
-                            symmetric=True)
-    lam_self = ed.solve_dynamic(inp2)
-    assert np.isclose(lam_self, lam0, rtol=1e-6)
+    rng = np.random.default_rng(3920)
+    r = rng.standard_normal(gap0.shape) + 1j * rng.standard_normal(gap0.shape)
+    seed = np.asarray(ed._project_parity_dynamic(r, "singlet"))
+    u = gap0.ravel() / np.linalg.norm(gap0)
+    seed = seed - np.vdot(u, seed.ravel()) * u.reshape(gap0.shape)
+    z["gap"] = seed
+    os.makedirs(str(tmp_path / "seed"), exist_ok=True)
+    other = str(tmp_path / "seed" / "seed.npz")
+    np.savez(other, **z)
 
-    # the run consumed the seed and its written gap overlaps it strongly
-    g = np.load(os.path.join(out2, "gap_dynamic.npz"))["gap"].ravel()
-    s = np.load(gap_path)["gap"].ravel()
-    ov = abs(np.vdot(s / np.linalg.norm(s), g / np.linalg.norm(g)))
-    assert ov > 0.99
+    for name, path in (("other", other), ("self", gap_path)):
+        inp2, out2 = _dyn_input(tmp_path / name, {"seed_eigenvector": path},
+                                symmetric=True)
+        inp2["eliashberg"].pop("spectral_shift")
+        lam = ed.solve_dynamic(inp2)
+        assert np.isclose(lam, lam0, rtol=1e-8), (name, lam, lam0)
+        with np.load(os.path.join(out2, "gap_dynamic.npz")) as d:
+            assert str(d["eigenvalue_selection"]) == sel0
+            g = np.array(d["gap"]).ravel()
+        ov = abs(np.vdot(u, g / np.linalg.norm(g)))
+        assert ov > 1.0 - 1e-6, (name, ov)
 
 
 def test_solve_dynamic_seeded_shift_invert_records_the_seed_branch(tmp_path):
@@ -2407,6 +2424,59 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
         self.assertAlmostEqual(out[0], 0.15, places=5)
         return starts
 
+    def _hidden_channel_leader_kernel(self, conserving=False):
+        # Review I1: the channel holds 0.5 and a complex pair 0.05 +- 0.9i; an
+        # odd-frequency mode sits at +1.0. With num_eigenvalues = 3 the LM set
+        # is {0.05 +- 0.9i, 1.0}: its largest real part (1.0) passes the
+        # global LM bound, and the first channel match (0.05) is positive,
+        # yet the channel's largest real part is 0.5. conserving=False adds a
+        # weak even/odd swap (+-0.01) so the solve is unprojected.
+        ch = _orthonormal_in_sector(self.SHAPE, self.CHANNEL, 4, 80)
+        odd = _orthonormal_in_sector(self.SHAPE, "even_k_odd_w", 2, 90)
+        rot = np.array([[0.05, 0.9], [-0.9, 0.05]])
+
+        def matvec(x):
+            x = np.asarray(x).ravel().astype(complex)
+            c = [np.vdot(u, x) for u in ch]
+            d = [np.vdot(u, x) for u in odd]
+            out = 0.5 * c[0] * ch[0] + 1.0 * d[0] * odd[0]
+            r = rot @ np.array([c[1], c[2]])
+            out = out + r[0] * ch[1] + r[1] * ch[2]
+            if not conserving:
+                out = out + 0.01 * (c[3] * odd[1] + d[1] * ch[3])
+            return out
+        return matvec, ch
+
+    def test_unprojected_lm_certifies_the_channel_leader(self):
+        # the per-channel form of the LM bound: the reported channel leader
+        # must have Re >= the smallest |lambda| of the LM set, else the run
+        # re-solves for the largest real part (seeded or not)
+        matvec, ch = self._hidden_channel_leader_kernel(conserving=False)
+        for seed in (None, ch[1].copy()):
+            with self.subTest(seeded=seed is not None):
+                with _capture_dynamic_warnings():
+                    out = self._run(matvec, {"solver_mode": "eigenvalue",
+                                             "num_eigenvalues": 3},
+                                    seed_vec=seed)
+                lam, _g, _e, _m, note, _l, _w, sector, selection = out
+                self.assertAlmostEqual(lam, 0.5, places=6)
+                self.assertEqual(sector, "channel")
+                self.assertEqual(selection, "LR_retry")
+                self.assertIn("spectral_shift='auto'", note)
+        # a larger LM set already certifies it: no re-solve, label LM
+        out = self._run(matvec, {"solver_mode": "eigenvalue",
+                                 "num_eigenvalues": 6})
+        self.assertAlmostEqual(out[0], 0.5, places=6)
+
+    def test_projected_solve_certifies_the_channel_leader(self):
+        # the projected (in-sector) solve is certified by the shared driver's
+        # own LM bound on the sector operator: same kernel, conserving
+        matvec, _ch = self._hidden_channel_leader_kernel(conserving=True)
+        out = self._run(matvec, {"solver_mode": "eigenvalue",
+                                 "num_eigenvalues": 2})
+        self.assertAlmostEqual(out[0], 0.5, places=6)
+        self.assertEqual(out[8], "LR_projected")
+
     def test_projected_start_is_the_seeds_sector_part(self):
         # a seed with in-sector and out-of-sector parts: only Q^H seed (the
         # sector coordinates of its in-sector part) reaches the sector solve
@@ -2446,8 +2516,10 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
 
     def test_shift_invert_seed_tracks_the_overlapping_branch(self):
         # With a shift-invert method the seed keeps its historical role: among
-        # the returned eigenpairs it selects the one overlapping it (here the
-        # -0.9 channel mode), not the largest real part (-0.5).
+        # the returned eigenpairs (-0.9 and -0.7 near sigma_shift = -0.85) it
+        # selects the one overlapping it (-0.9), not the returned set's
+        # largest real part (-0.7, what the unseeded run reports; the
+        # channel's own largest real part, -0.5, is not returned at all).
         matvec, basis = self._all_negative_kernel()
         eli = {"solver_mode": "eigenvalue", "num_eigenvalues": 2,
                "eigenvalue_method": "shift-invert-gmres",
