@@ -374,7 +374,9 @@ the selection criterion that produced the reported leading eigenvalue
 sector, the num_eigenvalues-independent criterion; ``"LM"`` = plain ``arnoldi``
 largest magnitude; ``"LR"`` = user ``spectral_shift`` largest real part;
 ``"LR_retry"`` = the automatic largest-real re-solve when an unprojected
-``"LM"`` set held no positive channel eigenvalue; ``"dense-LR"`` = the
+``"LM"`` set held no positive channel eigenvalue, or its channel leader's
+real part was below the set's smallest magnitude (so the channel's largest
+real part was not certified); ``"dense-LR"`` = the
 tiny-operator dense largest-real path; ``"shift-invert"``;
 ``"iteration"``; or ``"not-converged"`` = no certified leader, the value is
 ``NaN``); see
@@ -412,9 +414,9 @@ numbers as the ``gap_sector_weights`` npz key, followed by
 ``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged>``.
 A seeded shift-invert run (``seed_eigenvector`` with ``eigenvalue_method =
 "shift-invert-*"``), where the seed selects the reported eigenpair by its
-overlap, also writes the same text as a comment line of ``eigenvalue.dat``
-and as the npz key ``eigenvalue_seed_branch``: the value is the
-seed-tracked branch, not necessarily the largest real part (see
+overlap, also writes a note as a comment line of ``eigenvalue.dat`` and,
+with the same text, in the npz key ``eigenvalue_seed_branch``: the value is
+the seed-tracked branch, not necessarily the largest real part (see
 :ref:`sc_seed_eigenvector`). Both are written only when a finite
 channel-matched leader is reported, and never by other runs.
 The

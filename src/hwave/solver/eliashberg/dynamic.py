@@ -2091,11 +2091,13 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                         else eigenvalue_note + "\n" + listing_note)
         else:
             # Unprojected solve: the general multi-orbital case (the kernel does
-            # not conserve the channel) or a shift-invert run. Here the
-            # raw largest-real leading is already num_eigenvalues-independent,
-            # and picking the first parity match is the documented best effort.
-            # A plain which='LM' set that holds no positive channel eigenvalue
-            # is re-solved ONCE with spectral_shift="auto" (which='LR'); a user
+            # not conserve the channel) or a shift-invert run. The channel
+            # leader is the first parity match of the returned set. A plain
+            # which='LM' set is re-solved ONCE with spectral_shift="auto"
+            # (which='LR') when the shared driver's global bound fails, when
+            # it holds no positive channel eigenvalue, or when its channel
+            # leader fails the per-channel bound (Re < the set's smallest
+            # |lambda|; review I1, below); a user
             # spectral_shift already used which='LR', and shift-invert is not
             # an LM solve, so neither is re-solved. A seeded arnoldi run is
             # re-solved like an unseeded one (issue #392), the seed staying
@@ -2375,7 +2377,7 @@ def write_eigenvalue_file(path, lam, eigenvalues_all, eigenvalue_match, note,
     ``selection`` (``run_leading_eigenproblem``'s ``sector_selection``) adds
     ``# sector_selection=<channel|combined_parity|none>`` after that.
     ``eigenvalue_selection`` (issue #202), when not ``None``, adds
-    ``# eigenvalue_selection: <LM|LR|LR_retry|shift-invert|iteration|subspace>``
+    ``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged>``
     after that.
 
     ``selection`` also NAMES the per-eigenvalue ``match`` column, which means a

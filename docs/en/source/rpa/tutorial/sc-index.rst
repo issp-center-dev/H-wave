@@ -1037,8 +1037,10 @@ table only for the eigenvalue solver.
    automatic largest-real re-solve, so a seeded run -- every rung after the
    first of ``hwave_tsweep`` -- could report a negative leader while a
    positive channel eigenvalue existed. **Rerun** dynamic ``hwave_tsweep``
-   ladders computed before this fix, and standalone seeded ``arnoldi``
-   dynamic runs made without a ``spectral_shift``. ``--resume`` is now
+   ladders computed before this fix, standalone seeded ``arnoldi`` dynamic
+   runs made without a ``spectral_shift``, and unprojected dynamic runs
+   labelled ``eigenvalue_selection = "LM"`` (seeded or not: the per-channel
+   bound below can change their value). ``--resume`` is now
    refused for every sweep directory written before the fix (manifest
    version 3), FLEX-only and static sweeps included: start a fresh
    ``output_dir``, or drop ``--resume`` and set ``[continuation] resume =
@@ -1583,9 +1585,9 @@ at INFO that the seed is used only as the start vector. A start vector may
 or may not speed up the solve; do not count on it. With a shift-invert
 method (``eigenvalue_method = "shift-invert-*"``) the seed is the start
 vector **and**, among the eigenpairs actually *returned* by the eigensolver
-(governed by ``num_eigenvalues`` and ``sigma_shift``), selects the one whose
-eigenvector maximally overlaps it, rather than the algebraically largest
-one. Such a run keeps ``eigenvalue_selection = "shift-invert"`` and records
+(governed by ``num_eigenvalues`` and ``sigma_shift``), selects the
+channel-matched one whose eigenvector maximally overlaps it, rather than the
+algebraically largest one. Such a run keeps ``eigenvalue_selection = "shift-invert"`` and records
 that the value is the seed-tracked branch: a comment line in
 ``eigenvalue.dat`` and the ``eigenvalue_seed_branch`` member of
 ``gap_dynamic.npz``. If no returned eigenpair passes the channel match, it
@@ -1738,7 +1740,8 @@ Three flags control the run:
   ladder in place. The summary is written atomically after every rung and the
   manifest when the sweep is established,
   so an interruption can never leave a truncated checkpoint. Without
-  ``--resume`` a rerun starts fresh and overwrites the existing sweep
+  resume (neither ``--resume`` nor ``[continuation] resume = true``) a rerun
+  starts fresh and overwrites the existing sweep
   rung-by-rung (a warning is logged when it detects an existing sweep).
 
 The three are distinct: **warm start** (``warm_start``/``seed_gap``) chains

@@ -178,7 +178,8 @@
       ``hwave_sc``\ が収束しなかった場合（終了ステータス 3）は NaN です。そのとき
       ``status``\ は\ ``"not_converged"``\ です。例外として、\ ``seed_eigenvector``\ と
       shift-invert の方法を使った動的な計算はシードで追跡したブランチを報告し、
-      どちらの読み込み関数も\ ``meta["seed_tracked_branch"] = True``\ とします
+      どちらの読み込み関数（\ ``read_pairing_eigenvalues``\ と\ ``read_pairing_gap``\ ）も
+      ``meta["seed_tracked_branch"] = True``\ とします
       （\ :ref:`sc_seed_eigenvector`\ ）。表の最大値ではありません（表の行には
       逆のパリティのものも含まれます）。\ ``parity_residual``\ はギャップの k に
       ついてのパリティを調べるだけで、点群（s/d）への分解は行いません。
