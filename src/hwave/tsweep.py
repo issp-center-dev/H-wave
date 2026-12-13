@@ -417,13 +417,15 @@ def _validate_resume(manifest, ladder, fingerprint):
                        for v in range(found, _MANIFEST_VERSION)
                        if v in _MANIFEST_VERSION_CHANGES]
             if changes:
-                why = (" The existing sweep (version %d) was computed before "
-                       "%s, so its rungs cannot be mixed with new ones." %
-                       (found, "; and ".join(changes)))
+                why = (" The manifest version changed with %s, so a sweep "
+                       "written before it (any sweep, FLEX-only and static "
+                       "ones included) is not resumed." %
+                       "; and with ".join(changes))
         raise ValueError(
             "resume manifest version mismatch: expected version %d, found %r."
-            "%s Rerun the whole ladder: start fresh in a new output_dir (or "
-            "run without --resume, which overwrites the sweep)." %
+            "%s Start a fresh output_dir, or drop --resume AND set "
+            "[continuation] resume = false to rerun the ladder in place (a "
+            "fresh run overwrites the existing sweep rung by rung)." %
             (_MANIFEST_VERSION, found, why))
     m_ladder = [float(t) for t in manifest.get("ladder", [])]
     # Reject non-finite entries explicitly: NaN comparisons are always False,

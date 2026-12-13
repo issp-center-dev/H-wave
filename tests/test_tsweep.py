@@ -549,7 +549,13 @@ def test_resume_refuses_a_sweep_from_before_the_seed_fix(monkeypatch,
     msg = str(exc.value)
     assert "version mismatch" in msg
     assert "seed_eigenvector" in msg and "392" in msg
-    assert "rerun" in msg.lower()
+    # correct for every version-3 sweep (FLEX-only and static ones too): no
+    # claim that the rungs themselves are incompatible
+    assert "cannot be mixed" not in msg
+    assert "not resumed" in msg
+    assert "fresh output_dir" in msg
+    # the remedy works for a config-driven resume as well
+    assert "--resume" in msg and "[continuation] resume = false" in msg
 
 
 @pytest.mark.parametrize("method, expect", [
