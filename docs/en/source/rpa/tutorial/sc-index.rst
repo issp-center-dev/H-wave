@@ -400,7 +400,9 @@ This section controls the Eliashberg solver. Key parameters:
   symmetry-valid solve on that sector's own coordinates (``eigenvalue_selection =
   "LR_projected"``), whose largest-real eigenvalue is num_eigenvalues-
   independent; when it does not conserve the sector and a plain ``arnoldi`` set
-  holds no positive channel eigenvalue, the solver instead re-solves once with
+  holds no positive channel eigenvalue, or its channel leader's real part is
+  below the set's smallest magnitude (so a channel eigenvalue with a larger
+  real part may lie outside the set), the solver instead re-solves once with
   ``spectral_shift = "auto"`` (``"LR_retry"``). Both are recorded in
   ``eigenvalue_selection`` (see below). A user-supplied ``spectral_shift``
   applies to the projected and the unprojected solve alike. A seeded
@@ -1035,12 +1037,21 @@ table only for the eigenvalue solver.
    automatic largest-real re-solve, so a seeded run -- every rung after the
    first of ``hwave_tsweep`` -- could report a negative leader while a
    positive channel eigenvalue existed. **Rerun** dynamic ``hwave_tsweep``
-   ladders computed before this fix; ``--resume`` of such a sweep is now
-   refused (the manifest version was bumped). To track one branch by its
+   ladders computed before this fix, and standalone seeded ``arnoldi``
+   dynamic runs made without a ``spectral_shift``. ``--resume`` is now
+   refused for every sweep directory written before the fix (manifest
+   version 3), FLEX-only and static sweeps included: start a fresh
+   ``output_dir``, or drop ``--resume`` and set ``[continuation] resume =
+   false``. To track one branch by its
    overlap with the seed, use a shift-invert method (see
    :ref:`sc_seed_eigenvector`). A seeded shift-invert run without a channel
    eigenpair now reports ``NaN`` as well. The spin-orbital dynamic solver's
    ``eigenvalue_selection`` no longer carries the ``_seed_overlap`` suffix.
+   Seeded or not, an unprojected ``which='LM'`` set whose channel leader has
+   a real part below the set's smallest magnitude is now re-solved for the
+   largest real part (``"LR_retry"``); earlier versions could report a
+   positive channel eigenvalue that was not the channel's largest real
+   part.
 
    **Dynamic projected listing.** For dynamic runs with ``eigenvalue_selection
    = "LR_projected"``, no ``spectral_shift`` and no automatic re-solve (the
@@ -1308,7 +1319,8 @@ mode writes:
      ``"LM"`` (plain ``arnoldi``, largest magnitude), ``"LR"`` (``spectral_shift``
      set by the user, largest real part), ``"LR_retry"`` (the automatic
      largest-real re-solve when an unprojected ``"LM"`` set held no positive
-     channel eigenvalue, or could not contain the largest real part),
+     channel eigenvalue, or could not certify the channel's largest real part:
+     its channel leader's real part was below the set's smallest magnitude),
      ``"dense-LR"`` (the tiny-operator dense largest-real
      path), ``"shift-invert"``, ``"iteration"`` (the power iteration), or
      ``"not-converged"`` (no certified leader: a failed solve, or no
@@ -1448,12 +1460,16 @@ the requested channel, and the weights say what it is instead.
    instead with a ``spectral_shift``, after the re-solve, or from a dense
    diagonalization), as on the static sector solve; the comment line
    ``# eigenvalue listing: ...`` above the listing names which set it is. When the kernel does not conserve the sector, an unprojected
-   ``"LM"`` set holding no positive channel eigenvalue is re-solved **once** with
-   ``spectral_shift = "auto"`` (largest real part) as a best effort. Which
+   ``"LM"`` set is re-solved **once** with ``spectral_shift = "auto"``
+   (largest real part) when it holds no positive channel eigenvalue or when
+   its channel leader's real part is below the set's smallest magnitude (the
+   per-channel form of the bound above: every eigenvalue outside the set has
+   a smaller magnitude, hence a smaller real part). Which
    criterion was used is recorded as ``eigenvalue_selection`` --
    ``"LR_projected"``, ``"LM"``, ``"LR"`` (user ``spectral_shift``),
-   ``"LR_retry"`` (the automatic re-solve), ``"dense-LR"``, ``"shift-invert"``
-   or ``"iteration"`` -- both as an npz key and as the
+   ``"LR_retry"`` (the automatic re-solve), ``"dense-LR"``, ``"shift-invert"``,
+   ``"iteration"`` or ``"not-converged"`` (no certified leader, the value is
+   ``NaN``) -- both as an npz key and as the
    ``# eigenvalue_selection: ...`` header line of ``eigenvalue.dat``. Setting
    ``spectral_shift = "auto"`` up front avoids the extra solve on the
    unprojected path. The reference
@@ -1716,8 +1732,10 @@ Three flags control the run:
   ladder or configuration **fails fast** rather than mixing incompatible
   results; a manifest whose schema version predates the current one (bumped
   by the #86 tail-correction, #133 Fourier-sign and #392 seed changes) is
-  likewise refused, with a message naming the change: rerun such a ladder
-  from scratch. The summary is written atomically after every rung and the
+  likewise refused, with a message naming the change -- every older sweep,
+  FLEX-only and static ones included. Start a fresh ``output_dir``, or drop
+  ``--resume`` **and** set ``[continuation] resume = false`` to rerun the
+  ladder in place. The summary is written atomically after every rung and the
   manifest when the sweep is established,
   so an interruption can never leave a truncated checkpoint. Without
   ``--resume`` a rerun starts fresh and overwrites the existing sweep

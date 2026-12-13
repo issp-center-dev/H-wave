@@ -389,11 +389,6 @@ ir_fit_tol``\ を参照）を持ちます。\ ``eigenvalue.dat``\ には
 ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_spin``\ / ``_charge``\ 、\ ``rpa_pole_q_spin``\ /
 ``_charge``\ （npz のキー、および\ ``eigenvalue.dat``\ の\ ``# key=value``\ ヘッダー行）も
 加わります。値はアーカイブの dress した感受率から復元します（\ :ref:`bond_rpa_pole`\ ）。
-シード付きの shift-invert 実行（\ ``seed_eigenvector``\ と\ ``eigenvalue_method =
-"shift-invert-*"``\ 。シードが重なりで報告する固有対を選びます）では、npz のキー
-``eigenvalue_seed_branch``\ と、同じ文の\ ``eigenvalue.dat``\ のコメント行も書かれます。
-値はシードで追跡したブランチであり、実部最大とは限りません（\ :ref:`sc_seed_eigenvector`\ ）。
-それ以外の実行ではどちらも書かれません。
 
 動的ソルバーの\ ``eigenvalue.dat``\ は、オンサイトのものも含めて
 ``# gap_sector_weights even_k_even_w=... odd_k_even_w=...
@@ -402,7 +397,12 @@ even_k_odd_w=... odd_k_odd_w=...``\ のヘッダー行（小数6桁）を
 数値です。その直後に
 ``# sector_selection=<channel|combined_parity|none>``\ の行、続いて
 ``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged>``\ の行が
-続きます。固有値表の\ ``match``\ 列の見出しも同じセクターに従い、
+続きます。シード付きの shift-invert 実行（\ ``seed_eigenvector``\ と\ ``eigenvalue_method =
+"shift-invert-*"``\ 。シードが重なりで報告する固有対を選びます）では、同じ文が
+``eigenvalue.dat``\ のコメント行と npz のキー\ ``eigenvalue_seed_branch``\ にも書かれます。
+値はシードで追跡したブランチであり、実部最大とは限りません（\ :ref:`sc_seed_eigenvector`\ ）。
+どちらも、有限のチャネル一致の主固有値を報告したときにだけ書かれ、ほかの実行では
+書かれません。固有値表の\ ``match``\ 列の見出しも同じセクターに従い、
 ``match(1=channel even-frequency sector)``\ または
 ``match(1=combined-parity sector; no even-frequency eigenpair)``\ と
 なります。``sector_selection``\ が\ ``none``\ の場合（どちらのセクターにも
