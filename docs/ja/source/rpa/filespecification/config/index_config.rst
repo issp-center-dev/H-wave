@@ -945,6 +945,31 @@ TOML形式
 
   **説明 :** Anderson 加速の履歴の深さを指定します。メモリは自己エネルギーサイズの配列\ :math:`2m`\ 本分増加します（GPU実行時はデバイス上に保持）。
 
+- ``flex_sigma_static_subtraction``
+
+  FLEX モードの ``[mode.param]`` で指定する文字列です。既定値の
+  ``"none"`` では従来どおりの更新を行います。 ``"lowest_matsubara"``
+  では、各反復で混合の前に、各運動量について
+
+  .. math::
+
+     C(\mathbf{k}) = \tfrac{1}{2}\left[
+       \Sigma_{\rm new}(\mathbf{k},i\pi T)
+       + \Sigma_{\rm new}(\mathbf{k},i\pi T)^\dagger\right]
+
+  を新しい正常自己エネルギーの全振動数から引きます。非対角成分を含む軌道行列の
+  エルミート部分を用います。これはゼロ振動数での差し引きに対する有限温度の近似で、
+  解析接続は行いません。 ``flex_hartree_fock`` と ``longitudinal_bond_channels``
+  がともに無効のとき、一様格子と IR の両方で使えます。
+
+  ``sigma.npz`` には Dyson 方程式に用いた自己エネルギーを保存します。
+  差し引きが有効な場合は設定値 ``flex_sigma_static_subtraction`` と、
+  混合後の符号付き定数項 ``sigma_subtraction_offset`` （振動数1点分）も記録します。
+  IR の出力や再開時には定数項を除いた減衰成分だけをフィットします。
+  再開先で差し引きが有効なら新しい最低正松原振動数で定数項を再計算し、
+  無効なら定数項を戻しません。記録のない初期値は定数項がゼロとみなします。
+  Anderson 加速では差し引き後の残差から実数の混合係数を決め、定数項にも適用します。
+
 - ``flex_sigma_hermitian_projection``
 
   **形式 :** bool型 (デフォルトは true、FLEXモードのみ)

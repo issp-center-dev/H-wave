@@ -120,7 +120,7 @@ class SigmaSeedEnvelope:
     # with ("local", or "takimoto", retired by issue #253 but still accepted
     # in a seed) and the version of that provenance block, or None when the
     # archive predates 2.1 or was written by the reduced scheme (which never
-    # stamps either). Kept LAST with defaults so every
+    # stamps either). Kept optional so every
     # existing positional-adjacent keyword construction of this dataclass
     # stays valid. Both are the RAW arrays as found in the file -- not
     # flattened to an element and not converted: the general path is the one
@@ -128,6 +128,8 @@ class SigmaSeedEnvelope:
     # able to refuse a member that is not a single canonical one.
     second_order: object = None
     second_order_schema: object = None
+    # Signed constant tail from a subtracted normal self-energy (#398).
+    subtraction_offset: object = None
 
 
 def _readonly(a):
@@ -148,9 +150,24 @@ def make_seed_envelope(data, file_name, sigma, ir_meta):
           if "flex_second_order" in data.files else None)
     schema = (np.asarray(data["flex_second_order_schema"])
               if "flex_second_order_schema" in data.files else None)
+    offset = None
+    mode_key, tail_key = "flex_sigma_static_subtraction", "sigma_subtraction_offset"
+    if mode_key in data.files or tail_key in data.files:
+        mode = np.asarray(data[mode_key]) if mode_key in data.files else None
+        if (mode is None or mode.shape != () or mode.item() != "lowest_matsubara"
+                or tail_key not in data.files or marker == "split"):
+            raise ValueError("sigma_init '{}': inconsistent flex_sigma_static_subtraction "
+                             "and sigma_subtraction_offset metadata".format(file_name))
+        offset = _readonly(data[tail_key])
+        if (sigma.ndim != 5 or offset.shape != sigma[:, :1].shape
+                or not np.isfinite(offset).all()
+                or not np.allclose(offset, offset.conj().swapaxes(-1, -2), rtol=1e-10, atol=1e-12)):
+            raise ValueError("sigma_init '{}': invalid sigma_subtraction_offset, expected "
+                             "a finite Hermitian matrix per k".format(file_name))
     return SigmaSeedEnvelope(sigma=_readonly(sigma), sigma_static=st, sigma_fluct=fl,
                              marker=marker, ir_meta=ir_meta, file_name=str(file_name),
-                             second_order=so, second_order_schema=schema)
+                             second_order=so, second_order_schema=schema,
+                             subtraction_offset=offset)
 
 
 def split_tail_diagnostic(fluct, nmat):

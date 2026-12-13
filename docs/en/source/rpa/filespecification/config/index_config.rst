@@ -1114,6 +1114,33 @@ that has no effect under the current settings.
   History depth of the Anderson acceleration. Memory grows by 2*depth
   sigma-sized arrays (kept on the device under GPU execution).
 
+- ``flex_sigma_static_subtraction``
+
+  Optional string in ``[mode.param]`` for FLEX. The default ``"none"``
+  leaves the update unchanged. With ``"lowest_matsubara"``, at every
+  iteration and each momentum, FLEX subtracts
+
+  .. math::
+
+     C(\mathbf{k}) = \tfrac{1}{2}\left[
+       \Sigma_{\rm new}(\mathbf{k},i\pi T)
+       + \Sigma_{\rm new}(\mathbf{k},i\pi T)^\dagger\right]
+
+  from all frequencies of the new normal self-energy before mixing.
+  The full orbital matrix is used, including off-diagonal entries.
+  This finite-temperature prescription approximates a zero-frequency
+  subtraction without analytic continuation. It supports uniform and IR
+  grids with ``flex_hartree_fock`` and ``longitudinal_bond_channels`` both off.
+
+  ``sigma.npz`` contains the self-energy used in Dyson's equation.
+  With subtraction enabled it also records ``flex_sigma_static_subtraction``
+  and the signed, mixed constant tail ``sigma_subtraction_offset``
+  (one frequency slice). Only the decaying remainder is fitted for IR
+  output or restart. On restart the constant is recomputed at the new
+  lowest positive frequency if enabled, and omitted otherwise. Unmarked
+  seeds are treated as having no stored offset. Anderson acceleration uses
+  real weights on the subtracted residual and applies them to the tail too.
+
 - ``flex_sigma_hermitian_projection``
 
   **Type :**
