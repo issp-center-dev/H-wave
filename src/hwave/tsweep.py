@@ -154,20 +154,31 @@ def make_rung_dicts(base, T, rung_out, run_eliashberg,
     return flex, eli
 
 
-def parse_leading_eig(path):
+_DYNAMIC_SECTORS = ("channel", "combined_parity", "none")
+
+
+def parse_leading_eig(path, *, with_sector=False):
     """``(Re, Im, match)`` of the reported leading eigenpair of an eigenvalue
     file: the ``# leading_eigenvalue = <Re> <Im>`` line of the static solver
     when present (``match`` 1), else the index-0 row of the table (dynamic
     files and files written before that line existed).
+
+    With ``with_sector=True``, append the dynamic sector label that
+    qualifies the match flag. Static and older files return None for it.
+    A combined-parity match need not be an even-frequency match (#399).
 
     Raises ``ValueError`` when the file records ``eigen_converged = false`` or
     the leading eigenpair is not finite: such a rung has no eigenvalue, and
     its gap (a placeholder) must not seed the next rung."""
     if not os.path.exists(path):
         raise ValueError("eigenvalue file not found: %s" % path)
-    leading = None
+    leading = sector = None
     for line in open(path, encoding="utf-8"):
         s = line.strip()
+        if s.startswith("#"):
+            key, _, value = s[1:].partition("=")
+            if key.strip() == "sector_selection" and value.strip() in _DYNAMIC_SECTORS:
+                sector = value.strip()
         if s.startswith("#") and "leading_eigenvalue" in s:
             # the static solver's machine-readable reported leader (it is
             # also row 0 of the table); preferred over the table
@@ -195,6 +206,8 @@ def parse_leading_eig(path):
         if not (math.isfinite(re) and math.isfinite(im)):
             raise ValueError("the leading eigenpair in %s is not finite "
                              "(%r, %r)" % (path, re, im))
+        if with_sector:
+            return re, im, match, sector
         return re, im, match
     raise ValueError("no leading (index 0) eigenpair row in %s" % path)
 
@@ -232,6 +245,12 @@ def _atomic_write_text(path, text):
 def write_summary(path, rows):
     lines = [_SUMMARY_HEADER]
     for r in rows:
+        sector = r.get("sector_selection")
+        if sector is not None:
+            if sector not in _DYNAMIC_SECTORS:
+                raise ValueError("invalid dynamic sector: %r" % sector)
+            # Keep all nine data columns unchanged for existing readers.
+            lines.append("# sector_selection[%d]=%s\n" % (r["idx"], sector))
         lines.append("%d %.12g %s %s %.6f %.6f %d %d %d\n" % (
             r["idx"], r["T"], r["status"], r["error_stage"],
             r["re"], r["im"], r["match"],
@@ -252,8 +271,17 @@ def read_summary_rows(path):
     if not os.path.exists(path):
         return rows
     expected = 0
+    sector = None
     for line in open(path, encoding="utf-8"):
         s = line.strip()
+        if s.startswith("# sector_selection["):
+            # A damaged or misplaced annotation cannot label the next rung.
+            key, _, value = s.partition("=")
+            if (key != "# sector_selection[%d]" % expected or
+                    value not in _DYNAMIC_SECTORS or sector is not None):
+                break
+            sector = value
+            continue
         if not s or s.startswith("#"):
             continue
         c = s.split()
@@ -268,6 +296,9 @@ def read_summary_rows(path):
             break
         if row["idx"] != expected:              # duplicate / out-of-order
             break
+        if sector is not None:
+            row["sector_selection"] = sector
+            sector = None
         rows.append(row)
         expected += 1
     return rows
@@ -621,8 +652,10 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                 row["status"] = "not_converged"
             if run_eli:
                 sc.calc_eliashberg(eli_dict)
-                re, im, match = parse_leading_eig(
-                    os.path.join(rout, eig_name))
+                re, im, match, sector = parse_leading_eig(
+                    os.path.join(rout, eig_name), with_sector=True)
+                if sector is not None:
+                    row["sector_selection"] = sector
                 row["re"], row["im"], row["match"] = re, im, match
         except Exception as exc:                   # noqa: BLE001 - record & stop/continue
             row["status"] = "error"

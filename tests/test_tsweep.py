@@ -847,3 +847,54 @@ class TestRunTimePathResolutionCase(unittest.TestCase):
                                       "relative_inputs"))
         # run() must not mutate the caller's dict
         self.assertEqual(cfg, cfg_backup)
+
+
+def test_dynamic_sector_survives_resume(tmp_path, monkeypatch):
+    """The two match=1 cases must remain distinguishable in the sweep (#399)."""
+    from hwave.solver.eliashberg.dynamic import write_eigenvalue_file
+    import hwave.sc as sc
+
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    original = sc.calc_eliashberg
+    labels = ["combined_parity", "channel", "none"]
+
+    def fake_eli(config):
+        original(config)
+        name = os.path.join(config["file"]["output"]["path_to_output"], "eigenvalue.dat")
+        label = labels[len(calls["eli"]) - 1]
+        match = int(label != "none")
+        write_eigenvalue_file(name, 0.5, [0.5 + 0j], [match], None,
+                              selection=label, eigen_converged=True)
+        assert ts.parse_leading_eig(name) == (0.5, 0., match)
+
+    monkeypatch.setattr(sc, "calc_eliashberg", fake_eli)
+    base = _cont_base(tmp_path, [.03, .02, .01])
+    ts.run(copy.deepcopy(base), base_dir=str(tmp_path))
+    p = tmp_path / "sweep" / "lambda_vs_T.dat"
+    text = p.read_text()
+    assert "# sector_selection[0]=combined_parity" in text
+    assert all(len(s.split()) == 9 for s in text.splitlines() if not s.startswith("#"))
+    rows = ts.run(copy.deepcopy(base), base_dir=str(tmp_path), resume=True)
+    assert len(calls["eli"]) == 3
+    assert [row["sector_selection"] for row in rows] == labels
+    assert [row["match"] for row in rows] == [1, 1, 0]
+    assert p.read_text() == text
+
+
+@pytest.mark.parametrize("bad", ["# sector_selection[0]=none",
+                                 "# sector_selection[1]=invalid",
+                                 "# sector_selection[1]=channel\n# sector_selection[1]=none"])
+def test_summary_rejects_misplaced_sector(tmp_path, bad):
+    p = tmp_path / "summary.dat"
+    p.write_text(ts._SUMMARY_HEADER + "0 .03 ok none .5 0 1 1 5\n" + bad +
+                 "\n1 .02 ok none .5 0 1 1 5\n")
+    rows = ts.read_summary_rows(p)
+    assert len(rows) == 1 and "sector_selection" not in rows[0]
+
+
+def test_unlabelled_summary_does_not_inherit_sector(tmp_path):
+    p = tmp_path / "summary.dat"
+    p.write_text(ts._SUMMARY_HEADER + "# sector_selection[0]=channel\n"
+                 "0 .03 ok none .5 0 1 1 5\n1 .02 ok none .5 0 1 1 5\n")
+    a, b = ts.read_summary_rows(p)
+    assert a["sector_selection"] == "channel" and "sector_selection" not in b

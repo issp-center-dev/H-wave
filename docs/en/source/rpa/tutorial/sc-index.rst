@@ -1683,6 +1683,16 @@ Each run writes ``<output_dir>/<summary_file>`` (default
     2 0.01   error flex nan      nan      -1 0 -1
     ...
 
+For dynamic Eliashberg runs a comment immediately before each labelled
+row qualifies ``parity_match``, for example ``# sector_selection[2]=combined_parity``
+for index 2. The nine data columns are unchanged. A match of 1 in
+``channel`` means the requested even-frequency sector. In ``combined_parity``
+it means only the fallback parity matched, so the state may be predominantly
+odd in frequency. ``none`` means neither sector matched. An absent comment
+(e.g. a static run or an older summary) gives no sector information.
+Resume preserves recorded labels. The per-rung eigenvalue file gives the
+sector weights.
+
 ``status`` is one of:
 
 - ``ok`` -- FLEX converged and, if ``run_eliashberg``, the leading eigenpair
