@@ -132,10 +132,30 @@ class _AndersonMixer:
         self.depth = max(1, int(depth))
         self._xs = []   # iterate history (flattened, backend arrays)
         self._rs = []   # residual history
+        self._offsets = []
+        self.last_gamma = None
 
-    def step(self, sigma, sigma_new):
+    def step_with_offset(self, sigma, sigma_new, offset, offset_new):
+        """Carry a constant tail with the same weights as the physical Sigma.
+
+        The residual metric sees only the subtracted Sigma. Real coefficients
+        preserve the Hermitian tail. Store only one small matrix per step
+        (the linear candidate) and follow history truncation and restarts.
+        """
+        result = self.step(sigma, sigma_new, real_coefficients=True)
+        linear = offset + self.mix * (offset_new - offset)
+        self._offsets.append(linear)
+        self._offsets = self._offsets[-len(self._xs):]
+        tail = linear
+        if self.last_gamma is not None:
+            for i, weight in enumerate(self.last_gamma):
+                tail = tail - weight * (self._offsets[i + 1] - self._offsets[i])
+        return result, tail
+
+    def step(self, sigma, sigma_new, *, real_coefficients=False):
         """Return the next iterate from ``sigma`` and ``F(sigma)=sigma_new``."""
         xp = _bk.array_module_of(sigma)
+        self.last_gamma = None
         shape = sigma.shape
         x = sigma.reshape(-1)
         r = sigma_new.reshape(-1) - x
@@ -157,6 +177,8 @@ class _AndersonMixer:
         # normal equations on the host (the system is (m-1) x (m-1))
         G = _bk.to_host(dR.conj() @ dR.T)
         b = _bk.to_host(dR.conj() @ r)
+        if real_coefficients:
+            G, b = G.real, b.real
         # Tikhonov guard against a (near-)degenerate history
         lam = 1.0e-10 * max(float(np.trace(G).real) / (m - 1), 1.0e-300)
         try:
@@ -168,6 +190,7 @@ class _AndersonMixer:
             x_next = (x + self.mix * r
                       - (dX + self.mix * dR).T @ xp.asarray(gamma))
             if bool(xp.isfinite(x_next).all()):
+                self.last_gamma = gamma
                 return x_next.reshape(shape)
 
         # fallback: plain linear step, restart the history from this point
@@ -435,6 +458,14 @@ class FLEX(RPA):
             out["flex_second_order"] = v.strip().lower()
             out["flex_second_order_explicit"] = True
         out.update(FLEX._parse_phase_b_keys(info_mode))
+        key = "flex_sigma_static_subtraction"
+        mode = param.get(key, "none")
+        if not isinstance(mode, str) or mode.strip().lower() not in ("none", "lowest_matsubara"):
+            raise ValueError('[mode.param] {} must be "none" or "lowest_matsubara"'.format(key))
+        out[key] = mode.strip().lower()
+        if out[key] != "none" and out["active"]:
+            raise ValueError("[mode.param] flex_sigma_static_subtraction requires "
+                             "flex_hartree_fock=false and longitudinal_bond_channels=false")
         return out
 
     @staticmethod
@@ -1054,6 +1085,7 @@ class FLEX(RPA):
         # general scheme reads one canonical name.
         scheme = str(self.calc_scheme).lower()
         self.flex_second_order = self._phase_b_raw["flex_second_order"]
+        self.flex_sigma_static_subtraction = self._phase_b_raw["flex_sigma_static_subtraction"]
         if self._phase_b_raw["flex_second_order_explicit"] and scheme != "general":
             if self.calc_scheme_requested == "auto":
                 raise ValueError(
@@ -1751,6 +1783,7 @@ class FLEX(RPA):
                                        self.ham_info.ham_inter_q)
         sigma_init = green_info.get("sigma_init")
         seed_ir_meta = green_info.get("sigma_init_ir")
+        subtract = self.flex_sigma_static_subtraction == "lowest_matsubara"
         if sigma_init is not None:
             if seed_ir_meta is not None:
                 # IR-native seed (Stage 3): the file holds node values;
@@ -1764,20 +1797,23 @@ class FLEX(RPA):
                         "the file is inconsistent or from a different "
                         "k-mesh. Regenerate sigma_init at this CellShape."
                         .format(sigma_init.shape, expected_native))
-                seed = self._ir_sigma_init_native(
-                    np.array(sigma_init, dtype=np.complex128, copy=True),
-                    seed_ir_meta, beta)
-            else:
-                if sigma_init.shape != expected_uniform:
-                    raise ValueError(
-                        "sigma_init shape {} does not match this run's {} "
-                        "(nblock, Nmat, Nvol, nd, nd); warm-start requires "
-                        "the same k-mesh and Matsubara grid. Regenerate "
-                        "sigma_init at this Nmat/CellShape.".format(
-                            sigma_init.shape, expected_uniform))
-                seed = np.array(sigma_init, dtype=np.complex128, copy=True)
-                if self.use_ir:
-                    seed = self._ir_sigma_init(seed)
+            elif sigma_init.shape != expected_uniform:
+                raise ValueError(
+                    "sigma_init shape {} does not match this run's {} "
+                    "(nblock, Nmat, Nvol, nd, nd); warm-start requires "
+                    "the same k-mesh and Matsubara grid. Regenerate "
+                    "sigma_init at this Nmat/CellShape.".format(
+                        sigma_init.shape, expected_uniform))
+            # Fit only the decaying part. Recompute the constant at the
+            # target grid's i*pi*T below, or leave it out for an off run.
+            seed = np.array(sigma_init, dtype=np.complex128, copy=True)
+            env = green_info.get("sigma_init_envelope")
+            if env is not None and env.subtraction_offset is not None:
+                seed -= env.subtraction_offset
+            if seed_ir_meta is not None:
+                seed = self._ir_sigma_init_native(seed, seed_ir_meta, beta)
+            elif self.use_ir:
+                seed = self._ir_sigma_init(seed)
             # xp.asarray moves the (host-loaded) seed to the device under GPU
             # execution; on numpy it is a plain cast.
             if seed is None:
@@ -1788,6 +1824,10 @@ class FLEX(RPA):
                 sigma = self._project_sigma_seed(sigma)
         else:
             sigma = xp.zeros(expected, dtype=np.complex128)
+
+        if subtract:
+            lowest = self._lowest_positive_index()
+            offset = self._subtract_sigma_static(sigma, lowest)
 
         # Prepare interaction Hamiltonian (full spin-orbital space) as a
         # LOCAL backend copy: ham_info is shared state handed in by the
@@ -1877,6 +1917,9 @@ class FLEX(RPA):
             if self.use_ir:
                 self._ir_coeff_decay_check(sigma_new)
 
+            if subtract:
+                offset_new = self._subtract_sigma_static(sigma_new, lowest)
+
             # Step 7: Mix and check convergence
             diff = self._calc_convergence(sigma, sigma_new)
             logger.info("  convergence: |dSigma|/|Sigma| = {:.3e}".format(diff))
@@ -1887,11 +1930,19 @@ class FLEX(RPA):
             n_iter_done = iteration + 1
             self.scf_residual = float(diff)
             if mixer is not None:
-                sigma = mixer.step(sigma, sigma_new)
+                if subtract:
+                    sigma, offset = mixer.step_with_offset(sigma, sigma_new, offset, offset_new)
+                else:
+                    sigma = mixer.step(sigma, sigma_new)
             else:
                 sigma = (1.0 - self.mix) * sigma + self.mix * sigma_new
+                if subtract:
+                    offset = (1.0 - self.mix) * offset + self.mix * offset_new
             if self.flex_sigma_hermitian_projection:
                 sigma = self._project_sigma_update(sigma, iteration + 1)
+                if subtract:
+                    # Pair projection also touches the lowest positive node.
+                    offset = offset + self._subtract_sigma_static(sigma, lowest)
 
             if diff < self.eps:
                 logger.info("FLEX converged after {} iterations".format(
@@ -1956,7 +2007,11 @@ class FLEX(RPA):
         # Stage-1 dynamic Eliashberg loader works unchanged.
         if self.use_ir and self.write_densified:
             axF, axB = self._ir_axF, self._ir_axB
+            if subtract:
+                sigma -= offset
             sigma = self._ir_densify(sigma, axF, 1)
+            if subtract:
+                sigma += _bk.to_host(offset)
             green_kw = self._ir_densify(green_kw, axF, 1)
             chi_s = self._ir_densify_chi(chi_s, axB)
             chi_c = self._ir_densify_chi(chi_c, axB)
@@ -1970,6 +2025,8 @@ class FLEX(RPA):
             chi_s = _bk.to_host(chi_s)
             chi_c = _bk.to_host(chi_c)
             chi0q_out = _bk.to_host(chi0q_out)
+        if subtract:
+            green_info["sigma_subtraction_offset"] = _bk.to_host(offset)
         self.sigma = sigma
         self.green_kw = green_kw
         self.chi_s = chi_s
@@ -6026,6 +6083,23 @@ class FLEX(RPA):
             getattr(self, "sigma_hermitian_removed_max", 0.0), rel)
         return out
 
+    def _lowest_positive_index(self):
+        """Locate +pi*T on the working fermionic grid."""
+        if not self.use_ir:
+            return self.nmat // 2
+        indices = np.flatnonzero(self._ir_axF.freq_n == 1)
+        if indices.size != 1:
+            raise ValueError("flex_sigma_static_subtraction requires the +pi*T IR node")
+        return int(indices[0])
+
+    @staticmethod
+    def _subtract_sigma_static(sigma, lowest):
+        """Subtract Herm(Sigma(k,i*pi*T)) in place and return the signed tail."""
+        first = sigma[:, lowest:lowest + 1]
+        offset = -0.5 * (first + first.conj().swapaxes(-1, -2))
+        sigma += offset
+        return offset
+
     def _calc_convergence(self, sigma_old, sigma_new):
         """Calculate convergence criterion for self-energy.
 
@@ -6527,6 +6601,9 @@ class FLEX(RPA):
             # is added separately below via _second_order_members(), since
             # a warm-started seed needs it (see read_init).
             sigma_extra = {}
+            if getattr(self, "flex_sigma_static_subtraction", "none") == "lowest_matsubara":
+                sigma_extra.update(flex_sigma_static_subtraction=self.flex_sigma_static_subtraction,
+                                   sigma_subtraction_offset=green_info["sigma_subtraction_offset"])
             if getattr(self, "_phase_b_active", False):
                 sigma_extra = dict(sigma_convention="split",
                                    sigma_static=green_info.get("sigma_static"),
