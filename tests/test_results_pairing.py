@@ -544,6 +544,55 @@ class TestGap(unittest.TestCase):
         self.assertIs(evs.meta["seed_tracked_branch"], True)
         self.assertTrue(evs.converged)
 
+    def _seed_branch_case(self, marker, selection="shift-invert",
+                          ev_note=True, ev_selection=None):
+        from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
+        toml = copy_fixture("flex_1orb_dynamic")
+        out = toml.parent / "output"
+        changes = {"eigenvalue_selection": np.array(selection)}
+        if marker is not None:
+            changes["eigenvalue_seed_branch"] = marker
+        _rewrite_npz(out / "gap_dynamic.npz", **changes)
+        ev_sel = selection if ev_selection is None else ev_selection
+        _replace_line(out / "eigenvalue.dat", "# eigenvalue_selection: LR_projected",
+                      "# eigenvalue_selection: {}".format(ev_sel)
+                      + ("\n# " + SEED_BRANCH_NOTE if ev_note else ""))
+        return toml
+
+    def test_seed_branch_marker_is_validated(self):
+        from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
+        note = np.array(SEED_BRANCH_NOTE)
+        for name, kw, needle in (
+                ("non-scalar", dict(marker=np.array([SEED_BRANCH_NOTE] * 2)),
+                 "single value"),
+                ("wrong text", dict(marker=np.array("some other text")),
+                 "eigenvalue_seed_branch"),
+                ("selection", dict(marker=note, selection="LR_projected"),
+                 "shift-invert"),
+                ("files disagree on the marker",
+                 dict(marker=note, ev_note=False), "different hwave_sc runs"),
+                ("files disagree on the selection",
+                 dict(marker=None, selection="LR_projected", ev_note=False,
+                      ev_selection="LM"), "different hwave_sc runs")):
+            with self.subTest(name):
+                toml = self._seed_branch_case(**kw)
+                with self.assertRaises(UnsupportedLayoutError) as cm:
+                    read_pairing_gap(toml)
+                self.assertIn(needle, str(cm.exception))
+
+    def test_seed_branch_marker_requires_convergence(self):
+        from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
+        toml = copy_fixture("flex_1orb_dynamic")
+        out = toml.parent / "output"
+        _rewrite_npz(out / "gap_dynamic.npz",
+                     eigen_converged=np.array(False),
+                     eigenvalue=np.array(float("nan")),
+                     eigenvalue_selection=np.array("shift-invert"),
+                     eigenvalue_seed_branch=np.array(SEED_BRANCH_NOTE))
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            read_pairing_gap(toml, legacy=True)
+        self.assertIn("eigenvalue_seed_branch", str(cm.exception))
+
     def test_gap_npz_contract(self):
         for changes in ({"eigen_converged": np.array(False)},
                         {"eigenvalue": np.array(float("nan"))}):

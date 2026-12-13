@@ -16,12 +16,12 @@ mode``, so any mode is accepted here (also ``"SC"``). Its outputs
 The eigen reporting contract (PR #316): the reported eigenvalue is the
 largest real part of the requested sector (the configured ``pairing_type``;
 the fermion-antisymmetric sector in spin-orbital runs), or NaN when the
-eigen-solver did not converge. One exception: a dynamic run with a
-``seed_eigenvector`` and a shift-invert method reports the seed-tracked
-branch instead (issue #392); both readers then set
-``meta["seed_tracked_branch"] = True``. Then ``eigen_converged = false`` is written,
+eigen-solver did not converge. Then ``eigen_converged = false`` is written,
 every output is still written, and ``hwave_sc`` exits with status 3
-(eliashberg/static.py ``EXIT_EIGEN_NOT_CONVERGED``). Eigenvalue files
+(eliashberg/static.py ``EXIT_EIGEN_NOT_CONVERGED``). One exception: a
+dynamic run with a ``seed_eigenvector`` and a shift-invert method reports
+the seed-tracked branch instead (issue #392); both readers then set
+``meta["seed_tracked_branch"] = True``. Eigenvalue files
 without ``eigen_converged`` were written before the contract: their value
 may be the norm of a power iteration that did not converge, and they are
 read only with ``legacy=True``.
@@ -835,6 +835,22 @@ def _reconcile(ev, gap_path, converged, eigenvalue=None):
         raise _different_runs(ev, gap_path, "eigenvalues ({!r} and {!r})".format(a, b))
 
 
+def _reconcile_selection(ev, gap_path, selection, seed_tracked_branch):
+    """The dynamic gap and its eigenvalue file must agree on the selection
+    criterion and on the seed-tracked-branch marker, when both record
+    them (an older file records neither)."""
+    ev_selection = ev.meta.get("eigenvalue_selection")
+    if (ev_selection is not None and selection is not None
+            and ev_selection != selection):
+        raise _different_runs(ev, gap_path, "eigenvalue_selection ({!r} and {!r})"
+                              .format(ev_selection, selection))
+    ev_seed = bool(ev.meta.get("seed_tracked_branch", False))
+    if ev_seed != bool(seed_tracked_branch):
+        raise _different_runs(ev, gap_path, "the seed-tracked-branch note ({} and "
+                              "{})".format(str(ev_seed).lower(),
+                                           str(bool(seed_tracked_branch)).lower()))
+
+
 def _read_gap_dat(run, path, n, mesh):
     """The gap of a static ``gap.dat`` (output.py ``_save_results``)."""
     try:
@@ -1135,11 +1151,26 @@ def _read_dynamic(run, legacy, mesh, notes, legacy_notes, geometry_norb=None):
         raise _bad(path, "eigen_converged = false with the eigenvalue {!r} (not NaN) "
                    "violates the eigen reporting contract".format(eigenvalue))
 
+    eig_selection = _text(path, scalars, shapes, "eigenvalue_selection")
+    marker = _text(path, scalars, shapes, "eigenvalue_seed_branch")
+    if marker is not None:
+        # written only by a seeded shift-invert run with a finite,
+        # channel-matched (hence converged) leader
+        from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
+        if marker != SEED_BRANCH_NOTE:
+            raise _bad(path, "member 'eigenvalue_seed_branch' = {!r} is not the "
+                       "seed-tracked-branch note hwave_sc writes".format(marker))
+        if eig_selection != "shift-invert":
+            raise _bad(path, "member 'eigenvalue_seed_branch' is written only with "
+                       "eigenvalue_selection = 'shift-invert', got {!r}".format(
+                           eig_selection))
+        if converged is not True:
+            raise _bad(path, "member 'eigenvalue_seed_branch' is written only with "
+                       "a converged leader, but eigen_converged = {!r}".format(
+                           converged))
     out = dict(pairing_type=pairing_type, eigenvalue=eigenvalue, converged=converged,
-               eigenvalue_selection=_text(path, scalars, shapes,
-                                          "eigenvalue_selection"),
-               seed_tracked_branch=("eigenvalue_seed_branch" in scalars
-                                    or "eigenvalue_seed_branch" in shapes))
+               eigenvalue_selection=eig_selection,
+               seed_tracked_branch=marker is not None)
     with _io.open_npz(path) as data:
         if so:
             prov, convention, norb_phys = _so_members(run, path, data, shapes, scalars,
@@ -1275,6 +1306,8 @@ def _read_pairing_gap(run, *, legacy, with_vectors, lattice: Optional[ScLattice]
         else:
             _reconcile(ev, path, fields["converged"],
                        fields["eigenvalue"] if frequency == "dynamic" else None)
+            if frequency == "dynamic":
+                _reconcile_selection(ev, path, eig_selection, bool(seed_branch))
             if fields["converged"] is None:
                 # an archive without eigen_converged (legacy=True) follows
                 # the eigenvalue file
