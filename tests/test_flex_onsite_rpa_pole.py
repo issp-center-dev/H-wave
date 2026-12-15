@@ -176,6 +176,27 @@ def _config(d, U, scheme="general", **param):
                 file=files, eliashberg=pair, log={"print_level": 0})
 
 
+def _config_2orb(d, U, scheme="reduced", **param):
+    """The two-orbital model of tests/rpa/input_2orb: CoulombIntra ``U``,
+    on-site inter-orbital ``U' = U / 2`` and Hund ``J = U / 4``."""
+    cfg = _config(d, U, scheme, **param)
+    src = os.path.join("tests", "rpa", "input_2orb")
+    for name, old, new in (("geom.dat", None, None), ("transfer.dat", None, None),
+                           ("coulombintra.dat", "4.000000000000", U),
+                           ("onsite_inter.dat", "0.700000000000", 0.5 * U),
+                           ("hund_onsite.dat", "1.000000000000", 0.25 * U)):
+        with open(os.path.join(src, name)) as f:
+            text = f.read()
+        if old is not None:
+            assert old in text
+            text = text.replace(old, "{:.12f}".format(new))
+        with open(os.path.join(d, name), "w") as f:
+            f.write(text)
+    cfg["file"]["input"]["interaction"].update(CoulombInter="onsite_inter.dat",
+                                               Hund="hund_onsite.dat")
+    return cfg
+
+
 def _run_flex(cfg):
     with _captured() as rec:
         res = qlms.run(input_dict=copy.deepcopy(cfg))
@@ -209,7 +230,8 @@ def _run_sc(cfg, frequency="dynamic"):
         energy = dict(s.split(" = ", 1) for s in f.read().splitlines() if " = " in s)
     eli = copy.deepcopy(cfg)
     eli["mode"]["param"].pop("mu")
-    eli["mode"]["param"]["filling"] = float(energy["NCond"]) / (2 * 4 * 4)
+    norb = 2 if "Hund" in cfg["file"]["input"]["interaction"] else 1
+    eli["mode"]["param"]["filling"] = float(energy["NCond"]) / (2 * norb * 4 * 4)
     eli["eliashberg"]["frequency"] = frequency
     with _captured() as rec, _pinned_rng():
         lam = sc.calc_eliashberg(eli)
@@ -525,6 +547,181 @@ class TestArchivePreference(_Dirs):
         _, _, gap, rec = _run_sc(cfg)
         self.assertTrue([r for r in rec if "malformed" in r.getMessage()])
         # chiq_c still carries well-formed keys: they are used
+        self.assertAlmostEqual(float(gap["rpa_pole_indicator_spin"]), 1.228113, places=5)
+
+
+def _differs(rec):
+    return [r for r in rec if r.levelno == logging.WARNING
+            and "differs from the one the FLEX run recorded" in r.getMessage()]
+
+
+def _malformed(rec):
+    return [r for r in rec if r.levelno == logging.WARNING and "malformed" in r.getMessage()]
+
+
+class TestArchiveSchema(_Dirs):
+    """A recorded block that is not the writer's is ignored as a whole, with
+    one WARNING, and the run recomputes and completes (static and
+    dynamic)."""
+
+    def _past(self):
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        return d, cfg
+
+    def _check_recomputed(self, cfg, frequency):
+        lam, text, out, rec = _run_sc(cfg, frequency)
+        self.assertEqual(len(_malformed(rec)), 2)          # chiq_s and chiq_c
+        self.assertEqual(len(_pole_warnings(rec)), 1)
+        self.assertEqual(_differs(rec), [])
+        self.assertIn("rpa_pole_indicator_spin", text)
+        self.assertNotIn("bogus", text)
+        self.assertNotIn("orphan", text)
+        if frequency == "dynamic":
+            self.assertAlmostEqual(float(out["rpa_pole_indicator_spin"]), 1.228113, places=5)
+            self.assertFalse([k for k in out if "bogus" in k or "orphan" in k])
+        self.assertTrue(np.isfinite(lam))
+
+    def test_unknown_channel(self):
+        for frequency in ("dynamic", "static"):
+            with self.subTest(frequency=frequency):
+                d, cfg = self._past()
+                for name in ("chiq_s.npz", "chiq_c.npz"):
+                    _rewrite_npz(os.path.join(d, name),
+                                 {"rpa_pole_indicator_bogus": np.float64(1.5),
+                                  "rpa_pole_q_bogus": np.zeros(3)})
+                self._check_recomputed(cfg, frequency)
+
+    def test_orphan_q(self):
+        for frequency in ("dynamic", "static"):
+            with self.subTest(frequency=frequency):
+                d, cfg = self._past()
+                for name in ("chiq_s.npz", "chiq_c.npz"):
+                    _rewrite_npz(os.path.join(d, name),
+                                 {"rpa_pole_indicator_spin": np.float64(1.7),
+                                  "rpa_pole_q_orphan": np.zeros(3)})
+                # 1.7 would be reported if the block were used
+                self._check_recomputed(cfg, frequency)
+
+    def test_block_rules(self):
+        """The flag must be a True scalar and some indicator >= 1; members
+        without the flag are refused too. Each case ignores the block."""
+        d = self._dir()
+        good = {"rpa_past_pole": np.bool_(True),
+                "rpa_pole_indicator_spin": np.float64(1.2),
+                "rpa_pole_q_spin": np.array([0.5, 0.5, 0.0])}
+        path = os.path.join(d, "a.npz")
+        np.savez(path, **good)
+        with _captured() as rec:
+            got = bond_channels.archived_pole_indicators(path)
+        self.assertEqual(got, {"spin": (1.2, (0.5, 0.5, 0.0), 1.2)})
+        self.assertEqual(_malformed(rec), [])
+        cases = (("flag false", dict(good, rpa_past_pole=np.bool_(False)), "not the value True"),
+                 ("flag int", dict(good, rpa_past_pole=np.int64(1)), "not the value True"),
+                 ("below", dict(good, rpa_pole_indicator_spin=np.float64(0.9)),
+                  "no indicator is >= 1"),
+                 ("no flag", {k: v for k, v in good.items() if k != "rpa_past_pole"},
+                  "without rpa_past_pole"),
+                 ("spinful in on-site", {"rpa_past_pole": np.bool_(True),
+                                         "rpa_pole_indicator_spinful": np.float64(1.2),
+                                         "rpa_pole_q_spinful": np.zeros(3)},
+                  "not in the archive's schema"))
+        for tag, members, msg in cases:
+            with self.subTest(tag):
+                np.savez(path, **members)
+                with _captured() as rec:
+                    self.assertEqual(bond_channels.archived_pole_indicators(path), {})
+                warns = _malformed(rec)
+                self.assertEqual(len(warns), 1)
+                self.assertIn(msg, warns[0].getMessage())
+        np.savez(path, **{"rpa_past_pole": np.bool_(True),
+                          "rpa_pole_indicator_spinful": np.float64(1.2),
+                          "rpa_pole_q_spinful": np.zeros(3)})
+        self.assertEqual(set(bond_channels.archived_pole_indicators(
+            path, bond_channels.SPINFUL_CHANNELS)), {"spinful"})
+
+
+class TestResolveRules(unittest.TestCase):
+    """The comparison of the recorded and the recomputed indicators."""
+
+    def _resolve(self, archived, recomputed):
+        with _captured() as rec:
+            rep = bond_channels.resolve_archive_pole(
+                archived, recomputed, archive="chiq_s.npz", where="test",
+                consequence="", continues=bond_channels.ONSITE_CONTINUES)
+        return rep, rec
+
+    def test_same_value_other_q_warns(self):
+        rep, rec = self._resolve({"spin": (1.2, (0.5, 0.5, 0.0), 1.2)},
+                                 {"spin": (1.2, (0.0, 0.5, 0.0), 1.2)})
+        self.assertEqual(len(_differs(rec)), 1)
+        self.assertEqual(rep.indicators["spin"][1], (0.5, 0.5, 0.0))
+
+    def test_tolerance(self):
+        """``1e-8 * max(1, |recorded|)`` on the value."""
+        q = (0.5, 0.5, 0.0)
+        for rec_val, warn in ((1.2 + 0.5e-8, False), (1.2 + 2e-8, True)):
+            with self.subTest(rec_val):
+                _, rec = self._resolve({"spin": (1.2, q, 1.2)}, {"spin": (rec_val, q, rec_val)})
+                self.assertEqual(len(_differs(rec)), int(warn))
+
+    def test_non_positive_channels_are_not_compared(self):
+        _, rec = self._resolve({"spin": (1.2, (0.5, 0.5, 0.0), 1.2),
+                                "charge": (-0.04, (0.5, 0.0, 0.0), -0.04)},
+                               {"spin": (1.2, (0.5, 0.5, 0.0), 1.2),
+                                "charge": (0.0, (0.0, 0.0, 0.0), 0.0)})
+        self.assertEqual(_differs(rec), [])
+
+    def test_channel_only_recomputed_past_the_pole_is_reported(self):
+        rep, rec = self._resolve({"spin": (1.2, (0.5, 0.5, 0.0), 1.2)},
+                                 {"spin": (1.2, (0.5, 0.5, 0.0), 1.2),
+                                  "charge": (1.1, (0.0, 0.0, 0.0), 1.1)})
+        self.assertIn("charge", rep.indicators)
+        self.assertEqual(rep.indicators["charge"][0], 1.1)
+        msgs = [r.getMessage() for r in rec if r.levelno == logging.WARNING]
+        self.assertTrue([m for m in msgs if "does not record the channel(s) charge" in m], msgs)
+
+
+class TestReducedTwoOrbital(_Dirs):
+    """The reduced two-orbital archive: the charge indicator recomputed from
+    it is 0 where the recorded one is negative; the skip rule keeps this
+    from a spurious "differs" WARNING."""
+
+    def test_no_spurious_mismatch(self):
+        d = self._dir()
+        cfg = _config_2orb(d, 3.0, mu=0.5, IterationMax=1)
+        res, _ = _run_flex(cfg)
+        self.assertIs(res.get("rpa_past_pole"), True)
+        z = _npz(os.path.join(d, "chiq_c.npz"))
+        self.assertLess(float(z["rpa_pole_indicator_charge"]), 0.0)
+        _, _, gap, rec = _run_sc(cfg)
+        self.assertEqual(_differs(rec), [])
+        self.assertEqual(float(gap["rpa_pole_indicator_charge"]),
+                         float(z["rpa_pole_indicator_charge"]))
+
+
+class TestTwoArchivesDisagree(_Dirs):
+
+    def test_union_checked_against_recomputed(self):
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        _rewrite_npz(os.path.join(d, "chiq_c.npz"),
+                     {"rpa_pole_indicator_spin": np.float64(1.5)})
+        _, text, gap, rec = _run_sc(cfg)
+        msgs = [r.getMessage() for r in rec if r.levelno == logging.WARNING]
+        self.assertEqual(len([m for m in msgs if "record different static RPA pole keys"
+                              in m]), 1, msgs)
+        # the chiq_s value agrees with the recomputed one and is kept
+        self.assertAlmostEqual(float(gap["rpa_pole_indicator_spin"]), 1.228113, places=5)
+        self.assertEqual(_differs(rec), [])
+
+        _rewrite_npz(os.path.join(d, "chiq_s.npz"),
+                     {"rpa_pole_indicator_spin": np.float64(1.5)})
+        _rewrite_npz(os.path.join(d, "chiq_c.npz"),
+                     {"rpa_pole_indicator_spin": np.float64(1.2281134796632822)})
+        _, _, gap, rec = _run_sc(cfg)
         self.assertAlmostEqual(float(gap["rpa_pole_indicator_spin"]), 1.228113, places=5)
 
 

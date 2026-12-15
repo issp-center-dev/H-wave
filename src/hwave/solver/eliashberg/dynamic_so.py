@@ -454,7 +454,8 @@ def _check_static_pole(chi0_static, gam, spatial_shape, chi0q_mode, archive=None
     except Exception as exc:     # a diagnostic must never end a run
         logger.debug("RPA pole indicator not computed: %s", exc)
         entry = _bc.POLE_UNAVAILABLE
-    archived = {} if archive is None else _bc.archived_pole_indicators(archive, log=logger)
+    archived = {} if archive is None else _bc.archived_pole_indicators(
+        archive, _bc.SPINFUL_CHANNELS, log=logger)
     return _bc.resolve_archive_pole(
         archived, {"spinful": entry}, archive=archive,
         where=where or "hwave_sc dynamic spin-orbital (chi0q_mode = {})".format(chi0q_mode),

@@ -984,8 +984,10 @@ def check_archive_pole(static, sc_matrices, spatial_shape, where, archive_paths=
     """The static RPA pole check of the dressed susceptibilities an on-site
     hwave_sc solve reads from FLEX archives (issue #397).
 
-    The keys the FLEX run recorded in its chiq archive (``archive_paths``,
-    the first that has them) are PREFERRED. The indicator is also recovered
+    The keys the FLEX run recorded in its chiq archives (``archive_paths``,
+    ``chiq_s`` and ``chiq_c``; when they differ, their union checked channel
+    by channel, :func:`~hwave.solver.bond_channels.merge_archived_poles`) are
+    PREFERRED. The indicator is also recovered
     here from the dressed ``chi = [1 + s chi0 W]^{-1} chi0`` (the archive
     keeps no ``chi0``) by
     :func:`~hwave.solver.bond_channels.pole_indicator_from_dressed` with this
@@ -1001,12 +1003,10 @@ def check_archive_pole(static, sc_matrices, spatial_shape, where, archive_paths=
     from hwave.solver import bond_channels as _bc
     shape = tuple(int(x) for x in spatial_shape)
     nvol = int(np.prod(shape))
-    archived, archive = {}, None
-    for path in archive_paths:
-        archived = _bc.archived_pole_indicators(path, log=logger)
-        if archived:
-            archive = path
-            break
+    blocks = []
+    for path in dict.fromkeys(archive_paths):     # chiq_s and chiq_c may be one file
+        blocks.append((path, _bc.archived_pole_indicators(path, _bc.ONSITE_CHANNELS,
+                                                          log=logger)))
     indicators = {}
     for ch, W in (("spin", sc_matrices[0]), ("charge", sc_matrices[1])):
         chi = static.get(ch)
@@ -1021,6 +1021,7 @@ def check_archive_pole(static, sc_matrices, spatial_shape, where, archive_paths=
         except Exception as exc:     # a diagnostic must never end a run
             logger.debug("RPA pole indicator not computed: %s", exc)
             indicators[ch] = _bc.POLE_UNAVAILABLE
+    archived, archive = _bc.merge_archived_poles(blocks, indicators, where=where, log=logger)
     return _bc.resolve_archive_pole(archived, indicators, archive=archive, where=where,
                                     consequence=ARCHIVE_POLE_CONSEQUENCE, log=logger)
 

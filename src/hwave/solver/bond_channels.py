@@ -885,7 +885,7 @@ def check_rpa_pole(indicators, *, where, consequence, log=None, info=True,
         lam, q = entry[0], entry[1]
         if lam is not None and np.isfinite(lam) and lam >= RPA_POLE_THRESHOLD:
             parts.append("the {} channel: max_q eig[{}](q, i nu = 0) = {:.6f} >= {:g} at "
-                         "q = {}".format(ch, _POLE_MATRIX[ch], lam, RPA_POLE_THRESHOLD,
+                         "q = {}".format(ch, _POLE_MATRIX.get(ch, ch), lam, RPA_POLE_THRESHOLD,
                                          _format_q(q)))
     log.warning(
         "%s: the static RPA denominator is past its pole in %s. %s the dressed "
@@ -897,19 +897,29 @@ def check_rpa_pole(indicators, *, where, consequence, log=None, info=True,
     return rep
 
 
-#: the relative tolerance within which an indicator recomputed by hwave_sc
-#: and the one the FLEX run recorded in its archive agree (issue #397)
+#: the tolerance within which an indicator recomputed by hwave_sc and the
+#: one the FLEX run recorded in its archive agree (issue #397):
+#: ``|recomputed - recorded| <= POLE_ARCHIVE_RTOL * max(1, |recorded|)``
 POLE_ARCHIVE_RTOL = 1.0e-8
 
+#: the channels a FLEX chiq archive can record: the spin and charge
+#: channels, or the single spinful channel of a spin-orbital run
+ONSITE_CHANNELS = ("spin", "charge")
+SPINFUL_CHANNELS = ("spinful",)
 
-def archived_pole_indicators(path, log=None):
+
+def archived_pole_indicators(path, channels=ONSITE_CHANNELS, log=None):
     """``{channel: (lambda, q, lambda)}`` of the static RPA pole keys a FLEX
     run wrote into its (unprefixed) chiq archive ``path`` (issue #397), or
     ``{}`` when the archive has none: below the pole, written before the
-    check, or by another producer. Keys that are not the writer's
-    (``rpa_past_pole`` not a True scalar, an indicator without its
-    finite 3-component q, no indicator ``>= 1``) are reported in ONE WARNING
-    and ignored. Reads only the small members."""
+    check, or by another producer.
+
+    The block must be the writer's: ``rpa_past_pole`` a True scalar, every
+    ``rpa_pole_indicator_<ch>`` with ``<ch>`` in ``channels`` (the schema of
+    the archive) and the same channel set in ``rpa_pole_q_<ch>``, finite
+    values, finite 3-component q, and an indicator ``>= 1``. Otherwise the
+    WHOLE block is reported in ONE WARNING and ignored (the caller then
+    recomputes); this never ends a run. Reads only the small members."""
     log = logger if log is None else log
     import os
     if path is None or not os.path.exists(str(path)):
@@ -917,34 +927,90 @@ def archived_pole_indicators(path, log=None):
     try:
         with np.load(str(path), allow_pickle=False) as z:
             names = set(z.files)
+            ind = {n[len("rpa_pole_indicator_"):] for n in names
+                   if n.startswith("rpa_pole_indicator_")}
+            qs = {n[len("rpa_pole_q_"):] for n in names if n.startswith("rpa_pole_q_")}
             if "rpa_past_pole" not in names:
+                if ind or qs:
+                    raise ValueError("rpa_pole_* members without rpa_past_pole")
                 return {}
             flag = np.asarray(z["rpa_past_pole"])
             if flag.shape != () or flag.dtype != np.bool_ or not bool(flag):
                 raise ValueError("rpa_past_pole is not the value True")
+            unknown = sorted((ind | qs) - set(channels))
+            if unknown:
+                raise ValueError("channel(s) {} are not in the archive's schema ({})".format(
+                    ", ".join(unknown), ", ".join(channels)))
+            if ind != qs:
+                raise ValueError("the rpa_pole_indicator_* channels ({}) and the "
+                                 "rpa_pole_q_* channels ({}) differ".format(
+                                     ", ".join(sorted(ind)) or "none",
+                                     ", ".join(sorted(qs)) or "none"))
             out = {}
-            for name in sorted(names):
-                if not name.startswith("rpa_pole_indicator_"):
-                    continue
-                ch = name[len("rpa_pole_indicator_"):]
-                lam = np.asarray(z[name])
-                qname = "rpa_pole_q_" + ch
-                if qname not in names:
-                    raise ValueError("{} has no {}".format(name, qname))
-                q = np.asarray(z[qname], dtype=np.float64)
+            for ch in sorted(ind):
+                lam = np.asarray(z["rpa_pole_indicator_" + ch])
+                q = np.asarray(z["rpa_pole_q_" + ch], dtype=np.float64)
                 if lam.shape != () or not np.isfinite(float(lam)) or q.shape != (3,) \
                         or not np.all(np.isfinite(q)):
-                    raise ValueError("{} / {} is not a finite value and a finite "
-                                     "3-component q".format(name, qname))
+                    raise ValueError("rpa_pole_indicator_{0} / rpa_pole_q_{0} is not a "
+                                     "finite value and a finite 3-component q".format(ch))
                 out[ch] = (float(lam), tuple(float(x) for x in q), float(lam))
             if not any(e[0] >= RPA_POLE_THRESHOLD for e in out.values()):
                 raise ValueError("no indicator is >= {:g}".format(RPA_POLE_THRESHOLD))
             return out
     except Exception as exc:     # a diagnostic must never end a run
         log.warning("%s: the static RPA pole keys of this archive are malformed (%s); "
-                    "they are ignored and the indicator is recomputed where possible.",
-                    path, exc)
+                    "the whole block is ignored and the indicator is recomputed where "
+                    "possible.", path, exc)
         return {}
+
+
+def _pole_agree(a, b):
+    """Two indicator entries agree: the value within
+    :data:`POLE_ARCHIVE_RTOL` ``* max(1, |a|)`` and the same q."""
+    if a[1] is None or b[1] is None:
+        return False
+    same_q = np.allclose(np.asarray(a[1], float), np.asarray(b[1], float),
+                         rtol=0.0, atol=1e-12)
+    return same_q and abs(b[0] - a[0]) <= POLE_ARCHIVE_RTOL * max(1.0, abs(a[0]))
+
+
+def merge_archived_poles(blocks, recomputed, *, where, log=None):
+    """One recorded block from the blocks of several archives of one FLEX
+    run (``[(path, block)]``, e.g. ``chiq_s`` and ``chiq_c``; empty blocks
+    are skipped). They should be equal; when they are not, ONE WARNING names
+    the differing channels and the union is used, a channel recorded
+    differently taking the value that agrees with ``recomputed`` (else that
+    of the first archive). Returns ``(block, path)``: ``path`` the archive
+    the block is attributed to (the first that has keys)."""
+    log = logger if log is None else log
+    blocks = [(p, b) for p, b in blocks if b]
+    if not blocks:
+        return {}, None
+    merged = dict(blocks[0][1])
+    diffs = []
+    for path, block in blocks[1:]:
+        for ch, entry in sorted(block.items()):
+            if ch not in merged:
+                merged[ch] = entry
+                diffs.append("{} recorded only in {}".format(ch, path))
+            elif not _pole_agree(merged[ch], entry):
+                diffs.append("{}: {:.10g} at q = {} and {:.10g} at q = {}".format(
+                    ch, merged[ch][0], _format_q(merged[ch][1]), entry[0],
+                    _format_q(entry[1])))
+                r = (recomputed or {}).get(ch)
+                if r is not None and not _pole_agree(merged[ch], r) and _pole_agree(entry, r):
+                    merged[ch] = entry
+        for ch in set(merged) - set(block):
+            if ch in blocks[0][1]:
+                diffs.append("{} recorded only in {}".format(ch, blocks[0][0]))
+    if diffs:
+        log.warning(
+            "%s: the archives of one FLEX run record different static RPA pole keys (%s: "
+            "%s). The union is used; a channel recorded differently takes the value that "
+            "agrees with the one recomputed here.", where,
+            " and ".join(str(p) for p, _ in blocks), "; ".join(diffs))
+    return merged, blocks[0][0]
 
 
 def resolve_archive_pole(archived, recomputed, *, archive, where, consequence, log=None,
@@ -952,34 +1018,45 @@ def resolve_archive_pole(archived, recomputed, *, archive, where, consequence, l
     """The static RPA pole check of a ``hwave_sc`` run on FLEX archives
     (issue #397). ``archived`` are the indicators the FLEX run recorded
     (:func:`archived_pole_indicators`), ``recomputed`` those this run derives
-    (``None`` when it cannot). The archive's keys are PREFERRED; when both
+    (``None`` when it cannot). The archive's keys are PREFERRED. When both
     exist, every channel where either value is positive is compared
-    (:data:`POLE_ARCHIVE_RTOL` on the value, the same q) and a disagreement
-    is reported in ONE WARNING naming both (the usual cause is an
-    interaction other than the FLEX run's). Without archived keys the
-    recomputed indicators are used. Then :func:`check_rpa_pole`."""
+    (:func:`_pole_agree`: ``POLE_ARCHIVE_RTOL * max(1, |recorded|)`` on the
+    value, the same q); a disagreement is reported in ONE WARNING naming
+    both (the usual cause is an interaction other than the FLEX run's), and
+    the recorded value is kept. A channel the archive does not record but
+    whose recomputed value is ``>= 1`` is added, with a WARNING that the
+    archive did not record it. Without archived keys the recomputed
+    indicators are used. Then :func:`check_rpa_pole`."""
     log = logger if log is None else log
     if archived:
-        diffs = []
-        for ch, entry in sorted(archived.items()):
-            r = (recomputed or {}).get(ch)
+        diffs, added = [], []
+        indicators = dict(archived)
+        for ch, r in sorted((recomputed or {}).items()):
             if r is None or r[1] is None or not np.isfinite(r[0]):
                 continue
-            lam, q = entry[0], entry[1]
-            if max(lam, r[0]) <= 0.0:
+            entry = archived.get(ch)
+            if entry is None:
+                if r[0] >= RPA_POLE_THRESHOLD:
+                    indicators[ch] = r
+                    added.append("{} = {:.10g} at q = {}".format(ch, r[0], _format_q(r[1])))
                 continue
-            same_q = np.allclose(np.asarray(q, float), np.asarray(r[1], float),
-                                 rtol=0.0, atol=1e-12)
-            if abs(r[0] - lam) > POLE_ARCHIVE_RTOL * max(1.0, abs(lam)) or not same_q:
+            if max(entry[0], r[0]) <= 0.0:
+                continue
+            if not _pole_agree(entry, r):
                 diffs.append("{}: recorded {:.10g} at q = {}, recomputed {:.10g} at q = {}"
-                             .format(ch, lam, _format_q(q), r[0], _format_q(r[1])))
+                             .format(ch, entry[0], _format_q(entry[1]), r[0],
+                                     _format_q(r[1])))
         if diffs:
             log.warning(
                 "%s: the static RPA pole indicator recomputed here from the susceptibility "
                 "and this run's interaction differs from the one the FLEX run recorded in "
                 "%s (%s). The usual cause is an interaction other than the FLEX run's; the "
                 "recorded value is reported.", where, archive, "; ".join(diffs))
-        indicators = archived
+        if added:
+            log.warning(
+                "%s: the archive %s does not record the channel(s) %s, whose indicator "
+                "recomputed here is past the pole; the recomputed value is reported.",
+                where, archive, "; ".join(added))
     else:
         indicators = recomputed or {}
     return check_rpa_pole(indicators, where=where, consequence=consequence, log=log,
