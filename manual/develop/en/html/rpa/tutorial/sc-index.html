@@ -446,14 +446,18 @@ channel’s even-frequency sector, the leading eigenvalue comes from a
 symmetry-valid solve on that sector’s own coordinates (<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span>
 <span class="pre">&quot;LR_projected&quot;</span></code>), whose largest-real eigenvalue is num_eigenvalues-
 independent; when it does not conserve the sector and a plain <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> set
-holds no positive channel eigenvalue, the solver instead re-solves once with
+holds no positive channel eigenvalue, or its channel leader’s real part is
+below the set’s smallest magnitude (so a channel eigenvalue with a larger
+real part may lie outside the set), the solver instead re-solves once with
 <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code>). Both are recorded in
 <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code> (see below). A user-supplied <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>
-applies to the projected and the unprojected solve alike; a seeded
-(eigenvector-continuation) run is
-never re-solved, so a repulsive-dominant temperature scan should set
-<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> for every point to keep the seeded continuation
-consistent with the leading value.</p></li>
+applies to the projected and the unprojected solve alike. A seeded
+(eigenvector-continuation, <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>) <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> run, such as
+every rung after the first of <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>, gets the same projected
+solve and the same automatic re-solve: the seed is only the ARPACK start
+vector and does not change which eigenvalue is reported, the largest real
+part. Setting <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> for a repulsive-dominant
+temperature scan still saves the extra solve.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">gpu</span></code>: <code class="docutils literal notranslate"><span class="pre">true</span></code> runs the kernel-apply (matvec/matmat, the FFT convolution)
 on the GPU (CuPy) for <strong>both</strong> <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> and
 <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code> (default <code class="docutils literal notranslate"><span class="pre">false</span></code>). The eigensolver itself (ARPACK
@@ -784,15 +788,16 @@ three independent random vectors all have exactly zero images, the static,
 spin-orbital and projected dynamic solvers report every eigenvalue as 0 and
 converged at any dimension, with the selection <code class="docutils literal notranslate"><span class="pre">&quot;null-operator&quot;</span></code> (a
 projected dynamic run keeps <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code> and says so in its
-<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing</span></code> line). An unseeded unprojected dynamic run
-(shift-invert) on such a kernel still reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with
-<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> when its placeholder
-vectors carry no channel parity; a seeded run reports 0 as an uncertified
-continuation (<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>). On
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing</span></code> line). An unprojected dynamic run on such a
+kernel (<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> or shift-invert, seeded or not) still reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code>
+with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> when its
+placeholder vectors carry no channel parity. On
 the static non-spin-orbital path with a parity-commuting kernel a failed
 global solve only empties the listing: the leader still comes from the
-parity-sector solve. A seeded run (<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>) follows its continuation branch by
-design.</p></li>
+parity-sector solve. A seeded shift-invert run (<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>)
+reports the seed-tracked branch by design and says so in its outputs (see
+<a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>); a seeded <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> run reports the largest
+real part like an unseeded one.</p></li>
 <li><p><strong>The requested channel</strong> (<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>). On the static
 non-spin-orbital path, when the kernel commutes with parity (the
 centrosymmetric case):</p>
@@ -817,9 +822,9 @@ kernel does not commute with parity, the sector cannot be solved on its
 own: the leader is the computed eigenpair that is dominantly of the
 requested parity, or <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> if there is
 none – never an opposite-parity value. The dynamic solvers select within
-the channel as described in <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a> (an unseeded
-eigenvalue run whose computed eigenpairs include none of the channel
-reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code>), and the
+the channel as described in <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a> (an eigenvalue
+run whose computed eigenpairs include none of the channel reports
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>), and the
 spin-orbital solvers work on the antisymmetric space.</p>
 </li>
 <li><p><strong>A power iteration reports a value only when it converged.</strong> The value is
@@ -950,7 +955,7 @@ the status refers to that channel. With the default <code class="docutils litera
 largest-magnitude solve or the largest-real-part solve) failed on an
 operator too large for the dense fallback, or no eigenpair of the channel
 could be obtained (for the dynamic solver: no computed eigenpair of the
-channel, <code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>, in an unseeded run). With
+channel, <code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>). With
 <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> it is
 <code class="docutils literal notranslate"><span class="pre">3</span></code> whenever the iteration could not certify a value. With <code class="docutils literal notranslate"><span class="pre">solver_mode</span>
 <span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code> the reported value, <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> and the exit status
@@ -1054,10 +1059,36 @@ versions could report a value that is not a channel eigenvalue as the
 leading eigenvalue of the dynamic eigenvalue solver when no computed
 eigenpair passed the requested channel match (<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span>
 <span class="pre">&quot;none&quot;</span></code>). Such a run now reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>
-(unless seeded), and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> exits with status <code class="docutils literal notranslate"><span class="pre">3</span></code>. Increase
+and <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;not-converged&quot;</span></code> (seeded or not), and
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> exits with status <code class="docutils literal notranslate"><span class="pre">3</span></code>. Increase
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>, or check that the kernel conserves the channel’s
 parity – more eigenvalues do not help a parity-mixing kernel (see
 <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>).</p>
+<p><strong>Seeded dynamic runs (issue #392).</strong> With <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span>
+<span class="pre">&quot;arnoldi&quot;</span></code> (the default) a <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> is now only the ARPACK
+start vector: the reported eigenvalue is always the largest real part,
+exactly as in an unseeded run. Earlier versions let the seed pick the
+eigenpair it overlapped and skipped the projected channel solve and the
+automatic largest-real re-solve, so a seeded run – every rung after the
+first of <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> – could report a negative leader while a
+positive channel eigenvalue existed. <strong>Rerun</strong> dynamic <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>
+ladders computed before this fix, standalone seeded <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> dynamic
+runs made without a <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>, and unprojected dynamic runs
+labelled <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;LM&quot;</span></code> (seeded or not: the per-channel
+bound below can change their value). <code class="docutils literal notranslate"><span class="pre">--resume</span></code> is now
+refused for every sweep directory written before the fix (manifest
+version 3), FLEX-only and static sweeps included: start a fresh
+<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>, or drop <code class="docutils literal notranslate"><span class="pre">--resume</span></code> and set <code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span>
+<span class="pre">false</span></code>. To track one branch by its
+overlap with the seed, use a shift-invert method (see
+<a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>). A seeded shift-invert run without a channel
+eigenpair now reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> as well. The spin-orbital dynamic solver’s
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code> no longer carries the <code class="docutils literal notranslate"><span class="pre">_seed_overlap</span></code> suffix.
+Seeded or not, an unprojected <code class="docutils literal notranslate"><span class="pre">which='LM'</span></code> set whose channel leader has
+a real part below the set’s smallest magnitude is now re-solved for the
+largest real part (<code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code>); earlier versions could report a
+positive channel eigenvalue that was not the channel’s largest real
+part.</p>
 <p><strong>Dynamic projected listing.</strong> For dynamic runs with <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span>
 <span class="pre">=</span> <span class="pre">&quot;LR_projected&quot;</span></code>, no <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> and no automatic re-solve (the
 largest-magnitude set is re-solved for the largest real parts when its
@@ -1296,20 +1327,27 @@ order: <code class="docutils literal notranslate"><span class="pre">&quot;even_k
 <li><p><code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>: the sector this run selected in – <code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&quot;combined_parity&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>. On the power-iteration path it is
 the sector the iterates were projected onto; on the eigenvalue solver
-modes, which never project, it is the stage the eigenpair reordering
-matched with, and therefore what the <code class="docutils literal notranslate"><span class="pre">match</span></code> column of
-<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> means. See the same subsection.</p></li>
+modes it is the stage the eigenpair reordering matched with (the
+channel by construction for a projected solve, <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>),
+and therefore what the <code class="docutils literal notranslate"><span class="pre">match</span></code> column of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> means. See the same subsection.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>: which selection criterion produced the reported
 leading eigenvalue – <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code> (a symmetry-valid solve restricted
 to a conserved channel sector, the num_eigenvalues-independent criterion),
 <code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> (plain <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>, largest magnitude), <code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code> (<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>
 set by the user, largest real part), <code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code> (the automatic
 largest-real re-solve when an unprojected <code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> set held no positive
-channel eigenvalue, or could not contain the largest real part),
+channel eigenvalue, or could not certify the channel’s largest real part:
+its channel leader’s real part was below the set’s smallest magnitude),
 <code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code> (the tiny-operator dense largest-real
-path), <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code> (the power iteration). Also
+path), <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code> (the power iteration), or
+<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> (no certified leader: a failed solve, or no
+computed eigenpair of the channel; the value is <code class="docutils literal notranslate"><span class="pre">NaN</span></code>). Also
 written as the <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code> header line of
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_seed_branch</span></code> (only in a seeded shift-invert run): a note
+that the reported eigenpair is the seed-tracked branch, not necessarily
+the largest real part; <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> carries the same note as a
+comment line. See <a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>.</p></li>
 </ul>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">gap.dat</span></code></dt><dd><p>A single-frequency slice of the gap at the lowest positive Matsubara
@@ -1338,8 +1376,8 @@ outside it). That column is <strong>named after the sector that matched</strong>
 <code class="docutils literal notranslate"><span class="pre">match(1=combined-parity</span> <span class="pre">sector;</span> <span class="pre">no</span> <span class="pre">even-frequency</span> <span class="pre">eigenpair)</span></code> when the
 fallback stage was used – so a <code class="docutils literal notranslate"><span class="pre">1</span></code> never has to be guessed at. If none of
 the <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> computed eigenpairs lies in either sector, the solver
-warns and falls back to the raw leading pair; increase <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> or
-check <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code> in that case. The power-iteration path (<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
+warns and reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> (see below);
+increase <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> or check <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code> in that case. The power-iteration path (<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
 <span class="pre">&quot;iteration&quot;</span></code>) likewise projects every iterate onto the channel sector when the
 kernel preserves it, onto the wider combined-parity sector when it preserves
 only that, and not at all when it preserves neither (each fallback is warned
@@ -1401,13 +1439,14 @@ stage that matched, which also labels the <code class="docutils literal notransl
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. When no computed eigenpair passed the requested channel
 match, even-frequency or combined-parity (<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>),
 either all retained eigenpairs are of the other channel or the kernel
-mixes parity, and no channel-certified leader exists: an unseeded run
-reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> (exit status <code class="docutils literal notranslate"><span class="pre">3</span></code>) and a
-WARNING naming the cause. Increase <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>, or check that the
+mixes parity, and no channel-certified leader exists: the run reports
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span>
+<span class="pre">&quot;not-converged&quot;</span></code> (whatever criterion the solve used; exit status <code class="docutils literal notranslate"><span class="pre">3</span></code>)
+and a WARNING naming the cause. Increase <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>, or check that the
 kernel conserves the channel’s parity (more eigenvalues do not help a
-parity-mixing kernel). A seeded continuation (<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>)
-keeps the value of the branch it follows, with a WARNING that this value is
-not certified for the channel.</p>
+parity-mixing kernel). A seeded run, <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> or shift-invert, is
+treated the same way: an uncertified value is never recorded as
+converged.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -1431,12 +1470,16 @@ eigenvalues of the sector, ordered by real part (the largest real parts
 instead with a <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>, after the re-solve, or from a dense
 diagonalization), as on the static sector solve; the comment line
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing:</span> <span class="pre">...</span></code> above the listing names which set it is. When the kernel does not conserve the sector, an unprojected
-<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> set holding no positive channel eigenvalue is re-solved <strong>once</strong> with
-<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> (largest real part) as a best effort. Which
+<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> set is re-solved <strong>once</strong> with <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>
+(largest real part) when it holds no positive channel eigenvalue or when
+its channel leader’s real part is below the set’s smallest magnitude (the
+per-channel form of the bound above: every eigenvalue outside the set has
+a smaller magnitude, hence a smaller real part). Which
 criterion was used is recorded as <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code> –
 <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code> (user <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>),
-<code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code> (the automatic re-solve), <code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>
-or <code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code> – both as an npz key and as the
+<code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code> (the automatic re-solve), <code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> (no certified leader, the value is
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>) – both as an npz key and as the
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code> header line of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. Setting
 <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> up front avoids the extra solve on the
 unprojected path. The reference
@@ -1527,18 +1570,41 @@ frequency-dependent (non-Hermitian) kernel this can be fragile near an
 <em>exceptional point</em> — where two real eigenvalues collide and split into a
 complex-conjugate pair — so the “leading” branch may jump discontinuously
 between neighbouring temperatures even when the FLEX self-energy varies
-smoothly. To help follow one physical branch, set <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span>
-<span class="pre">seed_eigenvector</span></code> to a <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> written by a neighbouring run
-(e.g. the next-higher temperature): its gap is used as the ARPACK start
+smoothly. Set <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">seed_eigenvector</span></code> to a <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>
+written by a neighbouring run (e.g. the next-higher temperature) to start
+the eigensolver from that gap. With <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code> (the
+default) the seed is <strong>only</strong> the ARPACK start vector, mixed with a small
+generic vector so that the seed cannot confine the solve to one symmetry
+sector. The reported eigenvalue is the largest real part, chosen exactly as
+in an unseeded run – the projected channel solve, the automatic
+largest-real re-solve (<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;LR_retry&quot;</span></code>) and the
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code> of a run without a channel eigenpair all apply – and the log says
+at INFO that the seed is used only as the start vector. A start vector may
+or may not speed up the solve; do not count on it. With a shift-invert
+method (<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;shift-invert-*&quot;</span></code>) the seed is the start
 vector <strong>and</strong>, among the eigenpairs actually <em>returned</em> by the eigensolver
-(governed by <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> and, on the shift-invert path,
-<code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>), to select the one whose eigenvector maximally overlaps it,
-rather than the algebraically largest one. If the physical branch is not
-among the returned eigenpairs at all, increase <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> or move
-<code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code> near it. Stepping temperature down and feeding each run the
-previous <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> helps track the same gap symmetry (e.g. the
-d-wave mode) across the sweep, though it is not a guarantee: too large a
-step between temperatures can still lose the physical branch. The seed must
+(governed by <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>), selects the
+channel-matched one whose eigenvector maximally overlaps it, rather than the
+algebraically largest one. Such a run keeps <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;shift-invert&quot;</span></code> and records
+that the value is the seed-tracked branch: a comment line in
+<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> and the <code class="docutils literal notranslate"><span class="pre">eigenvalue_seed_branch</span></code> member of
+<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>. If no returned eigenpair passes the channel match, it
+reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> like every other run. If
+the physical branch is not among the returned eigenpairs at all, increase
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> or move <code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code> near it. With a shift-invert
+method, stepping temperature down and feeding each run the previous
+<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> helps track the same gap symmetry (e.g. the d-wave mode)
+across the sweep, though it is not a guarantee: too large a step between
+temperatures can still lose the physical branch. With <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> the
+reported leader can change branch between temperatures without any signal
+in the selection label. <code class="docutils literal notranslate"><span class="pre">gap_sector_weights</span></code> and the <code class="docutils literal notranslate"><span class="pre">match</span></code> column
+catch only a switch between parity sectors; to detect a switch within a
+sector, compare the overlap
+<span class="math notranslate nohighlight">\(|\langle\Delta_i, \Delta_{i+1}\rangle| / (\|\Delta_i\|\,\|\Delta_{i+1}\|)\)</span>
+of consecutive <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> files, the symmetry decomposition of
+<code class="docutils literal notranslate"><span class="pre">hwave.results.gap_symmetry</span></code> (<a class="reference internal" href="../../howtouse/results_symmetry.html#results-symmetry"><span class="std std-ref">Point-group decomposition of the gap</span></a>), or <code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>.
+<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> ignores <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> (the iteration
+starts from <code class="docutils literal notranslate"><span class="pre">init_gap</span></code>) and logs so. The seed must
 share the run’s <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> and <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> (a mismatch is a fail-fast error), so
 keep <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> fixed across a continuation sweep; on the IR path the seed gap is
 refit onto the IR nodes automatically. <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">sigma_shift</span></code> sets an
@@ -1561,7 +1627,12 @@ saved self-energy into this rung’s FLEX via <code class="docutils literal notr
 the previous rung’s dynamic gap into this rung’s Eliashberg solve via
 <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> (eigenvector continuation) – automating the whole
 warm-start chain instead of cold-starting (and potentially landing on a
-different metastable solution) at every rung. This chaining does not
+different metastable solution) at every rung. With the default
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code> the chained gap is only the next rung’s
+start vector, so each rung reports its largest real part; with a
+shift-invert method it also selects the eigenpair that overlaps the
+previous rung’s gap (one branch followed down the ladder, logged once at
+INFO and recorded in each rung’s outputs). This chaining does not
 require the previous rung to have converged: any non-error rung whose seed
 files are present is used as the next rung’s seed regardless of its FLEX
 convergence status, so inspect the summary’s <code class="docutils literal notranslate"><span class="pre">flex_converged</span></code> column
@@ -1610,7 +1681,11 @@ section. Set to <code class="docutils literal notranslate"><span class="pre">fal
 <li><p><code class="docutils literal notranslate"><span class="pre">seed_gap</span></code> (default <code class="docutils literal notranslate"><span class="pre">true</span></code>): chain each rung’s gap into the next
 rung’s <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>. This is only active for the dynamic
 Eliashberg solver (<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>); for a static
-ladder it has no effect, since <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> itself is dynamic-only.</p></li>
+ladder it has no effect, since <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> itself is dynamic-only.
+Under <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> the seed is only the start vector (the largest real part
+is reported at every rung); under a shift-invert method it also selects
+the eigenpair by its overlap with the previous rung’s gap (see
+<a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">summary_file</span></code> (default <code class="docutils literal notranslate"><span class="pre">&quot;lambda_vs_T.dat&quot;</span></code>): filename of the summary
 table written to <code class="docutils literal notranslate"><span class="pre">&lt;output_dir&gt;/&lt;summary_file&gt;</span></code>.</p></li>
 </ul>
@@ -1648,11 +1723,15 @@ ladder and a fingerprint of the shape/physics configuration
 files/<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> frequency/pairing). Resuming against a different
 ladder or configuration <strong>fails fast</strong> rather than mixing incompatible
 results; a manifest whose schema version predates the current one (bumped
-by the #86 tail-correction and #133 Fourier-sign changes) is likewise
-refused. The summary is written atomically after every rung and the
+by the #86 tail-correction, #133 Fourier-sign and #392 seed changes) is
+likewise refused, with a message naming the change – every older sweep,
+FLEX-only and static ones included. Start a fresh <code class="docutils literal notranslate"><span class="pre">output_dir</span></code>, or drop
+<code class="docutils literal notranslate"><span class="pre">--resume</span></code> <strong>and</strong> set <code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">false</span></code> to rerun the
+ladder in place. The summary is written atomically after every rung and the
 manifest when the sweep is established,
 so an interruption can never leave a truncated checkpoint. Without
-<code class="docutils literal notranslate"><span class="pre">--resume</span></code> a rerun starts fresh and overwrites the existing sweep
+resume (neither <code class="docutils literal notranslate"><span class="pre">--resume</span></code> nor <code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">true</span></code>) a rerun
+starts fresh and overwrites the existing sweep
 rung-by-rung (a warning is logged when it detects an existing sweep).</p>
 </li>
 </ul>
@@ -1687,7 +1766,10 @@ failed (<code class="docutils literal notranslate"><span class="pre">flex</span>
 <p>Missing floats (<code class="docutils literal notranslate"><span class="pre">Re_lambda</span></code>/<code class="docutils literal notranslate"><span class="pre">Im_lambda</span></code> when Eliashberg did not run or
 failed) print as <code class="docutils literal notranslate"><span class="pre">nan</span></code>; missing integer fields (<code class="docutils literal notranslate"><span class="pre">parity_match</span></code>,
 <code class="docutils literal notranslate"><span class="pre">flex_converged</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_iter</span></code>) print as <code class="docutils literal notranslate"><span class="pre">-1</span></code>. <code class="docutils literal notranslate"><span class="pre">error_stage</span></code> is
-<code class="docutils literal notranslate"><span class="pre">none</span></code> unless <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">error</span></code>.</p>
+<code class="docutils literal notranslate"><span class="pre">none</span></code> unless <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">error</span></code>. <code class="docutils literal notranslate"><span class="pre">parity_match</span></code> checks only the
+channel’s parity (the <code class="docutils literal notranslate"><span class="pre">match</span></code> column of the rung’s <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>); it
+does not show whether the leader stayed on the same branch as the previous
+rung (see <a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a> for how to check that).</p>
 </section>
 <section id="example">
 <h4>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h4>
@@ -4369,7 +4451,10 @@ filling target);</p></li>
 <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code> runs the eigenvalue leg only,
 as in the non-spin-orbital dynamic solver. <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> and
 <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> (a <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> of another spin-orbital dynamic
-run on the same grid) are supported.</p></li>
+run on the same grid) are supported. The seed is only the ARPACK start
+vector: the reported eigenvalue is the largest real part, as in an
+unseeded run, and on the dense branch (<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> at least the
+antisymmetric dimension minus one) the seed is ignored.</p></li>
 </ul>
 </section>
 <section id="id11">
@@ -4427,8 +4512,10 @@ gap layout, the definition of the weights, <code class="docutils literal notrans
 <span class="math notranslate nohighlight">\(4 \times 2\)</span> table below), <code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code>, <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> and, in
 flex mode, <code class="docutils literal notranslate"><span class="pre">flex_vertex_backward_error_max</span></code>. Then come
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">LM</span></code> (<code class="docutils literal notranslate"><span class="pre">LR</span></code> with <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>,
-<code class="docutils literal notranslate"><span class="pre">iteration</span></code> for the power iteration, with <code class="docutils literal notranslate"><span class="pre">_seed_overlap</span></code> appended when
-a seed orders the eigenpairs, <code class="docutils literal notranslate"><span class="pre">LR_retry</span></code> as described below), the leading
+<code class="docutils literal notranslate"><span class="pre">iteration</span></code> for the power iteration, <code class="docutils literal notranslate"><span class="pre">LR_retry</span></code> as described below;
+a <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> is only the start vector and does not change the
+label; earlier versions appended <code class="docutils literal notranslate"><span class="pre">_seed_overlap</span></code> to the label of a
+seeded run), the leading
 eigenvalue, and the table. The column layout is compatible with the table
 of the non-spin-orbital dynamic solver: the match column is the fifth
 column in both (<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> itself still refuses spin-orbital mode):</p>
@@ -4509,8 +4596,8 @@ solver selects the <code class="docutils literal notranslate"><span class="pre">
 repulsive (negative) dynamic eigenvalues grow with <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> and can fill that
 set. As in the non-spin-orbital dynamic solver, when that set cannot contain
 the largest real part (its largest real part is below its smallest
-magnitude; in particular when its leading eigenvalue is negative) and no
-seed is given, the solver re-solves once with <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>
+magnitude; in particular when its leading eigenvalue is negative), the
+solver, seeded or not, re-solves once with <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>
 (largest real part), logs a WARNING, writes <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection:</span>
 <span class="pre">LR_retry</span></code> and a note in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. Set <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>
 yourself to avoid the extra solve. When <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> reaches the

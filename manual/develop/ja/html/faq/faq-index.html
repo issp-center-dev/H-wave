@@ -74,7 +74,10 @@ FLEX の感受率を読み込むモード）では、ペアリング頂点はス
 <section id="lambda-1-t-c">
 <h3><span class="section-number">8.1.2. </span><span class="math notranslate nohighlight">\(\lambda\)</span>が 1 に達しないときの <span class="math notranslate nohighlight">\(T_c\)</span>の見積もり方<a class="headerlink" href="#lambda-1-t-c" title="Link to this heading">¶</a></h3>
 <p><strong>Q. 主要固有値が 1 に達しません。</strong><span class="math notranslate nohighlight">\(T_c\)</span><strong>をどう見積もればよいですか？</strong></p>
-<p>温度に対して連続的に追跡した1つの物理的ブランチについて<span class="math notranslate nohighlight">\(\lambda = 1\)</span>が成り立つのは、<strong>そのブランチ自身</strong>の不安定性を示すのであって、必ずしも
+<p>温度に対して連続的に追跡した1つの物理的ブランチについて<span class="math notranslate nohighlight">\(\lambda = 1\)</span>が成り立つのは（既定の<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>で報告される
+<span class="math notranslate nohighlight">\(\lambda\)</span>は各温度の実部最大で、1つのブランチに留まるとは限りません。
+1つのブランチを追跡するには shift-invert の方法と<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>を使います。
+<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>を参照）、<strong>そのブランチ自身</strong>の不安定性を示すのであって、必ずしも
 系全体の<span class="math notranslate nohighlight">\(T_c\)</span>ではありません。別のペアリングチャネルや、同じ
 チャネル内の別の対称性が、より高い温度で先に<span class="math notranslate nohighlight">\(\lambda = 1\)</span>に
 達する可能性があるからです。系の<span class="math notranslate nohighlight">\(T_c\)</span>は、いずれかの物理的
@@ -115,13 +118,15 @@ SCF の不動点が<span class="math notranslate nohighlight">\(\Sigma = 0\)</sp
 非エルミートであり、2つの実固有値が衝突して複素共役対に分裂する
 「例外点」を持つことがあります。そのため、FLEX の自己エネルギーが滑らかに
 変化していても、隣り合う温度の間で「主要」ブランチが不連続に飛ぶことが
-あります。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">seed_eigenvector</span></code>に隣接する計算の
-<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>を指定すると、1つの物理的なブランチ（例えば d 波
-モード）を温度掃引全体にわたって連続的に追跡しやすくなります。具体的には、
-固有値ソルバが実際に<strong>返した</strong>固有対（<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>、および
-シフトインバートを使う場合は <code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>で決まる範囲）の中から、
-単に代数的に最大の固有値ではなく、指定した固有ベクトルと最も重なりの
-大きい固有対を選びます。物理的なブランチがそもそも返された固有対の中に
+あります。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">seed_eigenvector</span></code>（隣接する計算の
+<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>）は固有値ソルバをその gap から始めます。既定の
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>ではシードは開始ベクトルにすぎず、報告する
+固有値はシードなしの実行と同じ実部最大のままです。shift-invert の方法では、
+さらに固有値ソルバが実際に<strong>返した</strong>固有対（<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>と
+<code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>で決まる範囲）の中から、単に代数的に最大の固有値ではなく、
+指定した固有ベクトルと最も重なりの大きい固有対を選びます。これが例外点を越えて
+1つの物理的なブランチ（例えば d 波モード）を追跡する方法です。そのブランチが
+そもそも返された固有対の中に
 なければ、<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を増やすか <code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>をその近傍に
 移すことで範囲内に入れる必要があります。仕組みの全体像は
 <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>を参照してください。</p>
@@ -157,7 +162,7 @@ SCF の不動点が<span class="math notranslate nohighlight">\(\Sigma = 0\)</sp
 を確認、<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-sigma-init"><span class="std std-ref">SCFループのウォームスタート（sigma_init）</span></a>）、「主要」固有対が段の間で対称性を
 静かに変えてしまう例外点でのブランチの切り替わり（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>）、そして IR 経路を使っている場合は <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>や FLEX <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>の
 分解能不足（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-ir"><span class="std std-ref">IR基底（sparse-ir）による松原軸の圧縮</span></a>）です。温度ラダー全体
-（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>）を1つずつ確認し、<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>を使って
+（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>）を1つずつ確認し、shift-invert の方法と <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>を使って
 1つの物理的ブランチを追跡できていることを確かめたうえで、そのくぼみを
 本物の非単調な効果として扱ってください。</p>
 </section>

@@ -182,7 +182,12 @@ Basic usage
     returned.
   - **The eigenvalue.** The eigenvalue reported is the largest real part of
     the requested channel, or NaN when ``hwave_sc`` did not converge (exit
-    status 3). ``status`` is then ``"not_converged"``. It is never the table
+    status 3). ``status`` is then ``"not_converged"``. One exception: a
+    dynamic run with a ``seed_eigenvector`` and a shift-invert method reports
+    the seed-tracked branch, and both readers (``read_pairing_eigenvalues``
+    and ``read_pairing_gap``) then set
+    ``meta["seed_tracked_branch"] = True`` (see :ref:`sc_seed_eigenvector`).
+    It is never the table
     maximum, whose rows may be of the other parity. ``parity_residual`` is a
     k-parity check of the gap only; no point-group (s/d) decomposition is
     made.

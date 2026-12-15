@@ -374,9 +374,12 @@ the selection criterion that produced the reported leading eigenvalue
 sector, the num_eigenvalues-independent criterion; <code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> = plain <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>
 largest magnitude; <code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code> = user <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> largest real part;
 <code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code> = the automatic largest-real re-solve when an unprojected
-<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> set held no positive channel eigenvalue; <code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code> = the
-tiny-operator dense largest-real path; <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>; or
-<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>); see
+<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> set held no positive channel eigenvalue, or its channel leader’s
+real part was below the set’s smallest magnitude (so the channel’s largest
+real part was not certified); <code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code> = the
+tiny-operator dense largest-real path; <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>;
+<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>; or <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> = no certified leader, the value is
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>); see
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>):
 <code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>
 (<code class="docutils literal notranslate"><span class="pre">true</span></code>), <code class="docutils literal notranslate"><span class="pre">bond_delta_r</span></code> / <code class="docutils literal notranslate"><span class="pre">bond_reverse</span></code> (the archive’s bond
@@ -407,7 +410,14 @@ carries one <code class="docutils literal notranslate"><span class="pre">#</span
 <span class="pre">even_k_odd_w=...</span> <span class="pre">odd_k_odd_w=...</span></code> header line (six decimals), the same four
 numbers as the <code class="docutils literal notranslate"><span class="pre">gap_sector_weights</span></code> npz key, followed by
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection=&lt;channel|combined_parity|none&gt;</span></code> and
-<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">&lt;LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration&gt;</span></code>.
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">&lt;LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged&gt;</span></code>.
+A seeded shift-invert run (<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> with <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span>
+<span class="pre">&quot;shift-invert-*&quot;</span></code>), where the seed selects the reported eigenpair by its
+overlap, also writes a note as a comment line of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> and,
+with the same text, in the npz key <code class="docutils literal notranslate"><span class="pre">eigenvalue_seed_branch</span></code>: the value is
+the seed-tracked branch, not necessarily the largest real part (see
+<a class="reference internal" href="../../tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>). Both are written only when a finite
+channel-matched leader is reported, and never by other runs.
 The
 <code class="docutils literal notranslate"><span class="pre">match</span></code> column of
 the per-eigenvalue table is named after that same sector:

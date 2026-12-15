@@ -220,7 +220,12 @@ that several q points share the maximum within <span class="math notranslate noh
 returned.</p></li>
 <li><p><strong>The eigenvalue.</strong> The eigenvalue reported is the largest real part of
 the requested channel, or NaN when <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> did not converge (exit
-status 3). <code class="docutils literal notranslate"><span class="pre">status</span></code> is then <code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>. It is never the table
+status 3). <code class="docutils literal notranslate"><span class="pre">status</span></code> is then <code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>. One exception: a
+dynamic run with a <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> and a shift-invert method reports
+the seed-tracked branch, and both readers (<code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code>
+and <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>) then set
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;seed_tracked_branch&quot;]</span> <span class="pre">=</span> <span class="pre">True</span></code> (see <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>).
+It is never the table
 maximum, whose rows may be of the other parity. <code class="docutils literal notranslate"><span class="pre">parity_residual</span></code> is a
 k-parity check of the gap only; no point-group (s/d) decomposition is
 made.</p></li>

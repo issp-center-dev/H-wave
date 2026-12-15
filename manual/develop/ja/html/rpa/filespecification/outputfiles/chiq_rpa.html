@@ -358,9 +358,11 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 （<code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>＝保存されたチャネルセクターに制限した対称性整合な解
 （<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>非依存の基準）、<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>＝素の<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>の絶対値
 最大、<code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code>＝利用者指定の<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>による実部最大、
-<code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code>＝非射影の<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>集合に正のチャネル固有値が無かったときの
-実部最大を求める自動再求解、<code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code>＝微小演算子の稠密な実部最大解、
-<code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>）です。
+<code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code>＝非射影の<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>集合に正のチャネル固有値が無かったとき、
+またはそのチャネルの主固有値の実部が集合の絶対値の最小値を下回った（チャネルの
+実部最大を保証できなかった）ときの、実部最大を求める自動再求解、<code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code>＝微小演算子の稠密な実部最大解、
+<code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>＝保証された主固有値が無く
+値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>）です。
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照）に
 加えて、<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>（<code class="docutils literal notranslate"><span class="pre">true</span></code>）、<code class="docutils literal notranslate"><span class="pre">bond_delta_r</span></code> /
 <code class="docutils literal notranslate"><span class="pre">bond_reverse</span></code>（アーカイブのボンドトポロジー。上記の
@@ -392,8 +394,14 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 1行持ちます。これは npz の<code class="docutils literal notranslate"><span class="pre">gap_sector_weights</span></code>キーと同じ4つの
 数値です。その直後に
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection=&lt;channel|combined_parity|none&gt;</span></code>の行、続いて
-<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">&lt;LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration&gt;</span></code>の行が
-続きます。固有値表の<code class="docutils literal notranslate"><span class="pre">match</span></code>列の見出しも同じセクターに従い、
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">&lt;LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged&gt;</span></code>の行が
+続きます。シード付きの shift-invert 実行（<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>と<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span>
+<span class="pre">&quot;shift-invert-*&quot;</span></code>。シードが重なりで報告する固有対を選びます）では、注記が
+<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>のコメント行として書かれ、同じ文が npz のキー
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_seed_branch</span></code>にも書かれます。その内容は、値がシードで追跡した
+ブランチであり、実部最大とは限らないことです（<a class="reference internal" href="../../tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>）。
+どちらも、有限のチャネル一致の主固有値を報告したときにだけ書かれ、ほかの実行では
+書かれません。固有値表の<code class="docutils literal notranslate"><span class="pre">match</span></code>列の見出しも同じセクターに従い、
 <code class="docutils literal notranslate"><span class="pre">match(1=channel</span> <span class="pre">even-frequency</span> <span class="pre">sector)</span></code>または
 <code class="docutils literal notranslate"><span class="pre">match(1=combined-parity</span> <span class="pre">sector;</span> <span class="pre">no</span> <span class="pre">even-frequency</span> <span class="pre">eigenpair)</span></code>と
 なります。<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>が<code class="docutils literal notranslate"><span class="pre">none</span></code>の場合（どちらのセクターにも

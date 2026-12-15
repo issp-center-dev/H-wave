@@ -212,7 +212,11 @@ q についての静的なピーク、q 点の経路に沿った静的な値、q
 保存された q の順で最初のものが返されます。</p></li>
 <li><p><strong>固有値。</strong> 報告される固有値は、指定したチャネルの固有値の実部の最大値であり、
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が収束しなかった場合（終了ステータス 3）は NaN です。そのとき
-<code class="docutils literal notranslate"><span class="pre">status</span></code>は<code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>です。表の最大値ではありません（表の行には
+<code class="docutils literal notranslate"><span class="pre">status</span></code>は<code class="docutils literal notranslate"><span class="pre">&quot;not_converged&quot;</span></code>です。例外として、<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>と
+shift-invert の方法を使った動的な計算はシードで追跡したブランチを報告し、
+どちらの読み込み関数（<code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code>と<code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>）も
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;seed_tracked_branch&quot;]</span> <span class="pre">=</span> <span class="pre">True</span></code>とします
+（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>）。表の最大値ではありません（表の行には
 逆のパリティのものも含まれます）。<code class="docutils literal notranslate"><span class="pre">parity_residual</span></code>はギャップの k に
 ついてのパリティを調べるだけで、点群（s/d）への分解は行いません。</p></li>
 <li><p><strong>FLEX の収束。</strong> FLEX は収束状態のファイル<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>を
