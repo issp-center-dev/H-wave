@@ -374,9 +374,12 @@ the selection criterion that produced the reported leading eigenvalue
 sector, the num_eigenvalues-independent criterion; ``"LM"`` = plain ``arnoldi``
 largest magnitude; ``"LR"`` = user ``spectral_shift`` largest real part;
 ``"LR_retry"`` = the automatic largest-real re-solve when an unprojected
-``"LM"`` set held no positive channel eigenvalue; ``"dense-LR"`` = the
-tiny-operator dense largest-real path; ``"shift-invert"``; or
-``"iteration"``); see
+``"LM"`` set held no positive channel eigenvalue, or its channel leader's
+real part was below the set's smallest magnitude (so the channel's largest
+real part was not certified); ``"dense-LR"`` = the
+tiny-operator dense largest-real path; ``"shift-invert"``;
+``"iteration"``; or ``"not-converged"`` = no certified leader, the value is
+``NaN``); see
 :ref:`Pairing channels of the dynamic solver <sc_dynamic_channels>`):
 ``bond_channels``
 (``true``), ``bond_delta_r`` / ``bond_reverse`` (the archive's bond
@@ -408,7 +411,14 @@ carries one ``# gap_sector_weights even_k_even_w=... odd_k_even_w=...
 even_k_odd_w=... odd_k_odd_w=...`` header line (six decimals), the same four
 numbers as the ``gap_sector_weights`` npz key, followed by
 ``# sector_selection=<channel|combined_parity|none>`` and
-``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration>``.
+``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged>``.
+A seeded shift-invert run (``seed_eigenvector`` with ``eigenvalue_method =
+"shift-invert-*"``), where the seed selects the reported eigenpair by its
+overlap, also writes a note as a comment line of ``eigenvalue.dat`` and,
+with the same text, in the npz key ``eigenvalue_seed_branch``: the value is
+the seed-tracked branch, not necessarily the largest real part (see
+:ref:`sc_seed_eigenvector`). Both are written only when a finite
+channel-matched leader is reported, and never by other runs.
 The
 ``match`` column of
 the per-eigenvalue table is named after that same sector:

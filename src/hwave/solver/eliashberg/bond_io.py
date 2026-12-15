@@ -758,6 +758,7 @@ def solve_dynamic_bond(input_dict):
     if leakage is not None:
         extra["bond_parity_leakage"] = float(leakage)
     extra.update(pole.npz_members())
+    extra.update(_ed.seed_branch_meta(eig_info))
     if use_ir:
         extra.update({"matsubara_basis": "ir", "ir_tol": axF.eps, "ir_wmax": axF.wmax,
                       "ir_L": axF.L, "bond_ir_fit_residual_rel": vertex.fit_residual_rel})
@@ -1084,6 +1085,7 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
                     meta["eigenvalue_selection"] = str(eigenvalue_selection)
                 if leakage is not None:
                     meta["bond_parity_leakage"] = float(leakage)
+                meta.update(_ed.seed_branch_meta(eig_info))
                 # issue #345: the FLEX final map's static RPA pole check (the
                 # vertex is re-dressed from that map's chibar), only past the
                 # pole

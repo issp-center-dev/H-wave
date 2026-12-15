@@ -400,14 +400,18 @@ This section controls the Eliashberg solver. Key parameters:
   symmetry-valid solve on that sector's own coordinates (``eigenvalue_selection =
   "LR_projected"``), whose largest-real eigenvalue is num_eigenvalues-
   independent; when it does not conserve the sector and a plain ``arnoldi`` set
-  holds no positive channel eigenvalue, the solver instead re-solves once with
+  holds no positive channel eigenvalue, or its channel leader's real part is
+  below the set's smallest magnitude (so a channel eigenvalue with a larger
+  real part may lie outside the set), the solver instead re-solves once with
   ``spectral_shift = "auto"`` (``"LR_retry"``). Both are recorded in
   ``eigenvalue_selection`` (see below). A user-supplied ``spectral_shift``
-  applies to the projected and the unprojected solve alike; a seeded
-  (eigenvector-continuation) run is
-  never re-solved, so a repulsive-dominant temperature scan should set
-  ``spectral_shift = "auto"`` for every point to keep the seeded continuation
-  consistent with the leading value.
+  applies to the projected and the unprojected solve alike. A seeded
+  (eigenvector-continuation, ``seed_eigenvector``) ``arnoldi`` run, such as
+  every rung after the first of ``hwave_tsweep``, gets the same projected
+  solve and the same automatic re-solve: the seed is only the ARPACK start
+  vector and does not change which eigenvalue is reported, the largest real
+  part. Setting ``spectral_shift = "auto"`` for a repulsive-dominant
+  temperature scan still saves the extra solve.
 - ``gpu``: ``true`` runs the kernel-apply (matvec/matmat, the FFT convolution)
   on the GPU (CuPy) for **both** ``frequency = "dynamic"`` and
   ``frequency = "static"`` (default ``false``). The eigensolver itself (ARPACK
@@ -734,15 +738,16 @@ contract.
   spin-orbital and projected dynamic solvers report every eigenvalue as 0 and
   converged at any dimension, with the selection ``"null-operator"`` (a
   projected dynamic run keeps ``"LR_projected"`` and says so in its
-  ``# eigenvalue listing`` line). An unseeded unprojected dynamic run
-  (shift-invert) on such a kernel still reports ``NaN`` with
-  ``eigen_converged = false`` and ``"not-converged"`` when its placeholder
-  vectors carry no channel parity; a seeded run reports 0 as an uncertified
-  continuation (``sector_selection = "none"``). On
+  ``# eigenvalue listing`` line). An unprojected dynamic run on such a
+  kernel (``arnoldi`` or shift-invert, seeded or not) still reports ``NaN``
+  with ``eigen_converged = false`` and ``"not-converged"`` when its
+  placeholder vectors carry no channel parity. On
   the static non-spin-orbital path with a parity-commuting kernel a failed
   global solve only empties the listing: the leader still comes from the
-  parity-sector solve. A seeded run (``seed_eigenvector``) follows its continuation branch by
-  design.
+  parity-sector solve. A seeded shift-invert run (``seed_eigenvector``)
+  reports the seed-tracked branch by design and says so in its outputs (see
+  :ref:`sc_seed_eigenvector`); a seeded ``arnoldi`` run reports the largest
+  real part like an unseeded one.
 - **The requested channel** (``pairing_type``). On the static
   non-spin-orbital path, when the kernel commutes with parity (the
   centrosymmetric case):
@@ -770,9 +775,9 @@ contract.
   own: the leader is the computed eigenpair that is dominantly of the
   requested parity, or ``NaN`` with ``eigen_converged = false`` if there is
   none -- never an opposite-parity value. The dynamic solvers select within
-  the channel as described in :ref:`sc_dynamic_channels` (an unseeded
-  eigenvalue run whose computed eigenpairs include none of the channel
-  reports ``NaN``), and the
+  the channel as described in :ref:`sc_dynamic_channels` (an eigenvalue
+  run whose computed eigenpairs include none of the channel reports
+  ``NaN``), and the
   spin-orbital solvers work on the antisymmetric space.
 - **A power iteration reports a value only when it converged.** The value is
   the *signed* Rayleigh quotient
@@ -904,7 +909,7 @@ the status refers to that channel. With the default ``solver_mode =
 largest-magnitude solve or the largest-real-part solve) failed on an
 operator too large for the dense fallback, or no eigenpair of the channel
 could be obtained (for the dynamic solver: no computed eigenpair of the
-channel, ``sector_selection = "none"``, in an unseeded run). With
+channel, ``sector_selection = "none"``). With
 ``solver_mode = "iteration"`` it is
 ``3`` whenever the iteration could not certify a value. With ``solver_mode
 = "both"`` the reported value, ``eigen_converged`` and the exit status
@@ -1018,10 +1023,37 @@ table only for the eigenvalue solver.
    leading eigenvalue of the dynamic eigenvalue solver when no computed
    eigenpair passed the requested channel match (``sector_selection =
    "none"``). Such a run now reports ``NaN`` with ``eigen_converged = false``
-   (unless seeded), and ``hwave_sc`` exits with status ``3``. Increase
+   and ``eigenvalue_selection = "not-converged"`` (seeded or not), and
+   ``hwave_sc`` exits with status ``3``. Increase
    ``num_eigenvalues``, or check that the kernel conserves the channel's
    parity -- more eigenvalues do not help a parity-mixing kernel (see
    :ref:`sc_dynamic_channels`).
+
+   **Seeded dynamic runs (issue #392).** With ``eigenvalue_method =
+   "arnoldi"`` (the default) a ``seed_eigenvector`` is now only the ARPACK
+   start vector: the reported eigenvalue is always the largest real part,
+   exactly as in an unseeded run. Earlier versions let the seed pick the
+   eigenpair it overlapped and skipped the projected channel solve and the
+   automatic largest-real re-solve, so a seeded run -- every rung after the
+   first of ``hwave_tsweep`` -- could report a negative leader while a
+   positive channel eigenvalue existed. **Rerun** dynamic ``hwave_tsweep``
+   ladders computed before this fix, standalone seeded ``arnoldi`` dynamic
+   runs made without a ``spectral_shift``, and unprojected dynamic runs
+   labelled ``eigenvalue_selection = "LM"`` (seeded or not: the per-channel
+   bound below can change their value). ``--resume`` is now
+   refused for every sweep directory written before the fix (manifest
+   version 3), FLEX-only and static sweeps included: start a fresh
+   ``output_dir``, or drop ``--resume`` and set ``[continuation] resume =
+   false``. To track one branch by its
+   overlap with the seed, use a shift-invert method (see
+   :ref:`sc_seed_eigenvector`). A seeded shift-invert run without a channel
+   eigenpair now reports ``NaN`` as well. The spin-orbital dynamic solver's
+   ``eigenvalue_selection`` no longer carries the ``_seed_overlap`` suffix.
+   Seeded or not, an unprojected ``which='LM'`` set whose channel leader has
+   a real part below the set's smallest magnitude is now re-solved for the
+   largest real part (``"LR_retry"``); earlier versions could report a
+   positive channel eigenvalue that was not the channel's largest real
+   part.
 
    **Dynamic projected listing.** For dynamic runs with ``eigenvalue_selection
    = "LR_projected"``, no ``spectral_shift`` and no automatic re-solve (the
@@ -1280,20 +1312,27 @@ mode writes:
    - ``sector_selection``: the sector this run selected in -- ``"channel"``,
      ``"combined_parity"`` or ``"none"``. On the power-iteration path it is
      the sector the iterates were projected onto; on the eigenvalue solver
-     modes, which never project, it is the stage the eigenpair reordering
-     matched with, and therefore what the ``match`` column of
-     ``eigenvalue.dat`` means. See the same subsection.
+     modes it is the stage the eigenpair reordering matched with (the
+     channel by construction for a projected solve, ``"LR_projected"``),
+     and therefore what the ``match`` column of ``eigenvalue.dat`` means. See the same subsection.
    - ``eigenvalue_selection``: which selection criterion produced the reported
      leading eigenvalue -- ``"LR_projected"`` (a symmetry-valid solve restricted
      to a conserved channel sector, the num_eigenvalues-independent criterion),
      ``"LM"`` (plain ``arnoldi``, largest magnitude), ``"LR"`` (``spectral_shift``
      set by the user, largest real part), ``"LR_retry"`` (the automatic
      largest-real re-solve when an unprojected ``"LM"`` set held no positive
-     channel eigenvalue, or could not contain the largest real part),
+     channel eigenvalue, or could not certify the channel's largest real part:
+     its channel leader's real part was below the set's smallest magnitude),
      ``"dense-LR"`` (the tiny-operator dense largest-real
-     path), ``"shift-invert"``, or ``"iteration"`` (the power iteration). Also
+     path), ``"shift-invert"``, ``"iteration"`` (the power iteration), or
+     ``"not-converged"`` (no certified leader: a failed solve, or no
+     computed eigenpair of the channel; the value is ``NaN``). Also
      written as the ``# eigenvalue_selection: ...`` header line of
      ``eigenvalue.dat``.
+   - ``eigenvalue_seed_branch`` (only in a seeded shift-invert run): a note
+     that the reported eigenpair is the seed-tracked branch, not necessarily
+     the largest real part; ``eigenvalue.dat`` carries the same note as a
+     comment line. See :ref:`sc_seed_eigenvector`.
 
 ``gap.dat``
    A single-frequency slice of the gap at the lowest positive Matsubara
@@ -1321,8 +1360,8 @@ outside it). That column is **named after the sector that matched** --
 ``match(1=combined-parity sector; no even-frequency eigenpair)`` when the
 fallback stage was used -- so a ``1`` never has to be guessed at. If none of
 the ``num_eigenvalues`` computed eigenpairs lies in either sector, the solver
-warns and falls back to the raw leading pair; increase ``num_eigenvalues`` or
-check ``pairing_type`` in that case. The power-iteration path (``solver_mode =
+warns and reports ``NaN`` with ``eigen_converged = false`` (see below);
+increase ``num_eigenvalues`` or check ``pairing_type`` in that case. The power-iteration path (``solver_mode =
 "iteration"``) likewise projects every iterate onto the channel sector when the
 kernel preserves it, onto the wider combined-parity sector when it preserves
 only that, and not at all when it preserves neither (each fallback is warned
@@ -1392,13 +1431,14 @@ the requested channel, and the weights say what it is instead.
    ``eigenvalue.dat``. When no computed eigenpair passed the requested channel
    match, even-frequency or combined-parity (``sector_selection = "none"``),
    either all retained eigenpairs are of the other channel or the kernel
-   mixes parity, and no channel-certified leader exists: an unseeded run
-   reports ``NaN`` with ``eigen_converged = false`` (exit status ``3``) and a
-   WARNING naming the cause. Increase ``num_eigenvalues``, or check that the
+   mixes parity, and no channel-certified leader exists: the run reports
+   ``NaN`` with ``eigen_converged = false`` and ``eigenvalue_selection =
+   "not-converged"`` (whatever criterion the solve used; exit status ``3``)
+   and a WARNING naming the cause. Increase ``num_eigenvalues``, or check that the
    kernel conserves the channel's parity (more eigenvalues do not help a
-   parity-mixing kernel). A seeded continuation (``seed_eigenvector``)
-   keeps the value of the branch it follows, with a WARNING that this value is
-   not certified for the channel.
+   parity-mixing kernel). A seeded run, ``arnoldi`` or shift-invert, is
+   treated the same way: an uncertified value is never recorded as
+   converged.
 
 .. note::
 
@@ -1422,12 +1462,16 @@ the requested channel, and the weights say what it is instead.
    instead with a ``spectral_shift``, after the re-solve, or from a dense
    diagonalization), as on the static sector solve; the comment line
    ``# eigenvalue listing: ...`` above the listing names which set it is. When the kernel does not conserve the sector, an unprojected
-   ``"LM"`` set holding no positive channel eigenvalue is re-solved **once** with
-   ``spectral_shift = "auto"`` (largest real part) as a best effort. Which
+   ``"LM"`` set is re-solved **once** with ``spectral_shift = "auto"``
+   (largest real part) when it holds no positive channel eigenvalue or when
+   its channel leader's real part is below the set's smallest magnitude (the
+   per-channel form of the bound above: every eigenvalue outside the set has
+   a smaller magnitude, hence a smaller real part). Which
    criterion was used is recorded as ``eigenvalue_selection`` --
    ``"LR_projected"``, ``"LM"``, ``"LR"`` (user ``spectral_shift``),
-   ``"LR_retry"`` (the automatic re-solve), ``"dense-LR"``, ``"shift-invert"``
-   or ``"iteration"`` -- both as an npz key and as the
+   ``"LR_retry"`` (the automatic re-solve), ``"dense-LR"``, ``"shift-invert"``,
+   ``"iteration"`` or ``"not-converged"`` (no certified leader, the value is
+   ``NaN``) -- both as an npz key and as the
    ``# eigenvalue_selection: ...`` header line of ``eigenvalue.dat``. Setting
    ``spectral_shift = "auto"`` up front avoids the extra solve on the
    unprojected path. The reference
@@ -1528,18 +1572,41 @@ frequency-dependent (non-Hermitian) kernel this can be fragile near an
 *exceptional point* — where two real eigenvalues collide and split into a
 complex-conjugate pair — so the "leading" branch may jump discontinuously
 between neighbouring temperatures even when the FLEX self-energy varies
-smoothly. To help follow one physical branch, set ``[eliashberg]
-seed_eigenvector`` to a ``gap_dynamic.npz`` written by a neighbouring run
-(e.g. the next-higher temperature): its gap is used as the ARPACK start
+smoothly. Set ``[eliashberg] seed_eigenvector`` to a ``gap_dynamic.npz``
+written by a neighbouring run (e.g. the next-higher temperature) to start
+the eigensolver from that gap. With ``eigenvalue_method = "arnoldi"`` (the
+default) the seed is **only** the ARPACK start vector, mixed with a small
+generic vector so that the seed cannot confine the solve to one symmetry
+sector. The reported eigenvalue is the largest real part, chosen exactly as
+in an unseeded run -- the projected channel solve, the automatic
+largest-real re-solve (``eigenvalue_selection = "LR_retry"``) and the
+``NaN`` of a run without a channel eigenpair all apply -- and the log says
+at INFO that the seed is used only as the start vector. A start vector may
+or may not speed up the solve; do not count on it. With a shift-invert
+method (``eigenvalue_method = "shift-invert-*"``) the seed is the start
 vector **and**, among the eigenpairs actually *returned* by the eigensolver
-(governed by ``num_eigenvalues`` and, on the shift-invert path,
-``sigma_shift``), to select the one whose eigenvector maximally overlaps it,
-rather than the algebraically largest one. If the physical branch is not
-among the returned eigenpairs at all, increase ``num_eigenvalues`` or move
-``sigma_shift`` near it. Stepping temperature down and feeding each run the
-previous ``gap_dynamic.npz`` helps track the same gap symmetry (e.g. the
-d-wave mode) across the sweep, though it is not a guarantee: too large a
-step between temperatures can still lose the physical branch. The seed must
+(governed by ``num_eigenvalues`` and ``sigma_shift``), selects the
+channel-matched one whose eigenvector maximally overlaps it, rather than the
+algebraically largest one. Such a run keeps ``eigenvalue_selection = "shift-invert"`` and records
+that the value is the seed-tracked branch: a comment line in
+``eigenvalue.dat`` and the ``eigenvalue_seed_branch`` member of
+``gap_dynamic.npz``. If no returned eigenpair passes the channel match, it
+reports ``NaN`` with ``eigen_converged = false`` like every other run. If
+the physical branch is not among the returned eigenpairs at all, increase
+``num_eigenvalues`` or move ``sigma_shift`` near it. With a shift-invert
+method, stepping temperature down and feeding each run the previous
+``gap_dynamic.npz`` helps track the same gap symmetry (e.g. the d-wave mode)
+across the sweep, though it is not a guarantee: too large a step between
+temperatures can still lose the physical branch. With ``arnoldi`` the
+reported leader can change branch between temperatures without any signal
+in the selection label. ``gap_sector_weights`` and the ``match`` column
+catch only a switch between parity sectors; to detect a switch within a
+sector, compare the overlap
+:math:`|\langle\Delta_i, \Delta_{i+1}\rangle| / (\|\Delta_i\|\,\|\Delta_{i+1}\|)`
+of consecutive ``gap_dynamic.npz`` files, the symmetry decomposition of
+``hwave.results.gap_symmetry`` (:ref:`results_symmetry`), or ``gap.dat``.
+``solver_mode = "iteration"`` ignores ``seed_eigenvector`` (the iteration
+starts from ``init_gap``) and logs so. The seed must
 share the run's ``CellShape`` and ``Nmat`` (a mismatch is a fail-fast error), so
 keep ``Nmat`` fixed across a continuation sweep; on the IR path the seed gap is
 refit onto the IR nodes automatically. ``[eliashberg] sigma_shift`` sets an
@@ -1565,7 +1632,12 @@ saved self-energy into this rung's FLEX via ``sigma_init`` (warm start) and
 the previous rung's dynamic gap into this rung's Eliashberg solve via
 ``seed_eigenvector`` (eigenvector continuation) -- automating the whole
 warm-start chain instead of cold-starting (and potentially landing on a
-different metastable solution) at every rung. This chaining does not
+different metastable solution) at every rung. With the default
+``eigenvalue_method = "arnoldi"`` the chained gap is only the next rung's
+start vector, so each rung reports its largest real part; with a
+shift-invert method it also selects the eigenpair that overlaps the
+previous rung's gap (one branch followed down the ladder, logged once at
+INFO and recorded in each rung's outputs). This chaining does not
 require the previous rung to have converged: any non-error rung whose seed
 files are present is used as the next rung's seed regardless of its FLEX
 convergence status, so inspect the summary's ``flex_converged`` column
@@ -1618,6 +1690,10 @@ The ``[continuation]`` section
   rung's ``seed_eigenvector``. This is only active for the dynamic
   Eliashberg solver (``[eliashberg] frequency = "dynamic"``); for a static
   ladder it has no effect, since ``seed_eigenvector`` itself is dynamic-only.
+  Under ``arnoldi`` the seed is only the start vector (the largest real part
+  is reported at every rung); under a shift-invert method it also selects
+  the eigenpair by its overlap with the previous rung's gap (see
+  :ref:`sc_seed_eigenvector`).
 - ``summary_file`` (default ``"lambda_vs_T.dat"``): filename of the summary
   table written to ``<output_dir>/<summary_file>``.
 
@@ -1657,11 +1733,15 @@ Three flags control the run:
   files/``[eliashberg]`` frequency/pairing). Resuming against a different
   ladder or configuration **fails fast** rather than mixing incompatible
   results; a manifest whose schema version predates the current one (bumped
-  by the #86 tail-correction and #133 Fourier-sign changes) is likewise
-  refused. The summary is written atomically after every rung and the
+  by the #86 tail-correction, #133 Fourier-sign and #392 seed changes) is
+  likewise refused, with a message naming the change -- every older sweep,
+  FLEX-only and static ones included. Start a fresh ``output_dir``, or drop
+  ``--resume`` **and** set ``[continuation] resume = false`` to rerun the
+  ladder in place. The summary is written atomically after every rung and the
   manifest when the sweep is established,
   so an interruption can never leave a truncated checkpoint. Without
-  ``--resume`` a rerun starts fresh and overwrites the existing sweep
+  resume (neither ``--resume`` nor ``[continuation] resume = true``) a rerun
+  starts fresh and overwrites the existing sweep
   rung-by-rung (a warning is logged when it detects an existing sweep).
 
 The three are distinct: **warm start** (``warm_start``/``seed_gap``) chains
@@ -1698,7 +1778,10 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 Missing floats (``Re_lambda``/``Im_lambda`` when Eliashberg did not run or
 failed) print as ``nan``; missing integer fields (``parity_match``,
 ``flex_converged``, ``flex_iter``) print as ``-1``. ``error_stage`` is
-``none`` unless ``status = error``.
+``none`` unless ``status = error``. ``parity_match`` checks only the
+channel's parity (the ``match`` column of the rung's ``eigenvalue.dat``); it
+does not show whether the leader stayed on the same branch as the previous
+rung (see :ref:`sc_seed_eigenvector` for how to check that).
 
 Example
 """"""""""""""""""""""""""""""
@@ -4327,7 +4410,10 @@ Scope
   ``eigenvalue_method = "arnoldi"``. ``"both"`` runs the eigenvalue leg only,
   as in the non-spin-orbital dynamic solver. ``spectral_shift`` and
   ``seed_eigenvector`` (a ``gap_dynamic.npz`` of another spin-orbital dynamic
-  run on the same grid) are supported.
+  run on the same grid) are supported. The seed is only the ARPACK start
+  vector: the reported eigenvalue is the largest real part, as in an
+  unseeded run, and on the dense branch (``num_eigenvalues`` at least the
+  antisymmetric dimension minus one) the seed is ignored.
 
 Refused combinations
 """"""""""""""""""""
@@ -4387,8 +4473,10 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
   :math:`4 \times 2` table below), ``pauli_leakage``, ``chi0q_mode`` and, in
   flex mode, ``flex_vertex_backward_error_max``. Then come
   ``# eigenvalue_selection: LM`` (``LR`` with ``spectral_shift``,
-  ``iteration`` for the power iteration, with ``_seed_overlap`` appended when
-  a seed orders the eigenpairs, ``LR_retry`` as described below), the leading
+  ``iteration`` for the power iteration, ``LR_retry`` as described below;
+  a ``seed_eigenvector`` is only the start vector and does not change the
+  label; earlier versions appended ``_seed_overlap`` to the label of a
+  seeded run), the leading
   eigenvalue, and the table. The column layout is compatible with the table
   of the non-spin-orbital dynamic solver: the match column is the fifth
   column in both (``hwave_tsweep`` itself still refuses spin-orbital mode):
@@ -4456,8 +4544,8 @@ solver selects the ``num_eigenvalues`` eigenvalues of largest magnitude. The
 repulsive (negative) dynamic eigenvalues grow with ``Nmat`` and can fill that
 set. As in the non-spin-orbital dynamic solver, when that set cannot contain
 the largest real part (its largest real part is below its smallest
-magnitude; in particular when its leading eigenvalue is negative) and no
-seed is given, the solver re-solves once with ``spectral_shift = "auto"``
+magnitude; in particular when its leading eigenvalue is negative), the
+solver, seeded or not, re-solves once with ``spectral_shift = "auto"``
 (largest real part), logs a WARNING, writes ``eigenvalue_selection:
 LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift = "auto"``
 yourself to avoid the extra solve. When ``num_eigenvalues`` reaches the

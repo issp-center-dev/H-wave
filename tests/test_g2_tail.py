@@ -963,8 +963,9 @@ class TestTsweepG2TailFingerprint(unittest.TestCase):
         import hwave.tsweep as ts
         # exact schema version: a silent bump would strand every existing
         # sweep, a silent revert would resurrect a mixing bug (2 = the #86
-        # tail-correction flip, 3 = the #133 Fourier-sign alignment)
-        self.assertEqual(ts._MANIFEST_VERSION, 3)
+        # tail-correction flip, 3 = the #133 Fourier-sign alignment,
+        # 4 = the #392 seed_eigenvector fix)
+        self.assertEqual(ts._MANIFEST_VERSION, 4)
         old_manifest = {"version": 1, "ladder": [1.0], "fingerprint": "x"}
         with self.assertRaises(ValueError) as cm:
             ts._validate_resume(old_manifest, [1.0], "x")

@@ -900,6 +900,72 @@ class TestPostProcessingRuns(unittest.TestCase):
         finally:
             shutil.rmtree(flex_dir, ignore_errors=True)
 
+    def test_seeded_run_reports_the_unseeded_leader(self):
+        """Issue #392 through the bond post-processing entry: a singlet run
+        seeded with an IN-SECTOR gap that is orthogonal to the leader (a
+        random even-frequency singlet state with the leader projected out)
+        reports the unseeded run's largest-real leader, selection and gap.
+        The seed reaches the projected solve as a real start vector (no
+        "no part in the sector" fallback). Before the fix the seed ordered
+        the eigenpairs by overlap and the run reported another eigenvalue."""
+        import logging
+        import hwave.sc as sc
+        from hwave.solver.eliashberg import dynamic as ed
+        flex_dir = tempfile.mkdtemp()
+        outs = [tempfile.mkdtemp() for _ in range(3)]
+        try:
+            _run_gate_1orb(flex_dir, nmat=64)
+            lam0 = sc.calc_eliashberg(_sc_input(flex_dir, outs[0], 0.5, 64,
+                                                (4, 4, 1)))
+            ref = os.path.join(outs[0], "gap_dynamic.npz")
+            with np.load(ref) as d:
+                z = {k: np.array(d[k]) for k in d.files}
+            sel0, gap0 = str(z["eigenvalue_selection"]), z["gap"]
+            rng = np.random.default_rng(392)
+            r = rng.standard_normal(gap0.shape) + 1j * rng.standard_normal(gap0.shape)
+            s = np.asarray(ed._project_parity_dynamic(r, "singlet"))
+            u = gap0.ravel() / np.linalg.norm(gap0)
+            s = s - np.vdot(u, s.ravel()) * u.reshape(gap0.shape)
+            self.assertLess(abs(np.vdot(u, s.ravel())) / np.linalg.norm(s), 1e-12)
+            z["gap"] = s
+            seed = os.path.join(outs[1], "seed.npz")
+            np.savez(seed, **z)
+
+            lg = logging.getLogger("qlms.eliashberg_dynamic")
+            msgs = []
+
+            class _Collect(logging.Handler):
+                def emit(self, record):
+                    msgs.append(record.getMessage())
+            h = _Collect()
+            h.setLevel(logging.INFO)
+            prev = lg.level
+            lg.addHandler(h)
+            lg.setLevel(logging.INFO)
+            try:
+                lam1 = sc.calc_eliashberg(_sc_input(flex_dir, outs[2], 0.5, 64,
+                                                    (4, 4, 1),
+                                                    seed_eigenvector=seed))
+            finally:
+                lg.removeHandler(h)
+                lg.setLevel(prev)
+            with np.load(os.path.join(outs[2], "gap_dynamic.npz")) as d:
+                sel1, gap1 = str(d["eigenvalue_selection"]), np.array(d["gap"])
+            self.assertTrue(np.isfinite(lam0))
+            self.assertEqual(sel0, "LR_projected")
+            self.assertAlmostEqual(lam1, lam0, delta=1e-8 * max(1.0, abs(lam0)))
+            self.assertEqual(sel1, sel0)
+            ov = abs(np.vdot(gap0.ravel(), gap1.ravel())) / (
+                np.linalg.norm(gap0) * np.linalg.norm(gap1))
+            self.assertGreater(ov, 1.0 - 1e-6)
+            # the seed reached the projected solve as a real start vector
+            self.assertFalse(any("no part in the" in m for m in msgs), msgs)
+            self.assertTrue(any("only as the ARPACK start vector" in m
+                                for m in msgs), msgs)
+        finally:
+            for d in [flex_dir] + outs:
+                shutil.rmtree(d, ignore_errors=True)
+
     @staticmethod
     def _solve_lambda_gap(sc, flex_dir, out, kw):
         lam = sc.calc_eliashberg(_sc_input(flex_dir, out, 0.5, 64, (4, 4, 1), **kw))

@@ -527,6 +527,56 @@ def test_resume_rejects_unknown_manifest_version(monkeypatch, tmp_path):
         ts.run(base, base_dir=str(tmp_path), resume=True)
 
 
+def test_resume_refuses_a_sweep_from_before_the_seed_fix(monkeypatch,
+                                                         tmp_path):
+    """Issue #392 changed which eigenvalue a seeded dynamic rung reports (the
+    seed is only the arnoldi start vector now): a version-3 manifest's rungs
+    may hold the old seed-selected values, so resuming one is refused with
+    an actionable message, and the manifest records version 4."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    ts.run(base, base_dir=str(tmp_path))
+    manifest = os.path.join(tmp_path, "sweep", ts.MANIFEST_NAME)
+    with open(manifest) as f:
+        data = json.load(f)
+    assert ts._MANIFEST_VERSION == 4
+    assert data["version"] == 4
+    data["version"] = 3
+    with open(manifest, "w") as f:
+        json.dump(data, f)
+    with pytest.raises(ValueError) as exc:
+        ts.run(base, base_dir=str(tmp_path), resume=True)
+    msg = str(exc.value)
+    assert "version mismatch" in msg
+    assert "seed_eigenvector" in msg and "392" in msg
+    # correct for every version-3 sweep (FLEX-only and static ones too): no
+    # claim that the rungs themselves are incompatible
+    assert "cannot be mixed" not in msg
+    assert "not resumed" in msg
+    assert "fresh output_dir" in msg
+    # the remedy works for a config-driven resume as well
+    assert "--resume" in msg and "[continuation] resume = false" in msg
+
+
+@pytest.mark.parametrize("method, expect", [
+    ("shift-invert-gmres", True), ("arnoldi", False), (None, False)])
+def test_seeded_shift_invert_ladder_logs_the_branch_tracking(
+        monkeypatch, tmp_path, caplog, method, expect):
+    """A seeded shift-invert ladder reports the seed-tracked branch, not the
+    largest real part: hwave_tsweep says so once at INFO."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    if method is not None:
+        base["eliashberg"]["eigenvalue_method"] = method
+    with caplog.at_level(logging.INFO, logger="qlms.tsweep"):
+        ts.run(base, base_dir=str(tmp_path))
+    hits = [r for r in caplog.records
+            if "seed-tracked branch" in r.getMessage()]
+    assert len(hits) == (1 if expect else 0)
+    if expect:
+        assert hits[0].levelno == logging.INFO
+
+
 def test_summary_roundtrip_and_atomic(tmp_path):
     p = str(tmp_path / "lambda_vs_T.dat")
     rows = [

@@ -811,6 +811,25 @@ def solve_dynamic_so(input_dict):
     gap_shape = basis.shape
     seed_path = eli.get("seed_eigenvector")
     seed_full = load_seed(seed_path, gap_shape) if seed_path else None
+    if seed_full is not None:
+        # what the seed does (issue #392), as dynamic.run_leading_eigenproblem
+        # says it for the non-spin-orbital solver
+        if solver_mode == "iteration":
+            logger.info(
+                "Spin-orbital dynamic Eliashberg: solver_mode = \"iteration\" "
+                "ignores seed_eigenvector (the iteration starts from init_gap).")
+        elif num_eigenvalues >= basis.dim - 1:
+            logger.info(
+                "Spin-orbital dynamic Eliashberg: seed_eigenvector is ignored on "
+                "the dense branch (num_eigenvalues = %d >= dim - 1 = %d of the "
+                "antisymmetric space): the complete spectrum is diagonalized and "
+                "the largest real part is reported.", num_eigenvalues,
+                basis.dim - 1)
+        else:
+            logger.info(
+                "Spin-orbital dynamic Eliashberg: seed_eigenvector is used only "
+                "as the ARPACK start vector; the reported eigenvalue is the "
+                "largest real part, as in an unseeded run.")
 
     # --- solve ---
     eigenvalues_eig = eig_weights = match = sz_weights = None
@@ -853,11 +872,15 @@ def solve_dynamic_so(input_dict):
                 "power-iteration cross-check is skipped.")
         eigen_converged = True
         seed_red = basis.to_reduced(seed_full) if seed_full is not None else None
+        # Issue #392: the seed (seed_eigenvector) is ONLY the ARPACK start
+        # vector. It does not order the eigenpairs and does not exempt the
+        # run from the largest-real re-solve, so a seeded run reports the
+        # eigenvalue an unseeded one reports (the largest real part, #316).
         sel_info = {}
         vals, vecs = _so_solve_eigenvalue(
             A, basis, num_eigenvalues, eigenvalue_method,
             sigma_shift=eli.get("sigma_shift"), spectral_shift=spectral_shift,
-            seed_vec=seed_red, map_back=False, info_out=sel_info)
+            map_back=False, info_out=sel_info, start_vec=seed_red)
         selection = "LR" if spectral_shift is not None else "LM"
         if sel_info.get("selection") == "not-converged":
             # the NaN sentinel of a failed largest-real-part solve
@@ -878,11 +901,8 @@ def solve_dynamic_so(input_dict):
         elif sel_info.get("selection") == "dense-LR" and spectral_shift is None:
             # the complete dense spectrum, selected by the largest real part
             selection = "dense-LR"
-        if seed_red is not None and selection != "not-converged":
-            # (a failed solve is labelled "not-converged" whatever the seed)
-            selection += "_seed_overlap"
         # As in the non-spin-orbital dynamic solver: a plain which='LM' set
-        # (no spectral_shift, no seed, and not every eigenpair returned)
+        # (no spectral_shift, and not every eigenpair returned; seeded or not)
         # whose leading eigenvalue is negative may have lost the physical
         # leading eigenvalue to large repulsive ones, which grow with Nmat;
         # re-solve ONCE with spectral_shift = "auto" (largest real part) on
@@ -909,7 +929,7 @@ def solve_dynamic_so(input_dict):
                 vals, vecs = _so_solve_eigenvalue(
                     A, basis, num_eigenvalues, eigenvalue_method,
                     sigma_shift=eli.get("sigma_shift"), spectral_shift="auto",
-                    seed_vec=None, map_back=False, info_out=retry_info)
+                    map_back=False, info_out=retry_info, start_vec=seed_red)
                 retry_selection = retry_info.get("selection")
                 vals_retry = np.asarray(vals)
                 if (retry_selection == "not-converged" or not vals_retry.size

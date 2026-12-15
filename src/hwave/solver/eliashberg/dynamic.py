@@ -537,7 +537,8 @@ def _channel_sector_basis(gap_shape, pairing_type):
 
 
 def _solve_channel_projected(matvec, vec_size, gap_shape, pairing_type,
-                             num_eigenvalues, spectral_shift=None):
+                             num_eigenvalues, spectral_shift=None,
+                             start_vec=None):
     """Largest-real eigenpair of the kernel restricted to the channel sector.
 
     Issue #202: a plain ``which='LM'`` ARPACK set asks for the eigenvalues of
@@ -572,6 +573,12 @@ def _solve_channel_projected(matvec, vec_size, gap_shape, pairing_type,
     ``matvec`` applies the kernel to a flat full-size vector of length
     ``vec_size``.
 
+    ``start_vec`` (flat, full size, optional) is an eigenvector-continuation
+    seed (issue #392): its part in the sector is the ARPACK start vector of
+    the sector solve, and nothing else -- it does not change which
+    eigenvalue is selected. A seed with no sector part (below ``1e-8`` of its
+    norm) starts the solve from the generic vector, as an unseeded one.
+
     Returns the same ``(eigenvalue, eigenvector, info)`` triple as
     ``eliashberg.eigen._solve_leading``, with the eigenvectors (``info["eigenvectors"]``,
     columns) lifted back to the full flat gap space, so the caller reorders and
@@ -597,13 +604,25 @@ def _solve_channel_projected(matvec, vec_size, gap_shape, pairing_type,
 
     logger.info("projected channel solve on the '%s' sector coordinates "
                 "(dimension %d of %d)", pairing_type, dim, vec_size)
+    start_red = None
+    if start_vec is not None:
+        s_full = np.asarray(start_vec).ravel()
+        s_norm = float(np.linalg.norm(s_full))
+        if s_norm > 0.0 and np.isfinite(s_norm):
+            c = to_reduced(s_full)
+            if float(np.linalg.norm(c)) > 1.0e-8 * s_norm:
+                start_red = c
+            else:
+                logger.info("the continuation seed has no part in the '%s' "
+                            "channel sector; the sector solve starts "
+                            "unseeded", pairing_type)
     # warn_negative_leading=False: the shared driver certifies the largest
     # real part itself (the LM bound and its re-solve), and in a sector a
     # negative leader is the channel's own (repulsive) answer
     eigenvalue, cvec, info = _solve_leading(
         make_reduced, dim, "arnoldi", num_eigenvalues=num_eigenvalues,
         spectral_shift=spectral_shift, seed_vec=None,
-        warn_negative_leading=False)
+        warn_negative_leading=False, start_vec=start_red)
     cvecs = info.get("eigenvectors")
     if cvecs is not None:
         cvecs = np.asarray(cvecs)
@@ -1702,18 +1721,38 @@ def _load_seed_gap(eli_param, gap_shape, use_ir, axF, nmat):
     return np.ascontiguousarray(gap).astype(complex).ravel()
 
 
+# The eigenvalue.dat note (and the gap_dynamic.npz ``eigenvalue_seed_branch``
+# member) of a seeded shift-invert run, where the seed selects the reported
+# eigenpair by its overlap (issue #392 review).
+SEED_BRANCH_NOTE = (
+    "eigenvalue selection: seed_eigenvector with a shift-invert method -- the "
+    "reported eigenpair is the returned channel-matched eigenpair that "
+    "overlaps the seed most (the seed-tracked branch), NOT necessarily the "
+    "largest real part")
+
+
+def seed_branch_meta(info):
+    """The gap_dynamic.npz member recording a seed-tracked eigenvalue:
+    ``{"eigenvalue_seed_branch": SEED_BRANCH_NOTE}`` when
+    ``run_leading_eigenproblem``'s ``info_out`` says the seed selected the
+    reported eigenpair, else ``{}``."""
+    if info and info.get("seed_tracked_branch"):
+        return {"eigenvalue_seed_branch": SEED_BRANCH_NOTE}
+    return {}
+
+
 def build_seed(eli_param, pairing_type, norb, kx, ky, kz, gap_shape, use_ir, axF, nmat):
     """The static init_gap form factor broadcast flat over the frequency
     axis (normalized), and the optional eigenvector-continuation seed.
 
     ``seed_vec`` is an optional eigenvector-continuation seed: a
     ``gap_dynamic.npz`` from a neighbouring run (e.g. the next
-    temperature). Used as the ARPACK start vector AND to pick the
-    eigenpair that overlaps it -- tracking one physical branch across an
-    exceptional point of the non-Hermitian kernel, where the
-    algebraically-largest eigenvalue can jump between a real and a
-    complex branch. On the IR path the (uniform-grid) seed gap is refit
-    onto the IR fermionic nodes so it lives in the same eigenvector
+    temperature). With ``eigenvalue_method = "arnoldi"`` it is ONLY the
+    ARPACK start vector (issue #392): the reported eigenvalue is the largest
+    real part, as in an unseeded run. With a shift-invert method it is the
+    start vector AND picks the eigenpair that overlaps it (tracking one
+    branch of the non-Hermitian kernel). On the IR path the (uniform-grid)
+    seed gap is refit onto the IR fermionic nodes so it lives in the same eigenvector
     space.
     """
     from hwave.solver.eliashberg.config import _resolve_init_gap
@@ -1765,8 +1804,11 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     independent Tc criterion), ``"LM"`` (plain arnoldi, largest magnitude),
     ``"LR"`` (user ``spectral_shift``, largest real part), ``"LR_retry"`` (the
     automatic largest-real re-solve when an unprojected ``"LM"`` set held no
-    positive channel eigenvalue), ``"dense-LR"`` (the tiny-operator dense
-    largest-real path), ``"shift-invert"``, or ``"iteration"`` -- and
+    positive channel eigenvalue or could not certify the channel's largest
+    real part), ``"dense-LR"`` (the tiny-operator dense largest-real path),
+    ``"shift-invert"`` (with a seed: the seed-tracked branch), ``"iteration"``,
+    or ``"not-converged"`` (no certified leader: a failed solve or no
+    computed channel eigenpair; ``lam`` is NaN) -- and
     ``leakage`` is the measured
     combined-parity cross-sector leakage as a float, or ``None`` when no probe
     ran (the ``"warn"`` policy on the non-iteration solver modes),
@@ -1776,12 +1818,14 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     ``"combined_parity"`` (the wider antisymmetry sector, used when the kernel
     does not conserve the frequency parity) or ``"none"``. On the iteration
     path it is the sector the iterates were projected onto; on the eigenvalue
-    solver family, which never projects, it is the stage
-    ``_reorder_eigenpairs_by_parity_dynamic`` matched with -- and therefore
-    what the ``match`` column of ``eigenvalue.dat`` means.
+    solver family it is the stage ``_reorder_eigenpairs_by_parity_dynamic``
+    matched with (the channel by construction for ``"LR_projected"``) -- and
+    therefore what the ``match`` column of ``eigenvalue.dat`` means.
 
     ``info_out`` (a dict, optional) is updated with ``eigen_converged``
-    (bool), ``n_iter``, ``two_cycle`` and the resolved ``spectral_shift`` of
+    (bool), ``seed_tracked_branch`` (bool: a seeded shift-invert run whose
+    seed selected the reported eigenpair, see ``SEED_BRANCH_NOTE``),
+    ``n_iter``, ``two_cycle`` and the resolved ``spectral_shift`` of
     the power iteration (``None`` for the eigenvalue solver family). The
     return arity is unchanged on purpose. ``eigen_converged`` is False in
     three cases, all with ``lam`` = NaN: a power iteration
@@ -1789,11 +1833,12 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     iteration cap, a detected sign-alternating two-cycle (a negative
     dominant eigenvalue) or a failed Rayleigh check -- with ``gap_w`` its
     last iterate; a failed eigenvalue solve (``eigenvalue_selection =
-    "not-converged"``), with a placeholder ``gap_w``; and an unseeded
-    eigenvalue run in which no computed eigenpair passed the requested
-    channel's (even-frequency or combined-parity) match (``sector_selection
-    = "none"``), with ``gap_w`` a computed eigenvector not certified for the
-    channel. None of these ``gap_w`` is the channel's eigenvector.
+    "not-converged"``), with a placeholder ``gap_w``; and an eigenvalue
+    run (any method, seeded or not) in which no computed eigenpair passed
+    the requested channel's (even-frequency or combined-parity) match
+    (``sector_selection = "none"``, ``eigenvalue_selection =
+    "not-converged"``), with ``gap_w`` a computed eigenvector not certified
+    for the channel. None of these ``gap_w`` is the channel's eigenvector.
     A converged iteration reports the SIGNED Rayleigh eigenvalue of its
     iterate. Without an ``[eliashberg] spectral_shift`` the iteration runs
     with ``spectral_shift = "auto"`` (``"none"`` keeps it unshifted).
@@ -1824,6 +1869,9 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     eigenvalue_method = eli_param.get("eigenvalue_method", "arnoldi")
     num_eigenvalues = eli_param.get("num_eigenvalues", 10)
     max_iter = eli_param.get("max_iter", 1000)
+    # whether the seed orders the eigenpairs by its overlap (shift-invert
+    # only; on the arnoldi path it is the start vector alone, issue #392)
+    seed_orders = seed_vec is not None and eigenvalue_method != "arnoldi"
     alpha = eli_param.get("alpha", 0.5)
     tol = eli_param.get("convergence_tol", 1.0e-5)
 
@@ -1860,8 +1908,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     # meaning change must be labelled in the output, not just logged.
     eigenvalue_note = None
     # The sector this run selected in: the one the power iteration projected
-    # its iterates onto, or -- on the eigenvalue solver family, which never
-    # projects -- the stage the eigenpair reordering matched with.
+    # its iterates onto, or -- on the eigenvalue solver family -- the stage
+    # the eigenpair reordering matched with.
     sector_selection = "none"
     # Which selection criterion produced the reported leading eigenvalue, for
     # the outputs (issue #202): "LR_projected" (projected solve on a conserved
@@ -1874,6 +1922,12 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     # only the power iteration can end without one (see info_out)
     eigen_converged = True
     iter_record = {}
+    # True when the seed selected the reported eigenpair (shift-invert only)
+    seed_tracked_branch = False
+    if seed_vec is not None and solver_mode == "iteration":
+        logger.info(
+            "%s: solver_mode = \"iteration\" ignores seed_eigenvector (the "
+            "iteration starts from init_gap).", logger_label)
     if solver_mode == "iteration":
         # Mirror the static _solve_iteration: project every iterate onto the
         # requested sector so numerical noise cannot let the power iteration
@@ -1971,10 +2025,31 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # num_eigenvalues. The fix is a symmetry-valid PROJECTED solve on that
         # sector (its largest-real eigenpair is num_eigenvalues-independent),
         # mirroring what the power iteration does with project_fn. Only the
-        # plain arnoldi method benefits, and a seeded run tracks a continuation
-        # branch on purpose, so neither shift-invert nor a seeded run projects.
+        # plain arnoldi method benefits, so shift-invert does not project.
+        #
+        # Issue #392: on the arnoldi path an eigenvector-continuation seed
+        # (seed_eigenvector, hwave_tsweep's seed_gap) is ONLY the ARPACK
+        # start vector. It must not change which eigenvalue is reported (the
+        # largest real part, #316), so a seeded arnoldi run takes exactly the
+        # unseeded path -- projected solve, the shared driver's LM -> LR
+        # re-solve, and the "no positive channel eigenvalue" re-solve. Only
+        # shift-invert keeps the seed's historical role of ordering the
+        # eigenpairs by their overlap with it (seed_orders).
+        arnoldi_start = (seed_vec if seed_vec is not None
+                         and eigenvalue_method == "arnoldi" else None)
+        if arnoldi_start is not None:
+            logger.info(
+                "%s: seed_eigenvector is used only as the ARPACK start vector; "
+                "the reported eigenvalue is the largest real part, as in an "
+                "unseeded run.", logger_label)
+        elif seed_orders:
+            logger.info(
+                "%s: seed_eigenvector with eigenvalue_method = %r: the "
+                "reported eigenpair is the returned one that overlaps the "
+                "seed most (the seed-tracked branch), not necessarily the "
+                "largest real part.", logger_label, eigenvalue_method)
         channel_valid = False
-        if eigenvalue_method == "arnoldi" and seed_vec is None:
+        if eigenvalue_method == "arnoldi":
             A_probe, _ = make_operator()
             channel_leak = _channel_leakage(A_probe, gap_shape, pairing_type)
             channel_valid = _channel_projection_is_valid(
@@ -1988,7 +2063,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             # sector_selection is the channel by construction.
             eigenvalue, sigma_flat, info = _solve_channel_projected(
                 matvec, vec_size, gap_shape, pairing_type, num_eigenvalues,
-                spectral_shift=user_spectral_shift)
+                spectral_shift=user_spectral_shift, start_vec=arnoldi_start)
             eigenvalues_all = info.get("eigenvalues")
             vecs_all = info.get("eigenvectors")
             if eigenvalues_all is not None and vecs_all is not None:
@@ -2016,22 +2091,27 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                         else eigenvalue_note + "\n" + listing_note)
         else:
             # Unprojected solve: the general multi-orbital case (the kernel does
-            # not conserve the channel) or a seeded / shift-invert run. Here the
-            # raw largest-real leading is already num_eigenvalues-independent,
-            # and picking the first parity match is the documented best effort.
-            # A plain which='LM' set that holds no positive channel eigenvalue
-            # is re-solved ONCE with spectral_shift="auto" (which='LR'); a user
-            # spectral_shift already used which='LR', and a seeded run is left
-            # alone by design, so neither is re-solved.
-            retry_eligible = (user_spectral_shift is None and seed_vec is None
+            # not conserve the channel) or a shift-invert run. The channel
+            # leader is the first parity match of the returned set. A plain
+            # which='LM' set is re-solved ONCE with spectral_shift="auto"
+            # (which='LR') when the shared driver's global bound fails, when
+            # it holds no positive channel eigenvalue, or when its channel
+            # leader fails the per-channel bound (Re < the set's smallest
+            # |lambda|; review I1, below); a user
+            # spectral_shift already used which='LR', and shift-invert is not
+            # an LM solve, so neither is re-solved. A seeded arnoldi run is
+            # re-solved like an unseeded one (issue #392), the seed staying
+            # its start vector.
+            retry_eligible = (user_spectral_shift is None
                               and eigenvalue_method == "arnoldi")
             eigenvalue, sigma_flat, info = _solve_leading(
                 make_operator, vec_size, eigenvalue_method,
                 num_eigenvalues=num_eigenvalues,
                 sigma_shift=eli_param.get("sigma_shift"),
                 spectral_shift=user_spectral_shift,
-                seed_vec=seed_vec,
-                warn_negative_leading=not retry_eligible)
+                seed_vec=seed_vec if seed_orders else None,
+                warn_negative_leading=not retry_eligible,
+                start_vec=arnoldi_start)
             eigenvalues_all = info.get("eigenvalues")
             vecs_all = info.get("eigenvectors")
             # Promote the eigenpair in the channel's sector so the reported
@@ -2062,7 +2142,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 eigenvalue_note = (retry_note if not eigenvalue_note
                                    else eigenvalue_note + "\n" + retry_note)
 
-            if (eigenvalue_selection == "LM" and seed_vec is None
+            if (eigenvalue_selection == "LM" and not seed_orders
                     and eigenvalues_all is not None):
                 vals_arr = np.asarray(eigenvalues_all)
                 scale = float(np.max(np.abs(vals_arr))) if vals_arr.size else 0.0
@@ -2071,21 +2151,48 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                             or eigenvalue_match is None
                             or not bool(np.any(eigenvalue_match)))
                 leading_re = float(np.real(eigenvalue))
-                if no_match or leading_re < -neg_tol:
-                    logger.warning(
-                        "%s: arnoldi (which='LM', num_eigenvalues=%d) returned "
-                        "no positive '%s' eigenvalue (leading Re(lambda) = "
-                        "%.4g); re-solving with spectral_shift = \"auto\" "
-                        "(largest real part) -- set [eliashberg] spectral_shift "
-                        "= \"auto\" or use solver_mode = \"iteration\" to avoid "
-                        "the extra solve",
-                        logger_label, num_eigenvalues, pairing_type, leading_re)
+                # The per-channel form of the LM bound (review I1): every
+                # eigenvalue outside the LM set has |lambda| <= m_min, hence
+                # Re(lambda) <= m_min, so the channel-matched leader is the
+                # channel's largest real part only when its own real part is
+                # >= m_min. The shared driver's bound certifies the largest
+                # real part of the WHOLE operator, which on this unprojected
+                # path can belong to another sector.
+                m_min = (float(np.min(np.abs(vals_arr))) if vals_arr.size
+                         else 0.0)
+                tol_c = 1.0e-10 * max(1.0, scale)
+                negative = leading_re < -neg_tol
+                uncertified = (not no_match and not negative
+                               and leading_re < m_min - tol_c)
+                if no_match or negative or uncertified:
+                    if uncertified:
+                        logger.warning(
+                            "%s: arnoldi (which='LM', num_eigenvalues=%d): the "
+                            "'%s' channel leader Re(lambda) = %.4g is below the "
+                            "smallest magnitude found, %.4g, so a channel "
+                            "eigenvalue with a larger real part may lie outside "
+                            "the computed set; re-solving with spectral_shift = "
+                            "\"auto\" (largest real part) -- set [eliashberg] "
+                            "spectral_shift = \"auto\" or raise num_eigenvalues "
+                            "to avoid the extra solve",
+                            logger_label, num_eigenvalues, pairing_type,
+                            leading_re, m_min)
+                    else:
+                        logger.warning(
+                            "%s: arnoldi (which='LM', num_eigenvalues=%d) "
+                            "returned no positive '%s' eigenvalue (leading "
+                            "Re(lambda) = %.4g); re-solving with spectral_shift "
+                            "= \"auto\" (largest real part) -- set [eliashberg] "
+                            "spectral_shift = \"auto\" or use solver_mode = "
+                            "\"iteration\" to avoid the extra solve",
+                            logger_label, num_eigenvalues, pairing_type,
+                            leading_re)
                     eigenvalue, sigma_flat, info = _solve_leading(
                         make_operator, vec_size, eigenvalue_method,
                         num_eigenvalues=num_eigenvalues,
                         sigma_shift=eli_param.get("sigma_shift"),
                         spectral_shift="auto",
-                        seed_vec=seed_vec)
+                        start_vec=arnoldi_start)
                     eigenvalues_all = info.get("eigenvalues")
                     vecs_all = info.get("eigenvectors")
                     if eigenvalues_all is not None and vecs_all is not None:
@@ -2096,6 +2203,11 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                                 pairing_type)
                         eigenvalue = eigenvalues_all[0]
                         sigma_flat = vecs_all[:, 0]
+                    # No further bound is needed: the re-solve returns the
+                    # largest REAL parts of the operator, so every eigenvalue
+                    # outside the set has Re <= the set's smallest real part
+                    # <= the channel leader's; a set without a channel match
+                    # is the no-channel NaN below.
                     # the selection the second solve actually used: "LR" (or
                     # the dense fallback) is a successful re-solve; a failed
                     # one is the "not-converged" NaN sentinel and keeps that
@@ -2110,13 +2222,25 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                         eigenvalue_selection = (
                             "LR_retry" if retry_selection == "LR"
                             else retry_selection)
-                        retry_note = (
-                            "eigenvalue selection: which='LM' with "
-                            "num_eigenvalues={} returned no positive '{}' "
-                            "eigenvalue (Re(lambda) = {:.4g}); the values "
-                            "below come from a second solve with "
-                            "spectral_shift='auto' (largest real part)".format(
-                                num_eigenvalues, pairing_type, leading_re))
+                        if uncertified:
+                            retry_note = (
+                                "eigenvalue selection: which='LM' with "
+                                "num_eigenvalues={} could not certify the '{}' "
+                                "channel's largest real part (channel leader "
+                                "Re(lambda) = {:.4g} < smallest |lambda| found "
+                                "= {:.4g}); the values below come from a second "
+                                "solve with spectral_shift='auto' (largest real "
+                                "part)".format(num_eigenvalues, pairing_type,
+                                               leading_re, m_min))
+                        else:
+                            retry_note = (
+                                "eigenvalue selection: which='LM' with "
+                                "num_eigenvalues={} returned no positive '{}' "
+                                "eigenvalue (Re(lambda) = {:.4g}); the values "
+                                "below come from a second solve with "
+                                "spectral_shift='auto' (largest real "
+                                "part)".format(num_eigenvalues, pairing_type,
+                                               leading_re))
                         eigenvalue_note = (
                             retry_note if not eigenvalue_note
                             else eigenvalue_note + "\n" + retry_note)
@@ -2124,37 +2248,40 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     no_channel_pair = False
     if (solver_mode != "iteration" and sector_selection == "none"
             and np.isfinite(float(np.real(eigenvalue)))):
-        if seed_vec is None:
-            # No computed eigenpair passed the channel's (even-frequency or
-            # combined-parity) match: either every retained eigenpair is of
-            # the other channel, or the kernel mixes parity. No
-            # channel-certified leader exists (as on the static path with a
-            # non-commuting kernel).
-            no_channel_pair = True
-            eigenvalue = complex(np.nan, np.nan)
-            eigen_converged = False
-            logger.warning(
-                "%s: no computed eigenpair passed the '%s' channel match "
-                "(even-frequency or combined parity) -- either all retained "
-                "eigenpairs are of the other channel, or the kernel mixes "
-                "parity -- so no channel-certified leading eigenvalue is "
-                "reported (NaN, eigen_converged = false). Increase "
-                "num_eigenvalues, or check that the kernel conserves the "
-                "channel's parity (more eigenvalues do not help a "
-                "parity-mixing kernel).",
-                logger_label, pairing_type)
-        else:
-            logger.warning(
-                "%s: the seeded continuation (seed_eigenvector) follows a "
-                "branch that passed neither the '%s' channel's even-frequency "
-                "nor its combined-parity match; its value is reported as the "
-                "continuation's, but it is not certified for the channel.",
-                logger_label, pairing_type)
-    if no_channel_pair and eigenvalue_selection == "null-operator":
-        # the solve found the zero operator, but its placeholder vectors carry
-        # no channel parity, so nothing certified for the channel is
-        # reported: label the run as the failed case, never "null-operator"
-        # next to a NaN
+        # No computed eigenpair passed the channel's (even-frequency or
+        # combined-parity) match: either every retained eigenpair is of
+        # the other channel, or the kernel mixes parity. No
+        # channel-certified leader exists (as on the static path with a
+        # non-commuting kernel). This holds for a seeded shift-invert run
+        # too (issue #392 review): an uncertified value is never recorded
+        # as converged.
+        no_channel_pair = True
+        eigenvalue = complex(np.nan, np.nan)
+        eigen_converged = False
+        logger.warning(
+            "%s: no computed eigenpair passed the '%s' channel match "
+            "(even-frequency or combined parity) -- either all retained "
+            "eigenpairs are of the other channel, or the kernel mixes "
+            "parity -- so no channel-certified leading eigenvalue is "
+            "reported (NaN, eigen_converged = false). Increase "
+            "num_eigenvalues%s, or check that the kernel conserves the "
+            "channel's parity (more eigenvalues do not help a "
+            "parity-mixing kernel).",
+            logger_label, pairing_type,
+            " or move sigma_shift near the channel's eigenvalue"
+            if str(eigenvalue_method).startswith("shift-invert") else "")
+    if (seed_orders and solver_mode != "iteration" and not no_channel_pair
+            and np.isfinite(float(np.real(eigenvalue)))):
+        # a seeded shift-invert run: the seed picked the reported eigenpair,
+        # so the outputs say it is the seed-tracked branch
+        seed_tracked_branch = True
+        eigenvalue_note = (SEED_BRANCH_NOTE if not eigenvalue_note
+                           else eigenvalue_note + "\n" + SEED_BRANCH_NOTE)
+    if no_channel_pair:
+        # nothing certified for the channel is reported: label the run as the
+        # failed case whatever criterion the solve used ("LM", "LR_retry",
+        # "shift-invert", "null-operator", ...), never a solve label next to
+        # a NaN
         eigenvalue_selection = "not-converged"
     lam = float(np.real(eigenvalue))
     if solver_mode != "iteration" and not np.isfinite(lam):
@@ -2185,6 +2312,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         logger.info("%s leading eigenvalue lambda = %.6f", logger_label, lam)
     if info_out is not None:
         info_out.update({"eigen_converged": bool(eigen_converged),
+                         "seed_tracked_branch": bool(seed_tracked_branch),
                          "n_iter": iter_record.get("n_iter"),
                          "two_cycle": bool(iter_record.get("two_cycle", False)),
                          "spectral_shift": iter_record.get("spectral_shift")})
@@ -2249,7 +2377,7 @@ def write_eigenvalue_file(path, lam, eigenvalues_all, eigenvalue_match, note,
     ``selection`` (``run_leading_eigenproblem``'s ``sector_selection``) adds
     ``# sector_selection=<channel|combined_parity|none>`` after that.
     ``eigenvalue_selection`` (issue #202), when not ``None``, adds
-    ``# eigenvalue_selection: <LM|LR|LR_retry|shift-invert|iteration|subspace>``
+    ``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged>``
     after that.
 
     ``selection`` also NAMES the per-eigenvalue ``match`` column, which means a
@@ -2324,7 +2452,9 @@ def solve_dynamic(input_dict):
         (``eigen_converged = false`` in the outputs) when a power iteration
         did not converge, when the eigenvalue solve failed, or when no
         computed eigenpair passed the requested channel's match in an
-        unseeded eigenvalue run.
+        eigenvalue run (any method, seeded or not). A seeded shift-invert
+        run reports the seed-tracked branch instead of the largest real
+        part (see ``SEED_BRANCH_NOTE``).
     """
     from hwave.solver.eliashberg.config import (
         _bond_bool_option,
@@ -2705,6 +2835,7 @@ def solve_dynamic(input_dict):
         )
     if zero_chi_s or zero_chi_c:
         extra_meta.update({"zero_chi_s": zero_chi_s, "zero_chi_c": zero_chi_c})
+    extra_meta.update(seed_branch_meta(eig_info))
     write_dynamic_outputs(
         output_dir,
         gap_w,

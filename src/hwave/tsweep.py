@@ -26,7 +26,20 @@ MANIFEST_NAME = "tsweep_manifest.json"
 # of every k/q-resolved artifact for non-centrosymmetric models; a
 # version-2 manifest's rungs may have been computed with the flipped
 # convention, so resuming one would mix q and -q rungs in one ladder.
-_MANIFEST_VERSION = 3
+# Version 4: issue #392 made the seed_eigenvector of a dynamic rung only the
+# arnoldi start vector (it used to select the reported eigenpair and skip the
+# largest-real re-solve), so a version-3 seeded rung may hold a value the
+# current code does not report; resuming one would mix the two in one ladder.
+_MANIFEST_VERSION = 4
+
+# Why each older manifest version cannot be resumed, for the refusal message.
+_MANIFEST_VERSION_CHANGES = {
+    1: "the G2 Matsubara tail correction (issue #86)",
+    2: "the Fourier-sign alignment of momentum labels (issue #133)",
+    3: "the seed_eigenvector fix of the dynamic Eliashberg solver (issue "
+       "#392: a seeded arnoldi rung now reports the largest real part; the "
+       "seed is only the start vector)",
+}
 
 
 def build_ladder(cont):
@@ -397,10 +410,23 @@ def _validate_resume(manifest, ladder, fingerprint):
             "cannot prove existing rungs belong to this sweep. Run without "
             "resume to start fresh." % MANIFEST_NAME)
     if not isinstance(manifest, dict) or manifest.get("version") != _MANIFEST_VERSION:
+        found = manifest.get("version") if isinstance(manifest, dict) else None
+        why = ""
+        if isinstance(found, int) and 0 < found < _MANIFEST_VERSION:
+            changes = [_MANIFEST_VERSION_CHANGES[v]
+                       for v in range(found, _MANIFEST_VERSION)
+                       if v in _MANIFEST_VERSION_CHANGES]
+            if changes:
+                why = (" The manifest version changed with %s, so a sweep "
+                       "written before it (any sweep, FLEX-only and static "
+                       "ones included) is not resumed." %
+                       "; and with ".join(changes))
         raise ValueError(
-            "resume manifest version mismatch: expected version %d. Start "
-            "fresh in a new output_dir or regenerate the sweep." %
-            _MANIFEST_VERSION)
+            "resume manifest version mismatch: expected version %d, found %r."
+            "%s Start a fresh output_dir, or drop --resume AND set "
+            "[continuation] resume = false to rerun the ladder in place (a "
+            "fresh run overwrites the existing sweep rung by rung)." %
+            (_MANIFEST_VERSION, found, why))
     m_ladder = [float(t) for t in manifest.get("ladder", [])]
     # Reject non-finite entries explicitly: NaN comparisons are always False,
     # so a NaN manifest temperature would otherwise slip through the tolerance
@@ -502,6 +528,17 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # rung is ever reusable) and normal continuation would cold-start every rung.
     seed_gap_on = (run_eli and cont.get("seed_gap", True)
                    and eliashberg_frequency(input_dict) == "dynamic")
+    method = str(input_dict.get("eliashberg", {}).get("eigenvalue_method",
+                                                      "arnoldi"))
+    if seed_gap_on and method.startswith("shift-invert"):
+        # issue #392 review: with a shift-invert method the seed selects the
+        # reported eigenpair, so lambda_vs_T.dat follows one branch
+        logger.info(
+            "seed_gap with eigenvalue_method = %r: every rung after the first "
+            "reports the seed-tracked branch (the returned eigenpair that "
+            "overlaps the previous rung's gap most), not necessarily the "
+            "largest real part; use eigenvalue_method = \"arnoldi\" for the "
+            "largest real part.", method)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
     summary_file = cont.get("summary_file", "lambda_vs_T.dat")
     resume = resume or bool(cont.get("resume", False))
