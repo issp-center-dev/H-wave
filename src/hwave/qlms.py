@@ -243,10 +243,16 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     logger.info("All procedures are finished.")
 
     if mode == "FLEX":
-        return {
+        out = {
             "scf_converged": bool(getattr(solver, "scf_converged", False)),
             "scf_iterations": int(getattr(solver, "scf_iterations", -1)),
         }
+        if getattr(solver, "rpa_past_pole", False):
+            # issue #397: the final on-site iterate is past the static RPA
+            # pole of a channel (the WARNING and the chiq archive keys);
+            # present only then, so a stable run returns what it did before
+            out["rpa_past_pole"] = True
+        return out
     return {}
 
 

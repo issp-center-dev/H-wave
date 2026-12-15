@@ -948,6 +948,70 @@ def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
     return chis_w, chic_w, green_w, chi_convention, ir_meta
 
 
+#: what a dynamic on-site solve on FLEX archives past the static RPA pole
+#: means (issue #397)
+ARCHIVE_POLE_CONSEQUENCE = (
+    "The archive's FLEX state and the pairing vertex built from it here rest on that "
+    "susceptibility, so the pairing eigenvalue lambda of this run describes no physical "
+    "state; it is still reported (eigen_converged keeps its meaning of eigen-solver "
+    "convergence).")
+
+
+def _static_index(nmat, ir_entry=None):
+    """The index of the bosonic i nu = 0 slice of an archived susceptibility:
+    ``nmat // 2`` on the centered uniform grid, the node with ``freq_n == 0``
+    of an IR-native file (``ir_entry``, its ``load_flex_chi_dynamic`` meta),
+    or ``None`` when that file has no such node."""
+    if ir_entry is None:
+        return int(nmat) // 2
+    zero = np.flatnonzero(np.asarray(ir_entry["freq_n"]) == 0)
+    return int(zero[0]) if zero.size else None
+
+
+def archive_static_slices(chis_w, chic_w, ir_meta=None):
+    """``{"spin": chi_s(q, 0), "charge": chi_c(q, 0)}``: host copies of the
+    zero-frequency slices of the archived dressed susceptibilities
+    ``(Nx, Ny, Nz, nd, nd, nfreq)`` (``None`` for a slice an IR-native file
+    lacks), taken before anything zeroes or compresses them (issue #397)."""
+    out = {}
+    for ch, arr, key in (("spin", chis_w, "chis"), ("charge", chic_w, "chic")):
+        il = _static_index(arr.shape[-1], None if ir_meta is None else ir_meta.get(key))
+        out[ch] = None if il is None else np.array(backend.to_host(arr[..., il]))
+    return out
+
+
+def check_archive_pole(static, sc_matrices, spatial_shape, where):
+    """The static RPA pole check of the dressed susceptibilities a dynamic
+    on-site solve reads (issue #397). The archive keeps the dressed ``chi =
+    [1 + s chi0 W]^{-1} chi0`` only, so each channel's indicator is
+    recovered by
+    :func:`~hwave.solver.bond_channels.pole_indicator_from_dressed` with the
+    run's vertex (``S`` spin, ``C`` charge); for an archive written by FLEX
+    it equals the Stoner factor of FLEX's final iterate. One INFO line, and
+    ONE WARNING past the pole; returns the
+    :class:`~hwave.solver.bond_channels.RpaPoleReport` whose members the
+    outputs carry. Changes no number."""
+    from hwave.solver import bond_channels as _bc
+    shape = tuple(int(x) for x in spatial_shape)
+    nvol = int(np.prod(shape))
+    indicators = {}
+    for ch, W in (("spin", sc_matrices[0]), ("charge", sc_matrices[1])):
+        chi = static.get(ch)
+        if chi is None:
+            indicators[ch] = _bc.POLE_UNAVAILABLE
+            continue
+        nd = chi.shape[-1]
+        try:
+            indicators[ch] = _bc.pole_indicator_from_dressed(
+                chi.reshape(nvol, nd, nd),
+                np.asarray(backend.to_host(W)).reshape(nvol, nd, nd), ch, shape)
+        except Exception as exc:     # a diagnostic must never end a run
+            logger.debug("RPA pole indicator not computed: %s", exc)
+            indicators[ch] = _bc.POLE_UNAVAILABLE
+    return _bc.check_rpa_pole(indicators, where=where, consequence=ARCHIVE_POLE_CONSEQUENCE,
+                              log=logger, continues=_bc.ONSITE_CONTINUES)
+
+
 def compute_vertices_flex_dynamic(chis_w, chic_w, inter_k, norb,
                                   Nx, Ny, Nz, pairing_type, convention,
                                   sc_matrices=None):
@@ -2578,6 +2642,9 @@ def solve_dynamic(input_dict):
             "run (the pair bubble G2 is built from it); none was found. Check "
             "[file.input] path_to_flex_output / [eliashberg] flex_green.")
     nmat = chis_w.shape[-1]
+    # the zero-frequency slices for the static RPA pole check (issue #397),
+    # before the diagnostic zeroing or the IR compression below
+    pole_static = archive_static_slices(chis_w, chic_w, ir_file_meta)
 
     # --- IR frequency axis (design Sec. 3.2 / Stage-3 Sec. 4.1):
     # everything downstream (vertex assembly, pair bubble, kernel, parity
@@ -2694,6 +2761,9 @@ def solve_dynamic(input_dict):
     # contraction and by the IR instantaneous vertex below (round-9 review).
     sc_mats = _build_vertex_sc_matrices(chi_convention, inter_k,
                                         norb, Nx, Ny, Nz)
+    pole = check_archive_pole(pole_static, sc_mats, (Nx, Ny, Nz),
+                              "hwave_sc dynamic (chi0q_mode = flex, FLEX archives)")
+    del pole_static
     Vs_q_w = compute_vertices_flex_dynamic(
         chis_w, chic_w, inter_k, norb, Nx, Ny, Nz,
         pairing_type=pairing_type, convention=chi_convention,
@@ -2813,9 +2883,11 @@ def solve_dynamic(input_dict):
         os.path.join(output_dir, eigenvalue_file), lam, eigenvalues_all,
         eigenvalue_match, dynamic_eigenvalue_note,
         header_lines=(
-            ["zero_chi_s={}  zero_chi_c={}".format(
+            (["zero_chi_s={}  zero_chi_c={}".format(
                 str(zero_chi_s).lower(), str(zero_chi_c).lower())]
-            if (zero_chi_s or zero_chi_c) else []),
+             if (zero_chi_s or zero_chi_c) else [])
+            # issue #397: only past the static RPA pole
+            + ["{}={}".format(k, v) for k, v in pole.text_members().items()]),
         sector_weights=sector_weights, selection=sector_selection,
         eigenvalue_selection=eigenvalue_selection,
         eigen_converged=eigen_converged)
@@ -2836,6 +2908,7 @@ def solve_dynamic(input_dict):
     if zero_chi_s or zero_chi_c:
         extra_meta.update({"zero_chi_s": zero_chi_s, "zero_chi_c": zero_chi_c})
     extra_meta.update(seed_branch_meta(eig_info))
+    extra_meta.update(pole.npz_members())        # issue #397: only past the pole
     write_dynamic_outputs(
         output_dir,
         gap_w,

@@ -1521,6 +1521,7 @@ class FLEX(RPA):
         # The convergence record is solve-scoped: set again only when this
         # solve completes, so a failed solve writes no status file
         self._scf_record_valid = False
+        self._onsite_pole = None
         try:
             if getattr(self, "_phase_b_active", False):
                 self._path_to_output = path_to_output
@@ -1539,6 +1540,7 @@ class FLEX(RPA):
             # the log-only iteration record is solve-scoped (issue #282)
             self._scf_monitor = None
             self._stoner_last = None
+            self._stoner_inputs = None
             # the spin-orbital vertex is solve-scoped too (it may be a device
             # array of Nvol (2 norb)^4 entries)
             self._so_vertex = None
@@ -1811,6 +1813,9 @@ class FLEX(RPA):
         self._scf_monitor = _diag.ScfMonitor(logger)
         for iteration in range(self.max_iter):
             logger.info("FLEX iteration {}/{}".format(iteration + 1, self.max_iter))
+            # set again by this iteration's Stoner factors: a stale bubble
+            # must not stand for the final iterate (issue #397)
+            self._stoner_inputs = None
 
             # Re-solve mu so the DRESSED G reproduces the target particle
             # number: as Sigma grows the frozen non-interacting mu no longer
@@ -1906,6 +1911,8 @@ class FLEX(RPA):
 
         if self.max_iter > 0:
             self._log_sigma_projection_summary(sigma)
+            # the static RPA pole of the final iterate (issue #397)
+            self._check_final_onsite_pole()
 
         # SCF outcome, for programmatic consumers (sweeps, tests, mixer
         # comparisons)
@@ -2036,6 +2043,10 @@ class FLEX(RPA):
                      "_bond_pole", "_bond_pole_final", "_phase_b_seed", "_hf_tables"):
             if hasattr(self, attr):
                 delattr(self, attr)
+        # the on-site pole check of the final iterate (issue #397; class
+        # defaults None)
+        self._onsite_pole = None
+        self._stoner_inputs = None
         # the spin-orbital bond admission and its per-solve state (class
         # defaults None)
         self._so_admission = None
@@ -2956,6 +2967,7 @@ class FLEX(RPA):
                 chi0q_out = chi_s = chi_c = None
                 self._bond_last = None
                 self._stoner_last = None
+                self._stoner_inputs = None
                 if so_gate:
                     self._so_dyson_where = "iteration {}".format(iteration + 1)
                 with self._traced("green_mu"):
@@ -3160,6 +3172,10 @@ class FLEX(RPA):
                 elif gate:
                     self._refuse_final_bond_guard()
                     self._check_final_bond_pole()
+                elif self.max_iter > 0:
+                    # the on-site maps: the final iterate's static RPA pole
+                    # (issue #397)
+                    self._check_final_onsite_pole()
                 if self.calc_mu:
                     # NOT named `dev`: that name holds the solve-scoped bond
                     # device context here, which the pairing hook below needs
@@ -4773,6 +4789,53 @@ class FLEX(RPA):
 
     _scf_monitor = None      # per-solve ScfMonitor (issue #282)
     _stoner_last = None      # Stoner factors of the latest bubble (issue #282)
+    _stoner_inputs = None    # (static bubble, channels, shape) of that bubble
+    _onsite_pole = None      # RpaPoleReport of the final on-site iterate (#397)
+
+    #: what a final on-site FLEX state past the static RPA pole means (#397)
+    _ONSITE_POLE_CONSEQUENCE = (
+        "The final FLEX state (its effective interaction and self-energy) is built on that "
+        "susceptibility, and so is every pairing eigenvalue a hwave_sc run computes from "
+        "these outputs; they describe no physical state and are still reported (the "
+        "convergence status keeps its meaning of numerical self-consistency).")
+
+    def _check_final_onsite_pole(self):
+        """WARN when the FINAL iterate of an on-site FLEX run is past the
+        static RPA pole of a channel (issue #397) and keep the report for
+        the chiq archives (``_onsite_pole``, an
+        :class:`~hwave.solver.bond_channels.RpaPoleReport` or ``None``).
+
+        The indicator is that of the last bubble (the one the archived chiq
+        is dressed from), with the rules of
+        :func:`~hwave.solver.bond_channels.stoner_pole_indicator`; an
+        earlier iteration past the pole that recovers is not reported. Its
+        value was logged on the final iteration's Stoner line. Never refuses
+        and changes no number."""
+        from hwave.solver import bond_channels as _bc
+        self._onsite_pole = None
+        inputs = self._stoner_inputs
+        if inputs is None:
+            return
+        c, channels, shape = inputs
+        indicators = {}
+        for name, w in channels:
+            try:
+                indicators[name] = _bc.stoner_pole_indicator(c, w, shape)
+            except Exception as exc:     # a diagnostic must never end a run
+                logger.debug("RPA pole indicator not computed: %s", exc)
+                indicators[name] = _bc.POLE_UNAVAILABLE
+        self._onsite_pole = _bc.check_rpa_pole(
+            indicators, where="FLEX (final iterate)",
+            consequence=self._ONSITE_POLE_CONSEQUENCE, log=logger, info=False,
+            continues=_bc.ONSITE_CONTINUES)
+
+    @property
+    def rpa_past_pole(self):
+        """Whether the final on-site iterate of the last solve is past the
+        static RPA pole of a channel (issue #397); False for a bond run,
+        whose check is its own (issue #345)."""
+        pole = self._onsite_pole
+        return bool(pole is not None and pole.past)
 
     def _stoner_factors(self, chi0q, channels):
         """``{name: (lambda, q, max_re)}`` with ``lambda = max_q`` of the
@@ -4786,6 +4849,9 @@ class FLEX(RPA):
             tag = "" if exact else " (i nu nearest 0)"
             shape = tuple(int(x) for x in self.lattice.shape)
             c = _diag.static_slice(chi0q, il)       # one host copy per call
+            # the inputs of the latest bubble, for the static RPA pole check
+            # of the final iterate (issue #397; replaced on every iteration)
+            self._stoner_inputs = (c, tuple(channels), shape)
             return {name + tag: _diag.static_instability(c, w, shape)
                     for name, w in channels}
         except Exception as exc:     # a log value must never end a run
@@ -6474,6 +6540,11 @@ class FLEX(RPA):
             common_meta["chi_orbital_layout"] = "acbd"
         if getattr(self, "_phase_b_active", False):
             common_meta.update(self._provenance_block("last_map"))
+        if self._onsite_pole is not None:
+            # issue #397: the final on-site iterate past the static RPA pole,
+            # on the chiq archives only and only then, so a stable run's
+            # outputs are unchanged
+            common_meta.update(self._onsite_pole.npz_members())
 
         _bond_into_chiq_s = {}
         if _bond_static:

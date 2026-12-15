@@ -734,6 +734,32 @@ def static_pole_indicator(chibar, W, channel, spatial_shape):
     return _pole_reduce(ev, lambda e: e, tuple(int(x) for x in spatial_shape))
 
 
+def stoner_pole_indicator(c, w, spatial_shape):
+    """The static RPA pole indicator of an ON-SITE channel (issue #397):
+    ``lambda = max_q max { e real : e eigenvalue of -c(q) w(q) }``, where
+    ``w`` is the vertex the RPA solve ``chi = [1 + c w]^{-1} c`` takes (the
+    rule of :func:`hwave.solver.flex_diagnostics.static_instability`, the
+    FLEX Stoner factor: ``w = -S`` for spin, ``+C`` for charge, ``Gamma``
+    for the spinful channel), with the realness, tie and failure rules of
+    :func:`static_pole_indicator` (which is this function with ``w = sign
+    W``).
+
+    ``c`` is a host ``(nvol, ndx, ndx)`` static bubble; ``w`` reshapes to
+    ``(nvol, ndx, ndx)`` or, for a q-independent vertex, to ``(1, ndx,
+    ndx)``. Returns ``(lambda, q, max_re)``, :data:`POLE_UNAVAILABLE` when
+    the input is not finite or the eigenvalue solve fails. Read-only."""
+    c = np.asarray(_bk.to_host(c))
+    nvol, ndx = c.shape[0], c.shape[-1]
+    w = np.asarray(_bk.to_host(w))
+    w = w.reshape(-1, ndx, ndx) if w.size != nvol * ndx * ndx else w.reshape(nvol, ndx, ndx)
+    if not (np.all(np.isfinite(c)) and np.all(np.isfinite(w))):
+        return POLE_UNAVAILABLE
+    ev = _pole_spectrum(-(c @ w))
+    if ev is None:
+        return POLE_UNAVAILABLE
+    return _pole_reduce(ev, lambda e: e, tuple(int(x) for x in spatial_shape))
+
+
 def pole_indicator_from_dressed(chi, W, channel, spatial_shape):
     """:func:`static_pole_indicator` from the DRESSED static susceptibility
     ``chi = [1 + sign chibar W]^{-1} chibar`` (an archive that keeps no
@@ -810,9 +836,18 @@ class RpaPoleReport:
         return out
 
 
-def check_rpa_pole(indicators, *, where, consequence, log=None, info=True):
-    """Log the static RPA pole indicators of a bond run and say so when the
-    run is past the pole (issue #345).
+#: the sentence of the pole WARNING on the bond paths: why the run continues
+BOND_CONTINUES = ("The conditioning guard refuses only within cond_tol of the pole, so the "
+                  "run continues, but")
+#: the same sentence on the on-site paths (issue #397), which have no
+#: conditioning guard
+ONSITE_CONTINUES = "Nothing refuses this state, so the run continues, but"
+
+
+def check_rpa_pole(indicators, *, where, consequence, log=None, info=True,
+                   continues=BOND_CONTINUES):
+    """Log the static RPA pole indicators of a bond run (issue #345) or an
+    on-site run (issue #397) and say so when the run is past the pole.
 
     ``indicators`` is ``{channel: (lambda, q, max_re)}``
     (:func:`static_pole_indicator` / :func:`pole_indicator_from_dressed`).
@@ -824,7 +859,9 @@ def check_rpa_pole(indicators, *, where, consequence, log=None, info=True):
     indicator is :data:`POLE_UNAVAILABLE` is named in that same WARNING, or,
     below the pole, in one WARNING of its own: one WARNING per call. Nothing is refused
     and no number of the run changes; returns the :class:`RpaPoleReport`
-    whose members the caller writes."""
+    whose members the caller writes. ``continues`` is the sentence that
+    says why the run goes on (:data:`BOND_CONTINUES`, or
+    :data:`ONSITE_CONTINUES` on the on-site paths, issue #397)."""
     from . import flex_diagnostics as _diag
     log = logger if log is None else log
     rep = RpaPoleReport(indicators)
@@ -851,13 +888,12 @@ def check_rpa_pole(indicators, *, where, consequence, log=None, info=True):
                          "q = {}".format(ch, _POLE_MATRIX[ch], lam, RPA_POLE_THRESHOLD,
                                          _format_q(q)))
     log.warning(
-        "%s: the static RPA denominator is past its pole in %s. The conditioning guard "
-        "refuses only within cond_tol of the pole, so the run continues, but the dressed "
+        "%s: the static RPA denominator is past its pole in %s. %s the dressed "
         "susceptibility of that channel is not positive definite there and describes no "
         "stable state. %s The outputs carry rpa_past_pole = true and the indicator(s). Do "
         "not use this lambda in a T_c or phase-boundary analysis; stay below the pole by "
         "reducing the interaction or raising the temperature.%s", where, "; ".join(parts),
-        consequence, (" Also, " + unknown) if unknown else "")
+        continues, consequence, (" Also, " + unknown) if unknown else "")
     return rep
 
 

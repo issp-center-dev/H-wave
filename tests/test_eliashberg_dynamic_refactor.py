@@ -99,9 +99,12 @@ def _assert_text_close(case, got, want, tag, rtol=1e-9):
     the ``%.8e`` formatting can flip in the last printed digit."""
     punct = "()[]{},;:"
 
+    # "# rpa_": the static RPA pole provenance (issue #397); the synthetic
+    # archives of these cases are no RPA resummation, and the indicator
+    # recovered from them is past the pole
     _NEW_HEADERS = ("# gap_sector_weights", "# sector_selection",
                     "# eigenvalue_selection", "# eigen_converged",
-                    "# eigenvalue listing:")
+                    "# eigenvalue listing:", "# rpa_")
     # the per-eigenvalue match column is now NAMED by the sector that matched;
     # the golden files carry the old unqualified label. Map the new labels back
     # so the label may differ but every ROW must still agree.
