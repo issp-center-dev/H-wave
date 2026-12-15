@@ -590,11 +590,17 @@ class TestReaderChecks(_Dirs):
         return d, toml
 
     def _edit(self, path, old, new):
+        """Replace the line that starts with the key of ``old`` (its value
+        differs in the last digits between builds)."""
         with open(path) as f:
             text = f.read()
-        self.assertIn(old, text)
+        key = old.split("=")[0] + "="
+        lines = text.splitlines(True)
+        hit = [i for i, ln in enumerate(lines) if ln.startswith(key)]
+        self.assertEqual(len(hit), 1, key)
+        lines[hit[0]] = new + "\n"
         with open(path, "w") as f:
-            f.write(text.replace(old, new))
+            f.write("".join(lines))
 
     def test_malformed_text(self):
         from hwave.results import read_pairing_eigenvalues
