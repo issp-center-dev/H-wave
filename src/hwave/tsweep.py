@@ -184,7 +184,8 @@ class LeadingEig(tuple):
         ``# sector_selection=`` line), else ``"unknown"``;
     ``eigenvalue_selection``
         the criterion of the ``# eigenvalue_selection:`` line (``LR``,
-        ``LR_retry``, ``shift-invert``, ...), else ``"unknown"``;
+        ``LR_retry``, ``LR_projected``, ``LM``, ``shift-invert``, ...),
+        else ``"unknown"``;
     ``seed_branch``
         1 when the file carries the seed-tracked-branch note of a seeded
         shift-invert run (``SEED_BRANCH_NOTE``), 0 when it records an
