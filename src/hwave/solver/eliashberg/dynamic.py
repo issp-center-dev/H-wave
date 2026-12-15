@@ -980,20 +980,33 @@ def archive_static_slices(chis_w, chic_w, ir_meta=None):
     return out
 
 
-def check_archive_pole(static, sc_matrices, spatial_shape, where):
-    """The static RPA pole check of the dressed susceptibilities a dynamic
-    on-site solve reads (issue #397). The archive keeps the dressed ``chi =
-    [1 + s chi0 W]^{-1} chi0`` only, so each channel's indicator is
-    recovered by
-    :func:`~hwave.solver.bond_channels.pole_indicator_from_dressed` with the
-    run's vertex (``S`` spin, ``C`` charge); for an archive written by FLEX
-    it equals the Stoner factor of FLEX's final iterate. One INFO line, and
+def check_archive_pole(static, sc_matrices, spatial_shape, where, archive_paths=()):
+    """The static RPA pole check of the dressed susceptibilities an on-site
+    hwave_sc solve reads from FLEX archives (issue #397).
+
+    The keys the FLEX run recorded in its chiq archive (``archive_paths``,
+    the first that has them) are PREFERRED. The indicator is also recovered
+    here from the dressed ``chi = [1 + s chi0 W]^{-1} chi0`` (the archive
+    keeps no ``chi0``) by
+    :func:`~hwave.solver.bond_channels.pole_indicator_from_dressed` with this
+    run's vertex (``S`` spin, ``C`` charge): it stands in for older archives
+    without keys and is compared with the recorded value otherwise
+    (:func:`~hwave.solver.bond_channels.resolve_archive_pole`). A
+    recomputed value from a REDUCED multi-orbital archive can misstate the
+    charge indicator and its q (the archive has no off-density block, whose
+    slots then give 0); it cannot create a false flag. One INFO line and
     ONE WARNING past the pole; returns the
     :class:`~hwave.solver.bond_channels.RpaPoleReport` whose members the
     outputs carry. Changes no number."""
     from hwave.solver import bond_channels as _bc
     shape = tuple(int(x) for x in spatial_shape)
     nvol = int(np.prod(shape))
+    archived, archive = {}, None
+    for path in archive_paths:
+        archived = _bc.archived_pole_indicators(path, log=logger)
+        if archived:
+            archive = path
+            break
     indicators = {}
     for ch, W in (("spin", sc_matrices[0]), ("charge", sc_matrices[1])):
         chi = static.get(ch)
@@ -1008,8 +1021,8 @@ def check_archive_pole(static, sc_matrices, spatial_shape, where):
         except Exception as exc:     # a diagnostic must never end a run
             logger.debug("RPA pole indicator not computed: %s", exc)
             indicators[ch] = _bc.POLE_UNAVAILABLE
-    return _bc.check_rpa_pole(indicators, where=where, consequence=ARCHIVE_POLE_CONSEQUENCE,
-                              log=logger, continues=_bc.ONSITE_CONTINUES)
+    return _bc.resolve_archive_pole(archived, indicators, archive=archive, where=where,
+                                    consequence=ARCHIVE_POLE_CONSEQUENCE, log=logger)
 
 
 def compute_vertices_flex_dynamic(chis_w, chic_w, inter_k, norb,
@@ -2761,8 +2774,10 @@ def solve_dynamic(input_dict):
     # contraction and by the IR instantaneous vertex below (round-9 review).
     sc_mats = _build_vertex_sc_matrices(chi_convention, inter_k,
                                         norb, Nx, Ny, Nz)
+    from hwave.solver.eliashberg.io import _resolve_flex_paths
     pole = check_archive_pole(pole_static, sc_mats, (Nx, Ny, Nz),
-                              "hwave_sc dynamic (chi0q_mode = flex, FLEX archives)")
+                              "hwave_sc dynamic (chi0q_mode = flex, FLEX archives)",
+                              archive_paths=_resolve_flex_paths(input_dict)[:2])
     del pole_static
     Vs_q_w = compute_vertices_flex_dynamic(
         chis_w, chic_w, inter_k, norb, Nx, Ny, Nz,

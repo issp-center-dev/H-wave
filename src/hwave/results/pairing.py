@@ -509,7 +509,7 @@ def _pole_q_text(path, lineno, key, text):
         q = tuple(float(x) for x in parts)
     except ValueError:
         q = ()
-    if len(q) != 3:
+    if len(q) != 3 or not all(math.isfinite(x) for x in q):
         raise _bad(path, "line {}: {} = {!r} is not '(qx, qy, qz)'".format(lineno, key, text))
     return q
 
@@ -533,12 +533,25 @@ def _pole_from_header(path, header, where):
             qk = _POLE_Q_PREFIX + ch
             if qk not in header:
                 raise _bad(path, "line {}: {} has no {} line".format(where[k], k, qk))
-            pole[ch] = {"indicator": _float(path, where[k], header[k]),
+            value = _float(path, where[k], header[k])
+            if not math.isfinite(value):
+                raise _bad(path, "line {}: {} = {!r} is not finite".format(
+                    where[k], k, header[k]))
+            pole[ch] = {"indicator": value,
                         "q": _pole_q_text(path, where[qk], qk, header[qk])}
         elif k.startswith(_POLE_Q_PREFIX) and (
                 _POLE_INDICATOR + k[len(_POLE_Q_PREFIX):]) not in header:
             raise _bad(path, "line {}: {} has no indicator line".format(where[k], k))
+    _require_past(path, pole)
     return {_POLE_FLAG: True, "rpa_pole": pole}
+
+
+def _require_past(path, pole):
+    """``rpa_past_pole = true`` is written only with an indicator >= 1."""
+    if not any(e["indicator"] >= 1.0 for e in pole.values()):
+        raise _bad(path, "{} = true, but no rpa_pole_indicator_* is >= 1 ({})".format(
+            _POLE_FLAG, ", ".join("{}={!r}".format(c, e["indicator"])
+                                  for c, e in sorted(pole.items())) or "none"))
 
 
 def _pole_from_npz(path, data, shapes, scalars):
@@ -557,15 +570,35 @@ def _pole_from_npz(path, data, shapes, scalars):
         ch = k[len(_POLE_INDICATOR):]
         qk = _POLE_Q_PREFIX + ch
         value = _scalar(path, scalars, shapes, k, (float,))
+        if value is None or not math.isfinite(value):
+            raise _bad(path, "member {!r} = {!r} is not a finite number".format(k, value))
         if shapes.get(qk) != (3,):
             raise _bad(path, "member {!r} must have shape (3,), got {}".format(
                 qk, shapes.get(qk)))
-        pole[ch] = {"indicator": float(value),
-                    "q": tuple(float(x) for x in _io.npz_member(data, path, qk, "f"))}
+        q = tuple(float(x) for x in _io.npz_member(data, path, qk, "f"))
+        if not all(math.isfinite(x) for x in q):
+            raise _bad(path, "member {!r} = {} is not finite".format(qk, q))
+        pole[ch] = {"indicator": float(value), "q": q}
     if len([k for k in keys if k.startswith(_POLE_Q_PREFIX)]) != len(pole):
         raise _bad(path, "the rpa_pole_q_* members do not pair with the "
                    "rpa_pole_indicator_* members")
+    _require_past(path, pole)
     return {_POLE_FLAG: True, "rpa_pole": pole}
+
+
+def _same_pole(a, b):
+    """Two ``rpa_pole`` blocks (text or npz) agree: the same channels, the
+    same indicators (to the printed precision) and the same q (the text
+    prints q with four significant digits)."""
+    if set(a) != set(b):
+        return False
+    for ch in a:
+        x, y = a[ch], b[ch]
+        if abs(x["indicator"] - y["indicator"]) > 1e-12 * max(1.0, abs(y["indicator"])):
+            return False
+        if any(abs(u - v) > 5e-4 * max(abs(u), abs(v), 1e-3) for u, v in zip(x["q"], y["q"])):
+            return False
+    return True
 
 
 def _leading_line(path, header, where):
@@ -1404,6 +1437,15 @@ def _read_pairing_gap(run, *, legacy, with_vectors, lattice: Optional[ScLattice]
                        fields["eigenvalue"] if frequency == "dynamic" else None)
             if frequency == "dynamic":
                 _reconcile_selection(ev, path, eig_selection, bool(seed_branch))
+            # the static RPA pole block (issue #397): both files carry it or
+            # neither, with the same values
+            ev_pole = ev.meta.get("rpa_pole")
+            if (ev_pole is None) != (not pole) or (
+                    pole and not _same_pole(dict(ev_pole), pole["rpa_pole"])):
+                raise _different_runs(ev, path, "static RPA pole keys (rpa_past_pole: "
+                                      "{} and {})".format(
+                                          "present" if ev_pole is not None else "absent",
+                                          "present" if pole else "absent"))
             if fields["converged"] is None:
                 # an archive without eigen_converged (legacy=True) follows
                 # the eigenvalue file

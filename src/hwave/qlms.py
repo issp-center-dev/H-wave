@@ -248,9 +248,10 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
             "scf_iterations": int(getattr(solver, "scf_iterations", -1)),
         }
         if getattr(solver, "rpa_past_pole", False):
-            # issue #397: the final on-site iterate is past the static RPA
-            # pole of a channel (the WARNING and the chiq archive keys);
-            # present only then, so a stable run returns what it did before
+            # the final state is past the static RPA pole of a channel: the
+            # on-site iterate (issue #397) or the bond map (issue #345), with
+            # their WARNING and archive keys; present only then, so a stable
+            # run returns what it did before
             out["rpa_past_pole"] = True
         return out
     return {}

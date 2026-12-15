@@ -23,6 +23,7 @@ import contextlib
 import copy
 import logging
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -199,18 +200,25 @@ def _pinned_rng():
         np.random.default_rng = real
 
 
-def _run_sc(cfg):
+def _run_sc(cfg, frequency="dynamic"):
+    """hwave_sc on the FLEX outputs of ``cfg``: ``(lambda, eigenvalue.dat
+    text, gap_dynamic.npz members (dynamic) or the gap.dat text (static),
+    log records)``."""
     d = cfg["file"]["output"]["path_to_output"]
     with open(os.path.join(d, "energy.dat")) as f:
         energy = dict(s.split(" = ", 1) for s in f.read().splitlines() if " = " in s)
     eli = copy.deepcopy(cfg)
     eli["mode"]["param"].pop("mu")
     eli["mode"]["param"]["filling"] = float(energy["NCond"]) / (2 * 4 * 4)
+    eli["eliashberg"]["frequency"] = frequency
     with _captured() as rec, _pinned_rng():
         lam = sc.calc_eliashberg(eli)
     with open(os.path.join(d, "eigenvalue.dat")) as f:
         text = f.read()
-    return lam, text, _npz(os.path.join(d, "gap_dynamic.npz")), rec
+    if frequency == "dynamic":
+        return lam, text, _npz(os.path.join(d, "gap_dynamic.npz")), rec
+    with open(os.path.join(d, "gap.dat")) as f:
+        return lam, text, f.read(), rec
 
 
 def _header(text):
@@ -460,6 +468,282 @@ class TestResultsReaders(_Dirs):
             self.assertNotIn("rpa_pole", meta)
 
 
+def _rewrite_npz(path, update=None, drop=()):
+    z = _npz(path)
+    for k in drop:
+        z.pop(k, None)
+    z.update(update or {})
+    np.savez(path, **z)
+
+
+class TestArchivePreference(_Dirs):
+    """hwave_sc prefers the keys the FLEX run recorded; it recomputes only
+    without them, and says so when the two disagree."""
+
+    def test_recorded_value_is_reported_and_a_mismatch_warned(self):
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        for name in ("chiq_s.npz", "chiq_c.npz"):
+            _rewrite_npz(os.path.join(d, name),
+                         {"rpa_pole_indicator_spin": np.float64(1.5)})
+        lam, text, gap, rec = _run_sc(cfg)
+        self.assertEqual(float(gap["rpa_pole_indicator_spin"]), 1.5)
+        self.assertEqual(_header(text)["rpa_pole_indicator_spin"], "1.5")
+        msgs = [r.getMessage() for r in rec if r.levelno == logging.WARNING]
+        diff = [m for m in msgs if "differs from the one the FLEX run recorded" in m]
+        self.assertEqual(len(diff), 1, msgs)
+        self.assertIn("recorded 1.5 at q = (0, 0, 0), recomputed 1.228113", diff[0])
+        self.assertEqual(len(_pole_warnings(rec)), 1)
+
+    def test_matching_record_gives_no_mismatch(self):
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        _, _, _, rec = _run_sc(cfg)
+        self.assertFalse([r for r in rec if "recorded in" in r.getMessage()])
+
+    def test_archive_without_keys_is_recomputed(self):
+        """An archive written before the check (no keys): the indicator is
+        recovered from the dressed susceptibility."""
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        for name in ("chiq_s.npz", "chiq_c.npz"):
+            z = _npz(os.path.join(d, name))
+            _rewrite_npz(os.path.join(d, name), drop=[k for k in z if _is_pole_key(k)])
+        lam, text, gap, rec = _run_sc(cfg)
+        self.assertEqual(len(_pole_warnings(rec)), 1)
+        self.assertAlmostEqual(float(gap["rpa_pole_indicator_spin"]), 1.228113, places=5)
+
+    def test_malformed_keys_are_ignored(self):
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        _rewrite_npz(os.path.join(d, "chiq_s.npz"),
+                     {"rpa_pole_q_spin": np.zeros(2)})
+        _, _, gap, rec = _run_sc(cfg)
+        self.assertTrue([r for r in rec if "malformed" in r.getMessage()])
+        # chiq_c still carries well-formed keys: they are used
+        self.assertAlmostEqual(float(gap["rpa_pole_indicator_spin"]), 1.228113, places=5)
+
+
+class TestStaticOnSite(_Dirs):
+    """frequency = "static", chi0q_mode = "flex" (not spin-orbital): the
+    keys in eigenvalue.dat (gap.dat keeps its single column header)."""
+
+    def test_past_and_below(self):
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        lam, text, gap_dat, rec = _run_sc(cfg, "static")
+        warns = _pole_warnings(rec)
+        self.assertEqual(len(warns), 1)
+        self.assertIn("hwave_sc static (chi0q_mode = flex", warns[0].getMessage())
+        self.assertIn("# rpa_past_pole = true", text)
+        self.assertIn("# rpa_pole_q_spin = (0, 0, 0)", text)
+        self.assertNotIn("rpa_", gap_dat)
+        with _stubbed():
+            lam2, text2, gap2, _ = _run_sc(cfg, "static")
+        self.assertAlmostEqual(lam2, lam, delta=RTOL * max(1.0, abs(lam)))
+        _assert_text_equal(self, _strip_pole_lines(text), text2)
+        _assert_text_equal(self, gap_dat, gap2)
+
+        d = self._dir()
+        cfg = _config(d, 0.2)
+        _run_flex(cfg)
+        _, text, _, rec = _run_sc(cfg, "static")
+        self.assertEqual(_pole_warnings(rec), [])
+        self.assertNotIn("rpa_", text)
+
+    def test_reader(self):
+        from hwave.results import read_pairing_eigenvalues, read_pairing_gap
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        _run_sc(cfg, "static")
+        eli = copy.deepcopy(cfg)
+        eli["mode"]["param"].pop("mu")
+        eli["mode"]["param"]["filling"] = 0.5
+        eli["eliashberg"]["frequency"] = "static"
+        toml = os.path.join(d, "input.toml")
+        _write_toml(toml, eli)
+        ev = read_pairing_eigenvalues(toml)
+        self.assertIs(ev.meta["rpa_past_pole"], True)
+        self.assertNotIn("rpa_past_pole", read_pairing_gap(toml).meta)
+
+
+class TestReaderChecks(_Dirs):
+    """The readers refuse pole keys that are not the writers' and files of
+    different runs."""
+
+    def _past_run(self):
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        _run_sc(cfg)
+        eli = copy.deepcopy(cfg)
+        eli["mode"]["param"].pop("mu")
+        eli["mode"]["param"]["filling"] = 0.5
+        toml = os.path.join(d, "input.toml")
+        _write_toml(toml, eli)
+        return d, toml
+
+    def _edit(self, path, old, new):
+        with open(path) as f:
+            text = f.read()
+        self.assertIn(old, text)
+        with open(path, "w") as f:
+            f.write(text.replace(old, new))
+
+    def test_malformed_text(self):
+        from hwave.results import read_pairing_eigenvalues
+        from hwave.results.errors import UnsupportedLayoutError
+        cases = (("# rpa_pole_indicator_spin=1.2281134796632822",
+                  "# rpa_pole_indicator_spin=0.5", "no rpa_pole_indicator_* is >= 1"),
+                 ("# rpa_pole_q_spin=(0, 0, 0)", "# rpa_pole_q_spin=(0, 0)",
+                  "is not '(qx, qy, qz)'"),
+                 ("# rpa_pole_q_spin=(0, 0, 0)", "# rpa_pole_q_spin=(nan, 0, 0)",
+                  "is not '(qx, qy, qz)'"),
+                 ("# rpa_past_pole=true", "# rpa_past_pole=false",
+                  "written only with rpa_past_pole = true"))
+        for old, new, msg in cases:
+            with self.subTest(new=new):
+                d, toml = self._past_run()
+                self._edit(os.path.join(d, "eigenvalue.dat"), old, new)
+                with self.assertRaisesRegex(UnsupportedLayoutError, re.escape(msg)):
+                    read_pairing_eigenvalues(toml)
+
+    def test_malformed_npz(self):
+        from hwave.results import read_pairing_gap, read_spin_charge
+        from hwave.results.errors import UnsupportedLayoutError
+        cases = (({"rpa_pole_indicator_spin": np.float64(0.5)}, "no rpa_pole_indicator"),
+                 ({"rpa_pole_q_spin": np.array([0.0, np.nan, 0.0])}, "is not finite"),
+                 ({"rpa_pole_indicator_spin": np.float64(np.inf)}, "not a finite number"),
+                 ({"rpa_past_pole": np.bool_(False)}, "must be the value True"))
+        for upd, msg in cases:
+            with self.subTest(update=sorted(upd)):
+                d, toml = self._past_run()
+                _rewrite_npz(os.path.join(d, "gap_dynamic.npz"), upd)
+                with self.assertRaisesRegex(UnsupportedLayoutError, msg):
+                    read_pairing_gap(toml)
+                for name in ("chiq_s.npz", "chiq_c.npz"):
+                    _rewrite_npz(os.path.join(d, name), upd)
+                with self.assertRaisesRegex(UnsupportedLayoutError, msg):
+                    read_spin_charge(toml)
+
+    def test_different_runs(self):
+        from hwave.results import read_pairing_gap, read_spin_charge
+        from hwave.results.errors import UnsupportedLayoutError
+        d, toml = self._past_run()
+        _rewrite_npz(os.path.join(d, "chiq_c.npz"),
+                     {"rpa_pole_indicator_spin": np.float64(1.3)})
+        with self.assertRaisesRegex(UnsupportedLayoutError,
+                                    "carry different static RPA pole keys"):
+            read_spin_charge(toml)
+        z = _npz(os.path.join(d, "gap_dynamic.npz"))
+        _rewrite_npz(os.path.join(d, "gap_dynamic.npz"),
+                     drop=[k for k in z if _is_pole_key(k)])
+        with self.assertRaisesRegex(UnsupportedLayoutError, "static RPA pole keys"):
+            read_pairing_gap(toml)
+
+
+class TestExactAndReadOnly(_Dirs):
+    """The check reads its inputs only, and a stable run's outputs are the
+    same bytes with the check on and off."""
+
+    def test_check_does_not_mutate_its_inputs(self):
+        from hwave.solver import flex_diagnostics as diag
+        from hwave.solver.eliashberg import dynamic as dyn
+        rng = np.random.default_rng(7)
+        nvol, n = 8, 4
+        a = rng.normal(size=(nvol, n, n)) + 1j * rng.normal(size=(nvol, n, n))
+        c = -(a @ np.conj(np.swapaxes(a, 1, 2)))
+        w = rng.normal(size=(nvol, n, n))
+        c0, w0 = c.copy(), w.copy()
+        bond_channels.stoner_pole_indicator(c, w, (nvol, 1, 1))
+        diag.static_instability(c, w, (nvol, 1, 1))
+        self.assertEqual(c.tobytes(), c0.tobytes())
+        self.assertEqual(w.tobytes(), w0.tobytes())
+        chi = c.reshape(2, 4, 1, n, n)
+        static = {"spin": chi.copy(), "charge": chi.copy()}
+        S = w.reshape(2, 4, 1, n, n)
+        S0 = S.copy()
+        with _captured():
+            dyn.check_archive_pole(static, (S, S), (2, 4, 1), "test")
+        for v in static.values():
+            self.assertEqual(v.tobytes(), chi.tobytes())
+        self.assertEqual(S.tobytes(), S0.tobytes())
+
+    def test_stable_outputs_bitwise(self):
+        """Single-threaded: the outputs of a stable run are the same bytes
+        with the check on and off. Skipped on a build whose two runs of the
+        same input are not bitwise reproducible."""
+        def run(stub):
+            d = self._dir()
+            cfg = _config(d, 0.2)
+            ctx = _stubbed() if stub else contextlib.nullcontext()
+            with ctx:
+                _run_flex(cfg)
+                _run_sc(cfg)
+            out = {}
+            for n in sorted(os.listdir(d)):
+                p = os.path.join(d, n)
+                if n.endswith(".npz"):
+                    out[n] = {k: (v.dtype.str, v.shape, v.tobytes())
+                              for k, v in _npz(p).items()}
+                elif n.endswith((".dat",)):
+                    with open(p, "rb") as f:
+                        out[n] = f.read()
+            return out
+
+        try:
+            from threadpoolctl import threadpool_limits
+            limits = threadpool_limits(1)
+        except ImportError:
+            limits = contextlib.nullcontext()
+        with limits:
+            off1, off2, on = run(True), run(True), run(False)
+        if off1 != off2:
+            self.skipTest("two runs of the same input are not bitwise reproducible here")
+        self.assertEqual(set(on), set(off1))
+        for n in on:
+            self.assertEqual(on[n], off1[n], n)
+
+
+class TestFlexMinor(_Dirs):
+
+    def test_uncomputable_final_indicator_is_warned(self):
+        from hwave.solver import flex_diagnostics as diag
+        d = self._dir()
+        with mock.patch.object(diag, "static_slice", side_effect=RuntimeError("x")):
+            res, rec = _run_flex(_config(d, 0.89))
+        self.assertNotIn("rpa_past_pole", res)
+        msgs = [r.getMessage() for r in rec if r.levelno == logging.WARNING]
+        self.assertTrue([m for m in msgs if "FLEX (final iterate)" in m
+                         and "could not be computed" in m], msgs)
+
+    def test_no_static_node_is_not_checked(self):
+        from hwave.solver import flex_diagnostics as diag
+        d = self._dir()
+        real = diag.static_boson_index
+        with mock.patch.object(diag, "static_boson_index",
+                               side_effect=lambda s: (real(s)[0], False)):
+            res, rec = _run_flex(_config(d, 0.89))
+        self.assertNotIn("rpa_past_pole", res)
+        self.assertEqual(_pole_warnings(rec), [])
+        self.assertTrue([r for r in rec if "no i nu = 0 node" in r.getMessage()])
+        self.assertFalse([k for k in _npz(os.path.join(d, "chiq_s.npz"))
+                          if _is_pole_key(k)])
+
+    def test_run_result_covers_the_bond_map(self):
+        from hwave.solver.flex import FLEX
+        obj = FLEX.__new__(FLEX)
+        self.assertFalse(obj.rpa_past_pole)
+        obj._bond_pole = bond_channels.RpaPoleReport({"spin": (1.2, (0.0, 0.0, 0.0), 1.2)})
+        self.assertTrue(obj.rpa_past_pole)
+
+
 # ---------------------------------------------------------------------------
 # the spin-orbital path (one physical orbital with Rashba hopping)
 # ---------------------------------------------------------------------------
@@ -487,8 +771,8 @@ class TestSpinOrbital(_Dirs):
         res, rec = _run_flex(inp)
         return res, rec, os.path.join(d, "flex")
 
-    def _sc(self, S, d, files, eli, flex_dir=None, out="sc"):
-        e = {"frequency": "dynamic", "solver_mode": "eigenvalue",
+    def _sc(self, S, d, files, eli, flex_dir=None, out="sc", frequency="dynamic"):
+        e = {"frequency": frequency, "solver_mode": "eigenvalue",
              "num_eigenvalues": 4}
         e.update(eli)
         if flex_dir is None:
@@ -501,7 +785,38 @@ class TestSpinOrbital(_Dirs):
         od = os.path.join(d, out)
         with open(os.path.join(od, "eigenvalue.dat")) as f:
             text = f.read()
-        return lam, text, _npz(os.path.join(od, "gap_dynamic.npz")), rec
+        gap = "gap_dynamic.npz" if frequency == "dynamic" else "gap.npz"
+        return lam, text, _npz(os.path.join(od, gap)), rec
+
+    def test_static_flex_carries_the_archive_keys(self):
+        """frequency = "static", chi0q_mode = "flex": the archive's keys in
+        eigenvalue.dat and gap.npz, one WARNING; nothing below the pole."""
+        S, d, files = self._model(2.0)
+        _, _, flex = self._flex(S, d, files, iteration_max=1)
+        z = _npz(os.path.join(flex, "chiq.npz"))
+        lam, text, gap, rec = self._sc(S, d, files, {"chi0q_mode": "flex"}, flex,
+                                       frequency="static")
+        warns = _pole_warnings(rec)
+        self.assertEqual(len(warns), 1)
+        self.assertIn("hwave_sc static spin-orbital (chi0q_mode = flex)",
+                      warns[0].getMessage())
+        self.assertIn("# rpa_past_pole = true", text)
+        self.assertIs(bool(gap["rpa_past_pole"]), True)
+        self.assertEqual(float(gap["rpa_pole_indicator_spinful"]),
+                         float(z["rpa_pole_indicator_spinful"]))
+        with _stubbed():
+            lam2, text2, gap2, _ = self._sc(S, d, files, {"chi0q_mode": "flex"}, flex,
+                                            out="sc2", frequency="static")
+        self.assertAlmostEqual(lam2, lam, delta=1e-8 * abs(lam))
+        _assert_same_layout(self, text, text2, gap, gap2)
+
+        S, d, files = self._model(0.5)
+        _, _, flex = self._flex(S, d, files, iteration_max=50)
+        lam, text, gap, rec = self._sc(S, d, files, {"chi0q_mode": "flex"}, flex,
+                                       frequency="static")
+        self.assertEqual(_pole_warnings(rec), [])
+        self.assertNotIn("rpa_", text)
+        self.assertFalse([k for k in gap if _is_pole_key(k)])
 
     def test_flex_final_iterate_past_pole(self):
         S, d, files = self._model(2.0)

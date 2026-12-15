@@ -4815,8 +4815,22 @@ class FLEX(RPA):
         self._onsite_pole = None
         inputs = self._stoner_inputs
         if inputs is None:
+            # the Stoner factors of the final iterate could not be computed
+            # (logged at DEBUG): say so instead of staying silent
+            names = ("spinful",) if getattr(self, "_so_spinful", False) else ("spin", "charge")
+            self._onsite_pole = _bc.check_rpa_pole(
+                {ch: _bc.POLE_UNAVAILABLE for ch in names}, where="FLEX (final iterate)",
+                consequence=self._ONSITE_POLE_CONSEQUENCE, log=logger, info=False,
+                continues=_bc.ONSITE_CONTINUES)
             return
-        c, channels, shape = inputs
+        c, channels, shape, exact = inputs
+        if not exact:
+            # an IR boson axis without the i nu = 0 node: the value at the
+            # nearest node is not the static indicator (it can only be lower)
+            logger.warning("FLEX (final iterate): the IR bosonic axis has no i nu = 0 node, "
+                           "so the static RPA pole is not checked and no pole provenance is "
+                           "written; the Stoner line shows the value at the nearest node.")
+            return
         indicators = {}
         for name, w in channels:
             try:
@@ -4831,11 +4845,13 @@ class FLEX(RPA):
 
     @property
     def rpa_past_pole(self):
-        """Whether the final on-site iterate of the last solve is past the
-        static RPA pole of a channel (issue #397); False for a bond run,
-        whose check is its own (issue #345)."""
-        pole = self._onsite_pole
-        return bool(pole is not None and pole.past)
+        """Whether the final state of the last solve is past the static RPA
+        pole of a channel: the final on-site iterate (issue #397) or the
+        final bond map (issue #345)."""
+        for pole in (self._onsite_pole, getattr(self, "_bond_pole", None)):
+            if pole is not None and pole.past:
+                return True
+        return False
 
     def _stoner_factors(self, chi0q, channels):
         """``{name: (lambda, q, max_re)}`` with ``lambda = max_q`` of the
@@ -4851,7 +4867,7 @@ class FLEX(RPA):
             c = _diag.static_slice(chi0q, il)       # one host copy per call
             # the inputs of the latest bubble, for the static RPA pole check
             # of the final iterate (issue #397; replaced on every iteration)
-            self._stoner_inputs = (c, tuple(channels), shape)
+            self._stoner_inputs = (c, tuple(channels), shape, exact)
             return {name + tag: _diag.static_instability(c, w, shape)
                     for name, w in channels}
         except Exception as exc:     # a log value must never end a run

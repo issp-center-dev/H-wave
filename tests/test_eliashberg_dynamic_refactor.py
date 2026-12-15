@@ -87,6 +87,10 @@ def _run(tmp, solver_mode, spectral_shift, fixture=None):
         np.random.default_rng = _real_default_rng
 
 
+#: the eigenvalue.dat lines of the static RPA pole check (issue #397)
+_POLE_HEADERS = ("# rpa_past_pole=", "# rpa_pole_indicator_", "# rpa_pole_q_")
+
+
 def _npz_members(path):
     with np.load(path, allow_pickle=False) as d:
         return {k: np.asarray(d[k]) for k in d.files}
@@ -99,12 +103,12 @@ def _assert_text_close(case, got, want, tag, rtol=1e-9):
     the ``%.8e`` formatting can flip in the last printed digit."""
     punct = "()[]{},;:"
 
-    # "# rpa_": the static RPA pole provenance (issue #397); the synthetic
-    # archives of these cases are no RPA resummation, and the indicator
-    # recovered from them is past the pole
+    # the static RPA pole provenance (issue #397): the synthetic archive of
+    # the eigenvalue cases is no RPA resummation, and the indicator
+    # recovered from it is past the pole (asserted in the test below)
     _NEW_HEADERS = ("# gap_sector_weights", "# sector_selection",
                     "# eigenvalue_selection", "# eigen_converged",
-                    "# eigenvalue listing:", "# rpa_")
+                    "# eigenvalue listing:") + _POLE_HEADERS
     # the per-eigenvalue match column is now NAMED by the sector that matched;
     # the golden files carry the old unqualified label. Map the new labels back
     # so the label may differ but every ROW must still agree.
@@ -181,6 +185,12 @@ class TestDynamicGolden(unittest.TestCase):
                 # sector weights); every golden key must still be there and
                 # unchanged
                 self.assertTrue(set(b) <= set(a), tag)
+                # the expected false positive of the pole check on the
+                # synthetic (non-RPA) archive of the symmetric fixture
+                with open(os.path.join(tmp, "eigenvalue.dat")) as fa:
+                    past = "# rpa_past_pole=true\n" in fa.read()
+                self.assertEqual(past, mode != "iteration", tag)
+                self.assertEqual("rpa_past_pole" in a, mode != "iteration", tag)
                 for k in b:
                     _assert_member_close(a[k], b[k], "{} {}".format(tag, k))
                 # the new keys, and the singlet gap's purity in the

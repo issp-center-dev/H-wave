@@ -435,13 +435,18 @@ _POLE_CONSEQUENCE = (
     "(eigen_converged keeps its meaning of eigen-solver convergence).")
 
 
-def _check_static_pole(chi0_static, gam, spatial_shape, chi0q_mode):
+def _check_static_pole(chi0_static, gam, spatial_shape, chi0q_mode, archive=None,
+                       where=None):
     """The static RPA pole check of the spinful channel (issue #397): the
     indicator ``max_q eig[-chi0(q, 0) Gamma]`` of the bubble the run
     dresses (``chi0q_mode = "flex"``: the FLEX run's archived bubble of its
-    final iterate; ``"calc"``: the bare bubble), one INFO line and, past the
-    pole, ONE WARNING. Returns the
-    :class:`~hwave.solver.bond_channels.RpaPoleReport`. Changes no number."""
+    final iterate; ``"calc"``: the bare bubble). With ``archive`` (the
+    FLEX run's chiq archive) the keys the FLEX run recorded there are
+    preferred and compared with this value
+    (:func:`~hwave.solver.bond_channels.resolve_archive_pole`). One INFO
+    line and, past the pole, ONE WARNING. Returns the
+    :class:`~hwave.solver.bond_channels.RpaPoleReport`. Changes no
+    number."""
     from hwave.solver import bond_channels as _bc
     shape = tuple(int(x) for x in spatial_shape)
     try:
@@ -449,10 +454,11 @@ def _check_static_pole(chi0_static, gam, spatial_shape, chi0q_mode):
     except Exception as exc:     # a diagnostic must never end a run
         logger.debug("RPA pole indicator not computed: %s", exc)
         entry = _bc.POLE_UNAVAILABLE
-    return _bc.check_rpa_pole(
-        {"spinful": entry},
-        where="hwave_sc dynamic spin-orbital (chi0q_mode = {})".format(chi0q_mode),
-        consequence=_POLE_CONSEQUENCE, log=logger, continues=_bc.ONSITE_CONTINUES)
+    archived = {} if archive is None else _bc.archived_pole_indicators(archive, log=logger)
+    return _bc.resolve_archive_pole(
+        archived, {"spinful": entry}, archive=archive,
+        where=where or "hwave_sc dynamic spin-orbital (chi0q_mode = {})".format(chi0q_mode),
+        consequence=_POLE_CONSEQUENCE, log=logger)
 
 
 def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
@@ -775,7 +781,8 @@ def solve_dynamic_so(input_dict):
                                                     chi_path, T)
         # issue #397: the static RPA pole of the archived bubble (the FLEX
         # run's final iterate)
-        pole = _check_static_pole(chi0_w[nmat // 2], gam, (Nx, Ny, Nz), chi0q_mode)
+        pole = _check_static_pole(chi0_w[nmat // 2], gam, (Nx, Ny, Nz), chi0q_mode,
+                                  archive=chi_path)
         del chi0_w
     else:
         # spin-block band, Extern included (the band of the spinful RPA chi0)

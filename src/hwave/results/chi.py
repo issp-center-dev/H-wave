@@ -691,6 +691,17 @@ def _flex_spin_charge(run, legacy):
             + list(c_sus.meta["legacy_notes"]),
             "extra_members": {str(x.source): list(x.meta["extra_members"])
                               for x in (s_sus, c_sus)}}
+    # the two channel files of one FLEX run carry the same static RPA pole
+    # block (issue #397), or neither does
+    from hwave.results.pairing import _same_pole
+    ps, pc = s_sus.meta.get("rpa_pole"), c_sus.meta.get("rpa_pole")
+    if (ps is None) != (pc is None) or (
+            ps is not None and not _same_pole(dict(ps), dict(pc))):
+        from hwave.results.flex import _different
+        raise _different(paths[0], paths[1], "carry different static RPA pole keys "
+                         "(rpa_past_pole: {} and {})".format(
+                             "present" if ps is not None else "absent",
+                             "present" if pc is not None else "absent"))
     for name in ("rpa_past_pole", "rpa_pole"):
         if name in s_sus.meta:
             meta[name] = s_sus.meta[name]
