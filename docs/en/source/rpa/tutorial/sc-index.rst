@@ -1757,10 +1757,11 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 
 .. code-block:: text
 
-    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter
-    0 0.02   ok    none 0.845000 0.000000 1 1 18
-    1 0.015  ok    none 0.902000 0.000000 1 1 22
-    2 0.01   error flex nan      nan      -1 0 -1
+    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch
+    # ... (comment lines describing the last three columns)
+    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0
+    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0
+    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1
     ...
 
 ``status`` is one of:
@@ -1782,6 +1783,31 @@ failed) print as ``nan``; missing integer fields (``parity_match``,
 channel's parity (the ``match`` column of the rung's ``eigenvalue.dat``); it
 does not show whether the leader stayed on the same branch as the previous
 rung (see :ref:`sc_seed_eigenvector` for how to check that).
+
+The last three columns are copied from the header of the rung's
+``eigenvalue.dat``:
+
+- ``sector_selection`` -- the sector in which the parity match was found
+  (the dynamic file's ``# sector_selection`` line): ``channel`` (the
+  requested even-frequency sector), ``combined_parity`` (no candidate passed
+  the even-frequency test, so the match is only the combined parity), or
+  ``none``. ``parity_match = 1`` together with
+  ``sector_selection = combined_parity`` therefore means the fallback, not a
+  channel match.
+- ``eigenvalue_selection`` -- the criterion that produced the reported value
+  (the ``# eigenvalue_selection`` line, e.g. ``LR``, ``LR_retry``,
+  ``shift-invert``).
+- ``seed_branch`` -- ``1`` when the file carries the seed-tracked-branch note
+  of a seeded shift-invert run (the reported value is the branch that
+  overlaps the seed most, not necessarily the largest real part), ``0`` when
+  it does not, ``-1`` when the file records no ``eigenvalue_selection``.
+
+``unknown`` means that the eigenvalue file does not record the field (static
+runs, and files written before the field existed); ``-`` means that the row
+has no eigenvalue. The first nine columns keep their positions. A summary
+written before these columns existed is still read by ``--resume``; the
+selection of each reused rung is then taken from that rung's
+``eigenvalue.dat``.
 
 Example
 """"""""""""""""""""""""""""""

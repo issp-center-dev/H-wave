@@ -222,8 +222,9 @@ def test_write_summary_schema(tmp_path):
          "re": float("nan"), "im": float("nan"), "match": -1,
          "flex_converged": 1, "flex_iter": 12},
     ])
-    lines = p.read_text().splitlines()
-    assert lines[0].startswith("#")
+    text = p.read_text().splitlines()
+    assert text[0].startswith("#")
+    lines = [text[0]] + [ln for ln in text if not ln.startswith("#")]
     assert "0.361000" in lines[1] and "ok" in lines[1] and "none" in lines[1]
     assert "nan" in lines[2] and "error" in lines[2] and "eliashberg" in lines[2]
 
@@ -897,3 +898,176 @@ class TestRunTimePathResolutionCase(unittest.TestCase):
                                       "relative_inputs"))
         # run() must not mutate the caller's dict
         self.assertEqual(cfg, cfg_backup)
+
+
+# --- sector / eigenvalue selection per rung (issue #399) --------------------
+
+def _summary_row(re, im, match, **extra):
+    row = dict(idx=0, T=0.01, status="ok", error_stage="none",
+               re=re, im=im, match=match, flex_converged=1, flex_iter=5)
+    row.update(extra)
+    return row
+
+
+def test_summary_keeps_the_sector_selection(tmp_path):
+    """The issue's reproducer: two dynamic eigenvalue files with identical
+    numbers whose parity match was found in different sectors must give
+    different summaries, with the nine historical columns unchanged."""
+    from hwave.solver.eliashberg.dynamic import write_eigenvalue_file
+    p = tmp_path / "eigenvalue.dat"
+    lines = {}
+    for selection in ("channel", "combined_parity"):
+        write_eigenvalue_file(
+            p, 0.5, [0.5 + 0j], [True], None,
+            selection=selection, eigenvalue_selection="LR",
+            eigen_converged=True)
+        lead = ts.parse_leading_eig(p)
+        re, im, match = lead                    # still a (Re, Im, match) triple
+        assert lead.sector_selection == selection
+        assert lead.eigenvalue_selection == "LR"
+        assert lead.seed_branch == 0
+        out = tmp_path / (selection + ".dat")
+        ts.write_summary(out, [_summary_row(
+            re, im, match, sector_selection=lead.sector_selection,
+            eigenvalue_selection=lead.eigenvalue_selection,
+            seed_branch=lead.seed_branch)])
+        lines[selection] = out.read_text().splitlines()[-1].split()
+    assert lines["channel"] != lines["combined_parity"]
+    # existing column positions do not move
+    assert lines["channel"][:9] == lines["combined_parity"][:9]
+    assert lines["channel"][9:] == ["channel", "LR", "0"]
+    assert lines["combined_parity"][9:] == ["combined_parity", "LR", "0"]
+    header = (tmp_path / "channel.dat").read_text()
+    assert "sector_selection" in header and "seed_branch" in header
+
+
+def test_parse_leading_eig_reads_the_seed_branch_note(tmp_path):
+    from hwave.solver.eliashberg.dynamic import (
+        SEED_BRANCH_NOTE, write_eigenvalue_file)
+    p = tmp_path / "eigenvalue.dat"
+    write_eigenvalue_file(p, 0.5, [0.5 + 0j], [True], SEED_BRANCH_NOTE,
+                          selection="channel",
+                          eigenvalue_selection="shift-invert",
+                          eigen_converged=True)
+    lead = ts.parse_leading_eig(p)
+    assert (lead.sector_selection, lead.eigenvalue_selection,
+            lead.seed_branch) == ("channel", "shift-invert", 1)
+
+
+def test_parse_leading_eig_legacy_file_has_unknown_selection(tmp_path):
+    """An eigenvalue file without the selection header lines (a static file,
+    or a dynamic one written before they existed) reports 'unknown' and an
+    undetermined seed-branch flag, never a known channel match."""
+    p = tmp_path / "eigenvalue.dat"
+    p.write_text("# Dynamic Eliashberg leading eigenvalue\n5.0e-01\n"
+                 "# index Re Im |ev| match\n0 0.5 0.0 0.5 1\n")
+    lead = ts.parse_leading_eig(str(p))
+    assert tuple(lead) == (0.5, 0.0, 1)
+    assert lead.sector_selection == "unknown"
+    assert lead.eigenvalue_selection == "unknown"
+    assert lead.seed_branch == -1
+
+
+def test_read_summary_rows_reads_an_old_nine_column_summary(tmp_path):
+    p = tmp_path / "lambda_vs_T.dat"
+    p.write_text("# idx  T  status  error_stage  Re_lambda  Im_lambda  "
+                 "parity_match  flex_converged  flex_iter\n"
+                 "0 0.01 ok none 0.500000 0.000000 1 1 5\n"
+                 "1 0.008 ok none 0.600000 0.000000 1 1 6\n")
+    rows = ts.read_summary_rows(str(p))
+    assert [r["idx"] for r in rows] == [0, 1]
+    assert rows[1]["re"] == pytest.approx(0.6) and rows[1]["match"] == 1
+    assert all(r["sector_selection"] == "unknown"
+               and r["eigenvalue_selection"] == "unknown"
+               and r["seed_branch"] == -1 for r in rows)
+    # a rewrite keeps the nine columns and appends the unknown markers
+    ts.write_summary(str(p), rows)
+    assert ts.read_summary_rows(str(p)) == rows
+
+
+def test_summary_roundtrip_keeps_the_selection_columns(tmp_path):
+    p = str(tmp_path / "lambda_vs_T.dat")
+    rows = [_summary_row(0.5, 0.0, 1, sector_selection="combined_parity",
+                         eigenvalue_selection="LR_retry", seed_branch=0),
+            dict(_summary_row(float("nan"), float("nan"), -1), idx=1,
+                 status="error", error_stage="flex")]
+    ts.write_summary(p, rows)
+    back = ts.read_summary_rows(p)
+    assert back[0]["sector_selection"] == "combined_parity"
+    assert back[0]["eigenvalue_selection"] == "LR_retry"
+    assert back[0]["seed_branch"] == 0
+    # a row without an eigenvalue has no selection
+    assert (back[1]["sector_selection"], back[1]["eigenvalue_selection"],
+            back[1]["seed_branch"]) == ("-", "-", -1)
+
+
+def test_run_records_the_sector_selection(monkeypatch, tmp_path):
+    from hwave.solver.eliashberg.dynamic import write_eigenvalue_file
+    _install_fake_solvers(monkeypatch, tmp_path)
+    import hwave.sc as sc_mod
+    fake = sc_mod.calc_eliashberg
+
+    def dynamic_file(input_dict):
+        fake(input_dict)
+        out = input_dict["file"]["output"]["path_to_output"]
+        write_eigenvalue_file(os.path.join(out, "eigenvalue.dat"), 0.5,
+                              [0.5 + 0j], [True], None,
+                              selection="combined_parity",
+                              eigenvalue_selection="LR", eigen_converged=True)
+    monkeypatch.setattr("hwave.sc.calc_eliashberg", dynamic_file)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    rows = ts.run(base, base_dir=str(tmp_path))
+    assert [r["sector_selection"] for r in rows] == ["combined_parity"] * 2
+    back = ts.read_summary_rows(
+        os.path.join(tmp_path, "sweep", "lambda_vs_T.dat"))
+    assert [r["sector_selection"] for r in back] == ["combined_parity"] * 2
+
+
+def test_resume_reads_an_old_summary(monkeypatch, tmp_path):
+    """A sweep whose summary was written before the selection columns
+    existed resumes: its rows are reused, and the selection of each reused
+    rung is filled in from that rung's eigenvalue file."""
+    from hwave.solver.eliashberg.dynamic import write_eigenvalue_file
+    _install_fake_solvers(monkeypatch, tmp_path, fail_at=0.008)
+    import hwave.sc as sc_mod
+    fake = sc_mod.calc_eliashberg
+
+    def dynamic_file(input_dict):
+        fake(input_dict)
+        out = input_dict["file"]["output"]["path_to_output"]
+        write_eigenvalue_file(os.path.join(out, "eigenvalue.dat"), 0.5,
+                              [0.5 + 0j], [True], None,
+                              selection="channel",
+                              eigenvalue_selection="LR", eigen_converged=True)
+    monkeypatch.setattr("hwave.sc.calc_eliashberg", dynamic_file)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    rows1 = ts.run(base, base_dir=str(tmp_path))
+    assert [r["status"] for r in rows1] == ["ok", "error"]
+    summary = os.path.join(tmp_path, "sweep", "lambda_vs_T.dat")
+    # rewrite the checkpoint in the old nine-column layout
+    old = ["# idx  T  status  error_stage  Re_lambda  Im_lambda  "
+           "parity_match  flex_converged  flex_iter\n"]
+    for line in open(summary, encoding="utf-8"):
+        if not line.startswith("#"):
+            old.append(" ".join(line.split()[:9]) + "\n")
+    with open(summary, "w", encoding="utf-8") as fw:
+        fw.write("".join(old))
+
+    calls2 = _install_fake_solvers(monkeypatch, tmp_path)
+    fake2 = sc_mod.calc_eliashberg
+
+    def dynamic_file2(input_dict):
+        fake2(input_dict)
+        out = input_dict["file"]["output"]["path_to_output"]
+        write_eigenvalue_file(os.path.join(out, "eigenvalue.dat"), 0.6,
+                              [0.6 + 0j], [True], None,
+                              selection="combined_parity",
+                              eigenvalue_selection="LR", eigen_converged=True)
+    monkeypatch.setattr("hwave.sc.calc_eliashberg", dynamic_file2)
+    rows2 = ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls2["flex"][0]["mode"]["param"]["T"] == 0.008   # rung 0 reused
+    assert [r["status"] for r in rows2] == ["ok", "ok"]
+    back = ts.read_summary_rows(summary)
+    assert [r["sector_selection"] for r in back] == ["channel",
+                                                     "combined_parity"]
+    assert back[0]["re"] == pytest.approx(0.5)
