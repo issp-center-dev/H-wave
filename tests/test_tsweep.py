@@ -1071,3 +1071,127 @@ def test_resume_reads_an_old_summary(monkeypatch, tmp_path):
     assert [r["sector_selection"] for r in back] == ["channel",
                                                      "combined_parity"]
     assert back[0]["re"] == pytest.approx(0.5)
+
+
+# --- review round of issue #399 ---------------------------------------------
+
+def _lead_with_selection():
+    return ts.LeadingEig(0.5, 0.01, 1, "combined_parity", "LR_retry", 1)
+
+
+@pytest.mark.parametrize("protocol", range(0, __import__("pickle").HIGHEST_PROTOCOL + 1))
+def test_leading_eig_pickles(protocol):
+    import pickle
+    lead = _lead_with_selection()
+    back = pickle.loads(pickle.dumps(lead, protocol=protocol))
+    assert type(back) is ts.LeadingEig
+    assert back == (0.5, 0.01, 1) and back[0] == 0.5 and back[2] == 1
+    assert (back.sector_selection, back.eigenvalue_selection,
+            back.seed_branch) == ("combined_parity", "LR_retry", 1)
+
+
+@pytest.mark.parametrize("copier", [copy.copy, copy.deepcopy])
+def test_leading_eig_copies(copier):
+    lead = _lead_with_selection()
+    back = copier(lead)
+    assert back == (0.5, 0.01, 1) and tuple(back) == tuple(lead)
+    assert back[1] == 0.01
+    assert (back.sector_selection, back.eigenvalue_selection,
+            back.seed_branch) == ("combined_parity", "LR_retry", 1)
+
+
+_OLD_HEADER = ("# idx  T  status  error_stage  Re_lambda  Im_lambda  "
+               "parity_match  flex_converged  flex_iter\n")
+
+
+def test_read_summary_rows_tolerates_trailing_columns(tmp_path):
+    """Rows carrying extra downstream columns are still read: 9-11 columns as
+    the historical nine, 12 or more as the current schema (first 12)."""
+    p = tmp_path / "lambda_vs_T.dat"
+    p.write_text(_OLD_HEADER
+                 + "0 0.01 ok none 0.500000 0.000000 1 1 5 extra\n"
+                 + "1 0.008 ok none 0.600000 0.000000 1 1 6 extra more\n"
+                 + "2 0.006 ok none 0.700000 0.000000 1 1 7 channel LR 0 "
+                   "extra\n")
+    rows = ts.read_summary_rows(str(p))
+    assert [r["idx"] for r in rows] == [0, 1, 2]
+    assert rows[0]["sector_selection"] == "unknown"
+    assert rows[1]["seed_branch"] == -1 and rows[1]["flex_iter"] == 6
+    assert (rows[2]["sector_selection"], rows[2]["eigenvalue_selection"],
+            rows[2]["seed_branch"]) == ("channel", "LR", 0)
+
+
+def test_read_summary_rows_truncates_on_malformed_selection(tmp_path):
+    p = tmp_path / "lambda_vs_T.dat"
+    p.write_text(_OLD_HEADER
+                 + "0 0.01 ok none 0.500000 0.000000 1 1 5 channel LR 0\n"
+                 + "1 0.008 ok none 0.600000 0.000000 1 1 6 channel LR x\n"
+                 + "2 0.006 ok none 0.700000 0.000000 1 1 7 channel LR 0\n")
+    assert [r["idx"] for r in ts.read_summary_rows(str(p))] == [0]
+
+
+def test_summary_roundtrip_of_sector_none(tmp_path):
+    from hwave.solver.eliashberg.dynamic import write_eigenvalue_file
+    p = tmp_path / "eigenvalue.dat"
+    write_eigenvalue_file(p, 0.5, [0.5 + 0j], [False], None,
+                          selection="none", eigenvalue_selection="LR",
+                          eigen_converged=True)
+    lead = ts.parse_leading_eig(p)
+    assert tuple(lead) == (0.5, 0.0, 0) and lead.sector_selection == "none"
+    out = str(tmp_path / "lambda_vs_T.dat")
+    ts.write_summary(out, [_summary_row(
+        *lead, sector_selection=lead.sector_selection,
+        eigenvalue_selection=lead.eigenvalue_selection,
+        seed_branch=lead.seed_branch)])
+    back = ts.read_summary_rows(out)[0]
+    assert (back["match"], back["sector_selection"],
+            back["eigenvalue_selection"], back["seed_branch"]) == (
+                0, "none", "LR", 0)
+
+
+def test_run_static_rung_records_unknown_selection(monkeypatch, tmp_path):
+    """The static writer records no sector or criterion: a static rung's
+    selection columns are 'unknown' (and seed_branch -1)."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    import hwave.sc as sc_mod
+    fake = sc_mod.calc_eliashberg
+
+    def static_file(input_dict):
+        fake(input_dict)
+        out = input_dict["file"]["output"]["path_to_output"]
+        with open(os.path.join(out, "eigenvalue.dat"), "w") as fw:
+            fw.write("# eigen_converged = true\n"
+                     "# leading_eigenvalue = 4.0e-01 0.0e+00\n"
+                     "# Eigenvalue analysis\n"
+                     "# index  Re(eigenvalue)  Im(eigenvalue)  |eigenvalue|  "
+                     "match(1=channel-parity)\n"
+                     "   0 4.0e-01 0.0e+00 4.0e-01 1\n")
+    monkeypatch.setattr("hwave.sc.calc_eliashberg", static_file)
+    rows = ts.run(_cont_base(tmp_path, [0.01]), base_dir=str(tmp_path))
+    assert rows[0]["re"] == pytest.approx(0.4) and rows[0]["match"] == 1
+    assert (rows[0]["sector_selection"], rows[0]["eigenvalue_selection"],
+            rows[0]["seed_branch"]) == ("unknown", "unknown", -1)
+
+
+def test_resume_flex_only_old_summary_has_no_eigenvalue(monkeypatch,
+                                                        tmp_path):
+    """A FLEX-only sweep with an old nine-column summary resumes with no
+    solver rerun, and its reused rows read '- - -1' (no eigenvalue), not
+    'unknown'."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008], run_eli=False)
+    base["continuation"]["seed_gap"] = False
+    ts.run(base, base_dir=str(tmp_path))
+    summary = os.path.join(tmp_path, "sweep", "lambda_vs_T.dat")
+    old = [_OLD_HEADER]
+    for line in open(summary, encoding="utf-8"):
+        if not line.startswith("#"):
+            old.append(" ".join(line.split()[:9]) + "\n")
+    with open(summary, "w", encoding="utf-8") as fw:
+        fw.write("".join(old))
+    calls2 = _install_fake_solvers(monkeypatch, tmp_path)
+    rows = ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls2["flex"] == [] and calls2["eli"] == []
+    for r in rows + ts.read_summary_rows(summary):
+        assert (r["sector_selection"], r["eigenvalue_selection"],
+                r["seed_branch"]) == ("-", "-", -1)

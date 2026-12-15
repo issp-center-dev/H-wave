@@ -201,6 +201,13 @@ class LeadingEig(tuple):
         self.seed_branch = seed_branch
         return self
 
+    def __reduce__(self):
+        # all six constructor arguments, so pickle (every protocol),
+        # copy.copy and copy.deepcopy rebuild the attributes too
+        return (type(self), tuple(self) + (self.sector_selection,
+                                           self.eigenvalue_selection,
+                                           self.seed_branch))
+
 
 def _header_token(value):
     """One whitespace-free summary token for a header value."""
@@ -288,16 +295,20 @@ _SUMMARY_HEADER = (
     "# idx  T  status  error_stage  Re_lambda  Im_lambda  "
     "parity_match  flex_converged  flex_iter  "
     "sector_selection  eigenvalue_selection  seed_branch\n"
+    "# This header spans several '#' lines: skip every '#' line, not a "
+    "fixed number of lines.\n"
     "# sector_selection: channel | combined_parity | none from the rung's "
     "eigenvalue file; parity_match = 1 with combined_parity is the "
     "combined-parity fallback (no even-frequency eigenpair), not a channel "
-    "match. unknown = the file does not record it (static runs, older "
-    "files, older summaries); - = no eigenvalue.\n"
+    "match.\n"
     "# eigenvalue_selection: the criterion recorded in the eigenvalue file "
-    "(LR, LR_retry, shift-invert, ...); unknown / - as above.\n"
+    "(LR_projected, LM, LR, LR_retry, shift-invert, ...).\n"
+    "# For these two string columns: unknown = the eigenvalue file does not "
+    "record it (static runs, older files, older summaries); - = the row has "
+    "no eigenvalue.\n"
     "# seed_branch: 1 = a seeded shift-invert run reported the seed-tracked "
     "branch (not necessarily the largest real part), 0 = not, "
-    "-1 = undetermined.\n")
+    "-1 = undetermined or no eigenvalue.\n")
 _SUMMARY_NCOL_LEGACY = 9
 _SUMMARY_NCOL = 12
 
@@ -351,9 +362,11 @@ def read_summary_rows(path):
     with last-row-wins semantics that could resurrect a stale/incompatible
     rung.
 
-    A nine-column row of a summary written before the selection columns
-    (issue #399) is read with ``sector_selection`` and
-    ``eigenvalue_selection`` ``"unknown"`` and ``seed_branch`` -1."""
+    A row of 9-11 columns (a summary written before the selection columns
+    of issue #399, possibly with trailing downstream fields) is read as the
+    historical nine, with ``sector_selection`` and ``eigenvalue_selection``
+    ``"unknown"`` and ``seed_branch`` -1; a row of 12 or more columns is
+    read from its first 12. Trailing fields are ignored, as before."""
     rows = []
     if not os.path.exists(path):
         return rows
@@ -363,14 +376,14 @@ def read_summary_rows(path):
         if not s or s.startswith("#"):
             continue
         c = s.split()
-        if len(c) not in (_SUMMARY_NCOL_LEGACY, _SUMMARY_NCOL):
+        if len(c) < _SUMMARY_NCOL_LEGACY:
             break
         try:
             row = dict(
                 idx=int(c[0]), T=float(c[1]), status=c[2], error_stage=c[3],
                 re=float(c[4]), im=float(c[5]), match=int(c[6]),
                 flex_converged=int(c[7]), flex_iter=int(c[8]))
-            if len(c) == _SUMMARY_NCOL:
+            if len(c) >= _SUMMARY_NCOL:
                 row.update(sector_selection=c[9], eigenvalue_selection=c[10],
                            seed_branch=int(c[11]))
             else:
@@ -584,7 +597,8 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
     Returns ``(prefix_rows, prev, start_idx)`` where ``prev`` is the seed
     source (always a validated rung) for ``ladder[start_idx]``. A reused row
     without a recorded ``sector_selection`` (an older summary) gets the
-    selection columns from its rung's eigenvalue file."""
+    selection columns from its rung's eigenvalue file, or ``- - -1`` (no
+    eigenvalue) in a FLEX-only sweep."""
     prefix_rows, prev, start_idx = [], None, 0
     for idx, T in enumerate(ladder):
         row = old_by_idx.get(idx)
@@ -600,8 +614,14 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
                                     sigma_name, gap_name, quiet=True))
         if not completed:
             break
-        if run_eli and row.get("sector_selection",
-                               SELECTION_UNKNOWN) == SELECTION_UNKNOWN:
+        if not run_eli:
+            # a FLEX-only rung has no eigenvalue (an older summary reads
+            # "unknown" for it)
+            row = dict(row, sector_selection=SELECTION_NO_EIGENVALUE,
+                       eigenvalue_selection=SELECTION_NO_EIGENVALUE,
+                       seed_branch=-1)
+        elif row.get("sector_selection",
+                     SELECTION_UNKNOWN) == SELECTION_UNKNOWN:
             # a row of a summary written before the selection columns
             # (issue #399): take them from the rung's eigenvalue file, which
             # the row's Re/Im/parity_match were read from

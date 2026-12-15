@@ -1778,7 +1778,7 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 
 Missing floats (``Re_lambda``/``Im_lambda`` when Eliashberg did not run or
 failed) print as ``nan``; missing integer fields (``parity_match``,
-``flex_converged``, ``flex_iter``) print as ``-1``. ``error_stage`` is
+``flex_converged``, ``flex_iter``, ``seed_branch``) print as ``-1``. ``error_stage`` is
 ``none`` unless ``status = error``. ``parity_match`` checks only the
 channel's parity (the ``match`` column of the rung's ``eigenvalue.dat``); it
 does not show whether the leader stayed on the same branch as the previous
@@ -1795,19 +1795,28 @@ The last three columns are copied from the header of the rung's
   ``sector_selection = combined_parity`` therefore means the fallback, not a
   channel match.
 - ``eigenvalue_selection`` -- the criterion that produced the reported value
-  (the ``# eigenvalue_selection`` line, e.g. ``LR``, ``LR_retry``,
-  ``shift-invert``).
+  (the ``# eigenvalue_selection`` line, e.g. ``LR_projected``, ``LM``,
+  ``LR``, ``LR_retry``, ``shift-invert``; the full list is under
+  ``eigenvalue_selection`` in the Outputs of
+  :ref:`sc_dynamic_frequency`).
 - ``seed_branch`` -- ``1`` when the file carries the seed-tracked-branch note
   of a seeded shift-invert run (the reported value is the branch that
   overlaps the seed most, not necessarily the largest real part), ``0`` when
-  it does not, ``-1`` when the file records no ``eigenvalue_selection``.
+  it does not, ``-1`` when the file records no ``eigenvalue_selection`` or
+  the row has no eigenvalue.
 
+For the two string columns ``sector_selection`` and ``eigenvalue_selection``,
 ``unknown`` means that the eigenvalue file does not record the field (static
-runs, and files written before the field existed); ``-`` means that the row
-has no eigenvalue. The first nine columns keep their positions. A summary
-written before these columns existed is still read by ``--resume``; the
-selection of each reused rung is then taken from that rung's
-``eigenvalue.dat``.
+runs, and files written before the field existed) and ``-`` means that the
+row has no eigenvalue. The first nine columns keep their positions.
+
+The header spans several ``#`` lines. A downstream parser should skip every
+``#`` line (``comment='#'``, ``numpy.loadtxt``, ``awk '!/^#/'``), not a fixed
+number of lines; ``hwave.tsweep.read_summary_rows`` reads both the current
+12-column summaries and the older 9-column ones. A summary written before
+these columns existed is still read by ``--resume`` (under the current
+manifest version 4); the selection of each reused rung is then taken from
+that rung's ``eigenvalue.dat``, or is ``- - -1`` in a FLEX-only sweep.
 
 Example
 """"""""""""""""""""""""""""""
