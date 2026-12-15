@@ -193,6 +193,15 @@ scan の後で ``table.types`` を確認してください。 ``params=[("U", "f
   など）はそのまま伝わり、表の作成が止まります。これらはたいてい関数の不具合を
   意味します。失敗を記録させたい場合は ``ValueError`` を送出してください。
 
+たとえば、静的 RPA 極を越えた点に印を付ける列（\ :ref:`bond_rpa_pole`\ を参照。
+組み込みの列はまだありません）は次のように作れます。
+
+.. code-block:: python
+
+   past = ("rpa_past_pole", "bool",
+           lambda run: hr.read_pairing_eigenvalues(run).meta.get("rpa_past_pole", False))
+   table = hr.scan(hr.find_runs("sweep"), observables=["lambda", past])
+
 組み込み観測量
 ==============
 

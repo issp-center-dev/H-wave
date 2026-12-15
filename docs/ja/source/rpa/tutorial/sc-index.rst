@@ -1232,9 +1232,12 @@ Eliashberg ステップが読み込むディレクトリへ以下を書き出す
    - ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_<channel>``\ 、
      ``rpa_pole_q_<channel>``\ （\ ``spin``\ 、\ ``charge``\ 。読み込んだ FLEX の感受率が
      静的 RPA 極を越えているときだけ）: 計算は WARNING を 1 回出力し、\ ``eigenvalue.dat``\ にも
-     同じキーを\ ``# key=value``\ ヘッダー行として書きます。指標は、アーカイブの dress した
-     ``chiq_s``\ / ``chiq_c``\ と、この計算のスピン・電荷バーテックスから復元します。FLEX の
-     アーカイブでは、FLEX の最終反復の値に一致します。\ :math:`\lambda`\ と
+     同じキーを\ ``# key=value``\ ヘッダー行として書きます。値は FLEX が\ ``chiq_s``\ /
+     ``chiq_c``\ アーカイブに記録したものです。記録の無いアーカイブ（このチェック以前のもの）
+     では、アーカイブの dress した感受率とこの計算のスピン・電荷バーテックスから指標を
+     復元します。静的な計算（\ ``frequency = "static"``\ 、\ ``chi0q_mode = "flex"``\ ）も同じキーを
+     ``eigenvalue.dat``\ に\ ``# key = value``\ 行として書きます（\ ``gap.dat``\ は変わりません）。
+     :math:`\lambda`\ と
      ``eigen_converged``\ は変わりませんが、そのような\ :math:`\lambda`\ は物理的な状態を
      表しません。\ :ref:`bond_rpa_pole`\ と\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ を参照してください。
 
@@ -4231,9 +4234,11 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
          ``rpa_pole_q_spinful``
        - spinful チャネルが静的 RPA 極を越えているとき
          （\ :math:`\max_{\mathbf{q}}\mathrm{eig}[-\chi_0(\mathbf{q}, 0)\Gamma] \ge 1`\ 。
-         ``chi0q_mode = "flex"``\ ではアーカイブの FLEX バブル\ ``chi0q``\ 、\ ``"calc"``\ では
-         裸のバブルを使います）だけ書きます。そのとき計算は WARNING を 1 回出力し、
-         ``eigenvalue.dat``\ にも同じキーを\ ``# key = value``\ 行として書きます。
+         ``chi0q_mode = "flex"``\ では FLEX が\ ``chiq``\ に記録した値を、アーカイブのバブル
+         ``chi0q``\ から求めた値と比べて使い、\ ``"calc"``\ では裸のバブルを使います）だけ
+         書きます。そのとき計算は WARNING を 1 回出力し、\ ``eigenvalue.dat``\ にも同じキーを
+         ``# key = value``\ 行として書きます。FLEX のアーカイブに対するスピン軌道の静的計算も、
+         ``gap.npz``\ と\ ``eigenvalue.dat``\ に書きます。
          :math:`\lambda`\ と\ ``eigen_converged``\ は変わりません。\ :ref:`bond_rpa_pole`\ を
          参照してください
 

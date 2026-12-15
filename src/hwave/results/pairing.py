@@ -890,7 +890,9 @@ class PairingGap:
         an older archive, and whether a seeded shift-invert run reported the
         seed-tracked branch). ``rpa_past_pole`` and ``rpa_pole`` as in
         :class:`PairingEigenvalues`, from the members of ``gap_dynamic.npz``
-        or of the spin-orbital ``gap.npz`` (past the pole only).
+        or of the spin-orbital ``gap.npz`` (past the pole only; never from
+        ``gap.dat``); they must agree with the eigenvalue file read with
+        the gap.
     """
     gap: np.ndarray
     k_fractional: tuple

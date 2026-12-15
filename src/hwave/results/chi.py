@@ -218,7 +218,8 @@ class Susceptibility:
         ``rpa_past_pole`` (True) and ``rpa_pole`` (``{channel:
         {"indicator", "q"}}``) when the final on-site FLEX iterate was past
         the static RPA pole (the archive keys are written only then, issue
-        #397).
+        #397). The prefixed keys of a bond FLEX run
+        (``longitudinal_bond_rpa_*``) are not read.
     """
     kind: str
     producer: str

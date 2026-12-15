@@ -206,6 +206,15 @@ returns is checked as follows:
   scan: it usually means a bug in the callable. To have a failure
   recorded instead, raise ``ValueError``.
 
+For example, a column that marks the points past the static RPA pole (see
+:ref:`bond_rpa_pole`; there is no built-in column for it yet):
+
+.. code-block:: python
+
+   past = ("rpa_past_pole", "bool",
+           lambda run: hr.read_pairing_eigenvalues(run).meta.get("rpa_past_pole", False))
+   table = hr.scan(hr.find_runs("sweep"), observables=["lambda", past])
+
 Built-in observables
 ====================
 

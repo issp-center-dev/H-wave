@@ -197,13 +197,16 @@
       ``T``\ 、\ ``U``\ 、フィリングの変更は検出せず、通常の計算には照合できるアーカイブが
       ありません。
     - **静的 RPA 極を越えた場合。** 収束したという状態は、その状態が安定であることを
-      意味しません。静的 RPA 極を越えた FLEX の結果（または\ ``hwave_sc``\ が dress する
-      感受率）は出力に印が付き、そのとき読み込み関数\ ``read_pairing_eigenvalues``\ 、
-      ``read_pairing_gap``\ 、\ ``read_chiq``\ 、\ ``read_spin_charge``\ は
-      ``meta["rpa_past_pole"] = True``\ と\ ``meta["rpa_pole"]``\ （チャネルごとの指標と
-      その q）を設定します。極より下の出力とこのチェック以前の出力にはこれらのキーは
-      なく、収束状態は変わりません。そのような点を\ :math:`T_c`\ や相境界の解析に
-      使わないでください（\ :ref:`bond_rpa_pole`\ ）。
+      意味しません。最終反復が静的 RPA 極を越えたサイト上の FLEX 計算と、極のチェックを
+      持つ\ ``hwave_sc``\ の計算は出力に印を付け（\ :ref:`bond_rpa_pole`\ ）、そのとき読み込み
+      関数は\ ``meta["rpa_past_pole"] = True``\ と\ ``meta["rpa_pole"]``\ （チャネルごとの指標と
+      その q）を設定します。\ ``read_pairing_eigenvalues``\ はチェックを持つすべての
+      ``hwave_sc``\ の計算、\ ``read_pairing_gap``\ は\ ``gap_dynamic.npz``\ とスピン軌道の
+      ``gap.npz``\ 、\ ``read_spin_charge``\ はサイト上の FLEX 計算、\ ``read_chiq``\ はスピン軌道の
+      サイト上の FLEX 計算について設定します。ボンドの FLEX アーカイブの接頭辞付きのキーは
+      ``meta``\ に読み込まず、\ ``read_scf_status``\ は極を報告せず、通常の RPA ソルバには
+      チェックがありません。極より下の出力とこのチェック以前の出力にはこれらのキーは
+      ありません。そのような点を\ :math:`T_c`\ や相境界の解析に使わないでください。
     - **古いファイルと特別な計算。** 規約の情報を持たない古い H-wave のファイルは
       ヒントつきで拒否されます。\ ``legacy=True``\ を指定すると、明示した仮定のもとで
       読み込み、その仮定を\ ``meta["legacy_notes"]``\ に記録します。\ ``hwave_sc``\ が

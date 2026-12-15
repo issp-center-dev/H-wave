@@ -1337,11 +1337,14 @@ mode writes:
      ``rpa_pole_q_<channel>`` (``spin``, ``charge``; only when the FLEX
      susceptibilities the run reads are past the static RPA pole):
      the run logs one WARNING, and ``eigenvalue.dat`` carries the same keys
-     as ``# key=value`` header lines. The indicator is recovered from the
-     archived dressed ``chiq_s`` / ``chiq_c`` and the run's spin and charge
-     vertices; for a FLEX archive it is the value of FLEX's final iterate.
-     :math:`\lambda` and ``eigen_converged`` are unchanged, but such a
-     :math:`\lambda` describes no physical state. See
+     as ``# key=value`` header lines. The values are those FLEX recorded in
+     its ``chiq_s`` / ``chiq_c`` archive; for an archive without them (written
+     before the check) the indicator is recovered from the archived dressed
+     susceptibility and the run's spin and charge vertices. A static run
+     (``frequency = "static"``, ``chi0q_mode = "flex"``) writes the same
+     keys into ``eigenvalue.dat`` as ``# key = value`` lines (its ``gap.dat``
+     is unchanged). :math:`\lambda` and ``eigen_converged`` are unchanged,
+     but such a :math:`\lambda` describes no physical state. See
      :ref:`bond_rpa_pole` and :ref:`the final iterate past the pole <flex_onsite_rpa_pole>`.
 
 ``gap.dat``
@@ -4552,11 +4555,13 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
          ``rpa_pole_q_spinful``
        - only past the static RPA pole of the spinful channel
          (:math:`\max_{\mathbf{q}}\mathrm{eig}[-\chi_0(\mathbf{q}, 0)\Gamma]
-         \ge 1`, with the archived FLEX bubble ``chi0q`` for
-         ``chi0q_mode = "flex"`` or the bare bubble for ``"calc"``); the
-         run then logs one WARNING and ``eigenvalue.dat`` carries the same
-         keys as ``# key = value`` lines. :math:`\lambda` and
-         ``eigen_converged`` are unchanged. See :ref:`bond_rpa_pole`
+         \ge 1`; with ``chi0q_mode = "flex"`` the values FLEX recorded in
+         ``chiq``, compared with the archived bubble ``chi0q``; with
+         ``"calc"`` the bare bubble); the run then logs one WARNING and
+         ``eigenvalue.dat`` carries the same keys as ``# key = value``
+         lines. The static spin-orbital run on FLEX archives writes them
+         into its ``gap.npz`` and ``eigenvalue.dat`` too. :math:`\lambda`
+         and ``eigen_converged`` are unchanged. See :ref:`bond_rpa_pole`
 
 **Largest-magnitude selection.** Without ``spectral_shift`` the Arnoldi
 solver selects the ``num_eigenvalues`` eigenvalues of largest magnitude. The

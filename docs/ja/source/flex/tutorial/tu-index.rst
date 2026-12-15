@@ -571,17 +571,25 @@ Stoner 因子と発散した計算
      FLEX (final iterate): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.228113 >= 1 at q = (0, 0, 0). Nothing refuses this state, so the run continues, ...
 
 - :ref:`bond_rpa_pole`\ のキー\ ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_<channel>``\ 、
-  ``rpa_pole_q_<channel>``\ （チャネルは\ ``spin``\ と\ ``charge``\ 、または\ ``spinful``\ ）を
-  chiq アーカイブ（\ ``chiq_s``\ 、\ ``chiq_c``\ 、結合した\ ``chiq``\ ）に書き、
-  ``hwave.qlms.run``\ が返す辞書に\ ``"rpa_past_pole": True``\ を加えます。
+  ``rpa_pole_q_<channel>``\ （チャネルは\ ``spin``\ と\ ``charge``\ 、または\ ``spinful``\ ）を、
+  dress した感受率のアーカイブ\ ``chiq_s``\ 、\ ``chiq_c``\ 、結合した\ ``chiq``\ にだけ書きます
+  （スピン軌道の計算は\ ``[file.output] chiq``\ を設定したときだけ感受率を、したがってキーを
+  書きます）。\ ``chi0q``\ 、\ ``green``\ 、\ ``sigma``\ 、\ ``scf_status.dat``\ には書きません。
+- ``hwave.qlms.run``\ が返す辞書に\ ``"rpa_past_pole": True``\ を加えます（極を越えた
+  ボンド計算でも同じです）。
+
+最終反復に静的な指標が無いときは、そのことを述べます。固有値が求まらなければ
+``... could not be computed ...``\ の WARNING を、\ :math:`i\nu = 0`\ の点を持たない IR の
+ボソン軸では極を調べないという WARNING を出力します。
 
 数えるのは最終反復だけです。上のコールドスタートのように途中で 1 を超えて回復した場合は
 報告しません。拒否はせず、数値も変わりません。\ ``scf_status.dat``\ の形式は変わらず、
 ``converged``\ は数値的な自己無撞着の意味を保ちます。極より下の計算は以前とまったく同じ
 出力を書きます。値は\ :ref:`bond_rpa_pole`\ の規則（同じ実固有値の規則、対称性で等価な
 最大値では平坦化した q の添字が最小のもの）に従うので、複数の q が同値のときは q が Stoner の
-行と異なることがあります。この出力を読む動的\ ``hwave_sc``\ の計算はチェックを繰り返し、
-同じキーを書きます（\ :ref:`bond_rpa_pole`\ ）。
+行と異なることがあります。この出力を読む\ ``hwave_sc``\ の計算（\ ``chi0q_mode = "flex"``\ ）は
+同じキーを書きます（\ :ref:`bond_rpa_pole`\ ）。通常の RPA ソルバ（\ ``mode = "RPA"``\ ）には
+このチェックはありません。
 
 自己エネルギーが発散すると、\ :math:`N(\mu)`\ が粒子数として振る舞わなくなるため、
 通常は化学ポテンシャル探索で計算が停止します。正常な\ :math:`N(\mu)`\ は 0 から状態数まで
@@ -627,7 +635,7 @@ warm start した例です。
 
 .. _bond_rpa_pole:
 
-ボンド分解経路の静的 RPA 極
+静的 RPA 極（ボンド経路とサイト上の経路）
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ボンド分解経路はボンドバブル\ :math:`\bar\chi`\ を分母\ :math:`1 + s\,\bar\chi W`\ で
@@ -652,8 +660,9 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
 :math:`S_z`\ セクターにわたる最大）です。これは\ :ref:`flex_stoner_divergence`\ の Stoner 因子を
 ボンド分解したバブルとバーテックスで評価したもので（「実固有値」の規則も同じ）、サイト外相互作用が
 0 のときはサイト上 FLEX の Stoner 因子に一致します。極は\ :math:`\lambda_{\mathrm{RPA}} = 1`\ にあり、
-:math:`\lambda_{\mathrm{RPA}} \ge 1`\ のとき極を越えています。\ :math:`\mathbf{q}`\ は逆格子ベクトル単位で、
-対称性で等価な最大値が複数あるときは平坦化した q の添字が最小のものを報告します。
+:math:`\lambda_{\mathrm{RPA}} \ge 1`\ のとき極を越えています。\ :math:`\mathbf{q}`\ は、計算を解く
+格子（\ ``CellShape / SubShape``\ の格子。\ ``SubShape``\ が 1 でなければ超格子）の逆格子ベクトル
+単位で、対称性で等価な最大値が複数あるときは平坦化した q の添字が最小のものを報告します。
 
 - **INFO.** 指標は常に INFO レベルで出力されます。\ ``hwave_sc``\ は
   ``RPA pole indicator max_q eig[-sign chibar W](q, i nu = 0): spin ... at q = (...); charge ...``
@@ -714,23 +723,58 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
   サイト上の経路（ボンドチャネルなし）も同じキーを接頭辞なしで使います。\ :math:`\bar\chi`\ は
   サイト上のバブル\ :math:`\chi_0`\ 、バーテックスは\ :ref:`flex_stoner_divergence`\ のものです。
 
-  - サイト上の FLEX: 最終反復について、chiq アーカイブ\ ``chiq_s``\ 、\ ``chiq_c``\ 、\ ``chiq``\
-    （\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ ）。
-  - サイト上の動的\ ``hwave_sc``\ （\ ``frequency = "dynamic"``\ 、\ ``bond_channels``\ なし）:
-    ``gap_dynamic.npz``\ と\ ``eigenvalue.dat``\ のヘッダ行（\ ``# key=value``\ 。スピン軌道経路では
-    ``# key = value``\ ）。\ ``chi0q_mode = "flex"``\ では、上と同様にアーカイブの dress した
-    ``chiq_s``\ / ``chiq_c``\ と、この計算のスピン・電荷バーテックスから指標を復元するので、
-    FLEX の最終反復の値に一致し、このチェック以前に書かれたアーカイブでも求まります。
-    スピン軌道の計算は、アーカイブのバブル\ ``chi0q``\ （\ ``"flex"``\ ）または自身の裸の
-    バブル（\ ``"calc"``\ ）と spinful バーテックスから求めます。WARNING は
-    ``hwave_sc dynamic (chi0q_mode = ...)``\ で始まります。
+  - サイト上の FLEX: 最終反復について、dress した感受率のアーカイブ\ ``chiq_s``\ 、
+    ``chiq_c``\ 、\ ``chiq``\ （\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ ）。
+  - FLEX のアーカイブに対する\ ``bond_channels``\ なしの\ ``hwave_sc``\ （\ ``chi0q_mode = "flex"``\ 、
+    動的と静的）: ``eigenvalue.dat``\ （スピン軌道でない動的経路では\ ``# key=value``\ 行、
+    それ以外は\ ``# key = value``\ 行）、\ ``gap_dynamic.npz``\ （動的）、スピン軌道の静的計算では
+    ``gap.npz``\ 。スピン軌道でない静的計算の\ ``gap.dat``\ は変わりません。計算は FLEX が
+    chiq アーカイブに記録したキーを報告します。指標は計算自身でも求めます。上のボンドの
+    アーカイブと同様にアーカイブの dress した\ ``chiq_s``\ / ``chiq_c``\ と自身のスピン・電荷
+    バーテックスから、スピン軌道ではアーカイブのバブル\ ``chi0q``\ と spinful バーテックスから
+    求めます。記録されたキーが無いとき（このチェック以前のアーカイブ）は、求めた値を報告します。
+    両方あるときは比較し（相対\ :math:`10^{-8}`\ と同じ q。どちらかの値が正のチャネルについて）、
+    食い違うと両方の値を示す WARNING ``... differs from the one the FLEX run recorded ...``\ を
+    出力し（よくある原因は FLEX 計算と異なる相互作用です）、記録された値を報告します。
+    縮約（\ ``calc_scheme = "reduced"``\ ）の多軌道アーカイブから求めた値は、電荷の指標とその q を
+    誤ることがあります。アーカイブには密度対角以外のブロックが無く、その成分が 0 を与えるためです。
+    存在しない極を報告することはありません。
+  - ``chi0q_mode = "calc"``\ のスピン軌道の動的計算: 自身の裸のバブルから。
 
-  ``hwave.results``\ はこれらを\ ``meta``\ に出します。
-  :func:`~hwave.results.read_pairing_eigenvalues`\ 、\ :func:`~hwave.results.read_pairing_gap`\ 、
-  FLEX の chiq アーカイブについては\ :func:`~hwave.results.read_chiq`\ /
-  :func:`~hwave.results.read_spin_charge`\ の\ ``rpa_past_pole``\ （True）と\ ``rpa_pole``\
-  （\ ``{channel: {"indicator": float, "q": (qx, qy, qz)}}``\ ）です。極より下では
-  （このチェック以前の出力でも）どちらのキーもありません。
+  WARNING は計算を名指しします: ``hwave_sc dynamic (chi0q_mode = flex, FLEX archives)``\ 、
+  ``hwave_sc dynamic spin-orbital (chi0q_mode = flex|calc)``\ 、
+  ``hwave_sc static (chi0q_mode = flex, FLEX archives)``\ 、
+  ``hwave_sc static spin-orbital (chi0q_mode = flex)``\ 。\ ``chi0q_mode = "calc"``\ または
+  ``"load"``\ の\ ``hwave_sc``\ （スピン軌道の動的計算を除く）と通常の RPA ソルバには
+  このチェックはありません。
+
+  ``hwave.results``\ はキーを\ ``meta``\ の\ ``rpa_past_pole``\ （True）と\ ``rpa_pole``\
+  （\ ``{channel: {"indicator": float, "q": (qx, qy, qz)}}``\ ）として出します。
+
+  - :func:`~hwave.results.read_pairing_eigenvalues`\ : チェックを持つすべての\ ``hwave_sc``\ の
+    計算（ボンドとサイト上）。
+  - :func:`~hwave.results.read_pairing_gap`\ : ``gap_dynamic.npz``\ とスピン軌道の\ ``gap.npz``\ から
+    （\ ``gap.dat``\ からは読みません）。ギャップのファイルと固有値のファイルは一致しなければ
+    なりません。
+  - サイト上の FLEX 計算については\ :func:`~hwave.results.read_spin_charge`\ （\ ``chiq_s``\ と
+    ``chiq_c``\ は一致しなければなりません）、スピン軌道のサイト上の FLEX 計算については
+    :func:`~hwave.results.read_chiq`\ 。
+
+  ボンドの FLEX アーカイブの接頭辞付きのキー（\ ``longitudinal_bond_*``\ 、
+  ``longitudinal_bond.npz``\ ）は\ ``meta``\ に読み込みません。極より下とこのチェック以前の
+  出力にはどちらのキーもなく、\ ``read_scf_status``\ はこれらを報告しません。例:
+
+  .. code-block:: python
+
+     import hwave.results as hr
+     ev = hr.read_pairing_eigenvalues("input.toml")
+     if ev.meta.get("rpa_past_pole", False):
+         for ch, e in ev.meta["rpa_pole"].items():
+             print(ch, e["indicator"], e["q"])    # q in [0, 1) per axis
+
+  q は各軸\ :math:`n_i / N_i \in [0, 1)`\ で、\ ``CellShape / SubShape``\ の格子（の単位胞）の
+  逆格子ベクトル単位です。\ :func:`~hwave.results.chi_peak`\ は\ :math:`[-1/2, 1/2)`\ で
+  報告するので、ここでの\ :math:`q = 0.75`\ はそちらの\ :math:`-0.25`\ です。
 
 **以前の出力の確認方法。** このチェック以前に書かれた出力には指標がありません。
 
@@ -753,6 +797,10 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
   ``hwave_sc``\ の動的計算は、アーカイブの状態を引き継ぎます。
 - 静的\ ``hwave_sc``\ のボンド計算: ``eigenvalue.dat``\ と\ ``gap.npz``\ は感受率を持たないため、
   確認するにはこの版で計算し直す必要があります。
+- サイト上の FLEX 計算: そのアーカイブに対して\ ``chi0q_mode = "flex"``\ の\ ``hwave_sc``\ を
+  実行します（\ ``frequency = "dynamic"``\ または\ ``"static"``\ ）。記録されたキーが無ければ、
+  アーカイブの感受率から指標を求め（上記）、極を越えていればキーを書きます。古い版の
+  ``hwave_sc``\ の出力も同じ方法で計算し直してください。
 
 .. _flex_bond_hf_tutorial:
 
