@@ -572,9 +572,12 @@ eig[-chibar C] (charge) (q, i nu = 0)`` (see :ref:`bond_rpa_pole`); on the
 other iterations its conditioning guard line plays this role.
 
 How to read it: :math:`\lambda \ge 1` means that the channel's sum is
-statically unstable for that bubble. A converged FLEX solution stays below 1,
+statically unstable for that bubble. A physical FLEX solution stays below 1,
 and the distance from 1 tells how close the run is to the instability. A
 cold start may begin above 1 and recover (the sample above starts at 1.056).
+A numerically converged solution can also end above 1 (for example at a
+fixed chemical potential); the run then warns and marks its outputs, see
+:ref:`the final iterate past the pole <flex_onsite_rpa_pole>` below.
 For choosing the step of a warm-started U scan, a rough heuristic: the first
 map uses the new U with the previous self-energy, so if the previous run
 ended at :math:`\lambda` the first value is about
@@ -592,6 +595,41 @@ If some channel stays at :math:`\lambda \ge 1` for three iterations in a row
 while :math:`|d\Sigma|/|\Sigma| \ge 0.5`, or the step is not finite, the log
 warns once (``FLEX iteration N looks divergent: ...``). The warning does not
 stop the run.
+
+.. _flex_onsite_rpa_pole:
+
+**The final iterate past the static RPA pole.** The value of the FINAL
+iteration decides whether the result is past the pole of its channel
+(:math:`\lambda \ge 1`): the archived ``chiq`` is dressed from that
+iteration's bubble. A converged run (``converged = true`` in
+``scf_status.dat``) can end there, and its dressed susceptibility then
+describes no stable state. The on-site path (``longitudinal_bond_channels``
+off, with or without ``flex_hartree_fock``, spin-orbital runs included)
+then
+
+- logs ONE WARNING at the end of the SCF loop, naming the channel, the value
+  and q:
+
+  .. code-block:: text
+
+     FLEX (final iterate): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.228113 >= 1 at q = (0, 0, 0). Nothing refuses this state, so the run continues, ...
+
+- writes the keys ``rpa_past_pole``, ``rpa_pole_indicator_<channel>`` and
+  ``rpa_pole_q_<channel>`` of :ref:`bond_rpa_pole` (channels ``spin`` and
+  ``charge``, or ``spinful``) into the chiq archives (``chiq_s``,
+  ``chiq_c`` and the combined ``chiq``), and adds ``"rpa_past_pole":
+  True`` to the dictionary ``hwave.qlms.run`` returns.
+
+Only the final iterate counts: an earlier iteration above 1 that recovers,
+such as the cold start above, is not reported. Nothing is refused and no
+number changes: ``scf_status.dat`` keeps its format and ``converged``
+keeps its meaning of numerical self-consistency. A run below the pole
+writes exactly the outputs it wrote before. The value follows the rules of
+:ref:`bond_rpa_pole` (the same real-eigenvalue rule; among
+symmetry-equivalent maxima the lowest flat q index), so its q can differ
+from the Stoner line's when several q points tie. A dynamic ``hwave_sc``
+run on these outputs repeats the check and carries the same keys (see
+:ref:`bond_rpa_pole`).
 
 A diverged self-energy usually ends the run in the chemical-potential
 search, because :math:`N(\mu)` no longer behaves like a particle number. A
@@ -746,6 +784,32 @@ q index is reported.
     is recovered from the eigenvalues :math:`\mu` of :math:`-s\,\chi W`
     (:math:`\mu = \lambda / (1 - \lambda)`) as
     :math:`\lambda = \mu / (1 + \mu)`.
+
+  The on-site paths (no bond channels) use the same keys, without a
+  prefix, with :math:`\bar\chi = \chi_0` the on-site bubble and the
+  vertices of :ref:`flex_stoner_divergence`:
+
+  - on-site FLEX, for its final iterate, in the chiq archives ``chiq_s``,
+    ``chiq_c`` and ``chiq`` (:ref:`the final iterate past the pole <flex_onsite_rpa_pole>`);
+  - the dynamic on-site ``hwave_sc`` run (``frequency = "dynamic"``, no
+    ``bond_channels``) in ``gap_dynamic.npz`` and as header lines of
+    ``eigenvalue.dat`` (``# key=value``; ``# key = value`` on the
+    spin-orbital path). With ``chi0q_mode = "flex"`` the indicator is
+    recovered, as above, from the archived dressed ``chiq_s`` / ``chiq_c``
+    and the run's spin and charge vertices, so it equals the value of
+    FLEX's final iterate and is also found for archives written before the
+    check; the spin-orbital run takes it from the archived bubble
+    ``chi0q`` (``"flex"``) or from its own bare bubble (``"calc"``) and the
+    spinful vertex. The WARNING reads ``hwave_sc dynamic (chi0q_mode =
+    ...)``.
+
+  ``hwave.results`` exposes the keys in ``meta``: ``rpa_past_pole``
+  (True) and ``rpa_pole`` (``{channel: {"indicator": float, "q": (qx, qy,
+  qz)}}``) of :func:`~hwave.results.read_pairing_eigenvalues`,
+  :func:`~hwave.results.read_pairing_gap` and, for the FLEX chiq archives,
+  :func:`~hwave.results.read_chiq` / :func:`~hwave.results.read_spin_charge`.
+  Both keys are absent below the pole (and for an output written before the
+  check).
 
 **Checking older outputs.** Outputs written before this check carry no
 indicator.

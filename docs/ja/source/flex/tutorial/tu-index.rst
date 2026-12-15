@@ -536,9 +536,11 @@ Stoner 因子と発散した計算
 それ以外の反復では条件数ガードの行がその役割を担います。
 
 読み方: :math:`\lambda \ge 1`\ は、そのバブルに対してチャネルの和が静的に不安定で
-あることを意味します。収束した FLEX 解は 1 未満にとどまり、1 からの距離が不安定点への
+あることを意味します。物理的な FLEX 解は 1 未満にとどまり、1 からの距離が不安定点への
 近さを表します。コールドスタートでは 1 を超えた値から始まって回復することがあります
-（上のサンプルは 1.056 から始まります）。warm start による U スキャンの刻みの
+（上のサンプルは 1.056 から始まります）。数値的に収束した解が 1 以上で終わることもあり
+（たとえば化学ポテンシャルを固定した場合）、そのとき計算は警告を出して出力に印を付けます
+（下の\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ ）。warm start による U スキャンの刻みの
 目安（大まかな経験則）: 最初の写像は新しい U と前の自己エネルギーを使うので、前の計算が
 :math:`\lambda`\ で終わっていれば最初の値はおよそ\ :math:`\lambda (U + \Delta U)/U`\ で、
 これを 1 未満に保つには\ :math:`\Delta U / U < (1 - \lambda)/\lambda`\ です
@@ -552,6 +554,34 @@ Stoner 因子と発散した計算
 あるチャネルで\ :math:`\lambda \ge 1`\ が 3 反復続けて\ :math:`|d\Sigma|/|\Sigma| \ge 0.5`\ と
 同時に起こるか、刻みが有限でない場合、ログに一度だけ警告
 （\ ``FLEX iteration N looks divergent: ...``\ ）が出ます。この警告で計算は止まりません。
+
+.. _flex_onsite_rpa_pole:
+
+**静的 RPA 極を越えた最終反復。** 結果がそのチャネルの極を越えているか
+（\ :math:`\lambda \ge 1`\ ）は、最終反復の値で決まります。保存される\ ``chiq``\ は
+その反復のバブルから dress したものだからです。収束した計算（\ ``scf_status.dat``\ で
+``converged = true``\ ）がそこで終わることもあり、そのとき dress した感受率は安定な状態を
+表しません。サイト上の経路（\ ``longitudinal_bond_channels``\ なし。\ ``flex_hartree_fock``\ の
+有無を問わず、スピン軌道の計算を含む）はそのとき次のようにします。
+
+- SCF ループの終了時に WARNING を 1 回出力し、チャネル、値、q を示します。
+
+  .. code-block:: text
+
+     FLEX (final iterate): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.228113 >= 1 at q = (0, 0, 0). Nothing refuses this state, so the run continues, ...
+
+- :ref:`bond_rpa_pole`\ のキー\ ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_<channel>``\ 、
+  ``rpa_pole_q_<channel>``\ （チャネルは\ ``spin``\ と\ ``charge``\ 、または\ ``spinful``\ ）を
+  chiq アーカイブ（\ ``chiq_s``\ 、\ ``chiq_c``\ 、結合した\ ``chiq``\ ）に書き、
+  ``hwave.qlms.run``\ が返す辞書に\ ``"rpa_past_pole": True``\ を加えます。
+
+数えるのは最終反復だけです。上のコールドスタートのように途中で 1 を超えて回復した場合は
+報告しません。拒否はせず、数値も変わりません。\ ``scf_status.dat``\ の形式は変わらず、
+``converged``\ は数値的な自己無撞着の意味を保ちます。極より下の計算は以前とまったく同じ
+出力を書きます。値は\ :ref:`bond_rpa_pole`\ の規則（同じ実固有値の規則、対称性で等価な
+最大値では平坦化した q の添字が最小のもの）に従うので、複数の q が同値のときは q が Stoner の
+行と異なることがあります。この出力を読む動的\ ``hwave_sc``\ の計算はチェックを繰り返し、
+同じキーを書きます（\ :ref:`bond_rpa_pole`\ ）。
 
 自己エネルギーが発散すると、\ :math:`N(\mu)`\ が粒子数として振る舞わなくなるため、
 通常は化学ポテンシャル探索で計算が停止します。正常な\ :math:`N(\mu)`\ は 0 から状態数まで
@@ -680,6 +710,27 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
     :math:`\chi = [1 + s\bar\chi W]^{-1}\bar\chi`\ しか持たないため、指標は
     :math:`-s\,\chi W`\ の固有値\ :math:`\mu`\ （\ :math:`\mu = \lambda / (1 - \lambda)`\ ）から
     :math:`\lambda = \mu / (1 + \mu)`\ として復元します。
+
+  サイト上の経路（ボンドチャネルなし）も同じキーを接頭辞なしで使います。\ :math:`\bar\chi`\ は
+  サイト上のバブル\ :math:`\chi_0`\ 、バーテックスは\ :ref:`flex_stoner_divergence`\ のものです。
+
+  - サイト上の FLEX: 最終反復について、chiq アーカイブ\ ``chiq_s``\ 、\ ``chiq_c``\ 、\ ``chiq``\
+    （\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ ）。
+  - サイト上の動的\ ``hwave_sc``\ （\ ``frequency = "dynamic"``\ 、\ ``bond_channels``\ なし）:
+    ``gap_dynamic.npz``\ と\ ``eigenvalue.dat``\ のヘッダ行（\ ``# key=value``\ 。スピン軌道経路では
+    ``# key = value``\ ）。\ ``chi0q_mode = "flex"``\ では、上と同様にアーカイブの dress した
+    ``chiq_s``\ / ``chiq_c``\ と、この計算のスピン・電荷バーテックスから指標を復元するので、
+    FLEX の最終反復の値に一致し、このチェック以前に書かれたアーカイブでも求まります。
+    スピン軌道の計算は、アーカイブのバブル\ ``chi0q``\ （\ ``"flex"``\ ）または自身の裸の
+    バブル（\ ``"calc"``\ ）と spinful バーテックスから求めます。WARNING は
+    ``hwave_sc dynamic (chi0q_mode = ...)``\ で始まります。
+
+  ``hwave.results``\ はこれらを\ ``meta``\ に出します。
+  :func:`~hwave.results.read_pairing_eigenvalues`\ 、\ :func:`~hwave.results.read_pairing_gap`\ 、
+  FLEX の chiq アーカイブについては\ :func:`~hwave.results.read_chiq`\ /
+  :func:`~hwave.results.read_spin_charge`\ の\ ``rpa_past_pole``\ （True）と\ ``rpa_pole``\
+  （\ ``{channel: {"indicator": float, "q": (qx, qy, qz)}}``\ ）です。極より下では
+  （このチェック以前の出力でも）どちらのキーもありません。
 
 **以前の出力の確認方法。** このチェック以前に書かれた出力には指標がありません。
 

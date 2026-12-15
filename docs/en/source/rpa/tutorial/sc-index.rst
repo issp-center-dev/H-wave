@@ -1333,6 +1333,16 @@ mode writes:
      that the reported eigenpair is the seed-tracked branch, not necessarily
      the largest real part; ``eigenvalue.dat`` carries the same note as a
      comment line. See :ref:`sc_seed_eigenvector`.
+   - ``rpa_past_pole``, ``rpa_pole_indicator_<channel>``,
+     ``rpa_pole_q_<channel>`` (``spin``, ``charge``; only when the FLEX
+     susceptibilities the run reads are past the static RPA pole):
+     the run logs one WARNING, and ``eigenvalue.dat`` carries the same keys
+     as ``# key=value`` header lines. The indicator is recovered from the
+     archived dressed ``chiq_s`` / ``chiq_c`` and the run's spin and charge
+     vertices; for a FLEX archive it is the value of FLEX's final iterate.
+     :math:`\lambda` and ``eigen_converged`` are unchanged, but such a
+     :math:`\lambda` describes no physical state. See
+     :ref:`bond_rpa_pole` and :ref:`the final iterate past the pole <flex_onsite_rpa_pole>`.
 
 ``gap.dat``
    A single-frequency slice of the gap at the lowest positive Matsubara
@@ -4538,6 +4548,15 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
          leading one is written, as ``gap``
      * - ``eigenvalue_selection``, ``pauli_leakage``
        - as in ``eigenvalue.dat``
+     * - ``rpa_past_pole``, ``rpa_pole_indicator_spinful``,
+         ``rpa_pole_q_spinful``
+       - only past the static RPA pole of the spinful channel
+         (:math:`\max_{\mathbf{q}}\mathrm{eig}[-\chi_0(\mathbf{q}, 0)\Gamma]
+         \ge 1`, with the archived FLEX bubble ``chi0q`` for
+         ``chi0q_mode = "flex"`` or the bare bubble for ``"calc"``); the
+         run then logs one WARNING and ``eigenvalue.dat`` carries the same
+         keys as ``# key = value`` lines. :math:`\lambda` and
+         ``eigen_converged`` are unchanged. See :ref:`bond_rpa_pole`
 
 **Largest-magnitude selection.** Without ``spectral_shift`` the Arnoldi
 solver selects the ``num_eigenvalues`` eigenvalues of largest magnitude. The
