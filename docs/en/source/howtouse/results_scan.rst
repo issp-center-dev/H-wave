@@ -207,7 +207,9 @@ returns is checked as follows:
   recorded instead, raise ``ValueError``.
 
 For example, a column that marks the points past the static RPA pole (see
-:ref:`bond_rpa_pole`; there is no built-in column for it yet):
+:ref:`bond_rpa_pole`; there is no built-in column for it yet; for a sweep of
+FLEX runs without ``hwave_sc``, read ``hr.read_spin_charge(run).meta``
+instead, or ``hr.read_chiq(run).meta`` for a spin-orbital run):
 
 .. code-block:: python
 

@@ -813,12 +813,26 @@ symmetry-equivalent maxima the lowest flat q index is reported.
     archived dressed ``chiq_s`` / ``chiq_c`` and its own spin and charge
     vertices, as for the bond archives above, or, spin-orbital, from the
     archived bubble ``chi0q`` and the spinful vertex. Without recorded keys
-    (an archive written before this check) the computed value is reported.
-    With both, they are compared (relative :math:`10^{-8}` and the same q,
-    on the channels where either value is positive); a disagreement gets a
-    WARNING ``... differs from the one the FLEX run recorded ...`` naming
-    both values (the usual cause is an interaction other than the FLEX
-    run's), and the recorded value is reported. A value computed from a
+    the computed value is reported. An archive has no keys when it was
+    written before this check, but ALSO when a current FLEX run ended below
+    the pole; a ``hwave_sc`` run with an interaction other than the FLEX
+    run's can then report a pole from its computed value, with no
+    ``differs`` WARNING. With both, they are compared on the channels where
+    either value is positive: they agree when the values differ by at most
+    :math:`10^{-8}\max(1, |\lambda_{\mathrm{recorded}}|)` and q is the
+    same. A disagreement gets a WARNING ``... differs from the one the FLEX
+    run recorded ...`` naming both values (the usual cause is an
+    interaction other than the FLEX run's), and the recorded value is
+    reported. A channel the archive does not record but whose computed
+    value is past the pole is reported too, with a WARNING that the archive
+    did not record it. When ``chiq_s`` and ``chiq_c`` record different
+    keys, a WARNING says so and their union is used, a channel recorded
+    differently taking the value that agrees with the computed one. A block
+    that is not the writer's (a channel other than ``spin`` / ``charge``,
+    or ``spinful`` on the spin-orbital path; an indicator without its q or
+    the reverse; ``rpa_past_pole`` not true; no indicator :math:`\ge 1`) is
+    ignored as a whole, with a WARNING ``... malformed ...``, and the value
+    is computed. A value computed from a
     REDUCED (``calc_scheme = "reduced"``) multi-orbital archive can misstate
     the charge indicator and its q: the archive has no off-density block,
     whose slots then give 0. It cannot report a pole that is not there;

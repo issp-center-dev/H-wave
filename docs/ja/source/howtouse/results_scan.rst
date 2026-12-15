@@ -194,7 +194,9 @@ scan の後で ``table.types`` を確認してください。 ``params=[("U", "f
   意味します。失敗を記録させたい場合は ``ValueError`` を送出してください。
 
 たとえば、静的 RPA 極を越えた点に印を付ける列（\ :ref:`bond_rpa_pole`\ を参照。
-組み込みの列はまだありません）は次のように作れます。
+組み込みの列はまだありません。\ ``hwave_sc``\ を使わない FLEX だけのスキャンでは、代わりに
+``hr.read_spin_charge(run).meta``\ 、スピン軌道の計算では\ ``hr.read_chiq(run).meta``\ を
+読みます）は次のように作れます。
 
 .. code-block:: python
 
