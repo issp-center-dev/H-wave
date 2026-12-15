@@ -717,7 +717,7 @@ class TestTwoArchivesDisagree(_Dirs):
         msgs = [r.getMessage() for r in rec if r.levelno == logging.WARNING]
         hits = [m for m in msgs if "record different static RPA pole keys" in m]
         self.assertEqual(len(hits), 1, msgs)
-        self.assertIn("no pole keys in", hits[0])
+        self.assertIn("no usable pole-key block in", hits[0])
         self.assertIn("chiq_c.npz", hits[0])
         self.assertEqual(len(_pole_warnings(rec)), 1)
         self.assertEqual(lam, lam0)
@@ -736,7 +736,29 @@ class TestTwoArchivesDisagree(_Dirs):
                 None, where="test")
         self.assertEqual(src, os.path.join(d, "chiq_c.npz"))
         self.assertIn("spin", block)
-        self.assertEqual(len([r for r in rec if "no pole keys in" in r.getMessage()]), 1)
+        self.assertEqual(len([r for r in rec if "no usable pole-key block in" in r.getMessage()]), 1)
+
+    def test_malformed_block_not_reported_as_absent(self):
+        """A malformed block in one archive keeps its own WARNING; the
+        disagreement entry for it does not claim that the keys are absent."""
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        path = os.path.join(d, "chiq_c.npz")
+        _rewrite_npz(path, update={"rpa_pole_indicator_bogus": np.array(1.5),
+                                   "rpa_pole_q_bogus": np.zeros(3)})
+        with _captured() as rec:
+            block, src = bond_channels.merge_archived_poles(
+                [(os.path.join(d, n), bond_channels.archived_pole_indicators(
+                    os.path.join(d, n))) for n in ("chiq_s.npz", "chiq_c.npz")],
+                None, where="test")
+        msgs = [r.getMessage() for r in rec if r.levelno == logging.WARNING]
+        self.assertEqual(src, os.path.join(d, "chiq_s.npz"))
+        self.assertIn("spin", block)
+        self.assertNotIn("bogus", block)
+        self.assertTrue(any("malformed" in m for m in msgs), msgs)
+        self.assertFalse(any("no pole keys" in m for m in msgs), msgs)
+        self.assertEqual(len([m for m in msgs if "no usable pole-key block in" in m]), 1)
 
     def test_union_checked_against_recomputed(self):
         d = self._dir()

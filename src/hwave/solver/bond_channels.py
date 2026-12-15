@@ -992,7 +992,7 @@ def merge_archived_poles(blocks, recomputed, *, where, log=None):
     if not blocks:
         return {}, None
     with_keys = {str(p) for p, _ in blocks}
-    diffs = ["no pole keys in {}".format(p) for p in read if str(p) not in with_keys]
+    diffs = ["no usable pole-key block in {}".format(p) for p in read if str(p) not in with_keys]
     merged = dict(blocks[0][1])
     for path, block in blocks[1:]:
         for ch, entry in sorted(block.items()):
