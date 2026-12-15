@@ -826,7 +826,7 @@ symmetry-equivalent maxima the lowest flat q index is reported.
     reported. A channel the archive does not record but whose computed
     value is past the pole is reported too, with a WARNING that the archive
     did not record it. When ``chiq_s`` and ``chiq_c`` record different
-    keys, a WARNING says so and their union is used, a channel recorded
+    keys, or only one of them has keys, a WARNING says so and their union is used, a channel recorded
     differently taking the value that agrees with the computed one. A block
     that is not the writer's (a channel other than ``spin`` / ``charge``,
     or ``spinful`` on the spin-orbital path; an indicator without its q or

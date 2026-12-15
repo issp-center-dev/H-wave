@@ -703,6 +703,41 @@ class TestReducedTwoOrbital(_Dirs):
 
 class TestTwoArchivesDisagree(_Dirs):
 
+    def test_keys_in_one_archive_only(self):
+        """FLEX writes the keys into both channel files when it flags, so a
+        block in only one of them is a disagreement: one WARNING, the block
+        still used, the solve and its numbers unchanged."""
+        d = self._dir()
+        cfg = _config(d, 0.89)
+        _run_flex(cfg)
+        lam0, _, gap0, _ = _run_sc(cfg)
+        path = os.path.join(d, "chiq_c.npz")
+        _rewrite_npz(path, drop=[k for k in _npz(path) if _is_pole_key(k)])
+        lam, text, gap, rec = _run_sc(cfg)
+        msgs = [r.getMessage() for r in rec if r.levelno == logging.WARNING]
+        hits = [m for m in msgs if "record different static RPA pole keys" in m]
+        self.assertEqual(len(hits), 1, msgs)
+        self.assertIn("no pole keys in", hits[0])
+        self.assertIn("chiq_c.npz", hits[0])
+        self.assertEqual(len(_pole_warnings(rec)), 1)
+        self.assertEqual(lam, lam0)
+        self.assertIs(bool(gap["eigen_converged"]), bool(gap0["eigen_converged"]))
+        self.assertEqual(float(gap["rpa_pole_indicator_spin"]),
+                         float(gap0["rpa_pole_indicator_spin"]))
+
+        # the reverse, and nothing to recompute against: still warned
+        _run_flex(cfg)
+        path = os.path.join(d, "chiq_s.npz")
+        _rewrite_npz(path, drop=[k for k in _npz(path) if _is_pole_key(k)])
+        with _captured() as rec:
+            block, src = bond_channels.merge_archived_poles(
+                [(os.path.join(d, n), bond_channels.archived_pole_indicators(
+                    os.path.join(d, n))) for n in ("chiq_s.npz", "chiq_c.npz")],
+                None, where="test")
+        self.assertEqual(src, os.path.join(d, "chiq_c.npz"))
+        self.assertIn("spin", block)
+        self.assertEqual(len([r for r in rec if "no pole keys in" in r.getMessage()]), 1)
+
     def test_union_checked_against_recomputed(self):
         d = self._dir()
         cfg = _config(d, 0.89)

@@ -977,18 +977,23 @@ def _pole_agree(a, b):
 
 def merge_archived_poles(blocks, recomputed, *, where, log=None):
     """One recorded block from the blocks of several archives of one FLEX
-    run (``[(path, block)]``, e.g. ``chiq_s`` and ``chiq_c``; empty blocks
-    are skipped). They should be equal; when they are not, ONE WARNING names
-    the differing channels and the union is used, a channel recorded
-    differently taking the value that agrees with ``recomputed`` (else that
-    of the first archive). Returns ``(block, path)``: ``path`` the archive
+    run (``[(path, block)]``, e.g. ``chiq_s`` and ``chiq_c``). FLEX writes
+    the keys into every channel file when it flags, so the blocks of the
+    archives that exist should be equal: an archive WITHOUT keys next to
+    one with keys is a disagreement too. On any disagreement ONE WARNING
+    names it and the non-empty union is used, a channel recorded differently
+    taking the value that agrees with ``recomputed`` (else that of the first
+    archive). Never raises. Returns ``(block, path)``: ``path`` the archive
     the block is attributed to (the first that has keys)."""
+    import os
     log = logger if log is None else log
+    read = [p for p, _ in blocks if p is not None and os.path.exists(str(p))]
     blocks = [(p, b) for p, b in blocks if b]
     if not blocks:
         return {}, None
+    with_keys = {str(p) for p, _ in blocks}
+    diffs = ["no pole keys in {}".format(p) for p in read if str(p) not in with_keys]
     merged = dict(blocks[0][1])
-    diffs = []
     for path, block in blocks[1:]:
         for ch, entry in sorted(block.items()):
             if ch not in merged:
