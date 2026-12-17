@@ -1830,9 +1830,10 @@ stable state, so do not use that rung in a :math:`T_c` or phase-boundary
 analysis.
 
 - ``1`` -- the rung's FLEX run flagged it (``"rpa_past_pole": True`` in the
-  result of ``hwave.qlms.run``), or its ``eigenvalue.dat`` carries
-  ``# rpa_past_pole = true`` (``hwave_sc`` reads the flag from the FLEX
-  archives or recomputes it). ``hwave_tsweep`` also logs one WARNING for
+  result of ``hwave.qlms.run``), or its ``eigenvalue.dat`` carries a
+  ``# rpa_past_pole`` line set to ``true`` (``# rpa_past_pole = true`` from
+  the static solver, ``# rpa_past_pole=true`` from the dynamic one;
+  ``hwave_sc`` reads the flag from the FLEX archives or recomputes it). ``hwave_tsweep`` also logs one WARNING for
   each such rung, naming its temperature.
 - ``0`` -- the rung's FLEX run checked every channel and found it below
   the pole (``"rpa_past_pole": False`` in the result of
@@ -1840,8 +1841,9 @@ analysis.
   it.
 - ``-1`` -- unknown: the FLEX check could not run (``IterationMax = 0``, an
   IR bosonic axis without the :math:`i\nu = 0` node, an indicator that
-  could not be computed; ``hwave.qlms.run`` then returns no
-  ``rpa_past_pole`` key), a dry-run row, a rung whose FLEX run failed, or a
+  could not be computed, a final bond map without indicators; see
+  :ref:`the final iterate past the pole <flex_onsite_rpa_pole>`;
+  ``hwave.qlms.run`` then returns no ``rpa_past_pole`` key), a dry-run row, a rung whose FLEX run failed, or a
   rung reused by ``--resume`` from a summary written before this column
   whose files carry no pole keys. The pole keys are written only past the
   pole, so their absence cannot tell a rung below the pole from one
@@ -1854,12 +1856,35 @@ The header spans several ``#`` lines. A downstream parser should skip every
 ``#`` line (``comment='#'``, ``numpy.loadtxt``, ``awk '!/^#/'``), not a fixed
 number of lines; ``hwave.tsweep.read_summary_rows`` reads the current
 13-column summaries and the older 12- and 9-column ones (``rpa_past_pole``
-reads ``-1`` for these; a 13th column of a 12-column summary, whose
-column-name line does not name ``rpa_past_pole``, is a downstream field and
-is ignored). A summary written before these columns existed is still read
+reads ``-1`` for these). Column 13 is read as ``rpa_past_pole`` only when
+the column-name line (``# idx ...``) names it; in a summary whose
+column-name line does not name it, or that has no such line, a 13th column
+is a downstream field and is ignored. A summary written before these columns existed is still read
 by ``--resume`` (under the current manifest version 4); the selection of
 each reused rung is then taken from that rung's ``eigenvalue.dat``, or is
 ``- - -1`` in a FLEX-only sweep, and ``rpa_past_pole`` as described above.
+
+**Selecting rungs for a** :math:`T_c` **or phase-boundary analysis.** Use
+only rows with ``status = ok``, ``parity_match = 1``,
+``sector_selection = channel`` (dynamic runs; static runs record
+``unknown``) and ``rpa_past_pole = 0``. A ``-1`` is not "below the pole":
+for such a rung, check its log (the FLEX WARNING) or its archives, or
+rerun it.
+
+.. code-block:: python
+
+    from hwave.tsweep import read_summary_rows
+
+    rows = read_summary_rows("tsweep/lambda_vs_T.dat")
+    usable = [r for r in rows
+              if r["status"] == "ok" and r["match"] == 1
+              and r["sector_selection"] in ("channel", "unknown")  # "unknown": static
+              and r["rpa_past_pole"] == 0]
+    unchecked = [r["T"] for r in rows if r["rpa_past_pole"] == -1]
+    T, lam = [r["T"] for r in usable], [r["re"] for r in usable]
+
+The row keys are those of the summary columns, with ``match`` for
+``parity_match`` and ``re`` / ``im`` for ``Re_lambda`` / ``Im_lambda``.
 
 Example
 """"""""""""""""""""""""""""""

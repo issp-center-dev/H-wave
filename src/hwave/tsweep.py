@@ -238,8 +238,9 @@ def parse_leading_eig(path):
     The returned :class:`LeadingEig` also carries the ``sector_selection``,
     ``eigenvalue_selection`` and ``seed_branch`` recorded in the file's
     header (issue #399; ``"unknown"`` / -1 when the file does not record
-    them) and its static RPA pole flag ``rpa_past_pole`` (1, or -1 when the
-    header has no ``rpa_past_pole`` line). A ``match`` of 1 with
+    them) and its static RPA pole flag ``rpa_past_pole`` (1 for a
+    ``# rpa_past_pole`` line set to ``true``, 0 for ``false``, -1 when the
+    header has no such line). A ``match`` of 1 with
     ``sector_selection = combined_parity`` is the combined-parity fallback,
     not an even-frequency channel match.
 
@@ -399,15 +400,19 @@ def read_summary_rows(path):
     historical nine, with ``sector_selection`` and ``eigenvalue_selection``
     ``"unknown"`` and ``seed_branch`` -1; a row of 12 columns is read with
     ``rpa_past_pole`` -1 (unknown); a row of 13 or more columns is read from
-    its first 13. A summary whose column-name header line (``# idx ...``)
-    does not name ``rpa_past_pole`` was written before that column, so its
-    13th column, if any, is a downstream field and is ignored. Trailing
-    fields are ignored, as before."""
+    its first 13 when the file's column-name header line (``# idx ...``)
+    names ``rpa_past_pole``. A summary whose header line does not name it,
+    or that has no such line, may carry a downstream field in column 13,
+    which is then ignored (``rpa_past_pole`` -1). Trailing fields are
+    ignored, as before."""
     rows = []
     if not os.path.exists(path):
         return rows
     expected = 0
-    ncol = _SUMMARY_NCOL
+    # the flag column is read only under a column-name line that names it:
+    # a file without one (older, or rewritten without its header) may carry
+    # a downstream field in column 13
+    ncol = _SUMMARY_NCOL_SELECTION
     for line in open(path, encoding="utf-8"):
         s = line.strip()
         if s.startswith("#"):

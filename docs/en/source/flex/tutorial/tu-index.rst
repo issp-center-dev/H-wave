@@ -629,7 +629,9 @@ check ran and every channel has a finite indicator (on-site and bond runs
 alike). The key is absent when the check did not run or is incomplete:
 ``IterationMax = 0``, an IR bosonic axis without the :math:`i\nu = 0`
 node, an indicator that could not be computed, or a final bond map without
-indicators. Absence therefore never means "below the pole".
+indicators. Absence therefore never means "below the pole"; test
+``res.get("rpa_past_pole") is True`` rather than whether the key is
+present, since it is present (``False``) below the pole.
 
 When the final iterate has no static indicator, the run says so instead:
 a WARNING ``... could not be computed ...`` when its eigenvalues could not
@@ -765,7 +767,7 @@ symmetry-equivalent maxima the lowest flat q index is reported.
   of them. The run completes unchanged, and that channel gets no pole
   provenance keys.
 - **Provenance, written only past the pole.** A run below the pole writes
-  exactly the outputs it wrote before. Past the pole:
+  exactly the output files it wrote before. Past the pole:
 
   .. list-table::
      :header-rows: 1

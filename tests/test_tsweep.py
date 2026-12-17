@@ -1558,3 +1558,64 @@ def test_run_unchecked_flex_still_takes_the_eigenvalue_flag(monkeypatch,
     monkeypatch.setattr("hwave.sc.calc_eliashberg", eli)
     rows = ts.run(_cont_base(tmp_path, [0.01]), base_dir=str(tmp_path))
     assert rows[0]["rpa_past_pole"] == 1
+
+
+# --- a summary without a column-name line (review round 1) ------------------
+
+def test_read_summary_rows_headerless_numeric_13th_is_not_the_flag(tmp_path):
+    """Without a '# idx' line naming rpa_past_pole, a 13th field is a
+    downstream column: a numeric one must not become the flag."""
+    p = tmp_path / "lambda_vs_T.dat"
+    p.write_text("0 0.01 ok none 0.5 0.0 1 1 5 channel LR 0 1\n"
+                 "1 0.008 ok none 0.6 0.0 1 1 6 channel LR 0 0 7.5\n")
+    rows = ts.read_summary_rows(str(p))
+    assert [r["idx"] for r in rows] == [0, 1]
+    assert [r["rpa_past_pole"] for r in rows] == [-1, -1]
+    assert rows[1]["seed_branch"] == 0
+
+
+def test_read_summary_rows_headerless_text_13th_keeps_every_row(tmp_path):
+    p = tmp_path / "lambda_vs_T.dat"
+    p.write_text("# a downstream note\n"
+                 "0 0.01 ok none 0.5 0.0 1 1 5 channel LR 0 note\n"
+                 "1 0.008 ok none 0.6 0.0 1 1 6 channel LR 0 x y\n"
+                 "2 0.006 ok none 0.7 0.0 1 1 7\n")
+    rows = ts.read_summary_rows(str(p))
+    assert [r["idx"] for r in rows] == [0, 1, 2]
+    assert all(r["rpa_past_pole"] == -1 for r in rows)
+
+
+def test_resume_from_a_headerless_legacy_summary(monkeypatch, tmp_path):
+    """A headerless 12-column summary with a downstream numeric 13th field
+    resumes: its valid prefix is reused, and back-fill sets 1 only where the
+    rung's files confirm the flag (the downstream 1 / 0 are not read)."""
+    _install_fake_solvers(monkeypatch, tmp_path, fail_at=0.006)
+    import hwave.sc as sc_mod
+    fake = sc_mod.calc_eliashberg
+
+    def eli(input_dict):
+        fake(input_dict)
+        if abs(input_dict["mode"]["param"]["T"] - 0.008) < 1e-12:
+            out = input_dict["file"]["output"]["path_to_output"]
+            with open(os.path.join(out, "eigenvalue.dat"), "w") as fw:
+                fw.write(_PAST_POLE_STATIC)
+    monkeypatch.setattr("hwave.sc.calc_eliashberg", eli)
+    base = _cont_base(tmp_path, [0.01, 0.008, 0.006])
+    ts.run(base, base_dir=str(tmp_path))
+    summary = os.path.join(tmp_path, "sweep", "lambda_vs_T.dat")
+    lines = []
+    downstream = iter(["1", "0", "1"])        # a numeric downstream column
+    for line in open(summary, encoding="utf-8"):
+        if not line.startswith("#"):
+            lines.append(" ".join(line.split()[:12] + [next(downstream)])
+                         + "\n")
+    with open(summary, "w", encoding="utf-8") as fw:
+        fw.write("".join(lines))
+    rows = ts.read_summary_rows(summary)
+    assert [r["idx"] for r in rows] == [0, 1, 2]
+    assert [r["rpa_past_pole"] for r in rows] == [-1, -1, -1]
+
+    calls2 = _install_fake_solvers(monkeypatch, tmp_path)
+    rows2 = ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert [c["mode"]["param"]["T"] for c in calls2["flex"]] == [0.006]
+    assert [r["rpa_past_pole"] for r in rows2] == [-1, 1, 0]

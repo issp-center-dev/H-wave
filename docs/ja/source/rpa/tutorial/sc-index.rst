@@ -1680,15 +1680,17 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 :math:`T_c`\ や相境界の解析に使わないでください。
 
 - ``1`` -- その段の FLEX 計算が極を越えたと判定した（\ ``hwave.qlms.run``\ の結果に
-  ``"rpa_past_pole": True``\ がある）か、その段の\ ``eigenvalue.dat``\ に
-  ``# rpa_past_pole = true``\ がある（\ ``hwave_sc``\ は FLEX のアーカイブからこの判定を
+  ``"rpa_past_pole": True``\ がある）か、その段の\ ``eigenvalue.dat``\ に値が\ ``true``\ の
+  ``# rpa_past_pole``\ 行がある（静的ソルバは\ ``# rpa_past_pole = true``\ 、動的ソルバは
+  ``# rpa_past_pole=true``\ と書きます。\ ``hwave_sc``\ は FLEX のアーカイブからこの判定を
   読むか、自ら計算し直します）場合です。\ ``hwave_tsweep``\ はそのような段ごとに、
   温度を示す WARNING も 1 回出力します。
 - ``0`` -- その段の FLEX 計算がすべてのチャネルを調べて極より下と判定し
   （\ ``hwave.qlms.run``\ の結果に\ ``"rpa_past_pole": False``\ がある）、
   その段の\ ``eigenvalue.dat``\ （あれば）も極を越えたと判定していない場合です。
 - ``-1`` -- 不明です。FLEX の判定が行えなかった段（\ ``IterationMax = 0``\ 、
-  :math:`i\nu = 0`\ の点を持たない IR のボソン軸、指標が計算できなかった場合。
+  :math:`i\nu = 0`\ の点を持たない IR のボソン軸、指標が計算できなかった場合、指標のない
+  最終のボンド写像。\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ を参照。
   このとき\ ``hwave.qlms.run``\ は\ ``rpa_past_pole``\ キーを返しません）、dry-run の行、
   FLEX 計算が失敗した段、またはこの列ができる前に書かれたサマリーから\ ``--resume``\ で
   再利用した段のうち、ファイルに極のキーがないものです。極のキーは極を越えたときにだけ書かれるので、キーがないことからは、極より
@@ -1701,11 +1703,32 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 ``#``\ で始まる行をすべて読み飛ばしてください（\ ``comment='#'``\ 、``numpy.loadtxt``\ 、
 ``awk '!/^#/'``\ ）。``hwave.tsweep.read_summary_rows``\ は現行の13列のサマリーと
 以前の12列・9列のサマリーを読めます（これらでは\ ``rpa_past_pole``\ は\ ``-1``\ に
-なります。列名の行に\ ``rpa_past_pole``\ がない12列のサマリーの13列目は、後段で加えた
-列とみなして読み飛ばします）。これらの列ができる前に書かれたサマリーも
+なります）。13列目を\ ``rpa_past_pole``\ として読むのは、列名の行（\ ``# idx ...``\ ）に
+その名前があるときだけです。列名の行にその名前がないサマリーや、列名の行がない
+サマリーでは、13列目は後段で加えた列とみなして読み飛ばします。これらの列ができる前に書かれたサマリーも
 （現行のマニフェストの版 4 のもとで）\ ``--resume``\ で読み込め、再利用する段の選択は
 その段の\ ``eigenvalue.dat``\ から補います。FLEX のみの掃引では\ ``- - -1``\ になります。
 ``rpa_past_pole``\ は上に述べたとおりです。
+
+**転移温度や相境界の解析に使う段の選び方。** ``status = ok``\ 、\ ``parity_match = 1``\ 、
+``sector_selection = channel``\ （動的計算。静的計算は\ ``unknown``\ を記録します）、
+``rpa_past_pole = 0``\ の行だけを使ってください。\ ``-1``\ は「極より下」ではありません。
+そのような段は、ログ（FLEX の WARNING）やアーカイブを確かめるか、計算し直してください。
+
+.. code-block:: python
+
+    from hwave.tsweep import read_summary_rows
+
+    rows = read_summary_rows("tsweep/lambda_vs_T.dat")
+    usable = [r for r in rows
+              if r["status"] == "ok" and r["match"] == 1
+              and r["sector_selection"] in ("channel", "unknown")  # "unknown": static
+              and r["rpa_past_pole"] == 0]
+    unchecked = [r["T"] for r in rows if r["rpa_past_pole"] == -1]
+    T, lam = [r["T"] for r in usable], [r["re"] for r in usable]
+
+行のキーはサマリーの列名と同じですが、\ ``parity_match``\ は\ ``match``\ 、
+``Re_lambda``\ /\ ``Im_lambda``\ は\ ``re``\ /\ ``im``\ です。
 
 設定例
 """"""""""""""""""""""""""""""
