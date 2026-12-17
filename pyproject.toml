@@ -25,6 +25,13 @@ numpy = ">=1.26,<3"
 scipy = ">=1.11,<2"
 requests = "^2.28.1"
 tomli = "^2.0.1"
+# threadpoolctl pins the BLAS to one thread around the stacked small-matrix
+# solves: the frequency-chunked RPA/FLEX channel solve, its serial branch,
+# and the threaded bond dressing (fft_workers > 1). Without it those run
+# serially on a multithreaded BLAS, several times slower (issue #391).
+# Pure Python; 3.1.0 (January 2022) has ThreadpoolController and supports
+# every Python this package does.
+threadpoolctl = ">=3.1.0,<4"
 
 # Optional: the IR (intermediate representation) Matsubara basis used by
 # matsubara_basis = "ir". sparse-ir 2.x requires Python >= 3.10, which the
@@ -32,11 +39,6 @@ tomli = "^2.0.1"
 # so the IR axis conditioning guard (#153) has one well-defined regime
 # boundary. Install with: pip install "hwave[ir]"
 sparse-ir = {version = ">=2.0", optional = true}
-
-# Optional: threads the host-side batched linear algebra of
-# longitudinal_bond_channels when fft_workers > 1 (without it that work runs
-# serially, with a warning). Install with: pip install "hwave[threads]"
-threadpoolctl = {version = "^3.0.0", optional = true}
 
 # Optional: hwave.results.export(fmt="netcdf") writes arrays.nc with h5netcdf
 # and h5py; xarray (with pandas) reads it. Checked before use
@@ -60,7 +62,6 @@ matplotlib = {version = ">=3.8.4,<4", optional = true}
 
 [tool.poetry.extras]
 ir = ["sparse-ir"]
-threads = ["threadpoolctl"]
 export = ["xarray", "h5netcdf", "h5py", "pandas"]
 plot = ["matplotlib"]
 
@@ -72,11 +73,6 @@ mypy = "^1.0.0"
 pytest = "^7.0.0"
 pytest-cov = "^4.0.0"
 coverage = "^7.0.0"
-# Pins BLAS threads to 1 for tests/test_flex_offsite_general.py, which
-# otherwise segfaults under numpy's bundled OpenBLAS when two of its solves
-# run in one process (issue #200). Test-only; the module degrades to a no-op
-# when it is absent.
-threadpoolctl = "^3.0.0"
 
 [tool.poetry.scripts]
 hwave = "hwave.qlms:main"
