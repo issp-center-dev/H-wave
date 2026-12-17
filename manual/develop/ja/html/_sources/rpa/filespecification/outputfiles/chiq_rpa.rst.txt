@@ -96,6 +96,15 @@ densified 出力の双方）にさらに2つのフィールドが書き出され
 アーカイブのメンバー一覧（``numpy.load``\ が返すオブジェクトの\ ``files``\ 属性）を
 厳密に比較するスクリプトでは、この2つの名前が増えることを許容してください。
 
+**サイト上の FLEX 計算の静的 RPA 極。** ボンドチャネルを使わない FLEX 計算の最終反復が
+静的 RPA 極を越えているときに限り、dress した感受率のアーカイブ（\ ``chiq_s.npz``\ 、
+``chiq_c.npz``\ 、結合した\ ``chiq.npz``\ 。スピン軌道の計算は\ ``[file.output] chiq``\ を
+設定したときだけ\ ``chiq.npz``\ を書きます）に\ ``rpa_past_pole``\ （0 次元の\ ``bool``\ の True）、
+``rpa_pole_indicator_<channel>``\ （0 次元の\ ``float64``\ ）、\ ``rpa_pole_q_<channel>``\
+（\ ``float64``\ の\ ``(3,)``\ ）も加わります。\ ``<channel>``\ は\ ``spin``\ と\ ``charge``\ 、
+または\ ``spinful``\ です。\ ``chi0q.npz``\ 、\ ``green.npz``\ 、\ ``sigma.npz``\ には書きません。
+:ref:`bond_rpa_pole`\ を参照してください。
+
 
 chi0q のデータ形式
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -390,6 +399,11 @@ ir_fit_tol``\ を参照）を持ちます。\ ``eigenvalue.dat``\ には
 ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_spin``\ / ``_charge``\ 、\ ``rpa_pole_q_spin``\ /
 ``_charge``\ （npz のキー、および\ ``eigenvalue.dat``\ の\ ``# key=value``\ ヘッダー行）も
 加わります。値はアーカイブの dress した感受率から復元します（\ :ref:`bond_rpa_pole`\ ）。
+サイト上の動的計算（\ ``bond_channels``\ なし、\ ``chi0q_mode = "flex"``\ ）も、極を越えると
+同じ2つのファイルに同じキーを書きます。値は FLEX のアーカイブ\ ``chiq_s``\ / ``chiq_c``\ が
+記録したもの、このチェック以前のアーカイブではアーカイブの dress した感受率から復元した
+ものです。スピン軌道の動的計算は\ ``rpa_*_spinful``\ を書きます（\ ``eigenvalue.dat``\ では
+``# key = value``\ 行）。
 
 動的ソルバーの\ ``eigenvalue.dat``\ は、オンサイトのものも含めて
 ``# gap_sector_weights even_k_even_w=... odd_k_even_w=...

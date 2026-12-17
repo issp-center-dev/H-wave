@@ -112,6 +112,13 @@ densified 出力の双方）にさらに2つのフィールドが書き出され
 出力されます）。
 アーカイブのメンバー一覧（<code class="docutils literal notranslate"><span class="pre">numpy.load</span></code>が返すオブジェクトの<code class="docutils literal notranslate"><span class="pre">files</span></code>属性）を
 厳密に比較するスクリプトでは、この2つの名前が増えることを許容してください。</p>
+<p><strong>サイト上の FLEX 計算の静的 RPA 極。</strong> ボンドチャネルを使わない FLEX 計算の最終反復が
+静的 RPA 極を越えているときに限り、dress した感受率のアーカイブ（<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>、
+<code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code>、結合した<code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>。スピン軌道の計算は<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chiq</span></code>を
+設定したときだけ<code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>を書きます）に<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>（0 次元の<code class="docutils literal notranslate"><span class="pre">bool</span></code>の True）、
+<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_&lt;channel&gt;</span></code>（0 次元の<code class="docutils literal notranslate"><span class="pre">float64</span></code>）、<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_&lt;channel&gt;</span></code>（<code class="docutils literal notranslate"><span class="pre">float64</span></code>の<code class="docutils literal notranslate"><span class="pre">(3,)</span></code>）も加わります。<code class="docutils literal notranslate"><span class="pre">&lt;channel&gt;</span></code>は<code class="docutils literal notranslate"><span class="pre">spin</span></code>と<code class="docutils literal notranslate"><span class="pre">charge</span></code>、
+または<code class="docutils literal notranslate"><span class="pre">spinful</span></code>です。<code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>には書きません。
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>を参照してください。</p>
 </section>
 </section>
 <section id="chi0q">
@@ -243,7 +250,7 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 格納されます。最終マップが静的 RPA 極を越えたときに限り、
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_rpa_past_pole</span></code>（<code class="docutils literal notranslate"><span class="pre">True</span></code>）、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_rpa_pole_indicator_spin</span></code>/
 <code class="docutils literal notranslate"><span class="pre">_charge</span></code>（実数）、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_rpa_pole_q_spin</span></code>/ <code class="docutils literal notranslate"><span class="pre">_charge</span></code>（実数<code class="docutils literal notranslate"><span class="pre">(3,)</span></code>、
-逆格子ベクトル単位）も格納されます（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">ボンド分解経路の静的 RPA 極</span></a>）。そのような計算の通常の<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>・<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>・
+逆格子ベクトル単位）も格納されます（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>）。そのような計算の通常の<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>・<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>・
 <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>配列は、ボンド分解した量の全ボソン振動数における
 <span class="math notranslate nohighlight">\((m = 0, m' = 0)\)</span>ブロックです。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算の全ての
 アーカイブ（<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>・<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>・<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>・<code class="docutils literal notranslate"><span class="pre">chiq</span></code>・<code class="docutils literal notranslate"><span class="pre">sigma</span></code>・
@@ -387,7 +394,12 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 アーカイブの状態が静的 RPA 極を越えているときに限り、両ファイルに
 <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spin</span></code>/ <code class="docutils literal notranslate"><span class="pre">_charge</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spin</span></code>/
 <code class="docutils literal notranslate"><span class="pre">_charge</span></code>（npz のキー、および<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key=value</span></code>ヘッダー行）も
-加わります。値はアーカイブの dress した感受率から復元します（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">ボンド分解経路の静的 RPA 極</span></a>）。</p>
+加わります。値はアーカイブの dress した感受率から復元します（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>）。
+サイト上の動的計算（<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>なし、<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>）も、極を越えると
+同じ2つのファイルに同じキーを書きます。値は FLEX のアーカイブ<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>/ <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>が
+記録したもの、このチェック以前のアーカイブではアーカイブの dress した感受率から復元した
+ものです。スピン軌道の動的計算は<code class="docutils literal notranslate"><span class="pre">rpa_*_spinful</span></code>を書きます（<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>では
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code>行）。</p>
 <p>動的ソルバーの<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>は、オンサイトのものも含めて
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">gap_sector_weights</span> <span class="pre">even_k_even_w=...</span> <span class="pre">odd_k_even_w=...</span>
 <span class="pre">even_k_odd_w=...</span> <span class="pre">odd_k_odd_w=...</span></code>のヘッダー行（小数6桁）を
@@ -443,7 +455,7 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 と<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection=...</span></code>のヘッダー行を持ちます。最終 FLEX マップが静的 RPA 極を
 越えたときは、<code class="docutils literal notranslate"><span class="pre">eliashberg_bond_&lt;type&gt;.npz</span></code>とこのヘッダーに<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_&lt;channel&gt;</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_&lt;channel&gt;</span></code>も加わります
-（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">ボンド分解経路の静的 RPA 極</span></a>）。
+（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>）。
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged=&lt;true|false&gt;</span></code>は<code class="docutils literal notranslate"><span class="pre">=</span></code>の前後に空白がなく、静的な
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>では<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">true</span></code>と書かれるため、パイプラインは
 空白に寛容な方法（<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>の後の文字列から<code class="docutils literal notranslate"><span class="pre">=</span></code>と空白を取り除く）

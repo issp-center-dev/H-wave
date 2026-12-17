@@ -588,12 +588,15 @@ given in units of the reciprocal lattice vectors. The bond-resolved path
 (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>) prints, on the final iteration
 only, the same values for the bond-resolved bubble and vertices under the
 label <code class="docutils literal notranslate"><span class="pre">RPA</span> <span class="pre">pole</span> <span class="pre">indicator</span> <span class="pre">(final</span> <span class="pre">map)</span> <span class="pre">max_q</span> <span class="pre">eig[chibar</span> <span class="pre">S]</span> <span class="pre">(spin)</span> <span class="pre">/</span>
-<span class="pre">eig[-chibar</span> <span class="pre">C]</span> <span class="pre">(charge)</span> <span class="pre">(q,</span> <span class="pre">i</span> <span class="pre">nu</span> <span class="pre">=</span> <span class="pre">0)</span></code> (see <a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole of the bond-resolved paths</span></a>); on the
+<span class="pre">eig[-chibar</span> <span class="pre">C]</span> <span class="pre">(charge)</span> <span class="pre">(q,</span> <span class="pre">i</span> <span class="pre">nu</span> <span class="pre">=</span> <span class="pre">0)</span></code> (see <a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>); on the
 other iterations its conditioning guard line plays this role.</p>
 <p>How to read it: <span class="math notranslate nohighlight">\(\lambda \ge 1\)</span> means that the channel’s sum is
-statically unstable for that bubble. A converged FLEX solution stays below 1,
+statically unstable for that bubble. A physical FLEX solution stays below 1,
 and the distance from 1 tells how close the run is to the instability. A
 cold start may begin above 1 and recover (the sample above starts at 1.056).
+A numerically converged solution can also end above 1 (for example at a
+fixed chemical potential); the run then warns and marks its outputs, see
+<a class="reference internal" href="#flex-onsite-rpa-pole"><span class="std std-ref">the final iterate past the pole</span></a> below.
 For choosing the step of a warm-started U scan, a rough heuristic: the first
 map uses the new U with the previous self-energy, so if the previous run
 ended at <span class="math notranslate nohighlight">\(\lambda\)</span> the first value is about
@@ -610,6 +613,46 @@ first-iteration value the same way.</p>
 while <span class="math notranslate nohighlight">\(|d\Sigma|/|\Sigma| \ge 0.5\)</span>, or the step is not finite, the log
 warns once (<code class="docutils literal notranslate"><span class="pre">FLEX</span> <span class="pre">iteration</span> <span class="pre">N</span> <span class="pre">looks</span> <span class="pre">divergent:</span> <span class="pre">...</span></code>). The warning does not
 stop the run.</p>
+<p id="flex-onsite-rpa-pole"><strong>The final iterate past the static RPA pole.</strong> The value of the FINAL
+iteration decides whether the result is past the pole of its channel
+(<span class="math notranslate nohighlight">\(\lambda \ge 1\)</span>): the archived <code class="docutils literal notranslate"><span class="pre">chiq</span></code> is dressed from that
+iteration’s bubble. A converged run (<code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">true</span></code> in
+<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>) can end there, and its dressed susceptibility then
+describes no stable state. The on-site path (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>
+off, with or without <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>, spin-orbital runs included)
+then</p>
+<ul>
+<li><p>logs ONE WARNING at the end of the SCF loop, naming the channel, the value
+and q:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>FLEX (final iterate): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.228113 &gt;= 1 at q = (0, 0, 0). Nothing refuses this state, so the run continues, ...
+</pre></div>
+</div>
+</li>
+<li><p>writes the keys <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_&lt;channel&gt;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_&lt;channel&gt;</span></code> of <a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a> (channels <code class="docutils literal notranslate"><span class="pre">spin</span></code> and
+<code class="docutils literal notranslate"><span class="pre">charge</span></code>, or <code class="docutils literal notranslate"><span class="pre">spinful</span></code>) into the archives of the dressed
+susceptibility only: <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> and the combined <code class="docutils literal notranslate"><span class="pre">chiq</span></code>
+(a spin-orbital run writes its susceptibility, and so the keys, only when
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chiq</span></code> is set). <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma</span></code> and
+<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code> do not carry them;</p></li>
+<li><p>adds <code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">True</span></code> to the dictionary <code class="docutils literal notranslate"><span class="pre">hwave.qlms.run</span></code>
+returns (also for a bond run past the pole).</p></li>
+</ul>
+<p>When the final iterate has no static indicator, the run says so instead:
+a WARNING <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">be</span> <span class="pre">computed</span> <span class="pre">...</span></code> when its eigenvalues could not
+be obtained, or, on an IR bosonic axis without the <span class="math notranslate nohighlight">\(i\nu = 0\)</span> node, a
+WARNING that the pole is not checked.</p>
+<p>Only the final iterate counts: an earlier iteration above 1 that recovers,
+such as the cold start above, is not reported. Nothing is refused and no
+number changes: <code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code> keeps its format and <code class="docutils literal notranslate"><span class="pre">converged</span></code>
+keeps its meaning of numerical self-consistency. A run below the pole
+writes exactly the outputs it wrote before. The value follows the rules of
+<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a> (the same real-eigenvalue rule; among
+symmetry-equivalent maxima the lowest flat q index), so its q can differ
+from the Stoner line’s when several q points tie. A <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run on
+these outputs (<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>) carries the same keys (see
+<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>). The plain RPA solver (<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;RPA&quot;</span></code>) has no such
+check.</p>
 <p>A diverged self-energy usually ends the run in the chemical-potential
 search, because <span class="math notranslate nohighlight">\(N(\mu)\)</span> no longer behaves like a particle number. A
 healthy <span class="math notranslate nohighlight">\(N(\mu)\)</span> runs from 0 to the number of states, so it reaches
@@ -655,8 +698,8 @@ a distorted window gives the error above. A non-finite self-energy and
 a target below 0 or above the number of states are refused before the
 search starts.</p>
 </section>
-<section id="the-static-rpa-pole-of-the-bond-resolved-paths">
-<span id="bond-rpa-pole"></span><h3>The static RPA pole of the bond-resolved paths<a class="headerlink" href="#the-static-rpa-pole-of-the-bond-resolved-paths" title="Link to this heading">¶</a></h3>
+<section id="the-static-rpa-pole-bond-and-on-site-paths">
+<span id="bond-rpa-pole"></span><h3>The static RPA pole (bond and on-site paths)<a class="headerlink" href="#the-static-rpa-pole-bond-and-on-site-paths" title="Link to this heading">¶</a></h3>
 <p>The bond-resolved paths dress the bond bubble <span class="math notranslate nohighlight">\(\bar\chi\)</span> with the
 denominator <span class="math notranslate nohighlight">\(1 + s\,\bar\chi W\)</span> (<span class="math notranslate nohighlight">\(s = -1\)</span> and <span class="math notranslate nohighlight">\(W = S\)</span>
 for spin, <span class="math notranslate nohighlight">\(s = +1\)</span> and <span class="math notranslate nohighlight">\(W = C\)</span> for charge, <span class="math notranslate nohighlight">\(s = +1\)</span> and
@@ -682,8 +725,9 @@ e \in \mathrm{eig}\left[-s\,\bar\chi(\mathbf{q}, i\nu = 0)\, W(\mathbf{q})\right
 equals the on-site FLEX Stoner factor. The pole is at
 <span class="math notranslate nohighlight">\(\lambda_{\mathrm{RPA}} = 1\)</span>; the run is past it when
 <span class="math notranslate nohighlight">\(\lambda_{\mathrm{RPA}} \ge 1\)</span>. <span class="math notranslate nohighlight">\(\mathbf{q}\)</span> is in units of the
-reciprocal lattice vectors; among symmetry-equivalent maxima the lowest flat
-q index is reported.</p>
+reciprocal vectors of the lattice the run is solved on (the <code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">/</span>
+<span class="pre">SubShape</span></code> grid, the supercell when <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> is not 1); among
+symmetry-equivalent maxima the lowest flat q index is reported.</p>
 <ul>
 <li><p><strong>INFO.</strong> The indicator is always logged at INFO level. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
 writes <code class="docutils literal notranslate"><span class="pre">RPA</span> <span class="pre">pole</span> <span class="pre">indicator</span> <span class="pre">max_q</span> <span class="pre">eig[-sign</span> <span class="pre">chibar</span> <span class="pre">W](q,</span> <span class="pre">i</span> <span class="pre">nu</span> <span class="pre">=</span> <span class="pre">0):</span> <span class="pre">spin</span>
@@ -761,6 +805,83 @@ is recovered from the eigenvalues <span class="math notranslate nohighlight">\(\
 (<span class="math notranslate nohighlight">\(\mu = \lambda / (1 - \lambda)\)</span>) as
 <span class="math notranslate nohighlight">\(\lambda = \mu / (1 + \mu)\)</span>.</p></li>
 </ul>
+<p>The on-site paths (no bond channels) use the same keys, without a
+prefix, with <span class="math notranslate nohighlight">\(\bar\chi = \chi_0\)</span> the on-site bubble and the
+vertices of <a class="reference internal" href="#flex-stoner-divergence"><span class="std std-ref">Stoner factor and a diverged run</span></a>:</p>
+<ul class="simple">
+<li><p>on-site FLEX, for its final iterate, in the dressed-susceptibility
+archives <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq</span></code>
+(<a class="reference internal" href="#flex-onsite-rpa-pole"><span class="std std-ref">the final iterate past the pole</span></a>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> without <code class="docutils literal notranslate"><span class="pre">bond_channels</span></code> on FLEX archives
+(<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>), dynamic and static: <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>
+(<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key=value</span></code> lines on the dynamic path that is not spin-orbital,
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code> lines otherwise), <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> (dynamic) and,
+spin-orbital static, <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>. The <code class="docutils literal notranslate"><span class="pre">gap.dat</span></code> of a static run that is
+not spin-orbital is unchanged. The run reports the keys FLEX recorded
+in the chiq archive. It also computes the indicator itself: from the
+archived dressed <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code> / <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> and its own spin and charge
+vertices, as for the bond archives above, or, spin-orbital, from the
+archived bubble <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> and the spinful vertex. Without recorded keys
+the computed value is reported. An archive has no keys when it was
+written before this check, but ALSO when a current FLEX run ended below
+the pole; a <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run with an interaction other than the FLEX
+run’s can then report a pole from its computed value, with no
+<code class="docutils literal notranslate"><span class="pre">differs</span></code> WARNING. With both, they are compared on the channels where
+either value is positive: they agree when the values differ by at most
+<span class="math notranslate nohighlight">\(10^{-8}\max(1, |\lambda_{\mathrm{recorded}}|)\)</span> and q is the
+same. A disagreement gets a WARNING <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">differs</span> <span class="pre">from</span> <span class="pre">the</span> <span class="pre">one</span> <span class="pre">the</span> <span class="pre">FLEX</span>
+<span class="pre">run</span> <span class="pre">recorded</span> <span class="pre">...</span></code> naming both values (the usual cause is an
+interaction other than the FLEX run’s), and the recorded value is
+reported. A channel the archive does not record but whose computed
+value is past the pole is reported too, with a WARNING that the archive
+did not record it. When <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> record different
+keys, or only one of them has keys, a WARNING says so and their union is used, a channel recorded
+differently taking the value that agrees with the computed one. A block
+that is not the writer’s (a channel other than <code class="docutils literal notranslate"><span class="pre">spin</span></code> / <code class="docutils literal notranslate"><span class="pre">charge</span></code>,
+or <code class="docutils literal notranslate"><span class="pre">spinful</span></code> on the spin-orbital path; an indicator without its q or
+the reverse; <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code> not true; no indicator <span class="math notranslate nohighlight">\(\ge 1\)</span>) is
+ignored as a whole, with a WARNING <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">malformed</span> <span class="pre">...</span></code>, and the value
+is computed. A value computed from a
+REDUCED (<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code>) multi-orbital archive can misstate
+the charge indicator and its q: the archive has no off-density block,
+whose slots then give 0. It cannot report a pole that is not there;</p></li>
+<li><p>the spin-orbital dynamic run with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>, from its own
+bare bubble.</p></li>
+</ul>
+<p>The WARNING names the run: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">dynamic</span> <span class="pre">(chi0q_mode</span> <span class="pre">=</span> <span class="pre">flex,</span> <span class="pre">FLEX</span>
+<span class="pre">archives)</span></code>, <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">dynamic</span> <span class="pre">spin-orbital</span> <span class="pre">(chi0q_mode</span> <span class="pre">=</span> <span class="pre">flex|calc)</span></code>,
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">static</span> <span class="pre">(chi0q_mode</span> <span class="pre">=</span> <span class="pre">flex,</span> <span class="pre">FLEX</span> <span class="pre">archives)</span></code> or <code class="docutils literal notranslate"><span class="pre">hwave_sc</span>
+<span class="pre">static</span> <span class="pre">spin-orbital</span> <span class="pre">(chi0q_mode</span> <span class="pre">=</span> <span class="pre">flex)</span></code>. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span>
+<span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> (not spin-orbital dynamic) and the plain RPA
+solver have no check.</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> exposes the keys in <code class="docutils literal notranslate"><span class="pre">meta</span></code> as <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>
+(True) and <code class="docutils literal notranslate"><span class="pre">rpa_pole</span></code> (<code class="docutils literal notranslate"><span class="pre">{channel:</span> <span class="pre">{&quot;indicator&quot;:</span> <span class="pre">float,</span> <span class="pre">&quot;q&quot;:</span> <span class="pre">(qx,</span> <span class="pre">qy,</span>
+<span class="pre">qz)}}</span></code>):</p>
+<ul class="simple">
+<li><p><code class="xref py py-func docutils literal notranslate"><span class="pre">read_pairing_eigenvalues()</span></code>: every <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run
+that has the check (bond and on-site);</p></li>
+<li><p><code class="xref py py-func docutils literal notranslate"><span class="pre">read_pairing_gap()</span></code>: from <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> and
+the spin-orbital <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code> (not from <code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>); the gap file and the
+eigenvalue file must agree;</p></li>
+<li><p><code class="xref py py-func docutils literal notranslate"><span class="pre">read_spin_charge()</span></code> for an on-site FLEX run (its
+<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> must agree), and
+<code class="xref py py-func docutils literal notranslate"><span class="pre">read_chiq()</span></code> for a spin-orbital on-site FLEX run.</p></li>
+</ul>
+<p>The prefixed keys of a bond FLEX archive (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_*</span></code>,
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond.npz</span></code>) are not read into <code class="docutils literal notranslate"><span class="pre">meta</span></code>. Both keys are absent
+below the pole and in outputs written before the check; <code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>
+does not report them. For example:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+<span class="n">ev</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_eigenvalues</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">ev</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rpa_past_pole"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">ch</span><span class="p">,</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">ev</span><span class="o">.</span><span class="n">meta</span><span class="p">[</span><span class="s2">"rpa_pole"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">ch</span><span class="p">,</span> <span class="n">e</span><span class="p">[</span><span class="s2">"indicator"</span><span class="p">],</span> <span class="n">e</span><span class="p">[</span><span class="s2">"q"</span><span class="p">])</span>    <span class="c1"># q in [0, 1) per axis</span>
+</pre></div>
+</div>
+<p>q is given per axis as <span class="math notranslate nohighlight">\(n_i / N_i \in [0, 1)\)</span> on the
+<code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">/</span> <span class="pre">SubShape</span></code> grid, in units of the reciprocal vectors of that
+(super)cell, while <code class="xref py py-func docutils literal notranslate"><span class="pre">chi_peak()</span></code> reports
+<span class="math notranslate nohighlight">\([-1/2, 1/2)\)</span>: <span class="math notranslate nohighlight">\(q = 0.75\)</span> here is <span class="math notranslate nohighlight">\(-0.25\)</span> there.</p>
 </li>
 </ul>
 <p><strong>Checking older outputs.</strong> Outputs written before this check carry no
@@ -785,6 +906,11 @@ apart. A <code class="docutils literal notranslate"><span class="pre">hwave_sc</
 </li>
 <li><p>A static <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> bond run: <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> and <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code> carry
 no susceptibility, so the run must be repeated with this version to know.</p></li>
+<li><p>An on-site FLEX run: run <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> on its
+archives (<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code>). Without recorded
+keys it computes the indicator from the archived susceptibility (see
+above) and writes the keys past the pole. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> outputs of an older
+version must be recomputed the same way.</p></li>
 </ul>
 </section>
 <section id="hartree-fock-renormalisation-and-the-bond-resolved-channel-experimental">
@@ -2337,7 +2463,7 @@ device, a minimum that was not computed exactly is given as a bracket, see
 last map the pole is checked once more; an indicator at or above 1 gives a
 WARNING ending with <code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">final</span> <span class="pre">FLEX</span> <span class="pre">state</span> <span class="pre">(its</span> <span class="pre">effective</span> <span class="pre">interaction</span> <span class="pre">W</span> <span class="pre">and</span>
 <span class="pre">self-energy)</span> <span class="pre">is</span> <span class="pre">built</span> <span class="pre">on</span> <span class="pre">that</span> <span class="pre">susceptibility;</span> <span class="pre">it</span> <span class="pre">describes</span> <span class="pre">no</span> <span class="pre">physical</span>
-<span class="pre">state</span> <span class="pre">and</span> <span class="pre">is</span> <span class="pre">still</span> <span class="pre">reported.</span></code> (see <a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole of the bond-resolved paths</span></a>). Each run also
+<span class="pre">state</span> <span class="pre">and</span> <span class="pre">is</span> <span class="pre">still</span> <span class="pre">reported.</span></code> (see <a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>). Each run also
 logs <code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">store:</span> <span class="pre">W</span> <span class="pre">is</span> <span class="pre">written</span> <span class="pre">over</span> <span class="pre">chibar</span> <span class="pre">in</span> <span class="pre">place</span> <span class="pre">(no</span> <span class="pre">later</span> <span class="pre">reader</span> <span class="pre">of</span>
 <span class="pre">chibar;</span> <span class="pre">chibar_w</span> <span class="pre">archive:</span> <span class="pre">none)</span></code>.</p>
 </section>
@@ -2523,7 +2649,7 @@ level. At or above the pole a WARNING is logged (location <code class="docutils 
 <span class="pre">longitudinal_bond_channels</span> <span class="pre">(spin-orbital,</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">Green</span>
 <span class="pre">function)</span></code>), ending with <code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">bond</span> <span class="pre">archive's</span> <span class="pre">chi_w</span> <span class="pre">is</span> <span class="pre">built</span> <span class="pre">on</span> <span class="pre">that</span>
 <span class="pre">susceptibility;</span> <span class="pre">it</span> <span class="pre">describes</span> <span class="pre">no</span> <span class="pre">physical</span> <span class="pre">state</span> <span class="pre">and</span> <span class="pre">is</span> <span class="pre">still</span> <span class="pre">written.</span></code>
-(see <a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole of the bond-resolved paths</span></a>); the run is not stopped, and the archive then
+(see <a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>); the run is not stopped, and the archive then
 carries the pole members <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code> (<code class="docutils literal notranslate"><span class="pre">True</span></code>),
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code> (float) and <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code>
 (<code class="docutils literal notranslate"><span class="pre">(3,)</span></code> float). Below the pole they are absent. chi0q and chiq of this

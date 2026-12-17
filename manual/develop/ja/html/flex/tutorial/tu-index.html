@@ -552,12 +552,14 @@ e \in \mathrm{eig}\left[-\chi_0(\mathbf{q}, i\nu = 0)\, W(\mathbf{q})\right]
 逆格子ベクトル単位です。ボンド分解経路（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>）では
 ボンド分解したバブルとバーテックスでの同じ値が、最終反復にだけ
 <code class="docutils literal notranslate"><span class="pre">RPA</span> <span class="pre">pole</span> <span class="pre">indicator</span> <span class="pre">(final</span> <span class="pre">map)</span> <span class="pre">max_q</span> <span class="pre">eig[chibar</span> <span class="pre">S]</span> <span class="pre">(spin)</span> <span class="pre">/</span> <span class="pre">eig[-chibar</span> <span class="pre">C]</span> <span class="pre">(charge)</span> <span class="pre">(q,</span> <span class="pre">i</span> <span class="pre">nu</span> <span class="pre">=</span> <span class="pre">0)</span></code>
-というラベルで出力され（<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">ボンド分解経路の静的 RPA 極</span></a>）、
+というラベルで出力され（<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>）、
 それ以外の反復では条件数ガードの行がその役割を担います。</p>
 <p>読み方: <span class="math notranslate nohighlight">\(\lambda \ge 1\)</span>は、そのバブルに対してチャネルの和が静的に不安定で
-あることを意味します。収束した FLEX 解は 1 未満にとどまり、1 からの距離が不安定点への
+あることを意味します。物理的な FLEX 解は 1 未満にとどまり、1 からの距離が不安定点への
 近さを表します。コールドスタートでは 1 を超えた値から始まって回復することがあります
-（上のサンプルは 1.056 から始まります）。warm start による U スキャンの刻みの
+（上のサンプルは 1.056 から始まります）。数値的に収束した解が 1 以上で終わることもあり
+（たとえば化学ポテンシャルを固定した場合）、そのとき計算は警告を出して出力に印を付けます
+（下の<a class="reference internal" href="#flex-onsite-rpa-pole"><span class="std std-ref">静的 RPA 極を越えた最終反復</span></a>）。warm start による U スキャンの刻みの
 目安（大まかな経験則）: 最初の写像は新しい U と前の自己エネルギーを使うので、前の計算が
 <span class="math notranslate nohighlight">\(\lambda\)</span>で終わっていれば最初の値はおよそ<span class="math notranslate nohighlight">\(\lambda (U + \Delta U)/U\)</span>で、
 これを 1 未満に保つには<span class="math notranslate nohighlight">\(\Delta U / U &lt; (1 - \lambda)/\lambda\)</span>です
@@ -570,6 +572,37 @@ e \in \mathrm{eig}\left[-\chi_0(\mathbf{q}, i\nu = 0)\, W(\mathbf{q})\right]
 <p>あるチャネルで<span class="math notranslate nohighlight">\(\lambda \ge 1\)</span>が 3 反復続けて<span class="math notranslate nohighlight">\(|d\Sigma|/|\Sigma| \ge 0.5\)</span>と
 同時に起こるか、刻みが有限でない場合、ログに一度だけ警告
 （<code class="docutils literal notranslate"><span class="pre">FLEX</span> <span class="pre">iteration</span> <span class="pre">N</span> <span class="pre">looks</span> <span class="pre">divergent:</span> <span class="pre">...</span></code>）が出ます。この警告で計算は止まりません。</p>
+<p id="flex-onsite-rpa-pole"><strong>静的 RPA 極を越えた最終反復。</strong> 結果がそのチャネルの極を越えているか
+（<span class="math notranslate nohighlight">\(\lambda \ge 1\)</span>）は、最終反復の値で決まります。保存される<code class="docutils literal notranslate"><span class="pre">chiq</span></code>は
+その反復のバブルから dress したものだからです。収束した計算（<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>で
+<code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">true</span></code>）がそこで終わることもあり、そのとき dress した感受率は安定な状態を
+表しません。サイト上の経路（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>なし。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>の
+有無を問わず、スピン軌道の計算を含む）はそのとき次のようにします。</p>
+<ul>
+<li><p>SCF ループの終了時に WARNING を 1 回出力し、チャネル、値、q を示します。</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>FLEX (final iterate): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.228113 &gt;= 1 at q = (0, 0, 0). Nothing refuses this state, so the run continues, ...
+</pre></div>
+</div>
+</li>
+<li><p><a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>のキー<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_&lt;channel&gt;</span></code>、
+<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_&lt;channel&gt;</span></code>（チャネルは<code class="docutils literal notranslate"><span class="pre">spin</span></code>と<code class="docutils literal notranslate"><span class="pre">charge</span></code>、または<code class="docutils literal notranslate"><span class="pre">spinful</span></code>）を、
+dress した感受率のアーカイブ<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>、結合した<code class="docutils literal notranslate"><span class="pre">chiq</span></code>にだけ書きます
+（スピン軌道の計算は<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chiq</span></code>を設定したときだけ感受率を、したがってキーを
+書きます）。<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、<code class="docutils literal notranslate"><span class="pre">green</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma</span></code>、<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>には書きません。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave.qlms.run</span></code>が返す辞書に<code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">True</span></code>を加えます（極を越えた
+ボンド計算でも同じです）。</p></li>
+</ul>
+<p>最終反復に静的な指標が無いときは、そのことを述べます。固有値が求まらなければ
+<code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">be</span> <span class="pre">computed</span> <span class="pre">...</span></code>の WARNING を、<span class="math notranslate nohighlight">\(i\nu = 0\)</span>の点を持たない IR の
+ボソン軸では極を調べないという WARNING を出力します。</p>
+<p>数えるのは最終反復だけです。上のコールドスタートのように途中で 1 を超えて回復した場合は
+報告しません。拒否はせず、数値も変わりません。<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>の形式は変わらず、
+<code class="docutils literal notranslate"><span class="pre">converged</span></code>は数値的な自己無撞着の意味を保ちます。極より下の計算は以前とまったく同じ
+出力を書きます。値は<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>の規則（同じ実固有値の規則、対称性で等価な
+最大値では平坦化した q の添字が最小のもの）に従うので、複数の q が同値のときは q が Stoner の
+行と異なることがあります。この出力を読む<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算（<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>）は
+同じキーを書きます（<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>）。通常の RPA ソルバ（<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;RPA&quot;</span></code>）には
+このチェックはありません。</p>
 <p>自己エネルギーが発散すると、<span class="math notranslate nohighlight">\(N(\mu)\)</span>が粒子数として振る舞わなくなるため、
 通常は化学ポテンシャル探索で計算が停止します。正常な<span class="math notranslate nohighlight">\(N(\mu)\)</span>は 0 から状態数まで
 変化するので、その間の目標値には必ず到達します。目標値がその範囲内なのに探索が失敗した
@@ -610,7 +643,7 @@ start (no sigma_init).
 状態数を超える目標値は、探索の前に拒否されます。</p>
 </section>
 <section id="rpa">
-<span id="bond-rpa-pole"></span><h3>ボンド分解経路の静的 RPA 極<a class="headerlink" href="#rpa" title="Link to this heading">¶</a></h3>
+<span id="bond-rpa-pole"></span><h3>静的 RPA 極（ボンド経路とサイト上の経路）<a class="headerlink" href="#rpa" title="Link to this heading">¶</a></h3>
 <p>ボンド分解経路はボンドバブル<span class="math notranslate nohighlight">\(\bar\chi\)</span>を分母<span class="math notranslate nohighlight">\(1 + s\,\bar\chi W\)</span>で
 dress します（スピンは<span class="math notranslate nohighlight">\(s = -1\)</span>, <span class="math notranslate nohighlight">\(W = S\)</span>、電荷は<span class="math notranslate nohighlight">\(s = +1\)</span>, <span class="math notranslate nohighlight">\(W = C\)</span>、
 スピン軌道経路の spinful チャネルは<span class="math notranslate nohighlight">\(s = +1\)</span>, <span class="math notranslate nohighlight">\(W = \Gamma\)</span>）。条件数ガード
@@ -629,8 +662,9 @@ spinful チャネルは<span class="math notranslate nohighlight">\(\mathrm{eig}
 <span class="math notranslate nohighlight">\(S_z\)</span>セクターにわたる最大）です。これは<a class="reference internal" href="#flex-stoner-divergence"><span class="std std-ref">Stoner 因子と発散した計算</span></a>の Stoner 因子を
 ボンド分解したバブルとバーテックスで評価したもので（「実固有値」の規則も同じ）、サイト外相互作用が
 0 のときはサイト上 FLEX の Stoner 因子に一致します。極は<span class="math notranslate nohighlight">\(\lambda_{\mathrm{RPA}} = 1\)</span>にあり、
-<span class="math notranslate nohighlight">\(\lambda_{\mathrm{RPA}} \ge 1\)</span>のとき極を越えています。<span class="math notranslate nohighlight">\(\mathbf{q}\)</span>は逆格子ベクトル単位で、
-対称性で等価な最大値が複数あるときは平坦化した q の添字が最小のものを報告します。</p>
+<span class="math notranslate nohighlight">\(\lambda_{\mathrm{RPA}} \ge 1\)</span>のとき極を越えています。<span class="math notranslate nohighlight">\(\mathbf{q}\)</span>は、計算を解く
+格子（<code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">/</span> <span class="pre">SubShape</span></code>の格子。<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>が 1 でなければ超格子）の逆格子ベクトル
+単位で、対称性で等価な最大値が複数あるときは平坦化した q の添字が最小のものを報告します。</p>
 <ul>
 <li><p><strong>INFO.</strong> 指標は常に INFO レベルで出力されます。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は
 <code class="docutils literal notranslate"><span class="pre">RPA</span> <span class="pre">pole</span> <span class="pre">indicator</span> <span class="pre">max_q</span> <span class="pre">eig[-sign</span> <span class="pre">chibar</span> <span class="pre">W](q,</span> <span class="pre">i</span> <span class="pre">nu</span> <span class="pre">=</span> <span class="pre">0):</span> <span class="pre">spin</span> <span class="pre">...</span> <span class="pre">at</span> <span class="pre">q</span> <span class="pre">=</span> <span class="pre">(...);</span> <span class="pre">charge</span> <span class="pre">...</span></code>
@@ -695,6 +729,67 @@ spinful チャネルは<span class="math notranslate nohighlight">\(\mathrm{eig}
 <span class="math notranslate nohighlight">\(-s\,\chi W\)</span>の固有値<span class="math notranslate nohighlight">\(\mu\)</span>（<span class="math notranslate nohighlight">\(\mu = \lambda / (1 - \lambda)\)</span>）から
 <span class="math notranslate nohighlight">\(\lambda = \mu / (1 + \mu)\)</span>として復元します。</p></li>
 </ul>
+<p>サイト上の経路（ボンドチャネルなし）も同じキーを接頭辞なしで使います。<span class="math notranslate nohighlight">\(\bar\chi\)</span>は
+サイト上のバブル<span class="math notranslate nohighlight">\(\chi_0\)</span>、バーテックスは<a class="reference internal" href="#flex-stoner-divergence"><span class="std std-ref">Stoner 因子と発散した計算</span></a>のものです。</p>
+<ul class="simple">
+<li><p>サイト上の FLEX: 最終反復について、dress した感受率のアーカイブ<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、
+<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq</span></code>（<a class="reference internal" href="#flex-onsite-rpa-pole"><span class="std std-ref">静的 RPA 極を越えた最終反復</span></a>）。</p></li>
+<li><p>FLEX のアーカイブに対する<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>なしの<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>（<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>、
+動的と静的）: <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>（スピン軌道でない動的経路では<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key=value</span></code>行、
+それ以外は<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code>行）、<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>（動的）、スピン軌道の静的計算では
+<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>。スピン軌道でない静的計算の<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>は変わりません。計算は FLEX が
+chiq アーカイブに記録したキーを報告します。指標は計算自身でも求めます。上のボンドの
+アーカイブと同様にアーカイブの dress した<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>/ <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>と自身のスピン・電荷
+バーテックスから、スピン軌道ではアーカイブのバブル<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>と spinful バーテックスから
+求めます。記録されたキーが無いときは、求めた値を報告します。キーが無いのは、このチェック
+以前に書かれたアーカイブのほか、現在の FLEX 計算が極より下で終わった場合もです。そのとき
+FLEX 計算と異なる相互作用の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、求めた値から極を報告することがあり、
+<code class="docutils literal notranslate"><span class="pre">differs</span></code>の WARNING は出ません。両方あるときは、どちらかの値が正のチャネルについて
+比較し、値の差が<span class="math notranslate nohighlight">\(10^{-8}\max(1, |\lambda_{\mathrm{recorded}}|)\)</span>以下で q が同じなら
+一致とみなします。食い違うと両方の値を示す WARNING
+<code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">differs</span> <span class="pre">from</span> <span class="pre">the</span> <span class="pre">one</span> <span class="pre">the</span> <span class="pre">FLEX</span> <span class="pre">run</span> <span class="pre">recorded</span> <span class="pre">...</span></code>を出力し（よくある原因は FLEX 計算と
+異なる相互作用です）、記録された値を報告します。アーカイブが記録していないチャネルでも、
+求めた値が極を越えていれば、アーカイブに記録が無いという WARNING とともに報告します。
+<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>と<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>の記録が異なるとき（一方にしかキーが無い場合を含む）は WARNING を出して両者の和集合を使い、
+異なって記録されたチャネルには求めた値と一致する方を採ります。書き手のものでないブロック
+（<code class="docutils literal notranslate"><span class="pre">spin</span></code> / <code class="docutils literal notranslate"><span class="pre">charge</span></code>またはスピン軌道経路の<code class="docutils literal notranslate"><span class="pre">spinful</span></code>以外のチャネル、q の無い
+指標やその逆、真でない<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<span class="math notranslate nohighlight">\(\ge 1\)</span>の指標が無い）は全体を無視し、
+WARNING <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">malformed</span> <span class="pre">...</span></code>を出して値を求めます。
+縮約（<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code>）の多軌道アーカイブから求めた値は、電荷の指標とその q を
+誤ることがあります。アーカイブには密度対角以外のブロックが無く、その成分が 0 を与えるためです。
+存在しない極を報告することはありません。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>のスピン軌道の動的計算: 自身の裸のバブルから。</p></li>
+</ul>
+<p>WARNING は計算を名指しします: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">dynamic</span> <span class="pre">(chi0q_mode</span> <span class="pre">=</span> <span class="pre">flex,</span> <span class="pre">FLEX</span> <span class="pre">archives)</span></code>、
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">dynamic</span> <span class="pre">spin-orbital</span> <span class="pre">(chi0q_mode</span> <span class="pre">=</span> <span class="pre">flex|calc)</span></code>、
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">static</span> <span class="pre">(chi0q_mode</span> <span class="pre">=</span> <span class="pre">flex,</span> <span class="pre">FLEX</span> <span class="pre">archives)</span></code>、
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">static</span> <span class="pre">spin-orbital</span> <span class="pre">(chi0q_mode</span> <span class="pre">=</span> <span class="pre">flex)</span></code>。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>または
+<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>（スピン軌道の動的計算を除く）と通常の RPA ソルバには
+このチェックはありません。</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>はキーを<code class="docutils literal notranslate"><span class="pre">meta</span></code>の<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>（True）と<code class="docutils literal notranslate"><span class="pre">rpa_pole</span></code>（<code class="docutils literal notranslate"><span class="pre">{channel:</span> <span class="pre">{&quot;indicator&quot;:</span> <span class="pre">float,</span> <span class="pre">&quot;q&quot;:</span> <span class="pre">(qx,</span> <span class="pre">qy,</span> <span class="pre">qz)}}</span></code>）として出します。</p>
+<ul class="simple">
+<li><p><code class="xref py py-func docutils literal notranslate"><span class="pre">read_pairing_eigenvalues()</span></code>: チェックを持つすべての<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の
+計算（ボンドとサイト上）。</p></li>
+<li><p><code class="xref py py-func docutils literal notranslate"><span class="pre">read_pairing_gap()</span></code>: <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>とスピン軌道の<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>から
+（<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>からは読みません）。ギャップのファイルと固有値のファイルは一致しなければ
+なりません。</p></li>
+<li><p>サイト上の FLEX 計算については<code class="xref py py-func docutils literal notranslate"><span class="pre">read_spin_charge()</span></code>（<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>と
+<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>は一致しなければなりません）、スピン軌道のサイト上の FLEX 計算については
+<code class="xref py py-func docutils literal notranslate"><span class="pre">read_chiq()</span></code>。</p></li>
+</ul>
+<p>ボンドの FLEX アーカイブの接頭辞付きのキー（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_*</span></code>、
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond.npz</span></code>）は<code class="docutils literal notranslate"><span class="pre">meta</span></code>に読み込みません。極より下とこのチェック以前の
+出力にはどちらのキーもなく、<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>はこれらを報告しません。例:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hwave.results</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">hr</span>
+<span class="n">ev</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_eigenvalues</span><span class="p">(</span><span class="s2">"input.toml"</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">ev</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rpa_past_pole"</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">ch</span><span class="p">,</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">ev</span><span class="o">.</span><span class="n">meta</span><span class="p">[</span><span class="s2">"rpa_pole"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="nb">print</span><span class="p">(</span><span class="n">ch</span><span class="p">,</span> <span class="n">e</span><span class="p">[</span><span class="s2">"indicator"</span><span class="p">],</span> <span class="n">e</span><span class="p">[</span><span class="s2">"q"</span><span class="p">])</span>    <span class="c1"># q in [0, 1) per axis</span>
+</pre></div>
+</div>
+<p>q は各軸<span class="math notranslate nohighlight">\(n_i / N_i \in [0, 1)\)</span>で、<code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">/</span> <span class="pre">SubShape</span></code>の格子（の単位胞）の
+逆格子ベクトル単位です。<code class="xref py py-func docutils literal notranslate"><span class="pre">chi_peak()</span></code>は<span class="math notranslate nohighlight">\([-1/2, 1/2)\)</span>で
+報告するので、ここでの<span class="math notranslate nohighlight">\(q = 0.75\)</span>はそちらの<span class="math notranslate nohighlight">\(-0.25\)</span>です。</p>
 </li>
 </ul>
 <p><strong>以前の出力の確認方法。</strong> このチェック以前に書かれた出力には指標がありません。</p>
@@ -717,6 +812,10 @@ spinful チャネルは<span class="math notranslate nohighlight">\(\mathrm{eig}
 </li>
 <li><p>静的<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>のボンド計算: <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>と<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>は感受率を持たないため、
 確認するにはこの版で計算し直す必要があります。</p></li>
+<li><p>サイト上の FLEX 計算: そのアーカイブに対して<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>を
+実行します（<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code>）。記録されたキーが無ければ、
+アーカイブの感受率から指標を求め（上記）、極を越えていればキーを書きます。古い版の
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の出力も同じ方法で計算し直してください。</p></li>
 </ul>
 </section>
 <section id="hartree-fock">
@@ -2167,7 +2266,7 @@ INFO を記録します）。</p>
 写像の後に極をもう一度検査し、指標が 1 以上なら<code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">final</span> <span class="pre">FLEX</span> <span class="pre">state</span> <span class="pre">(its</span>
 <span class="pre">effective</span> <span class="pre">interaction</span> <span class="pre">W</span> <span class="pre">and</span> <span class="pre">self-energy)</span> <span class="pre">is</span> <span class="pre">built</span> <span class="pre">on</span> <span class="pre">that</span> <span class="pre">susceptibility;</span> <span class="pre">it</span>
 <span class="pre">describes</span> <span class="pre">no</span> <span class="pre">physical</span> <span class="pre">state</span> <span class="pre">and</span> <span class="pre">is</span> <span class="pre">still</span> <span class="pre">reported.</span></code>で終わる WARNING が出ます
-（<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">ボンド分解経路の静的 RPA 極</span></a>を参照）。各計算は<code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">store:</span> <span class="pre">W</span> <span class="pre">is</span> <span class="pre">written</span> <span class="pre">over</span> <span class="pre">chibar</span>
+（<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>を参照）。各計算は<code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">store:</span> <span class="pre">W</span> <span class="pre">is</span> <span class="pre">written</span> <span class="pre">over</span> <span class="pre">chibar</span>
 <span class="pre">in</span> <span class="pre">place</span> <span class="pre">(no</span> <span class="pre">later</span> <span class="pre">reader</span> <span class="pre">of</span> <span class="pre">chibar;</span> <span class="pre">chibar_w</span> <span class="pre">archive:</span> <span class="pre">none)</span></code>も記録します。</p>
 </section>
 <section id="id29">
@@ -2336,7 +2435,7 @@ sigma が記録します（このとき chi0q と chiq は書き出されませ�
 <code class="docutils literal notranslate"><span class="pre">FLEX</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">(spin-orbital,</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">Green</span>
 <span class="pre">function)</span></code>）が出て、<code class="docutils literal notranslate"><span class="pre">The</span> <span class="pre">bond</span> <span class="pre">archive's</span> <span class="pre">chi_w</span> <span class="pre">is</span> <span class="pre">built</span> <span class="pre">on</span> <span class="pre">that</span> <span class="pre">susceptibility;</span> <span class="pre">it</span>
 <span class="pre">describes</span> <span class="pre">no</span> <span class="pre">physical</span> <span class="pre">state</span> <span class="pre">and</span> <span class="pre">is</span> <span class="pre">still</span> <span class="pre">written.</span></code>で終わります
-（<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">ボンド分解経路の静的 RPA 極</span></a>を参照）。計算は止まらず、アーカイブは極のメンバー
+（<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>を参照）。計算は止まらず、アーカイブは極のメンバー
 <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>（<code class="docutils literal notranslate"><span class="pre">True</span></code>）、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>（浮動小数点数）、
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code>（<code class="docutils literal notranslate"><span class="pre">(3,)</span></code>の浮動小数点数）を持ちます。極より下ではこれらは
 ありません。この経路の chi0q と chiq は極のメンバーを持ちません。</p>

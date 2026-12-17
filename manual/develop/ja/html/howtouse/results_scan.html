@@ -229,6 +229,15 @@ None を返してください。</p></li>
 など）はそのまま伝わり、表の作成が止まります。これらはたいてい関数の不具合を
 意味します。失敗を記録させたい場合は <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> を送出してください。</p></li>
 </ul>
+<p>たとえば、静的 RPA 極を越えた点に印を付ける列（<a class="reference internal" href="../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>を参照。
+組み込みの列はまだありません。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>を使わない FLEX だけのスキャンでは、代わりに
+<code class="docutils literal notranslate"><span class="pre">hr.read_spin_charge(run).meta</span></code>、スピン軌道の計算では<code class="docutils literal notranslate"><span class="pre">hr.read_chiq(run).meta</span></code>を
+読みます）は次のように作れます。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">past</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"rpa_past_pole"</span><span class="p">,</span> <span class="s2">"bool"</span><span class="p">,</span>
+        <span class="k">lambda</span> <span class="n">run</span><span class="p">:</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_eigenvalues</span><span class="p">(</span><span class="n">run</span><span class="p">)</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rpa_past_pole"</span><span class="p">,</span> <span class="kc">False</span><span class="p">))</span>
+<span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"sweep"</span><span class="p">),</span> <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">,</span> <span class="n">past</span><span class="p">])</span>
+</pre></div>
+</div>
 </section>
 <section id="id7">
 <h2><a class="toc-backref" href="#id20" role="doc-backlink"><span class="section-number">2.2.5. </span>組み込み観測量</a><a class="headerlink" href="#id7" title="Link to this heading">¶</a></h2>

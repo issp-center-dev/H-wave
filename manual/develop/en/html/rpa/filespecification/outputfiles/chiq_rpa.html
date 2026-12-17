@@ -118,6 +118,15 @@ when the seed carries no record at all); scripts
 that compare the member list of an archive strictly (the <code class="docutils literal notranslate"><span class="pre">files</span></code>
 attribute of the object returned by <code class="docutils literal notranslate"><span class="pre">numpy.load</span></code>) must allow the two
 additional names.</p>
+<p><strong>The static RPA pole of an on-site FLEX run.</strong> When the final iterate of a
+FLEX run without bond channels is past the static RPA pole, and only then,
+its dressed-susceptibility archives (<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code> and the
+combined <code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>; a spin-orbital run writes <code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code> only with
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chiq</span></code>) also carry <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code> (0-d <code class="docutils literal notranslate"><span class="pre">bool</span></code> True),
+<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_&lt;channel&gt;</span></code> (0-d <code class="docutils literal notranslate"><span class="pre">float64</span></code>) and
+<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_&lt;channel&gt;</span></code> (<code class="docutils literal notranslate"><span class="pre">float64</span></code> <code class="docutils literal notranslate"><span class="pre">(3,)</span></code>), with <code class="docutils literal notranslate"><span class="pre">&lt;channel&gt;</span></code> <code class="docutils literal notranslate"><span class="pre">spin</span></code>
+and <code class="docutils literal notranslate"><span class="pre">charge</span></code>, or <code class="docutils literal notranslate"><span class="pre">spinful</span></code>. <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> and
+<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> never carry them. See <a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>.</p>
 </section>
 </section>
 <section id="data-format-of-chi0q">
@@ -257,7 +266,7 @@ RPA pole, and only then, it also carries <code class="docutils literal notransla
 (<code class="docutils literal notranslate"><span class="pre">True</span></code>), <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_rpa_pole_indicator_spin</span></code> /
 <code class="docutils literal notranslate"><span class="pre">_charge</span></code> (float) and <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_rpa_pole_q_spin</span></code> / <code class="docutils literal notranslate"><span class="pre">_charge</span></code>
 (float <code class="docutils literal notranslate"><span class="pre">(3,)</span></code>, in units of the reciprocal lattice vectors); see
-<a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole of the bond-resolved paths</span></a>. The
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>. The
 ordinary <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> arrays of such a run are the
 <span class="math notranslate nohighlight">\((m = 0, m' = 0)\)</span> blocks of the bond-resolved objects at every bosonic
 frequency. Every archive of a run with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> (<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>,
@@ -404,7 +413,13 @@ When the archive’s state is past the static RPA pole, and only then, both
 files also carry <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spin</span></code> /
 <code class="docutils literal notranslate"><span class="pre">_charge</span></code> and <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spin</span></code> / <code class="docutils literal notranslate"><span class="pre">_charge</span></code> (npz keys, and
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key=value</span></code> header lines of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>), recovered from the
-archived dressed susceptibilities; see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole of the bond-resolved paths</span></a>.</p>
+archived dressed susceptibilities; see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>.
+The on-site dynamic run (no <code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>)
+writes the same keys into the same two files past the pole: the values its
+FLEX archives <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code> / <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> record, or, for an archive written
+before the check, recovered from the archived dressed susceptibilities. The
+spin-orbital dynamic run writes <code class="docutils literal notranslate"><span class="pre">rpa_*_spinful</span></code> (<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code> lines
+in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>).</p>
 <p>Every dynamic-solver <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> – the on-site one included – also
 carries one <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">gap_sector_weights</span> <span class="pre">even_k_even_w=...</span> <span class="pre">odd_k_even_w=...</span>
 <span class="pre">even_k_odd_w=...</span> <span class="pre">odd_k_odd_w=...</span></code> header line (six decimals), the same four
@@ -460,7 +475,7 @@ with header lines <code class="docutils literal notranslate"><span class="pre">#
 described above. When the final FLEX map is past the static RPA pole,
 both <code class="docutils literal notranslate"><span class="pre">eliashberg_bond_&lt;type&gt;.npz</span></code> and this header also carry
 <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_&lt;channel&gt;</span></code> and
-<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_&lt;channel&gt;</span></code> (see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole of the bond-resolved paths</span></a>).
+<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_&lt;channel&gt;</span></code> (see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>).
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged=&lt;true|false&gt;</span></code> has no spaces around
 <code class="docutils literal notranslate"><span class="pre">=</span></code>, while the static <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> writes
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">true</span></code>; a pipeline should test it

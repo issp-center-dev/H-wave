@@ -242,6 +242,19 @@ or <code class="docutils literal notranslate"><span class="pre">iteration_max</s
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>, one that
 disagrees with the archives; it does not detect a changed <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">U</span></code>
 or filling, and a plain run has no archive to compare with.</p></li>
+<li><p><strong>Past the static RPA pole.</strong> A converged status does not say that the
+state is stable. An on-site FLEX run whose final iterate is past the
+static RPA pole, and a <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run that has the pole check, mark
+their outputs (see <a class="reference internal" href="../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>), and the readers then set
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;rpa_past_pole&quot;]</span> <span class="pre">=</span> <span class="pre">True</span></code> and <code class="docutils literal notranslate"><span class="pre">meta[&quot;rpa_pole&quot;]</span></code> (per channel
+the indicator and its q): <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code> for every checked
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run; <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> from <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> and the
+spin-orbital <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>; <code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code> for an on-site FLEX run and
+<code class="docutils literal notranslate"><span class="pre">read_chiq</span></code> for a spin-orbital on-site FLEX run. The prefixed keys of a
+bond FLEX archive are not read into <code class="docutils literal notranslate"><span class="pre">meta</span></code>, <code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code> does
+not report the pole, and the plain RPA solver has no check. The keys are
+absent below the pole and in outputs written before the check. Do not
+use such a point in a <span class="math notranslate nohighlight">\(T_c\)</span> or phase-boundary analysis.</p></li>
 <li><p><strong>Older files and special runs.</strong> A file written by an older H-wave
 without a convention marker is refused with a hint. <code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>
 reads it with the stated assumption, recorded in <code class="docutils literal notranslate"><span class="pre">meta[&quot;legacy_notes&quot;]</span></code>.

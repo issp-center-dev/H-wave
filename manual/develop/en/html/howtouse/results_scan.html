@@ -241,6 +241,15 @@ opened without its input file). Any other exception, such as
 scan: it usually means a bug in the callable. To have a failure
 recorded instead, raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p></li>
 </ul>
+<p>For example, a column that marks the points past the static RPA pole (see
+<a class="reference internal" href="../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>; there is no built-in column for it yet; for a sweep of
+FLEX runs without <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, read <code class="docutils literal notranslate"><span class="pre">hr.read_spin_charge(run).meta</span></code>
+instead, or <code class="docutils literal notranslate"><span class="pre">hr.read_chiq(run).meta</span></code> for a spin-orbital run):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">past</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"rpa_past_pole"</span><span class="p">,</span> <span class="s2">"bool"</span><span class="p">,</span>
+        <span class="k">lambda</span> <span class="n">run</span><span class="p">:</span> <span class="n">hr</span><span class="o">.</span><span class="n">read_pairing_eigenvalues</span><span class="p">(</span><span class="n">run</span><span class="p">)</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"rpa_past_pole"</span><span class="p">,</span> <span class="kc">False</span><span class="p">))</span>
+<span class="n">table</span> <span class="o">=</span> <span class="n">hr</span><span class="o">.</span><span class="n">scan</span><span class="p">(</span><span class="n">hr</span><span class="o">.</span><span class="n">find_runs</span><span class="p">(</span><span class="s2">"sweep"</span><span class="p">),</span> <span class="n">observables</span><span class="o">=</span><span class="p">[</span><span class="s2">"lambda"</span><span class="p">,</span> <span class="n">past</span><span class="p">])</span>
+</pre></div>
+</div>
 </section>
 <section id="built-in-observables">
 <h2><a class="toc-backref" href="#id5" role="doc-backlink"><span class="section-number">2.2.5. </span>Built-in observables</a><a class="headerlink" href="#built-in-observables" title="Link to this heading">¶</a></h2>

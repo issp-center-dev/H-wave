@@ -1244,6 +1244,17 @@ H-wave が書き出すファイルは常に整合したタグを持つため、�
 シードで追跡したブランチであり、実部最大とは限らないことを示す注記です。
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>にも同じ注記がコメント行として書かれます。
 <a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>を参照してください。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_&lt;channel&gt;</span></code>、
+<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_&lt;channel&gt;</span></code>（<code class="docutils literal notranslate"><span class="pre">spin</span></code>、<code class="docutils literal notranslate"><span class="pre">charge</span></code>。読み込んだ FLEX の感受率が
+静的 RPA 極を越えているときだけ）: 計算は WARNING を 1 回出力し、<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>にも
+同じキーを<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key=value</span></code>ヘッダー行として書きます。値は FLEX が<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>/
+<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>アーカイブに記録したものです。記録の無いアーカイブ（このチェック以前のもの）
+では、アーカイブの dress した感受率とこの計算のスピン・電荷バーテックスから指標を
+復元します。静的な計算（<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>）も同じキーを
+<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>に<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code>行として書きます（<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>は変わりません）。
+<span class="math notranslate nohighlight">\(\lambda\)</span>と
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>は変わりませんが、そのような<span class="math notranslate nohighlight">\(\lambda\)</span>は物理的な状態を
+表しません。<a class="reference internal" href="../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>と<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-onsite-rpa-pole"><span class="std std-ref">静的 RPA 極を越えた最終反復</span></a>を参照してください。</p></li>
 </ul>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">gap.dat</span></code></dt><dd><p>最小の正の松原振動数（インデックス<code class="docutils literal notranslate"><span class="pre">Nmat//2</span></code>）におけるギャップの単一振動数
@@ -2021,7 +2032,7 @@ reduced の2インデックス chi0q にはまったく同じ非密度成分が�
 条件数ガードが拒否しない極の向こう側（指標<span class="math notranslate nohighlight">\(\ge 1\)</span>）では WARNING を 1 回出力し、
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>に<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">rpa_past_pole</span> <span class="pre">=</span> <span class="pre">true</span></code>、<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">rpa_pole_indicator_&lt;channel&gt;</span> <span class="pre">=</span> <span class="pre">...</span></code>、
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">rpa_pole_q_&lt;channel&gt;</span> <span class="pre">=</span> <span class="pre">(...)</span></code>が加わります。<span class="math notranslate nohighlight">\(\lambda\)</span>と<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>は
-変わりません。<a class="reference internal" href="../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">ボンド分解経路の静的 RPA 極</span></a>を参照してください。</p></li>
+変わりません。<a class="reference internal" href="../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>を参照してください。</p></li>
 <li><p><strong>適用範囲。</strong> 静的・動的なボンド分解対形成（<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>、
 および FLEX のインプロセスの<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code>）は<code class="docutils literal notranslate"><span class="pre">norb</span></code>を
 制限しません（以前の版では静的経路は<code class="docutils literal notranslate"><span class="pre">norb</span> <span class="pre">&gt;</span> <span class="pre">1</span></code>を拒否し、動的経路は警告を
@@ -3468,7 +3479,7 @@ packed の一覧はセクターごとの解の和集合なので、<code class="
 <code class="docutils literal notranslate"><span class="pre">gap_status</span></code>、<code class="docutils literal notranslate"><span class="pre">pp_sector</span></code>、<code class="docutils literal notranslate"><span class="pre">selection</span></code>（固有値の選び方。packed では
 セクターごとに。例: <code class="docutils literal notranslate"><span class="pre">+1:dense-LR;0:LR;-1:null-operator</span></code>）、およびギャップの
 アーカイブのスカラーの来歴メンバー。spinful チャネルの静的 RPA 極を越えたとき
-（<a class="reference internal" href="../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">ボンド分解経路の静的 RPA 極</span></a>。指標<span class="math notranslate nohighlight">\(\max_{\mathbf{q}}\mathrm{eig}[-\bar\chi\Gamma]\)</span>は、packed
+（<a class="reference internal" href="../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>。指標<span class="math notranslate nohighlight">\(\max_{\mathbf{q}}\mathrm{eig}[-\bar\chi\Gamma]\)</span>は、packed
 レイアウトでは<span class="math notranslate nohighlight">\(S_z\)</span>セクターにわたって、毎回 INFO レベルで出力されます）は WARNING を
 1 回出力し、両ファイルに<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>、
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code>も加わります。<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>のこの 3 メンバーはそのときだけ書かれます。主固有値の分解
@@ -4283,6 +4294,18 @@ Zeeman 模型（packed）で確認しています。</p></li>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>、<code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>と同じ</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>、
+<code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code></p></td>
+<td><p>spinful チャネルが静的 RPA 極を越えているとき
+（<span class="math notranslate nohighlight">\(\max_{\mathbf{q}}\mathrm{eig}[-\chi_0(\mathbf{q}, 0)\Gamma] \ge 1\)</span>。
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>では FLEX が<code class="docutils literal notranslate"><span class="pre">chiq</span></code>に記録した値を、アーカイブのバブル
+<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>から求めた値と比べて使い、<code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>では裸のバブルを使います）だけ
+書きます。そのとき計算は WARNING を 1 回出力し、<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>にも同じキーを
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code>行として書きます。FLEX のアーカイブに対するスピン軌道の静的計算も、
+<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>と<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>に書きます。
+<span class="math notranslate nohighlight">\(\lambda\)</span>と<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>は変わりません。<a class="reference internal" href="../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>を
+参照してください</p></td>
 </tr>
 </tbody>
 </table>

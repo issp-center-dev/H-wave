@@ -204,6 +204,19 @@ Basic usage
     ``flex_hartree_fock`` or ``longitudinal_bond_channels``, one that
     disagrees with the archives; it does not detect a changed ``T``, ``U``
     or filling, and a plain run has no archive to compare with.
+  - **Past the static RPA pole.** A converged status does not say that the
+    state is stable. An on-site FLEX run whose final iterate is past the
+    static RPA pole, and a ``hwave_sc`` run that has the pole check, mark
+    their outputs (see :ref:`bond_rpa_pole`), and the readers then set
+    ``meta["rpa_past_pole"] = True`` and ``meta["rpa_pole"]`` (per channel
+    the indicator and its q): ``read_pairing_eigenvalues`` for every checked
+    ``hwave_sc`` run; ``read_pairing_gap`` from ``gap_dynamic.npz`` and the
+    spin-orbital ``gap.npz``; ``read_spin_charge`` for an on-site FLEX run and
+    ``read_chiq`` for a spin-orbital on-site FLEX run. The prefixed keys of a
+    bond FLEX archive are not read into ``meta``, ``read_scf_status`` does
+    not report the pole, and the plain RPA solver has no check. The keys are
+    absent below the pole and in outputs written before the check. Do not
+    use such a point in a :math:`T_c` or phase-boundary analysis.
   - **Older files and special runs.** A file written by an older H-wave
     without a convention marker is refused with a hint. ``legacy=True``
     reads it with the stated assumption, recorded in ``meta["legacy_notes"]``.

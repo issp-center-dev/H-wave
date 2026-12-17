@@ -232,6 +232,17 @@ shift-invert の方法を使った動的な計算はシードで追跡したブ�
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う計算ではアーカイブと食い違うものも拒否します。
 <code class="docutils literal notranslate"><span class="pre">T</span></code>、<code class="docutils literal notranslate"><span class="pre">U</span></code>、フィリングの変更は検出せず、通常の計算には照合できるアーカイブが
 ありません。</p></li>
+<li><p><strong>静的 RPA 極を越えた場合。</strong> 収束したという状態は、その状態が安定であることを
+意味しません。最終反復が静的 RPA 極を越えたサイト上の FLEX 計算と、極のチェックを
+持つ<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算は出力に印を付け（<a class="reference internal" href="../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>）、そのとき読み込み
+関数は<code class="docutils literal notranslate"><span class="pre">meta[&quot;rpa_past_pole&quot;]</span> <span class="pre">=</span> <span class="pre">True</span></code>と<code class="docutils literal notranslate"><span class="pre">meta[&quot;rpa_pole&quot;]</span></code>（チャネルごとの指標と
+その q）を設定します。<code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code>はチェックを持つすべての
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算、<code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>は<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>とスピン軌道の
+<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>はサイト上の FLEX 計算、<code class="docutils literal notranslate"><span class="pre">read_chiq</span></code>はスピン軌道の
+サイト上の FLEX 計算について設定します。ボンドの FLEX アーカイブの接頭辞付きのキーは
+<code class="docutils literal notranslate"><span class="pre">meta</span></code>に読み込まず、<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>は極を報告せず、通常の RPA ソルバには
+チェックがありません。極より下の出力とこのチェック以前の出力にはこれらのキーは
+ありません。そのような点を<span class="math notranslate nohighlight">\(T_c\)</span>や相境界の解析に使わないでください。</p></li>
 <li><p><strong>古いファイルと特別な計算。</strong> 規約の情報を持たない古い H-wave のファイルは
 ヒントつきで拒否されます。<code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>を指定すると、明示した仮定のもとで
 読み込み、その仮定を<code class="docutils literal notranslate"><span class="pre">meta[&quot;legacy_notes&quot;]</span></code>に記録します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が
