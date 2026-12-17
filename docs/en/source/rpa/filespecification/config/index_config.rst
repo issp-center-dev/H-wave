@@ -1085,10 +1085,32 @@ that has no effect under the current settings.
   With ``longitudinal_bond_channels`` the same number also threads the
   host-side batched dressing (solve, conditioning guard, products) of the
   bond channels, including the host-side exact decomposition of the GPU
-  conditioning guard; this needs
-  ``threadpoolctl`` (``pip install "hwave[threads]"``; otherwise it stays
-  serial, with a warning). The results
+  conditioning guard; this uses ``threadpoolctl``, which is installed with
+  H-wave (without it that work stays serial, with a warning). The results
   agree with the serial ones to rounding error.
+
+  The default is 1 so that results stay bit for bit those of earlier
+  releases: ``scipy.fft`` and ``numpy.fft`` round differently, so with any
+  other value the results can differ in the last digits (at the level of
+  rounding error). For a large RPA or FLEX run on the CPU, set it to the
+  number of cores given to the job (for example ``fft_workers = 32`` on a
+  32-core allocation; ``-1`` takes every core the operating system
+  reports, which can exceed a batch-system allocation). FLEX logs the
+  value it uses at the start of the run, in the line
+  ``CPU threads: fft_workers = ..., RPA solve workers = ...``.
+
+  The other CPU thread setting of RPA and FLEX is the environment variable
+  ``HWAVE_RPA_THREADS``: the number of threads of the batched RPA solve
+  :math:`[1 + \chi_0 W]^{-1}\chi_0`, which is split along the Matsubara
+  frequency axis. Unset (or 0) it is the smaller of the number of cores and
+  4 (the solve is limited by memory bandwidth and stops speeding up at
+  about four threads on the machines measured); 1 makes the solve serial.
+  The threads give the serial result bit for bit. A request that reaches
+  the thread limit of the loaded OpenBLAS build (its ``MAX_THREADS`` build
+  option, for example 64 in the numpy 1.26 wheel) is reduced to one below
+  that limit with a warning, since more threads make OpenBLAS crash; when
+  the limit cannot be read the cap is 32. The solve needs ``threadpoolctl``;
+  without it the solve is serial and a warning says so.
 
 - ``mixing_scheme``
 
