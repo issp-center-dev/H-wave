@@ -385,6 +385,28 @@ def write_summary(path, rows):
     _atomic_write_text(path, "".join(lines))
 
 
+def _summary_schema(lines):
+    """The column count whose 13th column is the flag (``_SUMMARY_NCOL``)
+    or ``_SUMMARY_NCOL_SELECTION``, decided once for the whole file before
+    any row is read: the 13-column schema only when the file has a
+    column-name line (``# idx ...``), every such line is the same, and it
+    names ``rpa_past_pole`` as exactly its 13th column. A file without one,
+    or with conflicting ones, may carry a downstream field in column 13,
+    so its flag is not trusted (-1, which a resume back-fills)."""
+    headers = set()
+    for line in lines:
+        s = line.strip()
+        if s.startswith("#"):
+            names = s.lstrip("#").split()
+            if names[:1] == ["idx"]:
+                headers.add(tuple(names))
+    if len(headers) == 1:
+        names = next(iter(headers))
+        if len(names) > 12 and names[12] == _POLE_KEY:
+            return _SUMMARY_NCOL
+    return _SUMMARY_NCOL_SELECTION
+
+
 def read_summary_rows(path):
     """Parse a summary file back into row dicts (inverse of write_summary).
 
@@ -401,27 +423,21 @@ def read_summary_rows(path):
     ``"unknown"`` and ``seed_branch`` -1; a row of 12 columns is read with
     ``rpa_past_pole`` -1 (unknown); a row of 13 or more columns is read from
     its first 13 when the file's column-name header line (``# idx ...``)
-    names ``rpa_past_pole``. A summary whose header line does not name it,
-    or that has no such line, may carry a downstream field in column 13,
-    which is then ignored (``rpa_past_pole`` -1). Trailing fields are
-    ignored, as before."""
+    names ``rpa_past_pole`` as its 13th column. The schema is decided once
+    for the whole file (:func:`_summary_schema`): a summary without such a
+    line, with conflicting ones, or naming the flag elsewhere may carry a
+    downstream field in column 13, which is then ignored
+    (``rpa_past_pole`` -1). Trailing fields are ignored, as before."""
     rows = []
     if not os.path.exists(path):
         return rows
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    ncol = _summary_schema(lines)
     expected = 0
-    # the flag column is read only under a column-name line that names it:
-    # a file without one (older, or rewritten without its header) may carry
-    # a downstream field in column 13
-    ncol = _SUMMARY_NCOL_SELECTION
-    for line in open(path, encoding="utf-8"):
+    for line in lines:
         s = line.strip()
-        if s.startswith("#"):
-            names = s.lstrip("#").split()
-            if names[:1] == ["idx"]:
-                ncol = (_SUMMARY_NCOL if _POLE_KEY in names
-                        else _SUMMARY_NCOL_SELECTION)
-            continue
-        if not s:
+        if not s or s.startswith("#"):
             continue
         c = s.split()
         if len(c) < _SUMMARY_NCOL_LEGACY:

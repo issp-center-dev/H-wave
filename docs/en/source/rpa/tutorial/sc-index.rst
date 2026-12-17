@@ -1857,9 +1857,11 @@ The header spans several ``#`` lines. A downstream parser should skip every
 number of lines; ``hwave.tsweep.read_summary_rows`` reads the current
 13-column summaries and the older 12- and 9-column ones (``rpa_past_pole``
 reads ``-1`` for these). Column 13 is read as ``rpa_past_pole`` only when
-the column-name line (``# idx ...``) names it; in a summary whose
-column-name line does not name it, or that has no such line, a 13th column
-is a downstream field and is ignored. A summary written before these columns existed is still read
+the file's column-name line (``# idx ...``) names it as its 13th column and
+every such line of the file is the same; the schema is decided once for
+the whole file. In a summary without such a line, with conflicting ones, or
+naming the flag in another column, a 13th column is a downstream field and
+is ignored (``-1``, which ``--resume`` back-fills). A summary written before these columns existed is still read
 by ``--resume`` (under the current manifest version 4); the selection of
 each reused rung is then taken from that rung's ``eigenvalue.dat``, or is
 ``- - -1`` in a FLEX-only sweep, and ``rpa_past_pole`` as described above.

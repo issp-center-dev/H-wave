@@ -1619,3 +1619,61 @@ def test_resume_from_a_headerless_legacy_summary(monkeypatch, tmp_path):
     rows2 = ts.run(base, base_dir=str(tmp_path), resume=True)
     assert [c["mode"]["param"]["T"] for c in calls2["flex"]] == [0.006]
     assert [r["rpa_past_pole"] for r in rows2] == [-1, 1, 0]
+
+
+# --- one schema per summary file (review round 2) ----------------------------
+
+_ROW0 = "0 0.01 ok none 0.5 0.0 1 1 5 channel LR 0 1\n"
+_ROW1 = "1 0.008 ok none 0.6 0.0 1 1 6 channel LR 0 0\n"
+
+
+def _current_names_line():
+    return [ln for ln in ts._SUMMARY_HEADER.splitlines()
+            if ln.lstrip("#").split()[:1] == ["idx"]][0] + "\n"
+
+
+def test_summary_header_names_the_flag_as_column_13():
+    names = _current_names_line().lstrip("#").split()
+    assert names.index("rpa_past_pole") == 12 and len(names) == 13
+
+
+def test_read_summary_rows_schema_is_decided_once_per_file(tmp_path):
+    """A column-name line after the first data row does not switch the
+    schema mid-file: the whole file is read with one schema."""
+    p = tmp_path / "lambda_vs_T.dat"
+    p.write_text(_ROW0 + _current_names_line() + _ROW1)
+    rows = ts.read_summary_rows(str(p))
+    assert [r["idx"] for r in rows] == [0, 1]
+    # the file names the flag as column 13: both rows read it
+    assert [r["rpa_past_pole"] for r in rows] == [1, 0]
+
+
+def test_read_summary_rows_identical_names_lines(tmp_path):
+    p = tmp_path / "lambda_vs_T.dat"
+    p.write_text(_current_names_line() + _ROW0 + _current_names_line() + _ROW1)
+    assert [r["rpa_past_pole"] for r in ts.read_summary_rows(str(p))] == [1, 0]
+
+
+def test_read_summary_rows_conflicting_names_lines(tmp_path):
+    """Conflicting column-name lines: the flag is not trusted (-1), so a
+    resume back-fills it from the rung's files."""
+    p = tmp_path / "lambda_vs_T.dat"
+    p.write_text(_current_names_line() + _ROW0 + _HEADER_406 + _ROW1)
+    rows = ts.read_summary_rows(str(p))
+    assert [r["idx"] for r in rows] == [0, 1]
+    assert [r["rpa_past_pole"] for r in rows] == [-1, -1]
+    q = tmp_path / "b.dat"
+    q.write_text(_HEADER_406 + _ROW0 + _current_names_line() + _ROW1)
+    assert [r["rpa_past_pole"] for r in ts.read_summary_rows(str(q))] == [-1, -1]
+
+
+def test_read_summary_rows_flag_named_in_another_column(tmp_path):
+    """A header naming rpa_past_pole as column 14: column 13 is a downstream
+    field, ignored."""
+    p = tmp_path / "lambda_vs_T.dat"
+    p.write_text(_HEADER_406.rstrip("\n") + "  downstream  rpa_past_pole\n"
+                 + "0 0.01 ok none 0.5 0.0 1 1 5 channel LR 0 1 1\n"
+                 + "1 0.008 ok none 0.6 0.0 1 1 6 channel LR 0 0 x\n")
+    rows = ts.read_summary_rows(str(p))
+    assert [r["idx"] for r in rows] == [0, 1]
+    assert [r["rpa_past_pole"] for r in rows] == [-1, -1]
