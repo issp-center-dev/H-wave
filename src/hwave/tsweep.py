@@ -167,20 +167,91 @@ def make_rung_dicts(base, T, rung_out, run_eliashberg,
     return flex, eli
 
 
+# Selection fields of a summary row (issue #399). UNKNOWN: the eigenvalue file
+# was read but does not record the field (a static file, or a dynamic file
+# written before the field existed); NO_EIGENVALUE: the row has no eigenvalue
+# (FLEX-only sweep, a failed rung, a dry run).
+SELECTION_UNKNOWN = "unknown"
+SELECTION_NO_EIGENVALUE = "-"
+
+
+class LeadingEig(tuple):
+    """``(Re, Im, match)`` of a reported leading eigenpair, carrying the
+    selection recorded in its eigenvalue file as attributes:
+
+    ``sector_selection``
+        ``channel``, ``combined_parity`` or ``none`` (the dynamic file's
+        ``# sector_selection=`` line), else ``"unknown"``;
+    ``eigenvalue_selection``
+        the criterion of the ``# eigenvalue_selection:`` line (``LR``,
+        ``LR_retry``, ``LR_projected``, ``LM``, ``shift-invert``, ...),
+        else ``"unknown"``;
+    ``seed_branch``
+        1 when the file carries the seed-tracked-branch note of a seeded
+        shift-invert run (``SEED_BRANCH_NOTE``), 0 when it records an
+        ``eigenvalue_selection`` but no such note, -1 when it records
+        neither (undetermined).
+
+    It unpacks and compares as the historical 3-tuple."""
+
+    def __new__(cls, re, im, match, sector_selection=SELECTION_UNKNOWN,
+                eigenvalue_selection=SELECTION_UNKNOWN, seed_branch=-1):
+        self = super().__new__(cls, (re, im, match))
+        self.sector_selection = sector_selection
+        self.eigenvalue_selection = eigenvalue_selection
+        self.seed_branch = seed_branch
+        return self
+
+    def __reduce__(self):
+        # all six constructor arguments, so pickle (every protocol),
+        # copy.copy and copy.deepcopy rebuild the attributes too
+        return (type(self), tuple(self) + (self.sector_selection,
+                                           self.eigenvalue_selection,
+                                           self.seed_branch))
+
+
+def _header_token(value):
+    """One whitespace-free summary token for a header value."""
+    token = "_".join(str(value).split())
+    return token if token else SELECTION_UNKNOWN
+
+
 def parse_leading_eig(path):
     """``(Re, Im, match)`` of the reported leading eigenpair of an eigenvalue
     file: the ``# leading_eigenvalue = <Re> <Im>`` line of the static solver
     when present (``match`` 1), else the index-0 row of the table (dynamic
     files and files written before that line existed).
 
+    The returned :class:`LeadingEig` also carries the ``sector_selection``,
+    ``eigenvalue_selection`` and ``seed_branch`` recorded in the file's
+    header (issue #399; ``"unknown"`` / -1 when the file does not record
+    them). A ``match`` of 1 with ``sector_selection = combined_parity`` is
+    the combined-parity fallback, not an even-frequency channel match.
+
     Raises ``ValueError`` when the file records ``eigen_converged = false`` or
     the leading eigenpair is not finite: such a rung has no eigenvalue, and
     its gap (a placeholder) must not seed the next rung."""
+    from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
     if not os.path.exists(path):
         raise ValueError("eigenvalue file not found: %s" % path)
     leading = None
+    sector = eig_sel = None
+    seed_note = False
     for line in open(path, encoding="utf-8"):
         s = line.strip()
+        if s.startswith("#"):
+            body = s.lstrip("#").strip()
+            if body == SEED_BRANCH_NOTE:
+                seed_note = True
+            for key in ("sector_selection", "eigenvalue_selection"):
+                if body.startswith(key):
+                    rest = body[len(key):]
+                    if rest[:1] in ("=", ":", " "):
+                        value = rest.strip(" =:")
+                        if key == "sector_selection":
+                            sector = _header_token(value)
+                        else:
+                            eig_sel = _header_token(value)
         if s.startswith("#") and "leading_eigenvalue" in s:
             # the static solver's machine-readable reported leader (it is
             # also row 0 of the table); preferred over the table
@@ -208,12 +279,39 @@ def parse_leading_eig(path):
         if not (math.isfinite(re) and math.isfinite(im)):
             raise ValueError("the leading eigenpair in %s is not finite "
                              "(%r, %r)" % (path, re, im))
-        return re, im, match
+        # the header precedes the table in every writer, so it is complete
+        # once the index-0 row is reached
+        seed_branch = 1 if seed_note else (0 if eig_sel is not None else -1)
+        return LeadingEig(re, im, match,
+                          sector if sector is not None else SELECTION_UNKNOWN,
+                          eig_sel if eig_sel is not None else SELECTION_UNKNOWN,
+                          seed_branch)
     raise ValueError("no leading (index 0) eigenpair row in %s" % path)
 
 
-_SUMMARY_HEADER = ("# idx  T  status  error_stage  Re_lambda  Im_lambda  "
-                   "parity_match  flex_converged  flex_iter\n")
+# Columns 10-12 (issue #399) are appended after the nine historical ones, so
+# position-based readers of those are unaffected; a summary written before
+# them has nine columns and is still read (read_summary_rows).
+_SUMMARY_HEADER = (
+    "# idx  T  status  error_stage  Re_lambda  Im_lambda  "
+    "parity_match  flex_converged  flex_iter  "
+    "sector_selection  eigenvalue_selection  seed_branch\n"
+    "# This header spans several '#' lines: skip every '#' line, not a "
+    "fixed number of lines.\n"
+    "# sector_selection: channel | combined_parity | none from the rung's "
+    "eigenvalue file; parity_match = 1 with combined_parity is the "
+    "combined-parity fallback (no even-frequency eigenpair), not a channel "
+    "match.\n"
+    "# eigenvalue_selection: the criterion recorded in the eigenvalue file "
+    "(LR_projected, LM, LR, LR_retry, shift-invert, ...).\n"
+    "# For these two string columns: unknown = the eigenvalue file does not "
+    "record it (static runs, older files, older summaries); - = the row has "
+    "no eigenvalue.\n"
+    "# seed_branch: 1 = a seeded shift-invert run reported the seed-tracked "
+    "branch (not necessarily the largest real part), 0 = not, "
+    "-1 = undetermined or no eigenvalue.\n")
+_SUMMARY_NCOL_LEGACY = 9
+_SUMMARY_NCOL = 12
 
 
 def _atomic_write_text(path, text):
@@ -245,10 +343,13 @@ def _atomic_write_text(path, text):
 def write_summary(path, rows):
     lines = [_SUMMARY_HEADER]
     for r in rows:
-        lines.append("%d %.12g %s %s %.6f %.6f %d %d %d\n" % (
+        lines.append("%d %.12g %s %s %.6f %.6f %d %d %d %s %s %d\n" % (
             r["idx"], r["T"], r["status"], r["error_stage"],
             r["re"], r["im"], r["match"],
-            r["flex_converged"], r["flex_iter"]))
+            r["flex_converged"], r["flex_iter"],
+            r.get("sector_selection", SELECTION_NO_EIGENVALUE),
+            r.get("eigenvalue_selection", SELECTION_NO_EIGENVALUE),
+            r.get("seed_branch", -1)))
     _atomic_write_text(path, "".join(lines))
 
 
@@ -260,7 +361,13 @@ def read_summary_rows(path):
     (a duplicate or out-of-order index), TRUNCATES the result. A damaged
     checkpoint must shorten the reusable prefix, never be silently patched over
     with last-row-wins semantics that could resurrect a stale/incompatible
-    rung."""
+    rung.
+
+    A row of 9-11 columns (a summary written before the selection columns
+    of issue #399, possibly with trailing downstream fields) is read as the
+    historical nine, with ``sector_selection`` and ``eigenvalue_selection``
+    ``"unknown"`` and ``seed_branch`` -1; a row of 12 or more columns is
+    read from its first 12. Trailing fields are ignored, as before."""
     rows = []
     if not os.path.exists(path):
         return rows
@@ -270,13 +377,20 @@ def read_summary_rows(path):
         if not s or s.startswith("#"):
             continue
         c = s.split()
-        if len(c) < 9:
+        if len(c) < _SUMMARY_NCOL_LEGACY:
             break
         try:
             row = dict(
                 idx=int(c[0]), T=float(c[1]), status=c[2], error_stage=c[3],
                 re=float(c[4]), im=float(c[5]), match=int(c[6]),
                 flex_converged=int(c[7]), flex_iter=int(c[8]))
+            if len(c) >= _SUMMARY_NCOL:
+                row.update(sector_selection=c[9], eigenvalue_selection=c[10],
+                           seed_branch=int(c[11]))
+            else:
+                row.update(sector_selection=SELECTION_UNKNOWN,
+                           eigenvalue_selection=SELECTION_UNKNOWN,
+                           seed_branch=-1)
         except ValueError:
             break
         if row["idx"] != expected:              # duplicate / out-of-order
@@ -482,7 +596,10 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
     completed rung -- including the final ladder rung -- so a fully resumed
     sweep can never report success while retaining a missing/corrupt output.
     Returns ``(prefix_rows, prev, start_idx)`` where ``prev`` is the seed
-    source (always a validated rung) for ``ladder[start_idx]``."""
+    source (always a validated rung) for ``ladder[start_idx]``. A reused row
+    without a recorded ``sector_selection`` (an older summary) gets the
+    selection columns from its rung's eigenvalue file, or ``- - -1`` (no
+    eigenvalue) in a FLEX-only sweep."""
     prefix_rows, prev, start_idx = [], None, 0
     for idx, T in enumerate(ladder):
         row = old_by_idx.get(idx)
@@ -498,6 +615,21 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
                                     sigma_name, gap_name, quiet=True))
         if not completed:
             break
+        if not run_eli:
+            # a FLEX-only rung has no eigenvalue (an older summary reads
+            # "unknown" for it)
+            row = dict(row, sector_selection=SELECTION_NO_EIGENVALUE,
+                       eigenvalue_selection=SELECTION_NO_EIGENVALUE,
+                       seed_branch=-1)
+        elif row.get("sector_selection",
+                     SELECTION_UNKNOWN) == SELECTION_UNKNOWN:
+            # a row of a summary written before the selection columns
+            # (issue #399): take them from the rung's eigenvalue file, which
+            # the row's Re/Im/parity_match were read from
+            lead = parse_leading_eig(os.path.join(rout, eig_name))
+            row = dict(row, sector_selection=lead.sector_selection,
+                       eigenvalue_selection=lead.eigenvalue_selection,
+                       seed_branch=lead.seed_branch)
         prefix_rows.append(row)
         start_idx = idx + 1
         prev = rout
@@ -627,7 +759,10 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                         idx, T, rdir, sigma_init, seed)
             rows.append(dict(idx=idx, T=T, status="dry", error_stage="none",
                              re=float("nan"), im=float("nan"), match=-1,
-                             flex_converged=-1, flex_iter=-1))
+                             flex_converged=-1, flex_iter=-1,
+                             sector_selection=SELECTION_NO_EIGENVALUE,
+                             eigenvalue_selection=SELECTION_NO_EIGENVALUE,
+                             seed_branch=-1))
             write_summary(summary_path, rows)
             prev = rout
             continue
@@ -649,7 +784,10 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                     pass
         row = dict(idx=idx, T=T, status="ok", error_stage="none",
                    re=float("nan"), im=float("nan"), match=-1,
-                   flex_converged=-1, flex_iter=-1)
+                   flex_converged=-1, flex_iter=-1,
+                   sector_selection=SELECTION_NO_EIGENVALUE,
+                   eigenvalue_selection=SELECTION_NO_EIGENVALUE,
+                   seed_branch=-1)
         try:
             res = qlms.run(input_dict=flex_dict) or {}
             row["flex_converged"] = 1 if res.get("scf_converged") else 0
@@ -658,9 +796,11 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                 row["status"] = "not_converged"
             if run_eli:
                 sc.calc_eliashberg(eli_dict)
-                re, im, match = parse_leading_eig(
-                    os.path.join(rout, eig_name))
-                row["re"], row["im"], row["match"] = re, im, match
+                lead = parse_leading_eig(os.path.join(rout, eig_name))
+                row["re"], row["im"], row["match"] = lead
+                row["sector_selection"] = lead.sector_selection
+                row["eigenvalue_selection"] = lead.eigenvalue_selection
+                row["seed_branch"] = lead.seed_branch
         except Exception as exc:                   # noqa: BLE001 - record & stop/continue
             row["status"] = "error"
             row["error_stage"] = "eliashberg" if row["flex_iter"] >= 0 else "flex"

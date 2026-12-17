@@ -92,6 +92,10 @@ def test_e2e_dynamic_eliashberg_two_rungs_real_solver(tmp_path):
         assert math.isfinite(r["re"]), \
             "rung {} did not get a parsed leading eigenvalue: {}".format(
                 r["idx"], r)
+        # the real dynamic writer records the sector and the criterion (#399)
+        assert r["sector_selection"] in ("channel", "combined_parity"), r
+        assert r["eigenvalue_selection"] not in ("unknown", "-"), r
+        assert r["seed_branch"] in (0, 1), r
 
     summary_path = os.path.join(tmp_path, "sweep_dyn", "lambda_vs_T.dat")
     assert os.path.exists(summary_path)

@@ -1614,10 +1614,11 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 
 .. code-block:: text
 
-    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter
-    0 0.02   ok    none 0.845000 0.000000 1 1 18
-    1 0.015  ok    none 0.902000 0.000000 1 1 22
-    2 0.01   error flex nan      nan      -1 0 -1
+    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch
+    # ... (最後の3列を説明するコメント行)
+    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0
+    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0
+    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1
     ...
 
 ``status``\ は以下のいずれかです:
@@ -1634,11 +1635,40 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 
 浮動小数点値が欠けている場合（Eliashberg を実行しなかった、または失敗した場合の
 ``Re_lambda``/``Im_lambda``\ ）は\ ``nan``\ と表示され、整数フィールドが欠けている場合
-（``parity_match``\ 、``flex_converged``\ 、``flex_iter``\ ）は\ ``-1``\ と表示されます。
+（``parity_match``\ 、``flex_converged``\ 、``flex_iter``\ 、``seed_branch``\ ）は\ ``-1``\ と表示されます。
 ``error_stage``\ は\ ``status = error``\ でない限り\ ``none``\ です。
 ``parity_match``\ が調べるのはチャネルのパリティ（その段の\ ``eigenvalue.dat``\ の
 ``match``\ 列）だけで、主固有値が直前の段と同じブランチに留まったかどうかは示しません
 （その確かめ方は\ :ref:`sc_seed_eigenvector`\ を参照）。
+
+最後の3列は、その段の\ ``eigenvalue.dat``\ のヘッダーから写したものです:
+
+- ``sector_selection`` -- パリティの一致を判定したセクター（動的計算のファイルの
+  ``# sector_selection``\ 行）。``channel``\ （指定した偶振動数のセクター）、
+  ``combined_parity``\ （偶振動数の判定を通る候補がなく、結合パリティだけで
+  一致とした場合）、または\ ``none``\ です。したがって\ ``parity_match = 1``\ で
+  ``sector_selection = combined_parity``\ の行は、チャネルとの一致ではなく
+  この代替の選択を表します。
+- ``eigenvalue_selection`` -- 出力した固有値を選んだ基準（\ ``# eigenvalue_selection``\
+  行。例: ``LR_projected``\ 、``LM``\ 、``LR``\ 、``LR_retry``\ 、``shift-invert``\ 。
+  全体の一覧は\ :ref:`sc_dynamic_frequency`\ の出力の\ ``eigenvalue_selection``\ を参照）。
+- ``seed_branch`` -- シード付きの shift-invert 実行で、報告した値がシードで追跡した
+  ブランチであるという注記がファイルにある場合は\ ``1``\ （報告した値はシードとの
+  重なりが最大のブランチで、実部最大とは限りません）、ない場合は\ ``0``\ 、
+  ファイルに\ ``eigenvalue_selection``\ がない場合、またはその行に固有値がない場合は
+  ``-1``\ です。
+
+文字列の2列（\ ``sector_selection``\ と\ ``eigenvalue_selection``\ ）では、
+``unknown``\ は固有値ファイルにその項目が記録されていないこと（静的計算や、
+その項目ができる前に書かれたファイル）、``-``\ はその行に固有値がないことを
+表します。最初の9列の位置は変わりません。
+
+ヘッダーは複数の\ ``#``\ 行にわたります。後段の解析では行数を決め打ちで読み飛ばさず、
+``#``\ で始まる行をすべて読み飛ばしてください（\ ``comment='#'``\ 、``numpy.loadtxt``\ 、
+``awk '!/^#/'``\ ）。``hwave.tsweep.read_summary_rows``\ は現行の12列のサマリーと
+以前の9列のサマリーの両方を読めます。これらの列ができる前に書かれたサマリーも
+（現行のマニフェストの版 4 のもとで）\ ``--resume``\ で読み込め、再利用する段の選択は
+その段の\ ``eigenvalue.dat``\ から補います。FLEX のみの掃引では\ ``- - -1``\ になります。
 
 設定例
 """"""""""""""""""""""""""""""
