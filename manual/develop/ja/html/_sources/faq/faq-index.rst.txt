@@ -143,7 +143,8 @@ SCF の不動点が\ :math:`\Sigma = 0`\ から遠ざかるため、低温でい
 いない段である可能性（``hwave_tsweep``\ サマリーの ``flex_converged``\ 列
 を確認、:ref:`flex_sigma_init`\ ）、「主要」固有対が段の間で対称性を
 静かに変えてしまう例外点でのブランチの切り替わり（:ref:`sc_seed_eigenvector`\
-）、そして IR 経路を使っている場合は ``ir_wmax``\ や FLEX ``Nmat``\ の
+）、サマリーの\ ``sector_selection``\ 列が\ ``channel``\ から\ ``combined_parity``\ に
+変わり、報告値が結合パリティだけの一致になっている場合（:ref:`sc_tsweep`\ ）、そして IR 経路を使っている場合は ``ir_wmax``\ や FLEX ``Nmat``\ の
 分解能不足（:ref:`sc_dynamic_ir`\ ）です。温度ラダー全体
 （:ref:`sc_tsweep`\ ）を1つずつ確認し、shift-invert の方法と ``seed_eigenvector``\ を使って
 1つの物理的ブランチを追跡できていることを確かめたうえで、そのくぼみを

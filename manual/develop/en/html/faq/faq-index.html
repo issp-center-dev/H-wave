@@ -164,7 +164,10 @@ cold-started or under-converged FLEX self-energy at that rung rather than a
 warm-started, converged one (check the <code class="docutils literal notranslate"><span class="pre">flex_converged</span></code> column in the
 <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> summary, <a class="reference internal" href="../flex/tutorial/tu-index.html#flex-sigma-init"><span class="std std-ref">Warm-starting the SCF loop (sigma_init)</span></a>); a branch switch at an
 exceptional point, where the “leading” eigenpair silently changes symmetry
-between rungs (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>); and, on the IR path, an
+between rungs (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>); a switch of the
+<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> column of the summary from <code class="docutils literal notranslate"><span class="pre">channel</span></code> to
+<code class="docutils literal notranslate"><span class="pre">combined_parity</span></code>, where the reported value is only a combined-parity
+match (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>); and, on the IR path, an
 under-resolved <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> or FLEX <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-ir-en"><span class="std std-ref">IR-basis (sparse-ir) compression of the Matsubara axis</span></a>). Step
 through the full temperature ladder (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>), checking these one by
 one, and use <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> with a shift-invert method to confirm you

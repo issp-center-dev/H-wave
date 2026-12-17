@@ -1744,10 +1744,11 @@ one rung’s result into the <em>next</em> rung’s seed within a single run;
 <h4>Summary file<a class="headerlink" href="#summary-file" title="Link to this heading">¶</a></h4>
 <p>Each run writes <code class="docutils literal notranslate"><span class="pre">&lt;output_dir&gt;/&lt;summary_file&gt;</span></code> (default
 <code class="docutils literal notranslate"><span class="pre">tsweep/lambda_vs_T.dat</span></code>), one row per rung:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter
-0 0.02   ok    none 0.845000 0.000000 1 1 18
-1 0.015  ok    none 0.902000 0.000000 1 1 22
-2 0.01   error flex nan      nan      -1 0 -1
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch
+# ... (comment lines describing the last three columns)
+0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0
+1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0
+2 0.01   error flex nan      nan      -1 0 -1 -               -  -1
 ...
 </pre></div>
 </div>
@@ -1765,11 +1766,43 @@ failed (<code class="docutils literal notranslate"><span class="pre">flex</span>
 </ul>
 <p>Missing floats (<code class="docutils literal notranslate"><span class="pre">Re_lambda</span></code>/<code class="docutils literal notranslate"><span class="pre">Im_lambda</span></code> when Eliashberg did not run or
 failed) print as <code class="docutils literal notranslate"><span class="pre">nan</span></code>; missing integer fields (<code class="docutils literal notranslate"><span class="pre">parity_match</span></code>,
-<code class="docutils literal notranslate"><span class="pre">flex_converged</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_iter</span></code>) print as <code class="docutils literal notranslate"><span class="pre">-1</span></code>. <code class="docutils literal notranslate"><span class="pre">error_stage</span></code> is
+<code class="docutils literal notranslate"><span class="pre">flex_converged</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_iter</span></code>, <code class="docutils literal notranslate"><span class="pre">seed_branch</span></code>) print as <code class="docutils literal notranslate"><span class="pre">-1</span></code>. <code class="docutils literal notranslate"><span class="pre">error_stage</span></code> is
 <code class="docutils literal notranslate"><span class="pre">none</span></code> unless <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">error</span></code>. <code class="docutils literal notranslate"><span class="pre">parity_match</span></code> checks only the
 channel’s parity (the <code class="docutils literal notranslate"><span class="pre">match</span></code> column of the rung’s <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>); it
 does not show whether the leader stayed on the same branch as the previous
 rung (see <a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a> for how to check that).</p>
+<p>The last three columns are copied from the header of the rung’s
+<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> – the sector in which the parity match was found
+(the dynamic file’s <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection</span></code> line): <code class="docutils literal notranslate"><span class="pre">channel</span></code> (the
+requested even-frequency sector), <code class="docutils literal notranslate"><span class="pre">combined_parity</span></code> (no candidate passed
+the even-frequency test, so the match is only the combined parity), or
+<code class="docutils literal notranslate"><span class="pre">none</span></code>. <code class="docutils literal notranslate"><span class="pre">parity_match</span> <span class="pre">=</span> <span class="pre">1</span></code> together with
+<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">combined_parity</span></code> therefore means the fallback, not a
+channel match.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code> – the criterion that produced the reported value
+(the <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection</span></code> line, e.g. <code class="docutils literal notranslate"><span class="pre">LR_projected</span></code>, <code class="docutils literal notranslate"><span class="pre">LM</span></code>,
+<code class="docutils literal notranslate"><span class="pre">LR</span></code>, <code class="docutils literal notranslate"><span class="pre">LR_retry</span></code>, <code class="docutils literal notranslate"><span class="pre">shift-invert</span></code>; the full list is under
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code> in the Outputs of
+<a class="reference internal" href="#sc-dynamic-frequency"><span class="std std-ref">Dynamic (frequency-dependent) Eliashberg equation</span></a>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">seed_branch</span></code> – <code class="docutils literal notranslate"><span class="pre">1</span></code> when the file carries the seed-tracked-branch note
+of a seeded shift-invert run (the reported value is the branch that
+overlaps the seed most, not necessarily the largest real part), <code class="docutils literal notranslate"><span class="pre">0</span></code> when
+it does not, <code class="docutils literal notranslate"><span class="pre">-1</span></code> when the file records no <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code> or
+the row has no eigenvalue.</p></li>
+</ul>
+<p>For the two string columns <code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> and <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>,
+<code class="docutils literal notranslate"><span class="pre">unknown</span></code> means that the eigenvalue file does not record the field (static
+runs, and files written before the field existed) and <code class="docutils literal notranslate"><span class="pre">-</span></code> means that the
+row has no eigenvalue. The first nine columns keep their positions.</p>
+<p>The header spans several <code class="docutils literal notranslate"><span class="pre">#</span></code> lines. A downstream parser should skip every
+<code class="docutils literal notranslate"><span class="pre">#</span></code> line (<code class="docutils literal notranslate"><span class="pre">comment='#'</span></code>, <code class="docutils literal notranslate"><span class="pre">numpy.loadtxt</span></code>, <code class="docutils literal notranslate"><span class="pre">awk</span> <span class="pre">'!/^#/'</span></code>), not a fixed
+number of lines; <code class="docutils literal notranslate"><span class="pre">hwave.tsweep.read_summary_rows</span></code> reads both the current
+12-column summaries and the older 9-column ones. A summary written before
+these columns existed is still read by <code class="docutils literal notranslate"><span class="pre">--resume</span></code> (under the current
+manifest version 4); the selection of each reused rung is then taken from
+that rung’s <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>, or is <code class="docutils literal notranslate"><span class="pre">-</span> <span class="pre">-</span> <span class="pre">-1</span></code> in a FLEX-only sweep.</p>
 </section>
 <section id="example">
 <h4>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h4>

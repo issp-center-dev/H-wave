@@ -145,7 +145,10 @@ cold-started or under-converged FLEX self-energy at that rung rather than a
 warm-started, converged one (check the ``flex_converged`` column in the
 ``hwave_tsweep`` summary, :ref:`flex_sigma_init`); a branch switch at an
 exceptional point, where the "leading" eigenpair silently changes symmetry
-between rungs (:ref:`sc_seed_eigenvector`); and, on the IR path, an
+between rungs (:ref:`sc_seed_eigenvector`); a switch of the
+``sector_selection`` column of the summary from ``channel`` to
+``combined_parity``, where the reported value is only a combined-parity
+match (:ref:`sc_tsweep`); and, on the IR path, an
 under-resolved ``ir_wmax`` or FLEX ``Nmat`` (:ref:`sc_dynamic_ir_en`). Step
 through the full temperature ladder (:ref:`sc_tsweep`), checking these one by
 one, and use ``seed_eigenvector`` with a shift-invert method to confirm you
