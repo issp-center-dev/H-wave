@@ -1770,11 +1770,11 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 
 .. code-block:: text
 
-    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch
-    # ... (comment lines describing the last three columns)
-    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0
-    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0
-    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1
+    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole
+    # ... (comment lines describing the last four columns)
+    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0  0
+    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0  1
+    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1 -1
     ...
 
 ``status`` is one of:
@@ -1791,13 +1791,13 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 
 Missing floats (``Re_lambda``/``Im_lambda`` when Eliashberg did not run or
 failed) print as ``nan``; missing integer fields (``parity_match``,
-``flex_converged``, ``flex_iter``, ``seed_branch``) print as ``-1``. ``error_stage`` is
+``flex_converged``, ``flex_iter``, ``seed_branch``, ``rpa_past_pole``) print as ``-1``. ``error_stage`` is
 ``none`` unless ``status = error``. ``parity_match`` checks only the
 channel's parity (the ``match`` column of the rung's ``eigenvalue.dat``); it
 does not show whether the leader stayed on the same branch as the previous
 rung (see :ref:`sc_seed_eigenvector` for how to check that).
 
-The last three columns are copied from the header of the rung's
+Columns 10-12 are copied from the header of the rung's
 ``eigenvalue.dat``:
 
 - ``sector_selection`` -- the sector in which the parity match was found
@@ -1823,13 +1823,40 @@ For the two string columns ``sector_selection`` and ``eigenvalue_selection``,
 runs, and files written before the field existed) and ``-`` means that the
 row has no eigenvalue. The first nine columns keep their positions.
 
+Column 13, ``rpa_past_pole``, says whether the rung is past the static RPA
+pole of a channel (:ref:`the final iterate past the pole <flex_onsite_rpa_pole>`, :ref:`bond_rpa_pole`): its
+FLEX state, and every :math:`\lambda` computed from it, then describes no
+stable state, so do not use that rung in a :math:`T_c` or phase-boundary
+analysis.
+
+- ``1`` -- the rung's FLEX run flagged it (``"rpa_past_pole": True`` in the
+  result of ``hwave.qlms.run``), or its ``eigenvalue.dat`` carries
+  ``# rpa_past_pole = true`` (``hwave_sc`` reads the flag from the FLEX
+  archives or recomputes it). ``hwave_tsweep`` also logs one WARNING for
+  each such rung, naming its temperature.
+- ``0`` -- the rung was computed by a version that performs the check, and
+  neither flagged it. When the FLEX run could not compute the indicator
+  (its log then has a WARNING saying so, e.g. on an IR bosonic axis without
+  the :math:`i\nu = 0` node), ``0`` only means "not flagged".
+- ``-1`` -- unknown: a dry-run row, a rung whose FLEX run failed, or a
+  rung reused by ``--resume`` from a summary written before this column
+  whose files carry no pole keys. The pole keys are written only past the
+  pole, so their absence cannot tell a rung below the pole from one
+  computed before the check existed; such a rung stays ``-1``. A reused
+  rung whose ``eigenvalue.dat`` or FLEX archives (``rpa_past_pole`` or a
+  bond-prefixed ``*_rpa_past_pole`` member) carry the flag reads ``1``,
+  also in a FLEX-only sweep, and a recorded ``0`` or ``1`` is kept.
+
 The header spans several ``#`` lines. A downstream parser should skip every
 ``#`` line (``comment='#'``, ``numpy.loadtxt``, ``awk '!/^#/'``), not a fixed
-number of lines; ``hwave.tsweep.read_summary_rows`` reads both the current
-12-column summaries and the older 9-column ones. A summary written before
-these columns existed is still read by ``--resume`` (under the current
-manifest version 4); the selection of each reused rung is then taken from
-that rung's ``eigenvalue.dat``, or is ``- - -1`` in a FLEX-only sweep.
+number of lines; ``hwave.tsweep.read_summary_rows`` reads the current
+13-column summaries and the older 12- and 9-column ones (``rpa_past_pole``
+reads ``-1`` for these; a 13th column of a 12-column summary, whose
+column-name line does not name ``rpa_past_pole``, is a downstream field and
+is ignored). A summary written before these columns existed is still read
+by ``--resume`` (under the current manifest version 4); the selection of
+each reused rung is then taken from that rung's ``eigenvalue.dat``, or is
+``- - -1`` in a FLEX-only sweep, and ``rpa_past_pole`` as described above.
 
 Example
 """"""""""""""""""""""""""""""

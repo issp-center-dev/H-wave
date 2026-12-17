@@ -1625,11 +1625,11 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 
 .. code-block:: text
 
-    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch
-    # ... (最後の3列を説明するコメント行)
-    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0
-    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0
-    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1
+    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole
+    # ... (最後の4列を説明するコメント行)
+    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0  0
+    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0  1
+    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1 -1
     ...
 
 ``status``\ は以下のいずれかです:
@@ -1646,13 +1646,13 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 
 浮動小数点値が欠けている場合（Eliashberg を実行しなかった、または失敗した場合の
 ``Re_lambda``/``Im_lambda``\ ）は\ ``nan``\ と表示され、整数フィールドが欠けている場合
-（``parity_match``\ 、``flex_converged``\ 、``flex_iter``\ 、``seed_branch``\ ）は\ ``-1``\ と表示されます。
+（``parity_match``\ 、``flex_converged``\ 、``flex_iter``\ 、``seed_branch``\ 、``rpa_past_pole``\ ）は\ ``-1``\ と表示されます。
 ``error_stage``\ は\ ``status = error``\ でない限り\ ``none``\ です。
 ``parity_match``\ が調べるのはチャネルのパリティ（その段の\ ``eigenvalue.dat``\ の
 ``match``\ 列）だけで、主固有値が直前の段と同じブランチに留まったかどうかは示しません
 （その確かめ方は\ :ref:`sc_seed_eigenvector`\ を参照）。
 
-最後の3列は、その段の\ ``eigenvalue.dat``\ のヘッダーから写したものです:
+10〜12列は、その段の\ ``eigenvalue.dat``\ のヘッダーから写したものです:
 
 - ``sector_selection`` -- パリティの一致を判定したセクター（動的計算のファイルの
   ``# sector_selection``\ 行）。``channel``\ （指定した偶振動数のセクター）、
@@ -1674,12 +1674,37 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 その項目ができる前に書かれたファイル）、``-``\ はその行に固有値がないことを
 表します。最初の9列の位置は変わりません。
 
+13列目の\ ``rpa_past_pole``\ は、その段がいずれかのチャネルの静的 RPA 極を越えているかを
+示します（\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ 、\ :ref:`bond_rpa_pole`\ ）。越えている段の FLEX の
+状態と、それから求めたすべての\ :math:`\lambda`\ は安定な状態を表さないので、その段は
+:math:`T_c`\ や相境界の解析に使わないでください。
+
+- ``1`` -- その段の FLEX 計算が極を越えたと判定した（\ ``hwave.qlms.run``\ の結果に
+  ``"rpa_past_pole": True``\ がある）か、その段の\ ``eigenvalue.dat``\ に
+  ``# rpa_past_pole = true``\ がある（\ ``hwave_sc``\ は FLEX のアーカイブからこの判定を
+  読むか、自ら計算し直します）場合です。\ ``hwave_tsweep``\ はそのような段ごとに、
+  温度を示す WARNING も 1 回出力します。
+- ``0`` -- その段は判定を行う版で計算され、どちらも極を越えたと判定しなかった場合です。
+  FLEX 計算が指標を計算できなかった場合（そのときはログにその旨の WARNING があります。
+  例えば\ :math:`i\nu = 0`\ の点を持たない IR のボソン軸）、\ ``0``\ は「極を越えたと
+  判定されなかった」ことだけを意味します。
+- ``-1`` -- 不明です。dry-run の行、FLEX 計算が失敗した段、またはこの列ができる前に
+  書かれたサマリーから\ ``--resume``\ で再利用した段のうち、ファイルに極のキーがない
+  ものです。極のキーは極を越えたときにだけ書かれるので、キーがないことからは、極より
+  下の段と、判定ができる前に計算された段とを区別できません。そのような段は\ ``-1``\ の
+  ままです。再利用した段の\ ``eigenvalue.dat``\ または FLEX のアーカイブ（\ ``rpa_past_pole``\
+  またはボンドの接頭辞付きの\ ``*_rpa_past_pole``\ メンバー）に判定があれば、FLEX のみの
+  掃引でも\ ``1``\ になり、記録済みの\ ``0``\ や\ ``1``\ はそのまま使います。
+
 ヘッダーは複数の\ ``#``\ 行にわたります。後段の解析では行数を決め打ちで読み飛ばさず、
 ``#``\ で始まる行をすべて読み飛ばしてください（\ ``comment='#'``\ 、``numpy.loadtxt``\ 、
-``awk '!/^#/'``\ ）。``hwave.tsweep.read_summary_rows``\ は現行の12列のサマリーと
-以前の9列のサマリーの両方を読めます。これらの列ができる前に書かれたサマリーも
+``awk '!/^#/'``\ ）。``hwave.tsweep.read_summary_rows``\ は現行の13列のサマリーと
+以前の12列・9列のサマリーを読めます（これらでは\ ``rpa_past_pole``\ は\ ``-1``\ に
+なります。列名の行に\ ``rpa_past_pole``\ がない12列のサマリーの13列目は、後段で加えた
+列とみなして読み飛ばします）。これらの列ができる前に書かれたサマリーも
 （現行のマニフェストの版 4 のもとで）\ ``--resume``\ で読み込め、再利用する段の選択は
 その段の\ ``eigenvalue.dat``\ から補います。FLEX のみの掃引では\ ``- - -1``\ になります。
+``rpa_past_pole``\ は上に述べたとおりです。
 
 設定例
 """"""""""""""""""""""""""""""
