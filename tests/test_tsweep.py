@@ -247,7 +247,9 @@ def _install_fake_solvers(monkeypatch, tmp_path, fail_at=None):
         out = input_dict["file"]["output"]["path_to_output"]
         os.makedirs(out, exist_ok=True)
         np.savez(os.path.join(out, "sigma.npz"), sigma=np.ones((1,)), momentum_convention="e_plus_ikR")
-        return {"scf_converged": True, "scf_iterations": 10}
+        # a FLEX run whose static RPA pole check ran and did not flag
+        return {"scf_converged": True, "scf_iterations": 10,
+                "rpa_past_pole": False}
 
     def fake_eli(input_dict):
         calls["eli"].append(copy.deepcopy(input_dict))
@@ -1509,3 +1511,50 @@ def test_resume_flex_only_reads_the_archive_pole_flag(monkeypatch, tmp_path,
     for r in rows:
         assert (r["sector_selection"], r["eigenvalue_selection"],
                 r["seed_branch"]) == ("-", "-", -1)
+
+
+@pytest.mark.parametrize("value,want", [(True, 1), (False, 0), (None, -1)])
+def test_run_maps_the_flex_pole_result(monkeypatch, tmp_path, value, want):
+    """True -> 1, False (checked, below the pole) -> 0, no key (the check
+    could not run) -> -1, for a fresh rung."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    import hwave.qlms as qlms_mod
+    inner = qlms_mod.run
+
+    def flex(*, input_dict):
+        res = dict(inner(input_dict=input_dict))
+        res.pop("rpa_past_pole", None)
+        if value is not None:
+            res["rpa_past_pole"] = value
+        return res
+    monkeypatch.setattr("hwave.qlms.run", flex)
+    for run_eli in (True, False):
+        base = _cont_base(tmp_path, [0.01], run_eli=run_eli)
+        base["continuation"]["seed_gap"] = run_eli
+        base["continuation"]["output_dir"] = "sweep_%s" % run_eli
+        rows = ts.run(base, base_dir=str(tmp_path))
+        assert rows[0]["rpa_past_pole"] == want
+
+
+def test_run_unchecked_flex_still_takes_the_eigenvalue_flag(monkeypatch,
+                                                           tmp_path):
+    """No key from FLEX (-1) is raised to 1 by a flagged eigenvalue file."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    import hwave.qlms as qlms_mod
+    import hwave.sc as sc_mod
+    inner, fake = qlms_mod.run, sc_mod.calc_eliashberg
+
+    def flex(*, input_dict):
+        res = dict(inner(input_dict=input_dict))
+        res.pop("rpa_past_pole", None)
+        return res
+
+    def eli(input_dict):
+        fake(input_dict)
+        out = input_dict["file"]["output"]["path_to_output"]
+        with open(os.path.join(out, "eigenvalue.dat"), "w") as fw:
+            fw.write(_PAST_POLE_STATIC)
+    monkeypatch.setattr("hwave.qlms.run", flex)
+    monkeypatch.setattr("hwave.sc.calc_eliashberg", eli)
+    rows = ts.run(_cont_base(tmp_path, [0.01]), base_dir=str(tmp_path))
+    assert rows[0]["rpa_past_pole"] == 1

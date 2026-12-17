@@ -336,9 +336,10 @@ _SUMMARY_HEADER = (
     "branch (not necessarily the largest real part), 0 = not, "
     "-1 = undetermined or no eigenvalue.\n"
     "# rpa_past_pole: 1 = the rung's FLEX run or its eigenvalue file flags "
-    "a state past the static RPA pole (do not use its lambda), 0 = the rung "
-    "was computed with the check and not flagged, -1 = unknown (a resumed "
-    "rung whose files carry no flag, or no FLEX result).\n")
+    "a state past the static RPA pole (do not use its lambda), 0 = the "
+    "FLEX check ran and every channel is below the pole, and the eigenvalue "
+    "file does not flag it, -1 = unknown (the check could not run, no FLEX "
+    "result, or a resumed rung whose files carry no flag).\n")
 _SUMMARY_NCOL_LEGACY = 9
 _SUMMARY_NCOL_SELECTION = 12
 _SUMMARY_NCOL = 13
@@ -891,10 +892,12 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
             res = qlms.run(input_dict=flex_dict) or {}
             row["flex_converged"] = 1 if res.get("scf_converged") else 0
             row["flex_iter"] = int(res.get("scf_iterations", -1))
-            # the FLEX run of this process performs the static RPA pole
-            # check and returns the key only past the pole (issue #397), so
-            # its absence here is a 0
-            row["rpa_past_pole"] = 1 if res.get("rpa_past_pole") else 0
+            # the static RPA pole check of the FLEX run (issue #397): True
+            # past the pole, False checked and below it, absent when the
+            # check could not run (unknown)
+            pole = res.get("rpa_past_pole")
+            row["rpa_past_pole"] = (1 if pole is True
+                                    else 0 if pole is False else -1)
             if not res.get("scf_converged", False):
                 row["status"] = "not_converged"
             if run_eli:

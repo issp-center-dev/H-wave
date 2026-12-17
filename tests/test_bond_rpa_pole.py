@@ -636,7 +636,8 @@ class TestFlexBond(unittest.TestCase):
         for name, above in (("spin_above", True), ("charge_below", False)):
             with self.subTest(name):
                 case = _flex_case(name, *_FLEX_FIXTURES[name][0])
-                self.assertEqual(case.run_result.get("rpa_past_pole", False), above)
+                # present on a checked run: True past the pole, False below
+                self.assertIs(case.run_result.get("rpa_past_pole"), above)
                 toml = os.path.join(case.tmp, "sc.toml")
                 inp = copy.deepcopy(case.sc_input)
                 inp["mode"]["mode"] = "SC"

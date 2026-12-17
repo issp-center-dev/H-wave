@@ -1834,11 +1834,14 @@ analysis.
   ``# rpa_past_pole = true`` (``hwave_sc`` reads the flag from the FLEX
   archives or recomputes it). ``hwave_tsweep`` also logs one WARNING for
   each such rung, naming its temperature.
-- ``0`` -- the rung was computed by a version that performs the check, and
-  neither flagged it. When the FLEX run could not compute the indicator
-  (its log then has a WARNING saying so, e.g. on an IR bosonic axis without
-  the :math:`i\nu = 0` node), ``0`` only means "not flagged".
-- ``-1`` -- unknown: a dry-run row, a rung whose FLEX run failed, or a
+- ``0`` -- the rung's FLEX run checked every channel and found it below
+  the pole (``"rpa_past_pole": False`` in the result of
+  ``hwave.qlms.run``), and its ``eigenvalue.dat`` (if any) does not flag
+  it.
+- ``-1`` -- unknown: the FLEX check could not run (``IterationMax = 0``, an
+  IR bosonic axis without the :math:`i\nu = 0` node, an indicator that
+  could not be computed; ``hwave.qlms.run`` then returns no
+  ``rpa_past_pole`` key), a dry-run row, a rung whose FLEX run failed, or a
   rung reused by ``--resume`` from a summary written before this column
   whose files carry no pole keys. The pole keys are written only past the
   pole, so their absence cannot tell a rung below the pole from one
