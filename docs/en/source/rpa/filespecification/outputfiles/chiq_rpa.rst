@@ -103,6 +103,16 @@ that compare the member list of an archive strictly (the ``files``
 attribute of the object returned by ``numpy.load``) must allow the two
 additional names.
 
+**The static RPA pole of an on-site FLEX run.** When the final iterate of a
+FLEX run without bond channels is past the static RPA pole, and only then,
+its dressed-susceptibility archives (``chiq_s.npz``, ``chiq_c.npz`` and the
+combined ``chiq.npz``; a spin-orbital run writes ``chiq.npz`` only with
+``[file.output] chiq``) also carry ``rpa_past_pole`` (0-d ``bool`` True),
+``rpa_pole_indicator_<channel>`` (0-d ``float64``) and
+``rpa_pole_q_<channel>`` (``float64`` ``(3,)``), with ``<channel>`` ``spin``
+and ``charge``, or ``spinful``. ``chi0q.npz``, ``green.npz`` and
+``sigma.npz`` never carry them. See :ref:`bond_rpa_pole`.
+
 
 Data format of chi0q
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -405,6 +415,12 @@ files also carry ``rpa_past_pole``, ``rpa_pole_indicator_spin`` /
 ``_charge`` and ``rpa_pole_q_spin`` / ``_charge`` (npz keys, and
 ``# key=value`` header lines of ``eigenvalue.dat``), recovered from the
 archived dressed susceptibilities; see :ref:`bond_rpa_pole`.
+The on-site dynamic run (no ``bond_channels``, ``chi0q_mode = "flex"``)
+writes the same keys into the same two files past the pole: the values its
+FLEX archives ``chiq_s`` / ``chiq_c`` record, or, for an archive written
+before the check, recovered from the archived dressed susceptibilities. The
+spin-orbital dynamic run writes ``rpa_*_spinful`` (``# key = value`` lines
+in ``eigenvalue.dat``).
 
 Every dynamic-solver ``eigenvalue.dat`` -- the on-site one included -- also
 carries one ``# gap_sector_weights even_k_even_w=... odd_k_even_w=...

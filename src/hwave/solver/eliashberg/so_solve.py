@@ -429,9 +429,10 @@ def _so_output_record(output_dir, gap_file, norb_phys, gap, eigenvalues,
     weights run over the listing when it is not empty and its first value is
     finite, else over the written gap (a zero gap gives NaN weights).
 
-    ``pole_report`` (bond runs only; the
+    ``pole_report`` (the
     :class:`~hwave.solver.bond_channels.RpaPoleReport` of the static RPA
-    pole check, issue #345) adds its members to the archive and its lines
+    pole check: of the bond run, issue #345, or of the FLEX archives of an
+    on-site run, issue #397) adds its members to the archive and its lines
     to ``provenance`` -- only past the pole, where they are part of the
     member policy; below it nothing is added."""
     from hwave.solver import so_pairing, spin_orbital
@@ -525,8 +526,6 @@ def _so_output_record(output_dir, gap_file, norb_phys, gap, eigenvalues,
         prov.update(_so_provenance_lines(provenance_members))
     pole_members = {} if pole_report is None else pole_report.npz_members()
     if pole_members:
-        if bond_report is None:
-            raise ValueError("_so_output_record: a pole report applies to a bond run only")
         record.update(pole_members)
         prov.update(pole_report.text_members())
     if bond_report is not None:

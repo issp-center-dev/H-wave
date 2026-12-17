@@ -428,11 +428,45 @@ def _fmt_weights(labels, w):
     return " ".join("{}={:.8e}".format(k, float(v)) for k, v in zip(labels, w))
 
 
+#: what a spin-orbital dynamic solve past the static RPA pole means (#397)
+_POLE_CONSEQUENCE = (
+    "The pairing vertex of this run is built on that susceptibility, so its pairing "
+    "eigenvalue lambda describes no physical state; it is still reported "
+    "(eigen_converged keeps its meaning of eigen-solver convergence).")
+
+
+def _check_static_pole(chi0_static, gam, spatial_shape, chi0q_mode, archive=None,
+                       where=None):
+    """The static RPA pole check of the spinful channel (issue #397): the
+    indicator ``max_q eig[-chi0(q, 0) Gamma]`` of the bubble the run
+    dresses (``chi0q_mode = "flex"``: the FLEX run's archived bubble of its
+    final iterate; ``"calc"``: the bare bubble). With ``archive`` (the
+    FLEX run's chiq archive) the keys the FLEX run recorded there are
+    preferred and compared with this value
+    (:func:`~hwave.solver.bond_channels.resolve_archive_pole`). One INFO
+    line and, past the pole, ONE WARNING. Returns the
+    :class:`~hwave.solver.bond_channels.RpaPoleReport`. Changes no
+    number."""
+    from hwave.solver import bond_channels as _bc
+    shape = tuple(int(x) for x in spatial_shape)
+    try:
+        entry = _bc.stoner_pole_indicator(chi0_static, gam, shape)
+    except Exception as exc:     # a diagnostic must never end a run
+        logger.debug("RPA pole indicator not computed: %s", exc)
+        entry = _bc.POLE_UNAVAILABLE
+    archived = {} if archive is None else _bc.archived_pole_indicators(
+        archive, _bc.SPINFUL_CHANNELS, log=logger)
+    return _bc.resolve_archive_pole(
+        archived, {"spinful": entry}, archive=archive,
+        where=where or "hwave_sc dynamic spin-orbital (chi0q_mode = {})".format(chi0q_mode),
+        consequence=_POLE_CONSEQUENCE, log=logger)
+
+
 def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
                   eigenvalues, eigen_weights, match, norb_phys, T, kx, ky, kz,
                   eigenvalue_selection, leakage, note=None, extra_prov=None,
                   sz_residual=None, sz_weights=None, provenance_members=None,
-                  eigen_converged=None):
+                  eigen_converged=None, pole_report=None):
     """Write ``eigenvalue.dat``, ``gap.dat`` and ``gap_dynamic.npz`` in the
     spin-orbital schema of the static solver (#269) plus the frequency
     content (see the user guide).
@@ -449,7 +483,11 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
 
     ``eigen_converged`` (bool, optional) is written as the npz key and as an
     ``# eigen_converged=<true|false>`` line; false means the power iteration
-    did not converge (``lam`` is NaN, the gap is not an eigenvector)."""
+    did not converge (``lam`` is NaN, the gap is not an eigenvector).
+
+    ``pole_report`` (the run's
+    :class:`~hwave.solver.bond_channels.RpaPoleReport`, issue #397) adds,
+    past the static RPA pole only, its keys to both files."""
     from hwave.solver.eliashberg.so_solve import _so_provenance_lines
     from hwave.solver import so_pairing, spin_orbital
     os.makedirs(output_dir, exist_ok=True)
@@ -487,6 +525,8 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
     }
     prov.update(extra_prov or {})
     prov.update(_so_provenance_lines(provenance_members))
+    if pole_report is not None:
+        prov.update(pole_report.text_members())
     with open(os.path.join(output_dir, eigenvalue_file), "w") as fw:
         fw.write("# Dynamic Eliashberg leading eigenvalue\n")
         if eigen_converged is not None:
@@ -544,6 +584,8 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
             sz_weights = [so_pairing.so_sz_decomposition(gap_w, norb_phys)]
         record.update(so_pairing.sz_report(sz_weights, sz_residual, logger))
     record.update(provenance_members or {})
+    if pole_report is not None:
+        record.update(pole_report.npz_members())
     np.savez(os.path.join(output_dir, _OUTPUT_NPZ), **record)
 
     n0 = nmat // 2
@@ -738,6 +780,10 @@ def solve_dynamic_so(input_dict):
             beta)
         consistency = _check_vertex_every_frequency(gam, chi_w, chi0_w,
                                                     chi_path, T)
+        # issue #397: the static RPA pole of the archived bubble (the FLEX
+        # run's final iterate)
+        pole = _check_static_pole(chi0_w[nmat // 2], gam, (Nx, Ny, Nz), chi0q_mode,
+                                  archive=chi_path)
         del chi0_w
     else:
         # spin-block band, Extern included (the band of the spinful RPA chi0)
@@ -761,6 +807,10 @@ def solve_dynamic_so(input_dict):
             raise ValueError(
                 "internal error: the spinful chi0q has shape {}, expected "
                 "{}".format(np.shape(chi0q_raw), (nmat, nvol) + (nd,) * 4))
+        # issue #397: the static RPA pole of the bare bubble
+        pole = _check_static_pole(
+            np.asarray(chi0q_raw[nmat // 2]).reshape(nvol, nd2, nd2), gam,
+            (Nx, Ny, Nz), chi0q_mode)
         chi_w = np.empty((nmat, nvol, nd2, nd2), dtype=complex)
         eye = np.eye(nd2, dtype=complex)
         for m in range(nmat):
@@ -981,7 +1031,8 @@ def solve_dynamic_so(input_dict):
         norb_phys=norb_phys, T=T, kx=kx, ky=ky, kz=kz,
         eigenvalue_selection=selection, leakage=leakage, note=note,
         extra_prov=extra, sz_residual=sz_residual, sz_weights=sz_weights,
-        provenance_members=so_members, eigen_converged=eigen_converged)
+        provenance_members=so_members, eigen_converged=eigen_converged,
+        pole_report=pole)
     logger.info("leading gap: spin weights %s; frequency parity %s",
                 _fmt_weights(so_pairing.SPIN_COMPONENTS, w["spin"]),
                 _fmt_weights(FREQUENCY_PARITY_LABELS, w["parity"]))

@@ -214,7 +214,12 @@ class Susceptibility:
         array ``values`` of this file is always dense;
         ``extra_members`` (members not read: the transverse and the
         bond-resolved channels); ``temperature_unverified`` and
-        ``temperature_note`` for a run from ``chi0q_init``.
+        ``temperature_note`` for a run from ``chi0q_init``;
+        ``rpa_past_pole`` (True) and ``rpa_pole`` (``{channel:
+        {"indicator", "q"}}``) when the final on-site FLEX iterate was past
+        the static RPA pole (the archive keys are written only then, issue
+        #397). The prefixed keys of a bond FLEX run
+        (``longitudinal_bond_rpa_*``) are not read.
     """
     kind: str
     producer: str
@@ -264,7 +269,9 @@ class SpinCharge:
         ``longitudinal_bond_*`` that FLEX writes into ``chiq_s``);
         ``su2_note`` when ``su2_residual`` exceeds 1e-8;
         ``temperature_unverified`` and ``temperature_note`` for a run from
-        ``chi0q_init``.
+        ``chi0q_init``; ``rpa_past_pole`` and ``rpa_pole`` as in
+        :class:`Susceptibility` (from ``chiq_s`` of a FLEX run that is not
+        spin-orbital).
     """
     chi_s: np.ndarray
     chi_c: np.ndarray
@@ -509,6 +516,10 @@ def _read_sus(run, key, legacy):
                                   "writer uses (0, 1, ..., -1 per axis, x slowest), "
                                   "the unit from the Geometry file"})
         prov = read_provenance(data, path, kind=key)
+        # the static RPA pole of the final FLEX iterate (issue #397), written
+        # only past the pole
+        from hwave.results.pairing import _pole_from_npz
+        pole = _pole_from_npz(path, data, shapes, scalars)
     marker_kind = ("flex_channel" if key in ("chiq_s", "chiq_c")
                    else "{}_{}".format(producer.lower(), key))
     notes.extend(check_chi_markers(path, marker_kind, run, legacy=legacy,
@@ -534,6 +545,7 @@ def _read_sus(run, key, legacy):
         meta["spin_resolved"] = True
     meta["extra_members"] = sorted(m for m in shapes if m.startswith(_EXTRA_PREFIXES))
     meta.update(temperature_meta(freq))
+    meta.update(pole)
     return Susceptibility(
         kind=key, producer=producer, values=_freeze(values), scheme=scheme,
         spin_layout=spin_layout, norb=n, nd=int(shapes[key][-1]),
@@ -680,6 +692,20 @@ def _flex_spin_charge(run, legacy):
             + list(c_sus.meta["legacy_notes"]),
             "extra_members": {str(x.source): list(x.meta["extra_members"])
                               for x in (s_sus, c_sus)}}
+    # the two channel files of one FLEX run carry the same static RPA pole
+    # block (issue #397), or neither does
+    from hwave.results.pairing import _same_pole
+    ps, pc = s_sus.meta.get("rpa_pole"), c_sus.meta.get("rpa_pole")
+    if (ps is None) != (pc is None) or (
+            ps is not None and not _same_pole(dict(ps), dict(pc))):
+        from hwave.results.flex import _different
+        raise _different(paths[0], paths[1], "carry different static RPA pole keys "
+                         "(rpa_past_pole: {} and {})".format(
+                             "present" if ps is not None else "absent",
+                             "present" if pc is not None else "absent"))
+    for name in ("rpa_past_pole", "rpa_pole"):
+        if name in s_sus.meta:
+            meta[name] = s_sus.meta[name]
     return SpinCharge(
         chi_s=_freeze(chi_s), chi_c=_freeze(chi_c),
         chi_s_total=_freeze(chi_s.sum(axis=(-2, -1))),
@@ -727,7 +753,8 @@ def read_spin_charge(run_or_toml, *, base_dir=None, legacy=False) -> SpinCharge:
     meta = {"producer": sus.producer, "supercell": sus.meta["supercell"],
             "legacy_notes": sus.meta["legacy_notes"],
             "extra_members": {str(sus.source): list(sus.meta["extra_members"])}}
-    for name in ("temperature_unverified", "temperature_note"):
+    for name in ("temperature_unverified", "temperature_note", "rpa_past_pole",
+                 "rpa_pole"):
         if name in sus.meta:
             meta[name] = sus.meta[name]
     if residual > SU2_TOLERANCE:

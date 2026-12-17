@@ -191,6 +191,12 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     """The convergence status of a run (a :class:`hwave.results.Run` or the
     path of its input TOML file); see the module text for the sources.
 
+    ``converged`` is numerical self-consistency only: a converged FLEX run
+    can end past the static RPA pole. That is reported in ``meta`` of
+    :func:`~hwave.results.read_spin_charge` / :func:`~hwave.results.read_chiq`
+    (on-site FLEX) and of the pairing readers (``rpa_past_pole``), not
+    here.
+
     From ``print_check``, the last residual decides: ``converged`` below
     ``eps * (1 - 1e-7)``, ``not_converged`` above ``eps * (1 + 1e-7)``,
     ``unknown`` in between (the residual is rounded to 8 digits). An empty

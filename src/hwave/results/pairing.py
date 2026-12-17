@@ -139,6 +139,14 @@ _TOKENS = re.compile(r"^# ([A-Za-z_]\w*)((?:\s+[A-Za-z_]\w*=\S+)+)$")
 #: a line of ``key=value`` tokens only (dynamic.py ``zero_chi_s=...
 #: zero_chi_c=...``)
 _TOKENS_ONLY = re.compile(r"^# ([A-Za-z_]\w*=\S+(?:\s+[A-Za-z_]\w*=\S+)+)$")
+#: a ``# rpa_pole_q_<channel>=(qx, qy, qz)`` line of a dynamic file (its
+#: value has blanks, so no token rule above matches it)
+_POLE_Q = re.compile(r"^# (rpa_pole_q_[A-Za-z]\w*)=(\([^()]*\))$")
+#: the static RPA pole provenance (issues #345, #397): written only past
+#: the pole
+_POLE_FLAG = "rpa_past_pole"
+_POLE_INDICATOR = "rpa_pole_indicator_"
+_POLE_Q_PREFIX = "rpa_pole_q_"
 #: the column header of the eigenvalue table (output.py ``_save_results``,
 #: dynamic.py ``write_eigenvalue_file``, dynamic_so.py ``write_outputs``)
 _TABLE_HEADER = re.compile(r"^# index\s{2,}Re\(eigenvalue\)")
@@ -350,7 +358,11 @@ class PairingEigenvalues:
         ``eigenvalue_selection`` (the ``# eigenvalue_selection:`` header,
         None when absent) and ``seed_tracked_branch`` (True when the file
         carries the seed-tracked-branch note of a seeded shift-invert
-        dynamic run).
+        dynamic run). When the run was past the static RPA pole (the
+        ``rpa_past_pole`` header, written only then, issues #345 and #397):
+        ``rpa_past_pole`` (True) and ``rpa_pole`` (``{channel:
+        {"indicator": float, "q": (qx, qy, qz)}}``); both are absent
+        otherwise, also for a file written before the check.
     """
     leading: float
     leading_imag: float
@@ -446,6 +458,9 @@ def _parse_eigenvalue_file(path):
         elif _COLON.match(line):
             m = _COLON.match(line)
             put(m.group(1), m.group(2).strip(), lineno)
+        elif _POLE_Q.match(line):
+            m = _POLE_Q.match(line)
+            put(m.group(1), m.group(2), lineno)
         elif _TOKEN.match(line):
             m = _TOKEN.match(line)
             put(m.group(1), m.group(2), lineno)
@@ -486,6 +501,104 @@ def _flag(path, header, where, key):
         raise _bad(path, "line {}: {} = {!r}, expected true or false".format(
             where[key], key, value))
     return value == "true"
+
+
+def _pole_q_text(path, lineno, key, text):
+    parts = text.strip().strip("()").split(",")
+    try:
+        q = tuple(float(x) for x in parts)
+    except ValueError:
+        q = ()
+    if len(q) != 3 or not all(math.isfinite(x) for x in q):
+        raise _bad(path, "line {}: {} = {!r} is not '(qx, qy, qz)'".format(lineno, key, text))
+    return q
+
+
+def _pole_from_header(path, header, where):
+    """``{"rpa_past_pole": True, "rpa_pole": {channel: {"indicator",
+    "q"}}}`` from the header of an eigenvalue file past the static RPA
+    pole (issues #345, #397), else ``{}`` (the keys are written only past
+    the pole, so a file without them is below it or predates the check)."""
+    keys = [k for k in header if k == _POLE_FLAG or k.startswith(
+        (_POLE_INDICATOR, _POLE_Q_PREFIX))]
+    if not keys:
+        return {}
+    if header.get(_POLE_FLAG) != "true":
+        raise _bad(path, "{} = {!r}; the static RPA pole keys are written only with "
+                   "{} = true".format(_POLE_FLAG, header.get(_POLE_FLAG), _POLE_FLAG))
+    pole = {}
+    for k in keys:
+        if k.startswith(_POLE_INDICATOR):
+            ch = k[len(_POLE_INDICATOR):]
+            qk = _POLE_Q_PREFIX + ch
+            if qk not in header:
+                raise _bad(path, "line {}: {} has no {} line".format(where[k], k, qk))
+            value = _float(path, where[k], header[k])
+            if not math.isfinite(value):
+                raise _bad(path, "line {}: {} = {!r} is not finite".format(
+                    where[k], k, header[k]))
+            pole[ch] = {"indicator": value,
+                        "q": _pole_q_text(path, where[qk], qk, header[qk])}
+        elif k.startswith(_POLE_Q_PREFIX) and (
+                _POLE_INDICATOR + k[len(_POLE_Q_PREFIX):]) not in header:
+            raise _bad(path, "line {}: {} has no indicator line".format(where[k], k))
+    _require_past(path, pole)
+    return {_POLE_FLAG: True, "rpa_pole": pole}
+
+
+def _require_past(path, pole):
+    """``rpa_past_pole = true`` is written only with an indicator >= 1."""
+    if not any(e["indicator"] >= 1.0 for e in pole.values()):
+        raise _bad(path, "{} = true, but no rpa_pole_indicator_* is >= 1 ({})".format(
+            _POLE_FLAG, ", ".join("{}={!r}".format(c, e["indicator"])
+                                  for c, e in sorted(pole.items())) or "none"))
+
+
+def _pole_from_npz(path, data, shapes, scalars):
+    """:func:`_pole_from_header` for the members of a gap archive."""
+    keys = [k for k in shapes if k == _POLE_FLAG or k.startswith(
+        (_POLE_INDICATOR, _POLE_Q_PREFIX))]
+    if not keys:
+        return {}
+    if _scalar(path, scalars, shapes, _POLE_FLAG, (bool,)) is not True:
+        raise _bad(path, "member {!r} must be the value True; the static RPA pole "
+                   "members are written only past the pole".format(_POLE_FLAG))
+    pole = {}
+    for k in keys:
+        if not k.startswith(_POLE_INDICATOR):
+            continue
+        ch = k[len(_POLE_INDICATOR):]
+        qk = _POLE_Q_PREFIX + ch
+        value = _scalar(path, scalars, shapes, k, (float,))
+        if value is None or not math.isfinite(value):
+            raise _bad(path, "member {!r} = {!r} is not a finite number".format(k, value))
+        if shapes.get(qk) != (3,):
+            raise _bad(path, "member {!r} must have shape (3,), got {}".format(
+                qk, shapes.get(qk)))
+        q = tuple(float(x) for x in _io.npz_member(data, path, qk, "f"))
+        if not all(math.isfinite(x) for x in q):
+            raise _bad(path, "member {!r} = {} is not finite".format(qk, q))
+        pole[ch] = {"indicator": float(value), "q": q}
+    if len([k for k in keys if k.startswith(_POLE_Q_PREFIX)]) != len(pole):
+        raise _bad(path, "the rpa_pole_q_* members do not pair with the "
+                   "rpa_pole_indicator_* members")
+    _require_past(path, pole)
+    return {_POLE_FLAG: True, "rpa_pole": pole}
+
+
+def _same_pole(a, b):
+    """Two ``rpa_pole`` blocks (text or npz) agree: the same channels, the
+    same indicators (to the printed precision) and the same q (the text
+    prints q with four significant digits)."""
+    if set(a) != set(b):
+        return False
+    for ch in a:
+        x, y = a[ch], b[ch]
+        if abs(x["indicator"] - y["indicator"]) > 1e-12 * max(1.0, abs(y["indicator"])):
+            return False
+        if any(abs(u - v) > 5e-4 * max(abs(u), abs(v), 1e-3) for u, v in zip(x["q"], y["q"])):
+            return False
+    return True
 
 
 def _leading_line(path, header, where):
@@ -682,6 +795,7 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
             "seed_tracked_branch": seed_tracked}
     if p["meaning"] is not None:
         meta["match_meaning"] = p["meaning"]
+    meta.update(_pole_from_header(path, header, where))
     return PairingEigenvalues(
         leading=float(leading), leading_imag=float(leading_imag), converged=converged,
         status=status, iteration_converged=iteration_converged, frequency=frequency,
@@ -774,7 +888,11 @@ class PairingGap:
         runs that are not spin-orbital), ``eigenvalue_selection`` and
         ``seed_tracked_branch`` (dynamic runs: the stored selection, None in
         an older archive, and whether a seeded shift-invert run reported the
-        seed-tracked branch).
+        seed-tracked branch). ``rpa_past_pole`` and ``rpa_pole`` as in
+        :class:`PairingEigenvalues`, from the members of ``gap_dynamic.npz``
+        or of the spin-orbital ``gap.npz`` (past the pole only; never from
+        ``gap.dat``); they must agree with the eigenvalue file read with
+        the gap.
     """
     gap: np.ndarray
     k_fractional: tuple
@@ -1100,7 +1218,8 @@ def _read_static_so(run, legacy, with_vectors, mesh, notes, legacy_notes,
                            "{}, {}, {})".format(vshape, n, n, *mesh))
             vectors = _io.npz_member(data, path, "eigenvectors", "c")
         fields = dict(spin_weights=_spin_weights(path, data, shapes),
-                      sz_report=_sz_report(path, data, shapes, scalars))
+                      sz_report=_sz_report(path, data, shapes, scalars),
+                      rpa_pole=_pole_from_npz(path, data, shapes, scalars))
     return path, dict(gap=gap, converged=converged, provenance=prov,
                       index_convention=convention, eigenvectors=vectors, **fields)
 
@@ -1206,6 +1325,7 @@ def _read_dynamic(run, legacy, mesh, notes, legacy_notes, geometry_norb=None):
             raise _bad(path, "iomega has shape {}, expected ({},)".format(
                 shapes.get("iomega"), nmat))
         iomega = _io.npz_member(data, path, "iomega", "f")
+        out["rpa_pole"] = _pole_from_npz(path, data, shapes, scalars)
     index = np.arange(nmat, dtype=np.int64)
     values = (2 * index + 1 - nmat).astype(float) * math.pi * T
     if not np.all(np.abs(iomega - values) <= _IOMEGA_RTOL * np.abs(values)):
@@ -1298,6 +1418,7 @@ def _read_pairing_gap(run, *, legacy, with_vectors, lattice: Optional[ScLattice]
     selection = out.pop("sector_selection", None)
     eig_selection = out.pop("eigenvalue_selection", None)
     seed_branch = out.pop("seed_tracked_branch", None)
+    pole = out.pop("rpa_pole", None) or {}
     fields.update(out)
 
     sources = [path]
@@ -1318,6 +1439,15 @@ def _read_pairing_gap(run, *, legacy, with_vectors, lattice: Optional[ScLattice]
                        fields["eigenvalue"] if frequency == "dynamic" else None)
             if frequency == "dynamic":
                 _reconcile_selection(ev, path, eig_selection, bool(seed_branch))
+            # the static RPA pole block (issue #397): both files carry it or
+            # neither, with the same values
+            ev_pole = ev.meta.get("rpa_pole")
+            if (ev_pole is None) != (not pole) or (
+                    pole and not _same_pole(dict(ev_pole), pole["rpa_pole"])):
+                raise _different_runs(ev, path, "static RPA pole keys (rpa_past_pole: "
+                                      "{} and {})".format(
+                                          "present" if ev_pole is not None else "absent",
+                                          "present" if pole else "absent"))
             if fields["converged"] is None:
                 # an archive without eigen_converged (legacy=True) follows
                 # the eigenvalue file
@@ -1350,6 +1480,7 @@ def _read_pairing_gap(run, *, legacy, with_vectors, lattice: Optional[ScLattice]
     if frequency == "dynamic":
         meta["eigenvalue_selection"] = eig_selection
         meta["seed_tracked_branch"] = bool(seed_branch)
+    meta.update(pole)
     return PairingGap(
         gap=_freeze(fields["gap"]), k_fractional=_freeze(_k_fractional(mesh)),
         freq=fields["freq"], pairing_type=fields["pairing_type"],

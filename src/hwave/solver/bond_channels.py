@@ -734,6 +734,32 @@ def static_pole_indicator(chibar, W, channel, spatial_shape):
     return _pole_reduce(ev, lambda e: e, tuple(int(x) for x in spatial_shape))
 
 
+def stoner_pole_indicator(c, w, spatial_shape):
+    """The static RPA pole indicator of an ON-SITE channel (issue #397):
+    ``lambda = max_q max { e real : e eigenvalue of -c(q) w(q) }``, where
+    ``w`` is the vertex the RPA solve ``chi = [1 + c w]^{-1} c`` takes (the
+    rule of :func:`hwave.solver.flex_diagnostics.static_instability`, the
+    FLEX Stoner factor: ``w = -S`` for spin, ``+C`` for charge, ``Gamma``
+    for the spinful channel), with the realness, tie and failure rules of
+    :func:`static_pole_indicator` (which is this function with ``w = sign
+    W``).
+
+    ``c`` is a host ``(nvol, ndx, ndx)`` static bubble; ``w`` reshapes to
+    ``(nvol, ndx, ndx)`` or, for a q-independent vertex, to ``(1, ndx,
+    ndx)``. Returns ``(lambda, q, max_re)``, :data:`POLE_UNAVAILABLE` when
+    the input is not finite or the eigenvalue solve fails. Read-only."""
+    c = np.asarray(_bk.to_host(c))
+    nvol, ndx = c.shape[0], c.shape[-1]
+    w = np.asarray(_bk.to_host(w))
+    w = w.reshape(-1, ndx, ndx) if w.size != nvol * ndx * ndx else w.reshape(nvol, ndx, ndx)
+    if not (np.all(np.isfinite(c)) and np.all(np.isfinite(w))):
+        return POLE_UNAVAILABLE
+    ev = _pole_spectrum(-(c @ w))
+    if ev is None:
+        return POLE_UNAVAILABLE
+    return _pole_reduce(ev, lambda e: e, tuple(int(x) for x in spatial_shape))
+
+
 def pole_indicator_from_dressed(chi, W, channel, spatial_shape):
     """:func:`static_pole_indicator` from the DRESSED static susceptibility
     ``chi = [1 + sign chibar W]^{-1} chibar`` (an archive that keeps no
@@ -810,9 +836,18 @@ class RpaPoleReport:
         return out
 
 
-def check_rpa_pole(indicators, *, where, consequence, log=None, info=True):
-    """Log the static RPA pole indicators of a bond run and say so when the
-    run is past the pole (issue #345).
+#: the sentence of the pole WARNING on the bond paths: why the run continues
+BOND_CONTINUES = ("The conditioning guard refuses only within cond_tol of the pole, so the "
+                  "run continues, but")
+#: the same sentence on the on-site paths (issue #397), which have no
+#: conditioning guard
+ONSITE_CONTINUES = "Nothing refuses this state, so the run continues, but"
+
+
+def check_rpa_pole(indicators, *, where, consequence, log=None, info=True,
+                   continues=BOND_CONTINUES):
+    """Log the static RPA pole indicators of a bond run (issue #345) or an
+    on-site run (issue #397) and say so when the run is past the pole.
 
     ``indicators`` is ``{channel: (lambda, q, max_re)}``
     (:func:`static_pole_indicator` / :func:`pole_indicator_from_dressed`).
@@ -824,7 +859,9 @@ def check_rpa_pole(indicators, *, where, consequence, log=None, info=True):
     indicator is :data:`POLE_UNAVAILABLE` is named in that same WARNING, or,
     below the pole, in one WARNING of its own: one WARNING per call. Nothing is refused
     and no number of the run changes; returns the :class:`RpaPoleReport`
-    whose members the caller writes."""
+    whose members the caller writes. ``continues`` is the sentence that
+    says why the run goes on (:data:`BOND_CONTINUES`, or
+    :data:`ONSITE_CONTINUES` on the on-site paths, issue #397)."""
     from . import flex_diagnostics as _diag
     log = logger if log is None else log
     rep = RpaPoleReport(indicators)
@@ -848,17 +885,187 @@ def check_rpa_pole(indicators, *, where, consequence, log=None, info=True):
         lam, q = entry[0], entry[1]
         if lam is not None and np.isfinite(lam) and lam >= RPA_POLE_THRESHOLD:
             parts.append("the {} channel: max_q eig[{}](q, i nu = 0) = {:.6f} >= {:g} at "
-                         "q = {}".format(ch, _POLE_MATRIX[ch], lam, RPA_POLE_THRESHOLD,
+                         "q = {}".format(ch, _POLE_MATRIX.get(ch, ch), lam, RPA_POLE_THRESHOLD,
                                          _format_q(q)))
     log.warning(
-        "%s: the static RPA denominator is past its pole in %s. The conditioning guard "
-        "refuses only within cond_tol of the pole, so the run continues, but the dressed "
+        "%s: the static RPA denominator is past its pole in %s. %s the dressed "
         "susceptibility of that channel is not positive definite there and describes no "
         "stable state. %s The outputs carry rpa_past_pole = true and the indicator(s). Do "
         "not use this lambda in a T_c or phase-boundary analysis; stay below the pole by "
         "reducing the interaction or raising the temperature.%s", where, "; ".join(parts),
-        consequence, (" Also, " + unknown) if unknown else "")
+        continues, consequence, (" Also, " + unknown) if unknown else "")
     return rep
+
+
+#: the tolerance within which an indicator recomputed by hwave_sc and the
+#: one the FLEX run recorded in its archive agree (issue #397):
+#: ``|recomputed - recorded| <= POLE_ARCHIVE_RTOL * max(1, |recorded|)``
+POLE_ARCHIVE_RTOL = 1.0e-8
+
+#: the channels a FLEX chiq archive can record: the spin and charge
+#: channels, or the single spinful channel of a spin-orbital run
+ONSITE_CHANNELS = ("spin", "charge")
+SPINFUL_CHANNELS = ("spinful",)
+
+
+def archived_pole_indicators(path, channels=ONSITE_CHANNELS, log=None):
+    """``{channel: (lambda, q, lambda)}`` of the static RPA pole keys a FLEX
+    run wrote into its (unprefixed) chiq archive ``path`` (issue #397), or
+    ``{}`` when the archive has none: below the pole, written before the
+    check, or by another producer.
+
+    The block must be the writer's: ``rpa_past_pole`` a True scalar, every
+    ``rpa_pole_indicator_<ch>`` with ``<ch>`` in ``channels`` (the schema of
+    the archive) and the same channel set in ``rpa_pole_q_<ch>``, finite
+    values, finite 3-component q, and an indicator ``>= 1``. Otherwise the
+    WHOLE block is reported in ONE WARNING and ignored (the caller then
+    recomputes); this never ends a run. Reads only the small members."""
+    log = logger if log is None else log
+    import os
+    if path is None or not os.path.exists(str(path)):
+        return {}
+    try:
+        with np.load(str(path), allow_pickle=False) as z:
+            names = set(z.files)
+            ind = {n[len("rpa_pole_indicator_"):] for n in names
+                   if n.startswith("rpa_pole_indicator_")}
+            qs = {n[len("rpa_pole_q_"):] for n in names if n.startswith("rpa_pole_q_")}
+            if "rpa_past_pole" not in names:
+                if ind or qs:
+                    raise ValueError("rpa_pole_* members without rpa_past_pole")
+                return {}
+            flag = np.asarray(z["rpa_past_pole"])
+            if flag.shape != () or flag.dtype != np.bool_ or not bool(flag):
+                raise ValueError("rpa_past_pole is not the value True")
+            unknown = sorted((ind | qs) - set(channels))
+            if unknown:
+                raise ValueError("channel(s) {} are not in the archive's schema ({})".format(
+                    ", ".join(unknown), ", ".join(channels)))
+            if ind != qs:
+                raise ValueError("the rpa_pole_indicator_* channels ({}) and the "
+                                 "rpa_pole_q_* channels ({}) differ".format(
+                                     ", ".join(sorted(ind)) or "none",
+                                     ", ".join(sorted(qs)) or "none"))
+            out = {}
+            for ch in sorted(ind):
+                lam = np.asarray(z["rpa_pole_indicator_" + ch])
+                q = np.asarray(z["rpa_pole_q_" + ch], dtype=np.float64)
+                if lam.shape != () or not np.isfinite(float(lam)) or q.shape != (3,) \
+                        or not np.all(np.isfinite(q)):
+                    raise ValueError("rpa_pole_indicator_{0} / rpa_pole_q_{0} is not a "
+                                     "finite value and a finite 3-component q".format(ch))
+                out[ch] = (float(lam), tuple(float(x) for x in q), float(lam))
+            if not any(e[0] >= RPA_POLE_THRESHOLD for e in out.values()):
+                raise ValueError("no indicator is >= {:g}".format(RPA_POLE_THRESHOLD))
+            return out
+    except Exception as exc:     # a diagnostic must never end a run
+        log.warning("%s: the static RPA pole keys of this archive are malformed (%s); "
+                    "the whole block is ignored and the indicator is recomputed where "
+                    "possible.", path, exc)
+        return {}
+
+
+def _pole_agree(a, b):
+    """Two indicator entries agree: the value within
+    :data:`POLE_ARCHIVE_RTOL` ``* max(1, |a|)`` and the same q."""
+    if a[1] is None or b[1] is None:
+        return False
+    same_q = np.allclose(np.asarray(a[1], float), np.asarray(b[1], float),
+                         rtol=0.0, atol=1e-12)
+    return same_q and abs(b[0] - a[0]) <= POLE_ARCHIVE_RTOL * max(1.0, abs(a[0]))
+
+
+def merge_archived_poles(blocks, recomputed, *, where, log=None):
+    """One recorded block from the blocks of several archives of one FLEX
+    run (``[(path, block)]``, e.g. ``chiq_s`` and ``chiq_c``). FLEX writes
+    the keys into every channel file when it flags, so the blocks of the
+    archives that exist should be equal: an archive WITHOUT keys next to
+    one with keys is a disagreement too. On any disagreement ONE WARNING
+    names it and the non-empty union is used, a channel recorded differently
+    taking the value that agrees with ``recomputed`` (else that of the first
+    archive). Never raises. Returns ``(block, path)``: ``path`` the archive
+    the block is attributed to (the first that has keys)."""
+    import os
+    log = logger if log is None else log
+    read = [p for p, _ in blocks if p is not None and os.path.exists(str(p))]
+    blocks = [(p, b) for p, b in blocks if b]
+    if not blocks:
+        return {}, None
+    with_keys = {str(p) for p, _ in blocks}
+    diffs = ["no usable pole-key block in {}".format(p) for p in read if str(p) not in with_keys]
+    merged = dict(blocks[0][1])
+    for path, block in blocks[1:]:
+        for ch, entry in sorted(block.items()):
+            if ch not in merged:
+                merged[ch] = entry
+                diffs.append("{} recorded only in {}".format(ch, path))
+            elif not _pole_agree(merged[ch], entry):
+                diffs.append("{}: {:.10g} at q = {} and {:.10g} at q = {}".format(
+                    ch, merged[ch][0], _format_q(merged[ch][1]), entry[0],
+                    _format_q(entry[1])))
+                r = (recomputed or {}).get(ch)
+                if r is not None and not _pole_agree(merged[ch], r) and _pole_agree(entry, r):
+                    merged[ch] = entry
+        for ch in set(merged) - set(block):
+            if ch in blocks[0][1]:
+                diffs.append("{} recorded only in {}".format(ch, blocks[0][0]))
+    if diffs:
+        log.warning(
+            "%s: the archives of one FLEX run record different static RPA pole keys (%s: "
+            "%s). The union is used; a channel recorded differently takes the value that "
+            "agrees with the one recomputed here.", where,
+            " and ".join(str(p) for p, _ in blocks), "; ".join(diffs))
+    return merged, blocks[0][0]
+
+
+def resolve_archive_pole(archived, recomputed, *, archive, where, consequence, log=None,
+                         continues=ONSITE_CONTINUES):
+    """The static RPA pole check of a ``hwave_sc`` run on FLEX archives
+    (issue #397). ``archived`` are the indicators the FLEX run recorded
+    (:func:`archived_pole_indicators`), ``recomputed`` those this run derives
+    (``None`` when it cannot). The archive's keys are PREFERRED. When both
+    exist, every channel where either value is positive is compared
+    (:func:`_pole_agree`: ``POLE_ARCHIVE_RTOL * max(1, |recorded|)`` on the
+    value, the same q); a disagreement is reported in ONE WARNING naming
+    both (the usual cause is an interaction other than the FLEX run's), and
+    the recorded value is kept. A channel the archive does not record but
+    whose recomputed value is ``>= 1`` is added, with a WARNING that the
+    archive did not record it. Without archived keys the recomputed
+    indicators are used. Then :func:`check_rpa_pole`."""
+    log = logger if log is None else log
+    if archived:
+        diffs, added = [], []
+        indicators = dict(archived)
+        for ch, r in sorted((recomputed or {}).items()):
+            if r is None or r[1] is None or not np.isfinite(r[0]):
+                continue
+            entry = archived.get(ch)
+            if entry is None:
+                if r[0] >= RPA_POLE_THRESHOLD:
+                    indicators[ch] = r
+                    added.append("{} = {:.10g} at q = {}".format(ch, r[0], _format_q(r[1])))
+                continue
+            if max(entry[0], r[0]) <= 0.0:
+                continue
+            if not _pole_agree(entry, r):
+                diffs.append("{}: recorded {:.10g} at q = {}, recomputed {:.10g} at q = {}"
+                             .format(ch, entry[0], _format_q(entry[1]), r[0],
+                                     _format_q(r[1])))
+        if diffs:
+            log.warning(
+                "%s: the static RPA pole indicator recomputed here from the susceptibility "
+                "and this run's interaction differs from the one the FLEX run recorded in "
+                "%s (%s). The usual cause is an interaction other than the FLEX run's; the "
+                "recorded value is reported.", where, archive, "; ".join(diffs))
+        if added:
+            log.warning(
+                "%s: the archive %s does not record the channel(s) %s, whose indicator "
+                "recomputed here is past the pole; the recomputed value is reported.",
+                where, archive, "; ".join(added))
+    else:
+        indicators = recomputed or {}
+    return check_rpa_pole(indicators, where=where, consequence=consequence, log=log,
+                          continues=continues)
 
 
 def dress_channel(chi_bar, W, channel, *, spatial_shape, cond_tol=_BOND_COND_FLOOR):

@@ -269,6 +269,8 @@ class EliashbergRun:
     analysis_note: Any = None
     sector_eigenvalues: Any = None
     channel_found_flag: Any = None
+    #: the static RPA pole report of the FLEX archives (issue #397)
+    pole: Any = None
 
 
 def _read_mode_params(input_dict, spin_orbital_mode):
@@ -629,6 +631,11 @@ def _vertex_spin_orbital(run):
             run.epsilon_k, run.beta)
         gam = _so_rpa_vertex(run.input_dict, so_context=run.so_run.context)
         _check_so_flex_vertex(gam, chi_so, chi0_so, chi_path)
+        # issue #397: the static RPA pole of the FLEX run's final iterate
+        from hwave.solver.eliashberg.dynamic_so import _check_static_pole
+        run.pole = _check_static_pole(
+            chi0_so, gam, (run.Nx, run.Ny, run.Nz), "flex", archive=chi_path,
+            where="hwave_sc static spin-orbital (chi0q_mode = flex)")
         del chi0_so
         run.Vs_q = _so_static_vertex_from_chi(gam, chi_so, run.norb, (run.Nx, run.Ny, run.Nz))
         del chi_so, gam
@@ -720,6 +727,14 @@ def _vertex_flex(run):
         run.inter_k, run.norb, run.Nx, run.Ny, run.Nz, chi_convention,
         sc_matrices=(sc_mats if str(chi_convention).lower() == "kuroki"
                      else None))
+    # issue #397: the static RPA pole of the FLEX archives (their recorded
+    # keys preferred)
+    from hwave.solver.eliashberg.dynamic import check_archive_pole
+    from hwave.solver.eliashberg.io import _resolve_flex_paths
+    run.pole = check_archive_pole(
+        {"spin": chis, "charge": chic}, sc_mats, (run.Nx, run.Ny, run.Nz),
+        "hwave_sc static (chi0q_mode = flex, FLEX archives)",
+        archive_paths=_resolve_flex_paths(run.input_dict)[:2])
     run.Vs_q = _compute_vertices_flex(chis, chic, run.inter_k, run.norb, run.Nx, run.Ny, run.Nz,
                                   pairing_type=run.pairing_type,
                                   convention=chi_convention,
@@ -1316,8 +1331,13 @@ def _write_results(run):
             run.eigenvectors_eig,
             run.eigenvalue_match, run.kx_array, run.ky_array, run.kz_array,
             sz_residual=run.so_sz_residual, provenance_members=run.so_members,
-            eigen_converged=eigen_converged)
+            eigen_converged=eigen_converged, pole_report=run.pole)
         run.bond_provenance, so_weights, so_gap_comments = so_out
+    elif run.pole is not None and run.pole.past:
+        # issue #397: eigenvalue.dat only (gap.dat of this path has one
+        # column header and no comment lines)
+        run.bond_provenance = dict(run.bond_provenance or {})
+        run.bond_provenance.update(run.pole.text_members())
 
     _save_results(
         run.output_dir, run.sigma_result, run.eigenvalue_iter, run.eigenvalues_eig,
