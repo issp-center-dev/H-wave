@@ -27,6 +27,8 @@ def test_e2e_flex_only_two_rungs(tmp_path):
     rows = ts.run(base, base_dir=str(tmp_path))
     assert len(rows) == 2
     assert all(r["status"] in ("ok", "not_converged") for r in rows)
+    # the real FLEX run checks the static RPA pole: far below it here
+    assert [r["rpa_past_pole"] for r in rows] == [0, 0]
     # rung 1 warm-started from rung 0 sigma
     assert os.path.exists(os.path.join(tmp_path, "sweep", "000_T4", "output", "sigma.npz"))
     assert os.path.exists(os.path.join(tmp_path, "sweep", "lambda_vs_T.dat"))
@@ -96,6 +98,7 @@ def test_e2e_dynamic_eliashberg_two_rungs_real_solver(tmp_path):
         assert r["sector_selection"] in ("channel", "combined_parity"), r
         assert r["eigenvalue_selection"] not in ("unknown", "-"), r
         assert r["seed_branch"] in (0, 1), r
+        assert r["rpa_past_pole"] == 0, r
 
     summary_path = os.path.join(tmp_path, "sweep_dyn", "lambda_vs_T.dat")
     assert os.path.exists(summary_path)

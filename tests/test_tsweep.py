@@ -935,8 +935,10 @@ def test_summary_keeps_the_sector_selection(tmp_path):
     assert lines["channel"] != lines["combined_parity"]
     # existing column positions do not move
     assert lines["channel"][:9] == lines["combined_parity"][:9]
-    assert lines["channel"][9:] == ["channel", "LR", "0"]
-    assert lines["combined_parity"][9:] == ["combined_parity", "LR", "0"]
+    assert lines["channel"][9:12] == ["channel", "LR", "0"]
+    assert lines["combined_parity"][9:12] == ["combined_parity", "LR", "0"]
+    # column 13 (rpa_past_pole) is unknown for a row that does not set it
+    assert lines["channel"][12:] == lines["combined_parity"][12:] == ["-1"]
     header = (tmp_path / "channel.dat").read_text()
     assert "sector_selection" in header and "seed_branch" in header
 
@@ -1193,5 +1195,317 @@ def test_resume_flex_only_old_summary_has_no_eigenvalue(monkeypatch,
     rows = ts.run(base, base_dir=str(tmp_path), resume=True)
     assert calls2["flex"] == [] and calls2["eli"] == []
     for r in rows + ts.read_summary_rows(summary):
+        assert (r["sector_selection"], r["eigenvalue_selection"],
+                r["seed_branch"]) == ("-", "-", -1)
+
+
+# --- static RPA pole column (issue #397 follow-up) ---------------------------
+
+_PAST_POLE_STATIC = (
+    "# eigen_converged = true\n"
+    "# leading_eigenvalue = 4.0e-01 0.0e+00\n"
+    "# rpa_past_pole = true\n"
+    "# rpa_pole_indicator_spin = 1.2\n"
+    "# rpa_pole_q_spin = (0, 0, 0)\n"
+    "# Eigenvalue analysis\n"
+    "# index  Re(eigenvalue)  Im(eigenvalue)  |eigenvalue|  "
+    "match(1=channel-parity)\n"
+    "   0 4.0e-01 0.0e+00 4.0e-01 1\n")
+
+_HEADER_406 = (
+    "# idx  T  status  error_stage  Re_lambda  Im_lambda  "
+    "parity_match  flex_converged  flex_iter  "
+    "sector_selection  eigenvalue_selection  seed_branch\n")
+
+
+def _pole_warnings(caplog):
+    return [r for r in caplog.records
+            if r.levelno == logging.WARNING and r.name == "qlms.tsweep"
+            and "static RPA pole" in r.getMessage()]
+
+
+def test_parse_leading_eig_reads_the_static_pole_header(tmp_path):
+    p = tmp_path / "eigenvalue.dat"
+    p.write_text(_PAST_POLE_STATIC)
+    lead = ts.parse_leading_eig(str(p))
+    assert tuple(lead) == (0.4, 0.0, 1)
+    assert lead.rpa_past_pole == 1
+
+
+def test_parse_leading_eig_reads_the_dynamic_pole_header(tmp_path):
+    from hwave.solver.eliashberg.dynamic import write_eigenvalue_file
+    p = tmp_path / "eigenvalue.dat"
+    write_eigenvalue_file(p, 0.5, [0.5 + 0j], [True], None,
+                          header_lines=["rpa_past_pole=true",
+                                        "rpa_pole_indicator_spin=1.2",
+                                        "rpa_pole_q_spin=(0, 0, 0)"],
+                          selection="channel", eigenvalue_selection="LR",
+                          eigen_converged=True)
+    lead = ts.parse_leading_eig(p)
+    assert lead.rpa_past_pole == 1
+    assert (lead.sector_selection, lead.eigenvalue_selection,
+            lead.seed_branch) == ("channel", "LR", 0)
+
+
+def test_parse_leading_eig_without_pole_header_is_undetermined(tmp_path):
+    """The pole keys are written only past the pole, so a file without them
+    may be below it or predate the check: -1, never 0."""
+    from hwave.solver.eliashberg.dynamic import write_eigenvalue_file
+    p = tmp_path / "eigenvalue.dat"
+    write_eigenvalue_file(p, 0.5, [0.5 + 0j], [True], None,
+                          selection="channel", eigenvalue_selection="LR",
+                          eigen_converged=True)
+    assert ts.parse_leading_eig(p).rpa_past_pole == -1
+    q = tmp_path / "other.dat"
+    # a pole_* key that is not the flag does not count
+    q.write_text("# rpa_past_pole_note = something\n"
+                 "# index Re Im |ev| match\n0 0.5 0.0 0.5 1\n")
+    assert ts.parse_leading_eig(str(q)).rpa_past_pole == -1
+
+
+def test_leading_eig_keeps_the_pole_flag_through_pickle_and_copy():
+    import pickle
+    lead = ts.LeadingEig(0.5, 0.01, 1, "channel", "LR", 0, 1)
+    assert tuple(lead) == (0.5, 0.01, 1)
+    re, im, match = lead
+    for back in [pickle.loads(pickle.dumps(lead, protocol=p))
+                 for p in range(pickle.HIGHEST_PROTOCOL + 1)] + [
+                     copy.copy(lead), copy.deepcopy(lead)]:
+        assert type(back) is ts.LeadingEig and back == (0.5, 0.01, 1)
+        assert (back.sector_selection, back.eigenvalue_selection,
+                back.seed_branch, back.rpa_past_pole) == ("channel", "LR", 0, 1)
+    # the six-argument form of issue #399 still constructs (flag unknown)
+    assert ts.LeadingEig(0.5, 0.0, 1, "channel", "LR", 0).rpa_past_pole == -1
+
+
+def test_write_summary_appends_the_pole_column(tmp_path):
+    p = str(tmp_path / "lambda_vs_T.dat")
+    rows = [_summary_row(0.5, 0.0, 1, sector_selection="channel",
+                         eigenvalue_selection="LR", seed_branch=0,
+                         rpa_past_pole=1),
+            dict(_summary_row(0.6, 0.0, 1), idx=1, rpa_past_pole=0),
+            dict(_summary_row(0.7, 0.0, 1), idx=2)]
+    ts.write_summary(p, rows)
+    text = open(p).read()
+    data = [ln.split() for ln in text.splitlines() if not ln.startswith("#")]
+    assert [len(c) for c in data] == [13, 13, 13]
+    assert data[0][9:] == ["channel", "LR", "0", "1"]
+    assert [c[12] for c in data] == ["1", "0", "-1"]   # missing -> unknown
+    names = [ln for ln in text.splitlines() if ln.startswith("# idx")][0].split()
+    assert names[-1] == "rpa_past_pole" and names.index("rpa_past_pole") == 13
+    assert "rpa_past_pole: 1 =" in text
+    back = ts.read_summary_rows(p)
+    assert [r["rpa_past_pole"] for r in back] == [1, 0, -1]
+
+
+def test_read_summary_rows_pole_flag_by_schema(tmp_path):
+    """9-11 columns: the historical nine; 12 under the issue-#399 header: that
+    schema with the flag unknown, a 13th column there being a downstream
+    field; 13+ under the current header: the flag from column 13."""
+    old9 = tmp_path / "old9.dat"
+    old9.write_text(_OLD_HEADER + "0 0.01 ok none 0.5 0.0 1 1 5\n")
+    assert ts.read_summary_rows(str(old9))[0]["rpa_past_pole"] == -1
+    s12 = tmp_path / "s12.dat"
+    s12.write_text(_HEADER_406
+                   + "0 0.01 ok none 0.5 0.0 1 1 5 channel LR 0\n"
+                   + "1 0.008 ok none 0.6 0.0 1 1 6 channel LR 0 1\n"
+                   + "2 0.006 ok none 0.7 0.0 1 1 7 channel LR 0 extra\n")
+    rows = ts.read_summary_rows(str(s12))
+    assert [r["idx"] for r in rows] == [0, 1, 2]
+    assert [r["rpa_past_pole"] for r in rows] == [-1, -1, -1]
+    cur = tmp_path / "cur.dat"
+    ts.write_summary(str(cur), [])
+    head = cur.read_text()
+    cur.write_text(head
+                   + "0 0.01 ok none 0.5 0.0 1 1 5 channel LR 0 1\n"
+                   + "1 0.008 ok none 0.6 0.0 1 1 6 channel LR 0 0 extra more\n"
+                   + "2 0.006 ok none 0.7 0.0 1 1 7 channel LR 0\n"
+                   + "3 0.004 ok none 0.8 0.0 1 1 8 channel LR 0 -1\n")
+    rows = ts.read_summary_rows(str(cur))
+    assert [r["rpa_past_pole"] for r in rows] == [1, 0, -1, -1]
+    assert rows[1]["flex_iter"] == 6 and rows[1]["seed_branch"] == 0
+
+
+@pytest.mark.parametrize("bad", ["x", "2", "true"])
+def test_read_summary_rows_truncates_on_malformed_pole_flag(tmp_path, bad):
+    p = tmp_path / "lambda_vs_T.dat"
+    ts.write_summary(str(p), [])
+    p.write_text(p.read_text()
+                 + "0 0.01 ok none 0.5 0.0 1 1 5 channel LR 0 0\n"
+                 + "1 0.008 ok none 0.6 0.0 1 1 6 channel LR 0 %s\n" % bad
+                 + "2 0.006 ok none 0.7 0.0 1 1 7 channel LR 0 0\n")
+    assert [r["idx"] for r in ts.read_summary_rows(str(p))] == [0]
+
+
+def _flex_flagging(monkeypatch, flagged_T, archive=True,
+                   member="rpa_past_pole"):
+    """Wrap the installed fake qlms.run: at the temperatures in
+    ``flagged_T`` it returns ``rpa_past_pole`` and (``archive``) writes a
+    chiq_s.npz carrying the pole member, as FLEX does."""
+    import hwave.qlms as qlms_mod
+    inner = qlms_mod.run
+
+    def flex(*, input_dict):
+        res = dict(inner(input_dict=input_dict))
+        T = input_dict["mode"]["param"]["T"]
+        if any(abs(T - t) < 1e-12 for t in flagged_T):
+            res["rpa_past_pole"] = True
+            if archive:
+                out = input_dict["file"]["output"]["path_to_output"]
+                np.savez(os.path.join(out, "chiq_s.npz"), chiq_s=np.ones(1),
+                         **{member: np.bool_(True)})
+        return res
+    monkeypatch.setattr("hwave.qlms.run", flex)
+
+
+def test_run_records_the_pole_flag_of_the_flex_run(monkeypatch, tmp_path,
+                                                   caplog):
+    _install_fake_solvers(monkeypatch, tmp_path)
+    _flex_flagging(monkeypatch, [0.008])
+    base = _cont_base(tmp_path, [0.01, 0.008, 0.006])
+    with caplog.at_level(logging.WARNING, logger="qlms.tsweep"):
+        rows = ts.run(base, base_dir=str(tmp_path))
+    assert [r["rpa_past_pole"] for r in rows] == [0, 1, 0]
+    back = ts.read_summary_rows(os.path.join(tmp_path, "sweep",
+                                             "lambda_vs_T.dat"))
+    assert [r["rpa_past_pole"] for r in back] == [0, 1, 0]
+    warns = _pole_warnings(caplog)
+    assert len(warns) == 1
+    assert "T=0.008" in warns[0].getMessage()
+    assert "rung 1" in warns[0].getMessage()
+
+
+def test_run_records_the_pole_flag_of_the_eigenvalue_file(monkeypatch,
+                                                          tmp_path, caplog):
+    """hwave_sc can flag a rung FLEX did not (its own recomputation)."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    import hwave.sc as sc_mod
+    fake = sc_mod.calc_eliashberg
+
+    def static_file(input_dict):
+        fake(input_dict)
+        out = input_dict["file"]["output"]["path_to_output"]
+        if abs(input_dict["mode"]["param"]["T"] - 0.01) < 1e-12:
+            with open(os.path.join(out, "eigenvalue.dat"), "w") as fw:
+                fw.write(_PAST_POLE_STATIC)
+    monkeypatch.setattr("hwave.sc.calc_eliashberg", static_file)
+    with caplog.at_level(logging.WARNING, logger="qlms.tsweep"):
+        rows = ts.run(_cont_base(tmp_path, [0.01, 0.008]),
+                      base_dir=str(tmp_path))
+    assert [r["rpa_past_pole"] for r in rows] == [1, 0]
+    warns = _pole_warnings(caplog)
+    assert len(warns) == 1 and "T=0.01" in warns[0].getMessage()
+
+
+def test_run_flex_only_records_the_pole_flag(monkeypatch, tmp_path, caplog):
+    _install_fake_solvers(monkeypatch, tmp_path)
+    _flex_flagging(monkeypatch, [0.01])
+    base = _cont_base(tmp_path, [0.01, 0.008], run_eli=False)
+    base["continuation"]["seed_gap"] = False
+    with caplog.at_level(logging.WARNING, logger="qlms.tsweep"):
+        rows = ts.run(base, base_dir=str(tmp_path))
+    assert [r["rpa_past_pole"] for r in rows] == [1, 0]
+    assert len(_pole_warnings(caplog)) == 1
+
+
+def test_run_pole_flag_unknown_without_a_flex_result(monkeypatch, tmp_path):
+    """A dry run, and a rung whose FLEX run failed, have no flag (-1)."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    rows = ts.run(base, base_dir=str(tmp_path), dry_run=True)
+    assert [r["rpa_past_pole"] for r in rows] == [-1, -1]
+
+    def boom(*, input_dict):
+        raise RuntimeError("flex failed")
+    monkeypatch.setattr("hwave.qlms.run", boom)
+    rows = ts.run(base, base_dir=str(tmp_path))
+    assert rows[0]["status"] == "error" and rows[0]["rpa_past_pole"] == -1
+
+
+def test_run_keeps_the_flex_flag_when_eliashberg_fails(monkeypatch, tmp_path):
+    _install_fake_solvers(monkeypatch, tmp_path, fail_at=0.01)
+    _flex_flagging(monkeypatch, [0.01])
+    rows = ts.run(_cont_base(tmp_path, [0.01]), base_dir=str(tmp_path))
+    assert rows[0]["status"] == "error" and rows[0]["rpa_past_pole"] == 1
+
+
+def _rewrite_summary(summary, ncol, header):
+    lines = [header]
+    for line in open(summary, encoding="utf-8"):
+        if not line.startswith("#"):
+            lines.append(" ".join(line.split()[:ncol]) + "\n")
+    with open(summary, "w", encoding="utf-8") as fw:
+        fw.write("".join(lines))
+
+
+@pytest.mark.parametrize("ncol,header", [(9, _OLD_HEADER), (12, _HEADER_406)])
+def test_resume_back_fills_the_pole_flag(monkeypatch, tmp_path, caplog,
+                                         ncol, header):
+    """A summary written before the column: a reused rung whose files carry
+    the pole keys reads 1, one without them -1 (below the pole, or written
+    before the check: absence proves nothing); a rung computed in this
+    process reads 0 or 1."""
+    _install_fake_solvers(monkeypatch, tmp_path, fail_at=0.006)
+    _flex_flagging(monkeypatch, [0.008], archive=False)
+    import hwave.sc as sc_mod
+    fake = sc_mod.calc_eliashberg
+
+    def eli(input_dict):
+        fake(input_dict)
+        if abs(input_dict["mode"]["param"]["T"] - 0.008) < 1e-12:
+            out = input_dict["file"]["output"]["path_to_output"]
+            with open(os.path.join(out, "eigenvalue.dat"), "w") as fw:
+                fw.write(_PAST_POLE_STATIC)
+    monkeypatch.setattr("hwave.sc.calc_eliashberg", eli)
+    base = _cont_base(tmp_path, [0.01, 0.008, 0.006])
+    rows1 = ts.run(base, base_dir=str(tmp_path))
+    assert [r["status"] for r in rows1] == ["ok", "ok", "error"]
+    summary = os.path.join(tmp_path, "sweep", "lambda_vs_T.dat")
+    _rewrite_summary(summary, ncol, header)
+
+    calls2 = _install_fake_solvers(monkeypatch, tmp_path)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="qlms.tsweep"):
+        rows2 = ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert [c["mode"]["param"]["T"] for c in calls2["flex"]] == [0.006]
+    assert [r["rpa_past_pole"] for r in rows2] == [-1, 1, 0]
+    back = ts.read_summary_rows(summary)
+    assert [r["rpa_past_pole"] for r in back] == [-1, 1, 0]
+    warns = _pole_warnings(caplog)
+    assert len(warns) == 1 and "T=0.008" in warns[0].getMessage()
+
+
+def test_resume_keeps_the_recorded_pole_flag(monkeypatch, tmp_path):
+    """A summary with the column: the recorded 0 and 1 are reused as they are
+    (0 was established by the run that wrote it)."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    _flex_flagging(monkeypatch, [0.008])
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    ts.run(base, base_dir=str(tmp_path))
+    calls2 = _install_fake_solvers(monkeypatch, tmp_path)
+    rows = ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls2["flex"] == [] and calls2["eli"] == []
+    assert [r["rpa_past_pole"] for r in rows] == [0, 1]
+
+
+@pytest.mark.parametrize("member", ["rpa_past_pole",
+                                    "longitudinal_bond_rpa_past_pole"])
+def test_resume_flex_only_reads_the_archive_pole_flag(monkeypatch, tmp_path,
+                                                      member):
+    """A FLEX-only sweep has no eigenvalue file: a reused rung takes the flag
+    from the FLEX archives (the on-site chiq members or the bond-prefixed
+    ones)."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    _flex_flagging(monkeypatch, [0.008], member=member)
+    base = _cont_base(tmp_path, [0.01, 0.008], run_eli=False)
+    base["continuation"]["seed_gap"] = False
+    ts.run(base, base_dir=str(tmp_path))
+    summary = os.path.join(tmp_path, "sweep", "lambda_vs_T.dat")
+    _rewrite_summary(summary, 12, _HEADER_406)
+    calls2 = _install_fake_solvers(monkeypatch, tmp_path)
+    rows = ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls2["flex"] == []
+    assert [r["rpa_past_pole"] for r in rows] == [-1, 1]
+    for r in rows:
         assert (r["sector_selection"], r["eigenvalue_selection"],
                 r["seed_branch"]) == ("-", "-", -1)
