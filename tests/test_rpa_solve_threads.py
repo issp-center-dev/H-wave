@@ -108,6 +108,21 @@ class TestSerialBranchPinsTheBlas(unittest.TestCase):
         self.assertEqual(len(seen), 1)
         self.assertTrue(all(n == 1 for n in seen[0]), seen)
 
+    def test_single_thread_regions_nest(self):
+        # a pinned section reached from inside another one must not deadlock
+        import threading
+        done = []
+
+        def nested():
+            with tl.single_blas_thread():
+                with tl.single_blas_thread():
+                    done.append(True)
+
+        t = threading.Thread(target=nested, daemon=True)
+        t.start()
+        t.join(10)
+        self.assertEqual(done, [True])
+
     def test_serial_and_threaded_solves_are_bitwise_equal(self):
         if not tl.available():
             self.skipTest("threadpoolctl is not installed")
@@ -241,6 +256,78 @@ class TestFlexLogsTheThreadSettings(_CapReset):
         self.assertIn("fft_workers = 2", lines[0])
         expected = 3 if tl.available() else 1
         self.assertIn("RPA solve workers = {}".format(expected), lines[0])
+
+
+class TestFlexSmallMatrixSectionsPinTheBlas(unittest.TestCase):
+    """The dressed-Green inversion and the eigenvalues of the mu search run
+    inside ``threaded.single_blas_thread`` (issue #391): many tiny matrices,
+    several times slower on a multithreaded OpenBLAS."""
+
+    def _run(self):
+        import tempfile
+        import hwave.qlmsio.read_input_k as read_input_k
+        import hwave.solver.flex as flex_mod
+        from tests.test_flex_general import _write_2d_2orb_onsite_fixture
+        dirpath = os.path.join(tempfile.gettempdir(), "hwave_flex_2d_2orb_onsite_391")
+        _write_2d_2orb_onsite_fixture(dirpath)
+        info_input = {
+            'path_to_input': dirpath,
+            'interaction': {
+                'path_to_input': dirpath,
+                'Geometry': 'geom.dat', 'Transfer': 'transfer.dat',
+                'CoulombIntra': 'coulombintra.dat',
+            },
+        }
+        rd = read_input_k.QLMSkInput(info_input)
+        info_mode = {
+            'mode': 'FLEX',
+            # filling mode: the mu search runs
+            'param': {'T': 2.0, 'Ncond': 4.0, 'CellShape': [4, 4, 1],
+                      'SubShape': [1, 1, 1], 'Nmat': 8,
+                      'IterationMax': 1, 'Mix': 0.5},
+            'calc_scheme': 'reduced',
+        }
+        solver = flex_mod.FLEX(rd.get_param('ham'), {}, info_mode)
+        inside = []
+        seen = {"inv": [], "eigvals": []}
+        real_eigvals_small = flex_mod._eigvals_small
+        real_region = tl.single_blas_thread
+
+        import contextlib
+
+        @contextlib.contextmanager
+        def region():
+            inside.append(True)
+            try:
+                with real_region():
+                    yield
+            finally:
+                inside.pop()
+
+        real_inv = np.linalg.inv
+
+        def inv(a):
+            seen["inv"].append(bool(inside))
+            return real_inv(a)
+
+        def eigvals(m):
+            # the mu search's eigenvalues (LAPACK geev for nd >= 3)
+            seen["eigvals"].append(bool(inside))
+            return real_eigvals_small(m)
+
+        os.makedirs('tests/flex/output', exist_ok=True)
+        with mock.patch.object(tl, "single_blas_thread", side_effect=region), \
+                mock.patch.object(np.linalg, "inv", side_effect=inv), \
+                mock.patch.object(flex_mod, "_eigvals_small", side_effect=eigvals):
+            solver.solve(rd.get_param('green'), 'tests/flex/output')
+        return solver, seen
+
+    def test_inversions_and_eigenvalues_run_in_the_single_thread_region(self):
+        solver, seen = self._run()
+        self.assertTrue(seen["inv"], "no dressed-Green inversion was observed")
+        self.assertTrue(all(seen["inv"]), seen["inv"])
+        self.assertTrue(seen["eigvals"], "no mu search was observed")
+        self.assertTrue(all(seen["eigvals"]), seen["eigvals"])
 
 
 if __name__ == "__main__":

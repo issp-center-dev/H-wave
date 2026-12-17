@@ -62,6 +62,10 @@ matplotlib = {version = ">=3.8.4,<4", optional = true}
 
 [tool.poetry.extras]
 ir = ["sparse-ir"]
+# empty on purpose: threadpoolctl is a regular dependency now, and this keeps
+# pip install "hwave[threads]" working without pip's unknown-extra warning
+# (listing threadpoolctl here would make poetry-core emit it as extra-only)
+threads = []
 export = ["xarray", "h5netcdf", "h5py", "pandas"]
 plot = ["matplotlib"]
 

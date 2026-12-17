@@ -13,7 +13,9 @@
     - tomli モジュール
     - threadpoolctl モジュール（3.1 以降。RPA と FLEX の小さな行列のバッチ求解で
       BLAS を 1 スレッドに抑え、そのスレッド並列版を有効にします。無い場合は
-      警告を出して直列で実行します。）
+      警告を出して直列で実行します。H-wave と一緒にインストールされるため、
+      以前の\ ``pip install "hwave[threads]"``\ は不要になりました（指定しても
+      エラーにはなりません）。）
     - cupy モジュール（任意。``gpu = true``\ によるGPU実行にのみ必要です
       — RPA/FLEX は\ ``[mode.param]``\ 、動的 Eliashberg ソルバーは
       ``[eliashberg]``\ で指定。CUDAバージョンに合ったビルド済みwheel

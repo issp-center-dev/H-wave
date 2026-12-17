@@ -14,7 +14,9 @@ Basic usage
   - threadpoolctl module (3.1 or later; keeps the BLAS single-threaded
     around the batched small-matrix solves of RPA and FLEX and enables
     their thread-parallel versions. Without it those run serially, with a
-    warning.)
+    warning. It is installed with H-wave, so the former extra
+    ``pip install "hwave[threads]"`` is no longer needed; it is still
+    accepted.)
   - cupy module (optional; only for GPU execution with ``gpu = true`` --
     RPA/FLEX via ``[mode.param]`` and the dynamic Eliashberg solver via
     ``[eliashberg]``. Install the precompiled wheel matching your CUDA

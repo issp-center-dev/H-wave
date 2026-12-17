@@ -38,7 +38,7 @@ _MIN_ROWS = 256
 _pools = {}
 _pools_lock = threading.Lock()
 # threadpool_limits is process-global: one caller at a time owns the pinned region
-_run_lock = threading.Lock()
+_run_lock = threading.RLock()   # re-entrant: a pinned region may nest in another
 _warned = False
 _warned_lock = threading.Lock()
 #: requested worker counts already reported as reduced to the cap
@@ -140,6 +140,21 @@ def cap_workers(workers, warn=True):
     return cap
 
 
+_controller = None
+
+
+def _blas_controller():
+    """A ``ThreadpoolController`` built once per process. Entering a limit
+    through it costs microseconds and about 1 kB, against about a millisecond
+    and 10 kB for ``threadpool_limits``, which rescans the loaded libraries
+    on every call (it sits on per-iteration paths and in traced solves)."""
+    global _controller
+    if _controller is None:
+        from threadpoolctl import ThreadpoolController
+        _controller = ThreadpoolController()
+    return _controller
+
+
 @contextlib.contextmanager
 def single_blas_thread():
     """Run the block with the BLAS pinned to one thread (process-wide, one
@@ -149,8 +164,9 @@ def single_blas_thread():
     if threadpool_limits is None:
         yield
         return
-    with _run_lock, threadpool_limits(limits=1, user_api="blas"):
-        yield
+    with _run_lock:
+        with _blas_controller().limit(limits=1, user_api="blas"):
+            yield
 
 
 def _resolve_workers(workers):
