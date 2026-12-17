@@ -167,7 +167,7 @@ class TestHelpersEqualSerial(unittest.TestCase):
                                            rtol=RTOL, atol=ATOL)
                 tl.solve(a, a, workers=4)
             self.assertEqual(len(logs.records), 1)
-            self.assertIn('pip install "hwave[threads]"', logs.output[0])
+            self.assertIn("pip install threadpoolctl", logs.output[0])
         finally:
             tl.threadpool_limits, tl._warned = saved
 

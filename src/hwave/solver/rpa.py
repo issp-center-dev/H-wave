@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import Optional
 
 import sys, os
+import contextlib
 import dataclasses
 import numpy as np
 import numpy.fft as FFT
@@ -1645,6 +1646,28 @@ def _case_insensitive_file_input(info_inputfile, keys):
                 "spellings ({}); keys are case-insensitive.".format(
                     key, ", ".join(repr(k) for k in spellings)))
     return CaseInsensitiveDict(info_inputfile)
+
+
+def rpa_solve_workers():
+    """Worker threads of the frequency-chunked RPA channel solve.
+
+    ``HWAVE_RPA_THREADS`` unset or 0: ``min(cpu_count, 4)`` (the solve streams
+    a few GB per call and stops scaling at about four threads on a desktop
+    CPU; issue #391), serial with one warning when threadpoolctl is missing.
+    1 or below: serial. Larger: that many, capped below the OpenBLAS thread
+    limit (:func:`hwave.solver.threaded.max_workers`) with one warning.
+    """
+    n_workers = int(os.environ.get("HWAVE_RPA_THREADS", "0"))
+    if n_workers == 0:
+        n_workers = min(os.cpu_count() or 1, 4)
+        if n_workers > 1 and not _threaded.available():
+            _threaded.warn_unavailable(n_workers)
+            return 1
+        return _threaded.cap_workers(n_workers, warn=False)
+    if n_workers > 1:
+        # an explicit request: one warning when it cannot be honoured
+        return _threaded._effective_workers(n_workers)
+    return 1
 
 
 class RPA:
@@ -5392,17 +5415,8 @@ class RPA:
         # in other Python threads is single-threaded meanwhile. A BLAS that
         # threadpoolctl cannot see (Apple Accelerate) is left as it is: it is
         # thread-safe, and the crash came from OpenBLAS, which it does see.
-        # Users can force threading via HWAVE_RPA_THREADS env var.
-        import os as _os
-        n_workers = int(_os.environ.get("HWAVE_RPA_THREADS", "0"))
-        if n_workers == 0:
-            import multiprocessing
-            n_workers = min(multiprocessing.cpu_count(), 4)
-            if not _threaded.available():
-                n_workers = 1
-        elif n_workers > 1:
-            # an explicit request: one warning when it cannot be honoured
-            n_workers = _threaded._effective_workers(n_workers)
+        # Users can set the worker count via the HWAVE_RPA_THREADS env var.
+        n_workers = rpa_solve_workers()
         # Heuristic: only parallelize for large multi-orbital problems
         # where ndx >= 16 (8+ orbitals spinful) and enough frequency points.
         # For small ndx, batched LAPACK is faster than thread pool overhead.
@@ -5410,6 +5424,17 @@ class RPA:
         # thread-pool path is numpy-only.
         use_parallel = (xp is np and n_workers > 1 and nmat >= 4 * n_workers
                         and ndx >= 16 and nmat * nvol * ndx * ndx >= 1000000)
+
+        # The serial branch runs numpy's stacked solve with the BLAS pinned to
+        # one thread as well (issue #391): a multithreaded OpenBLAS makes the
+        # many tiny LAPACK calls several times slower (5.0 s against 1.4 s per
+        # call measured at nmat 256, nvol 1024, ndx 16 on a 10-core CPU; 41 s
+        # reported on an 8-core one), and pinned, the serial result equals the
+        # thread pool's bit for bit. The device path is left alone.
+        def serial_blas():
+            if xp is np:
+                return _threaded.single_blas_thread()
+            return contextlib.nullcontext()
 
         if blocks is not None and len(blocks) > 1:
             logger.info("_solve_rpa: block-diagonal structure detected, "
@@ -5427,16 +5452,18 @@ class RPA:
                     sol[:, :, ix[0], ix[1]] = self._solve_rpa_parallel(
                         chi0q_blk, ham_blk, nb, n_workers)
                 else:
-                    mat_blk = (xp.eye(nb, dtype=np.complex128)
-                               + (chi0q_blk @ ham_blk[np.newaxis, :, :, :]))
-                    sol[:, :, ix[0], ix[1]] = xp.linalg.solve(mat_blk, chi0q_blk)
+                    with serial_blas():
+                        mat_blk = (xp.eye(nb, dtype=np.complex128)
+                                   + (chi0q_blk @ ham_blk[np.newaxis, :, :, :]))
+                        sol[:, :, ix[0], ix[1]] = xp.linalg.solve(mat_blk, chi0q_blk)
         else:
             if use_parallel:
                 sol = self._solve_rpa_parallel(chi0q_2d, ham_2d, ndx, n_workers)
             else:
-                mat = (xp.eye(ndx, dtype=np.complex128)
-                       + (chi0q_2d @ ham_2d[np.newaxis, :, :, :]))
-                sol = xp.linalg.solve(mat, chi0q_2d)
+                with serial_blas():
+                    mat = (xp.eye(ndx, dtype=np.complex128)
+                           + (chi0q_2d @ ham_2d[np.newaxis, :, :, :]))
+                    sol = xp.linalg.solve(mat, chi0q_2d)
 
         return sol.reshape(chi_shape)
 

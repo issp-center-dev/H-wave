@@ -914,7 +914,14 @@ class TestAdmission(_Case):
         self.assertEqual(spy.call_count, 1)
         self.assertFalse(s._so_bond)
         self.assertIsNone(s._so_admission)
-        self.assertEqual(recs, [("INFO", m) for m in _A92_GATE_LINES])
+        # the thread-settings line (issue #391) follows calc_scheme; its worker
+        # count depends on the machine, so it is computed here
+        from hwave.solver.rpa import rpa_solve_workers
+        threads = "    CPU threads: fft_workers = 1, RPA solve workers = {}".format(
+            rpa_solve_workers())
+        at = _A92_GATE_LINES.index("    calc_scheme     = general (explicit)") + 1
+        expected = _A92_GATE_LINES[:at] + (threads,) + _A92_GATE_LINES[at:]
+        self.assertEqual(recs, [("INFO", m) for m in expected])
 
 
 #: the hwave.solver.flex lines of test_flex_bond_gate._flex({"IterationMax": 1})

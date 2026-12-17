@@ -1215,6 +1215,12 @@ class FLEX(RPA):
         # token that produced it (#167).
         logger.info("    calc_scheme     = {} ({})".format(
             self.calc_scheme, self._scheme_resolution))
+        # the CPU thread settings of a large run, which are easy to miss
+        # (issue #391): fft_workers ([mode.param], default 1 = serial FFTs)
+        # and the RPA channel-solve pool (HWAVE_RPA_THREADS)
+        from hwave.solver.rpa import rpa_solve_workers
+        logger.info("    CPU threads: fft_workers = {}, RPA solve workers = {}".format(
+            self.fft_workers, rpa_solve_workers()))
 
     def _resolve_flex_auto_scheme(self):
         """Constructor-time FLEX auto resolution (#167): general iff any

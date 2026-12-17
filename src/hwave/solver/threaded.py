@@ -6,11 +6,20 @@ the stack is cut into contiguous chunks that worker threads process with the
 BLAS pinned to one thread. Every matrix is independent, so the result equals
 the serial numpy result up to rounding (the last digit can differ when the
 serial reference runs on a multithreaded BLAS). ``workers`` of ``None`` or 1 is the plain
-numpy call; without ``threadpoolctl`` a request for more falls back to it
-(with one warning), since threads over a multithreaded BLAS are unsafe.
+numpy call; without ``threadpoolctl`` (a regular dependency, so normally
+present) a request for more falls back to it (with one warning), since threads
+over a multithreaded BLAS are unsafe.
+
+The worker count is capped at :func:`max_workers`: OpenBLAS keeps a fixed
+number of per-thread buffers (its build option ``MAX_THREADS``), and more
+threads calling it at once than that make it print ``precompiled NUM_THREADS
+exceeded`` and crash (issue #391, 128 workers on a 128-core node).
 """
+import contextlib
+import ctypes
 import logging
 import os
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor, wait
 
@@ -32,10 +41,116 @@ _pools_lock = threading.Lock()
 _run_lock = threading.Lock()
 _warned = False
 _warned_lock = threading.Lock()
+#: requested worker counts already reported as reduced to the cap
+_warned_caps = set()
+
+#: worker cap when no OpenBLAS thread limit can be read (BLAS invisible to
+#: threadpoolctl, or an OpenBLAS whose build options do not name it)
+FALLBACK_MAX_WORKERS = 32
+_max_workers = None
+_max_workers_lock = threading.Lock()
 
 
 def available():
     return threadpool_limits is not None
+
+
+def warn_unavailable(workers):
+    """One WARNING per process that the threaded paths are off for want of threadpoolctl."""
+    global _warned
+    with _warned_lock:
+        first, _warned = not _warned, True
+    if first:
+        logger.warning("threaded linear algebra disabled (%d workers wanted): threadpoolctl "
+                       "is not installed, so the RPA solve and the bond dressing run "
+                       "serially; install it with pip install threadpoolctl", workers)
+
+
+def _parse_max_threads(config):
+    """``MAX_THREADS`` of an ``openblas_get_config()`` string, or None."""
+    if isinstance(config, bytes):
+        config = config.decode("ascii", "replace")
+    m = re.search(r"MAX_THREADS=(\d+)", config or "")
+    return int(m.group(1)) if m else None
+
+
+def _openblas_config(controller):
+    """The ``openblas_get_config()`` string of a threadpoolctl OpenBLAS controller."""
+    get_symbol = getattr(controller, "_get_symbol", None)    # threadpoolctl >= 3.5
+    func = get_symbol("openblas_get_config") if get_symbol is not None else None
+    if func is None:
+        dynlib = getattr(controller, "dynlib", None)
+        for name in ("openblas_get_config", "openblas_get_config64_",
+                     "scipy_openblas_get_config", "scipy_openblas_get_config64_"):
+            func = getattr(dynlib, name, None)
+            if func is not None:
+                break
+    if func is None:
+        return None
+    func.restype = ctypes.c_char_p
+    return func()
+
+
+def _openblas_max_threads():
+    """The smallest ``MAX_THREADS`` among the loaded OpenBLAS builds; None when
+    threadpoolctl sees no OpenBLAS or one of them does not report it."""
+    if not available():
+        return None
+    try:
+        from threadpoolctl import ThreadpoolController
+        limits = []
+        for lib in ThreadpoolController().lib_controllers:
+            if lib.internal_api != "openblas":
+                continue
+            limit = _parse_max_threads(_openblas_config(lib))
+            if limit is None:
+                return None
+            limits.append(limit)
+        return min(limits) if limits else None
+    except Exception:  # pragma: no cover - depends on the BLAS build
+        return None
+
+
+def max_workers():
+    """Most worker threads a threaded path starts: one below the OpenBLAS
+    ``MAX_THREADS`` (the workers and the calling thread all call the BLAS),
+    else :data:`FALLBACK_MAX_WORKERS`. Read once per process."""
+    global _max_workers
+    with _max_workers_lock:
+        if _max_workers is None:
+            limit = _openblas_max_threads()
+            _max_workers = max(1, limit - 1) if limit else FALLBACK_MAX_WORKERS
+        return _max_workers
+
+
+def cap_workers(workers, warn=True):
+    """``workers`` bounded by :func:`max_workers`; one WARNING per requested
+    count when it is reduced (``warn`` False for a default, not a request)."""
+    cap = max_workers()
+    if workers <= cap:
+        return workers
+    if warn:
+        with _warned_lock:
+            first = workers not in _warned_caps
+            _warned_caps.add(workers)
+        if first:
+            logger.warning("%d worker threads requested, more than the BLAS allows; using %d "
+                           "(one below the OpenBLAS MAX_THREADS build limit, or %d when it "
+                           "cannot be read)", workers, cap, FALLBACK_MAX_WORKERS)
+    return cap
+
+
+@contextlib.contextmanager
+def single_blas_thread():
+    """Run the block with the BLAS pinned to one thread (process-wide, one
+    caller at a time); a no-op without threadpoolctl. numpy's stacked
+    small-matrix LAPACK calls are several times slower on a multithreaded
+    OpenBLAS, and the pinned result equals the threaded paths' bit for bit."""
+    if threadpool_limits is None:
+        yield
+        return
+    with _run_lock, threadpool_limits(limits=1, user_api="blas"):
+        yield
 
 
 def _resolve_workers(workers):
@@ -50,17 +165,11 @@ def _resolve_workers(workers):
 
 
 def _effective_workers(workers):
-    global _warned
     w = _resolve_workers(workers)
     if w > 1 and not available():
-        with _warned_lock:
-            first, _warned = not _warned, True
-        if first:
-            logger.warning("threaded linear algebra requested (workers=%d) but threadpoolctl "
-                           "is not installed; running serially (install it with "
-                           "pip install \"hwave[threads]\")", w)
+        warn_unavailable(w)
         return 1
-    return w
+    return cap_workers(w) if w > 1 else w
 
 
 def _pool(w):
