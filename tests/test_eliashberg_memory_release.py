@@ -261,6 +261,7 @@ def test_cgroup_container_namespace_falls_back_to_the_mount_root(tmp_path):
 
 
 def test_guard_uses_the_tighter_cgroup_bound(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(ed, "_LAST_BOUND_LOGGED", [None])
     root, proc = _v2_tree(tmp_path)                # cgroup: 7 GiB available
     monkeypatch.setattr(ed, "_CGROUP_ROOT", root)
     monkeypatch.setattr(ed, "_PROC_SELF_CGROUP", proc)
@@ -281,6 +282,7 @@ def test_guard_uses_the_tighter_cgroup_bound(tmp_path, monkeypatch, caplog):
 
 
 def test_guard_node_bound_when_tighter(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr(ed, "_LAST_BOUND_LOGGED", [None])
     root, proc = _v2_tree(tmp_path)                # cgroup: 7 GiB available
     monkeypatch.setattr(ed, "_CGROUP_ROOT", root)
     monkeypatch.setattr(ed, "_PROC_SELF_CGROUP", proc)
@@ -379,14 +381,17 @@ def test_estimate_formula_pinned_by_hand():
                                  + small)
 
 
-def test_estimate_covers_the_measured_peak(tmp_path):
-    """tracemalloc on a small multi-orbital solve (after a warm-up run, so
-    that imports and caches are not counted): the estimate the guard uses is
-    at least the measured peak, and not far above it."""
+def _measure_random_archive(tmp_path, extra):
+    """(estimate, tracemalloc peak) of a dynamic solve on a random norb = 2,
+    4x4, Nmat = 256 archive, after a warm-up run (imports and caches are not
+    counted)."""
     import tracemalloc
     from tests.test_eliashberg_dynamic import _write_flex_fixture
     norb, L, nmat = 2, 4, 256
     _write_flex_fixture(tmp_path, nmat=nmat, norb=norb, Nx=L, Ny=L, Nz=1)
+    eli = {"chi0q_mode": "flex", "frequency": "dynamic",
+           "pairing_type": "singlet", "solver_mode": "eigenvalue"}
+    eli.update(extra)
     inp = {"mode": {"param": {"T": 0.5, "CellShape": [L, L, 1],
                               "SubShape": [1, 1, 1], "Nmat": nmat,
                               "filling": 0.5}},
@@ -395,16 +400,18 @@ def test_estimate_covers_the_measured_peak(tmp_path):
                "Transfer": "transfer_nonso_2orb.dat",
                "CoulombIntra": "coulombintra_2orb.dat"}},
                "output": {"path_to_output": str(tmp_path)}},
-           "eliashberg": {"chi0q_mode": "flex", "frequency": "dynamic",
-                          "pairing_type": "singlet",
-                          "solver_mode": "eigenvalue", "num_eigenvalues": 2}}
+           "eliashberg": eli}
+    return _measure(inp)
+
+
+def _measure(inp):
+    import tracemalloc
     seen = []
     real = ed.check_memory
 
     def spy(*a, **k):
         seen.append(ed.estimate_memory_bytes(
-            *a[:3], **{key: k[key] for key in ("eli_param", "raw_nd", "ir_nodes")
-                       if key in k}))
+            *a[:3], **{key: v for key, v in k.items() if key != "mem_limit_gb"}))
         return real(*a, **k)
 
     ed.check_memory = spy
@@ -418,6 +425,128 @@ def test_estimate_covers_the_measured_peak(tmp_path):
             tracemalloc.stop()
     finally:
         ed.check_memory = real
-    est = seen[-1]
+    return seen[-1], peak
+
+
+def test_estimate_covers_the_measured_peak(tmp_path):
+    """tracemalloc, num_eigenvalues = 2: the estimate the guard uses is at
+    least the measured peak, and not far above it."""
+    est, peak = _measure_random_archive(tmp_path, {"num_eigenvalues": 2})
     assert est >= peak, (est, peak)
     assert est <= 1.5 * peak, (est, peak)
+
+
+def test_estimate_covers_the_default_resolve(tmp_path):
+    """The default num_eigenvalues = 10 on this archive: the which='LM' set
+    has no positive channel eigenvalue, so the driver re-solves for the
+    largest real part; the estimate still covers the peak."""
+    est, peak = _measure_random_archive(tmp_path, {})
+    assert est >= peak, (est, peak)
+    assert est <= 1.5 * peak, (est, peak)
+
+
+def test_ir_stage_formulas_pinned_by_hand():
+    """The IR stages for norb = 2, Nk = 64, uniform archives at Nmat = 1024
+    and run nodes (n_B, n_F, n_tau) = (15, 14, 14), and for IR-native
+    archives on (17, 18) stored nodes with a 4096-point output grid and a
+    seed."""
+    norb, Nk = 2, 64
+
+    def T(m):
+        return 16 * norb ** 4 * Nk * m
+
+    def g(m):
+        return 16 * norb ** 2 * Nk * m
+
+    small = 4 * T(1) + 2 ** 20
+    st = ed.dynamic_memory_stages(norb, Nk, 1024, raw_nd=4, ir_nodes=(15, 14, 14))
+    # the uniform chi_s, chi_c, G; the contiguous copy of one channel; the
+    # chunk buffers (one chunk = the whole tensor here); the bosonic nodes
+    assert st["compress"] == 3 * T(1024) + g(1024) + int(1.25 * T(1024)) + T(15) + small
+    assert "refit" not in st and "seed" not in st
+    assert st["output"] == (T(14) + T(14) + 2 * g(14) + 6 * g(1024)
+                            + 2 * 16 * 1024 * 15 + small)
+    nat = ed.dynamic_memory_stages(
+        norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,
+        ir_file_nodes=(17, 18), eli_param={"seed_eigenvector": "seed.npz"})
+    assert "compress" not in nat
+    assert nat["refit"] == 5 * T(17) + g(18) + 2 * T(15) + small
+    assert nat["output"] == (T(14) + T(14) + 2 * g(14) + 6 * g(4096)
+                             + 2 * 16 * 4096 * 15 + small)
+    assert nat["seed"] == (T(15) + T(14) + g(14) + int(2.25 * g(4096))
+                           + 2 * 16 * 4096 * 15 + small)
+    assert ed.estimate_memory_bytes(
+        norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,
+        ir_file_nodes=(17, 18)) == nat["output"]
+
+
+def _native_archive(outdir, flex_wmax=12.0):
+    from tests.test_ir_native_readers import _write_converged_run
+    _write_converged_run(outdir, native=True, extra_param={"ir_wmax": flex_wmax})
+
+
+@pytest.mark.skipif(not _HAVE_SPARSE_IR, reason="sparse-ir not installed")
+def test_estimate_covers_native_archives_with_a_large_output_grid(tmp_path):
+    """IR-native archives (a few nodes) with a configured Nmat far above the
+    node count and a seed: the seed's fit and the densified output gap scale
+    with the configured Nmat, and the estimate covers them."""
+    import shutil
+    from tests.test_ir_native_readers import _dyn_input
+    out = str(tmp_path)
+    _native_archive(out)
+    inp = _dyn_input(out, nmat=16384, extra={"ir_wmax": 12.0})
+    ed.solve_dynamic(inp)
+    shutil.copy(os.path.join(out, "gap_dynamic.npz"), os.path.join(out, "seed.npz"))
+    inp["eliashberg"]["seed_eigenvector"] = os.path.join(out, "seed.npz")
+    est, peak = _measure(inp)
+    assert est >= peak, (est, peak)
+    assert est <= 1.5 * peak, (est, peak)
+
+
+@pytest.mark.skipif(not _HAVE_SPARSE_IR, reason="sparse-ir not installed")
+def test_estimate_covers_a_cross_basis_native_refit(tmp_path):
+    """IR-native archives written on one basis (wmax 12) and read on another
+    (wmax 8): the stored nodes are refit onto the run's, and the estimate
+    covers the run."""
+    from tests.test_ir_native_readers import _dyn_input
+    out = str(tmp_path)
+    _native_archive(out)
+    inp = _dyn_input(out, extra={"ir_wmax": 8.0})
+    refits = []
+    real = ed._ir_refit_nodes
+
+    def spy(arr, meta, ax, label, beta):
+        res = real(arr, meta, ax, label, beta)
+        refits.append(res is not arr)
+        return res
+
+    ed._ir_refit_nodes = spy
+    try:
+        est, peak = _measure(inp)
+    finally:
+        ed._ir_refit_nodes = real
+    assert refits and all(refits), refits      # a real cross-basis refit
+    assert est >= peak, (est, peak)
+
+
+def test_bound_line_is_logged_once_per_bound(tmp_path, monkeypatch, caplog):
+    """The bound line is INFO the first time a bound is used and DEBUG on
+    repeated calls with the same bound (the bond path queries it per
+    channel); a different bound is reported at INFO again."""
+    root, proc = _v2_tree(tmp_path)                # cgroup: 7 GiB available
+    monkeypatch.setattr(ed, "_CGROUP_ROOT", root)
+    monkeypatch.setattr(ed, "_PROC_SELF_CGROUP", proc)
+    monkeypatch.setattr(ed, "_LAST_BOUND_LOGGED", [None])
+    monkeypatch.setattr(ed, "_node_available_bytes", lambda: 100 * GIB)
+
+    def info_lines():
+        return [r for r in caplog.records if r.levelno == logging.INFO
+                and "available memory" in r.getMessage()]
+
+    with caplog.at_level(logging.DEBUG, logger="qlms"):
+        ed._available_ram_bytes()
+        ed._available_ram_bytes()
+        assert len(info_lines()) == 1
+        monkeypatch.setattr(ed, "_node_available_bytes", lambda: 2 * GIB)
+        ed._available_ram_bytes()
+        assert len(info_lines()) == 2

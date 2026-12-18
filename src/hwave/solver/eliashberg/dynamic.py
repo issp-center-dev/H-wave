@@ -757,32 +757,51 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
 
 
 def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
-                          ir_nodes=None):
+                          ir_nodes=None, config_nmat=None, ir_file_nodes=None):
     """Host bytes resident at the peak of each stage of the on-site dynamic
     solve (:func:`solve_dynamic`). With ``T(m) = 16 norb^4 Nk m`` (one complex
     four-leg tensor on ``m`` frequencies) and ``g(m) = 16 norb^2 Nk m`` (one
-    gap vector or one Green function):
+    gap vector or one Green function), ``nmat`` the frequency count stored in
+    the archives:
 
     * ``load``: ``2 T + g + 2 R`` -- the expanded chi_s and chi_c, G, and the
-      two raw archives ``R = 16 nd^2 Nk nmat`` while the reduced-FLEX
-      spin-orbital layout (``raw_nd = 2 norb``) is expanded (``R = 0`` for an
-      archive already in the orbital-pair layout, ``raw_nd = norb^2``);
+      two raw archives as read, ``R = 16 raw_nd^2 Nk nmat`` with ``raw_nd``
+      the last axis of the stored chi (``2 norb`` for a reduced-FLEX archive;
+      ``norb`` for the six-axis layout of a general archive, whose expansion
+      is a view, so ``2 R = 2 g`` over-counts it slightly);
     * uniform grid (``m = nmat``): ``vertex`` ``3 T + g`` (chi_s, chi_c, the
       vertex, G), ``pair bubble`` ``2 T + 2 g`` (the vertex, G, its
       reversal, G2), ``transform`` ``5 T + g`` (the vertex, G2, three
       transform buffers, the start gap), ``eigen solve``
       ``2 T + g (1 + s + E)`` (the transformed vertex, G2, the start gap,
-      the seed ``s``, and :func:`eigen_work_vectors` ``E``);
-    * IR basis (``ir_nodes = (n_B, n_F, n_tau)``): ``compress`` ``3 T + g +
-      1.25 min(T, chunk) + T(n_B)`` (the uniform chi_s, chi_c and G, the
-      contiguous copy of the channel being fitted, the fit's chunk buffers
-      and the nodes); afterwards the same stages on the nodes, the vertex in
-      (r, tau) on ``n_tau`` points and the gap on ``n_F``. ``uniform``
-      archives only; IR-native archives start on their stored nodes.
+      the seed ``s`` (1 with ``seed_eigenvector``), and
+      :func:`eigen_work_vectors` ``E``);
+    * IR basis (``ir_nodes = (n_B, n_F, n_tau)`` of the run's axes, ``c =
+      config_nmat``, the uniform output grid, default ``nmat``):
+
+      - uniform archives: ``compress`` ``3 T + g + 1.25 min(T, chunk) +
+        T(n_B)`` (the uniform chi_s, chi_c and G, the contiguous copy of the
+        channel being fitted, the fit's chunk buffers and the nodes);
+      - IR-native archives (``ir_file_nodes = (f_B, f_F)``, the stored node
+        counts, ``nmat = max(f_B, f_F)``): ``refit`` ``5 T(f_B) + g(f_F) +
+        2 T(n_B)`` (the three loaded archives, the evaluation on the file
+        nodes, its residual and absolute value, the coefficients and the run
+        nodes);
+      - then ``vertex`` ``3 T(n_B) + g(n_F)``, ``pair bubble`` ``T(n_B) +
+        T(n_F) + 2 g(n_F)``, ``transform`` ``2 T(n_B) + T(n_F) + 3 T(n_tau)
+        + g(n_F)``, ``eigen solve`` ``T(n_tau) + T(n_F) + g(n_F) (1 + s +
+        E)`` with the IR kernel's workspace;
+      - ``seed`` (with ``seed_eigenvector``): the uniform seed and its fit,
+        ``2.25 g(c)``, next to the vertex, G2 and the start gap;
+      - ``output``: the gap densified to the ``c`` uniform frequencies, its
+        gauge-fixed copy and the four sector reflections of
+        :func:`gap_sector_weights`, ``6 g(c)``, plus the axis's two uniform
+        matrices ``2 x 16 c (n_F + 1)``, next to the vertex in (r, tau), G2
+        and two node gaps.
 
     Every stage adds ``4 T(1)`` (the S and C matrices and the two static
     slices) and 1 MiB (k grids, tables, interpreter objects).
-    ``raw_nd`` ``None`` assumes the spin-orbital layout (the larger load).
+    ``raw_nd`` ``None`` assumes the reduced-FLEX layout ``2 norb``.
     Returns a dict of stage name -> bytes."""
     eli_param = eli_param or {}
     nd2 = norb ** 2
@@ -794,9 +813,7 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
         return 16 * nd2 * Nk * m
 
     raw = 2 * norb if raw_nd is None else int(raw_nd)
-    # norb = 2: nd = 4 is both layouts and the archive's convention decides
-    # (_expand_flex_chi), so the expansion is counted
-    R = 0 if (raw == nd2 and norb != 2) else 16 * raw * raw * Nk * nmat
+    R = 16 * raw * raw * Nk * nmat
     seed = 1 if eli_param.get("seed_eigenvector") else 0
     stages = {"load": 2 * T(nmat) + g(nmat) + 2 * R}
     if ir_nodes is None:
@@ -810,19 +827,28 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
         })
     else:
         nB, nF, nt = (int(x) for x in ir_nodes)
-        if nmat > max(nB, nF):          # uniform archives are fitted first
+        c = int(config_nmat) if config_nmat is not None else nmat
+        if ir_file_nodes is None:       # uniform archives are fitted first
             stages["compress"] = (3 * T(nmat) + g(nmat)
                                   + int(1.25 * min(T(nmat), _IR_COMPRESS_CHUNK))
                                   + T(nB))
+        else:                           # stored nodes refit onto the run's
+            fB, fF = (int(x) for x in ir_file_nodes)
+            stages["refit"] = 5 * T(fB) + g(fF) + 2 * T(nB)
         # the IR kernel runs on n_tau points: its workspace in n_F vectors
         W = int(np.ceil(_KERNEL_WORK_VECS * nt / max(nF, 1))) + 2
         E = eigen_work_vectors(nd2 * Nk * nF, eli_param, ir_work=W)
+        axis_mats = 2 * 16 * c * (nF + 1)
         stages.update({
             "vertex": 3 * T(nB) + g(nF),
             "pair bubble": T(nB) + T(nF) + 2 * g(nF),
             "transform": 2 * T(nB) + T(nF) + 3 * T(nt) + g(nF),
             "eigen solve": T(nt) + T(nF) + g(nF) * (1 + seed + E),
+            "output": T(nt) + T(nF) + 2 * g(nF) + 6 * g(c) + axis_mats,
         })
+        if seed:
+            stages["seed"] = (T(nB) + T(nF) + g(nF) + int(2.25 * g(c))
+                              + axis_mats)
     # every stage also holds small arrays: the S and C matrices and the two
     # static slices of the pole check (4 T(1)), plus 1 MiB for the k grids,
     # the interaction tables and interpreter objects
@@ -831,11 +857,12 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
 
 
 def estimate_memory_bytes(norb, Nk, nmat, eli_param=None, raw_nd=None,
-                          ir_nodes=None):
+                          ir_nodes=None, config_nmat=None, ir_file_nodes=None):
     """Estimated host peak of the on-site dynamic solve: the largest stage of
     :func:`dynamic_memory_stages` (the arguments are documented there)."""
-    return max(dynamic_memory_stages(norb, Nk, nmat, eli_param=eli_param,
-                                     raw_nd=raw_nd, ir_nodes=ir_nodes).values())
+    return max(dynamic_memory_stages(
+        norb, Nk, nmat, eli_param=eli_param, raw_nd=raw_nd, ir_nodes=ir_nodes,
+        config_nmat=config_nmat, ir_file_nodes=ir_file_nodes).values())
 
 
 #: where the process's cgroup tree is mounted and where the kernel lists the
@@ -954,24 +981,32 @@ def _cgroup_available_bytes(root=None, proc_cgroup=None):
     return best
 
 
+#: the bound of the last available-memory line logged at INFO; repeated
+#: queries with the same bound (the bond path asks per channel) log at DEBUG
+_LAST_BOUND_LOGGED = [None]
+
+
 def _available_memory():
     """The memory the guards may plan with now, and where that figure came
     from: the smaller of the node's available memory and the room left under
     the process's cgroup limit (:func:`_cgroup_available_bytes`). Logged at
-    INFO with the bound that was used."""
+    INFO with the bound that was used the first time that bound is used in
+    the process, at DEBUG afterwards."""
     node = int(_node_available_bytes())
     cgroup = _cgroup_available_bytes()
     if cgroup is not None and cgroup[0] < node:
         source = "the cgroup limit {} minus its usage".format(cgroup[1])
         avail = int(cgroup[0])
-        logger.info("available memory %.2f GiB, bounded by %s (node available "
-                    "%.2f GiB)", avail / 2**30, source, node / 2**30)
+        detail = "node available {:.2f} GiB".format(node / 2**30)
     else:
         source = "the node's available memory"
         avail = node
-        logger.info("available memory %.2f GiB, bounded by %s (%s)", avail / 2**30,
-                    source, "no cgroup memory limit found" if cgroup is None else
-                    "cgroup room {:.2f} GiB under {}".format(cgroup[0] / 2**30, cgroup[1]))
+        detail = ("no cgroup memory limit found" if cgroup is None else
+                  "cgroup room {:.2f} GiB under {}".format(cgroup[0] / 2**30, cgroup[1]))
+    level = logging.DEBUG if _LAST_BOUND_LOGGED[0] == source else logging.INFO
+    _LAST_BOUND_LOGGED[0] = source
+    logger.log(level, "available memory %.2f GiB, bounded by %s (%s)",
+               avail / 2**30, source, detail)
     return avail, source
 
 
@@ -1024,12 +1059,14 @@ GUARD_REMEDY = (
 
 
 def check_memory(norb, Nk, nmat, mem_limit_gb=None, eli_param=None, raw_nd=None,
-                 ir_nodes=None):
+                 ir_nodes=None, config_nmat=None, ir_file_nodes=None):
     """Refuse a dynamic on-site run whose estimated host peak
     (:func:`estimate_memory_bytes`) exceeds ``[eliashberg] mem_limit_gb``
     (default: 80 % of :func:`_available_memory`; 0 disables the guard)."""
     stages = dynamic_memory_stages(norb, Nk, nmat, eli_param=eli_param,
-                                   raw_nd=raw_nd, ir_nodes=ir_nodes)
+                                   raw_nd=raw_nd, ir_nodes=ir_nodes,
+                                   config_nmat=config_nmat,
+                                   ir_file_nodes=ir_file_nodes)
     need = max(stages.values())
     logger.info("dynamic Eliashberg memory by stage (GiB): %s", ", ".join(
         "{} {:.2f}".format(k, v / 2**30) for k, v in stages.items()))
@@ -1233,19 +1270,27 @@ def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
         # silently undersize the guard here. Unreadable files fall back to
         # the conservative config Nmat.
         counts = []
-        for path, is_native in ((chi_s_path, native.get("chis")),
-                                (chi_c_path, native.get("chic")),
-                                (green_path, native.get("green"))):
+        per_file = {}
+        for key, path, is_native in (("chis", chi_s_path, native.get("chis")),
+                                     ("chic", chi_c_path, native.get("chic")),
+                                     ("green", green_path, native.get("green"))):
             if is_native:
                 try:
                     with np.load(path) as d:
                         counts.append(int(np.asarray(d["ir_freq_n"]).size))
+                        per_file[key] = counts[-1]
                 except Exception:
                     pass
         file_nmat = max(counts) if counts else cfg_nmat
+        # the stored node counts of the bosonic (chi) and fermionic (G)
+        # archives, for the refit stage of the memory estimate
+        ir_file_nodes = (max([per_file.get("chis", 0), per_file.get("chic", 0)])
+                         or file_nmat, per_file.get("green", file_nmat))
     # the estimate follows the stages of solve_dynamic: the raw archive layout
     # sets the load, the run's IR nodes (``ir_axes = (axF, axB)``) the stages
     # after the fit
+    if not any_native:
+        ir_file_nodes = None
     ir_nodes = None
     if allow_ir and ir_axes is not None:
         axF_, axB_ = ir_axes
@@ -1254,7 +1299,8 @@ def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
                  input_dict["eliashberg"].get("mem_limit_gb"),
                  eli_param=input_dict["eliashberg"],
                  raw_nd=_npz_freq_size(chi_s_path, ("chiq_s", "chiq"), axis=-1),
-                 ir_nodes=ir_nodes)
+                 ir_nodes=ir_nodes, config_nmat=cfg_nmat,
+                 ir_file_nodes=ir_file_nodes)
 
     # reuse the exact static path/name/convention/spin-orbital-expansion logic
     if allow_ir:
@@ -2610,6 +2656,10 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                             "\"iteration\" to avoid the extra solve",
                             logger_label, num_eigenvalues, pairing_type,
                             leading_re)
+                    # the first solve's eigenvectors (ARPACK's and their
+                    # reordered copy) are replaced by the re-solve's: drop
+                    # them so they are not held through it (issue #393)
+                    vecs_all = sigma_flat = info = vals_arr = None
                     eigenvalue, sigma_flat, info = _solve_leading(
                         make_operator, vec_size, eigenvalue_method,
                         num_eigenvalues=num_eigenvalues,
