@@ -1097,9 +1097,14 @@ that has no effect under the current settings.
   32-core allocation; ``-1`` takes every core the operating system
   reports, which can exceed a batch-system allocation). The worker cap
   described below also applies to the host-side bond dressing of
-  ``longitudinal_bond_channels``, where ``-1`` means every core before the
-  cap. FLEX logs the resolved value at the start of a CPU run, in the line
-  ``CPU threads: fft_workers = ..., RPA solve pool: up to ... workers``.
+  ``longitudinal_bond_channels``. A negative value follows ``scipy.fft``
+  for the FFTs and the bond dressing alike: ``-k`` uses the number of cores
+  plus 1 minus ``k`` (``-1`` every core, ``-2`` one fewer), for ``k`` up to
+  the number of cores; ``0`` and values below minus the number of cores
+  are refused. FLEX logs the resolved value at the start of the run, in
+  the line ``CPU threads: fft_workers = ..., RPA solve pool: up to ...
+  workers`` (on the GPU, with bond channels, as the threads of the
+  host-side conditioning guard).
 
   The other CPU thread setting of RPA and FLEX is the environment variable
   ``HWAVE_RPA_THREADS``: the number of threads of the batched RPA solve

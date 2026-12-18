@@ -450,6 +450,33 @@ class TestFlexLogsTheThreadSettings(_CapReset):
         with mock.patch("os.cpu_count", return_value=cores):
             return solver._fft_workers_text()
 
+    def test_negative_workers_resolve_by_scipys_rule(self):
+        with mock.patch.object(tl.os, "cpu_count", return_value=8):
+            self.assertEqual(tl._resolve_workers(-1), 8)
+            self.assertEqual(tl._resolve_workers(-2), 7)
+            self.assertEqual(tl._resolve_workers(-8), 1)
+            self.assertEqual(tl._resolve_workers(5), 5)
+            self.assertEqual(tl._resolve_workers(None), 1)
+            for bad in (0, -9):
+                with self.subTest(workers=bad):
+                    with self.assertRaisesRegex(ValueError, "fft_workers"):
+                        tl._resolve_workers(bad)
+
+    def test_svdvals_runs_with_minus_two(self):
+        rng = np.random.default_rng(3)
+        a = rng.standard_normal((300, 5, 5)) + 3.0 * np.eye(5)
+        with mock.patch.object(tl.os, "cpu_count", return_value=4):
+            got = tl.svdvals(a, workers=-2, min_rows=1)
+        np.testing.assert_allclose(got, np.linalg.svd(a, compute_uv=False),
+                                   rtol=1e-10, atol=1e-13)
+
+    def test_log_text_matches_the_worker_count_used(self):
+        for fw in (-1, -2, -8, 3):
+            with self.subTest(fft_workers=fw), \
+                    mock.patch.object(tl.os, "cpu_count", return_value=8):
+                text = self._text(fw, 8)
+                self.assertEqual(int(text.split()[0]), tl._resolve_workers(fw))
+
     def test_negative_values_follow_scipy_and_are_not_invented(self):
         self.assertEqual(self._text(-1, 8), "8 (from -1)")
         self.assertEqual(self._text(-8, 8), "1 (from -8)")       # -cpu_count: one core

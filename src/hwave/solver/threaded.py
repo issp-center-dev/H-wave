@@ -219,15 +219,26 @@ def single_blas_thread():
             yield
 
 
+def resolve_scipy_workers(workers):
+    """A worker count by SciPy's rule (``scipy.fft``'s ``workers``): a
+    positive value as given, ``-k`` as ``cpu_count + 1 - k`` for
+    ``1 <= k <= cpu_count``; ``0`` and anything below ``-cpu_count`` raise
+    ``ValueError`` naming ``fft_workers``, the setting these come from.
+    Shared with the FLEX start-up log line, so the two cannot drift."""
+    workers = int(workers)
+    ncpu = os.cpu_count() or 1
+    if workers >= 1:
+        return workers
+    if -ncpu <= workers <= -1:
+        return ncpu + 1 + workers
+    raise ValueError("fft_workers must be a positive integer or -k with 1 <= k <= {} "
+                     "(the number of cores; -1 is every core); got {}".format(ncpu, workers))
+
+
 def _resolve_workers(workers):
     if workers is None:
         return 1
-    workers = int(workers)
-    if workers == -1:
-        return os.cpu_count() or 1
-    if workers < 1:
-        raise ValueError("workers must be None, -1 or a positive integer; got {}".format(workers))
-    return workers
+    return resolve_scipy_workers(workers)
 
 
 def _effective_workers(workers):

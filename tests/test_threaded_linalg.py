@@ -172,9 +172,15 @@ class TestHelpersEqualSerial(unittest.TestCase):
             tl.threadpool_limits, tl._warned = saved
 
     def test_invalid_worker_count_is_refused(self):
+        # SciPy's rule (issue #391): -k is cpu_count + 1 - k for 1 <= k <= cpu_count;
+        # 0 and anything below -cpu_count are refused, naming the setting
         a = _stack(8, 3)
-        with self.assertRaises(ValueError):
-            tl.solve(a, a, workers=-2)
+        from unittest import mock
+        with mock.patch.object(tl.os, "cpu_count", return_value=8):
+            for bad in (0, -9, -20):
+                with self.subTest(workers=bad):
+                    with self.assertRaisesRegex(ValueError, "fft_workers"):
+                        tl.solve(a, a, workers=bad)
 
     def test_small_stacks_stay_in_one_chunk(self):
         self.assertEqual(len(tl._row_slices(10, 8, 256)), 1)

@@ -1228,14 +1228,17 @@ class FLEX(RPA):
             self.calc_scheme, self._scheme_resolution))
 
     def _fft_workers_text(self):
-        """``fft_workers`` for the log: a negative value resolved by SciPy's
-        rule (``-k`` is ``cpu_count + 1 - k`` for ``1 <= k <= cpu_count``),
-        anything else as given (the FFT call keeps its own handling)."""
+        """``fft_workers`` for the log, resolved by the rule the solver uses
+        (:func:`hwave.solver.threaded.resolve_scipy_workers`, SciPy's: ``-k``
+        is ``cpu_count + 1 - k`` for ``1 <= k <= cpu_count``); a value that
+        rule refuses is logged as given, and refused where it is used."""
+        from hwave.solver.threaded import resolve_scipy_workers
         fw = int(self.fft_workers)
-        ncpu = os.cpu_count() or 1
-        if -ncpu <= fw <= -1:
-            return "{} (from {})".format(ncpu + 1 + fw, fw)
-        return str(fw)
+        try:
+            used = resolve_scipy_workers(fw)
+        except ValueError:
+            return str(fw)          # refused where it is used; the log does not decide
+        return str(used) if fw >= 1 else "{} (from {})".format(used, fw)
 
     def _log_cpu_threads(self, gpu_active):
         """One INFO line with the CPU thread settings of the run, which are
