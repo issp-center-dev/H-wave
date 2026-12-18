@@ -795,9 +795,16 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
         ``2.25 g(c)``, next to the vertex, G2 and the start gap;
       - ``output``: the gap densified to the ``c`` uniform frequencies, its
         gauge-fixed copy and the four sector reflections of
-        :func:`gap_sector_weights`, ``6 g(c)``, plus the axis's two uniform
-        matrices ``2 x 16 c (n_F + 1)``, next to the vertex in (r, tau), G2
-        and two node gaps.
+        :func:`gap_sector_weights`, ``6 g(c)``, next to the vertex in
+        (r, tau), G2 and two node gaps;
+      - the uniform-grid matrices the axes cache (``ir_nodes`` may carry the
+        basis sizes ``L_B, L_F`` as its 4th and 5th entries): bosonic
+        ``16 c (4 L_B + 1)`` and fermionic ``32 c L_F``, plus ``4.5 x 16 c
+        L_B`` (bosonic) or ``3 x 16 c L_F`` (fermionic) while a pair is built.
+        With uniform archives the fit builds both, so the compress stage
+        carries both and the larger build, and every later stage both; with
+        IR-native archives the seed builds the fermionic pair, or the output
+        does before its densified gap exists.
 
     Every stage adds ``4 T(1)`` (the S and C matrices and the two static
     slices) and 1 MiB (k grids, tables, interpreter objects).
@@ -826,29 +833,52 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
             "eigen solve": 2 * T(m) + g(m) * (1 + seed + E),
         })
     else:
-        nB, nF, nt = (int(x) for x in ir_nodes)
+        nB, nF, nt = (int(x) for x in ir_nodes[:3])
+        # the basis sizes (default: the node counts, which are L or L + 1)
+        LB, LF = ((int(ir_nodes[3]), int(ir_nodes[4])) if len(ir_nodes) >= 5
+                  else (nB, nF))
         c = int(config_nmat) if config_nmat is not None else nmat
+        # Uniform-grid matrices the IR axes cache (IRAxis.uniform_matrices,
+        # complex, kept with the axes for the rest of the solve): the bosonic
+        # fit with the constant column and its evaluation, 16 c (2 L_B + 1),
+        # and the plain bosonic pair of the fit's residual check, 32 c L_B
+        # (both built by the fit of uniform archives); the fermionic pair,
+        # 32 c L_F, built by the fit of G, of a seed or by the densified
+        # output. Building a pair holds more for its guarded pseudo-inverse:
+        # up to 4.5 x 16 c L_B for the bosonic fit with the constant column,
+        # 3 x 16 c L_F for a fermionic pair (measured, tracemalloc).
+        mat_B = 16 * c * (4 * LB + 1)
+        mat_F = 32 * c * LF
+        build_F = 3 * 16 * c * LF
+        build = max(int(4.5 * 16 * c * LB), build_F)
         if ir_file_nodes is None:       # uniform archives are fitted first
             stages["compress"] = (3 * T(nmat) + g(nmat)
                                   + int(1.25 * min(T(nmat), _IR_COMPRESS_CHUNK))
-                                  + T(nB))
+                                  + T(nB) + mat_B + mat_F + build)
+            resident = mat_B + mat_F    # from the fit on, to the end
+            seed_mats = 0
+            out_extra = 6 * g(c)
         else:                           # stored nodes refit onto the run's
             fB, fF = (int(x) for x in ir_file_nodes)
             stages["refit"] = 5 * T(fB) + g(fF) + 2 * T(nB)
+            resident = 0
+            # the seed's fit or the output builds the fermionic pair; the
+            # output builds it before the densified gap exists
+            seed_mats = mat_F + build_F
+            out_extra = max(6 * g(c), build_F) + mat_F
         # the IR kernel runs on n_tau points: its workspace in n_F vectors
         W = int(np.ceil(_KERNEL_WORK_VECS * nt / max(nF, 1))) + 2
         E = eigen_work_vectors(nd2 * Nk * nF, eli_param, ir_work=W)
-        axis_mats = 2 * 16 * c * (nF + 1)
         stages.update({
-            "vertex": 3 * T(nB) + g(nF),
-            "pair bubble": T(nB) + T(nF) + 2 * g(nF),
-            "transform": 2 * T(nB) + T(nF) + 3 * T(nt) + g(nF),
-            "eigen solve": T(nt) + T(nF) + g(nF) * (1 + seed + E),
-            "output": T(nt) + T(nF) + 2 * g(nF) + 6 * g(c) + axis_mats,
+            "vertex": 3 * T(nB) + g(nF) + resident,
+            "pair bubble": T(nB) + T(nF) + 2 * g(nF) + resident,
+            "transform": 2 * T(nB) + T(nF) + 3 * T(nt) + g(nF) + resident,
+            "eigen solve": T(nt) + T(nF) + g(nF) * (1 + seed + E) + resident,
+            "output": T(nt) + T(nF) + 2 * g(nF) + out_extra + resident,
         })
         if seed:
             stages["seed"] = (T(nB) + T(nF) + g(nF) + int(2.25 * g(c))
-                              + axis_mats)
+                              + resident + seed_mats)
     # every stage also holds small arrays: the S and C matrices and the two
     # static slices of the pole check (4 T(1)), plus 1 MiB for the k grids,
     # the interaction tables and interpreter objects
@@ -1294,7 +1324,7 @@ def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
     ir_nodes = None
     if allow_ir and ir_axes is not None:
         axF_, axB_ = ir_axes
-        ir_nodes = (axB_.n_freq, axF_.n_freq, axF_.n_tau)
+        ir_nodes = (axB_.n_freq, axF_.n_freq, axF_.n_tau, axB_.L, axF_.L)
     check_memory(norb, Nx * Ny * Nz, file_nmat,
                  input_dict["eliashberg"].get("mem_limit_gb"),
                  eli_param=input_dict["eliashberg"],

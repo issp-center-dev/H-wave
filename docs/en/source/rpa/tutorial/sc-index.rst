@@ -2093,7 +2093,7 @@ eigenvalues), e.g. 47 for :math:`k = 10` and 34 for :math:`k = 2`;
 :math:`n_{cv} + 12` plus the inner solver's workspace (GMRES 26, LGMRES 80,
 BiCGSTAB 8). When the operator has at most 2000 dimensions, the dense
 fallback of a failed ARPACK solve (:math:`4n` vectors of length :math:`n`, at
-most about 256 MiB) is counted too. Every stage adds the S and C matrices,
+most about 244 MiB) is counted too. Every stage adds the S and C matrices,
 the two static slices of the pole check and 1 MiB.
 
 On the IR basis, uniform archives are fitted first (``compress``:
@@ -2103,9 +2103,14 @@ tensors on the IR nodes only. Two stages scale with the configured ``Nmat``
 :math:`N_c` (the output grid) rather than the nodes: the fit of a
 ``seed_eigenvector`` (``seed``, :math:`2.25\, T_2(N_c)`) and the densified
 output gap with its gauge-fixed copy and four sector reflections
-(``output``, :math:`6\, T_2(N_c)`). For IR runs the peak is usually the fit
-of uniform archives, or the output stage for IR-native archives with a large
-``Nmat``.
+(``output``, :math:`6\, T_2(N_c)`). The IR axes also keep the fit and
+evaluation matrices of the uniform grid for the rest of the solve, complex
+and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
+(:math:`16\, N_c (4 L_B + 1)` bytes) and the fermionic pair
+(:math:`32\, N_c L_F` bytes), with IR-native archives the fermionic pair
+only; with one orbital, a small k grid and a large ``Nmat`` they can
+dominate. For IR runs the peak is usually the fit of uniform archives, or the
+output stage for IR-native archives with a large ``Nmat``.
 
 Measured with ``tracemalloc`` (1 to 4 orbitals; uniform, IR and IR-native
 archives; arnoldi with ``num_eigenvalues`` 2 and 10, the re-solve for the
@@ -2114,7 +2119,7 @@ and about 1.3 times the measured peak. It is known to be higher in two
 cases: a kernel that conserves the channel's frequency parity (e.g. one
 orbital) is solved on the projected sector, where the estimate can be about
 twice the peak; and small IR runs, where the dense-fallback term (at most
-about 256 MiB) dominates.
+about 244 MiB) dominates.
 
 For a 4-orbital model with :math:`16 \times 16 \times 4` k points and
 ``Nmat = 2048``, :math:`T_4 = 8` GiB: the stages are load 20.52, vertex 24.52,

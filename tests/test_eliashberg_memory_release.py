@@ -459,22 +459,34 @@ def test_ir_stage_formulas_pinned_by_hand():
         return 16 * norb ** 2 * Nk * m
 
     small = 4 * T(1) + 2 ** 20
-    st = ed.dynamic_memory_stages(norb, Nk, 1024, raw_nd=4, ir_nodes=(15, 14, 14))
+    st = ed.dynamic_memory_stages(norb, Nk, 1024, raw_nd=4,
+                                  ir_nodes=(15, 14, 14, 15, 14))
+    # the axes' cached uniform-grid matrices: bosonic with and without the
+    # constant column, fermionic, and one pair being built
+    mats = 16 * 1024 * (4 * 15 + 1) + 32 * 1024 * 14
+    build = max(int(4.5 * 16 * 1024 * 15), 3 * 16 * 1024 * 14)
     # the uniform chi_s, chi_c, G; the contiguous copy of one channel; the
     # chunk buffers (one chunk = the whole tensor here); the bosonic nodes
-    assert st["compress"] == 3 * T(1024) + g(1024) + int(1.25 * T(1024)) + T(15) + small
+    assert st["compress"] == (3 * T(1024) + g(1024) + int(1.25 * T(1024))
+                              + T(15) + mats + build + small)
     assert "refit" not in st and "seed" not in st
     assert st["output"] == (T(14) + T(14) + 2 * g(14) + 6 * g(1024)
-                            + 2 * 16 * 1024 * 15 + small)
+                            + mats + small)
+    assert st["vertex"] == 3 * T(15) + g(14) + mats + small
     nat = ed.dynamic_memory_stages(
         norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,
         ir_file_nodes=(17, 18), eli_param={"seed_eigenvector": "seed.npz"})
     assert "compress" not in nat
     assert nat["refit"] == 5 * T(17) + g(18) + 2 * T(15) + small
-    assert nat["output"] == (T(14) + T(14) + 2 * g(14) + 6 * g(4096)
-                             + 2 * 16 * 4096 * 15 + small)
+    # native: only the fermionic pair (32 c L_F), built by the seed (with
+    # its 3 x 16 c L_F pseudo-inverse buffers) or by the output before the
+    # densified gap exists
+    pair, build_F = 32 * 4096 * 14, 3 * 16 * 4096 * 14
+    assert nat["output"] == (T(14) + T(14) + 2 * g(14)
+                             + max(6 * g(4096), build_F) + pair + small)
     assert nat["seed"] == (T(15) + T(14) + g(14) + int(2.25 * g(4096))
-                           + 2 * 16 * 4096 * 15 + small)
+                           + pair + build_F + small)
+    assert nat["vertex"] == 3 * T(15) + g(14) + small
     assert ed.estimate_memory_bytes(
         norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,
         ir_file_nodes=(17, 18)) == nat["output"]
@@ -550,3 +562,27 @@ def test_bound_line_is_logged_once_per_bound(tmp_path, monkeypatch, caplog):
         monkeypatch.setattr(ed, "_node_available_bytes", lambda: 2 * GIB)
         ed._available_ram_bytes()
         assert len(info_lines()) == 2
+
+
+@pytest.mark.skipif(not _HAVE_SPARSE_IR, reason="sparse-ir not installed")
+def test_estimate_covers_ir_axis_matrices_of_a_large_uniform_grid(tmp_path):
+    """Uniform archives on the IR basis with one orbital, a small k grid and
+    a large Nmat: the fit and evaluation matrices the IR axes cache for the
+    uniform grid (O(Nmat L) each) dominate, and the estimate covers them."""
+    from tests.test_eliashberg_dynamic import _write_symmetric_flex_fixture
+    import pathlib
+    nmat = 16384
+    _write_symmetric_flex_fixture(pathlib.Path(tmp_path), nmat=nmat, Nx=2, Ny=2)
+    inp = {"mode": {"param": {"T": 0.5, "CellShape": [2, 2, 1],
+                              "SubShape": [1, 1, 1], "Nmat": nmat,
+                              "filling": 0.5}},
+           "file": {"input": {"interaction": {
+               "path_to_input": "tests/rpa/input", "Geometry": "geom.dat",
+               "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat"}},
+               "output": {"path_to_output": str(tmp_path)}},
+           "eliashberg": {"chi0q_mode": "flex", "frequency": "dynamic",
+                          "pairing_type": "singlet", "solver_mode": "eigenvalue",
+                          "num_eigenvalues": 2, "matsubara_basis": "ir",
+                          "ir_wmax": 12.0}}
+    est, peak = _measure(inp)
+    assert est >= peak, (est, peak)
