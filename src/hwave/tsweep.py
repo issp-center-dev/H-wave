@@ -190,24 +190,37 @@ class LeadingEig(tuple):
         1 when the file carries the seed-tracked-branch note of a seeded
         shift-invert run (``SEED_BRANCH_NOTE``), 0 when it records an
         ``eigenvalue_selection`` but no such note, -1 when it records
-        neither (undetermined).
+        neither (undetermined);
+    ``rpa_past_pole``
+        1 when the file's header records ``rpa_past_pole = true`` (the run
+        is past the static RPA pole, issue #397), 0 when it records
+        ``false``, else -1: the writers add the key only past the pole, so a
+        file without it may be below the pole or predate the check.
 
     It unpacks and compares as the historical 3-tuple."""
 
     def __new__(cls, re, im, match, sector_selection=SELECTION_UNKNOWN,
-                eigenvalue_selection=SELECTION_UNKNOWN, seed_branch=-1):
+                eigenvalue_selection=SELECTION_UNKNOWN, seed_branch=-1,
+                rpa_past_pole=-1):
         self = super().__new__(cls, (re, im, match))
         self.sector_selection = sector_selection
         self.eigenvalue_selection = eigenvalue_selection
         self.seed_branch = seed_branch
+        self.rpa_past_pole = rpa_past_pole
         return self
 
     def __reduce__(self):
-        # all six constructor arguments, so pickle (every protocol),
+        # all seven constructor arguments, so pickle (every protocol),
         # copy.copy and copy.deepcopy rebuild the attributes too
         return (type(self), tuple(self) + (self.sector_selection,
                                            self.eigenvalue_selection,
-                                           self.seed_branch))
+                                           self.seed_branch,
+                                           self.rpa_past_pole))
+
+
+#: the static RPA pole flag of the FLEX archives and the eigenvalue files
+#: (issues #345, #397), written only past the pole
+_POLE_KEY = "rpa_past_pole"
 
 
 def _header_token(value):
@@ -225,8 +238,11 @@ def parse_leading_eig(path):
     The returned :class:`LeadingEig` also carries the ``sector_selection``,
     ``eigenvalue_selection`` and ``seed_branch`` recorded in the file's
     header (issue #399; ``"unknown"`` / -1 when the file does not record
-    them). A ``match`` of 1 with ``sector_selection = combined_parity`` is
-    the combined-parity fallback, not an even-frequency channel match.
+    them) and its static RPA pole flag ``rpa_past_pole`` (1 for a
+    ``# rpa_past_pole`` line set to ``true``, 0 for ``false``, -1 when the
+    header has no such line). A ``match`` of 1 with
+    ``sector_selection = combined_parity`` is the combined-parity fallback,
+    not an even-frequency channel match.
 
     Raises ``ValueError`` when the file records ``eigen_converged = false`` or
     the leading eigenpair is not finite: such a rung has no eigenvalue, and
@@ -237,12 +253,21 @@ def parse_leading_eig(path):
     leading = None
     sector = eig_sel = None
     seed_note = False
+    past_pole = -1
     for line in open(path, encoding="utf-8"):
         s = line.strip()
         if s.startswith("#"):
             body = s.lstrip("#").strip()
             if body == SEED_BRANCH_NOTE:
                 seed_note = True
+            # the static RPA pole flag: '# rpa_past_pole = true' (static
+            # writer) or '# rpa_past_pole=true' (dynamic writer)
+            if body.startswith(_POLE_KEY):
+                rest = body[len(_POLE_KEY):]
+                if rest[:1] in ("=", ":", " "):
+                    value = rest.strip(" =:").lower()
+                    past_pole = (1 if value == "true"
+                                 else 0 if value == "false" else past_pole)
             for key in ("sector_selection", "eigenvalue_selection"):
                 if body.startswith(key):
                     rest = body[len(key):]
@@ -285,17 +310,18 @@ def parse_leading_eig(path):
         return LeadingEig(re, im, match,
                           sector if sector is not None else SELECTION_UNKNOWN,
                           eig_sel if eig_sel is not None else SELECTION_UNKNOWN,
-                          seed_branch)
+                          seed_branch, past_pole)
     raise ValueError("no leading (index 0) eigenpair row in %s" % path)
 
 
-# Columns 10-12 (issue #399) are appended after the nine historical ones, so
-# position-based readers of those are unaffected; a summary written before
-# them has nine columns and is still read (read_summary_rows).
+# Columns 10-12 (issue #399) and column 13 (rpa_past_pole) are appended after
+# the nine historical ones, so position-based readers of those are
+# unaffected; a summary written before them has nine or twelve columns and is
+# still read (read_summary_rows).
 _SUMMARY_HEADER = (
     "# idx  T  status  error_stage  Re_lambda  Im_lambda  "
     "parity_match  flex_converged  flex_iter  "
-    "sector_selection  eigenvalue_selection  seed_branch\n"
+    "sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole\n"
     "# This header spans several '#' lines: skip every '#' line, not a "
     "fixed number of lines.\n"
     "# sector_selection: channel | combined_parity | none from the rung's "
@@ -309,9 +335,15 @@ _SUMMARY_HEADER = (
     "no eigenvalue.\n"
     "# seed_branch: 1 = a seeded shift-invert run reported the seed-tracked "
     "branch (not necessarily the largest real part), 0 = not, "
-    "-1 = undetermined or no eigenvalue.\n")
+    "-1 = undetermined or no eigenvalue.\n"
+    "# rpa_past_pole: 1 = the rung's FLEX run or its eigenvalue file flags "
+    "a state past the static RPA pole (do not use its lambda), 0 = the "
+    "FLEX check ran and every channel is below the pole, and the eigenvalue "
+    "file does not flag it, -1 = unknown (the check could not run, no FLEX "
+    "result, or a resumed rung whose files carry no flag).\n")
 _SUMMARY_NCOL_LEGACY = 9
-_SUMMARY_NCOL = 12
+_SUMMARY_NCOL_SELECTION = 12
+_SUMMARY_NCOL = 13
 
 
 def _atomic_write_text(path, text):
@@ -343,14 +375,36 @@ def _atomic_write_text(path, text):
 def write_summary(path, rows):
     lines = [_SUMMARY_HEADER]
     for r in rows:
-        lines.append("%d %.12g %s %s %.6f %.6f %d %d %d %s %s %d\n" % (
+        lines.append("%d %.12g %s %s %.6f %.6f %d %d %d %s %s %d %d\n" % (
             r["idx"], r["T"], r["status"], r["error_stage"],
             r["re"], r["im"], r["match"],
             r["flex_converged"], r["flex_iter"],
             r.get("sector_selection", SELECTION_NO_EIGENVALUE),
             r.get("eigenvalue_selection", SELECTION_NO_EIGENVALUE),
-            r.get("seed_branch", -1)))
+            r.get("seed_branch", -1), r.get("rpa_past_pole", -1)))
     _atomic_write_text(path, "".join(lines))
+
+
+def _summary_schema(lines):
+    """The column count whose 13th column is the flag (``_SUMMARY_NCOL``)
+    or ``_SUMMARY_NCOL_SELECTION``, decided once for the whole file before
+    any row is read: the 13-column schema only when the file has a
+    column-name line (``# idx ...``), every such line is the same, and it
+    names ``rpa_past_pole`` as exactly its 13th column. A file without one,
+    or with conflicting ones, may carry a downstream field in column 13,
+    so its flag is not trusted (-1, which a resume back-fills)."""
+    headers = set()
+    for line in lines:
+        s = line.strip()
+        if s.startswith("#"):
+            names = s.lstrip("#").split()
+            if names[:1] == ["idx"]:
+                headers.add(tuple(names))
+    if len(headers) == 1:
+        names = next(iter(headers))
+        if len(names) > 12 and names[12] == _POLE_KEY:
+            return _SUMMARY_NCOL
+    return _SUMMARY_NCOL_SELECTION
 
 
 def read_summary_rows(path):
@@ -366,13 +420,22 @@ def read_summary_rows(path):
     A row of 9-11 columns (a summary written before the selection columns
     of issue #399, possibly with trailing downstream fields) is read as the
     historical nine, with ``sector_selection`` and ``eigenvalue_selection``
-    ``"unknown"`` and ``seed_branch`` -1; a row of 12 or more columns is
-    read from its first 12. Trailing fields are ignored, as before."""
+    ``"unknown"`` and ``seed_branch`` -1; a row of 12 columns is read with
+    ``rpa_past_pole`` -1 (unknown); a row of 13 or more columns is read from
+    its first 13 when the file's column-name header line (``# idx ...``)
+    names ``rpa_past_pole`` as its 13th column. The schema is decided once
+    for the whole file (:func:`_summary_schema`): a summary without such a
+    line, with conflicting ones, or naming the flag elsewhere may carry a
+    downstream field in column 13, which is then ignored
+    (``rpa_past_pole`` -1). Trailing fields are ignored, as before."""
     rows = []
     if not os.path.exists(path):
         return rows
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    ncol = _summary_schema(lines)
     expected = 0
-    for line in open(path, encoding="utf-8"):
+    for line in lines:
         s = line.strip()
         if not s or s.startswith("#"):
             continue
@@ -384,13 +447,19 @@ def read_summary_rows(path):
                 idx=int(c[0]), T=float(c[1]), status=c[2], error_stage=c[3],
                 re=float(c[4]), im=float(c[5]), match=int(c[6]),
                 flex_converged=int(c[7]), flex_iter=int(c[8]))
-            if len(c) >= _SUMMARY_NCOL:
+            if len(c) >= _SUMMARY_NCOL_SELECTION:
                 row.update(sector_selection=c[9], eigenvalue_selection=c[10],
                            seed_branch=int(c[11]))
             else:
                 row.update(sector_selection=SELECTION_UNKNOWN,
                            eigenvalue_selection=SELECTION_UNKNOWN,
                            seed_branch=-1)
+            row["rpa_past_pole"] = -1
+            if len(c) >= _SUMMARY_NCOL and ncol >= _SUMMARY_NCOL:
+                flag = int(c[12])
+                if flag not in (-1, 0, 1):
+                    raise ValueError("rpa_past_pole = %r" % c[12])
+                row["rpa_past_pole"] = flag
         except ValueError:
             break
         if row["idx"] != expected:              # duplicate / out-of-order
@@ -584,6 +653,46 @@ def _npz_parseable(path, key):
         return False
 
 
+def _archive_past_pole(rout):
+    """Whether an ``.npz`` archive of a rung's output directory records the
+    static RPA pole flag: a 0-d ``True`` member ``rpa_past_pole`` (the
+    on-site chiq archives, issue #397; a dynamic gap archive) or
+    ``<prefix>_rpa_past_pole`` (the bond archives, issue #345). The members
+    are written only past the pole, so ``False`` means "not recorded", not
+    "below the pole". Only the directory of each archive and that one small
+    member are read; an unreadable archive is skipped."""
+    try:
+        names = sorted(os.listdir(rout))
+    except OSError:
+        return False
+    for name in names:
+        if not name.endswith(".npz"):
+            continue
+        try:
+            with np.load(os.path.join(rout, name), allow_pickle=False) as z:
+                for key in z.files:
+                    if key != _POLE_KEY and not key.endswith("_" + _POLE_KEY):
+                        continue
+                    flag = np.asarray(z[key])
+                    if (flag.shape == () and flag.dtype == np.bool_
+                            and bool(flag)):
+                        return True
+        except (OSError, ValueError, KeyError, EOFError):
+            continue
+    return False
+
+
+def _warn_past_pole(row, resumed=False):
+    """One WARNING for a rung past the static RPA pole, naming its T."""
+    if row.get("rpa_past_pole") == 1:
+        logger.warning(
+            "%srung %d T=%g is past the static RPA pole (rpa_past_pole = 1 in "
+            "the summary): its FLEX state, and any lambda computed from it, "
+            "describes no stable state; do not use this rung in a T_c or "
+            "phase-boundary analysis.", "resumed " if resumed else "",
+            row["idx"], row["T"])
+
+
 def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
                  seed_gap_on, sigma_name, gap_name, eig_name):
     """Longest contiguous prefix of completed rungs.
@@ -599,7 +708,12 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
     source (always a validated rung) for ``ladder[start_idx]``. A reused row
     without a recorded ``sector_selection`` (an older summary) gets the
     selection columns from its rung's eigenvalue file, or ``- - -1`` (no
-    eigenvalue) in a FLEX-only sweep."""
+    eigenvalue) in a FLEX-only sweep. A reused row whose ``rpa_past_pole``
+    is unknown (-1: a summary written before that column) is 1 when the
+    rung's eigenvalue file or FLEX archives record the pole flag, and stays
+    -1 otherwise: those keys are written only past the pole, so their
+    absence cannot tell a rung below the pole from one computed before the
+    check existed. A recorded 0 or 1 is kept."""
     prefix_rows, prev, start_idx = [], None, 0
     for idx, T in enumerate(ladder):
         row = old_by_idx.get(idx)
@@ -630,6 +744,13 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
             row = dict(row, sector_selection=lead.sector_selection,
                        eigenvalue_selection=lead.eigenvalue_selection,
                        seed_branch=lead.seed_branch)
+        if row.get("rpa_past_pole", -1) == -1:
+            flagged = _archive_past_pole(rout) or (
+                run_eli
+                and parse_leading_eig(os.path.join(rout, eig_name))
+                .rpa_past_pole == 1)
+            row = dict(row, rpa_past_pole=1 if flagged else -1)
+        _warn_past_pole(row, resumed=True)
         prefix_rows.append(row)
         start_idx = idx + 1
         prev = rout
@@ -762,7 +883,7 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                              flex_converged=-1, flex_iter=-1,
                              sector_selection=SELECTION_NO_EIGENVALUE,
                              eigenvalue_selection=SELECTION_NO_EIGENVALUE,
-                             seed_branch=-1))
+                             seed_branch=-1, rpa_past_pole=-1))
             write_summary(summary_path, rows)
             prev = rout
             continue
@@ -787,11 +908,17 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                    flex_converged=-1, flex_iter=-1,
                    sector_selection=SELECTION_NO_EIGENVALUE,
                    eigenvalue_selection=SELECTION_NO_EIGENVALUE,
-                   seed_branch=-1)
+                   seed_branch=-1, rpa_past_pole=-1)
         try:
             res = qlms.run(input_dict=flex_dict) or {}
             row["flex_converged"] = 1 if res.get("scf_converged") else 0
             row["flex_iter"] = int(res.get("scf_iterations", -1))
+            # the static RPA pole check of the FLEX run (issue #397): True
+            # past the pole, False checked and below it, absent when the
+            # check could not run (unknown)
+            pole = res.get("rpa_past_pole")
+            row["rpa_past_pole"] = (1 if pole is True
+                                    else 0 if pole is False else -1)
             if not res.get("scf_converged", False):
                 row["status"] = "not_converged"
             if run_eli:
@@ -801,11 +928,15 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                 row["sector_selection"] = lead.sector_selection
                 row["eigenvalue_selection"] = lead.eigenvalue_selection
                 row["seed_branch"] = lead.seed_branch
+                if lead.rpa_past_pole == 1:
+                    # hwave_sc's own check (recomputed, or the archive's)
+                    row["rpa_past_pole"] = 1
         except Exception as exc:                   # noqa: BLE001 - record & stop/continue
             row["status"] = "error"
             row["error_stage"] = "eliashberg" if row["flex_iter"] >= 0 else "flex"
             logger.error("rung %d T=%g failed at %s: %s",
                          idx, T, row["error_stage"], exc)
+        _warn_past_pole(row)
         rows.append(row)
         # Atomically checkpoint after every rung so an interruption leaves a
         # valid (never truncated) summary that a later --resume can read.

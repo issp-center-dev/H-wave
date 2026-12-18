@@ -247,12 +247,16 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
             "scf_converged": bool(getattr(solver, "scf_converged", False)),
             "scf_iterations": int(getattr(solver, "scf_iterations", -1)),
         }
-        if getattr(solver, "rpa_past_pole", False):
-            # the final state is past the static RPA pole of a channel: the
-            # on-site iterate (issue #397) or the bond map (issue #345), with
-            # their WARNING and archive keys; present only then, so a stable
-            # run returns what it did before
+        # the static RPA pole check of the final state: the on-site iterate
+        # (issue #397) or the bond map (issue #345). True past the pole (with
+        # its WARNING and archive keys), False when the check ran and every
+        # channel is below the pole; absent when it did not run or an
+        # indicator could not be computed, so absence never claims "below"
+        status = getattr(solver, "rpa_pole_status", None)
+        if status is True or getattr(solver, "rpa_past_pole", False):
             out["rpa_past_pole"] = True
+        elif status is False:
+            out["rpa_past_pole"] = False
         return out
     return {}
 

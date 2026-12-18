@@ -353,7 +353,8 @@ class TestStableControl(_Dirs):
         cfg = _config(d, 0.2)
         res, rec = _run_flex(cfg)
         self.assertTrue(res["scf_converged"])
-        self.assertNotIn("rpa_past_pole", res)
+        # checked and below the pole: False (absent only when not checked)
+        self.assertIs(res.get("rpa_past_pole"), False)
         lam, text, gap, rec_sc = _run_sc(cfg)
         self.assertEqual(_pole_warnings(rec + rec_sc), [])
         self.assertNotIn("rpa_", text)
@@ -403,7 +404,7 @@ class TestEarlyCrossingRecovers(_Dirs):
         self.assertTrue(res["scf_converged"])
         self.assertGreaterEqual(seen[0], 1.0)        # the early crossing
         self.assertLess(seen[-1], 1.0)               # recovered
-        self.assertNotIn("rpa_past_pole", res)
+        self.assertIs(res.get("rpa_past_pole"), False)
         self.assertEqual(_pole_warnings(rec), [])
         for n in ("chiq_s.npz", "chiq_c.npz"):
             self.assertFalse([k for k in _npz(os.path.join(d, n)) if _is_pole_key(k)])
@@ -1003,6 +1004,40 @@ class TestFlexMinor(_Dirs):
         obj._bond_pole = bond_channels.RpaPoleReport({"spin": (1.2, (0.0, 0.0, 0.0), 1.2)})
         self.assertTrue(obj.rpa_past_pole)
 
+    def test_pole_status(self):
+        """``rpa_pole_status``: True past the pole, False when every channel
+        of the final state was checked and is below it, None when nothing
+        was checked or an indicator is missing (it could be past there)."""
+        from hwave.solver.flex import FLEX
+        R = bond_channels.RpaPoleReport
+        below = (0.4, (0.0, 0.0, 0.0), 0.4)
+        above = (1.2, (0.5, 0.5, 0.0), 1.2)
+        nan = bond_channels.POLE_UNAVAILABLE
+        cases = [
+            ((None, None), None),
+            ((R({}), None), None),
+            ((R({"spin": below, "charge": below}), None), False),
+            ((None, R({"spin": below, "charge": below})), False),
+            ((R({"spin": below, "charge": nan}), None), None),
+            ((R({"spin": above, "charge": nan}), None), True),
+            ((R({"spin": below}), R({"spin": above})), True),
+            ((R({"spin": below}), R({"spin": nan})), None),
+        ]
+        for (onsite, bond), want in cases:
+            with self.subTest(onsite=onsite and onsite.indicators,
+                              bond=bond and bond.indicators):
+                obj = FLEX.__new__(FLEX)
+                obj._onsite_pole = onsite
+                obj._bond_pole = bond
+                self.assertIs(obj.rpa_pole_status, want)
+                self.assertIs(obj.rpa_past_pole, want is True)
+
+    def test_zero_iterations_not_checked(self):
+        d = self._dir()
+        res, rec = _run_flex(_config(d, 0.89, IterationMax=0))
+        self.assertNotIn("rpa_past_pole", res)
+        self.assertEqual(_pole_warnings(rec), [])
+
 
 # ---------------------------------------------------------------------------
 # the spin-orbital path (one physical orbital with Rashba hopping)
@@ -1109,7 +1144,7 @@ class TestSpinOrbital(_Dirs):
         S, d, files = self._model(0.5)
         res, rec, flex = self._flex(S, d, files, iteration_max=50)
         self.assertTrue(res["scf_converged"])
-        self.assertNotIn("rpa_past_pole", res)
+        self.assertIs(res.get("rpa_past_pole"), False)
         self.assertEqual(_pole_warnings(rec), [])
         self.assertFalse([k for k in _npz(os.path.join(flex, "chiq.npz"))
                           if _is_pole_key(k)])

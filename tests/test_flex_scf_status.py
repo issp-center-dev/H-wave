@@ -335,8 +335,11 @@ class TestPlain(_Base):
     def test_run_return_unchanged(self):
         out = self._out("o")
         ret = self._run(_plain_input(out, IterationMax=3))
-        self.assertEqual(set(ret), {"scf_converged", "scf_iterations"})
-        self.assertEqual(ret, {"scf_converged": False, "scf_iterations": 3})
+        # rpa_past_pole: the static RPA pole check of the final iterate
+        # (issue #397), False below the pole
+        self.assertEqual(set(ret), {"scf_converged", "scf_iterations", "rpa_past_pole"})
+        self.assertEqual(ret, {"scf_converged": False, "scf_iterations": 3,
+                               "rpa_past_pole": False})
 
 
 class TestSplit(_Base):

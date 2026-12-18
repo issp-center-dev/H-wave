@@ -4853,6 +4853,30 @@ class FLEX(RPA):
                 return True
         return False
 
+    @property
+    def rpa_pole_status(self):
+        """The static RPA pole check of the final state of the last solve:
+        ``True`` past the pole (:attr:`rpa_past_pole`), ``False`` when the
+        check ran and every channel it covers has a finite indicator below
+        the pole, ``None`` when it did not run (``IterationMax = 0``, an IR
+        bosonic axis without the ``i nu = 0`` node, a final bond map
+        without indicators) or some channel's indicator could not be
+        computed (that channel could be past the pole)."""
+        if self.rpa_past_pole:
+            return True
+        reports = [pole for pole in (self._onsite_pole, getattr(self, "_bond_pole", None))
+                   if pole is not None]
+        if not reports:
+            return None
+        for pole in reports:
+            if not pole.indicators:
+                return None
+            for entry in pole.indicators.values():
+                lam = entry[0]
+                if lam is None or not np.isfinite(lam):
+                    return None
+        return False
+
     def _stoner_factors(self, chi0q, channels):
         """``{name: (lambda, q, max_re)}`` with ``lambda = max_q`` of the
         largest REAL eigenvalue of ``-chi0(q, i nu = 0) W(q)`` (``max_re``:
