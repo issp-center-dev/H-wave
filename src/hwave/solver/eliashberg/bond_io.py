@@ -63,13 +63,10 @@ class PairingControls:
             accepts only down to ``-os.cpu_count()``; ``0`` is refused by
             ``scipy.fft`` itself. Checked here so the run fails at input
             parsing, not at the first spatial FFT after the FLEX solve."""
-            v = p.get(key, default)
-            floor = -(os.cpu_count() or 1)
-            if isinstance(v, bool) or int(v) != v or int(v) == 0 or int(v) < floor:
-                raise ValueError("[eliashberg] {} must be a positive integer or a negative one "
-                                 "down to {} (-1 = use all cores), got {!r}"
-                                 .format(key, floor, v))
-            return int(v)
+            # the shared check (issue #391); 0 and strings stay refused here, as before
+            from hwave.solver.threaded import validate_fft_workers
+            return validate_fft_workers(p.get(key, default), "[eliashberg] " + key,
+                                        allow_zero=False, allow_str=False)
 
         def _pos_int(key, default):
             v = p.get(key, default)

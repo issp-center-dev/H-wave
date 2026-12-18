@@ -3530,7 +3530,8 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
      - 空間 FFT のワーカースレッド数（``scipy.fft``\ による並列化）。デフォルト
        ``1``\ は従来どおりの直列 numpy（並列化はオプトイン）。``-1``\ で全コアを
        使用。GPU 実行時は無視されます。複数の計算を同時に走らせる場合は
-       小さめの値に設定してください。
+       小さめの値に設定してください。1 以外の値では結果が末尾の桁で
+       変わることがあります。下の Tips の「多コアの CPU」も参照してください。
 
 その他のパラメータ (``T``, ``CellShape``, ``Nmat``, ``filling``\ 等)
 はRPAソルバーと共通です。詳細は\ :ref:`Ch:Config_rpa`\ を参照してください。
@@ -3892,6 +3893,21 @@ Tips
   コストは\ :math:`O(N_{\mathrm{iter}} \times N_k \times N_\omega \times N_d^3)`
   (ここで\ :math:`N_d = N_{\mathrm{orb}} \times N_{\mathrm{spin}}`)
   でスケールします。
+
+- **多コアの CPU**: CPU での実行が使うコア数は二つの設定で決まります。
+  ``[mode.param]``\ の\ ``fft_workers``\ （デフォルト 1 は直列の FFT で、
+  以前の版との結果のビット単位の一致のためのもの）は空間 FFT のスレッド数で、
+  大きな計算ではジョブに割り当てたコア数を指定してください。環境変数
+  ``HWAVE_RPA_THREADS``\ はスピン・電荷チャネルの RPA 求解のスレッド数です
+  （デフォルトはコア数、ただし最大 4。OpenBLAS のスレッド上限より下に
+  抑えられ、問題が大きいときだけ使われます）。通常は未設定のままで十分です。
+  この求解はメモリ帯域で律速され、測定では 4 スレッド程度で速くならなく
+  なりました。\ ``OMP_NUM_THREADS``\ と\ ``OPENBLAS_NUM_THREADS``\ は
+  この二つのどちらも決めません。H-wave は小さな行列をまとめて解く部分で
+  BLAS を 1 スレッドに固定するので、自分で\ ``OPENBLAS_NUM_THREADS=1``\ を
+  設定する必要はありません。FLEX は CPU での実行開始時に設定をログに出します
+  （\ ``CPU threads: fft_workers = ..., RPA solve pool: up to ... workers``\ ）。
+  詳しくは\ :ref:`Ch:Config_rpa`\ の\ ``fft_workers``\ を参照してください。
 
 - **Eliashberg方程式との連携**: FLEX出力ファイル (``chiq_s.npz``,
   ``chiq_c.npz``) は\ ``hwave_sc``\ の\ ``[eliashberg]``\ セクションで

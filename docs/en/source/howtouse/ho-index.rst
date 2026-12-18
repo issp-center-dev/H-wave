@@ -11,6 +11,12 @@ Basic usage
   - scipy module
   - requests module
   - tomli module
+  - threadpoolctl module (3.1 or later; keeps the BLAS single-threaded
+    around the batched small-matrix solves of RPA and FLEX and enables
+    their thread-parallel versions. Without it those run serially, with a
+    warning. It is installed with H-wave, so the former extra
+    ``pip install "hwave[threads]"`` is no longer needed; it is still
+    accepted.)
   - cupy module (optional; only for GPU execution with ``gpu = true`` --
     RPA/FLEX via ``[mode.param]`` and the dynamic Eliashberg solver via
     ``[eliashberg]``. Install the precompiled wheel matching your CUDA
@@ -23,11 +29,6 @@ Basic usage
     Requires sparse-ir 2.0 or later. Install with ``pip install "hwave[ir]"``
     (or ``pip install "sparse-ir>=2"``); without it, ``"ir"`` is a
     fail-fast error with this install hint.)
-  - threadpoolctl module (optional; with ``longitudinal_bond_channels`` and
-    ``fft_workers`` larger than 1 it threads the host-side batched linear
-    algebra of the bond channels. Install with ``pip install "hwave[threads]"``
-    (or ``pip install threadpoolctl``); without it that work runs serially,
-    with a warning.)
   - h5netcdf, h5py, xarray and pandas modules (optional; only for the
     NetCDF output of ``hwave.results.export`` and ``export_scan``,
     ``fmt="netcdf"``. Install with ``pip install "hwave[export]"``; see

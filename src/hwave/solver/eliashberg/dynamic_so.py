@@ -660,6 +660,9 @@ def solve_dynamic_so(input_dict):
     eli_raw["frequency"] = "dynamic"
     so_pairing.check_so_config(dict(input_dict, eliashberg=eli_raw))
     eli = CaseInsensitiveDict(eli_raw)
+    # checked before anything is read (issue #391)
+    from hwave.solver.threaded import validate_fft_workers
+    fft_workers = validate_fft_workers(eli.get("fft_workers", 1), "[eliashberg] fft_workers")
     mode_param = input_dict["mode"]["param"]
     T = mode_param["T"]
     beta = _coerce_run_beta(T)
@@ -680,7 +683,6 @@ def solve_dynamic_so(input_dict):
         eli.get("spectral_shift"),
         "iteration" if solver_mode == "iteration" else "eigenvalue")
     init_gap_mode = eli.get("init_gap", DEFAULT_INIT_GAP)
-    fft_workers = eli.get("fft_workers", 1)
     for key in ("ir_wmax", "ir_tol", "ir_keep_static_chi"):
         if key in eli:
             logger.warning("[eliashberg] %s is not used on the uniform grid "

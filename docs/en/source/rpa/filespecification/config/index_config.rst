@@ -1085,10 +1085,58 @@ that has no effect under the current settings.
   With ``longitudinal_bond_channels`` the same number also threads the
   host-side batched dressing (solve, conditioning guard, products) of the
   bond channels, including the host-side exact decomposition of the GPU
-  conditioning guard; this needs
-  ``threadpoolctl`` (``pip install "hwave[threads]"``; otherwise it stays
-  serial, with a warning). The results
+  conditioning guard; this uses ``threadpoolctl``, which is installed with
+  H-wave (without it that work stays serial, with a warning). The results
   agree with the serial ones to rounding error.
+
+  The default is 1 so that results stay bit for bit those of earlier
+  releases: ``scipy.fft`` and ``numpy.fft`` round differently, so with any
+  other value the results can differ in the last digits (at the level of
+  rounding error). For a large RPA or FLEX run on the CPU, set it to the
+  number of cores given to the job (for example ``fft_workers = 32`` on a
+  32-core allocation; ``-1`` takes every core the operating system
+  reports, which can exceed a batch-system allocation). The worker cap
+  described below also applies to the host-side bond dressing of
+  ``longitudinal_bond_channels``. A negative value follows ``scipy.fft``
+  for the FFTs and the bond dressing alike: ``-k`` uses the number of cores
+  plus 1 minus ``k`` (``-1`` every core, ``-2`` one fewer), for ``k`` up to
+  the number of cores; ``0`` is serial, like ``1``; a value below minus the
+  number of cores is refused when the input is read, before any
+  computation. FLEX logs the resolved value at the start of the run, in
+  the line ``CPU threads: fft_workers = ..., RPA solve pool: up to ...
+  workers`` (on the GPU, with bond channels, as the threads of the
+  host-side conditioning guard).
+
+  The other CPU thread setting of RPA and FLEX is the environment variable
+  ``HWAVE_RPA_THREADS``: the number of threads of the batched RPA solve
+  :math:`[1 + \chi_0 W]^{-1}\chi_0`, which is split along the Matsubara
+  frequency axis. Unset, empty or 0, it is the smaller of the number of
+  cores and 4; any value of 1 or below other than 0 makes the solve serial
+  (``-1`` does not mean every core here); a value that is not an integer
+  is an error. The pool is used only when the problem is large: the
+  matrices of the solve have dimension ``ndx >= 16`` (for example 4
+  orbitals in the general scheme, or 8 orbitals in the reduced one) and
+  ``nmat * nvol * ndx^2`` is at least :math:`10^6`; smaller solves run
+  serially. The pool takes at most ``nmat // 4`` workers, so that every
+  worker has at least four frequencies. The worker count in the start-up
+  log line is the configured upper bound. The threads give the serial
+  result bit for bit. The number of workers is also capped one below the
+  thread limit of the loaded OpenBLAS build (its ``MAX_THREADS`` build
+  option, for example 64 in the numpy 1.26 wheel): OpenBLAS limits the
+  number of threads that call it at once, and a pool above that limit
+  crashed it (128 workers did, 64 did not). A request that is reduced logs
+  a warning. When the limit cannot be read (another BLAS, or an OpenBLAS
+  that does not report it), the cap is 32. The pool and the pinning
+  described next need ``threadpoolctl`` 3.1 or later; without it they are
+  off and a warning says so.
+
+  ``OMP_NUM_THREADS`` and ``OPENBLAS_NUM_THREADS`` do not set
+  ``fft_workers`` or the RPA solve pool. They set the threads of the BLAS
+  itself. Around the batched solves and inversions of many small matrices
+  (the RPA solve, the Dyson inversion and the chemical-potential search of
+  FLEX), H-wave pins the BLAS to one thread, since a multithreaded BLAS
+  makes these calls several times slower; there is no need to set
+  ``OPENBLAS_NUM_THREADS=1`` for the whole run.
 
 - ``mixing_scheme``
 

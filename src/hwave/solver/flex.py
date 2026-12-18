@@ -49,6 +49,7 @@ from .spin_orbital import spinful_label as _spinful_label
 from .spin_orbital import spinful_one_body as _spinful_one_body
 from .spin_orbital import spinful_term as _spinful_term
 from . import flex_diagnostics as _diag
+from . import threaded as _threaded
 
 
 def _all_finite(arr):
@@ -57,6 +58,16 @@ def _all_finite(arr):
     is ``np.all(np.isfinite(arr))``)."""
     xp = _bk.array_module_of(arr)
     return bool(_bk.to_host(xp.all(xp.isfinite(arr))))
+
+
+def _small_matrix_blas(xp):
+    """The BLAS region of a stack of tiny matrices on the host: one BLAS
+    thread (``threaded.single_blas_thread``), since a multithreaded OpenBLAS
+    makes the per-matrix LAPACK calls several times slower (issue #391); a
+    no-op on the device path."""
+    if xp is np:
+        return _threaded.single_blas_thread()
+    return contextlib.nullcontext()
 
 
 def _eigvals_small(M):
@@ -1216,6 +1227,40 @@ class FLEX(RPA):
         logger.info("    calc_scheme     = {} ({})".format(
             self.calc_scheme, self._scheme_resolution))
 
+    def _fft_workers_text(self):
+        """``fft_workers`` for the log, resolved by the rule the solver uses
+        (:func:`hwave.solver.threaded.resolve_scipy_workers`, SciPy's: ``-k``
+        is ``cpu_count + 1 - k``); ``0`` is shown as serial."""
+        from hwave.solver.threaded import resolve_scipy_workers
+        fw = int(self.fft_workers)          # validated when the config was read
+        if fw >= 1:
+            return str(fw)
+        if fw == 0:
+            return "0 (serial)"
+        return "{} (from {})".format(resolve_scipy_workers(fw), fw)
+
+    def _log_cpu_threads(self, gpu_active):
+        """One INFO line with the CPU thread settings of the run, which are
+        easy to miss on a large job (issue #391): ``fft_workers`` resolved as
+        scipy.fft resolves it and the configured upper bound of the RPA solve
+        pool (``HWAVE_RPA_THREADS``). On the GPU the RPA pool is unused; the
+        bond channels still run their exact conditioning decompositions on
+        the host with ``fft_workers`` threads."""
+        if gpu_active:
+            if getattr(self, "longitudinal_bond_channels", False):
+                logger.info("    CPU threads: HWAVE_RPA_THREADS is unused (the solve runs "
+                            "on the GPU); fft_workers = {} sets the threads of the "
+                            "host-side bond conditioning guard".format(
+                                self._fft_workers_text()))
+            else:
+                logger.info("    CPU threads: fft_workers and HWAVE_RPA_THREADS are unused "
+                            "(the solve runs on the GPU)")
+            return
+        from hwave.solver.rpa import rpa_solve_workers
+        logger.info("    CPU threads: fft_workers = {}, RPA solve pool: up to {} workers "
+                    "(used when ndx >= 16 and nmat*nvol*ndx^2 >= 10^6)".format(
+                        self._fft_workers_text(), rpa_solve_workers()))
+
     def _resolve_flex_auto_scheme(self):
         """Constructor-time FLEX auto resolution (#167): general iff any
         declared type has flex_forcing.
@@ -1655,6 +1700,7 @@ class FLEX(RPA):
             if xp is np:
                 gpu_active = False
                 self._bond_xp_name = "numpy"
+        self._log_cpu_threads(gpu_active)
         if gpu_active:
             logger.info("FLEX: GPU backend active (CuPy); moving H0 "
                         "eigenpairs and interaction to the device.")
@@ -4205,30 +4251,34 @@ class FLEX(RPA):
         # Matsubara frequencies of the working axis (uniform or IR nodes)
         iomega = self._freq_omegas(beta, xp)
 
-        # Reconstruct H0 in orbital basis from eigendecomposition
-        # H0 = ev @ diag(ew) @ ev†, using matmul for BLAS efficiency
-        H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :], xp.conj(ev).swapaxes(-2, -1))
+        # the stacked (nd x nd) products and inversions below run with one
+        # BLAS thread on the host (about 3x faster than a 10-thread OpenBLAS
+        # at nvol 1024, Nmat 256, nd 4; issue #391)
+        with _small_matrix_blas(xp):
+            # Reconstruct H0 in orbital basis from eigendecomposition
+            # H0 = ev @ diag(ew) @ ev†, using matmul for BLAS efficiency
+            H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :], xp.conj(ev).swapaxes(-2, -1))
 
-        # G^{-1}(k, iwn) = (iwn + mu) * I - H0(k) - Sigma(k, iwn)
-        eye = xp.eye(nd, dtype=np.complex128)
+            # G^{-1}(k, iwn) = (iwn + mu) * I - H0(k) - Sigma(k, iwn)
+            eye = xp.eye(nd, dtype=np.complex128)
 
-        # Vectorized construction of G^{-1} for all frequencies
-        # iomega shape: (nmat,) -> broadcast to (1, nmat, 1, 1, 1)
-        iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
-        # H0_k shape: (nblock, nvol, nd, nd) -> (nblock, 1, nvol, nd, nd)
-        H0_exp = H0_k[:, np.newaxis, :, :, :]
+            # Vectorized construction of G^{-1} for all frequencies
+            # iomega shape: (nmat,) -> broadcast to (1, nmat, 1, 1, 1)
+            iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
+            # H0_k shape: (nblock, nvol, nd, nd) -> (nblock, 1, nvol, nd, nd)
+            H0_exp = H0_k[:, np.newaxis, :, :, :]
 
-        green_inv = (iw + mu) * eye - H0_exp - sigma
+            green_inv = (iw + mu) * eye - H0_exp - sigma
 
-        # G(k, iwn) = [G^{-1}]^{-1}
-        adm = self._so_admission
-        if adm is not None and adm.sector_dyson:
-            # the spin-orbital bond FLEX on an S_z-conserving input (#270):
-            # the two S_z sectors are inverted separately, so G has exact
-            # zeros between them (the S_z-packed store refuses anything else)
-            green = self._so_sector_inverse(green_inv)
-        else:
-            green = xp.linalg.inv(green_inv)
+            # G(k, iwn) = [G^{-1}]^{-1}
+            adm = self._so_admission
+            if adm is not None and adm.sector_dyson:
+                # the spin-orbital bond FLEX on an S_z-conserving input (#270):
+                # the two S_z sectors are inverted separately, so G has exact
+                # zeros between them (the S_z-packed store refuses anything else)
+                green = self._so_sector_inverse(green_inv)
+            else:
+                green = xp.linalg.inv(green_inv)
 
         return green
 
@@ -4473,19 +4523,21 @@ class FLEX(RPA):
         nblock, nvol, nd = ew.shape
 
         iomega = self._freq_omegas(beta, xp)
-        H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :],
-                         xp.conj(ev).swapaxes(-2, -1))       # (nb, nvol, nd, nd)
-        eye = xp.eye(nd, dtype=np.complex128)
-        iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
-        M = iw * eye - H0_k[:, np.newaxis, :, :, :] - sigma  # (nb,nmat,nvol,nd,nd)
+        # stacked tiny matrices: one BLAS thread on the host (issue #391)
+        with _small_matrix_blas(xp):
+            H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :],
+                             xp.conj(ev).swapaxes(-2, -1))   # (nb, nvol, nd, nd)
+            eye = xp.eye(nd, dtype=np.complex128)
+            iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
+            M = iw * eye - H0_k[:, np.newaxis, :, :, :] - sigma  # (nb,nmat,nvol,nd,nd)
 
-        # M is non-Hermitian, but for nd <= 2 the eigenvalues have a closed
-        # form evaluated on M's own backend (_eigvals_small), so the mu search
-        # stays on the GPU end-to-end. Only nd >= 3 needs LAPACK geev, which
-        # CuPy does not provide -- that case runs on the host, and ew is
-        # returned on the matching backend so _number_from_eigs never mixes
-        # host and device arrays.
-        lam = _eigvals_small(M)                               # (nb,nmat,nvol,nd)
+            # M is non-Hermitian, but for nd <= 2 the eigenvalues have a closed
+            # form evaluated on M's own backend (_eigvals_small), so the mu search
+            # stays on the GPU end-to-end. Only nd >= 3 needs LAPACK geev, which
+            # CuPy does not provide -- that case runs on the host, and ew is
+            # returned on the matching backend so _number_from_eigs never mixes
+            # host and device arrays.
+            lam = _eigvals_small(M)                           # (nb,nmat,nvol,nd)
         if _bk.array_module_of(lam) is np:
             return lam, _bk.to_host(ew)
         return lam, ew
