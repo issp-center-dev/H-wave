@@ -12,8 +12,10 @@ over a multithreaded BLAS are unsafe.
 
 The worker count is capped at :func:`max_workers`: OpenBLAS keeps a fixed
 number of per-thread buffers (its build option ``MAX_THREADS``), and more
-threads calling it at once than that make it print ``precompiled NUM_THREADS
-exceeded`` and crash (issue #391, 128 workers on a 128-core node).
+concurrent callers than that can make it print ``precompiled NUM_THREADS
+exceeded`` and crash (issue #391: 128 workers on a 128-core node crashed, 64
+did not). One below the limit, for the workers plus the calling thread, is a
+conservative bound.
 """
 import contextlib
 import ctypes
@@ -29,6 +31,10 @@ try:
     from threadpoolctl import threadpool_limits
 except ImportError:  # pragma: no cover - exercised by the environment
     threadpool_limits = None
+try:
+    from threadpoolctl import ThreadpoolController
+except ImportError:  # pragma: no cover - threadpoolctl missing or older than 3
+    ThreadpoolController = None
 
 logger = logging.getLogger("qlms.solver.threaded")
 
@@ -39,6 +45,8 @@ _pools = {}
 _pools_lock = threading.Lock()
 # threadpool_limits is process-global: one caller at a time owns the pinned region
 _run_lock = threading.RLock()   # re-entrant: a pinned region may nest in another
+# Pool tasks must never enter single_blas_thread or _run: the caller holds
+# _run_lock while it waits for them, so they would deadlock against it.
 _warned = False
 _warned_lock = threading.Lock()
 #: requested worker counts already reported as reduced to the cap
@@ -52,18 +60,26 @@ _max_workers_lock = threading.Lock()
 
 
 def available():
-    return threadpool_limits is not None
+    """threadpoolctl usable: installed, with ``ThreadpoolController.limit``
+    (3.1 or later is required; an older copy left by an editable or
+    ``--no-deps`` install counts as missing)."""
+    return (threadpool_limits is not None and ThreadpoolController is not None
+            and hasattr(ThreadpoolController, "limit"))
 
 
-def warn_unavailable(workers):
-    """One WARNING per process that the threaded paths are off for want of threadpoolctl."""
+def warn_unavailable(workers=None):
+    """One WARNING per process that threadpoolctl is missing or too old, so
+    the BLAS cannot be pinned and the thread pools are off."""
     global _warned
     with _warned_lock:
         first, _warned = not _warned, True
     if first:
-        logger.warning("threaded linear algebra disabled (%d workers wanted): threadpoolctl "
-                       "is not installed, so the RPA solve and the bond dressing run "
-                       "serially; install it with pip install threadpoolctl", workers)
+        logger.warning("threadpoolctl >= 3.1 is not available (missing or older): the BLAS "
+                       "cannot be pinned to one thread around the batched small-matrix "
+                       "sections, and the thread-parallel RPA solve and bond dressing are "
+                       "disabled%s, so these run serially; install or upgrade it with "
+                       "pip install -U \"threadpoolctl>=3.1\"",
+                       "" if workers is None else " ({} workers wanted)".format(workers))
 
 
 def _parse_max_threads(config):
@@ -74,14 +90,22 @@ def _parse_max_threads(config):
     return int(m.group(1)) if m else None
 
 
+#: the ``openblas_get_config`` spellings threadpoolctl recognises: prefix
+#: ``""`` or ``"scipy_"``, suffix ``""``, ``"64_"`` or ``"_64"``
+_CONFIG_SYMBOLS = tuple(prefix + "openblas_get_config" + suffix
+                        for prefix in ("", "scipy_") for suffix in ("", "64_", "_64"))
+
+
 def _openblas_config(controller):
-    """The ``openblas_get_config()`` string of a threadpoolctl OpenBLAS controller."""
+    """The ``openblas_get_config()`` string of a threadpoolctl OpenBLAS
+    controller, or None when no config symbol is found."""
+    func = None
     get_symbol = getattr(controller, "_get_symbol", None)    # threadpoolctl >= 3.5
-    func = get_symbol("openblas_get_config") if get_symbol is not None else None
+    if get_symbol is not None:
+        func = get_symbol("openblas_get_config")
     if func is None:
         dynlib = getattr(controller, "dynlib", None)
-        for name in ("openblas_get_config", "openblas_get_config64_",
-                     "scipy_openblas_get_config", "scipy_openblas_get_config64_"):
+        for name in _CONFIG_SYMBOLS:
             func = getattr(dynlib, name, None)
             if func is not None:
                 break
@@ -91,42 +115,64 @@ def _openblas_config(controller):
     return func()
 
 
-def _openblas_max_threads():
-    """The smallest ``MAX_THREADS`` among the loaded OpenBLAS builds; None when
-    threadpoolctl sees no OpenBLAS or one of them does not report it."""
-    if not available():
-        return None
-    try:
-        from threadpoolctl import ThreadpoolController
-        limits = []
-        for lib in ThreadpoolController().lib_controllers:
-            if lib.internal_api != "openblas":
-                continue
+def _lib_controllers():
+    return ThreadpoolController().lib_controllers
+
+
+def _cap_from_libs(libs):
+    """``(cap, known)``: the smallest ``MAX_THREADS - 1`` among the OpenBLAS
+    libraries that report it, and :data:`FALLBACK_MAX_WORKERS` for every one
+    that does not (or when no OpenBLAS is seen at all: MKL, Accelerate);
+    ``known`` is True when the cap comes from a reported limit."""
+    caps = []
+    unknown = False
+    for lib in libs:
+        if getattr(lib, "internal_api", None) != "openblas":
+            continue
+        try:
             limit = _parse_max_threads(_openblas_config(lib))
-            if limit is None:
-                return None
-            limits.append(limit)
-        return min(limits) if limits else None
+        except Exception:  # pragma: no cover - depends on the BLAS build
+            limit = None
+        if limit is None:
+            unknown = True
+        else:
+            caps.append(max(1, limit - 1))
+    if caps and (not unknown or min(caps) <= FALLBACK_MAX_WORKERS):
+        return min(caps), True
+    return (min(caps + [FALLBACK_MAX_WORKERS]) if caps else FALLBACK_MAX_WORKERS), False
+
+
+def _blas_cap():
+    """:func:`_cap_from_libs` over the loaded libraries; the fallback when
+    threadpoolctl is unusable or the query fails."""
+    if not available():
+        return FALLBACK_MAX_WORKERS, False
+    try:
+        return _cap_from_libs(_lib_controllers())
     except Exception:  # pragma: no cover - depends on the BLAS build
-        return None
+        return FALLBACK_MAX_WORKERS, False
 
 
 def max_workers():
     """Most worker threads a threaded path starts: one below the OpenBLAS
     ``MAX_THREADS`` (the workers and the calling thread all call the BLAS),
-    else :data:`FALLBACK_MAX_WORKERS`. Read once per process."""
+    and :data:`FALLBACK_MAX_WORKERS` for a library whose limit cannot be
+    read. Read once per process."""
+    return _cap()[0]
+
+
+def _cap():
     global _max_workers
     with _max_workers_lock:
         if _max_workers is None:
-            limit = _openblas_max_threads()
-            _max_workers = max(1, limit - 1) if limit else FALLBACK_MAX_WORKERS
+            _max_workers = _blas_cap()
         return _max_workers
 
 
 def cap_workers(workers, warn=True):
     """``workers`` bounded by :func:`max_workers`; one WARNING per requested
     count when it is reduced (``warn`` False for a default, not a request)."""
-    cap = max_workers()
+    cap, known = _cap()
     if workers <= cap:
         return workers
     if warn:
@@ -134,9 +180,12 @@ def cap_workers(workers, warn=True):
             first = workers not in _warned_caps
             _warned_caps.add(workers)
         if first:
-            logger.warning("%d worker threads requested, more than the BLAS allows; using %d "
-                           "(one below the OpenBLAS MAX_THREADS build limit, or %d when it "
-                           "cannot be read)", workers, cap, FALLBACK_MAX_WORKERS)
+            if known:
+                logger.warning("%d worker threads requested; using %d, one below the "
+                               "MAX_THREADS build limit of the loaded OpenBLAS", workers, cap)
+            else:
+                logger.warning("%d worker threads requested; the BLAS thread limit could not "
+                               "be read, so a conservative cap of %d is used", workers, cap)
     return cap
 
 
@@ -150,7 +199,6 @@ def _blas_controller():
     on every call (it sits on per-iteration paths and in traced solves)."""
     global _controller
     if _controller is None:
-        from threadpoolctl import ThreadpoolController
         _controller = ThreadpoolController()
     return _controller
 
@@ -158,10 +206,12 @@ def _blas_controller():
 @contextlib.contextmanager
 def single_blas_thread():
     """Run the block with the BLAS pinned to one thread (process-wide, one
-    caller at a time); a no-op without threadpoolctl. numpy's stacked
-    small-matrix LAPACK calls are several times slower on a multithreaded
-    OpenBLAS, and the pinned result equals the threaded paths' bit for bit."""
-    if threadpool_limits is None:
+    caller at a time); without a usable threadpoolctl a no-op after one
+    warning per process. numpy's stacked small-matrix LAPACK calls are
+    several times slower on a multithreaded OpenBLAS, and the pinned result
+    equals the threaded paths' bit for bit."""
+    if not available():
+        warn_unavailable()
         yield
         return
     with _run_lock:

@@ -1226,12 +1226,26 @@ class FLEX(RPA):
         # token that produced it (#167).
         logger.info("    calc_scheme     = {} ({})".format(
             self.calc_scheme, self._scheme_resolution))
-        # the CPU thread settings of a large run, which are easy to miss
-        # (issue #391): fft_workers ([mode.param], default 1 = serial FFTs)
-        # and the RPA channel-solve pool (HWAVE_RPA_THREADS)
+
+    def _log_cpu_threads(self, gpu_active):
+        """One INFO line with the CPU thread settings of the run, which are
+        easy to miss on a large job (issue #391): ``fft_workers`` resolved as
+        scipy.fft resolves it (``-1`` = every core) and the configured upper
+        bound of the RPA solve pool (``HWAVE_RPA_THREADS``)."""
+        if gpu_active:
+            logger.info("    CPU threads: fft_workers and HWAVE_RPA_THREADS are unused "
+                        "(the solve runs on the GPU)")
+            return
         from hwave.solver.rpa import rpa_solve_workers
-        logger.info("    CPU threads: fft_workers = {}, RPA solve workers = {}".format(
-            self.fft_workers, rpa_solve_workers()))
+        fw = int(self.fft_workers)
+        if fw < 0:
+            # scipy.fft: -1 is every core, -2 one fewer, ...
+            resolved = "{} (from {})".format(max(1, (os.cpu_count() or 1) + 1 + fw), fw)
+        else:
+            resolved = str(fw)
+        logger.info("    CPU threads: fft_workers = {}, RPA solve pool: up to {} workers "
+                    "(used when ndx >= 16 and nmat*nvol*ndx^2 >= 10^6)".format(
+                        resolved, rpa_solve_workers()))
 
     def _resolve_flex_auto_scheme(self):
         """Constructor-time FLEX auto resolution (#167): general iff any
@@ -1670,6 +1684,7 @@ class FLEX(RPA):
             if xp is np:
                 gpu_active = False
                 self._bond_xp_name = "numpy"
+        self._log_cpu_threads(gpu_active)
         if gpu_active:
             logger.info("FLEX: GPU backend active (CuPy); moving H0 "
                         "eigenpairs and interaction to the device.")

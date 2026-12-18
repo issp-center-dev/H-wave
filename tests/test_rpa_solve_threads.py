@@ -15,6 +15,7 @@ Every test is independent of the machine's core count (the core count, the
 OpenBLAS limit and the presence of threadpoolctl are patched).
 """
 
+import contextlib
 import logging
 import os
 import unittest
@@ -49,6 +50,32 @@ def _solve(stub, chi0q, ham, threads):
     env = {"HWAVE_RPA_THREADS": threads}
     with mock.patch.dict(os.environ, env):
         return rpa_module.RPA._solve_rpa(stub, chi0q, ham)
+
+
+class _ConfigFn:
+    """Stands in for a ctypes function returning ``openblas_get_config()``."""
+
+    def __init__(self, config):
+        self.config = config
+        self.restype = None
+
+    def __call__(self):
+        return self.config
+
+
+def _lib(symbol, config, api="openblas", get_symbol=False):
+    """A threadpoolctl library controller stand-in: ``symbol`` is the name
+    of the config function on ``dynlib`` (legacy lookup), ``get_symbol``
+    exposes it through ``_get_symbol`` instead (threadpoolctl >= 3.5)."""
+    import types
+    dynlib = types.SimpleNamespace()
+    if symbol is not None:
+        setattr(dynlib, symbol, _ConfigFn(config))
+    lib = types.SimpleNamespace(internal_api=api, dynlib=dynlib)
+    if get_symbol:
+        fn = _ConfigFn(config)
+        lib._get_symbol = lambda name: fn if name == "openblas_get_config" else None
+    return lib
 
 
 def _visible_blas():
@@ -87,6 +114,38 @@ class TestSerialBranchPinsTheBlas(unittest.TestCase):
         with mock.patch.object(tl, "single_blas_thread", side_effect=spy):
             _solve(stub, chi0q, ham, "1")
         self.assertEqual(entered, [True])
+
+    def test_block_diagonal_serial_branch_solves_inside_the_region(self):
+        # two independent blocks; serial (HWAVE_RPA_THREADS=1): every block
+        # solve must run inside the pinned region
+        rng = np.random.default_rng(5)
+        nmat, nvol, ndx = 6, 2, 8
+        mask = np.zeros((ndx, ndx), bool)
+        mask[:4, :4] = mask[4:, 4:] = True
+        chi0q = 0.05 * (rng.standard_normal((nmat, nvol, ndx, ndx)) + 0j) * mask
+        ham = 0.3 * (rng.standard_normal((nvol, ndx, ndx)) + 0j) * mask
+        inside, seen = [], []
+        real_region, real_solve = tl.single_blas_thread, np.linalg.solve
+
+        @contextlib.contextmanager
+        def region():
+            inside.append(True)
+            try:
+                with real_region():
+                    yield
+            finally:
+                inside.pop()
+
+        def solve(a, b):
+            seen.append(bool(inside))
+            return real_solve(a, b)
+
+        with mock.patch.object(tl, "single_blas_thread", side_effect=region), \
+                mock.patch.object(np.linalg, "solve", side_effect=solve), \
+                mock.patch.object(rpa_module.logger, "info"):
+            _solve(_stub(nvol), chi0q, ham, "1")
+        self.assertEqual(len(seen), 2)                          # one solve per block
+        self.assertTrue(all(seen), seen)
 
     def test_serial_solve_runs_with_one_blas_thread(self):
         blas = _visible_blas()
@@ -140,30 +199,68 @@ class TestWorkerCap(_CapReset):
     def test_max_threads_is_read_from_the_openblas_config(self):
         cfg = "OpenBLAS 0.3.23.dev  USE64BITINT DYNAMIC_ARCH NO_AFFINITY armv8 MAX_THREADS=64"
         self.assertEqual(tl._parse_max_threads(cfg), 64)
+        self.assertEqual(tl._parse_max_threads(cfg.encode()), 64)
         self.assertIsNone(tl._parse_max_threads("OpenBLAS 0.3.23 DYNAMIC_ARCH"))
         self.assertIsNone(tl._parse_max_threads(None))
 
+    def test_every_symbol_spelling_is_found_without_get_symbol(self):
+        for prefix in ("", "scipy_"):
+            for suffix in ("", "64_", "_64"):
+                name = prefix + "openblas_get_config" + suffix
+                with self.subTest(symbol=name):
+                    lib = _lib(symbol=name, config=b"OpenBLAS 0.3.27 MAX_THREADS=24")
+                    self.assertEqual(tl._cap_from_libs([lib]), (23, True))
+
+    def test_get_symbol_is_used_when_present(self):
+        lib = _lib(symbol=None, config=b"OpenBLAS 0.3.30 MAX_THREADS=128", get_symbol=True)
+        self.assertEqual(tl._cap_from_libs([lib]), (127, True))
+
+    def test_caps_combine_conservatively(self):
+        known16 = _lib(symbol="openblas_get_config", config=b"OpenBLAS MAX_THREADS=16")
+        known64 = _lib(symbol="openblas_get_config64_", config=b"OpenBLAS MAX_THREADS=64")
+        unknown = _lib(symbol=None, config=None)                 # no config symbol
+        silent = _lib(symbol="openblas_get_config", config=b"OpenBLAS 0.3.20 DYNAMIC_ARCH")
+        mkl = _lib(symbol=None, config=None, api="mkl")
+        cases = (
+            ([unknown, known16], 15, True),      # the smaller known cap wins
+            ([known64, unknown], 32, False),     # the unknown library caps at 32
+            ([known64, silent], 32, False),
+            ([known64, known16], 15, True),
+            ([known64], 63, True),
+            ([mkl], 32, False),                  # no OpenBLAS: nothing to read
+            ([], 32, False),
+        )
+        for libs, cap, known in cases:
+            with self.subTest(cap=cap, n=len(libs)):
+                self.assertEqual(tl._cap_from_libs(libs), (cap, known))
+
+    def test_a_failing_library_query_falls_back(self):
+        with mock.patch.object(tl, "_lib_controllers", side_effect=OSError("boom")):
+            self.assertEqual(tl._blas_cap(), (tl.FALLBACK_MAX_WORKERS, False))
+
     def test_cap_is_one_below_the_openblas_limit(self):
-        with mock.patch.object(tl, "_openblas_max_threads", return_value=64):
+        with mock.patch.object(tl, "_blas_cap", return_value=(63, True)):
             self.assertEqual(tl.max_workers(), 63)
 
     def test_cap_falls_back_when_the_limit_is_unknown(self):
-        with mock.patch.object(tl, "_openblas_max_threads", return_value=None):
-            self.assertEqual(tl.max_workers(), tl.FALLBACK_MAX_WORKERS)
         self.assertEqual(tl.FALLBACK_MAX_WORKERS, 32)
+        with mock.patch.object(tl, "_blas_cap", return_value=(32, False)):
+            self.assertEqual(tl.max_workers(), 32)
 
     def test_cap_matches_the_loaded_openblas(self):
         ob = [i for i in _visible_blas() if i.get("internal_api") == "openblas"]
         if not ob:
             self.skipTest("no OpenBLAS visible to threadpoolctl")
-        limit = tl._openblas_max_threads()
-        self.assertIsNotNone(limit)
-        self.assertEqual(tl.max_workers(), limit - 1)
+        limits = [tl._parse_max_threads(tl._openblas_config(lib))
+                  for lib in tl._lib_controllers() if lib.internal_api == "openblas"]
+        if None in limits:
+            self.skipTest("an OpenBLAS does not report MAX_THREADS")
+        self.assertEqual(tl.max_workers(), min(limits) - 1)
 
     def test_explicit_request_above_the_cap_is_reduced_with_one_warning(self):
         if not tl.available():
             self.skipTest("threadpoolctl is not installed")
-        with mock.patch.object(tl, "_openblas_max_threads", return_value=64), \
+        with mock.patch.object(tl, "_blas_cap", return_value=(63, True)), \
                 self.assertLogs("qlms.solver.threaded", level="WARNING") as logs:
             self.assertEqual(tl._effective_workers(128), 63)
             self.assertEqual(tl._effective_workers(128), 63)
@@ -171,11 +268,23 @@ class TestWorkerCap(_CapReset):
         self.assertEqual(len(logs.records), 1)
         self.assertIn("128", logs.output[0])
         self.assertIn("63", logs.output[0])
+        self.assertIn("MAX_THREADS", logs.output[0])
+
+    def test_reduction_without_a_readable_limit_says_so(self):
+        if not tl.available():
+            self.skipTest("threadpoolctl is not installed")
+        with mock.patch.object(tl, "_blas_cap", return_value=(32, False)), \
+                self.assertLogs("qlms.solver.threaded", level="WARNING") as logs:
+            self.assertEqual(tl._effective_workers(64), 32)
+        self.assertIn("could not be read", logs.output[0])
+        self.assertIn("32", logs.output[0])
+        self.assertNotIn("allows", logs.output[0])
+        self.assertNotIn("MAX_THREADS", logs.output[0])
 
     def test_all_cores_request_is_capped(self):
         if not tl.available():
             self.skipTest("threadpoolctl is not installed")
-        with mock.patch.object(tl, "_openblas_max_threads", return_value=64), \
+        with mock.patch.object(tl, "_blas_cap", return_value=(63, True)), \
                 mock.patch.object(tl.os, "cpu_count", return_value=128), \
                 self.assertLogs("qlms.solver.threaded", level="WARNING"):
             self.assertEqual(tl._effective_workers(-1), 63)
@@ -184,7 +293,7 @@ class TestWorkerCap(_CapReset):
         if not tl.available():
             self.skipTest("threadpoolctl is not installed")
         stub, chi0q, ham = _case(nmat=64, nvol=64, ndx=16)
-        with mock.patch.object(tl, "_openblas_max_threads", return_value=8), \
+        with mock.patch.object(tl, "_blas_cap", return_value=(7, True)), \
                 mock.patch.object(rpa_module.RPA, "_solve_rpa_parallel",
                                   side_effect=rpa_module.RPA._solve_rpa_parallel) as par, \
                 self.assertLogs("qlms.solver.threaded", level="WARNING") as logs:
@@ -196,7 +305,7 @@ class TestWorkerCap(_CapReset):
         if not tl.available():
             self.skipTest("threadpoolctl is not installed")
         with mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": "0"}), \
-                mock.patch.object(tl, "_openblas_max_threads", return_value=64):
+                mock.patch.object(tl, "_blas_cap", return_value=(63, True)):
             for cores, expected in ((1, 1), (2, 2), (8, 4), (128, 4)):
                 with self.subTest(cores=cores), \
                         mock.patch.object(rpa_module.os, "cpu_count", return_value=cores):
@@ -204,7 +313,7 @@ class TestWorkerCap(_CapReset):
         # a tiny OpenBLAS limit bounds the default too (no warning: nothing was requested)
         tl._max_workers = None
         with mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": "0"}), \
-                mock.patch.object(tl, "_openblas_max_threads", return_value=3), \
+                mock.patch.object(tl, "_blas_cap", return_value=(2, True)), \
                 mock.patch.object(rpa_module.os, "cpu_count", return_value=128), \
                 mock.patch.object(tl.logger, "warning") as warn:
             self.assertEqual(rpa_module.rpa_solve_workers(), 2)
@@ -215,6 +324,46 @@ class TestWorkerCap(_CapReset):
             with self.subTest(value=value), \
                     mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": value}):
                 self.assertEqual(rpa_module.rpa_solve_workers(), 1)
+
+    def test_empty_env_value_means_unset(self):
+        with mock.patch.object(tl, "_blas_cap", return_value=(63, True)), \
+                mock.patch.object(rpa_module.os, "cpu_count", return_value=8):
+            for value in ("", "  "):
+                with self.subTest(value=value), \
+                        mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": value}):
+                    self.assertEqual(rpa_module.rpa_solve_workers(),
+                                     4 if tl.available() else 1)
+
+    def test_non_integer_env_value_is_refused_by_name(self):
+        for value in ("four", "2.5"):
+            with self.subTest(value=value), \
+                    mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": value}):
+                with self.assertRaises(ValueError) as cm:
+                    rpa_module.rpa_solve_workers()
+                self.assertIn("HWAVE_RPA_THREADS", str(cm.exception))
+                self.assertIn(repr(value), str(cm.exception))
+
+    def test_workers_are_clamped_to_a_quarter_of_the_frequencies(self):
+        # 64 requested, nmat 128: the pool runs with 32 workers (not serially)
+        # and still gives the serial result bit for bit
+        if not tl.available():
+            self.skipTest("threadpoolctl is not installed")
+        stub, chi0q, ham = _case(nmat=128, nvol=32, ndx=16)
+        with mock.patch.object(tl, "_blas_cap", return_value=(127, True)), \
+                mock.patch.object(rpa_module.RPA, "_solve_rpa_parallel",
+                                  side_effect=rpa_module.RPA._solve_rpa_parallel) as par:
+            threaded = _solve(stub, chi0q, ham, "64")
+        self.assertEqual(par.call_count, 1)
+        self.assertEqual(par.call_args[0][3], 32)
+        self.assertTrue(np.array_equal(threaded, _solve(stub, chi0q, ham, "1")))
+
+    def test_few_frequencies_still_solve_serially(self):
+        # nmat < 8: a quarter is a single worker, which is the serial branch
+        stub, chi0q, ham = _case(nmat=7, nvol=1024, ndx=16)
+        with mock.patch.object(tl, "_blas_cap", return_value=(63, True)), \
+                mock.patch.object(rpa_module.RPA, "_solve_rpa_parallel") as par:
+            _solve(stub, chi0q, ham, "8")
+        par.assert_not_called()
 
 
 class TestWithoutThreadpoolctl(_CapReset):
@@ -231,31 +380,97 @@ class TestWithoutThreadpoolctl(_CapReset):
         par.assert_not_called()
         self.assertEqual(len(logs.records), 1)
         self.assertIn("threadpoolctl", logs.output[0])
-        self.assertIn("pip install threadpoolctl", logs.output[0])
+        self.assertIn("threadpoolctl>=3.1", logs.output[0])
         np.testing.assert_allclose(sol, ref, rtol=0, atol=1e-12 * np.abs(ref).max())
 
-    def test_single_thread_region_is_a_no_op(self):
-        with mock.patch.object(tl, "threadpool_limits", None):
+    def test_single_thread_region_is_a_no_op_that_warns_once(self):
+        with mock.patch.object(tl, "threadpool_limits", None), \
+                self.assertLogs("qlms.solver.threaded", level="WARNING") as logs:
             with tl.single_blas_thread():
                 pass
+            with tl.single_blas_thread():
+                pass
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn("pinned", logs.output[0])
+
+    def test_serial_rpa_and_flex_sections_warn_exactly_once(self):
+        # HWAVE_RPA_THREADS=1 asks for no pool, but the BLAS still cannot be
+        # pinned: one warning across the serial RPA solve, the dressed-Green
+        # inversion and the mu search
+        stub, chi0q, ham = _case(nmat=8, nvol=2, ndx=4)
+        with mock.patch.object(tl, "threadpool_limits", None), \
+                mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": "1"}), \
+                self.assertLogs("qlms.solver.threaded", level="WARNING") as logs:
+            _solve(stub, chi0q, ham, "1")
+            _flex_filling_solve()
+        self.assertEqual(len(logs.records), 1, logs.output)
+
+    def test_threadpoolctl_without_a_controller_counts_as_missing(self):
+        # threadpoolctl 3.0.x left in place by an editable or --no-deps install
+        class OldController:      # no limit()
+            pass
+        for stand_in in (None, OldController):
+            tl._warned = False
+            with self.subTest(controller=stand_in), \
+                    mock.patch.object(tl, "ThreadpoolController", stand_in), \
+                    self.assertLogs("qlms.solver.threaded", level="WARNING") as logs:
+                self.assertFalse(tl.available())
+                with tl.single_blas_thread():
+                    pass
+                self.assertEqual(tl._effective_workers(4), 1)
+            self.assertEqual(len(logs.records), 1)
+            self.assertIn("3.1", logs.output[0])
 
 
 class TestFlexLogsTheThreadSettings(_CapReset):
 
-    def test_info_line_names_fft_workers_and_rpa_workers(self):
-        from tests.test_flex_general import _make_solver
+    def _lines(self, fft_workers, cores=6):
         with mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": "3"}), \
+                mock.patch.object(tl, "_blas_cap", return_value=(63, True)), \
+                mock.patch("os.cpu_count", return_value=cores), \
                 self.assertLogs("hwave.solver.flex", level="INFO") as logs:
-            _make_solver("FLEX", Lx=4, Ly=4, Nmat=8,
-                         extra_mode={"param": {"T": 2.0, "mu": 0.0,
-                                               "CellShape": [4, 4, 1],
-                                               "SubShape": [1, 1, 1],
-                                               "Nmat": 8, "fft_workers": 2}})
-        lines = [r.getMessage() for r in logs.records if "fft_workers" in r.getMessage()]
-        self.assertEqual(len(lines), 1, logs.output)
-        self.assertIn("fft_workers = 2", lines[0])
+            _flex_filling_solve({"fft_workers": fft_workers})
+        return [r.getMessage() for r in logs.records if "CPU threads" in r.getMessage()]
+
+    def test_line_names_fft_workers_and_the_pool(self):
+        lines = self._lines(2)
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn("fft_workers = 2,", lines[0])
         expected = 3 if tl.available() else 1
-        self.assertIn("RPA solve workers = {}".format(expected), lines[0])
+        self.assertIn("RPA solve pool: up to {} workers".format(expected), lines[0])
+        self.assertIn("ndx >= 16", lines[0])
+
+    def test_all_cores_is_reported_resolved(self):
+        lines = self._lines(-1, cores=6)
+        self.assertIn("fft_workers = 6 (from -1)", lines[0])
+
+
+def _flex_filling_solve(extra_param=None):
+    """A small filling-mode FLEX solve (2 orbitals, reduced, 4 x 4, Nmat 8):
+    exercises the RPA solve, the dressed-Green inversion and the mu search."""
+    import tempfile
+    import hwave.qlmsio.read_input_k as read_input_k
+    import hwave.solver.flex as flex_mod
+    from tests.test_flex_general import _write_2d_2orb_onsite_fixture
+    dirpath = os.path.join(tempfile.gettempdir(), "hwave_flex_2d_2orb_onsite_391")
+    _write_2d_2orb_onsite_fixture(dirpath)
+    info_input = {
+        'path_to_input': dirpath,
+        'interaction': {
+            'path_to_input': dirpath,
+            'Geometry': 'geom.dat', 'Transfer': 'transfer.dat',
+            'CoulombIntra': 'coulombintra.dat',
+        },
+    }
+    rd = read_input_k.QLMSkInput(info_input)
+    param = {'T': 2.0, 'Ncond': 4.0, 'CellShape': [4, 4, 1],
+             'SubShape': [1, 1, 1], 'Nmat': 8, 'IterationMax': 1, 'Mix': 0.5}
+    param.update(extra_param or {})
+    info_mode = {'mode': 'FLEX', 'param': param, 'calc_scheme': 'reduced'}
+    solver = flex_mod.FLEX(rd.get_param('ham'), {}, info_mode)
+    os.makedirs('tests/flex/output', exist_ok=True)
+    solver.solve(rd.get_param('green'), 'tests/flex/output')
+    return solver
 
 
 class TestFlexSmallMatrixSectionsPinTheBlas(unittest.TestCase):
@@ -264,36 +479,11 @@ class TestFlexSmallMatrixSectionsPinTheBlas(unittest.TestCase):
     several times slower on a multithreaded OpenBLAS."""
 
     def _run(self):
-        import tempfile
-        import hwave.qlmsio.read_input_k as read_input_k
         import hwave.solver.flex as flex_mod
-        from tests.test_flex_general import _write_2d_2orb_onsite_fixture
-        dirpath = os.path.join(tempfile.gettempdir(), "hwave_flex_2d_2orb_onsite_391")
-        _write_2d_2orb_onsite_fixture(dirpath)
-        info_input = {
-            'path_to_input': dirpath,
-            'interaction': {
-                'path_to_input': dirpath,
-                'Geometry': 'geom.dat', 'Transfer': 'transfer.dat',
-                'CoulombIntra': 'coulombintra.dat',
-            },
-        }
-        rd = read_input_k.QLMSkInput(info_input)
-        info_mode = {
-            'mode': 'FLEX',
-            # filling mode: the mu search runs
-            'param': {'T': 2.0, 'Ncond': 4.0, 'CellShape': [4, 4, 1],
-                      'SubShape': [1, 1, 1], 'Nmat': 8,
-                      'IterationMax': 1, 'Mix': 0.5},
-            'calc_scheme': 'reduced',
-        }
-        solver = flex_mod.FLEX(rd.get_param('ham'), {}, info_mode)
         inside = []
         seen = {"inv": [], "eigvals": []}
         real_eigvals_small = flex_mod._eigvals_small
         real_region = tl.single_blas_thread
-
-        import contextlib
 
         @contextlib.contextmanager
         def region():
@@ -315,11 +505,10 @@ class TestFlexSmallMatrixSectionsPinTheBlas(unittest.TestCase):
             seen["eigvals"].append(bool(inside))
             return real_eigvals_small(m)
 
-        os.makedirs('tests/flex/output', exist_ok=True)
         with mock.patch.object(tl, "single_blas_thread", side_effect=region), \
                 mock.patch.object(np.linalg, "inv", side_effect=inv), \
                 mock.patch.object(flex_mod, "_eigvals_small", side_effect=eigvals):
-            solver.solve(rd.get_param('green'), 'tests/flex/output')
+            solver = _flex_filling_solve()
         return solver, seen
 
     def test_inversions_and_eigenvalues_run_in_the_single_thread_region(self):

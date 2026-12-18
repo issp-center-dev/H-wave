@@ -1649,15 +1649,23 @@ def _case_insensitive_file_input(info_inputfile, keys):
 
 
 def rpa_solve_workers():
-    """Worker threads of the frequency-chunked RPA channel solve.
+    """Worker threads of the frequency-chunked RPA channel solve (an upper
+    bound: ``_solve_rpa`` also uses at most ``nmat // 4`` and runs the pool
+    only for ``ndx >= 16`` and ``nmat * nvol * ndx**2 >= 10**6``).
 
-    ``HWAVE_RPA_THREADS`` unset or 0: ``min(cpu_count, 4)`` (the solve streams
-    a few GB per call and stops scaling at about four threads on a desktop
-    CPU; issue #391), serial with one warning when threadpoolctl is missing.
-    1 or below: serial. Larger: that many, capped below the OpenBLAS thread
-    limit (:func:`hwave.solver.threaded.max_workers`) with one warning.
+    ``HWAVE_RPA_THREADS`` unset, empty or 0: ``min(cpu_count, 4)`` (the solve
+    streams a few GB per call and stops scaling at about four threads on a
+    desktop CPU; issue #391), serial with one warning when threadpoolctl is
+    missing. 1 or below: serial. Larger: that many, capped below the OpenBLAS
+    thread limit (:func:`hwave.solver.threaded.max_workers`) with one
+    warning. A value that is not an integer is refused (``ValueError``).
     """
-    n_workers = int(os.environ.get("HWAVE_RPA_THREADS", "0"))
+    raw = os.environ.get("HWAVE_RPA_THREADS", "").strip()
+    try:
+        n_workers = int(raw) if raw else 0
+    except ValueError:
+        raise ValueError("HWAVE_RPA_THREADS must be an integer (0 or unset: automatic, "
+                         "1: serial); got {!r}".format(raw)) from None
     if n_workers == 0:
         n_workers = min(os.cpu_count() or 1, 4)
         if n_workers > 1 and not _threaded.available():
@@ -5416,13 +5424,16 @@ class RPA:
         # threadpoolctl cannot see (Apple Accelerate) is left as it is: it is
         # thread-safe, and the crash came from OpenBLAS, which it does see.
         # Users can set the worker count via the HWAVE_RPA_THREADS env var.
-        n_workers = rpa_solve_workers()
+        # at least four frequencies per worker: a larger request is clamped
+        # to nmat // 4 (the chunking leaves every matrix's arithmetic as it is,
+        # so any worker count gives the serial result bit for bit)
+        n_workers = min(rpa_solve_workers(), max(1, nmat // 4))
         # Heuristic: only parallelize for large multi-orbital problems
         # where ndx >= 16 (8+ orbitals spinful) and enough frequency points.
         # For small ndx, batched LAPACK is faster than thread pool overhead.
         # cuSOLVER's batched solve already saturates the GPU, so the CPU
         # thread-pool path is numpy-only.
-        use_parallel = (xp is np and n_workers > 1 and nmat >= 4 * n_workers
+        use_parallel = (xp is np and n_workers > 1
                         and ndx >= 16 and nmat * nvol * ndx * ndx >= 1000000)
 
         # The serial branch runs numpy's stacked solve with the BLAS pinned to
