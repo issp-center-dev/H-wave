@@ -674,11 +674,168 @@ def _projected_listing_note(info, n_rows, pairing_type, spectral_shift):
     return None
 
 
-def estimate_memory_bytes(norb, Nk, nmat):
-    v = 16 * norb**4 * Nk * nmat          # vertex
-    g2 = v                                # G2, same shape
-    vec = 16 * norb**2 * Nk * nmat        # one gap/Arnoldi vector
-    return int((v + g2 + 4 * vec) * 1.5)  # + ~4 work vectors, 1.5x FFT headroom
+#: Host workspace of one application of the dynamic kernel, in gap vectors
+#: (``eliashberg_kernel_dynamic``): F, its (r, tau) form, the product, the
+#: product's spatial FFT and the two buffers of the tau -> fermion transform.
+_KERNEL_WORK_VECS = 6
+#: The probe of the channel's frequency parity (``_channel_leakage``): the
+#: random complex vector and its two real parts, its projection, the kernel
+#: image and its out-of-sector part, on top of the kernel workspace.
+_PROBE_EXTRA_VECS = 5
+#: The power iteration (``solver_mode = "iteration"``): iterate, image,
+#: previous iterate, the shifted image and the projected copies, on top of
+#: the kernel workspace.
+_ITERATION_EXTRA_VECS = 7
+#: Workspace of the inner linear solver of the shift-invert methods, in
+#: vectors of the operator, including the solver's own operator output (scipy
+#: defaults: GMRES restart = 20 keeps 21 Krylov vectors; LGMRES inner_m = 30
+#: plus outer_k = 3 augmentation pairs; BiCGSTAB a fixed set of 8).
+_LINEAR_SOLVER_VECS = {"gmres": 26, "lgmres": 80, "bicgstab": 8}
+#: ``_ir_compress`` fits at most this many bytes of the uniform input at once.
+_IR_COMPRESS_CHUNK = 1 << 28
+#: Allowance of every stage for the k grids, the interaction tables and
+#: interpreter objects.
+_SMALL_ALLOWANCE = 1 << 20
+
+
+def _arpack_vecs(m, n, work):
+    """Vectors ARPACK (``scipy.sparse.linalg.eigs``) holds for ``k = m`` on an
+    operator of dimension ``n`` whose application needs ``work`` vectors:
+    the Krylov basis ``ncv = min(n, max(2m + 1, 20))`` (scipy's default),
+    ``workd`` (3) and the residual (1) while the operator runs, or the basis,
+    the ``m`` Ritz vectors and 5 work vectors during the extraction."""
+    ncv = min(n, max(2 * m + 1, 20))
+    return max(ncv + 4 + work, ncv + m + 5)
+
+
+def eigen_work_vectors(n, eli_param=None, ir_work=None):
+    """Gap vectors the eigen solve of the dynamic driver
+    (``run_leading_eigenproblem``) holds besides the vertex and the pair
+    bubble, as an upper bound over the paths the settings allow (which path
+    runs -- the channel-projected solve, the largest-real-part re-solve, the
+    dense fallback -- is decided inside the solve). With ``W`` the kernel
+    workspace, ``k = min(num_eigenvalues, n - 2)``, ``kp = min(6, n - 2)``
+    (the spectral-radius probe of ``spectral_shift = "auto"``) and
+    ``A(m) = _arpack_vecs(m, n, W)``:
+
+    * ``"iteration"``: ``W + max(probe 5, iteration 7)``;
+    * arnoldi (``"eigenvalue"`` / ``"both"``): ``max(W + 5, 1 + A(k),
+      k + 1 + A(kp), k + 1 + A(k), 2k + 2)`` -- the parity probe, the
+      ``which='LM'`` solve with its start vector, the re-solve for the
+      largest real part (which keeps the first ``k`` vectors and runs the
+      probe, then the ``which='LR'`` solve), and the parity reordering;
+    * shift-invert: ``max(1 + A(kp), 1 + ncv(k) + 4 + (S - 1) + W + 2)`` with
+      ``S`` the inner solver's workspace (``_LINEAR_SOLVER_VECS``) and the two
+      vectors of the shifted operator;
+
+    plus the dense fallback of a failed ARPACK solve, ``4 n`` vectors, for
+    ``n <= _DENSE_FALLBACK_MAX``. The start gap (and the seed, when set) is
+    counted by the caller.
+    """
+    from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
+    from hwave.solver.eliashberg.eigen import _DENSE_FALLBACK_MAX
+    eli_param = eli_param or {}
+    W = _KERNEL_WORK_VECS if ir_work is None else ir_work
+    n = max(int(n), 3)
+    if eli_param.get("solver_mode", DEFAULT_SOLVER_MODE) == "iteration":
+        return W + max(_PROBE_EXTRA_VECS, _ITERATION_EXTRA_VECS)
+    k = max(1, min(int(eli_param.get("num_eigenvalues", 10)), n - 2))
+    kp = max(1, min(6, n - 2))
+    method = str(eli_param.get("eigenvalue_method", "arnoldi"))
+    if method.startswith("shift-invert"):
+        solver = _LINEAR_SOLVER_VECS.get(method.replace("shift-invert-", ""),
+                                         max(_LINEAR_SOLVER_VECS.values()))
+        ncv = min(n, max(2 * k + 1, 20))
+        vecs = max(1 + _arpack_vecs(kp, n, W), 1 + ncv + 4 + (solver - 1) + W + 2)
+    else:
+        vecs = max(W + _PROBE_EXTRA_VECS, 1 + _arpack_vecs(k, n, W),
+                   k + 1 + _arpack_vecs(kp, n, W), k + 1 + _arpack_vecs(k, n, W),
+                   2 * k + 2)
+    if n <= _DENSE_FALLBACK_MAX:
+        vecs = max(vecs, 4 * n)
+    return vecs
+
+
+def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
+                          ir_nodes=None):
+    """Host bytes resident at the peak of each stage of the on-site dynamic
+    solve (:func:`solve_dynamic`). With ``T(m) = 16 norb^4 Nk m`` (one complex
+    four-leg tensor on ``m`` frequencies) and ``g(m) = 16 norb^2 Nk m`` (one
+    gap vector or one Green function):
+
+    * ``load``: ``2 T + g + 2 R`` -- the expanded chi_s and chi_c, G, and the
+      two raw archives ``R = 16 nd^2 Nk nmat`` while the reduced-FLEX
+      spin-orbital layout (``raw_nd = 2 norb``) is expanded (``R = 0`` for an
+      archive already in the orbital-pair layout, ``raw_nd = norb^2``);
+    * uniform grid (``m = nmat``): ``vertex`` ``3 T + g`` (chi_s, chi_c, the
+      vertex, G), ``pair bubble`` ``2 T + 2 g`` (the vertex, G, its
+      reversal, G2), ``transform`` ``5 T + g`` (the vertex, G2, three
+      transform buffers, the start gap), ``eigen solve``
+      ``2 T + g (1 + s + E)`` (the transformed vertex, G2, the start gap,
+      the seed ``s``, and :func:`eigen_work_vectors` ``E``);
+    * IR basis (``ir_nodes = (n_B, n_F, n_tau)``): ``compress`` ``3 T + g +
+      1.25 min(T, chunk) + T(n_B)`` (the uniform chi_s, chi_c and G, the
+      contiguous copy of the channel being fitted, the fit's chunk buffers
+      and the nodes); afterwards the same stages on the nodes, the vertex in
+      (r, tau) on ``n_tau`` points and the gap on ``n_F``. ``uniform``
+      archives only; IR-native archives start on their stored nodes.
+
+    Every stage adds ``4 T(1)`` (the S and C matrices and the two static
+    slices) and 1 MiB (k grids, tables, interpreter objects).
+    ``raw_nd`` ``None`` assumes the spin-orbital layout (the larger load).
+    Returns a dict of stage name -> bytes."""
+    eli_param = eli_param or {}
+    nd2 = norb ** 2
+
+    def T(m):
+        return 16 * nd2 * nd2 * Nk * m
+
+    def g(m):
+        return 16 * nd2 * Nk * m
+
+    raw = 2 * norb if raw_nd is None else int(raw_nd)
+    # norb = 2: nd = 4 is both layouts and the archive's convention decides
+    # (_expand_flex_chi), so the expansion is counted
+    R = 0 if (raw == nd2 and norb != 2) else 16 * raw * raw * Nk * nmat
+    seed = 1 if eli_param.get("seed_eigenvector") else 0
+    stages = {"load": 2 * T(nmat) + g(nmat) + 2 * R}
+    if ir_nodes is None:
+        m = nmat
+        E = eigen_work_vectors(nd2 * Nk * m, eli_param)
+        stages.update({
+            "vertex": 3 * T(m) + g(m),
+            "pair bubble": 2 * T(m) + 2 * g(m),
+            "transform": 5 * T(m) + g(m),
+            "eigen solve": 2 * T(m) + g(m) * (1 + seed + E),
+        })
+    else:
+        nB, nF, nt = (int(x) for x in ir_nodes)
+        if nmat > max(nB, nF):          # uniform archives are fitted first
+            stages["compress"] = (3 * T(nmat) + g(nmat)
+                                  + int(1.25 * min(T(nmat), _IR_COMPRESS_CHUNK))
+                                  + T(nB))
+        # the IR kernel runs on n_tau points: its workspace in n_F vectors
+        W = int(np.ceil(_KERNEL_WORK_VECS * nt / max(nF, 1))) + 2
+        E = eigen_work_vectors(nd2 * Nk * nF, eli_param, ir_work=W)
+        stages.update({
+            "vertex": 3 * T(nB) + g(nF),
+            "pair bubble": T(nB) + T(nF) + 2 * g(nF),
+            "transform": 2 * T(nB) + T(nF) + 3 * T(nt) + g(nF),
+            "eigen solve": T(nt) + T(nF) + g(nF) * (1 + seed + E),
+        })
+    # every stage also holds small arrays: the S and C matrices and the two
+    # static slices of the pole check (4 T(1)), plus 1 MiB for the k grids,
+    # the interaction tables and interpreter objects
+    small = 4 * T(1) + _SMALL_ALLOWANCE
+    return {k: int(v + small) for k, v in stages.items()}
+
+
+def estimate_memory_bytes(norb, Nk, nmat, eli_param=None, raw_nd=None,
+                          ir_nodes=None):
+    """Estimated host peak of the on-site dynamic solve: the largest stage of
+    :func:`dynamic_memory_stages` (the arguments are documented there)."""
+    return max(dynamic_memory_stages(norb, Nk, nmat, eli_param=eli_param,
+                                     raw_nd=raw_nd, ir_nodes=ir_nodes).values())
 
 
 #: where the process's cgroup tree is mounted and where the kernel lists the
@@ -866,8 +1023,16 @@ GUARD_REMEDY = (
     "the guard).")
 
 
-def check_memory(norb, Nk, nmat, mem_limit_gb=None):
-    need = estimate_memory_bytes(norb, Nk, nmat)
+def check_memory(norb, Nk, nmat, mem_limit_gb=None, eli_param=None, raw_nd=None,
+                 ir_nodes=None):
+    """Refuse a dynamic on-site run whose estimated host peak
+    (:func:`estimate_memory_bytes`) exceeds ``[eliashberg] mem_limit_gb``
+    (default: 80 % of :func:`_available_memory`; 0 disables the guard)."""
+    stages = dynamic_memory_stages(norb, Nk, nmat, eli_param=eli_param,
+                                   raw_nd=raw_nd, ir_nodes=ir_nodes)
+    need = max(stages.values())
+    logger.info("dynamic Eliashberg memory by stage (GiB): %s", ", ".join(
+        "{} {:.2f}".format(k, v / 2**30) for k, v in stages.items()))
     log_per_case_memory(need, "dynamic Eliashberg")
     if mem_limit_gb == 0:
         logger.info("dynamic Eliashberg est. peak %.2f GiB (guard disabled)",
@@ -1017,7 +1182,7 @@ def _npz_is_ir_native(path):
 
 
 def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
-                          interactions=None):
+                          interactions=None, ir_axes=None):
     from hwave.solver.eliashberg.io import _resolve_flex_paths, _load_flex_susceptibilities_full
     cfg_nmat = int(input_dict["mode"]["param"].get("Nmat", 1024))
     if cfg_nmat % 2 != 0:
@@ -1078,8 +1243,18 @@ def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
                 except Exception:
                     pass
         file_nmat = max(counts) if counts else cfg_nmat
+    # the estimate follows the stages of solve_dynamic: the raw archive layout
+    # sets the load, the run's IR nodes (``ir_axes = (axF, axB)``) the stages
+    # after the fit
+    ir_nodes = None
+    if allow_ir and ir_axes is not None:
+        axF_, axB_ = ir_axes
+        ir_nodes = (axB_.n_freq, axF_.n_freq, axF_.n_tau)
     check_memory(norb, Nx * Ny * Nz, file_nmat,
-                 input_dict["eliashberg"].get("mem_limit_gb"))
+                 input_dict["eliashberg"].get("mem_limit_gb"),
+                 eli_param=input_dict["eliashberg"],
+                 raw_nd=_npz_freq_size(chi_s_path, ("chiq_s", "chiq"), axis=-1),
+                 ir_nodes=ir_nodes)
 
     # reuse the exact static path/name/convention/spin-orbital-expansion logic
     if allow_ir:
@@ -2817,11 +2992,20 @@ def solve_dynamic(input_dict):
     inter_k = _build_interaction_k_for_sites(kx_array, ky_array, kz_array,
                                              interactions, norb, input_dict)
 
+    # --- IR frequency axes: built before the archives are read, so that the
+    #     memory guard can size the stages after the fit on the run's nodes
+    axF = axB = None
+    if use_ir:
+        axF, axB = _ir_axes_for_run(eli_param, beta, hr, inter_k, norb,
+                                    mu=mode_param.get("mu"),
+                                    filling=mode_param.get("filling"))
+
     # --- FLEX inputs (full frequency) ---
     if use_ir:
         chis_w, chic_w, green_w, chi_convention, ir_file_meta = \
             load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz,
-                                  allow_ir=True, interactions=interactions)
+                                  allow_ir=True, interactions=interactions,
+                                  ir_axes=(axF, axB))
     else:
         chis_w, chic_w, green_w, chi_convention = load_flex_chi_dynamic(
             input_dict, norb, Nx, Ny, Nz, interactions=interactions)
@@ -2841,16 +3025,12 @@ def solve_dynamic(input_dict):
     # machinery) is per-frequency or reversal-based, so it operates on the
     # sparse symmetric node axis unchanged. The full uniform tensors of the
     # VERTEX and G2 are never built on the IR path.
-    axF = axB = None
     # Retained static (frequency-flat) components of the on-site
     # susceptibilities (issue #203): filled only on the IR path with
     # ir_keep_static_chi, and carried to the vertex assembly as a flat
     # operator rather than aliased into the bosonic IR fit.
     chi_static_s = chi_static_c = None
     if use_ir:
-        axF, axB = _ir_axes_for_run(eli_param, beta, hr, inter_k, norb,
-                                    mu=mode_param.get("mu"),
-                                    filling=mode_param.get("filling"))
         if ir_file_meta is not None:
             # IR-native inputs (Stage 3): the files already hold node
             # values; refit each onto the run axes (pass-through when the

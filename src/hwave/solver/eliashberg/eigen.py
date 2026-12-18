@@ -1624,8 +1624,10 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             k_pre = min(6, vec_size - 2)
             if k_pre >= 1:
                 try:
-                    vals_pre, _ = eigs(A, k=k_pre, which='LM',
-                                       v0=_arpack_start(A))
+                    # [0]: only the values set the shift; the eigenvectors
+                    # (k_pre gap vectors) are not kept through the solve
+                    vals_pre = eigs(A, k=k_pre, which='LM',
+                                    v0=_arpack_start(A))[0]
                 except ArpackNoConvergence as exc:
                     vals_pre = np.asarray(exc.eigenvalues)
                     vals_pre = vals_pre[np.isfinite(vals_pre)]
@@ -1858,8 +1860,10 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                 logger.info("Estimating shift with preliminary Arnoldi...")
                 from scipy.sparse.linalg import ArpackError
                 try:
-                    vals_pre, _ = eigs(A, k=k_pre, which='LM',
-                                       v0=_arpack_start(A))
+                    # [0]: only the values set the shift; the eigenvectors
+                    # are not kept through the shift-invert solve
+                    vals_pre = eigs(A, k=k_pre, which='LM',
+                                    v0=_arpack_start(A))[0]
                     if not np.all(np.isfinite(vals_pre)):
                         raise _NonFiniteEigenvalues(
                             "non-finite eigenvalues returned")

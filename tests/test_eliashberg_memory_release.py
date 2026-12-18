@@ -335,3 +335,89 @@ def test_per_case_memory_line_so(monkeypatch, caplog):
         dso.check_memory(2 * GIB, 0)
     assert sum("per-case memory" in r.getMessage() for r in caplog.records) == 1
     assert "sum 2.00 GiB" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# the estimate follows the measured stages of the on-site dynamic solve
+# ---------------------------------------------------------------------------
+
+def test_estimate_formula_pinned_by_hand():
+    """norb = 2, Nk = 64, Nmat = 1024, a spin-orbital (reduced FLEX) archive
+    (nd = 2 norb = 4), default solver settings (eigenvalue, arnoldi,
+    num_eigenvalues = 10). T4 = 16 * 2^4 * 64 * 1024 bytes = 16 MiB, one gap
+    vector g = T4 / 4, n = 262144:
+
+    * load: chi_s, chi_c expanded (2 T4), both raw archives (2 * T4), G: 4.25 T4
+    * vertex 3.25 T4, pair bubble 2.5 T4, transform 5 T4 + g = 5.25 T4
+    * eigen: ncv(10) = 21, ncv(6) = 20, kernel work 6; ARPACK(10) =
+      max(21 + 4 + 6, 21 + 10 + 5) = 36, ARPACK(6) = max(20 + 4 + 6,
+      20 + 6 + 5) = 31; the re-solve for the largest real part holds the
+      first 10 vectors and its start vector: 10 + 1 + 36 = 47 vectors;
+      with the start gap, 2 T4 + 48 g = 14 T4.
+    """
+    T4 = 16 * 2 ** 4 * 64 * 1024
+    # every stage: S, C and the two static slices (4 x 16 x 2^4 x 64 bytes)
+    # plus 1 MiB
+    small = 4 * 16 * 2 ** 4 * 64 + 2 ** 20
+    stages = ed.dynamic_memory_stages(2, 64, 1024, raw_nd=4)
+    assert stages["load"] == int(4.25 * T4) + small
+    assert stages["vertex"] == int(3.25 * T4) + small
+    assert stages["pair bubble"] == int(2.5 * T4) + small
+    assert stages["transform"] == int(5.25 * T4) + small
+    assert stages["eigen solve"] == 14 * T4 + small
+    assert ed.estimate_memory_bytes(2, 64, 1024, raw_nd=4) == 14 * T4 + small
+    # iteration mode: the probes (11 vectors) and the iteration (13)
+    it = ed.dynamic_memory_stages(2, 64, 1024, raw_nd=4,
+                                  eli_param={"solver_mode": "iteration"})
+    assert it["eigen solve"] == 2 * T4 + (1 + 13) * T4 // 4 + small
+    # shift-invert with GMRES: start vector, ARPACK basis ncv + 4, the GMRES
+    # workspace (26 vectors including its operator output) and the kernel
+    # work plus the two vectors of the shifted operator
+    si = ed.dynamic_memory_stages(2, 64, 1024, raw_nd=4, eli_param={
+        "eigenvalue_method": "shift-invert-gmres", "num_eigenvalues": 2})
+    assert si["eigen solve"] == (2 * T4 + (1 + 1 + 20 + 4 + 25 + 6 + 2) * T4 // 4
+                                 + small)
+
+
+def test_estimate_covers_the_measured_peak(tmp_path):
+    """tracemalloc on a small multi-orbital solve (after a warm-up run, so
+    that imports and caches are not counted): the estimate the guard uses is
+    at least the measured peak, and not far above it."""
+    import tracemalloc
+    from tests.test_eliashberg_dynamic import _write_flex_fixture
+    norb, L, nmat = 2, 4, 256
+    _write_flex_fixture(tmp_path, nmat=nmat, norb=norb, Nx=L, Ny=L, Nz=1)
+    inp = {"mode": {"param": {"T": 0.5, "CellShape": [L, L, 1],
+                              "SubShape": [1, 1, 1], "Nmat": nmat,
+                              "filling": 0.5}},
+           "file": {"input": {"interaction": {
+               "path_to_input": "tests/rpa/input", "Geometry": "geom_2orb.dat",
+               "Transfer": "transfer_nonso_2orb.dat",
+               "CoulombIntra": "coulombintra_2orb.dat"}},
+               "output": {"path_to_output": str(tmp_path)}},
+           "eliashberg": {"chi0q_mode": "flex", "frequency": "dynamic",
+                          "pairing_type": "singlet",
+                          "solver_mode": "eigenvalue", "num_eigenvalues": 2}}
+    seen = []
+    real = ed.check_memory
+
+    def spy(*a, **k):
+        seen.append(ed.estimate_memory_bytes(
+            *a[:3], **{key: k[key] for key in ("eli_param", "raw_nd", "ir_nodes")
+                       if key in k}))
+        return real(*a, **k)
+
+    ed.check_memory = spy
+    try:
+        ed.solve_dynamic(inp)                    # warm-up
+        tracemalloc.start()
+        try:
+            ed.solve_dynamic(inp)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+    finally:
+        ed.check_memory = real
+    est = seen[-1]
+    assert est >= peak, (est, peak)
+    assert est <= 1.5 * peak, (est, peak)
