@@ -2030,44 +2030,82 @@ estimated Eliashberg peak and their sum, the figure to budget per run:
 .. code-block:: text
 
    dynamic Eliashberg per-case memory: FLEX arrays still resident 0.00 GiB +
-   estimated Eliashberg peak 27.00 GiB = sum 27.00 GiB (...)
+   estimated Eliashberg peak 40.52 GiB = sum 40.52 GiB (...)
 
 The peak of a run is therefore the larger of the FLEX peak and the Eliashberg
-peak, not their sum. With :math:`T_4 = 16\, N_{\mathrm{orb}}^4 N_k
-N_{\mathrm{mat}}` bytes (one complex four-leg tensor: :math:`\chi_s`,
-:math:`\chi_c`, the vertex, its :math:`(\mathbf{r}, \tau)` form, the pair
-bubble) and :math:`T_2 = T_4 / N_{\mathrm{orb}}^2` (one gap vector), the
-guard's estimate is :math:`1.5\,(2 T_4 + 4 T_2)`. The measured stages of the
+peak, not their sum. The estimate is the largest of the stages of the solve,
+and the preceding INFO line lists them (``dynamic Eliashberg memory by stage``).
+With :math:`T_4 = 16\, N_{\mathrm{orb}}^4 N_k N_{\mathrm{mat}}` bytes (one
+complex four-leg tensor: :math:`\chi_s`, :math:`\chi_c`, the vertex, its
+:math:`(\mathbf{r}, \tau)` form, the pair bubble) and :math:`T_2 = T_4 /
+N_{\mathrm{orb}}^2` (one gap vector, or the Green function), the stages of the
 uniform-grid solve are
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 70
+   :widths: 25 75
 
    * - stage
-     - resident (approximately)
+     - resident at its peak
+   * - load
+     - :math:`\chi_s`, :math:`\chi_c`, :math:`G`, and the two archives in the
+       reduced-FLEX layout while they are expanded:
+       :math:`2\,T_4 + T_2 + 2R` with :math:`R = 64\, N_{\mathrm{orb}}^2 N_k
+       N_{\mathrm{mat}}` (:math:`R = 0` for a ``calc_scheme = "general"``
+       archive)
    * - vertex
-     - :math:`\chi_s`, :math:`\chi_c` and the vertex: :math:`3\,T_4`
+     - :math:`\chi_s`, :math:`\chi_c`, :math:`G` and the vertex:
+       :math:`3\,T_4 + T_2`
+   * - pair bubble
+     - the vertex, :math:`G`, its reversal and the pair bubble:
+       :math:`2\,T_4 + 2\,T_2`
    * - transform of the vertex to :math:`(\mathbf{r}, \tau)`
-     - the vertex, the pair bubble and the FFT buffers: :math:`5\,T_4`
+     - the vertex, the pair bubble, three FFT buffers and the start gap:
+       :math:`5\,T_4 + T_2`
    * - eigen solve
-     - the transformed vertex, the pair bubble and about 40 gap-sized
-       vectors (more with a large ``num_eigenvalues``):
-       :math:`2\,T_4 + 40\,T_2`
+     - the transformed vertex, the pair bubble, the start gap and the
+       solver's vectors: :math:`2\,T_4 + (1 + E)\,T_2`
 
-so the transform stage can exceed the estimate. For a 4-orbital model with
-:math:`16 \times 16 \times 4` k points and ``Nmat = 2048``,
-:math:`T_4 = 8` GiB: the estimate is 27 GiB, the transform stage about 40 GiB
-and the eigen solve about 36 GiB. The FLEX step's own peak depends on the
-scheme and the options; measure it once on one case (the job's maximum
-resident memory, e.g. ``resources_used.mem`` of PBS or ``MaxRSS`` of Slurm's
-``sacct``) rather than estimating it.
+:math:`E` counts the vectors of the eigen solver, as the largest over the
+paths the settings allow (which one runs is decided inside the solve). With
+``num_eigenvalues`` :math:`= k`, ARPACK's basis
+:math:`n_{cv} = \max(2k+1, 20)` and the 6 work vectors of one kernel
+application: arnoldi (the default) holds at most :math:`k + 1 + \max(n_{cv}
++ 10, n_{cv} + k + 5, 31)` vectors (the re-solve for the largest real part
+keeps the first :math:`k` vectors; 31 is its spectral-radius probe for six
+eigenvalues), e.g. 47 for :math:`k = 10` and 34 for :math:`k = 2`; ``solver_mode = "iteration"`` holds 13; the shift-invert
+methods hold :math:`n_{cv} + 12` plus the inner solver's workspace (GMRES 26,
+LGMRES 80, BiCGSTAB 8). Every stage adds the S and C matrices, the two
+static slices of the pole check and 1 MiB. On
+the IR basis the uniform archives are fitted first (``compress``:
+:math:`3\,T_4 + T_2` plus the fit's buffers), and the later stages hold
+tensors on the IR nodes only, so the fit is usually the peak. Measured with
+``tracemalloc`` on 1 to 4 orbitals, uniform and IR, the estimate lies between
+1.0 and 1.25 times the measured peak; for a kernel that conserves the
+channel's frequency parity (e.g. one orbital), the solve runs on the
+projected sector and the estimate can be about twice the measured peak.
+
+For a 4-orbital model with :math:`16 \times 16 \times 4` k points and
+``Nmat = 2048``, :math:`T_4 = 8` GiB: the transform stage, about 40.5 GiB, is
+the peak (the default arnoldi solve with ``num_eigenvalues = 10`` needs
+40.0 GiB). The FLEX step's own peak depends on the scheme and the options;
+measure it once on one case (the job's maximum resident memory, e.g.
+``resources_used.mem`` of PBS or ``MaxRSS`` of Slurm's ``sacct``) rather than
+estimating it.
+
+.. note::
+
+   Before issue #393 was fixed, the estimate was :math:`1.5\,(2\,T_4 + 4\,T_2)`,
+   below the real peak (27 GiB instead of about 40 GiB in the example above).
+   A run close to the limit that passed the guard before may now be refused;
+   such a run would have run out of memory in the transform or the eigen solve.
+   ``[eliashberg] mem_limit_gb`` still overrides the limit.
 
 **Packing runs.** To run :math:`n` cases on one node or in one job:
 
-- budget each case at the larger of its measured FLEX peak and about
-  :math:`5\,T_4` for the Eliashberg step, and keep :math:`n` times that below
-  the memory of the node or the job;
+- budget each case at the larger of its measured FLEX peak and the
+  estimated Eliashberg peak (the INFO line), and keep :math:`n` times that
+  below the memory of the node or the job;
 - give each run its share with ``[eliashberg] mem_limit_gb`` (the memory of
   the node or job divided by :math:`n`, in GiB), so that a run whose estimate
   exceeds its share is refused before it allocates, whatever the other runs
