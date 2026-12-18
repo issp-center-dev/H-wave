@@ -233,7 +233,7 @@ def validate_fft_workers(value, name="fft_workers", allow_zero=True, allow_str=T
     returned unresolved: the FFTs pass a negative one to ``scipy.fft``."""
     ncpu = os.cpu_count() or 1
     iv = None
-    bad = isinstance(value, bool) or (isinstance(value, str) and not allow_str)
+    bad = isinstance(value, (bool, np.bool_)) or (isinstance(value, str) and not allow_str)
     if not bad:
         try:
             iv = int(value)

@@ -575,7 +575,8 @@ class TestFftWorkersValidation(_CapReset):
         from decimal import Decimal
         from fractions import Fraction
         bads = (1.5, True, "two", "1.5", np.float32(1.5), Decimal("1.5"), Fraction(3, 2),
-                float("inf"), float("-inf"), float("nan"), None, [2])
+                float("inf"), float("-inf"), float("nan"), None, [2],
+                np.bool_(True), np.bool_(False))
         for bad in bads:
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "fft_workers"):
                 tl.validate_fft_workers(bad)
@@ -590,7 +591,7 @@ class TestFftWorkersValidation(_CapReset):
         from fractions import Fraction
         from hwave.solver.eliashberg.bond_io import PairingControls
         for bad in (np.float32(1.5), Decimal("1.5"), Fraction(3, 2), float("inf"),
-                    float("-inf"), "3", 0):
+                    float("-inf"), "3", 0, np.bool_(True)):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "fft_workers"):
                 PairingControls.from_param({"fft_workers": bad}, pairing_types=("singlet",))
         for good, expected in ((np.int64(4), 4), (4.0, 4), (-1, -1)):
