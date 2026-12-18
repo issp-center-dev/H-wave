@@ -592,13 +592,21 @@ dress した感受率のアーカイブ<code class="docutils literal notranslate
 <li><p><code class="docutils literal notranslate"><span class="pre">hwave.qlms.run</span></code>が返す辞書に<code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">True</span></code>を加えます（極を越えた
 ボンド計算でも同じです）。</p></li>
 </ul>
+<p>極より下では、判定が行われすべてのチャネルの指標が有限のとき、その辞書は
+<code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">False</span></code>を持ちます（サイト上の計算でもボンドの計算でも同じです）。
+判定が行われなかったか不完全なとき、すなわち<code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code>、
+<span class="math notranslate nohighlight">\(i\nu = 0\)</span>の点を持たない IR のボソン軸、指標が計算できなかった場合、
+指標のない最終のボンド写像のときは、このキーはありません。したがってキーがないことは
+「極より下」を意味しません。極より下でもキーは（<code class="docutils literal notranslate"><span class="pre">False</span></code>として）あるので、
+キーの有無ではなく<code class="docutils literal notranslate"><span class="pre">res.get(&quot;rpa_past_pole&quot;)</span> <span class="pre">is</span> <span class="pre">True</span></code>で判定してください。</p>
 <p>最終反復に静的な指標が無いときは、そのことを述べます。固有値が求まらなければ
 <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">be</span> <span class="pre">computed</span> <span class="pre">...</span></code>の WARNING を、<span class="math notranslate nohighlight">\(i\nu = 0\)</span>の点を持たない IR の
 ボソン軸では極を調べないという WARNING を出力します。</p>
 <p>数えるのは最終反復だけです。上のコールドスタートのように途中で 1 を超えて回復した場合は
 報告しません。拒否はせず、数値も変わりません。<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>の形式は変わらず、
 <code class="docutils literal notranslate"><span class="pre">converged</span></code>は数値的な自己無撞着の意味を保ちます。極より下の計算は以前とまったく同じ
-出力を書きます。値は<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>の規則（同じ実固有値の規則、対称性で等価な
+出力ファイルを書きます（上のとおり、<code class="docutils literal notranslate"><span class="pre">hwave.qlms.run</span></code>が返す辞書に
+<code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">False</span></code>が加わるだけです）。値は<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>の規則（同じ実固有値の規則、対称性で等価な
 最大値では平坦化した q の添字が最小のもの）に従うので、複数の q が同値のときは q が Stoner の
 行と異なることがあります。この出力を読む<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算（<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>）は
 同じキーを書きます（<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>）。通常の RPA ソルバ（<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;RPA&quot;</span></code>）には
@@ -687,7 +695,7 @@ spinful チャネルは<span class="math notranslate nohighlight">\(\mathrm{eig}
 （<code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">be</span> <span class="pre">computed</span> <span class="pre">...</span></code>）。単独の WARNING として、または別のチャネルが極を
 越えているときは極の WARNING の中で述べるので、出る WARNING は 1 回までです。計算はそのまま
 完了し、そのチャネルには極の来歴キーを書きません。</p></li>
-<li><p><strong>来歴は極を越えたときだけ書きます。</strong> 極より下の計算は以前とまったく同じ出力を書きます。
+<li><p><strong>来歴は極を越えたときだけ書きます。</strong> 極より下の計算は以前とまったく同じ出力ファイルを書きます。
 極を越えたときは次を書きます。</p>
 <table class="docutils align-default">
 <colgroup>

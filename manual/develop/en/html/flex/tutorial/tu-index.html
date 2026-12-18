@@ -638,6 +638,14 @@ susceptibility only: <code class="docutils literal notranslate"><span class="pre
 <li><p>adds <code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">True</span></code> to the dictionary <code class="docutils literal notranslate"><span class="pre">hwave.qlms.run</span></code>
 returns (also for a bond run past the pole).</p></li>
 </ul>
+<p>Below the pole that dictionary carries <code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">False</span></code> when the
+check ran and every channel has a finite indicator (on-site and bond runs
+alike). The key is absent when the check did not run or is incomplete:
+<code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code>, an IR bosonic axis without the <span class="math notranslate nohighlight">\(i\nu = 0\)</span>
+node, an indicator that could not be computed, or a final bond map without
+indicators. Absence therefore never means “below the pole”; test
+<code class="docutils literal notranslate"><span class="pre">res.get(&quot;rpa_past_pole&quot;)</span> <span class="pre">is</span> <span class="pre">True</span></code> rather than whether the key is
+present, since it is present (<code class="docutils literal notranslate"><span class="pre">False</span></code>) below the pole.</p>
 <p>When the final iterate has no static indicator, the run says so instead:
 a WARNING <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">be</span> <span class="pre">computed</span> <span class="pre">...</span></code> when its eigenvalues could not
 be obtained, or, on an IR bosonic axis without the <span class="math notranslate nohighlight">\(i\nu = 0\)</span> node, a
@@ -646,7 +654,9 @@ WARNING that the pole is not checked.</p>
 such as the cold start above, is not reported. Nothing is refused and no
 number changes: <code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code> keeps its format and <code class="docutils literal notranslate"><span class="pre">converged</span></code>
 keeps its meaning of numerical self-consistency. A run below the pole
-writes exactly the outputs it wrote before. The value follows the rules of
+writes exactly the output files it wrote before (only the dictionary
+<code class="docutils literal notranslate"><span class="pre">hwave.qlms.run</span></code> returns gains <code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">False</span></code>, as above).
+The value follows the rules of
 <a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a> (the same real-eigenvalue rule; among
 symmetry-equivalent maxima the lowest flat q index), so its q can differ
 from the Stoner line’s when several q points tie. A <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run on
@@ -757,7 +767,7 @@ WARNING when another channel is past the pole, so a run logs at most one
 of them. The run completes unchanged, and that channel gets no pole
 provenance keys.</p></li>
 <li><p><strong>Provenance, written only past the pole.</strong> A run below the pole writes
-exactly the outputs it wrote before. Past the pole:</p>
+exactly the output files it wrote before. Past the pole:</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 35.0%" />

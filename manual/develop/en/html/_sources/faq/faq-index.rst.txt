@@ -148,7 +148,9 @@ exceptional point, where the "leading" eigenpair silently changes symmetry
 between rungs (:ref:`sc_seed_eigenvector`); a switch of the
 ``sector_selection`` column of the summary from ``channel`` to
 ``combined_parity``, where the reported value is only a combined-parity
-match (:ref:`sc_tsweep`); and, on the IR path, an
+match (:ref:`sc_tsweep`); a rung past the static RPA pole, whose
+:math:`\lambda` describes no stable state (``rpa_past_pole = 1`` in the
+summary, :ref:`the final iterate past the pole <flex_onsite_rpa_pole>`); and, on the IR path, an
 under-resolved ``ir_wmax`` or FLEX ``Nmat`` (:ref:`sc_dynamic_ir_en`). Step
 through the full temperature ladder (:ref:`sc_tsweep`), checking these one by
 one, and use ``seed_eigenvector`` with a shift-invert method to confirm you

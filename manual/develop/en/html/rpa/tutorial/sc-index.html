@@ -1757,11 +1757,11 @@ one rung’s result into the <em>next</em> rung’s seed within a single run;
 <h4>Summary file<a class="headerlink" href="#summary-file" title="Link to this heading">¶</a></h4>
 <p>Each run writes <code class="docutils literal notranslate"><span class="pre">&lt;output_dir&gt;/&lt;summary_file&gt;</span></code> (default
 <code class="docutils literal notranslate"><span class="pre">tsweep/lambda_vs_T.dat</span></code>), one row per rung:</p>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch
-# ... (comment lines describing the last three columns)
-0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0
-1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0
-2 0.01   error flex nan      nan      -1 0 -1 -               -  -1
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span># idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole
+# ... (comment lines describing the last four columns)
+0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0  0
+1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0  1
+2 0.01   error flex nan      nan      -1 0 -1 -               -  -1 -1
 ...
 </pre></div>
 </div>
@@ -1779,12 +1779,12 @@ failed (<code class="docutils literal notranslate"><span class="pre">flex</span>
 </ul>
 <p>Missing floats (<code class="docutils literal notranslate"><span class="pre">Re_lambda</span></code>/<code class="docutils literal notranslate"><span class="pre">Im_lambda</span></code> when Eliashberg did not run or
 failed) print as <code class="docutils literal notranslate"><span class="pre">nan</span></code>; missing integer fields (<code class="docutils literal notranslate"><span class="pre">parity_match</span></code>,
-<code class="docutils literal notranslate"><span class="pre">flex_converged</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_iter</span></code>, <code class="docutils literal notranslate"><span class="pre">seed_branch</span></code>) print as <code class="docutils literal notranslate"><span class="pre">-1</span></code>. <code class="docutils literal notranslate"><span class="pre">error_stage</span></code> is
+<code class="docutils literal notranslate"><span class="pre">flex_converged</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_iter</span></code>, <code class="docutils literal notranslate"><span class="pre">seed_branch</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>) print as <code class="docutils literal notranslate"><span class="pre">-1</span></code>. <code class="docutils literal notranslate"><span class="pre">error_stage</span></code> is
 <code class="docutils literal notranslate"><span class="pre">none</span></code> unless <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">error</span></code>. <code class="docutils literal notranslate"><span class="pre">parity_match</span></code> checks only the
 channel’s parity (the <code class="docutils literal notranslate"><span class="pre">match</span></code> column of the rung’s <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>); it
 does not show whether the leader stayed on the same branch as the previous
 rung (see <a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a> for how to check that).</p>
-<p>The last three columns are copied from the header of the rung’s
+<p>Columns 10-12 are copied from the header of the rung’s
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> – the sector in which the parity match was found
@@ -1809,13 +1809,67 @@ the row has no eigenvalue.</p></li>
 <code class="docutils literal notranslate"><span class="pre">unknown</span></code> means that the eigenvalue file does not record the field (static
 runs, and files written before the field existed) and <code class="docutils literal notranslate"><span class="pre">-</span></code> means that the
 row has no eigenvalue. The first nine columns keep their positions.</p>
+<p>Column 13, <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>, says whether the rung is past the static RPA
+pole of a channel (<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-onsite-rpa-pole"><span class="std std-ref">the final iterate past the pole</span></a>, <a class="reference internal" href="../../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">The static RPA pole (bond and on-site paths)</span></a>): its
+FLEX state, and every <span class="math notranslate nohighlight">\(\lambda\)</span> computed from it, then describes no
+stable state, so do not use that rung in a <span class="math notranslate nohighlight">\(T_c\)</span> or phase-boundary
+analysis.</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">1</span></code> – the rung’s FLEX run flagged it (<code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">True</span></code> in the
+result of <code class="docutils literal notranslate"><span class="pre">hwave.qlms.run</span></code>), or its <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> carries a
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">rpa_past_pole</span></code> line set to <code class="docutils literal notranslate"><span class="pre">true</span></code> (<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">rpa_past_pole</span> <span class="pre">=</span> <span class="pre">true</span></code> from
+the static solver, <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">rpa_past_pole=true</span></code> from the dynamic one;
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads the flag from the FLEX archives or recomputes it). <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> also logs one WARNING for
+each such rung, naming its temperature.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">0</span></code> – the rung’s FLEX run checked every channel and found it below
+the pole (<code class="docutils literal notranslate"><span class="pre">&quot;rpa_past_pole&quot;:</span> <span class="pre">False</span></code> in the result of
+<code class="docutils literal notranslate"><span class="pre">hwave.qlms.run</span></code>), and its <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> (if any) does not flag
+it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">-1</span></code> – unknown: the FLEX check could not run (<code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code>, an
+IR bosonic axis without the <span class="math notranslate nohighlight">\(i\nu = 0\)</span> node, an indicator that
+could not be computed, a final bond map without indicators; see
+<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-onsite-rpa-pole"><span class="std std-ref">the final iterate past the pole</span></a>;
+<code class="docutils literal notranslate"><span class="pre">hwave.qlms.run</span></code> then returns no <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code> key), a dry-run row, a rung whose FLEX run failed, or a
+rung reused by <code class="docutils literal notranslate"><span class="pre">--resume</span></code> from a summary written before this column
+whose files carry no pole keys. The pole keys are written only past the
+pole, so their absence cannot tell a rung below the pole from one
+computed before the check existed; such a rung stays <code class="docutils literal notranslate"><span class="pre">-1</span></code>. A reused
+rung whose <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> or FLEX archives (<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code> or a
+bond-prefixed <code class="docutils literal notranslate"><span class="pre">*_rpa_past_pole</span></code> member) carry the flag reads <code class="docutils literal notranslate"><span class="pre">1</span></code>,
+also in a FLEX-only sweep, and a recorded <code class="docutils literal notranslate"><span class="pre">0</span></code> or <code class="docutils literal notranslate"><span class="pre">1</span></code> is kept.</p></li>
+</ul>
 <p>The header spans several <code class="docutils literal notranslate"><span class="pre">#</span></code> lines. A downstream parser should skip every
 <code class="docutils literal notranslate"><span class="pre">#</span></code> line (<code class="docutils literal notranslate"><span class="pre">comment='#'</span></code>, <code class="docutils literal notranslate"><span class="pre">numpy.loadtxt</span></code>, <code class="docutils literal notranslate"><span class="pre">awk</span> <span class="pre">'!/^#/'</span></code>), not a fixed
-number of lines; <code class="docutils literal notranslate"><span class="pre">hwave.tsweep.read_summary_rows</span></code> reads both the current
-12-column summaries and the older 9-column ones. A summary written before
-these columns existed is still read by <code class="docutils literal notranslate"><span class="pre">--resume</span></code> (under the current
-manifest version 4); the selection of each reused rung is then taken from
-that rung’s <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>, or is <code class="docutils literal notranslate"><span class="pre">-</span> <span class="pre">-</span> <span class="pre">-1</span></code> in a FLEX-only sweep.</p>
+number of lines; <code class="docutils literal notranslate"><span class="pre">hwave.tsweep.read_summary_rows</span></code> reads the current
+13-column summaries and the older 12- and 9-column ones (<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>
+reads <code class="docutils literal notranslate"><span class="pre">-1</span></code> for these). Column 13 is read as <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code> only when
+the file’s column-name line (<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">idx</span> <span class="pre">...</span></code>) names it as its 13th column and
+every such line of the file is the same; the schema is decided once for
+the whole file. In a summary without such a line, with conflicting ones, or
+naming the flag in another column, a 13th column is a downstream field and
+is ignored (<code class="docutils literal notranslate"><span class="pre">-1</span></code>, which <code class="docutils literal notranslate"><span class="pre">--resume</span></code> back-fills). A summary written before these columns existed is still read
+by <code class="docutils literal notranslate"><span class="pre">--resume</span></code> (under the current manifest version 4); the selection of
+each reused rung is then taken from that rung’s <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>, or is
+<code class="docutils literal notranslate"><span class="pre">-</span> <span class="pre">-</span> <span class="pre">-1</span></code> in a FLEX-only sweep, and <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code> as described above.</p>
+<p><strong>Selecting rungs for a</strong> <span class="math notranslate nohighlight">\(T_c\)</span> <strong>or phase-boundary analysis.</strong> Use
+only rows with <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">ok</span></code>, <code class="docutils literal notranslate"><span class="pre">parity_match</span> <span class="pre">=</span> <span class="pre">1</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">channel</span></code> (dynamic runs; static runs record
+<code class="docutils literal notranslate"><span class="pre">unknown</span></code>) and <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span> <span class="pre">=</span> <span class="pre">0</span></code>. A <code class="docutils literal notranslate"><span class="pre">-1</span></code> is not “below the pole”:
+for such a rung, check its log (the FLEX WARNING) or its archives, or
+rerun it.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">hwave.tsweep</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_summary_rows</span>
+
+<span class="n">rows</span> <span class="o">=</span> <span class="n">read_summary_rows</span><span class="p">(</span><span class="s2">"tsweep/lambda_vs_T.dat"</span><span class="p">)</span>
+<span class="n">usable</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span>
+          <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"ok"</span> <span class="ow">and</span> <span class="n">r</span><span class="p">[</span><span class="s2">"match"</span><span class="p">]</span> <span class="o">==</span> <span class="mi">1</span>
+          <span class="ow">and</span> <span class="n">r</span><span class="p">[</span><span class="s2">"sector_selection"</span><span class="p">]</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"channel"</span><span class="p">,</span> <span class="s2">"unknown"</span><span class="p">)</span>  <span class="c1"># "unknown": static</span>
+          <span class="ow">and</span> <span class="n">r</span><span class="p">[</span><span class="s2">"rpa_past_pole"</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">]</span>
+<span class="n">unchecked</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="s2">"T"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"rpa_past_pole"</span><span class="p">]</span> <span class="o">==</span> <span class="o">-</span><span class="mi">1</span><span class="p">]</span>
+<span class="n">T</span><span class="p">,</span> <span class="n">lam</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="s2">"T"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">usable</span><span class="p">],</span> <span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="s2">"re"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">usable</span><span class="p">]</span>
+</pre></div>
+</div>
+<p>The row keys are those of the summary columns, with <code class="docutils literal notranslate"><span class="pre">match</span></code> for
+<code class="docutils literal notranslate"><span class="pre">parity_match</span></code> and <code class="docutils literal notranslate"><span class="pre">re</span></code> / <code class="docutils literal notranslate"><span class="pre">im</span></code> for <code class="docutils literal notranslate"><span class="pre">Re_lambda</span></code> / <code class="docutils literal notranslate"><span class="pre">Im_lambda</span></code>.</p>
 </section>
 <section id="example">
 <h4>Example<a class="headerlink" href="#example" title="Link to this heading">¶</a></h4>

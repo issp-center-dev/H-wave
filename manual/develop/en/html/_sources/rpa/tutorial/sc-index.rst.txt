@@ -1770,11 +1770,11 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 
 .. code-block:: text
 
-    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch
-    # ... (comment lines describing the last three columns)
-    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0
-    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0
-    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1
+    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole
+    # ... (comment lines describing the last four columns)
+    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0  0
+    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0  1
+    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1 -1
     ...
 
 ``status`` is one of:
@@ -1791,13 +1791,13 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 
 Missing floats (``Re_lambda``/``Im_lambda`` when Eliashberg did not run or
 failed) print as ``nan``; missing integer fields (``parity_match``,
-``flex_converged``, ``flex_iter``, ``seed_branch``) print as ``-1``. ``error_stage`` is
+``flex_converged``, ``flex_iter``, ``seed_branch``, ``rpa_past_pole``) print as ``-1``. ``error_stage`` is
 ``none`` unless ``status = error``. ``parity_match`` checks only the
 channel's parity (the ``match`` column of the rung's ``eigenvalue.dat``); it
 does not show whether the leader stayed on the same branch as the previous
 rung (see :ref:`sc_seed_eigenvector` for how to check that).
 
-The last three columns are copied from the header of the rung's
+Columns 10-12 are copied from the header of the rung's
 ``eigenvalue.dat``:
 
 - ``sector_selection`` -- the sector in which the parity match was found
@@ -1823,13 +1823,70 @@ For the two string columns ``sector_selection`` and ``eigenvalue_selection``,
 runs, and files written before the field existed) and ``-`` means that the
 row has no eigenvalue. The first nine columns keep their positions.
 
+Column 13, ``rpa_past_pole``, says whether the rung is past the static RPA
+pole of a channel (:ref:`the final iterate past the pole <flex_onsite_rpa_pole>`, :ref:`bond_rpa_pole`): its
+FLEX state, and every :math:`\lambda` computed from it, then describes no
+stable state, so do not use that rung in a :math:`T_c` or phase-boundary
+analysis.
+
+- ``1`` -- the rung's FLEX run flagged it (``"rpa_past_pole": True`` in the
+  result of ``hwave.qlms.run``), or its ``eigenvalue.dat`` carries a
+  ``# rpa_past_pole`` line set to ``true`` (``# rpa_past_pole = true`` from
+  the static solver, ``# rpa_past_pole=true`` from the dynamic one;
+  ``hwave_sc`` reads the flag from the FLEX archives or recomputes it). ``hwave_tsweep`` also logs one WARNING for
+  each such rung, naming its temperature.
+- ``0`` -- the rung's FLEX run checked every channel and found it below
+  the pole (``"rpa_past_pole": False`` in the result of
+  ``hwave.qlms.run``), and its ``eigenvalue.dat`` (if any) does not flag
+  it.
+- ``-1`` -- unknown: the FLEX check could not run (``IterationMax = 0``, an
+  IR bosonic axis without the :math:`i\nu = 0` node, an indicator that
+  could not be computed, a final bond map without indicators; see
+  :ref:`the final iterate past the pole <flex_onsite_rpa_pole>`;
+  ``hwave.qlms.run`` then returns no ``rpa_past_pole`` key), a dry-run row, a rung whose FLEX run failed, or a
+  rung reused by ``--resume`` from a summary written before this column
+  whose files carry no pole keys. The pole keys are written only past the
+  pole, so their absence cannot tell a rung below the pole from one
+  computed before the check existed; such a rung stays ``-1``. A reused
+  rung whose ``eigenvalue.dat`` or FLEX archives (``rpa_past_pole`` or a
+  bond-prefixed ``*_rpa_past_pole`` member) carry the flag reads ``1``,
+  also in a FLEX-only sweep, and a recorded ``0`` or ``1`` is kept.
+
 The header spans several ``#`` lines. A downstream parser should skip every
 ``#`` line (``comment='#'``, ``numpy.loadtxt``, ``awk '!/^#/'``), not a fixed
-number of lines; ``hwave.tsweep.read_summary_rows`` reads both the current
-12-column summaries and the older 9-column ones. A summary written before
-these columns existed is still read by ``--resume`` (under the current
-manifest version 4); the selection of each reused rung is then taken from
-that rung's ``eigenvalue.dat``, or is ``- - -1`` in a FLEX-only sweep.
+number of lines; ``hwave.tsweep.read_summary_rows`` reads the current
+13-column summaries and the older 12- and 9-column ones (``rpa_past_pole``
+reads ``-1`` for these). Column 13 is read as ``rpa_past_pole`` only when
+the file's column-name line (``# idx ...``) names it as its 13th column and
+every such line of the file is the same; the schema is decided once for
+the whole file. In a summary without such a line, with conflicting ones, or
+naming the flag in another column, a 13th column is a downstream field and
+is ignored (``-1``, which ``--resume`` back-fills). A summary written before these columns existed is still read
+by ``--resume`` (under the current manifest version 4); the selection of
+each reused rung is then taken from that rung's ``eigenvalue.dat``, or is
+``- - -1`` in a FLEX-only sweep, and ``rpa_past_pole`` as described above.
+
+**Selecting rungs for a** :math:`T_c` **or phase-boundary analysis.** Use
+only rows with ``status = ok``, ``parity_match = 1``,
+``sector_selection = channel`` (dynamic runs; static runs record
+``unknown``) and ``rpa_past_pole = 0``. A ``-1`` is not "below the pole":
+for such a rung, check its log (the FLEX WARNING) or its archives, or
+rerun it.
+
+.. code-block:: python
+
+    from hwave.tsweep import read_summary_rows
+
+    rows = read_summary_rows("tsweep/lambda_vs_T.dat")
+    usable = [r for r in rows
+              if r["status"] == "ok" and r["match"] == 1
+              and r["sector_selection"] in ("channel", "unknown")  # "unknown": static
+              and r["rpa_past_pole"] == 0]
+    unchecked = [r["T"] for r in rows if r["rpa_past_pole"] == -1]
+    T, lam = [r["T"] for r in usable], [r["re"] for r in usable]
+
+The row keys are those of the summary columns, with ``match`` for
+``parity_match`` and ``re`` / ``im`` for ``Re_lambda`` / ``Im_lambda``.
 
 Example
 """"""""""""""""""""""""""""""

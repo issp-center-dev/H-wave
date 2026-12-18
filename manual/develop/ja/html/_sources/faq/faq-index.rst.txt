@@ -144,7 +144,9 @@ SCF の不動点が\ :math:`\Sigma = 0`\ から遠ざかるため、低温でい
 を確認、:ref:`flex_sigma_init`\ ）、「主要」固有対が段の間で対称性を
 静かに変えてしまう例外点でのブランチの切り替わり（:ref:`sc_seed_eigenvector`\
 ）、サマリーの\ ``sector_selection``\ 列が\ ``channel``\ から\ ``combined_parity``\ に
-変わり、報告値が結合パリティだけの一致になっている場合（:ref:`sc_tsweep`\ ）、そして IR 経路を使っている場合は ``ir_wmax``\ や FLEX ``Nmat``\ の
+変わり、報告値が結合パリティだけの一致になっている場合（:ref:`sc_tsweep`\ ）、
+静的 RPA 極を越えていて\ :math:`\lambda`\ が安定な状態を表さない段（サマリーの
+``rpa_past_pole = 1``\ 、\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ ）、そして IR 経路を使っている場合は ``ir_wmax``\ や FLEX ``Nmat``\ の
 分解能不足（:ref:`sc_dynamic_ir`\ ）です。温度ラダー全体
 （:ref:`sc_tsweep`\ ）を1つずつ確認し、shift-invert の方法と ``seed_eigenvector``\ を使って
 1つの物理的ブランチを追跡できていることを確かめたうえで、そのくぼみを
