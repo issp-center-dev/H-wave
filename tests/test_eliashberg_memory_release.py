@@ -482,11 +482,27 @@ def test_ir_stage_formulas_pinned_by_hand():
     # its 3 x 16 c L_F pseudo-inverse buffers) or by the output before the
     # densified gap exists
     pair, build_F = 32 * 4096 * 14, 3 * 16 * 4096 * 14
-    assert nat["output"] == (T(14) + T(14) + 2 * g(14)
-                             + max(6 * g(4096), build_F) + pair + small)
+    # seeded: the pair is already built when the output runs
+    assert nat["output"] == (T(14) + T(14) + 2 * g(14) + 6 * g(4096)
+                             + pair + small)
     assert nat["seed"] == (T(15) + T(14) + g(14) + int(2.25 * g(4096))
                            + pair + build_F + small)
     assert nat["vertex"] == 3 * T(15) + g(14) + small
+    # the seed's fit runs after the pair bubble: its cached fermionic pair is
+    # resident through the transform and the eigen solve (once, not twice
+    # in the output), but not in the vertex or pair-bubble stages
+    W = int(np.ceil(6 * 14 / 14)) + 2
+    E = ed.eigen_work_vectors(norb ** 2 * Nk * 14, {"seed_eigenvector": "s"}, ir_work=W)
+    assert nat["transform"] == 2 * T(15) + T(14) + 3 * T(14) + g(14) + pair + small
+    assert nat["eigen solve"] == T(14) + T(14) + g(14) * (1 + 1 + E) + pair + small
+    assert nat["pair bubble"] == T(15) + T(14) + 2 * g(14) + small
+    unseeded = ed.dynamic_memory_stages(
+        norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,
+        ir_file_nodes=(17, 18))
+    assert unseeded["transform"] == 2 * T(15) + T(14) + 3 * T(14) + g(14) + small
+    assert unseeded["eigen solve"] == T(14) + T(14) + g(14) * (1 + E) + small
+    assert unseeded["output"] == (T(14) + T(14) + 2 * g(14)
+                                  + max(6 * g(4096), build_F) + pair + small)
     assert ed.estimate_memory_bytes(
         norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,
         ir_file_nodes=(17, 18)) == nat["output"]
