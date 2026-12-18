@@ -1100,8 +1100,9 @@ that has no effect under the current settings.
   ``longitudinal_bond_channels``. A negative value follows ``scipy.fft``
   for the FFTs and the bond dressing alike: ``-k`` uses the number of cores
   plus 1 minus ``k`` (``-1`` every core, ``-2`` one fewer), for ``k`` up to
-  the number of cores; ``0`` and values below minus the number of cores
-  are refused. FLEX logs the resolved value at the start of the run, in
+  the number of cores; ``0`` is serial, like ``1``; a value below minus the
+  number of cores is refused when the input is read, before any
+  computation. FLEX logs the resolved value at the start of the run, in
   the line ``CPU threads: fft_workers = ..., RPA solve pool: up to ...
   workers`` (on the GPU, with bond channels, as the threads of the
   host-side conditioning guard).

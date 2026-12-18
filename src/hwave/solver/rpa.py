@@ -2085,7 +2085,10 @@ class RPA:
         # warn-and-fall-back behavior. Inherited by the FLEX solver (subclass).
         self.gpu_required = _bk.as_bool(self.param_mod.get("gpu_required",
                                                            False))
-        self.fft_workers = int(self.param_mod.get("fft_workers", 1))
+        # checked here, before any computation (issue #391): 0 is serial like
+        # 1, -k follows scipy.fft, a value below -cpu_count is refused
+        self.fft_workers = _threaded.validate_fft_workers(
+            self.param_mod.get("fft_workers", 1))
 
         # exclusive options: mu and Ncond/filling
         have_mu = "mu" in self.param_mod.keys()

@@ -172,12 +172,14 @@ class TestHelpersEqualSerial(unittest.TestCase):
             tl.threadpool_limits, tl._warned = saved
 
     def test_invalid_worker_count_is_refused(self):
-        # SciPy's rule (issue #391): -k is cpu_count + 1 - k for 1 <= k <= cpu_count;
-        # 0 and anything below -cpu_count are refused, naming the setting
+        # SciPy's rule (issue #391): -k is cpu_count + 1 - k for 1 <= k <= cpu_count,
+        # 0 is serial like 1; anything below -cpu_count is refused, naming the setting
         a = _stack(8, 3)
         from unittest import mock
         with mock.patch.object(tl.os, "cpu_count", return_value=8):
-            for bad in (0, -9, -20):
+            np.testing.assert_allclose(tl.solve(a, a, workers=0), np.linalg.solve(a, a),
+                                       rtol=RTOL, atol=ATOL)
+            for bad in (-9, -20, 1.5):
                 with self.subTest(workers=bad):
                     with self.assertRaisesRegex(ValueError, "fft_workers"):
                         tl.solve(a, a, workers=bad)

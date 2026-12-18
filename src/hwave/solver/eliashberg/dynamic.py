@@ -2475,6 +2475,12 @@ def solve_dynamic(input_dict):
     if _resolve_spin_orbital_flag(input_dict):
         from hwave.solver.eliashberg import dynamic_so as eliashberg_dynamic_so
         return eliashberg_dynamic_so.solve_dynamic_so(input_dict)
+    # checked before anything is read (issue #391): 0 is serial like 1, -k
+    # follows scipy.fft, a value below -cpu_count is refused here
+    from hwave.solver.threaded import validate_fft_workers
+    fft_workers = validate_fft_workers(
+        (input_dict.get("eliashberg", {}) or {}).get("fft_workers", 1),
+        "[eliashberg] fft_workers")
     mode_param = input_dict["mode"]["param"]
     T = mode_param["T"]
     # shared validated conversion (round-7 review): an unchecked 1/T here
@@ -2726,7 +2732,6 @@ def solve_dynamic(input_dict):
     # releases); -1 uses all cores. Opt-in so existing runs are unchanged and
     # concurrent solves do not oversubscribe against OMP/MKL threads. Ignored
     # on the GPU backend (cuFFT already runs on the device).
-    fft_workers = eli_param.get("fft_workers", 1)
 
     # The vertex's (q, i nu) -> (r, tau) transform is phi-independent and
     # dominates the matvec cost, so do it once here; drop the (q, i nu) form

@@ -457,7 +457,8 @@ class TestFlexLogsTheThreadSettings(_CapReset):
             self.assertEqual(tl._resolve_workers(-8), 1)
             self.assertEqual(tl._resolve_workers(5), 5)
             self.assertEqual(tl._resolve_workers(None), 1)
-            for bad in (0, -9):
+            self.assertEqual(tl._resolve_workers(0), 1)          # serial, like 1
+            for bad in (-9, -20):
                 with self.subTest(workers=bad):
                     with self.assertRaisesRegex(ValueError, "fft_workers"):
                         tl._resolve_workers(bad)
@@ -471,19 +472,20 @@ class TestFlexLogsTheThreadSettings(_CapReset):
                                    rtol=1e-10, atol=1e-13)
 
     def test_log_text_matches_the_worker_count_used(self):
-        for fw in (-1, -2, -8, 3):
+        for fw in (-1, -2, -8, 0, 3):
             with self.subTest(fft_workers=fw), \
                     mock.patch.object(tl.os, "cpu_count", return_value=8):
                 text = self._text(fw, 8)
-                self.assertEqual(int(text.split()[0]), tl._resolve_workers(fw))
+                shown = 1 if text == "0 (serial)" else int(text.split()[0])
+                self.assertEqual(shown, tl._resolve_workers(fw))
 
     def test_negative_values_follow_scipy_and_are_not_invented(self):
         self.assertEqual(self._text(-1, 8), "8 (from -1)")
         self.assertEqual(self._text(-8, 8), "1 (from -8)")       # -cpu_count: one core
-        self.assertEqual(self._text(-9, 8), "-9")                # outside SciPy's range: raw
-        self.assertEqual(self._text(-20, 8), "-20")
-        self.assertEqual(self._text(0, 8), "0")
+        self.assertEqual(self._text(0, 8), "0 (serial)")
         self.assertEqual(self._text(3, 8), "3")
+        # values below -cpu_count never reach the log: refused when the
+        # configuration is read (TestFftWorkersValidation)
 
     def _gpu_line(self, bond):
         solver = object.__new__(flex_mod_())
@@ -505,6 +507,94 @@ class TestFlexLogsTheThreadSettings(_CapReset):
         self.assertIn("fft_workers = 4 (from -1)", line)
         self.assertIn("host-side bond conditioning guard", line)
         self.assertNotIn("fft_workers and HWAVE_RPA_THREADS are unused", line)
+
+
+class TestFftWorkersValidation(_CapReset):
+    """``fft_workers`` (issue #391): 0 is serial like 1, ``-k`` follows SciPy,
+    and a value below minus the core count is refused when the solver reads
+    the configuration, naming the setting."""
+
+    def test_zero_is_serial_on_the_bond_path(self):
+        with mock.patch.object(tl.os, "cpu_count", return_value=8):
+            self.assertEqual(tl._resolve_workers(0), 1)
+            self.assertEqual(tl.resolve_scipy_workers(0), 1)
+        a = np.random.default_rng(1).standard_normal((300, 5, 5)) + 3.0 * np.eye(5)
+        with mock.patch.object(tl, "_run") as run:
+            got = tl.svdvals(a, workers=0, min_rows=1)
+        run.assert_not_called()
+        np.testing.assert_array_equal(got, np.linalg.svd(a, compute_uv=False))
+
+    def test_zero_is_serial_on_the_fft_path(self):
+        from hwave.solver import backend
+        a = np.random.default_rng(2).standard_normal((4, 4, 3)) + 0j
+        sfft = mock.MagicMock()
+        with mock.patch.object(backend, "_SFFT", sfft):
+            got = backend.spatial_fftn(a, axes=(0, 1), workers=0)
+        sfft.fftn.assert_not_called()
+        np.testing.assert_array_equal(got, np.fft.fftn(a, axes=(0, 1)))
+
+    def test_zero_is_accepted_and_logged_as_serial(self):
+        with mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": "1"}), \
+                self.assertLogs("hwave.solver.flex", level="INFO") as logs:
+            _flex_filling_solve({"fft_workers": 0})
+        line = [r.getMessage() for r in logs.records if "CPU threads" in r.getMessage()][0]
+        self.assertIn("fft_workers = 0 (serial)", line)
+
+    def test_below_minus_cpu_count_is_refused_at_construction(self):
+        from tests.test_flex_general import _make_solver
+        from tests.test_flex_bond_gate import _flex
+        with mock.patch("os.cpu_count", return_value=8):
+            for label, build in (
+                    ("FLEX", lambda: _make_solver(
+                        "FLEX", extra_mode={"param": {"T": 2.0, "mu": 0.0,
+                                                      "CellShape": [4, 4, 1],
+                                                      "SubShape": [1, 1, 1], "Nmat": 8,
+                                                      "fft_workers": -9}})),
+                    ("RPA", lambda: _make_solver(
+                        "RPA", extra_mode={"param": {"T": 2.0, "mu": 0.0,
+                                                     "CellShape": [4, 4, 1],
+                                                     "SubShape": [1, 1, 1], "Nmat": 8,
+                                                     "fft_workers": -9}})),
+                    ("FLEX bond", lambda: _flex({"IterationMax": 1, "fft_workers": -9}))):
+                with self.subTest(label), self.assertRaisesRegex(ValueError, "fft_workers"):
+                    build()
+            # the boundary itself is accepted
+            _make_solver("FLEX", extra_mode={"param": {"T": 2.0, "mu": 0.0,
+                                                       "CellShape": [4, 4, 1],
+                                                       "SubShape": [1, 1, 1], "Nmat": 8,
+                                                       "fft_workers": -8}})
+
+    def test_dynamic_eliashberg_refuses_it_before_reading_anything(self):
+        from hwave.solver.eliashberg import dynamic
+        with mock.patch("os.cpu_count", return_value=8), \
+                self.assertRaisesRegex(ValueError, "fft_workers"):
+            dynamic.solve_dynamic({"mode": {"param": {}},
+                                   "eliashberg": {"fft_workers": -9}})
+
+    def test_non_integers_are_refused(self):
+        for bad in (1.5, True, "two"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "fft_workers"):
+                tl.validate_fft_workers(bad)
+        self.assertEqual(tl.validate_fft_workers(2.0), 2)
+
+    def test_minus_two_is_capped_after_resolution(self):
+        with mock.patch.object(tl.os, "cpu_count", return_value=128), \
+                mock.patch.object(tl, "_blas_cap", return_value=(63, True)):
+            if tl.available():
+                self.assertEqual(tl._effective_workers(-2), 63)
+            else:
+                self.assertEqual(tl._effective_workers(-2), 1)
+
+    def test_minus_two_in_the_bond_dressing_matches_serial(self):
+        from hwave.solver import bond_channels as bc
+        from tests.test_flex_bond_dressing import _problem
+        chi_bar, S, _ = _problem(nmat=6, nvol=8)
+        kw = dict(l0=0, nmat=6, spatial_shape=(8, 1, 1), guard_freqs="all", guard_method="svd")
+        with mock.patch.object(tl.os, "cpu_count", return_value=4):
+            ref = bc.dress_batch(chi_bar, S, "spin", workers=1, **kw)
+            got = bc.dress_batch(chi_bar, S, "spin", workers=-2, **kw)
+        np.testing.assert_allclose(got[0], ref[0], rtol=1e-10, atol=1e-13)
+        np.testing.assert_allclose(got[1], ref[1], rtol=1e-10)
 
 
 def flex_mod_():

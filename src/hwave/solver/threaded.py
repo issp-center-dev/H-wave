@@ -219,20 +219,43 @@ def single_blas_thread():
             yield
 
 
-def resolve_scipy_workers(workers):
-    """A worker count by SciPy's rule (``scipy.fft``'s ``workers``): a
-    positive value as given, ``-k`` as ``cpu_count + 1 - k`` for
-    ``1 <= k <= cpu_count``; ``0`` and anything below ``-cpu_count`` raise
-    ``ValueError`` naming ``fft_workers``, the setting these come from.
-    Shared with the FLEX start-up log line, so the two cannot drift."""
-    workers = int(workers)
+def validate_fft_workers(value, name="fft_workers", allow_zero=True):
+    """``value`` as an int, checked once when a solver reads its
+    configuration (issue #391): a positive count, ``0`` (serial, like ``1``;
+    refused with ``allow_zero=False``), or ``-k`` with
+    ``1 <= k <= cpu_count`` (SciPy's rule). Anything else -- a non-integer,
+    or a value below ``-cpu_count``, which ``scipy.fft`` would refuse only at
+    the first FFT -- raises ``ValueError`` naming ``name``. The value is
+    returned unresolved: the FFTs pass a negative one to ``scipy.fft``."""
     ncpu = os.cpu_count() or 1
-    if workers >= 1:
-        return workers
-    if -ncpu <= workers <= -1:
-        return ncpu + 1 + workers
-    raise ValueError("fft_workers must be a positive integer or -k with 1 <= k <= {} "
-                     "(the number of cores; -1 is every core); got {}".format(ncpu, workers))
+    bad = isinstance(value, bool)
+    if not bad:
+        try:
+            iv = int(value)
+        except (TypeError, ValueError):
+            bad = True
+        else:
+            bad = isinstance(value, float) and value != iv
+    if not bad and (iv < -ncpu or (iv == 0 and not allow_zero)):
+        bad = True
+    if bad:
+        raise ValueError("{} must be an integer: a positive count, {}or -k with "
+                         "1 <= k <= {} (the number of cores; -1 is every core); got {!r}"
+                         .format(name, "0 (serial), " if allow_zero else "", ncpu, value))
+    return iv
+
+
+def resolve_scipy_workers(workers):
+    """The number of threads a ``fft_workers`` value means, by SciPy's rule:
+    a positive value as given, ``0`` as ``1`` (serial), ``-k`` as
+    ``cpu_count + 1 - k`` (:func:`validate_fft_workers` refuses the rest).
+    Shared with the FLEX start-up log line, so the two cannot drift."""
+    w = validate_fft_workers(workers)
+    if w >= 1:
+        return w
+    if w == 0:
+        return 1
+    return (os.cpu_count() or 1) + 1 + w
 
 
 def _resolve_workers(workers):

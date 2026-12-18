@@ -1230,15 +1230,14 @@ class FLEX(RPA):
     def _fft_workers_text(self):
         """``fft_workers`` for the log, resolved by the rule the solver uses
         (:func:`hwave.solver.threaded.resolve_scipy_workers`, SciPy's: ``-k``
-        is ``cpu_count + 1 - k`` for ``1 <= k <= cpu_count``); a value that
-        rule refuses is logged as given, and refused where it is used."""
+        is ``cpu_count + 1 - k``); ``0`` is shown as serial."""
         from hwave.solver.threaded import resolve_scipy_workers
-        fw = int(self.fft_workers)
-        try:
-            used = resolve_scipy_workers(fw)
-        except ValueError:
-            return str(fw)          # refused where it is used; the log does not decide
-        return str(used) if fw >= 1 else "{} (from {})".format(used, fw)
+        fw = int(self.fft_workers)          # validated when the config was read
+        if fw >= 1:
+            return str(fw)
+        if fw == 0:
+            return "0 (serial)"
+        return "{} (from {})".format(resolve_scipy_workers(fw), fw)
 
     def _log_cpu_threads(self, gpu_active):
         """One INFO line with the CPU thread settings of the run, which are
