@@ -5,6 +5,7 @@ rung's converged self-energy (sigma_init) and dynamic gap (seed_eigenvector)
 into the next.  See docs/.../2026-07-11-hwave-tsweep-continuation.md.
 """
 import copy
+import gc
 import hashlib
 import json
 import logging
@@ -922,6 +923,12 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
             if not res.get("scf_converged", False):
                 row["status"] = "not_converged"
             if run_eli:
+                # qlms.run returned only a small dict: the FLEX solver and its
+                # arrays are unreferenced now (the next rung's warm start
+                # reads sigma from disk). Collect any reference cycle so
+                # nothing of FLEX is held while Eliashberg allocates
+                # (issue #393); its per-case memory line reports what is left.
+                gc.collect()
                 sc.calc_eliashberg(eli_dict)
                 lead = parse_leading_eig(os.path.join(rout, eig_name))
                 row["re"], row["im"], row["match"] = lead

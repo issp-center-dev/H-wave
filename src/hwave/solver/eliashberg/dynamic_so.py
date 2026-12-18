@@ -52,7 +52,7 @@ from scipy.sparse.linalg import LinearOperator
 
 from hwave.solver import backend
 from hwave.solver.eliashberg.dynamic import (
-    _available_ram_bytes, _fix_gauge, _npz_freq_size, _reverse_kw_and_orbital,
+    _fix_gauge, _npz_freq_size, _reverse_kw_and_orbital,
     _reverse_w_dynamic, calc_g2_dynamic, eliashberg_kernel_dynamic)
 
 logger = logging.getLogger("qlms").getChild("eliashberg_dynamic_so")
@@ -196,23 +196,24 @@ def estimate_memory_bytes(nd, Nk, nmat, solver_mode="iteration",
 
 def check_memory(need, mem_limit_gb):
     """Refuse a run whose estimate exceeds ``[eliashberg] mem_limit_gb``
-    (default: 80 % of the available RAM; 0 disables the guard)."""
+    (default: 80 % of the available memory, the smaller of the node's and the
+    room under the process's cgroup limit; 0 disables the guard)."""
+    from hwave.solver.eliashberg import dynamic as _ed
+    _ed.log_per_case_memory(need, "spin-orbital dynamic Eliashberg")
     if mem_limit_gb == 0:
         logger.info("spin-orbital dynamic Eliashberg est. peak %.2f GiB (guard "
                     "disabled)", need / 2 ** 30)
         return
-    limit = ((0.8 * _available_ram_bytes()) if mem_limit_gb is None
-             else float(mem_limit_gb) * 2 ** 30)
+    limit, where = _ed.guard_limit(mem_limit_gb)
     logger.info("spin-orbital dynamic Eliashberg est. peak %.2f GiB (limit %.2f "
                 "GiB)", need / 2 ** 30, limit / 2 ** 30)
     if need > limit:
         raise MemoryError(
             "[mode] enable_spin_orbital = true with frequency = \"dynamic\": the "
-            "estimated peak memory {:.1f} GiB exceeds the limit {:.1f} GiB "
-            "([eliashberg] mem_limit_gb; default 80% of the available RAM). Every "
-            "four-leg tensor scales as nd^4 Nk Nmat with nd = 2 x the physical "
-            "orbitals: reduce Nmat or the k grid, or raise mem_limit_gb (0 "
-            "disables the guard).".format(need / 2 ** 30, limit / 2 ** 30))
+            "estimated peak memory {:.1f} GiB exceeds the limit {:.1f} GiB, {}. "
+            "Every four-leg tensor scales as nd^4 Nk Nmat with nd = 2 x the "
+            "physical orbitals. {}".format(need / 2 ** 30, limit / 2 ** 30, where,
+                                           _ed.GUARD_REMEDY))
 
 
 # ---------------------------------------------------------------------------

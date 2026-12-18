@@ -1,0 +1,337 @@
+"""Memory held while the dynamic Eliashberg step runs after FLEX (issue #393).
+
+* the dynamic on-site solve drops the FLEX susceptibility and Green-function
+  arrays it read from the archives once the pairing vertex and the pair
+  bubble are built, so they are no longer referenced during the eigen solve;
+* in ``hwave_tsweep`` no FLEX solver (and none of its arrays) is still
+  referenced when the Eliashberg step of a rung starts;
+* the available-memory figure of the guards is bounded by the process's
+  cgroup memory limit (a fake cgroup tree, no real cgroup needed);
+* one INFO line before the step reports the FLEX bytes still resident, the
+  Eliashberg estimate and their sum.
+
+The checks use weak references, never timing or RSS readings.
+"""
+import gc
+import logging
+import os
+import weakref
+
+import numpy as np
+import pytest
+
+from hwave.solver.eliashberg import dynamic as ed
+
+
+try:
+    import sparse_ir  # noqa: F401
+    _HAVE_SPARSE_IR = True
+except ImportError:
+    _HAVE_SPARSE_IR = False
+
+
+@pytest.fixture(scope="module")
+def flex_outdir(tmp_path_factory):
+    from tests.test_eliashberg_ir import _run_flex_to
+    out = str(tmp_path_factory.mktemp("flex393"))
+    _run_flex_to(out, nmat=64)
+    return out
+
+
+def _dyn_input(outdir, extra=None):
+    from tests.test_eliashberg_ir import BETA_T, LX, LY
+    eli = {"chi0q_mode": "flex", "frequency": "dynamic",
+           "pairing_type": "singlet", "solver_mode": "eigenvalue",
+           "num_eigenvalues": 2}
+    eli.update(extra or {})
+    return {"mode": {"param": {"T": BETA_T, "mu": 0.0,
+                               "CellShape": [LX, LY, 1], "SubShape": [1, 1, 1],
+                               "Nmat": 64}},
+            "file": {"input": {"path_to_flex_output": outdir,
+                               "interaction": {
+                                   "path_to_input": "tests/rpa/input",
+                                   "Geometry": "geom.dat",
+                                   "Transfer": "transfer.dat",
+                                   "CoulombIntra": "coulombintra.dat"}},
+                     "output": {"path_to_output": outdir}},
+            "eliashberg": eli}
+
+
+def _spy_archive_lifetimes(monkeypatch):
+    """Weak references to every array the solve read from the FLEX archives
+    (and, on the IR path, to their compressed node forms), and the list of
+    which of them are still alive when the eigen solve starts."""
+    refs, alive_at_solve = [], []
+    real_load = ed.load_flex_chi_dynamic
+
+    def load(*a, **k):
+        out = real_load(*a, **k)
+        refs.extend((name, weakref.ref(arr)) for name, arr
+                    in zip(("chiq_s", "chiq_c", "green"), out[:3])
+                    if arr is not None)
+        return out
+
+    real_compress = ed._ir_compress
+
+    def compress(arr, ax, nmat, label, *a, **k):
+        out = real_compress(arr, ax, nmat, label, *a, **k)
+        nodes = out[0] if isinstance(out, tuple) else out
+        refs.append((label + " (IR nodes)", weakref.ref(nodes)))
+        return out
+
+    real_run = ed.run_leading_eigenproblem
+
+    def run(*a, **k):
+        alive_at_solve.extend(name for name, r in refs if r() is not None)
+        return real_run(*a, **k)
+
+    monkeypatch.setattr(ed, "load_flex_chi_dynamic", load)
+    monkeypatch.setattr(ed, "_ir_compress", compress)
+    monkeypatch.setattr(ed, "run_leading_eigenproblem", run)
+    return refs, alive_at_solve
+
+
+def test_dynamic_solve_drops_archive_arrays_before_eigensolve(flex_outdir,
+                                                              monkeypatch):
+    refs, alive = _spy_archive_lifetimes(monkeypatch)
+    ed.solve_dynamic(_dyn_input(flex_outdir))
+    assert [name for name, _ in refs] == ["chiq_s", "chiq_c", "green"]
+    assert alive == [], (
+        "FLEX archive arrays still referenced during the eigen solve: "
+        "{}".format(alive))
+
+
+@pytest.mark.skipif(not _HAVE_SPARSE_IR, reason="sparse-ir not installed")
+def test_dynamic_ir_solve_drops_archive_arrays_before_eigensolve(flex_outdir,
+                                                                 monkeypatch):
+    refs, alive = _spy_archive_lifetimes(monkeypatch)
+    ed.solve_dynamic(_dyn_input(flex_outdir, {"matsubara_basis": "ir"}))
+    assert len(refs) == 6, refs
+    assert alive == [], (
+        "FLEX archive arrays still referenced during the eigen solve: "
+        "{}".format(alive))
+
+
+# ---------------------------------------------------------------------------
+# hwave_tsweep: the FLEX solver of a rung is gone when its Eliashberg starts
+# ---------------------------------------------------------------------------
+
+def test_tsweep_releases_flex_solver_before_eliashberg(tmp_path, monkeypatch):
+    import hwave.sc as sc
+    import hwave.solver.flex as sol_flex
+    import hwave.tsweep as ts
+    from tests.test_qlms_run_result import _tiny_hubbard_flex_input
+
+    solvers, seen = [], []
+    real_init = sol_flex.FLEX.__init__
+
+    def init(self, *a, **k):
+        solvers.append(weakref.ref(self))
+        real_init(self, *a, **k)
+        # one large array on the solver, as a stand-in for its FLEX tensors
+        self._issue393_marker = np.ones(1 << 16)
+        solvers.append(weakref.ref(self._issue393_marker))
+
+    def fake_eliashberg(eli_dict):
+        seen.append(([r() is not None for r in solvers],
+                     sol_flex.resident_solver_bytes()))
+        raise RuntimeError("stop after the check")
+
+    monkeypatch.setattr(sol_flex.FLEX, "__init__", init)
+    monkeypatch.setattr(sc, "calc_eliashberg", fake_eliashberg)
+    base = _tiny_hubbard_flex_input(tmp_path, T=4.0, itermax=5)
+    base["eliashberg"] = {"frequency": "static", "solver_mode": "eigenvalue"}
+    base["continuation"] = {"temperatures": [4.0, 3.0], "output_dir": "sw",
+                            "run_eliashberg": True, "warm_start": True,
+                            "seed_gap": False, "summary_file": "l.dat"}
+    # solvers that earlier tests of the same process still hold count too;
+    # none of this sweep's may add to them
+    gc.collect()
+    baseline = sol_flex.resident_solver_bytes()
+    ts.run(base, base_dir=str(tmp_path), keep_going=True)
+    assert len(seen) == 2
+    for alive, resident in seen:
+        assert alive and not any(alive), alive
+        assert resident <= baseline
+
+
+def test_resident_solver_bytes_counts_live_flex_arrays():
+    import hwave.solver.flex as sol_flex
+    gc.collect()
+    before = sol_flex.resident_solver_bytes()
+
+    class _Probe:
+        pass
+
+    obj = _Probe()
+    obj.big = np.zeros(1000)                       # 8000 bytes
+    obj.nested = {"a": np.zeros(500), "b": [np.zeros(250)]}
+    obj.alias = obj.big                            # counted once
+    sol_flex._LIVE_SOLVERS.add(obj)
+    try:
+        assert sol_flex.resident_solver_bytes() - before == 8000 + 4000 + 2000
+    finally:
+        sol_flex._LIVE_SOLVERS.discard(obj)
+    del obj
+    assert sol_flex.resident_solver_bytes() == before
+
+
+# ---------------------------------------------------------------------------
+# cgroup bound of the available memory
+# ---------------------------------------------------------------------------
+
+def _write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write(text)
+
+
+GIB = 2 ** 30
+
+
+def _v2_tree(tmp_path, leaf_max="max", parent_max=str(10 * GIB),
+             parent_current=str(4 * GIB), inactive=str(1 * GIB)):
+    root = str(tmp_path / "cg")
+    proc = str(tmp_path / "proc_self_cgroup")
+    _write(proc, "0::/job.123/step_0\n")
+    _write(os.path.join(root, "job.123", "memory.max"), parent_max + "\n")
+    _write(os.path.join(root, "job.123", "memory.current"), parent_current + "\n")
+    _write(os.path.join(root, "job.123", "memory.stat"),
+           "anon 100\ninactive_file {}\nactive_file 7\n".format(inactive))
+    _write(os.path.join(root, "job.123", "step_0", "memory.max"), leaf_max + "\n")
+    _write(os.path.join(root, "job.123", "step_0", "memory.current"),
+           str(2 * GIB) + "\n")
+    _write(os.path.join(root, "memory.max"), "max\n")     # the tree root: unlimited
+    return root, proc
+
+
+def test_cgroup_v2_bound_walks_up_to_the_limited_ancestor(tmp_path):
+    root, proc = _v2_tree(tmp_path)
+    got = ed._cgroup_available_bytes(root=root, proc_cgroup=proc)
+    assert got is not None
+    avail, where = got
+    # 10 GiB limit - (4 GiB usage - 1 GiB reclaimable page cache)
+    assert avail == 7 * GIB
+    assert "job.123" in where and "memory.max" in where
+
+
+def test_cgroup_v2_tightest_level_wins(tmp_path):
+    root, proc = _v2_tree(tmp_path, leaf_max=str(3 * GIB))
+    avail, where = ed._cgroup_available_bytes(root=root, proc_cgroup=proc)
+    assert avail == 1 * GIB             # 3 GiB - 2 GiB at the leaf
+    assert "step_0" in where
+
+
+def test_cgroup_unlimited_or_missing_is_ignored(tmp_path):
+    root, proc = _v2_tree(tmp_path, parent_max="max")
+    assert ed._cgroup_available_bytes(root=root, proc_cgroup=proc) is None
+    # a "huge" v1-style value means unlimited too
+    root, proc = _v2_tree(tmp_path / "h", parent_max=str(2 ** 63 - 4096))
+    assert ed._cgroup_available_bytes(root=root, proc_cgroup=proc) is None
+    # no cgroup files at all (macOS): silently None
+    assert ed._cgroup_available_bytes(root=str(tmp_path / "none"),
+                                      proc_cgroup=str(tmp_path / "nofile")) is None
+
+
+def test_cgroup_v1_memory_controller(tmp_path):
+    root = str(tmp_path / "cg")
+    proc = str(tmp_path / "proc_self_cgroup")
+    _write(proc, "12:pids:/pbs_jobs/42\n5:cpuset,memory:/pbs_jobs/42\n1:name=systemd:/x\n")
+    d = os.path.join(root, "memory", "pbs_jobs", "42")
+    _write(os.path.join(d, "memory.limit_in_bytes"), str(8 * GIB) + "\n")
+    _write(os.path.join(d, "memory.usage_in_bytes"), str(3 * GIB) + "\n")
+    _write(os.path.join(d, "memory.stat"), "cache 5\ntotal_inactive_file {}\n".format(GIB))
+    _write(os.path.join(root, "memory", "memory.limit_in_bytes"),
+           "9223372036854771712\n")
+    avail, where = ed._cgroup_available_bytes(root=root, proc_cgroup=proc)
+    assert avail == 6 * GIB
+    assert "memory.limit_in_bytes" in where
+
+
+def test_cgroup_container_namespace_falls_back_to_the_mount_root(tmp_path):
+    """Inside a container /proc/self/cgroup may name a host path that is not
+    visible under the mount; the mount root is then the process's cgroup."""
+    root = str(tmp_path / "cg")
+    proc = str(tmp_path / "proc_self_cgroup")
+    _write(proc, "0::/kubepods/pod1/abc\n")
+    _write(os.path.join(root, "memory.max"), str(5 * GIB) + "\n")
+    _write(os.path.join(root, "memory.current"), str(1 * GIB) + "\n")
+    avail, _ = ed._cgroup_available_bytes(root=root, proc_cgroup=proc)
+    assert avail == 4 * GIB
+
+
+def test_guard_uses_the_tighter_cgroup_bound(tmp_path, monkeypatch, caplog):
+    root, proc = _v2_tree(tmp_path)                # cgroup: 7 GiB available
+    monkeypatch.setattr(ed, "_CGROUP_ROOT", root)
+    monkeypatch.setattr(ed, "_PROC_SELF_CGROUP", proc)
+    monkeypatch.setattr(ed, "_node_available_bytes", lambda: 100 * GIB)
+    with caplog.at_level(logging.INFO, logger="qlms"):
+        assert ed._available_ram_bytes() == 7 * GIB
+    assert "cgroup" in caplog.text
+    # norb=4, Nk=512, nmat=1024 needs ~6.8 GiB > 0.8 x 7 GiB: refused
+    need = ed.estimate_memory_bytes(4, 512, 1024)
+    assert 0.8 * 7 * GIB < need < 0.8 * 100 * GIB
+    with pytest.raises(MemoryError) as exc:
+        ed.check_memory(4, 512, 1024)
+    msg = str(exc.value)
+    assert "mem_limit_gb" in msg and "cgroup" in msg
+    assert "share one node" in msg and "fewer of them at the same time" in msg
+    # an explicit mem_limit_gb keeps its meaning: the cgroup is not consulted
+    ed.check_memory(4, 512, 1024, mem_limit_gb=50)
+
+
+def test_guard_node_bound_when_tighter(tmp_path, monkeypatch, caplog):
+    root, proc = _v2_tree(tmp_path)                # cgroup: 7 GiB available
+    monkeypatch.setattr(ed, "_CGROUP_ROOT", root)
+    monkeypatch.setattr(ed, "_PROC_SELF_CGROUP", proc)
+    monkeypatch.setattr(ed, "_node_available_bytes", lambda: 2 * GIB)
+    with caplog.at_level(logging.INFO, logger="qlms"):
+        assert ed._available_ram_bytes() == 2 * GIB
+    assert "node" in caplog.text
+
+
+def test_guard_without_cgroup_uses_node_memory(tmp_path, monkeypatch):
+    monkeypatch.setattr(ed, "_CGROUP_ROOT", str(tmp_path / "absent"))
+    monkeypatch.setattr(ed, "_PROC_SELF_CGROUP", str(tmp_path / "absent_file"))
+    monkeypatch.setattr(ed, "_node_available_bytes", lambda: 3 * GIB)
+    assert ed._available_ram_bytes() == 3 * GIB
+
+
+def test_so_guard_shares_the_cgroup_bound(tmp_path, monkeypatch):
+    from hwave.solver.eliashberg import dynamic_so as dso
+    root, proc = _v2_tree(tmp_path)
+    monkeypatch.setattr(ed, "_CGROUP_ROOT", root)
+    monkeypatch.setattr(ed, "_PROC_SELF_CGROUP", proc)
+    monkeypatch.setattr(ed, "_node_available_bytes", lambda: 100 * GIB)
+    with pytest.raises(MemoryError, match="cgroup"):
+        dso.check_memory(6 * GIB, None)
+    dso.check_memory(5 * GIB, None)
+
+
+# ---------------------------------------------------------------------------
+# the per-case INFO line
+# ---------------------------------------------------------------------------
+
+def test_per_case_memory_line(monkeypatch, caplog):
+    import hwave.solver.flex as sol_flex
+    monkeypatch.setattr(sol_flex, "resident_solver_bytes", lambda: 3 * GIB)
+    need = ed.estimate_memory_bytes(2, 1024, 512)
+    with caplog.at_level(logging.INFO, logger="qlms"):
+        ed.check_memory(2, 1024, 512, mem_limit_gb=0)
+    lines = [r.getMessage() for r in caplog.records
+             if "per-case memory" in r.getMessage()]
+    assert len(lines) == 1, caplog.text
+    line = lines[0]
+    assert "FLEX arrays still resident 3.00 GiB" in line
+    assert "{:.2f} GiB".format(need / GIB) in line
+    assert "sum {:.2f} GiB".format((need + 3 * GIB) / GIB) in line
+
+
+def test_per_case_memory_line_so(monkeypatch, caplog):
+    from hwave.solver.eliashberg import dynamic_so as dso
+    import hwave.solver.flex as sol_flex
+    monkeypatch.setattr(sol_flex, "resident_solver_bytes", lambda: 0)
+    with caplog.at_level(logging.INFO, logger="qlms"):
+        dso.check_memory(2 * GIB, 0)
+    assert sum("per-case memory" in r.getMessage() for r in caplog.records) == 1
+    assert "sum 2.00 GiB" in caplog.text

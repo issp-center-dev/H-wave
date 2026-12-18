@@ -681,7 +681,19 @@ def estimate_memory_bytes(norb, Nk, nmat):
     return int((v + g2 + 4 * vec) * 1.5)  # + ~4 work vectors, 1.5x FFT headroom
 
 
-def _available_ram_bytes():
+#: where the process's cgroup tree is mounted and where the kernel lists the
+#: process's cgroups; module attributes so that tests can point them at a
+#: fake tree
+_CGROUP_ROOT = "/sys/fs/cgroup"
+_PROC_SELF_CGROUP = "/proc/self/cgroup"
+#: a cgroup limit at or above this many bytes means "no limit" (cgroup v1
+#: writes 2**63 rounded down to the page size)
+_CGROUP_UNLIMITED = 2 ** 60
+
+
+def _node_available_bytes():
+    """Memory available on the node now: ``psutil``, else ``MemAvailable``
+    of ``/proc/meminfo``, else 8 GiB."""
     try:
         import psutil
         return int(psutil.virtual_memory().available)
@@ -696,21 +708,179 @@ def _available_ram_bytes():
     return 8 * 2**30  # fallback: 8 GiB
 
 
+def _read_cgroup_value(path):
+    """The first token of a cgroup file: an int, ``None`` for "max" or a value
+    that means no limit, and ``False`` when the file cannot be read."""
+    try:
+        with open(path) as fh:
+            token = fh.read().split()[0]
+    except (OSError, IndexError):
+        return False
+    if token == "max":
+        return None
+    try:
+        value = int(token)
+    except ValueError:
+        return False
+    return None if value >= _CGROUP_UNLIMITED else value
+
+
+def _read_cgroup_stat(path, key):
+    """One counter of a cgroup ``memory.stat`` file (0 when absent)."""
+    try:
+        with open(path) as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) == 2 and parts[0] == key:
+                    return int(parts[1])
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def _cgroup_available_bytes(root=None, proc_cgroup=None):
+    """Memory this process may still allocate under its cgroup limit, or
+    ``None`` when no limit applies or nothing can be read (e.g. macOS).
+
+    A batch job (PBS, Slurm, ...) that confines memory with cgroups sets the
+    limit on the job's cgroup, often an ancestor of the cgroup the process
+    sits in, so every level from the process's cgroup up to the mount root is
+    read and the tightest one wins. At each limited level the figure is the
+    limit minus the usage, where the inactive page cache (reclaimable file
+    data, e.g. the archives the FLEX step just wrote) is not counted as used:
+    cgroup v2 ``memory.max - (memory.current - inactive_file)``, cgroup v1
+    ``memory.limit_in_bytes - (memory.usage_in_bytes - total_inactive_file)``.
+    When the path listed in ``/proc/self/cgroup`` does not exist under the
+    mount (a container that sees only its own subtree), the mount root is the
+    process's cgroup.
+
+    Returns
+    -------
+    (int, str) or None
+        The available bytes and the limit file that set them.
+    """
+    root = _CGROUP_ROOT if root is None else root
+    proc_cgroup = _PROC_SELF_CGROUP if proc_cgroup is None else proc_cgroup
+    try:
+        with open(proc_cgroup) as fh:
+            entries = [line.rstrip("\n").split(":", 2) for line in fh]
+    except OSError:
+        return None
+    entries = [e for e in entries if len(e) == 3]
+    v1 = [e[2] for e in entries if "memory" in e[1].split(",")]
+    v2 = [e[2] for e in entries if e[0] == "0" and e[1] == ""]
+    if v1:
+        base, rel = os.path.join(root, "memory"), v1[0]
+        files = ("memory.limit_in_bytes", "memory.usage_in_bytes", "total_inactive_file")
+    elif v2:
+        base, rel = root, v2[0]
+        files = ("memory.max", "memory.current", "inactive_file")
+    else:
+        return None
+    base = os.path.normpath(base)
+    here = os.path.normpath(os.path.join(base, rel.lstrip("/")))
+    if not os.path.isdir(here) or os.path.commonpath([base, here]) != base:
+        here = base
+    best = None
+    while True:
+        limit = _read_cgroup_value(os.path.join(here, files[0]))
+        if limit is not None and limit is not False:
+            usage = _read_cgroup_value(os.path.join(here, files[1]))
+            if usage is not False and usage is not None:
+                inactive = _read_cgroup_stat(os.path.join(here, "memory.stat"), files[2])
+                avail = max(0, limit - max(0, usage - inactive))
+                if best is None or avail < best[0]:
+                    best = (avail, os.path.join(here, files[0]))
+        if here == base:
+            break
+        here = os.path.dirname(here)
+    return best
+
+
+def _available_memory():
+    """The memory the guards may plan with now, and where that figure came
+    from: the smaller of the node's available memory and the room left under
+    the process's cgroup limit (:func:`_cgroup_available_bytes`). Logged at
+    INFO with the bound that was used."""
+    node = int(_node_available_bytes())
+    cgroup = _cgroup_available_bytes()
+    if cgroup is not None and cgroup[0] < node:
+        source = "the cgroup limit {} minus its usage".format(cgroup[1])
+        avail = int(cgroup[0])
+        logger.info("available memory %.2f GiB, bounded by %s (node available "
+                    "%.2f GiB)", avail / 2**30, source, node / 2**30)
+    else:
+        source = "the node's available memory"
+        avail = node
+        logger.info("available memory %.2f GiB, bounded by %s (%s)", avail / 2**30,
+                    source, "no cgroup memory limit found" if cgroup is None else
+                    "cgroup room {:.2f} GiB under {}".format(cgroup[0] / 2**30, cgroup[1]))
+    return avail, source
+
+
+def _available_ram_bytes():
+    """Bytes of :func:`_available_memory` (the figure every host memory
+    guard of the Eliashberg solvers multiplies by 0.8)."""
+    return _available_memory()[0]
+
+
+def _resident_flex_bytes():
+    """Host bytes still held by FLEX solvers of this process (0 when the FLEX
+    module was never imported)."""
+    import sys
+    flex = sys.modules.get("hwave.solver.flex")
+    if flex is None:
+        return 0
+    return int(flex.resident_solver_bytes())
+
+
+def log_per_case_memory(need, label):
+    """One INFO line before a pairing step: the FLEX arrays still resident in
+    this process, the step's estimated peak and their sum -- the figure to
+    budget per run when several runs share a node (issue #393)."""
+    resident = _resident_flex_bytes()
+    logger.info("%s per-case memory: FLEX arrays still resident %.2f GiB + "
+                "estimated Eliashberg peak %.2f GiB = sum %.2f GiB (the figure to "
+                "budget per concurrent run; while FLEX itself runs, its own peak "
+                "applies instead)", label, resident / 2**30, need / 2**30,
+                (resident + need) / 2**30)
+    return resident
+
+
+def guard_limit(mem_limit_gb):
+    """``(limit bytes, description)`` of a memory guard: the explicit
+    ``[eliashberg] mem_limit_gb`` when set, else 80 % of
+    :func:`_available_memory`."""
+    if mem_limit_gb is not None:
+        return float(mem_limit_gb) * 2**30, "[eliashberg] mem_limit_gb"
+    avail, source = _available_memory()
+    return 0.8 * avail, "80% of the memory available now ({})".format(source)
+
+
+#: what to do when a memory guard refuses a run
+GUARD_REMEDY = (
+    "Reduce Nmat or the k grid; when several runs share one node or one job, "
+    "run fewer of them at the same time (the guard sees only the memory free "
+    "at this moment, not what the other runs will allocate later), or give "
+    "each run its share with [eliashberg] mem_limit_gb (in GiB; 0 disables "
+    "the guard).")
+
+
 def check_memory(norb, Nk, nmat, mem_limit_gb=None):
     need = estimate_memory_bytes(norb, Nk, nmat)
+    log_per_case_memory(need, "dynamic Eliashberg")
     if mem_limit_gb == 0:
         logger.info("dynamic Eliashberg est. peak %.2f GiB (guard disabled)",
                     need / 2**30)
         return
-    limit = ((0.8 * _available_ram_bytes()) if mem_limit_gb is None
-             else mem_limit_gb * 2**30)
+    limit, where = guard_limit(mem_limit_gb)
     logger.info("dynamic Eliashberg est. peak %.2f GiB (limit %.2f GiB)",
                 need / 2**30, limit / 2**30)
     if need > limit:
         raise MemoryError(
             "dynamic Eliashberg estimated peak {:.1f} GiB exceeds the limit "
-            "{:.1f} GiB; reduce Nmat/Nk or set [eliashberg] mem_limit_gb "
-            "(0 disables).".format(need / 2**30, limit / 2**30))
+            "{:.1f} GiB, {}. {}".format(need / 2**30, limit / 2**30, where,
+                                        GUARD_REMEDY))
 
 
 # NOTE: do NOT write a private chi loader here — path/name/convention/
@@ -2790,8 +2960,14 @@ def solve_dynamic(input_dict):
         chis_w, chic_w, inter_k, norb, Nx, Ny, Nz,
         pairing_type=pairing_type, convention=chi_convention,
         sc_matrices=sc_mats)
+    # The archived susceptibilities and Green function are read only to build
+    # the vertex and the pair bubble: drop them as soon as each is used, so
+    # that they are not held through the transform and the eigen solve (two
+    # four-leg tensors and one gap-sized one; issue #393).
+    del chis_w, chic_w
     logger.info("Computing frequency-resolved pair bubble G2...")
     G2_w = calc_g2_dynamic(green_w, beta)
+    del green_w
 
     # --- Seed: static init_gap form factor, broadcast flat across omega ---
     gap_shape = (norb, norb, Nx, Ny, Nz, nfreq_axis)
