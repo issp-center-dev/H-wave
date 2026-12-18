@@ -3918,7 +3918,8 @@ the bond-resolved GPU path described in
 <code class="docutils literal notranslate"><span class="pre">scipy.fft</span></code>). The default <code class="docutils literal notranslate"><span class="pre">1</span></code> keeps the serial numpy path,
 unchanged from previous releases (opt-in); <code class="docutils literal notranslate"><span class="pre">-1</span></code> uses all cores.
 Ignored on the GPU. Set a smaller number when running several
-calculations concurrently.</p></td>
+calculations concurrently. Values other than <code class="docutils literal notranslate"><span class="pre">1</span></code> can change the results in
+the last digits. See the tip on many-core CPUs below.</p></td>
 </tr>
 </tbody>
 </table>
@@ -4388,6 +4389,22 @@ larger is recommended for quantitative calculations.</p></li>
 SCF loop. The cost scales as
 <span class="math notranslate nohighlight">\(O(N_{\mathrm{iter}} \times N_k \times N_\omega \times N_d^3)\)</span>
 where <span class="math notranslate nohighlight">\(N_d = N_{\mathrm{orb}} \times N_{\mathrm{spin}}\)</span>.</p></li>
+<li><p><strong>Many-core CPUs</strong>: two settings decide how many cores a CPU run uses.
+<code class="docutils literal notranslate"><span class="pre">fft_workers</span></code> in <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> (default 1, serial FFTs, kept for
+bit-for-bit agreement with earlier releases) sets the threads of the
+spatial FFTs; for a large run set it to the number of cores given to the
+job. The environment variable <code class="docutils literal notranslate"><span class="pre">HWAVE_RPA_THREADS</span></code> sets the threads of
+the RPA solve of the spin and charge channels (default: the number of
+cores, at most 4; capped below the thread limit of OpenBLAS; used only
+for large problems). Leaving it unset is usually enough: the solve is
+limited by memory bandwidth, and in our measurements it stopped getting
+faster at about four threads. <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code> and
+<code class="docutils literal notranslate"><span class="pre">OPENBLAS_NUM_THREADS</span></code> set neither of the two; H-wave pins the BLAS to
+one thread around its batched small-matrix solves, so there is no need to
+set <code class="docutils literal notranslate"><span class="pre">OPENBLAS_NUM_THREADS=1</span></code> yourself. FLEX logs the settings at the
+start of a CPU run (<code class="docutils literal notranslate"><span class="pre">CPU</span> <span class="pre">threads:</span> <span class="pre">fft_workers</span> <span class="pre">=</span> <span class="pre">...,</span> <span class="pre">RPA</span> <span class="pre">solve</span> <span class="pre">pool:</span> <span class="pre">up</span>
+<span class="pre">to</span> <span class="pre">...</span> <span class="pre">workers</span></code>). See <code class="docutils literal notranslate"><span class="pre">fft_workers</span></code> in <a class="reference internal" href="../../rpa/filespecification/config/index_config.html#ch-config-rpa"><span class="std std-ref">Parameter files</span></a> for the
+details.</p></li>
 <li><p><strong>Connection to Eliashberg equation</strong>: The FLEX output files
 (<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code>) can be used with <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
 by setting <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> in the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> section.

@@ -11,6 +11,11 @@
     - scipy モジュール
     - requests モジュール
     - tomli モジュール
+    - threadpoolctl モジュール（3.1 以降。RPA と FLEX の小さな行列のバッチ求解で
+      BLAS を 1 スレッドに抑え、そのスレッド並列版を有効にします。無い場合は
+      警告を出して直列で実行します。H-wave と一緒にインストールされるため、
+      以前の\ ``pip install "hwave[threads]"``\ は不要になりました（指定しても
+      エラーにはなりません）。）
     - cupy モジュール（任意。``gpu = true``\ によるGPU実行にのみ必要です
       — RPA/FLEX は\ ``[mode.param]``\ 、動的 Eliashberg ソルバーは
       ``[eliashberg]``\ で指定。CUDAバージョンに合ったビルド済みwheel
@@ -24,11 +29,6 @@
       sparse-ir 2.0 以降が必要です。\ ``pip install "hwave[ir]"``\ （または\
       ``pip install "sparse-ir>=2"``\ ）でインストールできます。未導入で\ ``"ir"``
       を指定した場合はインストール手順つきの明示エラーになります。）
-    - threadpoolctl モジュール（任意。\ ``longitudinal_bond_channels``\ で
-      ``fft_workers``\ を 2 以上にしたとき、ボンドチャネルのホスト側バッチ計算を
-      スレッド並列化します。\ ``pip install "hwave[threads]"``\ （または\
-      ``pip install threadpoolctl``\ ）でインストールできます。未導入の場合は
-      警告を出して直列実行します。）
     - h5netcdf、h5py、xarray、pandas モジュール（任意。 ``hwave.results`` の
       ``export`` と ``export_scan`` の NetCDF 出力 ``fmt="netcdf"`` にのみ
       必要です。 ``pip install "hwave[export]"`` でインストールできます。

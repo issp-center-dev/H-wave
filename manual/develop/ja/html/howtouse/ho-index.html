@@ -47,6 +47,11 @@
 <li><p>scipy モジュール</p></li>
 <li><p>requests モジュール</p></li>
 <li><p>tomli モジュール</p></li>
+<li><p>threadpoolctl モジュール（3.1 以降。RPA と FLEX の小さな行列のバッチ求解で
+BLAS を 1 スレッドに抑え、そのスレッド並列版を有効にします。無い場合は
+警告を出して直列で実行します。H-wave と一緒にインストールされるため、
+以前の<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[threads]&quot;</span></code>は不要になりました（指定しても
+エラーにはなりません）。）</p></li>
 <li><p>cupy モジュール（任意。<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>によるGPU実行にのみ必要です
 — RPA/FLEX は<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>、動的 Eliashberg ソルバーは
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>で指定。CUDAバージョンに合ったビルド済みwheel
@@ -59,10 +64,6 @@ CPU実行にフォールバックします。）</p></li>
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>にのみ必要です。
 sparse-ir 2.0 以降が必要です。<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[ir]&quot;</span></code>（または<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;sparse-ir&gt;=2&quot;</span></code>）でインストールできます。未導入で<code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code>
 を指定した場合はインストール手順つきの明示エラーになります。）</p></li>
-<li><p>threadpoolctl モジュール（任意。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>で
-<code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>を 2 以上にしたとき、ボンドチャネルのホスト側バッチ計算を
-スレッド並列化します。<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[threads]&quot;</span></code>（または<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">threadpoolctl</span></code>）でインストールできます。未導入の場合は
-警告を出して直列実行します。）</p></li>
 <li><p>h5netcdf、h5py、xarray、pandas モジュール（任意。 <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> の
 <code class="docutils literal notranslate"><span class="pre">export</span></code> と <code class="docutils literal notranslate"><span class="pre">export_scan</span></code> の NetCDF 出力 <code class="docutils literal notranslate"><span class="pre">fmt=&quot;netcdf&quot;</span></code> にのみ
 必要です。 <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;hwave[export]&quot;</span></code> でインストールできます。

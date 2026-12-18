@@ -3651,7 +3651,8 @@ CPU（numpy）実行へフォールバックします（結果は同一）。化
 <td><p>空間 FFT のワーカースレッド数（<code class="docutils literal notranslate"><span class="pre">scipy.fft</span></code>による並列化）。デフォルト
 <code class="docutils literal notranslate"><span class="pre">1</span></code>は従来どおりの直列 numpy（並列化はオプトイン）。<code class="docutils literal notranslate"><span class="pre">-1</span></code>で全コアを
 使用。GPU 実行時は無視されます。複数の計算を同時に走らせる場合は
-小さめの値に設定してください。</p></td>
+小さめの値に設定してください。1 以外の値では結果が末尾の桁で
+変わることがあります。下の Tips の「多コアの CPU」も参照してください。</p></td>
 </tr>
 </tbody>
 </table>
@@ -4106,6 +4107,20 @@ FLEX converged after 62 iterations
 コストは<span class="math notranslate nohighlight">\(O(N_{\mathrm{iter}} \times N_k \times N_\omega \times N_d^3)\)</span>
 (ここで<span class="math notranslate nohighlight">\(N_d = N_{\mathrm{orb}} \times N_{\mathrm{spin}}\)</span>)
 でスケールします。</p></li>
+<li><p><strong>多コアの CPU</strong>: CPU での実行が使うコア数は二つの設定で決まります。
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>の<code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>（デフォルト 1 は直列の FFT で、
+以前の版との結果のビット単位の一致のためのもの）は空間 FFT のスレッド数で、
+大きな計算ではジョブに割り当てたコア数を指定してください。環境変数
+<code class="docutils literal notranslate"><span class="pre">HWAVE_RPA_THREADS</span></code>はスピン・電荷チャネルの RPA 求解のスレッド数です
+（デフォルトはコア数、ただし最大 4。OpenBLAS のスレッド上限より下に
+抑えられ、問題が大きいときだけ使われます）。通常は未設定のままで十分です。
+この求解はメモリ帯域で律速され、測定では 4 スレッド程度で速くならなく
+なりました。<code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS</span></code>と<code class="docutils literal notranslate"><span class="pre">OPENBLAS_NUM_THREADS</span></code>は
+この二つのどちらも決めません。H-wave は小さな行列をまとめて解く部分で
+BLAS を 1 スレッドに固定するので、自分で<code class="docutils literal notranslate"><span class="pre">OPENBLAS_NUM_THREADS=1</span></code>を
+設定する必要はありません。FLEX は CPU での実行開始時に設定をログに出します
+（<code class="docutils literal notranslate"><span class="pre">CPU</span> <span class="pre">threads:</span> <span class="pre">fft_workers</span> <span class="pre">=</span> <span class="pre">...,</span> <span class="pre">RPA</span> <span class="pre">solve</span> <span class="pre">pool:</span> <span class="pre">up</span> <span class="pre">to</span> <span class="pre">...</span> <span class="pre">workers</span></code>）。
+詳しくは<a class="reference internal" href="../../rpa/filespecification/config/index_config.html#ch-config-rpa"><span class="std std-ref">環境設定ファイル</span></a>の<code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>を参照してください。</p></li>
 <li><p><strong>Eliashberg方程式との連携</strong>: FLEX出力ファイル (<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>,
 <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code>) は<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクションで
 <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>と設定することで使用できます。
