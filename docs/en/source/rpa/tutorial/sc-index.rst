@@ -1976,7 +1976,9 @@ the pair bubble, and the gap), so its peak memory scales roughly as
 quickly with the orbital count, k-mesh, and number of Matsubara frequencies.
 Before allocating, ``hwave_sc`` estimates the peak requirement and aborts if it
 would exceed the limit; set ``[eliashberg] mem_limit_gb`` to cap it explicitly
-(``0`` disables the guard), otherwise a fraction of the available RAM is used.
+(``0`` disables the guard), otherwise a fraction of the available RAM is used
+(see :ref:`sc_dynamic_memory_packing` for that figure and for running several
+cases on one node).
 The estimate reads the stored ``Nmat`` (the Matsubara-frequency axis) from the
 on-disk file headers (``chiq_s.npz`` / ``chiq_c.npz`` / ``green.npz``) rather
 than trusting only the configured value, so a file whose stored ``Nmat`` differs
@@ -1984,6 +1986,99 @@ from the configuration is rejected up front (before allocation) instead of
 causing an out-of-memory crash mid-load. (The k-mesh and orbital count are taken
 from the configuration; a mismatch there surfaces as a reshape error from the
 loader.)
+
+.. _sc_dynamic_memory_packing:
+
+Several runs on one node
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**What the guard sees.** The guard compares the estimate with 80 % of the
+memory available *at the moment of the check*, just before the solver reads
+the FLEX archives. That figure is the smaller of the node's available memory
+and, when the process runs under a cgroup memory limit (PBS and Slurm jobs
+that confine memory with cgroups do), the limit minus the current usage of
+that cgroup. Every level from the process's cgroup up to the root is read
+(cgroup v2 ``memory.max`` / ``memory.current``, cgroup v1
+``memory.limit_in_bytes`` / ``memory.usage_in_bytes``) and the tightest one
+wins; reclaimable page cache (``inactive_file``) is not counted as used, and
+an unlimited level (``max``) is skipped. Where these files do not exist
+(e.g. macOS) only the node figure is used. An INFO line names the bound that
+was used, for example
+
+.. code-block:: text
+
+   available memory 61.20 GiB, bounded by the cgroup limit
+   /sys/fs/cgroup/.../memory.max minus its usage (node available 230.4 GiB)
+
+An explicit ``[eliashberg] mem_limit_gb`` replaces this figure (it is not
+multiplied by 0.8, and neither the node nor the cgroup is read).
+
+The guard checks once. It cannot see runs that share the node or the job and
+will start allocating later: several runs that each pass the check while the
+others are still in their FLEX step can later be in their Eliashberg step at
+the same time and together exhaust the memory (an ``Unable to allocate``
+error, or the process killed by the system).
+
+**Per-case peak.** ``hwave_tsweep`` runs FLEX and then Eliashberg for each
+rung in one process. The FLEX solver of the rung is released before the
+Eliashberg step (the next rung's warm start reads ``sigma.npz`` from disk),
+and the Eliashberg step drops the archived :math:`\chi_s`, :math:`\chi_c` and
+:math:`G` as soon as the vertex and the pair bubble are built. Before the step
+one INFO line reports the FLEX arrays still resident in the process, the
+estimated Eliashberg peak and their sum, the figure to budget per run:
+
+.. code-block:: text
+
+   dynamic Eliashberg per-case memory: FLEX arrays still resident 0.00 GiB +
+   estimated Eliashberg peak 27.00 GiB = sum 27.00 GiB (...)
+
+The peak of a run is therefore the larger of the FLEX peak and the Eliashberg
+peak, not their sum. With :math:`T_4 = 16\, N_{\mathrm{orb}}^4 N_k
+N_{\mathrm{mat}}` bytes (one complex four-leg tensor: :math:`\chi_s`,
+:math:`\chi_c`, the vertex, its :math:`(\mathbf{r}, \tau)` form, the pair
+bubble) and :math:`T_2 = T_4 / N_{\mathrm{orb}}^2` (one gap vector), the
+guard's estimate is :math:`1.5\,(2 T_4 + 4 T_2)`. The measured stages of the
+uniform-grid solve are
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - stage
+     - resident (approximately)
+   * - vertex
+     - :math:`\chi_s`, :math:`\chi_c` and the vertex: :math:`3\,T_4`
+   * - transform of the vertex to :math:`(\mathbf{r}, \tau)`
+     - the vertex, the pair bubble and the FFT buffers: :math:`5\,T_4`
+   * - eigen solve
+     - the transformed vertex, the pair bubble and about 40 gap-sized
+       vectors (more with a large ``num_eigenvalues``):
+       :math:`2\,T_4 + 40\,T_2`
+
+so the transform stage can exceed the estimate. For a 4-orbital model with
+:math:`16 \times 16 \times 4` k points and ``Nmat = 2048``,
+:math:`T_4 = 8` GiB: the estimate is 27 GiB, the transform stage about 40 GiB
+and the eigen solve about 36 GiB. The FLEX step's own peak depends on the
+scheme and the options; measure it once on one case (the job's maximum
+resident memory, e.g. ``resources_used.mem`` of PBS or ``MaxRSS`` of Slurm's
+``sacct``) rather than estimating it.
+
+**Packing runs.** To run :math:`n` cases on one node or in one job:
+
+- budget each case at the larger of its measured FLEX peak and about
+  :math:`5\,T_4` for the Eliashberg step, and keep :math:`n` times that below
+  the memory of the node or the job;
+- give each run its share with ``[eliashberg] mem_limit_gb`` (the memory of
+  the node or job divided by :math:`n`, in GiB), so that a run whose estimate
+  exceeds its share is refused before it allocates, whatever the other runs
+  are doing at that moment;
+- better still, submit each case as its own job with its own memory request:
+  the scheduler then enforces the limit through the job's cgroup, and the
+  guard reads that limit.
+
+When the guard refuses a run, its message says which limit was used; reduce
+``Nmat`` or the k grid, run fewer cases at the same time, or set
+``mem_limit_gb``.
 
 Performance note
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -4695,8 +4790,9 @@ The estimate is the largest of the stages (input, vertex, transform, pair
 bubble, solve), and the solve stage includes the ARPACK basis,
 :math:`(\max(2k+1, 20) + 4)` vectors of half the gap length for
 ``num_eigenvalues`` :math:`= k`. The run is refused when the estimate exceeds
-``[eliashberg] mem_limit_gb`` (default: 80 % of the available memory; ``0``
-disables the guard).
+``[eliashberg] mem_limit_gb`` (default: 80 % of the available memory, the
+smaller of the node's and the room under the job's cgroup memory limit, see
+:ref:`sc_dynamic_memory_packing`; ``0`` disables the guard).
 
 .. list-table::
    :header-rows: 1
