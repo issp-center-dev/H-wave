@@ -3782,8 +3782,13 @@ Tips
   大きな計算ではジョブに割り当てたコア数を指定してください。環境変数
   ``HWAVE_RPA_THREADS``\ はスピン・電荷チャネルの RPA 求解のスレッド数です
   （デフォルトはコア数、ただし最大 4。OpenBLAS のスレッド上限より下に
-  抑えられます）。FLEX は実行開始時に両方をログに出します
-  （\ ``CPU threads: fft_workers = ..., RPA solve workers = ...``\ ）。
+  抑えられ、問題が大きいときだけ使われます）。通常は未設定のままで十分です。
+  この求解はメモリ帯域で律速され、測定では 4 スレッド程度で速くならなく
+  なりました。\ ``OMP_NUM_THREADS``\ と\ ``OPENBLAS_NUM_THREADS``\ は
+  この二つのどちらも決めません。H-wave は小さな行列をまとめて解く部分で
+  BLAS を 1 スレッドに固定するので、自分で\ ``OPENBLAS_NUM_THREADS=1``\ を
+  設定する必要はありません。FLEX は CPU での実行開始時に設定をログに出します
+  （\ ``CPU threads: fft_workers = ..., RPA solve pool: up to ... workers``\ ）。
   詳しくは\ :ref:`Ch:Config_rpa`\ の\ ``fft_workers``\ を参照してください。
 
 - **Eliashberg方程式との連携**: FLEX出力ファイル (``chiq_s.npz``,

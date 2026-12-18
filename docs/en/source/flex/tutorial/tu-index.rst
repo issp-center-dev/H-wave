@@ -3639,7 +3639,7 @@ The FLEX solver accepts the following parameters in the
        ``scipy.fft``). The default ``1`` keeps the serial numpy path,
        unchanged from previous releases (opt-in); ``-1`` uses all cores.
        Ignored on the GPU. Set a smaller number when running several
-       calculations concurrently. Other values can change the results in
+       calculations concurrently. Values other than ``1`` can change the results in
        the last digits. See the tip on many-core CPUs below.
 
 All other parameters (``T``, ``CellShape``, ``Nmat``, ``filling``, etc.)
@@ -4023,10 +4023,16 @@ Tips
   spatial FFTs; for a large run set it to the number of cores given to the
   job. The environment variable ``HWAVE_RPA_THREADS`` sets the threads of
   the RPA solve of the spin and charge channels (default: the number of
-  cores, at most 4; capped below the thread limit of OpenBLAS). FLEX logs
-  both at the start of the run (``CPU threads: fft_workers = ..., RPA
-  solve workers = ...``). See ``fft_workers`` in :ref:`Ch:Config_rpa` for
-  the details.
+  cores, at most 4; capped below the thread limit of OpenBLAS; used only
+  for large problems). Leaving it unset is usually enough: the solve is
+  limited by memory bandwidth, and in our measurements it stopped getting
+  faster at about four threads. ``OMP_NUM_THREADS`` and
+  ``OPENBLAS_NUM_THREADS`` set neither of the two; H-wave pins the BLAS to
+  one thread around its batched small-matrix solves, so there is no need to
+  set ``OPENBLAS_NUM_THREADS=1`` yourself. FLEX logs the settings at the
+  start of a CPU run (``CPU threads: fft_workers = ..., RPA solve pool: up
+  to ... workers``). See ``fft_workers`` in :ref:`Ch:Config_rpa` for the
+  details.
 
 - **Connection to Eliashberg equation**: The FLEX output files
   (``chiq_s.npz`` and ``chiq_c.npz``) can be used with ``hwave_sc``
