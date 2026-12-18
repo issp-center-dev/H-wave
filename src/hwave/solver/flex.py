@@ -1227,25 +1227,37 @@ class FLEX(RPA):
         logger.info("    calc_scheme     = {} ({})".format(
             self.calc_scheme, self._scheme_resolution))
 
+    def _fft_workers_text(self):
+        """``fft_workers`` for the log: a negative value resolved by SciPy's
+        rule (``-k`` is ``cpu_count + 1 - k`` for ``1 <= k <= cpu_count``),
+        anything else as given (the FFT call keeps its own handling)."""
+        fw = int(self.fft_workers)
+        ncpu = os.cpu_count() or 1
+        if -ncpu <= fw <= -1:
+            return "{} (from {})".format(ncpu + 1 + fw, fw)
+        return str(fw)
+
     def _log_cpu_threads(self, gpu_active):
         """One INFO line with the CPU thread settings of the run, which are
         easy to miss on a large job (issue #391): ``fft_workers`` resolved as
-        scipy.fft resolves it (``-1`` = every core) and the configured upper
-        bound of the RPA solve pool (``HWAVE_RPA_THREADS``)."""
+        scipy.fft resolves it and the configured upper bound of the RPA solve
+        pool (``HWAVE_RPA_THREADS``). On the GPU the RPA pool is unused; the
+        bond channels still run their exact conditioning decompositions on
+        the host with ``fft_workers`` threads."""
         if gpu_active:
-            logger.info("    CPU threads: fft_workers and HWAVE_RPA_THREADS are unused "
-                        "(the solve runs on the GPU)")
+            if getattr(self, "longitudinal_bond_channels", False):
+                logger.info("    CPU threads: HWAVE_RPA_THREADS is unused (the solve runs "
+                            "on the GPU); fft_workers = {} sets the threads of the "
+                            "host-side bond conditioning guard".format(
+                                self._fft_workers_text()))
+            else:
+                logger.info("    CPU threads: fft_workers and HWAVE_RPA_THREADS are unused "
+                            "(the solve runs on the GPU)")
             return
         from hwave.solver.rpa import rpa_solve_workers
-        fw = int(self.fft_workers)
-        if fw < 0:
-            # scipy.fft: -1 is every core, -2 one fewer, ...
-            resolved = "{} (from {})".format(max(1, (os.cpu_count() or 1) + 1 + fw), fw)
-        else:
-            resolved = str(fw)
         logger.info("    CPU threads: fft_workers = {}, RPA solve pool: up to {} workers "
                     "(used when ndx >= 16 and nmat*nvol*ndx^2 >= 10^6)".format(
-                        resolved, rpa_solve_workers()))
+                        self._fft_workers_text(), rpa_solve_workers()))
 
     def _resolve_flex_auto_scheme(self):
         """Constructor-time FLEX auto resolution (#167): general iff any

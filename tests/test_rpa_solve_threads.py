@@ -444,6 +444,46 @@ class TestFlexLogsTheThreadSettings(_CapReset):
         lines = self._lines(-1, cores=6)
         self.assertIn("fft_workers = 6 (from -1)", lines[0])
 
+    def _text(self, fft_workers, cores):
+        solver = object.__new__(flex_mod_())
+        solver.fft_workers = fft_workers
+        with mock.patch("os.cpu_count", return_value=cores):
+            return solver._fft_workers_text()
+
+    def test_negative_values_follow_scipy_and_are_not_invented(self):
+        self.assertEqual(self._text(-1, 8), "8 (from -1)")
+        self.assertEqual(self._text(-8, 8), "1 (from -8)")       # -cpu_count: one core
+        self.assertEqual(self._text(-9, 8), "-9")                # outside SciPy's range: raw
+        self.assertEqual(self._text(-20, 8), "-20")
+        self.assertEqual(self._text(0, 8), "0")
+        self.assertEqual(self._text(3, 8), "3")
+
+    def _gpu_line(self, bond):
+        solver = object.__new__(flex_mod_())
+        solver.fft_workers = -1
+        solver.longitudinal_bond_channels = bond
+        with mock.patch("os.cpu_count", return_value=4), \
+                self.assertLogs("hwave.solver.flex", level="INFO") as logs:
+            solver._log_cpu_threads(gpu_active=True)
+        self.assertEqual(len(logs.records), 1)
+        return logs.records[0].getMessage()
+
+    def test_gpu_line_without_host_work(self):
+        line = self._gpu_line(False)
+        self.assertIn("fft_workers and HWAVE_RPA_THREADS are unused", line)
+
+    def test_gpu_bond_line_names_the_host_guard_threads(self):
+        line = self._gpu_line(True)
+        self.assertIn("HWAVE_RPA_THREADS is unused", line)
+        self.assertIn("fft_workers = 4 (from -1)", line)
+        self.assertIn("host-side bond conditioning guard", line)
+        self.assertNotIn("fft_workers and HWAVE_RPA_THREADS are unused", line)
+
+
+def flex_mod_():
+    import hwave.solver.flex as flex_mod
+    return flex_mod.FLEX
+
 
 def _flex_filling_solve(extra_param=None):
     """A small filling-mode FLEX solve (2 orbitals, reduced, 4 x 4, Nmat 8):
@@ -468,8 +508,8 @@ def _flex_filling_solve(extra_param=None):
     param.update(extra_param or {})
     info_mode = {'mode': 'FLEX', 'param': param, 'calc_scheme': 'reduced'}
     solver = flex_mod.FLEX(rd.get_param('ham'), {}, info_mode)
-    os.makedirs('tests/flex/output', exist_ok=True)
-    solver.solve(rd.get_param('green'), 'tests/flex/output')
+    with tempfile.TemporaryDirectory() as out:
+        solver.solve(rd.get_param('green'), out)
     return solver
 
 
