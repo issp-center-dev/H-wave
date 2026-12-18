@@ -219,23 +219,29 @@ def single_blas_thread():
             yield
 
 
-def validate_fft_workers(value, name="fft_workers", allow_zero=True):
+def validate_fft_workers(value, name="fft_workers", allow_zero=True, allow_str=True):
     """``value`` as an int, checked once when a solver reads its
     configuration (issue #391): a positive count, ``0`` (serial, like ``1``;
     refused with ``allow_zero=False``), or ``-k`` with
-    ``1 <= k <= cpu_count`` (SciPy's rule). Anything else -- a non-integer,
-    or a value below ``-cpu_count``, which ``scipy.fft`` would refuse only at
-    the first FFT -- raises ``ValueError`` naming ``name``. The value is
+    ``1 <= k <= cpu_count`` (SciPy's rule). An integral number of any type
+    (``4``, ``4.0``, ``numpy.int64(4)``) is accepted; so is an integer
+    string such as ``"4"`` unless ``allow_str`` is False (the solvers read
+    it with ``int()`` and always accepted it; the bond pairing controls did
+    not). Everything else -- a bool, a fractional or non-finite number, or a
+    value below ``-cpu_count``, which ``scipy.fft`` would refuse only at the
+    first FFT -- raises ``ValueError`` naming ``name``. The value is
     returned unresolved: the FFTs pass a negative one to ``scipy.fft``."""
     ncpu = os.cpu_count() or 1
-    bad = isinstance(value, bool)
+    iv = None
+    bad = isinstance(value, bool) or (isinstance(value, str) and not allow_str)
     if not bad:
         try:
             iv = int(value)
-        except (TypeError, ValueError):
+            # every non-string value must equal its integer part: catches
+            # 1.5 of any numeric type (numpy, Decimal, Fraction), not just float
+            bad = not isinstance(value, str) and bool(iv != value)
+        except (TypeError, ValueError, OverflowError):
             bad = True
-        else:
-            bad = isinstance(value, float) and value != iv
     if not bad and (iv < -ncpu or (iv == 0 and not allow_zero)):
         bad = True
     if bad:

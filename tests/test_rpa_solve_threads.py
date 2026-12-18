@@ -572,10 +572,42 @@ class TestFftWorkersValidation(_CapReset):
                                    "eliashberg": {"fft_workers": -9}})
 
     def test_non_integers_are_refused(self):
-        for bad in (1.5, True, "two"):
+        from decimal import Decimal
+        from fractions import Fraction
+        bads = (1.5, True, "two", "1.5", np.float32(1.5), Decimal("1.5"), Fraction(3, 2),
+                float("inf"), float("-inf"), float("nan"), None, [2])
+        for bad in bads:
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "fft_workers"):
                 tl.validate_fft_workers(bad)
-        self.assertEqual(tl.validate_fft_workers(2.0), 2)
+        for good, expected in ((2.0, 2), (np.int64(4), 4), (4.0, 4), (np.float64(3.0), 3),
+                               (Decimal("2"), 2), (Fraction(4, 2), 2), ("3", 3)):
+            with self.subTest(good=good):
+                self.assertEqual(tl.validate_fft_workers(good), expected)
+                self.assertIs(type(tl.validate_fft_workers(good)), int)
+
+    def test_pairing_controls_refuse_the_same_values(self):
+        from decimal import Decimal
+        from fractions import Fraction
+        from hwave.solver.eliashberg.bond_io import PairingControls
+        for bad in (np.float32(1.5), Decimal("1.5"), Fraction(3, 2), float("inf"),
+                    float("-inf"), "3", 0):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "fft_workers"):
+                PairingControls.from_param({"fft_workers": bad}, pairing_types=("singlet",))
+        for good, expected in ((np.int64(4), 4), (4.0, 4), (-1, -1)):
+            with self.subTest(good=good):
+                c = PairingControls.from_param({"fft_workers": good},
+                                               pairing_types=("singlet",))
+                self.assertEqual(c.fft_workers, expected)
+
+    def test_spin_orbital_dynamic_eliashberg_refuses_it_before_reading_anything(self):
+        from hwave.solver.eliashberg import dynamic_so
+        with mock.patch("os.cpu_count", return_value=8), \
+                mock.patch("hwave.solver.eliashberg.io._read_interaction_files") as read, \
+                self.assertRaisesRegex(ValueError, "fft_workers"):
+            dynamic_so.solve_dynamic_so({"mode": {"enable_spin_orbital": True, "param": {}},
+                                         "eliashberg": {"chi0q_mode": "calc",
+                                                        "fft_workers": -9}})
+        read.assert_not_called()
 
     def test_minus_two_is_capped_after_resolution(self):
         with mock.patch.object(tl.os, "cpu_count", return_value=128), \
