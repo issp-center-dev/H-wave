@@ -1297,10 +1297,10 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   of the file's Green function up to :math:`10^{-12}` (relative to its
   largest entry) is projected out with a WARNING, and a larger one is
   refused. The file's Green function replaces the band's in the bond bubble
-  and in the pair propagator of the gap equation. ``bond_coeff_tail`` is not
-  applied to that Green function (``bond_coeff_tail_applied = 0.0``; an
-  explicit nonzero value gives a WARNING), so check the eigenvalue against
-  ``Nmat``. ``bond_channels = true`` with ``frequency = "dynamic"`` is
+  and in the pair propagator of the gap equation. ``bond_coeff_tail``
+  (default ``1.0``) controls the bubble tail. Set it to ``0.0`` for the
+  earlier uncorrected bubble. The pair propagator has its own ``g2_tail``
+  setting. ``bond_channels = true`` with ``frequency = "dynamic"`` is
   refused in spin-orbital mode, with or without ``bond_green``. See
   :ref:`sc_so_bond_green`.
 

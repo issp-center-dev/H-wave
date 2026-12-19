@@ -95,11 +95,8 @@ class _BondGreen(NamedTuple):
     Attributes
     ----------
     full_sc : ndarray
-        sc.py layout ``(p, p, Nx, Ny, Nz, nmat)`` -- the bare Green
-        function ``G(k, iw_n)`` built from the eigen-decomposition,
-        independent of ``coeff_tail`` (the tail term the bubble subtracts
-        in frequency space is added straight back for ``full``; only
-        ``deflated_kw`` depends on the coefficient).
+        sc.py layout ``(p, p, Nx, Ny, Nz, nmat)`` -- the full band or
+        loaded Green function, independent of the bubble tail coefficient.
     deflated_kw : ndarray
         Canonical ``(1, nmat, nvol, p, p)``, for the bubble only.
     green0_tail : ndarray or None
@@ -108,10 +105,9 @@ class _BondGreen(NamedTuple):
     coeff_tail_requested : float
         The resolved ``[eliashberg] bond_coeff_tail`` config value.
     coeff_tail_applied : float
-        What the build actually used: equals ``coeff_tail_requested`` for
-        an internal build, ``0.0`` for an external Green function (the
-        tail correction is not well defined for a file whose asymptote is
-        unknown).
+        The requested value for the band and for a validated spin-orbital
+        bond FLEX Green. Generic external files have no known asymptote
+        and use ``0.0``.
     source : str
         ``"internal"`` (built from sc.py's own eigen-decomposition) or
         ``"external_npz"`` (``[eliashberg] bond_green``).

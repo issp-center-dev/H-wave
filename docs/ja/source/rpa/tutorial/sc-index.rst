@@ -2274,8 +2274,9 @@ Eliashberg方程式ソルバーは、H-waveで利用可能な
   ``green.npz``\ 。スピン軌道モードではボンドチャネル付きのスピン軌道 FLEX の
   ``green.npz``\ 。\ :ref:`sc_so_bond_green`\ を参照）です。\ ``chi0q_mode``\ と\ ``chi0q_tensor``\ は
   使われず、\ ``chi0q_mode = "flex"``\ は拒否されます。
-  ``bond_coeff_tail``\ （デフォルト\ ``1.0``\ ）は、裸の Green 関数で作るこのバブルの
-  松原テール補正の係数です（\ ``bond_green``\ の Green 関数には適用しません）。
+  ``bond_coeff_tail``\ （デフォルト\ ``1.0``\ ）は、裸の Green 関数と検証済みの
+  スピン軌道ボンド FLEX の Green 関数で作るバブルの松原テール補正の係数です。
+  非スピン軌道モードでは外部ファイルの Green 関数に補正を適用しません。
 - **キー。** ``bond_max_shells``\ はオフサイトのシェルを（ボンド長の
   順に。シェル0はオンサイトの点）その数だけ残し、宣言された非ゼロの係数を
   落とすことになるカットオフは拒否します（宣言値がゼロのシェルは切れます）。
@@ -3634,8 +3635,8 @@ WARNING）は当てはまりません。対形成頂点は
   バブルとギャップ方程式の対の伝播関数で、裸の Green 関数の代わりに使います
   （\ :ref:`sc_so_bond_green`\ ）。
 - ``bond_coeff_tail``\ （既定値\ ``1.0``\ ）: ボンドのバブルの Green 関数の松原テールの
-  係数。非スピン軌道のボンドの経路と同じです。\ ``bond_green``\ で読んだ Green 関数には
-  適用しません。
+  係数。バンドの Green 関数にも\ ``bond_green``\ にも適用します。
+  ``0.0``\ でこの補正を無効にします。
 - ``g2_tail``\ （既定値\ ``true``\ ）: 対の伝播関数の松原テール補正
   （\ ``bond_green``\ でも適用します）。
 
@@ -3900,20 +3901,19 @@ not conserve S_z)``\ と出ます。\ ``scf_converged = false``\ を記録した
 
    [eliashberg] bond_green '<path>' records scf_converged = false: the FLEX run did not converge; its Green function is used as stored.
 
-**テール補正なし。**\ ``bond_coeff_tail``\ はバンドの Green 関数のテールの係数です。
-ファイルから読んだ Green 関数はテール補正なしで使います
-（\ ``bond_coeff_tail_applied = 0.0``\ ）。このとき\ :math:`\bar\chi_B`\ は松原和の
-打ち切り誤差を含み、その誤差はおよそ\ :math:`1/N_{\mathrm{mat}}`\ でしか小さくなりません。
-固有値を\ ``Nmat``\ に対して確かめてください（より大きな\ ``Nmat``\ で FLEX と
-``hwave_sc``\ を実行し直して比べます）。対の伝播関数には\ ``g2_tail``\ が引き続き
-適用されます。キーを指定しないときは INFO で次を示します::
+**松原テール補正（issue #362）。** スピン軌道ボンド FLEX の Green 関数は、
+バンドの Green 関数と同じ高振動数での主要項\ :math:`I/(i\omega_n)`\ を持ちます。
+ボンドのバブルを計算するとき、\ ``hwave_sc``\ は振動数変換の前に
+:math:`cI/(i\omega_n)`\ を引き、その虚時間での寄与を解析的に加えます。
+:math:`c`\ は\ ``bond_coeff_tail``\ （既定値\ ``1.0``\ ）です。
+対の伝播関数には元の Green 関数を使い、補正は\ ``g2_tail``\ で別に設定します。
+保存した状態や Green 関数のダイジェストは変わりません。
 
-   [eliashberg] bond_coeff_tail: the default 1.0 applies to the band Green function only; the Green function read from bond_green is used without a tail correction.
-
-ゼロでない値を明示すると WARNING を 1 回出します（\ ``bond_coeff_tail = 0``\ ではどちらの
-行も出ません）::
-
-   [eliashberg] bond_coeff_tail = <value> is not applied with bond_green = '<path>': the tail correction is implemented for the band Green function only (bond_coeff_tail_applied = 0), so the bond bubble carries the Matsubara truncation error, which decreases only about as 1/Nmat; check the eigenvalue against Nmat.
+以前のバージョンでは\ ``bond_green``\ を読むとき、バブルの補正係数は常に
+``0.0``\ でした。以前の計算を再現するには\ ``bond_coeff_tail = 0.0``\ とします。
+FLEX と\ ``hwave_sc``\ の両方で\ ``Nmat``\ を増やして収束を確認してください。
+補正によってバブルの打ち切り誤差は小さくなりますが、FLEX の自己エネルギーと
+化学ポテンシャルも\ ``Nmat``\ によって変わり得ます。
 
 **カーネルの性質。**\ :math:`\bar\chi_B`\ はファイルから読んだ Green 関数のバブルです。
 対の伝播関数\ :math:`G(k)G(-k)`\ も同じ Green 関数から作り、対形成頂点は
@@ -3939,7 +3939,7 @@ static RPA-ladder bond dressing on a borrowed Green function``\ となり、さ�
    * - ``bond_coeff_tail``
      - 指定した値（\ ``bond_coeff_tail_source``\ とともに）。裸のバンドの経路と同じ
    * - ``bond_coeff_tail_applied``
-     - ``0.0``\ 。ファイルから読んだ Green 関数にはテール補正を適用しません
+     - バブルに適用した係数（\ ``0.0``\ で補正を無効にします）
    * - ``bond_green_leak``
      - 測った漏れ（\ ``%.3e``\ ）。入力が\ :math:`S_z`\ を保存するときのみ
    * - ``bond_green_scf_converged``
