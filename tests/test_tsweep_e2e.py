@@ -27,6 +27,8 @@ def test_e2e_flex_only_two_rungs(tmp_path):
     rows = ts.run(base, base_dir=str(tmp_path))
     assert len(rows) == 2
     assert all(r["status"] in ("ok", "not_converged") for r in rows)
+    # the real FLEX run checks the static RPA pole: far below it here
+    assert [r["rpa_past_pole"] for r in rows] == [0, 0]
     # rung 1 warm-started from rung 0 sigma
     assert os.path.exists(os.path.join(tmp_path, "sweep", "000_T4", "output", "sigma.npz"))
     assert os.path.exists(os.path.join(tmp_path, "sweep", "lambda_vs_T.dat"))
@@ -43,44 +45,46 @@ def test_e2e_reentrancy_no_leakage(tmp_path):
     assert rows[0]["flex_iter"] == rows[1]["flex_iter"]
 
 
-def test_seeded_arnoldi_follows_attractive_gap(tmp_path):
-    """#392: six largest-magnitude modes on rung 1 are all repulsive.
-
-    The singlet of rung 0 has almost unit overlap with the attractive
-    solution on rung 1, and negligible overlap with those six modes.
+def test_seeded_arnoldi_keeps_attractive_leader(tmp_path, caplog):
+    """#392: the real two-temperature FLEX ladder used to return a
+    repulsive mode on the seeded second rung. Here the six largest
+    magnitudes are repulsive but the leading singlet is attractive.
     """
     base = _tsweep_base(tmp_path, [4.0, 3.0], run_eli=True)
     base["mode"]["calc_scheme"] = "general"
-    # The leader is isolated here. On 4x4 it ties with odd-k modes.
-    base["mode"]["param"]["CellShape"] = [3, 3, 1]
+    base["mode"]["param"]["CellShape"] = [3, 3, 1]  # isolated leading singlet
     base["file"]["output"].update(chiq_s="chiq_s", chiq_c="chiq_c", green="green")
     base["eliashberg"] = dict(frequency="dynamic", chi0q_mode="flex",
-                              pairing_type="singlet", num_eigenvalues=6)
-    del base["continuation"]["seed_gap"]  # use the default continuation
+                              pairing_type="singlet", num_eigenvalues=6,
+                              eigenvalue_method="arnoldi")
+    del base["continuation"]["seed_gap"]  # exercise the default
 
     def solve(directory):
         base["continuation"]["output_dir"] = directory
-        rows = ts.run(base, base_dir=str(tmp_path))
-        assert [row["status"] for row in rows] == ["ok", "ok"]
-        return rows[1]["re"]
+        caplog.clear()
+        with caplog.at_level("INFO", logger="qlms.eliashberg_dynamic"):
+            rows = ts.run(base, base_dir=str(tmp_path))
+        assert [r["status"] for r in rows] == ["ok", "ok"]
+        return rows[1]
 
     seeded = solve("seeded")
-    assert seeded > 0
-    gaps = []
-    for rung in ("000_T4", "001_T3"):
-        with np.load(tmp_path / "seeded" / rung / "output" / "gap_dynamic.npz") as data:
-            gaps.append(data["gap"])
-    assert abs(np.vdot(*gaps)) > 0.99  # saved gaps are normalized
-
-    # An independent unseeded solve on the same FLEX ladder projects onto
-    # the singlet sector. The followed branch is its leader in this model.
+    assert seeded["re"] > 0
+    # Agreement alone would also pass if the sweep silently dropped its seed.
+    assert "only as the ARPACK start vector" in caplog.text
+    assert seeded["sector_selection"] == "channel"
+    assert seeded["seed_branch"] == 0
     base["continuation"]["seed_gap"] = False
-    assert seeded == pytest.approx(solve("unseeded"), rel=1e-6)
+    unseeded = solve("unseeded")
+    assert "only as the ARPACK start vector" not in caplog.text
+    assert seeded["re"] == pytest.approx(unseeded["re"], rel=1e-6)
 
-    # Explicitly asking for largest magnitude still gives the old result.
-    base["continuation"]["seed_gap"] = True
-    base["eliashberg"]["spectral_shift"] = "none"
-    assert solve("unshifted") < 0
+    def gap(directory):
+        path = tmp_path / directory / "001_T3" / "output" / "gap_dynamic.npz"
+        with np.load(path) as data:
+            return data["gap"]
+
+    # The saved leading states agree up to an arbitrary phase.
+    assert abs(np.vdot(gap("seeded"), gap("unseeded"))) > 1 - 1e-6
 
 
 @pytest.mark.slow
@@ -132,6 +136,11 @@ def test_e2e_dynamic_eliashberg_two_rungs_real_solver(tmp_path):
         assert math.isfinite(r["re"]), \
             "rung {} did not get a parsed leading eigenvalue: {}".format(
                 r["idx"], r)
+        # the real dynamic writer records the sector and the criterion (#399)
+        assert r["sector_selection"] in ("channel", "combined_parity"), r
+        assert r["eigenvalue_selection"] not in ("unknown", "-"), r
+        assert r["seed_branch"] in (0, 1), r
+        assert r["rpa_past_pole"] == 0, r
 
     summary_path = os.path.join(tmp_path, "sweep_dyn", "lambda_vs_T.dat")
     assert os.path.exists(summary_path)

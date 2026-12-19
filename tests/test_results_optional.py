@@ -360,11 +360,13 @@ class TestPyproject(unittest.TestCase):
                     self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
                     self.assertIn("pandas", proc.stderr)
                     self.assertEqual(proc.stdout, "")
-            # extras that are not named are not checked (threads: "^3.0.0")
-            path = Path(tmp) / "threads.toml"
-            path.write_text(text)
+            # extras that are not named are not checked (ir made "^2.0" here)
+            sparse = 'sparse-ir = {version = ">=2.0", optional = true}'
+            self.assertIn(sparse, text)
+            path = Path(tmp) / "unnamed.toml"
+            path.write_text(text.replace(sparse, 'sparse-ir = {version = "^2.0", optional = true}'))
             self.assertEqual(self.run_script("--pyproject", str(path), "export").returncode, 0)
-            self.assertEqual(self.run_script("--pyproject", str(path), "threads").returncode, 2)
+            self.assertEqual(self.run_script("--pyproject", str(path), "ir").returncode, 2)
         self.assertEqual(self.run_script("nope").returncode, 2)
 
 

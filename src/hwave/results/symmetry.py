@@ -910,7 +910,8 @@ def gap_symmetry(run_or_toml, *, point_group, base_dir=None, legacy=False,
     notes = list(result.meta["notes"]) + [_HAMILTONIAN_NOTE]
     if gap.converged is False:
         notes.extend(n for n in gap.meta["notes"]
-                     if n in (_pairing.LAST_ITERATE_NOTE, _pairing.ITERATION_GAP_NOTE))
+                     if n in (_pairing.LAST_ITERATE_NOTE, _pairing.ITERATION_GAP_NOTE,
+                              _pairing.NOT_EIGENVECTOR_NOTE))
     notes.extend(n["text"] for n in gap.meta.get("legacy_notes", ()))
     meta = dict(result.meta)
     meta["notes"] = tuple(notes)

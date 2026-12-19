@@ -339,8 +339,9 @@ the table order of the group.
   a pairing type other than singlet or triplet and for a dynamic gap whose
   ``sector_selection`` is not ``"channel"``.
 - **Convergence.** ``converged`` is that of the gap. A gap that is not
-  converged is the last iterate of the eigen-solver; its note is in
-  ``meta["notes"]``.
+  converged is not an eigenvector -- the last iterate of a power iteration,
+  or (dynamic eigenvalue solver) a vector without a certified channel
+  leader; its note is in ``meta["notes"]``.
 - ``sources`` lists the gap files, then the Geometry file.
 
 Dynamic gaps

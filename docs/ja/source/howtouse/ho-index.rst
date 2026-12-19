@@ -11,6 +11,11 @@
     - scipy モジュール
     - requests モジュール
     - tomli モジュール
+    - threadpoolctl モジュール（3.1 以降。RPA と FLEX の小さな行列のバッチ求解で
+      BLAS を 1 スレッドに抑え、そのスレッド並列版を有効にします。無い場合は
+      警告を出して直列で実行します。H-wave と一緒にインストールされるため、
+      以前の\ ``pip install "hwave[threads]"``\ は不要になりました（指定しても
+      エラーにはなりません）。）
     - cupy モジュール（任意。``gpu = true``\ によるGPU実行にのみ必要です
       — RPA/FLEX は\ ``[mode.param]``\ 、動的 Eliashberg ソルバーは
       ``[eliashberg]``\ で指定。CUDAバージョンに合ったビルド済みwheel
@@ -24,11 +29,6 @@
       sparse-ir 2.0 以降が必要です。\ ``pip install "hwave[ir]"``\ （または\
       ``pip install "sparse-ir>=2"``\ ）でインストールできます。未導入で\ ``"ir"``
       を指定した場合はインストール手順つきの明示エラーになります。）
-    - threadpoolctl モジュール（任意。\ ``longitudinal_bond_channels``\ で
-      ``fft_workers``\ を 2 以上にしたとき、ボンドチャネルのホスト側バッチ計算を
-      スレッド並列化します。\ ``pip install "hwave[threads]"``\ （または\
-      ``pip install threadpoolctl``\ ）でインストールできます。未導入の場合は
-      警告を出して直列実行します。）
     - h5netcdf、h5py、xarray、pandas モジュール（任意。 ``hwave.results`` の
       ``export`` と ``export_scan`` の NetCDF 出力 ``fmt="netcdf"`` にのみ
       必要です。 ``pip install "hwave[export]"`` でインストールできます。
@@ -176,7 +176,11 @@
       保存された q の順で最初のものが返されます。
     - **固有値。** 報告される固有値は、指定したチャネルの固有値の実部の最大値であり、
       ``hwave_sc``\ が収束しなかった場合（終了ステータス 3）は NaN です。そのとき
-      ``status``\ は\ ``"not_converged"``\ です。表の最大値ではありません（表の行には
+      ``status``\ は\ ``"not_converged"``\ です。例外として、\ ``seed_eigenvector``\ と
+      shift-invert の方法を使った動的な計算はシードで追跡したブランチを報告し、
+      どちらの読み込み関数（\ ``read_pairing_eigenvalues``\ と\ ``read_pairing_gap``\ ）も
+      ``meta["seed_tracked_branch"] = True``\ とします
+      （\ :ref:`sc_seed_eigenvector`\ ）。表の最大値ではありません（表の行には
       逆のパリティのものも含まれます）。\ ``parity_residual``\ はギャップの k に
       ついてのパリティを調べるだけで、点群（s/d）への分解は行いません。
     - **FLEX の収束。** FLEX は収束状態のファイル\ ``scf_status.dat``\ を
@@ -192,6 +196,17 @@
       ``longitudinal_bond_channels``\ を使う計算ではアーカイブと食い違うものも拒否します。
       ``T``\ 、\ ``U``\ 、フィリングの変更は検出せず、通常の計算には照合できるアーカイブが
       ありません。
+    - **静的 RPA 極を越えた場合。** 収束したという状態は、その状態が安定であることを
+      意味しません。最終反復が静的 RPA 極を越えたサイト上の FLEX 計算と、極のチェックを
+      持つ\ ``hwave_sc``\ の計算は出力に印を付け（\ :ref:`bond_rpa_pole`\ ）、そのとき読み込み
+      関数は\ ``meta["rpa_past_pole"] = True``\ と\ ``meta["rpa_pole"]``\ （チャネルごとの指標と
+      その q）を設定します。\ ``read_pairing_eigenvalues``\ はチェックを持つすべての
+      ``hwave_sc``\ の計算、\ ``read_pairing_gap``\ は\ ``gap_dynamic.npz``\ とスピン軌道の
+      ``gap.npz``\ 、\ ``read_spin_charge``\ はサイト上の FLEX 計算、\ ``read_chiq``\ はスピン軌道の
+      サイト上の FLEX 計算について設定します。ボンドの FLEX アーカイブの接頭辞付きのキーは
+      ``meta``\ に読み込まず、\ ``read_scf_status``\ は極を報告せず、通常の RPA ソルバには
+      チェックがありません。極より下の出力とこのチェック以前の出力にはこれらのキーは
+      ありません。そのような点を\ :math:`T_c`\ や相境界の解析に使わないでください。
     - **古いファイルと特別な計算。** 規約の情報を持たない古い H-wave のファイルは
       ヒントつきで拒否されます。\ ``legacy=True``\ を指定すると、明示した仮定のもとで
       読み込み、その仮定を\ ``meta["legacy_notes"]``\ に記録します。\ ``hwave_sc``\ が

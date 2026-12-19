@@ -11,6 +11,12 @@ Basic usage
   - scipy module
   - requests module
   - tomli module
+  - threadpoolctl module (3.1 or later; keeps the BLAS single-threaded
+    around the batched small-matrix solves of RPA and FLEX and enables
+    their thread-parallel versions. Without it those run serially, with a
+    warning. It is installed with H-wave, so the former extra
+    ``pip install "hwave[threads]"`` is no longer needed; it is still
+    accepted.)
   - cupy module (optional; only for GPU execution with ``gpu = true`` --
     RPA/FLEX via ``[mode.param]`` and the dynamic Eliashberg solver via
     ``[eliashberg]``. Install the precompiled wheel matching your CUDA
@@ -23,11 +29,6 @@ Basic usage
     Requires sparse-ir 2.0 or later. Install with ``pip install "hwave[ir]"``
     (or ``pip install "sparse-ir>=2"``); without it, ``"ir"`` is a
     fail-fast error with this install hint.)
-  - threadpoolctl module (optional; with ``longitudinal_bond_channels`` and
-    ``fft_workers`` larger than 1 it threads the host-side batched linear
-    algebra of the bond channels. Install with ``pip install "hwave[threads]"``
-    (or ``pip install threadpoolctl``); without it that work runs serially,
-    with a warning.)
   - h5netcdf, h5py, xarray and pandas modules (optional; only for the
     NetCDF output of ``hwave.results.export`` and ``export_scan``,
     ``fmt="netcdf"``. Install with ``pip install "hwave[export]"``; see
@@ -182,7 +183,12 @@ Basic usage
     returned.
   - **The eigenvalue.** The eigenvalue reported is the largest real part of
     the requested channel, or NaN when ``hwave_sc`` did not converge (exit
-    status 3). ``status`` is then ``"not_converged"``. It is never the table
+    status 3). ``status`` is then ``"not_converged"``. One exception: a
+    dynamic run with a ``seed_eigenvector`` and a shift-invert method reports
+    the seed-tracked branch, and both readers (``read_pairing_eigenvalues``
+    and ``read_pairing_gap``) then set
+    ``meta["seed_tracked_branch"] = True`` (see :ref:`sc_seed_eigenvector`).
+    It is never the table
     maximum, whose rows may be of the other parity. ``parity_residual`` is a
     k-parity check of the gap only; no point-group (s/d) decomposition is
     made.
@@ -199,6 +205,19 @@ Basic usage
     ``flex_hartree_fock`` or ``longitudinal_bond_channels``, one that
     disagrees with the archives; it does not detect a changed ``T``, ``U``
     or filling, and a plain run has no archive to compare with.
+  - **Past the static RPA pole.** A converged status does not say that the
+    state is stable. An on-site FLEX run whose final iterate is past the
+    static RPA pole, and a ``hwave_sc`` run that has the pole check, mark
+    their outputs (see :ref:`bond_rpa_pole`), and the readers then set
+    ``meta["rpa_past_pole"] = True`` and ``meta["rpa_pole"]`` (per channel
+    the indicator and its q): ``read_pairing_eigenvalues`` for every checked
+    ``hwave_sc`` run; ``read_pairing_gap`` from ``gap_dynamic.npz`` and the
+    spin-orbital ``gap.npz``; ``read_spin_charge`` for an on-site FLEX run and
+    ``read_chiq`` for a spin-orbital on-site FLEX run. The prefixed keys of a
+    bond FLEX archive are not read into ``meta``, ``read_scf_status`` does
+    not report the pole, and the plain RPA solver has no check. The keys are
+    absent below the pole and in outputs written before the check. Do not
+    use such a point in a :math:`T_c` or phase-boundary analysis.
   - **Older files and special runs.** A file written by an older H-wave
     without a convention marker is refused with a hint. ``legacy=True``
     reads it with the stated assumption, recorded in ``meta["legacy_notes"]``.

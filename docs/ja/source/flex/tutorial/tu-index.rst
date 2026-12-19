@@ -536,9 +536,11 @@ Stoner 因子と発散した計算
 それ以外の反復では条件数ガードの行がその役割を担います。
 
 読み方: :math:`\lambda \ge 1`\ は、そのバブルに対してチャネルの和が静的に不安定で
-あることを意味します。収束した FLEX 解は 1 未満にとどまり、1 からの距離が不安定点への
+あることを意味します。物理的な FLEX 解は 1 未満にとどまり、1 からの距離が不安定点への
 近さを表します。コールドスタートでは 1 を超えた値から始まって回復することがあります
-（上のサンプルは 1.056 から始まります）。warm start による U スキャンの刻みの
+（上のサンプルは 1.056 から始まります）。数値的に収束した解が 1 以上で終わることもあり
+（たとえば化学ポテンシャルを固定した場合）、そのとき計算は警告を出して出力に印を付けます
+（下の\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ ）。warm start による U スキャンの刻みの
 目安（大まかな経験則）: 最初の写像は新しい U と前の自己エネルギーを使うので、前の計算が
 :math:`\lambda`\ で終わっていれば最初の値はおよそ\ :math:`\lambda (U + \Delta U)/U`\ で、
 これを 1 未満に保つには\ :math:`\Delta U / U < (1 - \lambda)/\lambda`\ です
@@ -552,6 +554,51 @@ Stoner 因子と発散した計算
 あるチャネルで\ :math:`\lambda \ge 1`\ が 3 反復続けて\ :math:`|d\Sigma|/|\Sigma| \ge 0.5`\ と
 同時に起こるか、刻みが有限でない場合、ログに一度だけ警告
 （\ ``FLEX iteration N looks divergent: ...``\ ）が出ます。この警告で計算は止まりません。
+
+.. _flex_onsite_rpa_pole:
+
+**静的 RPA 極を越えた最終反復。** 結果がそのチャネルの極を越えているか
+（\ :math:`\lambda \ge 1`\ ）は、最終反復の値で決まります。保存される\ ``chiq``\ は
+その反復のバブルから dress したものだからです。収束した計算（\ ``scf_status.dat``\ で
+``converged = true``\ ）がそこで終わることもあり、そのとき dress した感受率は安定な状態を
+表しません。サイト上の経路（\ ``longitudinal_bond_channels``\ なし。\ ``flex_hartree_fock``\ の
+有無を問わず、スピン軌道の計算を含む）はそのとき次のようにします。
+
+- SCF ループの終了時に WARNING を 1 回出力し、チャネル、値、q を示します。
+
+  .. code-block:: text
+
+     FLEX (final iterate): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.228113 >= 1 at q = (0, 0, 0). Nothing refuses this state, so the run continues, ...
+
+- :ref:`bond_rpa_pole`\ のキー\ ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_<channel>``\ 、
+  ``rpa_pole_q_<channel>``\ （チャネルは\ ``spin``\ と\ ``charge``\ 、または\ ``spinful``\ ）を、
+  dress した感受率のアーカイブ\ ``chiq_s``\ 、\ ``chiq_c``\ 、結合した\ ``chiq``\ にだけ書きます
+  （スピン軌道の計算は\ ``[file.output] chiq``\ を設定したときだけ感受率を、したがってキーを
+  書きます）。\ ``chi0q``\ 、\ ``green``\ 、\ ``sigma``\ 、\ ``scf_status.dat``\ には書きません。
+- ``hwave.qlms.run``\ が返す辞書に\ ``"rpa_past_pole": True``\ を加えます（極を越えた
+  ボンド計算でも同じです）。
+
+極より下では、判定が行われすべてのチャネルの指標が有限のとき、その辞書は
+``"rpa_past_pole": False``\ を持ちます（サイト上の計算でもボンドの計算でも同じです）。
+判定が行われなかったか不完全なとき、すなわち\ ``IterationMax = 0``\ 、
+:math:`i\nu = 0`\ の点を持たない IR のボソン軸、指標が計算できなかった場合、
+指標のない最終のボンド写像のときは、このキーはありません。したがってキーがないことは
+「極より下」を意味しません。極より下でもキーは（\ ``False``\ として）あるので、
+キーの有無ではなく\ ``res.get("rpa_past_pole") is True``\ で判定してください。
+
+最終反復に静的な指標が無いときは、そのことを述べます。固有値が求まらなければ
+``... could not be computed ...``\ の WARNING を、\ :math:`i\nu = 0`\ の点を持たない IR の
+ボソン軸では極を調べないという WARNING を出力します。
+
+数えるのは最終反復だけです。上のコールドスタートのように途中で 1 を超えて回復した場合は
+報告しません。拒否はせず、数値も変わりません。\ ``scf_status.dat``\ の形式は変わらず、
+``converged``\ は数値的な自己無撞着の意味を保ちます。極より下の計算は以前とまったく同じ
+出力ファイルを書きます（上のとおり、\ ``hwave.qlms.run``\ が返す辞書に
+``"rpa_past_pole": False``\ が加わるだけです）。値は\ :ref:`bond_rpa_pole`\ の規則（同じ実固有値の規則、対称性で等価な
+最大値では平坦化した q の添字が最小のもの）に従うので、複数の q が同値のときは q が Stoner の
+行と異なることがあります。この出力を読む\ ``hwave_sc``\ の計算（\ ``chi0q_mode = "flex"``\ ）は
+同じキーを書きます（\ :ref:`bond_rpa_pole`\ ）。通常の RPA ソルバ（\ ``mode = "RPA"``\ ）には
+このチェックはありません。
 
 自己エネルギーが発散すると、\ :math:`N(\mu)`\ が粒子数として振る舞わなくなるため、
 通常は化学ポテンシャル探索で計算が停止します。正常な\ :math:`N(\mu)`\ は 0 から状態数まで
@@ -597,7 +644,7 @@ warm start した例です。
 
 .. _bond_rpa_pole:
 
-ボンド分解経路の静的 RPA 極
+静的 RPA 極（ボンド経路とサイト上の経路）
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ボンド分解経路はボンドバブル\ :math:`\bar\chi`\ を分母\ :math:`1 + s\,\bar\chi W`\ で
@@ -622,8 +669,9 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
 :math:`S_z`\ セクターにわたる最大）です。これは\ :ref:`flex_stoner_divergence`\ の Stoner 因子を
 ボンド分解したバブルとバーテックスで評価したもので（「実固有値」の規則も同じ）、サイト外相互作用が
 0 のときはサイト上 FLEX の Stoner 因子に一致します。極は\ :math:`\lambda_{\mathrm{RPA}} = 1`\ にあり、
-:math:`\lambda_{\mathrm{RPA}} \ge 1`\ のとき極を越えています。\ :math:`\mathbf{q}`\ は逆格子ベクトル単位で、
-対称性で等価な最大値が複数あるときは平坦化した q の添字が最小のものを報告します。
+:math:`\lambda_{\mathrm{RPA}} \ge 1`\ のとき極を越えています。\ :math:`\mathbf{q}`\ は、計算を解く
+格子（\ ``CellShape / SubShape``\ の格子。\ ``SubShape``\ が 1 でなければ超格子）の逆格子ベクトル
+単位で、対称性で等価な最大値が複数あるときは平坦化した q の添字が最小のものを報告します。
 
 - **INFO.** 指標は常に INFO レベルで出力されます。\ ``hwave_sc``\ は
   ``RPA pole indicator max_q eig[-sign chibar W](q, i nu = 0): spin ... at q = (...); charge ...``
@@ -647,7 +695,7 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
   （\ ``... could not be computed ...``\ ）。単独の WARNING として、または別のチャネルが極を
   越えているときは極の WARNING の中で述べるので、出る WARNING は 1 回までです。計算はそのまま
   完了し、そのチャネルには極の来歴キーを書きません。
-- **来歴は極を越えたときだけ書きます。** 極より下の計算は以前とまったく同じ出力を書きます。
+- **来歴は極を越えたときだけ書きます。** 極より下の計算は以前とまったく同じ出力ファイルを書きます。
   極を越えたときは次を書きます。
 
   .. list-table::
@@ -681,6 +729,72 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
     :math:`-s\,\chi W`\ の固有値\ :math:`\mu`\ （\ :math:`\mu = \lambda / (1 - \lambda)`\ ）から
     :math:`\lambda = \mu / (1 + \mu)`\ として復元します。
 
+  サイト上の経路（ボンドチャネルなし）も同じキーを接頭辞なしで使います。\ :math:`\bar\chi`\ は
+  サイト上のバブル\ :math:`\chi_0`\ 、バーテックスは\ :ref:`flex_stoner_divergence`\ のものです。
+
+  - サイト上の FLEX: 最終反復について、dress した感受率のアーカイブ\ ``chiq_s``\ 、
+    ``chiq_c``\ 、\ ``chiq``\ （\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ ）。
+  - FLEX のアーカイブに対する\ ``bond_channels``\ なしの\ ``hwave_sc``\ （\ ``chi0q_mode = "flex"``\ 、
+    動的と静的）: ``eigenvalue.dat``\ （スピン軌道でない動的経路では\ ``# key=value``\ 行、
+    それ以外は\ ``# key = value``\ 行）、\ ``gap_dynamic.npz``\ （動的）、スピン軌道の静的計算では
+    ``gap.npz``\ 。スピン軌道でない静的計算の\ ``gap.dat``\ は変わりません。計算は FLEX が
+    chiq アーカイブに記録したキーを報告します。指標は計算自身でも求めます。上のボンドの
+    アーカイブと同様にアーカイブの dress した\ ``chiq_s``\ / ``chiq_c``\ と自身のスピン・電荷
+    バーテックスから、スピン軌道ではアーカイブのバブル\ ``chi0q``\ と spinful バーテックスから
+    求めます。記録されたキーが無いときは、求めた値を報告します。キーが無いのは、このチェック
+    以前に書かれたアーカイブのほか、現在の FLEX 計算が極より下で終わった場合もです。そのとき
+    FLEX 計算と異なる相互作用の\ ``hwave_sc``\ は、求めた値から極を報告することがあり、
+    ``differs``\ の WARNING は出ません。両方あるときは、どちらかの値が正のチャネルについて
+    比較し、値の差が\ :math:`10^{-8}\max(1, |\lambda_{\mathrm{recorded}}|)`\ 以下で q が同じなら
+    一致とみなします。食い違うと両方の値を示す WARNING
+    ``... differs from the one the FLEX run recorded ...``\ を出力し（よくある原因は FLEX 計算と
+    異なる相互作用です）、記録された値を報告します。アーカイブが記録していないチャネルでも、
+    求めた値が極を越えていれば、アーカイブに記録が無いという WARNING とともに報告します。
+    ``chiq_s``\ と\ ``chiq_c``\ の記録が異なるとき（一方にしかキーが無い場合を含む）は WARNING を出して両者の和集合を使い、
+    異なって記録されたチャネルには求めた値と一致する方を採ります。書き手のものでないブロック
+    （\ ``spin`` / ``charge``\ またはスピン軌道経路の\ ``spinful``\ 以外のチャネル、q の無い
+    指標やその逆、真でない\ ``rpa_past_pole``\ 、\ :math:`\ge 1`\ の指標が無い）は全体を無視し、
+    WARNING ``... malformed ...``\ を出して値を求めます。
+    縮約（\ ``calc_scheme = "reduced"``\ ）の多軌道アーカイブから求めた値は、電荷の指標とその q を
+    誤ることがあります。アーカイブには密度対角以外のブロックが無く、その成分が 0 を与えるためです。
+    存在しない極を報告することはありません。
+  - ``chi0q_mode = "calc"``\ のスピン軌道の動的計算: 自身の裸のバブルから。
+
+  WARNING は計算を名指しします: ``hwave_sc dynamic (chi0q_mode = flex, FLEX archives)``\ 、
+  ``hwave_sc dynamic spin-orbital (chi0q_mode = flex|calc)``\ 、
+  ``hwave_sc static (chi0q_mode = flex, FLEX archives)``\ 、
+  ``hwave_sc static spin-orbital (chi0q_mode = flex)``\ 。\ ``chi0q_mode = "calc"``\ または
+  ``"load"``\ の\ ``hwave_sc``\ （スピン軌道の動的計算を除く）と通常の RPA ソルバには
+  このチェックはありません。
+
+  ``hwave.results``\ はキーを\ ``meta``\ の\ ``rpa_past_pole``\ （True）と\ ``rpa_pole``\
+  （\ ``{channel: {"indicator": float, "q": (qx, qy, qz)}}``\ ）として出します。
+
+  - :func:`~hwave.results.read_pairing_eigenvalues`\ : チェックを持つすべての\ ``hwave_sc``\ の
+    計算（ボンドとサイト上）。
+  - :func:`~hwave.results.read_pairing_gap`\ : ``gap_dynamic.npz``\ とスピン軌道の\ ``gap.npz``\ から
+    （\ ``gap.dat``\ からは読みません）。ギャップのファイルと固有値のファイルは一致しなければ
+    なりません。
+  - サイト上の FLEX 計算については\ :func:`~hwave.results.read_spin_charge`\ （\ ``chiq_s``\ と
+    ``chiq_c``\ は一致しなければなりません）、スピン軌道のサイト上の FLEX 計算については
+    :func:`~hwave.results.read_chiq`\ 。
+
+  ボンドの FLEX アーカイブの接頭辞付きのキー（\ ``longitudinal_bond_*``\ 、
+  ``longitudinal_bond.npz``\ ）は\ ``meta``\ に読み込みません。極より下とこのチェック以前の
+  出力にはどちらのキーもなく、\ ``read_scf_status``\ はこれらを報告しません。例:
+
+  .. code-block:: python
+
+     import hwave.results as hr
+     ev = hr.read_pairing_eigenvalues("input.toml")
+     if ev.meta.get("rpa_past_pole", False):
+         for ch, e in ev.meta["rpa_pole"].items():
+             print(ch, e["indicator"], e["q"])    # q in [0, 1) per axis
+
+  q は各軸\ :math:`n_i / N_i \in [0, 1)`\ で、\ ``CellShape / SubShape``\ の格子（の単位胞）の
+  逆格子ベクトル単位です。\ :func:`~hwave.results.chi_peak`\ は\ :math:`[-1/2, 1/2)`\ で
+  報告するので、ここでの\ :math:`q = 0.75`\ はそちらの\ :math:`-0.25`\ です。
+
 **以前の出力の確認方法。** このチェック以前に書かれた出力には指標がありません。
 
 - FLEX のボンド計算: 静的に dress した感受率\ ``longitudinal_bond_chi_s``\ /
@@ -702,6 +816,10 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
   ``hwave_sc``\ の動的計算は、アーカイブの状態を引き継ぎます。
 - 静的\ ``hwave_sc``\ のボンド計算: ``eigenvalue.dat``\ と\ ``gap.npz``\ は感受率を持たないため、
   確認するにはこの版で計算し直す必要があります。
+- サイト上の FLEX 計算: そのアーカイブに対して\ ``chi0q_mode = "flex"``\ の\ ``hwave_sc``\ を
+  実行します（\ ``frequency = "dynamic"``\ または\ ``"static"``\ ）。記録されたキーが無ければ、
+  アーカイブの感受率から指標を求め（上記）、極を越えていればキーを書きます。古い版の
+  ``hwave_sc``\ の出力も同じ方法で計算し直してください。
 
 .. _flex_bond_hf_tutorial:
 
@@ -3412,7 +3530,8 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
      - 空間 FFT のワーカースレッド数（``scipy.fft``\ による並列化）。デフォルト
        ``1``\ は従来どおりの直列 numpy（並列化はオプトイン）。``-1``\ で全コアを
        使用。GPU 実行時は無視されます。複数の計算を同時に走らせる場合は
-       小さめの値に設定してください。
+       小さめの値に設定してください。1 以外の値では結果が末尾の桁で
+       変わることがあります。下の Tips の「多コアの CPU」も参照してください。
 
 その他のパラメータ (``T``, ``CellShape``, ``Nmat``, ``filling``\ 等)
 はRPAソルバーと共通です。詳細は\ :ref:`Ch:Config_rpa`\ を参照してください。
@@ -3774,6 +3893,21 @@ Tips
   コストは\ :math:`O(N_{\mathrm{iter}} \times N_k \times N_\omega \times N_d^3)`
   (ここで\ :math:`N_d = N_{\mathrm{orb}} \times N_{\mathrm{spin}}`)
   でスケールします。
+
+- **多コアの CPU**: CPU での実行が使うコア数は二つの設定で決まります。
+  ``[mode.param]``\ の\ ``fft_workers``\ （デフォルト 1 は直列の FFT で、
+  以前の版との結果のビット単位の一致のためのもの）は空間 FFT のスレッド数で、
+  大きな計算ではジョブに割り当てたコア数を指定してください。環境変数
+  ``HWAVE_RPA_THREADS``\ はスピン・電荷チャネルの RPA 求解のスレッド数です
+  （デフォルトはコア数、ただし最大 4。OpenBLAS のスレッド上限より下に
+  抑えられ、問題が大きいときだけ使われます）。通常は未設定のままで十分です。
+  この求解はメモリ帯域で律速され、測定では 4 スレッド程度で速くならなく
+  なりました。\ ``OMP_NUM_THREADS``\ と\ ``OPENBLAS_NUM_THREADS``\ は
+  この二つのどちらも決めません。H-wave は小さな行列をまとめて解く部分で
+  BLAS を 1 スレッドに固定するので、自分で\ ``OPENBLAS_NUM_THREADS=1``\ を
+  設定する必要はありません。FLEX は CPU での実行開始時に設定をログに出します
+  （\ ``CPU threads: fft_workers = ..., RPA solve pool: up to ... workers``\ ）。
+  詳しくは\ :ref:`Ch:Config_rpa`\ の\ ``fft_workers``\ を参照してください。
 
 - **Eliashberg方程式との連携**: FLEX出力ファイル (``chiq_s.npz``,
   ``chiq_c.npz``) は\ ``hwave_sc``\ の\ ``[eliashberg]``\ セクションで

@@ -17,6 +17,7 @@ from typing import Optional
 
 import contextlib
 import os
+import weakref
 import numpy as np
 from requests.structures import CaseInsensitiveDict
 from .base import (ParamDict, check_scf_status_path, npz_path,
@@ -49,6 +50,55 @@ from .spin_orbital import spinful_label as _spinful_label
 from .spin_orbital import spinful_one_body as _spinful_one_body
 from .spin_orbital import spinful_term as _spinful_term
 from . import flex_diagnostics as _diag
+from . import threaded as _threaded
+
+
+#: every FLEX solver that is still referenced somewhere in this process (a
+#: weak set: it never keeps one alive). ``resident_solver_bytes`` reads it to
+#: report how much host memory FLEX still holds when a pairing step starts
+#: (issue #393).
+_LIVE_SOLVERS = weakref.WeakSet()
+
+
+def _host_array_bytes(obj, seen, depth):
+    """Host bytes of the numpy arrays reachable from ``obj`` through plain
+    containers and hwave objects, each buffer counted once (``seen`` holds
+    the ids of the owning arrays already counted)."""
+    if isinstance(obj, np.ndarray):
+        owner = obj
+        while isinstance(owner.base, np.ndarray):
+            owner = owner.base
+        if id(owner) in seen:
+            return 0
+        seen.add(id(owner))
+        return int(owner.nbytes)
+    if depth <= 0:
+        return 0
+    if isinstance(obj, dict):
+        items = list(obj.values())
+    elif isinstance(obj, (list, tuple, set, frozenset)):
+        items = list(obj)
+    elif type(obj).__module__.startswith("hwave.") and hasattr(obj, "__dict__"):
+        if id(obj) in seen:
+            return 0
+        seen.add(id(obj))
+        items = list(vars(obj).values())
+    else:
+        return 0
+    return sum(_host_array_bytes(x, seen, depth - 1) for x in items)
+
+
+def resident_solver_bytes():
+    """Host bytes of the numpy arrays held by the FLEX solvers that are still
+    referenced in this process (0 when none is). A measurement of what is
+    alive now, not an estimate: ``hwave_tsweep`` drops its solver before the
+    Eliashberg step of a rung, so this is 0 there (issue #393)."""
+    seen = set()
+    total = 0
+    for solver in list(_LIVE_SOLVERS):
+        seen.add(id(solver))
+        total += sum(_host_array_bytes(v, seen, 4) for v in list(vars(solver).values()))
+    return total
 
 
 def _all_finite(arr):
@@ -57,6 +107,16 @@ def _all_finite(arr):
     is ``np.all(np.isfinite(arr))``)."""
     xp = _bk.array_module_of(arr)
     return bool(_bk.to_host(xp.all(xp.isfinite(arr))))
+
+
+def _small_matrix_blas(xp):
+    """The BLAS region of a stack of tiny matrices on the host: one BLAS
+    thread (``threaded.single_blas_thread``), since a multithreaded OpenBLAS
+    makes the per-matrix LAPACK calls several times slower (issue #391); a
+    no-op on the device path."""
+    if xp is np:
+        return _threaded.single_blas_thread()
+    return contextlib.nullcontext()
 
 
 def _eigvals_small(M):
@@ -284,6 +344,7 @@ class FLEX(RPA):
     @do_profile
     def __init__(self, param_ham, info_log, info_mode, eliashberg_param=None):
         logger.debug(">>> FLEX.__init__")
+        _LIVE_SOLVERS.add(self)
 
         # Phase B (#181): the raw Phase B keys are parsed BEFORE the RPA
         # base runs (refusal precedence steps 1-3 of the spec), because the
@@ -1216,6 +1277,40 @@ class FLEX(RPA):
         logger.info("    calc_scheme     = {} ({})".format(
             self.calc_scheme, self._scheme_resolution))
 
+    def _fft_workers_text(self):
+        """``fft_workers`` for the log, resolved by the rule the solver uses
+        (:func:`hwave.solver.threaded.resolve_scipy_workers`, SciPy's: ``-k``
+        is ``cpu_count + 1 - k``); ``0`` is shown as serial."""
+        from hwave.solver.threaded import resolve_scipy_workers
+        fw = int(self.fft_workers)          # validated when the config was read
+        if fw >= 1:
+            return str(fw)
+        if fw == 0:
+            return "0 (serial)"
+        return "{} (from {})".format(resolve_scipy_workers(fw), fw)
+
+    def _log_cpu_threads(self, gpu_active):
+        """One INFO line with the CPU thread settings of the run, which are
+        easy to miss on a large job (issue #391): ``fft_workers`` resolved as
+        scipy.fft resolves it and the configured upper bound of the RPA solve
+        pool (``HWAVE_RPA_THREADS``). On the GPU the RPA pool is unused; the
+        bond channels still run their exact conditioning decompositions on
+        the host with ``fft_workers`` threads."""
+        if gpu_active:
+            if getattr(self, "longitudinal_bond_channels", False):
+                logger.info("    CPU threads: HWAVE_RPA_THREADS is unused (the solve runs "
+                            "on the GPU); fft_workers = {} sets the threads of the "
+                            "host-side bond conditioning guard".format(
+                                self._fft_workers_text()))
+            else:
+                logger.info("    CPU threads: fft_workers and HWAVE_RPA_THREADS are unused "
+                            "(the solve runs on the GPU)")
+            return
+        from hwave.solver.rpa import rpa_solve_workers
+        logger.info("    CPU threads: fft_workers = {}, RPA solve pool: up to {} workers "
+                    "(used when ndx >= 16 and nmat*nvol*ndx^2 >= 10^6)".format(
+                        self._fft_workers_text(), rpa_solve_workers()))
+
     def _resolve_flex_auto_scheme(self):
         """Constructor-time FLEX auto resolution (#167): general iff any
         declared type has flex_forcing.
@@ -1521,6 +1616,7 @@ class FLEX(RPA):
         # The convergence record is solve-scoped: set again only when this
         # solve completes, so a failed solve writes no status file
         self._scf_record_valid = False
+        self._onsite_pole = None
         try:
             if getattr(self, "_phase_b_active", False):
                 self._path_to_output = path_to_output
@@ -1539,6 +1635,7 @@ class FLEX(RPA):
             # the log-only iteration record is solve-scoped (issue #282)
             self._scf_monitor = None
             self._stoner_last = None
+            self._stoner_inputs = None
             # the spin-orbital vertex is solve-scoped too (it may be a device
             # array of Nvol (2 norb)^4 entries)
             self._so_vertex = None
@@ -1653,6 +1750,7 @@ class FLEX(RPA):
             if xp is np:
                 gpu_active = False
                 self._bond_xp_name = "numpy"
+        self._log_cpu_threads(gpu_active)
         if gpu_active:
             logger.info("FLEX: GPU backend active (CuPy); moving H0 "
                         "eigenpairs and interaction to the device.")
@@ -1811,6 +1909,9 @@ class FLEX(RPA):
         self._scf_monitor = _diag.ScfMonitor(logger)
         for iteration in range(self.max_iter):
             logger.info("FLEX iteration {}/{}".format(iteration + 1, self.max_iter))
+            # set again by this iteration's Stoner factors: a stale bubble
+            # must not stand for the final iterate (issue #397)
+            self._stoner_inputs = None
 
             # Re-solve mu so the DRESSED G reproduces the target particle
             # number: as Sigma grows the frozen non-interacting mu no longer
@@ -1906,6 +2007,8 @@ class FLEX(RPA):
 
         if self.max_iter > 0:
             self._log_sigma_projection_summary(sigma)
+            # the static RPA pole of the final iterate (issue #397)
+            self._check_final_onsite_pole()
 
         # SCF outcome, for programmatic consumers (sweeps, tests, mixer
         # comparisons)
@@ -2036,6 +2139,10 @@ class FLEX(RPA):
                      "_bond_pole", "_bond_pole_final", "_phase_b_seed", "_hf_tables"):
             if hasattr(self, attr):
                 delattr(self, attr)
+        # the on-site pole check of the final iterate (issue #397; class
+        # defaults None)
+        self._onsite_pole = None
+        self._stoner_inputs = None
         # the spin-orbital bond admission and its per-solve state (class
         # defaults None)
         self._so_admission = None
@@ -2956,6 +3063,7 @@ class FLEX(RPA):
                 chi0q_out = chi_s = chi_c = None
                 self._bond_last = None
                 self._stoner_last = None
+                self._stoner_inputs = None
                 if so_gate:
                     self._so_dyson_where = "iteration {}".format(iteration + 1)
                 with self._traced("green_mu"):
@@ -3160,6 +3268,10 @@ class FLEX(RPA):
                 elif gate:
                     self._refuse_final_bond_guard()
                     self._check_final_bond_pole()
+                elif self.max_iter > 0:
+                    # the on-site maps: the final iterate's static RPA pole
+                    # (issue #397)
+                    self._check_final_onsite_pole()
                 if self.calc_mu:
                     # NOT named `dev`: that name holds the solve-scoped bond
                     # device context here, which the pairing hook below needs
@@ -4189,30 +4301,34 @@ class FLEX(RPA):
         # Matsubara frequencies of the working axis (uniform or IR nodes)
         iomega = self._freq_omegas(beta, xp)
 
-        # Reconstruct H0 in orbital basis from eigendecomposition
-        # H0 = ev @ diag(ew) @ ev†, using matmul for BLAS efficiency
-        H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :], xp.conj(ev).swapaxes(-2, -1))
+        # the stacked (nd x nd) products and inversions below run with one
+        # BLAS thread on the host (about 3x faster than a 10-thread OpenBLAS
+        # at nvol 1024, Nmat 256, nd 4; issue #391)
+        with _small_matrix_blas(xp):
+            # Reconstruct H0 in orbital basis from eigendecomposition
+            # H0 = ev @ diag(ew) @ ev†, using matmul for BLAS efficiency
+            H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :], xp.conj(ev).swapaxes(-2, -1))
 
-        # G^{-1}(k, iwn) = (iwn + mu) * I - H0(k) - Sigma(k, iwn)
-        eye = xp.eye(nd, dtype=np.complex128)
+            # G^{-1}(k, iwn) = (iwn + mu) * I - H0(k) - Sigma(k, iwn)
+            eye = xp.eye(nd, dtype=np.complex128)
 
-        # Vectorized construction of G^{-1} for all frequencies
-        # iomega shape: (nmat,) -> broadcast to (1, nmat, 1, 1, 1)
-        iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
-        # H0_k shape: (nblock, nvol, nd, nd) -> (nblock, 1, nvol, nd, nd)
-        H0_exp = H0_k[:, np.newaxis, :, :, :]
+            # Vectorized construction of G^{-1} for all frequencies
+            # iomega shape: (nmat,) -> broadcast to (1, nmat, 1, 1, 1)
+            iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
+            # H0_k shape: (nblock, nvol, nd, nd) -> (nblock, 1, nvol, nd, nd)
+            H0_exp = H0_k[:, np.newaxis, :, :, :]
 
-        green_inv = (iw + mu) * eye - H0_exp - sigma
+            green_inv = (iw + mu) * eye - H0_exp - sigma
 
-        # G(k, iwn) = [G^{-1}]^{-1}
-        adm = self._so_admission
-        if adm is not None and adm.sector_dyson:
-            # the spin-orbital bond FLEX on an S_z-conserving input (#270):
-            # the two S_z sectors are inverted separately, so G has exact
-            # zeros between them (the S_z-packed store refuses anything else)
-            green = self._so_sector_inverse(green_inv)
-        else:
-            green = xp.linalg.inv(green_inv)
+            # G(k, iwn) = [G^{-1}]^{-1}
+            adm = self._so_admission
+            if adm is not None and adm.sector_dyson:
+                # the spin-orbital bond FLEX on an S_z-conserving input (#270):
+                # the two S_z sectors are inverted separately, so G has exact
+                # zeros between them (the S_z-packed store refuses anything else)
+                green = self._so_sector_inverse(green_inv)
+            else:
+                green = xp.linalg.inv(green_inv)
 
         return green
 
@@ -4457,19 +4573,21 @@ class FLEX(RPA):
         nblock, nvol, nd = ew.shape
 
         iomega = self._freq_omegas(beta, xp)
-        H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :],
-                         xp.conj(ev).swapaxes(-2, -1))       # (nb, nvol, nd, nd)
-        eye = xp.eye(nd, dtype=np.complex128)
-        iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
-        M = iw * eye - H0_k[:, np.newaxis, :, :, :] - sigma  # (nb,nmat,nvol,nd,nd)
+        # stacked tiny matrices: one BLAS thread on the host (issue #391)
+        with _small_matrix_blas(xp):
+            H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :],
+                             xp.conj(ev).swapaxes(-2, -1))   # (nb, nvol, nd, nd)
+            eye = xp.eye(nd, dtype=np.complex128)
+            iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
+            M = iw * eye - H0_k[:, np.newaxis, :, :, :] - sigma  # (nb,nmat,nvol,nd,nd)
 
-        # M is non-Hermitian, but for nd <= 2 the eigenvalues have a closed
-        # form evaluated on M's own backend (_eigvals_small), so the mu search
-        # stays on the GPU end-to-end. Only nd >= 3 needs LAPACK geev, which
-        # CuPy does not provide -- that case runs on the host, and ew is
-        # returned on the matching backend so _number_from_eigs never mixes
-        # host and device arrays.
-        lam = _eigvals_small(M)                               # (nb,nmat,nvol,nd)
+            # M is non-Hermitian, but for nd <= 2 the eigenvalues have a closed
+            # form evaluated on M's own backend (_eigvals_small), so the mu search
+            # stays on the GPU end-to-end. Only nd >= 3 needs LAPACK geev, which
+            # CuPy does not provide -- that case runs on the host, and ew is
+            # returned on the matching backend so _number_from_eigs never mixes
+            # host and device arrays.
+            lam = _eigvals_small(M)                           # (nb,nmat,nvol,nd)
         if _bk.array_module_of(lam) is np:
             return lam, _bk.to_host(ew)
         return lam, ew
@@ -4773,6 +4891,93 @@ class FLEX(RPA):
 
     _scf_monitor = None      # per-solve ScfMonitor (issue #282)
     _stoner_last = None      # Stoner factors of the latest bubble (issue #282)
+    _stoner_inputs = None    # (static bubble, channels, shape) of that bubble
+    _onsite_pole = None      # RpaPoleReport of the final on-site iterate (#397)
+
+    #: what a final on-site FLEX state past the static RPA pole means (#397)
+    _ONSITE_POLE_CONSEQUENCE = (
+        "The final FLEX state (its effective interaction and self-energy) is built on that "
+        "susceptibility, and so is every pairing eigenvalue a hwave_sc run computes from "
+        "these outputs; they describe no physical state and are still reported (the "
+        "convergence status keeps its meaning of numerical self-consistency).")
+
+    def _check_final_onsite_pole(self):
+        """WARN when the FINAL iterate of an on-site FLEX run is past the
+        static RPA pole of a channel (issue #397) and keep the report for
+        the chiq archives (``_onsite_pole``, an
+        :class:`~hwave.solver.bond_channels.RpaPoleReport` or ``None``).
+
+        The indicator is that of the last bubble (the one the archived chiq
+        is dressed from), with the rules of
+        :func:`~hwave.solver.bond_channels.stoner_pole_indicator`; an
+        earlier iteration past the pole that recovers is not reported. Its
+        value was logged on the final iteration's Stoner line. Never refuses
+        and changes no number."""
+        from hwave.solver import bond_channels as _bc
+        self._onsite_pole = None
+        inputs = self._stoner_inputs
+        if inputs is None:
+            # the Stoner factors of the final iterate could not be computed
+            # (logged at DEBUG): say so instead of staying silent
+            names = ("spinful",) if getattr(self, "_so_spinful", False) else ("spin", "charge")
+            self._onsite_pole = _bc.check_rpa_pole(
+                {ch: _bc.POLE_UNAVAILABLE for ch in names}, where="FLEX (final iterate)",
+                consequence=self._ONSITE_POLE_CONSEQUENCE, log=logger, info=False,
+                continues=_bc.ONSITE_CONTINUES)
+            return
+        c, channels, shape, exact = inputs
+        if not exact:
+            # an IR boson axis without the i nu = 0 node: the value at the
+            # nearest node is not the static indicator (it can only be lower)
+            logger.warning("FLEX (final iterate): the IR bosonic axis has no i nu = 0 node, "
+                           "so the static RPA pole is not checked and no pole provenance is "
+                           "written; the Stoner line shows the value at the nearest node.")
+            return
+        indicators = {}
+        for name, w in channels:
+            try:
+                indicators[name] = _bc.stoner_pole_indicator(c, w, shape)
+            except Exception as exc:     # a diagnostic must never end a run
+                logger.debug("RPA pole indicator not computed: %s", exc)
+                indicators[name] = _bc.POLE_UNAVAILABLE
+        self._onsite_pole = _bc.check_rpa_pole(
+            indicators, where="FLEX (final iterate)",
+            consequence=self._ONSITE_POLE_CONSEQUENCE, log=logger, info=False,
+            continues=_bc.ONSITE_CONTINUES)
+
+    @property
+    def rpa_past_pole(self):
+        """Whether the final state of the last solve is past the static RPA
+        pole of a channel: the final on-site iterate (issue #397) or the
+        final bond map (issue #345)."""
+        for pole in (self._onsite_pole, getattr(self, "_bond_pole", None)):
+            if pole is not None and pole.past:
+                return True
+        return False
+
+    @property
+    def rpa_pole_status(self):
+        """The static RPA pole check of the final state of the last solve:
+        ``True`` past the pole (:attr:`rpa_past_pole`), ``False`` when the
+        check ran and every channel it covers has a finite indicator below
+        the pole, ``None`` when it did not run (``IterationMax = 0``, an IR
+        bosonic axis without the ``i nu = 0`` node, a final bond map
+        without indicators) or some channel's indicator could not be
+        computed (that channel could be past the pole)."""
+        if self.rpa_past_pole:
+            return True
+        reports = [pole for pole in (self._onsite_pole, getattr(self, "_bond_pole", None))
+                   if pole is not None]
+        if not reports:
+            return None
+        for pole in reports:
+            if not pole.indicators:
+                return None
+            for entry in pole.indicators.values():
+                lam = entry[0]
+                if lam is None or not np.isfinite(lam):
+                    return None
+        return False
 
     def _stoner_factors(self, chi0q, channels):
         """``{name: (lambda, q, max_re)}`` with ``lambda = max_q`` of the
@@ -4786,6 +4991,9 @@ class FLEX(RPA):
             tag = "" if exact else " (i nu nearest 0)"
             shape = tuple(int(x) for x in self.lattice.shape)
             c = _diag.static_slice(chi0q, il)       # one host copy per call
+            # the inputs of the latest bubble, for the static RPA pole check
+            # of the final iterate (issue #397; replaced on every iteration)
+            self._stoner_inputs = (c, tuple(channels), shape, exact)
             return {name + tag: _diag.static_instability(c, w, shape)
                     for name, w in channels}
         except Exception as exc:     # a log value must never end a run
@@ -6474,6 +6682,11 @@ class FLEX(RPA):
             common_meta["chi_orbital_layout"] = "acbd"
         if getattr(self, "_phase_b_active", False):
             common_meta.update(self._provenance_block("last_map"))
+        if self._onsite_pole is not None:
+            # issue #397: the final on-site iterate past the static RPA pole,
+            # on the chiq archives only and only then, so a stable run's
+            # outputs are unchanged
+            common_meta.update(self._onsite_pole.npz_members())
 
         _bond_into_chiq_s = {}
         if _bond_static:

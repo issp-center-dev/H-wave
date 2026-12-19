@@ -429,9 +429,10 @@ def _so_output_record(output_dir, gap_file, norb_phys, gap, eigenvalues,
     weights run over the listing when it is not empty and its first value is
     finite, else over the written gap (a zero gap gives NaN weights).
 
-    ``pole_report`` (bond runs only; the
+    ``pole_report`` (the
     :class:`~hwave.solver.bond_channels.RpaPoleReport` of the static RPA
-    pole check, issue #345) adds its members to the archive and its lines
+    pole check: of the bond run, issue #345, or of the FLEX archives of an
+    on-site run, issue #397) adds its members to the archive and its lines
     to ``provenance`` -- only past the pole, where they are part of the
     member policy; below it nothing is added."""
     from hwave.solver import so_pairing, spin_orbital
@@ -525,8 +526,6 @@ def _so_output_record(output_dir, gap_file, norb_phys, gap, eigenvalues,
         prov.update(_so_provenance_lines(provenance_members))
     pole_members = {} if pole_report is None else pole_report.npz_members()
     if pole_members:
-        if bond_report is None:
-            raise ValueError("_so_output_record: a pole report applies to a bond run only")
         record.update(pole_members)
         prov.update(pole_report.text_members())
     if bond_report is not None:
@@ -739,7 +738,7 @@ def _so_dense_reduced_eigen(red, dim, num_eigenvalues, seed_vec=None):
 
 def _so_solve_eigenvalue(A, basis, num_eigenvalues, method, sigma_shift=None,
                          spectral_shift=None, seed_vec=None, map_back=True,
-                         info_out=None):
+                         info_out=None, start_vec=None):
     """The eigenvalue analysis of the spin-orbital kernel on the
     antisymmetric coordinates of ``basis``; returns ``(vals, gaps)`` with
     the eigenvectors mapped back by ``E``, shape ``(n_ev,) + shape``,
@@ -758,6 +757,11 @@ def _so_solve_eigenvalue(A, basis, num_eigenvalues, method, sigma_shift=None,
     ``min(num_eigenvalues, dim)`` eigenpairs are returned, selected by the
     largest real part (the dense spectrum is complete), so no physical
     eigenpair is dropped at the full-spectrum boundary. Only ``method = "arnoldi"`` is supported.
+
+    ``start_vec`` (reduced coordinates, optional): a continuation seed used
+    ONLY as the ARPACK start vector (``_solve_leading(start_vec=...)``,
+    issue #392); it does not order the eigenpairs, and the dense branch,
+    whose spectrum is complete, ignores it.
 
     ``info_out`` (dict, optional) receives ``selection``: the criterion that
     produced the eigenpairs (``"dense-LR"`` on the dense branch, else
@@ -785,7 +789,8 @@ def _so_solve_eigenvalue(A, basis, num_eigenvalues, method, sigma_shift=None,
         _, _, eig = _solve_leading(
             lambda: (red, dim), dim, method,
             num_eigenvalues=num_eigenvalues, sigma_shift=sigma_shift,
-            spectral_shift=spectral_shift, seed_vec=seed_vec)
+            spectral_shift=spectral_shift, seed_vec=seed_vec,
+            start_vec=start_vec)
         vals, vecs = eig["eigenvalues"], eig["eigenvectors"]
         selection = eig.get("selection")
     if info_out is not None:
