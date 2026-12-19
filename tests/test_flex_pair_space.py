@@ -3,8 +3,9 @@
 A run whose pair space restricts (two sites, or a folded cell) must give
 the same results as the same input with ``flex_pair_space = "full"``: the
 self-energy, the Green function, the chemical potential, the occupations
-in ``energy.dat`` and the susceptibilities (the written files keep the
-full orbital-pair layout, rebuilt exactly from the full bubble).
+in ``energy.dat`` and the susceptibilities (the restricted run writes the
+pair-space block, compared with the same block of the full run; the full
+layout on request is tested in test_flex_pair_space_archive.py).
 """
 import copy
 import logging
@@ -148,6 +149,16 @@ def _load(out):
     return res
 
 
+def _p_block(full, members):
+    """The P x P block of a full-layout chi, on the pair list of a compact
+    archive's members."""
+    norb = int(members["norb"])
+    pi = members["pair_index"]
+    flat = pi[:, 0] * norb + pi[:, 1]
+    f = full.reshape(full.shape[:2] + (norb * norb, norb * norb))
+    return f[:, :, flat[:, None], flat[None, :]]
+
+
 def _assert_same(a, b, rtol=RTOL, atol=ATOL):
     assert a["energy"].keys() == b["energy"].keys()
     for k, v in a["energy"].items():
@@ -156,6 +167,9 @@ def _assert_same(a, b, rtol=RTOL, atol=ATOL):
     for key, main in (("sigma", "sigma"), ("green", "green"), ("chi0q", "chi0q"),
                       ("chiq_s", "chiq_s"), ("chiq_c", "chiq_c")):
         x, y = a[key][main], b[key][main]
+        if str(a[key].get("chi_orbital_layout", "")) == "pairs":
+            # the compact archive of the restricted run: the P x P block
+            y = _p_block(y, a[key])
         assert x.shape == y.shape, key
         np.testing.assert_allclose(x, y, rtol=rtol, atol=atol, err_msg=key)
         dev[key] = float(np.max(np.abs(x - y)))
@@ -460,7 +474,13 @@ class TestPoleIndicatorOnPairSpace:
         for name in ("chiq_s", "chiq_c"):
             a = np.load(os.path.join(out_r, name + ".npz"))
             b = np.load(os.path.join(out_f, name + ".npz"))
-            assert set(a.files) == set(b.files)
+            # the compact archive keeps every member of the full one (the
+            # pole keys included) and adds the pair list
+            assert set(b.files) <= set(a.files)
+            assert str(a["chi_orbital_layout"]) == "pairs"
+            for k in b.files:
+                if k.startswith("rpa_"):
+                    np.testing.assert_allclose(a[k], b[k], rtol=1e-10, err_msg=k)
             assert bool(a["rpa_past_pole"]) is True
 
     @staticmethod

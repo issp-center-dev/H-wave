@@ -196,10 +196,19 @@ class TestCellIndependence(unittest.TestCase):
 
 def _static_density_response(path, cell, key):
     """Uniform and staggered static density response of the chain from a
-    FLEX ``chiq_c`` / ``chiq_s`` file (orbital-pair layout)."""
+    FLEX ``chiq_c`` / ``chiq_s`` file: the orbital-pair layout, or the
+    compact pair-space block of a run on the same-site pairs (#394), which
+    holds every density pair (a, a)."""
     with np.load(path) as f:
         c, wi = f[key], f["wavevector_index"]
-    X = np.einsum("qaabb->qab", c[c.shape[0] // 2])
+        compact = str(f["chi_orbital_layout"]) == "pairs"
+        pi = np.array(f["pair_index"]) if compact else None
+    if compact:
+        norb = int(pi.max()) + 1
+        dens = [int(np.where((pi[:, 0] == a) & (pi[:, 1] == a))[0][0]) for a in range(norb)]
+        X = c[c.shape[0] // 2][:, dens][:, :, dens]
+    else:
+        X = np.einsum("qaabb->qab", c[c.shape[0] // 2])
     iq = {tuple(int(x) % (NSITE // cell) for x in w): i for i, w in enumerate(wi)}
     if cell == 1:
         return (X[iq[(0, 0, 0)]][0, 0].real, X[iq[(NSITE // 2, 0, 0)]][0, 0].real)

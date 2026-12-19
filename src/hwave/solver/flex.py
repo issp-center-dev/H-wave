@@ -291,6 +291,42 @@ def _scheme_stamp(solver):
     return stamp
 
 
+#: the version of the compact pair-space layout of the chi archives (#394)
+PAIR_SPACE_VERSION = 1
+
+
+def _pair_space_members(ps):
+    """The members that mark a chi archive as the pair-space block (#394):
+    the array of such an archive is ``(nmat, nvol, |P|, |P|)``, row ``i``
+    and column ``j`` being the orbital pairs ``pair_index[i]`` and
+    ``pair_index[j]`` of the ``acbd`` layout (the row pair is the first two
+    orbital legs, the column pair the last two). ``pair_site_labels`` are the
+    site labels of the (folded) orbitals that define the pair space. The
+    four-axis shape makes a reader of the six-axis ``acbd`` layout fail on
+    the shape instead of misreading the block."""
+    return {"chi_orbital_layout": "pairs",
+            "pair_index": np.asarray(ps.pairs, dtype=np.int64),
+            "pair_site_labels": np.asarray(ps.site_labels, dtype=np.int64),
+            "norb": np.int64(ps.norb),
+            "pair_space_version": np.int64(PAIR_SPACE_VERSION)}
+
+
+def _chi_full_flag(info_outputfile):
+    """``[file.output] chi_full`` (case-insensitive key; default false): write
+    the full ``acbd`` chi layout of a run on the same-site pair space
+    (#394). Two spellings of the key, or a value that is not a boolean, are
+    refused."""
+    if not info_outputfile:
+        return False
+    hits = [k for k in info_outputfile if str(k).lower() == "chi_full"]
+    if len(hits) > 1:
+        raise ValueError("[file.output] chi_full is given more than once ({})"
+                         .format(", ".join(map(str, hits))))
+    if not hits:
+        return False
+    return _bk.strict_bool(info_outputfile[hits[0]], "[file.output] chi_full")
+
+
 def _pair_transpose_into(out, v, no):
     """``out[..., (m mu), (n nu)] = v[..., (mu m), (nu n)]``: ``v`` ``(...,
     no^2, no^2)`` with the orbitals of BOTH pairs swapped, written into the
@@ -1078,6 +1114,19 @@ class FLEX(RPA):
     _pair_factors = None
     #: the pair transpose of the pair space as a flat (n*n,) permutation
     _pair_tperm = None
+    #: ``[file.output] chi_full`` (#394): rebuild and write the full chi
+    #: layout after a restricted solve. Read from the ``[file.output]``
+    #: mapping by :meth:`check_output_paths`, which ``hwave.qlms.run`` calls
+    #: before the solve.
+    chi_full = False
+    #: the in-memory contract of the chi results (#394). None: the chi
+    #: results (``green_info["chi0q"]``, ``["chiq_s"]``, ``["chiq_c"]``, and
+    #: ``self.chi_s`` / ``self.chi_c``) have the full orbital-pair layout.
+    #: A :class:`~hwave.solver.pair_space.PairSpace`: they are the compact
+    #: ``(nmat, nvol, |P|, |P|)`` blocks on its pairs (a restricted solve
+    #: without ``chi_full``); nothing outside ``P x P`` is held, and nothing
+    #: is zero-padded. Set by every solve.
+    chi_pair_space = None
 
     def _init_pair_space(self):
         """``self._pair_space`` from ``flex_pair_space``: the same-site pairs
@@ -1154,7 +1203,9 @@ class FLEX(RPA):
         restricted bubble was built from and the channel solutions on ``P``
         (:func:`hwave.solver.pair_space.rebuild_full_chi`; spin ``H = -Us``,
         charge ``H = +Uc``, as in :meth:`_solve_channels_general`). The
-        ``P x P`` blocks are those of the restricted solve."""
+        ``P x P`` blocks are those of the restricted solve. Runs only under
+        ``[file.output] chi_full``; otherwise the full bubble is never
+        computed."""
         from hwave.solver import pair_space as _psm
         ps = self._pair_space
         if self.use_ir:
@@ -1710,6 +1761,8 @@ class FLEX(RPA):
         # _inflate_chi0q_and_ham_general is emitted once per solve, not
         # once per object.
         self._myo_sc_cache = None
+        # the layout of this solve's chi results (#394), set at its end
+        self.chi_pair_space = None
         # The device mirror of the second-order factors is solve-scoped too:
         # _solve_impl builds it on the GPU path only, and it is dropped here
         # on normal completion AND after an exception, so a reused or
@@ -2175,10 +2228,13 @@ class FLEX(RPA):
         # frequency axis is densified back onto the run's uniform Nmat grid
         # so the output files keep their exact format (design OQ-1) and the
         # Stage-1 dynamic Eliashberg loader works unchanged.
-        if self._chi0_pairs() is not None:
-            # the restricted solve (#394): the P blocks are kept (on the
-            # output frequency axis) and the full layout is rebuilt exactly
-            # from the full bubble of the last iterate's Green function
+        compact = self._chi0_pairs() is not None and not self.chi_full
+        if self._chi0_pairs() is not None and self.chi_full:
+            # the restricted solve (#394) under chi_full: the P blocks are
+            # kept (on the output frequency axis) and the full layout is
+            # rebuilt exactly from the full bubble of the last iterate's
+            # Green function. Without chi_full the results stay the P blocks
+            # (chi_pair_space below) and no full bubble is computed.
             chi0q_p, chi_s_p, chi_c_p = chi0q_out, chi_s, chi_c
             chi0q_out, chi_s, chi_c = self._rebuild_full_chi(
                 green_scf, green0_tail, beta, chi0q_p, chi_s_p, chi_c_p)
@@ -2209,6 +2265,9 @@ class FLEX(RPA):
         self.green_kw = green_kw
         self.chi_s = chi_s
         self.chi_c = chi_c
+        if compact:
+            self.chi_pair_space = self._pair_space
+            self._chi0q_p, self._chi_s, self._chi_c = chi0q_out, chi_s, chi_c
 
         # Store in green_info for output
         green_info["chi0q"] = chi0q_out
@@ -3244,8 +3303,9 @@ class FLEX(RPA):
                 else:
                     chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta,
                                                  pairs=self._chi0_pairs())
-                    if self._chi0_pairs() is not None:
-                        # the full chi of the last map is rebuilt from it (#394)
+                    if self._chi0_pairs() is not None and self.chi_full:
+                        # the full chi of the last map is rebuilt from it
+                        # under chi_full (#394)
                         last_green_scf = green_scf
                     assert chi0q_raw.shape[0] == 1
                     chi0q_raw = chi0q_raw[0]
@@ -3457,15 +3517,20 @@ class FLEX(RPA):
                     green_info["chi0q"] = _bk.to_host(chi0q_out)
                     green_info["chiq"] = _bk.to_host(chi_s)
                 elif self.max_iter > 0:
-                    if last_green_scf is not None:
-                        # the restricted solve (#394): keep the P blocks and
-                        # publish the full layout, rebuilt exactly
+                    if self._chi0_pairs() is not None:
+                        # the restricted solve (#394): keep the P blocks;
+                        # under chi_full publish the full layout, rebuilt
+                        # exactly, otherwise publish the P blocks
                         self._chi0q_p = _bk.to_host(chi0q_out)
                         self._chi_s = _bk.to_host(chi_s)
                         self._chi_c = _bk.to_host(chi_c)
-                        chi0q_out, chi_s, chi_c = self._rebuild_full_chi(
-                            last_green_scf, green0_tail, beta, chi0q_out, chi_s, chi_c)
-                        last_green_scf = None
+                        if self.chi_full:
+                            chi0q_out, chi_s, chi_c = self._rebuild_full_chi(
+                                last_green_scf, green0_tail, beta, chi0q_out, chi_s, chi_c)
+                            last_green_scf = None
+                        else:
+                            chi0q_out, chi_s, chi_c = self._chi0q_p, self._chi_s, self._chi_c
+                            self.chi_pair_space = self._pair_space
                     self.chi_s = _bk.to_host(chi_s)
                     self.chi_c = _bk.to_host(chi_c)
                     green_info["chi0q"] = _bk.to_host(chi0q_out)
@@ -6618,8 +6683,11 @@ class FLEX(RPA):
     def check_output_paths(self, info_outputfile, print_check=None):
         """Raise ValueError when ``[file.output] scf_status`` is not a string
         or names the same file as another output of the run. FLEX writes no
-        ``print_check`` file: the argument is accepted and ignored."""
+        ``print_check`` file: the argument is accepted and ignored. Also
+        reads ``[file.output] chi_full`` (#394) into :attr:`chi_full`; a
+        value that is not a boolean is refused here, before any work."""
         check_scf_status_path(info_outputfile, self._output_artifacts(info_outputfile))
+        self.chi_full = _chi_full_flag(info_outputfile)
 
     def _plain_zero_steps(self):
         """Whether the last solve of this object completed with zero steps
@@ -6729,6 +6797,24 @@ class FLEX(RPA):
             else {}
         so_archive = (so_adm is not None and so_adm.archive is not None
                       and so_payload is not None)
+        # the compact pair-space layout of the chi results (#394): set by a
+        # restricted solve without chi_full (see chi_pair_space)
+        chi_ps = getattr(self, "chi_pair_space", None)
+        pair_meta = _pair_space_members(chi_ps) if chi_ps is not None else {}
+        if chi_ps is not None:
+            for key in ("chi0q", "chiq_s", "chiq_c"):
+                arr = green_info.get(key)
+                if arr is not None and (np.ndim(arr) != 4
+                                        or tuple(np.shape(arr)[-2:]) != (chi_ps.n, chi_ps.n)):
+                    raise ValueError(
+                        "save_results: green_info[{!r}] of shape {} is not the pair-space "
+                        "block of {} pairs this solve produced".format(
+                            key, np.shape(arr), chi_ps.n))
+            if getattr(self, "chi_full", False):
+                logger.warning(
+                    "save_results: [file.output] chi_full was not known when the solve ran "
+                    "(hwave.qlms.run reads it before the solve, through check_output_paths); "
+                    "the chi archives are written in the compact pair-space layout")
         if (so_adm is not None and self.max_iter > 0
                 and ("chi0q" in info_outputfile or "chiq" in info_outputfile)):
             logger.info(FLEX._SO_OUTPUT_INFO_ARCHIVE if so_archive
@@ -6870,7 +6956,8 @@ class FLEX(RPA):
                      # A spin-resolved Transfer writes spin_resolved (#323)
                      **chi_mark,
                      **so_prov_map,
-                     **so_run)
+                     **so_run,
+                     **pair_meta)
             logger.info("save_results: save chi0q in file {}".format(file_name))
 
         # Save susceptibilities (spin and charge channels separately for
@@ -6917,6 +7004,9 @@ class FLEX(RPA):
             # be false machine-readable metadata. The reader accepts
             # marker-less "kuroki" files; only "myo" requires the marker.
             common_meta["chi_orbital_layout"] = "acbd"
+            # the compact pair-space block (#394) replaces the layout value
+            # and adds the pair list
+            common_meta.update(pair_meta)
         if getattr(self, "_phase_b_active", False):
             common_meta.update(self._provenance_block("last_map"))
         if self._onsite_pole is not None:
