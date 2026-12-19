@@ -847,6 +847,23 @@ class TestCrossRefusals(_Copies):
                         cell_shape_expected=(4, 4, 1), beta_expected=1.0 / X.FLEX_T)
                 self.assertEqual(str(cm.exception), T_NONSO_LOADER.format(path=path))
 
+    def test_static_load_refuses_bond_chi0q_before_payload(self):
+        """The load and flex routes give the same bond-specific refusal (#363)."""
+        import hwave.sc as sc
+        for base in ("dense_npz", "packed_npz"):
+            with self.subTest(base=base), tempfile.TemporaryDirectory() as d:
+                out = os.path.dirname(self.copy(base))
+                inp = F.write_case(d, X.ZEEMAN_EXTERN_ONSITE,
+                                   eliashberg={"Bond_Channels": False,
+                                               "Chi0q_Mode": "load"},
+                                   param={"T": X.FLEX_T, "Nmat": X.FLEX_NMAT})
+                inp["file"]["output"]["path_to_output"] = out
+                path = os.path.join(out, "chi0q.npz")
+                with _Spies() as spy, self.assertRaises(ValueError) as cm:
+                    sc.calc_eliashberg(inp)
+                self.assertEqual(str(cm.exception), T_ONSITE_BOND.format(path=path))
+                self.assertEqual(spy.items, ["producer_stage"])
+
     def test_onsite_dynamic_on_an_archive_run(self):
         """B > 1, frequency = "dynamic": the on-site consumer refuses the
         outputs of a run that wrote the archive, naming chiq.npz."""

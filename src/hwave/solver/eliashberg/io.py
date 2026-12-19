@@ -428,6 +428,12 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
 
     logger.info("Loading chi0q from {}".format(file_name))
     data = np.load(file_name)
+    if _is_bond_flex_output(data):
+        # This is a provenance refusal. The static entry must not append its
+        # advice for a reduced or spin-diagonal RPA layout (#363).
+        from hwave.solver.fingerprint import SOArchiveError
+        data.close()
+        raise SOArchiveError(T_ONSITE_BOND.format(path=file_name))
     _reject_ir_native(
         data, file_name,
         "the static Eliashberg solver requires uniform-grid files. Re-run "
@@ -2690,13 +2696,24 @@ T_ONSITE_BOND = (
     "this mode.")
 
 
+def _is_bond_flex_output(archive):
+    """Read just the producer tag, leaving other formats to the normal checks."""
+    if "producer_stage" not in getattr(archive, "files", ()):
+        return False
+    try:
+        stage = archive["producer_stage"]
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile):
+        return False
+    return (isinstance(stage, np.ndarray) and stage.ndim == 0
+            and stage.dtype.kind == "U" and str(stage) == "flex_so_bond")
+
+
 def _refuse_bond_flex_output(path):
     """Refuse ``path`` when it is an output of the spin-orbital bond FLEX
     (``producer_stage = "flex_so_bond"``). Only the 0-d stage member is read;
     a missing or unreadable file, a file that is not an npz archive (a
     single ``.npy`` array), or one without the member, is left to the checks
     that follow."""
-    import zipfile
     if not os.path.exists(path):
         return
     try:
@@ -2705,15 +2722,9 @@ def _refuse_bond_flex_output(path):
         return
     if not hasattr(loaded, "files"):
         return
-    try:
-        with loaded as z:
-            if "producer_stage" not in z.files:
-                return
-            stage = z["producer_stage"]
-    except (OSError, ValueError, EOFError, zipfile.BadZipFile):
-        return
-    if stage.ndim == 0 and stage.dtype.kind == "U" and str(stage) == "flex_so_bond":
-        raise ValueError(T_ONSITE_BOND.format(path=path))
+    with loaded as z:
+        if _is_bond_flex_output(z):
+            raise ValueError(T_ONSITE_BOND.format(path=path))
 
 
 def _load_flex_so(input_dict, nd, Nx, Ny, Nz, interactions=None, full=False,

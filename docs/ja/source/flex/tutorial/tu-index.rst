@@ -2265,6 +2265,11 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
 
       [mode] enable_spin_orbital = true (hwave_sc, issue #83): '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true): the chi0q, chiq and green of that run describe the bond-resolved run, which [eliashberg] chi0q_mode = "flex" cannot use. Re-run FLEX with longitudinal_bond_channels = false for this mode.
 
+   静的な\ ``chi0q_mode = "load"``\ でも感受率の配列を読む前に同じ生成元タグを調べ、
+   同じメッセージで拒否します。\ ``"load"``\ にはスピン軌道 RPA が出力した
+   スピンを含む一般形式の\ ``chi0q.npz``\ を指定してください。上記の FLEX の再実行は
+   \ ``"flex"``\ の場合に適用されます。
+
    オフサイトのある模型のペアリングには、
    :ref:`sc_so_bond_static`\ の静的なボンド経路を使ってください。この経路はボンドの
    バブルを裸のバンド（Transfer と Extern）から、または\ ``[eliashberg] bond_green``\ を
