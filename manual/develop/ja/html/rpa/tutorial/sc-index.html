@@ -450,6 +450,10 @@ SC固有値）を直接求めます。シフトは内部で差し引かれるの
 <li><p><code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>: 動的モードの空間 FFT のワーカースレッド数
 （デフォルト<code class="docutils literal notranslate"><span class="pre">1</span></code> = 従来どおりの直列 numpy。<code class="docutils literal notranslate"><span class="pre">-1</span></code>で全コア。
 GPU 実行時は無視されます）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mem_limit_gb</span></code>: 動的モードのメモリのガードの上限（GiB）。既定では、推定
+ピークが利用可能なメモリ（ノードの値とジョブの cgroup の上限の残りの小さい方）の
+80 % を超える計算を拒否します。値を指定するとその上限としてそのまま使われ、
+<code class="docutils literal notranslate"><span class="pre">0</span></code>でガードを無効にします。<a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">同じノードで複数の計算を流す場合</span></a>を参照。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>: 動的モードの松原軸の表現。デフォルトは<code class="docutils literal notranslate"><span class="pre">&quot;uniform&quot;</span></code>
 （従来どおり）。<code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code>を指定すると sparse-ir による中間表現基底を
 使用します（下記の<a class="reference internal" href="#sc-dynamic-ir"><span class="std std-ref">IR基底の節</span></a>を参照）。</p></li>
@@ -625,7 +629,7 @@ hwave_sc:     7: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
 ギャップ関数<span class="math notranslate nohighlight">\(\Sigma_{\alpha\beta}(\mathbf{k})\)</span>
 の運動量空間での分布を示しています。</p>
 <p><strong>一重項チャネル</strong> (<span class="math notranslate nohighlight">\(\lambda \approx 0.96\)</span>):</p>
-<figure class="align-center" id="id60">
+<figure class="align-center" id="id61">
 <a class="reference internal image-reference" href="../../_images/gap_singlet.png"><img alt="../../_images/gap_singlet.png" src="../../_images/gap_singlet.png" style="width: 90%;" />
 </a>
 <figcaption>
@@ -633,11 +637,11 @@ hwave_sc:     7: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
 左: 軌道内成分<span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{00}(\mathbf{k})\)</span>。
 右: 軌道間成分<span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{01}(\mathbf{k})\)</span>。
 軌道間成分が軌道内成分の約5倍大きく、
-軌道間ペアリングが支配的であることを示す。</span><a class="headerlink" href="#id60" title="Link to this image">¶</a></p>
+軌道間ペアリングが支配的であることを示す。</span><a class="headerlink" href="#id61" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p><strong>三重項チャネル</strong> (<span class="math notranslate nohighlight">\(\lambda \approx 0.97\)</span>):</p>
-<figure class="align-center" id="id61">
+<figure class="align-center" id="id62">
 <a class="reference internal image-reference" href="../../_images/gap_triplet.png"><img alt="../../_images/gap_triplet.png" src="../../_images/gap_triplet.png" style="width: 90%;" />
 </a>
 <figcaption>
@@ -646,14 +650,14 @@ hwave_sc:     7: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
 右: 軌道間成分<span class="math notranslate nohighlight">\(\mathrm{Re}\,\Sigma_{01}(\mathbf{k})\)</span>。
 ギャップは<span class="math notranslate nohighlight">\(\mathbf{k} \to -\mathbf{k}\)</span>（および軌道の入れ替え）に対して
 <strong>奇</strong> であり、スピン三重項ペアリングに要請される対称性を満たす。
-軌道間成分が再び大きい。</span><a class="headerlink" href="#id61" title="Link to this image">¶</a></p>
+軌道間成分が再び大きい。</span><a class="headerlink" href="#id62" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 </section>
 <section id="id15">
 <h3>固有値スペクトル<a class="headerlink" href="#id15" title="Link to this heading">¶</a></h3>
 <p>一重項・三重項チャネルのEliashberg方程式の固有値スペクトルを以下に示します。</p>
-<figure class="align-center" id="id62">
+<figure class="align-center" id="id63">
 <a class="reference internal image-reference" href="../../_images/eigenvalue_spectrum.png"><img alt="../../_images/eigenvalue_spectrum.png" src="../../_images/eigenvalue_spectrum.png" style="width: 70%;" />
 </a>
 <figcaption>
@@ -663,7 +667,7 @@ hwave_sc:     7: 0.824931 (|ev| = 0.824931)  [opposite-parity sector]
 ＝一重項は偶・三重項は奇を持つ）、白抜きマーカーは <strong>逆パリティの spurious</strong>
 モードである。物理的な固有値はすべて1未満である。1を超える
 2つの白抜きマーカーは<em>三重項</em>カーネルの偶パリティ解で、スピン三重項
-ペアリングにはパウリ原理により禁止される（下記のパリティに関する注記を参照）。</span><a class="headerlink" href="#id62" title="Link to this image">¶</a></p>
+ペアリングにはパウリ原理により禁止される（下記のパリティに関する注記を参照）。</span><a class="headerlink" href="#id63" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p>Arnoldi固有値解析は複数の固有値を検出します。
@@ -1794,15 +1798,178 @@ FLEX 計算が失敗した段、またはこの列ができる前に書かれた
 k メッシュ・松原振動数の数に対して急速に大きくなります。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は確保前に
 ピーク必要量を見積もり、上限を超える場合は停止します。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>
 で上限を明示的に指定でき（<code class="docutils literal notranslate"><span class="pre">0</span></code>でガードを無効化）、指定しない場合は利用可能な
-RAM の一部が上限に使われます。この見積もりは、設定値だけを信頼せず、ディスク上のファイルヘッダ
+RAM の一部が上限に使われます（この値と、同じノードで複数のケースを流す方法は
+<a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">同じノードで複数の計算を流す場合</span></a>を参照）。この見積もりは、設定値だけを信頼せず、ディスク上のファイルヘッダ
 （<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code> / <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code> / <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>）から保存された<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>
 （松原振動数軸）を読み取ります。そのため、ファイルに保存された<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>が設定と
 異なる場合は、ロード途中で OOM で落ちるのではなく、確保前に事前に拒否されます
 （k メッシュと軌道数は設定から取得し、その不一致はローダーの reshape エラーとして
 現れます）。</p>
 </section>
-<section id="id32">
-<h3>性能に関する注意<a class="headerlink" href="#id32" title="Link to this heading">¶</a></h3>
+<section id="sc-dynamic-memory-packing">
+<span id="id32"></span><h3>同じノードで複数の計算を流す場合<a class="headerlink" href="#sc-dynamic-memory-packing" title="Link to this heading">¶</a></h3>
+<p><strong>ガードが見ているもの。</strong> ガードは見積もりを、FLEX のアーカイブを読む直前の
+<em>確認の時点で</em>利用可能なメモリの 80 % と比べます。この値は、ノードの利用可能
+メモリと、プロセスが cgroup のメモリ上限の下で動いている場合（cgroup でメモリを
+制限する PBS や Slurm のジョブはこれに当たります）のその cgroup の上限から現在の
+使用量を引いた値のうち、小さい方です。プロセスの cgroup から根までの各階層を読み
+（cgroup v2 では<code class="docutils literal notranslate"><span class="pre">memory.max</span></code>と<code class="docutils literal notranslate"><span class="pre">memory.current</span></code>、cgroup v1 では
+<code class="docutils literal notranslate"><span class="pre">memory.limit_in_bytes</span></code>と<code class="docutils literal notranslate"><span class="pre">memory.usage_in_bytes</span></code>）、最も厳しい階層の値を
+使います。回収可能なページキャッシュ（<code class="docutils literal notranslate"><span class="pre">inactive_file</span></code>。例えば FLEX の段階が
+書いたばかりのアーカイブ）は使用量に数えず、上限のない階層（<code class="docutils literal notranslate"><span class="pre">max</span></code>）は
+飛ばします。これらのファイルがない環境（macOS など）や、スケジューラが cgroup を
+使わずにメモリを制限している場合はノードの値だけを使うので、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span>
+<span class="pre">mem_limit_gb</span></code>を指定してください。どちらの値を使ったかは INFO の行に出ます
+（プロセス内で同じ上限について 2 回目以降の確認は DEBUG）。例えば</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>available memory 61.20 GiB, bounded by the cgroup limit
+/sys/fs/cgroup/.../memory.max minus its usage (node available 230.40 GiB)
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>を明示すると、この値の代わりにそのまま使われます
+（0.8 倍はされず、ノードも cgroup も読みません）。ガードが守るのは Eliashberg の
+段階だけで、FLEX の段階には何のガードもありません。</p>
+<p>ガードの確認は一度だけです。同じノードや同じジョブで動いていて、これから
+メモリを確保する他の計算は見えません。他の計算がまだ FLEX の段階にある間にそれぞれ
+確認を通った複数の計算が、後で同時に Eliashberg の段階に入り、合わせてメモリを
+使い切ることがあります（<code class="docutils literal notranslate"><span class="pre">Unable</span> <span class="pre">to</span> <span class="pre">allocate</span></code>のエラー、またはシステムによる
+プロセスの強制終了）。</p>
+<p><strong>1 ケースあたりのピーク。</strong> <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は各段で FLEX と Eliashberg を
+1 つのプロセスで順に実行します。その段の FLEX ソルバーは Eliashberg の前に解放され
+（次の段のウォームスタートは<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>をディスクから読みます）、Eliashberg の
+段階はアーカイブから読んだ<span class="math notranslate nohighlight">\(\chi_s\)</span>、<span class="math notranslate nohighlight">\(\chi_c\)</span>、<span class="math notranslate nohighlight">\(G\)</span>を、
+頂点とペアバブルを作り終えた時点で捨てます。段階の前に INFO の行が 1 つ出て、
+プロセスにまだ残っている FLEX の配列（解放後は 0）、Eliashberg の推定ピーク、
+その和を示します。この和が Eliashberg の段階に見込むピークです（FLEX 自体が
+動いている間は FLEX のピークが当てはまります）。</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>dynamic Eliashberg per-case memory: FLEX arrays still resident 0.00 GiB +
+estimated Eliashberg peak 40.52 GiB = sum 40.52 GiB (...)
+</pre></div>
+</div>
+<p>1 ケースのピークは、FLEX の段階のピークとこの和の大きい方です。見積もりは計算の
+各段階のうち最大のもので、その直前の INFO の行（<code class="docutils literal notranslate"><span class="pre">dynamic</span> <span class="pre">Eliashberg</span> <span class="pre">memory</span> <span class="pre">by</span>
+<span class="pre">stage</span></code>）に段階ごとの値が出ます。<span class="math notranslate nohighlight">\(T_4 = 16\, N_{\mathrm{orb}}^4 N_k
+N_{\mathrm{mat}}\)</span>バイト（複素数の 4 脚テンソル 1 つ分：<span class="math notranslate nohighlight">\(\chi_s\)</span>、
+<span class="math notranslate nohighlight">\(\chi_c\)</span>、頂点、その<span class="math notranslate nohighlight">\((\mathbf{r}, \tau)\)</span>表示、ペアバブル）、
+<span class="math notranslate nohighlight">\(T_2 = T_4 / N_{\mathrm{orb}}^2\)</span>（ギャップのベクトル 1 本、またはグリーン
+関数）とすると、一様格子での計算の段階は次のとおりです。</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 75.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>段階（ログのキー）</p></th>
+<th class="head"><p>ピークで常駐するもの</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>読み込み（<code class="docutils literal notranslate"><span class="pre">load</span></code>）</p></td>
+<td><p><span class="math notranslate nohighlight">\(\chi_s\)</span>、<span class="math notranslate nohighlight">\(\chi_c\)</span>、<span class="math notranslate nohighlight">\(G\)</span>と、読んだままの 2 つの
+アーカイブ：<span class="math notranslate nohighlight">\(2\,T_4 + T_2 + 2R\)</span>、<span class="math notranslate nohighlight">\(R = 16\, d^2 N_k
+N_{\mathrm{mat}}\)</span>。<span class="math notranslate nohighlight">\(d\)</span>は保存された<span class="math notranslate nohighlight">\(\chi\)</span>の最後の軸で、
+<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code>のアーカイブでは<span class="math notranslate nohighlight">\(2 N_{\mathrm{orb}}\)</span>
+（<span class="math notranslate nohighlight">\(R = 64\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}\)</span>）、
+<code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>のアーカイブでは<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}\)</span>
+（<span class="math notranslate nohighlight">\(R = T_2\)</span>。展開はビューなので少し多めに数えます）</p></td>
+</tr>
+<tr class="row-odd"><td><p>頂点（<code class="docutils literal notranslate"><span class="pre">vertex</span></code>）</p></td>
+<td><p><span class="math notranslate nohighlight">\(\chi_s\)</span>、<span class="math notranslate nohighlight">\(\chi_c\)</span>、<span class="math notranslate nohighlight">\(G\)</span>と頂点：
+<span class="math notranslate nohighlight">\(3\,T_4 + T_2\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>ペアバブル（<code class="docutils literal notranslate"><span class="pre">pair</span> <span class="pre">bubble</span></code>）</p></td>
+<td><p>頂点、<span class="math notranslate nohighlight">\(G\)</span>、その反転とペアバブル：<span class="math notranslate nohighlight">\(2\,T_4 + 2\,T_2\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>頂点の<span class="math notranslate nohighlight">\((\mathbf{r}, \tau)\)</span>への変換（<code class="docutils literal notranslate"><span class="pre">transform</span></code>）</p></td>
+<td><p>頂点、ペアバブル、FFT のバッファ 3 つと初期ギャップ：
+<span class="math notranslate nohighlight">\(5\,T_4 + T_2\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>固有値の求解（<code class="docutils literal notranslate"><span class="pre">eigen</span> <span class="pre">solve</span></code>）</p></td>
+<td><p>変換した頂点、ペアバブル、初期ギャップ、シード（<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>
+があれば<span class="math notranslate nohighlight">\(s = 1\)</span>、なければ 0）と固有値ソルバーのベクトル：
+<span class="math notranslate nohighlight">\(2\,T_4 + (1 + s + E)\,T_2\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p><span class="math notranslate nohighlight">\(E\)</span>は固有値ソルバーのベクトルの本数で、設定から起こりうる経路のうち
+最大のものです（どの経路を通るかは求解の中で決まります）。<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>
+<span class="math notranslate nohighlight">\(= k\)</span>、カーネル 1 回の適用に要る作業ベクトル 6 本として、固有値<span class="math notranslate nohighlight">\(m\)</span>
+個を求める ARPACK の求解 1 回は<span class="math notranslate nohighlight">\(A(m) = \max(n_{cv} + 11, X)\)</span>本を持ちます。
+<span class="math notranslate nohighlight">\(n_{cv} = \max(2m+1, 20)\)</span>は基底、<span class="math notranslate nohighlight">\(X\)</span>は固有ベクトルを取り出す間の
+本数で、scipy 1.17 以降では<span class="math notranslate nohighlight">\(X = n_{cv} + m + 5\)</span>、それより前の版では
+取り出しの間に基底をもう 1 つ持つので<span class="math notranslate nohighlight">\(X = 2 n_{cv} + 5\)</span>です（scipy 1.15 と
+1.16 で測定）。arnoldi（既定）はたかだか<span class="math notranslate nohighlight">\(k + 1 + \max(A(k), A(6))\)</span>本を
+持ちます（最大実部の解き直しは最初の<span class="math notranslate nohighlight">\(k\)</span>本を保持し、<span class="math notranslate nohighlight">\(A(6)\)</span>は
+そのスペクトル半径の予備計算の分です）。例えば<span class="math notranslate nohighlight">\(k = 10\)</span>で 47 本、
+<span class="math notranslate nohighlight">\(k = 2\)</span>で 34 本です（scipy 1.17 より前では 58 本と 48 本）。
+<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>は 13 本、shift-invert の方法は<span class="math notranslate nohighlight">\(n_{cv} + 13\)</span>
+本に内部の線形ソルバーの作業領域（GMRES 26、LGMRES 80、BiCGSTAB 8）を加えた
+本数です。演算子の次元が 2000 以下のときは、ARPACK が失敗
+したときの密行列による代替（長さ<span class="math notranslate nohighlight">\(n\)</span>のベクトル<span class="math notranslate nohighlight">\(4n\)</span>本、最大で
+約 244 MiB）も数えます。どの段階にも S と C の行列、極の確認に使う 2 つの静的
+スライス、1 MiB が加わります。</p>
+<p>IR 基底では、一様格子のアーカイブはまずフィットされ（<code class="docutils literal notranslate"><span class="pre">compress</span></code>：
+<span class="math notranslate nohighlight">\(3\,T_4 + T_2\)</span>とフィットのバッファ）、IR ネイティブのアーカイブは保存された
+節点から計算の節点へフィットし直され（<code class="docutils literal notranslate"><span class="pre">refit</span></code>）、その後の段階は IR の節点上の
+テンソルしか持ちません。2 つの段階は節点ではなく設定した<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>
+（<span class="math notranslate nohighlight">\(N_c\)</span>、出力の格子）に比例します。<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>のフィット（<code class="docutils literal notranslate"><span class="pre">seed</span></code>、
+<span class="math notranslate nohighlight">\(2.25\, T_2(N_c)\)</span>）と、一様格子に戻した出力ギャップとそのゲージを固定した
+コピー、4 つのセクターの反転（<code class="docutils literal notranslate"><span class="pre">output</span></code>、<span class="math notranslate nohighlight">\(6\, T_2(N_c)\)</span>）です。
+IR の軸は一様格子のフィットと評価の行列（複素数、大きさ<span class="math notranslate nohighlight">\(N_c \times L\)</span>）を
+計算の終わりまで保持します。一様格子のアーカイブではボソンの組
+（<span class="math notranslate nohighlight">\(16\, N_c (4 L_B + 1)\)</span>バイト）とフェルミオンの組
+（<span class="math notranslate nohighlight">\(32\, N_c L_F\)</span>バイト）、IR ネイティブのアーカイブではフェルミオンの組
+だけです。1 軌道、小さな k 点の格子、大きな<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>では、これらが支配的になる
+ことがあります。IR の計算では、一様格子のアーカイブのフィットか、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>が大きい IR ネイティブの
+アーカイブでは出力の段階が、たいていピークになります。</p>
+<p><code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code>で測ると（1 から 4 軌道。一様格子、IR、IR ネイティブのアーカイブ。
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>が 2 と 10 の arnoldi、最大実部の解き直し、shift-invert、
+iteration。scipy 1.15.3 と numpy 2.2.6、scipy 1.17.1 と numpy 1.26.4 および 2.4.6）、
+見積もりは実測のピークの 1.0 倍から約 1.35 倍の間でした。見積もりが
+大きくなることが分かっている場合が 2 つあります。チャネルの振動数パリティを保存
+するカーネル（例えば 1 軌道）では求解が射影した部分空間で行われ、見積もりが
+ピークの約 2 倍になることがあります。また小さな IR の計算では、密行列による代替の
+項（最大で約 244 MiB）が支配的になります。</p>
+<p>4 軌道の模型、<span class="math notranslate nohighlight">\(16 \times 16 \times 4\)</span>の k 点、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">2048</span></code>では
+<span class="math notranslate nohighlight">\(T_4 = 8\)</span> GiB で、各段階は読み込み 20.52、頂点 24.52、ペアバブル 17.02、
+変換 40.52、固有値の求解 40.02 GiB（既定の arnoldi、<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span> <span class="pre">=</span> <span class="pre">10</span></code>）
+なので、変換の段階の 40.52 GiB がピークです（scipy 1.17 より前では固有値の求解の 45.52 GiB がピークです）。FLEX の段階のピークは計算方式や
+オプションによるので、見積もるより 1 ケースで一度測ってください（ジョブの最大
+常駐メモリ。例えば PBS の<code class="docutils literal notranslate"><span class="pre">resources_used.mem</span></code>や Slurm の<code class="docutils literal notranslate"><span class="pre">sacct</span></code>の
+<code class="docutils literal notranslate"><span class="pre">MaxRSS</span></code>）。</p>
+<div class="admonition note">
+<p class="admonition-title">注釈</p>
+<p>issue #393 の修正前にガードを通っていた計算が、今は拒否されることがあります。
+理由は 2 つで、見積もりが上の段階ごとのものになったこと（以前は
+<span class="math notranslate nohighlight">\(1.5\,(2\,T_4 + 4\,T_2)\)</span>で、上の例では約 40 GiB に対して 27 GiB）と、
+既定の上限がジョブの cgroup の上限でも抑えられるようになったことです。
+そのような計算の多くは、変換か固有値の求解でメモリが足りなくなるおそれが
+ありました。収まることが分かっている計算（メモリの 80 % から 100 % の間に
+収まるもの、または見積もりがピークの約 2 倍になる 1 軌道の場合）は、引き続き
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>を指定できます。</p>
+</div>
+<p><strong>複数の計算の詰め込み。</strong> 1 つのノードまたは 1 つのジョブで<span class="math notranslate nohighlight">\(n\)</span>ケースを
+流すときは、</p>
+<ul class="simple">
+<li><p>各ケースを、実測した FLEX のピークと Eliashberg の推定ピーク（INFO の行）の
+大きい方で見込み、その<span class="math notranslate nohighlight">\(n\)</span>倍がノードまたはジョブのメモリを下回るように
+します。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>で各計算に取り分を与えます。値はそのまま使われる
+ので余裕を残してください。例えば（ノードまたはジョブのメモリ）<span class="math notranslate nohighlight">\(\times
+0.8 / n\)</span>（GiB 単位）です。見積もりが取り分を超える計算は、その時点で他の計算が
+何をしていても、確保の前に拒否されます。これが守るのは Eliashberg の段階だけで、
+FLEX は守りません。</p></li>
+<li><p>さらに良いのは、各ケースをそれぞれのメモリ要求を持つ別のジョブとして投入する
+ことです。スケジューラがジョブの cgroup で上限を課し、ガードはその上限を読みます。
+要求するメモリは、ログに出た見積もりより約 25 % 多くし（ガードの 0.8 倍の分）、
+プロセスがもともと使っている分を足してください。あるいは<code class="docutils literal notranslate"><span class="pre">mem_limit_gb</span></code>を
+明示してください。</p></li>
+</ul>
+<p>ガードが計算を拒否したときのメッセージには、どの上限を使ったかが書かれます。
+<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>か k 点の格子を小さくする、同時に流すケースを減らす、または
+<code class="docutils literal notranslate"><span class="pre">mem_limit_gb</span></code>を指定してください。</p>
+</section>
+<section id="id33">
+<h3>性能に関する注意<a class="headerlink" href="#id33" title="Link to this heading">¶</a></h3>
 <p>固有値ソルブはカーネルの繰り返し適用が支配的です。2つの最適化でこれを軽く
 保ちます：頂点の虚時間変換（カーネルで最も重いステップ）を matvec ごとではなく
 一度だけ事前計算し、空間 FFT を<code class="docutils literal notranslate"><span class="pre">scipy.fft</span></code>で並列化します。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span>
@@ -1959,7 +2126,7 @@ OutOfMemory エラーで停止します）。</p></li>
 </section>
 </section>
 <section id="sc-supported-inter">
-<span id="id33"></span><h2><span class="section-number">5.2.11. </span>対応する相互作用<a class="headerlink" href="#sc-supported-inter" title="Link to this heading">¶</a></h2>
+<span id="id34"></span><h2><span class="section-number">5.2.11. </span>対応する相互作用<a class="headerlink" href="#sc-supported-inter" title="Link to this heading">¶</a></h2>
 <p>Eliashberg方程式ソルバーは、H-waveで利用可能な
 全ての相互作用型に対応しています:</p>
 <ul class="simple">
@@ -2129,8 +2296,8 @@ issue #239）と、真に非等価な2軌道の鎖に対する1次の参照構�
 <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>の行（非ゼロ）も同様に拒否されます。</p>
 </div>
 </section>
-<section id="id34">
-<h2><span class="section-number">5.2.13. </span>各モードが受け付けるもの<a class="headerlink" href="#id34" title="Link to this heading">¶</a></h2>
+<section id="id35">
+<h2><span class="section-number">5.2.13. </span>各モードが受け付けるもの<a class="headerlink" href="#id35" title="Link to this heading">¶</a></h2>
 <p>ソルバーが実際に課している制約をまとめたものです。以下の各項目は、その組み合わせを
 実行して確認しています。</p>
 <p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code>（FLEX）</p>
@@ -2292,8 +2459,8 @@ SU(2) 対称性から横成分と縦成分のスピン感受率は一致し、FL
 <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>では<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>を受け付け
 （<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">ボンド分解したスピン軌道の対形成（bond_channels）</span></a>）、<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>では拒否します。</p>
 </section>
-<section id="id35">
-<h2><span class="section-number">5.2.14. </span>スピン構造の取り扱い<a class="headerlink" href="#id35" title="Link to this heading">¶</a></h2>
+<section id="id36">
+<h2><span class="section-number">5.2.14. </span>スピン構造の取り扱い<a class="headerlink" href="#id36" title="Link to this heading">¶</a></h2>
 <p>Eliashberg の pairing vertex は<strong>常磁性を前提</strong>としています。Kuroki の
 <span class="math notranslate nohighlight">\(S\)</span>/<span class="math notranslate nohighlight">\(C\)</span>行列は<span class="math notranslate nohighlight">\(n_\text{orb}^2\)</span>サイズでスピン添字を持たず、
 一重項/三重項への分解自体がスピン回転対称性を仮定しています。したがって
@@ -2373,8 +2540,8 @@ SO RPA、SO FLEX、SO hwave_sc の結果が変わります。そのような行�
 <span class="pre">ignored</span> <span class="pre">in</span> <span class="pre">spin-orbital</span> <span class="pre">mode;</span> <span class="pre">all</span> <span class="pre">R=0</span> <span class="pre">rows</span> <span class="pre">are</span> <span class="pre">treated</span> <span class="pre">exactly</span> <span class="pre">(see</span> <span class="pre">migration</span>
 <span class="pre">note)</span></code></p>
 </div>
-<section id="id36">
-<h3>適用範囲<a class="headerlink" href="#id36" title="Link to this heading">¶</a></h3>
+<section id="id37">
+<h3>適用範囲<a class="headerlink" href="#id37" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>（既定値。この節）または<code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code>（振動数に
 依存するギャップ。<a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">振動数に依存するギャップ（frequency = &quot;dynamic&quot;）</span></a>を参照）;</p></li>
@@ -2427,8 +2594,8 @@ SO RPA、SO FLEX、SO hwave_sc の結果が変わります。そのような行�
 反対称セクターの固有値は変わりません。報告するすべての固有ベクトルについて、
 丸め誤差の精度で反対称であることを確認します。</p>
 </section>
-<section id="id37">
-<h3>ギャップの規約とスピン分解<a class="headerlink" href="#id37" title="Link to this heading">¶</a></h3>
+<section id="id38">
+<h3>ギャップの規約とスピン分解<a class="headerlink" href="#id38" title="Link to this heading">¶</a></h3>
 <p>ギャップのスピン軌道添字は<strong>spin-block</strong>順
 <span class="math notranslate nohighlight">\(A = s N + \alpha\)</span>（<span class="math notranslate nohighlight">\(s = 0\)</span>が上向き、<span class="math notranslate nohighlight">\(s = 1\)</span>が下向き。
 <code class="docutils literal notranslate"><span class="pre">index_convention</span> <span class="pre">=</span> <span class="pre">spin_block</span></code>）であり、Transfer ファイルのインターリーブ順
@@ -2457,8 +2624,8 @@ W = \sum_{\mathbf{k},a,b}
 三重項は<span class="math notranslate nohighlight">\(w_{d_x} + w_{d_y} + w_{d_z} = 1\)</span>を与えます。スピン軌道相互作用は
 両者を混ぜます。重みはギャップの位相や規格化によりません。</p>
 </section>
-<section id="id38">
-<h3>出力<a class="headerlink" href="#id38" title="Link to this heading">¶</a></h3>
+<section id="id39">
+<h3>出力<a class="headerlink" href="#id39" title="Link to this heading">¶</a></h3>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>は通常と同じ形式で<span class="math notranslate nohighlight">\(2N\)</span>個のスピン軌道添字にわたります
 （<code class="docutils literal notranslate"><span class="pre">sigma_ij</span></code>が spin-block 順の<span class="math notranslate nohighlight">\(\Delta_{ij}\)</span>）。先頭にコメント行
@@ -2518,8 +2685,8 @@ spin-block 順（<code class="docutils literal notranslate"><span class="pre">ga
 </li>
 </ul>
 </section>
-<section id="id39">
-<h3>スピン軌道 FLEX の出力の読み込み<a class="headerlink" href="#id39" title="Link to this heading">¶</a></h3>
+<section id="id40">
+<h3>スピン軌道 FLEX の出力の読み込み<a class="headerlink" href="#id40" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>では、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>、
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>で実行した
 FLEX の4つのアーカイブ（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算は拒否されます。その
@@ -2663,7 +2830,7 @@ W_\text{tot} = \sum |\Delta|^2\]</div>
 </div>
 </section>
 <section id="sc-so-archive-checks">
-<span id="id40"></span><h3>アーカイブの検査: 同一の状態点でのみ再利用<a class="headerlink" href="#sc-so-archive-checks" title="Link to this heading">¶</a></h3>
+<span id="id41"></span><h3>アーカイブの検査: 同一の状態点でのみ再利用<a class="headerlink" href="#sc-so-archive-checks" title="Link to this heading">¶</a></h3>
 <p><strong>アーカイブは同一の状態点でのみ再利用されます。</strong>掃引の初期値（ウォーム
 スタート）には使えません。別の磁場・フィリング・温度・バンド・相互作用で出力された
 chi0q、chiq、green、sigma のアーカイブは拒否されるので、この入力で出力側の計算を
@@ -3211,8 +3378,8 @@ FLEX を実行し直してください（同じパスへの再実行は、置き
 </tbody>
 </table>
 </section>
-<section id="id41">
-<h3>拒否される組み合わせ<a class="headerlink" href="#id41" title="Link to this heading">¶</a></h3>
+<section id="id42">
+<h3>拒否される組み合わせ<a class="headerlink" href="#id42" title="Link to this heading">¶</a></h3>
 <p>次のいずれも、計算の前に、変更すべきキーやファイルを示すエラーになります。</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;static&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code>以外の<code class="docutils literal notranslate"><span class="pre">frequency</span></code>（<code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code>に固有の
@@ -3286,8 +3453,8 @@ WARNING になります）;</p></li>
 軌道の計算でアーカイブを作り直してください。マーカーのないアーカイブはこれまで
 どおり読み込まれます。</p>
 </section>
-<section id="id42">
-<h3>実用上の注意<a class="headerlink" href="#id42" title="Link to this heading">¶</a></h3>
+<section id="id43">
+<h3>実用上の注意<a class="headerlink" href="#id43" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p>スピン軌道の計算は反対称部分空間（上の「Pauli 射影」を参照）で行われ、その
 次元はおよそ<span class="math notranslate nohighlight">\((2N)^2 N_k\)</span>の半分です。固有値はたかだかその個数しか
@@ -3329,8 +3496,8 @@ Arnoldi 法の解は固有値が<span class="math notranslate nohighlight">\(10^
 （<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">ボンド分解したスピン軌道の対形成（bond_channels）</span></a>）。</p></li>
 </ul>
 </section>
-<section id="id43">
-<h3>検証<a class="headerlink" href="#id43" title="Link to this heading">¶</a></h3>
+<section id="id44">
+<h3>検証<a class="headerlink" href="#id44" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p><strong>SU(2) 極限。</strong> スピンに依存しないホッピングとスピン回転不変な相互作用では、
 非スピン軌道の一重項カーネルの各固有値はスピン軌道のスペクトルに1回、
@@ -3351,8 +3518,8 @@ Pauli 禁制モードは現れません。</p></li>
 セクターを分裂させます。</p></li>
 </ul>
 </section>
-<section id="id44">
-<h3>非スピン軌道の一重項・三重項との関係<a class="headerlink" href="#id44" title="Link to this heading">¶</a></h3>
+<section id="id45">
+<h3>非スピン軌道の一重項・三重項との関係<a class="headerlink" href="#id45" title="Link to this heading">¶</a></h3>
 <p>非スピン軌道の一重項・三重項の式はスピン回転不変な相互作用を仮定しています。
 <code class="docutils literal notranslate"><span class="pre">Hund</span></code>のみ、または<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>のみの相互作用は<span class="math notranslate nohighlight">\(S_z\)</span>を保存しますが
 回転不変ではないので、これらに対してその式は近似です。
@@ -3362,7 +3529,7 @@ Pauli 禁制モードは現れません。</p></li>
 <code class="docutils literal notranslate"><span class="pre">Hund</span></code>と<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>）では両チャネルとも一致します。</p>
 </section>
 <section id="sc-so-bond-static">
-<span id="id45"></span><h3>ボンド分解したスピン軌道の対形成（<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>）<a class="headerlink" href="#sc-so-bond-static" title="Link to this heading">¶</a></h3>
+<span id="id46"></span><h3>ボンド分解したスピン軌道の対形成（<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>）<a class="headerlink" href="#sc-so-bond-static" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>（既定値）で<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>と
 すると、スピン軌道のソルバーは<a class="reference internal" href="#sc-bond-channels-static"><span class="std std-ref">ボンド分解した静的対形成（bond_channels）</span></a>のボンド分解
 チャネルを使います。すべての種類の相互作用のオフサイトの行
@@ -3381,8 +3548,8 @@ Pauli 禁制モードは現れません。</p></li>
 <span class="c1"># bond_memory_cap_gb = 32.0   # GiB; unset: 0.8 x the available memory</span>
 </pre></div>
 </div>
-<section id="id46">
-<h4>厳密な部分<a class="headerlink" href="#id46" title="Link to this heading">¶</a></h4>
+<section id="id47">
+<h4>厳密な部分<a class="headerlink" href="#id47" title="Link to this heading">¶</a></h4>
 <p>ボンドの頂点<span class="math notranslate nohighlight">\(\Gamma_B\)</span>は、オンサイトの経路の反対称化したスピンフル頂点
 （直接項とその交換交差）で、各行をそれぞれのボンドに置いたものです。オフサイトの行の
 直接部分はオンサイトのチャネルに<span class="math notranslate nohighlight">\(\mathbf{q}\)</span>の関数として入り、その交換交差は
@@ -3436,8 +3603,8 @@ WARNING）は当てはまりません。対形成頂点は</p>
 固有値を与えます。すべて結合ゼロで宣言されたオフサイトの行はそのチャネルを保ち、
 <span class="math notranslate nohighlight">\(B = 1\)</span>の計算と同じ主固有値を与えます。</p>
 </section>
-<section id="id47">
-<h4>キー<a class="headerlink" href="#id47" title="Link to this heading">¶</a></h4>
+<section id="id48">
+<h4>キー<a class="headerlink" href="#id48" title="Link to this heading">¶</a></h4>
 <p>キーは大文字小文字を区別しません。スピン軌道のソルバーのキー（<code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>、
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>、<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>、<code class="docutils literal notranslate"><span class="pre">max_iter</span></code>、<code class="docutils literal notranslate"><span class="pre">init_gap</span></code>など）は
 オンサイトと同様に働きます。ボンドのキーは次のとおりです。</p>
@@ -3479,8 +3646,8 @@ WARNING）は当てはまりません。対形成頂点は</p>
 この経路で受け付けるが使わないキー、拒否されるキー、それらのメッセージは、下の
 「非スピン軌道のボンドの設定からの切り替え」にまとめています。</p>
 </section>
-<section id="id48">
-<h4>レイアウト<a class="headerlink" href="#id48" title="Link to this heading">¶</a></h4>
+<section id="id49">
+<h4>レイアウト<a class="headerlink" href="#id49" title="Link to this heading">¶</a></h4>
 <p>ボンドの量（<span class="math notranslate nohighlight">\(\Gamma_B\)</span>、<span class="math notranslate nohighlight">\(\bar\chi_B\)</span>、<span class="math notranslate nohighlight">\(\chi_B\)</span>、
 <span class="math notranslate nohighlight">\(V\)</span>）と対形成カーネルは、次のどちらかのレイアウトで保持されます。</p>
 <ul class="simple">
@@ -3514,8 +3681,8 @@ packed の一覧はセクターごとの解の和集合なので、<code class="
 主固有値より下の一覧が dense と異なることがあります。packed のほうが安価で、
 <code class="docutils literal notranslate"><span class="pre">&quot;dense&quot;</span></code>はデバッグと packed の計算の照合のためのものです。</p>
 </section>
-<section id="id49">
-<h4>出力<a class="headerlink" href="#id49" title="Link to this heading">¶</a></h4>
+<section id="id50">
+<h4>出力<a class="headerlink" href="#id50" title="Link to this heading">¶</a></h4>
 <p><code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>と<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>はオンサイトの経路と同じ形式です（上の「出力」）。
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>には次のコメント行が加わります: <code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>、
 <code class="docutils literal notranslate"><span class="pre">bond_n_channels</span></code>（<span class="math notranslate nohighlight">\(B\)</span>）、<code class="docutils literal notranslate"><span class="pre">bond_delta_r</span></code>（チャネルの変位）、
@@ -3595,8 +3762,8 @@ WARNING が必要な<code class="docutils literal notranslate"><span class="pre"
 <p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>を示された値まで上げるか、影響を受けない既定の<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
 <span class="pre">&quot;eigenvalue&quot;</span></code>を使ってください。</p>
 </section>
-<section id="id50">
-<h4>適用範囲<a class="headerlink" href="#id50" title="Link to this heading">¶</a></h4>
+<section id="id51">
+<h4>適用範囲<a class="headerlink" href="#id51" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>のみ。<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>では<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span>
 <span class="pre">true</span></code>は拒否されます（「拒否される組み合わせ」を参照）;</p></li>
@@ -3973,8 +4140,8 @@ FLEX を実行し、その<code class="docutils literal notranslate"><span class
 </tbody>
 </table>
 </section>
-<section id="id51">
-<h4>非スピン軌道のボンドの設定からの切り替え<a class="headerlink" href="#id51" title="Link to this heading">¶</a></h4>
+<section id="id52">
+<h4>非スピン軌道のボンドの設定からの切り替え<a class="headerlink" href="#id52" title="Link to this heading">¶</a></h4>
 <p>非スピン軌道の<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>の入力には、スピン軌道の入力ファイル
 （上の「適用範囲」: Geometry の<code class="docutils literal notranslate"><span class="pre">norb</span> <span class="pre">=</span> <span class="pre">2N</span></code>、インターリーブした Transfer ファイル、
 物理軌道の添字の相互作用ファイル）に加えて、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>テーブルに次の変更が
@@ -4056,7 +4223,7 @@ Arnoldi 法の選択を偏らせるには<code class="docutils literal notransla
 </ul>
 </section>
 <section id="sc-so-bond-memory">
-<span id="id52"></span><h4>メモリ<a class="headerlink" href="#sc-so-bond-memory" title="Link to this heading">¶</a></h4>
+<span id="id53"></span><h4>メモリ<a class="headerlink" href="#sc-so-bond-memory" title="Link to this heading">¶</a></h4>
 <p>計算は、Green 関数やボンドの配列を作る前の見積もりで一度だけ受け入れの判定をします。
 受け入れた計算が後で拒否されることはありません。見積もりは、段階ごとの合計（計算の
 間ずっと保持する配列と、その段階の配列の和）の最大値の<span class="math notranslate nohighlight">\(1.25\)</span>倍です。
@@ -4133,8 +4300,8 @@ shells (shell  |dr|  max|v|):
 オフサイトのシェルのボンド長とその行の最大の結合を示し、外側のシェルが結合ゼロだけの
 ときは、それらを取り除く<code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>の値を示す文で終わります。</p>
 </section>
-<section id="id53">
-<h4>検証<a class="headerlink" href="#id53" title="Link to this heading">¶</a></h4>
+<section id="id54">
+<h4>検証<a class="headerlink" href="#id54" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p><strong>SU(2) 極限。</strong>スピンに依存しないホッピングとスピン回転不変な相互作用
 （<code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>、<code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>、<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>と、すべてのボンドで
@@ -4188,8 +4355,8 @@ Zeeman 模型（packed）で確認しています。</p></li>
 ありません（反転対称性がない場合やスピン軌道相互作用がある場合）。そのため
 スペクトルは振動数について偶と奇のギャップを含み、各固有ベクトルの偶・奇の
 成分は選択せずに出力します。</p>
-<section id="id54">
-<h4>適用範囲<a class="headerlink" href="#id54" title="Link to this heading">¶</a></h4>
+<section id="id55">
+<h4>適用範囲<a class="headerlink" href="#id55" title="Link to this heading">¶</a></h4>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;uniform&quot;</span></code>（既定値）のみ;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>を<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>に明示的に指定する
@@ -4224,8 +4391,8 @@ Zeeman 模型（packed）で確認しています。</p></li>
 シードは使われません。</p></li>
 </ul>
 </section>
-<section id="id55">
-<h4>拒否される組み合わせ<a class="headerlink" href="#id55" title="Link to this heading">¶</a></h4>
+<section id="id56">
+<h4>拒否される組み合わせ<a class="headerlink" href="#id56" title="Link to this heading">¶</a></h4>
 <p>上の静的な場合の拒否（<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>以外の
 <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>など）と、動的ソルバーがつねに拒否する<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span>
 <span class="pre">true</span></code>とすべてのオフサイトの行（静的ソルバーの「拒否される組み合わせ」を参照）に
@@ -4248,8 +4415,8 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <p><code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は引き続きスピン軌道モードを拒否
 します。</p>
 </section>
-<section id="id56">
-<h4>初期ギャップ<a class="headerlink" href="#id56" title="Link to this heading">¶</a></h4>
+<section id="id57">
+<h4>初期ギャップ<a class="headerlink" href="#id57" title="Link to this heading">¶</a></h4>
 <p>べき乗反復（<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>）の既定の初期値は
 <code class="docutils literal notranslate"><span class="pre">init_gap</span> <span class="pre">=</span> <span class="pre">&quot;random&quot;</span></code>です。すべての<span class="math notranslate nohighlight">\((A, B, \mathbf{k}, \omega_n)\)</span>に
 わたる固定シードの乱数ギャップを反対称空間へ射影したもので、振動数の偶奇の両方を
@@ -4260,8 +4427,8 @@ Zeeman 模型（packed）で確認しています。</p></li>
 到達できません。特定の偶振動数の状態を追う場合を除き、乱数の既定値を使って
 ください。Arnoldi 法は<code class="docutils literal notranslate"><span class="pre">init_gap</span></code>を使いません。</p>
 </section>
-<section id="id57">
-<h4>出力<a class="headerlink" href="#id57" title="Link to this heading">¶</a></h4>
+<section id="id58">
+<h4>出力<a class="headerlink" href="#id58" title="Link to this heading">¶</a></h4>
 <p>ファイル名は動的ソルバーと同じ<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>・<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>・
 <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>です。規約は静的なスピン軌道ソルバーのもの（spin-block 順、
 <code class="docutils literal notranslate"><span class="pre">index_convention</span> <span class="pre">=</span> <span class="pre">spin_block</span></code>、<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>なし）です。</p>
@@ -4377,7 +4544,7 @@ Zeeman 模型（packed）で確認しています。</p></li>
 どちらの場合も計算は反対称空間に制限されます。</p>
 </section>
 <section id="sc-spin-orbital-dynamic-memory">
-<span id="id58"></span><h4>メモリと時間<a class="headerlink" href="#sc-spin-orbital-dynamic-memory" title="Link to this heading">¶</a></h4>
+<span id="id59"></span><h4>メモリと時間<a class="headerlink" href="#sc-spin-orbital-dynamic-memory" title="Link to this heading">¶</a></h4>
 <p>4脚のテンソル（<span class="math notranslate nohighlight">\(\chi\)</span>、<span class="math notranslate nohighlight">\(\chi_0\)</span>、頂点、その
 <span class="math notranslate nohighlight">\((\mathbf{r}, \tau)\)</span>表示、ペアバブル）はそれぞれ
 <span class="math notranslate nohighlight">\(T_4 = 16\,(2N)^4 N_k N_\mathrm{mat}\)</span>バイトで、同じ<span class="math notranslate nohighlight">\(N\)</span>の非スピン
@@ -4388,8 +4555,9 @@ Zeeman 模型（packed）で確認しています。</p></li>
 ペアバブル、求解）の最大で、求解の段階には ARPACK の基底、つまり
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code><span class="math notranslate nohighlight">\(= k\)</span>に対してギャップの半分の長さのベクトル
 <span class="math notranslate nohighlight">\((\max(2k+1, 20) + 4)\)</span>本を含めます。見積もりが<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span>
-<span class="pre">mem_limit_gb</span></code>（既定値は利用可能メモリの 80 %。<code class="docutils literal notranslate"><span class="pre">0</span></code>で無効）を超えると
-計算を拒否します。</p>
+<span class="pre">mem_limit_gb</span></code>（既定値は利用可能メモリの 80 %。利用可能メモリはノードの値と
+ジョブの cgroup のメモリ上限の残りの小さい方で、<a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">同じノードで複数の計算を流す場合</span></a>
+を参照。<code class="docutils literal notranslate"><span class="pre">0</span></code>で無効）を超えると計算を拒否します。</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 47.1%" />
@@ -4432,8 +4600,8 @@ CPU、<code class="docutils literal notranslate"><span class="pre">fft_workers</
 <span class="math notranslate nohighlight">\(10^{-10}\)</span>で一致し、反復法の解は収束時の残差の範囲で一致します。主要固有値が縮退している場合、ギャップは部分空間
 として比べます（<code class="docutils literal notranslate"><span class="pre">tests/test_sc_spin_orbital_gpu.py</span></code>）。</p>
 </section>
-<section id="id59">
-<h4>検証<a class="headerlink" href="#id59" title="Link to this heading">¶</a></h4>
+<section id="id60">
+<h4>検証<a class="headerlink" href="#id60" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p><strong>厳密対角化との比較。</strong> 静的な検証と同じスピン混成のある鎖で、本番の演算子は、
 ペア感受率が相互作用の1次・2次で厳密対角化と一致するカーネルの作用に、丸め誤差
@@ -4510,8 +4678,8 @@ CPU、<code class="docutils literal notranslate"><span class="pre">fft_workers</
 <li class="toctree-l3"><a class="reference internal" href="#sc-dynamic-frequency">5.2.10. 動的（振動数依存）Eliashberg方程式</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#sc-supported-inter">5.2.11. 対応する相互作用</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#bond-channels">5.2.12. ボンド分解した静的対形成（<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>）</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id34">5.2.13. 各モードが受け付けるもの</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id35">5.2.14. スピン構造の取り扱い</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id35">5.2.13. 各モードが受け付けるもの</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id36">5.2.14. スピン構造の取り扱い</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#enable-spin-orbital">5.2.15. スピン軌道模型（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>）</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#tips">5.2.16. Tips</a></li>
 </ul>

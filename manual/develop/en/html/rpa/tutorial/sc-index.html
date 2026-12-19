@@ -475,6 +475,11 @@ raises instead of silently falling back to CPU when CuPy/CUDA is unavailable
 <li><p><code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>: Number of FFT worker threads for the dynamic-mode spatial
 FFTs (default <code class="docutils literal notranslate"><span class="pre">1</span></code> = the serial numpy path, unchanged from previous
 releases; <code class="docutils literal notranslate"><span class="pre">-1</span></code> uses all cores; ignored on the GPU).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mem_limit_gb</span></code>: Host-memory limit (GiB) of the dynamic mode’s memory
+guard. By default the guard refuses a run whose estimated peak exceeds 80 %
+of the available memory (the smaller of the node’s and the room under the
+job’s cgroup limit); a value replaces that limit as given, and <code class="docutils literal notranslate"><span class="pre">0</span></code>
+disables the guard. See <a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">Several runs on one node</span></a>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>: Matsubara-axis representation of the dynamic mode:
 <code class="docutils literal notranslate"><span class="pre">&quot;uniform&quot;</span></code> (default, unchanged) or <code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code> (the sparse-ir intermediate
 representation; see <a class="reference internal" href="#sc-dynamic-ir-en"><span class="std std-ref">the IR section</span></a> below).</p></li>
@@ -1955,7 +1960,9 @@ the pair bubble, and the gap), so its peak memory scales roughly as
 quickly with the orbital count, k-mesh, and number of Matsubara frequencies.
 Before allocating, <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> estimates the peak requirement and aborts if it
 would exceed the limit; set <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code> to cap it explicitly
-(<code class="docutils literal notranslate"><span class="pre">0</span></code> disables the guard), otherwise a fraction of the available RAM is used.
+(<code class="docutils literal notranslate"><span class="pre">0</span></code> disables the guard), otherwise a fraction of the available RAM is used
+(see <a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">Several runs on one node</span></a> for that figure and for running several
+cases on one node).
 The estimate reads the stored <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> (the Matsubara-frequency axis) from the
 on-disk file headers (<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code> / <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code> / <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>) rather
 than trusting only the configured value, so a file whose stored <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> differs
@@ -1963,6 +1970,179 @@ from the configuration is rejected up front (before allocation) instead of
 causing an out-of-memory crash mid-load. (The k-mesh and orbital count are taken
 from the configuration; a mismatch there surfaces as a reshape error from the
 loader.)</p>
+</section>
+<section id="several-runs-on-one-node">
+<span id="sc-dynamic-memory-packing"></span><h3>Several runs on one node<a class="headerlink" href="#several-runs-on-one-node" title="Link to this heading">¶</a></h3>
+<p><strong>What the guard sees.</strong> The guard compares the estimate with 80 % of the
+memory available <em>at the moment of the check</em>, just before the solver reads
+the FLEX archives. That figure is the smaller of the node’s available memory
+and, when the process runs under a cgroup memory limit (PBS and Slurm jobs
+that confine memory with cgroups do), the limit minus the current usage of
+that cgroup. Every level from the process’s cgroup up to the root is read
+(cgroup v2 <code class="docutils literal notranslate"><span class="pre">memory.max</span></code> / <code class="docutils literal notranslate"><span class="pre">memory.current</span></code>, cgroup v1
+<code class="docutils literal notranslate"><span class="pre">memory.limit_in_bytes</span></code> / <code class="docutils literal notranslate"><span class="pre">memory.usage_in_bytes</span></code>) and the tightest one
+wins; reclaimable page cache (<code class="docutils literal notranslate"><span class="pre">inactive_file</span></code>, e.g. the archives the FLEX
+step just wrote) is not counted as used, and an unlimited level (<code class="docutils literal notranslate"><span class="pre">max</span></code>) is
+skipped. Where these files do not exist (e.g. macOS), or when the scheduler
+enforces memory without cgroups, only the node figure is used; set
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code> then. An INFO line names the bound that was
+used (once per bound and process; repeated checks log it at DEBUG), for
+example</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>available memory 61.20 GiB, bounded by the cgroup limit
+/sys/fs/cgroup/.../memory.max minus its usage (node available 230.40 GiB)
+</pre></div>
+</div>
+<p>An explicit <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code> replaces this figure: it is used as
+given (not multiplied by 0.8), and neither the node nor the cgroup is read.
+The guard covers the Eliashberg step only; nothing guards the FLEX step.</p>
+<p>The guard checks once. It cannot see runs that share the node or the job and
+will start allocating later: several runs that each pass the check while the
+others are still in their FLEX step can later be in their Eliashberg step at
+the same time and together exhaust the memory (an <code class="docutils literal notranslate"><span class="pre">Unable</span> <span class="pre">to</span> <span class="pre">allocate</span></code>
+error, or the process killed by the system).</p>
+<p><strong>Per-case peak.</strong> <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> runs FLEX and then Eliashberg for each
+rung in one process. The FLEX solver of the rung is released before the
+Eliashberg step (the next rung’s warm start reads <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> from disk),
+and the Eliashberg step drops the archived <span class="math notranslate nohighlight">\(\chi_s\)</span>, <span class="math notranslate nohighlight">\(\chi_c\)</span> and
+<span class="math notranslate nohighlight">\(G\)</span> as soon as the vertex and the pair bubble are built. Before the step
+one INFO line reports the FLEX arrays still resident in the process (0 once
+they are released), the estimated Eliashberg peak and their sum, which is the
+peak to budget for the Eliashberg step (while FLEX itself runs, its own peak
+applies instead):</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>dynamic Eliashberg per-case memory: FLEX arrays still resident 0.00 GiB +
+estimated Eliashberg peak 40.52 GiB = sum 40.52 GiB (...)
+</pre></div>
+</div>
+<p>The peak of a run is the larger of the FLEX step’s peak and this sum. The
+estimate is the largest of the stages of the solve, and the preceding INFO
+line lists them (<code class="docutils literal notranslate"><span class="pre">dynamic</span> <span class="pre">Eliashberg</span> <span class="pre">memory</span> <span class="pre">by</span> <span class="pre">stage</span></code>). With
+<span class="math notranslate nohighlight">\(T_4 = 16\, N_{\mathrm{orb}}^4 N_k N_{\mathrm{mat}}\)</span> bytes (one complex
+four-leg tensor: <span class="math notranslate nohighlight">\(\chi_s\)</span>, <span class="math notranslate nohighlight">\(\chi_c\)</span>, the vertex, its
+<span class="math notranslate nohighlight">\((\mathbf{r}, \tau)\)</span> form, the pair bubble) and <span class="math notranslate nohighlight">\(T_2 = T_4 /
+N_{\mathrm{orb}}^2\)</span> (one gap vector, or the Green function), the stages of the
+uniform-grid solve are</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 75.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>stage (log key)</p></th>
+<th class="head"><p>resident at its peak</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>load (<code class="docutils literal notranslate"><span class="pre">load</span></code>)</p></td>
+<td><p><span class="math notranslate nohighlight">\(\chi_s\)</span>, <span class="math notranslate nohighlight">\(\chi_c\)</span>, <span class="math notranslate nohighlight">\(G\)</span>, and the two archives as
+read: <span class="math notranslate nohighlight">\(2\,T_4 + T_2 + 2R\)</span> with <span class="math notranslate nohighlight">\(R = 16\, d^2 N_k
+N_{\mathrm{mat}}\)</span>, <span class="math notranslate nohighlight">\(d\)</span> the last axis of the stored
+<span class="math notranslate nohighlight">\(\chi\)</span>: <span class="math notranslate nohighlight">\(2 N_{\mathrm{orb}}\)</span> for a <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span>
+<span class="pre">&quot;reduced&quot;</span></code> archive (<span class="math notranslate nohighlight">\(R = 64\, N_{\mathrm{orb}}^2 N_k
+N_{\mathrm{mat}}\)</span>), <span class="math notranslate nohighlight">\(N_{\mathrm{orb}}\)</span> for a <code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>
+archive (<span class="math notranslate nohighlight">\(R = T_2\)</span>; its expansion is a view, so this slightly
+over-counts)</p></td>
+</tr>
+<tr class="row-odd"><td><p>vertex (<code class="docutils literal notranslate"><span class="pre">vertex</span></code>)</p></td>
+<td><p><span class="math notranslate nohighlight">\(\chi_s\)</span>, <span class="math notranslate nohighlight">\(\chi_c\)</span>, <span class="math notranslate nohighlight">\(G\)</span> and the vertex:
+<span class="math notranslate nohighlight">\(3\,T_4 + T_2\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>pair bubble (<code class="docutils literal notranslate"><span class="pre">pair</span> <span class="pre">bubble</span></code>)</p></td>
+<td><p>the vertex, <span class="math notranslate nohighlight">\(G\)</span>, its reversal and the pair bubble:
+<span class="math notranslate nohighlight">\(2\,T_4 + 2\,T_2\)</span></p></td>
+</tr>
+<tr class="row-odd"><td><p>transform of the vertex to <span class="math notranslate nohighlight">\((\mathbf{r}, \tau)\)</span> (<code class="docutils literal notranslate"><span class="pre">transform</span></code>)</p></td>
+<td><p>the vertex, the pair bubble, three FFT buffers and the start gap:
+<span class="math notranslate nohighlight">\(5\,T_4 + T_2\)</span></p></td>
+</tr>
+<tr class="row-even"><td><p>eigen solve (<code class="docutils literal notranslate"><span class="pre">eigen</span> <span class="pre">solve</span></code>)</p></td>
+<td><p>the transformed vertex, the pair bubble, the start gap, the seed
+(<span class="math notranslate nohighlight">\(s = 1\)</span> with <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>, else 0) and the solver’s
+vectors: <span class="math notranslate nohighlight">\(2\,T_4 + (1 + s + E)\,T_2\)</span></p></td>
+</tr>
+</tbody>
+</table>
+<p><span class="math notranslate nohighlight">\(E\)</span> counts the vectors of the eigen solver, as the largest over the
+paths the settings allow (which one runs is decided inside the solve). With
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> <span class="math notranslate nohighlight">\(= k\)</span> and the 6 work vectors of one kernel
+application, one ARPACK solve for <span class="math notranslate nohighlight">\(m\)</span> eigenvalues holds
+<span class="math notranslate nohighlight">\(A(m) = \max(n_{cv} + 11, X)\)</span> vectors, with the basis
+<span class="math notranslate nohighlight">\(n_{cv} = \max(2m+1, 20)\)</span> and its extraction of the eigenvectors
+<span class="math notranslate nohighlight">\(X = n_{cv} + m + 5\)</span> (scipy 1.17 and later) or <span class="math notranslate nohighlight">\(X = 2 n_{cv} + 5\)</span>
+(earlier releases, which keep a second basis while extracting; measured on
+scipy 1.15 and 1.16). Arnoldi (the default) holds at most
+<span class="math notranslate nohighlight">\(k + 1 + \max(A(k), A(6))\)</span> vectors (the re-solve for the largest real
+part keeps the first <span class="math notranslate nohighlight">\(k\)</span> vectors; <span class="math notranslate nohighlight">\(A(6)\)</span> is its spectral-radius
+probe), e.g. 47 for <span class="math notranslate nohighlight">\(k = 10\)</span> and 34 for <span class="math notranslate nohighlight">\(k = 2\)</span> (58 and 48 with
+scipy before 1.17); <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> holds 13; the shift-invert
+methods hold <span class="math notranslate nohighlight">\(n_{cv} + 13\)</span> plus the inner solver’s workspace (GMRES 26,
+LGMRES 80, BiCGSTAB 8). When the operator has at most 2000 dimensions, the dense
+fallback of a failed ARPACK solve (<span class="math notranslate nohighlight">\(4n\)</span> vectors of length <span class="math notranslate nohighlight">\(n\)</span>, at
+most about 244 MiB) is counted too. Every stage adds the S and C matrices,
+the two static slices of the pole check and 1 MiB.</p>
+<p>On the IR basis, uniform archives are fitted first (<code class="docutils literal notranslate"><span class="pre">compress</span></code>:
+<span class="math notranslate nohighlight">\(3\,T_4 + T_2\)</span> plus the fit’s buffers), IR-native archives are refit
+from their stored nodes onto the run’s (<code class="docutils literal notranslate"><span class="pre">refit</span></code>), and the later stages hold
+tensors on the IR nodes only. Two stages scale with the configured <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>
+<span class="math notranslate nohighlight">\(N_c\)</span> (the output grid) rather than the nodes: the fit of a
+<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> (<code class="docutils literal notranslate"><span class="pre">seed</span></code>, <span class="math notranslate nohighlight">\(2.25\, T_2(N_c)\)</span>) and the densified
+output gap with its gauge-fixed copy and four sector reflections
+(<code class="docutils literal notranslate"><span class="pre">output</span></code>, <span class="math notranslate nohighlight">\(6\, T_2(N_c)\)</span>). The IR axes also keep the fit and
+evaluation matrices of the uniform grid for the rest of the solve, complex
+and of size <span class="math notranslate nohighlight">\(N_c \times L\)</span>: with uniform archives the bosonic pairs
+(<span class="math notranslate nohighlight">\(16\, N_c (4 L_B + 1)\)</span> bytes) and the fermionic pair
+(<span class="math notranslate nohighlight">\(32\, N_c L_F\)</span> bytes), with IR-native archives the fermionic pair
+only; with one orbital, a small k grid and a large <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> they can
+dominate. For IR runs the peak is usually the fit of uniform archives, or the
+output stage for IR-native archives with a large <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>.</p>
+<p>Measured with <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> (1 to 4 orbitals; uniform, IR and IR-native
+archives; arnoldi with <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> 2 and 10, the re-solve for the
+largest real part, shift-invert, iteration) on scipy 1.15.3 with numpy 2.2.6
+and on scipy 1.17.1 with numpy 1.26.4 and 2.4.6, the estimate lies between
+1.0 and about 1.35 times the measured peak. It is known to be higher in two
+cases: a kernel that conserves the channel’s frequency parity (e.g. one
+orbital) is solved on the projected sector, where the estimate can be about
+twice the peak; and small IR runs, where the dense-fallback term (at most
+about 244 MiB) dominates.</p>
+<p>For a 4-orbital model with <span class="math notranslate nohighlight">\(16 \times 16 \times 4\)</span> k points and
+<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">2048</span></code>, <span class="math notranslate nohighlight">\(T_4 = 8\)</span> GiB: the stages are load 20.52, vertex 24.52,
+pair bubble 17.02, transform 40.52 and eigen solve 40.02 GiB (default arnoldi,
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span> <span class="pre">=</span> <span class="pre">10</span></code>), so the transform stage is the peak at 40.52 GiB;
+with scipy before 1.17 the eigen solve, 45.52 GiB, is the peak.
+The FLEX step’s own peak depends on the scheme and the options; measure it
+once on one case (the job’s maximum resident memory, e.g.
+<code class="docutils literal notranslate"><span class="pre">resources_used.mem</span></code> of PBS or <code class="docutils literal notranslate"><span class="pre">MaxRSS</span></code> of Slurm’s <code class="docutils literal notranslate"><span class="pre">sacct</span></code>) rather than
+estimating it.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Runs that passed the guard before issue #393 was fixed may now be refused,
+for two reasons: the estimate is now the stage-based one above (it was
+<span class="math notranslate nohighlight">\(1.5\,(2\,T_4 + 4\,T_2)\)</span>, 27 GiB instead of about 40 GiB in the
+example), and the default limit is now also bounded by the job’s cgroup
+limit. Many such runs were at risk of running out of memory in the
+transform or the eigen solve. A run known to fit (one between 80 % and
+100 % of the memory, or the one-orbital case where the estimate is about
+twice the peak) can still set <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>.</p>
+</div>
+<p><strong>Packing runs.</strong> To run <span class="math notranslate nohighlight">\(n\)</span> cases on one node or in one job:</p>
+<ul class="simple">
+<li><p>budget each case at the larger of its measured FLEX peak and the
+estimated Eliashberg peak (the INFO line), and keep <span class="math notranslate nohighlight">\(n\)</span> times that
+below the memory of the node or the job;</p></li>
+<li><p>give each run its share with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>, leaving
+headroom because the value is used as given: for example
+<span class="math notranslate nohighlight">\(0.8 \times\)</span> (the memory of the node or job) <span class="math notranslate nohighlight">\(/ n\)</span>, in GiB. A
+run whose estimate exceeds its share is refused before it allocates,
+whatever the other runs are doing at that moment. This guards the
+Eliashberg step only, not FLEX;</p></li>
+<li><p>better still, submit each case as its own job with its own memory request:
+the scheduler then enforces the limit through the job’s cgroup, and the
+guard reads that limit. Request about 25 % above the logged estimate plus
+the process’s baseline usage (the 0.8 factor of the guard), or set
+<code class="docutils literal notranslate"><span class="pre">mem_limit_gb</span></code> explicitly.</p></li>
+</ul>
+<p>When the guard refuses a run, its message says which limit was used; reduce
+<code class="docutils literal notranslate"><span class="pre">Nmat</span></code> or the k grid, run fewer cases at the same time, or set
+<code class="docutils literal notranslate"><span class="pre">mem_limit_gb</span></code>.</p>
 </section>
 <section id="performance-note">
 <h3>Performance note<a class="headerlink" href="#performance-note" title="Link to this heading">¶</a></h3>
@@ -4739,8 +4919,9 @@ The estimate is the largest of the stages (input, vertex, transform, pair
 bubble, solve), and the solve stage includes the ARPACK basis,
 <span class="math notranslate nohighlight">\((\max(2k+1, 20) + 4)\)</span> vectors of half the gap length for
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> <span class="math notranslate nohighlight">\(= k\)</span>. The run is refused when the estimate exceeds
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code> (default: 80 % of the available memory; <code class="docutils literal notranslate"><span class="pre">0</span></code>
-disables the guard).</p>
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code> (default: 80 % of the available memory, the
+smaller of the node’s and the room under the job’s cgroup memory limit, see
+<a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">Several runs on one node</span></a>; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables the guard).</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 47.1%" />
