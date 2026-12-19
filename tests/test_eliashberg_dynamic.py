@@ -1770,30 +1770,75 @@ def test_iteration_falls_back_to_combined_parity_projection(caplog):
     assert weights["odd_k_odd_w"] > 0.4
 
 
-def test_reorder_falls_back_to_combined_parity_when_no_channel_eigenpair():
-    """Two-stage matching: the channel sector first, and only if nothing lies
-    in it, the channel's combined-parity sector (with a warning)."""
+def test_odd_frequency_alone_is_not_a_channel_match():
+    """Neither a pure odd mode nor contamination from the other combined
+    sector supplies the requested even component, even on a mixing kernel."""
     from hwave.solver.eliashberg import dynamic as ed
-    gap_shape = (1, 1, 4, 4, 1, 8)
-    oo = _pure_sector(gap_shape, "odd_k_odd_w", 81)      # combined parity +1
-    eo = _pure_sector(gap_shape, "even_k_odd_w", 82)     # combined parity -1
-    vecs = np.column_stack([eo.ravel(), oo.ravel()])
-    vals = np.array([2.0 + 0j, 1.0 + 0j])
-    rvals, rvecs, match, selection = ed._reorder_eigenpairs_by_parity_dynamic(
-        vals, vecs, gap_shape, "singlet")
-    # no even-frequency singlet exists here; the odd-frequency state with the
-    # singlet's combined parity is promoted instead, and the stage is named
-    assert selection == "combined_parity"
-    assert np.isclose(rvals[0].real, 1.0)
-    assert bool(match[0]) is True
-    assert int(match.sum()) == 1
-    assert np.allclose(rvecs[:, 0], oo.ravel(), atol=1e-12)
-    # neither stage matches a triplet request here (eo is combined-odd, but
-    # it is not an even-frequency triplet and oo is the wrong parity)
-    _rv, _rc, match_t, selection_t = ed._reorder_eigenpairs_by_parity_dynamic(
-        vals, vecs, gap_shape, "triplet")
-    assert selection_t == "combined_parity"
-    assert bool(match_t[0]) is True and np.allclose(_rc[:, 0], eo.ravel())
+    shape = (1, 1, 4, 4, 1, 8)
+    odd = _pure_sector(shape, "odd_k_odd_w", 81).ravel()
+    other = _pure_sector(shape, "odd_k_even_w", 82).ravel()
+    even = _pure_sector(shape, "even_k_even_w", 83).ravel()
+    vecs = np.column_stack([odd, odd + 0.4 * other, odd + 1e-10 * even])
+    vals = np.array([3., 2., 1.])
+    rv, rc, match, selection = ed._reorder_eigenpairs_by_parity_dynamic(
+        vals, vecs, shape, "singlet", mixing_tol=1e-8)
+    assert selection == "none" and not match.any()
+    np.testing.assert_array_equal(rv, vals)
+    np.testing.assert_array_equal(rc, vecs)
+
+
+@pytest.mark.parametrize("channel", ["singlet", "triplet"])
+@pytest.mark.parametrize("coupling", ["opposite", "same", "mixed"])
+def test_dynamic_sector_independent_of_listing_length(channel, coupling):
+    """#404: a shorter listing cannot change which sector is eligible."""
+    from hwave.solver.eliashberg import dynamic as ed
+    shape = (1, 1, 4, 4, 1, 8)
+    even, odd = "even_k_even_w", "odd_k_odd_w"
+    other = "odd_k_even_w"
+    if channel == "triplet":
+        even, odd, other = other, "even_k_odd_w", even
+    a, b = _orthonormal_in_sector(shape, even, 2, 33)
+    u, v = _orthonormal_in_sector(shape, odd, 2, 47)
+    p, q, r = _orthonormal_in_sector(shape, other, 3, 90)
+
+    def matvec(x):
+        # -0.9 and -0.8 hide the channel's +0.5 from a three-pair LM
+        # solve. The +1 mode is either purely odd or genuinely mixed.
+        x = np.asarray(x).ravel()
+        y = 0.5 * a * np.vdot(a, x)
+        y -= 0.9 * p * np.vdot(p, x) + 0.8 * q * np.vdot(q, x)
+        if coupling == "mixed":
+            return y + b * np.vdot(u, x) + u * np.vdot(b, x)
+        # Break channel conservation elsewhere in the spectrum.
+        c = v if coupling == "same" else r
+        y += 0.01 * (b * np.vdot(c, x) + c * np.vdot(b, x))
+        return y + u * np.vdot(u, x)
+
+    def solve(k, **opts):
+        info = {}
+        out = ed.run_leading_eigenproblem(
+            matvec, shape, dict(solver_mode="eigenvalue", num_eigenvalues=k,
+                                **opts), channel, phi0=a.reshape(shape),
+            seed_vec=None, use_ir=False, axF=None, nmat=8, info_out=info)
+        return out, info["eigen_converged"]
+
+    for k in (3, 6):
+        out, converged = solve(k)
+        assert converged and out[3][0]
+        if coupling == "mixed":
+            assert out[7] == "combined_parity"
+            assert np.isclose(out[0], 1.0)
+        else:
+            assert out[7] == "channel"
+            assert np.isclose(out[0], 0.5)
+            if k == 3:
+                assert out[8] == "LR_retry"
+    if coupling != "mixed":
+        # Even a largest-real listing can be too short. Do not certify
+        # the odd-frequency +1 just because it has the right combined sign.
+        out, converged = solve(1, spectral_shift="auto")
+        assert not converged and np.isnan(out[0])
+        assert out[7:] == ("none", "not-converged")
 
 
 def test_eigenvalue_file_labels_the_combined_parity_fallback(tmp_path):
@@ -1835,7 +1880,7 @@ def test_eigenvalue_file_labels_the_combined_parity_fallback(tmp_path):
     with open(path) as fh:
         text = fh.read()
     assert "# sector_selection=combined_parity" in text
-    assert "match(1=combined-parity sector; no even-frequency eigenpair)" in text
+    assert "match(1=combined-parity sector; mixed-frequency leader)" in text
     assert "match(1=channel-parity)" not in text
     assert "match(1=channel even-frequency sector)" not in text
 

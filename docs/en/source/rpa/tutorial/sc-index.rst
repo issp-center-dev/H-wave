@@ -1030,9 +1030,7 @@ table only for the eigenvalue solver.
    "none"``). Such a run now reports ``NaN`` with ``eigen_converged = false``
    and ``eigenvalue_selection = "not-converged"`` (seeded or not), and
    ``hwave_sc`` exits with status ``3``. Increase
-   ``num_eigenvalues``, or check that the kernel conserves the channel's
-   parity -- more eigenvalues do not help a parity-mixing kernel (see
-   :ref:`sc_dynamic_channels`).
+   ``num_eigenvalues`` or check ``pairing_type`` (see :ref:`sc_dynamic_channels`).
 
    **Seeded dynamic runs (issue #392).** With ``eigenvalue_method =
    "arnoldi"`` (the default) a ``seed_eigenvector`` is now only the ARPACK
@@ -1045,12 +1043,9 @@ table only for the eigenvalue solver.
    ladders computed before this fix, standalone seeded ``arnoldi`` dynamic
    runs made without a ``spectral_shift``, and unprojected dynamic runs
    labelled ``eigenvalue_selection = "LM"`` (seeded or not: the per-channel
-   bound below can change their value). ``--resume`` is now
-   refused for every sweep directory written before the fix (manifest
-   version 3), FLEX-only and static sweeps included: start a fresh
-   ``output_dir``, or drop ``--resume`` and set ``[continuation] resume =
-   false``. To track one branch by its
-   overlap with the seed, use a shift-invert method (see
+   bound below can change their value). For sweeps with manifests older than
+   version 5, start in a fresh ``output_dir`` without ``--resume``.
+   To track one branch by its overlap with the seed, use a shift-invert method (see
    :ref:`sc_seed_eigenvector`). A seeded shift-invert run without a channel
    eigenpair now reports ``NaN`` as well. The spin-orbital dynamic solver's
    ``eigenvalue_selection`` no longer carries the ``_seed_overlap`` suffix.
@@ -1317,7 +1312,7 @@ mode writes:
    - ``sector_selection``: the sector this run selected in -- ``"channel"``,
      ``"combined_parity"`` or ``"none"``. On the power-iteration path it is
      the sector the iterates were projected onto; on the eigenvalue solver
-     modes it is the stage the eigenpair reordering matched with (the
+     modes it is the class of the leading eigenpair (the
      channel by construction for a projected solve, ``"LR_projected"``),
      and therefore what the ``match`` column of ``eigenvalue.dat`` means. See the same subsection.
    - ``eigenvalue_selection``: which selection criterion produced the reported
@@ -1368,18 +1363,16 @@ requested pairing channel**, not merely the algebraically largest eigenvalue.
 Fermion antisymmetry fixes the combined parity of the gap under
 :math:`\phi_{\alpha\beta}(\mathbf{k}, i\omega_n) \to
 \phi_{\beta\alpha}(-\mathbf{k}, -i\omega_n)`: even for ``singlet`` and odd for
-``triplet``. Within that constraint the solver selects the conventional
-**even-frequency** sector of the requested channel, as described in the next
-subsection. The Arnoldi eigenpairs are reordered so that the channel mode
-leads, and the per-eigenvalue table in ``eigenvalue.dat`` carries a trailing
-``match`` column like the static output (``1`` in the matched sector, ``0``
-outside it). That column is **named after the sector that matched** --
-``match(1=channel even-frequency sector)``, or
-``match(1=combined-parity sector; no even-frequency eigenpair)`` when the
-fallback stage was used -- so a ``1`` never has to be guessed at. If none of
-the ``num_eigenvalues`` computed eigenpairs lies in either sector, the solver
-warns and reports ``NaN`` with ``eigen_converged = false`` (see below);
-increase ``num_eigenvalues`` or check ``pairing_type`` in that case. The power-iteration path (``solver_mode =
+``triplet``. Within that constraint the solver targets the conventional
+**even-frequency** sector and allows mixed frequencies under the conditions
+below. The ``match`` column in ``eigenvalue.dat`` marks only eigenpairs of
+the same class as the leader with ``1``. Its heading is
+``match(1=channel even-frequency sector)`` or
+``match(1=combined-parity sector; mixed-frequency leader)``.
+If none of the ``num_eigenvalues`` computed eigenpairs qualifies, the solver
+warns and reports ``NaN`` with ``eigen_converged = false`` (see below).
+Increase ``num_eigenvalues`` or check ``pairing_type`` in that case.
+The power-iteration path (``solver_mode =
 "iteration"``) likewise projects every iterate onto the channel sector when the
 kernel preserves it, onto the wider combined-parity sector when it preserves
 only that, and not at all when it preserves neither (each fallback is warned
@@ -1391,8 +1384,8 @@ Pairing channels of the dynamic solver
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The combined parity above is only the antisymmetry *constraint*; each of its
-two eigenspaces still contains two frequency parities. The channels the solver
-reports are the conventional **even-frequency** ones:
+two eigenspaces still contains two frequency parities. The solver targets
+the conventional **even-frequency** channels.
 
 - ``singlet``: even in :math:`\mathbf{k}`, even in frequency;
 - ``triplet``: odd in :math:`\mathbf{k}`, even in frequency.
@@ -1422,7 +1415,10 @@ Each run records what it actually returned: the four sector weights
 in ``eigenvalue.dat`` (and in the bond entries' ``eigenvalue_bond_<type>.dat``).
 The solver logs the channel's own weight at ``INFO`` and warns when it falls
 below ``0.999`` -- the returned gap is then not a pure even-frequency state of
-the requested channel, and the weights say what it is instead.
+the requested channel. A mixed leader can be almost entirely odd in
+frequency. Use the full-precision npz weights for small components rounded
+to zero in the text header. Require ``sector_selection = "channel"`` when
+tracking the conventional even-frequency channel.
 
 .. note::
 
@@ -1438,25 +1434,29 @@ the requested channel, and the weights say what it is instead.
    the sector weights show the composition of the gap that produced it. Which
    case applied is recorded per run as ``sector_selection``
    (``"channel"``, ``"combined_parity"`` or ``"none"``) -- an npz key and the
-   ``# sector_selection=...`` header line of the eigenvalue file. On the
-   eigenvalue solver family, when the kernel conserves the channel's
-   even-frequency sector the leading eigenpair comes from a solve restricted to
-   that sector (``sector_selection = "channel"``, issue #202); otherwise the
-   computed eigenpairs are ordered, preferring the channel's even-frequency
-   sector and falling back to its combined-parity sector only if no eigenpair
-   lies in it. For the eigenvalue solver, ``sector_selection`` records the
-   stage that matched, which also labels the ``match`` column of
-   ``eigenvalue.dat``. When no computed eigenpair passed the requested channel
-   match, even-frequency or combined-parity (``sector_selection = "none"``),
-   either all retained eigenpairs are of the other channel or the kernel
-   mixes parity, and no channel-certified leader exists: the run reports
-   ``NaN`` with ``eigen_converged = false`` and ``eigenvalue_selection =
-   "not-converged"`` (whatever criterion the solve used; exit status ``3``)
-   and a WARNING naming the cause. Increase ``num_eigenvalues``, or check that the
-   kernel conserves the channel's parity (more eigenvalues do not help a
-   parity-mixing kernel). A seeded run, ``arnoldi`` or shift-invert, is
-   treated the same way: an uncertified value is never recorded as
-   converged.
+   ``# sector_selection=...`` header line of the eigenvalue file.
+   When the kernel conserves the channel's even-frequency sector, ``arnoldi``
+   solves in that sector (``sector_selection = "channel"``, issue #202).
+
+   **Unprojected eigenvalue solves (issue #404).** Before inspecting the
+   eigenpairs, the solver probes the kernel on the even-frequency channel.
+   It admits mixed modes only if the maximum relative leakage into odd
+   frequency of the same combined parity exceeds ``parity_leakage_tol``.
+   The separate combined-parity check under ``"refuse"`` still applies.
+   A mode passes the channel test if its even-frequency
+   channel projection retains at least 90% of its norm. Other modes qualify
+   only if their combined-parity projection retains at least 90% of the norm
+   and the even-frequency part of that projection has norm greater than
+   ``parity_leakage_tol`` times the projected norm. A purely odd-frequency
+   mode never qualifies. The first eligible pair in solver order leads.
+   A lower even-frequency pair cannot displace a mixed leader. The leader's
+   class determines ``sector_selection`` and the ``match`` column.
+   Power iteration is unchanged.
+
+   If no pair qualifies (``sector_selection = "none"``), seeded and unseeded
+   runs warn and report ``NaN``, ``eigen_converged = false`` and
+   ``eigenvalue_selection = "not-converged"`` (exit status ``3``).
+   Increase ``num_eigenvalues`` or check ``pairing_type``.
 
 .. note::
 
@@ -1500,14 +1500,10 @@ the requested channel, and the weights say what it is instead.
 
 .. warning::
 
-   **Changed in this version.** Earlier versions selected the eigenpair by the
-   combined parity alone. A reported ``triplet`` could therefore be an
-   odd-frequency (even :math:`\mathbf{k}`, odd frequency) state, and -- more
-   rarely -- a reported ``singlet`` an odd :math:`\mathbf{k}`/odd-frequency
-   one, since both carry the right combined parity. Triplet results of the
-   dynamic solver obtained before this version should be recomputed; singlet
-   runs whose gap already sits in the (even :math:`\mathbf{k}`, even frequency)
-   sector are numerically unchanged.
+   **Rerun earlier unprojected dynamic eigenvalue calculations (issue #404).**
+   A short list could promote a purely odd-frequency state, or a longer list
+   could displace a mixed leader with a lower even-frequency mode. This
+   affects both singlet and triplet runs.
 
 .. _sc_channel_decomposition:
 
@@ -1750,12 +1746,11 @@ Three flags control the run:
   (``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``/interaction
   files/``[eliashberg]`` frequency/pairing). Resuming against a different
   ladder or configuration **fails fast** rather than mixing incompatible
-  results; a manifest whose schema version predates the current one (bumped
-  by the #86 tail-correction, #133 Fourier-sign and #392 seed changes) is
-  likewise refused, with a message naming the change -- every older sweep,
-  FLEX-only and static ones included. Start a fresh ``output_dir``, or drop
-  ``--resume`` **and** set ``[continuation] resume = false`` to rerun the
-  ladder in place. The summary is written atomically after every rung and the
+  results. Manifest version **5** includes the #404 selection change after
+  the #86 tail, #133 Fourier-sign and #392 seed changes. All older manifests
+  are refused, including FLEX-only and static sweeps. Start in a fresh
+  ``output_dir`` without ``--resume`` and with ``[continuation] resume = false``.
+  The summary is written atomically after every rung and the
   manifest when the sweep is established,
   so an interruption can never leave a truncated checkpoint. Without
   resume (neither ``--resume`` nor ``[continuation] resume = true``) a rerun
@@ -1797,8 +1792,8 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 Missing floats (``Re_lambda``/``Im_lambda`` when Eliashberg did not run or
 failed) print as ``nan``; missing integer fields (``parity_match``,
 ``flex_converged``, ``flex_iter``, ``seed_branch``, ``rpa_past_pole``) print as ``-1``. ``error_stage`` is
-``none`` unless ``status = error``. ``parity_match`` checks only the
-channel's parity (the ``match`` column of the rung's ``eigenvalue.dat``); it
+``none`` unless ``status = error``. ``parity_match`` records the leader's
+``match`` flag from the rung's ``eigenvalue.dat``. It
 does not show whether the leader stayed on the same branch as the previous
 rung (see :ref:`sc_seed_eigenvector` for how to check that).
 
@@ -1807,11 +1802,10 @@ Columns 10-12 are copied from the header of the rung's
 
 - ``sector_selection`` -- the sector in which the parity match was found
   (the dynamic file's ``# sector_selection`` line): ``channel`` (the
-  requested even-frequency sector), ``combined_parity`` (no candidate passed
-  the even-frequency test, so the match is only the combined parity), or
-  ``none``. ``parity_match = 1`` together with
-  ``sector_selection = combined_parity`` therefore means the fallback, not a
-  channel match.
+  requested even-frequency sector), ``combined_parity`` (a mixed-frequency
+  leader in an eigenvalue solve or a combined-parity projection in power
+  iteration), or ``none``. Require ``sector_selection = channel`` as well as
+  ``parity_match = 1`` to select the even-frequency channel.
 - ``eigenvalue_selection`` -- the criterion that produced the reported value
   (the ``# eigenvalue_selection`` line, e.g. ``LR_projected``, ``LM``,
   ``LR``, ``LR_retry``, ``shift-invert``; the full list is under
@@ -1867,7 +1861,7 @@ every such line of the file is the same; the schema is decided once for
 the whole file. In a summary without such a line, with conflicting ones, or
 naming the flag in another column, a 13th column is a downstream field and
 is ignored (``-1``, which ``--resume`` back-fills). A summary written before these columns existed is still read
-by ``--resume`` (under the current manifest version 4); the selection of
+by ``--resume`` (under the current manifest version 5); the selection of
 each reused rung is then taken from that rung's ``eigenvalue.dat``, or is
 ``- - -1`` in a FLEX-only sweep, and ``rpa_past_pole`` as described above.
 

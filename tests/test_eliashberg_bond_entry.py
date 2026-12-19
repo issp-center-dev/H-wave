@@ -1514,6 +1514,23 @@ class TestInProcess(unittest.TestCase):
         return {"path_to_output": tmp, "chiq_s": "chiq_s", "chiq_c": "chiq_c", "green": "green",
                 "sigma": "sigma", "longitudinal_bond": "longitudinal_bond"}
 
+    def test_mixed_triplet_survives_a_longer_listing(self):
+        """#404 on the two-orbital bond kernel. A lower even-frequency
+        triplet enters the list at larger k without displacing the leader."""
+        values = []
+        for k in (12, 16):
+            s, r = _flex({"longitudinal_bond_pairing": "triplet"})
+            s._install_pairing_controls({"num_eigenvalues": k})
+            gi = r.get_param("green")
+            s.solve(gi, self.tmp)
+            self.assertTrue(gi["pairing_triplet_eigen_converged"])
+            meta = gi["pairing_triplet_meta"]
+            self.assertEqual(meta["sector_selection"], "combined_parity")
+            self.assertGreater(meta["gap_sector_weights"][1], 0.01)
+            self.assertGreater(meta["gap_sector_weights"][2], 0.9)
+            values.append(gi["pairing_triplet_eigenvalue"])
+        self.assertAlmostEqual(values[0], values[1], places=8)
+
     def test_outputs_written(self):                                # 10.2.6
         s, r = _flex({"longitudinal_bond_pairing": "both", "IterationMax": 3})
         gi = r.get_param("green")
@@ -1542,9 +1559,8 @@ class TestInProcess(unittest.TestCase):
                 # the channel (its even-frequency or odd-frequency part), and
                 # the recorded weights say which. The in-process default is
                 # the ARPACK solver (solver_mode = "eigenvalue"), whose
-                # eigenpair matching records the stage it matched with: the
-                # channel's even-frequency sector when such an eigenpair is
-                # found, else the combined-parity sector.
+                # match records the leader's class, even when both
+                # even-frequency and mixed eigenpairs are present.
                 own = (("even_k_even_w", "odd_k_odd_w") if eta == "singlet"
                        else ("odd_k_even_w", "even_k_odd_w"))
                 self.assertGreater(w[own[0]] + w[own[1]], 0.999, (eta, w))

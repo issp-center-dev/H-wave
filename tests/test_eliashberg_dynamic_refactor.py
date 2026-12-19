@@ -114,7 +114,7 @@ def _assert_text_close(case, got, want, tag, rtol=1e-9):
     # so the label may differ but every ROW must still agree.
     _MATCH_LABELS = ("match(1=channel even-frequency sector)",
                      "match(1=combined-parity sector; "
-                     "no even-frequency eigenpair)")
+                     "mixed-frequency leader)")
 
     def _strip(text):
         # these header lines are new in this version and are not part of the

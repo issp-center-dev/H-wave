@@ -31,7 +31,10 @@ MANIFEST_NAME = "tsweep_manifest.json"
 # arnoldi start vector (it used to select the reported eigenpair and skip the
 # largest-real re-solve), so a version-3 seeded rung may hold a value the
 # current code does not report; resuming one would mix the two in one ladder.
-_MANIFEST_VERSION = 4
+# Version 5: issue #404 changed which dynamic eigenpair is eligible when
+# the even-frequency channel is not conserved. An older rung may report
+# a combined-parity leader selected solely because of a short listing.
+_MANIFEST_VERSION = 5
 
 # Why each older manifest version cannot be resumed, for the refusal message.
 _MANIFEST_VERSION_CHANGES = {
@@ -40,6 +43,7 @@ _MANIFEST_VERSION_CHANGES = {
     3: "the seed_eigenvector fix of the dynamic Eliashberg solver (issue "
        "#392: a seeded arnoldi rung now reports the largest real part; the "
        "seed is only the start vector)",
+    4: "the dynamic Eliashberg combined-parity selection fix (issue #404)",
 }
 
 
@@ -242,8 +246,8 @@ def parse_leading_eig(path):
     them) and its static RPA pole flag ``rpa_past_pole`` (1 for a
     ``# rpa_past_pole`` line set to ``true``, 0 for ``false``, -1 when the
     header has no such line). A ``match`` of 1 with
-    ``sector_selection = combined_parity`` is the combined-parity fallback,
-    not an even-frequency channel match.
+    ``sector_selection = combined_parity`` identifies the wider sector.
+    An even-frequency channel match requires ``sector_selection = channel``.
 
     Raises ``ValueError`` when the file records ``eigen_converged = false`` or
     the leading eigenpair is not finite: such a rung has no eigenvalue, and
@@ -327,8 +331,7 @@ _SUMMARY_HEADER = (
     "fixed number of lines.\n"
     "# sector_selection: channel | combined_parity | none from the rung's "
     "eigenvalue file; parity_match = 1 with combined_parity is the "
-    "combined-parity fallback (no even-frequency eigenpair), not a channel "
-    "match.\n"
+    "combined sector (mixed-frequency leader for eigenvalue solves).\n"
     "# eigenvalue_selection: the criterion recorded in the eigenvalue file "
     "(LR_projected, LM, LR, LR_retry, shift-invert, ...).\n"
     "# For these two string columns: unknown = the eigenvalue file does not "

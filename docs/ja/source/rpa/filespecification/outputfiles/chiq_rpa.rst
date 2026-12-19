@@ -364,8 +364,8 @@ longitudinal_bond_pairing``\ 。設定リファレンスを参照）です。
 ギャップの運動量・振動数
 パリティセクター4つの重み、その名前、その実行が選んだセクター
 （``"channel"``\ ・\ ``"combined_parity"``\ ・\ ``"none"``\ 。べき乗反復が
-射影したセクター、固有値ソルバーモードでは固有対の並べ替えが一致した
-段階）、および報告される主固有値を生んだ選択基準
+射影したセクター、固有値ソルバーモードでは主固有対の分類）、
+および報告される主固有値を生んだ選択基準
 （``"LR_projected"``\ ＝保存されたチャネルセクターに制限した対称性整合な解
 （``num_eigenvalues``\ 非依存の基準）、``"LM"``\ ＝素の\ ``arnoldi``\ の絶対値
 最大、``"LR"``\ ＝利用者指定の\ ``spectral_shift``\ による実部最大、
@@ -418,11 +418,12 @@ even_k_odd_w=... odd_k_odd_w=...``\ のヘッダー行（小数6桁）を
 ``eigenvalue_seed_branch``\ にも書かれます。その内容は、値がシードで追跡した
 ブランチであり、実部最大とは限らないことです（\ :ref:`sc_seed_eigenvector`\ ）。
 どちらも、有限のチャネル一致の主固有値を報告したときにだけ書かれ、ほかの実行では
-書かれません。固有値表の\ ``match``\ 列の見出しも同じセクターに従い、
-``match(1=channel even-frequency sector)``\ または
-``match(1=combined-parity sector; no even-frequency eigenpair)``\ と
-なります。``sector_selection``\ が\ ``none``\ の場合（どちらのセクターにも
-固有対がなかった場合）は、列見出しは従来の\ ``match(1=channel-parity)``\ の
+書かれません。固有値表の\ ``match``\ 列では主固有対と同じ分類の固有対だけが
+``1``\ になります。見出しは\ ``match(1=channel even-frequency sector)``\ または
+``match(1=combined-parity sector; mixed-frequency leader)``\ です。
+偶振動数の固有対があっても混合状態が先頭になることがあります
+（\ :ref:`sc_dynamic_channels`\ ）。条件を満たす固有対がない場合
+（\ ``sector_selection``\ が\ ``none``\ ）は、列見出しは従来の\ ``match(1=channel-parity)``\ の
 ままで、値はすべて\ ``0``\ です。
 
 **インプロセスの経路** （``[mode.param]

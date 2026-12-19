@@ -378,7 +378,7 @@ override the names of ``gap.dat`` and ``eigenvalue.dat``) -- for the single
 the returned gap's four momentum/frequency parity-sector weights, their names,
 the sector the run selected in (``"channel"``, ``"combined_parity"`` or
 ``"none"``: the sector the power iteration projected onto, or on the
-eigenvalue solver modes the stage the eigenpair reordering matched with), and
+eigenvalue solver modes the class of the leading eigenpair), and
 the selection criterion that produced the reported leading eigenvalue
 (``"LR_projected"`` = a symmetry-valid solve restricted to a conserved channel
 sector, the num_eigenvalues-independent criterion; ``"LM"`` = plain ``arnoldi``
@@ -435,12 +435,11 @@ with the same text, in the npz key ``eigenvalue_seed_branch``: the value is
 the seed-tracked branch, not necessarily the largest real part (see
 :ref:`sc_seed_eigenvector`). Both are written only when a finite
 channel-matched leader is reported, and never by other runs.
-The
-``match`` column of
-the per-eigenvalue table is named after that same sector:
-``match(1=channel even-frequency sector)`` or
-``match(1=combined-parity sector; no even-frequency eigenpair)``. When
-``sector_selection`` is ``none`` (no eigenpair lay in either sector) the
+The ``match`` column marks only eigenpairs of the same class as the leader
+with ``1``. Its heading is ``match(1=channel even-frequency sector)`` or
+``match(1=combined-parity sector; mixed-frequency leader)``. A mixed leader
+can precede an even-frequency pair (see :ref:`sc_dynamic_channels`).
+When no pair qualifies (``sector_selection`` is ``none``) the
 column keeps the historical label ``match(1=channel-parity)`` and every entry
 is ``0``.
 

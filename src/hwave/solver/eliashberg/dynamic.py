@@ -252,15 +252,19 @@ def _project_combined_parity_dynamic(gap_w, pairing_type_or_sign):
     return 0.5 * (gap_w + sign * _reverse_kw_and_orbital(gap_w))
 
 
-def _is_combined_parity_dynamic(gap_w, pairing_type, tol=0.9):
-    """True when ``gap_w`` retains at least ``tol`` of its norm under the
-    channel's COMBINED-parity projection -- the fallback classification used
-    when no eigenpair lies in the channel's even-frequency sector."""
-    proj = _project_combined_parity_dynamic(gap_w, pairing_type)
-    n = np.linalg.norm(gap_w)
-    if n == 0:
+def _is_mixed_parity_dynamic(gap_w, pairing_type, mixing_tol, tol=0.9):
+    """Check non-channel candidates for a genuine frequency mixture (#404).
+
+    Require the usual projection norm and a resolved even component *in
+    that projection*. An odd-frequency mode with a small admixture from
+    the opposite combined parity does not qualify.
+    """
+    combined = _project_combined_parity_dynamic(gap_w, pairing_type)
+    norm = np.linalg.norm(combined)
+    if norm == 0 or norm < tol * np.linalg.norm(gap_w):
         return False
-    return np.linalg.norm(proj) / n >= tol
+    even = 0.5 * (combined + _reverse_w_dynamic(combined))
+    return np.linalg.norm(even) > mixing_tol * norm
 
 
 def _parity_leakage(A, gap_shape, pairing_type, n_probe=None, seed=0):
@@ -306,7 +310,8 @@ def _parity_leakage(A, gap_shape, pairing_type, n_probe=None, seed=0):
     return leakage
 
 
-def _channel_leakage(A, gap_shape, pairing_type, n_probe=None, seed=0):
+def _channel_leakage(A, gap_shape, pairing_type, n_probe=None, seed=0, *,
+                     return_mixing=False):
     """Max fraction of ``A x`` that leaves the CHANNEL sector ``x`` lies in.
 
     Same probe construction as ``_parity_leakage``, but the probe is projected
@@ -327,12 +332,18 @@ def _channel_leakage(A, gap_shape, pairing_type, n_probe=None, seed=0):
     That happens for the triplet whenever every k is its own inverse (two
     points or fewer per periodic axis) and there is a single orbital: no
     odd-k function exists at all.
+
+    With ``return_mixing``, also return the maximum leakage into the
+    odd-frequency partner of the SAME combined sign (#404). Leakage
+    into the opposite sector alone cannot establish frequency mixing
+    within the requested sector. Reuse the same probe images.
     """
     from hwave.solver.eliashberg.eigen import _PARITY_GUARD_PROBES
     if n_probe is None:
         n_probe = _PARITY_GUARD_PROBES
     rng = np.random.default_rng(seed)
     leakage = None
+    mixing = 0.0
     for _ in range(n_probe):
         x = (rng.standard_normal(gap_shape)
              + 1j * rng.standard_normal(gap_shape))
@@ -344,6 +355,12 @@ def _channel_leakage(A, gap_shape, pairing_type, n_probe=None, seed=0):
         out_of_sector = axp - _project_parity_dynamic(axp, pairing_type)
         this = np.linalg.norm(out_of_sector) / denom
         leakage = this if leakage is None else max(leakage, this)
+        if return_mixing:
+            partner = _project_combined_parity_dynamic(out_of_sector, pairing_type)
+            mixing = max(mixing, np.linalg.norm(partner) / denom)
+            del partner
+    if return_mixing:
+        return leakage, mixing
     return leakage
 
 
@@ -381,67 +398,41 @@ def _project_seed_combined_dynamic(phi0, pairing_type):
     return proj
 
 
-def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type):
-    """Promote eigenpairs whose gap lies in the channel's even-frequency sector.
+def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
+                                            *, mixing_tol=None):
+    """Promote the first eligible pair, preserving the solver's order.
 
-    Mirrors ``eliashberg.eigen._reorder_eigenpairs_by_parity`` for the frequency-resolved
-    gap so the reported leading dynamic eigenpair is the physical solution for
-    the requested channel, not ARPACK's raw largest-|lambda| (which can be an
-    opposite-parity mode).
+    The kernel probe fixes whether to admit mixed states before the listing
+    is inspected (#404). Otherwise adding one lower even-frequency pair
+    could change the sector and displace a previously reported leader. A
+    pure odd-frequency mode never stands in for the channel.
 
-    Parameters
-    ----------
-    vals : ndarray
-        Eigenvalues, shape ``(k,)``, already ordered by descending real part.
-    vecs : ndarray
-        Eigenvectors as columns, shape ``(vec_size, k)``.
-    gap_shape : tuple
-        ``(norb, norb, Nx, Ny, Nz, nmat)`` to reshape each column.
-    pairing_type : str
-        "singlet" or "triplet".
-
-    Matching runs in two stages. First the channel's even-frequency sector.
-    Only if NO eigenpair lies in it -- which is what happens when the kernel
-    does not conserve the frequency parity, so its eigenvectors are
-    even/odd-frequency mixtures of definite combined parity -- the channel's
-    COMBINED-parity sector is tried instead, with a warning. The returned
-    ``match`` array belongs to whichever stage was used.
-
-    Returns
-    -------
-    vals, vecs, match, selection
-        Reordered with the matching eigenpairs first (order preserved within
-        each group), the reordered boolean match array, and the stage that
-        produced it: ``"channel"``, ``"combined_parity"``, or ``"none"`` when
-        neither matched anything (``match`` is then all False). The caller must
-        carry ``selection`` into the outputs: the same column of ones means a
-        different thing in each case.
+    Return the sorted values, columns, a mask for the winning class and
+    its label. No match leaves the listing intact with an all-false mask.
     """
-    def _flag(test):
-        return np.array([test(vecs[:, i].reshape(gap_shape), pairing_type)
-                         for i in range(vecs.shape[1])])
+    channel = np.zeros(len(vals), dtype=bool)
+    mixed = np.zeros(len(vals), dtype=bool)
+    for i in range(len(vals)):
+        gap = vecs[:, i].reshape(gap_shape)
+        channel[i] = _is_parity_dynamic(gap, pairing_type)
+        if mixing_tol is not None and not channel[i]:
+            mixed[i] = _is_mixed_parity_dynamic(gap, pairing_type, mixing_tol)
 
-    selection = "channel"
-    match = _flag(_is_parity_dynamic)
-    if not np.any(match):
-        fallback = _flag(_is_combined_parity_dynamic)
-        if np.any(fallback):
-            selection = "combined_parity"
-            logger.warning(
-                "No dynamic eigenpair lies in the '%s' even-frequency sector; "
-                "the frequency parity is not a symmetry of this kernel, so the "
-                "eigenpairs of the channel's combined-parity sector are "
-                "promoted instead. See gap_sector_weights for the composition "
-                "of the reported gap.", pairing_type)
-            match = fallback
-        else:
-            selection = "none"
-            logger.warning(
-                "No dynamic eigenpair passed the requested '%s' channel match "
-                "(even-frequency or combined parity); the first computed "
-                "eigenpair is not certified for the channel. Increase "
-                "num_eigenvalues or check pairing_type.", pairing_type)
-    idx = np.concatenate([np.where(match)[0], np.where(~match)[0]])
+    eligible = np.flatnonzero(channel | mixed)
+    if not len(eligible):
+        logger.warning(
+            "No dynamic eigenpair passed the requested '%s' channel match. "
+            "Increase num_eigenvalues or check pairing_type.", pairing_type)
+        return vals, vecs, channel, "none"
+    if mixed[eligible[0]]:
+        selection, match = "combined_parity", mixed
+        logger.warning(
+            "The '%s' kernel mixes frequency parities. The leading gap is "
+            "a mixture in the combined-parity sector. See gap_sector_weights "
+            "for its composition.", pairing_type)
+    else:
+        selection, match = "channel", channel
+    idx = np.concatenate([np.flatnonzero(match), np.flatnonzero(~match)])
     return vals[idx], vecs[:, idx], match[idx], selection
 
 
@@ -2343,7 +2334,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     ``"combined_parity"`` (the wider antisymmetry sector, used when the kernel
     does not conserve the frequency parity) or ``"none"``. On the iteration
     path it is the sector the iterates were projected onto; on the eigenvalue
-    solver family it is the stage ``_reorder_eigenpairs_by_parity_dynamic``
+    solver family it is the class ``_reorder_eigenpairs_by_parity_dynamic``
     matched with (the channel by construction for ``"LR_projected"``) -- and
     therefore what the ``match`` column of ``eigenvalue.dat`` means.
 
@@ -2573,12 +2564,16 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 "reported eigenpair is the returned one that overlaps the "
                 "seed most (the seed-tracked branch), not necessarily the "
                 "largest real part.", logger_label, eigenvalue_method)
-        channel_valid = False
-        if eigenvalue_method == "arnoldi":
-            A_probe, _ = make_operator()
-            channel_leak = _channel_leakage(A_probe, gap_shape, pairing_type)
-            channel_valid = _channel_projection_is_valid(
-                channel_leak, parity_leakage_tol)
+        # Choose the admissible sectors ONCE for the initial list and
+        # any largest-real retry. A short list cannot decide a symmetry.
+        A_probe, _ = make_operator()
+        channel_leak, mixing = _channel_leakage(
+            A_probe, gap_shape, pairing_type, return_mixing=True)
+        channel_valid = (eigenvalue_method == "arnoldi"
+                         and _channel_projection_is_valid(
+                             channel_leak, parity_leakage_tol))
+        # The separate combined-parity guard still applies under "refuse".
+        mixing_tol = parity_leakage_tol if mixing > parity_leakage_tol else None
 
         if channel_valid:
             # Projected solve: the kernel on the channel sector's own
@@ -2641,12 +2636,13 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             vecs_all = info.get("eigenvectors")
             # Promote the eigenpair in the channel's sector so the reported
             # leading lambda is the physical singlet/triplet solution, not
-            # ARPACK's raw largest-|lambda|. The stage that matched labels the
+            # ARPACK's raw largest-|lambda|. The leader's class labels the
             # match column of eigenvalue.dat, so it travels with the outputs.
             if eigenvalues_all is not None and vecs_all is not None:
                 eigenvalues_all, vecs_all, eigenvalue_match, sector_selection = \
                     _reorder_eigenpairs_by_parity_dynamic(
-                        eigenvalues_all, vecs_all, gap_shape, pairing_type)
+                        eigenvalues_all, vecs_all, gap_shape, pairing_type,
+                        mixing_tol=mixing_tol)
                 eigenvalue = eigenvalues_all[0]
                 sigma_flat = vecs_all[:, 0]
             # The criterion _solve_leading actually used (issue #202 review:
@@ -2729,7 +2725,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                             sector_selection = \
                             _reorder_eigenpairs_by_parity_dynamic(
                                 eigenvalues_all, vecs_all, gap_shape,
-                                pairing_type)
+                                pairing_type, mixing_tol=mixing_tol)
                         eigenvalue = eigenvalues_all[0]
                         sigma_flat = vecs_all[:, 0]
                     # No further bound is needed: the re-solve returns the
@@ -2777,25 +2773,18 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     no_channel_pair = False
     if (solver_mode != "iteration" and sector_selection == "none"
             and np.isfinite(float(np.real(eigenvalue)))):
-        # No computed eigenpair passed the channel's (even-frequency or
-        # combined-parity) match: either every retained eigenpair is of
-        # the other channel, or the kernel mixes parity. No
-        # channel-certified leader exists (as on the static path with a
-        # non-commuting kernel). This holds for a seeded shift-invert run
-        # too (issue #392 review): an uncertified value is never recorded
-        # as converged.
+        # This includes a listing with only an odd-frequency partner of
+        # the requested combined sign. It cannot certify a leader, even
+        # for seeded shift-invert (#392, #404).
         no_channel_pair = True
         eigenvalue = complex(np.nan, np.nan)
         eigen_converged = False
         logger.warning(
             "%s: no computed eigenpair passed the '%s' channel match "
-            "(even-frequency or combined parity) -- either all retained "
-            "eigenpairs are of the other channel, or the kernel mixes "
-            "parity -- so no channel-certified leading eigenvalue is "
-            "reported (NaN, eigen_converged = false). Increase "
-            "num_eigenvalues%s, or check that the kernel conserves the "
-            "channel's parity (more eigenvalues do not help a "
-            "parity-mixing kernel).",
+            "(even-frequency or eligible mixed-frequency state). No "
+            "channel-certified leading eigenvalue is reported "
+            "(NaN, eigen_converged = false). Increase num_eigenvalues%s "
+            "or check the kernel's symmetries.",
             logger_label, pairing_type,
             " or move sigma_shift near the channel's eigenvalue"
             if str(eigenvalue_method).startswith("shift-invert") else "")
@@ -2858,21 +2847,20 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # provenance (design Sec. 3.2).
         gap_w = _fix_gauge(axF.eval_to_uniform(
             axF.fit_from_freq(gap_w), nmat))
-    # Sector composition of what is actually returned: the solver only ever
-    # SELECTS the channel's even-frequency sector (projected iteration) or
-    # PREFERS it (eigenvalue reordering), so an impure result must be visible.
+    # A mixed leader can have very little even-frequency weight. Report
+    # the returned gap's composition with significant digits in the log.
     sector_weights = gap_sector_weights(gap_w)
     channel_label = ("even_k_even_w" if pairing_type == "singlet"
                      else "odd_k_even_w")
     channel_weight = sector_weights[channel_label]
-    logger.info("leading '%s' gap: %s weight %.6f",
+    logger.info("leading '%s' gap: %s weight %.6g",
                 pairing_type, channel_label, channel_weight)
     if channel_weight < 0.999:
         logger.warning(
             "the returned gap is not a pure %s even-frequency state: %s weight "
-            "%.6f (sector weights %s)", pairing_type, channel_label,
+            "%.6g (sector weights %s)", pairing_type, channel_label,
             channel_weight,
-            "  ".join("{}={:.6f}".format(k, sector_weights[k])
+            "  ".join("{}={:.6g}".format(k, sector_weights[k])
                       for k in _SECTOR_LABELS))
     return (lam, gap_w, eigenvalues_all, eigenvalue_match, eigenvalue_note,
             None if leakage is None else float(leakage), sector_weights,
@@ -2886,7 +2874,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
 _MATCH_COLUMN = {
     "channel": "match(1=channel even-frequency sector)",
     "combined_parity": "match(1=combined-parity sector; "
-                       "no even-frequency eigenpair)",
+                       "mixed-frequency leader)",
     None: "match(1=channel-parity)",
 }
 
@@ -2911,7 +2899,7 @@ def write_eigenvalue_file(path, lam, eigenvalues_all, eigenvalue_match, note,
 
     ``selection`` also NAMES the per-eigenvalue ``match`` column, which means a
     different thing in each case: an even-frequency channel match, or only a
-    combined-parity one because no even-frequency eigenpair existed. Callers
+    combined-parity match for a mixed-frequency leader. Callers
     that pass nothing keep the historical, unqualified label.
 
     ``eigen_converged`` (bool), when not ``None``, adds

@@ -530,29 +530,29 @@ def test_resume_rejects_unknown_manifest_version(monkeypatch, tmp_path):
         ts.run(base, base_dir=str(tmp_path), resume=True)
 
 
-def test_resume_refuses_a_sweep_from_before_the_seed_fix(monkeypatch,
-                                                         tmp_path):
-    """Issue #392 changed which eigenvalue a seeded dynamic rung reports (the
-    seed is only the arnoldi start vector now): a version-3 manifest's rungs
-    may hold the old seed-selected values, so resuming one is refused with
-    an actionable message, and the manifest records version 4."""
+@pytest.mark.parametrize("old_version, change, issue", [
+    (3, "seed_eigenvector", "392"),
+    (4, "combined-parity", "404"),
+])
+def test_resume_refuses_a_sweep_from_before_dynamic_selection_fixes(
+        monkeypatch, tmp_path, old_version, change, issue):
+    """Older dynamic rungs can carry a leader that is no longer selected."""
     _install_fake_solvers(monkeypatch, tmp_path)
     base = _cont_base(tmp_path, [0.01, 0.008])
     ts.run(base, base_dir=str(tmp_path))
     manifest = os.path.join(tmp_path, "sweep", ts.MANIFEST_NAME)
     with open(manifest) as f:
         data = json.load(f)
-    assert ts._MANIFEST_VERSION == 4
-    assert data["version"] == 4
-    data["version"] = 3
+    assert data["version"] == ts._MANIFEST_VERSION == 5
+    data["version"] = old_version
     with open(manifest, "w") as f:
         json.dump(data, f)
     with pytest.raises(ValueError) as exc:
         ts.run(base, base_dir=str(tmp_path), resume=True)
     msg = str(exc.value)
     assert "version mismatch" in msg
-    assert "seed_eigenvector" in msg and "392" in msg
-    # correct for every version-3 sweep (FLEX-only and static ones too): no
+    assert change in msg and issue in msg
+    # correct for every older sweep (FLEX-only and static ones too): no
     # claim that the rungs themselves are incompatible
     assert "cannot be mixed" not in msg
     assert "not resumed" in msg

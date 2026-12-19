@@ -621,7 +621,10 @@ def test_channel_decomposition_ir_bypasses_only_zeroed_channel(
     monkeypatch.setattr(ed, "compute_vertices_flex_dynamic", capture_vertex)
     inp = _offsite_input(
         flex_outdir_offsite,
-        extra=dict(flags, matsubara_basis="ir", pairing_type=pairing_type),
+        # With just one susceptibility retained, the four largest real
+        # parts can miss the even-frequency channel entirely (#404).
+        extra=dict(flags, matsubara_basis="ir", pairing_type=pairing_type,
+                   num_eigenvalues=8),
     )
     lam = ed.solve_dynamic(inp)
 
