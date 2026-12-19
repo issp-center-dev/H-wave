@@ -431,6 +431,9 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
     file_name = os.path.join(path_to_output, chi0q_name + ".npz")
 
     logger.info("Loading chi0q from {}".format(file_name))
+    # a bond-FLEX archive is refused from its header, before any payload is
+    # read, as on the chi0q_mode = "flex" route (#363)
+    _refuse_bond_flex_output(file_name)
     data = np.load(file_name)
     _reject_ir_native(
         data, file_name,
@@ -2696,7 +2699,8 @@ T_ONSITE_BOND = (
 
 def _refuse_bond_flex_output(path):
     """Refuse ``path`` when it is an output of the spin-orbital bond FLEX
-    (``producer_stage = "flex_so_bond"``). Only the 0-d stage member is read;
+    (``producer_stage = "flex_so_bond"``, or a ``block_layout`` member).
+    Only the 0-d stage member is read;
     a missing or unreadable file, a file that is not an npz archive (a
     single ``.npy`` array), or one without the member, is left to the checks
     that follow."""
@@ -2711,12 +2715,14 @@ def _refuse_bond_flex_output(path):
         return
     try:
         with loaded as z:
-            if "producer_stage" not in z.files:
-                return
-            stage = z["producer_stage"]
+            # the bond layout member is a marker of its own (#363)
+            has_layout = "block_layout" in z.files
+            stage = z["producer_stage"] if "producer_stage" in z.files else None
     except (OSError, ValueError, EOFError, zipfile.BadZipFile):
         return
-    if stage.ndim == 0 and stage.dtype.kind == "U" and str(stage) == "flex_so_bond":
+    if has_layout or (stage is not None and stage.ndim == 0
+                      and stage.dtype.kind == "U"
+                      and str(stage) == "flex_so_bond"):
         raise ValueError(T_ONSITE_BOND.format(path=path))
 
 

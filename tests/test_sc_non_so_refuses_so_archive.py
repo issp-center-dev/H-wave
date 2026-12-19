@@ -156,6 +156,73 @@ class TestLoadMode(_Base):
         self.assertEqual(chi0q.shape[-4:], (2, 2, 2, 2))
 
 
+class TestLoadModeBondMarkers(_Base):
+    """``chi0q_mode = "load"`` refuses a bond-FLEX chi0q.npz from its header,
+    with the text of the flex route, before any payload is read (#363)."""
+
+    def _bond_chi0q(self, name, **members):
+        d = os.path.join(self.d, name)
+        os.makedirs(d)
+        np.savez(os.path.join(d, "chi0q.npz"),
+                 chi0q=np.zeros((1, 1, 1, 1, 1, 1, 1)), **members)
+        return d
+
+    def _inp_load(self, d, so):
+        if so:
+            inp = _input(self.d, _write_one_orbital(self.d), True,
+                         {"chi0q_mode": "load"}, nmat=32, out=os.path.basename(d))
+            inp["file"]["output"]["path_to_output"] = d
+            return inp
+        return self._inp({"chi0q_mode": "load"}, d)
+
+    def test_bond_flex_chi0q_refused_before_payload_read(self):
+        from hwave.solver import so_bond_archive
+        from tests.test_so_bond_archive_flex import T_ONSITE_BOND
+        variants = {
+            "stage": dict(producer_stage=np.array(so_bond_archive.PRODUCER_STAGE),
+                          spin_orbital=np.array(True)),
+            "layout": dict(block_layout=np.array("dense"),
+                           spin_orbital=np.array(True)),
+        }
+        for name, members in variants.items():
+            for so in (True, False):
+                with self.subTest(marker=name, so=so):
+                    d = self._bond_chi0q("bond_%s_%s" % (name, so), **members)
+                    path = os.path.join(d, "chi0q.npz")
+                    with mock.patch.object(
+                            sc_io, "_reject_ir_native",
+                            side_effect=AssertionError("payload path reached")), \
+                            mock.patch.object(
+                                sc_io.np, "load", wraps=sc_io.np.load) as spy:
+                        with self.assertRaises(ValueError) as cm:
+                            sc_io._load_chi0q(self._inp_load(d, so), norb=2)
+                    self.assertEqual(str(cm.exception),
+                                     T_ONSITE_BOND.format(path=path))
+                    # the header-only check opened the file; nothing read
+                    # the chi0q member
+                    for call in spy.call_args_list:
+                        self.assertEqual(call.args[0], path)
+
+    def test_text_matches_the_flex_route(self):
+        d = self._bond_chi0q("bond_text", producer_stage=np.array("flex_so_bond"))
+        path = os.path.join(d, "chi0q.npz")
+        with self.assertRaises(ValueError) as flex:
+            sc_io._refuse_bond_flex_output(path)
+        with self.assertRaises(ValueError) as load:
+            sc_io._load_chi0q(self._inp_load(d, True), norb=2)
+        self.assertEqual(str(load.exception), str(flex.exception))
+
+    def test_non_bond_loads_unchanged(self):
+        inp = _input(self.d, _write_one_orbital(self.d), True,
+                     {"chi0q_mode": "load"}, nmat=32, out="so_rpa")
+        chi0q, _ = sc_io._load_chi0q(inp, norb=2)
+        with np.load(os.path.join(self.rpa, "chi0q.npz")) as z:
+            self.assertTrue(np.array_equal(chi0q, z["chi0q"]))
+        with np.load(os.path.join(self.rpa, "chi0q.npz")) as z:
+            self.assertEqual(str(z["producer_stage"]), "rpa_so")
+            self.assertNotIn("block_layout", z.files)
+
+
 class TestFlexMode(_Base):
     def _flex_inp(self, dynamic=False, chi=None):
         chi = chi or os.path.join(self.flex, "chiq.npz")
