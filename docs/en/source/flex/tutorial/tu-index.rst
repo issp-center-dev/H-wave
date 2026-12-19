@@ -2465,6 +2465,11 @@ Outputs
 
       [mode] enable_spin_orbital = true (hwave_sc, issue #83): '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true): the chi0q, chiq and green of that run describe the bond-resolved run, which [eliashberg] chi0q_mode = "flex" cannot use. Re-run FLEX with longitudinal_bond_channels = false for this mode.
 
+   Static ``chi0q_mode = "load"`` checks the same producer tag before
+   reading the susceptibility array and reports the same refusal.
+   For ``"load"``, supply the general spinful ``chi0q.npz`` from a
+   spin-orbital RPA run. The FLEX rerun above applies to ``"flex"``.
+
    For the pairing of an off-site model use the static bond path of
    :ref:`sc_so_bond_static`. It builds its bond bubble from the bare band
    (Transfer and Extern) or, with ``[eliashberg] bond_green``, from the
