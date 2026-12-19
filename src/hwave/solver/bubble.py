@@ -100,6 +100,75 @@ def contract_general(g_fwd, g_rev):
     return x.swapaxes(-3, -1)
 
 
+def _validate_pairs(pairs, nd, scheme=None):
+    """Validate a pair subset for :func:`contract_general_pairs` and the
+    ``pairs=`` argument of the bubble entry points. Returns ``None`` for
+    ``None`` and a host ``(n, 2)`` int64 array otherwise."""
+    if pairs is None:
+        return None
+    if scheme is not None and scheme != "general":
+        raise ValueError(
+            "bubble kernel: pairs= is only defined for scheme='general', "
+            "got scheme={!r}".format(scheme))
+    arr = np.asarray(_bk.to_host(pairs))
+    if arr.ndim != 2 or arr.shape[1] != 2 or arr.shape[0] == 0:
+        raise ValueError(
+            "bubble kernel: pairs must have shape (n, 2) with n >= 1, "
+            "got shape {}".format(arr.shape))
+    if not np.issubdtype(arr.dtype, np.integer):
+        raise ValueError(
+            "bubble kernel: pairs must be integer, got dtype {}".format(
+                arr.dtype))
+    arr = arr.astype(np.int64)
+    if arr.min() < 0 or arr.max() >= nd:
+        raise ValueError(
+            "bubble kernel: pair orbital index out of range [0, {}), got "
+            "min {} max {}".format(nd, int(arr.min()), int(arr.max())))
+    return arr
+
+
+def contract_general_pairs(g_fwd, g_rev, pairs):
+    """:func:`contract_general` restricted to a pair subset, without
+    building the ``p**4`` tensor.
+
+    ``pairs`` is ``(n, 2)``; pair ``k`` is the orbital pair
+    ``(pairs[k, 0], pairs[k, 1])``. Viewing the general bubble as a matrix
+    with row pair ``(a, c)`` and column pair ``(b, d)``, the result is its
+    ``pairs x pairs`` block::
+
+        chi0[..., p, q] = g_fwd[..., a_p, b_q] * g_rev[..., d_q, c_p]
+
+    with ``(a_p, c_p) = pairs[p]`` and ``(b_q, d_q) = pairs[q]``. Both
+    factors are gathered to ``(..., n, n)`` before the elementwise
+    product, so no intermediate is larger than the result. The values are
+    the same products :func:`contract_general` forms (bitwise equal).
+    Backend-generic (NumPy or CuPy, following ``g_fwd``)."""
+    nd = g_fwd.shape[-1]
+    pairs = _validate_pairs(pairs, nd)
+    xp = _bk.array_module_of(g_fwd)
+    idx = xp.asarray(pairs)
+    first = idx[:, 0]
+    second = idx[:, 1]
+    out = g_fwd[..., first[:, None], first[None, :]]
+    out *= g_rev[..., second[None, :], second[:, None]]
+    return out
+
+
+def _contract_for(scheme, nd, pairs):
+    """The contraction, trailing pair shape and its size for ``scheme``
+    (and an optional validated pair subset)."""
+    if pairs is not None:
+        n = pairs.shape[0]
+
+        def contract(g_fwd, g_rev):
+            return contract_general_pairs(g_fwd, g_rev, pairs)
+        return contract, (n, n), n * n
+    contract = contract_reduced if scheme == "reduced" else contract_general
+    nd_shape = (nd, nd) if scheme == "reduced" else (nd, nd, nd, nd)
+    nds = nd * nd if scheme == "reduced" else nd ** 4
+    return contract, nd_shape, nds
+
+
 def _validate_scheme(scheme):
     if scheme not in _SCHEMES:
         raise ValueError(
@@ -483,7 +552,7 @@ def _prepare_dense(green_kw, green0_tail, beta, spatial_shape, workers):
 
 
 def _assemble_plain(prepped, scheme, beta, spatial_shape, workers,
-                    ax_bose=None):
+                    ax_bose=None, pairs=None):
     """Contract (reduced or general) and transport back to (bosonic
     Matsubara frequency, k-space).
 
@@ -503,9 +572,7 @@ def _assemble_plain(prepped, scheme, beta, spatial_shape, workers,
     nx, ny, nz = spatial_shape
     nblock, nt, nvol, nd, _ = prepped.green_rt.shape
 
-    contract = contract_reduced if scheme == "reduced" else contract_general
-    nd_shape = (nd, nd) if scheme == "reduced" else (nd, nd, nd, nd)
-    nds = nd * nd if scheme == "reduced" else nd ** 4
+    contract, nd_shape, nds = _contract_for(scheme, nd, pairs)
 
     if ax_bose is not None:
         xp = _bk.array_module_of(prepped.green_rt)
@@ -675,7 +742,7 @@ def transverse_bubble(green_kw, green0_tail, beta, *, spatial_shape,
 
 
 def dense_bubble(green_kw, green0_tail, beta, *, spatial_shape, scheme,
-                  workers=None):
+                  workers=None, pairs=None):
     """Dense uniform-Matsubara-grid particle-hole bubble chi0(q, iW_m).
 
     Parameters
@@ -705,6 +772,13 @@ def dense_bubble(green_kw, green0_tail, beta, *, spatial_shape, scheme,
     workers : int or None, optional
         Forwarded to ``backend.spatial_ifftn``/``spatial_fftn`` exactly as
         ``RPA._calc_chi0q`` forwards its own ``fft_workers`` setting.
+    pairs : array_like of shape (n, 2), int, or None, optional
+        ``"general"`` only. When given, return only the ``pairs x pairs``
+        block of the bubble viewed as a matrix with row pair ``(a, c)``
+        and column pair ``(b, d)`` (see :func:`contract_general_pairs`),
+        shape ``(nblock, nmat, nvol, n, n)``, without forming the
+        ``p**4`` tensor. ``None`` (default) leaves the computation
+        unchanged.
 
     Returns
     -------
@@ -725,9 +799,11 @@ def dense_bubble(green_kw, green0_tail, beta, *, spatial_shape, scheme,
      ) = _validate_dense_inputs(green_kw, green0_tail, beta, spatial_shape,
                                  scheme)
 
+    pairs = _validate_pairs(pairs, nd, scheme)
     prepped = _prepare_dense(green_kw, green0_tail, beta, spatial_shape,
                               workers)
-    return _assemble_plain(prepped, scheme, beta, spatial_shape, workers)
+    return _assemble_plain(prepped, scheme, beta, spatial_shape, workers,
+                           pairs=pairs)
 
 
 #: Byte budget of one imaginary-time chunk of the contracted bubble in
@@ -737,7 +813,8 @@ def dense_bubble(green_kw, green0_tail, beta, *, spatial_shape, scheme,
 STATIC_BUBBLE_CHUNK_BYTES = 8 << 20
 
 
-def _assemble_static(prepped, scheme, beta, spatial_shape, workers):
+def _assemble_static(prepped, scheme, beta, spatial_shape, workers,
+                     pairs=None):
     """The ``nmat // 2`` bosonic row of :func:`_assemble_plain`'s dense arm,
     without the frequency axis.
 
@@ -755,9 +832,7 @@ def _assemble_static(prepped, scheme, beta, spatial_shape, workers):
     nx, ny, nz = spatial_shape
     nblock, nt, nvol, nd, _ = prepped.green_rt.shape
 
-    contract = contract_reduced if scheme == "reduced" else contract_general
-    nd_shape = (nd, nd) if scheme == "reduced" else (nd, nd, nd, nd)
-    nds = nd * nd if scheme == "reduced" else nd ** 4
+    contract, nd_shape, nds = _contract_for(scheme, nd, pairs)
 
     weights = _ms.tau_to_boson_row_weights(nt, nt // 2, xp) * prepped.sgn
 
@@ -784,7 +859,7 @@ def _assemble_static(prepped, scheme, beta, spatial_shape, workers):
 
 
 def dense_bubble_static(green_kw, green0_tail, beta, *, spatial_shape, scheme,
-                        workers=None):
+                        workers=None, pairs=None):
     """The ``nmat // 2`` bosonic-frequency slice of :func:`dense_bubble`
     (the zero bosonic frequency for an even ``nmat``) without building the
     other frequencies.
@@ -798,19 +873,22 @@ def dense_bubble_static(green_kw, green0_tail, beta, *, spatial_shape, scheme,
     complex128: a one-frequency axis, so a caller indexes it with static
     index 0. Memory: ``O(nvol * p**4)`` for the result and a bounded tau
     chunk, instead of ``O(nmat * nvol * p**4)``; the Green function itself
-    (``O(nmat * nvol * p**2)``) is still transformed whole.
+    (``O(nmat * nvol * p**2)``) is still transformed whole. ``pairs`` as in
+    :func:`dense_bubble` (result ``(nblock, 1, nvol, n, n)``).
     """
     (green_kw, green0_tail, beta, nblock, nmat, nvol, nd, spatial_shape
      ) = _validate_dense_inputs(green_kw, green0_tail, beta, spatial_shape,
                                  scheme)
 
+    pairs = _validate_pairs(pairs, nd, scheme)
     prepped = _prepare_dense(green_kw, green0_tail, beta, spatial_shape,
                              workers)
-    return _assemble_static(prepped, scheme, beta, spatial_shape, workers)
+    return _assemble_static(prepped, scheme, beta, spatial_shape, workers,
+                            pairs=pairs)
 
 
 def ir_bubble(green_kw, ax_fermi, ax_bose, *, spatial_shape, scheme,
-              workers=None):
+              workers=None, pairs=None):
     """Sparse-IR particle-hole bubble chi0(q, iOmega_l) on the bosonic IR
     nodes, computed natively from the full Green function on the fermionic
     IR nodes.
@@ -842,6 +920,9 @@ def ir_bubble(green_kw, ax_fermi, ax_bose, *, spatial_shape, scheme,
     workers : int or None, optional
         Forwarded to ``backend.spatial_ifftn``/``spatial_fftn`` exactly as
         the FLEX IR methods forward their own ``fft_workers`` setting.
+    pairs : array_like of shape (n, 2), int, or None, optional
+        As in :func:`dense_bubble`: the ``pairs x pairs`` block, shape
+        ``(nblock, n_freq_B, nvol, n, n)``.
 
     Returns
     -------
@@ -865,10 +946,11 @@ def ir_bubble(green_kw, ax_fermi, ax_bose, *, spatial_shape, scheme,
      ) = _validate_ir_inputs(green_kw, ax_fermi, ax_bose, spatial_shape,
                              scheme)
 
+    pairs = _validate_pairs(pairs, nd, scheme)
     prepped = _prepare_ir(green_kw, ax_fermi, ax_bose, spatial_shape,
                           workers)
     return _assemble_plain(prepped, scheme, None, spatial_shape, workers,
-                           ax_bose=ax_bose)
+                           ax_bose=ax_bose, pairs=pairs)
 
 
 # ===========================================================================
