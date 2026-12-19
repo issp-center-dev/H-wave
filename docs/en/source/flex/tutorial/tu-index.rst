@@ -3646,6 +3646,15 @@ Results
 Plotting
 ----------------------------
 
+Run the scripts with H-wave and Matplotlib installed. The sample
+inputs write both channel files, ``chiq_s.npz`` and ``chiq_c.npz``.
+For the spin-free FLEX examples, the plots and peak values use
+:func:`~hwave.results.read_spin_charge` at zero bosonic frequency.
+In the general layout the scalar spin response is
+:math:`\sum_{a,b}\chi^s_{aa,bb}`, including terms with :math:`a\ne b`.
+In the reduced layout, sum the entire up-up block only. The down-down
+block is an identical copy. The same convention applies to charge.
+
 The figures above can be reproduced using the plotting script:
 
 .. code-block:: bash

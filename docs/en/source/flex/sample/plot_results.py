@@ -12,69 +12,24 @@ Or run from the sample_flex directory to process both:
 """
 
 import os
-import sys
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-
-def load_npz(filename):
-    """Load and return numpy npz archive."""
-    return np.load(filename, allow_pickle=True)
+from hwave.results import read_flex_sigma, read_spin_charge
 
 
-def plot_spin_susceptibility(chi_s, kvec, wavenum_table, shape, norb,
-                              title, filename, density_block=False):
-    """Plot static spin susceptibility chi_s(q, iv_m=0) as 2D color map.
-
-    Parameters
-    ----------
-    chi_s : ndarray
-        Spin susceptibility, shape (nmat, nvol, nd, nd).
-    kvec : ndarray
-        k-point vectors.
-    wavenum_table : ndarray
-        Wavenum table for mapping.
-    shape : tuple
-        (nx, ny, nz).
-    norb : int
-        Number of orbitals.
-    title : str
-        Figure title.
-    filename : str
-        Output filename.
-    density_block : bool
-        True when chi_s is the density block X[a, b] = chi[(a,a),(b,b)] of
-        a compact archive: the total then sums every a, b.
-    """
-    nx, ny = shape[0], shape[1]
-    nmat = chi_s.shape[0]
-    nd = chi_s.shape[-1]
-
-    # Static susceptibility: ivm = 0 is at index nmat//2
-    # For bosonic Matsubara, m=0 corresponds to the central index
-    iv0 = nmat // 2
-
-    if density_block:
-        # density block X[a, b] = chi[(a,a),(b,b)] of a compact archive: the
-        # total sums every a, b (as hwave.results.read_spin_charge's
-        # chi_s_total does)
-        chi_s_static = chi_s[iv0].sum(axis=(-2, -1))
-    else:
-        # Sum over orbital diagonal components for total susceptibility
-        chi_s_static = np.zeros(nx * ny, dtype=complex)
-        for a in range(nd):
-            chi_s_static += chi_s[iv0, :, a, a]
-
-    chi_s_real = chi_s_static.real
+def plot_spin_susceptibility(chi_s_static, shape, title, filename):
+    """Plot the orbital sum at zero bosonic frequency on the sample mesh."""
+    nx, ny = shape[:2]
 
     # Build q-point grid
     qx = np.array([2.0 * np.pi * i / nx for i in range(nx)])
     qy = np.array([2.0 * np.pi * j / ny for j in range(ny)])
     QX, QY = np.meshgrid(qx, qy, indexing='ij')
 
-    chi_map = chi_s_real.reshape(nx, ny)
+    chi_map = chi_s_static.reshape(nx, ny)
 
     fig, ax = plt.subplots(figsize=(6, 5))
     im = ax.pcolormesh(QX / np.pi, QY / np.pi, chi_map,
@@ -256,47 +211,26 @@ def process_directory(dirpath):
         print(f"Skipping {dirpath}: no output directory found")
         return
 
-    dirname = os.path.basename(dirpath)
+    dirname = os.path.basename(os.path.abspath(dirpath))
     print(f"\nProcessing {dirname}...")
 
-    # Load data
-    chi_s_data = load_npz(os.path.join(output_dir, "chiq_s.npz"))
-    chi_s = chi_s_data["chiq_s"]
-    compact = ("chi_orbital_layout" in chi_s_data
-               and str(chi_s_data["chi_orbital_layout"]) == "pairs")
-    if compact:
-        # A compact general-scheme archive (chi_orbital_layout = "pairs",
-        # written by a multi-site or folded run) is 4-axis like the reduced
-        # layout but indexed by the orbital pairs of pair_index: take the
-        # density block X[a, b] = chi[(a,a),(b,b)] of the pairs (a, a).
-        pairs = chi_s_data["pair_index"]
-        dens = np.flatnonzero(pairs[:, 0] == pairs[:, 1])
-        chi_s = chi_s[:, :, dens[:, None], dens[None, :]]
-
-    sigma_data = load_npz(os.path.join(output_dir, "sigma.npz"))
-    sigma = sigma_data["sigma"]
-
-    # Determine shape from chi_s
-    nmat = chi_s.shape[0]
-    nvol = chi_s.shape[1]
-    nd = chi_s.shape[-1]
-
-    # Read shape from input.toml
-    import tomli
-    with open(os.path.join(dirpath, "input.toml"), "rb") as f:
-        config = tomli.load(f)
-    cell_shape = config["mode"]["param"]["CellShape"]
-    nx, ny, nz = cell_shape
-    norb = chi_s.shape[-1] if compact else nd // 2  # reduced: nd = norb * ns (ns=2)
-
-    label = f"{norb}-orbital" if norb > 1 else "1-orbital"
-    shape = (nx, ny, nz)
+    # Use the same orbital sum in the plot and the peak report. The
+    # spin-free samples store either one copy per spin (reduced) or
+    # orbital pairs (general). read_spin_charge handles both layouts.
+    toml = os.path.join(dirpath, "input.toml")
+    channels = read_spin_charge(toml)
+    chi_s_static = channels.chi_s_total[channels.freq.static_position].real
+    sigma = read_flex_sigma(toml).sigma
+    shape = channels.q.shape
+    nx, ny = shape[:2]
+    norb = channels.chi_s.shape[-1]
+    label = f"{norb}-orbital"
 
     # Fig 1: Spin susceptibility
     plot_spin_susceptibility(
-        chi_s, None, None, shape, norb,
+        chi_s_static, shape,
         rf"Spin susceptibility $\chi_s(\mathbf{{q}})$ ({label})",
-        os.path.join(dirpath, "chi_s.png"), density_block=compact
+        os.path.join(dirpath, "chi_s.png")
     )
 
     # Fig 2: Self-energy in k-space
@@ -314,17 +248,11 @@ def process_directory(dirpath):
     )
 
     # Print summary
-    # Find peak of chi_s
-    iv0 = nmat // 2
-    if compact:
-        chi_s_diag = chi_s[iv0].real.sum(axis=(-2, -1))   # every a, b
-    else:
-        chi_s_diag = sum(chi_s[iv0, :, a, a].real for a in range(nd))
-    q_peak = np.argmax(chi_s_diag)
+    q_peak = np.argmax(chi_s_static)
     qx_peak = (q_peak // ny) * 2.0 * np.pi / nx
     qy_peak = (q_peak % ny) * 2.0 * np.pi / ny
     print(f"  chi_s peak at q = ({qx_peak/np.pi:.2f}pi, {qy_peak/np.pi:.2f}pi), "
-          f"value = {chi_s_diag[q_peak]:.4f}")
+          f"value = {chi_s_static[q_peak]:.4f}")
 
     # Self-energy at lowest Matsubara frequency
     nblock = sigma.shape[0]
