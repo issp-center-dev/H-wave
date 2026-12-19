@@ -652,6 +652,9 @@ def solve_dynamic_so(input_dict):
     from hwave.solver.eliashberg.eigen import _resolve_spectral_shift
     from hwave.solver import so_pairing, spin_orbital
 
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys (#306)
+    input_dict = canonicalize_shape_keys(input_dict)
     t_start = time.time()
     # this IS the dynamic entry (also when eliashberg_dynamic.solve_dynamic is
     # called directly, without a frequency key): check the configuration as a

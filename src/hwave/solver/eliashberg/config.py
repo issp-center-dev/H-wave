@@ -1006,6 +1006,38 @@ def _coerce_g2_tail(value):
     return _coerce_config_bool(value, "[eliashberg] g2_tail")
 
 
+_SHAPE_KEYS = ("CellShape", "SubShape")
+
+
+def canonicalize_shape_keys(input_dict):
+    """``input_dict`` with ``CellShape`` / ``SubShape`` of ``[mode.param]`` in
+    their canonical spelling (the keys are case-insensitive), so that every
+    lookup below sees one spelling. Returns ``input_dict`` itself when it is
+    already canonical; otherwise the ``input_dict -> mode -> param`` spine is
+    shallow-copied and the caller's dictionaries are not rewritten. Two keys
+    that differ only in case raise ValueError (one would be ignored)."""
+    mode = input_dict.get("mode")
+    param = mode.get("param") if isinstance(mode, dict) else None
+    if not isinstance(param, dict):
+        return input_dict
+    fixed = {}
+    for canon in _SHAPE_KEYS:
+        group = [k for k in param if str(k).lower() == canon.lower()]
+        if len(group) > 1:
+            raise ValueError(
+                "[mode.param] {} is given more than once with different "
+                "spellings ({}); keys are case-insensitive.".format(
+                    canon, ", ".join(repr(k) for k in group)))
+        if group and group[0] != canon:
+            fixed[group[0]] = canon
+    if not fixed:
+        return input_dict
+    out = dict(input_dict)
+    out["mode"] = dict(mode)
+    out["mode"]["param"] = {fixed.get(k, k): v for k, v in param.items()}
+    return out
+
+
 def _resolve_spin_orbital_flag(input_dict):
     """Resolve [mode] enable_spin_orbital to a real boolean, strictly
     (:func:`hwave.solver.spin_orbital.resolve_flag`, the one resolver every
