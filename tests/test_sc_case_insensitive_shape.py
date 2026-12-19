@@ -64,7 +64,8 @@ class TestShapeKeysCaseInsensitive(unittest.TestCase):
             ref = sc.calc_eliashberg(self._inp(so, dynamic, tag + "_ref"))
             got = sc.calc_eliashberg(_respell(
                 self._inp(so, dynamic, tag + "_mix"), **spelling))
-        self.assertEqual(ref, got)
+        # equal up to the eigensolver's run-to-run noise (random start)
+        self.assertAlmostEqual(ref, got, delta=1e-9)
 
     def test_static(self):
         self._same(False, False)
