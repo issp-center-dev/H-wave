@@ -3496,7 +3496,8 @@ producer:
      - The ``chi0q.npz`` given with ``chi0q_mode = "load"`` carries a
        ``block_layout`` member or ``producer_stage = "flex_so_bond"``: it
        was written by the FLEX with bond channels. The file is refused
-       from its member names before any array is read. Load the chi0q of a
+       from its header (member names and the 0-d marker) before any array is
+       read. Load the chi0q of a
        spin-orbital RPA run or of a FLEX run without the bond channels, or
        use the bond-resolved path with ``bond_green``
        (:ref:`sc_so_bond_green`).

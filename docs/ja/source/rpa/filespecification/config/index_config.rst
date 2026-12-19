@@ -153,7 +153,7 @@ TOML形式
 
   **形式 :** int array型
 
-  **説明 :** box の形状 Lx, Ly, Lz を指定します。 ``hwave_sc``\ と\ ``hwave_tsweep``\ ではこのキーの大文字・小文字を区別しません（\ ``cellshape``\ は\ ``CellShape``\ として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
+  **説明 :** box の形状 Lx, Ly, Lz を指定します。\ ``hwave_sc``\ と\ ``hwave_tsweep``\ ではこのキーの大文字・小文字を区別しません（\ ``cellshape``\ は\ ``CellShape``\ として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
 
 - ``SubShape``
 

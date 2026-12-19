@@ -3243,9 +3243,9 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
        the bond model set [eliashberg] bond_channels = true with
        bond_green.``\ （\ ``enable_spin_orbital``\ のない計算では、メッセージは
        ``[eliashberg] chi0q_mode = "load"``\ で始まり、RPA または FLEX の計算を挙げます）
-     - \ ``chi0q_mode = "load"``\ に与えた\ ``chi0q.npz``\ が\ ``block_layout``\ メンバー、
+     - ``chi0q_mode = "load"``\ に与えた\ ``chi0q.npz``\ が\ ``block_layout``\ メンバー、
        または\ ``producer_stage = "flex_so_bond"``\ を持っています。ボンドチャネル付きの
-       FLEX が書いたファイルです。配列を読む前に、メンバー名だけで拒否されます。
+       FLEX が書いたファイルです。配列を読む前に、ヘッダー（メンバー名と 0 次元のマーカー）だけで拒否されます。
        スピン軌道 RPA、またはボンドチャネルなしの FLEX の chi0q を与えるか、
        ボンド分解の経路で\ ``bond_green``\ を使ってください（\ :ref:`sc_so_bond_green`\ ）。
      - ``[file.output] chi0q``\ （\ ``"load"``\ ）。FLEX の計算の
