@@ -1099,6 +1099,7 @@ def _eigenvalue_leg(run):
                 sigma_shift=run.eli_param.get("sigma_shift"),
                 spectral_shift=run.eigen_spectral_shift)
         else:
+            analysis_info = {}
             run.eigenvalues_eig, run.eigenvectors_eig = _solve_eigenvalue(
                 run.Vs_q, run.G2, run.norb, run.Nx, run.Ny, run.Nz,
                 num_eigenvalues=run.num_eigenvalues,
@@ -1106,6 +1107,7 @@ def _eigenvalue_leg(run):
                 sigma_shift=run.eli_param.get("sigma_shift"),
                 spectral_shift=run.eigen_spectral_shift,
                 operator=run.kernel_operator,
+                info_out=analysis_info,
             )
         # The kernel preserves parity; promote the eigenpairs whose gap has the
         # requested channel parity (singlet even / triplet odd). On the
@@ -1126,7 +1128,8 @@ def _eigenvalue_leg(run):
                 _channel_eigenpairs(run.eigenvalues_eig, run.eigenvectors_eig,
                                     op_static, (run.norb, run.norb, run.Nx, run.Ny, run.Nz),
                                     run.parity_channel, run.num_eigenvalues,
-                                    spectral_shift=run.eigen_spectral_shift)
+                                    spectral_shift=run.eigen_spectral_shift,
+                                    selection=analysis_info.get("selection"))
             run.channel_found_flag = bool(channel_found
                                       and run.analysis_note is not None)
             if not channel_found:
