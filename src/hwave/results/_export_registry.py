@@ -38,7 +38,7 @@ from typing import Callable, Optional
 import numpy as np
 
 from hwave.results._frozen import _freeze
-from hwave.results.errors import ResultsError
+from hwave.results.errors import ResultsError, UnsupportedLayoutError
 from hwave.results.chi import _LAYOUTS, read_chi0q, read_chiq, read_spin_charge
 from hwave.results.flex import read_bond_archive_summary, read_flex_green, read_flex_sigma
 from hwave.results.pairing import read_pairing_eigenvalues, read_pairing_gap
@@ -779,10 +779,24 @@ def _legacy_notes(meta):
 # ---------------------------------------------------------------------------
 # RPA and FLEX extractors
 
+def _refuse_compact(sus):
+    """The export dims of a susceptibility fix four orbital legs; a compact
+    pair-space block (#394) has none, and is never padded with zeros."""
+    if sus.meta.get("chi_orbital_layout") == "pairs":
+        raise UnsupportedLayoutError(
+            "{}: a compact pair-space archive cannot be exported as a {} entry (its "
+            "orbital legs are a pair list, not four orbital axes); write the full "
+            "susceptibilities with [file.output] chi_full = true, or export "
+            "spin_charge".format(sus.source, sus.kind), path=sus.source,
+            hint="rerun with [file.output] chi_full = true")
+    return sus
+
+
 def _extract_sus(name, reader, run, options):
     entry = _BY_NAME[name]
     args = {"legacy": bool(options.legacy)}
     sus = _read(reader, run, **args)
+    _read(_refuse_compact, sus)
     dims, dims_note = _sus_dims(sus)
     rows = _Rows(entry)
     rows.add("values", sus.values, dims=dims)

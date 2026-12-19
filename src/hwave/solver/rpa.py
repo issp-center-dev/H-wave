@@ -3773,6 +3773,16 @@ class RPA:
             logger.error("read_chi0q failed: {}".format(e))
             sys.exit(1)
 
+        # a compact pair-space chi0q of general FLEX (#394) holds the same-site
+        # pair block only, never the full orbital legs this solver contracts
+        if "chi_orbital_layout" in data.files and \
+                str(data["chi_orbital_layout"]) == "pairs":
+            raise ValueError(
+                "chi0q_init file '{}' is a compact pair-space archive "
+                "(chi_orbital_layout = 'pairs'), which RPA cannot read; write the "
+                "full susceptibilities with [file.output] chi_full = true in the "
+                "FLEX run that produced it".format(file_name))
+
         # Stage 3 (design ir-matsubara-stage3.md Sec. 4): chi0q_init assumes
         # a uniform frequency grid; sparse-node files must not fall through
         # to the positional metadata handling below. (Outside the try block
