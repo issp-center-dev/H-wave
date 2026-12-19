@@ -229,6 +229,37 @@ class TestSigmaSplitRefusalsWriteNothing(unittest.TestCase):
         self.assertEqual(_run([bad, out, "--zero-static"]), 1)
         self.assertFalse(os.path.exists(out))
 
+    def test_non_finite_bare_transfer_writes_nothing(self):
+        f = self.f
+        d = f.d
+        # text form: one nan coefficient in a copy of the Transfer file
+        with open(os.path.join(_IN2, "transfer.dat")) as fh:
+            lines = fh.read().split("\n")
+        i = next(k for k, s in enumerate(lines) if len(s.split()) == 7)
+        parts = lines[i].split()
+        parts[5] = "nan"
+        lines[i] = " ".join(parts)
+        bad_txt = os.path.join(d, "nan_transfer.dat")
+        with open(bad_txt, "w") as fh:
+            fh.write("\n".join(lines))
+        out = os.path.join(d, "nan_bare_txt.npz")
+        self.assertEqual(_run([f.total, out, "--uhfk-trans-mod", f.trans_mod,
+                               "--bare-transfer", bad_txt]), 1)
+        self.assertFalse(os.path.exists(out))
+        # npz form
+        s, _ = _flex(True)
+        tab = np.array(s.ham_info.ham_trans_r).reshape(f.nvol, f.norb, f.norb)
+        tab[0, 0, 0] = complex(np.inf, 0.0)
+        bad_npz = os.path.join(d, "inf_transfer.npz")
+        np.savez(bad_npz, Transfer=tab)
+        out2 = os.path.join(d, "nan_bare_npz.npz")
+        with self.assertLogs("hwave_sigma_split", level="ERROR") as cm:
+            self.assertEqual(_run([f.total, out2, "--uhfk-trans-mod", f.trans_mod,
+                                   "--bare-transfer", bad_npz]), 1)
+        self.assertIn("--bare-transfer", cm.output[0])
+        self.assertIn("non-finite", cm.output[0])
+        self.assertFalse(os.path.exists(out2))
+
 
 if __name__ == "__main__":
     unittest.main()

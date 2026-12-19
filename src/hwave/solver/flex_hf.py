@@ -262,6 +262,9 @@ def _bare_transfer_k(transfer_file, cell_shape, norb):
                 raise ValueError("--bare-transfer {}: orbital index {} exceeds norb {} of the "
                                  "total archive (a spin-dependent Transfer file is not a bare "
                                  "one-body transfer)".format(transfer_file, orbvec, norb))
+    if not np.all(np.isfinite(tab_r)):
+        raise ValueError("--bare-transfer {}: the Transfer table holds a non-finite "
+                         "(nan or inf) coefficient".format(transfer_file))
     return (np.fft.ifftn(tab_r, axes=(0, 1, 2)) * nvol).reshape(nvol, norb, norb)
 
 

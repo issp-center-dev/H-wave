@@ -180,7 +180,7 @@ This section controls the Eliashberg solver. Key parameters:
 
   ``hwave_sc`` applies the same Transfer and Extern file checks as RPA
   (non-finite coefficients; for Extern also the orbital indices, the header
-  and Hermiticity); see the RPA interaction-file page.
+  and Hermiticity); see :doc:`/rpa/filespecification/inputfiles/interaction`.
 
   .. _sc_mean_field_band_note:
 
@@ -2997,7 +2997,8 @@ up-spin level by :math:`+h` and the down-spin level by :math:`-h` (the
   without ``enable_spin_orbital``. It does not use the
   :math:`1, \ldots, 2N` spin-orbital indices of the Transfer file; an index
   outside the physical range, a header (line 2) that declares another
-  orbital count, or a malformed header is rejected before any calculation,
+  orbital count, a malformed header, or a non-Hermitian table is rejected
+  before any calculation,
   in every ``chi0q_mode``. The operator is
   :math:`\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}`, scaled by
   ``[mode.param] coeff_extern`` (default 0.0, so the Extern file has no

@@ -174,7 +174,7 @@ Eliashberg方程式ソルバーの設定です。主なパラメータ:
      chi0q ファイルには生成時の値が記録されており、読み込み時に設定と
      食い違う場合は\ ``hwave_sc``\ が警告を出します。
 
-  ``hwave_sc``\ は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。RPA の相互作用ファイルのページを参照してください。
+  ``hwave_sc``\ は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
 
   .. _sc_mean_field_band_note:
 
@@ -2779,7 +2779,7 @@ WARNING を出します。保存された\ :math:`\chi`\ と Green 関数が整�
   :math:`1, \ldots, N`\ 、形式は\ ``enable_spin_orbital``\ を使わない場合と同じ
   Wannier90 形式です。Transfer ファイルのスピン軌道インデックス
   :math:`1, \ldots, 2N`\ は使いません。物理軌道の範囲外のインデックス、別の軌道数を
-  宣言するヘッダ（2行目）、または不正なヘッダは、どの\ ``chi0q_mode``\ でも計算の前に
+  宣言するヘッダ（2行目）、不正なヘッダ、またはエルミートでないテーブルは、どの\ ``chi0q_mode``\ でも計算の前に
   拒否されます。演算子は
   :math:`\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}`\ で、
   ``[mode.param] coeff_extern``\ 倍されます（既定値 0.0 なので、\ ``coeff_extern``\ を
