@@ -2252,6 +2252,7 @@ class TestAdmission(unittest.TestCase):
             with self.subTest(fixture=fx.name, param=param):
                 plan = _admit(_prepare_admission(fx, param=param)).plan
                 self.assertEqual(plan.layout, layout)
+                self.assertTrue(plan.static_svd_only)
                 phases = plan_phases(plan)
                 self.assertEqual(phases, set(TRACED_PHASES) | {"vertex", "chi_static"})
                 peak = max(phases, key=plan.phase_total)
