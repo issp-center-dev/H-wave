@@ -246,25 +246,15 @@ Usage rules
    number (**release note:** earlier releases skipped them without a
    message).
 
-   An Extern row whose orbital index lies outside 1 to
-   :math:`N_\text{orbital}`, and an Extern file whose header (line 2)
-   declares another orbital count, are refused in every mode, naming the
-   file, the index and the valid range (**release note:** without
-   ``mode.enable_spin_orbital`` such rows used to be ignored with a
-   warning). A non-finite (``nan`` or ``inf``) coefficient in Transfer or
-   Extern is refused when the file is read, naming the file, the row and
-   the value. The Extern table must be Hermitian,
-   :math:`H_{ab}(R) = H_{ba}(-R)^*`, to within :math:`10^{-8}` times its
-   largest absolute entry (absolute floor :math:`10^{-12}`); otherwise it
-   is refused, naming the file and the first offending
-   :math:`(R, a, b)` with both values, with or without
-   ``mode.enable_spin_orbital``.
-
    .. note::
 
       **Migration (RPA):** the geometry ``norb`` for spin-orbital input is now the
       spin-orbital count (= 2 × physical orbitals); double any pre-existing RPA
       spin-orbital ``geom.dat`` ``Norbit``.
+
+-  **Non-finite coefficients.** A Transfer or Extern coefficient that is not finite (``nan`` or ``inf``) is refused when the file is read, in every solver (RPA, FLEX, ``hwave_sc``); the error names the file, :math:`R` and the 1-based orbitals, and the value. The same Transfer check is made by UHFk and UHFr, and by the ``--bare-transfer`` file of ``hwave_sigma_split``.
+
+-  **Extern checks (every mode).** Without ``mode.enable_spin_orbital`` as well as with it, an Extern row whose orbital index lies outside 1 to :math:`N_\text{orbital}` is refused, and so is an Extern file whose header (line 2) declares an orbital count other than :math:`N_\text{orbital}`. The message names the file and the offending index and the valid range, or, for the header, the header's orbital count and :math:`N_\text{orbital}`. The Extern table must also be Hermitian, :math:`H_{ab}(R) = H_{ba}(-R)^*`, with :math:`R` evaluated modulo CellShape, to within :math:`10^{-8}` times its largest absolute entry (absolute floor :math:`10^{-12}`); otherwise it is refused, naming the file and the first offending :math:`(R, a, b)` (reported modulo CellShape) with both values. These checks run when the file is read, whatever ``coeff_extern`` is. **Release note:** without ``mode.enable_spin_orbital``, earlier releases dropped out-of-range Extern rows with a warning, did not compare the header's orbital count with :math:`N_\text{orbital}`, and did not check the Hermiticity of the table.
 
 -  **Complex coefficients in spin-orbital mode.** With
    ``mode.enable_spin_orbital = true`` every solver (RPA, FLEX and

@@ -239,6 +239,16 @@ class TestExternHermiticity(_Base):
             self._rpa(extern=rows, extern_dim=1, norb=2, so=True,
                       transfer=_chain(2), coeff_extern=1.0)
 
+    def test_wrapped_partner_accepted_end_to_end(self):
+        # R = 5 is R = 1 on the 4-cell ring and pairs with R = -1: Hermitian
+        # only after wrapping modulo CellShape (a literal reading refuses)
+        rows = [(5, 0, 0, 1, 1, 0.3, 0.0), (-1, 0, 0, 1, 1, 0.3, 0.0)]
+        self._rpa(extern=rows, coeff_extern=1.0)
+        rows = [(5, 0, 0, 1, 1, 0.3, 0.0), (-1, 0, 0, 1, 1, 0.31, 0.0)]
+        with self.assertRaisesRegex(ValueError, r"not Hermitian.*modulo "
+                                    r"CellShape=\(4, 1, 1\)"):
+            self._rpa(extern=rows, coeff_extern=1.0)
+
     def test_tolerance_is_relative(self):
         big = 10.0
         ok = [(0, 0, 0, 1, 1, big, 0.0), (1, 0, 0, 1, 1, 0.5, 0.0),
@@ -279,6 +289,51 @@ class TestHwaveScReaders(_Base):
              [(0, 0, 0, 1, 1, "nan", 0.0)], "Extern")
         with self.assertRaisesRegex(ValueError, "extern.dat.*non-finite"):
             sc_io._read_so_extern(self._inp(True), 1)
+
+
+class TestHwaveScScalarCellShape(unittest.TestCase):
+    """A scalar ``CellShape`` (a one-dimensional cell) reaches the Extern
+    check of both spin-orbital hwave_sc entries as a refusal of the file,
+    not as a TypeError."""
+
+    def _inp(self, d, frequency):
+        import tests.test_so_zeeman_route as Z
+        files = Z._sc_model(d, extern_rows=[(1, 0, 0, 1, 1, 0.3, 0.0)])
+        eli = {"chi0q_mode": "calc"}
+        if frequency == "dynamic":
+            eli = {"frequency": "dynamic", "num_eigenvalues": 4,
+                   "spectral_shift": "auto"}
+        inp = Z._sc_input(d, files, eli=eli, nmat=8)
+        inp["mode"]["param"]["CellShape"] = 4
+        inp["mode"]["param"]["SubShape"] = [1]
+        return inp
+
+    def _check(self, frequency):
+        import hwave.sc as sc
+        d = tempfile.mkdtemp(prefix="inchk_sc_")
+        try:
+            with _quiet(), self.assertRaisesRegex(ValueError,
+                                                  "extern.dat.*not Hermitian"):
+                sc.calc_eliashberg(self._inp(d, frequency))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_static_reader(self):
+        # the static entry itself unpacks CellShape as a 3-sequence after
+        # its own normalisation (static._read_mode_params, pre-existing), so
+        # the shared reader is exercised directly
+        from hwave.solver.eliashberg import io as sc_io
+        d = tempfile.mkdtemp(prefix="inchk_sc_")
+        try:
+            inp = self._inp(d, "static")
+            with self.assertRaisesRegex(ValueError,
+                                        "extern.dat.*not Hermitian"):
+                sc_io._read_so_extern(inp, 2)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_dynamic(self):
+        self._check("dynamic")
 
 
 class TestHelpers(unittest.TestCase):

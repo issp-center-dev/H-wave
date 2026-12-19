@@ -63,7 +63,8 @@ class QLMSInput():
                     if not np.isfinite(complex(v)):
                         raise ValueError(
                             "Transfer in {} declares a non-finite coefficient "
-                            "at row {}: {}".format(file_name, row, v))
+                            "at entry indices (i, s1, j, s2) = {}: {}".format(
+                                file_name, row, v))
             return data
         else:
             return None

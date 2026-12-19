@@ -1157,6 +1157,8 @@ def _read_so_extern(input_dict, norb_phys):
     from hwave.solver.declarations import validate_extern_hermitian
     _cell = (input_dict.get("mode", {}).get("param", {}) or {}).get("CellShape")
     if _cell is not None:
+        # a scalar CellShape is a one-dimensional cell (as in the entries)
+        _cell = list(_cell) if isinstance(_cell, (list, tuple)) else [_cell]
         _cell = tuple(int(x) for x in _cell) + (1,) * (3 - len(_cell))
     validate_extern_hermitian(table, source=file_name, cell_shape=_cell)
     logger.info("Reading Extern from {} ({} physical orbitals)".format(

@@ -334,12 +334,14 @@ def validate_extern_hermitian(table, source="", cell_shape=None):
             raise ValueError(
                 "Extern{} is not Hermitian: H_ab(R) = {} at R={} orbitals "
                 "({}, {}), but the partner H_ba(-R) at R={} orbitals ({}, "
-                "{}) is {}{} (expected conj = {}; tolerance {:g}). Declare "
+                "{}) is {}{} (expected conj = {}; tolerance {:g}){}. Declare "
                 "both directions of every entry: H_ab(R) = "
                 "conj(H_ba(-R)).".format(
                     where, v, tuple(irvec), a + 1, b + 1, rkey[0], b + 1,
                     a + 1, partner, "" if rkey in table else " (absent)",
-                    v.conjugate(), tol))
+                    v.conjugate(), tol,
+                    "" if cell is None else
+                    " (R reduced modulo CellShape={})".format(cell)))
 
 
 def validate_hermitian_closure(itype, table, source=""):

@@ -252,6 +252,8 @@ def _bare_transfer_k(transfer_file, cell_shape, norb):
     else:
         from hwave.qlmsio.wan90 import read_w90
         table = read_w90(str(transfer_file))
+        from hwave.solver.declarations import validate_finite_one_body
+        validate_finite_one_body("Transfer", table, source=str(transfer_file))
         tab_r = np.zeros((nx, ny, nz, norb, norb), dtype=np.complex128)
         for (irvec, orbvec), v in table.items():
             if orbvec[0] < norb and orbvec[1] < norb:

@@ -370,7 +370,7 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 
 .. literalinclude:: ../sample/1orb/transfer.dat
 
-正方格子上の最近接 (:math:`t = 1.0`) および次近接 (:math:`t' = 0.5`) ホッピング。
+正方格子上の最近接 (:math:`t = 1.0`) および次近接 (:math:`t' = 0.5`) ホッピング。FLEX は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。RPA の相互作用ファイルのページを参照してください。
 
 **オンサイト相互作用** (``coulombintra.dat``):
 
