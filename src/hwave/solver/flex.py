@@ -358,6 +358,7 @@ class FLEX(RPA):
         # FLEX-specific parameters
         self._init_flex_param()
         self._install_phase_b_keys()
+        self._init_pair_space()
         self._install_pairing_controls(eliashberg_param)
 
     # ------------------------------------------------------------------
@@ -1070,9 +1071,33 @@ class FLEX(RPA):
         self._so_spinful = True
         self._keep_spinful = True
 
+    #: the same-site pair space of the general scheme (#394); None means all
+    #: norb**2 pairs. Nothing consumes it yet.
+    _pair_space = None
+
+    def _init_pair_space(self):
+        """``self._pair_space`` from ``flex_pair_space``: the same-site pairs
+        of the general scheme, or None (spin-orbital, bond gate, reduced
+        scheme, ``"full"``, or when every pair is on one site). Runs after
+        the Phase B keys are installed because the bond gate is read there."""
+        self._pair_space = None
+        if (self.flex_pair_space == "full" or self._so_spinful
+                or getattr(self, "enable_spin_orbital", False)
+                or getattr(self, "longitudinal_bond_channels", False)
+                or self.calc_scheme == "reduced"):
+            return
+        from hwave.solver.pair_space import build_pair_space
+        ps = build_pair_space(self.ham_info, self.lattice, self.norb)
+        if not ps.is_full:
+            self._pair_space = ps
+
     def _init_flex_param(self):
         """Initialize FLEX-specific parameters."""
         logger.debug(">>> FLEX._init_flex_param")
+
+        from hwave.solver.pair_space import resolve_mode as _pair_space_mode
+        self.flex_pair_space = _pair_space_mode(
+            self.param_mod.get("flex_pair_space", "auto"))
 
         # #167: FLEX has no transverse channel, so ring+ladder is invalid
         # for every scheme that reaches FLEX's own logic -- rejected here as
