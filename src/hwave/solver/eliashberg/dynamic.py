@@ -2996,7 +2996,10 @@ def solve_dynamic(input_dict):
         _compute_vertices_flex,
         _nonbond_site,
         _reject_reduced_flex_unsupported)
-    from hwave.solver.eliashberg.io import _read_interaction_files, _preflight_refuse_so_archives
+    from hwave.solver.eliashberg.io import (_read_interaction_files,
+                                            _preflight_refuse_so_archives,
+                                            _archive_pair_space,
+                                            _require_vertex_in_pair_space)
 
     # spin-orbital mode has its own solver (issue #284); solve_dynamic is
     # publicly callable, so route a direct call there too (its configuration
@@ -3091,12 +3094,22 @@ def solve_dynamic(input_dict):
     kx_array = np.linspace(0, 2.0 * np.pi, Nx, endpoint=False)
     ky_array = np.linspace(0, 2.0 * np.pi, Ny, endpoint=False)
     kz_array = np.linspace(0, 2.0 * np.pi, Nz, endpoint=False)
-    _check_nonbond_offsite(interactions, "hwave_sc dynamic (bond_channels = false)",
-                           _nonbond_site(input_dict, norb))
     # a spin-orbital archive is refused before the k-space table is built (#271)
     _preflight_refuse_so_archives(input_dict, "flex")
+    # a compact pair-space archive (#394) brings the site labels that split
+    # the locality of the interaction
+    input_dict, pair_space = _archive_pair_space(input_dict, "flex", norb)
+    _check_nonbond_offsite(interactions, "hwave_sc dynamic (bond_channels = false)",
+                           _nonbond_site(input_dict, norb))
     inter_k = _build_interaction_k_for_sites(kx_array, ky_array, kz_array,
                                              interactions, norb, input_dict)
+    if pair_space is not None:
+        # a compact pair-space archive (#394): the vertex must stay on its
+        # pairs (checked before any archive payload is read)
+        from hwave.solver.eliashberg.vertex import _build_sc_matrices_all_q
+        _require_vertex_in_pair_space(
+            _build_sc_matrices_all_q(inter_k, norb, Nx, Ny, Nz), pair_space,
+            "hwave_sc dynamic (chi0q_mode = flex)")
 
     # --- IR frequency axes: built before the archives are read, so that the
     #     memory guard can size the stages after the fit on the run's nodes

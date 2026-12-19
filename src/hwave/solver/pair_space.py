@@ -63,6 +63,16 @@ def build_pair_space(ham_info, lattice, norb):
     n_sites = int(base.max()) + 1
     orb = np.arange(norb, dtype=np.int64)
     labels = (orb // norb_orig) * n_sites + base[orb % norb_orig]
+    return from_site_labels(labels)
+
+
+def from_site_labels(labels):
+    """The pair space of the orbitals carrying the site labels ``labels``
+    (one per orbital): every pair ``(a, b)`` with ``labels[a] ==
+    labels[b]``, in ascending flat order ``a * norb + b``."""
+    labels = np.asarray(labels, dtype=np.int64)
+    norb = int(labels.shape[0])
+    orb = np.arange(norb, dtype=np.int64)
     a, b = np.meshgrid(orb, orb, indexing="ij")
     keep = labels[a] == labels[b]
     pairs = np.stack([a[keep], b[keep]], axis=1).astype(np.int64)
