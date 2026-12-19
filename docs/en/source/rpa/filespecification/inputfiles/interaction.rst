@@ -242,9 +242,23 @@ Usage rules
    :math:`N_\text{orbital}` are taken into account.
    Extern uses physical orbital indices (1 to :math:`N_\text{orbital}`) in
    every mode. With ``mode.enable_spin_orbital = false``, the ignored
-   entries of Transfer and of Extern are reported with one warning per
-   file, with their number (**release note:** earlier releases skipped them
-   without a message).
+   entries of Transfer are reported with one warning per file, with their
+   number (**release note:** earlier releases skipped them without a
+   message).
+
+   An Extern row whose orbital index lies outside 1 to
+   :math:`N_\text{orbital}`, and an Extern file whose header (line 2)
+   declares another orbital count, are refused in every mode, naming the
+   file, the index and the valid range (**release note:** without
+   ``mode.enable_spin_orbital`` such rows used to be ignored with a
+   warning). A non-finite (``nan`` or ``inf``) coefficient in Transfer or
+   Extern is refused when the file is read, naming the file, the row and
+   the value. The Extern table must be Hermitian,
+   :math:`H_{ab}(R) = H_{ba}(-R)^*`, to within :math:`10^{-8}` times its
+   largest absolute entry (absolute floor :math:`10^{-12}`); otherwise it
+   is refused, naming the file and the first offending
+   :math:`(R, a, b)` with both values, with or without
+   ``mode.enable_spin_orbital``.
 
    .. note::
 

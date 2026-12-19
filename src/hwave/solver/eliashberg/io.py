@@ -1087,6 +1087,8 @@ def _read_interaction_files(input_dict):
             "Transfer format ({}/{}) yet. {}".format(
                 transfer_file, spin_marker[0], spin_marker[1], hint))
     hr = wan90.read_w90(transfer_file)
+    from hwave.solver.declarations import validate_finite_one_body
+    validate_finite_one_body("Transfer", hr, source=transfer_file)
 
     interaction_types = ["CoulombIntra", "CoulombInter", "Hund", "Exchange",
                         "Ising", "PairLift", "PairHop"]
@@ -1152,6 +1154,11 @@ def _read_so_extern(input_dict, norb_phys):
     table = wan90.read_w90(file_name)
     spin_orbital.check_extern_indices(table, norb_phys, file_name,
                                       declared_norb=dim)
+    from hwave.solver.declarations import validate_extern_hermitian
+    _cell = (input_dict.get("mode", {}).get("param", {}) or {}).get("CellShape")
+    if _cell is not None:
+        _cell = tuple(int(x) for x in _cell) + (1,) * (3 - len(_cell))
+    validate_extern_hermitian(table, source=file_name, cell_shape=_cell)
     logger.info("Reading Extern from {} ({} physical orbitals)".format(
         file_name, norb_phys))
     return table, file_name
