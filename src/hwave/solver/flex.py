@@ -17,6 +17,7 @@ from typing import Optional
 
 import contextlib
 import os
+import weakref
 import numpy as np
 from requests.structures import CaseInsensitiveDict
 from .base import (ParamDict, check_scf_status_path, npz_path,
@@ -50,6 +51,54 @@ from .spin_orbital import spinful_one_body as _spinful_one_body
 from .spin_orbital import spinful_term as _spinful_term
 from . import flex_diagnostics as _diag
 from . import threaded as _threaded
+
+
+#: every FLEX solver that is still referenced somewhere in this process (a
+#: weak set: it never keeps one alive). ``resident_solver_bytes`` reads it to
+#: report how much host memory FLEX still holds when a pairing step starts
+#: (issue #393).
+_LIVE_SOLVERS = weakref.WeakSet()
+
+
+def _host_array_bytes(obj, seen, depth):
+    """Host bytes of the numpy arrays reachable from ``obj`` through plain
+    containers and hwave objects, each buffer counted once (``seen`` holds
+    the ids of the owning arrays already counted)."""
+    if isinstance(obj, np.ndarray):
+        owner = obj
+        while isinstance(owner.base, np.ndarray):
+            owner = owner.base
+        if id(owner) in seen:
+            return 0
+        seen.add(id(owner))
+        return int(owner.nbytes)
+    if depth <= 0:
+        return 0
+    if isinstance(obj, dict):
+        items = list(obj.values())
+    elif isinstance(obj, (list, tuple, set, frozenset)):
+        items = list(obj)
+    elif type(obj).__module__.startswith("hwave.") and hasattr(obj, "__dict__"):
+        if id(obj) in seen:
+            return 0
+        seen.add(id(obj))
+        items = list(vars(obj).values())
+    else:
+        return 0
+    return sum(_host_array_bytes(x, seen, depth - 1) for x in items)
+
+
+def resident_solver_bytes():
+    """Host bytes of the numpy arrays held by the FLEX solvers that are still
+    referenced in this process (0 when none is). A measurement of what is
+    alive now, not an estimate: ``hwave_tsweep`` drops its solver before the
+    Eliashberg step of a rung, so this is 0 there (issue #393)."""
+    seen = set()
+    total = 0
+    for solver in list(_LIVE_SOLVERS):
+        seen.add(id(solver))
+        total += sum(_host_array_bytes(v, seen, 4) for v in list(vars(solver).values()))
+    return total
 
 
 def _all_finite(arr):
@@ -295,6 +344,7 @@ class FLEX(RPA):
     @do_profile
     def __init__(self, param_ham, info_log, info_mode, eliashberg_param=None):
         logger.debug(">>> FLEX.__init__")
+        _LIVE_SOLVERS.add(self)
 
         # Phase B (#181): the raw Phase B keys are parsed BEFORE the RPA
         # base runs (refusal precedence steps 1-3 of the spec), because the

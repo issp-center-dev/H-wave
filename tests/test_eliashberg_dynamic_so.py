@@ -1082,8 +1082,10 @@ class TestMemoryEstimate(unittest.TestCase):
         self.assertGreaterEqual(
             dso.estimate_memory_bytes(nd, Nk, nmat, "eigenvalue", 10, "flex"),
             2 * T_ + 16 * 25 * (n // 2))
-        # larger than the non-spin-orbital dynamic estimate at the same nd
-        self.assertGreater(need, dyn.estimate_memory_bytes(nd, Nk, nmat))
+        # at the same tensor size, below the on-site (non-spin-orbital)
+        # estimate: this path transforms the vertex slab by slab, the on-site
+        # one holds three full transform buffers (issue #393)
+        self.assertLess(need, dyn.estimate_memory_bytes(nd, Nk, nmat))
         with self.assertRaises(MemoryError):
             dso.check_memory(need, 1.0)
         dso.check_memory(need, 0)
