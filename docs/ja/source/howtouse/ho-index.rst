@@ -224,9 +224,12 @@
       読みます。\ ``legacy=True``\ が必要な FLEX のファイルは、それを受け付ける
       そのファイルの読み込み関数（例えばスキーマ 2 のボンドアーカイブでは
       ``read_bond_archive_summary``\ ）を示すヒントつきで拒否されます。
-    - **hwave_sc のキーの大文字・小文字。** ``hwave_sc``\ の読み込み関数は
-      ``[mode.param]``\ のキー\ ``T``\ 、\ ``Nmat``\ 、\ ``CellShape``\ 、
-      ``SubShape``\ を、\ ``hwave_sc``\ と同じくこの表記どおりに参照します。
+    - **hwave_sc のキーの大文字・小文字。** ``hwave_sc``\ 、\ ``hwave.results``\ 、
+      ``hwave_tsweep``\ は\ ``[mode.param]``\ のキー\ ``CellShape``\ と\ ``SubShape``\ を
+      大文字・小文字を区別せずに読みます（\ ``hwave_sc``\ と\ ``hwave_tsweep``\ は、
+      どちらかを表記を変えて二度書いたファイルを拒否します）。\ ``hwave_sc``\ の読み込み関数は
+      ``[mode.param]``\ のキー\ ``T``\ 、\ ``Nmat``\ 、\ ``filling``\ を、
+      ``hwave_sc``\ と同じくこの表記どおりに参照します。
       ``[eliashberg]``\ のキーも表記どおりに参照しますが、スピン軌道の計算では
       大文字・小文字を区別しません。表記の異なるキーは\ ``hwave_sc``\ と同じく
       使われず、\ ``run.meta["ignored_keys"]``\ に記録されるかエラーで示されます。

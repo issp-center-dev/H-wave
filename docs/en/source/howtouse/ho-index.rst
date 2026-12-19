@@ -236,11 +236,14 @@ Basic usage
     files only: a FLEX file that needs ``legacy=True`` is refused with a hint
     naming the reader of that file that takes it (e.g.
     ``read_bond_archive_summary`` for a bond archive of schema 2).
-  - **Key case of hwave_sc.** The ``hwave_sc`` readers look up the
-    ``[mode.param]`` keys ``T``, ``Nmat``, ``CellShape`` and ``SubShape``
-    with this exact case, as ``hwave_sc`` does, and the ``[eliashberg]``
-    keys with their exact case too, except in spin-orbital runs, where case
-    is ignored. A key in another case is not used, as in ``hwave_sc``, and is
+  - **Key case of hwave_sc.** ``hwave_sc``, ``hwave.results`` and
+    ``hwave_tsweep`` read the ``[mode.param]`` keys ``CellShape`` and
+    ``SubShape`` case-insensitively (``hwave_sc`` and ``hwave_tsweep`` refuse
+    a file that writes one of them twice in different case). The
+    ``hwave_sc`` readers look up the ``[mode.param]`` keys ``T``, ``Nmat``
+    and ``filling`` with their exact case, as ``hwave_sc`` does, and the
+    ``[eliashberg]`` keys with their exact case too, except in spin-orbital
+    runs, where case is ignored. A key in another case is not used, as in ``hwave_sc``, and is
     reported in ``run.meta["ignored_keys"]`` or named in the error.
     ``run.param`` follows the same rule for a mode no solver has (such as
     ``mode = "SC"``), whose only reader is ``hwave_sc``; for the solver modes
