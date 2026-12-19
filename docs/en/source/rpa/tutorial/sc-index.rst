@@ -2083,15 +2083,19 @@ uniform-grid solve are
 
 :math:`E` counts the vectors of the eigen solver, as the largest over the
 paths the settings allow (which one runs is decided inside the solve). With
-``num_eigenvalues`` :math:`= k`, ARPACK's basis
-:math:`n_{cv} = \max(2k+1, 20)` and the 6 work vectors of one kernel
-application: arnoldi (the default) holds at most :math:`k + 1 + \max(n_{cv}
-+ 10, n_{cv} + k + 5, 31)` vectors (the re-solve for the largest real part
-keeps the first :math:`k` vectors; 31 is its spectral-radius probe for six
-eigenvalues), e.g. 47 for :math:`k = 10` and 34 for :math:`k = 2`;
-``solver_mode = "iteration"`` holds 13; the shift-invert methods hold
-:math:`n_{cv} + 12` plus the inner solver's workspace (GMRES 26, LGMRES 80,
-BiCGSTAB 8). When the operator has at most 2000 dimensions, the dense
+``num_eigenvalues`` :math:`= k` and the 6 work vectors of one kernel
+application, one ARPACK solve for :math:`m` eigenvalues holds
+:math:`A(m) = \max(n_{cv} + 11, X)` vectors, with the basis
+:math:`n_{cv} = \max(2m+1, 20)` and its extraction of the eigenvectors
+:math:`X = n_{cv} + m + 5` (scipy 1.17 and later) or :math:`X = 2 n_{cv} + 5`
+(earlier releases, which keep a second basis while extracting; measured on
+scipy 1.15 and 1.16). Arnoldi (the default) holds at most
+:math:`k + 1 + \max(A(k), A(6))` vectors (the re-solve for the largest real
+part keeps the first :math:`k` vectors; :math:`A(6)` is its spectral-radius
+probe), e.g. 47 for :math:`k = 10` and 34 for :math:`k = 2` (58 and 48 with
+scipy before 1.17); ``solver_mode = "iteration"`` holds 13; the shift-invert
+methods hold :math:`n_{cv} + 13` plus the inner solver's workspace (GMRES 26,
+LGMRES 80, BiCGSTAB 8). When the operator has at most 2000 dimensions, the dense
 fallback of a failed ARPACK solve (:math:`4n` vectors of length :math:`n`, at
 most about 244 MiB) is counted too. Every stage adds the S and C matrices,
 the two static slices of the pole check and 1 MiB.
@@ -2114,8 +2118,9 @@ output stage for IR-native archives with a large ``Nmat``.
 
 Measured with ``tracemalloc`` (1 to 4 orbitals; uniform, IR and IR-native
 archives; arnoldi with ``num_eigenvalues`` 2 and 10, the re-solve for the
-largest real part, shift-invert, iteration), the estimate lies between 1.0
-and about 1.3 times the measured peak. It is known to be higher in two
+largest real part, shift-invert, iteration) on scipy 1.15.3 with numpy 2.2.6
+and on scipy 1.17.1 with numpy 1.26.4 and 2.4.6, the estimate lies between
+1.0 and about 1.35 times the measured peak. It is known to be higher in two
 cases: a kernel that conserves the channel's frequency parity (e.g. one
 orbital) is solved on the projected sector, where the estimate can be about
 twice the peak; and small IR runs, where the dense-fallback term (at most
@@ -2124,7 +2129,8 @@ about 244 MiB) dominates.
 For a 4-orbital model with :math:`16 \times 16 \times 4` k points and
 ``Nmat = 2048``, :math:`T_4 = 8` GiB: the stages are load 20.52, vertex 24.52,
 pair bubble 17.02, transform 40.52 and eigen solve 40.02 GiB (default arnoldi,
-``num_eigenvalues = 10``), so the transform stage is the peak at 40.52 GiB.
+``num_eigenvalues = 10``), so the transform stage is the peak at 40.52 GiB;
+with scipy before 1.17 the eigen solve, 45.52 GiB, is the peak.
 The FLEX step's own peak depends on the scheme and the options; measure it
 once on one case (the job's maximum resident memory, e.g.
 ``resources_used.mem`` of PBS or ``MaxRSS`` of Slurm's ``sacct``) rather than

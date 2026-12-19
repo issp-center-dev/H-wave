@@ -343,7 +343,7 @@ def test_per_case_memory_line_so(monkeypatch, caplog):
 # the estimate follows the measured stages of the on-site dynamic solve
 # ---------------------------------------------------------------------------
 
-def test_estimate_formula_pinned_by_hand():
+def test_estimate_formula_pinned_by_hand(monkeypatch):
     """norb = 2, Nk = 64, Nmat = 1024, a spin-orbital (reduced FLEX) archive
     (nd = 2 norb = 4), default solver settings (eigenvalue, arnoldi,
     num_eigenvalues = 10). T4 = 16 * 2^4 * 64 * 1024 bytes = 16 MiB, one gap
@@ -351,16 +351,20 @@ def test_estimate_formula_pinned_by_hand():
 
     * load: chi_s, chi_c expanded (2 T4), both raw archives (2 * T4), G: 4.25 T4
     * vertex 3.25 T4, pair bubble 2.5 T4, transform 5 T4 + g = 5.25 T4
-    * eigen: ncv(10) = 21, ncv(6) = 20, kernel work 6; ARPACK(10) =
-      max(21 + 4 + 6, 21 + 10 + 5) = 36, ARPACK(6) = max(20 + 4 + 6,
-      20 + 6 + 5) = 31; the re-solve for the largest real part holds the
-      first 10 vectors and its start vector: 10 + 1 + 36 = 47 vectors;
-      with the start gap, 2 T4 + 48 g = 14 T4.
+    * eigen, scipy >= 1.17: ncv(10) = 21, ncv(6) = 20, kernel work 6;
+      ARPACK(10) = max(21 + 5 + 6, 21 + 10 + 5) = 36, ARPACK(6) =
+      max(20 + 5 + 6, 20 + 6 + 5) = 31; the re-solve for the largest real
+      part holds the first 10 vectors and its start vector: 10 + 1 + 36 = 47
+      vectors; with the start gap, 2 T4 + 48 g = 14 T4.
+    * eigen, scipy < 1.17 (its ARPACK extraction holds a second basis,
+      2 ncv + 5): ARPACK(10) = max(32, 47) = 47, so 10 + 1 + 47 = 58 vectors,
+      2 T4 + 59 g.
     """
     T4 = 16 * 2 ** 4 * 64 * 1024
     # every stage: S, C and the two static slices (4 x 16 x 2^4 x 64 bytes)
     # plus 1 MiB
     small = 4 * 16 * 2 ** 4 * 64 + 2 ** 20
+    monkeypatch.setattr(ed, "_arpack_extraction_copies_basis", lambda: False)
     stages = ed.dynamic_memory_stages(2, 64, 1024, raw_nd=4)
     assert stages["load"] == int(4.25 * T4) + small
     assert stages["vertex"] == int(3.25 * T4) + small
@@ -372,13 +376,31 @@ def test_estimate_formula_pinned_by_hand():
     it = ed.dynamic_memory_stages(2, 64, 1024, raw_nd=4,
                                   eli_param={"solver_mode": "iteration"})
     assert it["eigen solve"] == 2 * T4 + (1 + 13) * T4 // 4 + small
-    # shift-invert with GMRES: start vector, ARPACK basis ncv + 4, the GMRES
+    # shift-invert with GMRES: start vector, ARPACK basis ncv + 5, the GMRES
     # workspace (26 vectors including its operator output) and the kernel
     # work plus the two vectors of the shifted operator
     si = ed.dynamic_memory_stages(2, 64, 1024, raw_nd=4, eli_param={
         "eigenvalue_method": "shift-invert-gmres", "num_eigenvalues": 2})
-    assert si["eigen solve"] == (2 * T4 + (1 + 1 + 20 + 4 + 25 + 6 + 2) * T4 // 4
+    assert si["eigen solve"] == (2 * T4 + (1 + 1 + 20 + 5 + 25 + 6 + 2) * T4 // 4
                                  + small)
+    # the older ARPACK keeps a second basis during the extraction
+    monkeypatch.setattr(ed, "_arpack_extraction_copies_basis", lambda: True)
+    old = ed.dynamic_memory_stages(2, 64, 1024, raw_nd=4)
+    assert old["eigen solve"] == 2 * T4 + 59 * T4 // 4 + small
+    old_si = ed.dynamic_memory_stages(2, 64, 1024, raw_nd=4, eli_param={
+        "eigenvalue_method": "shift-invert-gmres", "num_eigenvalues": 2})
+    assert old_si["eigen solve"] == (2 * T4 + (1 + 1 + 20 + 5 + 25 + 6 + 2) * T4 // 4
+                                     + small)  # the solve, not the extraction
+    k2 = ed.eigen_work_vectors(262144, {"num_eigenvalues": 2})
+    assert k2 == 2 + 1 + max(20 + 5 + 6, 2 * 20 + 5)      # 48
+
+
+def test_arpack_extraction_mode_follows_scipy(monkeypatch):
+    import scipy
+    for version, copies in (("1.15.3", True), ("1.16.3", True), ("1.17.0", False),
+                            ("1.17.1", False), ("2.0.0", False), ("garbage", True)):
+        monkeypatch.setattr(scipy, "__version__", version)
+        assert ed._arpack_extraction_copies_basis() is copies, version
 
 
 def _measure_random_archive(tmp_path, extra):

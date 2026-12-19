@@ -689,7 +689,8 @@ _ITERATION_EXTRA_VECS = 7
 #: Workspace of the inner linear solver of the shift-invert methods, in
 #: vectors of the operator, including the solver's own operator output (scipy
 #: defaults: GMRES restart = 20 keeps 21 Krylov vectors; LGMRES inner_m = 30
-#: plus outer_k = 3 augmentation pairs; BiCGSTAB a fixed set of 8).
+#: plus outer_k = 3 augmentation pairs; BiCGSTAB a fixed set of 8; the same
+#: on scipy 1.15.3 and 1.17.1).
 _LINEAR_SOLVER_VECS = {"gmres": 26, "lgmres": 80, "bicgstab": 8}
 #: ``_ir_compress`` fits at most this many bytes of the uniform input at once.
 _IR_COMPRESS_CHUNK = 1 << 28
@@ -698,14 +699,31 @@ _IR_COMPRESS_CHUNK = 1 << 28
 _SMALL_ALLOWANCE = 1 << 20
 
 
+def _arpack_extraction_copies_basis():
+    """Whether ``scipy.sparse.linalg.eigs`` holds a second Krylov basis while
+    it extracts the Ritz vectors: scipy releases before 1.17 (the Fortran
+    ARPACK wrapper; measured on 1.15.3 and 1.16.3, ``2 ncv + 5`` vectors) do,
+    1.17 and later (measured on 1.17.1, ``ncv + m + 5``) do not. An
+    unreadable version counts as the larger."""
+    import scipy
+    try:
+        major, minor = (int(x) for x in str(scipy.__version__).split(".")[:2])
+    except ValueError:
+        return True
+    return (major, minor) < (1, 17)
+
+
 def _arpack_vecs(m, n, work):
     """Vectors ARPACK (``scipy.sparse.linalg.eigs``) holds for ``k = m`` on an
     operator of dimension ``n`` whose application needs ``work`` vectors:
     the Krylov basis ``ncv = min(n, max(2m + 1, 20))`` (scipy's default),
-    ``workd`` (3) and the residual (1) while the operator runs, or the basis,
-    the ``m`` Ritz vectors and 5 work vectors during the extraction."""
+    ``workd`` (3), the residual (1) and the operator's input (1) while the
+    operator runs; during the extraction the basis, the ``m`` Ritz vectors
+    and 5 work vectors (``ncv + m + 5``), or with a scipy before 1.17 a
+    second basis (``2 ncv + 5``, :func:`_arpack_extraction_copies_basis`)."""
     ncv = min(n, max(2 * m + 1, 20))
-    return max(ncv + 4 + work, ncv + m + 5)
+    extract = 2 * ncv + 5 if _arpack_extraction_copies_basis() else ncv + m + 5
+    return max(ncv + 5 + work, extract)
 
 
 def eigen_work_vectors(n, eli_param=None, ir_work=None):
@@ -724,9 +742,10 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
       ``which='LM'`` solve with its start vector, the re-solve for the
       largest real part (which keeps the first ``k`` vectors and runs the
       probe, then the ``which='LR'`` solve), and the parity reordering;
-    * shift-invert: ``max(1 + A(kp), 1 + ncv(k) + 4 + (S - 1) + W + 2)`` with
-      ``S`` the inner solver's workspace (``_LINEAR_SOLVER_VECS``) and the two
-      vectors of the shifted operator;
+    * shift-invert: ``max(1 + A(kp), 1 + A'(k))`` with ``A'`` the ARPACK term
+      of the inverted operator, whose application holds ``S - 1 + W + 2``
+      vectors (``S`` the inner solver's workspace, ``_LINEAR_SOLVER_VECS``,
+      and the two vectors of the shifted operator);
 
     plus the dense fallback of a failed ARPACK solve, ``4 n`` vectors, for
     ``n <= _DENSE_FALLBACK_MAX``. The start gap (and the seed, when set) is
@@ -745,8 +764,10 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
     if method.startswith("shift-invert"):
         solver = _LINEAR_SOLVER_VECS.get(method.replace("shift-invert-", ""),
                                          max(_LINEAR_SOLVER_VECS.values()))
-        ncv = min(n, max(2 * k + 1, 20))
-        vecs = max(1 + _arpack_vecs(kp, n, W), 1 + ncv + 4 + (solver - 1) + W + 2)
+        # the ARPACK solve of the inverted operator: its basis while the
+        # inner solver runs, or its extraction (the operator is not running)
+        vecs = max(1 + _arpack_vecs(kp, n, W),
+                   1 + _arpack_vecs(k, n, (solver - 1) + W + 2))
     else:
         vecs = max(W + _PROBE_EXTRA_VECS, 1 + _arpack_vecs(k, n, W),
                    k + 1 + _arpack_vecs(kp, n, W), k + 1 + _arpack_vecs(k, n, W),
