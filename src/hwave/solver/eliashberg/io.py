@@ -372,7 +372,7 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
     Run by the public entries before the Hamiltonian is diagonalized or any
     Green function / interaction table is built, so a refusal costs nothing.
     Opens each archive that the non-spin-orbital run will read (the chi0q for
-    ``chi0q_mode = "load"``, the FLEX chi_s/chi_c for ``"flex"``) and reads
+    ``chi0q_mode = "load"``, the FLEX chi_s/chi_c and Green file for ``"flex"``) and reads
     only the scalar markers. A missing file is left to the loader, whose
     error is the more specific one. The loader checks stay as defence in
     depth."""
@@ -381,9 +381,12 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
         paths = [os.path.join(output_info["path_to_output"],
                               output_info.get("chi0q", "chi0q") + ".npz")]
     elif chi0q_mode == "flex":
-        paths = list(_resolve_flex_paths(input_dict)[:2])
+        # the dressed Green file is read on this route too (#305): a
+        # spin-orbital one is refused by its markers, like the bond path's
+        paths = list(_resolve_flex_paths(input_dict))
     else:
         return
+    green_path = paths[2] if chi0q_mode == "flex" else None
     for path in paths:
         if not os.path.isfile(path):
             continue
@@ -395,7 +398,8 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
         if not hasattr(data, "files"):
             continue    # a bare .npy under an .npz name: the loader reports it
         with data:
-            _refuse_so_archive_in_non_so_mode(data, path)
+            _refuse_so_archive_in_non_so_mode(
+                data, path, check_index_convention=(path == green_path))
 
 
 def _load_chi0q(input_dict, norb=None, so_run=None):

@@ -302,6 +302,85 @@ class TestFlexMode(_Base):
         self.assertEqual(conv, "myo")
 
 
+class TestFlexModeSOGreen(_Base):
+    """The FLEX Green file of ``chi0q_mode = "flex"`` is checked like the
+    susceptibility files (#305): clean chi_s / chi_c next to a spin-orbital
+    ``green.npz`` is refused before any Green function is read."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        d = os.path.join(cls.d, "nso_flex_mixed")
+        os.makedirs(d)
+        shutil.copy(os.path.join(cls.n, "geom.dat"), d)
+        shutil.copy(os.path.join(cls.n, "transfer.dat"), d)
+        files = _write_two_orbital_non_so(d)
+        cls.mixed = _run_flex(d, files, "flex", so=False, nmat=32)
+        cls.mixed_files = files
+        cls.mixed_d = d
+        cls.clean_green = os.path.join(cls.mixed, "green_clean.npz")
+        shutil.copy(os.path.join(cls.mixed, "green.npz"), cls.clean_green)
+        shutil.copy(os.path.join(cls.flex, "green.npz"),
+                    os.path.join(cls.mixed, "green.npz"))
+
+    def _inp(self, dynamic, green="green.npz"):
+        eli = {"chi0q_mode": "flex", "solver_mode": "eigenvalue",
+               "num_eigenvalues": 4, "flex_chi_s": "chiq_s.npz",
+               "flex_chi_c": "chiq_c.npz", "flex_green": green}
+        if dynamic:
+            eli["frequency"] = "dynamic"
+        inp = _input(self.mixed_d, self.mixed_files, False, eli, nmat=32,
+                     out="flex")
+        inp["file"]["input"]["path_to_flex_output"] = self.mixed
+        return inp
+
+    def _run(self, dynamic, **kw):
+        inp = self._inp(dynamic, **kw)
+        with _quiet(), \
+                mock.patch.object(sc_io, "_load_flex_green",
+                                  side_effect=AssertionError("green read")), \
+                mock.patch.object(sc_vertex, "_build_interaction_k_for_sites",
+                                  side_effect=AssertionError("kernel built")), \
+                mock.patch.object(sc_static, "_compute_vertices_flex",
+                                  side_effect=AssertionError("kernel built")):
+            if dynamic:
+                return eliashberg_dynamic.solve_dynamic(inp)
+            return sc.calc_eliashberg(inp)
+
+    def test_static_refuses_so_green(self):
+        with self.assertRaisesRegex(
+                ValueError, r"^Green-function file .*green\.npz.*"
+                            r"spin_orbital = True.*enable_spin_orbital"):
+            self._run(False)
+
+    def test_dynamic_refuses_so_green(self):
+        with self.assertRaisesRegex(
+                ValueError, r"^Green-function file .*green\.npz.*"
+                            r"spin_orbital = True.*enable_spin_orbital"):
+            self._run(True)
+
+    def test_message_equals_the_bond_path_message(self):
+        path = os.path.join(self.mixed, "green.npz")
+        with self.assertRaises(ValueError) as bond:
+            sc_io._refuse_so_green_file(path)
+        with self.assertRaises(ValueError) as flex:
+            self._run(False)
+        self.assertEqual(str(flex.exception), str(bond.exception))
+
+    def test_index_convention_only_green_refused(self):
+        _resave(os.path.join(self.flex, "green.npz"),
+                os.path.join(self.mixed, "green_tag.npz"),
+                drop=("spin_orbital",))
+        for dynamic in (False, True):
+            with self.subTest(dynamic=dynamic):
+                with self.assertRaisesRegex(ValueError, "spin_block"):
+                    self._run(dynamic, green="green_tag.npz")
+
+    def test_clean_green_is_not_refused(self):
+        sc_io._preflight_refuse_so_archives(
+            self._inp(False, green="green_clean.npz"), "flex")
+
+
 class TestBondGreen(_Base):
     """The bond path skips the #271 preflight, so ``bond_green`` is checked
     where it is opened."""
