@@ -121,3 +121,52 @@ def resolve_mode(raw):
         return raw.strip().lower()
     raise ValueError("[mode.param] flex_pair_space must be \"auto\" or \"full\", "
                      "got {!r}".format(raw))
+
+
+def pair_transpose_index(ps):
+    """The permutation ``t`` of ``P`` under ``(a, b) -> (b, a)``:
+    ``ps.pairs[t[i]] == ps.pairs[i][::-1]``. ``P`` is closed under the
+    swap (both orbitals of a pair carry the same site label)."""
+    norb = ps.norb
+    swapped = ps.pairs[:, 1] * norb + ps.pairs[:, 0]
+    pos = np.searchsorted(ps.flat, swapped)
+    if np.any(pos >= ps.n) or np.any(ps.flat[np.minimum(pos, ps.n - 1)] != swapped):
+        raise ValueError("the pair space is not closed under (a, b) -> (b, a)")
+    return pos.astype(np.int64)
+
+
+def rebuild_full_chi(chi0_full, chi_p, U_pp, ps, sign):
+    """The full RPA susceptibility from the full bubble and the solution on
+    ``P``, for an interaction supported on ``P x P``.
+
+    The channel is ``chi = [1 + chi0 H]^-1 chi0`` with ``H = sign * U``
+    (``sign = -1`` for the spin channel, ``+1`` for the charge channel; the
+    convention of :meth:`hwave.solver.flex.FLEX._solve_channels_general`).
+    With ``H`` zero outside ``P x P``, the Dyson form ``chi = chi0 -
+    chi0 H chi`` closes on the rows ``P``::
+
+        chi_{P,:} = [1 + chi0_{PP} H_{PP}]^-1 chi0_{P,:}
+        chi       = chi0 - chi0_{:,P} H_{PP} chi_{P,:}
+
+    ``chi0_full`` is ``(nf, nvol, ...)`` whose trailing axes flatten to
+    ``(norb**2, norb**2)``; ``chi_p`` is ``(nf, nvol, n, n)``, the solution
+    on ``P``, and is written into the ``P x P`` block of the result (which
+    the formula reproduces to round-off), so the block equals the
+    restricted solve exactly. ``U_pp`` is ``(nvol, n, n)``. Returns an
+    array shaped like ``chi0_full``, on its array module."""
+    from hwave.solver import backend as _bk
+    xp = _bk.array_module_of(chi0_full)
+    shape = chi0_full.shape
+    nf, nvol = shape[0], shape[1]
+    n2 = ps.norb * ps.norb
+    c0 = chi0_full.reshape(nf, nvol, n2, n2)
+    flat = xp.asarray(ps.flat)
+    H = (float(sign) * xp.asarray(U_pp))[None]                    # (1, nvol, n, n)
+    c0_rows = c0[:, :, flat, :]                                    # (nf, nvol, n, N2)
+    c0_pp = c0_rows[:, :, :, flat]                                 # (nf, nvol, n, n)
+    lhs = xp.eye(ps.n, dtype=np.complex128) + c0_pp @ H
+    rows = xp.linalg.solve(lhs, c0_rows)                           # chi_{P,:}
+    del lhs, c0_pp
+    chi = c0 - (c0[:, :, :, flat] @ H) @ rows
+    chi[:, :, flat[:, None], flat[None, :]] = xp.asarray(chi_p)
+    return chi.reshape(shape)

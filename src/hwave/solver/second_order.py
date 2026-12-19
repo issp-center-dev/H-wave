@@ -627,6 +627,11 @@ class SecondOrderFactors:
     off_triples: tuple = ()
     A_off: tuple = None
     B_off: tuple = None
+    # issue #394: the flat pair indices (a * norb + b, ascending) of the pair
+    # subset the factors are restricted to (:func:`restrict_factors`), or None
+    # for all norb**2 pairs. With it, nd == len(pair_flat) and the density
+    # slots are the positions of the (a, a) pairs inside the subset.
+    pair_flat: object = None
 
 
 def _readonly(a):
@@ -677,6 +682,65 @@ def build_factors(split, lattice, norb, offsite=True):
     return SecondOrderFactors(norb=norb, nd=nd, nvol=nvol, triples=tuple(triples), A_on=tuple(As),
                               B_on=tuple(Bs), vpair=vpair, nbytes=nbytes,
                               off_triples=off_triples, A_off=A_off, B_off=B_off)
+
+
+def restrict_factors(factors, ps):
+    """The factor pack restricted to the pair space ``ps``
+    (:class:`hwave.solver.pair_space.PairSpace`), or ``None`` when some
+    factor reaches a pair outside ``ps`` (the caller then keeps the full
+    pack; nothing is truncated).
+
+    ``W2 = A chibar B`` restricted to ``P x P`` equals the ``P x P`` block of
+    the full kernel exactly when every on-site and off-site factor lives in
+    ``P x P``: the rows of ``A`` and the columns of ``B`` are the output
+    pairs, their inner indices the pairs of the bubble. The density arrays
+    ``vpair`` act on the ``(a, a)`` slots only, which are in every pair
+    space."""
+    from hwave.solver import pair_space as _ps
+    if factors.pair_flat is not None:
+        raise ValueError("restrict_factors: the pack is already restricted")
+    for mats in (factors.A_on, factors.B_on, factors.A_off or (), factors.B_off or ()):
+        for m in mats:
+            if not _ps.support_within(m, ps):
+                return None
+    flat = np.asarray(ps.flat, dtype=np.int64)
+    ix = (flat[:, None], flat[None, :])
+
+    def cut(m):
+        return _readonly(np.asarray(m)[..., ix[0], ix[1]])
+    nd = int(flat.size)
+    A_on = tuple(cut(a) for a in factors.A_on)
+    B_on = tuple(cut(b) for b in factors.B_on)
+    A_off = None if factors.A_off is None else tuple(cut(a) for a in factors.A_off)
+    B_off = None if factors.B_off is None else tuple(cut(b) for b in factors.B_off)
+    nbytes = 16 * (2 * len(A_on) * nd * nd
+                   + (4 * factors.nvol * factors.norb ** 2 if factors.vpair is not None else 0)
+                   + 2 * len(factors.off_triples) * factors.nvol * nd * nd)
+    return SecondOrderFactors(norb=factors.norb, nd=nd, nvol=factors.nvol,
+                              triples=factors.triples, A_on=A_on, B_on=B_on,
+                              vpair=factors.vpair, nbytes=nbytes,
+                              off_triples=factors.off_triples, A_off=A_off, B_off=B_off,
+                              pair_flat=_readonly(flat))
+
+
+def _dens_index(factors, xp):
+    """The density slots of the factors' pair axis: :func:`_dens_slice` for
+    all ``norb**2`` pairs, else the positions of ``(a, a)`` inside the pair
+    subset, in the order ``a = 0 .. norb - 1`` (an index array; the gathers
+    are then copies and the scatters fancy in-place updates)."""
+    norb = factors.norb
+    if factors.pair_flat is None:
+        return _dens_slice(norb)
+    flat = np.asarray(factors.pair_flat)
+    pos = np.searchsorted(flat, np.arange(norb) * (norb + 1))
+    return xp.asarray(pos.astype(np.int64))
+
+
+def _block(ds):
+    """The ``(dens, dens)`` index pair for the last two axes."""
+    if isinstance(ds, slice):
+        return ds, ds
+    return ds[:, None], ds[None, :]
 
 
 def _dens_slice(norb):
@@ -780,10 +844,13 @@ def _validate_batch(out_b, chibar_b, factors, work):
     They are checked BEFORE any work is done, including when ``triples`` is
     empty and no product runs at all."""
     nd = factors.nd
-    if nd != factors.norb ** 2:
+    expect_nd = (factors.norb ** 2 if factors.pair_flat is None
+                 else int(np.asarray(factors.pair_flat).size))
+    if nd != expect_nd:
         raise ValueError(
-            "accumulate_batch: the factor pack is inconsistent, nd = {} but norb^2 = {}"
-            .format(nd, factors.norb ** 2))
+            "accumulate_batch: the factor pack is inconsistent, nd = {} but {} = {}"
+            .format(nd, "norb^2" if factors.pair_flat is None else "the pair count",
+                    expect_nd))
     # The volume axis is constrained only when the pack carries an off-site
     # vertex: the on-site factors are (nd, nd) matrices broadcast over q, so
     # an on-site-only pack is usable at ANY nvol (the bond store's synthetic
@@ -904,7 +971,8 @@ def accumulate_batch(out_b, chibar_b, l0, factors, work=None):
             raise NonFiniteError("non-finite second-order kernel W2 in the frequency batch "
                                  "[{}, {})".format(l0, l0 + nb))
         return out_b
-    ds = _dens_slice(norb)
+    ds = _dens_index(factors, xp)
+    dd = _block(ds)
     vp = None
     if factors.vpair is not None:
         # A_v is the crossed entry Gamma_{(a up)(q sigma),(q sigma)(a up)} =
@@ -951,13 +1019,13 @@ def accumulate_batch(out_b, chibar_b, l0, factors, work=None):
     if vp is not None:
         # A_v chibar B_v : sum_sig (-vpair[up,sig]) chibar[dens,dens] (-vpair[sig,up]).
         # blk is a view and does not depend on sig.
-        blk = chibar_b[:, :, ds, ds]                           # (nb, nvol, norb, norb)
+        blk = chibar_b[:, :, dd[0], dd[1]]                     # (nb, nvol, norb, norb)
         X = _carve(T1, (nb, nvol, norb, norb))
         Y = _carve(T2, (nb, nvol, norb, norb))
         for sig in (UP, DN):
             xp.matmul(vp[UP, sig][None], blk, out=X)
             xp.matmul(X, vp[sig, UP][None], out=Y)
-            out_b[:, :, ds, ds] += Y
+            out_b[:, :, dd[0], dd[1]] += Y
     if not bool(xp.all(xp.isfinite(out_b))):
         raise NonFiniteError("non-finite second-order kernel W2 in the frequency batch [{}, {})"
                              .format(l0, l0 + nb))

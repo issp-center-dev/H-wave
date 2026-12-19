@@ -1072,14 +1072,19 @@ class FLEX(RPA):
         self._keep_spinful = True
 
     #: the same-site pair space of the general scheme (#394); None means all
-    #: norb**2 pairs. Nothing consumes it yet.
+    #: norb**2 pairs. Final after :meth:`_resolve_pair_space`.
     _pair_space = None
+    #: the second-order factor pack restricted to the pair space (#394)
+    _pair_factors = None
+    #: the pair transpose of the pair space as a flat (n*n,) permutation
+    _pair_tperm = None
 
     def _init_pair_space(self):
         """``self._pair_space`` from ``flex_pair_space``: the same-site pairs
         of the general scheme, or None (spin-orbital, bond gate, reduced
         scheme, ``"full"``, or when every pair is on one site). Runs after
-        the Phase B keys are installed because the bond gate is read there."""
+        the Phase B keys are installed because the bond gate is read there.
+        Each solve settles it in :meth:`_resolve_pair_space`."""
         self._pair_space = None
         if (self.flex_pair_space == "full" or self._so_spinful
                 or getattr(self, "enable_spin_orbital", False)
@@ -1090,6 +1095,83 @@ class FLEX(RPA):
         ps = build_pair_space(self.ham_info, self.lattice, self.norb)
         if not ps.is_full:
             self._pair_space = ps
+
+    def _resolve_pair_space(self):
+        """Settle the pair space of this solve (#394): build the full S/C
+        matrices, check that they and the second-order factors live in
+        ``P x P`` and cache their restrictions. When some entry reaches a
+        pair outside ``P`` the solve falls back to all ``norb**2`` pairs with
+        a WARNING; nothing is ever truncated. A no-op when no restriction
+        applies, so that path is exactly the full one."""
+        ps = self._pair_space
+        if ps is None:
+            return
+        from hwave.solver import pair_space as _psm
+        from hwave.solver import second_order as _so
+        cache = self._myo_sc_cache
+        if cache is not None and cache[0].shape[-1] == ps.n:
+            return                      # already resolved in this solve
+        Us, Uc = cache if cache is not None else self._build_myo_sc_cache()
+        factors = self._second_order_factors
+        fp = None
+        ok = bool(_psm.support_within(Us, ps)) and bool(_psm.support_within(Uc, ps))
+        if ok and factors is not None:
+            fp = _so.restrict_factors(factors, ps)
+            ok = fp is not None
+        if not ok:
+            logger.warning(
+                "general FLEX: the interaction reaches pairs outside the same-site set; "
+                "solving on all {} orbital pairs instead of {}".format(ps.norb ** 2, ps.n))
+            self._pair_space = None
+            self._pair_factors = None
+            self._pair_tperm = None
+            return
+        self._myo_sc_cache = (np.ascontiguousarray(_psm.restrict(Us, ps)),
+                              np.ascontiguousarray(_psm.restrict(Uc, ps)))
+        self._pair_factors = fp
+        t = _psm.pair_transpose_index(ps)
+        self._pair_tperm = (t[:, None] * ps.n + t[None, :]).reshape(-1)
+        logger.info("general FLEX: pair space restricted to {} of {} pairs (same-site)"
+                    .format(ps.n, ps.norb ** 2))
+
+    def _chi0_pairs(self):
+        """The ``pairs=`` argument of the general bubble: the pair rows of
+        the pair space, or None (all pairs)."""
+        if self._pair_space is None or not self._flex_general:
+            return None
+        return self._pair_space.pairs
+
+    def _active_second_order_factors(self):
+        """The host factor pack the general solve uses: the restricted one
+        on the pair space, the full one otherwise."""
+        if self._pair_space is not None and self._pair_factors is not None:
+            return self._pair_factors
+        return self._second_order_factors
+
+    def _rebuild_full_chi(self, green_scf, green0_tail, beta, chi0_p, chi_s_p, chi_c_p):
+        """The full-layout ``(chi0q, chi_s, chi_c)`` of a restricted solve
+        (#394), from the full bubble of the Green function the last
+        restricted bubble was built from and the channel solutions on ``P``
+        (:func:`hwave.solver.pair_space.rebuild_full_chi`; spin ``H = -Us``,
+        charge ``H = +Uc``, as in :meth:`_solve_channels_general`). The
+        ``P x P`` blocks are those of the restricted solve."""
+        from hwave.solver import pair_space as _psm
+        ps = self._pair_space
+        if self.use_ir:
+            chi0 = self._calc_chi0q_general_ir(green_scf, beta)
+        else:
+            chi0 = self._calc_chi0q(green_scf, green0_tail, beta)
+        assert chi0.shape[0] == 1
+        chi0 = chi0[0]
+        xp = _bk.array_module_of(chi0)
+        Us, Uc = self._myo_sc_cache
+        chi_s = _psm.rebuild_full_chi(chi0, chi_s_p, xp.asarray(Us), ps, -1.0)
+        chi_c = _psm.rebuild_full_chi(chi0, chi_c_p, xp.asarray(Uc), ps, +1.0)
+        n2 = ps.norb * ps.norb
+        flat = xp.asarray(ps.flat)
+        c0 = chi0.reshape(chi0.shape[0], chi0.shape[1], n2, n2)
+        c0[:, :, flat[:, None], flat[None, :]] = chi0_p
+        return c0.reshape(chi0.shape), chi_s, chi_c
 
     def _init_flex_param(self):
         """Initialize FLEX-specific parameters."""
@@ -1754,6 +1836,10 @@ class FLEX(RPA):
 
         self.mu = mu
 
+        # the pair space of the general scheme (#394): settled before any
+        # array moves to the device and before the first bubble
+        self._resolve_pair_space()
+
         # GPU (CuPy) execution: resolve the backend once, then move the SCF
         # loop's working arrays to the device. The eigendecomposition of H0 and
         # the initial mu search above stay on the host; from here on every
@@ -1789,7 +1875,10 @@ class FLEX(RPA):
             nfreq_f = self._ir_axF.n_freq if self.use_ir else nmat
             nfreq_b = self._ir_axB.n_freq if self.use_ir else nmat
             green_elems = nblk0 * nfreq_f * nvol * nd0**2
-            if self._flex_general:
+            if self._flex_general and self._pair_space is not None:
+                # the same-site pair space (#394): (n x n) per (freq, q)
+                vertex_elems = nfreq_b * nvol * self._pair_space.n**2
+            elif self._flex_general:
                 vertex_elems = nfreq_b * nvol * nd0**4
             else:
                 inflated_nd = (
@@ -1811,7 +1900,8 @@ class FLEX(RPA):
             # for why it is not in the shared _solve_restoring_host_attrs).
             if self._second_order_factors is not None:
                 from hwave.solver.second_order import SecondOrderFactors
-                f = self._second_order_factors
+                # the pack of this solve: restricted on the pair space (#394)
+                f = self._active_second_order_factors()
                 self._second_order_device = SecondOrderFactors(
                     norb=f.norb, nd=f.nd, nvol=f.nvol, triples=f.triples,
                     A_on=tuple(xp.asarray(a) for a in f.A_on),
@@ -1819,7 +1909,8 @@ class FLEX(RPA):
                     vpair=None if f.vpair is None else xp.asarray(f.vpair),
                     nbytes=f.nbytes, off_triples=f.off_triples,
                     A_off=None if f.A_off is None else tuple(xp.asarray(a) for a in f.A_off),
-                    B_off=None if f.B_off is None else tuple(xp.asarray(b) for b in f.B_off))
+                    B_off=None if f.B_off is None else tuple(xp.asarray(b) for b in f.B_off),
+                    pair_flat=f.pair_flat)
 
         # Step 2: Compute bare Green's function G0(k, iwn)
         if self.use_ir:
@@ -1964,11 +2055,13 @@ class FLEX(RPA):
             # density-density shortcut; general needs the full rank-6 bubble.
             if self.use_ir:
                 if self._flex_general:
-                    chi0q_raw = self._calc_chi0q_general_ir(green_scf, beta)
+                    chi0q_raw = self._calc_chi0q_general_ir(
+                        green_scf, beta, pairs=self._chi0_pairs())
                 else:
                     chi0q_raw = self._calc_chi0q_ir(green_scf, beta)
             else:
-                chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta)
+                chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta,
+                                             pairs=self._chi0_pairs())
 
             # Remove spin block dimension
             if self.spin_mode in ["spin-free", "spinful"]:
@@ -2082,6 +2175,20 @@ class FLEX(RPA):
         # frequency axis is densified back onto the run's uniform Nmat grid
         # so the output files keep their exact format (design OQ-1) and the
         # Stage-1 dynamic Eliashberg loader works unchanged.
+        if self._chi0_pairs() is not None:
+            # the restricted solve (#394): the P blocks are kept (on the
+            # output frequency axis) and the full layout is rebuilt exactly
+            # from the full bubble of the last iterate's Green function
+            chi0q_p, chi_s_p, chi_c_p = chi0q_out, chi_s, chi_c
+            chi0q_out, chi_s, chi_c = self._rebuild_full_chi(
+                green_scf, green0_tail, beta, chi0q_p, chi_s_p, chi_c_p)
+            if self.use_ir and self.write_densified:
+                chi0q_p, chi_s_p, chi_c_p = (self._ir_densify_chi(x, self._ir_axB)
+                                             for x in (chi0q_p, chi_s_p, chi_c_p))
+            self._chi0q_p = _bk.to_host(chi0q_p)
+            self._chi_s = _bk.to_host(chi_s_p)
+            self._chi_c = _bk.to_host(chi_c_p)
+            del chi0q_p, chi_s_p, chi_c_p
         if self.use_ir and self.write_densified:
             axF, axB = self._ir_axF, self._ir_axB
             sigma = self._ir_densify(sigma, axF, 1)
@@ -2997,6 +3104,7 @@ class FLEX(RPA):
         converged = False
         n_iter_done = 0
         chi0q_out = chi_s = chi_c = None
+        last_green_scf = None        # the restricted bubble's G of the last map (#394)
         # the conditioning guard's exact-decomposition counts (issue #197):
         # summed and maxed over every map of the whole run
         self._bond_guard_exact_total = 0
@@ -3134,7 +3242,11 @@ class FLEX(RPA):
                         guard_exact=self._bond_guard_exact_for_map(
                             iteration + 1, counter.count, counter.needed))
                 else:
-                    chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta)
+                    chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta,
+                                                 pairs=self._chi0_pairs())
+                    if self._chi0_pairs() is not None:
+                        # the full chi of the last map is rebuilt from it (#394)
+                        last_green_scf = green_scf
                     assert chi0q_raw.shape[0] == 1
                     chi0q_raw = chi0q_raw[0]
                     if self._so_spinful:
@@ -3345,6 +3457,15 @@ class FLEX(RPA):
                     green_info["chi0q"] = _bk.to_host(chi0q_out)
                     green_info["chiq"] = _bk.to_host(chi_s)
                 elif self.max_iter > 0:
+                    if last_green_scf is not None:
+                        # the restricted solve (#394): keep the P blocks and
+                        # publish the full layout, rebuilt exactly
+                        self._chi0q_p = _bk.to_host(chi0q_out)
+                        self._chi_s = _bk.to_host(chi_s)
+                        self._chi_c = _bk.to_host(chi_c)
+                        chi0q_out, chi_s, chi_c = self._rebuild_full_chi(
+                            last_green_scf, green0_tail, beta, chi0q_out, chi_s, chi_c)
+                        last_green_scf = None
                     self.chi_s = _bk.to_host(chi_s)
                     self.chi_c = _bk.to_host(chi_c)
                     green_info["chi0q"] = _bk.to_host(chi0q_out)
@@ -3989,7 +4110,7 @@ class FLEX(RPA):
             spatial_shape=(nx, ny, nz), scheme="reduced", workers=workers)
 
     @do_profile
-    def _calc_chi0q_general_ir(self, green_kw, beta):
+    def _calc_chi0q_general_ir(self, green_kw, beta, pairs=None):
         # General (full-vertex/MYO) counterpart of `_calc_chi0q_ir`; called
         # only on the general path (mirrors that method's `enable_reduced`
         # guard, which is why this one has no analogous check).
@@ -4002,6 +4123,12 @@ class FLEX(RPA):
         """
         nx, ny, nz = self.lattice.shape
         workers = getattr(self, "fft_workers", 1)
+        if pairs is not None:
+            # the pairs x pairs block only (the same-site pair space, #394)
+            return bubble.ir_bubble(
+                green_kw, self._ir_axF, self._ir_axB,
+                spatial_shape=(nx, ny, nz), scheme="general", workers=workers,
+                pairs=pairs)
         return bubble.ir_bubble(
             green_kw, self._ir_axF, self._ir_axB,
             spatial_shape=(nx, ny, nz), scheme="general", workers=workers)
@@ -5111,12 +5238,16 @@ class FLEX(RPA):
             reduced path; this is also the layout used internally for the S/C
             math.
         """
+        # On the same-site pair space (#394) chi0q_raw is the (nmat, nvol, n, n)
+        # P block and Us / Uc / the factors are restricted to it: chi_s,
+        # chi_c and V_eff are then P blocks too (exact, as every vertex
+        # vanishes outside P x P; see _resolve_pair_space).
         chi0q, Us, Uc = self._inflate_chi0q_and_ham_general(chi0q_raw, ham_orig)
         # the vertices _solve_channels_general hands to _solve_rpa
         self._stoner_last = self._stoner_factors(
             chi0q, (("spin", -Us), ("charge", Uc)))
         chi_s, chi_c = self._solve_channels_general(chi0q, Us, Uc)
-        factors = self._second_order_device or self._second_order_factors
+        factors = self._second_order_device or self._active_second_order_factors()
         v_eff = self._calc_veff_general(chi0q, chi_s, chi_c, Us, Uc, factors=factors)
         # chi0q / chi_s / chi_c are already in the native RPA [a,c,b,d]
         # orbital-pair convention (see _inflate_chi0q_and_ham_general), which is
@@ -5316,6 +5447,191 @@ class FLEX(RPA):
         return chi0q, ham
 
     @do_profile
+    def _build_myo_sc_cache(self):
+        """Build, cache and return the full ``(Us, Uc)`` S/C matrices of the
+        general path, ``(nvol, norb^2, norb^2)`` host arrays (see
+        :meth:`_inflate_chi0q_and_ham_general`). The refusals and the
+        once-per-solve warnings about the interaction are raised here."""
+        from hwave.solver.offsite import (
+            _OFFSITE_DENSITY_TYPES, sc_matrices_from_split,
+            split_locality)
+
+        # PairLift does not contribute to the particle-hole spin/charge
+        # (S/C) vertex: its contribution is S=C=0 (verified against the full
+        # 4-index RPA; cf. the same treatment in hwave.sc), so the MYO S/C
+        # builder correctly omits it. It is therefore physically inert here,
+        # but warn so a configured PairLift term is not silently ignored --
+        # matching the Eliashberg-path wording.
+        if "PairLift" in self.ham_info.param_ham:
+            if getattr(self, "flex_hartree_fock", False):
+                logger.warning(
+                    "PairLift is configured but does not contribute to the S/C "
+                    "pairing vertex (S=C=0); it enters only the Hartree-Fock term, "
+                    "where it vanishes on the paramagnetic density.")
+            else:
+                logger.warning(
+                    "PairLift is configured but does not contribute to the S/C "
+                    "pairing vertex (S=C=0); it is ignored in the general FLEX "
+                    "calculation.")
+
+        # OFF-SITE entries (#181, Tier 1). The interaction is split by
+        # PRE-fold locality and the two parts reach the S/C matrices
+        # differently (hwave.solver._sc_matrices_myo
+        # .build_sc_matrices_locality_split):
+        #
+        #   * on-site (R == 0) entries go through the full adjudicated
+        #     Kanamori slot map, as always;
+        #   * off-site CoulombInter / Hund / Ising enter the density
+        #     (aa,bb) slots ONLY, a == b included, as the Hartree vertex
+        #     V_ab(q). That is exactly q-representable and it is what the
+        #     RPA ring carries for them: FLEX at one iteration is MEASURED
+        #     element-complete equal to the ring for every such class
+        #     (max|diff| ~1e-15 .. 1e-13 on the test fixtures, chiq of
+        #     order 1e-1 .. 1; the tests enforce atol 1e-12, the four
+        #     registry cells 1e-14; tests/test_flex_offsite_general.py),
+        #     including under sublattice folding, where locality judged
+        #     on the folded table would have put a folded bond's Fock
+        #     crossing into the intra-supercell cross slot (1.3e-1
+        #     against the ring, and an answer that depended on SubShape).
+        #     Before the split the shared builder wrote off-site content
+        #     into the cross (ab,ab) slots -- whose particle-hole pair is
+        #     NON-local for R != 0 -- and its on-site `l1 != l3` gate
+        #     deleted the same-orbital off-site Hund/Ising outright
+        #     (2.4e-2 .. 4.6e-1 against the ring).
+        #     The exchange (Fock) crossing of an off-site term is NOT
+        #     representable by a q-only matrix and is absent here, as it
+        #     is in the ring; the solver warns once per solve (bond-
+        #     resolved treatment: #181 Tier 3).
+        #
+        # Still rejected, each for its own reason:
+        #
+        #   * off-site Exchange -- ADJUDICATED by exact diagonalization
+        #     (#181 Tier 2, tests/test_offsite_exchange_ed_longitudinal
+        #     .py): no q-representable longitudinal S/C content at all
+        #     (density slots 1e-3 against the controls' 2.0 / 1.0; a
+        #     purely imaginary J gives a numerically vanishing (< 1e-6)
+        #     longitudinal response), its longitudinal remainder is the
+        #     same non-local pair a density bond's Fock crossing is
+        #     (Tier 3), and its physics is transverse (spin-flip
+        #     response 40x larger). Accepting it would run a term with
+        #     no effect; the user decided (2026-09-03) to keep the
+        #     rejection rather than the PairLift-style inert-and-warn.
+        #   * off-site PairHop -- no local-bilinear particle-hole
+        #     regrouping exists at all (the ring drops it, #157).
+        #   * any other off-site type -- fail closed. (CoulombIntra is
+        #     on-site same-orbital by definition; the reader refuses an
+        #     off-site row under that key, #93, so it is unreachable
+        #     from file input.)
+        #   * off-site PairLift -- accepted and inert: it has no
+        #     particle-hole S/C content (vertex_table), so it is left out
+        #     of the off-site part rather than rejected.
+        # The pre-fold locality split lives in hwave.solver.offsite
+        # (one owner, shared with the RPA bond-resolved gate; #181
+        # Tier 3). It is declaration-based -- every declared off-site
+        # entry of every type comes back -- and THIS path applies the
+        # FLEX policy: off-site PairLift is inert (skipped, not
+        # listed), Exchange/PairHop are rejected, and only the density
+        # types reach the S/C builder (as their Hartree vertex).
+        split = split_locality(self.ham_info, self.lattice,
+                               site=getattr(self.ham_info, "orbital_site", None))
+        has_fold = split.has_fold
+        rejected_reason = {
+            "Exchange": (
+                "exact diagonalization finds NO q-representable "
+                "longitudinal spin/charge content for an off-site "
+                "Exchange term (GitHub issue #181, Tier 2; "
+                "tests/test_offsite_exchange_ed_longitudinal.py) -- "
+                "its physics is transverse (the local regrouping "
+                "-J S+_i S-_j is a spin-flip object, outside this "
+                "spin-free longitudinal solve; the RPA solver can "
+                "represent it only through its experimental "
+                "bond-resolved transverse channel, "
+                "calc_type='ring+ladder' with "
+                "transverse_bond_channels=true -- the plain "
+                "transverse channel rejects it too), and what "
+                "remains in the longitudinal channel is a non-local "
+                "pair (bond-resolved, Tier 3); accepting it would "
+                "give a term with no effect"),
+            "PairHop": (
+                "no local-bilinear particle-hole regrouping exists "
+                "for an inter-site pair hopping (the RPA solver drops "
+                "it, GitHub issue #157); it needs a bond-resolved "
+                "vertex (GitHub issue #181, Tier 3)"),
+        }
+        for itype in split.offsite_types:
+            if itype == "PairLift":
+                continue
+            if itype not in _OFFSITE_DENSITY_TYPES:
+                # name the DECLARED (pre-fold) displacement
+                (irvec, orbvec) = next(iter(split.offsite_prefold_tbl[itype]))
+                reason = rejected_reason.get(
+                    itype,
+                    "no q-representable off-site vertex exists "
+                    "for this type in the pair-space spin/charge "
+                    "matrices")
+                if tuple(int(x) for x in irvec) == (0, 0, 0):
+                    reason += ("; this R = 0 row joins orbitals of different "
+                               "sites ([mode.param] orbital_site), so it is "
+                               "treated as an off-site entry")
+                # No auto->reduced remediation hint here: the
+                # reduced scheme rejects Exchange and PairHop as
+                # well (no density-density content), so the hint
+                # would send the user to a second error.
+                raise ValueError(
+                    "FLEX calc_scheme='general' does not support "
+                    "an off-site '{}' entry (irvec={}, orbvec={} "
+                    "-- the declared displacement and the "
+                    "zero-based orbital pair, i.e. the file's "
+                    "orbital indices minus one{}): {}. Remove the "
+                    "off-site '{}' entries from the input to run "
+                    "FLEX; off-site CoulombInter, Hund and Ising "
+                    "are supported (as their Hartree "
+                    "vertex).".format(
+                        itype, tuple(irvec), tuple(orbvec),
+                        ", before sublattice folding"
+                        if has_fold else "", reason, itype))
+        # (Reader-bypassing internal tables only: file input
+        # rejects one-sided declarations since #93.)
+        # One-sided TABLES are fine: BOTH solvers reduce a
+        # declaration to its reversal-symmetric part (the physical
+        # coefficient of n_a(i) n_a(i+R), even in R by the site
+        # sum) -- the S/C builders since #114, and the ring's
+        # _make_ham_inter since the same reading was given to
+        # rpa.py. Measured: one-sided v and v/2 at both ends give
+        # bit-identical chiq in both solvers.
+        offsite_used = [t for t in split.offsite_types
+                        if t in _OFFSITE_DENSITY_TYPES]
+
+        if offsite_used:
+            _msg = ("FLEX calc_scheme='general' (flex_second_order = local): the direct "
+                    "skeleton and every local mixed term of the off-site entries of {} are "
+                    "exact at second order; their exchange skeleton is included only with "
+                    "longitudinal_bond_channels = true.")
+            if getattr(self, "flex_hartree_fock", False):
+                _msg += (" Their first-order exchange is carried by the "
+                         "Hartree-Fock self-energy.")
+            logger.warning(_msg.format(", ".join(sorted(offsite_used))))
+
+        no = self.norb
+        nx, ny, nz = self.lattice.shape
+
+        # S/C matrices, (nx, ny, nz, norb^2, norb^2): whole table =
+        # the reader's folded table normalised (bit-identical
+        # summation order for the old class), the two folded parts
+        # feed only their own slot roles, and the off-site part is
+        # filtered to the density types. Grid contract: see
+        # offsite.sc_matrices_from_split.
+        Us, Uc = sc_matrices_from_split(
+            split, _OFFSITE_DENSITY_TYPES, no, nx, ny, nz)
+
+        # Reshape to (nvol, norb^2, norb^2) for the downstream channel solver.
+        nvol = self.lattice.nvol
+        Us = Us.reshape(nvol, no * no, no * no)
+        Uc = Uc.reshape(nvol, no * no, no * no)
+
+        self._myo_sc_cache = (Us, Uc)
+        return self._myo_sc_cache
+
     def _inflate_chi0q_and_ham_general(self, chi0q_raw, ham_orig):
         """Pass chi0q through; build the full MYO S/C interaction matrices.
 
@@ -5412,7 +5728,10 @@ class FLEX(RPA):
         # ground truth independent of this codebase: the O(U^2) self-energy of a
         # 3-orbital exactly-diagonalized model (tests/test_flex_sopt_index_order.py).
         chi0q = chi0q_raw
-        assert chi0q.ndim == 6
+        # rank 6 on all pairs; rank 4 (nmat, nvol, n, n) on the same-site
+        # pair space (#394), whose S/C matrices the cache then holds
+        assert chi0q.ndim == 6 or (chi0q.ndim == 4 and self._pair_space is not None
+                                   and chi0q.shape[-1] == self._pair_space.n)
 
         # The MYO S/C matrices depend only on the interaction (q-resolved for
         # off-site entries, constant over q for on-site Kanamori), never on the
@@ -5421,186 +5740,8 @@ class FLEX(RPA):
         # iteration).
         cache = getattr(self, "_myo_sc_cache", None)
         if cache is None:
-            from hwave.solver.offsite import (
-                _OFFSITE_DENSITY_TYPES, sc_matrices_from_split,
-                split_locality)
-
-            # PairLift does not contribute to the particle-hole spin/charge
-            # (S/C) vertex: its contribution is S=C=0 (verified against the full
-            # 4-index RPA; cf. the same treatment in hwave.sc), so the MYO S/C
-            # builder correctly omits it. It is therefore physically inert here,
-            # but warn so a configured PairLift term is not silently ignored --
-            # matching the Eliashberg-path wording.
-            if "PairLift" in self.ham_info.param_ham:
-                if getattr(self, "flex_hartree_fock", False):
-                    logger.warning(
-                        "PairLift is configured but does not contribute to the S/C "
-                        "pairing vertex (S=C=0); it enters only the Hartree-Fock term, "
-                        "where it vanishes on the paramagnetic density.")
-                else:
-                    logger.warning(
-                        "PairLift is configured but does not contribute to the S/C "
-                        "pairing vertex (S=C=0); it is ignored in the general FLEX "
-                        "calculation.")
-
-            # OFF-SITE entries (#181, Tier 1). The interaction is split by
-            # PRE-fold locality and the two parts reach the S/C matrices
-            # differently (hwave.solver._sc_matrices_myo
-            # .build_sc_matrices_locality_split):
-            #
-            #   * on-site (R == 0) entries go through the full adjudicated
-            #     Kanamori slot map, as always;
-            #   * off-site CoulombInter / Hund / Ising enter the density
-            #     (aa,bb) slots ONLY, a == b included, as the Hartree vertex
-            #     V_ab(q). That is exactly q-representable and it is what the
-            #     RPA ring carries for them: FLEX at one iteration is MEASURED
-            #     element-complete equal to the ring for every such class
-            #     (max|diff| ~1e-15 .. 1e-13 on the test fixtures, chiq of
-            #     order 1e-1 .. 1; the tests enforce atol 1e-12, the four
-            #     registry cells 1e-14; tests/test_flex_offsite_general.py),
-            #     including under sublattice folding, where locality judged
-            #     on the folded table would have put a folded bond's Fock
-            #     crossing into the intra-supercell cross slot (1.3e-1
-            #     against the ring, and an answer that depended on SubShape).
-            #     Before the split the shared builder wrote off-site content
-            #     into the cross (ab,ab) slots -- whose particle-hole pair is
-            #     NON-local for R != 0 -- and its on-site `l1 != l3` gate
-            #     deleted the same-orbital off-site Hund/Ising outright
-            #     (2.4e-2 .. 4.6e-1 against the ring).
-            #     The exchange (Fock) crossing of an off-site term is NOT
-            #     representable by a q-only matrix and is absent here, as it
-            #     is in the ring; the solver warns once per solve (bond-
-            #     resolved treatment: #181 Tier 3).
-            #
-            # Still rejected, each for its own reason:
-            #
-            #   * off-site Exchange -- ADJUDICATED by exact diagonalization
-            #     (#181 Tier 2, tests/test_offsite_exchange_ed_longitudinal
-            #     .py): no q-representable longitudinal S/C content at all
-            #     (density slots 1e-3 against the controls' 2.0 / 1.0; a
-            #     purely imaginary J gives a numerically vanishing (< 1e-6)
-            #     longitudinal response), its longitudinal remainder is the
-            #     same non-local pair a density bond's Fock crossing is
-            #     (Tier 3), and its physics is transverse (spin-flip
-            #     response 40x larger). Accepting it would run a term with
-            #     no effect; the user decided (2026-09-03) to keep the
-            #     rejection rather than the PairLift-style inert-and-warn.
-            #   * off-site PairHop -- no local-bilinear particle-hole
-            #     regrouping exists at all (the ring drops it, #157).
-            #   * any other off-site type -- fail closed. (CoulombIntra is
-            #     on-site same-orbital by definition; the reader refuses an
-            #     off-site row under that key, #93, so it is unreachable
-            #     from file input.)
-            #   * off-site PairLift -- accepted and inert: it has no
-            #     particle-hole S/C content (vertex_table), so it is left out
-            #     of the off-site part rather than rejected.
-            # The pre-fold locality split lives in hwave.solver.offsite
-            # (one owner, shared with the RPA bond-resolved gate; #181
-            # Tier 3). It is declaration-based -- every declared off-site
-            # entry of every type comes back -- and THIS path applies the
-            # FLEX policy: off-site PairLift is inert (skipped, not
-            # listed), Exchange/PairHop are rejected, and only the density
-            # types reach the S/C builder (as their Hartree vertex).
-            split = split_locality(self.ham_info, self.lattice,
-                                   site=getattr(self.ham_info, "orbital_site", None))
-            has_fold = split.has_fold
-            rejected_reason = {
-                "Exchange": (
-                    "exact diagonalization finds NO q-representable "
-                    "longitudinal spin/charge content for an off-site "
-                    "Exchange term (GitHub issue #181, Tier 2; "
-                    "tests/test_offsite_exchange_ed_longitudinal.py) -- "
-                    "its physics is transverse (the local regrouping "
-                    "-J S+_i S-_j is a spin-flip object, outside this "
-                    "spin-free longitudinal solve; the RPA solver can "
-                    "represent it only through its experimental "
-                    "bond-resolved transverse channel, "
-                    "calc_type='ring+ladder' with "
-                    "transverse_bond_channels=true -- the plain "
-                    "transverse channel rejects it too), and what "
-                    "remains in the longitudinal channel is a non-local "
-                    "pair (bond-resolved, Tier 3); accepting it would "
-                    "give a term with no effect"),
-                "PairHop": (
-                    "no local-bilinear particle-hole regrouping exists "
-                    "for an inter-site pair hopping (the RPA solver drops "
-                    "it, GitHub issue #157); it needs a bond-resolved "
-                    "vertex (GitHub issue #181, Tier 3)"),
-            }
-            for itype in split.offsite_types:
-                if itype == "PairLift":
-                    continue
-                if itype not in _OFFSITE_DENSITY_TYPES:
-                    # name the DECLARED (pre-fold) displacement
-                    (irvec, orbvec) = next(iter(split.offsite_prefold_tbl[itype]))
-                    reason = rejected_reason.get(
-                        itype,
-                        "no q-representable off-site vertex exists "
-                        "for this type in the pair-space spin/charge "
-                        "matrices")
-                    if tuple(int(x) for x in irvec) == (0, 0, 0):
-                        reason += ("; this R = 0 row joins orbitals of different "
-                                   "sites ([mode.param] orbital_site), so it is "
-                                   "treated as an off-site entry")
-                    # No auto->reduced remediation hint here: the
-                    # reduced scheme rejects Exchange and PairHop as
-                    # well (no density-density content), so the hint
-                    # would send the user to a second error.
-                    raise ValueError(
-                        "FLEX calc_scheme='general' does not support "
-                        "an off-site '{}' entry (irvec={}, orbvec={} "
-                        "-- the declared displacement and the "
-                        "zero-based orbital pair, i.e. the file's "
-                        "orbital indices minus one{}): {}. Remove the "
-                        "off-site '{}' entries from the input to run "
-                        "FLEX; off-site CoulombInter, Hund and Ising "
-                        "are supported (as their Hartree "
-                        "vertex).".format(
-                            itype, tuple(irvec), tuple(orbvec),
-                            ", before sublattice folding"
-                            if has_fold else "", reason, itype))
-            # (Reader-bypassing internal tables only: file input
-            # rejects one-sided declarations since #93.)
-            # One-sided TABLES are fine: BOTH solvers reduce a
-            # declaration to its reversal-symmetric part (the physical
-            # coefficient of n_a(i) n_a(i+R), even in R by the site
-            # sum) -- the S/C builders since #114, and the ring's
-            # _make_ham_inter since the same reading was given to
-            # rpa.py. Measured: one-sided v and v/2 at both ends give
-            # bit-identical chiq in both solvers.
-            offsite_used = [t for t in split.offsite_types
-                            if t in _OFFSITE_DENSITY_TYPES]
-
-            if offsite_used:
-                _msg = ("FLEX calc_scheme='general' (flex_second_order = local): the direct "
-                        "skeleton and every local mixed term of the off-site entries of {} are "
-                        "exact at second order; their exchange skeleton is included only with "
-                        "longitudinal_bond_channels = true.")
-                if getattr(self, "flex_hartree_fock", False):
-                    _msg += (" Their first-order exchange is carried by the "
-                             "Hartree-Fock self-energy.")
-                logger.warning(_msg.format(", ".join(sorted(offsite_used))))
-
-            no = self.norb
-            nx, ny, nz = self.lattice.shape
-
-            # S/C matrices, (nx, ny, nz, norb^2, norb^2): whole table =
-            # the reader's folded table normalised (bit-identical
-            # summation order for the old class), the two folded parts
-            # feed only their own slot roles, and the off-site part is
-            # filtered to the density types. Grid contract: see
-            # offsite.sc_matrices_from_split.
-            Us, Uc = sc_matrices_from_split(
-                split, _OFFSITE_DENSITY_TYPES, no, nx, ny, nz)
-
-            # Reshape to (nvol, norb^2, norb^2) for the downstream channel solver.
-            nvol = self.lattice.nvol
-            Us = Us.reshape(nvol, no * no, no * no)
-            Uc = Uc.reshape(nvol, no * no, no * no)
-
-            self._myo_sc_cache = (Us, Uc)
-        else:
-            Us, Uc = cache
+            cache = self._build_myo_sc_cache()
+        Us, Uc = cache
 
         # The S/C matrices are built (and cached) on the host; mirror them to
         # chi0q's backend so the downstream channel solve stays on one device.
@@ -5844,6 +5985,12 @@ class FLEX(RPA):
             (:func:`hwave.solver.second_order.build_factors`), host- or
             device-backed. Required; ``None`` is refused.
 
+        On the same-site pair space (#394) the four inputs are pair
+        matrices ``(nmat, nvol, n, n)`` / ``(nvol, n, n)`` in the order of
+        :attr:`_pair_space`, the factors are the restricted pack, and the
+        pair transpose is the permutation :attr:`_pair_tperm`; ``V_eff`` is
+        then ``(nmat, nvol, n, n)`` (exact: it vanishes outside ``P x P``).
+
         Returns
         -------
         ndarray
@@ -5874,8 +6021,20 @@ class FLEX(RPA):
             raise ValueError('flex_second_order = "local" needs the compiled factors')
         xp = _bk.array_module_of(chi0q)
         nmat, nvol = chi0q.shape[0], chi0q.shape[1]
-        no = chi0q.shape[2]
-        ndx = chi0q.shape[2] * chi0q.shape[3]
+        tperm = None
+        if chi0q.ndim == 4:
+            # the same-site pair space (#394): (nmat, nvol, n, n) pair
+            # matrices in the order of the pair space; the pair transpose is
+            # a permutation of it
+            no = None
+            ndx = chi0q.shape[-1]
+            tperm = xp.asarray(self._pair_tperm)
+            if tperm.shape != (ndx * ndx,):
+                raise ValueError("pair-space V_eff: the bubble has {} pairs but the pair "
+                                 "space {}".format(ndx, int(round(tperm.size ** 0.5))))
+        else:
+            no = chi0q.shape[2]
+            ndx = chi0q.shape[2] * chi0q.shape[3]
         # Flatten the four orbital legs to (row, col) matrices: row
         # (l1 * norb + l2), column (l3 * norb + l4) -- the pair convention
         # accumulate_batch reads its chibar in (pinned by
@@ -5905,7 +6064,11 @@ class FLEX(RPA):
                 T1[:n] *= w
                 # into the kernel's pair orientation (issue #251): the
                 # transpose is copied into T2, which is free again here
-                _pair_transpose_into(T2[:n], T1[:n], no)
+                if tperm is None:
+                    _pair_transpose_into(T2[:n], T1[:n], no)
+                else:
+                    xp.take(T1[:n].reshape(n, nvol, ndx * ndx), tperm, axis=-1,
+                            out=T2[:n].reshape(n, nvol, ndx * ndx))
                 out += T2[:n]
             # the exact local second order, added in place into the view.
             # The kernel borrows the SAME two buffers (sliced to this
@@ -6055,13 +6218,46 @@ class FLEX(RPA):
         -------
         ndarray, shape (nblock, nfreq, nvol, norb, norb)
             Self-energy in (r, tau), last two axes (m, n).
+
+        A ``v_rt`` on the same-site pair space (``(nfreq, nvol, n, n)``,
+        #394) is contracted by :meth:`_sigma_contract_pairs`.
         """
         xp = _bk.array_module_of(green_rt)
         nfreq, nvol = v_rt.shape[0], v_rt.shape[1]
         no = green_rt.shape[-1]
+        if v_rt.shape[-1] != no * no:
+            # V on the same-site pair space (#394)
+            return self._sigma_contract_pairs(v_rt, green_rt)
         v6 = v_rt.reshape(nfreq, nvol, no, no, no, no)   # (f, r, mu, m, nu, n)
         # Sigma[g,f,r,m,n] = sum_{mu,nu} v6[f,r,mu,m,nu,n] * green_rt[g,f,r,mu,nu]
         return xp.einsum('frumvn,gfruv->gfrmn', v6, green_rt)
+
+    def _sigma_contract_pairs(self, v_rt, green_rt):
+        r""":meth:`_sigma_orbital_contract` with ``V`` on the pair space
+        ``P`` (#394): ``v_rt`` is ``(nfreq, nvol, n, n)``, row ``i`` the pair
+        ``(mu_i, m_i) = P[i]`` and column ``j`` the pair ``(nu_j, n_j) =
+        P[j]`` of the kernel orientation. Every pair outside ``P`` carries
+        ``V = 0``, so the full sum reduces to::
+
+            Sigma_{mn} = sum_{i: m_i = m} sum_{j: n_j = n}
+                         V_{ij} G_{mu_i nu_j}
+
+        computed as ``E^T (V o G_P) E`` with ``G_P[i, j] = G[mu_i, nu_j]``
+        and the one-hot ``E[i, m] = delta(m_i, m)``; nothing of size
+        ``norb**4`` is formed."""
+        xp = _bk.array_module_of(green_rt)
+        ps = self._pair_space
+        no = green_rt.shape[-1]
+        if ps is None or v_rt.shape[-1] != ps.n or ps.norb != no:
+            raise ValueError("pair-space self-energy: V has {} pairs, the pair space {}"
+                             .format(v_rt.shape[-1], None if ps is None else ps.n))
+        first = xp.asarray(ps.pairs[:, 0])
+        E = np.zeros((ps.n, no), dtype=np.float64)
+        E[np.arange(ps.n), ps.pairs[:, 1]] = 1.0
+        E = xp.asarray(E)
+        x = green_rt[..., first[:, None], first[None, :]]       # (g, f, r, n, n)
+        x *= v_rt[np.newaxis]
+        return xp.matmul(xp.matmul(E.T, x), E)
 
     @do_profile
     def _calc_self_energy_general(self, green_kw, v_eff, beta):

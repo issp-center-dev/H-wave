@@ -4628,7 +4628,7 @@ class RPA:
         return green, green_tail
 
     @do_profile
-    def _calc_chi0q(self, green_kw, green0_tail, beta, static_only=False):
+    def _calc_chi0q(self, green_kw, green0_tail, beta, static_only=False, pairs=None):
         """Calculate the bare susceptibility chi0q.
 
         Parameters
@@ -4651,6 +4651,11 @@ class RPA:
             ``bubble.dense_bubble_static`` (memory ``O(nvol * nd**4)``
             instead of ``O(nmat * nvol * nd**4)``). Used by hwave_sc's static
             ``chi0q_mode = "calc"`` (issue #272). Default false.
+        pairs : array_like of shape (n, 2), or None, optional
+            General scheme only: compute only the ``pairs x pairs`` block of
+            the bubble (``bubble.dense_bubble``'s ``pairs``), shape
+            ``(nblock, nmat, nvol, n, n)``. Used by the general FLEX on its
+            same-site pair space (#394). Default None (all pairs).
 
         Returns
         -------
@@ -4725,6 +4730,12 @@ class RPA:
         # (mirroring the legacy _tail_on predicate) handles it.
         kernel = (bubble.dense_bubble_static if static_only
                   else bubble.dense_bubble)
+        if pairs is not None:
+            return kernel(
+                green_kw, green0_tail, beta,
+                spatial_shape=(nx, ny, nz),
+                scheme="reduced" if self.enable_reduced else "general",
+                workers=workers, pairs=pairs)
         return kernel(
             green_kw, green0_tail, beta,
             spatial_shape=(nx, ny, nz),
