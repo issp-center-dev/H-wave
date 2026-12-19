@@ -5088,7 +5088,7 @@ class FLEX(RPA):
         indicators = {}
         for name, w in channels:
             try:
-                indicators[name] = _bc.stoner_pole_indicator(c, w, shape)
+                indicators[name] = self._pad_pole_entry(_bc.stoner_pole_indicator(c, w, shape))
             except Exception as exc:     # a diagnostic must never end a run
                 logger.debug("RPA pole indicator not computed: %s", exc)
                 indicators[name] = _bc.POLE_UNAVAILABLE
@@ -5131,6 +5131,22 @@ class FLEX(RPA):
                     return None
         return False
 
+    def _pad_pole_entry(self, entry):
+        """``(lambda, q, max_re)`` of the full pair space from the one of
+        the same-site pair space P (issue #394). The vertex vanishes outside
+        P x P, so the spectrum of ``-chi0 W`` on the full space is the P
+        block's plus exact zeros: both values are raised to 0.0 when
+        negative (q stays that of the P-block maximum, which is the full
+        one whenever the value is above 0). Not finite entries and the full
+        space itself are returned unchanged."""
+        ps = getattr(self, "_pair_space", None)
+        if ps is None or ps.is_full:
+            return entry
+        lam, q, max_re = entry
+        if q is None or not np.isfinite(lam):
+            return entry
+        return (max(lam, 0.0), q, max(max_re, 0.0) if np.isfinite(max_re) else max_re)
+
     def _stoner_factors(self, chi0q, channels):
         """``{name: (lambda, q, max_re)}`` with ``lambda = max_q`` of the
         largest REAL eigenvalue of ``-chi0(q, i nu = 0) W(q)`` (``max_re``:
@@ -5146,7 +5162,7 @@ class FLEX(RPA):
             # the inputs of the latest bubble, for the static RPA pole check
             # of the final iterate (issue #397; replaced on every iteration)
             self._stoner_inputs = (c, tuple(channels), shape, exact)
-            return {name + tag: _diag.static_instability(c, w, shape)
+            return {name + tag: self._pad_pole_entry(_diag.static_instability(c, w, shape))
                     for name, w in channels}
         except Exception as exc:     # a log value must never end a run
             logger.debug("Stoner factor not computed: %s", exc)

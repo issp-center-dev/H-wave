@@ -39,7 +39,7 @@ def _sym(rows):
     return [(r, a, b, v) for (r, a, b), v in sorted(out.items())]
 
 
-def _write_two_site(d, offsite=False):
+def _write_two_site(d, offsite=False, u=2.0):
     """Two sites x two orbitals per cell (orbitals 0, 1 on site 0; 2, 3 on
     site 1), Kanamori interactions on each site; ``offsite`` adds density
     interactions between the sites (R = 0 and R != 0)."""
@@ -56,7 +56,7 @@ def _write_two_site(d, offsite=False):
     rows = _sym(t) + [(z, 1, 1, 0.2), (z, 3, 3, 0.25)]
     _w90(os.path.join(d, "transfer.dat"), "transfer", 4, rows)
     _w90(os.path.join(d, "coulombintra.dat"), "coulombintra", 4,
-         [(z, a, a, 2.0) for a in range(4)])
+         [(z, a, a, u) for a in range(4)])
     inter = [(z, 0, 1, 1.2), (z, 2, 3, 1.1)]
     if offsite:
         inter += [(z, 0, 2, 0.4), (z, 1, 3, 0.3), (x, 2, 0, 0.35), (y, 0, 0, 0.2),
@@ -381,3 +381,93 @@ def test_restricted_w2_equals_full_block():
     outside = np.ones(16, dtype=bool)
     outside[ps.flat] = False
     assert np.all(w_full[..., outside, :] == 0) and np.all(w_full[..., :, outside] == 0)
+
+
+# --------------------------------------------------------------------------
+# the static RPA pole indicator on the pair space (#394)
+
+
+class TestPoleIndicatorOnPairSpace:
+    """The spectrum of -chi0 W on the full space is the P-block spectrum
+    plus exact zeros, so a restricted run reports max(lambda_P, 0)."""
+
+    @staticmethod
+    def _fake(pair_space):
+        from types import SimpleNamespace
+        from hwave.solver.flex import FLEX
+        import types
+        fake = SimpleNamespace(
+            lattice=SimpleNamespace(shape=(4, 1, 1)), _pair_space=pair_space,
+            _stoner_inputs=None, _onsite_pole=None,
+            _ONSITE_POLE_CONSEQUENCE=FLEX._ONSITE_POLE_CONSEQUENCE)
+        fake._pad_pole_entry = types.MethodType(FLEX._pad_pole_entry, fake)
+        return fake
+
+    @staticmethod
+    def _restricted():
+        from types import SimpleNamespace
+        return SimpleNamespace(is_full=False)
+
+    def _stoner(self, fake, sign):
+        from unittest import mock
+        import hwave.solver.flex as flex_mod
+        n, nvol = 3, 4
+        scale = np.arange(1, nvol + 1, dtype=float)[:, None, None]
+        chi0 = (scale * np.eye(n)[None])[None].astype(complex)    # (nmat=1, nvol, n, n)
+        w = sign * np.broadcast_to(np.eye(n), (nvol, n, n))
+        with mock.patch.object(flex_mod._diag, "static_boson_index", lambda s: (0, True)):
+            return flex_mod.FLEX._stoner_factors(fake, chi0, (("spin", w),))
+
+    def test_pole_all_negative(self):
+        # every P-block eigenvalue is -(iq + 1) <= 0: reported exactly 0.0,
+        # at the q of the P-block maximum (iq = 0)
+        got = self._stoner(self._fake(self._restricted()), +1.0)["spin"]
+        assert got[0] == 0.0
+        assert got[1] == (0.0, 0.0, 0.0)
+        # the full-space path is untouched (a negative value stays negative)
+        ref = self._stoner(self._fake(None), +1.0)["spin"]
+        assert ref[0] == -1.0
+
+    def test_pole_positive_unchanged(self):
+        got = self._stoner(self._fake(self._restricted()), -1.0)["spin"]
+        ref = self._stoner(self._fake(None), -1.0)["spin"]
+        assert got[0] == ref[0] == 4.0
+        assert got[1] == ref[1] == (0.75, 0.0, 0.0)
+
+    def test_final_check_padded(self):
+        from hwave.solver.flex import FLEX
+        fake = self._fake(self._restricted())
+        n, nvol = 3, 4
+        scale = np.arange(1, nvol + 1, dtype=float)[:, None, None]
+        c = (scale * np.eye(n)[None]).astype(complex)
+        w = np.broadcast_to(np.eye(n), (nvol, n, n))
+        fake._stoner_inputs = (c, (("spin", w),), (4, 1, 1), True)
+        FLEX._check_final_onsite_pole(fake)
+        assert fake._onsite_pole.indicators["spin"][0] == 0.0
+        assert not fake._onsite_pole.past
+
+    def test_pole_matches_full_positive(self, tmp_path):
+        files_r, out_r, out_f = self._past_pole_pair(tmp_path)
+        for ch in ("spin", "charge"):
+            a = np.load(os.path.join(out_r, "chiq_s.npz"))
+            b = np.load(os.path.join(out_f, "chiq_s.npz"))
+            np.testing.assert_allclose(a["rpa_pole_indicator_" + ch],
+                                       b["rpa_pole_indicator_" + ch], rtol=1e-10)
+            np.testing.assert_array_equal(a["rpa_pole_q_" + ch], b["rpa_pole_q_" + ch])
+
+    def test_pole_keys_archive(self, tmp_path):
+        files_r, out_r, out_f = self._past_pole_pair(tmp_path)
+        for name in ("chiq_s", "chiq_c"):
+            a = np.load(os.path.join(out_r, name + ".npz"))
+            b = np.load(os.path.join(out_f, name + ".npz"))
+            assert set(a.files) == set(b.files)
+            assert bool(a["rpa_past_pole"]) is True
+
+    @staticmethod
+    def _past_pole_pair(tmp_path):
+        d = str(tmp_path)
+        files = _write_two_site(d, u=6.0)
+        param = {"orbital_site": [0, 0, 1, 1], "T": 0.2, "filling": 0.5, "IterationMax": 3}
+        out_r = _run(d, files, param, None, "restricted")
+        out_f = _run(d, files, param, "full", "full")
+        return files, out_r, out_f
