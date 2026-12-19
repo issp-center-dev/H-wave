@@ -26,9 +26,15 @@ def _sc_param(run, name, default=_ABSENT, path=None):
     from hwave.solver.eliashberg.config import _SHAPE_KEYS, find_shape_key
     params = run.config.get("mode", {}).get("param", {})
     if name in _SHAPE_KEYS:
-        # ``run.config`` is the solver view, which holds one spelling of
-        # [mode.param] keys; hwave_sc itself refuses a file with two
-        key = find_shape_key(params, name)
+        # a file with two spellings is refused, as hwave_sc refuses it (the
+        # solver view of the modes that have a solver holds one spelling)
+        try:
+            key = find_shape_key(params, name)
+        except ValueError as exc:
+            raise UnsupportedLayoutError(
+                "{} (in {})".format(exc, run.input_path),
+                path=path or run.input_path,
+                hint="keep one spelling of {}".format(name)) from None
         if key is not None:
             return params[key]
     else:

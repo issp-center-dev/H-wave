@@ -48,9 +48,10 @@ need none: their k mesh is ``k_i = 2 pi i / N`` (eliashberg/static.py
 ``_build_hamiltonian``), stored as fractions ``i / N`` in
 :attr:`PairingGap.k_fractional`.
 
-``[mode.param]`` keys (``T``, ``Nmat``, ``CellShape``, ``SubShape``) are
-read with their exact case, as hwave_sc reads them (a plain dict); a key in
-another case is not used, as in hwave_sc.
+``[mode.param]`` keys ``T`` and ``Nmat`` are read with their exact case, as
+hwave_sc reads them (a plain dict); a key in another case is not used, as in
+hwave_sc. ``CellShape`` and ``SubShape`` are read case-insensitively, as
+hwave_sc reads them.
 """
 from __future__ import annotations
 

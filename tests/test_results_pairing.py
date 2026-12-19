@@ -262,6 +262,18 @@ class TestEigenvalues(unittest.TestCase):
         self.assertEqual(read_pairing_eigenvalues(toml).leading,
                          read_pairing_eigenvalues(copy_fixture("sc_static")).leading)
 
+        # two spellings of one key are refused with the layout error, not a
+        # bare ValueError; the solver view of a solver mode holds one
+        # spelling, so the reader is called on a run that keeps both
+        from hwave.results._lattice import sc_mesh
+        run = open_run(copy_fixture("sc_static"))
+        object.__setattr__(run, "config", {"mode": {"param": {
+            "CellShape": [8, 8, 1], "cellshape": [8, 8, 1], "SubShape": [1, 1, 1]}}})
+        with self.assertRaises(UnsupportedLayoutError) as cm:
+            sc_mesh(run)
+        self.assertIn("more than once", str(cm.exception))
+        self.assertIn(str(run.input_path), str(cm.exception))
+
         def drop(c):
             del c["mode"]["param"]["CellShape"]
         toml = _edit_toml(copy_fixture("sc_static"), drop)

@@ -772,6 +772,11 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # the importable API must not mutate the caller's dict (mirrors the
     # non-mutation guarantee of make_rung_dicts).
     input_dict = copy.deepcopy(input_dict)
+    # CellShape / SubShape are case-insensitive keys: one spelling before the
+    # fingerprint, so inputs differing only in key case resume each other; a
+    # duplicate spelling is refused here, before any sweep output exists
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    input_dict = canonicalize_shape_keys(input_dict)
     base_dir = os.path.abspath(base_dir)
     cont = input_dict.get("continuation", {})
     preflight(input_dict, cont)

@@ -993,8 +993,17 @@ class TestModeParamDefaults(unittest.TestCase):
         self.assertIsNone(run.param("T"))
         self.assertEqual(run.param("t"), 0.25)
         self.assertEqual(run.param("CellShape"), (4, 4, 1))
-        self.assertIsNone(run.param("cellshape"))
+        # CellShape / SubShape are the exception: hwave_sc reads them in
+        # any case (#306)
+        self.assertEqual(run.param("cellshape"), (4, 4, 1))
+        self.assertEqual(run.param("CELLSHAPE"), (4, 4, 1))
+        self.assertIsNone(run.param("subshape"))
         self.assertEqual(run.param("T", 1.0), 1.0)
+        other = open_run(_write_toml(tmp, '[mode]\nmode = "SC"\n[mode.param]\n'
+                                   'T = 0.25\ncellshape = [4, 4, 1]\nSUBSHAPE = [1, 1, 1]\n'))
+        self.assertEqual(other.param("CellShape"), (4, 4, 1))
+        self.assertEqual(other.param("subshape"), (1, 1, 1))
+        self.assertIsNone(other.param("t"))                # T stays exact-case
         for mode in ("RPA", "FLEX"):
             run = open_run(_write_toml(tmp, '[mode]\nmode = "{}"\n'.format(mode) + body))
             self.assertEqual(run.param("T"), 0.25)

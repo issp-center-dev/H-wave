@@ -454,7 +454,8 @@ class Run:
         mode no solver has (such as ``"SC"``), whose only reader is
         hwave_sc, which reads ``[mode.param]`` with its exact case
         (eliashberg/static.py ``_read_mode_params``, dynamic.py,
-        dynamic_so.py). When the key is absent, ``default`` is returned if
+        dynamic_so.py) except ``CellShape`` and ``SubShape``, which it reads
+        case-insensitively. When the key is absent, ``default`` is returned if
         the caller gives one, else the solver default of the run's mode
         (:data:`MODE_PARAM_DEFAULTS` for RPA and FLEX,
         :data:`SOLVER_PARAM_DEFAULTS` for UHFr and UHFk), else ``None``
@@ -466,6 +467,11 @@ class Run:
             self._refuse_config("[mode.param] {}".format(name))
         params = self.config.get("mode", {}).get("param", {})
         if self.mode in SUPPORTED_MODES:
+            found = name in params
+        elif name.lower() in ("cellshape", "subshape"):
+            # hwave_sc reads these two case-insensitively (#306)
+            name = next((key for key in params
+                         if key.lower() == name.lower()), name)
             found = name in params
         else:
             found = any(key == name for key in params)
