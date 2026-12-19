@@ -6336,8 +6336,8 @@ class RPA:
         ``ND = B * norb**2``): ``peak_solve = 1.25 * (5 + K_solve + t) *
         U`` (``K_solve = 2`` LU allowance, ``t = 1`` when a device backend
         mirrors the vertex; ``gpu_active`` is the state ``solve()`` resolved, falling back to the requested ``use_gpu``), ``bubble_bytes = 1.25 * max(prep, pair)`` with
-        the same preparation/pair-loop formulas as the transverse
-        preflight (single-block Green tensor), ``peak = max(bubble_bytes,
+        two q-resolved arrays and the single-block static workspace in the
+        pair loop (#314), ``peak = max(bubble_bytes,
         peak_solve)`` against ``longitudinal_bond_memory_cap_gb`` in
         BINARY GiB; a warning when the two dense solves exceed about
         ``2 * nvol * ND**3 = 1e12`` operations. Returns the estimate
@@ -6359,8 +6359,7 @@ class RPA:
         t = 1 if gpu_active else 0
         peak_solve = 1.25 * (5 + K_solve + t) * U
         prep_bytes = itemsize * nvol * (ND ** 2 + 4 * P * (nmat + 2))
-        pair_bytes = itemsize * nvol * (
-            2 * ND ** 2 + 3 * nmat * P ** 2 + 2 * nmat * P + 8 * P)
+        pair_bytes = 2 * U + bubble.static_bond_workspace_bytes(nmat, nvol, P)
         bubble_bytes = 1.25 * max(prep_bytes, pair_bytes)
         peak = max(bubble_bytes, peak_solve)
         cap_bytes = float(self.longitudinal_bond_memory_cap_gb) * 1024 ** 3
