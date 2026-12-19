@@ -287,8 +287,8 @@ class TestFlexMode(_Base):
         with self.assertRaisesRegex(ValueError, "malformed"):
             sc_io._read_flex_chi_raw(self._flex_inp(chi=p))
 
-    def test_non_so_flex_archive_still_reads(self):
-        d = os.path.join(self.d, "nso_flex")
+    def _non_so_flex_input(self, name):
+        d = os.path.join(self.d, name)
         os.makedirs(d)
         shutil.copy(os.path.join(self.n, "geom.dat"), d)
         shutil.copy(os.path.join(self.n, "transfer.dat"), d)
@@ -298,8 +298,49 @@ class TestFlexMode(_Base):
                      {"chi0q_mode": "flex", "flex_chi_s": "chiq_s.npz",
                       "flex_chi_c": "chiq_c.npz"}, nmat=32, out="flex")
         inp["file"]["input"]["path_to_flex_output"] = out
+        return inp
+
+    def test_non_so_flex_archive_still_reads(self):
+        inp = self._non_so_flex_input("nso_flex")
         s, c, conv, _ = sc_io._read_flex_chi_raw(inp)
         self.assertEqual(conv, "myo")
+        green = sc_io._load_flex_green(inp, 2, 4, 4, 1)
+        self.assertEqual(green.shape, (2, 2, 4, 4, 1, 32))
+
+    def test_only_green_is_spin_orbital(self):
+        # Real spin-free susceptibilities and a shape-compatible
+        # spin-orbital Green function from a different run (#305).
+        inp = self._non_so_flex_input("mixed_green")
+        path = os.path.join(self.flex, "green.npz")
+        inp["eliashberg"]["flex_green"] = path
+        with np.load(path) as z:
+            self.assertEqual(z["green"].shape, (1, 32, 16, 2, 2))
+        for frequency, module, work in (
+                ("static", sc_static, "_calc_eigenvalues"),
+                ("dynamic", sc_vertex, "_build_interaction_k_for_sites")):
+            inp["eliashberg"]["frequency"] = frequency
+            with self.subTest(frequency=frequency), _quiet(), mock.patch.object(
+                    module, work, side_effect=AssertionError("late refusal")):
+                with self.assertRaisesRegex(ValueError, "Green-function file") as cm:
+                    sc.calc_eliashberg(inp)
+                self.assertIn(path, str(cm.exception))
+
+    def test_green_reader_refuses_before_payload(self):
+        inp = self._flex_inp()
+        markers = [
+            {"spin_orbital": True},
+            {"index_convention": "spin_block"},
+            {"fingerprint_version": 2, "producer_stage": "flex_so_onsite"},
+            {"fingerprint_version": 2, "producer_stage": "flex_so_bond"},
+        ]
+        path = os.path.join(self.d, "marked_green.npz")
+        inp["eliashberg"]["flex_green"] = path
+        for marker in markers:
+            # The object member cannot be read with allow_pickle=False.
+            np.savez(path, green=np.array(None), **marker)
+            with self.subTest(marker=marker), self.assertRaisesRegex(
+                    ValueError, "Green-function file .*enable_spin_orbital"):
+                sc_io._load_flex_green(inp, 2, 4, 4, 1, allow_ir=True)
 
 
 class TestBondGreen(_Base):
@@ -392,8 +433,9 @@ class TestBondGreen(_Base):
                     spin_orbital_mode=True)
 
     def test_unmarked_green_still_loads(self):
-        # neither the index_convention tag nor the spin_orbital marker
-        p = self._green_with("plain", drop=("index_convention", "spin_orbital"))
+        # no spin-orbital markers or producer fingerprint
+        p = self._green_with("plain", drop=("index_convention", "spin_orbital",
+                                            "producer_stage", "fingerprint_version"))
         with np.load(p) as z:
             g = z["green"]
         carrier = sc_bond._build_bond_green(

@@ -1281,6 +1281,13 @@ back silently. The FLEX output directory can be selected with
 directory), and the individual filenames overridden with the ``[eliashberg]``
 keys ``flex_chi_s`` / ``flex_chi_c`` / ``flex_green``.
 
+Use files from the same FLEX run. A spin-orbital Green function for one
+physical orbital can have the same shape as a spin-free Green function
+for two orbitals. Both static and dynamic spin-free calculations reject a
+``flex_green`` file identified as spin-orbital by its marker, spin-block
+index convention or producer fingerprint. Older files without identifying
+metadata still load, so check their origin before using them.
+
 Outputs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

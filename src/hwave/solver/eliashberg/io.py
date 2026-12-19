@@ -289,7 +289,7 @@ def _require_so_chi0q_marker(data, file_name, hint=None, producer="RPA"):
 
 def _refuse_so_archive_in_non_so_mode(data, file_name,
                                       check_index_convention=False):
-    """Refuse a spin-orbital susceptibility archive in a non-spin-orbital run.
+    """Refuse a spin-orbital archive in a non-spin-orbital run.
 
     A spin-orbital archive over N physical orbitals has nd = 2N and so the
     shape of a non-spin-orbital general archive over 2N orbitals; read as the
@@ -305,13 +305,16 @@ def _refuse_so_archive_in_non_so_mode(data, file_name,
     ``index_convention == "spin_block"``: a spin-orbital FLEX green.npz can
     carry that tag alone, whereas the tag sits on EVERY chi0q/chiq archive
     (non-spin-orbital runs included), so the susceptibility readers leave
-    it off."""
+    it off. A Green file with only the producer fingerprint remaining is
+    identifiable by its spin-orbital producer stage (#305)."""
     hint = ("Enable [mode] enable_spin_orbital = true, or regenerate the "
             "archive with a non-spin-orbital run.")
-    if "spin_orbital" in data:
+    # Inspect member names without asking the mapping for the green array.
+    members = getattr(data, "files", data)
+    if "spin_orbital" in members:
         # a spin-orbital FLEX green.npz carries the marker too; it is named
         # by its payload member (every other archive keeps this wording)
-        noun = "Green-function file" if "green" in data else "susceptibility file"
+        noun = "Green-function file" if "green" in members else "susceptibility file"
         val = np.asarray(data["spin_orbital"])
         if val.ndim != 0 or val.dtype != np.bool_:
             raise ValueError(
@@ -325,7 +328,7 @@ def _refuse_so_archive_in_non_so_mode(data, file_name,
                 "enable_spin_orbital = true: its shape would be misread as a "
                 "non-spin-orbital file over twice as many orbitals. {}".format(
                     noun, file_name, hint))
-    if ("chi_convention" in data
+    if ("chi_convention" in members
             and str(data["chi_convention"]) == _SO_FLEX_CHI_CONVENTION):
         raise ValueError(
             "FLEX file '{}' is tagged chi_convention = {!r} (a spin-orbital "
@@ -333,7 +336,7 @@ def _refuse_so_archive_in_non_so_mode(data, file_name,
             "enable_spin_orbital = true. {}".format(
                 file_name, _SO_FLEX_CHI_CONVENTION, hint))
     from hwave.solver import spin_orbital as _spin_orbital
-    if (check_index_convention and "index_convention" in data
+    if (check_index_convention and "index_convention" in members
             and str(data["index_convention"]) == _spin_orbital.INDEX_CONVENTION):
         raise ValueError(
             "Green-function file '{}' is tagged index_convention = {!r} (a "
@@ -342,6 +345,15 @@ def _refuse_so_archive_in_non_so_mode(data, file_name,
             "axis is the spin-block spin-orbital index, not a physical "
             "orbital. {}".format(file_name, _spin_orbital.INDEX_CONVENTION,
                                  hint))
+    if (check_index_convention and "fingerprint_version" in members
+            and "producer_stage" in members):
+        from hwave.solver import fingerprint
+        stage = str(data["producer_stage"])
+        if stage in fingerprint.KIND_STAGES["green"]:
+            raise ValueError(
+                "Green-function file '{}' records spin-orbital producer_stage "
+                "= {!r} and cannot be used without [mode] enable_spin_orbital "
+                "= true. {}".format(file_name, stage, hint))
 
 
 def _refuse_so_green_file(green_path, label="bond_green"):
@@ -372,19 +384,21 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
     Run by the public entries before the Hamiltonian is diagonalized or any
     Green function / interaction table is built, so a refusal costs nothing.
     Opens each archive that the non-spin-orbital run will read (the chi0q for
-    ``chi0q_mode = "load"``, the FLEX chi_s/chi_c for ``"flex"``) and reads
-    only the scalar markers. A missing file is left to the loader, whose
+    ``chi0q_mode = "load"``, the FLEX chi_s/chi_c and Green for ``"flex"``)
+    and reads only scalar markers. A missing file is left to the loader, whose
     error is the more specific one. The loader checks stay as defence in
     depth."""
     if chi0q_mode == "load":
         output_info = input_dict["file"]["output"]
-        paths = [os.path.join(output_info["path_to_output"],
-                              output_info.get("chi0q", "chi0q") + ".npz")]
+        path = os.path.join(output_info["path_to_output"],
+                            output_info.get("chi0q", "chi0q") + ".npz")
+        paths = [(path, False)]
     elif chi0q_mode == "flex":
-        paths = list(_resolve_flex_paths(input_dict)[:2])
+        chi_s, chi_c, green = _resolve_flex_paths(input_dict)
+        paths = [(chi_s, False), (chi_c, False), (green, True)]
     else:
         return
-    for path in paths:
+    for path, is_green in paths:
         if not os.path.isfile(path):
             continue
         try:
@@ -395,7 +409,7 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
         if not hasattr(data, "files"):
             continue    # a bare .npy under an .npz name: the loader reports it
         with data:
-            _refuse_so_archive_in_non_so_mode(data, path)
+            _refuse_so_archive_in_non_so_mode(data, path, check_index_convention=is_green)
 
 
 def _load_chi0q(input_dict, norb=None, so_run=None):
@@ -2241,7 +2255,16 @@ def _load_flex_green(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
     if not os.path.exists(green_path):
         return (None, None) if allow_ir else None
     logger.info("Loading FLEX dressed Green from: {}".format(green_path))
-    data_g = _require_npz(np.load(green_path), green_path, "green file")
+    with _require_npz(np.load(green_path), green_path, "green file") as data_g:
+        if not _resolve_spin_orbital_flag(input_dict):
+            _refuse_so_archive_in_non_so_mode(data_g, green_path, check_index_convention=True)
+        return _read_flex_green_npz(data_g, green_path, input_dict, norb, Nx, Ny, Nz,
+                                    allow_ir, interactions)
+
+
+def _read_flex_green_npz(data_g, green_path, input_dict, norb, Nx, Ny, Nz,
+                         allow_ir, interactions):
+    """Read the payload from the same open archive whose markers passed."""
     if interactions is not None:
         _grid_cs = input_dict.get("mode", {}).get("param", {}).get("CellShape")
         check_placement_stamp(
