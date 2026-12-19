@@ -481,6 +481,21 @@ class TestGroupsAndActions(unittest.TestCase):
             gap_symmetry(fixture("sc_1orb_dwave"), point_group="C4v",
                          lattice_tol=0.1)
 
+    def test_mixed_case_shape_keys(self):
+        """hwave_sc reads CellShape / SubShape in any case (#306); the
+        readers follow it."""
+        ref = gap_symmetry(fixture("sc_1orb_dwave"), point_group="C4v")
+        toml = copy_fixture("sc_1orb_dwave")
+
+        def respell(c):
+            param = c["mode"]["param"]
+            param["cellshape"] = param.pop("CellShape")
+            param["SUBSHAPE"] = param.pop("SubShape", [1, 1, 1])
+        _edit_toml(toml, respell)
+        got = gap_symmetry(toml, point_group="C4v")
+        self.assertEqual(got.weights, ref.weights)
+        self.assertEqual(sc_mesh(as_run(toml)), (8, 8, 1))
+
     def test_mesh_refusals(self):
         with self.assertRaises(_MeshNotInvariant) as ctx:
             _actions(SQUARE, _group("C4v"), (8, 6, 1), 1e-6)

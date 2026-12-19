@@ -253,10 +253,22 @@ class TestEigenvalues(unittest.TestCase):
         self.assertIn("'t'", str(cm.exception))
         with self.assertRaises(UnsupportedLayoutError):
             read_pairing_eigenvalues(toml)
+        # CellShape / SubShape are the exception: hwave_sc reads them
+        # case-insensitively, and so does the reader (#306)
+        ref = read_pairing_gap(copy_fixture("sc_static"))
         toml = _edit_toml(copy_fixture("sc_static"), rename("CellShape", "cellshape"))
+        got = read_pairing_gap(toml)
+        self.assertEqual(got.gap.shape, ref.gap.shape)
+        self.assertEqual(read_pairing_eigenvalues(toml).leading,
+                         read_pairing_eigenvalues(copy_fixture("sc_static")).leading)
+
+        def drop(c):
+            del c["mode"]["param"]["CellShape"]
+        toml = _edit_toml(copy_fixture("sc_static"), drop)
         with self.assertRaises(UnsupportedLayoutError) as cm:
             read_pairing_gap(toml)
-        self.assertIn("CellShape", str(cm.exception))
+        self.assertIn("CellShape is not set", str(cm.exception))
+        self.assertNotIn("exact case", str(cm.exception))
         # hwave_sc takes Nmat = 1024 for "nmat": the stored gap does not fit
         toml = _edit_toml(copy_fixture("flex_1orb_dynamic"), rename("Nmat", "nmat"))
         with self.assertRaises(UnsupportedLayoutError) as cm:

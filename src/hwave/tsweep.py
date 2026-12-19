@@ -92,6 +92,9 @@ def rung_dir(output_dir, idx, T):
 
 
 def preflight(base, cont):
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys, as in hwave_sc
+    base = canonicalize_shape_keys(base)
     param = base.get("mode", {}).get("param", {})
     for field in ("CellShape", "Nmat"):
         if field not in param:

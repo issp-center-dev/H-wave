@@ -1009,6 +1009,21 @@ def _coerce_g2_tail(value):
 _SHAPE_KEYS = ("CellShape", "SubShape")
 
 
+def find_shape_key(param, canon):
+    """The spelling under which ``[mode.param]`` ``param`` holds the
+    case-insensitive key ``canon`` (``"CellShape"`` or ``"SubShape"``), or
+    ``None`` when it is absent. Two spellings of one key raise ValueError
+    (one of them would be ignored)."""
+    group = [k for k in param if str(k).lower() == canon.lower()]
+    if len(group) > 1:
+        raise ValueError(
+            "[mode.param] {} is given more than once with different "
+            "spellings ({}); CellShape and SubShape are "
+            "case-insensitive.".format(
+                canon, ", ".join(repr(k) for k in group)))
+    return group[0] if group else None
+
+
 def canonicalize_shape_keys(input_dict):
     """``input_dict`` with ``CellShape`` / ``SubShape`` of ``[mode.param]`` in
     their canonical spelling (the keys are case-insensitive), so that every
@@ -1022,14 +1037,9 @@ def canonicalize_shape_keys(input_dict):
         return input_dict
     fixed = {}
     for canon in _SHAPE_KEYS:
-        group = [k for k in param if str(k).lower() == canon.lower()]
-        if len(group) > 1:
-            raise ValueError(
-                "[mode.param] {} is given more than once with different "
-                "spellings ({}); keys are case-insensitive.".format(
-                    canon, ", ".join(repr(k) for k in group)))
-        if group and group[0] != canon:
-            fixed[group[0]] = canon
+        key = find_shape_key(param, canon)
+        if key is not None and key != canon:
+            fixed[key] = canon
     if not fixed:
         return input_dict
     out = dict(input_dict)

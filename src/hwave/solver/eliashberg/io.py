@@ -371,11 +371,11 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
 
     Run by the public entries before the Hamiltonian is diagonalized or any
     Green function / interaction table is built, so a refusal costs nothing.
-    Opens each archive that the non-spin-orbital run will read (the chi0q for
-    ``chi0q_mode = "load"``, the FLEX chi_s/chi_c and Green file for ``"flex"``) and reads
-    only the scalar markers. A missing file is left to the loader, whose
-    error is the more specific one. The loader checks stay as defence in
-    depth."""
+    Opens each archive that the non-spin-orbital run will read (the chi0q
+    for ``chi0q_mode = "load"``, the FLEX chi_s/chi_c and Green file for
+    ``"flex"``) and reads only the scalar markers. A missing file is left to
+    the loader, whose error is the more specific one. The loader checks stay
+    as defence in depth."""
     if chi0q_mode == "load":
         output_info = input_dict["file"]["output"]
         paths = [os.path.join(output_info["path_to_output"],
@@ -433,7 +433,8 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
     logger.info("Loading chi0q from {}".format(file_name))
     # a bond-FLEX archive is refused from its header, before any payload is
     # read, as on the chi0q_mode = "flex" route (#363)
-    _refuse_bond_flex_output(file_name)
+    _refuse_bond_flex_output(file_name, route="load",
+                             so_mode=_resolve_spin_orbital_flag(input_dict))
     data = np.load(file_name)
     _reject_ir_native(
         data, file_name,
@@ -2697,13 +2698,36 @@ T_ONSITE_BOND = (
     "this mode.")
 
 
-def _refuse_bond_flex_output(path):
-    """Refuse ``path`` when it is an output of the spin-orbital bond FLEX
-    (``producer_stage = "flex_so_bond"``, or a ``block_layout`` member).
-    Only the 0-d stage member is read;
-    a missing or unreadable file, a file that is not an npz archive (a
-    single ``.npy`` array), or one without the member, is left to the checks
-    that follow."""
+#: the refusal of a bond-resolved FLEX chi0q by ``chi0q_mode = "load"`` (#363);
+#: ``{what}`` names the run, ``{remedy}`` the archive it needs
+T_LOAD_BOND = (
+    "{what}: '{path}' was written by the spin-orbital FLEX with bond channels "
+    "([mode.param] longitudinal_bond_channels = true); its chi0q describes the "
+    "bond-resolved run and cannot be loaded as an on-site chi0q. {remedy} For the "
+    "bond model set [eliashberg] bond_channels = true with bond_green.")
+_LOAD_BOND_WHAT_SO = "[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = \"load\""
+_LOAD_BOND_WHAT = "[eliashberg] chi0q_mode = \"load\""
+_LOAD_BOND_REMEDY_SO = ("Load the chi0q.npz of a spin-orbital RPA run or of a "
+                        "spin-orbital FLEX run with longitudinal_bond_channels = false.")
+_LOAD_BOND_REMEDY = ("Load the chi0q.npz of an RPA run or of a FLEX run with "
+                     "longitudinal_bond_channels = false.")
+
+
+def _refuse_bond_flex_output(path, route="flex", so_mode=True):
+    """Refuse ``path`` when it is an output of the spin-orbital bond FLEX: it
+    carries a ``block_layout`` member, or ``producer_stage = "flex_so_bond"``.
+
+    Only member names are listed, plus the 0-d ``producer_stage`` member when
+    ``block_layout`` is absent; no payload is read. A ``block_layout`` that
+    is listed is always honoured, whatever ``producer_stage`` holds. A missing
+    or unreadable file, a file that is not an npz archive (a single ``.npy``
+    array), or one without a marker, is left to the checks that follow.
+
+    ``route = "flex"`` (``chi0q_mode = "flex"``) refuses with
+    :data:`T_ONSITE_BOND`; ``route = "load"`` (``chi0q_mode = "load"``,
+    ``so_mode`` = the run's ``enable_spin_orbital``) with
+    :data:`T_LOAD_BOND` as a :class:`~hwave.solver.fingerprint.SOArchiveError`
+    (callers that rewrap layout errors let it through)."""
     import zipfile
     if not os.path.exists(path):
         return
@@ -2713,17 +2737,25 @@ def _refuse_bond_flex_output(path):
         return
     if not hasattr(loaded, "files"):
         return
+    bond = False
     try:
         with loaded as z:
-            # the bond layout member is a marker of its own (#363)
-            has_layout = "block_layout" in z.files
-            stage = z["producer_stage"] if "producer_stage" in z.files else None
+            if "block_layout" in z.files:
+                bond = True
+            elif "producer_stage" in z.files:
+                stage = z["producer_stage"]
+                bond = (stage.ndim == 0 and stage.dtype.kind == "U"
+                        and str(stage) == "flex_so_bond")
     except (OSError, ValueError, EOFError, zipfile.BadZipFile):
         return
-    if has_layout or (stage is not None and stage.ndim == 0
-                      and stage.dtype.kind == "U"
-                      and str(stage) == "flex_so_bond"):
-        raise ValueError(T_ONSITE_BOND.format(path=path))
+    if not bond:
+        return
+    if route == "load":
+        from hwave.solver.fingerprint import SOArchiveError
+        raise SOArchiveError(T_LOAD_BOND.format(
+            what=_LOAD_BOND_WHAT_SO if so_mode else _LOAD_BOND_WHAT, path=path,
+            remedy=_LOAD_BOND_REMEDY_SO if so_mode else _LOAD_BOND_REMEDY))
+    raise ValueError(T_ONSITE_BOND.format(path=path))
 
 
 def _load_flex_so(input_dict, nd, Nx, Ny, Nz, interactions=None, full=False,

@@ -17,22 +17,34 @@ _ABSENT = object()
 
 
 def _sc_param(run, name, default=_ABSENT, path=None):
-    """``[mode.param] name`` with its exact case, as hwave_sc reads it (a
-    plain dict from ``tomli``: eliashberg/static.py ``_read_mode_params``,
-    dynamic.py, dynamic_so.py). A required key (no ``default``) that is
-    absent is refused naming ``path``; a spelling in another case is named
+    """``[mode.param] name`` as hwave_sc reads it: with its exact case
+    (a plain dict from ``tomli``: eliashberg/static.py ``_read_mode_params``,
+    dynamic.py, dynamic_so.py), except ``CellShape`` and ``SubShape``, which
+    hwave_sc reads case-insensitively (``canonicalize_shape_keys``). A
+    required key (no ``default``) that is absent is refused naming ``path``; a spelling in another case is named
     in the message."""
+    from hwave.solver.eliashberg.config import _SHAPE_KEYS, find_shape_key
     params = run.config.get("mode", {}).get("param", {})
-    for key, value in params.items():
-        if key == name:
-            return value
+    if name in _SHAPE_KEYS:
+        # ``run.config`` is the solver view, which holds one spelling of
+        # [mode.param] keys; hwave_sc itself refuses a file with two
+        key = find_shape_key(params, name)
+        if key is not None:
+            return params[key]
+    else:
+        for key, value in params.items():
+            if key == name:
+                return value
     if default is not _ABSENT:
         return default
     others = [key for key in params if key.lower() == name.lower()]
     raise UnsupportedLayoutError(
-        "[mode.param] {} is not set in {}{}; hwave_sc reads [mode.param] keys with "
-        "their exact case".format(name, run.input_path, " (found {})".format(
-            ", ".join(repr(k) for k in others)) if others else ""),
+        "[mode.param] {} is not set in {}{}{}".format(
+            name, run.input_path,
+            " (found {})".format(", ".join(repr(k) for k in others))
+            if others else "",
+            "" if name in _SHAPE_KEYS else
+            "; hwave_sc reads this key with its exact case"),
         path=path or run.input_path, hint="write the key as {}".format(name))
 
 
@@ -62,7 +74,7 @@ def sc_geometry(run):
 
 def sc_mesh(run):
     """The k mesh of hwave_sc: CellShape, padded to three axes, with the
-    exact-case keys hwave_sc reads (eliashberg/static.py
+    keys hwave_sc reads (case-insensitively) (eliashberg/static.py
     ``_read_mode_params``; dynamic.py and dynamic_so.py the same). SubShape
     defaults to CellShape there and must resolve to [1, 1, 1]; hwave_sc
     refuses any other value."""

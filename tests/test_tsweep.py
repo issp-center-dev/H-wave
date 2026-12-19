@@ -1677,3 +1677,20 @@ def test_read_summary_rows_flag_named_in_another_column(tmp_path):
     rows = ts.read_summary_rows(str(p))
     assert [r["idx"] for r in rows] == [0, 1]
     assert [r["rpa_past_pole"] for r in rows] == [-1, -1]
+
+
+def test_preflight_shape_keys_case_insensitive():
+    # CellShape is read case-insensitively by hwave_sc, so the sweep's
+    # pre-flight accepts any spelling (#306) and refuses two of one key
+    base = _valid_base()
+    base["mode"]["param"]["cellshape"] = base["mode"]["param"].pop("CellShape")
+    ts.preflight(base, {"run_eliashberg": True})
+    assert "cellshape" in base["mode"]["param"]      # the caller's dict is kept
+    base["mode"]["param"]["CELLSHAPE"] = [2, 2, 1]
+    with pytest.raises(ValueError, match="more than once"):
+        ts.preflight(base, {"run_eliashberg": True})
+    # the other required fields keep their exact case
+    base = _valid_base()
+    base["mode"]["param"]["nmat"] = base["mode"]["param"].pop("Nmat")
+    with pytest.raises(ValueError, match="Nmat"):
+        ts.preflight(base, {"run_eliashberg": True})
