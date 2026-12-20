@@ -973,7 +973,7 @@ The entries:
    ``producer``, ``scheme``, ``spin_layout``, ``norb``, ``nd``,
    ``chi_convention``, ``spin_orbital``, ``dims_note``. A compact
    archive of a general FLEX run on the same-site pair space
-   (:ref:`rpa_chiq_pair_space`) has no four orbital legs and its reader
+   (:ref:`rpa_chiq_pair_space`) has no four orbital legs and the exporter
    refuses it: with ``strict=False`` (the default) the entry is skipped,
    with one UserWarning and a record in ``metadata["skipped"]``; with
    ``strict=True`` the export fails. Rerun FLEX with ``[file.output]

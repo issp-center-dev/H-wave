@@ -1217,7 +1217,7 @@ How it reads them:
 .. note::
 
    **Behaviour change for archives of folded runs.** ``hwave_sc`` does not
-   accept ``SubShape``; the archive of a folded FLEX run is read through a
+   support sublattice folding (a ``SubShape`` other than ``[1, 1, 1]``); the archive of a folded FLEX run is read through a
    hand-built model of the folded cell, whose orbitals are the fold copies
    of the original ones. For such a FLEX run each fold copy is a site of
    its own, and the compact archive records these labels. Reading it,

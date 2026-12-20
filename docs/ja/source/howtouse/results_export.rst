@@ -946,7 +946,7 @@ ORDER（スピンと電荷の秩序）
    ``producer``\ 、 ``scheme``\ 、 ``spin_layout``\ 、 ``norb``\ 、 ``nd``\ 、
    ``chi_convention``\ 、 ``spin_orbital``\ 、 ``dims_note``\ 。同一サイトのペア空間で
    解いた general FLEX の計算のコンパクトなアーカイブ（\ :ref:`rpa_chiq_pair_space`\ ）は
-   4本の軌道脚を持たないので、読み込み関数が拒否します。\ ``strict=False``
+   4本の軌道脚を持たないので、エクスポートが拒否します。\ ``strict=False``
    （デフォルト）ではそのエントリーは飛ばされ、UserWarning が1回出て
    ``metadata["skipped"]``\ に記録されます。\ ``strict=True``\ ではエクスポートが
    失敗します。FLEX を\ ``[file.output] chi_full = true``\ でやり直すか、
