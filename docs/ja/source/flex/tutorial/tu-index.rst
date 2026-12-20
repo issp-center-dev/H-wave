@@ -3944,8 +3944,10 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
               a = np.arange(chi.shape[-1])
               x = chi[:, :, a[:, None], a[:, None], a[None, :], a[None, :]]
           else:
-              # reduced layout: already the density block
-              x = chi
+              # reduced layout (nmat, nvol, 2*norb, 2*norb): spin-inflated,
+              # block-diagonal in spin with axes s*norb + a; take one spin block
+              norb = chi.shape[-1] // 2
+              x = chi[:, :, :norb, :norb]
       # x[l, q, a, b] = chi_{(a,a),(b,b)}; the orbital sum is x.sum(axis=(-2, -1))
 
    畳み込んだ計算を\ ``hwave_sc``\ で読む場合、\ ``orbital_site``\ なしの全

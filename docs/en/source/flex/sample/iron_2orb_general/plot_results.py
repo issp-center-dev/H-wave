@@ -21,8 +21,12 @@ def static_density_total(npz, key, iv0):
       found through pair_index. This layout is 4-axis like the reduced one,
       so it must be detected by its marker, never by ndim;
     - full general archive, shape (nmat, nvol, norb, norb, norb, norb);
-    - reduced archive, shape (nmat, nvol, norb, norb): the density-pair
-      matrix X[a, b] = chi[(a,a),(b,b)].
+    - reduced archive, shape (nmat, nvol, 2*norb, 2*norb): spin-inflated,
+      block-diagonal in spin with axes s*norb + a; one spin block is the
+      density-pair matrix X[a, b] = chi[(a,a),(b,b)].
+
+    The result equals hwave.results.read_spin_charge(...).chi_s_total
+    (chi_c_total) at the static frequency.
     """
     chi = npz[key]
     if "chi_orbital_layout" in npz.files and str(npz["chi_orbital_layout"]) == "pairs":
@@ -33,9 +37,11 @@ def static_density_total(npz, key, iv0):
         norb = chi.shape[-1]
         return sum(chi[iv0, :, a, a, b, b].real
                    for a in range(norb) for b in range(norb))
-    # reduced layout: the physical response sums the WHOLE matrix (the
-    # diagonal alone would omit the inter-orbital density correlations)
-    return chi[iv0].real.sum(axis=(-2, -1))
+    # reduced layout: one spin block (the two are equal); the physical
+    # response sums the WHOLE block (the diagonal alone would omit the
+    # inter-orbital density correlations)
+    norb = chi.shape[-1] // 2
+    return chi[iv0, :, :norb, :norb].real.sum(axis=(-2, -1))
 
 
 def main():
@@ -62,9 +68,11 @@ def main():
     QX, QY = np.meshgrid(qx, qy, indexing='ij')
 
     # --- Fig 1: Spin susceptibility chi_s(q) ---
-    # The general (full-vertex) scheme stores the four-leg susceptibility
-    # chi[iv, q, a, a', b, b'].  The physical (orbital-traced) susceptibility
-    # is the sum over the orbital-diagonal legs, sum_{a,b} chi[iv, q, a,a, b,b].
+    # The physical response sums the density sector chi[(a,a),(b,b)] over
+    # a, b. static_density_total() reads every FLEX layout: the general
+    # scheme's full 6-axis tensor [a, c, b, d], its compact pair-space block
+    # (4-axis, recognised by chi_orbital_layout = "pairs", not by ndim) and
+    # the spin-inflated reduced layout (4-axis).
     chi_s_total = static_density_total(chi_s_npz, "chiq_s", iv0)
     chi_c_total = static_density_total(chi_c_npz, "chiq_c", iv0)
 
