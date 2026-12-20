@@ -1126,7 +1126,9 @@ coefficients, off-site ``Exchange`` and ``PairHop`` only with
 ``longitudinal_bond_channels = true``; the estimated peak
 memory of the whole solve is checked against
 ``longitudinal_bond_memory_cap_gb`` and the frequency batch is chosen to fit
-it.
+it. Without the bond channels, ``flex_hartree_fock = true`` also runs on
+the sparse-ir basis (``matsubara_basis = "ir"``, CPU only; see the FLEX
+tutorial).
 
 .. _flex_spin_orbital:
 

@@ -762,13 +762,17 @@ that has no effect under the current settings.
   + \Sigma_{\rm fluct}`, recomputed from the dressed Green function every
   iteration (see :ref:`flex_bond_hf`). Requires ``calc_scheme =
   "general"`` on a spin-free system (or, with ``enable_spin_orbital =
-  true``, the spin-orbital FLEX described under that key), the uniform
-  Matsubara grid
-  (``matsubara_basis = "ir"`` is refused), no sublattice, no external
-  field (accepted in spin-orbital mode) and an even ``Nmat``. An off-site ``Exchange`` or ``PairHop`` is refused on its
+  true``, the spin-orbital FLEX described under that key), no sublattice,
+  no external field (accepted in spin-orbital mode) and an even ``Nmat``.
+  ``matsubara_basis = "ir"`` is accepted for the spin-free run without
+  ``longitudinal_bond_channels``, on the CPU only (``gpu = true``,
+  ``enable_spin_orbital = true``, the bond channels and a spin-resolved
+  ``Transfer`` are refused with it; see the FLEX tutorial, *Hartree-Fock
+  on the IR basis*); the other combinations need the uniform Matsubara
+  grid. An off-site ``Exchange`` or ``PairHop`` is refused on its
   own (it has no Hartree content, so its first order would enter without
   any higher order); it is accepted together with
-  ``longitudinal_bond_channels = true``. ``gpu = true`` is accepted: on its own
+  ``longitudinal_bond_channels = true``. ``gpu = true`` is accepted on the uniform grid: on its own
   the ordinary FLEX GPU path applies (see ``gpu`` below); with
   ``longitudinal_bond_channels = true`` the bond-resolved GPU path
   described there applies instead.
@@ -1529,7 +1533,12 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   ``flex_sigma_hermitian_projection``), and a mean field
   (``trans_mod`` / ``green_init``) given at the same time is refused; a
   legacy or ``"total"`` archive is converted with ``hwave_sigma_split``
-  (see :ref:`flex_bond_hf`).
+  (see :ref:`flex_bond_hf`). On the IR basis (``matsubara_basis = "ir"``)
+  a split archive written on the uniform grid or on the IR nodes (any node
+  set) is accepted: ``sigma_static`` is carried over exactly and only
+  ``sigma_fluct`` is refitted onto the run's nodes (``sigma_init_on_error``
+  applies to that fit). An IR run without ``flex_hartree_fock`` seeded from
+  a split archive does the same.
 
   The seed's relative deviation from :math:`\Sigma(\mathbf{k}, i\omega_n) =
   \Sigma(\mathbf{k}, -i\omega_n)^\dagger` is measured on loading, and two

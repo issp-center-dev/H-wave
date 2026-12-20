@@ -105,7 +105,10 @@ Basic usage
   - FLEX: ``read_flex_green`` and ``read_flex_sigma`` read the Green function
     and the self-energy, ``read_bond_archive_summary`` describes the
     ``longitudinal_bond`` archive from its headers, and ``read_scf_status``
-    and ``read_energy`` also accept FLEX runs.
+    and ``read_energy`` also accept FLEX runs. A FLEX file kept on the IR
+    nodes (``write_densified = false``) is refused, with a hint to write the
+    densified output; the densified split ``sigma.npz`` of a Hartree-Fock
+    run on the IR basis is read like a uniform one.
   - ``hwave_sc``: ``read_pairing_eigenvalues`` reads the eigenvalue file and
     ``read_pairing_gap`` the gap (``gap.dat``, ``gap.npz`` in spin-orbital
     runs with on-site interactions, or ``gap_dynamic.npz`` in dynamic runs;

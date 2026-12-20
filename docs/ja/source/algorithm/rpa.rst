@@ -1042,7 +1042,9 @@ Hartree-Fock 自己エネルギーで、UHFk ソルバーと同じカーネル�
 オフサイト係数、オフサイトの\ ``Exchange``\ と\ ``PairHop``\ は
 ``longitudinal_bond_channels = true``\ の場合のみ。解法全体の推定ピーク
 メモリは\ ``longitudinal_bond_memory_cap_gb``\ と照合され、振動数バッチはそれに収まる
-ように選ばれます。
+ように選ばれます。ボンドチャネルを使わない\ ``flex_hartree_fock = true``\ は sparse-ir
+基底（\ ``matsubara_basis = "ir"``\ 、CPU のみ）でも実行できます（FLEX チュートリアルを
+参照）。
 
 .. _flex_spin_orbital:
 

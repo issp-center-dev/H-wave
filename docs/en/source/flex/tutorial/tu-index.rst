@@ -446,7 +446,8 @@ converge):
 - ``sigma.npz``: Self-energy :math:`\Sigma(\mathbf{k}, i\omega_n)` (with
   ``flex_hartree_fock = true`` also its two components ``sigma_static`` and
   ``sigma_fluct``, the marker ``sigma_convention = "split"`` and the
-  convergence provenance; see :ref:`flex_bond_hf_tutorial`). Under
+  convergence provenance; see :ref:`flex_bond_hf_tutorial`, and
+  :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>` for the files of such a run on the IR basis). Under
   ``calc_scheme = "general"`` it also records ``flex_second_order`` and
   ``flex_second_order_schema``.
 - ``green.npz``: Dressed Green's function :math:`G(\mathbf{k}, i\omega_n)`
@@ -931,11 +932,14 @@ self-energy of every interaction term to the FLEX loop, and
 fluctuation part on the bond-resolved pair basis so that the exchange
 crossing of an off-site ``CoulombInter`` / ``Hund`` / ``Ising`` enters
 self-consistently (see :ref:`flex_bond_hf` for the equations and the domain).
-Both are ``calc_scheme = "general"``, spin-free, uniform-grid options (with
+Both are ``calc_scheme = "general"``, spin-free options (with
 ``enable_spin_orbital = true`` the same keys select the spin-orbital FLEX of
 :ref:`flex_spin_orbital` and, with the bond channels, the CPU-only path of
 :ref:`flex_so_bond_tutorial`; the rest of this section is about the
-spin-free runs), and both run on the GPU (``gpu = true``, via CuPy) as well as on the CPU: on
+spin-free runs). The bond channels need the uniform Matsubara grid;
+``flex_hartree_fock = true`` without them also runs on the IR basis, on the
+CPU only (see :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>` below). On the uniform grid
+both run on the GPU (``gpu = true``, via CuPy) as well as on the CPU: on
 its own, ``flex_hartree_fock = true`` uses the ordinary FLEX GPU path (see
 the ``gpu`` option below); with ``longitudinal_bond_channels = true``
 (which requires ``flex_hartree_fock = true``) the bond bubble, the
@@ -1121,6 +1125,96 @@ the refusal threshold of a conversion::
 A run made with the projection off warns at its end
 when its final deviation exceeds :math:`10^{-6}`, and loading such an
 archive as ``sigma_init`` warns above :math:`10^{-3}`.
+
+.. _flex_hf_ir_tutorial:
+
+*Hartree-Fock on the IR basis.* ``flex_hartree_fock = true`` also runs with
+``matsubara_basis = "ir"`` for the spin-free general FLEX without the bond
+channels:
+
+.. code-block:: toml
+
+   [mode]
+     mode = "FLEX"
+     calc_scheme = "general"
+   [mode.param]
+     T = 0.02
+     filling = 0.35
+     CellShape = [16, 16, 1]
+     Nmat = 2048                 # the output grid of the densified files
+     flex_hartree_fock = true
+     matsubara_basis = "ir"
+     # ir_wmax = 20.0            # optional: bandwidth (auto-estimated)
+     # ir_tol = 1e-8             # optional: basis cutoff accuracy
+
+The fluctuation part (the bubble and :math:`\Sigma_{\rm fluct}`) and the
+Green function then live on the sparse IR nodes, and the static part
+:math:`\Sigma_{\rm HF}[\rho]` is built from the equal-time density
+:math:`\rho_{ab}(r)` evaluated on the IR basis. Every interaction term that
+the uniform-grid run accepts without the bond channels is accepted
+(on-site terms, and off-site ``CoulombInter``, ``Hund``, ``Ising`` and real
+``PairLift``); an off-site ``Exchange`` or ``PairHop`` still needs
+``longitudinal_bond_channels = true`` and hence the uniform grid. The
+following are refused at start-up, each with its own message:
+``longitudinal_bond_channels = true``, ``enable_spin_orbital = true``, a
+``SubShape`` other than ``[1, 1, 1]``, ``gpu = true``, a spin-free
+``Extern`` field, and a spin-resolved (9-column) ``Transfer``. A UHFk mean
+field (``trans_mod`` / ``green_init``) is accepted as the initial static
+self-energy, as on the uniform grid.
+
+- *Accuracy.* The equal-time density is evaluated relative to the Green
+  function of the static Hamiltonian (the band plus
+  :math:`\Sigma_{\rm static}`), which is treated exactly, so only the
+  fluctuation part goes through the IR fit; the density is exact for a
+  frequency-independent self-energy, and otherwise its error is of the
+  order of a few ``ir_tol``. The chemical-potential search and the particle
+  number use the same evaluation. As for every IR run, ``ir_wmax`` must
+  cover the dressed spectrum.
+- *Convergence.* The residuals are measured on the IR nodes, weighted
+  evenly, so the same ``EPS`` is not the same criterion as on the uniform
+  grid (the numbers are not comparable one to one).
+- *Outputs.* With ``write_densified = true`` (the default) ``sigma_fluct``,
+  ``green`` and the susceptibilities are densified onto the ``Nmat`` grid,
+  ``sigma_static`` is written as it is (it does not depend on the
+  frequency), and ``sigma`` is ``sigma_static`` plus the densified
+  ``sigma_fluct``. Unlike a plain IR run, the solver object keeps its
+  node-resolved state after such a run (``solver.sigma``, ``green_kw`` and
+  the ``chi_*`` attributes stay on the IR nodes); only the files are
+  densified. With ``write_densified = false`` the files stay on the nodes:
+  ``sigma.npz`` then holds ``sigma_convention = "split"``,
+  ``sigma_static`` of shape ``(1, 1, nvol, n, n)``, ``sigma_fluct`` and
+  ``sigma`` on the fermionic nodes, and the IR metadata.
+- *Restarts.* A split archive (``sigma_convention = "split"``) seeds the
+  run whether it was written on the uniform grid or on the IR nodes, and on
+  any node set (another temperature or other IR parameters). Its
+  ``sigma_static`` is carried over exactly and only ``sigma_fluct`` is
+  refitted onto the new nodes: in the basis of the writing run for an
+  IR-native archive, and from the uniform grid (whose ``Nmat`` must match
+  the run's) for a uniform archive. ``sigma_init_on_error`` applies to that
+  fit; ``"zero"`` starts the fluctuation part from zero and keeps the static
+  part. A total (non-split) archive is refused, as on the uniform grid;
+  convert it with ``hwave_sigma_split``, which also accepts an IR-native
+  total archive (the output keeps the IR nodes and metadata).
+  ``hwave_tsweep`` chains such rungs and resumes an interrupted sweep.
+
+  .. note::
+
+     Only ``sigma_fluct`` is refitted, so a frequency-independent part
+     belongs in ``sigma_static``. With an IR-native seed on another node
+     set, a constant left inside ``sigma_fluct`` (for example after
+     ``hwave_sigma_split --zero-static`` on an IR-native total whose run had
+     a static part) cannot be detected: the fit is exact on the nodes, but
+     the constant lies outside the IR basis and is not carried over
+     correctly. Put such a part in ``sigma_static`` with
+     ``hwave_sigma_split --static``.
+
+- *Downstream.* The densified files feed ``hwave_sc`` (dynamic,
+  ``chi0q_mode = "flex"``) on either Matsubara basis and the
+  ``hwave.results`` readers, which read the split archive as a uniform one.
+  The IR-native files feed ``hwave_sc`` with ``[eliashberg]
+  matsubara_basis = "ir"`` (give it the ``ir_wmax`` and ``ir_tol`` of the
+  FLEX run) and are refused by ``hwave.results``, as for every IR-native
+  file.
 
 **Spin susceptibility** :math:`\chi_s(\mathbf{q}, i\nu_0)`:
 
@@ -3732,7 +3826,9 @@ The FLEX solver accepts the following parameters in the
        :math:`O(\beta/N_{\mathrm{mat}})` discretization artifacts do not
        arise by construction). ``Nmat`` keeps its role as the output grid
        (all output files are densified onto it). Supported with
-       ``calc_scheme = "reduced"`` and ``"general"``.
+       ``calc_scheme = "reduced"`` and ``"general"``, and with
+       ``flex_hartree_fock = true`` for the spin-free general FLEX without
+       the bond channels (CPU only; see :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>`).
        Requires the optional
        `sparse-ir <https://sparse-ir.readthedocs.io>`_ package. The mu
        search becomes the basis evaluation of
@@ -3759,9 +3855,12 @@ The FLEX solver accepts the following parameters in the
    * - ``sigma_init_on_error``
      - str
      - "warn"
-     - Behavior when the IR fit residual of a (uniform-grid) ``sigma_init``
-       exceeds 100x ``ir_tol``: ``"warn"`` (use it, warn), ``"abort"``, or
-       ``"zero"`` (fall back to the zero start).
+     - Behavior when the IR fit residual of a ``sigma_init`` exceeds 100x
+       ``ir_tol``: ``"warn"`` (use it, warn), ``"abort"``, or ``"zero"``
+       (fall back to the zero start). For a split seed
+       (``sigma_convention = "split"``) only ``sigma_fluct`` is fitted, and
+       ``"zero"`` starts it from zero while ``sigma_static`` is kept; this
+       also holds for an IR run without ``flex_hartree_fock``.
    * - ``write_densified``
      - bool
      - true
@@ -3864,6 +3963,14 @@ times the available memory, not ``8.0``) and ``longitudinal_bond_freq_batch``
    are supported) — where it removes the fixed densification and file-size
    cost entirely. You can recognize such a file by the
    ``frequency_grid = "sparse_ir_nodes"`` key in the ``.npz``.
+
+   A ``sigma_init`` written with ``flex_hartree_fock = true``
+   (``sigma_convention = "split"``, on the uniform grid or on the IR nodes)
+   also seeds an IR run without it: ``sigma_static`` is added back
+   exactly and only ``sigma_fluct`` is refitted onto the run's nodes.
+   (Earlier versions refitted a uniform split archive as a whole, constant
+   included, which the IR basis cannot represent.) See
+   :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>`.
 
    .. warning::
 

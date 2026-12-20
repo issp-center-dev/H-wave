@@ -418,7 +418,8 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 - ``chiq.npz``: 結合感受率ファイル
 - ``sigma.npz``: 自己エネルギー\ :math:`\Sigma(\mathbf{k}, i\omega_n)`\ （``flex_hartree_fock = true``
   では2つの成分\ ``sigma_static``\ ・\ ``sigma_fluct``\ 、マーカー\ ``sigma_convention = "split"``\ 、
-  収束の来歴も含みます。:ref:`flex_bond_hf_tutorial`\ を参照）。
+  収束の来歴も含みます。:ref:`flex_bond_hf_tutorial`\ 、IR 基底上のこのような計算のファイルは
+  :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照）。
   ``calc_scheme = "general"``\ では\ ``flex_second_order``\ と
   ``flex_second_order_schema``\ も記録されます
 - ``green.npz``: ドレスドグリーン関数\ :math:`G(\mathbf{k}, i\omega_n)`
@@ -831,10 +832,12 @@ Hartree-Fock 繰り込みとボンド分解チャネル（実験的機能）
 はゆらぎ部分をボンド分解した対基底の上で構築して、オフサイト
 ``CoulombInter`` / ``Hund`` / ``Ising``\ の交換交差を自己無撞着に取り込みます
 （式と適用範囲は\ :ref:`flex_bond_hf`\ を参照）。いずれも\ ``calc_scheme = "general"``\ ・
-スピンフリー・一様格子のオプションで（\ ``enable_spin_orbital = true``\ では同じキーが
+スピンフリーのオプションです（\ ``enable_spin_orbital = true``\ では同じキーが
 :ref:`flex_spin_orbital`\ のスピン軌道 FLEX を選び、ボンドチャネルと併用すると
 :ref:`flex_so_bond_tutorial`\ の CPU 専用の経路になります。この節の以下はスピンフリーの
-計算についての説明です）、いずれも CPU に加えて
+計算についての説明です）。ボンドチャネルには一様松原グリッドが必要です。ボンドチャネルを
+使わない\ ``flex_hartree_fock = true``\ は IR 基底でも実行できますが、CPU のみです
+（下記\ :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照）。一様グリッドでは、いずれも CPU に加えて
 GPU（``gpu = true``\ 、CuPy 経由）でも実行できます。\ ``flex_hartree_fock = true``\
 を単独で指定した場合は通常の FLEX の GPU 経路が使われます（下記\ ``gpu``\ の
 項を参照）。\ ``longitudinal_bond_channels = true``\ （\ ``flex_hartree_fock = true``\
@@ -1005,6 +1008,83 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
 
 射影なしの計算は、最終的な偏差が\ :math:`10^{-6}`\ を超えると終了時に警告し、
 そのアーカイブを\ ``sigma_init``\ として読み込むと\ :math:`10^{-3}`\ を超える場合に警告します。
+
+.. _flex_hf_ir_tutorial:
+
+*IR 基底上の Hartree-Fock。* ``flex_hartree_fock = true``\ は、ボンドチャネルを使わない
+スピンフリーの general FLEX であれば\ ``matsubara_basis = "ir"``\ とも併用できます:
+
+.. code-block:: toml
+
+   [mode]
+     mode = "FLEX"
+     calc_scheme = "general"
+   [mode.param]
+     T = 0.02
+     filling = 0.35
+     CellShape = [16, 16, 1]
+     Nmat = 2048                 # 密評価した出力ファイルのグリッド
+     flex_hartree_fock = true
+     matsubara_basis = "ir"
+     # ir_wmax = 20.0            # 省略可: バンド幅（自動推定あり）
+     # ir_tol = 1e-8             # 省略可: 基底の打ち切り精度
+
+このときゆらぎ部分（バブルと\ :math:`\Sigma_{\rm fluct}`\ ）と Green 関数はスパースな
+IR ノード上に置かれ、静的部分\ :math:`\Sigma_{\rm HF}[\rho]`\ は IR 基底上で評価した
+等時刻密度\ :math:`\rho_{ab}(r)`\ から作られます。一様グリッドの計算がボンドチャネルなしで
+受け付ける相互作用項はすべて受け付けます（オンサイト項と、オフサイトの\ ``CoulombInter``\ 、
+``Hund``\ 、\ ``Ising``\ 、実数の\ ``PairLift``\ ）。オフサイトの\ ``Exchange``\ と
+``PairHop``\ には引き続き\ ``longitudinal_bond_channels = true``\ 、したがって一様グリッドが
+必要です。次の組み合わせは起動時に、それぞれ専用のメッセージで拒否されます:
+``longitudinal_bond_channels = true``\ 、\ ``enable_spin_orbital = true``\ 、
+``[1, 1, 1]``\ 以外の\ ``SubShape``\ 、\ ``gpu = true``\ 、スピンフリーの\ ``Extern``\ 場、
+スピン分解した（9列の）\ ``Transfer``\ 。UHFk の平均場（\ ``trans_mod``\ /
+``green_init``\ ）は一様グリッドと同様に静的自己エネルギーの初期値として受け付けます。
+
+- *精度。* 等時刻密度は静的ハミルトニアン（バンドと\ :math:`\Sigma_{\rm static}`\ ）の
+  Green 関数を基準として評価し、基準の寄与は厳密に扱うため、IR フィットを通るのは
+  ゆらぎ部分だけです。振動数に依存しない自己エネルギーに対して密度は厳密で、
+  それ以外の場合の誤差は\ ``ir_tol``\ の数倍程度です。化学ポテンシャルの探索と粒子数も
+  同じ評価を使います。すべての IR 計算と同様に、\ ``ir_wmax``\ はドレスドスペクトルを
+  覆う必要があります。
+- *収束。* 残差は IR ノード上で各ノードを等しい重みとして測るため、同じ\ ``EPS``\ でも
+  一様グリッドとは基準が異なります（数値を一対一には比べられません）。
+- *出力。* ``write_densified = true``\ （デフォルト）では\ ``sigma_fluct``\ 、
+  ``green``\ 、感受率を\ ``Nmat``\ グリッドへ密評価し、\ ``sigma_static``\ は
+  （振動数に依存しないので）そのまま書き出し、\ ``sigma``\ は\ ``sigma_static``\ と
+  密評価した\ ``sigma_fluct``\ の和です。通常の IR 計算と異なり、この計算の後もソルバー
+  オブジェクトはノード上の状態を保持します（\ ``solver.sigma``\ 、\ ``green_kw``\ 、
+  ``chi_*``\ 属性は IR ノード上のまま）。密評価されるのはファイルだけです。
+  ``write_densified = false``\ ではファイルもノード上のままで、\ ``sigma.npz``\ は
+  ``sigma_convention = "split"``\ 、形状\ ``(1, 1, nvol, n, n)``\ の\ ``sigma_static``\ 、
+  フェルミオンノード上の\ ``sigma_fluct``\ と\ ``sigma``\ 、および IR メタデータを持ちます。
+- *再開。* 分割アーカイブ（\ ``sigma_convention = "split"``\ ）は、一様グリッドで
+  書き出したものでも IR ノード上で書き出したものでも、どのノード集合（別の温度や別の
+  IR パラメータ）のものでも初期値にできます。\ ``sigma_static``\ は厳密にそのまま
+  引き継ぎ、新しいノードへ再フィットするのは\ ``sigma_fluct``\ だけです。IR ネイティブの
+  アーカイブは書き出した計算の基底で、一様グリッドのアーカイブ（\ ``Nmat``\ は計算と
+  一致する必要があります）は一様グリッドからフィットします。このフィットには
+  ``sigma_init_on_error``\ が適用され、\ ``"zero"``\ ではゆらぎ部分をゼロから始め、
+  静的部分は保持します。合計（非分割）アーカイブは一様グリッドと同様に拒否されます。
+  ``hwave_sigma_split``\ で変換してください。このツールは IR ネイティブの合計アーカイブも
+  受け付けます（出力は IR ノードとメタデータを保持します）。\ ``hwave_tsweep``\ はこの
+  ような段をつなぎ、中断したスイープを再開できます。
+
+  .. note::
+
+     再フィットされるのは\ ``sigma_fluct``\ だけなので、振動数に依存しない部分は
+     ``sigma_static``\ に置いてください。別のノード集合で IR ネイティブの初期値を使う場合、
+     ``sigma_fluct``\ の中に残った定数（例えば静的部分のあった計算の IR ネイティブ合計に
+     ``hwave_sigma_split --zero-static``\ を適用した場合）は検出できません。フィットは
+     ノード上で厳密ですが、定数は IR 基底の外にあり、正しく引き継がれません。そのような
+     部分は\ ``hwave_sigma_split --static``\ で\ ``sigma_static``\ に置いてください。
+
+- *下流。* 密評価したファイルは、どちらの松原基底でも\ ``hwave_sc``\ （動的、
+  ``chi0q_mode = "flex"``\ ）に渡せ、\ ``hwave.results``\ のリーダーは分割アーカイブを
+  一様グリッドのものと同様に読みます。IR ネイティブのファイルは
+  ``[eliashberg] matsubara_basis = "ir"``\ の\ ``hwave_sc``\ に渡せます（FLEX 計算の
+  ``ir_wmax``\ と\ ``ir_tol``\ を指定してください）。\ ``hwave.results``\ は、すべての
+  IR ネイティブファイルと同様にこれを拒否します。
 
 **スピン感受率** :math:`\chi_s(\mathbf{q}, i\nu_0)`:
 
@@ -3479,7 +3559,9 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
        離散化アーティファクトが原理的に生じません）。``Nmat``\ は出力グリッド
        として従来どおり必要で、出力ファイルは一様グリッドへ密評価されます。
        ``calc_scheme = "reduced"``\ 、``"general"``
-       のいずれとも併用できます。オプションの
+       のいずれとも併用でき、ボンドチャネルを使わないスピンフリーの general FLEX では
+       ``flex_hartree_fock = true``\ とも併用できます（CPU のみ。
+       :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照）。オプションの
        `sparse-ir <https://sparse-ir.readthedocs.io>`_\ が必要です。μ探索は
        :math:`n = -\mathrm{Tr}\,G(\tau=\beta^-)`\ の基底評価に置き換わり、
        ``coeff_tail``\ は不要（無視）になります。
@@ -3502,9 +3584,12 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
    * - ``sigma_init_on_error``
      - str
      - "warn"
-     - IR実行で一様グリッドの\ ``sigma_init``\ のフィット残差が\ ``ir_tol``
+     - IR実行で\ ``sigma_init``\ のフィット残差が\ ``ir_tol``
        の100倍を超えた場合の挙動: ``"warn"``\ は使用して警告、``"abort"``
-       はエラー停止、``"zero"``\ はゼロ初期化に退避します。
+       はエラー停止、``"zero"``\ はゼロ初期化に退避します。分割した初期値
+       （\ ``sigma_convention = "split"``\ ）ではフィットするのは\ ``sigma_fluct``\ だけで、
+       ``"zero"``\ はこれをゼロから始め、\ ``sigma_static``\ は保持します。
+       ``flex_hartree_fock``\ を使わない IR 計算でも同じです。
    * - ``write_densified``
      - bool
      - true
@@ -3603,6 +3688,13 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
    間のseedにも対応）— で使うと、密評価とファイル書き出しの固定費が完全に
    消えます。ネイティブファイルは\ ``.npz``\ 内の
    ``frequency_grid = "sparse_ir_nodes"``\ キーで識別できます。
+
+   ``flex_hartree_fock = true``\ で書き出した\ ``sigma_init``\ （\ ``sigma_convention =
+   "split"``\ 、一様グリッドでも IR ノード上でも）は、これを使わない IR 計算の初期値にも
+   なります。\ ``sigma_static``\ は厳密に足し戻され、計算のノードへ再フィットされるのは
+   ``sigma_fluct``\ だけです（以前のバージョンは一様グリッドの分割アーカイブを定数ごと
+   まとめて再フィットしていましたが、定数は IR 基底では表せません）。
+   :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照してください。
 
    .. warning::
 
