@@ -1046,7 +1046,10 @@ class FLEX(RPA):
             delta_h = h_mod[:, 0, :, 0, :] - h0_bare
         # step 5: seed file semantics
         static = np.zeros((nb, 1, nvol, norb, norb), dtype=np.complex128)
-        fluct = np.zeros(tuple(expected_shape), dtype=np.complex128)
+        # the fluctuation seed of a split archive, else zero: on the IR basis
+        # (#400) the zero is allocated on the nodes by _phase_b_ir_fluct_seed,
+        # never on the uniform (nb, Nmat, nvol, n, n) grid
+        fluct = None
         if env is not None:
             if env.marker == "split":
                 if delta_h is not None:
@@ -1099,6 +1102,8 @@ class FLEX(RPA):
                     "or --uhfk-trans-mod ...)".format(env.file_name, env.marker, env.file_name))
         elif delta_h is not None:
             static[:, 0] = delta_h[None]
+        if fluct is None and not getattr(self, "_phase_b_ir", False):
+            fluct = np.zeros(tuple(expected_shape), dtype=np.complex128)
         # checkpoint 4b: the assembled static seed
         if not np.all(np.isfinite(static)):
             raise _hf.NonFiniteError("the assembled static self-energy seed is not finite")
@@ -1676,8 +1681,14 @@ class FLEX(RPA):
                     "sigma_init file '{}' carries an unknown sigma_convention {!r} "
                     "(accepted: \"split\", \"total\", or no marker)".format(file_name, env.marker))
             if env.marker == "split" and not getattr(self, "_phase_b_active", False):
-                logger.info("sigma_init '{}' is a split archive; without flex_hartree_fock "
-                            "its total sigma is used as the one seed".format(file_name))
+                if getattr(self, "use_ir", False):
+                    logger.info("sigma_init '{}' is a split archive; without flex_hartree_fock "
+                                "its total sigma seeds the run: on the IR basis sigma_static "
+                                "is carried as is and only sigma_fluct is refitted onto the "
+                                "nodes".format(file_name))
+                else:
+                    logger.info("sigma_init '{}' is a split archive; without flex_hartree_fock "
+                                "its total sigma is used as the one seed".format(file_name))
             if str(getattr(self, "calc_scheme", "")).lower() == "general":
                 # The provenance pair is refused when this version cannot
                 # interpret it: a member that is not ONE canonical value (the
@@ -3664,7 +3675,9 @@ class FLEX(RPA):
         would fit the constant into the IR basis, which does not contain
         it). Only ``green_info`` changes: the solver keeps the
         node-resolved state (``sigma_static``, ``sigma_fluct``, ``sigma``,
-        ``green_kw``, ``chi_s``, ``chi_c``).
+        ``green_kw``, ``chi_s``, ``chi_c``, and on the same-site pair space
+        -- with or without ``[file.output] chi_full`` -- the restricted
+        ``_chi0q_p``, ``_chi_s``, ``_chi_c``).
 
         This differs from the plain IR FLEX, which replaces ``self.sigma``,
         ``self.green_kw`` and ``self.chi_*`` by their densified values: on
@@ -3693,20 +3706,19 @@ class FLEX(RPA):
           (:meth:`_ir_sigma_init_native`);
         * a uniform split seed: ``sigma_fluct`` is fitted from the uniform
           grid (:meth:`_ir_sigma_init`);
-        * no split seed (no seed, or a mean field): zero on the nodes.
+        * no split seed (no seed, or a mean field; ``fluct`` is None):
+          zero on the nodes.
 
         A fit beyond the residual tolerance follows ``sigma_init_on_error``;
         under ``"zero"`` the fluctuation part starts from zero while the
         static part of the seed is kept."""
-        n_nodes = self._ir_axF.n_freq
-        zeros = np.zeros((fluct.shape[0], n_nodes) + tuple(fluct.shape[2:]),
-                         dtype=np.complex128)
         source = getattr(self, "_phase_b_seed_source", None)
         if source is None:
-            if np.any(fluct):
+            if fluct is not None and np.any(fluct):
                 raise RuntimeError("IR Hartree-Fock FLEX: a fluctuation seed without a "
                                    "split sigma_init")
-            return zeros
+            n = self.norb
+            return self._ir_node_zeros((1, self.lattice.nvol, n, n))
         kind, meta = source
         if kind == "ir_native":
             out = self._ir_sigma_init_native(np.array(fluct, dtype=np.complex128, copy=True),
@@ -3714,8 +3726,7 @@ class FLEX(RPA):
         else:
             out = self._ir_sigma_init(np.array(fluct, dtype=np.complex128, copy=True))
         if out is None:
-            logger.warning(self._SPLIT_SEED_ZERO_FLUCT)
-            return zeros
+            return self._ir_node_zeros(fluct.shape[:1] + fluct.shape[2:], zero_policy=True)
         return np.array(out, dtype=np.complex128, copy=True)
 
     def _bond_allocate_store(self, xp):
@@ -4719,10 +4730,19 @@ class FLEX(RPA):
         (its fit refused under ``sigma_init_on_error = "zero"``) keeps
         ``sigma_static`` on every node, as the Hartree-Fock FLEX does."""
         if fluct is None:
-            logger.warning(self._SPLIT_SEED_ZERO_FLUCT)
-            shape = (static.shape[0], self._ir_axF.n_freq) + tuple(static.shape[2:])
-            return np.array(np.broadcast_to(static, shape), dtype=np.complex128)
+            fluct = self._ir_node_zeros(static.shape[:1] + static.shape[2:], zero_policy=True)
         return np.ascontiguousarray(static + fluct)
+
+    def _ir_node_zeros(self, shape, zero_policy=False):
+        """A zero self-energy ``(nb, n_nodes, nvol, n, n)`` on this run's
+        fermionic IR nodes, from ``shape = (nb, nvol, n, n)``. With
+        ``zero_policy`` it is the fallback of a split seed whose fluctuation
+        fit was refused under ``sigma_init_on_error = "zero"``, which is
+        logged (the static part of the seed is kept by the caller)."""
+        if zero_policy:
+            logger.warning(self._SPLIT_SEED_ZERO_FLUCT)
+        nb, rest = int(shape[0]), tuple(int(x) for x in shape[1:])
+        return np.zeros((nb, self._ir_axF.n_freq) + rest, dtype=np.complex128)
 
     @do_profile
     def _calc_dressed_green(self, beta, mu, sigma):

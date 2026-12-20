@@ -27,7 +27,8 @@ An IR-native total archive (a FLEX run with ``matsubara_basis = "ir"`` and
 on the archive's sampling nodes and the IR metadata is kept, so the output
 seeds a ``flex_hartree_fock`` run on the IR basis. Only ``sigma_fluct`` is
 refitted when that run uses other nodes, so a frequency-independent part
-belongs in ``sigma_static`` (``--static``): left in ``sigma_fluct`` it is
+belongs in ``sigma_static`` (``--static``, or ``--uhfk-trans-mod`` with
+``--bare-transfer`` for a UHFk mean field): left in ``sigma_fluct`` it is
 outside the IR basis.
 
     hwave_sigma_split --check sigma.npz [--asymmetry-tol TOL]
@@ -134,9 +135,11 @@ def main(argv=None):
         log.error("%s", exc)
         parser.print_usage(sys.stderr)
         return 1
-    log.info("wrote %s (nmat=%d, nvol=%d, norb=%d; max|sigma_static| = %.3e, max|sigma_fluct| = %.3e; "
+    # an IR-native archive holds its sampling nodes on the frequency axis
+    freq_label = "nfreq (IR nodes)" if summary.get("ir_native") else "nmat"
+    log.info("wrote %s (%s=%d, nvol=%d, norb=%d; max|sigma_static| = %.3e, max|sigma_fluct| = %.3e; "
              "relative Hermitian deviation removed %.3e)",
-             summary["out"], summary["nmat"], summary["nvol"], summary["norb"],
+             summary["out"], freq_label, summary["nmat"], summary["nvol"], summary["norb"],
              summary["static_max"], summary["fluct_max"], summary["asymmetry"])
     return 0
 

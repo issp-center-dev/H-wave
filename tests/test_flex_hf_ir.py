@@ -1077,10 +1077,12 @@ class TestIrHfThenEliashberg(unittest.TestCase):
 
     The uniform chain converges as O(1/Nmat) (differences to the IR chain
     5.8e-4, 2.8e-4, 1.4e-4); its Richardson value is 6.3e-6 from the IR
-    chain. The IR-native files need the FLEX run's ir_wmax and ir_tol in
-    [eliashberg] (hwave_sc's own default basis has more coefficients than
-    the stored nodes). The tolerance (5e-5) sits above that residual and well below the
-    single-Nmat gaps.
+    chain. The tolerance (5e-5) sits above that residual and well below
+    the single-Nmat gaps.
+
+    The IR-native files need the FLEX run's ir_wmax and ir_tol in
+    [eliashberg]: hwave_sc's own default basis has more coefficients than
+    the stored nodes.
     """
 
     def test_ir_hf_then_hwave_sc_dynamic(self):
