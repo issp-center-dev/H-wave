@@ -591,7 +591,7 @@ class FLEX(RPA):
         one warning."""
         import numbers
         param = ParamDict(info_mode.get("param", {}) or {})
-        out = {}
+        out = {"phase_b_ir": False}
         # step 1: types of the switches
         for key in FLEX._PHASE_B_SWITCHES:
             v = param.get(key, False)
@@ -675,12 +675,13 @@ class FLEX(RPA):
                 "flex_hartree_fock / longitudinal_bond_channels require calc_scheme='general' "
                 "(or 'auto' resolving to it), got {!r}".format(scheme))
         basis = str(param.get("matsubara_basis", "uniform")).lower()
-        if basis != "uniform":
+        if basis not in ("uniform", "ir"):
             raise ValueError(
-                "[mode.param] matsubara_basis='{}' is not supported with flex_hartree_fock / "
-                "longitudinal_bond_channels (uniform Matsubara grid only; the IR fit of bond "
-                "susceptibilities is ill-conditioned)".format(basis))
+                "[mode.param] matsubara_basis must be 'uniform' or 'ir', got '{}'".format(basis))
         sub = param.get("SubShape", None)
+        if basis == "ir":
+            FLEX._check_phase_b_ir_scope(info_mode, param, gate_on, sub)
+        out["phase_b_ir"] = basis == "ir"
         if sub is not None and tuple(int(x) for x in sub) != (1, 1, 1):
             raise ValueError(
                 "[mode.param] a sublattice (SubShape={}) is not supported with flex_hartree_fock / "
@@ -819,6 +820,38 @@ class FLEX(RPA):
             FLEX._parse_so_bond_keys(param, out)
         return out
 
+    #: the head of every refusal of the Hartree-Fock FLEX on the IR basis
+    _PHASE_B_IR_HEAD = ("[mode.param] matsubara_basis = 'ir' with flex_hartree_fock = true "
+                        "runs the spin-free general FLEX without the bond "
+                        "channels only")
+
+    @staticmethod
+    def _check_phase_b_ir_scope(info_mode, param, gate_on, sub):
+        """The scope of the Hartree-Fock FLEX on the IR basis (issue #400),
+        on the raw ``[mode]`` table: the bond gate, spin-orbital mode, a
+        sublattice and the GPU backend are refused, each by name. A
+        spin-resolved Transfer is refused in :meth:`_install_phase_b_keys`
+        and a spin-free Extern in :meth:`_phase_b_preflight` (both need the
+        interaction input)."""
+        H = FLEX._PHASE_B_IR_HEAD
+        if gate_on:
+            raise ValueError(
+                H + "; it does not support longitudinal_bond_channels = true (the IR fit of "
+                "the bond susceptibilities is ill-conditioned). Use matsubara_basis = "
+                "'uniform' for the bond-resolved FLEX.")
+        if FLEX._so_flag(info_mode):
+            raise ValueError(
+                H + "; it does not support [mode] enable_spin_orbital = true. Use "
+                "matsubara_basis = 'uniform' for the spin-orbital FLEX.")
+        if sub is not None and tuple(int(x) for x in sub) != (1, 1, 1):
+            raise ValueError(
+                H + "; it does not support a sublattice (SubShape={}). Run with "
+                "SubShape = [1, 1, 1].".format(list(sub)))
+        if _bk.as_bool(param.get("gpu", False)):
+            raise ValueError(
+                H + "; it does not run on the GPU backend in this version (gpu = true). "
+                "Remove gpu or set it to false.")
+
     def _bond_memory_cap_parsed_elsewhere(self):
         """The spin-orbital bond FLEX keeps the raw memory cap (validated by
         its admission, :func:`hwave.solver.so_bond.resolve_host_cap`); the
@@ -906,6 +939,14 @@ class FLEX(RPA):
                 "calc_scheme='general'; calc_scheme='auto' resolved to {!r} for this "
                 "interaction set -- set calc_scheme = \"general\" explicitly".format(
                     self.calc_scheme))
+        #: True when the Phase B loop runs on the IR basis (issue #400)
+        self._phase_b_ir = bool(self._phase_b_active and raw.get("phase_b_ir", False))
+        if self._phase_b_ir and self._so_spinful:
+            # a spin-resolved (9-column) Transfer takes the spinful route
+            # without enable_spin_orbital (#323); the pre-parser cannot see it
+            raise ValueError(
+                FLEX._PHASE_B_IR_HEAD + "; it does not support {}. Use matsubara_basis = "
+                "'uniform' for the spinful FLEX.".format(_spinful_term(self.ham_info)))
         if self._phase_b_active:
             logger.info("    flex_hartree_fock = {}".format(self.flex_hartree_fock))
             logger.info("    longitudinal_bond_channels (FLEX) = {}".format(
@@ -2445,6 +2486,11 @@ class FLEX(RPA):
         # the spin-orbital band adds Extern itself (_calc_epsilon_k,
         # sigma^z H_ab(k), issue #88); only the spin-free Phase B refuses it
         if self.ham_info.ham_extern_q is not None and not self._so_spinful:
+            if getattr(self, "_phase_b_ir", False):
+                raise ValueError(
+                    FLEX._PHASE_B_IR_HEAD + "; it does not support an external field "
+                    "(Extern, a spin-diagonal H0), as flex_hartree_fock = true does not on "
+                    "any Matsubara basis.")
             raise ValueError("flex_hartree_fock=true does not support an external field "
                              "(spin-diagonal H0)")
         if self._so_spinful:
@@ -3124,6 +3170,14 @@ class FLEX(RPA):
         from hwave.solver import flex_bond, hartree_fock as _hf
         from hwave.solver.flex_mixing import (SplitState, StackedAndersonMixer,
                                               linear_mix_pair, residuals, PassCounter)
+        if getattr(self, "_phase_b_ir", False):
+            # the loop below runs on the uniform grid only; an IR run must
+            # not fall back to it silently
+            raise NotImplementedError(
+                "[mode.param] matsubara_basis = 'ir' with flex_hartree_fock = true: the "
+                "Hartree-Fock FLEX loop on the IR basis (the equal-time density from the "
+                "IR nodes and the IR fluctuation self-energy) is not implemented in this "
+                "version; use matsubara_basis = 'uniform'.")
         nvol, nmat, norb = self.lattice.nvol, self.nmat, self.norb
         nd = norb * norb
         shape = tuple(int(x) for x in self.lattice.shape)

@@ -66,7 +66,10 @@ class TestPhaseBConfig(unittest.TestCase):
             ({"flex_hartree_fock": "yes"}, {}, "boolean"),
             ({"longitudinal_bond_channels": 1}, {}, "boolean"),
             (dict(hf, Nmat=31), {}, "even"),
-            (dict(hf, matsubara_basis="ir"), {}, "matsubara_basis"),
+            # the IR basis is accepted with flex_hartree_fock alone (#400; see
+            # tests/test_flex_hf_ir.py) but not with the bond gate
+            (dict(gate, matsubara_basis="ir"), {}, "matsubara_basis"),
+            (dict(hf, matsubara_basis="dense"), {}, "matsubara_basis"),
             (dict(hf, SubShape=[2, 1, 1]), {}, "sublattice"),
             ({"longitudinal_bond_channels": True}, {}, "flex_hartree_fock"),
             (dict(gate, longitudinal_bond_freq_batch=0), {}, "longitudinal_bond_freq_batch"),
