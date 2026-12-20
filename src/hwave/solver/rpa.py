@@ -2305,7 +2305,8 @@ class RPA:
                                       "longitudinal_bond_freq_batch",
                                       "longitudinal_bond_half_grid",
                                       "longitudinal_bond_store",
-                                      "flex_second_order")
+                                      "flex_second_order",
+                                      "flex_pair_space")
                           if k in self.param_mod]
             if _flex_only:
                 logger.warning(
@@ -3779,6 +3780,16 @@ class RPA:
             logger.error("read_chi0q failed: {}".format(e))
             sys.exit(1)
 
+        # a compact pair-space chi0q of general FLEX (#394) holds the same-site
+        # pair block only, never the full orbital legs this solver contracts
+        if "chi_orbital_layout" in data.files and \
+                str(data["chi_orbital_layout"]) == "pairs":
+            raise ValueError(
+                "chi0q_init file '{}' is a compact pair-space archive "
+                "(chi_orbital_layout = 'pairs'), which RPA cannot read; write the "
+                "full susceptibilities with [file.output] chi_full = true in the "
+                "FLEX run that produced it".format(file_name))
+
         # Stage 3 (design ir-matsubara-stage3.md Sec. 4): chi0q_init assumes
         # a uniform frequency grid; sparse-node files must not fall through
         # to the positional metadata handling below. (Outside the try block
@@ -4634,7 +4645,7 @@ class RPA:
         return green, green_tail
 
     @do_profile
-    def _calc_chi0q(self, green_kw, green0_tail, beta, static_only=False):
+    def _calc_chi0q(self, green_kw, green0_tail, beta, static_only=False, pairs=None):
         """Calculate the bare susceptibility chi0q.
 
         Parameters
@@ -4657,6 +4668,11 @@ class RPA:
             ``bubble.dense_bubble_static`` (memory ``O(nvol * nd**4)``
             instead of ``O(nmat * nvol * nd**4)``). Used by hwave_sc's static
             ``chi0q_mode = "calc"`` (issue #272). Default false.
+        pairs : array_like of shape (n, 2), or None, optional
+            General scheme only: compute only the ``pairs x pairs`` block of
+            the bubble (``bubble.dense_bubble``'s ``pairs``), shape
+            ``(nblock, nmat, nvol, n, n)``. Used by the general FLEX on its
+            same-site pair space (#394). Default None (all pairs).
 
         Returns
         -------
@@ -4731,6 +4747,12 @@ class RPA:
         # (mirroring the legacy _tail_on predicate) handles it.
         kernel = (bubble.dense_bubble_static if static_only
                   else bubble.dense_bubble)
+        if pairs is not None:
+            return kernel(
+                green_kw, green0_tail, beta,
+                spatial_shape=(nx, ny, nz),
+                scheme="reduced" if self.enable_reduced else "general",
+                workers=workers, pairs=pairs)
         return kernel(
             green_kw, green0_tail, beta,
             spatial_shape=(nx, ny, nz),

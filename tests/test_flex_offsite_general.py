@@ -86,7 +86,7 @@ class TestModuleBlasThreadGuard(unittest.TestCase):
 
 
 def _run_pair(path, interactions, cell, filling, flex_iters=1,
-              inject=None, sub=(1, 1, 1)):
+              inject=None, sub=(1, 1, 1), chi_full=False):
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.rpa as rpa_mod
     import hwave.solver.flex as flex_mod
@@ -122,9 +122,19 @@ def _run_pair(path, interactions, cell, filling, flex_iters=1,
                        {'mode': 'FLEX', 'param': pf,
                         'enable_spin_orbital': False,
                         'calc_scheme': 'general'})
+    if chi_full:
+        _request_chi_full(fx)
     gf = i2.get_param("green")
     fx.solve(gf, 'tests/rpa/output')
     return gr, gf
+
+
+def _request_chi_full(fx):
+    """``[file.output] chi_full = true`` (#394), read before the solve as
+    ``hwave.qlms.run`` does: a folded run solves on the same-site pair space
+    and would otherwise keep only that block of chi; these comparisons need
+    every element."""
+    fx.check_output_paths({'chi_full': True, 'path_to_output': 'tests/rpa/output'})
 
 
 def _assert_element_complete_equal(test, gr, gf, norb, atol=1e-12):
@@ -254,7 +264,7 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
                 with self.subTest(interaction=list(interactions)[0],
                                   path=path, sub=sub):
                     gr, gf = _run_pair(path, interactions, [4, 4, 1],
-                                       filling=0.5, sub=sub)
+                                       filling=0.5, sub=sub, chi_full=True)
                     norb_folded = int(np.asarray(gr['chi0q']).shape[2])
                     self.assertEqual(norb_folded, norb_phys * sub[0])
                     _assert_element_complete_equal(self, gr, gf,
@@ -280,7 +290,7 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
         gr, gf = _run_pair('tests/rpa/input_2orb',
                            {'CoulombInter': 'onsite_inter.dat'},
                            [4, 4, 1], filling=0.5, sub=(2, 1, 1),
-                           inject=wrapped)
+                           inject=wrapped, chi_full=True)
         _assert_element_complete_equal(self, gr, gf, norb=4)
         # anti-vacuity: the on-site declaration changes the answer
         gr_off_only, _ = _run_pair(
@@ -303,7 +313,7 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
                 gr, gf = _run_pair('tests/equivalence_input/orb2',
                                    {itype: 'offsite_%s.dat' % itype.lower()},
                                    [4, 4, 1], filling=0.5, sub=(2, 1, 1),
-                                   inject=wrapped_same)
+                                   inject=wrapped_same, chi_full=True)
                 _assert_element_complete_equal(self, gr, gf, norb=4)
                 gr0, _ = _run_pair('tests/equivalence_input/orb2',
                                    {itype: 'offsite_%s.dat' % itype.lower()},
@@ -359,6 +369,7 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
         fx = flex_mod.FLEX(ham2, {}, {'mode': 'FLEX', 'param': pf,
                                       'enable_spin_orbital': False,
                                       'calc_scheme': 'general'})
+        _request_chi_full(fx)
         gf = r2.get_param("green")
         fx.solve(gf, 'tests/rpa/output')
         _assert_element_complete_equal(self, gr, gf, norb=4)

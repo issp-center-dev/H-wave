@@ -23,6 +23,7 @@ from hwave.solver.eliashberg.vertex import (
     _declarations_partner_closed,
     _compute_vertices,
     _build_vertex_sc_matrices,
+    _build_sc_matrices_all_q,
     _reject_reduced_flex_unsupported,
     _warn_reduced_flex_missing_components,
     _compute_vertices_flex)
@@ -67,6 +68,8 @@ from hwave.solver.eliashberg.eigen import (
 from hwave.solver.eliashberg.io import (
     _refuse_so_green_file,
     _preflight_refuse_so_archives,
+    _archive_pair_space,
+    _require_vertex_in_pair_space,
     _load_chi0q,
     _calc_chi0q_internal,
     _chi0q_tensor_scheme,
@@ -259,6 +262,7 @@ class EliashbergRun:
     n_iter: Any = None
     iteration_spectral_shift: Any = None
     eigen_spectral_shift: Any = None
+    pair_space: Any = None
     iteration_info: Any = None
     so_basis: Any = None
     A_so: Any = None
@@ -505,6 +509,10 @@ def _check_bond_and_archives(run):
     if not run.spin_orbital_mode and not run.use_bond_channels:
         # a spin-orbital archive is refused before any heavy work (#271)
         _preflight_refuse_so_archives(run.input_dict, run.chi0q_mode)
+        # a compact pair-space archive (#394) brings the site labels that
+        # split the locality of the interaction
+        run.input_dict, run.pair_space = _archive_pair_space(
+            run.input_dict, run.chi0q_mode, run.norb)
 
 
 def _prepare_band(run):
@@ -724,6 +732,8 @@ def _vertex_flex(run):
     # each built its own full-grid pair).
     sc_mats = _build_vertex_sc_matrices(chi_convention, run.inter_k,
                                         run.norb, run.Nx, run.Ny, run.Nz)
+    _require_vertex_in_pair_space(sc_mats, run.pair_space,
+                                  "hwave_sc static (chi0q_mode = flex)")
     _warn_reduced_flex_missing_components(
         run.inter_k, run.norb, run.Nx, run.Ny, run.Nz, chi_convention,
         sc_matrices=(sc_mats if str(chi_convention).lower() == "kuroki"
@@ -880,6 +890,12 @@ def _vertex_rpa(run):
         run.band = None
         run.static_index = 0
     else:
+        if run.pair_space is not None:
+            # a compact pair-space chi0q (#394): the vertex must stay on its
+            # pairs (checked before the archive is read)
+            _require_vertex_in_pair_space(
+                _build_sc_matrices_all_q(run.inter_k, run.norb, run.Nx, run.Ny, run.Nz),
+                run.pair_space, "hwave_sc static (chi0q_mode = load)")
         run.chi0q_raw, run.static_index = _load_chi0q(run.input_dict, norb=run.norb)
 
     # Step 8: Convert chi0q format; the frequency axis is last in the

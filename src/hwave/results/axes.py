@@ -589,7 +589,14 @@ def check_chi_markers(path, kind, run, *, legacy, payloads=None):
     if kind == "flex_channel":
         conv = _text_marker(path, "chi_convention", shapes, scalars)
         layout = _text_marker(path, "chi_orbital_layout", shapes, scalars)
-        if rank == 4:
+        if layout == "pairs":
+            # the compact pair-space block of general FLEX (#394); its pair
+            # list is validated by the chi reader
+            if rank != 4 or conv != "myo":
+                raise _bad(path, "a compact pair-space channel file needs a rank-4 "
+                           "member and chi_convention = 'myo' (found rank {} and {!r})"
+                           .format(rank, conv))
+        elif rank == 4:
             if conv is not None and conv != "kuroki":
                 raise _bad(path, "chi_convention = {!r} does not fit a rank-4 channel "
                            "file (expected 'kuroki')".format(conv))

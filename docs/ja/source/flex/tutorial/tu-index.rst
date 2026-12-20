@@ -3203,7 +3203,11 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 - ``chi0q``: 裸感受率\ :math:`\chi_0(\mathbf{q}, i\nu_m)`,
-  形状\ ``(nmat, nvol, nd, nd)``
+  形状は reduced スキームでは\ ``(nmat, nvol, nd, nd)``\ 、general スキームでは
+  ``(nmat, nvol, norb, norb, norb, norb)``\ （全レイアウト）、または同一サイトの
+  ペア空間で解き\ ``chi_full``\ を指定しない計算ではコンパクトな
+  ``(nmat, nvol, |P|, |P|)``\ と\ ``chi_orbital_layout = "pairs"``
+  （\ :ref:`flex_pair_space`\ を参照）
 - ``freq_index``: 松原周波数インデックス
 - ``wavevector_unit``: k点ベクトル
 - ``wavevector_index``: 波数テーブル
@@ -3221,8 +3225,9 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
   両ビルダーは一致します）。Eliashberg ローダー（\ ``hwave_sc``\ ）はこのタグで軌道
   インデックスを解釈します。2軌道系ではスピン軌道次元と orbital-pair 次元が
   一致（ともに\ ``4``\ ）し形状だけでは区別できないため、このタグが必須です。
-- ``chi_orbital_layout``: **general** スキームのみが書き出します。値は
-  ``"acbd"``\ で、4本の軌道脚を\ ``(a,c)``\ （行）と\ ``(b,d)``\ （列）の
+- ``chi_orbital_layout``: **general** スキームのみが書き出します。値は全レイアウトでは
+  ``"acbd"``\ 、\ :ref:`flex_pair_space`\ のコンパクトなレイアウトでは\ ``"pairs"``\ です
+  （\ ``ndim``\ ではなくこの値を調べてください）。\ ``"acbd"``\ は、4本の軌道脚を\ ``(a,c)``\ （行）と\ ``(b,d)``\ （列）の
   ペアとしてこの順序で格納していることを表します。reduced スキームの
   ファイルには付きません。これらの軸はスピン軌道\ ``s*norb + a``\ であり4本の
   軌道脚ではないため、loader はスピンブロックを抽出して初めて軌道ペアの
@@ -3231,6 +3236,11 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
   できない）ファイルを、転置されたペアリング頂点を黙って構成する代わりに
   再生成を促して読み込み拒否するため、また将来レイアウトが変わった場合に
   誤読せず即座に失敗させるために存在します。
+- 同一サイトのペア空間で解いた general スキームの計算（\ :ref:`flex_pair_space`\ ）は、
+  ``[file.output] chi_full = true``\ でなければ\ ``chi0q``\ 、\ ``chiq_s``\ 、
+  ``chiq_c``\ をコンパクトなレイアウト\ ``chi_orbital_layout = "pairs"``\ 、形状
+  ``(nmat, nvol, |P|, |P|)``\ で書き出します。\ :ref:`rpa_chiq_pair_space`\ を参照
+  してください。
 
 ``sigma.npz``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -3538,6 +3548,17 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
        使用。GPU 実行時は無視されます。複数の計算を同時に走らせる場合は
        小さめの値に設定してください。1 以外の値では結果が末尾の桁で
        変わることがあります。下の Tips の「多コアの CPU」も参照してください。
+   * - ``flex_pair_space``
+     - str
+     - "auto"
+     - ``calc_scheme = "general"``\ のみ。\ ``"auto"``\ （デフォルト）は、軌道が
+       複数のサイトをなす場合（\ ``orbital_site``\ 、または\ ``SubShape``\ による
+       畳み込み）に、\ ``enable_spin_orbital``\ と\ ``longitudinal_bond_channels``\ が
+       なければ同一サイトの軌道ペア上で解きます。結果は全空間の計算と丸め誤差の
+       範囲で一致し、\ ``[file.output] chi_full = true``\ でなければ感受率の
+       アーカイブはコンパクトなレイアウトで書き出されます。\ ``"full"``\ は全
+       :math:`n_\mathrm{orb}^2`\ ペア上で解きます。大文字小文字は区別せず、それ以外の
+       値は拒否されます。\ :ref:`flex_pair_space`\ を参照してください。
 
 その他のパラメータ (``T``, ``CellShape``, ``Nmat``, ``filling``\ 等)
 はRPAソルバーと共通です。詳細は\ :ref:`Ch:Config_rpa`\ を参照してください。
@@ -3876,6 +3897,195 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
 を明示している点のみです（サンプル 3 の\ ``"auto"``\ は同じスキームに解決
 されます）。格子情報・トランスファー・相互作用ファイルは同一で、結果も
 一致します。
+
+
+.. _flex_pair_space:
+
+同一サイトのペア空間（複数サイトの general FLEX）
+------------------------------------------------------
+
+``calc_scheme = "general"``\ の FLEX は、軌道ペア\ :math:`(a, b)`\ 全
+:math:`n_\mathrm{orb}^2`\ 個からなる粒子–正孔空間で計算します。裸および dressed
+な感受率、RPA の求解、有効相互作用\ :math:`V_\mathrm{eff}`\ とその実空間表現は、
+いずれもこのペアを添字とする行列です。軌道が複数のサイトに属する場合、
+（ボンドチャネルなしの）general 経路の相互作用は、2つの軌道が同じサイトにある
+ペアにしか作用しません。オンサイトの行はそのようなペアを結合し、サイト間の行は
+密度部分を通じてペア\ :math:`(a, a)`\ に作用しますが、これも同一サイトのペアです。
+したがって自己無撞着計算は同一サイトのペアの集合\ :math:`P`\ の上で閉じ、FLEX は
+デフォルトで\ :math:`P`\ 上で解きます。
+
+.. warning::
+
+   **移行上の注意: 複数サイトおよび畳み込みの general FLEX の計算は、デフォルトで
+   4軸のコンパクトなアーカイブを書き出すようになりました。** そのような計算の
+   ``chi0q.npz``\ 、\ ``chiq_s.npz``\ 、\ ``chiq_c.npz``\ 、\ ``chiq.npz``\ は、6軸の
+   ``(nmat, nvol, norb, norb, norb, norb)``\ ではなく、同一サイトのペアのブロック
+   ``(nmat, nvol, |P|, |P|)``\ を持ちます。general と reduced のレイアウトを
+   ``ndim == 6``\ で見分けるスクリプトは、このファイルでも\ **失敗しません**\ 。
+   コンパクトと reduced のレイアウトはどちらも4軸なので、誤った要素を黙って足し合わせ
+   ます。代わりに\ ``chi_orbital_layout == "pairs"``\ を調べてください。対処法:
+
+   - ``[file.output] chi_full = true``\ とすれば6軸のファイルを書き出し続けます。
+     変わるのは書き出すファイルだけで、FLEX の計算そのもの（自己エネルギー、
+     グリーン関数、出力されるすべての結果）は同じです。
+   - または\ ``hwave.results.read_spin_charge``\ で読みます。どのレイアウトも
+     扱えます。
+   - または下のように\ ``pair_index``\ を使って密度ブロック
+     :math:`\chi_{(a,a),(b,b)}`\ を取り出します（サンプルスクリプト
+     ``plot_results.py``\ もこうしています）。
+
+   .. code-block:: python
+
+      import numpy as np
+
+      with np.load("output/chiq_s.npz") as z:
+          chi = z["chiq_s"]
+          if "chi_orbital_layout" in z.files and str(z["chi_orbital_layout"]) == "pairs":
+              # compact: rows and columns are the orbital pairs of pair_index
+              pairs = z["pair_index"]
+              dens = np.flatnonzero(pairs[:, 0] == pairs[:, 1])  # the pairs (a, a), a ascending
+              x = chi[:, :, dens[:, None], dens[None, :]]
+          elif chi.ndim == 6:
+              # full general layout [l, q, a, a', b, b']
+              a = np.arange(chi.shape[-1])
+              x = chi[:, :, a[:, None], a[:, None], a[None, :], a[None, :]]
+          else:
+              # reduced layout (nmat, nvol, 2*norb, 2*norb): spin-inflated,
+              # block-diagonal in spin with axes s*norb + a; take one spin block
+              norb = chi.shape[-1] // 2
+              x = chi[:, :, :norb, :norb]
+      # x[l, q, a, b] = chi_{(a,a),(b,b)}; the orbital sum is x.sum(axis=(-2, -1))
+
+   畳み込んだ計算を\ ``hwave_sc``\ で読む場合、\ ``orbital_site``\ なしの全
+   レイアウトのアーカイブはコンパクトなものとは異なる扱いになります。
+   :ref:`sc_pair_space_archives`\ の注を参照してください。
+
+**適用条件。** 入力を変えなくても、次の場合にこの制限が使われます。
+
+- ``mode = "FLEX"``\ が general スキーム（\ ``calc_scheme = "general"``\ 、
+  または\ ``"general"``\ に解決された\ ``"auto"``\ ）で、\ ``enable_spin_orbital``\ も
+  ``longitudinal_bond_channels``\ も指定しない場合で、かつ
+- :math:`P`\ が全ペアの集合より小さい場合。これは\ ``[mode.param] orbital_site``\ が
+  複数のサイトを宣言する場合、または\ ``SubShape``\ で単位胞を畳み込む場合です。
+  畳み込みでは各軌道のコピーがそれぞれ独立したサイトになります（コピー番号と
+  ``orbital_site``\ のラベルの組。キーがなければコピーごとに1サイト）。
+
+CPU と GPU の経路、一様な松原グリッドと IR 基底、\ ``flex_hartree_fock = true``\ の
+いずれにも対応します。このときログに INFO 行
+``general FLEX: pair space restricted to n of N pairs (same-site)``\ が1行出ます。
+安全策として、ソルバーはスピンと電荷の相互作用行列および2次の因子が
+:math:`P \times P`\ の内側にあることを確認します。\ :math:`P`\ の外のペアに及ぶ要素が
+あれば、全ペアで解き、WARNING（\ ``general FLEX: the interaction reaches pairs outside
+the same-site set ...``\ ）を出します。項が落とされることはありません。
+``[mode.param] flex_pair_space = "full"``\ で制限を無効にできます（\ :ref:`flex_params`\ を
+参照）。
+
+結果は全空間で解いた場合と丸め誤差の範囲で一致します。自己エネルギー、グリーン関数、
+:math:`\mu`\ 、占有数、エネルギー、\ :math:`P`\ 上の感受率、静的 RPA 極の指標
+（\ :ref:`オンサイトの極のチェック <flex_onsite_rpa_pole>`\ を参照。全空間のスペクトルは\ :math:`P`\ 上の
+スペクトルに厳密なゼロを加えたものなので、報告される指標は同じです）がそうです。
+
+**削減量。** ペアを添字とする配列はおよそ\ :math:`(|P|/n_\mathrm{orb}^2)^2`\ 倍、
+RPA の求解はおよそ\ :math:`(|P|/n_\mathrm{orb}^2)^3`\ 倍に小さくなります。2軌道の
+サイトが2つあれば同一サイトのペアは16個中8個、5軌道のサイトが2つあれば100個中50個
+です。1台のワークステーション（CPU、numpy）で、単位胞あたり2サイト×2軌道
+（\ ``orbital_site = [0, 0, 1, 1]``\ 、\ ``CellShape = [16, 16, 1]``\ ）について
+測定した、\ ``chi0q``\ 、\ ``chiq_s``\ 、\ ``chiq_c``\ を書き出す4反復の計算の
+Python メモリのピーク（\ ``tracemalloc``\ ）と1反復あたりの時間です。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 20 20
+
+   * - 設定
+     - ``Nmat``
+     - メモリのピーク (MiB)
+     - 1反復の時間 (s)
+   * - デフォルト（コンパクトなアーカイブ）
+     - 128
+     - 404
+     - 0.43
+   * - ``chi_full = true``
+     - 128
+     - 877
+     - 0.43
+   * - ``flex_pair_space = "full"``
+     - 128
+     - 1257
+     - 0.88
+   * - デフォルト（コンパクトなアーカイブ）
+     - 256
+     - 749
+     - 0.88
+   * - ``chi_full = true``
+     - 256
+     - 1693
+     - 0.87
+   * - ``flex_pair_space = "full"``
+     - 256
+     - 2449
+     - 1.78
+
+畳み込んだモデル（2軌道の1サイト、\ ``SubShape = [2, 1, 1]``\ 。畳み込み後は4軌道で
+同一サイトのペアは8個）でもメモリは同じ値で、\ ``Nmat = 256``\ での1反復は 0.98 s
+（全空間では 1.93 s）でした。\ ``chi_full = true``\ では反復のコストはデフォルトと
+同じで、計算の最後に全空間のバブル1回分（\ ``Nmat = 256``\ で約 1.1 s）と全サイズの
+配列のメモリが加わります。
+
+**コンパクトなアーカイブ。** 制限して解いた計算は、\ ``chi0q.npz``\ 、
+``chiq_s.npz``\ 、\ ``chiq_c.npz``\ と結合した\ ``chiq.npz``\ をコンパクトな
+レイアウトで書き出します。配列は\ ``(nmat, nvol, norb, norb, norb, norb)``\ ではなく
+:math:`P \times P`\ ブロック、形状\ ``(nmat, nvol, |P|, |P|)``\ を持ちます。要素
+``[l, q, i, j]``\ は全レイアウトの要素\ ``[l, q, a, a', b, b']``\ で、
+``(a, a') = pair_index[i]``\ 、\ ``(b, b') = pair_index[j]``\ です。アーカイブ自身が
+``chi_orbital_layout = "pairs"``\ 、\ ``pair_index``\ 、\ ``pair_site_labels``\ 、
+``norb``\ 、\ ``pair_space_version``\ でそれを示します（\ :ref:`rpa_chiq_pair_space`\ を
+参照）。その他のメンバーは変わりません。\ :math:`P \times P`\ の外の成分はゼロでは
+なく、計算されていないだけです。全レイアウトを得るためにブロックをゼロで埋めないで
+ください。
+
+**全レイアウトの出力。** ``[file.output] chi_full = true``\ とすると、最後の反復の
+後に全空間の感受率を再構成し、従来どおり全レイアウトでアーカイブを書き出します。
+再構成は厳密です。最終的なグリーン関数から全空間の\ :math:`\chi_0`\ を1回計算し、
+dressed な感受率は\ :math:`P`\ 上の解から
+
+.. math::
+
+   \chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
+   \chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:}
+
+で求めます。スピンチャネルでは\ :math:`H = -U^s`\ 、電荷チャネルでは
+:math:`H = +U^c`\ です。\ :math:`P \times P`\ ブロックは制限した計算のものと同じです。
+コストは計算の最後の全空間のバブル1回分と全サイズのメモリです（上の表）。
+``hwave``\ はこのキーを求解の前に読みます。値は真偽値でなければなりません。
+温度スイープ（\ ``hwave_tsweep``\ ）ではすべての段で\ ``chi_full``\ を同じにし、
+以前の版で始めたスイープを再開する前には、後段のスクリプトがすべての段で6軸の
+ファイルを前提とするなら\ ``chi_full = true``\ としてください（\ :ref:`sc_tsweep`\ を
+参照）。
+
+**コンパクトなアーカイブの読み込み。**
+
+- ``hwave_sc``\ は静的（\ ``chi0q_mode = "flex"``\ と\ ``"load"``\ ）および動的
+  （一様グリッドと IR ネイティブ）ソルバーでこれを読み、相互作用の局所性の分割に
+  アーカイブのサイトラベルを使います。\ :ref:`sc_pair_space_archives`\ を参照して
+  ください。畳み込んだ計算のアーカイブについての動作の変更もそこに記しています。
+- ``hwave.results``\ は格納されたブロックを返し、\ ``meta``\ に\ ``pair_index``\ と
+  ``pair_site_labels``\ を入れます。\ ``read_spin_charge``\ 、\ ``chi_peak``\ 、
+  スキャンは全レイアウトと同様に動作します。\ ``chi0q``\ と\ ``chiq``\ の生の
+  エクスポートと\ ``density_block``\ には全レイアウトが必要です
+  （\ :doc:`/howtouse/ho-index`\ の読み込みの項を参照）。
+- RPA ソルバーはコンパクトな\ ``chi0q``\ を\ ``chi0q_init``\ として受け付けません。
+  ``chi_full = true``\ で書き出してください。
+- 以前の H-wave は、ブロックを誤読せず、未知のレイアウトまたは配列の形状で停止します。
+
+``hwave.solver.flex.FLEX``\ ソルバーを Python スクリプトから直接使う場合は、
+``chi_full``\ を\ ``solve()``\ の\ **前に**\ 知らせる必要があります。
+``solver.check_output_paths(info_outputfile)``\ を呼ぶ（\ ``hwave``\ と同じく
+``[file.output]``\ を読みます）か、\ ``solve()``\ の前に\ ``solver.chi_full = True``\ と
+してください。\ ``save_results``\ の時点で設定しても WARNING とともに無視され、
+コンパクトなレイアウトが書き出されます。属性
+``chi_pair_space``\ がメモリ上の結果のレイアウトを示します。\ ``None``\ なら全
+レイアウト、それ以外ならコンパクトなブロックのペア空間です。
 
 
 .. _flex_tips:

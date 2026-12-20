@@ -106,6 +106,59 @@ densified 出力の双方）にさらに2つのフィールドが書き出され
 または\ ``spinful``\ です。\ ``chi0q.npz``\ 、\ ``green.npz``\ 、\ ``sigma.npz``\ には書きません。
 :ref:`bond_rpa_pole`\ を参照してください。
 
+.. _rpa_chiq_pair_space:
+
+コンパクトなペア空間レイアウト（general FLEX）
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+同一サイトのペア空間（\ ``[mode.param] flex_pair_space``\ 、\ :ref:`flex_pair_space`\ を
+参照）で解く general スキームの FLEX 計算は、\ ``[file.output] chi_full = true``\ で
+なければ\ ``chi0q.npz``\ 、\ ``chiq_s.npz``\ 、\ ``chiq_c.npz``\ と結合した
+``chiq.npz``\ をコンパクトなレイアウトで書き出します。
+
+.. warning::
+
+   複数サイトおよび畳み込みの general FLEX の計算は、デフォルトでこの4軸の
+   コンパクトなアーカイブを書き出します。general と reduced のレイアウトを
+   ``ndim == 6``\ で見分けるスクリプトは、これに対して\ **失敗せず**\ （どちらも4軸）、
+   誤った要素を黙って足し合わせます。代わりに\ ``chi_orbital_layout == "pairs"``\ を
+   調べてください。対処法は、\ ``[file.output] chi_full = true``\ （変わるのは
+   書き出すファイルだけで、FLEX の計算は変わりません）、\ ``hwave.results``
+   （\ ``read_spin_charge``\ ）、または\ :ref:`flex_pair_space`\ に示した
+   ``pair_index``\ による密度ブロックの取り出しです。畳み込んだ計算を\ ``hwave_sc``\ で
+   読む場合、\ ``orbital_site``\ なしの全レイアウトのアーカイブはコンパクトなものとは
+   異なる扱いになります（\ :ref:`sc_pair_space_archives`\ ）。
+
+このとき配列\ ``chi0q``\ 、
+``chiq_s``\ 、\ ``chiq_c``\ は同一サイトのペアの集合\ :math:`P`\ のブロックだけを持ち、
+形状は\ ``(nmat, nvol, norb, norb, norb, norb)``\ ではなく\ ``(nmat, nvol, n, n)``
+（\ :math:`n = |P|`\ ）です。アーカイブには次のメンバーが入ります。
+
+- ``chi_orbital_layout``: ``"pairs"``\ （\ ``"acbd"``\ の代わり）。
+- ``pair_index``: ``int64``\ の配列\ ``(n, 2)``\ 。\ ``i``\ 行目はブロックの
+  ``i``\ 番目の行と列の軌道ペア\ ``(a, a')``\ で、\ ``a * norb + a'``\ の昇順に
+  並びます。要素\ ``[l, q, i, j]``\ は全レイアウトの要素\ ``[l, q, a, a', b, b']``\ で、
+  ``(a, a') = pair_index[i]``\ 、\ ``(b, b') = pair_index[j]``\ です。
+- ``pair_site_labels``: ``int64``\ の配列\ ``(norb,)``\ 。\ :math:`P`\ を定めた
+  （畳み込み後の）各軌道のサイトラベルで、\ :math:`P`\ はラベルの等しい軌道の
+  ペアすべてです。畳み込んだ計算では、軌道\ ``r * norb_orig + a``\ のラベルは
+  ``r * nsite + orbital_site[a]``\ （\ ``nsite = max(orbital_site) + 1``\ 。キーが
+  なければ\ ``nsite = 1``\ でラベルは\ ``r``\ ）です。
+- ``norb``: ``int64``\ のスカラーで、（畳み込み後の）軌道数。
+- ``pair_space_version``: ``int64``\ のスカラーで、現在は\ ``1``\ 。
+
+IR ネイティブのアーカイブ（\ ``matsubara_basis = "ir"``\ で
+``write_densified = false``\ ）では、全レイアウトと同じく先頭の軸はボソンの IR
+ノードの数です。
+
+その他のメンバー（振動数、波数、\ ``chi_convention``\ 、来歴のフィールド、極を
+越えた場合の\ ``rpa_pole_*``\ フィールド）は変わりません。\ :math:`P \times P`\ の外の
+感受率はゼロではなく、計算されていないだけなので、ブロックをゼロで埋めてはいけません。
+``[file.output] chi_full = true``\ とすると全レイアウトで書き出します。\ ``hwave_sc``\ と
+``hwave.results``\ は両方のレイアウトを読みます。RPA ソルバーはコンパクトな
+``chi0q_init``\ を拒否します。以前の H-wave は未知のレイアウトまたは配列の形状で
+停止します。
+
 
 chi0q のデータ形式
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -116,7 +169,7 @@ chi0q のデータ形式
 
   ``enable_spin_orbital``\ パラメータが\ ``false``\ の場合、もしくは\ ``true``\ であっても\ :math:`T_{\tilde\alpha\tilde\beta}(k)`\ がスピンについて対角かつ対称な場合で、外場がないとき、既約感受率行列のスピン非依存部分を出力します。
 
-  - ``calc_scheme = general``\ の場合、データ配列は\ ``ndarray(l,q,a,ap,b,bp)``\ で、インデックスは以下のとおりです
+  - ``calc_scheme = general``\ の場合、データ配列は\ ``ndarray(l,q,a,ap,b,bp)``\ （全レイアウト）で、インデックスは以下のとおりです。同一サイトのペア空間で解く general FLEX の計算は、\ ``chi_full = true``\ でなければ代わりにコンパクトな\ ``ndarray(l,q,i,j)``\ と\ ``chi_orbital_layout = "pairs"``\ を書き出します（\ :ref:`rpa_chiq_pair_space`\ を参照）
 
     - ``l``: 松原振動数のラベル。インデックスとラベルの対応は前述の\ ``freq_index``\ で与えられます。
 
@@ -149,7 +202,7 @@ chiq のデータ形式
 
 ``chiq``\ のデータ形式は\ ``calc_scheme``\ パラメータの値によって以下の形をとります。
 
-- ``calc_scheme = general``\ の場合、データ配列は\ ``ndarray(l,q,a,ap,b,bp)``\ となります。\ ``a``, ``ap``, ``b``, ``bp``\ はスピンを含む一般化軌道インデックス\ :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, :math:`\tilde\beta^\prime`\ に対応します。
+- ``calc_scheme = general``\ の場合、データ配列は\ ``ndarray(l,q,a,ap,b,bp)``\ となります。\ ``a``, ``ap``, ``b``, ``bp``\ はスピンを含む一般化軌道インデックス\ :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, :math:`\tilde\beta^\prime`\ に対応します。これは全レイアウト（FLEX のアーカイブでは\ ``chi_orbital_layout = "acbd"``\ ）です。同一サイトのペア空間で解く general FLEX の計算は、\ ``chi_full = true``\ でなければ代わりにコンパクトな\ ``ndarray(l,q,i,j)``\ と\ ``chi_orbital_layout = "pairs"``\ を書き出します（\ :ref:`rpa_chiq_pair_space`\ を参照）。
 
 - ``calc_scheme = reduced``\ の場合、データ配列は\ ``ndarray(l,q,a,b)``\ となります。\ ``a``, ``b``\ はスピンを含む一般化軌道インデックス\ :math:`\tilde\alpha`, :math:`\tilde\beta`\ に対応します。
 

@@ -402,6 +402,183 @@ def _preflight_refuse_so_archives(input_dict, chi0q_mode):
                 data, path, check_index_convention=(path == green_path))
 
 
+#: the members of a compact pair-space chi archive of general FLEX (#394)
+_PAIR_SPACE_KEYS = ("pair_index", "pair_site_labels", "norb", "pair_space_version")
+#: the compact layout version this reader supports
+_PAIR_SPACE_VERSION = 1
+#: how to obtain an archive in the full layout
+_CHI_FULL_HINT = ("Write the full susceptibilities from FLEX with [file.output] "
+                  "chi_full = true")
+
+
+def _int_scalar(data, key, path):
+    arr = np.asarray(data[key])
+    if arr.ndim != 0 or arr.dtype.kind not in "iu":
+        raise ValueError("pair-space archive '{}': {} must be an integer scalar, got "
+                         "{!r}".format(path, key, data[key]))
+    return int(arr)
+
+
+def load_pair_space_meta(npz, path="<archive>"):
+    """The :class:`~hwave.solver.pair_space.PairSpace` of a compact chi
+    archive of general FLEX (#394), or ``None`` for the full layout.
+
+    A compact archive (``chi_orbital_layout = "pairs"``) stores the ``P x P``
+    block ``(nfreq, nvol, |P|, |P|)`` of the ``acbd`` orbital-pair matrix:
+    row ``i`` is the pair ``pair_index[i]`` (the first two orbital legs),
+    column ``j`` the pair ``pair_index[j]`` (the last two). ``P`` is every
+    pair of orbitals with equal ``pair_site_labels``; the stored list must be
+    exactly that set in ascending flat order, so a hand-edited or foreign
+    file is refused instead of being scattered to the wrong pairs."""
+    from hwave.solver.pair_space import from_site_labels
+    if "chi_orbital_layout" not in npz or str(npz["chi_orbital_layout"]) != "pairs":
+        return None
+    missing = [k for k in _PAIR_SPACE_KEYS if k not in npz]
+    if missing:
+        raise ValueError("pair-space archive '{}' (chi_orbital_layout = 'pairs') lacks "
+                         "{}.".format(path, ", ".join(missing)))
+    ver = _int_scalar(npz, "pair_space_version", path)
+    if ver != _PAIR_SPACE_VERSION:
+        raise ValueError("pair-space archive '{}' carries pair_space_version = {}; this "
+                         "reader supports version {}. {}.".format(
+                             path, ver, _PAIR_SPACE_VERSION, _CHI_FULL_HINT))
+    norb = _int_scalar(npz, "norb", path)
+    labels = np.asarray(npz["pair_site_labels"])
+    pairs = np.asarray(npz["pair_index"])
+    if (labels.shape != (norb,) or labels.dtype.kind not in "iu"
+            or (labels.size and labels.min() < 0)):
+        raise ValueError("pair-space archive '{}': pair_site_labels must hold {} "
+                         "non-negative integers, got {!r}.".format(path, norb, labels))
+    ps = from_site_labels(labels)
+    if pairs.shape != ps.pairs.shape or not np.array_equal(pairs, ps.pairs):
+        raise ValueError("pair-space archive '{}': pair_index is not the set of "
+                         "same-site pairs of its pair_site_labels {} in ascending "
+                         "order; the file is inconsistent. {}.".format(
+                             path, labels.tolist(), _CHI_FULL_HINT))
+    return ps
+
+
+def _embed_pair_block(arr, ps, path):
+    """The full-layout ``(..., norb**2, norb**2)`` matrix of the compact
+    block ``arr`` of the archive ``path``; zero outside ``P x P``."""
+    from hwave.solver.pair_space import embed
+    if arr.ndim < 2 or arr.shape[-2:] != (ps.n, ps.n):
+        raise ValueError("pair-space archive '{}' holds an array of shape {}, but its "
+                         "pair_index lists {} pairs.".format(path, arr.shape, ps.n))
+    return embed(arr, ps)
+
+
+def _same_partition(a, b):
+    """True when the label lists ``a`` and ``b`` group the orbitals alike."""
+    if len(a) != len(b):
+        return False
+    fa, fb = {}, {}
+    return all(fa.setdefault(x, i) == fb.setdefault(y, i)
+               for i, (x, y) in enumerate(zip(a, b)))
+
+
+def _refuse_compact_archive(data, path, where):
+    """Refuse a compact pair-space archive on a route that needs the full
+    layout (the spin-orbital readers: a spin-orbital FLEX run never writes
+    one)."""
+    if "chi_orbital_layout" in data and str(data["chi_orbital_layout"]) == "pairs":
+        raise ValueError(
+            "'{}' is a compact pair-space archive (chi_orbital_layout = 'pairs') of a "
+            "non-spin-orbital general FLEX run; {} needs the archive of a spin-orbital "
+            "run. Use an archive written by a spin-orbital FLEX run, or run hwave_sc "
+            "without [mode] enable_spin_orbital to read this one.".format(path, where))
+
+
+def _archive_pair_space(input_dict, chi0q_mode, norb):
+    """Adopt the site labels of compact pair-space archives (#394).
+
+    Opens the archives the non-spin-orbital, non-bond run will read (the
+    chi0q for ``chi0q_mode = "load"``, the FLEX chi_s/chi_c for ``"flex"``),
+    reading only their metadata. Without a compact archive it returns
+    ``(input_dict, None)`` unchanged. Otherwise it returns a copy of
+    ``input_dict`` whose ``[mode.param] orbital_site`` is the archive's
+    ``pair_site_labels`` -- the labels that defined the pair space of the FLEX
+    run -- and the :class:`~hwave.solver.pair_space.PairSpace`. The locality
+    split of the hwave_sc interaction then follows those labels, as the
+    FLEX run's did, so the vertex lives on the archive's pairs and the zero
+    entries outside them are exact. For a folded FLEX run this makes the
+    ``R = 0`` rows between fold copies off-site (density part only), as in
+    FLEX. An ``orbital_site`` of the input that groups the orbitals
+    differently is refused."""
+    from requests.structures import CaseInsensitiveDict
+    from hwave.solver.sites import parse_orbital_site
+    if chi0q_mode == "load":
+        output_info = input_dict["file"]["output"]
+        paths = [os.path.join(output_info["path_to_output"],
+                              output_info.get("chi0q", "chi0q") + ".npz")]
+    elif chi0q_mode == "flex":
+        paths = list(_resolve_flex_paths(input_dict)[:2])
+    else:
+        return input_dict, None
+    found = []
+    for path in paths:
+        if not os.path.isfile(path):
+            continue
+        try:
+            data = np.load(path)
+        except (OSError, ValueError, EOFError, zipfile.BadZipFile, AttributeError):
+            continue    # unreadable / not an npz: the loader reports it
+        if not hasattr(data, "files"):
+            continue
+        with data:
+            found.append((path, load_pair_space_meta(data, path)))
+    compact = [(p, ps) for p, ps in found if ps is not None]
+    if not compact:
+        return input_dict, None
+    path, ps = compact[0]
+    if len(compact) != len(found) or any(
+            not np.array_equal(q.site_labels, ps.site_labels) for _, q in compact[1:]):
+        raise ValueError(
+            "archives {} mix layouts or pair spaces; they must come from the same "
+            "run.".format(", ".join("'{}' ({})".format(
+                p, "full" if q is None else "pairs, labels {}".format(
+                    q.site_labels.tolist())) for p, q in found)))
+    if ps.norb != int(norb):
+        raise ValueError(
+            "pair-space archive '{}' describes {} orbitals but the hwave_sc model has "
+            "{}.".format(path, ps.norb, norb))
+    labels = [int(x) for x in ps.site_labels]
+    param = input_dict.get("mode", {}).get("param", {}) or {}
+    given = parse_orbital_site(CaseInsensitiveDict(param).get("orbital_site"), norb)
+    if given is not None and not _same_partition(given, labels):
+        raise ValueError(
+            "[mode.param] orbital_site = {} disagrees with the site labels {} of the "
+            "pair-space archive '{}' (the sites the FLEX run solved on). Remove "
+            "orbital_site to use the archive's labels, give labels that group the "
+            "orbitals the same way, or {}.".format(
+                list(given), labels, path, _CHI_FULL_HINT[0].lower() + _CHI_FULL_HINT[1:]))
+    new_param = {k: v for k, v in param.items() if str(k).lower() != "orbital_site"}
+    new_param["orbital_site"] = labels
+    out = dict(input_dict)
+    out["mode"] = dict(input_dict.get("mode", {}), param=new_param)
+    logger.info("hwave_sc: '%s' is a pair-space archive (%d of %d orbital pairs); its "
+                "site labels %s split the locality of the interaction.",
+                path, ps.n, ps.norb ** 2, labels)
+    return out, ps
+
+
+def _require_vertex_in_pair_space(sc_matrices, ps, where):
+    """Refuse an S/C pair reaching outside the pair space ``ps`` of a compact
+    archive: the archive holds no susceptibility there, and the vertex would
+    silently miss those entries."""
+    from hwave.solver.pair_space import support_within
+    if ps is None:
+        return
+    for name, mat in zip(("spin", "charge"), sc_matrices):
+        if not support_within(np.asarray(mat), ps, axes=(-2, -1)):
+            raise ValueError(
+                "{}: the {} interaction matrix couples orbital pairs outside the "
+                "same-site pair space of the compact FLEX archive ({} of {} pairs, "
+                "site labels {}); the archive holds no susceptibility there. {}.".format(
+                    where, name, ps.n, ps.norb ** 2, ps.site_labels.tolist(),
+                    _CHI_FULL_HINT))
+
+
 def _load_chi0q(input_dict, norb=None, so_run=None):
     """Load chi0q from NPZ file produced by H-wave RPA solver.
 
@@ -446,6 +623,8 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
     validate_chi0q_index_convention(data, enable_spin_orbital, file_name)
     so_info = None
     if enable_spin_orbital:
+        _refuse_compact_archive(data, file_name,
+                                "hwave_sc with [mode] enable_spin_orbital = true")
         _require_so_chi0q_marker(data, file_name)
         if so_run is not None:
             so_info = _so_check_archive(data, file_name, so_run, "load", "chi0q",
@@ -453,6 +632,13 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
     else:
         _refuse_so_archive_in_non_so_mode(data, file_name)
     chi0q = data["chi0q"]
+    ps = load_pair_space_meta(data, file_name)
+    if ps is not None:
+        # a compact pair-space chi0q of general FLEX (#394): placed into the
+        # six-axis (nfreq, nvol, a, c, b, d) layout, zero outside P x P (the
+        # vertex is checked to stay on P, _require_vertex_in_pair_space)
+        chi0q = _embed_pair_block(chi0q, ps, file_name)
+        chi0q = chi0q.reshape(chi0q.shape[:-2] + (ps.norb,) * 4)
     logger.info("chi0q shape: {}".format(chi0q.shape))
 
     # coeff_tail provenance check (issue #80): the Matsubara tail correction
@@ -1657,7 +1843,8 @@ def _onsite_hermitian_pair_mismatch(table):
     return worst
 
 
-def _read_flex_chi_raw(input_dict, allow_ir=False, interactions=None):
+def _read_flex_chi_raw(input_dict, allow_ir=False, interactions=None,
+                       pair_space_out=None):
     """Read the raw FLEX chi_s / chi_c NPZ arrays and their orbital convention.
 
     Returns ``(chi_s_raw, chi_c_raw, chi_convention, legacy_tags)`` in the
@@ -1678,7 +1865,15 @@ def _read_flex_chi_raw(input_dict, allow_ir=False, interactions=None):
     changes ONLY under ``allow_ir=True``, so every existing call site keeps
     its unpacking. Mixed encodings (one native, one densified) are rejected
     -- refitting one of the pair would silently pair susceptibilities of
-    different provenance."""
+    different provenance.
+
+    Compact pair-space archives (#394, ``chi_orbital_layout = "pairs"``) are
+    returned in the full ``(nfreq, nvol, norb**2, norb**2)`` layout, zero
+    outside the pair space; with a list ``pair_space_out`` they are returned
+    as stored instead, and their
+    :class:`~hwave.solver.pair_space.PairSpace` is appended to it (``None``
+    for full archives), so a caller that keeps one frequency embeds only
+    that slice."""
     chi_s_path, chi_c_path, _ = _resolve_flex_paths(input_dict)
 
     logger.info("Loading FLEX chi_s from: {}".format(chi_s_path))
@@ -1888,13 +2083,27 @@ def _read_flex_chi_raw(input_dict, allow_ir=False, interactions=None):
     # a transposed pairing vertex, and so any future layout change fails fast.
     # Marker-less "kuroki"/untagged files stay readable: the reduced-path
     # layout never changed.
+    pair_spaces = []
     for data, path in ((data_s, chi_s_path), (data_c, chi_c_path)):
         if "chi_orbital_layout" in data:
             layout = str(data["chi_orbital_layout"])
+            if layout == "pairs":
+                # the compact pair-space block of general FLEX (#394); only
+                # the general (myo) scheme writes it
+                if chi_convention != "myo":
+                    raise ValueError(
+                        "FLEX chi file '{}' declares chi_orbital_layout='pairs' with "
+                        "chi_convention={!r}; a compact pair-space archive is written "
+                        "by the general scheme only (chi_convention='myo'). The file is "
+                        "inconsistent; {}.".format(path, chi_convention,
+                                                  _CHI_FULL_HINT[0].lower()
+                                                  + _CHI_FULL_HINT[1:]))
+                pair_spaces.append(load_pair_space_meta(data, path))
+                continue
             if layout != "acbd":
                 raise ValueError(
                     "FLEX chi file '{}' declares chi_orbital_layout='{}' but "
-                    "this reader only supports 'acbd'.".format(path, layout))
+                    "this reader supports 'acbd' and 'pairs'.".format(path, layout))
         elif chi_convention == "myo":
             raise ValueError(
                 "FLEX chi file '{}' is tagged chi_convention='myo' but lacks "
@@ -1903,6 +2112,23 @@ def _read_flex_chi_raw(input_dict, allow_ir=False, interactions=None):
                 "TRANSPOSED (issue #78) and would yield a wrong pairing "
                 "vertex. Re-run FLEX with the current build to regenerate "
                 "it.".format(path))
+    if pair_spaces:
+        if len(pair_spaces) != 2 or not np.array_equal(
+                pair_spaces[0].site_labels, pair_spaces[1].site_labels):
+            raise ValueError(
+                "FLEX chi_s '{}' and chi_c '{}' differ in layout or pair space; they "
+                "must come from the same run.".format(chi_s_path, chi_c_path))
+        if pair_space_out is not None:
+            for arr, ps, path in ((chi_s_raw, pair_spaces[0], chi_s_path),
+                                  (chi_c_raw, pair_spaces[1], chi_c_path)):
+                if arr.ndim < 2 or arr.shape[-2:] != (ps.n, ps.n):
+                    _embed_pair_block(arr, ps, path)    # raises the shape error
+            pair_space_out.append(pair_spaces[0])
+        else:
+            chi_s_raw = _embed_pair_block(chi_s_raw, pair_spaces[0], chi_s_path)
+            chi_c_raw = _embed_pair_block(chi_c_raw, pair_spaces[1], chi_c_path)
+    elif pair_space_out is not None:
+        pair_space_out.append(None)
     if not allow_ir:
         return (chi_s_raw, chi_c_raw, chi_convention,
                 (_legacy_up_block_only(data_s),
@@ -2468,9 +2694,11 @@ def _load_flex_susceptibilities(input_dict, norb, Nx, Ny, Nz,
     # so the static slice is taken before the spin-orbital expansion -- the full
     # loader would otherwise allocate the whole Nmat-long expanded array only to
     # keep one frequency (a memory regression proportional to Nmat).
+    pair_space = []
     (chi_s_raw, chi_c_raw, chi_convention,
      legacy_tags) = _read_flex_chi_raw(
-        input_dict, interactions=interactions)
+        input_dict, interactions=interactions, pair_space_out=pair_space)
+    pair_space = pair_space[0]
 
     # The zero bosonic frequency is located via the freq_index/nmat metadata
     # (RPA chiq files can carry a restricted matsubara_frequency axis whose
@@ -2511,10 +2739,15 @@ def _load_flex_susceptibilities(input_dict, norb, Nx, Ny, Nz,
                                 legacy_s)
     _check_spin_block_discarded(chi_c_raw, norb, chi_convention, "chi_c",
                                 legacy_c)
-    chis = _expand_flex_chi(chi_s_raw[center_s:center_s + 1],
-                            norb, Nx, Ny, Nz, chi_convention)[0]
-    chic = _expand_flex_chi(chi_c_raw[center_c:center_c + 1],
-                            norb, Nx, Ny, Nz, chi_convention)[0]
+    chi_s_raw = chi_s_raw[center_s:center_s + 1]
+    chi_c_raw = chi_c_raw[center_c:center_c + 1]
+    if pair_space is not None:
+        # the compact pair-space block (#394): only the static slice is
+        # placed into the full layout
+        chi_s_raw = _embed_pair_block(chi_s_raw, pair_space, chi_s_path)
+        chi_c_raw = _embed_pair_block(chi_c_raw, pair_space, chi_c_path)
+    chis = _expand_flex_chi(chi_s_raw, norb, Nx, Ny, Nz, chi_convention)[0]
+    chic = _expand_flex_chi(chi_c_raw, norb, Nx, Ny, Nz, chi_convention)[0]
 
     green_dressed = _load_flex_green(input_dict, norb, Nx, Ny, Nz,
                                      interactions=interactions)
@@ -2853,6 +3086,8 @@ def _load_flex_so(input_dict, nd, Nx, Ny, Nz, interactions=None, full=False,
     ir_hint = _SO_DYNAMIC_IR_HINT if full else _STATIC_IR_HINT
     logger.info("Loading spin-orbital FLEX chiq from: {}".format(chi_path))
     with np.load(chi_path) as data:
+        _refuse_compact_archive(data, chi_path,
+                                "hwave_sc with [mode] enable_spin_orbital = true")
         _reject_ir_native(data, chi_path, ir_hint)
         if "chi_convention" not in data:
             raise ValueError(
