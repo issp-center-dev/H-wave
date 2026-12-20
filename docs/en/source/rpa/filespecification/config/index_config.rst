@@ -187,6 +187,11 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the shape of the sublattice Bx, By, Bz.
+  In general FLEX (without ``enable_spin_orbital`` and bond channels) each
+  fold copy of an orbital is a site of its own, so a folded run solves on
+  the same-site pair space and writes compact susceptibility archives by
+  default (see
+  ``flex_pair_space`` below and ``chi_full`` in ``file.output``).
 
 - ``T``
 
@@ -347,6 +352,10 @@ that has no effect under the current settings.
   sites, so a warning names the ``R = 0`` inter-orbital rows when the key is
   absent; for an atomic multi-orbital model declare all orbitals on one site
   (e.g. ``orbital_site = [0, 0]``).
+
+  With several sites, general FLEX solves on the same-site pair space and
+  writes compact susceptibility archives by default; see
+  ``flex_pair_space`` below and ``chi_full`` in ``file.output``.
 
   Not affected: the bond-resolved paths (``longitudinal_bond_channels``,
   ``transverse_bond_channels``), which resolve the exchange of every bond,
@@ -1477,7 +1486,10 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   This parameter specifies the filename of the pre-calculated irreducible susceptibility
   :math:`\chi_0(\vec{q})` to be used for the calculation of the susceptibility matrix.
   The input file is in NumPy binary format that corresponds to the output format of
-  ``chi0q`` in ``file.output`` section.
+  ``chi0q`` in ``file.output`` section. A compact ``chi0q`` written by a
+  general FLEX run on the same-site pair space
+  (``chi_orbital_layout = "pairs"``) is refused; write it with
+  ``[file.output] chi_full = true`` in that FLEX run.
 
 - ``trans_mod``
 

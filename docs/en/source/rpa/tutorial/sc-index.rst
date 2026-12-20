@@ -1188,7 +1188,9 @@ without ``enable_spin_orbital`` and without ``bond_channels`` reads these
 archives in the static solver (``chi0q_mode = "flex"``, and
 ``chi0q_mode = "load"`` for a compact ``chi0q``) and in the dynamic solver
 (uniform grid and IR-native files). The results equal those from the full
-archives (``[file.output] chi_full = true``) to round-off.
+archives (``[file.output] chi_full = true``) to round-off; for folded runs,
+once ``orbital_site`` is set to the folded site labels when the full
+archive is read (see the note below).
 
 How it reads them:
 
@@ -1719,6 +1721,19 @@ Only ``mode.param.T`` is varied between rungs; ``CellShape``, ``Nmat``, and
 every other shape-determining field are held fixed across the ladder, which
 is what keeps each rung's ``sigma_init``/``seed_eigenvector`` files
 shape-compatible with the next rung.
+
+.. note::
+
+   A general FLEX sweep whose orbitals form several sites (or a folded one)
+   writes compact susceptibility archives by default
+   (:ref:`sc_pair_space_archives`). Keep ``[file.output] chi_full`` the same
+   on every rung: it is not part of the resume check, so changing it
+   between the original run and ``--resume`` gives rungs of both layouts.
+   Before resuming a sweep that was started with an earlier version, which
+   wrote the 6-axis layout, set ``chi_full = true`` if downstream scripts
+   expect 6-axis files on every rung. Writing the default
+   ``flex_pair_space = "auto"`` explicitly does not change the resume
+   check; ``"full"`` does.
 
 The ``[continuation]`` section
 """"""""""""""""""""""""""""""

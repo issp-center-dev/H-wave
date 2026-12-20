@@ -224,8 +224,9 @@ Basic usage
     ``read_chi0q`` then returns that block, ``values`` of shape ``(nfreq,
     nq, n, n)``, with ``meta["chi_orbital_layout"] = "pairs"``,
     ``meta["pair_index"]`` (the orbital pair of each row and column) and
-    ``meta["pair_site_labels"]``; ``read_spin_charge`` carries the same
-    three keys. The spin and charge susceptibilities, ``chi_peak``,
+    ``meta["pair_site_labels"]``, and ``meta["pair_note"]`` (a one-line
+    description of the block); its ``nd`` is :math:`|P|`. ``read_spin_charge``
+    carries the first three keys. The spin and charge susceptibilities, ``chi_peak``,
     ``q_path``, ``on_grid`` and the scans are the same as for the full
     layout, since the density pairs :math:`(a, a)` are always in the block.
     The block is never padded with zeros: ``density_block`` and the exports

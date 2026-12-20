@@ -12,13 +12,40 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
+def static_density_total(npz, key, iv0):
+    """sum_{a,b} chi[(a,a),(b,b)] at the bosonic frequency index iv0, for
+    every q, from any FLEX chiq_s / chiq_c archive:
+
+    - compact general archive (chi_orbital_layout = "pairs"), shape
+      (nmat, nvol, |P|, |P|): the rows/columns of the pairs (a, a) are
+      found through pair_index. This layout is 4-axis like the reduced one,
+      so it must be detected by its marker, never by ndim;
+    - full general archive, shape (nmat, nvol, norb, norb, norb, norb);
+    - reduced archive, shape (nmat, nvol, norb, norb): the density-pair
+      matrix X[a, b] = chi[(a,a),(b,b)].
+    """
+    chi = npz[key]
+    if "chi_orbital_layout" in npz.files and str(npz["chi_orbital_layout"]) == "pairs":
+        pairs = npz["pair_index"]
+        dens = np.flatnonzero(pairs[:, 0] == pairs[:, 1])
+        return chi[iv0][:, dens[:, None], dens[None, :]].real.sum(axis=(-2, -1))
+    if chi.ndim == 6:
+        norb = chi.shape[-1]
+        return sum(chi[iv0, :, a, a, b, b].real
+                   for a in range(norb) for b in range(norb))
+    # reduced layout: the physical response sums the WHOLE matrix (the
+    # diagonal alone would omit the inter-orbital density correlations)
+    return chi[iv0].real.sum(axis=(-2, -1))
+
+
 def main():
     nx, ny = 16, 16
     nvol = nx * ny
 
     # --- Load data ---
-    chi_s = np.load("output/chiq_s.npz", allow_pickle=True)["chiq_s"]
-    chi_c = np.load("output/chiq_c.npz", allow_pickle=True)["chiq_c"]
+    chi_s_npz = np.load("output/chiq_s.npz")
+    chi_c_npz = np.load("output/chiq_c.npz")
+    chi_s = chi_s_npz["chiq_s"]
     sigma = np.load("output/sigma.npz", allow_pickle=True)["sigma"]
 
     nmat_chi = chi_s.shape[0]
@@ -39,17 +66,8 @@ def main():
     # whose chiq_s/chiq_c come as the rank-4 orbital tensor [a, c, b, d];
     # sum the density sector (aa), (bb). The 4-dim branch keeps the script
     # usable with reduced-layout files.
-    if chi_s.ndim == 6:
-        chi_s_total = sum(chi_s[iv0, :, a, a, b, b].real
-                          for a in range(nd) for b in range(nd))
-        chi_c_total = sum(chi_c[iv0, :, a, a, b, b].real
-                          for a in range(nd) for b in range(nd))
-    else:
-        # reduced layout: (nvol, norb, norb) density-pair matrix; the
-        # physical response sums the WHOLE matrix (the diagonal alone
-        # would omit the inter-orbital density correlations)
-        chi_s_total = chi_s[iv0].real.sum(axis=(-2, -1))
-        chi_c_total = chi_c[iv0].real.sum(axis=(-2, -1))
+    chi_s_total = static_density_total(chi_s_npz, "chiq_s", iv0)
+    chi_c_total = static_density_total(chi_c_npz, "chiq_c", iv0)
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
 

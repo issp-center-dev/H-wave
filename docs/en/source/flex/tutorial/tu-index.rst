@@ -3419,7 +3419,11 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 - ``chi0q``: Bare susceptibility :math:`\chi_0(\mathbf{q}, i\nu_m)`,
-  shape ``(nmat, nvol, nd, nd)``.
+  shape ``(nmat, nvol, nd, nd)`` for the reduced scheme; for the general
+  scheme ``(nmat, nvol, norb, norb, norb, norb)`` (full layout) or, for a
+  run on the same-site pair space without ``chi_full``, the compact
+  ``(nmat, nvol, |P|, |P|)`` with ``chi_orbital_layout = "pairs"`` (see
+  :ref:`flex_pair_space`).
 - ``freq_index``: Matsubara frequency indices.
 - ``wavevector_unit``: k-point vectors.
 - ``wavevector_index``: Wavenum table.
@@ -3441,7 +3445,8 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
   indices; it is essential for two-orbital systems, where the spin-orbital and
   orbital-pair dimensions coincide (both ``4``) and shape alone is ambiguous.
 - ``chi_orbital_layout``: written by the **general** scheme only, value
-  ``"acbd"`` — the four orbital legs are stored as the pairs ``(a,c)`` (row)
+  ``"acbd"`` for the full layout or ``"pairs"`` for the compact layout of
+  :ref:`flex_pair_space` (check it rather than ``ndim``). With ``"acbd"`` the four orbital legs are stored as the pairs ``(a,c)`` (row)
   and ``(b,d)`` (column). Reduced-scheme files do not carry it: their axes
   are spin-orbital (``s*norb + a``), not four orbital legs, so the loader has
   to extract a spin block before the array is an orbital-pair object at all.
@@ -4172,6 +4177,51 @@ sites enter through their density part, which acts on the pairs
 closes on the set :math:`P` of same-site pairs, and FLEX solves on
 :math:`P` by default.
 
+.. warning::
+
+   **Migration: multi-site and folded general FLEX runs now write 4-axis
+   compact archives by default.** ``chi0q.npz``, ``chiq_s.npz``,
+   ``chiq_c.npz`` and ``chiq.npz`` of such a run hold the block of the
+   same-site pairs, shape ``(nmat, nvol, |P|, |P|)``, instead of the 6-axis
+   ``(nmat, nvol, norb, norb, norb, norb)`` array. A script that tells the
+   general layout from the reduced one by ``ndim == 6`` does **not** fail
+   on such a file: both the compact and the reduced layout have four axes,
+   so it silently sums the wrong elements. Test
+   ``chi_orbital_layout == "pairs"`` instead. Remedies:
+
+   - set ``[file.output] chi_full = true`` to keep writing the 6-axis
+     files. It changes only the files written: the FLEX run itself (its
+     self-energy, Green function and every printed result) is the same;
+   - or read the archives with ``hwave.results.read_spin_charge``, which
+     handles every layout;
+   - or extract the density block :math:`\chi_{(a,a),(b,b)}` with
+     ``pair_index``, as below (the sample scripts ``plot_results.py`` do
+     this).
+
+   .. code-block:: python
+
+      import numpy as np
+
+      with np.load("output/chiq_s.npz") as z:
+          chi = z["chiq_s"]
+          if "chi_orbital_layout" in z.files and str(z["chi_orbital_layout"]) == "pairs":
+              # compact: rows and columns are the orbital pairs of pair_index
+              pairs = z["pair_index"]
+              dens = np.flatnonzero(pairs[:, 0] == pairs[:, 1])  # the pairs (a, a), a ascending
+              x = chi[:, :, dens[:, None], dens[None, :]]
+          elif chi.ndim == 6:
+              # full general layout [l, q, a, a', b, b']
+              a = np.arange(chi.shape[-1])
+              x = chi[:, :, a[:, None], a[:, None], a[None, :], a[None, :]]
+          else:
+              # reduced layout: already the density block
+              x = chi
+      # x[l, q, a, b] = chi_{(a,a),(b,b)}; the orbital sum is x.sum(axis=(-2, -1))
+
+   For folded runs read into ``hwave_sc``, a full archive without
+   ``orbital_site`` is treated differently from a compact one; see the note
+   in :ref:`sc_pair_space_archives`.
+
 **When it applies.** The restriction is used, with no input change, when
 
 - ``mode = "FLEX"`` runs the general scheme (``calc_scheme = "general"``,
@@ -4275,7 +4325,10 @@ with :math:`H = -U^s` for the spin and :math:`H = +U^c` for the charge
 channel. The :math:`P \times P` block equals the one of the restricted run.
 The cost is one full bubble and the full-size memory at the end of the
 run (table above). ``hwave`` reads the key before the solve; it must be a
-boolean.
+boolean. In a temperature sweep (``hwave_tsweep``) keep ``chi_full`` the
+same on every rung, and before resuming a sweep started with an earlier
+version set ``chi_full = true`` if downstream scripts expect 6-axis files
+on every rung (see :ref:`sc_tsweep`).
 
 **Reading compact archives.**
 
@@ -4295,9 +4348,13 @@ boolean.
   instead of misreading the block.
 
 In a Python script that drives the ``hwave.solver.flex.FLEX`` solver directly,
-the attribute ``chi_pair_space`` tells which layout the in-memory results
-have: ``None`` for the full layout, otherwise the pair space of the compact
-blocks.
+``chi_full`` must be known BEFORE ``solve()``: call
+``solver.check_output_paths(info_outputfile)`` (which reads ``[file.output]``
+as ``hwave`` does) or set ``solver.chi_full = True`` before ``solve()``;
+set only at ``save_results`` it is ignored with a WARNING and the compact
+layout is written. The attribute ``chi_pair_space`` tells which layout the
+in-memory results have: ``None`` for the full layout, otherwise the pair
+space of the compact blocks.
 
 
 .. _flex_tips:

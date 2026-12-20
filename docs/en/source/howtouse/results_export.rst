@@ -973,9 +973,12 @@ The entries:
    ``producer``, ``scheme``, ``spin_layout``, ``norb``, ``nd``,
    ``chi_convention``, ``spin_orbital``, ``dims_note``. A compact
    archive of a general FLEX run on the same-site pair space
-   (:ref:`rpa_chiq_pair_space`) has no four orbital legs and is refused;
-   rerun FLEX with ``[file.output] chi_full = true``, or export
-   ``spin_charge``.
+   (:ref:`rpa_chiq_pair_space`) has no four orbital legs and its reader
+   refuses it: with ``strict=False`` (the default) the entry is skipped,
+   with one UserWarning and a record in ``metadata["skipped"]``; with
+   ``strict=True`` the export fails. Rerun FLEX with ``[file.output]
+   chi_full = true``, or leave ``chi0q`` out with ``include=`` (the
+   ``spin_charge`` entry exports a compact run).
 
 ``spin_charge``
    ``chi_s``, ``chi_c`` complex128 ``[freq, q, orb_a, orb_b]``;

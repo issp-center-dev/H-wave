@@ -212,8 +212,9 @@
       書き出します（\ :ref:`rpa_chiq_pair_space`\ ）。このとき\ ``read_chi0q``\ はその
       ブロック（\ ``values``\ の形状は\ ``(nfreq, nq, n, n)``\ ）を返し、
       ``meta["chi_orbital_layout"] = "pairs"``\ 、\ ``meta["pair_index"]``\ （各行・列の
-      軌道ペア）、\ ``meta["pair_site_labels"]``\ を設定します。\ ``read_spin_charge``\ も
-      同じ3つのキーを持ちます。密度のペア\ :math:`(a, a)`\ は常にブロックに含まれるので、
+      軌道ペア）、\ ``meta["pair_site_labels"]``\ 、\ ``meta["pair_note"]``\ （ブロックの
+      1行の説明）を設定し、\ ``nd``\ は\ :math:`|P|`\ です。\ ``read_spin_charge``\ は
+      最初の3つのキーを持ちます。密度のペア\ :math:`(a, a)`\ は常にブロックに含まれるので、
       スピンと電荷の感受率、\ ``chi_peak``\ 、\ ``q_path``\ 、\ ``on_grid``\ 、スキャンは
       全レイアウトの場合と同じです。ブロックをゼロで埋めることはしません。4本の軌道脚を
       必要とする\ ``density_block``\ と\ ``chi0q``\ ・\ ``chiq``\ のエクスポートは、FLEX

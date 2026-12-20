@@ -253,6 +253,16 @@ def process_directory(dirpath):
     # Load data
     chi_s_data = load_npz(os.path.join(output_dir, "chiq_s.npz"))
     chi_s = chi_s_data["chiq_s"]
+    compact = ("chi_orbital_layout" in chi_s_data
+               and str(chi_s_data["chi_orbital_layout"]) == "pairs")
+    if compact:
+        # A compact general-scheme archive (chi_orbital_layout = "pairs",
+        # written by a multi-site or folded run) is 4-axis like the reduced
+        # layout but indexed by the orbital pairs of pair_index: take the
+        # density block X[a, b] = chi[(a,a),(b,b)] of the pairs (a, a).
+        pairs = chi_s_data["pair_index"]
+        dens = np.flatnonzero(pairs[:, 0] == pairs[:, 1])
+        chi_s = chi_s[:, :, dens[:, None], dens[None, :]]
 
     sigma_data = load_npz(os.path.join(output_dir, "sigma.npz"))
     sigma = sigma_data["sigma"]
@@ -268,7 +278,7 @@ def process_directory(dirpath):
         config = tomli.load(f)
     cell_shape = config["mode"]["param"]["CellShape"]
     nx, ny, nz = cell_shape
-    norb = nd // 2  # nd = norb * ns (ns=2)
+    norb = chi_s.shape[-1] if compact else nd // 2  # reduced: nd = norb * ns (ns=2)
 
     label = f"{norb}-orbital" if norb > 1 else "1-orbital"
     shape = (nx, ny, nz)
