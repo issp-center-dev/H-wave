@@ -28,6 +28,7 @@ def _sc_param(run, name, default=_ABSENT, path=None):
     if name in _SHAPE_KEYS:
         # a file with two spellings is refused, as hwave_sc refuses it (the
         # solver view of the modes that have a solver holds one spelling)
+        run._refuse_duplicate_shape(name)
         try:
             key = find_shape_key(params, name)
         except ValueError as exc:

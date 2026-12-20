@@ -470,6 +470,7 @@ class Run:
             found = name in params
         elif name.lower() in ("cellshape", "subshape"):
             # hwave_sc reads these two case-insensitively (#306)
+            self._refuse_duplicate_shape(name)
             name = next((key for key in params
                          if key.lower() == name.lower()), name)
             found = name in params
@@ -488,6 +489,16 @@ class Run:
         if name.lower() == "2sz" and value == "free":
             value = None
         return value
+
+    def _refuse_duplicate_shape(self, name):
+        """UnsupportedLayoutError when the input wrote ``CellShape`` /
+        ``SubShape`` in two spellings (hwave_sc refuses such a file)."""
+        for canon, text in self.meta.get("duplicate_shape_keys", {}).items():
+            if canon.lower() == name.lower():
+                raise UnsupportedLayoutError(
+                    "{} (in {})".format(text, self.input_path),
+                    path=self.input_path,
+                    hint="keep one spelling of {}".format(canon))
 
     def eliashberg(self, name, default=None):
         """``[eliashberg] name`` as hwave_sc reads it: with its exact case,
@@ -864,6 +875,17 @@ def open_run(toml_path, *, base_dir=None):
                                      path=toml) from None
 
     meta = {}
+    # two spellings of CellShape / SubShape: hwave_sc refuses the file, but
+    # the solver view below holds one spelling, so note them here (raw table)
+    from hwave.solver.eliashberg.config import _SHAPE_KEYS, find_shape_key
+    duplicate_shape = {}
+    for canon in _SHAPE_KEYS:
+        try:
+            find_shape_key(info_param, canon)
+        except ValueError as exc:
+            duplicate_shape[canon] = str(exc)
+    if duplicate_shape:
+        meta["duplicate_shape_keys"] = MappingProxyType(duplicate_shape)
     record = None
     if base_dir is not None:
         root = Path(os.fspath(base_dir)).resolve()

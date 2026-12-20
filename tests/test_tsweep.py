@@ -1724,3 +1724,17 @@ def test_duplicate_shape_spelling_refused_before_output(monkeypatch, tmp_path):
         ts.run(base, base_dir=str(tmp_path))
     assert not (tmp_path / "sweep").exists()
     assert calls["flex"] == [] and calls["eli"] == []
+
+
+def test_config_fingerprint_shape_key_case(tmp_path):
+    base = _valid_base()
+    base["mode"]["param"]["SubShape"] = [1, 1, 1]
+    mixed = copy.deepcopy(base)
+    param = mixed["mode"]["param"]
+    param["cellshape"] = param.pop("CellShape")
+    param["SUBSHAPE"] = param.pop("SubShape")
+    assert (ts.config_fingerprint(mixed, False, base_dir=str(tmp_path))
+            == ts.config_fingerprint(base, False, base_dir=str(tmp_path)))
+    base["mode"]["param"]["cellshape"] = [2, 2, 1]
+    with pytest.raises(ValueError, match="more than once"):
+        ts.config_fingerprint(base, False, base_dir=str(tmp_path))

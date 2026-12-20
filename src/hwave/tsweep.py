@@ -511,6 +511,8 @@ def config_fingerprint(base, run_eli, base_dir="."):
     continuation seeding flags, the interaction file *names*, and -- crucially
     -- a content digest of each interaction file, so an in-place edit of a
     Geometry/Transfer/Coulomb/... file also invalidates the resume."""
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    base = canonicalize_shape_keys(base)       # case-independent, refuses duplicates
     param = dict(base.get("mode", {}).get("param", {}))
     param.pop("T", None)                       # per-rung; excluded
     # The raw g2_tail key is EXCLUDED from the hashed mapping: equivalent
