@@ -458,6 +458,42 @@ class TestSigma(unittest.TestCase):
         self.assertIsNone(red.sigma_static)
         self.assertIsNone(red.sigma_fluct)
 
+    def test_results_reads_ir_split(self):
+        """The split archive of a Hartree-Fock FLEX run on the IR basis
+        (#400): the densified file reads as a uniform split archive (the
+        static part as written, the fluctuation part and sigma on the
+        uniform grid) and exports; the IR-native file is refused, as every
+        IR-native file is, naming write_densified."""
+        toml = fixture("flex_hf_ir")
+        fs = read_flex_sigma(toml)
+        self.assertEqual(fs.convention, "split")
+        self.assertEqual(fs.sigma.shape, (1, 32, 16, 2, 2))
+        self.assertEqual(fs.sigma_static.shape, (1, 1, 16, 2, 2))
+        self.assertEqual(fs.sigma_fluct.shape, (1, 32, 16, 2, 2))
+        np.testing.assert_array_equal(fs.freq.index, np.arange(32))
+        self.assertEqual(fs.freq.statistics, "fermion")
+        self.assertLessEqual(fs.meta["split_residual"], 1e-14)
+        path = output(toml, "sigma.npz")
+        np.testing.assert_array_equal(fs.sigma_static, load_member(path, "sigma_static"))
+        self.assertEqual(read_flex_green(toml).green.shape, (1, 32, 16, 2, 2))
+        from hwave.results import _export_registry as reg
+        out = {e.name: e for e in reg.REGISTRY}["flex_sigma"].extract(
+            results.open_run(toml), reg.ExportOptions(legacy=False, with_vectors=False))
+        arrays = {name: (array, spec) for name, array, spec, _, _ in out.arrays}
+        static, spec = arrays["flex_sigma__sigma_static"]
+        self.assertEqual(spec.dims, ("block", "freq_static", "q", "o1", "o2"))
+        np.testing.assert_array_equal(static, fs.sigma_static)
+        np.testing.assert_array_equal(arrays["flex_sigma__sigma_fluct"][0], fs.sigma_fluct)
+        self.assertEqual(out.fields["convention"], "split")
+
+        native = fixture("flex_hf_ir_native")
+        with np.load(output(native, "sigma.npz")) as data:
+            self.assertEqual(str(data["sigma_convention"]), "split")
+            self.assertIn("ir_freq_n", data.files)
+        with self.assertRaisesRegex(UnsupportedLayoutError, "IR-native") as cm:
+            read_flex_sigma(native)
+        self.assertIn("write_densified", cm.exception.hint)
+
     def test_sigma_static_without_frequency_axis(self):
         toml = copy_fixture("flex_bond")
         path = output(toml, "sigma.npz")

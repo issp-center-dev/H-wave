@@ -103,7 +103,10 @@
     - FLEX: ``read_flex_green``\ と\ ``read_flex_sigma``\ はグリーン関数と
       自己エネルギーを読み込み、\ ``read_bond_archive_summary``\ は
       ``longitudinal_bond``\ アーカイブの内容をヘッダから要約します。
-      ``read_scf_status``\ と\ ``read_energy``\ も FLEX の計算に使えます。
+      ``read_scf_status``\ と\ ``read_energy``\ も FLEX の計算に使えます。IR ノード上の
+      まま書き出した FLEX のファイル（\ ``write_densified = false``\ ）は、密評価した出力を
+      書き出すよう促すメッセージとともに拒否されます。IR 基底上の Hartree-Fock 計算が
+      密評価して書き出した分割形式の\ ``sigma.npz``\ は、一様グリッドのものと同様に読みます。
     - ``hwave_sc``\ : ``read_pairing_eigenvalues``\ は固有値ファイルを、
       ``read_pairing_gap``\ はギャップ（\ ``gap.dat``\ 、オンサイトの相互作用の
       スピン軌道の計算では\ ``gap.npz``\ 、動的な計算では\ ``gap_dynamic.npz``\ ）を

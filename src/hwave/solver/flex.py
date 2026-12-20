@@ -109,6 +109,35 @@ def _all_finite(arr):
     return bool(_bk.to_host(xp.all(xp.isfinite(arr))))
 
 
+def _mu_closure_error(n_target, n_density, search_delta, what, label):
+    """The density-closure check of the Hartree-Fock FLEX: ``None`` when the
+    equal-time density ``n_density`` closes on ``n_target``, otherwise the
+    refusal message (``what`` names the search, ``label`` the count).
+
+    ``search_delta`` is N(mu) - n_target of the chemical-potential search's
+    own particle number at the mu it returned. The density and that number
+    are one evaluator, so the density must reproduce the search's signed
+    residual to ``1e-10 * max(1, |n_target|)``; a search residual that is
+    not finite or above ``1e-6 * max(1, |n_target|)`` is a search that did
+    not close and is refused. The residual itself is what the mu resolution
+    leaves: an intermediate iterate with a near-pole of G at a Matsubara
+    frequency (issue #400) had dN/dmu ~ 3e6 at the root, where a one-ulp
+    step of mu moves N by ~3e-9 and the search left 7.0e-9."""
+    scale = max(1.0, abs(n_target))
+    if not (np.isfinite(search_delta) and abs(search_delta) <= 1e-6 * scale):
+        return ("flex_hartree_fock: the {} did not close on {} = {:.12g} (its "
+                "particle number misses it by {:.3e} > {:.3e})".format(
+                    what, label, n_target, search_delta, 1e-6 * scale))
+    mismatch = abs((n_density - n_target) - search_delta)
+    if mismatch > 1e-10 * scale:
+        return ("flex_hartree_fock: the {} closed on {} = {:.12g} but the equal-time "
+                "density gives {:.12g} (residual {:.3e} > tolerance {:.3e}; the "
+                "search's own particle number misses it by {:.3e})".format(
+                    what, label, n_target, n_density, mismatch, 1e-10 * scale,
+                    search_delta))
+    return None
+
+
 def _small_matrix_blas(xp):
     """The BLAS region of a stack of tiny matrices on the host: one BLAS
     thread (``threaded.single_blas_thread``), since a multithreaded OpenBLAS
@@ -591,7 +620,7 @@ class FLEX(RPA):
         one warning."""
         import numbers
         param = ParamDict(info_mode.get("param", {}) or {})
-        out = {}
+        out = {"phase_b_ir": False}
         # step 1: types of the switches
         for key in FLEX._PHASE_B_SWITCHES:
             v = param.get(key, False)
@@ -675,12 +704,13 @@ class FLEX(RPA):
                 "flex_hartree_fock / longitudinal_bond_channels require calc_scheme='general' "
                 "(or 'auto' resolving to it), got {!r}".format(scheme))
         basis = str(param.get("matsubara_basis", "uniform")).lower()
-        if basis != "uniform":
+        if basis not in ("uniform", "ir"):
             raise ValueError(
-                "[mode.param] matsubara_basis='{}' is not supported with flex_hartree_fock / "
-                "longitudinal_bond_channels (uniform Matsubara grid only; the IR fit of bond "
-                "susceptibilities is ill-conditioned)".format(basis))
+                "[mode.param] matsubara_basis must be 'uniform' or 'ir', got '{}'".format(basis))
         sub = param.get("SubShape", None)
+        if basis == "ir":
+            FLEX._check_phase_b_ir_scope(info_mode, param, gate_on, sub)
+        out["phase_b_ir"] = basis == "ir"
         if sub is not None and tuple(int(x) for x in sub) != (1, 1, 1):
             raise ValueError(
                 "[mode.param] a sublattice (SubShape={}) is not supported with flex_hartree_fock / "
@@ -819,6 +849,38 @@ class FLEX(RPA):
             FLEX._parse_so_bond_keys(param, out)
         return out
 
+    #: the head of every refusal of the Hartree-Fock FLEX on the IR basis
+    _PHASE_B_IR_HEAD = ("[mode.param] matsubara_basis = 'ir' with flex_hartree_fock = true "
+                        "runs the spin-free general FLEX without the bond "
+                        "channels only")
+
+    @staticmethod
+    def _check_phase_b_ir_scope(info_mode, param, gate_on, sub):
+        """The scope of the Hartree-Fock FLEX on the IR basis (issue #400),
+        on the raw ``[mode]`` table: the bond gate, spin-orbital mode, a
+        sublattice and the GPU backend are refused, each by name. A
+        spin-resolved Transfer is refused in :meth:`_install_phase_b_keys`
+        and a spin-free Extern in :meth:`_phase_b_preflight` (both need the
+        interaction input)."""
+        H = FLEX._PHASE_B_IR_HEAD
+        if gate_on:
+            raise ValueError(
+                H + "; it does not support longitudinal_bond_channels = true (the IR fit of "
+                "the bond susceptibilities is ill-conditioned). Use matsubara_basis = "
+                "'uniform' for the bond-resolved FLEX.")
+        if FLEX._so_flag(info_mode):
+            raise ValueError(
+                H + "; it does not support [mode] enable_spin_orbital = true. Use "
+                "matsubara_basis = 'uniform' for the spin-orbital FLEX.")
+        if sub is not None and tuple(int(x) for x in sub) != (1, 1, 1):
+            raise ValueError(
+                H + "; it does not support a sublattice (SubShape={}). Run with "
+                "SubShape = [1, 1, 1].".format(list(sub)))
+        if _bk.as_bool(param.get("gpu", False)):
+            raise ValueError(
+                H + "; it does not run on the GPU backend in this version (gpu = true). "
+                "Remove gpu or set it to false.")
+
     def _bond_memory_cap_parsed_elsewhere(self):
         """The spin-orbital bond FLEX keeps the raw memory cap (validated by
         its admission, :func:`hwave.solver.so_bond.resolve_host_cap`); the
@@ -906,6 +968,14 @@ class FLEX(RPA):
                 "calc_scheme='general'; calc_scheme='auto' resolved to {!r} for this "
                 "interaction set -- set calc_scheme = \"general\" explicitly".format(
                     self.calc_scheme))
+        #: True when the Phase B loop runs on the IR basis (issue #400)
+        self._phase_b_ir = bool(self._phase_b_active and raw.get("phase_b_ir", False))
+        if self._phase_b_ir and self._so_spinful:
+            # a spin-resolved (9-column) Transfer takes the spinful route
+            # without enable_spin_orbital (#323); the pre-parser cannot see it
+            raise ValueError(
+                FLEX._PHASE_B_IR_HEAD + "; it does not support {}. Use matsubara_basis = "
+                "'uniform' for the spinful FLEX.".format(_spinful_term(self.ham_info)))
         if self._phase_b_active:
             logger.info("    flex_hartree_fock = {}".format(self.flex_hartree_fock))
             logger.info("    longitudinal_bond_channels (FLEX) = {}".format(
@@ -1005,7 +1075,10 @@ class FLEX(RPA):
             delta_h = h_mod[:, 0, :, 0, :] - h0_bare
         # step 5: seed file semantics
         static = np.zeros((nb, 1, nvol, norb, norb), dtype=np.complex128)
-        fluct = np.zeros(tuple(expected_shape), dtype=np.complex128)
+        # the fluctuation seed of a split archive, else zero: on the IR basis
+        # (#400) the zero is allocated on the nodes by _phase_b_ir_fluct_seed,
+        # never on the uniform (nb, Nmat, nvol, n, n) grid
+        fluct = None
         if env is not None:
             if env.marker == "split":
                 if delta_h is not None:
@@ -1014,7 +1087,18 @@ class FLEX(RPA):
                         "(trans_mod/green_init) is also given; remove trans_mod/green_init "
                         "when resuming from a Phase B sigma archive, or fold the mean field "
                         "into the archive's sigma_static with hwave_sigma_split".format(env.file_name))
-                static, fluct = flex_hf.validate_split_seed(env, expected_shape)
+                ir_meta = getattr(env, "ir_meta", None)
+                seed_shape = tuple(expected_shape)
+                if ir_meta is not None:
+                    # an IR-native split archive (#400): sigma_fluct on the
+                    # writer's fermionic nodes; read_init admitted it only on
+                    # an IR run, which regrids it onto its own nodes
+                    # (_phase_b_ir_fluct_seed)
+                    seed_shape = (nb, int(np.asarray(ir_meta["freq_n"]).size), nvol,
+                                  norb, norb)
+                static, fluct = flex_hf.validate_split_seed(env, seed_shape)
+                self._phase_b_seed_source = ("ir_native", ir_meta) if ir_meta is not None \
+                    else ("uniform", None)
                 if getattr(self, "longitudinal_bond_half_grid", False):
                     # issue #223: the half grid rebuilds nu < 0 from
                     # chibar(-i nu) = chibar(i nu)^dagger, which needs
@@ -1028,7 +1112,9 @@ class FLEX(RPA):
                             "relative deviation is {:.3e} (tolerance {:.0e}); use a seed from a "
                             "converged run or set longitudinal_bond_half_grid = false.".format(
                                 env.file_name, dev, FLEX._HALF_GRID_SEED_TOL))
-                diag = flex_hf.split_tail_diagnostic(fluct, nmat)
+                # (the outer-window diagnostic reads a uniform grid)
+                diag = (flex_hf.split_tail_diagnostic(fluct, nmat) if ir_meta is None
+                        else None)
                 if diag is not None and diag[0] > 0.1 and diag[1] > 1e-8:
                     logger.warning(
                         "sigma_init '{}': sigma_fluct carries a frequency-independent "
@@ -1045,6 +1131,8 @@ class FLEX(RPA):
                     "or --uhfk-trans-mod ...)".format(env.file_name, env.marker, env.file_name))
         elif delta_h is not None:
             static[:, 0] = delta_h[None]
+        if fluct is None and not getattr(self, "_phase_b_ir", False):
+            fluct = np.zeros(tuple(expected_shape), dtype=np.complex128)
         # checkpoint 4b: the assembled static seed
         if not np.all(np.isfinite(static)):
             raise _hf.NonFiniteError("the assembled static self-energy seed is not finite")
@@ -1622,8 +1710,14 @@ class FLEX(RPA):
                     "sigma_init file '{}' carries an unknown sigma_convention {!r} "
                     "(accepted: \"split\", \"total\", or no marker)".format(file_name, env.marker))
             if env.marker == "split" and not getattr(self, "_phase_b_active", False):
-                logger.info("sigma_init '{}' is a split archive; without flex_hartree_fock "
-                            "its total sigma is used as the one seed".format(file_name))
+                if getattr(self, "use_ir", False):
+                    logger.info("sigma_init '{}' is a split archive; without flex_hartree_fock "
+                                "its total sigma seeds the run: on the IR basis sigma_static "
+                                "is carried as is and only sigma_fluct is refitted onto the "
+                                "nodes".format(file_name))
+                else:
+                    logger.info("sigma_init '{}' is a split archive; without flex_hartree_fock "
+                                "its total sigma is used as the one seed".format(file_name))
             if str(getattr(self, "calc_scheme", "")).lower() == "general":
                 # The provenance pair is refused when this version cannot
                 # interpret it: a member that is not ONE canonical value (the
@@ -2031,9 +2125,8 @@ class FLEX(RPA):
                         "the file is inconsistent or from a different "
                         "k-mesh. Regenerate sigma_init at this CellShape."
                         .format(sigma_init.shape, expected_native))
-                seed = self._ir_sigma_init_native(
-                    np.array(sigma_init, dtype=np.complex128, copy=True),
-                    seed_ir_meta, beta)
+                seed = self._ir_native_total_seed(
+                    sigma_init, green_info.get("sigma_init_envelope"), seed_ir_meta, beta)
             else:
                 if sigma_init.shape != expected_uniform:
                     raise ValueError(
@@ -2042,9 +2135,11 @@ class FLEX(RPA):
                         "the same k-mesh and Matsubara grid. Regenerate "
                         "sigma_init at this Nmat/CellShape.".format(
                             sigma_init.shape, expected_uniform))
-                seed = np.array(sigma_init, dtype=np.complex128, copy=True)
                 if self.use_ir:
-                    seed = self._ir_sigma_init(seed)
+                    seed = self._ir_uniform_total_seed(
+                        sigma_init, green_info.get("sigma_init_envelope"))
+                else:
+                    seed = np.array(sigma_init, dtype=np.complex128, copy=True)
             # xp.asarray moves the (host-loaded) seed to the device under GPU
             # execution; on numpy it is a plain cast.
             if seed is None:
@@ -2327,7 +2422,8 @@ class FLEX(RPA):
                      "_bond_xp_name", "_bond_mirror_guarded", "_bond_store_resident",
                      "_bond_est_host_store", "_bond_transfer_estimate",
                      "_bond_guard_exact_total", "_bond_guard_exact_max", "_bond_guard_blocks",
-                     "_bond_pole", "_bond_pole_final", "_phase_b_seed", "_hf_tables"):
+                     "_bond_pole", "_bond_pole_final", "_phase_b_seed", "_phase_b_seed_source",
+                     "_hf_tables"):
             if hasattr(self, attr):
                 delattr(self, attr)
         # the on-site pole check of the final iterate (issue #397; class
@@ -2389,6 +2485,19 @@ class FLEX(RPA):
         return {"flex_second_order": np.array(self.flex_second_order, dtype="<U8"),
                 "flex_second_order_schema": np.int64(1)}
 
+    def _phase_b_equal_time_density(self, green_kw, heff, mu, beta, shape, *, sym_tol):
+        """The equal-time density of the Hartree-Fock FLEX: on the uniform
+        grid :func:`~hwave.solver.hartree_fock.equal_time_density`, on the
+        IR nodes (#400) :func:`~hwave.solver.hartree_fock.equal_time_density_ir`
+        (whose particle number the IR chemical-potential search uses, see
+        :meth:`_number_from_eigs_ir_ref`)."""
+        from hwave.solver import hartree_fock as _hf
+        if getattr(self, "_phase_b_ir", False):
+            return _hf.equal_time_density_ir(_bk.to_host(green_kw), self._ir_axF, heff, mu,
+                                             beta, shape, sym_tol=sym_tol)
+        return _hf.equal_time_density(_bk.to_host(green_kw), heff, mu, beta, shape,
+                                      sym_tol=sym_tol)
+
     def _phase_b_density_and_hf(self, green_kw, static, mu, beta, Ncond_target, iteration=None):
         """rho, the density-closure check and Sigma_HF for one map.
 
@@ -2403,8 +2512,8 @@ class FLEX(RPA):
         shape = tuple(int(x) for x in self.lattice.shape)
         heff = _hf.heff_eigenpairs(np.asarray(self.H0_k)[0], np.asarray(static)[0, 0])
         warn = self.flex_guard_policy == "warn"
-        dens = _hf.equal_time_density(_bk.to_host(green_kw), heff, mu, beta, shape,
-                                      sym_tol=None if warn else self.flex_hf_density_tol)
+        dens = self._phase_b_equal_time_density(
+            green_kw, heff, mu, beta, shape, sym_tol=None if warn else self.flex_hf_density_tol)
         if warn and dens.hermitian_deviation > self.flex_hf_density_tol:
             logger.warning(
                 "FLEX iteration %s: the equal-time density violates rho_ab(r) = "
@@ -2415,15 +2524,11 @@ class FLEX(RPA):
         if self.calc_mu:
             # spin-free: one spin's count against N/2; spin-orbital: the trace
             # runs over both spins, so the total against N
-            dev = abs(dens.n_per_spin - Ncond_target)
-            if dev > 1e-10 * max(1.0, abs(Ncond_target)):
-                raise ValueError(
-                    "flex_hartree_fock: the chemical potential search closed on "
-                    "{} = {:.12g} but the equal-time density gives {:.12g} "
-                    "(residual {:.3e} > tolerance {:.3e})".format(
-                        "N" if self._so_spinful else "N/2",
-                        Ncond_target, dens.n_per_spin, dev,
-                        1e-10 * max(1.0, abs(Ncond_target))))
+            err = _mu_closure_error(Ncond_target, dens.n_per_spin, self._mu_search_delta,
+                                    "chemical potential search",
+                                    "N" if self._so_spinful else "N/2")
+            if err is not None:
+                raise ValueError(err)
         if self._so_spinful:
             sigma_hf = flex_hf.hf_map_spin_orbital(dens.rho_r, self._hf_tables, shape,
                                                    self.norb)
@@ -2445,6 +2550,11 @@ class FLEX(RPA):
         # the spin-orbital band adds Extern itself (_calc_epsilon_k,
         # sigma^z H_ab(k), issue #88); only the spin-free Phase B refuses it
         if self.ham_info.ham_extern_q is not None and not self._so_spinful:
+            if getattr(self, "_phase_b_ir", False):
+                raise ValueError(
+                    FLEX._PHASE_B_IR_HEAD + "; it does not support an external field "
+                    "(Extern, a spin-diagonal H0), as flex_hartree_fock = true does not on "
+                    "any Matsubara basis.")
             raise ValueError("flex_hartree_fock=true does not support an external field "
                              "(spin-diagonal H0)")
         if self._so_spinful:
@@ -3124,12 +3234,20 @@ class FLEX(RPA):
         from hwave.solver import flex_bond, hartree_fock as _hf
         from hwave.solver.flex_mixing import (SplitState, StackedAndersonMixer,
                                               linear_mix_pair, residuals, PassCounter)
+        # the loop on the fermionic IR nodes (#400): the fluctuation part
+        # and the Green function live on the nodes, the static part is
+        # frequency-independent
+        ir = bool(getattr(self, "_phase_b_ir", False))
         nvol, nmat, norb = self.lattice.nvol, self.nmat, self.norb
         nd = norb * norb
         shape = tuple(int(x) for x in self.lattice.shape)
         # the density trace counts one spin (spin-free) or both (spin-orbital)
         nspin_count = 1.0 if self._so_spinful else 2.0
         static0, fluct0 = self._phase_b_seed
+        if ir:
+            # the fluctuation seed moves onto this run's nodes; the static
+            # seed is frequency independent and is carried as is
+            fluct0 = self._phase_b_ir_fluct_seed(fluct0, beta)
         state = SplitState(static=np.array(static0, copy=True), fluct=np.array(fluct0, copy=True))
         del static0, fluct0
         del self._phase_b_seed            # the working state owns the seed from here on (spec 3.6)
@@ -3301,8 +3419,12 @@ class FLEX(RPA):
                         guard_exact=self._bond_guard_exact_for_map(
                             iteration + 1, counter.count, counter.needed))
                 else:
-                    chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta,
-                                                 pairs=self._chi0_pairs())
+                    if ir:
+                        chi0q_raw = self._calc_chi0q_general_ir(green_scf, beta,
+                                                                pairs=self._chi0_pairs())
+                    else:
+                        chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta,
+                                                     pairs=self._chi0_pairs())
                     if self._chi0_pairs() is not None and self.chi_full:
                         # the full chi of the last map is rebuilt from it
                         # under chi_full (#394)
@@ -3315,7 +3437,11 @@ class FLEX(RPA):
                     else:
                         chi0q_out, v_eff, chi_s, chi_c = \
                             self._flex_compute_veff_general(chi0q_raw, ham_orig)
-                    sigma_fluct = self._calc_self_energy_general(green_kw, v_eff, beta)
+                    if ir:
+                        sigma_fluct = self._calc_self_energy_general_ir(green_kw, v_eff, beta)
+                        self._ir_coeff_decay_check(sigma_fluct, label="sigma_fluct")
+                    else:
+                        sigma_fluct = self._calc_self_energy_general(green_kw, v_eff, beta)
                     del v_eff
                 del green_scf
                 new_state = SplitState(static=_bk.to_host(sigma_hf),
@@ -3330,6 +3456,8 @@ class FLEX(RPA):
                     if not _all_finite(g_new):
                         raise _hf.NonFiniteError("non-finite Green function of the new "
                                                  "self-energy at iteration {}".format(iteration + 1))
+                    # on the IR basis the nodes are weighted evenly, so EPS
+                    # does not mean what it means on the uniform grid
                     res_sigma, res_g, res_comp = residuals(state, new_state, _bk.to_host(green_kw),
                                                            _bk.to_host(g_new))
                     del g_new
@@ -3455,8 +3583,8 @@ class FLEX(RPA):
                 # the FINAL state is refused at flex_hf_density_tol whatever the
                 # policy is: flex_guard_policy tolerates a transient excursion of
                 # the self-consistency, not a result that violates the symmetry
-                dens = _hf.equal_time_density(_bk.to_host(green_kw), heff, mu, beta, shape,
-                                              sym_tol=self.flex_hf_density_tol)
+                dens = self._phase_b_equal_time_density(green_kw, heff, mu, beta, shape,
+                                                        sym_tol=self.flex_hf_density_tol)
                 if so_gate:
                     # the spin-orbital dressing guard refused inside the map
                     self._check_final_bond_pole(
@@ -3472,15 +3600,20 @@ class FLEX(RPA):
                 if self.calc_mu:
                     # NOT named `dev`: that name holds the solve-scoped bond
                     # device context here, which the pairing hook below needs
+                    dens_label = "N" if self._so_spinful else "N/2"
+                    dens_err = _mu_closure_error(Ncond_target, dens.n_per_spin,
+                                                 self._mu_search_delta,
+                                                 "final-state chemical potential search",
+                                                 dens_label)
+                    if dens_err is not None:
+                        raise ValueError(dens_err)
                     dens_dev = abs(dens.n_per_spin - Ncond_target)
                     if dens_dev > 1e-10 * max(1.0, abs(Ncond_target)):
-                        raise ValueError(
-                            "flex_hartree_fock: the final-state chemical potential search closed "
-                            "on {} = {:.12g} but the equal-time density gives {:.12g} (residual "
-                            "{:.3e} > tolerance {:.3e})".format(
-                                "N" if self._so_spinful else "N/2",
-                                Ncond_target, dens.n_per_spin, dens_dev,
-                                1e-10 * max(1.0, abs(Ncond_target))))
+                        logger.warning(
+                            "flex_hartree_fock: the final-state density misses %s = %.12g by "
+                            "%.3e, above 1e-10 relative: N(mu) is steep at the root (the "
+                            "chemical potential search itself left %.3e)",
+                            dens_label, Ncond_target, dens_dev, self._mu_search_delta)
                 self.hf_density_error_state = abs(
                     nspin_count * dens.n_per_spin - getattr(self, "Ncond", float("nan"))) / nvol
                 physics = {"NCond": float(nspin_count * dens.n_per_spin), "Sz": 0.0,
@@ -3557,8 +3690,74 @@ class FLEX(RPA):
                 green_info["so_bond_archive"] = self._so_bond_archive_pass(
                     store, gamma_b if so_ctx is None else so_ctx, green_scf, beta)
                 del green_scf
+        if ir and self.write_densified:
+            self._phase_b_ir_densify_outputs(green_info)
         self._scf_record_valid = True
         logger.info("End FLEX calculations")
+
+    def _phase_b_ir_densify_outputs(self, green_info):
+        """The uniform-grid outputs of the Hartree-Fock FLEX on the IR basis
+        (#400, ``write_densified = true``), as the plain IR path writes
+        them: ``sigma_fluct``, the Green function and the susceptibilities
+        are evaluated on the run's uniform Nmat grid; ``sigma_static`` is
+        frequency independent and is written as it is, and ``sigma`` is
+        ``sigma_static + sigma_fluct`` on that grid (densifying the total
+        would fit the constant into the IR basis, which does not contain
+        it). Only ``green_info`` changes: the solver keeps the
+        node-resolved state (``sigma_static``, ``sigma_fluct``, ``sigma``,
+        ``green_kw``, ``chi_s``, ``chi_c``, and on the same-site pair space
+        -- with or without ``[file.output] chi_full`` -- the restricted
+        ``_chi0q_p``, ``_chi_s``, ``_chi_c``).
+
+        This differs from the plain IR FLEX, which replaces ``self.sigma``,
+        ``self.green_kw`` and ``self.chi_*`` by their densified values: on
+        the Hartree-Fock run the node values stay on the solver, as the
+        equal-time density and a restart from the solved state need them."""
+        axF, axB = self._ir_axF, self._ir_axB
+        static = np.array(self.sigma_static, copy=True)
+        fluct = self._ir_densify(self.sigma_fluct, axF, 1)
+        green_info["sigma_static"] = static
+        green_info["sigma_fluct"] = fluct
+        green_info["sigma"] = static + fluct
+        green_info["green"] = self._ir_densify(self.green_kw, axF, 1)
+        for key in ("chi0q", "chiq_s", "chiq_c"):
+            if green_info.get(key) is not None:
+                green_info[key] = self._ir_densify_chi(green_info[key], axB)
+
+    def _phase_b_ir_fluct_seed(self, fluct, beta):
+        """The fluctuation seed of the Hartree-Fock FLEX on this run's
+        fermionic IR nodes (#400). Only ``sigma_fluct`` is regridded; the
+        caller carries ``sigma_static`` unchanged, so a frequency-independent
+        part is never fitted into the IR basis (which does not contain it).
+
+        * an IR-native split seed: its nodes are used as they are when they
+          are this run's nodes; otherwise ``sigma_fluct`` is fitted in the
+          writer's basis and evaluated at this run's nodes
+          (:meth:`_ir_sigma_init_native`);
+        * a uniform split seed: ``sigma_fluct`` is fitted from the uniform
+          grid (:meth:`_ir_sigma_init`);
+        * no split seed (no seed, or a mean field; ``fluct`` is None):
+          zero on the nodes.
+
+        A fit beyond the residual tolerance follows ``sigma_init_on_error``;
+        under ``"zero"`` the fluctuation part starts from zero while the
+        static part of the seed is kept."""
+        source = getattr(self, "_phase_b_seed_source", None)
+        if source is None:
+            if fluct is not None and np.any(fluct):
+                raise RuntimeError("IR Hartree-Fock FLEX: a fluctuation seed without a "
+                                   "split sigma_init")
+            n = self.norb
+            return self._ir_node_zeros((1, self.lattice.nvol, n, n))
+        kind, meta = source
+        if kind == "ir_native":
+            out = self._ir_sigma_init_native(np.array(fluct, dtype=np.complex128, copy=True),
+                                             meta, beta)
+        else:
+            out = self._ir_sigma_init(np.array(fluct, dtype=np.complex128, copy=True))
+        if out is None:
+            return self._ir_node_zeros(fluct.shape[:1] + fluct.shape[2:], zero_policy=True)
+        return np.array(out, dtype=np.complex128, copy=True)
 
     def _bond_allocate_store(self, xp):
         """The bond block store of this solve, on the residency the device
@@ -4314,6 +4513,36 @@ class FLEX(RPA):
         dn = -float(np.real(axF.fit_from_freq(dg) @ axF.u_beta_minus))
         return n, dn
 
+    def _number_from_eigs_ir_ref(self, lam, ew, mu, beta):
+        """N(mu) and dN/dmu on the IR path with the analytic reference
+        ``ew`` (the Hartree-Fock FLEX: the eigenvalues of Heff = H0 +
+        sigma_static), the particle number of
+        :func:`hwave.solver.hartree_fock.equal_time_density_ir`::
+
+            N(mu) = sum_j f(e_j - mu)
+                    - [ sum_k Tr G(k, tau) - Tr G_ref(k, tau) ]_{tau = beta^-}
+            Tr G = sum_j 1/(lam_j + mu),  Tr G_ref = sum_j 1/(i w + mu - e_j)
+
+        with the difference fitted on the fermionic nodes. The density
+        routine fits the same difference element by element; the fit is
+        linear, so its traced density and this number are one evaluator
+        (equal to round-off), which the fixed-filling check of the loop
+        relies on. The derivative passes through the same fit."""
+        axF = self._ir_axF
+        T = 1.0 / beta
+        xp = _bk.array_module_of(lam)
+        iomega = xp.asarray(axF.freq_n) * (np.pi / beta)
+        f = self._fermi_occupation(T, mu, ew)
+        denomG = lam + mu                                        # (nb, nw, nvol, nd)
+        denomR = ((1j * iomega)[np.newaxis, :, np.newaxis, np.newaxis]
+                  + (mu - ew)[:, np.newaxis, :, :])
+        d = _bk.to_host((1.0 / denomG - 1.0 / denomR).sum(axis=(0, 2, 3)))
+        dd = _bk.to_host((-1.0 / denomG ** 2 + 1.0 / denomR ** 2).sum(axis=(0, 2, 3)))
+        n = float(_bk.to_host(f.sum())) - float(np.real(axF.fit_from_freq(d) @ axF.u_beta_minus))
+        dref = float(_bk.to_host(((1.0 / T) * f * (1.0 - f)).sum()))
+        dn = dref - float(np.real(axF.fit_from_freq(dd) @ axF.u_beta_minus))
+        return n, dn
+
     @do_profile
     def _ir_densify(self, arr, ax, freq_axis):
         """Evaluate a node-resolved array back onto the run's uniform grid
@@ -4488,6 +4717,62 @@ class FLEX(RPA):
             return None
         out = ax_file.eval_to_freq_points(coeffs, axF.freq_n)
         return np.ascontiguousarray(np.moveaxis(out, -1, 1))
+
+    def _ir_native_total_seed(self, sigma_init, env, meta, beta):
+        """The seed of a FLEX run without ``flex_hartree_fock`` from an
+        IR-native ``sigma_init`` (its total self-energy). On the writer's
+        nodes the total passes through. On other nodes, a split archive (a
+        Hartree-Fock FLEX run, #400) has only its ``sigma_fluct`` refitted
+        and its frequency-independent ``sigma_static`` added back, as the
+        Hartree-Fock FLEX restart does: the IR basis does not contain a
+        constant, and a fit of the total would interpolate it exactly on the
+        writer's nodes and miss it on the new ones. Returns None to request
+        the zero start (residual policy)."""
+        if (env is None or getattr(env, "marker", None) != "split"
+                or np.array_equal(np.asarray(meta["freq_n"], dtype=np.int64),
+                                  self._ir_axF.freq_n)):
+            return self._ir_sigma_init_native(
+                np.array(sigma_init, dtype=np.complex128, copy=True), meta, beta)
+        from hwave.solver import flex_hf
+        static, fluct = flex_hf.validate_split_seed(env, tuple(np.shape(sigma_init)))
+        return self._ir_split_total(static, self._ir_sigma_init_native(fluct, meta, beta))
+
+    def _ir_uniform_total_seed(self, sigma_init, env):
+        """The seed of a FLEX run without ``flex_hartree_fock`` on the IR
+        basis from a uniform-grid ``sigma_init``. A total archive is fitted
+        from the uniform grid (:meth:`_ir_sigma_init`); a split archive has
+        only its ``sigma_fluct`` fitted and its frequency-independent
+        ``sigma_static`` added back (#400): the IR basis does not contain a
+        constant. Returns None to request the zero start (residual policy)."""
+        if env is None or getattr(env, "marker", None) != "split":
+            return self._ir_sigma_init(np.array(sigma_init, dtype=np.complex128, copy=True))
+        from hwave.solver import flex_hf
+        static, fluct = flex_hf.validate_split_seed(env, tuple(np.shape(sigma_init)))
+        return self._ir_split_total(static, self._ir_sigma_init(fluct))
+
+    #: the warning of a split seed whose fluctuation fit is refused under
+    #: sigma_init_on_error = "zero"
+    _SPLIT_SEED_ZERO_FLUCT = ("sigma_init: the fluctuation part starts from zero on the IR "
+                              "nodes; the static part (sigma_static) of the split seed is kept")
+
+    def _ir_split_total(self, static, fluct):
+        """``sigma_static + sigma_fluct`` on this run's nodes; ``fluct`` None
+        (its fit refused under ``sigma_init_on_error = "zero"``) keeps
+        ``sigma_static`` on every node, as the Hartree-Fock FLEX does."""
+        if fluct is None:
+            fluct = self._ir_node_zeros(static.shape[:1] + static.shape[2:], zero_policy=True)
+        return np.ascontiguousarray(static + fluct)
+
+    def _ir_node_zeros(self, shape, zero_policy=False):
+        """A zero self-energy ``(nb, n_nodes, nvol, n, n)`` on this run's
+        fermionic IR nodes, from ``shape = (nb, nvol, n, n)``. With
+        ``zero_policy`` it is the fallback of a split seed whose fluctuation
+        fit was refused under ``sigma_init_on_error = "zero"``, which is
+        logged (the static part of the seed is kept by the caller)."""
+        if zero_policy:
+            logger.warning(self._SPLIT_SEED_ZERO_FLUCT)
+        nb, rest = int(shape[0]), tuple(int(x) for x in shape[1:])
+        return np.zeros((nb, self._ir_axF.n_freq) + rest, dtype=np.complex128)
 
     @do_profile
     def _calc_dressed_green(self, beta, mu, sigma):
@@ -4922,6 +5207,10 @@ class FLEX(RPA):
         # one -- a non-finite sigma (geev raises LinAlgError on it for
         # nd >= 3) and a target no filling can reach -- with the classified
         # RuntimeError. Both checks only read; they change no number.
+        # N(mu) - Ncond at the returned mu, for the closure checks of the
+        # Hartree-Fock FLEX (_mu_closure_error); an exact endpoint root
+        # (f == 0.0) keeps 0
+        self._mu_search_delta = 0.0
         nstate = int(np.size(ew_ref if ew_ref is not None else self.H0_eigenvalue))
         sigma_finite = bool(_bk.array_module_of(sigma).isfinite(sigma).all())
         if not sigma_finite or Ncond < 0.0 or Ncond > nstate:
@@ -4944,7 +5233,13 @@ class FLEX(RPA):
 
         def _delta_n(mu, with_deriv=False):
             if self._ir_axF is not None:
-                n, dn = self._number_from_eigs_ir(lam, mu)
+                if ew_ref is not None:
+                    # the Hartree-Fock FLEX on the IR nodes (#400): the
+                    # number of its equal-time density, with Heff's Fermi
+                    # count as the analytic reference
+                    n, dn = self._number_from_eigs_ir_ref(lam, ew, mu, beta)
+                else:
+                    n, dn = self._number_from_eigs_ir(lam, mu)
                 if with_deriv:
                     return n - Ncond, dn
                 return n - Ncond
@@ -5089,6 +5384,11 @@ class FLEX(RPA):
             else:
                 hi = mu
 
+        # the loop stops before evaluating the returned mu: the closure
+        # checks compare the density with this signed residual (issue #400)
+        f_root, _ = _eval(mu)
+        self._mu_search_delta = float(f_root)
+
         if fallback is not None:
             # the fallback root must be a real root inside its sub-interval
             # (classified like any other failure of the search; an error
@@ -5107,6 +5407,7 @@ class FLEX(RPA):
         return mu
 
     _scf_monitor = None      # per-solve ScfMonitor (issue #282)
+    _mu_search_delta = 0.0   # N(mu) - Ncond of the last mu search's root (#400)
     _stoner_last = None      # Stoner factors of the latest bubble (issue #282)
     _stoner_inputs = None    # (static bubble, channels, shape) of that bubble
     _onsite_pole = None      # RpaPoleReport of the final on-site iterate (#397)

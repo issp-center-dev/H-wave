@@ -425,6 +425,10 @@ def sigma_split_convert(total_path, out_path, *, static_path=None, zero_static=F
     deviation removed is logged and returned as ``asymmetry``. A deviation
     above ``asymmetry_tol`` is refused.
 
+    An IR-native total archive (sparse-ir nodes, no ``freq_index``) is split
+    node by node; its IR metadata is carried into the output, which a
+    ``flex_hartree_fock`` run on the IR basis accepts as a seed (#400).
+
     Returns a summary dict; raises ``ValueError`` / ``FileExistsError`` on
     any refusal (nothing is written then)."""
     import logging
@@ -507,6 +511,8 @@ def sigma_split_convert(total_path, out_path, *, static_path=None, zero_static=F
     # read-back check of the written archive
     with np.load(out_path) as data:
         validate_split_seed(make_seed_envelope(data, out_path, data["sigma"], None), sigma.shape)
+    from hwave.solver.ir_axis import is_ir_native
     return dict(out=out_path, nmat=nmat, nvol=nvol, norb=norb,
+                ir_native=bool(is_ir_native(total)),
                 static_max=float(np.max(np.abs(static))), fluct_max=float(np.max(np.abs(fluct))),
                 asymmetry=asym)
