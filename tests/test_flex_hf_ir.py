@@ -107,9 +107,9 @@ class TestIrHfAccepted(unittest.TestCase):
             s._validate_phase_b_interactions()
         self.assertIn("off-site 'Exchange'", str(cm.exception))
 
-    def test_accepted_run_does_not_fall_back_to_uniform(self):
-        # until the IR Phase B loop exists, an accepted run stops with a
-        # NotImplementedError instead of silently running the uniform loop
+    def test_accepted_run_solves_and_refuses_to_save(self):
+        # the IR loop runs through hwave.qlms.run; until the IR split archive
+        # exists, saving the result is refused before any file is written
         import hwave.qlms as qlms
         d = tempfile.mkdtemp(prefix="flex_hf_ir_")
         self.addCleanup(shutil.rmtree, d, True)
@@ -124,8 +124,23 @@ class TestIrHfAccepted(unittest.TestCase):
         with _quiet():
             with self.assertRaises(NotImplementedError) as cm:
                 qlms.run(input_dict=copy.deepcopy(inp))
-        self.assertIn("matsubara_basis", str(cm.exception))
-        self.assertFalse(os.path.exists(os.path.join(d, "output", "sigma.npz")))
+        msg = str(cm.exception)
+        self.assertIn("matsubara_basis", msg)
+        self.assertIn("output", msg)
+        out = os.path.join(d, "output")
+        self.assertEqual(os.listdir(out) if os.path.isdir(out) else [], [])
+
+    def test_sigma_init_refused(self):
+        # restarting an IR Hartree-Fock FLEX run from a sigma_init file is
+        # not available yet: refused before the loop, not silently misread
+        s = _build(_ISSUE_PARAM)
+        gi = {"sigma_init": None}
+        import numpy as np
+        gi["sigma_init"] = np.zeros((1, 32, 16, 2, 2), dtype=complex)
+        with _quiet():
+            with self.assertRaises(NotImplementedError) as cm:
+                s.solve(gi, tempfile.gettempdir())
+        self.assertIn("sigma_init", str(cm.exception))
 
 
 @unittest.skipUnless(_HAVE_SPARSE_IR, "sparse-ir not installed")
@@ -352,6 +367,222 @@ class TestEqualTimeDensityIr(unittest.TestCase):
         Gn[0, 0, 0, 0, 0] = np.nan
         with self.assertRaises(NonFiniteError):
             hf.equal_time_density_ir(Gn, self.ax, heff, self.mu, self.beta, self.shape)
+
+
+# ---------------------------------------------------------------------------
+# The Hartree-Fock FLEX loop on the IR nodes
+# ---------------------------------------------------------------------------
+
+#: the on-site Kanamori couplings of the two-orbital model below: U
+#: (CoulombIntra), U' (on-site CoulombInter), J (on-site Hund and Exchange)
+#: and J' (on-site PairHop)
+_KAN_U, _KAN_UP, _KAN_J, _KAN_JP = 2.4, 1.0, 0.3, 0.2
+#: the off-site density term of the second model (nearest-neighbour
+#: CoulombInter, intra-orbital)
+_KAN_V = 0.3
+
+
+def _write_kanamori(d, offsite=False):
+    """A two-orbital square lattice (one site per cell, both orbitals at the
+    origin): real nearest-neighbour hoppings -1.0 and -0.8, a crystal field
+    -/+0.2 and a real on-site hybridization 0.3, so the on-site density
+    matrix is real symmetric with a non-zero inter-orbital element. The
+    on-site Kanamori interaction U, U', J (Hund and Exchange), J' (PairHop);
+    with ``offsite`` an intra-orbital nearest-neighbour CoulombInter V."""
+    def table(name, head, rows):
+        with open(os.path.join(d, name), "w") as f:
+            f.write("{}\n2\n{}\n{}\n".format(head, len({r[:3] for r in rows}),
+                                           " ".join(["1"] * len({r[:3] for r in rows}))))
+            for r in rows:
+                f.write(" ".join(str(x) for x in r) + " 0.0\n")
+    with open(os.path.join(d, "geom.dat"), "w") as f:
+        f.write("1 0 0\n0 1 0\n0 0 1\n2\n0 0 0\n0 0 0\n")
+    nn = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))
+    hop = [R + (1, 1, -1.0) for R in nn] + [R + (2, 2, -0.8) for R in nn]
+    hop += [(0, 0, 0, 1, 1, -0.2), (0, 0, 0, 2, 2, 0.2),
+            (0, 0, 0, 1, 2, 0.3), (0, 0, 0, 2, 1, 0.3)]
+    table("transfer.dat", "Transfer", hop)
+    table("intra.dat", "CoulombIntra", [(0, 0, 0, 1, 1, _KAN_U), (0, 0, 0, 2, 2, _KAN_U)])
+    inter = [(0, 0, 0, 1, 2, _KAN_UP), (0, 0, 0, 2, 1, _KAN_UP)]
+    if offsite:
+        inter += [R + (a, a, _KAN_V) for R in nn for a in (1, 2)]
+    table("inter.dat", "CoulombInter", inter)
+    for name, head, val in (("hund.dat", "Hund", _KAN_J), ("exch.dat", "Exchange", _KAN_J),
+                            ("ph.dat", "PairHop", _KAN_JP)):
+        table(name, head, [(0, 0, 0, 1, 2, val), (0, 0, 0, 2, 1, val)])
+
+
+def _kanamori_run(d, extra):
+    """A converged Hartree-Fock FLEX run of the model in ``d`` (T = 0.2,
+    4 x 4); returns ``(solver, equal-time density of the final state)``."""
+    import numpy as np
+    import hwave.solver.flex as flex_mod
+    from hwave.solver import hartree_fock as hf
+    idict = {"path_to_input": d, "Geometry": "geom.dat", "Transfer": "transfer.dat",
+             "CoulombIntra": "intra.dat", "CoulombInter": "inter.dat", "Hund": "hund.dat",
+             "Exchange": "exch.dat", "PairHop": "ph.dat"}
+    r = read_input_k.QLMSkInput({"path_to_input": d, "interaction": idict})
+    par = {"T": 0.2, "filling": 0.4, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
+           "Nmat": 1024, "IterationMax": 80, "Mix": 0.5, "EPS": 12,
+           "mixing_scheme": "anderson", "flex_hartree_fock": True}
+    par.update(extra)
+    if "mu" in par:
+        del par["filling"]             # a fixed chemical potential
+    info = {"mode": "FLEX", "param": par, "enable_spin_orbital": False,
+            "calc_scheme": "general"}
+    with _quiet():
+        s = flex_mod.FLEX(r.get_param("ham"), {}, info)
+        s.solve({}, d)
+    shape = tuple(int(x) for x in s.lattice.shape)
+    heff = hf.heff_eigenpairs(np.asarray(s.H0_k)[0], s.sigma_static[0, 0])
+    if s.use_ir:
+        dens = hf.equal_time_density_ir(s.green_kw, s._ir_axF, heff, s.mu, 1.0 / s.T, shape)
+    else:
+        dens = hf.equal_time_density(s.green_kw, heff, s.mu, 1.0 / s.T, shape)
+    return s, dens
+
+
+def _summary(s, dens):
+    """``(sigma_static at k = 0 (n, n), mu, per-spin occupations
+    rho_aa(r = 0), sigma_static(k) (nvol, n, n))`` of a run."""
+    import numpy as np
+    return (np.array(s.sigma_static[0, 0, 0]), float(s.mu),
+            np.real(np.diag(dens.rho_r[0])).copy(), np.array(s.sigma_static[0, 0]))
+
+
+def _richardson(lo, hi):
+    """The uniform reference: ``2 hi - lo`` of two uniform runs at Nmat and
+    2 Nmat (the self-energy's Matsubara truncation is O(1/Nmat))."""
+    return tuple(2 * b - a for a, b in zip(lo, hi))
+
+
+#: the IR basis of the comparisons
+_IR_PARAM = {"matsubara_basis": "ir", "ir_wmax": 12.0, "ir_tol": 1.0e-10}
+
+
+@unittest.skipUnless(_HAVE_SPARSE_IR, "sparse-ir not installed")
+class TestIrHfLoop(unittest.TestCase):
+    """Phase B on the IR nodes against Phase B on the uniform grid.
+
+    Measured uniform convergence (this model, calc_mu, EPS 1e-12, Anderson)
+    -- the fluctuation self-energy's Matsubara truncation is O(1/Nmat):
+
+    ======  =================  ======================  ===================
+    Nmat    mu                 n_1, n_2 (both spins)   max |d sigma_static|
+    ======  =================  ======================  ===================
+    512     1.0867898750       0.86875964 0.73124036
+    1024    1.0859716854       0.86868180 0.73131820  2.7e-5 (vs 512)
+    2048    1.0855620485       0.86864258 0.73135742  1.4e-5 (vs 1024)
+    4096    1.0853571305       0.86862288 0.73137712  6.9e-6 (vs 2048)
+    ======  =================  ======================  ===================
+
+    |d mu| halves with Nmat (8.2e-4, 4.1e-4, 2.0e-4), so a single uniform
+    run at Nmat 1024 is 2.7e-4 from the Nmat -> infinity limit in mu (the
+    IR run differs from it by 8.2e-4 in mu, 3.9e-5 in the occupations and
+    2.8e-5 in sigma_static). The reference is therefore the Richardson
+    value 2 X(1024) - X(512): it agrees with 2 X(4096) - X(2048) to 1.3e-6
+    in mu, 3.9e-7 in the occupations and 2.7e-7 in sigma_static (off-site
+    model: 2.0e-7, 2.0e-7, 7.1e-6). The IR run (ir_wmax 12, ir_tol 1e-10)
+    agrees with the 2048/4096 Richardson value to 4e-8 in all three (off-site
+    model: sigma_static 6.7e-7), so the measured IR-vs-reference deviation
+    is the residual of the 512/1024 Richardson value. The tolerances (mu
+    and the per-spin occupations 1e-5, sigma_static 1e-4) sit above it.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dirs = {}
+        cls.cache = {}
+        for off in (False, True):
+            d = tempfile.mkdtemp(prefix="flex_hf_ir_kan_")
+            _write_kanamori(d, offsite=off)
+            cls.dirs[off] = d
+
+    @classmethod
+    def tearDownClass(cls):
+        for d in cls.dirs.values():
+            shutil.rmtree(d, True)
+
+    def _get(self, offsite, extra):
+        key = (offsite, tuple(sorted(extra.items())))
+        if key not in self.cache:
+            self.cache[key] = _kanamori_run(self.dirs[offsite], extra)
+        return self.cache[key]
+
+    def _uniform_ref(self, offsite=False, extra=None):
+        extra = dict(extra or {})
+        lo = _summary(*self._get(offsite, dict(extra, Nmat=512)))
+        hi = _summary(*self._get(offsite, dict(extra, Nmat=1024)))
+        return _richardson(lo, hi)
+
+    def _compare(self, offsite=False, extra=None, check_mu=True):
+        import numpy as np
+        ref = self._uniform_ref(offsite, extra)
+        s, dens = self._get(offsite, dict(extra or {}, **_IR_PARAM))
+        self.assertTrue(s.use_ir and s._phase_b_ir)
+        self.assertTrue(s.scf_converged)
+        ir = _summary(s, dens)
+        d_sigma = float(np.max(np.abs(ir[3] - ref[3])))
+        d_mu = abs(ir[1] - ref[1])
+        d_n = float(np.max(np.abs(ir[2] - ref[2])))
+        print("IR vs uniform (Richardson 512/1024){}: max|d sigma_static| {:.2e}, "
+              "|d mu| {:.2e}, max|d n| {:.2e}".format(
+                  " off-site" if offsite else "", d_sigma, d_mu, d_n))
+        self.assertLess(d_sigma, 1e-4)
+        if check_mu:
+            self.assertLess(d_mu, 1e-5)
+        self.assertLess(d_n, 1e-5)
+        return s, dens
+
+    def test_ir_hf_matches_uniform(self):
+        import numpy as np
+        s, dens = self._compare()
+        # the IR-node layout of the final state
+        nF, nvol, n = s._ir_axF.n_freq, s.lattice.nvol, 2
+        self.assertEqual(s.sigma_static.shape, (1, 1, nvol, n, n))
+        self.assertEqual(s.sigma_fluct.shape, (1, nF, nvol, n, n))
+        self.assertEqual(s.sigma.shape, (1, nF, nvol, n, n))
+        np.testing.assert_allclose(s.sigma, s.sigma_static + s.sigma_fluct, rtol=0, atol=1e-14)
+        self.assertEqual(s.green_kw.shape, (1, nF, nvol, n, n))
+        # the density closes on the target filling (N/2 per spin)
+        self.assertAlmostEqual(dens.n_per_spin, s.Ncond / 2, delta=1e-10)
+        self.assertAlmostEqual(s.physics["NCond"], s.Ncond, delta=1e-9)
+
+    def test_ir_hf_paramagnetic_formula(self):
+        """The on-site static self-energy of the paramagnetic Kanamori model
+        from the converged occupations (#400):
+        sigma_xx = U n_x / 2 + (U' - J/2) n_z, and the orbital exchange
+        sigma_xz = (-U' + J + J_Ex + J') rho_xz (Hund, spin flip, pair
+        hopping), with n_x = 2 rho_xx the occupation of both spins."""
+        import numpy as np
+        s, dens = self._get(False, dict(_IR_PARAM))
+        self.assertTrue(s.scf_converged)
+        rho = np.array(dens.rho_r[0])
+        self.assertGreater(abs(rho[0, 1]), 1e-2)        # the exchange is not trivial
+        n = 2.0 * np.real(np.diag(rho))
+        U, Up, J, Jp = _KAN_U, _KAN_UP, _KAN_J, _KAN_JP
+        sig = np.array(s.sigma_static[0, 0, 0])
+        for x, z in ((0, 1), (1, 0)):
+            self.assertAlmostEqual(sig[x, x].real, U * n[x] / 2 + (Up - J / 2) * n[z],
+                                   delta=1e-10)
+            self.assertAlmostEqual(sig[x, z].real, (-Up + J + J + Jp) * rho[x, z].real,
+                                   delta=1e-10)
+        self.assertLess(float(np.max(np.abs(sig.imag))), 1e-12)
+        # on-site interactions only: sigma_static(k) does not depend on k
+        self.assertLess(float(np.max(np.abs(s.sigma_static[0, 0] - sig[None]))), 1e-12)
+
+    def test_ir_hf_fixed_mu(self):
+        mu = 1.0855
+        s, dens = self._compare(extra={"mu": mu}, check_mu=False)
+        self.assertEqual(s.mu, mu)
+        self.assertFalse(s.calc_mu)
+
+    def test_ir_hf_offsite_density(self):
+        import numpy as np
+        s, dens = self._compare(offsite=True)
+        # the off-site Fock term is present: sigma_static(k) depends on k
+        st = s.sigma_static[0, 0]
+        self.assertGreater(float(np.max(np.abs(st - st[:1]))), 1e-3)
 
 
 if __name__ == "__main__":

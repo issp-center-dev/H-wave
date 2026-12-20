@@ -2430,6 +2430,19 @@ class FLEX(RPA):
         return {"flex_second_order": np.array(self.flex_second_order, dtype="<U8"),
                 "flex_second_order_schema": np.int64(1)}
 
+    def _phase_b_equal_time_density(self, green_kw, heff, mu, beta, shape, *, sym_tol):
+        """The equal-time density of the Hartree-Fock FLEX: on the uniform
+        grid :func:`~hwave.solver.hartree_fock.equal_time_density`, on the
+        IR nodes (#400) :func:`~hwave.solver.hartree_fock.equal_time_density_ir`
+        (whose particle number the IR chemical-potential search uses, see
+        :meth:`_number_from_eigs_ir_ref`)."""
+        from hwave.solver import hartree_fock as _hf
+        if getattr(self, "_phase_b_ir", False):
+            return _hf.equal_time_density_ir(_bk.to_host(green_kw), self._ir_axF, heff, mu,
+                                             beta, shape, sym_tol=sym_tol)
+        return _hf.equal_time_density(_bk.to_host(green_kw), heff, mu, beta, shape,
+                                      sym_tol=sym_tol)
+
     def _phase_b_density_and_hf(self, green_kw, static, mu, beta, Ncond_target, iteration=None):
         """rho, the density-closure check and Sigma_HF for one map.
 
@@ -2444,8 +2457,8 @@ class FLEX(RPA):
         shape = tuple(int(x) for x in self.lattice.shape)
         heff = _hf.heff_eigenpairs(np.asarray(self.H0_k)[0], np.asarray(static)[0, 0])
         warn = self.flex_guard_policy == "warn"
-        dens = _hf.equal_time_density(_bk.to_host(green_kw), heff, mu, beta, shape,
-                                      sym_tol=None if warn else self.flex_hf_density_tol)
+        dens = self._phase_b_equal_time_density(
+            green_kw, heff, mu, beta, shape, sym_tol=None if warn else self.flex_hf_density_tol)
         if warn and dens.hermitian_deviation > self.flex_hf_density_tol:
             logger.warning(
                 "FLEX iteration %s: the equal-time density violates rho_ab(r) = "
@@ -2493,6 +2506,20 @@ class FLEX(RPA):
                     "any Matsubara basis.")
             raise ValueError("flex_hartree_fock=true does not support an external field "
                              "(spin-diagonal H0)")
+        if getattr(self, "_phase_b_ir", False) and (
+                green_info.get("sigma_init") is not None
+                or green_info.get("sigma_init_envelope") is not None):
+            # temporary (#400): the split seed on the IR nodes (an IR-native
+            # split file, or a uniform one whose fluctuation part is fitted)
+            # comes with the IR split archive; until then a seed is refused
+            # rather than misread (a mean field, trans_mod / green_init, is
+            # a static seed and is accepted)
+            raise NotImplementedError(
+                "[mode.param] matsubara_basis = 'ir' with flex_hartree_fock = true: a "
+                "sigma_init seed is not supported in this "
+                "version (the IR split self-energy file and its restart are not "
+                "implemented yet); start without sigma_init or use "
+                "matsubara_basis = 'uniform'.")
         if self._so_spinful:
             self._phase_b_seed = self._spin_orbital_seed(green_info, expected)
         else:
@@ -3170,20 +3197,22 @@ class FLEX(RPA):
         from hwave.solver import flex_bond, hartree_fock as _hf
         from hwave.solver.flex_mixing import (SplitState, StackedAndersonMixer,
                                               linear_mix_pair, residuals, PassCounter)
-        if getattr(self, "_phase_b_ir", False):
-            # the loop below runs on the uniform grid only; an IR run must
-            # not fall back to it silently
-            raise NotImplementedError(
-                "[mode.param] matsubara_basis = 'ir' with flex_hartree_fock = true: the "
-                "Hartree-Fock FLEX loop on the IR basis (the equal-time density from the "
-                "IR nodes and the IR fluctuation self-energy) is not implemented in this "
-                "version; use matsubara_basis = 'uniform'.")
+        # the loop on the fermionic IR nodes (#400): the fluctuation part
+        # and the Green function live on the nodes, the static part is
+        # frequency-independent
+        ir = bool(getattr(self, "_phase_b_ir", False))
         nvol, nmat, norb = self.lattice.nvol, self.nmat, self.norb
         nd = norb * norb
         shape = tuple(int(x) for x in self.lattice.shape)
         # the density trace counts one spin (spin-free) or both (spin-orbital)
         nspin_count = 1.0 if self._so_spinful else 2.0
         static0, fluct0 = self._phase_b_seed
+        if ir:
+            # no sigma_init reaches here (refused in _phase_b_preflight), so
+            # the fluctuation seed is zero: it starts on the nodes
+            assert not np.any(fluct0), "IR Hartree-Fock FLEX: unexpected fluctuation seed"
+            fluct0 = np.zeros((fluct0.shape[0], self._ir_axF.n_freq) + fluct0.shape[2:],
+                              dtype=np.complex128)
         state = SplitState(static=np.array(static0, copy=True), fluct=np.array(fluct0, copy=True))
         del static0, fluct0
         del self._phase_b_seed            # the working state owns the seed from here on (spec 3.6)
@@ -3355,8 +3384,12 @@ class FLEX(RPA):
                         guard_exact=self._bond_guard_exact_for_map(
                             iteration + 1, counter.count, counter.needed))
                 else:
-                    chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta,
-                                                 pairs=self._chi0_pairs())
+                    if ir:
+                        chi0q_raw = self._calc_chi0q_general_ir(green_scf, beta,
+                                                                pairs=self._chi0_pairs())
+                    else:
+                        chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta,
+                                                     pairs=self._chi0_pairs())
                     if self._chi0_pairs() is not None and self.chi_full:
                         # the full chi of the last map is rebuilt from it
                         # under chi_full (#394)
@@ -3369,7 +3402,11 @@ class FLEX(RPA):
                     else:
                         chi0q_out, v_eff, chi_s, chi_c = \
                             self._flex_compute_veff_general(chi0q_raw, ham_orig)
-                    sigma_fluct = self._calc_self_energy_general(green_kw, v_eff, beta)
+                    if ir:
+                        sigma_fluct = self._calc_self_energy_general_ir(green_kw, v_eff, beta)
+                        self._ir_coeff_decay_check(sigma_fluct, label="sigma_fluct")
+                    else:
+                        sigma_fluct = self._calc_self_energy_general(green_kw, v_eff, beta)
                     del v_eff
                 del green_scf
                 new_state = SplitState(static=_bk.to_host(sigma_hf),
@@ -3509,8 +3546,8 @@ class FLEX(RPA):
                 # the FINAL state is refused at flex_hf_density_tol whatever the
                 # policy is: flex_guard_policy tolerates a transient excursion of
                 # the self-consistency, not a result that violates the symmetry
-                dens = _hf.equal_time_density(_bk.to_host(green_kw), heff, mu, beta, shape,
-                                              sym_tol=self.flex_hf_density_tol)
+                dens = self._phase_b_equal_time_density(green_kw, heff, mu, beta, shape,
+                                                        sym_tol=self.flex_hf_density_tol)
                 if so_gate:
                     # the spin-orbital dressing guard refused inside the map
                     self._check_final_bond_pole(
@@ -4368,6 +4405,36 @@ class FLEX(RPA):
         dn = -float(np.real(axF.fit_from_freq(dg) @ axF.u_beta_minus))
         return n, dn
 
+    def _number_from_eigs_ir_ref(self, lam, ew, mu, beta):
+        """N(mu) and dN/dmu on the IR path with the analytic reference
+        ``ew`` (the Hartree-Fock FLEX: the eigenvalues of Heff = H0 +
+        sigma_static), the particle number of
+        :func:`hwave.solver.hartree_fock.equal_time_density_ir`::
+
+            N(mu) = sum_j f(e_j - mu)
+                    - [ sum_k Tr G(k, tau) - Tr G_ref(k, tau) ]_{tau = beta^-}
+            Tr G = sum_j 1/(lam_j + mu),  Tr G_ref = sum_j 1/(i w + mu - e_j)
+
+        with the difference fitted on the fermionic nodes. The density
+        routine fits the same difference element by element; the fit is
+        linear, so its traced density and this number are one evaluator
+        (equal to round-off), which the fixed-filling check of the loop
+        relies on. The derivative passes through the same fit."""
+        axF = self._ir_axF
+        T = 1.0 / beta
+        xp = _bk.array_module_of(lam)
+        iomega = xp.asarray(axF.freq_n) * (np.pi / beta)
+        f = self._fermi_occupation(T, mu, ew)
+        denomG = lam + mu                                        # (nb, nw, nvol, nd)
+        denomR = ((1j * iomega)[np.newaxis, :, np.newaxis, np.newaxis]
+                  + (mu - ew)[:, np.newaxis, :, :])
+        d = _bk.to_host((1.0 / denomG - 1.0 / denomR).sum(axis=(0, 2, 3)))
+        dd = _bk.to_host((-1.0 / denomG ** 2 + 1.0 / denomR ** 2).sum(axis=(0, 2, 3)))
+        n = float(_bk.to_host(f.sum())) - float(np.real(axF.fit_from_freq(d) @ axF.u_beta_minus))
+        dref = float(_bk.to_host(((1.0 / T) * f * (1.0 - f)).sum()))
+        dn = dref - float(np.real(axF.fit_from_freq(dd) @ axF.u_beta_minus))
+        return n, dn
+
     @do_profile
     def _ir_densify(self, arr, ax, freq_axis):
         """Evaluate a node-resolved array back onto the run's uniform grid
@@ -4998,7 +5065,13 @@ class FLEX(RPA):
 
         def _delta_n(mu, with_deriv=False):
             if self._ir_axF is not None:
-                n, dn = self._number_from_eigs_ir(lam, mu)
+                if ew_ref is not None:
+                    # the Hartree-Fock FLEX on the IR nodes (#400): the
+                    # number of its equal-time density, with Heff's Fermi
+                    # count as the analytic reference
+                    n, dn = self._number_from_eigs_ir_ref(lam, ew, mu, beta)
+                else:
+                    n, dn = self._number_from_eigs_ir(lam, mu)
                 if with_deriv:
                     return n - Ncond, dn
                 return n - Ncond
@@ -6790,6 +6863,18 @@ class FLEX(RPA):
         logger.info("Save FLEX results")
         # the [file.output] scf_status name: refused before anything is written
         self.check_output_paths(info_outputfile)
+        if getattr(self, "_phase_b_ir", False):
+            # temporary (#400): the IR Hartree-Fock FLEX keeps its results on
+            # the IR nodes (sigma_static, sigma_fluct, sigma, green); the
+            # writers below would label them with the uniform grid's
+            # freq_index. Refused before any file is written until the IR
+            # split archive and the densified outputs exist.
+            raise NotImplementedError(
+                "[mode.param] matsubara_basis = 'ir' with flex_hartree_fock = true: "
+                "writing the output files is not supported in "
+                "this version (the IR split self-energy file and the densified outputs "
+                "are not implemented yet); the solved state is available on the solver "
+                "(sigma_static, sigma_fluct, sigma, green_kw on the IR nodes).")
         path_to_output = info_outputfile["path_to_output"]
         # #88: the fingerprint and state members of a spin-orbital run, built
         # ONCE and merged into chiq, green, sigma and chi0q; the Green digest
