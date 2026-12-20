@@ -256,6 +256,21 @@ bond FLEX archive are not read into <code class="docutils literal notranslate"><
 not report the pole, and the plain RPA solver has no check. The keys are
 absent below the pole and in outputs written before the check. Do not
 use such a point in a <span class="math notranslate nohighlight">\(T_c\)</span> or phase-boundary analysis.</p></li>
+<li><p><strong>Compact FLEX archives.</strong> A general FLEX run on the same-site pair
+space (see <a class="reference internal" href="../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a>) writes its susceptibilities as the
+block of the same-site pairs only (<a class="reference internal" href="../rpa/filespecification/outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">Compact pair-space layout (general FLEX)</span></a>).
+<code class="docutils literal notranslate"><span class="pre">read_chi0q</span></code> then returns that block, <code class="docutils literal notranslate"><span class="pre">values</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(nfreq,</span>
+<span class="pre">nq,</span> <span class="pre">n,</span> <span class="pre">n)</span></code>, with <code class="docutils literal notranslate"><span class="pre">meta[&quot;chi_orbital_layout&quot;]</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;pair_index&quot;]</span></code> (the orbital pair of each row and column) and
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;pair_site_labels&quot;]</span></code>, and <code class="docutils literal notranslate"><span class="pre">meta[&quot;pair_note&quot;]</span></code> (a one-line
+description of the block); its <code class="docutils literal notranslate"><span class="pre">nd</span></code> is <span class="math notranslate nohighlight">\(|P|\)</span>. <code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>
+carries the first three keys. The spin and charge susceptibilities, <code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>,
+<code class="docutils literal notranslate"><span class="pre">q_path</span></code>, <code class="docutils literal notranslate"><span class="pre">on_grid</span></code> and the scans are the same as for the full
+layout, since the density pairs <span class="math notranslate nohighlight">\((a, a)\)</span> are always in the block.
+The block is never padded with zeros: <code class="docutils literal notranslate"><span class="pre">density_block</span></code> and the exports
+of <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq</span></code>, which need the four orbital legs, refuse a
+compact archive with a hint to rerun the FLEX calculation with
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> (the <code class="docutils literal notranslate"><span class="pre">spin_charge</span></code> export works).</p></li>
 <li><p><strong>Older files and special runs.</strong> A file written by an older H-wave
 without a convention marker is refused with a hint. <code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>
 reads it with the stated assumption, recorded in <code class="docutils literal notranslate"><span class="pre">meta[&quot;legacy_notes&quot;]</span></code>.

@@ -1206,8 +1206,59 @@ are computed with the current treatment (earlier versions gave
 <span class="math notranslate nohighlight">\(\lambda_S \approx 0.94\)</span> and <span class="math notranslate nohighlight">\(\lambda_T \approx 1.00\)</span>).</p>
 </section>
 </section>
+<section id="compact-flex-archives-same-site-pair-space">
+<span id="sc-pair-space-archives"></span><h2><span class="section-number">5.2.10. </span>Compact FLEX archives (same-site pair space)<a class="headerlink" href="#compact-flex-archives-same-site-pair-space" title="Link to this heading">¶</a></h2>
+<p>A general-scheme FLEX run whose orbitals form several sites solves on the
+same-site orbital pairs and, by default, writes its susceptibility archives
+in a compact layout that holds only those pairs (see
+<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a> and <a class="reference internal" href="../filespecification/outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">Compact pair-space layout (general FLEX)</span></a>). <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
+without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> and without <code class="docutils literal notranslate"><span class="pre">bond_channels</span></code> reads these
+archives in the static solver (<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> for a compact <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>) and in the dynamic solver
+(uniform grid and IR-native files). The results equal those from the full
+archives (<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>) to round-off; for folded runs,
+once <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> is set to the folded site labels when the full
+archive is read (see the note below).</p>
+<p>How it reads them:</p>
+<ul class="simple">
+<li><p>The stored block is placed into the full orbital-pair layout. This is
+exact because the non-bond pairing vertex built from these
+susceptibilities vanishes outside the same-site pairs when the locality
+of the interaction is split with the same site labels.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> therefore takes the archive’s <code class="docutils literal notranslate"><span class="pre">pair_site_labels</span></code> as
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">orbital_site</span></code> (one INFO line says so). An
+<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> in the input that groups the orbitals in the same way is
+accepted; one that groups them differently is refused with a message
+naming the archive.</p></li>
+<li><p>An interaction of the <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> input whose spin or charge matrix
+reaches a pair outside the archive’s pairs is refused: the archive holds
+no susceptibility there. The message asks for the full layout
+(<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> in the FLEX run).</p></li>
+<li><p>The spin-orbital mode of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> refuses a compact archive (a
+spin-orbital FLEX run never writes one).</p></li>
+</ul>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><strong>Behaviour change for archives of folded runs.</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does not
+support sublattice folding (a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> other than <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>); the archive of a folded FLEX run is read through a
+hand-built model of the folded cell, whose orbitals are the fold copies
+of the original ones. For such a FLEX run each fold copy is a site of
+its own, and the compact archive records these labels. Reading it,
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> treats the in-cell (<span class="math notranslate nohighlight">\(\mathbf{R} = 0\)</span>) rows of the
+folded model between different fold copies as rows between sites:
+only their density (Hartree) part enters, as in the FLEX run. Reading a
+full archive (written with <code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> or by an earlier
+version) without <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>, <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> keeps its previous
+treatment and handles those rows as rows within one site (Kanamori,
+exchange crossing included). To give a full archive the treatment of
+the FLEX run, set <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> to the labels of the folded orbitals:
+the folded orbital <code class="docutils literal notranslate"><span class="pre">r</span> <span class="pre">*</span> <span class="pre">norb_orig</span> <span class="pre">+</span> <span class="pre">a</span></code> has the label
+<code class="docutils literal notranslate"><span class="pre">r</span> <span class="pre">*</span> <span class="pre">nsite</span> <span class="pre">+</span> <span class="pre">orbital_site[a]</span></code> with <code class="docutils literal notranslate"><span class="pre">nsite</span> <span class="pre">=</span> <span class="pre">max(orbital_site)</span> <span class="pre">+</span> <span class="pre">1</span></code>,
+or simply <code class="docutils literal notranslate"><span class="pre">r</span></code> when the FLEX run had no <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>.</p>
+</div>
+</section>
 <section id="dynamic-frequency-dependent-eliashberg-equation">
-<span id="sc-dynamic-frequency"></span><h2><span class="section-number">5.2.10. </span>Dynamic (frequency-dependent) Eliashberg equation<a class="headerlink" href="#dynamic-frequency-dependent-eliashberg-equation" title="Link to this heading">¶</a></h2>
+<span id="sc-dynamic-frequency"></span><h2><span class="section-number">5.2.11. </span>Dynamic (frequency-dependent) Eliashberg equation<a class="headerlink" href="#dynamic-frequency-dependent-eliashberg-equation" title="Link to this heading">¶</a></h2>
 <p>By default <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> solves the Eliashberg equation in the <strong>static
 approximation</strong>: the pairing vertex is evaluated at zero bosonic Matsubara
 frequency (the Nakano–Kuroki Eq. 9 static approximation) and the gap
@@ -1663,6 +1714,19 @@ self-energy.</p>
 every other shape-determining field are held fixed across the ladder, which
 is what keeps each rung’s <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>/<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> files
 shape-compatible with the next rung.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A general FLEX sweep whose orbitals form several sites (or a folded one)
+writes compact susceptibility archives by default
+(<a class="reference internal" href="#sc-pair-space-archives"><span class="std std-ref">Compact FLEX archives (same-site pair space)</span></a>). Keep <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span></code> the same
+on every rung: it is not part of the resume check, so changing it
+between the original run and <code class="docutils literal notranslate"><span class="pre">--resume</span></code> gives rungs of both layouts.
+Before resuming a sweep that was started with an earlier version, which
+wrote the 6-axis layout, set <code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> if downstream scripts
+expect 6-axis files on every rung. Writing the default
+<code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> explicitly does not change the resume
+check; <code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> does.</p>
+</div>
 <section id="the-continuation-section">
 <h4>The <code class="docutils literal notranslate"><span class="pre">[continuation]</span></code> section<a class="headerlink" href="#the-continuation-section" title="Link to this heading">¶</a></h4>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[continuation]</span>
@@ -2316,7 +2380,7 @@ the CPU path (NVIDIA RTX 6000 Ada, about 5 GB of GPU memory).</p></li>
 </section>
 </section>
 <section id="supported-interactions">
-<span id="sc-supported-inter"></span><h2><span class="section-number">5.2.11. </span>Supported interactions<a class="headerlink" href="#supported-interactions" title="Link to this heading">¶</a></h2>
+<span id="sc-supported-inter"></span><h2><span class="section-number">5.2.12. </span>Supported interactions<a class="headerlink" href="#supported-interactions" title="Link to this heading">¶</a></h2>
 <p>The Eliashberg solver supports all interaction types available in H-wave:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code> (<span class="math notranslate nohighlight">\(U\)</span>): Intra-orbital Coulomb repulsion</p></li>
@@ -2387,7 +2451,7 @@ spin-resolved content, and the responsibility is the user’s.</p>
 </div>
 </section>
 <section id="bond-resolved-static-pairing-bond-channels">
-<span id="sc-bond-channels-static"></span><h2><span class="section-number">5.2.12. </span>Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)<a class="headerlink" href="#bond-resolved-static-pairing-bond-channels" title="Link to this heading">¶</a></h2>
+<span id="sc-bond-channels-static"></span><h2><span class="section-number">5.2.13. </span>Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)<a class="headerlink" href="#bond-resolved-static-pairing-bond-channels" title="Link to this heading">¶</a></h2>
 <p>The pairing vertex of the default path depends on the momentum transfer
 <span class="math notranslate nohighlight">\(\mathbf{q}\)</span> only. The exchange (Fock) crossing of an off-site
 interaction pairs a particle-hole pair on the bond <span class="math notranslate nohighlight">\((i, i+R)\)</span>, which
@@ -2496,7 +2560,7 @@ silently applied before, is now refused, and so is a nonzero <code class="docuti
 </div>
 </section>
 <section id="what-each-mode-accepts">
-<h2><span class="section-number">5.2.13. </span>What each mode accepts<a class="headerlink" href="#what-each-mode-accepts" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">5.2.14. </span>What each mode accepts<a class="headerlink" href="#what-each-mode-accepts" title="Link to this heading">¶</a></h2>
 <p>Consolidated from the constraints the solvers actually enforce. Every cell below
 was checked by running the combination.</p>
 <p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span></code> (FLEX)</p>
@@ -2665,7 +2729,7 @@ Spin-orbital
 (<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) and refuses it with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>.</p>
 </section>
 <section id="spin-structure">
-<h2><span class="section-number">5.2.14. </span>Spin structure<a class="headerlink" href="#spin-structure" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">5.2.15. </span>Spin structure<a class="headerlink" href="#spin-structure" title="Link to this heading">¶</a></h2>
 <p>The Eliashberg pairing vertex is <strong>paramagnetic</strong>: the Kuroki <span class="math notranslate nohighlight">\(S\)</span>/<span class="math notranslate nohighlight">\(C\)</span>
 matrices are <span class="math notranslate nohighlight">\(n_\text{orb}^2\)</span>-sized and carry no spin index, and the
 singlet/triplet decomposition assumes spin-rotational symmetry. What happens for
@@ -2714,7 +2778,7 @@ spin-orbital representation above is the route for spin-mixing models and
 for spin-polarized (Zeeman-field) models (see <a class="reference internal" href="#sc-spin-polarized"><span class="std std-ref">Spin-polarized states (Zeeman field)</span></a>).</p>
 </section>
 <section id="spin-orbital-models-enable-spin-orbital">
-<span id="sc-spin-orbital"></span><h2><span class="section-number">5.2.15. </span>Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)<a class="headerlink" href="#spin-orbital-models-enable-spin-orbital" title="Link to this heading">¶</a></h2>
+<span id="sc-spin-orbital"></span><h2><span class="section-number">5.2.16. </span>Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)<a class="headerlink" href="#spin-orbital-models-enable-spin-orbital" title="Link to this heading">¶</a></h2>
 <p>With <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> the solver treats the gap
 as one general matrix <span class="math notranslate nohighlight">\(\Delta_{AB}(\mathbf{k})\)</span> over the <span class="math notranslate nohighlight">\(2N\)</span>
 spin-orbitals (<span class="math notranslate nohighlight">\(N\)</span> physical orbitals) instead of separate singlet and
@@ -5026,7 +5090,7 @@ bubble of the same Green function.</p></li>
 </section>
 </section>
 <section id="tips">
-<h2><span class="section-number">5.2.16. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">5.2.17. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
 <ul class="simple">
 <li><p>For large systems, set <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> to compute
 <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span> internally and avoid loading
@@ -5082,13 +5146,14 @@ pairing instabilities using the appropriate vertex.</p></li>
 <li class="toctree-l3"><a class="reference internal" href="#results">5.2.7. Results</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#output-files">5.2.8. Output files</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#physical-interpretation">5.2.9. Physical interpretation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#dynamic-frequency-dependent-eliashberg-equation">5.2.10. Dynamic (frequency-dependent) Eliashberg equation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#supported-interactions">5.2.11. Supported interactions</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#bond-resolved-static-pairing-bond-channels">5.2.12. Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#what-each-mode-accepts">5.2.13. What each mode accepts</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#spin-structure">5.2.14. Spin structure</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#spin-orbital-models-enable-spin-orbital">5.2.15. Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#tips">5.2.16. Tips</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#compact-flex-archives-same-site-pair-space">5.2.10. Compact FLEX archives (same-site pair space)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#dynamic-frequency-dependent-eliashberg-equation">5.2.11. Dynamic (frequency-dependent) Eliashberg equation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#supported-interactions">5.2.12. Supported interactions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#bond-resolved-static-pairing-bond-channels">5.2.13. Bond-resolved static pairing (<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#what-each-mode-accepts">5.2.14. What each mode accepts</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#spin-structure">5.2.15. Spin structure</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#spin-orbital-models-enable-spin-orbital">5.2.16. Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#tips">5.2.17. Tips</a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="../filespecification/fi-index.html">5.3. File specifications</a></li>

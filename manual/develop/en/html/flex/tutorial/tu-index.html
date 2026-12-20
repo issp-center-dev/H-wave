@@ -3549,7 +3549,11 @@ contents listed for that file. See <a class="reference internal" href="../../rpa
 <h3><code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code><a class="headerlink" href="#chi0q-npz" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q</span></code>: Bare susceptibility <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q}, i\nu_m)\)</span>,
-shape <code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">nd,</span> <span class="pre">nd)</span></code>.</p></li>
+shape <code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">nd,</span> <span class="pre">nd)</span></code> for the reduced scheme; for the general
+scheme <code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb)</span></code> (full layout) or, for a
+run on the same-site pair space without <code class="docutils literal notranslate"><span class="pre">chi_full</span></code>, the compact
+<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">|P|,</span> <span class="pre">|P|)</span></code> with <code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code> (see
+<a class="reference internal" href="#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">freq_index</span></code>: Matsubara frequency indices.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">wavevector_unit</span></code>: k-point vectors.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">wavevector_index</span></code>: Wavenum table.</p></li>
@@ -3572,7 +3576,8 @@ Eliashberg loader (<code class="docutils literal notranslate"><span class="pre">
 indices; it is essential for two-orbital systems, where the spin-orbital and
 orbital-pair dimensions coincide (both <code class="docutils literal notranslate"><span class="pre">4</span></code>) and shape alone is ambiguous.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span></code>: written by the <strong>general</strong> scheme only, value
-<code class="docutils literal notranslate"><span class="pre">&quot;acbd&quot;</span></code> — the four orbital legs are stored as the pairs <code class="docutils literal notranslate"><span class="pre">(a,c)</span></code> (row)
+<code class="docutils literal notranslate"><span class="pre">&quot;acbd&quot;</span></code> for the full layout or <code class="docutils literal notranslate"><span class="pre">&quot;pairs&quot;</span></code> for the compact layout of
+<a class="reference internal" href="#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a> (check it rather than <code class="docutils literal notranslate"><span class="pre">ndim</span></code>). With <code class="docutils literal notranslate"><span class="pre">&quot;acbd&quot;</span></code> the four orbital legs are stored as the pairs <code class="docutils literal notranslate"><span class="pre">(a,c)</span></code> (row)
 and <code class="docutils literal notranslate"><span class="pre">(b,d)</span></code> (column). Reduced-scheme files do not carry it: their axes
 are spin-orbital (<code class="docutils literal notranslate"><span class="pre">s*norb</span> <span class="pre">+</span> <span class="pre">a</span></code>), not four orbital legs, so the loader has
 to extract a spin block before the array is an orbital-pair object at all.
@@ -3582,6 +3587,11 @@ general path — which stored the arrays orbital-pair transposed under the same
 with a regenerate message instead of silently producing a transposed pairing
 vertex, and so that any future layout change fails fast rather than being
 misread.</p></li>
+<li><p>A general-scheme run on the same-site pair space (see
+<a class="reference internal" href="#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a>) writes <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> in
+the compact layout <code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>, shape <code class="docutils literal notranslate"><span class="pre">(nmat,</span>
+<span class="pre">nvol,</span> <span class="pre">|P|,</span> <span class="pre">|P|)</span></code>, unless <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>; see
+<a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">Compact pair-space layout (general FLEX)</span></a>.</p></li>
 </ul>
 </section>
 <section id="sigma-npz">
@@ -3930,6 +3940,19 @@ unchanged from previous releases (opt-in); <code class="docutils literal notrans
 Ignored on the GPU. Set a smaller number when running several
 calculations concurrently. Values other than <code class="docutils literal notranslate"><span class="pre">1</span></code> can change the results in
 the last digits. See the tip on many-core CPUs below.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flex_pair_space</span></code></p></td>
+<td><p>str</p></td>
+<td><p>“auto”</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> only. <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> (default) solves on the
+same-site orbital pairs when the orbitals form several sites
+(<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>, or <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> folding), without
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> and without <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>;
+the results equal the full-space run to round-off, and the
+susceptibility archives are written in a compact layout unless
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>. <code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> solves on all
+<span class="math notranslate nohighlight">\(n_\mathrm{orb}^2\)</span> pairs. Read case-insensitively; any other
+value is refused. See <a class="reference internal" href="#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -4380,8 +4403,206 @@ pnictide model here — and a paramagnetic FLEX is sufficient. Note that the
 <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> resolves to the same scheme); the geometry, transfer, and
 interaction files are identical, and so are the results.</p>
 </section>
+<section id="same-site-pair-space-multi-site-general-flex">
+<span id="flex-pair-space"></span><h2><span class="section-number">6.1.10. </span>Same-site pair space (multi-site general FLEX)<a class="headerlink" href="#same-site-pair-space-multi-site-general-flex" title="Link to this heading">¶</a></h2>
+<p>With <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> FLEX works in the particle-hole space of
+the orbital pairs <span class="math notranslate nohighlight">\((a, b)\)</span>, all <span class="math notranslate nohighlight">\(n_\mathrm{orb}^2\)</span> of them: the
+bare and dressed susceptibilities, the RPA solve, the effective interaction
+<span class="math notranslate nohighlight">\(V_\mathrm{eff}\)</span> and its real-space copy are matrices over these pairs.
+When the orbitals belong to several sites, the interaction of the general
+path (without bond channels) only touches the pairs whose two orbitals are
+on the same site. The on-site rows couple such pairs, and the rows between
+sites enter through their density part, which acts on the pairs
+<span class="math notranslate nohighlight">\((a, a)\)</span>; these are same-site pairs too. The self-consistency then
+closes on the set <span class="math notranslate nohighlight">\(P\)</span> of same-site pairs, and FLEX solves on
+<span class="math notranslate nohighlight">\(P\)</span> by default.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p><strong>Migration: multi-site and folded general FLEX runs now write 4-axis
+compact archives by default.</strong> <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>,
+<code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code> of such a run hold the block of the
+same-site pairs, shape <code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">|P|,</span> <span class="pre">|P|)</span></code>, instead of the 6-axis
+<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb)</span></code> array. A script that tells the
+general layout from the reduced one by <code class="docutils literal notranslate"><span class="pre">ndim</span> <span class="pre">==</span> <span class="pre">6</span></code> does <strong>not</strong> fail
+on such a file: both the compact and the reduced layout have four axes,
+so it silently sums the wrong elements. Test
+<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">==</span> <span class="pre">&quot;pairs&quot;</span></code> instead. Remedies:</p>
+<ul class="simple">
+<li><p>set <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> to keep writing the 6-axis
+files. It changes only the files written: the FLEX run itself (its
+self-energy, Green function and every printed result) is the same;</p></li>
+<li><p>or read the archives with <code class="docutils literal notranslate"><span class="pre">hwave.results.read_spin_charge</span></code>, which
+handles every layout;</p></li>
+<li><p>or extract the density block <span class="math notranslate nohighlight">\(\chi_{(a,a),(b,b)}\)</span> with
+<code class="docutils literal notranslate"><span class="pre">pair_index</span></code>, as below (the sample scripts <code class="docutils literal notranslate"><span class="pre">plot_results.py</span></code> do
+this).</p></li>
+</ul>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="k">with</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"output/chiq_s.npz"</span><span class="p">)</span> <span class="k">as</span> <span class="n">z</span><span class="p">:</span>
+    <span class="n">chi</span> <span class="o">=</span> <span class="n">z</span><span class="p">[</span><span class="s2">"chiq_s"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="s2">"chi_orbital_layout"</span> <span class="ow">in</span> <span class="n">z</span><span class="o">.</span><span class="n">files</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">z</span><span class="p">[</span><span class="s2">"chi_orbital_layout"</span><span class="p">])</span> <span class="o">==</span> <span class="s2">"pairs"</span><span class="p">:</span>
+        <span class="c1"># compact: rows and columns are the orbital pairs of pair_index</span>
+        <span class="n">pairs</span> <span class="o">=</span> <span class="n">z</span><span class="p">[</span><span class="s2">"pair_index"</span><span class="p">]</span>
+        <span class="n">dens</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">pairs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">pairs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">])</span>  <span class="c1"># the pairs (a, a), a ascending</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">chi</span><span class="p">[:,</span> <span class="p">:,</span> <span class="n">dens</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">dens</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]]</span>
+    <span class="k">elif</span> <span class="n">chi</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">6</span><span class="p">:</span>
+        <span class="c1"># full general layout [l, q, a, a', b, b']</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">chi</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">chi</span><span class="p">[:,</span> <span class="p">:,</span> <span class="n">a</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">a</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:],</span> <span class="n">a</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="c1"># reduced layout (nmat, nvol, 2*norb, 2*norb): spin-inflated,</span>
+        <span class="c1"># block-diagonal in spin with axes s*norb + a; take one spin block</span>
+        <span class="n">norb</span> <span class="o">=</span> <span class="n">chi</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">//</span> <span class="mi">2</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">chi</span><span class="p">[:,</span> <span class="p">:,</span> <span class="p">:</span><span class="n">norb</span><span class="p">,</span> <span class="p">:</span><span class="n">norb</span><span class="p">]</span>
+<span class="c1"># x[l, q, a, b] = chi_{(a,a),(b,b)}; the orbital sum is x.sum(axis=(-2, -1))</span>
+</pre></div>
+</div>
+<p>For folded runs read into <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, a full archive without
+<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> is treated differently from a compact one; see the note
+in <a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-pair-space-archives"><span class="std std-ref">Compact FLEX archives (same-site pair space)</span></a>.</p>
+</div>
+<p><strong>When it applies.</strong> The restriction is used, with no input change, when</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;FLEX&quot;</span></code> runs the general scheme (<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>,
+or <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> resolved to it), without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> and
+without <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>, and</p></li>
+<li><p><span class="math notranslate nohighlight">\(P\)</span> is smaller than the set of all pairs. This is the case when
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">orbital_site</span></code> declares several sites, or when the cell is
+folded with <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>: each fold copy of an orbital is a site of its
+own (copy index crossed with the <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> label; one site per
+copy when the key is absent).</p></li>
+</ul>
+<p>It covers the CPU and GPU paths, the uniform Matsubara grid and the IR
+basis, and <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>. The log then shows one INFO line
+<code class="docutils literal notranslate"><span class="pre">general</span> <span class="pre">FLEX:</span> <span class="pre">pair</span> <span class="pre">space</span> <span class="pre">restricted</span> <span class="pre">to</span> <span class="pre">n</span> <span class="pre">of</span> <span class="pre">N</span> <span class="pre">pairs</span> <span class="pre">(same-site)</span></code>. As a
+safeguard the solver checks that the spin and charge interaction matrices
+and the second-order factors stay inside <span class="math notranslate nohighlight">\(P \times P\)</span>; if an entry
+reaches a pair outside <span class="math notranslate nohighlight">\(P\)</span>, it solves on all pairs instead and logs a
+WARNING (<code class="docutils literal notranslate"><span class="pre">general</span> <span class="pre">FLEX:</span> <span class="pre">the</span> <span class="pre">interaction</span> <span class="pre">reaches</span> <span class="pre">pairs</span> <span class="pre">outside</span> <span class="pre">the</span>
+<span class="pre">same-site</span> <span class="pre">set</span> <span class="pre">...</span></code>). Nothing is ever dropped. <code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
+<span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;full&quot;</span></code> turns the restriction off (see
+<a class="reference internal" href="#flex-params"><span class="std std-ref">FLEX-specific parameters</span></a>).</p>
+<p>The results equal those of the full-space run to round-off: the
+self-energy, the Green function, <span class="math notranslate nohighlight">\(\mu\)</span>, the occupations, the energies,
+the susceptibilities on <span class="math notranslate nohighlight">\(P\)</span> and the static RPA pole indicator (see
+<a class="reference internal" href="#flex-onsite-rpa-pole"><span class="std std-ref">the on-site pole check</span></a>; the full spectrum is the spectrum on <span class="math notranslate nohighlight">\(P\)</span>
+plus exact zeros, so the reported indicator is the same).</p>
+<p><strong>Savings.</strong> The arrays over pairs shrink by about
+<span class="math notranslate nohighlight">\((|P|/n_\mathrm{orb}^2)^2\)</span> and the RPA solve by about
+<span class="math notranslate nohighlight">\((|P|/n_\mathrm{orb}^2)^3\)</span>. Two sites of two orbitals have 8 same-site
+pairs out of 16; two sites of five orbitals have 50 out of 100. Measured on
+one workstation (CPU, numpy), for two sites of two orbitals per cell with
+<code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">=</span> <span class="pre">[0,</span> <span class="pre">0,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>, <code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">=</span> <span class="pre">[16,</span> <span class="pre">16,</span> <span class="pre">1]</span></code>: the Python
+memory peak (<code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code>) of a run of four iterations that writes
+<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>, and the time per iteration:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 42.1%" />
+<col style="width: 15.8%" />
+<col style="width: 21.1%" />
+<col style="width: 21.1%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
+<th class="head"><p>memory peak (MiB)</p></th>
+<th class="head"><p>time per iteration (s)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>default (compact archives)</p></td>
+<td><p>128</p></td>
+<td><p>404</p></td>
+<td><p>0.43</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code></p></td>
+<td><p>128</p></td>
+<td><p>877</p></td>
+<td><p>0.43</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;full&quot;</span></code></p></td>
+<td><p>128</p></td>
+<td><p>1257</p></td>
+<td><p>0.88</p></td>
+</tr>
+<tr class="row-odd"><td><p>default (compact archives)</p></td>
+<td><p>256</p></td>
+<td><p>749</p></td>
+<td><p>0.88</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code></p></td>
+<td><p>256</p></td>
+<td><p>1693</p></td>
+<td><p>0.87</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;full&quot;</span></code></p></td>
+<td><p>256</p></td>
+<td><p>2449</p></td>
+<td><p>1.78</p></td>
+</tr>
+</tbody>
+</table>
+<p>A folded model (one site of two orbitals, <code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">=</span> <span class="pre">[2,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>, so four
+folded orbitals with 8 same-site pairs) gives the same memory figures and
+0.98 s against 1.93 s per iteration at <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>. With <code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span>
+<span class="pre">true</span></code> the iterations cost the same as the default, and the end of the run
+adds one full bubble (about 1.1 s at <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>) and the memory of the full arrays.</p>
+<p><strong>Compact archives.</strong> A restricted run writes <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>,
+<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code> and the combined <code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code> in a compact
+layout: the arrays hold the <span class="math notranslate nohighlight">\(P \times P\)</span> block, shape <code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span>
+<span class="pre">|P|,</span> <span class="pre">|P|)</span></code>, instead of <code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb)</span></code>. Element
+<code class="docutils literal notranslate"><span class="pre">[l,</span> <span class="pre">q,</span> <span class="pre">i,</span> <span class="pre">j]</span></code> is the full element <code class="docutils literal notranslate"><span class="pre">[l,</span> <span class="pre">q,</span> <span class="pre">a,</span> <span class="pre">a',</span> <span class="pre">b,</span> <span class="pre">b']</span></code> with
+<code class="docutils literal notranslate"><span class="pre">(a,</span> <span class="pre">a')</span> <span class="pre">=</span> <span class="pre">pair_index[i]</span></code> and <code class="docutils literal notranslate"><span class="pre">(b,</span> <span class="pre">b')</span> <span class="pre">=</span> <span class="pre">pair_index[j]</span></code>. The archive
+says so itself: <code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">pair_index</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pair_site_labels</span></code>, <code class="docutils literal notranslate"><span class="pre">norb</span></code> and <code class="docutils literal notranslate"><span class="pre">pair_space_version</span></code> (see
+<a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">Compact pair-space layout (general FLEX)</span></a>). The other members are unchanged. The entries
+outside <span class="math notranslate nohighlight">\(P \times P\)</span> are not zero; they are not computed. Do not pad
+the block with zeros to obtain the full layout.</p>
+<p><strong>The full layout on request.</strong> <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> makes the
+run rebuild the full susceptibilities after the last iteration and write
+the archives in the full layout, as before. The rebuild is exact: one full
+<span class="math notranslate nohighlight">\(\chi_0\)</span> is computed from the final Green function, and the dressed
+susceptibilities follow from the solution on <span class="math notranslate nohighlight">\(P\)</span>,</p>
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
+<span class="eqno">(6.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[\chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
+\chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:},\]</div>
+<p>with <span class="math notranslate nohighlight">\(H = -U^s\)</span> for the spin and <span class="math notranslate nohighlight">\(H = +U^c\)</span> for the charge
+channel. The <span class="math notranslate nohighlight">\(P \times P\)</span> block equals the one of the restricted run.
+The cost is one full bubble and the full-size memory at the end of the
+run (table above). <code class="docutils literal notranslate"><span class="pre">hwave</span></code> reads the key before the solve; it must be a
+boolean. In a temperature sweep (<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>) keep <code class="docutils literal notranslate"><span class="pre">chi_full</span></code> the
+same on every rung, and before resuming a sweep started with an earlier
+version set <code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> if downstream scripts expect 6-axis files
+on every rung (see <a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>).</p>
+<p><strong>Reading compact archives.</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> reads them in the static (<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>) and dynamic (uniform grid and IR-native) solvers, and splits
+the locality of its interaction with the archive’s site labels; see
+<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-pair-space-archives"><span class="std std-ref">Compact FLEX archives (same-site pair space)</span></a>, which also describes a behaviour change
+for archives of folded runs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> returns the stored block with <code class="docutils literal notranslate"><span class="pre">pair_index</span></code> and
+<code class="docutils literal notranslate"><span class="pre">pair_site_labels</span></code> in <code class="docutils literal notranslate"><span class="pre">meta</span></code>; <code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_peak</span></code> and
+the scans work as for the full layout. Raw exports of <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> and
+<code class="docutils literal notranslate"><span class="pre">chiq</span></code> and <code class="docutils literal notranslate"><span class="pre">density_block</span></code> need the full layout (see
+the reader item of <a class="reference internal" href="../../howtouse/ho-index.html"><span class="doc">Basic usage</span></a>).</p></li>
+<li><p>The RPA solver refuses a compact <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> as <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>; write it
+with <code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p></li>
+<li><p>Earlier H-wave versions stop on the unknown layout or on the array shape
+instead of misreading the block.</p></li>
+</ul>
+<p>In a Python script that drives the <code class="docutils literal notranslate"><span class="pre">hwave.solver.flex.FLEX</span></code> solver directly,
+<code class="docutils literal notranslate"><span class="pre">chi_full</span></code> must be known BEFORE <code class="docutils literal notranslate"><span class="pre">solve()</span></code>: call
+<code class="docutils literal notranslate"><span class="pre">solver.check_output_paths(info_outputfile)</span></code> (which reads <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>
+as <code class="docutils literal notranslate"><span class="pre">hwave</span></code> does) or set <code class="docutils literal notranslate"><span class="pre">solver.chi_full</span> <span class="pre">=</span> <span class="pre">True</span></code> before <code class="docutils literal notranslate"><span class="pre">solve()</span></code>;
+set only at <code class="docutils literal notranslate"><span class="pre">save_results</span></code> it is ignored with a WARNING and the compact
+layout is written. The attribute <code class="docutils literal notranslate"><span class="pre">chi_pair_space</span></code> tells which layout the
+in-memory results have: <code class="docutils literal notranslate"><span class="pre">None</span></code> for the full layout, otherwise the pair
+space of the compact blocks.</p>
+</section>
 <section id="tips">
-<span id="flex-tips"></span><h2><span class="section-number">6.1.10. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
+<span id="flex-tips"></span><h2><span class="section-number">6.1.11. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
 <ul>
 <li><p><strong>Convergence issues</strong>: If the SCF loop does not converge, try
 reducing <code class="docutils literal notranslate"><span class="pre">Mix</span></code> (e.g., 0.1 or 0.05) or increasing the temperature.
@@ -4451,7 +4672,7 @@ and point <code class="docutils literal notranslate"><span class="pre">[eliashbe
 </ul>
 </section>
 <section id="implementation-details-and-limitations">
-<h2><span class="section-number">6.1.11. </span>Implementation details and limitations<a class="headerlink" href="#implementation-details-and-limitations" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.1.12. </span>Implementation details and limitations<a class="headerlink" href="#implementation-details-and-limitations" title="Link to this heading">¶</a></h2>
 <section id="supported-interaction-types">
 <h3>Supported interaction types<a class="headerlink" href="#supported-interaction-types" title="Link to this heading">¶</a></h3>
 <p>The FLEX solver supports the following interaction types:</p>
@@ -4527,8 +4748,8 @@ All current sample files use this case.</p>
 <p><strong>Long-range interactions</strong> (with non-zero <code class="docutils literal notranslate"><span class="pre">(rx,</span> <span class="pre">ry,</span> <span class="pre">rz)</span></code>):</p>
 <p>These are automatically transformed into momentum-dependent
 interactions via FFT:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
-<span class="eqno">(6.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
+<span class="eqno">(6.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
 <p>For example, to include nearest-neighbor Coulomb interactions,
 add entries with lattice vectors <code class="docutils literal notranslate"><span class="pre">(1,0,0)</span></code>, <code class="docutils literal notranslate"><span class="pre">(0,1,0)</span></code>, etc.
 to the interaction file.</p>
@@ -4547,8 +4768,8 @@ the 4-body interaction tensor
 <span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma',\alpha\sigma,\beta\sigma'}\)</span>
 to a 2-body contracted form <span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma'}\)</span>.</p>
 <p>Specifically, same-spin and cross-spin components are separated:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
-<span class="eqno">(6.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-15">
+<span class="eqno">(6.16)<a class="headerlink" href="#equation-flex-tutorial-tu-index-15" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
 U_c &amp;= W_{\mathrm{cross}} + W_{\mathrm{same}}\end{split}\]</div>
 <p>where <span class="math notranslate nohighlight">\(W_{\mathrm{same}}\)</span> is the same-spin interaction and
 <span class="math notranslate nohighlight">\(W_{\mathrm{cross}}\)</span> is the cross-spin interaction.</p>
@@ -4626,8 +4847,9 @@ treats spin degrees of freedom explicitly.</p>
 <li class="toctree-l3"><a class="reference internal" href="#flex-specific-parameters">6.1.7. FLEX-specific parameters</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#sample-3-iron-pnictide-2-orbital-model">6.1.8. Sample 3: Iron pnictide 2-orbital model</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#sample-3b-full-vertex-general-variant">6.1.9. Sample 3b: Full-vertex (general) variant</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#tips">6.1.10. Tips</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#implementation-details-and-limitations">6.1.11. Implementation details and limitations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#same-site-pair-space-multi-site-general-flex">6.1.10. Same-site pair space (multi-site general FLEX)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#tips">6.1.11. Tips</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#implementation-details-and-limitations">6.1.12. Implementation details and limitations</a></li>
 </ul>
 </li>
 </ul>

@@ -1179,6 +1179,61 @@ are computed with the current treatment (earlier versions gave
 :math:`\lambda_S \approx 0.94` and :math:`\lambda_T \approx 1.00`).
 
 
+.. _sc_pair_space_archives:
+
+Compact FLEX archives (same-site pair space)
+--------------------------------------------
+
+A general-scheme FLEX run whose orbitals form several sites solves on the
+same-site orbital pairs and, by default, writes its susceptibility archives
+in a compact layout that holds only those pairs (see
+:ref:`flex_pair_space` and :ref:`rpa_chiq_pair_space`). ``hwave_sc``
+without ``enable_spin_orbital`` and without ``bond_channels`` reads these
+archives in the static solver (``chi0q_mode = "flex"``, and
+``chi0q_mode = "load"`` for a compact ``chi0q``) and in the dynamic solver
+(uniform grid and IR-native files). The results equal those from the full
+archives (``[file.output] chi_full = true``) to round-off; for folded runs,
+once ``orbital_site`` is set to the folded site labels when the full
+archive is read (see the note below).
+
+How it reads them:
+
+- The stored block is placed into the full orbital-pair layout. This is
+  exact because the non-bond pairing vertex built from these
+  susceptibilities vanishes outside the same-site pairs when the locality
+  of the interaction is split with the same site labels.
+- ``hwave_sc`` therefore takes the archive's ``pair_site_labels`` as
+  ``[mode.param] orbital_site`` (one INFO line says so). An
+  ``orbital_site`` in the input that groups the orbitals in the same way is
+  accepted; one that groups them differently is refused with a message
+  naming the archive.
+- An interaction of the ``hwave_sc`` input whose spin or charge matrix
+  reaches a pair outside the archive's pairs is refused: the archive holds
+  no susceptibility there. The message asks for the full layout
+  (``chi_full = true`` in the FLEX run).
+- The spin-orbital mode of ``hwave_sc`` refuses a compact archive (a
+  spin-orbital FLEX run never writes one).
+
+.. note::
+
+   **Behaviour change for archives of folded runs.** ``hwave_sc`` does not
+   support sublattice folding (a ``SubShape`` other than ``[1, 1, 1]``); the archive of a folded FLEX run is read through a
+   hand-built model of the folded cell, whose orbitals are the fold copies
+   of the original ones. For such a FLEX run each fold copy is a site of
+   its own, and the compact archive records these labels. Reading it,
+   ``hwave_sc`` treats the in-cell (:math:`\mathbf{R} = 0`) rows of the
+   folded model between different fold copies as rows between sites:
+   only their density (Hartree) part enters, as in the FLEX run. Reading a
+   full archive (written with ``chi_full = true`` or by an earlier
+   version) without ``orbital_site``, ``hwave_sc`` keeps its previous
+   treatment and handles those rows as rows within one site (Kanamori,
+   exchange crossing included). To give a full archive the treatment of
+   the FLEX run, set ``orbital_site`` to the labels of the folded orbitals:
+   the folded orbital ``r * norb_orig + a`` has the label
+   ``r * nsite + orbital_site[a]`` with ``nsite = max(orbital_site) + 1``,
+   or simply ``r`` when the FLEX run had no ``orbital_site``.
+
+
 .. _sc_dynamic_frequency:
 
 Dynamic (frequency-dependent) Eliashberg equation
@@ -1670,6 +1725,19 @@ Only ``mode.param.T`` is varied between rungs; ``CellShape``, ``Nmat``, and
 every other shape-determining field are held fixed across the ladder, which
 is what keeps each rung's ``sigma_init``/``seed_eigenvector`` files
 shape-compatible with the next rung.
+
+.. note::
+
+   A general FLEX sweep whose orbitals form several sites (or a folded one)
+   writes compact susceptibility archives by default
+   (:ref:`sc_pair_space_archives`). Keep ``[file.output] chi_full`` the same
+   on every rung: it is not part of the resume check, so changing it
+   between the original run and ``--resume`` gives rungs of both layouts.
+   Before resuming a sweep that was started with an earlier version, which
+   wrote the 6-axis layout, set ``chi_full = true`` if downstream scripts
+   expect 6-axis files on every rung. Writing the default
+   ``flex_pair_space = "auto"`` explicitly does not change the resume
+   check; ``"full"`` does.
 
 The ``[continuation]`` section
 """"""""""""""""""""""""""""""

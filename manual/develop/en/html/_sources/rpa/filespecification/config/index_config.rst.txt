@@ -189,6 +189,11 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies the shape of the sublattice Bx, By, Bz.
   The key is case-insensitive in ``hwave_sc`` and ``hwave_tsweep`` (``SUBSHAPE`` is read as ``SubShape``); giving it more than once with different capitalization is an error.
+  In general FLEX (without ``enable_spin_orbital`` and bond channels) each
+  fold copy of an orbital is a site of its own, so a folded run solves on
+  the same-site pair space and writes compact susceptibility archives by
+  default (see
+  ``flex_pair_space`` below and ``chi_full`` in ``file.output``).
 
 - ``T``
 
@@ -349,6 +354,10 @@ that has no effect under the current settings.
   sites, so a warning names the ``R = 0`` inter-orbital rows when the key is
   absent; for an atomic multi-orbital model declare all orbitals on one site
   (e.g. ``orbital_site = [0, 0]``).
+
+  With several sites, general FLEX solves on the same-site pair space and
+  writes compact susceptibility archives by default; see
+  ``flex_pair_space`` below and ``chi_full`` in ``file.output``.
 
   Not affected: the bond-resolved paths (``longitudinal_bond_channels``,
   ``transverse_bond_channels``), which resolve the exchange of every bond,
@@ -987,6 +996,31 @@ that has no effect under the current settings.
   :ref:`FLEX tutorial <flex_second_order_tutorial>` for what to do when a
   run that converged before does not.
 
+- ``flex_pair_space``
+
+  **Type :**
+  String (default value is ``"auto"``; FLEX mode with
+  ``calc_scheme = "general"`` only)
+
+  **Description :**
+  The pair space of the general FLEX solve. ``"auto"`` solves on the set
+  :math:`P` of same-site orbital pairs (both orbitals on the same site and,
+  under ``SubShape`` folding, in the same fold copy) when :math:`P` is
+  smaller than the set of all :math:`n_\mathrm{orb}^2` pairs, that is when
+  ``orbital_site`` declares several sites or the cell is folded. It applies
+  without ``enable_spin_orbital`` and without
+  ``longitudinal_bond_channels``; those runs, and runs whose orbitals are
+  all on one site, solve on all pairs. The results equal the full-space run
+  to round-off; the arrays over pairs shrink by about
+  :math:`(|P|/n_\mathrm{orb}^2)^2` and the RPA solve by about
+  :math:`(|P|/n_\mathrm{orb}^2)^3`. When an interaction entry reaches a
+  pair outside :math:`P`, the run solves on all pairs with a WARNING.
+  ``"full"`` always solves on all pairs. The value is read
+  case-insensitively; any other value is refused. A restricted run writes
+  its susceptibility archives in the compact layout of
+  :ref:`rpa_chiq_pair_space` unless ``[file.output] chi_full = true``. See
+  :ref:`flex_pair_space`.
+
 - ``matsubara_frequency``
 
   **Type :**
@@ -1454,7 +1488,10 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   This parameter specifies the filename of the pre-calculated irreducible susceptibility
   :math:`\chi_0(\vec{q})` to be used for the calculation of the susceptibility matrix.
   The input file is in NumPy binary format that corresponds to the output format of
-  ``chi0q`` in ``file.output`` section.
+  ``chi0q`` in ``file.output`` section. A compact ``chi0q`` written by a
+  general FLEX run on the same-site pair space
+  (``chi_orbital_layout = "pairs"``) is refused; write it with
+  ``[file.output] chi_full = true`` in that FLEX run.
 
 - ``trans_mod``
 
@@ -1570,6 +1607,22 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   This parameter specifies the name of the file to store the susceptibility matrix
   :math:`\chi(\vec{q})`.
   If it is not set, no output will be generated.
+
+- ``chi_full``
+
+  **Type :**
+  Boolean (default value is ``false``; FLEX mode only)
+
+  **Description :**
+  For a general FLEX run on the same-site pair space (``[mode.param]
+  flex_pair_space``), ``true`` rebuilds the full susceptibilities after the
+  last iteration and writes ``chi0q``, ``chiq_s``, ``chiq_c`` and ``chiq``
+  in the full orbital layout. The rebuild is exact and costs one full
+  :math:`\chi_0` and the full-size memory at the end of the run. With
+  ``false`` such a run writes the compact layout of
+  :ref:`rpa_chiq_pair_space`. Runs on all pairs always write the full
+  layout. The key is matched case-insensitively and the value must be a
+  boolean. See :ref:`flex_pair_space`.
 
 - ``longitudinal_bond``
 

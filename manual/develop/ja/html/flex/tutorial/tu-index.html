@@ -3312,7 +3312,11 @@ $<span class="w"> </span>python<span class="w"> </span>../plot_results.py
 <h3><code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code><a class="headerlink" href="#chi0q-npz" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q</span></code>: 裸感受率<span class="math notranslate nohighlight">\(\chi_0(\mathbf{q}, i\nu_m)\)</span>,
-形状<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">nd,</span> <span class="pre">nd)</span></code></p></li>
+形状は reduced スキームでは<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">nd,</span> <span class="pre">nd)</span></code>、general スキームでは
+<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb)</span></code>（全レイアウト）、または同一サイトの
+ペア空間で解き<code class="docutils literal notranslate"><span class="pre">chi_full</span></code>を指定しない計算ではコンパクトな
+<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">|P|,</span> <span class="pre">|P|)</span></code>と<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>
+（<a class="reference internal" href="#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>を参照）</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">freq_index</span></code>: 松原周波数インデックス</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">wavevector_unit</span></code>: k点ベクトル</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">wavevector_index</span></code>: 波数テーブル</p></li>
@@ -3330,8 +3334,9 @@ MYO と Kuroki の差は、型別頂点内容の厳密対角化による裁定�
 両ビルダーは一致します）。Eliashberg ローダー（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>）はこのタグで軌道
 インデックスを解釈します。2軌道系ではスピン軌道次元と orbital-pair 次元が
 一致（ともに<code class="docutils literal notranslate"><span class="pre">4</span></code>）し形状だけでは区別できないため、このタグが必須です。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span></code>: <strong>general</strong> スキームのみが書き出します。値は
-<code class="docutils literal notranslate"><span class="pre">&quot;acbd&quot;</span></code>で、4本の軌道脚を<code class="docutils literal notranslate"><span class="pre">(a,c)</span></code>（行）と<code class="docutils literal notranslate"><span class="pre">(b,d)</span></code>（列）の
+<li><p><code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span></code>: <strong>general</strong> スキームのみが書き出します。値は全レイアウトでは
+<code class="docutils literal notranslate"><span class="pre">&quot;acbd&quot;</span></code>、<a class="reference internal" href="#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>のコンパクトなレイアウトでは<code class="docutils literal notranslate"><span class="pre">&quot;pairs&quot;</span></code>です
+（<code class="docutils literal notranslate"><span class="pre">ndim</span></code>ではなくこの値を調べてください）。<code class="docutils literal notranslate"><span class="pre">&quot;acbd&quot;</span></code>は、4本の軌道脚を<code class="docutils literal notranslate"><span class="pre">(a,c)</span></code>（行）と<code class="docutils literal notranslate"><span class="pre">(b,d)</span></code>（列）の
 ペアとしてこの順序で格納していることを表します。reduced スキームの
 ファイルには付きません。これらの軸はスピン軌道<code class="docutils literal notranslate"><span class="pre">s*norb</span> <span class="pre">+</span> <span class="pre">a</span></code>であり4本の
 軌道脚ではないため、loader はスピンブロックを抽出して初めて軌道ペアの
@@ -3340,6 +3345,11 @@ MYO と Kuroki の差は、型別頂点内容の厳密対角化による裁定�
 できない）ファイルを、転置されたペアリング頂点を黙って構成する代わりに
 再生成を促して読み込み拒否するため、また将来レイアウトが変わった場合に
 誤読せず即座に失敗させるために存在します。</p></li>
+<li><p>同一サイトのペア空間で解いた general スキームの計算（<a class="reference internal" href="#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>）は、
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>でなければ<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、
+<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>をコンパクトなレイアウト<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>、形状
+<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">|P|,</span> <span class="pre">|P|)</span></code>で書き出します。<a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">コンパクトなペア空間レイアウト（general FLEX）</span></a>を参照
+してください。</p></li>
 </ul>
 </section>
 <section id="sigma-npz">
@@ -3659,6 +3669,18 @@ CPU（numpy）実行へフォールバックします（結果は同一）。化
 使用。GPU 実行時は無視されます。複数の計算を同時に走らせる場合は
 小さめの値に設定してください。1 以外の値では結果が末尾の桁で
 変わることがあります。下の Tips の「多コアの CPU」も参照してください。</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flex_pair_space</span></code></p></td>
+<td><p>str</p></td>
+<td><p>&quot;auto&quot;</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>のみ。<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>（デフォルト）は、軌道が
+複数のサイトをなす場合（<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>、または<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>による
+畳み込み）に、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>と<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>が
+なければ同一サイトの軌道ペア上で解きます。結果は全空間の計算と丸め誤差の
+範囲で一致し、<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>でなければ感受率の
+アーカイブはコンパクトなレイアウトで書き出されます。<code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code>は全
+<span class="math notranslate nohighlight">\(n_\mathrm{orb}^2\)</span>ペア上で解きます。大文字小文字は区別せず、それ以外の
+値は拒否されます。<a class="reference internal" href="#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>を参照してください。</p></td>
 </tr>
 </tbody>
 </table>
@@ -4097,8 +4119,196 @@ FLEX converged after 62 iterations
 されます）。格子情報・トランスファー・相互作用ファイルは同一で、結果も
 一致します。</p>
 </section>
+<section id="general-flex">
+<span id="flex-pair-space"></span><h2><span class="section-number">6.1.10. </span>同一サイトのペア空間（複数サイトの general FLEX）<a class="headerlink" href="#general-flex" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>の FLEX は、軌道ペア<span class="math notranslate nohighlight">\((a, b)\)</span>全
+<span class="math notranslate nohighlight">\(n_\mathrm{orb}^2\)</span>個からなる粒子–正孔空間で計算します。裸および dressed
+な感受率、RPA の求解、有効相互作用<span class="math notranslate nohighlight">\(V_\mathrm{eff}\)</span>とその実空間表現は、
+いずれもこのペアを添字とする行列です。軌道が複数のサイトに属する場合、
+（ボンドチャネルなしの）general 経路の相互作用は、2つの軌道が同じサイトにある
+ペアにしか作用しません。オンサイトの行はそのようなペアを結合し、サイト間の行は
+密度部分を通じてペア<span class="math notranslate nohighlight">\((a, a)\)</span>に作用しますが、これも同一サイトのペアです。
+したがって自己無撞着計算は同一サイトのペアの集合<span class="math notranslate nohighlight">\(P\)</span>の上で閉じ、FLEX は
+デフォルトで<span class="math notranslate nohighlight">\(P\)</span>上で解きます。</p>
+<div class="admonition warning">
+<p class="admonition-title">警告</p>
+<p><strong>移行上の注意: 複数サイトおよび畳み込みの general FLEX の計算は、デフォルトで
+4軸のコンパクトなアーカイブを書き出すようになりました。</strong> そのような計算の
+<code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>は、6軸の
+<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb)</span></code>ではなく、同一サイトのペアのブロック
+<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">|P|,</span> <span class="pre">|P|)</span></code>を持ちます。general と reduced のレイアウトを
+<code class="docutils literal notranslate"><span class="pre">ndim</span> <span class="pre">==</span> <span class="pre">6</span></code>で見分けるスクリプトは、このファイルでも<strong>失敗しません</strong>。
+コンパクトと reduced のレイアウトはどちらも4軸なので、誤った要素を黙って足し合わせ
+ます。代わりに<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">==</span> <span class="pre">&quot;pairs&quot;</span></code>を調べてください。対処法:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>とすれば6軸のファイルを書き出し続けます。
+変わるのは書き出すファイルだけで、FLEX の計算そのもの（自己エネルギー、
+グリーン関数、出力されるすべての結果）は同じです。</p></li>
+<li><p>または<code class="docutils literal notranslate"><span class="pre">hwave.results.read_spin_charge</span></code>で読みます。どのレイアウトも
+扱えます。</p></li>
+<li><p>または下のように<code class="docutils literal notranslate"><span class="pre">pair_index</span></code>を使って密度ブロック
+<span class="math notranslate nohighlight">\(\chi_{(a,a),(b,b)}\)</span>を取り出します（サンプルスクリプト
+<code class="docutils literal notranslate"><span class="pre">plot_results.py</span></code>もこうしています）。</p></li>
+</ul>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="k">with</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"output/chiq_s.npz"</span><span class="p">)</span> <span class="k">as</span> <span class="n">z</span><span class="p">:</span>
+    <span class="n">chi</span> <span class="o">=</span> <span class="n">z</span><span class="p">[</span><span class="s2">"chiq_s"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="s2">"chi_orbital_layout"</span> <span class="ow">in</span> <span class="n">z</span><span class="o">.</span><span class="n">files</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">z</span><span class="p">[</span><span class="s2">"chi_orbital_layout"</span><span class="p">])</span> <span class="o">==</span> <span class="s2">"pairs"</span><span class="p">:</span>
+        <span class="c1"># compact: rows and columns are the orbital pairs of pair_index</span>
+        <span class="n">pairs</span> <span class="o">=</span> <span class="n">z</span><span class="p">[</span><span class="s2">"pair_index"</span><span class="p">]</span>
+        <span class="n">dens</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">pairs</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="n">pairs</span><span class="p">[:,</span> <span class="mi">1</span><span class="p">])</span>  <span class="c1"># the pairs (a, a), a ascending</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">chi</span><span class="p">[:,</span> <span class="p">:,</span> <span class="n">dens</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">dens</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]]</span>
+    <span class="k">elif</span> <span class="n">chi</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">6</span><span class="p">:</span>
+        <span class="c1"># full general layout [l, q, a, a', b, b']</span>
+        <span class="n">a</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">chi</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">chi</span><span class="p">[:,</span> <span class="p">:,</span> <span class="n">a</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">a</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:],</span> <span class="n">a</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]]</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="c1"># reduced layout (nmat, nvol, 2*norb, 2*norb): spin-inflated,</span>
+        <span class="c1"># block-diagonal in spin with axes s*norb + a; take one spin block</span>
+        <span class="n">norb</span> <span class="o">=</span> <span class="n">chi</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">//</span> <span class="mi">2</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">chi</span><span class="p">[:,</span> <span class="p">:,</span> <span class="p">:</span><span class="n">norb</span><span class="p">,</span> <span class="p">:</span><span class="n">norb</span><span class="p">]</span>
+<span class="c1"># x[l, q, a, b] = chi_{(a,a),(b,b)}; the orbital sum is x.sum(axis=(-2, -1))</span>
+</pre></div>
+</div>
+<p>畳み込んだ計算を<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>で読む場合、<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>なしの全
+レイアウトのアーカイブはコンパクトなものとは異なる扱いになります。
+<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-pair-space-archives"><span class="std std-ref">コンパクトな FLEX アーカイブ（同一サイトのペア空間）</span></a>の注を参照してください。</p>
+</div>
+<p><strong>適用条件。</strong> 入力を変えなくても、次の場合にこの制限が使われます。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;FLEX&quot;</span></code>が general スキーム（<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>、
+または<code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>に解決された<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>）で、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>も
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>も指定しない場合で、かつ</p></li>
+<li><p><span class="math notranslate nohighlight">\(P\)</span>が全ペアの集合より小さい場合。これは<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">orbital_site</span></code>が
+複数のサイトを宣言する場合、または<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>で単位胞を畳み込む場合です。
+畳み込みでは各軌道のコピーがそれぞれ独立したサイトになります（コピー番号と
+<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>のラベルの組。キーがなければコピーごとに1サイト）。</p></li>
+</ul>
+<p>CPU と GPU の経路、一様な松原グリッドと IR 基底、<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>の
+いずれにも対応します。このときログに INFO 行
+<code class="docutils literal notranslate"><span class="pre">general</span> <span class="pre">FLEX:</span> <span class="pre">pair</span> <span class="pre">space</span> <span class="pre">restricted</span> <span class="pre">to</span> <span class="pre">n</span> <span class="pre">of</span> <span class="pre">N</span> <span class="pre">pairs</span> <span class="pre">(same-site)</span></code>が1行出ます。
+安全策として、ソルバーはスピンと電荷の相互作用行列および2次の因子が
+<span class="math notranslate nohighlight">\(P \times P\)</span>の内側にあることを確認します。<span class="math notranslate nohighlight">\(P\)</span>の外のペアに及ぶ要素が
+あれば、全ペアで解き、WARNING（<code class="docutils literal notranslate"><span class="pre">general</span> <span class="pre">FLEX:</span> <span class="pre">the</span> <span class="pre">interaction</span> <span class="pre">reaches</span> <span class="pre">pairs</span> <span class="pre">outside</span>
+<span class="pre">the</span> <span class="pre">same-site</span> <span class="pre">set</span> <span class="pre">...</span></code>）を出します。項が落とされることはありません。
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;full&quot;</span></code>で制限を無効にできます（<a class="reference internal" href="#flex-params"><span class="std std-ref">FLEX固有のパラメータ</span></a>を
+参照）。</p>
+<p>結果は全空間で解いた場合と丸め誤差の範囲で一致します。自己エネルギー、グリーン関数、
+<span class="math notranslate nohighlight">\(\mu\)</span>、占有数、エネルギー、<span class="math notranslate nohighlight">\(P\)</span>上の感受率、静的 RPA 極の指標
+（<a class="reference internal" href="#flex-onsite-rpa-pole"><span class="std std-ref">オンサイトの極のチェック</span></a>を参照。全空間のスペクトルは<span class="math notranslate nohighlight">\(P\)</span>上の
+スペクトルに厳密なゼロを加えたものなので、報告される指標は同じです）がそうです。</p>
+<p><strong>削減量。</strong> ペアを添字とする配列はおよそ<span class="math notranslate nohighlight">\((|P|/n_\mathrm{orb}^2)^2\)</span>倍、
+RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\mathrm{orb}^2)^3\)</span>倍に小さくなります。2軌道の
+サイトが2つあれば同一サイトのペアは16個中8個、5軌道のサイトが2つあれば100個中50個
+です。1台のワークステーション（CPU、numpy）で、単位胞あたり2サイト×2軌道
+（<code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">=</span> <span class="pre">[0,</span> <span class="pre">0,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>、<code class="docutils literal notranslate"><span class="pre">CellShape</span> <span class="pre">=</span> <span class="pre">[16,</span> <span class="pre">16,</span> <span class="pre">1]</span></code>）について
+測定した、<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>を書き出す4反復の計算の
+Python メモリのピーク（<code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code>）と1反復あたりの時間です。</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 42.1%" />
+<col style="width: 15.8%" />
+<col style="width: 21.1%" />
+<col style="width: 21.1%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>設定</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">Nmat</span></code></p></th>
+<th class="head"><p>メモリのピーク (MiB)</p></th>
+<th class="head"><p>1反復の時間 (s)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>デフォルト（コンパクトなアーカイブ）</p></td>
+<td><p>128</p></td>
+<td><p>404</p></td>
+<td><p>0.43</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code></p></td>
+<td><p>128</p></td>
+<td><p>877</p></td>
+<td><p>0.43</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;full&quot;</span></code></p></td>
+<td><p>128</p></td>
+<td><p>1257</p></td>
+<td><p>0.88</p></td>
+</tr>
+<tr class="row-odd"><td><p>デフォルト（コンパクトなアーカイブ）</p></td>
+<td><p>256</p></td>
+<td><p>749</p></td>
+<td><p>0.88</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code></p></td>
+<td><p>256</p></td>
+<td><p>1693</p></td>
+<td><p>0.87</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;full&quot;</span></code></p></td>
+<td><p>256</p></td>
+<td><p>2449</p></td>
+<td><p>1.78</p></td>
+</tr>
+</tbody>
+</table>
+<p>畳み込んだモデル（2軌道の1サイト、<code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">=</span> <span class="pre">[2,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>。畳み込み後は4軌道で
+同一サイトのペアは8個）でもメモリは同じ値で、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>での1反復は 0.98 s
+（全空間では 1.93 s）でした。<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>では反復のコストはデフォルトと
+同じで、計算の最後に全空間のバブル1回分（<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>で約 1.1 s）と全サイズの
+配列のメモリが加わります。</p>
+<p><strong>コンパクトなアーカイブ。</strong> 制限して解いた計算は、<code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>、
+<code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code>と結合した<code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>をコンパクトな
+レイアウトで書き出します。配列は<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb,</span> <span class="pre">norb)</span></code>ではなく
+<span class="math notranslate nohighlight">\(P \times P\)</span>ブロック、形状<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">|P|,</span> <span class="pre">|P|)</span></code>を持ちます。要素
+<code class="docutils literal notranslate"><span class="pre">[l,</span> <span class="pre">q,</span> <span class="pre">i,</span> <span class="pre">j]</span></code>は全レイアウトの要素<code class="docutils literal notranslate"><span class="pre">[l,</span> <span class="pre">q,</span> <span class="pre">a,</span> <span class="pre">a',</span> <span class="pre">b,</span> <span class="pre">b']</span></code>で、
+<code class="docutils literal notranslate"><span class="pre">(a,</span> <span class="pre">a')</span> <span class="pre">=</span> <span class="pre">pair_index[i]</span></code>、<code class="docutils literal notranslate"><span class="pre">(b,</span> <span class="pre">b')</span> <span class="pre">=</span> <span class="pre">pair_index[j]</span></code>です。アーカイブ自身が
+<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">pair_index</span></code>、<code class="docutils literal notranslate"><span class="pre">pair_site_labels</span></code>、
+<code class="docutils literal notranslate"><span class="pre">norb</span></code>、<code class="docutils literal notranslate"><span class="pre">pair_space_version</span></code>でそれを示します（<a class="reference internal" href="../../rpa/filespecification/outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">コンパクトなペア空間レイアウト（general FLEX）</span></a>を
+参照）。その他のメンバーは変わりません。<span class="math notranslate nohighlight">\(P \times P\)</span>の外の成分はゼロでは
+なく、計算されていないだけです。全レイアウトを得るためにブロックをゼロで埋めないで
+ください。</p>
+<p><strong>全レイアウトの出力。</strong> <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>とすると、最後の反復の
+後に全空間の感受率を再構成し、従来どおり全レイアウトでアーカイブを書き出します。
+再構成は厳密です。最終的なグリーン関数から全空間の<span class="math notranslate nohighlight">\(\chi_0\)</span>を1回計算し、
+dressed な感受率は<span class="math notranslate nohighlight">\(P\)</span>上の解から</p>
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
+<span class="eqno">(6.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[\chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
+\chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:}\]</div>
+<p>で求めます。スピンチャネルでは<span class="math notranslate nohighlight">\(H = -U^s\)</span>、電荷チャネルでは
+<span class="math notranslate nohighlight">\(H = +U^c\)</span>です。<span class="math notranslate nohighlight">\(P \times P\)</span>ブロックは制限した計算のものと同じです。
+コストは計算の最後の全空間のバブル1回分と全サイズのメモリです（上の表）。
+<code class="docutils literal notranslate"><span class="pre">hwave</span></code>はこのキーを求解の前に読みます。値は真偽値でなければなりません。
+温度スイープ（<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>）ではすべての段で<code class="docutils literal notranslate"><span class="pre">chi_full</span></code>を同じにし、
+以前の版で始めたスイープを再開する前には、後段のスクリプトがすべての段で6軸の
+ファイルを前提とするなら<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>としてください（<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>を
+参照）。</p>
+<p><strong>コンパクトなアーカイブの読み込み。</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は静的（<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>と<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>）および動的
+（一様グリッドと IR ネイティブ）ソルバーでこれを読み、相互作用の局所性の分割に
+アーカイブのサイトラベルを使います。<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-pair-space-archives"><span class="std std-ref">コンパクトな FLEX アーカイブ（同一サイトのペア空間）</span></a>を参照して
+ください。畳み込んだ計算のアーカイブについての動作の変更もそこに記しています。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>は格納されたブロックを返し、<code class="docutils literal notranslate"><span class="pre">meta</span></code>に<code class="docutils literal notranslate"><span class="pre">pair_index</span></code>と
+<code class="docutils literal notranslate"><span class="pre">pair_site_labels</span></code>を入れます。<code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>、<code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>、
+スキャンは全レイアウトと同様に動作します。<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>と<code class="docutils literal notranslate"><span class="pre">chiq</span></code>の生の
+エクスポートと<code class="docutils literal notranslate"><span class="pre">density_block</span></code>には全レイアウトが必要です
+（<a class="reference internal" href="../../howtouse/ho-index.html"><span class="doc">基本的な使用方法</span></a>の読み込みの項を参照）。</p></li>
+<li><p>RPA ソルバーはコンパクトな<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>を<code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>として受け付けません。
+<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>で書き出してください。</p></li>
+<li><p>以前の H-wave は、ブロックを誤読せず、未知のレイアウトまたは配列の形状で停止します。</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.solver.flex.FLEX</span></code>ソルバーを Python スクリプトから直接使う場合は、
+<code class="docutils literal notranslate"><span class="pre">chi_full</span></code>を<code class="docutils literal notranslate"><span class="pre">solve()</span></code>の<strong>前に</strong>知らせる必要があります。
+<code class="docutils literal notranslate"><span class="pre">solver.check_output_paths(info_outputfile)</span></code>を呼ぶ（<code class="docutils literal notranslate"><span class="pre">hwave</span></code>と同じく
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>を読みます）か、<code class="docutils literal notranslate"><span class="pre">solve()</span></code>の前に<code class="docutils literal notranslate"><span class="pre">solver.chi_full</span> <span class="pre">=</span> <span class="pre">True</span></code>と
+してください。<code class="docutils literal notranslate"><span class="pre">save_results</span></code>の時点で設定しても WARNING とともに無視され、
+コンパクトなレイアウトが書き出されます。属性
+<code class="docutils literal notranslate"><span class="pre">chi_pair_space</span></code>がメモリ上の結果のレイアウトを示します。<code class="docutils literal notranslate"><span class="pre">None</span></code>なら全
+レイアウト、それ以外ならコンパクトなブロックのペア空間です。</p>
+</section>
 <section id="tips">
-<span id="flex-tips"></span><h2><span class="section-number">6.1.10. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
+<span id="flex-tips"></span><h2><span class="section-number">6.1.11. </span>Tips<a class="headerlink" href="#tips" title="Link to this heading">¶</a></h2>
 <ul>
 <li><p><strong>収束しない場合</strong>: SCFループが収束しない場合は、<code class="docutils literal notranslate"><span class="pre">Mix</span></code>を小さくする
 (例: 0.1 や 0.05)か、温度を上げてみてください。磁気不安定性に近い
@@ -4163,7 +4373,7 @@ BLAS を 1 スレッドに固定するので、自分で<code class="docutils li
 </ul>
 </section>
 <section id="id52">
-<h2><span class="section-number">6.1.11. </span>実装の詳細と制限事項<a class="headerlink" href="#id52" title="Link to this heading">¶</a></h2>
+<h2><span class="section-number">6.1.12. </span>実装の詳細と制限事項<a class="headerlink" href="#id52" title="Link to this heading">¶</a></h2>
 <section id="id53">
 <h3>対応する相互作用型<a class="headerlink" href="#id53" title="Link to this heading">¶</a></h3>
 <p>FLEXソルバーは以下の相互作用型に対応しています:</p>
@@ -4237,8 +4447,8 @@ q非依存な相互作用<span class="math notranslate nohighlight">\(W(\mathbf{
 現在のサンプルはすべてこのケースです。</p>
 <p><strong>長距離相互作用</strong> (非零の<code class="docutils literal notranslate"><span class="pre">(rx,</span> <span class="pre">ry,</span> <span class="pre">rz)</span></code>を含む場合):</p>
 <p>FFT変換により自動的にq依存の相互作用となります:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
-<span class="eqno">(6.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
+<span class="eqno">(6.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
 <p>例えば、最近接サイト間のクーロン相互作用を含める場合は、
 相互作用ファイルに<code class="docutils literal notranslate"><span class="pre">(1,0,0)</span></code>や<code class="docutils literal notranslate"><span class="pre">(0,1,0)</span></code>等の格子ベクトルを持つ
 エントリを追加します。</p>
@@ -4257,8 +4467,8 @@ q非依存な相互作用<span class="math notranslate nohighlight">\(W(\mathbf{
 <span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma',\alpha\sigma,\beta\sigma'}\)</span>
 を2体の縮約形式<span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma'}\)</span>に変換します。</p>
 <p>具体的には、同一スピン成分と異スピン成分に分離されます:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
-<span class="eqno">(6.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-15">
+<span class="eqno">(6.16)<a class="headerlink" href="#equation-flex-tutorial-tu-index-15" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
 U_c &amp;= W_{\mathrm{cross}} + W_{\mathrm{same}}\end{split}\]</div>
 <p>ここで<span class="math notranslate nohighlight">\(W_{\mathrm{same}}\)</span>は同一スピン間、
 <span class="math notranslate nohighlight">\(W_{\mathrm{cross}}\)</span>は異スピン間の相互作用です。</p>
@@ -4336,8 +4546,9 @@ U_c &amp;= W_{\mathrm{cross}} + W_{\mathrm{same}}\end{split}\]</div>
 <li class="toctree-l3"><a class="reference internal" href="#flex-params">6.1.7. FLEX固有のパラメータ</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#id43">6.1.8. サンプル 3: 鉄系超伝導体2軌道モデル</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#b-general">6.1.9. サンプル 3b: 完全頂点（general）版</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#tips">6.1.10. Tips</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id52">6.1.11. 実装の詳細と制限事項</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#general-flex">6.1.10. 同一サイトのペア空間（複数サイトの general FLEX）</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#tips">6.1.11. Tips</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id52">6.1.12. 実装の詳細と制限事項</a></li>
 </ul>
 </li>
 </ul>

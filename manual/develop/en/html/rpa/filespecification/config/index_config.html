@@ -231,7 +231,12 @@ The key is case-insensitive in <code class="docutils literal notranslate"><span 
 Integer array (default value is <code class="docutils literal notranslate"><span class="pre">[</span></code> Lx, Ly, Lz <code class="docutils literal notranslate"><span class="pre">]</span></code>)</p>
 <p><strong>Description :</strong>
 This parameter specifies the shape of the sublattice Bx, By, Bz.
-The key is case-insensitive in <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> (<code class="docutils literal notranslate"><span class="pre">SUBSHAPE</span></code> is read as <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>); giving it more than once with different capitalization is an error.</p>
+The key is case-insensitive in <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> (<code class="docutils literal notranslate"><span class="pre">SUBSHAPE</span></code> is read as <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>); giving it more than once with different capitalization is an error.
+In general FLEX (without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> and bond channels) each
+fold copy of an orbital is a site of its own, so a folded run solves on
+the same-site pair space and writes compact susceptibility archives by
+default (see
+<code class="docutils literal notranslate"><span class="pre">flex_pair_space</span></code> below and <code class="docutils literal notranslate"><span class="pre">chi_full</span></code> in <code class="docutils literal notranslate"><span class="pre">file.output</span></code>).</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">T</span></code></p>
 <p><strong>Type :</strong>
@@ -377,6 +382,9 @@ result depend on the choice of unit cell when the orbitals are different
 sites, so a warning names the <code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">=</span> <span class="pre">0</span></code> inter-orbital rows when the key is
 absent; for an atomic multi-orbital model declare all orbitals on one site
 (e.g. <code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">=</span> <span class="pre">[0,</span> <span class="pre">0]</span></code>).</p>
+<p>With several sites, general FLEX solves on the same-site pair space and
+writes compact susceptibility archives by default; see
+<code class="docutils literal notranslate"><span class="pre">flex_pair_space</span></code> below and <code class="docutils literal notranslate"><span class="pre">chi_full</span></code> in <code class="docutils literal notranslate"><span class="pre">file.output</span></code>.</p>
 <p>Not affected: the bond-resolved paths (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>,
 <code class="docutils literal notranslate"><span class="pre">transverse_bond_channels</span></code>), which resolve the exchange of every bond,
 the in-cell ones included, and the Hartree-Fock self-energy of
@@ -972,6 +980,29 @@ number of iterations (9 without and 11 with <code class="docutils literal notran
 <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-second-order-tutorial"><span class="std std-ref">FLEX tutorial</span></a> for what to do when a
 run that converged before does not.</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_pair_space</span></code></p>
+<p><strong>Type :</strong>
+String (default value is <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>; FLEX mode with
+<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> only)</p>
+<p><strong>Description :</strong>
+The pair space of the general FLEX solve. <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> solves on the set
+<span class="math notranslate nohighlight">\(P\)</span> of same-site orbital pairs (both orbitals on the same site and,
+under <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> folding, in the same fold copy) when <span class="math notranslate nohighlight">\(P\)</span> is
+smaller than the set of all <span class="math notranslate nohighlight">\(n_\mathrm{orb}^2\)</span> pairs, that is when
+<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> declares several sites or the cell is folded. It applies
+without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> and without
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>; those runs, and runs whose orbitals are
+all on one site, solve on all pairs. The results equal the full-space run
+to round-off; the arrays over pairs shrink by about
+<span class="math notranslate nohighlight">\((|P|/n_\mathrm{orb}^2)^2\)</span> and the RPA solve by about
+<span class="math notranslate nohighlight">\((|P|/n_\mathrm{orb}^2)^3\)</span>. When an interaction entry reaches a
+pair outside <span class="math notranslate nohighlight">\(P\)</span>, the run solves on all pairs with a WARNING.
+<code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> always solves on all pairs. The value is read
+case-insensitively; any other value is refused. A restricted run writes
+its susceptibility archives in the compact layout of
+<a class="reference internal" href="../outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">Compact pair-space layout (general FLEX)</span></a> unless <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>. See
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a>.</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code></p>
 <p><strong>Type :</strong>
 Integer, List of Integers, or String (default value is <code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>)</p>
@@ -1383,7 +1414,10 @@ String</p>
 This parameter specifies the filename of the pre-calculated irreducible susceptibility
 <span class="math notranslate nohighlight">\(\chi_0(\vec{q})\)</span> to be used for the calculation of the susceptibility matrix.
 The input file is in NumPy binary format that corresponds to the output format of
-<code class="docutils literal notranslate"><span class="pre">chi0q</span></code> in <code class="docutils literal notranslate"><span class="pre">file.output</span></code> section.</p>
+<code class="docutils literal notranslate"><span class="pre">chi0q</span></code> in <code class="docutils literal notranslate"><span class="pre">file.output</span></code> section. A compact <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> written by a
+general FLEX run on the same-site pair space
+(<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>) is refused; write it with
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> in that FLEX run.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">trans_mod</span></code></p>
 <p><strong>Type :</strong>
@@ -1479,6 +1513,20 @@ String</p>
 This parameter specifies the name of the file to store the susceptibility matrix
 <span class="math notranslate nohighlight">\(\chi(\vec{q})\)</span>.
 If it is not set, no output will be generated.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chi_full</span></code></p>
+<p><strong>Type :</strong>
+Boolean (default value is <code class="docutils literal notranslate"><span class="pre">false</span></code>; FLEX mode only)</p>
+<p><strong>Description :</strong>
+For a general FLEX run on the same-site pair space (<code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
+<span class="pre">flex_pair_space</span></code>), <code class="docutils literal notranslate"><span class="pre">true</span></code> rebuilds the full susceptibilities after the
+last iteration and writes <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq_c</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq</span></code>
+in the full orbital layout. The rebuild is exact and costs one full
+<span class="math notranslate nohighlight">\(\chi_0\)</span> and the full-size memory at the end of the run. With
+<code class="docutils literal notranslate"><span class="pre">false</span></code> such a run writes the compact layout of
+<a class="reference internal" href="../outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">Compact pair-space layout (general FLEX)</span></a>. Runs on all pairs always write the full
+layout. The key is matched case-insensitively and the value must be a
+boolean. See <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a>.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p>
 <p><strong>Type :</strong>

@@ -203,7 +203,11 @@ Eliashberg 方程式を、ひとつの<span class="math notranslate nohighlight"
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">SubShape</span></code></p>
 <p><strong>形式 :</strong> int array型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">[</span></code> Lx, Ly, Lz <code class="docutils literal notranslate"><span class="pre">]</span></code>)</p>
-<p><strong>説明 :</strong> 副格子の形状 Bx, By, Bz を指定します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>ではこのキーの大文字・小文字を区別しません（<code class="docutils literal notranslate"><span class="pre">SUBSHAPE</span></code>は<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。</p>
+<p><strong>説明 :</strong> 副格子の形状 Bx, By, Bz を指定します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>ではこのキーの大文字・小文字を区別しません（<code class="docutils literal notranslate"><span class="pre">SUBSHAPE</span></code>は<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
+general FLEX（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>とボンドチャネルなし）では各軌道の
+コピーがそれぞれ独立したサイトなので、畳み込んだ計算はデフォルトで同一サイトの
+ペア空間で解き、コンパクトな感受率のアーカイブを書き出します（下の
+<code class="docutils literal notranslate"><span class="pre">flex_pair_space</span></code>と<code class="docutils literal notranslate"><span class="pre">file.output</span></code>の<code class="docutils literal notranslate"><span class="pre">chi_full</span></code>を参照）。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">T</span></code></p>
 <p><strong>形式 :</strong> float型 (デフォルトは0)</p>
@@ -315,6 +319,9 @@ ring、FLEX の general（バーテックスと2次）、ボンド分解しな�
 サイトである場合には結果が単位胞の取り方に依存するため、キーがない場合は
 <code class="docutils literal notranslate"><span class="pre">R</span> <span class="pre">=</span> <span class="pre">0</span></code>の軌道間の行を挙げて警告します。原子の多軌道模型では全軌道を1つの
 サイトに宣言してください（例:<code class="docutils literal notranslate"><span class="pre">orbital_site</span> <span class="pre">=</span> <span class="pre">[0,</span> <span class="pre">0]</span></code>）。</p>
+<p>サイトが複数ある場合、general FLEX はデフォルトで同一サイトのペア空間で解き、
+コンパクトな感受率のアーカイブを書き出します。下の<code class="docutils literal notranslate"><span class="pre">flex_pair_space</span></code>と
+<code class="docutils literal notranslate"><span class="pre">file.output</span></code>の<code class="docutils literal notranslate"><span class="pre">chi_full</span></code>を参照してください。</p>
 <p>影響を受けないもの: ボンド分解の経路（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>、
 <code class="docutils literal notranslate"><span class="pre">transverse_bond_channels</span></code>）は、単位胞内のものも含めすべてのボンドの交換を
 分解して扱います。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>の Hartree-Fock 自己エネルギーは
@@ -854,6 +861,26 @@ SCF の経路は変わり得ます。2軌道の自己無撞着
 これは1例の観測であって保証ではありません。以前収束していた計算が
 収束しなくなった場合の対処は<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-second-order-tutorial"><span class="std std-ref">FLEX チュートリアル</span></a>を参照してください。</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_pair_space</span></code></p>
+<p><strong>形式 :</strong>
+str型（デフォルトは<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>。FLEX モードで<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>の
+場合のみ）</p>
+<p><strong>説明 :</strong>
+general FLEX の求解に使うペア空間です。<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>は、同一サイトの軌道ペア
+（2つの軌道が同じサイトにあり、<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>で畳み込む場合は同じコピーにも
+あるペア）の集合<span class="math notranslate nohighlight">\(P\)</span>が全<span class="math notranslate nohighlight">\(n_\mathrm{orb}^2\)</span>ペアより小さいとき、
+すなわち<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>が複数のサイトを宣言するか単位胞を畳み込むときに、
+<span class="math notranslate nohighlight">\(P\)</span>上で解きます。<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>と
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>がない場合に適用され、それらの計算と、全軌道が
+1サイトにある計算は全ペアで解きます。結果は全空間の計算と丸め誤差の範囲で
+一致し、ペアを添字とする配列はおよそ<span class="math notranslate nohighlight">\((|P|/n_\mathrm{orb}^2)^2\)</span>倍、
+RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\mathrm{orb}^2)^3\)</span>倍に小さくなります。
+相互作用の要素が<span class="math notranslate nohighlight">\(P\)</span>の外のペアに及ぶ場合は、WARNING を出して全ペアで
+解きます。<code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code>は常に全ペアで解きます。値の大文字小文字は区別せず、
+それ以外の値は拒否されます。制限して解いた計算は、<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span>
+<span class="pre">true</span></code>でなければ感受率のアーカイブを<a class="reference internal" href="../outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">コンパクトなペア空間レイアウト（general FLEX）</span></a>のコンパクトな
+レイアウトで書き出します。<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>を参照してください。</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code></p>
 <p><strong>形式 :</strong> int型, list型, または str型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>)</p>
 <p><strong>説明 :</strong> 感受率行列<span class="math notranslate nohighlight">\(\chi(\vec{q})\)</span>を計算する松原振動数のインデックスを指定します。指定方法は以下のいずれかです。</p>
@@ -1136,7 +1163,10 @@ IR 基底にフィットさせた際の、成分ごとの相対残差の拒否�
 <p><strong>形式 :</strong> str型</p>
 <p><strong>説明 :</strong> 計算済みの既約感受率<span class="math notranslate nohighlight">\(\chi_0(\vec{q})\)</span>を利用して感受率を計算する場合に利用します。既約感受率のデータを格納したファイルの名前を指定します。
 ファイルは Numpy zip 形式です。
-<code class="docutils literal notranslate"><span class="pre">file.output</span></code>の<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>の出力ファイル形式に対応しています。</p>
+<code class="docutils literal notranslate"><span class="pre">file.output</span></code>の<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>の出力ファイル形式に対応しています。
+同一サイトのペア空間で解いた general FLEX の計算が書き出したコンパクトな
+<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>（<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>）は拒否されます。その FLEX の
+計算で<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>として書き出してください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">trans_mod</span></code></p>
 <p><strong>形式 :</strong> str型</p>
@@ -1194,6 +1224,17 @@ IR 基底にフィットさせた際の、成分ごとの相対残差の拒否�
 <li><p><code class="docutils literal notranslate"><span class="pre">chiq</span></code></p>
 <p><strong>形式 :</strong> str型</p>
 <p><strong>説明 :</strong> 感受率行列<span class="math notranslate nohighlight">\(\chi(\vec{q})\)</span>を出力するファイル名を指定します。このキーワードがない場合には情報は出力されません。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">chi_full</span></code></p>
+<p><strong>形式 :</strong> bool型（デフォルトは<code class="docutils literal notranslate"><span class="pre">false</span></code>。FLEXモードのみ）</p>
+<p><strong>説明 :</strong> 同一サイトのペア空間（<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">flex_pair_space</span></code>）で解く
+general FLEX の計算で<code class="docutils literal notranslate"><span class="pre">true</span></code>とすると、最後の反復の後に全空間の感受率を
+再構成し、<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_s</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq_c</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq</span></code>を全軌道
+レイアウトで書き出します。再構成は厳密で、計算の最後に全空間の
+<span class="math notranslate nohighlight">\(\chi_0\)</span>1回分と全サイズのメモリを要します。<code class="docutils literal notranslate"><span class="pre">false</span></code>ではそのような計算は
+<a class="reference internal" href="../outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">コンパクトなペア空間レイアウト（general FLEX）</span></a>のコンパクトなレイアウトで書き出します。全ペアで解く
+計算は常に全レイアウトで書き出します。キーの大文字小文字は区別せず、値は
+真偽値でなければなりません。<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>を参照してください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p>
 <p><strong>形式 :</strong> str型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">longitudinal_bond.npz</span></code>。FLEXモードのみ)</p>

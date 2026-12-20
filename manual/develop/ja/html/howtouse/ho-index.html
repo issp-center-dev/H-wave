@@ -244,6 +244,19 @@ shift-invert の方法を使った動的な計算はシードで追跡したブ�
 <code class="docutils literal notranslate"><span class="pre">meta</span></code>に読み込まず、<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>は極を報告せず、通常の RPA ソルバには
 チェックがありません。極より下の出力とこのチェック以前の出力にはこれらのキーは
 ありません。そのような点を<span class="math notranslate nohighlight">\(T_c\)</span>や相境界の解析に使わないでください。</p></li>
+<li><p><strong>コンパクトな FLEX アーカイブ。</strong> 同一サイトのペア空間で解いた general FLEX の
+計算（<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>）は、感受率を同一サイトのペアのブロックだけで
+書き出します（<a class="reference internal" href="../rpa/filespecification/outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">コンパクトなペア空間レイアウト（general FLEX）</span></a>）。このとき<code class="docutils literal notranslate"><span class="pre">read_chi0q</span></code>はその
+ブロック（<code class="docutils literal notranslate"><span class="pre">values</span></code>の形状は<code class="docutils literal notranslate"><span class="pre">(nfreq,</span> <span class="pre">nq,</span> <span class="pre">n,</span> <span class="pre">n)</span></code>）を返し、
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;chi_orbital_layout&quot;]</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">meta[&quot;pair_index&quot;]</span></code>（各行・列の
+軌道ペア）、<code class="docutils literal notranslate"><span class="pre">meta[&quot;pair_site_labels&quot;]</span></code>、<code class="docutils literal notranslate"><span class="pre">meta[&quot;pair_note&quot;]</span></code>（ブロックの
+1行の説明）を設定し、<code class="docutils literal notranslate"><span class="pre">nd</span></code>は<span class="math notranslate nohighlight">\(|P|\)</span>です。<code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>は
+最初の3つのキーを持ちます。密度のペア<span class="math notranslate nohighlight">\((a, a)\)</span>は常にブロックに含まれるので、
+スピンと電荷の感受率、<code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>、<code class="docutils literal notranslate"><span class="pre">q_path</span></code>、<code class="docutils literal notranslate"><span class="pre">on_grid</span></code>、スキャンは
+全レイアウトの場合と同じです。ブロックをゼロで埋めることはしません。4本の軌道脚を
+必要とする<code class="docutils literal notranslate"><span class="pre">density_block</span></code>と<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>・<code class="docutils literal notranslate"><span class="pre">chiq</span></code>のエクスポートは、FLEX
+計算を<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>でやり直すよう促して、コンパクトな
+アーカイブを拒否します（<code class="docutils literal notranslate"><span class="pre">spin_charge</span></code>のエクスポートは動作します）。</p></li>
 <li><p><strong>古いファイルと特別な計算。</strong> 規約の情報を持たない古い H-wave のファイルは
 ヒントつきで拒否されます。<code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>を指定すると、明示した仮定のもとで
 読み込み、その仮定を<code class="docutils literal notranslate"><span class="pre">meta[&quot;legacy_notes&quot;]</span></code>に記録します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が
