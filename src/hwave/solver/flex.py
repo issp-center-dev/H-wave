@@ -2095,9 +2095,11 @@ class FLEX(RPA):
                         "the same k-mesh and Matsubara grid. Regenerate "
                         "sigma_init at this Nmat/CellShape.".format(
                             sigma_init.shape, expected_uniform))
-                seed = np.array(sigma_init, dtype=np.complex128, copy=True)
                 if self.use_ir:
-                    seed = self._ir_sigma_init(seed)
+                    seed = self._ir_uniform_total_seed(
+                        sigma_init, green_info.get("sigma_init_envelope"))
+                else:
+                    seed = np.array(sigma_init, dtype=np.complex128, copy=True)
             # xp.asarray moves the (host-loaded) seed to the device under GPU
             # execution; on numpy it is a plain cast.
             if seed is None:
@@ -3662,7 +3664,12 @@ class FLEX(RPA):
         would fit the constant into the IR basis, which does not contain
         it). Only ``green_info`` changes: the solver keeps the
         node-resolved state (``sigma_static``, ``sigma_fluct``, ``sigma``,
-        ``green_kw``, ``chi_s``, ``chi_c``)."""
+        ``green_kw``, ``chi_s``, ``chi_c``).
+
+        This differs from the plain IR FLEX, which replaces ``self.sigma``,
+        ``self.green_kw`` and ``self.chi_*`` by their densified values: on
+        the Hartree-Fock run the node values stay on the solver, as the
+        equal-time density and a restart from the solved state need them."""
         axF, axB = self._ir_axF, self._ir_axB
         static = np.array(self.sigma_static, copy=True)
         fluct = self._ir_densify(self.sigma_fluct, axF, 1)
@@ -3707,8 +3714,7 @@ class FLEX(RPA):
         else:
             out = self._ir_sigma_init(np.array(fluct, dtype=np.complex128, copy=True))
         if out is None:
-            logger.warning("sigma_init: the fluctuation part starts from zero on the IR "
-                           "nodes; the static part (sigma_static) of the split seed is kept")
+            logger.warning(self._SPLIT_SEED_ZERO_FLUCT)
             return zeros
         return np.array(out, dtype=np.complex128, copy=True)
 
@@ -4688,9 +4694,34 @@ class FLEX(RPA):
                 np.array(sigma_init, dtype=np.complex128, copy=True), meta, beta)
         from hwave.solver import flex_hf
         static, fluct = flex_hf.validate_split_seed(env, tuple(np.shape(sigma_init)))
-        fluct = self._ir_sigma_init_native(fluct, meta, beta)
+        return self._ir_split_total(static, self._ir_sigma_init_native(fluct, meta, beta))
+
+    def _ir_uniform_total_seed(self, sigma_init, env):
+        """The seed of a FLEX run without ``flex_hartree_fock`` on the IR
+        basis from a uniform-grid ``sigma_init``. A total archive is fitted
+        from the uniform grid (:meth:`_ir_sigma_init`); a split archive has
+        only its ``sigma_fluct`` fitted and its frequency-independent
+        ``sigma_static`` added back (#400): the IR basis does not contain a
+        constant. Returns None to request the zero start (residual policy)."""
+        if env is None or getattr(env, "marker", None) != "split":
+            return self._ir_sigma_init(np.array(sigma_init, dtype=np.complex128, copy=True))
+        from hwave.solver import flex_hf
+        static, fluct = flex_hf.validate_split_seed(env, tuple(np.shape(sigma_init)))
+        return self._ir_split_total(static, self._ir_sigma_init(fluct))
+
+    #: the warning of a split seed whose fluctuation fit is refused under
+    #: sigma_init_on_error = "zero"
+    _SPLIT_SEED_ZERO_FLUCT = ("sigma_init: the fluctuation part starts from zero on the IR "
+                              "nodes; the static part (sigma_static) of the split seed is kept")
+
+    def _ir_split_total(self, static, fluct):
+        """``sigma_static + sigma_fluct`` on this run's nodes; ``fluct`` None
+        (its fit refused under ``sigma_init_on_error = "zero"``) keeps
+        ``sigma_static`` on every node, as the Hartree-Fock FLEX does."""
         if fluct is None:
-            return None
+            logger.warning(self._SPLIT_SEED_ZERO_FLUCT)
+            shape = (static.shape[0], self._ir_axF.n_freq) + tuple(static.shape[2:])
+            return np.array(np.broadcast_to(static, shape), dtype=np.complex128)
         return np.ascontiguousarray(static + fluct)
 
     @do_profile

@@ -789,6 +789,69 @@ class TestIrHfArchive(unittest.TestCase):
                                         gi2["sigma_init_ir"], 2.0)
         np.testing.assert_array_equal(same, f["sigma"])
 
+    def test_plain_ir_from_uniform_split_seed(self):
+        """A FLEX run without flex_hartree_fock on the IR basis seeded from
+        a uniform split archive: sigma_static (a planted c I included) is
+        kept exactly and only sigma_fluct is fitted from the uniform grid;
+        a fit of the total misses the constant."""
+        import numpy as np
+        f = _load(self.uniform)
+        c = 0.37
+        planted = f["sigma_static"] + c * np.eye(2)[None, None, None]
+        seed = os.path.join(self.d, "uniform_planted.npz")
+        np.savez(seed, **dict(f, sigma_static=planted, sigma=planted + f["sigma_fluct"]))
+        s, gi = _hf_solver({"IterationMax": 1, "flex_hartree_fock": False}, seed=seed)
+        with _quiet():
+            s.solve(gi, self.d)                   # builds the run's IR axis
+        got = s._ir_uniform_total_seed(gi["sigma_init"], gi["sigma_init_envelope"])
+        axF = s._ir_axF
+        fl = np.moveaxis(axF.eval_to_freq(axF.fit_from_uniform(
+            np.moveaxis(f["sigma_fluct"], 1, -1), s.nmat)), -1, 1)
+        np.testing.assert_array_equal(got, planted + fl)
+        # the control: the total fitted from the uniform grid
+        with _quiet():
+            old = s._ir_sigma_init(np.array(gi["sigma_init"]))
+        err = float(np.max(np.abs(old - (planted + fl))))
+        print("uniform total-fit control: max |error| on the nodes {:.3e}".format(err))
+        self.assertGreater(err, 1e-3)
+        # a total (non-split) uniform seed is fitted as before, bitwise
+        from hwave.solver import flex_hf
+        env = flex_hf.SigmaSeedEnvelope(sigma=gi["sigma_init"], sigma_static=None,
+                                        sigma_fluct=None, marker=None, ir_meta=None,
+                                        file_name="x")
+        with _quiet():
+            np.testing.assert_array_equal(
+                s._ir_uniform_total_seed(gi["sigma_init"], env),
+                s._ir_sigma_init(np.array(gi["sigma_init"], dtype=complex)))
+
+    def test_plain_ir_split_seed_zero_policy(self):
+        """sigma_init_on_error = 'zero' on a plain IR run from a split seed
+        (uniform, or IR-native on other nodes): sigma_fluct starts from zero
+        and sigma_static is kept on every node, as on the Hartree-Fock run."""
+        import numpy as np
+        from unittest import mock
+        for path, extra in ((self.uniform, {}), (self.native, dict(_NATIVE, T=0.4))):
+            with self.subTest(seed=os.path.basename(path)):
+                f = _load(path)
+                s, gi = _hf_solver(dict(extra, IterationMax=1, flex_hartree_fock=False,
+                                        sigma_init_on_error="zero"), seed=path)
+                with _quiet():
+                    s.solve(gi, self.d)
+                with mock.patch.object(s, "_sigma_seed_residual_ok", return_value=False), \
+                        self.assertLogs("hwave.solver.flex", level="WARNING") as logs:
+                    if "ir_freq_n" in f:
+                        got = s._ir_native_total_seed(gi["sigma_init"],
+                                                      gi["sigma_init_envelope"],
+                                                      gi["sigma_init_ir"], 1.0 / 0.4)
+                    else:
+                        got = s._ir_uniform_total_seed(gi["sigma_init"],
+                                                       gi["sigma_init_envelope"])
+                self.assertEqual(got.shape[1], s._ir_axF.n_freq)
+                np.testing.assert_array_equal(
+                    got, np.broadcast_to(f["sigma_static"], got.shape))
+                self.assertTrue(any("static part (sigma_static) of the split seed is kept"
+                                    in m for m in logs.output))
+
     def test_uniform_split_seed_on_ir(self):
         """A uniform split archive (a uniform Phase B run) seeds an IR run:
         the fluctuation part is fitted from the uniform grid, the static
