@@ -197,5 +197,162 @@ class TestIrHfRefusals(unittest.TestCase):
                                  "external field")
 
 
+# ---------------------------------------------------------------------------
+# The equal-time density matrix on the IR basis
+# ---------------------------------------------------------------------------
+
+def _ring(L, norb, seed=0):
+    """A complex-hopping ring: H0(k) = t e^{ik} + t^dag e^{-ik} + diag(eps)."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    t = 0.5 * (rng.normal(size=(norb, norb)) + 1j * rng.normal(size=(norb, norb)))
+    eps = np.diag(rng.normal(size=norb))
+    k = 2.0 * np.pi * np.arange(L) / L
+    return (t[None] * np.exp(1j * k)[:, None, None]
+            + t.conj().T[None] * np.exp(-1j * k)[:, None, None] + eps[None])
+
+
+def _sigma_fn(L, norb, seed=3, amp=0.4):
+    """A causal, k-dependent two-pole self-energy plus a Hermitian static
+    part: sigma(k, iw) = S(k) + sum_j B_j(k) B_j(k)^dag / (iw - E_j).
+    Returns ``(S, f)`` with ``f(iw) -> (nw, L, norb, norb)``."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    S = rng.normal(size=(L, norb, norb)) + 1j * rng.normal(size=(L, norb, norb))
+    S = 0.25 * (S + S.conj().swapaxes(-1, -2))
+    Bs = [amp * (rng.normal(size=(L, norb, norb)) + 1j * rng.normal(size=(L, norb, norb)))
+          for _ in range(2)]
+    Es = (-0.7, 0.9)
+
+    def f(iw):
+        out = np.broadcast_to(S, (iw.size,) + S.shape).astype(complex)
+        for B, E in zip(Bs, Es):
+            BB = B @ B.conj().swapaxes(-1, -2)
+            out = out + BB[None] / (iw[:, None, None, None] - E)
+        return out
+    return S, f
+
+
+def _green_at(H0, sigma_fn, mu, iw):
+    import numpy as np
+    norb = H0.shape[-1]
+    ginv = (iw[:, None, None, None] + mu) * np.eye(norb) - H0[None] - sigma_fn(iw)
+    return np.linalg.inv(ginv)[None]                 # (1, nw, L, norb, norb)
+
+
+@unittest.skipUnless(_HAVE_SPARSE_IR, "sparse-ir not installed")
+class TestEqualTimeDensityIr(unittest.TestCase):
+
+    L, norb, beta, mu, wmax, ir_tol = 8, 2, 4.0, 0.15, 30.0, 1.0e-8
+
+    def setUp(self):
+        import numpy as np
+        from hwave.solver.ir_axis import IRAxis
+        self.H0 = _ring(self.L, self.norb)
+        self.shape = (self.L, 1, 1)
+        self.ax = IRAxis(beta=self.beta, wmax=self.wmax, eps=self.ir_tol, statistics="F")
+        self.iw_ir = 1j * np.asarray(self.ax.freq_n) * np.pi / self.beta
+
+    def _uniform_iw(self, nmat):
+        import numpy as np
+        return 1j * (2 * np.arange(nmat) + 1 - nmat) * np.pi / self.beta
+
+    def test_density_ir_free(self):
+        import numpy as np
+        from hwave.solver import hartree_fock as hf
+        heff = hf.heff_eigenpairs(self.H0, np.zeros_like(self.H0))
+        G = _green_at(self.H0, lambda iw: np.zeros((iw.size,) + self.H0.shape), self.mu,
+                      self.iw_ir)
+        res = hf.equal_time_density_ir(G, self.ax, heff, self.mu, self.beta, self.shape)
+        e, U = heff
+        f = hf.masked_fermi(1.0 / self.beta, self.mu, e)
+        D_ref = np.einsum('kaj,kj,kbj->kab', U, f, U.conj())
+        rho_k_ref = np.swapaxes(D_ref, -1, -2)
+        np.testing.assert_allclose(res.rho_k, rho_k_ref, rtol=0, atol=1e-12)
+        rho_r_ref = np.fft.fftn(rho_k_ref.reshape(self.L, 1, 1, self.norb, self.norb),
+                                axes=(0, 1, 2), norm="forward").reshape(self.L, self.norb, self.norb)
+        np.testing.assert_allclose(res.rho_r, rho_r_ref, rtol=0, atol=1e-12)
+        self.assertAlmostEqual(res.n_per_spin, float(f.sum()), places=12)
+        self.assertFalse(res.rho_r.flags.writeable)
+        self.assertFalse(res.rho_k.flags.writeable)
+
+    def test_density_ir_matches_uniform(self):
+        import numpy as np
+        from hwave.solver import hartree_fock as hf
+        S, sig = _sigma_fn(self.L, self.norb)
+        heff = hf.heff_eigenpairs(self.H0, S)
+        res_ir = hf.equal_time_density_ir(_green_at(self.H0, sig, self.mu, self.iw_ir),
+                                          self.ax, heff, self.mu, self.beta, self.shape)
+        nmat = 4096
+        res_u = hf.equal_time_density(_green_at(self.H0, sig, self.mu, self._uniform_iw(nmat)),
+                                      heff, self.mu, self.beta, self.shape)
+        dev = float(np.max(np.abs(res_ir.rho_r - res_u.rho_r)))
+        print("IR vs uniform(Nmat=4096) max|d rho_r| =", dev)
+        self.assertLess(dev, 10 * self.ir_tol)
+        # the dynamic part is not negligible: the result differs from D_ref
+        res_ref = hf.equal_time_density_ir(
+            _green_at(self.H0, lambda iw: np.broadcast_to(S, (iw.size,) + S.shape), self.mu,
+                      self.iw_ir), self.ax, heff, self.mu, self.beta, self.shape)
+        self.assertGreater(float(np.max(np.abs(res_ir.rho_r - res_ref.rho_r))), 1e-3)
+
+    def test_density_ir_exact_single_orbital_poles(self):
+        """Single orbital, sigma = A/(iw - E): the exact density is the
+        Fermi-weighted residue sum of the two poles of G."""
+        import numpy as np
+        from hwave.solver import hartree_fock as hf
+        L, mu = 8, 0.1
+        H0 = _ring(L, 1, seed=2)
+        h = H0[:, 0, 0].real
+        A, E = 0.3, -0.4
+        disc = np.sqrt((h - mu - E) ** 2 + 4 * A)
+        wp = 0.5 * ((h - mu + E) + disc)
+        wm = 0.5 * ((h - mu + E) - disc)
+        rp, rm = (wp - E) / (wp - wm), (wm - E) / (wm - wp)
+        n_exact = float(np.sum(rp * hf.masked_fermi(1.0 / self.beta, 0.0, wp)
+                               + rm * hf.masked_fermi(1.0 / self.beta, 0.0, wm)))
+        heff = hf.heff_eigenpairs(H0, np.zeros_like(H0))
+        sig = lambda iw: (A / (iw - E))[:, None, None, None] * np.ones((1, L, 1, 1))
+        res = hf.equal_time_density_ir(_green_at(H0, sig, mu, self.iw_ir), self.ax, heff,
+                                       mu, self.beta, (L, 1, 1))
+        print("IR vs exact pole sum |dn| =", abs(res.n_per_spin - n_exact))
+        self.assertLess(abs(res.n_per_spin - n_exact), 10 * self.ir_tol * L)
+
+    def test_density_ir_closure_hermitian(self):
+        import numpy as np
+        from hwave.solver import hartree_fock as hf
+        # a frequency-independent self-energy: N is the Fermi sum of Heff exactly
+        S, sig = _sigma_fn(self.L, self.norb)
+        heff = hf.heff_eigenpairs(self.H0, S)
+        static = lambda iw: np.broadcast_to(S, (iw.size,) + S.shape)
+        res = hf.equal_time_density_ir(_green_at(self.H0, static, self.mu, self.iw_ir),
+                                       self.ax, heff, self.mu, self.beta, self.shape)
+        n_exact = float(hf.masked_fermi(1.0 / self.beta, self.mu, heff[0]).sum())
+        self.assertAlmostEqual(res.n_per_spin, n_exact, delta=1e-10)
+        # dynamic self-energy: Tr rho closes on n_per_spin and rho is Hermitian
+        res = hf.equal_time_density_ir(_green_at(self.H0, sig, self.mu, self.iw_ir),
+                                       self.ax, heff, self.mu, self.beta, self.shape)
+        self.assertAlmostEqual(float(np.real(np.trace(res.rho_k, axis1=1, axis2=2).sum())),
+                               res.n_per_spin, delta=1e-10)
+        np.testing.assert_allclose(res.rho_k, np.conj(np.swapaxes(res.rho_k, -1, -2)),
+                                   rtol=0, atol=1e-13)
+        self.assertLess(res.hermitian_deviation, 1e-8)
+
+    def test_density_ir_refusals(self):
+        import numpy as np
+        from hwave.solver import hartree_fock as hf
+        from hwave.solver.hartree_fock import NonFiniteError
+        heff = hf.heff_eigenpairs(self.H0, np.zeros_like(self.H0))
+        G = _green_at(self.H0, lambda iw: np.zeros((iw.size,) + self.H0.shape), self.mu,
+                      self.iw_ir)
+        with self.assertRaises(ValueError):        # wrong node count
+            hf.equal_time_density_ir(G[:, :-1], self.ax, heff, self.mu, self.beta, self.shape)
+        with self.assertRaises(ValueError):        # beta of another axis
+            hf.equal_time_density_ir(G, self.ax, heff, self.mu, 2 * self.beta, self.shape)
+        Gn = G.copy()
+        Gn[0, 0, 0, 0, 0] = np.nan
+        with self.assertRaises(NonFiniteError):
+            hf.equal_time_density_ir(Gn, self.ax, heff, self.mu, self.beta, self.shape)
+
+
 if __name__ == "__main__":
     unittest.main()
