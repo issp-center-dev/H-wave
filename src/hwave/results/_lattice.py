@@ -55,6 +55,14 @@ def _sc_param(run, name, default=_ABSENT, path=None):
         path=path or run.input_path, hint="write the key as {}".format(name))
 
 
+def refuse_duplicate_shape_keys(run):
+    """Refuse a run whose input wrote ``CellShape`` or ``SubShape`` in two
+    spellings, as hwave_sc does (UnsupportedLayoutError naming the input).
+    Every hwave_sc reader calls it before it reads any output."""
+    run._refuse_duplicate_shape("CellShape")
+    run._refuse_duplicate_shape("SubShape")
+
+
 @dataclasses.dataclass(frozen=True)
 class ScLattice:
     """The Geometry and the k mesh of a hwave_sc run.

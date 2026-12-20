@@ -265,18 +265,25 @@ class TestEigenvalues(unittest.TestCase):
         # a TOML with two spellings of one key: hwave_sc refuses it, and so
         # do the readers, with the layout error naming the input
         from hwave.results._lattice import sc_mesh
-        for extra in ("cellshape", "CELLSHAPE"):
-            def both(c, extra=extra):
-                c["mode"]["mode"] = "SC"      # [mode.param] stays exact-case
-                c["mode"]["param"][extra] = c["mode"]["param"]["CellShape"]
-            toml = _edit_toml(copy_fixture("sc_static"), both)
-            run = open_run(toml)
-            for call in (lambda: sc_mesh(run), lambda: run.param("CellShape"),
-                         lambda: read_pairing_gap(toml)):
-                with self.assertRaises(UnsupportedLayoutError) as cm:
-                    call()
-                self.assertIn("more than once", str(cm.exception))
-                self.assertIn(str(toml.name), str(cm.exception))
+        for mode in ("SC", "RPA"):
+            for key, extra in (("CellShape", "cellshape"), ("CellShape", "CELLSHAPE"),
+                               ("SubShape", "subshape"), ("SubShape", "SUBSHAPE")):
+                def both(c, mode=mode, key=key, extra=extra):
+                    c["mode"]["mode"] = mode
+                    c["mode"]["param"][extra] = c["mode"]["param"][key]
+                toml = _edit_toml(copy_fixture("sc_static"), both)
+                run = open_run(toml)
+                calls = [lambda: sc_mesh(run), lambda: read_pairing_gap(toml),
+                         lambda: read_pairing_eigenvalues(toml),
+                         lambda: read_pairing_eigenvalues(run)]
+                if mode == "SC":
+                    calls.append(lambda: run.param(key))
+                for call in calls:
+                    with self.subTest(mode=mode, key=key, extra=extra):
+                        with self.assertRaises(UnsupportedLayoutError) as cm:
+                            call()
+                        self.assertIn("more than once", str(cm.exception))
+                        self.assertIn(str(toml.name), str(cm.exception))
 
         def drop(c):
             del c["mode"]["param"]["CellShape"]
