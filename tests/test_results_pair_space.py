@@ -133,3 +133,18 @@ def test_export_spin_charge_compact(runs, tmp_path):
                    strict=True)
     with np.load(str(tmp_path / "z" / "arrays.npz")) as z:
         assert any(k.endswith("chi_s") for k in z.files)
+
+
+def test_mixed_compact_full_refused(runs):
+    """chi_s compact with chi_c full: two different runs, refused."""
+    import shutil
+    d = os.path.dirname(runs["compact"])
+    mixed = os.path.join(d, "mixed")
+    shutil.copytree(os.path.join(d, "compact"), mixed)
+    shutil.copy(os.path.join(d, "full", "chiq_c.npz"), os.path.join(mixed, "chiq_c.npz"))
+    toml = open(runs["compact"]).read().replace(os.path.join(d, "compact"), mixed)
+    tp = os.path.join(d, "mixed.toml")
+    open(tp, "w").write(toml)
+    with pytest.raises(ResultsError, match="different runs") as err:
+        results.read_spin_charge(tp)
+    assert "chi_orbital_layout" in str(err.value)

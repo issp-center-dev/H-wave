@@ -6089,10 +6089,11 @@ class FLEX(RPA):
         ``matmul(..., out=)`` rather than an expression temporary -- and then
         LENT to :func:`~hwave.solver.second_order.accumulate_batch` through
         its ``work`` argument, so the kernel allocates nothing of the batch
-        shape either (its own contract: the density-slot gathers and scatters
-        are strided views, and the only per-call allocation left is the
-        boolean mask of its finiteness checkpoint, a sixteenth of one batch
-        array, plus constant array-module buffering). That is the
+        shape either (its own contract: the density-slot gathers use index
+        arrays, so they are copies, but only of the density rows or columns,
+        at most ``1/norb`` of one batch array; the scatters write in place;
+        and the boolean mask of its finiteness checkpoint is a sixteenth of
+        one batch array, plus constant array-module buffering). That is the
         ``T_bytes = 2 nb nvol ndx^2 * 16`` budget of spec 2.5.
         """
         logger.debug(">>> FLEX._calc_veff_general")

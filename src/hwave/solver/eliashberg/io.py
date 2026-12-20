@@ -480,8 +480,9 @@ def _refuse_compact_archive(data, path, where):
     if "chi_orbital_layout" in data and str(data["chi_orbital_layout"]) == "pairs":
         raise ValueError(
             "'{}' is a compact pair-space archive (chi_orbital_layout = 'pairs') of a "
-            "non-spin-orbital general FLEX run; {} reads the full layout only. {}, or "
-            "use the archive of a spin-orbital run.".format(path, where, _CHI_FULL_HINT))
+            "non-spin-orbital general FLEX run; {} needs the archive of a spin-orbital "
+            "run. Use an archive written by a spin-orbital FLEX run, or run hwave_sc "
+            "without [mode] enable_spin_orbital to read this one.".format(path, where))
 
 
 def _archive_pair_space(input_dict, chi0q_mode, norb):
@@ -2070,7 +2071,16 @@ def _read_flex_chi_raw(input_dict, allow_ir=False, interactions=None,
         if "chi_orbital_layout" in data:
             layout = str(data["chi_orbital_layout"])
             if layout == "pairs":
-                # the compact pair-space block of general FLEX (#394)
+                # the compact pair-space block of general FLEX (#394); only
+                # the general (myo) scheme writes it
+                if chi_convention != "myo":
+                    raise ValueError(
+                        "FLEX chi file '{}' declares chi_orbital_layout='pairs' with "
+                        "chi_convention={!r}; a compact pair-space archive is written "
+                        "by the general scheme only (chi_convention='myo'). The file is "
+                        "inconsistent; {}.".format(path, chi_convention,
+                                                  _CHI_FULL_HINT[0].lower()
+                                                  + _CHI_FULL_HINT[1:]))
                 pair_spaces.append(load_pair_space_meta(data, path))
                 continue
             if layout != "acbd":

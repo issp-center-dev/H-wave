@@ -1018,7 +1018,8 @@ def accumulate_batch(out_b, chibar_b, l0, factors, work=None):
         out_b[:, :, ds, :] -= R
     if vp is not None:
         # A_v chibar B_v : sum_sig (-vpair[up,sig]) chibar[dens,dens] (-vpair[sig,up]).
-        # blk is a view and does not depend on sig.
+        # blk is an index-array gather (a copy of the density block), taken
+        # once because it does not depend on sig.
         blk = chibar_b[:, :, dd[0], dd[1]]                     # (nb, nvol, norb, norb)
         X = _carve(T1, (nb, nvol, norb, norb))
         Y = _carve(T2, (nb, nvol, norb, norb))

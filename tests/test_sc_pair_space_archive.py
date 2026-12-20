@@ -318,7 +318,51 @@ def test_spin_orbital_readers_refuse_compact(two_site):
     inp = _sc_input(d, files, compact, {"chi0q_mode": "flex", "flex_chiq": "chiq_s.npz"},
                     out=compact)
     inp["mode"]["enable_spin_orbital"] = True
-    with pytest.raises(ValueError, match="pair-space archive.*chi_full"):
-        io._load_flex_so(inp, 4, 4, 2, 1)
-    with pytest.raises(ValueError, match="pair-space archive.*chi_full"):
-        io._load_chi0q(inp, norb=4)
+    for call in (lambda: io._load_flex_so(inp, 4, 4, 2, 1),
+                 lambda: io._load_chi0q(inp, norb=4)):
+        with pytest.raises(ValueError, match="pair-space archive") as err:
+            call()
+        # chi_full cannot help on this route: the remedy is a spin-orbital
+        # archive or a run without enable_spin_orbital
+        assert "chi_full" not in str(err.value)
+        assert "enable_spin_orbital" in str(err.value)
+        assert "spin-orbital FLEX run" in str(err.value)
+
+
+def _copy_dir(src, dst):
+    import shutil
+    shutil.copytree(src, dst)
+    return dst
+
+
+def test_mixed_compact_full_refused(two_site, tmp_path):
+    """chi_s compact with chi_c full (two different runs) is refused by the
+    pre-reader and by the chi reader itself."""
+    from hwave.solver.eliashberg import io
+    d, files, compact, full = two_site
+    mixed = _copy_dir(compact, str(tmp_path / "mixed"))
+    import shutil
+    shutil.copy(os.path.join(full, "chiq_c.npz"), os.path.join(mixed, "chiq_c.npz"))
+    for eli in (STATIC, DYNAMIC):
+        with pytest.raises(ValueError, match="same run"):
+            sc.calc_eliashberg(_sc_input(d, files, mixed, eli,
+                                         out=str(tmp_path / "out")))
+    with pytest.raises(ValueError, match="same run"):
+        io._read_flex_chi_raw(_sc_input(d, files, mixed, STATIC))
+
+
+def test_compact_with_other_convention_refused(two_site, tmp_path):
+    """A compact archive is always a general (myo) one; any other
+    chi_convention is refused, naming the archive."""
+    from hwave.solver.eliashberg import io
+    d, files, compact, _ = two_site
+    bad = _copy_dir(compact, str(tmp_path / "bad"))
+    for name in ("chiq_s.npz", "chiq_c.npz"):
+        path = os.path.join(bad, name)
+        with np.load(path) as z:
+            m = {k: np.array(z[k]) for k in z.files}
+        m["chi_convention"] = np.array("kuroki")
+        np.savez(path, **m)
+    with pytest.raises(ValueError, match="chi_convention") as err:
+        io._read_flex_chi_raw(_sc_input(d, files, bad, STATIC))
+    assert "chiq_s.npz" in str(err.value)

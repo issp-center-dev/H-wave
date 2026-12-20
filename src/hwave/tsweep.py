@@ -510,6 +510,13 @@ def config_fingerprint(base, run_eli, base_dir="."):
     Geometry/Transfer/Coulomb/... file also invalidates the resume."""
     param = dict(base.get("mode", {}).get("param", {}))
     param.pop("T", None)                       # per-rung; excluded
+    # flex_pair_space (#394): the default "auto" written out fingerprints
+    # like the omitted key, so a sweep resumed with the default spelled out
+    # (or spelled in another case) is not refused; "full" stays distinct.
+    for k in [k for k in param if str(k).lower() == "flex_pair_space"]:
+        v = param[k]
+        if isinstance(v, str) and v.strip().lower() == "auto":
+            param.pop(k)
     # The raw g2_tail key is EXCLUDED from the hashed mapping: equivalent
     # spellings (omitted / true / "on" / differently-cased) must fingerprint
     # identically, so only the canonical resolved boolean below enters.

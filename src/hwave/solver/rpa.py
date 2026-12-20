@@ -2299,7 +2299,8 @@ class RPA:
                                       "longitudinal_bond_freq_batch",
                                       "longitudinal_bond_half_grid",
                                       "longitudinal_bond_store",
-                                      "flex_second_order")
+                                      "flex_second_order",
+                                      "flex_pair_space")
                           if k in self.param_mod]
             if _flex_only:
                 logger.warning(

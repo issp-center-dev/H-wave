@@ -476,6 +476,8 @@ class TestPoleIndicatorOnPairSpace:
             b = np.load(os.path.join(out_f, name + ".npz"))
             # the compact archive keeps every member of the full one (the
             # pole keys included) and adds the pair list
+            assert set(a.files) - set(b.files) == {
+                "pair_index", "pair_site_labels", "norb", "pair_space_version"}
             assert set(b.files) <= set(a.files)
             assert str(a["chi_orbital_layout"]) == "pairs"
             for k in b.files:

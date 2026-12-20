@@ -288,6 +288,11 @@ class TestPhaseBConfig(unittest.TestCase):
             self.assertIn(k, msgs[0])
         self.assertFalse(hasattr(s, "flex_hartree_fock"))
 
+    def test_flex_pair_space_is_ignored_with_a_warning_in_rpa(self):
+        with self.assertLogs("hwave.solver.rpa", level="WARNING") as cm:
+            _build({"flex_pair_space": "full"}, mode="RPA")
+        self.assertTrue(any("FLEX-only" in m and "flex_pair_space" in m for m in cm.output))
+
     def test_no_new_warning_for_legacy_inputs(self):
         logger = logging.getLogger("hwave.solver.flex")
         records = []

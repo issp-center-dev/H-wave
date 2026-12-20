@@ -610,6 +610,21 @@ def test_fingerprint_ignores_temperature_but_tracks_shape():
     assert ts.config_fingerprint(base, run_eli=True) != fp_a
 
 
+def test_fingerprint_normalises_the_default_flex_pair_space():
+    """Writing the default flex_pair_space = "auto" (any spelling) leaves the
+    fingerprint of a sweep that omits the key unchanged, so --resume keeps
+    working; "full" is a different setting and changes it."""
+    base = _valid_base()
+    fp = ts.config_fingerprint(base, run_eli=True)
+    for key, val in (("flex_pair_space", "auto"), ("FLEX_Pair_Space", " AUTO ")):
+        b = copy.deepcopy(base)
+        b["mode"]["param"][key] = val
+        assert ts.config_fingerprint(b, run_eli=True) == fp, (key, val)
+    b = copy.deepcopy(base)
+    b["mode"]["param"]["flex_pair_space"] = "full"
+    assert ts.config_fingerprint(b, run_eli=True) != fp
+
+
 # --- review follow-ups: fingerprint completeness, final-rung validation,
 #     NaN ladder, strict summary parsing (Codex Phase-1 on #64) --------------
 
