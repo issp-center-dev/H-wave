@@ -179,6 +179,7 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the shape of the lattice Lx, Ly, Lz.
+  The key is case-insensitive in ``hwave_sc`` and ``hwave_tsweep`` (``cellshape`` is read as ``CellShape``); giving it more than once with different capitalization is an error.
 
 - ``SubShape``
 
@@ -187,6 +188,7 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the shape of the sublattice Bx, By, Bz.
+  The key is case-insensitive in ``hwave_sc`` and ``hwave_tsweep`` (``SUBSHAPE`` is read as ``SubShape``); giving it more than once with different capitalization is an error.
 
 - ``T``
 

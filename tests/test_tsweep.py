@@ -1677,3 +1677,64 @@ def test_read_summary_rows_flag_named_in_another_column(tmp_path):
     rows = ts.read_summary_rows(str(p))
     assert [r["idx"] for r in rows] == [0, 1]
     assert [r["rpa_past_pole"] for r in rows] == [-1, -1]
+
+
+def test_preflight_shape_keys_case_insensitive():
+    # CellShape is read case-insensitively by hwave_sc, so the sweep's
+    # pre-flight accepts any spelling (#306) and refuses two of one key
+    base = _valid_base()
+    base["mode"]["param"]["cellshape"] = base["mode"]["param"].pop("CellShape")
+    ts.preflight(base, {"run_eliashberg": True})
+    assert "cellshape" in base["mode"]["param"]      # the caller's dict is kept
+    base["mode"]["param"]["CELLSHAPE"] = [2, 2, 1]
+    with pytest.raises(ValueError, match="more than once"):
+        ts.preflight(base, {"run_eliashberg": True})
+    # the other required fields keep their exact case
+    base = _valid_base()
+    base["mode"]["param"]["nmat"] = base["mode"]["param"].pop("Nmat")
+    with pytest.raises(ValueError, match="Nmat"):
+        ts.preflight(base, {"run_eliashberg": True})
+
+
+def test_resume_with_only_shape_key_case_changed(monkeypatch, tmp_path):
+    """CellShape / SubShape are case-insensitive keys, so a resume whose
+    input differs from the original only in their spelling is the same
+    sweep (#306): same fingerprint, no rerun."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    base["mode"]["param"]["SubShape"] = [1, 1, 1]
+    ts.run(base, base_dir=str(tmp_path))
+    mixed = copy.deepcopy(base)
+    param = mixed["mode"]["param"]
+    param["cellshape"] = param.pop("CellShape")
+    param["SUBSHAPE"] = param.pop("SubShape")
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    rows = ts.run(mixed, base_dir=str(tmp_path), resume=True)
+    assert calls["flex"] == [] and calls["eli"] == []
+    assert [r["status"] for r in rows] == ["ok", "ok"]
+    # the caller's dict keeps its spelling
+    assert "cellshape" in mixed["mode"]["param"]
+
+
+def test_duplicate_shape_spelling_refused_before_output(monkeypatch, tmp_path):
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    base["mode"]["param"]["cellshape"] = [2, 2, 1]
+    with pytest.raises(ValueError, match="more than once"):
+        ts.run(base, base_dir=str(tmp_path))
+    assert not (tmp_path / "sweep").exists()
+    assert calls["flex"] == [] and calls["eli"] == []
+
+
+def test_config_fingerprint_shape_key_case(tmp_path):
+    base = _valid_base()
+    base["mode"]["param"]["SubShape"] = [1, 1, 1]
+    mixed = copy.deepcopy(base)
+    param = mixed["mode"]["param"]
+    param["cellshape"] = param.pop("CellShape")
+    param["SUBSHAPE"] = param.pop("SubShape")
+    assert (ts.config_fingerprint(mixed, False, base_dir=str(tmp_path))
+            == ts.config_fingerprint(base, False, base_dir=str(tmp_path)))
+    base["mode"]["param"]["cellshape"] = [2, 2, 1]
+    with pytest.raises(ValueError, match="more than once"):
+        ts.config_fingerprint(base, False, base_dir=str(tmp_path))
