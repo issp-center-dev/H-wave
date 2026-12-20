@@ -3492,7 +3492,12 @@ producer:
        the bond model set [eliashberg] bond_channels = true with
        bond_green.`` (in a run without ``enable_spin_orbital`` the message
        starts with ``[eliashberg] chi0q_mode = "load"`` and names an RPA or
-       FLEX run)
+       FLEX run). A real spin-orbital bond archive carries ``spin_orbital =
+       True``; without ``enable_spin_orbital`` the non-spin-orbital
+       preflight refuses it first, with the ``spin_orbital = True`` message
+       above. This message is for an archive that carries only the
+       ``block_layout`` / ``producer_stage`` markers, or for any archive in
+       a spin-orbital run
      - The ``chi0q.npz`` given with ``chi0q_mode = "load"`` carries a
        ``block_layout`` member or ``producer_stage = "flex_so_bond"``: it
        was written by the FLEX with bond channels. The file is refused

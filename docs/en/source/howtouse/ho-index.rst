@@ -239,8 +239,9 @@ Basic usage
   - **Key case of hwave_sc.** ``hwave_sc``, ``hwave.results`` and
     ``hwave_tsweep`` read the ``[mode.param]`` keys ``CellShape`` and
     ``SubShape`` case-insensitively (``hwave_sc`` and ``hwave_tsweep`` refuse
-    a file that writes one of them twice in different case; the
-    ``hwave.results`` readers cannot tell the two apart, see below). The
+    a file that writes one of them twice in different case, and so do the
+    ``hwave.results`` readers of ``hwave_sc`` runs, with an
+    ``UnsupportedLayoutError`` naming the input). The
     ``hwave_sc`` readers of ``hwave.results`` look up the ``[mode.param]``
     keys ``T`` and ``Nmat`` with their exact case, as ``hwave_sc`` does
     (which reads ``filling`` with its exact case too, as does the

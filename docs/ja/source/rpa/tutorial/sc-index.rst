@@ -3242,7 +3242,12 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
        spin-orbital FLEX run with longitudinal_bond_channels = false. For
        the bond model set [eliashberg] bond_channels = true with
        bond_green.``\ （\ ``enable_spin_orbital``\ のない計算では、メッセージは
-       ``[eliashberg] chi0q_mode = "load"``\ で始まり、RPA または FLEX の計算を挙げます）
+       ``[eliashberg] chi0q_mode = "load"``\ で始まり、RPA または FLEX の計算を挙げます）。
+       実際のスピン軌道のボンドアーカイブは\ ``spin_orbital = True``\ を持つため、
+       ``enable_spin_orbital``\ のない計算では、非スピン軌道の事前検査が上記の
+       ``spin_orbital = True``\ のメッセージで先に拒否します。このメッセージは、
+       ``block_layout``\ または\ ``producer_stage``\ のマーカーだけを持つアーカイブ、
+       またはスピン軌道の計算の任意のアーカイブに対するものです
      - ``chi0q_mode = "load"``\ に与えた\ ``chi0q.npz``\ が\ ``block_layout``\ メンバー、
        または\ ``producer_stage = "flex_so_bond"``\ を持っています。ボンドチャネル付きの
        FLEX が書いたファイルです。配列を読む前に、ヘッダー（メンバー名と 0 次元のマーカー）だけで拒否されます。

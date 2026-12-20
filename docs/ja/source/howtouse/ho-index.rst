@@ -227,8 +227,8 @@
     - **hwave_sc のキーの大文字・小文字。** ``hwave_sc``\ 、\ ``hwave.results``\ 、
       ``hwave_tsweep``\ は\ ``[mode.param]``\ のキー\ ``CellShape``\ と\ ``SubShape``\ を
       大文字・小文字を区別せずに読みます（\ ``hwave_sc``\ と\ ``hwave_tsweep``\ は、
-      どちらかを表記を変えて二度書いたファイルを拒否します。\ ``hwave.results``\ は二つを
-      区別できません。下記を参照）。\ ``hwave.results``\ の\ ``hwave_sc``\ 用の読み込み関数は
+      どちらかを表記を変えて二度書いたファイルを拒否し、\ ``hwave_sc``\ の計算を読む
+      ``hwave.results``\ も、入力ファイルを示す\ ``UnsupportedLayoutError``\ で拒否します）。\ ``hwave.results``\ の\ ``hwave_sc``\ 用の読み込み関数は
       ``[mode.param]``\ のキー\ ``T``\ と\ ``Nmat``\ を、\ ``hwave_sc``\ と同じくこの
       表記どおりに参照します（\ ``hwave_sc``\ は\ ``filling``\ も表記どおりに読み、
       ``hwave_tsweep``\ の事前検査も同様です）。
