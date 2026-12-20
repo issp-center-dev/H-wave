@@ -877,6 +877,28 @@ TOML形式
   収束しなくなった場合の対処は\ :ref:`FLEX チュートリアル
   <flex_second_order_tutorial>`\ を参照してください。
 
+- ``flex_pair_space``
+
+  **形式 :**
+  str型（デフォルトは\ ``"auto"``\ 。FLEX モードで\ ``calc_scheme = "general"``\ の
+  場合のみ）
+
+  **説明 :**
+  general FLEX の求解に使うペア空間です。\ ``"auto"``\ は、同一サイトの軌道ペア
+  （2つの軌道が同じサイトにあり、\ ``SubShape``\ で畳み込む場合は同じコピーにも
+  あるペア）の集合\ :math:`P`\ が全\ :math:`n_\mathrm{orb}^2`\ ペアより小さいとき、
+  すなわち\ ``orbital_site``\ が複数のサイトを宣言するか単位胞を畳み込むときに、
+  :math:`P`\ 上で解きます。\ ``enable_spin_orbital``\ と
+  ``longitudinal_bond_channels``\ がない場合に適用され、それらの計算と、全軌道が
+  1サイトにある計算は全ペアで解きます。結果は全空間の計算と丸め誤差の範囲で
+  一致し、ペアを添字とする配列はおよそ\ :math:`(|P|/n_\mathrm{orb}^2)^2`\ 倍、
+  RPA の求解はおよそ\ :math:`(|P|/n_\mathrm{orb}^2)^3`\ 倍に小さくなります。
+  相互作用の要素が\ :math:`P`\ の外のペアに及ぶ場合は、WARNING を出して全ペアで
+  解きます。\ ``"full"``\ は常に全ペアで解きます。値の大文字小文字は区別せず、
+  それ以外の値は拒否されます。制限して解いた計算は、\ ``[file.output] chi_full =
+  true``\ でなければ感受率のアーカイブを\ :ref:`rpa_chiq_pair_space`\ のコンパクトな
+  レイアウトで書き出します。\ :ref:`flex_pair_space`\ を参照してください。
+
 - ``matsubara_frequency``
 
   **形式 :** int型, list型, または str型 (デフォルトは\ ``"all"``)
@@ -1294,6 +1316,19 @@ TOML形式
   **形式 :** str型
 
   **説明 :** 感受率行列\ :math:`\chi(\vec{q})`\ を出力するファイル名を指定します。このキーワードがない場合には情報は出力されません。
+
+- ``chi_full``
+
+  **形式 :** bool型（デフォルトは\ ``false``\ 。FLEXモードのみ）
+
+  **説明 :** 同一サイトのペア空間（\ ``[mode.param] flex_pair_space``\ ）で解く
+  general FLEX の計算で\ ``true``\ とすると、最後の反復の後に全空間の感受率を
+  再構成し、\ ``chi0q``\ 、\ ``chiq_s``\ 、\ ``chiq_c``\ 、\ ``chiq``\ を全軌道
+  レイアウトで書き出します。再構成は厳密で、計算の最後に全空間の
+  :math:`\chi_0`\ 1回分と全サイズのメモリを要します。\ ``false``\ ではそのような計算は
+  :ref:`rpa_chiq_pair_space`\ のコンパクトなレイアウトで書き出します。全ペアで解く
+  計算は常に全レイアウトで書き出します。キーの大文字小文字は区別せず、値は
+  真偽値でなければなりません。\ :ref:`flex_pair_space`\ を参照してください。
 
 - ``longitudinal_bond``
 

@@ -3451,6 +3451,11 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
   with a regenerate message instead of silently producing a transposed pairing
   vertex, and so that any future layout change fails fast rather than being
   misread.
+- A general-scheme run on the same-site pair space (see
+  :ref:`flex_pair_space`) writes ``chi0q``, ``chiq_s`` and ``chiq_c`` in
+  the compact layout ``chi_orbital_layout = "pairs"``, shape ``(nmat,
+  nvol, |P|, |P|)``, unless ``[file.output] chi_full = true``; see
+  :ref:`rpa_chiq_pair_space`.
 
 ``sigma.npz``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -3787,6 +3792,18 @@ The FLEX solver accepts the following parameters in the
        Ignored on the GPU. Set a smaller number when running several
        calculations concurrently. Values other than ``1`` can change the results in
        the last digits. See the tip on many-core CPUs below.
+   * - ``flex_pair_space``
+     - str
+     - "auto"
+     - ``calc_scheme = "general"`` only. ``"auto"`` (default) solves on the
+       same-site orbital pairs when the orbitals form several sites
+       (``orbital_site``, or ``SubShape`` folding), without
+       ``enable_spin_orbital`` and without ``longitudinal_bond_channels``;
+       the results equal the full-space run to round-off, and the
+       susceptibility archives are written in a compact layout unless
+       ``[file.output] chi_full = true``. ``"full"`` solves on all
+       :math:`n_\mathrm{orb}^2` pairs. Read case-insensitively; any other
+       value is refused. See :ref:`flex_pair_space`.
 
 All other parameters (``T``, ``CellShape``, ``Nmat``, ``filling``, etc.)
 are shared with the RPA solver. See :ref:`Ch:Config_rpa` for details. This
@@ -4136,6 +4153,151 @@ The only difference from Sample 3 is the explicit
 ``calc_scheme = "general"`` in the ``[mode]`` section (Sample 3's
 ``"auto"`` resolves to the same scheme); the geometry, transfer, and
 interaction files are identical, and so are the results.
+
+
+.. _flex_pair_space:
+
+Same-site pair space (multi-site general FLEX)
+------------------------------------------------
+
+With ``calc_scheme = "general"`` FLEX works in the particle-hole space of
+the orbital pairs :math:`(a, b)`, all :math:`n_\mathrm{orb}^2` of them: the
+bare and dressed susceptibilities, the RPA solve, the effective interaction
+:math:`V_\mathrm{eff}` and its real-space copy are matrices over these pairs.
+When the orbitals belong to several sites, the interaction of the general
+path (without bond channels) only touches the pairs whose two orbitals are
+on the same site. The on-site rows couple such pairs, and the rows between
+sites enter through their density part, which acts on the pairs
+:math:`(a, a)`; these are same-site pairs too. The self-consistency then
+closes on the set :math:`P` of same-site pairs, and FLEX solves on
+:math:`P` by default.
+
+**When it applies.** The restriction is used, with no input change, when
+
+- ``mode = "FLEX"`` runs the general scheme (``calc_scheme = "general"``,
+  or ``"auto"`` resolved to it), without ``enable_spin_orbital`` and
+  without ``longitudinal_bond_channels``, and
+- :math:`P` is smaller than the set of all pairs. This is the case when
+  ``[mode.param] orbital_site`` declares several sites, or when the cell is
+  folded with ``SubShape``: each fold copy of an orbital is a site of its
+  own (copy index crossed with the ``orbital_site`` label; one site per
+  copy when the key is absent).
+
+It covers the CPU and GPU paths, the uniform Matsubara grid and the IR
+basis, and ``flex_hartree_fock = true``. The log then shows one INFO line
+``general FLEX: pair space restricted to n of N pairs (same-site)``. As a
+safeguard the solver checks that the spin and charge interaction matrices
+and the second-order factors stay inside :math:`P \times P`; if an entry
+reaches a pair outside :math:`P`, it solves on all pairs instead and logs a
+WARNING (``general FLEX: the interaction reaches pairs outside the
+same-site set ...``). Nothing is ever dropped. ``[mode.param]
+flex_pair_space = "full"`` turns the restriction off (see
+:ref:`flex_params`).
+
+The results equal those of the full-space run to round-off: the
+self-energy, the Green function, :math:`\mu`, the occupations, the energies,
+the susceptibilities on :math:`P` and the static RPA pole indicator (see
+:ref:`the on-site pole check <flex_onsite_rpa_pole>`; the full spectrum is the spectrum on :math:`P`
+plus exact zeros, so the reported indicator is the same).
+
+**Savings.** The arrays over pairs shrink by about
+:math:`(|P|/n_\mathrm{orb}^2)^2` and the RPA solve by about
+:math:`(|P|/n_\mathrm{orb}^2)^3`. Two sites of two orbitals have 8 same-site
+pairs out of 16; two sites of five orbitals have 50 out of 100. Measured on
+one workstation (CPU, numpy), for two sites of two orbitals per cell with
+``orbital_site = [0, 0, 1, 1]``, ``CellShape = [16, 16, 1]``: the Python
+memory peak (``tracemalloc``) of a run of four iterations that writes
+``chi0q``, ``chiq_s`` and ``chiq_c``, and the time per iteration:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 20 20
+
+   * - Setting
+     - ``Nmat``
+     - memory peak (MiB)
+     - time per iteration (s)
+   * - default (compact archives)
+     - 128
+     - 404
+     - 0.43
+   * - ``chi_full = true``
+     - 128
+     - 877
+     - 0.43
+   * - ``flex_pair_space = "full"``
+     - 128
+     - 1257
+     - 0.88
+   * - default (compact archives)
+     - 256
+     - 749
+     - 0.88
+   * - ``chi_full = true``
+     - 256
+     - 1693
+     - 0.87
+   * - ``flex_pair_space = "full"``
+     - 256
+     - 2449
+     - 1.78
+
+A folded model (one site of two orbitals, ``SubShape = [2, 1, 1]``, so four
+folded orbitals with 8 same-site pairs) gives the same memory figures and
+0.98 s against 1.93 s per iteration at ``Nmat = 256``. With ``chi_full =
+true`` the iterations cost the same as the default, and the end of the run
+adds one full bubble (about 1.1 s at ``Nmat = 256``) and the memory of the full arrays.
+
+**Compact archives.** A restricted run writes ``chi0q.npz``,
+``chiq_s.npz``, ``chiq_c.npz`` and the combined ``chiq.npz`` in a compact
+layout: the arrays hold the :math:`P \times P` block, shape ``(nmat, nvol,
+|P|, |P|)``, instead of ``(nmat, nvol, norb, norb, norb, norb)``. Element
+``[l, q, i, j]`` is the full element ``[l, q, a, a', b, b']`` with
+``(a, a') = pair_index[i]`` and ``(b, b') = pair_index[j]``. The archive
+says so itself: ``chi_orbital_layout = "pairs"``, ``pair_index``,
+``pair_site_labels``, ``norb`` and ``pair_space_version`` (see
+:ref:`rpa_chiq_pair_space`). The other members are unchanged. The entries
+outside :math:`P \times P` are not zero; they are not computed. Do not pad
+the block with zeros to obtain the full layout.
+
+**The full layout on request.** ``[file.output] chi_full = true`` makes the
+run rebuild the full susceptibilities after the last iteration and write
+the archives in the full layout, as before. The rebuild is exact: one full
+:math:`\chi_0` is computed from the final Green function, and the dressed
+susceptibilities follow from the solution on :math:`P`,
+
+.. math::
+
+   \chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
+   \chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:},
+
+with :math:`H = -U^s` for the spin and :math:`H = +U^c` for the charge
+channel. The :math:`P \times P` block equals the one of the restricted run.
+The cost is one full bubble and the full-size memory at the end of the
+run (table above). ``hwave`` reads the key before the solve; it must be a
+boolean.
+
+**Reading compact archives.**
+
+- ``hwave_sc`` reads them in the static (``chi0q_mode = "flex"`` and
+  ``"load"``) and dynamic (uniform grid and IR-native) solvers, and splits
+  the locality of its interaction with the archive's site labels; see
+  :ref:`sc_pair_space_archives`, which also describes a behaviour change
+  for archives of folded runs.
+- ``hwave.results`` returns the stored block with ``pair_index`` and
+  ``pair_site_labels`` in ``meta``; ``read_spin_charge``, ``chi_peak`` and
+  the scans work as for the full layout. Raw exports of ``chi0q`` and
+  ``chiq`` and ``density_block`` need the full layout (see
+  the reader item of :doc:`/howtouse/ho-index`).
+- The RPA solver refuses a compact ``chi0q`` as ``chi0q_init``; write it
+  with ``chi_full = true``.
+- Earlier H-wave versions stop on the unknown layout or on the array shape
+  instead of misreading the block.
+
+In a Python script that drives the ``hwave.solver.flex.FLEX`` solver directly,
+the attribute ``chi_pair_space`` tells which layout the in-memory results
+have: ``None`` for the full layout, otherwise the pair space of the compact
+blocks.
 
 
 .. _flex_tips:

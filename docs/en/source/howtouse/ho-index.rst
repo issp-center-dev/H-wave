@@ -218,6 +218,20 @@ Basic usage
     not report the pole, and the plain RPA solver has no check. The keys are
     absent below the pole and in outputs written before the check. Do not
     use such a point in a :math:`T_c` or phase-boundary analysis.
+  - **Compact FLEX archives.** A general FLEX run on the same-site pair
+    space (see :ref:`flex_pair_space`) writes its susceptibilities as the
+    block of the same-site pairs only (:ref:`rpa_chiq_pair_space`).
+    ``read_chi0q`` then returns that block, ``values`` of shape ``(nfreq,
+    nq, n, n)``, with ``meta["chi_orbital_layout"] = "pairs"``,
+    ``meta["pair_index"]`` (the orbital pair of each row and column) and
+    ``meta["pair_site_labels"]``; ``read_spin_charge`` carries the same
+    three keys. The spin and charge susceptibilities, ``chi_peak``,
+    ``q_path``, ``on_grid`` and the scans are the same as for the full
+    layout, since the density pairs :math:`(a, a)` are always in the block.
+    The block is never padded with zeros: ``density_block`` and the exports
+    of ``chi0q`` and ``chiq``, which need the four orbital legs, refuse a
+    compact archive with a hint to rerun the FLEX calculation with
+    ``[file.output] chi_full = true`` (the ``spin_charge`` export works).
   - **Older files and special runs.** A file written by an older H-wave
     without a convention marker is refused with a hint. ``legacy=True``
     reads it with the stated assumption, recorded in ``meta["legacy_notes"]``.

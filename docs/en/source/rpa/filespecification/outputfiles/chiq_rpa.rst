@@ -113,6 +113,44 @@ combined ``chiq.npz``; a spin-orbital run writes ``chiq.npz`` only with
 and ``charge``, or ``spinful``. ``chi0q.npz``, ``green.npz`` and
 ``sigma.npz`` never carry them. See :ref:`bond_rpa_pole`.
 
+.. _rpa_chiq_pair_space:
+
+Compact pair-space layout (general FLEX)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A general-scheme FLEX run that solves on the same-site pair space
+(``[mode.param] flex_pair_space``, see :ref:`flex_pair_space`) writes
+``chi0q.npz``, ``chiq_s.npz``, ``chiq_c.npz`` and the combined ``chiq.npz``
+in a compact layout, unless ``[file.output] chi_full = true``. The arrays
+``chi0q``, ``chiq_s`` and ``chiq_c`` then hold only the block of the
+same-site pairs :math:`P`, shape ``(nmat, nvol, n, n)`` with
+:math:`n = |P|`, in place of ``(nmat, nvol, norb, norb, norb, norb)``. The
+archive carries these members:
+
+- ``chi_orbital_layout``: ``"pairs"`` (in place of ``"acbd"``).
+- ``pair_index``: ``int64`` array ``(n, 2)``. Row ``i`` is the orbital pair
+  ``(a, a')`` of row and column ``i`` of the block, in ascending order of
+  ``a * norb + a'``: element ``[l, q, i, j]`` is the element
+  ``[l, q, a, a', b, b']`` of the full layout with
+  ``(a, a') = pair_index[i]`` and ``(b, b') = pair_index[j]``.
+- ``pair_site_labels``: ``int64`` array ``(norb,)``, the site label of each
+  (folded) orbital that defined :math:`P`; :math:`P` is every pair of
+  orbitals with equal labels. For a folded run the label of the folded
+  orbital ``r * norb_orig + a`` is ``r * nsite + orbital_site[a]``, with
+  ``nsite = max(orbital_site) + 1`` (``nsite = 1`` and label ``r`` when
+  the key is absent).
+- ``norb``: ``int64`` scalar, the number of (folded) orbitals.
+- ``pair_space_version``: ``int64`` scalar, currently ``1``.
+
+All other members (frequencies, wave vectors, ``chi_convention``, the
+provenance fields and, past the pole, the ``rpa_pole_*`` fields) are
+unchanged. The susceptibility outside :math:`P \times P` is not zero; it is
+not computed, so the block must not be padded with zeros. ``[file.output]
+chi_full = true`` writes the full layout instead. ``hwave_sc`` and
+``hwave.results`` read both layouts; the RPA solver refuses a compact
+``chi0q_init``. Earlier H-wave versions stop on the unknown layout or on the
+array shape.
+
 
 Data format of chi0q
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -944,7 +944,10 @@ ORDER（スピンと電荷の秩序）
    ``chi0 = -(T/N) Σ G G`` のもので、静的な振動数で正、どの感受率も同じです。
    FREQ（ボソン）と QGRID。フィールド ``kind``\ 、
    ``producer``\ 、 ``scheme``\ 、 ``spin_layout``\ 、 ``norb``\ 、 ``nd``\ 、
-   ``chi_convention``\ 、 ``spin_orbital``\ 、 ``dims_note``\ 。
+   ``chi_convention``\ 、 ``spin_orbital``\ 、 ``dims_note``\ 。同一サイトのペア空間で
+   解いた general FLEX の計算のコンパクトなアーカイブ（\ :ref:`rpa_chiq_pair_space`\ ）は
+   4本の軌道脚を持たないので拒否されます。FLEX を\ ``[file.output] chi_full = true``\ で
+   やり直すか、\ ``spin_charge``\ をエクスポートしてください。
 
 ``spin_charge``
    ``chi_s``\ 、 ``chi_c`` complex128 ``[freq, q, orb_a, orb_b]``\ 。

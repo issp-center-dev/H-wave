@@ -971,7 +971,11 @@ The entries:
    of ``chi0 = -(T/N) Σ G G``, positive at the static frequency, the same
    for every susceptibility. FREQ (boson) and QGRID. Fields ``kind``,
    ``producer``, ``scheme``, ``spin_layout``, ``norb``, ``nd``,
-   ``chi_convention``, ``spin_orbital``, ``dims_note``.
+   ``chi_convention``, ``spin_orbital``, ``dims_note``. A compact
+   archive of a general FLEX run on the same-site pair space
+   (:ref:`rpa_chiq_pair_space`) has no four orbital legs and is refused;
+   rerun FLEX with ``[file.output] chi_full = true``, or export
+   ``spin_charge``.
 
 ``spin_charge``
    ``chi_s``, ``chi_c`` complex128 ``[freq, q, orb_a, orb_b]``;
