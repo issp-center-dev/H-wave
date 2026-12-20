@@ -159,6 +159,10 @@ steps** in which all three residuals are below ``eps``. The status file
 records the outcome (``converged``), not this count, so a run that stops at
 ``IterationMax`` with ``residual < eps`` can still be ``converged = false``:
 this is valid, and the file is not inconsistent.
+On the IR basis (``matsubara_basis = "ir"``) the three residuals are taken
+over the sparse IR nodes, which count evenly, instead of the ``Nmat``
+uniform frequencies, so the same ``eps`` is not the same criterion as on
+the uniform grid.
 
 Invariants
 ^^^^^^^^^^

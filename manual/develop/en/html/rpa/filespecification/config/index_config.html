@@ -153,8 +153,10 @@ refused); <code class="docutils literal notranslate"><span class="pre">so_bond_l
 <li><p><code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span></code> must stay <code class="docutils literal notranslate"><span class="pre">true</span></code> (the default);</p></li>
 <li><p>no seed: <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>, <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> and <code class="docutils literal notranslate"><span class="pre">green_init</span></code> are refused,
 and the run starts from the bare Hartree-Fock state;</p></li>
-<li><p>the other conditions of <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> apply (uniform Matsubara
-grid, no sublattice, even <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>); an Extern field is accepted (in the
+<li><p>the uniform Matsubara grid is required (<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> is
+refused in spin-orbital mode);</p></li>
+<li><p>the other conditions of <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> apply (no sublattice,
+even <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>); an Extern field is accepted (in the
 physical orbital indices, scaled by <code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code>);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code> refuses spin-orbital input;</p></li>
 <li><p>the static Eliashberg solver (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>) reads the outputs of a run
@@ -763,13 +765,16 @@ and off-site) to the FLEX self-energy, <span class="math notranslate nohighlight
 + \Sigma_{\rm fluct}\)</span>, recomputed from the dressed Green function every
 iteration (see <a class="reference internal" href="../../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)</span></a>). Requires <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span>
 <span class="pre">&quot;general&quot;</span></code> on a spin-free system (or, with <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span>
-<span class="pre">true</span></code>, the spin-orbital FLEX described under that key), the uniform
-Matsubara grid
-(<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> is refused), no sublattice, no external
-field (accepted in spin-orbital mode) and an even <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>. An off-site <code class="docutils literal notranslate"><span class="pre">Exchange</span></code> or <code class="docutils literal notranslate"><span class="pre">PairHop</span></code> is refused on its
+<span class="pre">true</span></code>, the spin-orbital FLEX described under that key), no sublattice,
+no external field (accepted in spin-orbital mode) and an even <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>.
+<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> is accepted for the spin-free run without
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>, on the CPU only (<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>,
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>, the bond channels and a spin-resolved
+<code class="docutils literal notranslate"><span class="pre">Transfer</span></code> are refused with it; see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-hf-ir-tutorial"><span class="std std-ref">Hartree-Fock on the IR basis</span></a>);
+the other combinations need the uniform Matsubara grid. An off-site <code class="docutils literal notranslate"><span class="pre">Exchange</span></code> or <code class="docutils literal notranslate"><span class="pre">PairHop</span></code> is refused on its
 own (it has no Hartree content, so its first order would enter without
 any higher order); it is accepted together with
-<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>. <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> is accepted: on its own
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>. <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> is accepted on the uniform grid: on its own
 the ordinary FLEX GPU path applies (see <code class="docutils literal notranslate"><span class="pre">gpu</span></code> below); with
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> the bond-resolved GPU path
 described there applies instead.
@@ -1051,8 +1056,9 @@ unavailable, the solver warns and falls back to the CPU (numpy) path with
 an identical result. Install CuPy as the precompiled binary wheel matching
 your CUDA version (e.g. <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">cupy-cuda12x</span></code> for CUDA 12.x); see
 the <a class="reference external" href="https://docs.cupy.dev/en/stable/install.html">CuPy installation guide</a>.
-<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> on its own is accepted and uses this
-ordinary GPU path; with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> (which
+On the uniform grid, <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> on its own is accepted
+and uses this ordinary GPU path (with <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> it runs
+on the CPU only and refuses <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>); with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> (which
 requires <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>) the bond-resolved GPU path
 described under <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> above applies instead.
 With <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> as well, the spin-orbital bond FLEX
@@ -1439,8 +1445,9 @@ String (FLEX mode only)</p>
 This parameter specifies the filename of a <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> (written by an
 earlier FLEX run) used to seed the FLEX SCF loop instead of Sigma = 0. The
 path is resolved relative to <code class="docutils literal notranslate"><span class="pre">path_to_input</span></code>. The recorded <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>
-and the array’s <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> must match the current run (a mismatch is a
-fail-fast error). See the FLEX tutorial section “Warm-starting the SCF
+must match the current run, and so must the array’s <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> for an
+archive on the uniform grid (an IR-native archive carries its own nodes);
+a mismatch is a fail-fast error. See the FLEX tutorial section “Warm-starting the SCF
 loop” for the sweep workflow. With <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> only a
 <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> written by such a run (<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>,
 carrying <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>) is accepted, the two
@@ -1448,7 +1455,12 @@ components seed the loop as stored (apart from the projection of
 <code class="docutils literal notranslate"><span class="pre">flex_sigma_hermitian_projection</span></code>), and a mean field
 (<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> / <code class="docutils literal notranslate"><span class="pre">green_init</span></code>) given at the same time is refused; a
 legacy or <code class="docutils literal notranslate"><span class="pre">&quot;total&quot;</span></code> archive is converted with <code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span></code>
-(see <a class="reference internal" href="../../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)</span></a>).</p>
+(see <a class="reference internal" href="../../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)</span></a>). On the IR basis (<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>)
+a split archive written on the uniform grid or on the IR nodes (any node
+set) is accepted: <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> is carried over exactly and only
+<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code> is refitted onto the run’s nodes (<code class="docutils literal notranslate"><span class="pre">sigma_init_on_error</span></code>
+applies to that fit). An IR run without <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> seeded from
+a split archive does the same.</p>
 <p>The seed’s relative deviation from <span class="math notranslate nohighlight">\(\Sigma(\mathbf{k}, i\omega_n) =
 \Sigma(\mathbf{k}, -i\omega_n)^\dagger\)</span> is measured on loading, and two
 cases are distinguished. (1) A deviation above <span class="math notranslate nohighlight">\(10^{-3}\)</span> produces a

@@ -86,7 +86,8 @@ TOML形式
   - ``spinful_vertex_exchange``\ は\ ``true``\ （デフォルト）のままにする必要があります
   - 初期値の指定はできません。\ ``sigma_init``\ ・\ ``trans_mod``\ ・
     ``green_init``\ は拒否され、計算は裸の Hartree-Fock 状態から始まります
-  - ``flex_hartree_fock``\ のその他の条件（一様松原格子、副格子なし、偶数の
+  - 一様松原格子が必要です（スピン軌道モードでは\ ``matsubara_basis = "ir"``\ は拒否されます）
+  - ``flex_hartree_fock``\ のその他の条件（副格子なし、偶数の
     ``Nmat``\ ）も適用されます。Extern 場は受け付けます（物理軌道インデックスで書き、
     ``coeff_extern``\ 倍されます）
   - ``calc_scheme = "reduced"``\ はスピン軌道入力を拒否します
@@ -667,12 +668,15 @@ TOML形式
   （:math:`\Sigma = \Sigma_{\rm HF} + \Sigma_{\rm fluct}`\ 。毎反復
   ドレスドグリーン関数から再計算。:ref:`flex_bond_hf`\ を参照）。
   スピンフリー系での\ ``calc_scheme = "general"``\ （\ ``enable_spin_orbital =
-  true``\ の場合は、そのキーの項で説明するスピン軌道 FLEX）、一様松原格子
-  （``matsubara_basis = "ir"``\ は拒否）、副格子なし、外場なし（スピン軌道モードでは受け付けます）、
-  偶数の\ ``Nmat``\ が必要です。オフサイトの\ ``Exchange``\ や\ ``PairHop``\ は単独では拒否されます
+  true``\ の場合は、そのキーの項で説明するスピン軌道 FLEX）、副格子なし、
+  外場なし（スピン軌道モードでは受け付けます）、偶数の\ ``Nmat``\ が必要です。
+  ``matsubara_basis = "ir"``\ は\ ``longitudinal_bond_channels``\ を使わないスピンフリーの
+  計算で CPU に限り受け付けます（このとき\ ``gpu = true``\ 、\ ``enable_spin_orbital = true``\ 、
+  ボンドチャネル、スピン分解した\ ``Transfer``\ は拒否されます。
+  :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照）。それ以外の組み合わせには一様松原格子が必要です。オフサイトの\ ``Exchange``\ や\ ``PairHop``\ は単独では拒否されます
   （Hartree 成分がないため、その1次だけが高次なしに入ることになるため）。
   ``longitudinal_bond_channels = true``\ と併用する場合は受け付けられます。
-  ``gpu = true``\ は受理されます。
+  一様格子では\ ``gpu = true``\ は受理されます。
   単独では通常の FLEX の GPU 経路が使われ（下記\ ``gpu``\ を参照）、
   ``longitudinal_bond_channels = true``\ の場合は代わりに
   ``longitudinal_bond_channels``\ の項で説明するボンド分解した
@@ -947,7 +951,7 @@ TOML形式
 
   **形式 :** bool型 (デフォルトは false)
 
-  **説明 :** ``true``\ にすると、計算の主要部（Green関数、感受率\ :math:`\chi_0(q)`\ のFFT、スピン展開、RPA方程式のバッチ解法。FLEXではSCFループ全体）を GPU（CuPy）で実行します。CuPy または CUDA デバイスが利用できない場合は、警告を出して CPU（numpy）実行に自動的にフォールバックします（結果は同一です）。CuPy は CUDA バージョンに合ったビルド済み wheel（CUDA 12.x なら\ ``pip install cupy-cuda12x``\ ）でのインストールを推奨します（`CuPyインストールガイド <https://docs.cupy.dev/en/stable/install.html>`_\ 参照）。\ ``flex_hartree_fock = true``\ を単独で指定した場合はこの通常の GPU 経路が使われます。\ ``longitudinal_bond_channels = true``\ （\ ``flex_hartree_fock = true``\ が前提）の場合は代わりに、上記の\ ``longitudinal_bond_channels``\ の項で説明するボンド分解した GPU 経路が使われます。\ ``enable_spin_orbital = true``\ も指定すると、スピン軌道ボンド FLEX が GPU 上で実行されます（\ :ref:`flex_so_bond_gpu`\ ）。\ **動作の変更:** 以前の版はそこで\ ``gpu = true``\ を警告付きで無視し、ホストで実行していました。\ ``gpu_required = true``\ では、この経路でホストで計算することになる計算は拒否されます。
+  **説明 :** ``true``\ にすると、計算の主要部（Green関数、感受率\ :math:`\chi_0(q)`\ のFFT、スピン展開、RPA方程式のバッチ解法。FLEXではSCFループ全体）を GPU（CuPy）で実行します。CuPy または CUDA デバイスが利用できない場合は、警告を出して CPU（numpy）実行に自動的にフォールバックします（結果は同一です）。CuPy は CUDA バージョンに合ったビルド済み wheel（CUDA 12.x なら\ ``pip install cupy-cuda12x``\ ）でのインストールを推奨します（`CuPyインストールガイド <https://docs.cupy.dev/en/stable/install.html>`_\ 参照）。一様グリッドでは、\ ``flex_hartree_fock = true``\ を単独で指定した場合はこの通常の GPU 経路が使われます（\ ``matsubara_basis = "ir"``\ では CPU のみで実行され、\ ``gpu = true``\ は拒否されます）。\ ``longitudinal_bond_channels = true``\ （\ ``flex_hartree_fock = true``\ が前提）の場合は代わりに、上記の\ ``longitudinal_bond_channels``\ の項で説明するボンド分解した GPU 経路が使われます。\ ``enable_spin_orbital = true``\ も指定すると、スピン軌道ボンド FLEX が GPU 上で実行されます（\ :ref:`flex_so_bond_gpu`\ ）。\ **動作の変更:** 以前の版はそこで\ ``gpu = true``\ を警告付きで無視し、ホストで実行していました。\ ``gpu_required = true``\ では、この経路でホストで計算することになる計算は拒否されます。
 
 - ``gpu_required``
 
@@ -1270,7 +1274,7 @@ TOML形式
 
   **形式 :** str型（FLEXモードのみ）
 
-  **説明 :** FLEX の SCF ループの初期自己エネルギーとして読み込む\ ``sigma.npz``\ （以前の FLEX 計算の出力）のファイル名を指定します。パスは\ ``path_to_input``\ からの相対で解決されます。``CellShape``\ と\ ``Nmat``\ は現在の計算と一致している必要があります（不一致は即エラー）。詳細は FLEX チュートリアルの「SCFループのウォームスタート」を参照してください。\ ``flex_hartree_fock = true``\ の計算では、同じ設定の計算が出力した\ ``sigma.npz``\ （``sigma_convention = "split"``\ 、\ ``sigma_static``\ と\ ``sigma_fluct``\ を含む）のみが受理され、2つの成分は保存されたままの形でループの初期値になります（\ ``flex_sigma_hermitian_projection``\ の射影を除く）。同時に平均場（``trans_mod`` / ``green_init``\ ）を指定すると拒否されます。旧形式または\ ``"total"``\ 形式のアーカイブは\ ``hwave_sigma_split``\ で変換してください（:ref:`flex_bond_hf`\ を参照）。
+  **説明 :** FLEX の SCF ループの初期自己エネルギーとして読み込む\ ``sigma.npz``\ （以前の FLEX 計算の出力）のファイル名を指定します。パスは\ ``path_to_input``\ からの相対で解決されます。``CellShape``\ は現在の計算と一致している必要があり、一様グリッドのアーカイブでは\ ``Nmat``\ も一致している必要があります（IR ネイティブのアーカイブは自身のノードを持ちます）。不一致は即エラーです。詳細は FLEX チュートリアルの「SCFループのウォームスタート」を参照してください。\ ``flex_hartree_fock = true``\ の計算では、同じ設定の計算が出力した\ ``sigma.npz``\ （``sigma_convention = "split"``\ 、\ ``sigma_static``\ と\ ``sigma_fluct``\ を含む）のみが受理され、2つの成分は保存されたままの形でループの初期値になります（\ ``flex_sigma_hermitian_projection``\ の射影を除く）。同時に平均場（``trans_mod`` / ``green_init``\ ）を指定すると拒否されます。旧形式または\ ``"total"``\ 形式のアーカイブは\ ``hwave_sigma_split``\ で変換してください（:ref:`flex_bond_hf`\ を参照）。IR 基底（\ ``matsubara_basis = "ir"``\ ）では、一様グリッドまたは IR ノード上（ノード集合は問いません）で書き出した分割アーカイブを受け付けます。\ ``sigma_static``\ は厳密にそのまま引き継がれ、計算のノードへ再フィットされるのは\ ``sigma_fluct``\ だけです（このフィットには\ ``sigma_init_on_error``\ が適用されます）。\ ``flex_hartree_fock``\ を使わない IR 計算に分割アーカイブを与えた場合も同じです。
 
   読み込み時に、種の\ :math:`\Sigma(\mathbf{k}, i\omega_n) = \Sigma(\mathbf{k}, -i\omega_n)^\dagger`\ からの
   相対偏差を測り、次の二つの場合を区別します。(1) 偏差が\ :math:`10^{-3}`\ を超えると、

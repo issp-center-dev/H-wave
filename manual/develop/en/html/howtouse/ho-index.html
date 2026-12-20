@@ -145,7 +145,10 @@ and the values on the q mesh.</p></li>
 <li><p>FLEX: <code class="docutils literal notranslate"><span class="pre">read_flex_green</span></code> and <code class="docutils literal notranslate"><span class="pre">read_flex_sigma</span></code> read the Green function
 and the self-energy, <code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code> describes the
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code> archive from its headers, and <code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>
-and <code class="docutils literal notranslate"><span class="pre">read_energy</span></code> also accept FLEX runs.</p></li>
+and <code class="docutils literal notranslate"><span class="pre">read_energy</span></code> also accept FLEX runs. A FLEX file kept on the IR
+nodes (<code class="docutils literal notranslate"><span class="pre">write_densified</span> <span class="pre">=</span> <span class="pre">false</span></code>) is refused, with a hint to write the
+densified output; the densified split <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> of a Hartree-Fock
+run on the IR basis is read like a uniform one.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>: <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code> reads the eigenvalue file and
 <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code> the gap (<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code> in spin-orbital
 runs with on-site interactions, or <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> in dynamic runs;

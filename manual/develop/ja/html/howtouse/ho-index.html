@@ -146,7 +146,10 @@ q についての静的なピーク、q 点の経路に沿った静的な値、q
 <li><p>FLEX: <code class="docutils literal notranslate"><span class="pre">read_flex_green</span></code>と<code class="docutils literal notranslate"><span class="pre">read_flex_sigma</span></code>はグリーン関数と
 自己エネルギーを読み込み、<code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code>は
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code>アーカイブの内容をヘッダから要約します。
-<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>と<code class="docutils literal notranslate"><span class="pre">read_energy</span></code>も FLEX の計算に使えます。</p></li>
+<code class="docutils literal notranslate"><span class="pre">read_scf_status</span></code>と<code class="docutils literal notranslate"><span class="pre">read_energy</span></code>も FLEX の計算に使えます。IR ノード上の
+まま書き出した FLEX のファイル（<code class="docutils literal notranslate"><span class="pre">write_densified</span> <span class="pre">=</span> <span class="pre">false</span></code>）は、密評価した出力を
+書き出すよう促すメッセージとともに拒否されます。IR 基底上の Hartree-Fock 計算が
+密評価して書き出した分割形式の<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>は、一様グリッドのものと同様に読みます。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>: <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues</span></code>は固有値ファイルを、
 <code class="docutils literal notranslate"><span class="pre">read_pairing_gap</span></code>はギャップ（<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>、オンサイトの相互作用の
 スピン軌道の計算では<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>、動的な計算では<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>）を

@@ -162,7 +162,11 @@ them is not finite. The run is converged only after <strong>three consecutive
 steps</strong> in which all three residuals are below <code class="docutils literal notranslate"><span class="pre">eps</span></code>. The status file
 records the outcome (<code class="docutils literal notranslate"><span class="pre">converged</span></code>), not this count, so a run that stops at
 <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> with <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">&lt;</span> <span class="pre">eps</span></code> can still be <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>:
-this is valid, and the file is not inconsistent.</p>
+this is valid, and the file is not inconsistent.
+On the IR basis (<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>) the three residuals are taken
+over the sparse IR nodes, which count evenly, instead of the <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>
+uniform frequencies, so the same <code class="docutils literal notranslate"><span class="pre">eps</span></code> is not the same criterion as on
+the uniform grid.</p>
 </section>
 <section id="invariants">
 <h2>Invariants<a class="headerlink" href="#invariants" title="Link to this heading">¶</a></h2>

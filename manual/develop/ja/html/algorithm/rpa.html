@@ -947,11 +947,13 @@ G_{cd}(k - q, i\omega_n - i\nu)\]</div>
 このアーカイブのみが使えます。旧形式のアーカイブは<code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span></code>で変換します
 （<code class="docutils literal notranslate"><span class="pre">--zero-static</span></code>、<code class="docutils literal notranslate"><span class="pre">--static</span> <span class="pre">static.npz</span></code>、または UHFk 平均場からは
 <code class="docutils literal notranslate"><span class="pre">--uhfk-trans-mod</span> <span class="pre">trans_mod.npz</span> <span class="pre">--bare-transfer</span> <span class="pre">transfer.dat</span></code>）。このバージョンの
-適用範囲: スピンフリーの一般スキーム、一様松原格子、CPU、副格子なし、外場なし、実数の
+適用範囲: スピンフリーの一般スキーム、一様松原格子（CPU または GPU）、副格子なし、外場なし、実数の
 オフサイト係数、オフサイトの<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>と<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>は
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>の場合のみ。解法全体の推定ピーク
 メモリは<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_memory_cap_gb</span></code>と照合され、振動数バッチはそれに収まる
-ように選ばれます。</p>
+ように選ばれます。ボンドチャネルを使わない<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>は sparse-ir
+基底（<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>）でも実行できます。この基底では CPU のみで、一様グリッドでは
+どちらの経路も GPU でも実行できます。<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-hf-ir-tutorial"><span class="std std-ref">IR 基底上の Hartree-Fock</span></a>を参照してください。</p>
 </section>
 <section id="flex">
 <span id="flex-spin-orbital"></span><h3>スピン軌道 FLEX（実験的機能）<a class="headerlink" href="#flex" title="Link to this heading">¶</a></h3>

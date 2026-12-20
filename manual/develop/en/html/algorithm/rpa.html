@@ -1036,12 +1036,15 @@ a run with <code class="docutils literal notranslate"><span class="pre">flex_har
 <code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span></code> (<code class="docutils literal notranslate"><span class="pre">--zero-static</span></code>, <code class="docutils literal notranslate"><span class="pre">--static</span> <span class="pre">static.npz</span></code> or, for a
 UHFk mean field, <code class="docutils literal notranslate"><span class="pre">--uhfk-trans-mod</span> <span class="pre">trans_mod.npz</span> <span class="pre">--bare-transfer</span>
 <span class="pre">transfer.dat</span></code>). Domain of this version: spin-free general scheme, uniform
-Matsubara grid, CPU, no sublattice, no external field, real off-site
+Matsubara grid (CPU or GPU), no sublattice, no external field, real off-site
 coefficients, off-site <code class="docutils literal notranslate"><span class="pre">Exchange</span></code> and <code class="docutils literal notranslate"><span class="pre">PairHop</span></code> only with
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>; the estimated peak
 memory of the whole solve is checked against
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_memory_cap_gb</span></code> and the frequency batch is chosen to fit
-it.</p>
+it. Without the bond channels, <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> also runs on
+the sparse-ir basis (<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>; on that basis on the CPU
+only, while on the uniform grid both paths also run on the GPU); see
+<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-hf-ir-tutorial"><span class="std std-ref">Hartree-Fock on the IR basis</span></a>.</p>
 </section>
 <section id="spin-orbital-flex-experimental">
 <span id="flex-spin-orbital"></span><h3>Spin-orbital FLEX (experimental)<a class="headerlink" href="#spin-orbital-flex-experimental" title="Link to this heading">¶</a></h3>

@@ -479,7 +479,8 @@ converge):</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>: Self-energy <span class="math notranslate nohighlight">\(\Sigma(\mathbf{k}, i\omega_n)\)</span> (with
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> also its two components <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> and
 <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>, the marker <code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code> and the
-convergence provenance; see <a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock renormalisation and the bond-resolved channel (experimental)</span></a>). Under
+convergence provenance; see <a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock renormalisation and the bond-resolved channel (experimental)</span></a>, and
+<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">Hartree-Fock on the IR basis</span></a> for the files of such a run on the IR basis). Under
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> it also records <code class="docutils literal notranslate"><span class="pre">flex_second_order</span></code> and
 <code class="docutils literal notranslate"><span class="pre">flex_second_order_schema</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">green.npz</span></code>: Dressed Green’s function <span class="math notranslate nohighlight">\(G(\mathbf{k}, i\omega_n)\)</span>
@@ -934,11 +935,14 @@ self-energy of every interaction term to the FLEX loop, and
 fluctuation part on the bond-resolved pair basis so that the exchange
 crossing of an off-site <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> / <code class="docutils literal notranslate"><span class="pre">Hund</span></code> / <code class="docutils literal notranslate"><span class="pre">Ising</span></code> enters
 self-consistently (see <a class="reference internal" href="../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)</span></a> for the equations and the domain).
-Both are <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>, spin-free, uniform-grid options (with
+Both are <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>, spin-free options (with
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> the same keys select the spin-orbital FLEX of
 <a class="reference internal" href="../../algorithm/rpa.html#flex-spin-orbital"><span class="std std-ref">Spin-orbital FLEX (experimental)</span></a> and, with the bond channels, the CPU-only path of
 <a class="reference internal" href="#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>; the rest of this section is about the
-spin-free runs), and both run on the GPU (<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>, via CuPy) as well as on the CPU: on
+spin-free runs). The bond channels need the uniform Matsubara grid;
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> without them also runs on the IR basis, on the
+CPU only (see <a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">Hartree-Fock on the IR basis</span></a> below). On the uniform grid
+both run on the GPU (<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>, via CuPy) as well as on the CPU: on
 its own, <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> uses the ordinary FLEX GPU path (see
 the <code class="docutils literal notranslate"><span class="pre">gpu</span></code> option below); with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
 (which requires <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>) the bond bubble, the
@@ -1115,6 +1119,107 @@ hwave_sigma_split total.npz seed.npz --zero-static --asymmetry-tol 1e-4
 <p>A run made with the projection off warns at its end
 when its final deviation exceeds <span class="math notranslate nohighlight">\(10^{-6}\)</span>, and loading such an
 archive as <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code> warns above <span class="math notranslate nohighlight">\(10^{-3}\)</span>.</p>
+<p id="flex-hf-ir-tutorial"><em>Hartree-Fock on the IR basis.</em> <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> also runs with
+<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> for the spin-free general FLEX without the bond
+channels:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
+<span class="w">  </span><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FLEX"</span>
+<span class="w">  </span><span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"general"</span>
+<span class="k">[mode.param]</span>
+<span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
+<span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.35</span>
+<span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2048</span><span class="w">                 </span><span class="c1"># the output grid of the densified files</span>
+<span class="w">  </span><span class="n">flex_hartree_fock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">  </span><span class="n">matsubara_basis</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ir"</span>
+<span class="w">  </span><span class="c1"># ir_wmax = 20.0            # optional: bandwidth (auto-estimated)</span>
+<span class="w">  </span><span class="c1"># ir_tol = 1e-8             # optional: basis cutoff accuracy</span>
+</pre></div>
+</div>
+<p>The fluctuation part (the bubble and <span class="math notranslate nohighlight">\(\Sigma_{\rm fluct}\)</span>) and the
+Green function then live on the sparse IR nodes, and the static part
+<span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho]\)</span> is built from the equal-time density
+<span class="math notranslate nohighlight">\(\rho_{ab}(r)\)</span> evaluated on the IR basis. Every interaction term that
+the uniform-grid run accepts without the bond channels is accepted
+(on-site terms, and off-site <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>, <code class="docutils literal notranslate"><span class="pre">Hund</span></code>, <code class="docutils literal notranslate"><span class="pre">Ising</span></code> and real
+<code class="docutils literal notranslate"><span class="pre">PairLift</span></code>); an off-site <code class="docutils literal notranslate"><span class="pre">Exchange</span></code> or <code class="docutils literal notranslate"><span class="pre">PairHop</span></code> still needs
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> and hence the uniform grid. The
+following are refused at start-up, each with its own message:
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>, a
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> other than <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>, a spin-free
+<code class="docutils literal notranslate"><span class="pre">Extern</span></code> field, and a spin-resolved (9-column) <code class="docutils literal notranslate"><span class="pre">Transfer</span></code>. A UHFk mean
+field (<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> / <code class="docutils literal notranslate"><span class="pre">green_init</span></code>) is accepted as the initial static
+self-energy, as on the uniform grid.</p>
+<ul>
+<li><p><em>Accuracy.</em> The equal-time density is evaluated relative to the Green
+function of the static Hamiltonian (the band plus
+<span class="math notranslate nohighlight">\(\Sigma_{\rm static}\)</span>), which is treated exactly, so only the
+fluctuation part goes through the IR fit; the density is exact for a
+frequency-independent self-energy, and otherwise its error is of the
+order of a few <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>. The chemical-potential search and the particle
+number use the same evaluation. As for every IR run, <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> must
+cover the dressed spectrum.</p></li>
+<li><p><em>Convergence.</em> The residuals are measured on the IR nodes, weighted
+evenly, so the same <code class="docutils literal notranslate"><span class="pre">EPS</span></code> is not the same criterion as on the uniform
+grid (the numbers are not comparable one to one).</p></li>
+<li><p><em>Outputs.</em> With <code class="docutils literal notranslate"><span class="pre">write_densified</span> <span class="pre">=</span> <span class="pre">true</span></code> (the default) <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>,
+<code class="docutils literal notranslate"><span class="pre">green</span></code> and the susceptibilities are densified onto the <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> grid,
+<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> is written as it is (it does not depend on the
+frequency), and <code class="docutils literal notranslate"><span class="pre">sigma</span></code> is <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> plus the densified
+<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>. Unlike a plain IR run, the solver object keeps its
+node-resolved state after such a run (<code class="docutils literal notranslate"><span class="pre">solver.sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">green_kw</span></code> and
+the <code class="docutils literal notranslate"><span class="pre">chi_*</span></code> attributes stay on the IR nodes); only the files are
+densified. With <code class="docutils literal notranslate"><span class="pre">write_densified</span> <span class="pre">=</span> <span class="pre">false</span></code> the files stay on the nodes:
+<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> then holds <code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> of shape <code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">nvol,</span> <span class="pre">n,</span> <span class="pre">n)</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code> and
+<code class="docutils literal notranslate"><span class="pre">sigma</span></code> on the fermionic nodes, and the IR metadata.</p></li>
+<li><p><em>Restarts.</em> A split archive (<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>) seeds the
+run whether it was written on the uniform grid or on the IR nodes, and on
+any node set (another temperature or other IR parameters). Its
+<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> is carried over exactly and only <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code> is
+refitted onto the new nodes: in the basis of the writing run for an
+IR-native archive, and from the uniform grid (whose <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> must match
+the run’s) for a uniform archive. <code class="docutils literal notranslate"><span class="pre">sigma_init_on_error</span></code> applies to that
+fit; <code class="docutils literal notranslate"><span class="pre">&quot;zero&quot;</span></code> starts the fluctuation part from zero and keeps the static
+part. A total (non-split) archive is refused, as on the uniform grid;
+convert it with <code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span></code>, which also accepts an IR-native
+total archive (the output keeps the IR nodes and metadata).
+<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> chains such rungs and resumes an interrupted sweep.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Only <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code> is refitted, so a frequency-independent part
+belongs in <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>. With an IR-native seed on another node
+set, a constant left inside <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code> (for example after
+<code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span> <span class="pre">--zero-static</span></code> on an IR-native total whose run had
+a static part) cannot be detected: the fit is exact on the nodes, but
+the constant lies outside the IR basis and is not carried over
+correctly. Put such a part in <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> with
+<code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span> <span class="pre">--static</span> <span class="pre">static.npz</span></code>, or, for a UHFk mean field,
+<code class="docutils literal notranslate"><span class="pre">--uhfk-trans-mod</span> <span class="pre">trans_mod.npz</span> <span class="pre">--bare-transfer</span> <span class="pre">transfer.dat</span></code>. A
+plain IR FLEX run (without <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>) has no static part
+(its first order is absorbed by the chemical potential), so
+<code class="docutils literal notranslate"><span class="pre">--zero-static</span></code> is safe for its IR-native total. A densified
+(uniform-grid) archive is not affected: there the fit from the uniform
+grid reports its residual, which reveals such a constant.</p>
+</div>
+</li>
+<li><p><em>Downstream.</em> The densified files feed <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> with
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>, static or dynamic, the dynamic solver on either
+Matsubara basis, and the <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> readers, which read the split
+archive as a uniform one. The IR-native files feed only the dynamic
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>: set the same
+explicit <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> and <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code> in <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> and
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> (or copy the <code class="docutils literal notranslate"><span class="pre">IR:</span> <span class="pre">auto</span> <span class="pre">ir_wmax</span> <span class="pre">=</span> <span class="pre">...</span></code> value from the
+FLEX log), because the files hold only the nodes of the FLEX basis. The
+static <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> refuse IR-native files, as for
+every IR-native file.</p></li>
+<li><p><em>Choosing</em> <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>. The automatic estimate is formed from the bare
+band and the interaction scale, before the Hartree-Fock term shifts the
+bands, so it can be too small for the self-consistent spectrum. Run a
+pilot temperature, check the log for the coefficient-decay warning
+(<code class="docutils literal notranslate"><span class="pre">IR</span> <span class="pre">coefficient</span> <span class="pre">tail</span> <span class="pre">of</span> <span class="pre">sigma_fluct</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">decaying</span></code>), and set
+<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> explicitly for production runs.</p></li>
+</ul>
 <p><strong>Spin susceptibility</strong> <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q}, i\nu_0)\)</span>:</p>
 <figure class="align-center" id="id23">
 <a class="reference internal image-reference" href="../../_images/chi_s.png"><img alt="../../_images/chi_s.png" src="../../_images/chi_s.png" style="width: 60%;" />
@@ -2557,9 +2662,9 @@ at the <code class="docutils literal notranslate"><span class="pre">T</span></co
 </div>
 <p>Not available in this version: the in-process pairing,
 the half bosonic grid, and seeds (<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>, <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>,
-<code class="docutils literal notranslate"><span class="pre">green_init</span></code>), as in the on-site spin-orbital FLEX. The other conditions
-of <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> apply (uniform Matsubara grid, no sublattice, even
-<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>); an Extern field is accepted (see <a class="reference internal" href="../../algorithm/rpa.html#flex-spin-orbital"><span class="std std-ref">Spin-orbital FLEX (experimental)</span></a>).
+<code class="docutils literal notranslate"><span class="pre">green_init</span></code>), as in the on-site spin-orbital FLEX. This path needs
+the uniform Matsubara grid, and the other conditions of
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> apply (no sublattice, even <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>); an Extern field is accepted (see <a class="reference internal" href="../../algorithm/rpa.html#flex-spin-orbital"><span class="std std-ref">Spin-orbital FLEX (experimental)</span></a>).
 <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> runs this path only as a FLEX-only sweep
 (<code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">false</span></code>) with <code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>:
 every rung starts from the bare Hartree-Fock state. <code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">true</span></code>
@@ -3858,7 +3963,9 @@ are computed NATIVELY on sparse nodes, so the uniform-FFT
 <span class="math notranslate nohighlight">\(O(\beta/N_{\mathrm{mat}})\)</span> discretization artifacts do not
 arise by construction). <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> keeps its role as the output grid
 (all output files are densified onto it). Supported with
-<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>.
+<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>, and with
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> for the spin-free general FLEX without
+the bond channels (CPU only; see <a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">Hartree-Fock on the IR basis</span></a>).
 Requires the optional
 <a class="reference external" href="https://sparse-ir.readthedocs.io">sparse-ir</a> package. The mu
 search becomes the basis evaluation of
@@ -3888,9 +3995,12 @@ energy offset; runs that set <code class="docutils literal notranslate"><span cl
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sigma_init_on_error</span></code></p></td>
 <td><p>str</p></td>
 <td><p>“warn”</p></td>
-<td><p>Behavior when the IR fit residual of a (uniform-grid) <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>
-exceeds 100x <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;warn&quot;</span></code> (use it, warn), <code class="docutils literal notranslate"><span class="pre">&quot;abort&quot;</span></code>, or
-<code class="docutils literal notranslate"><span class="pre">&quot;zero&quot;</span></code> (fall back to the zero start).</p></td>
+<td><p>Behavior when the IR fit residual of a <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code> exceeds 100x
+<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;warn&quot;</span></code> (use it, warn), <code class="docutils literal notranslate"><span class="pre">&quot;abort&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;zero&quot;</span></code>
+(fall back to the zero start). For a split seed
+(<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>) only <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code> is fitted, and
+<code class="docutils literal notranslate"><span class="pre">&quot;zero&quot;</span></code> starts it from zero while <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> is kept; this
+also holds for an IR run without <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">write_densified</span></code></p></td>
 <td><p>bool</p></td>
@@ -3926,10 +4036,12 @@ unavailable the solver warns and falls back to the CPU (numpy) path
 via closed-form eigenvalues when each spin block has at most 2
 components (single-orbital, or e.g. a spin-reduced two-orbital model);
 only larger blocks fall back to a host non-Hermitian
-eigendecomposition. <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> on its own uses
-this ordinary GPU path; with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>
-the bond-resolved GPU path described in
-<a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock renormalisation and the bond-resolved channel (experimental)</span></a> applies instead.</p></td>
+eigendecomposition. On the uniform grid, <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>
+on its own uses this ordinary GPU path; with
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> the bond-resolved GPU path
+described in <a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock renormalisation and the bond-resolved channel (experimental)</span></a> applies instead. With
+<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> runs on the
+CPU only and refuses <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fft_workers</span></code></p></td>
 <td><p>int</p></td>
@@ -3996,6 +4108,13 @@ run of a temperature sweep via <code class="docutils literal notranslate"><span 
 are supported) — where it removes the fixed densification and file-size
 cost entirely. You can recognize such a file by the
 <code class="docutils literal notranslate"><span class="pre">frequency_grid</span> <span class="pre">=</span> <span class="pre">&quot;sparse_ir_nodes&quot;</span></code> key in the <code class="docutils literal notranslate"><span class="pre">.npz</span></code>.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code> written with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>
+(<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>, on the uniform grid or on the IR nodes)
+also seeds an IR run without it: <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> is added back
+exactly and only <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code> is refitted onto the run’s nodes.
+(Earlier versions refitted a uniform split archive as a whole, constant
+included, which the IR basis cannot represent.) See
+<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">Hartree-Fock on the IR basis</span></a>.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Do <strong>not</strong> point legacy analysis scripts (anything that indexes the
@@ -4016,6 +4135,9 @@ c = ax.fit_from_freq_points(np.moveaxis(d["chiq_s"], 0, -1),
 chi_u = np.moveaxis(ax.eval_to_uniform(c, nmat=4096), -1, 0)
 </pre></div>
 </div>
+<p>For a split <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> (<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>) densify
+<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code> only, with the fermionic axis (frequency is axis 1), and add
+<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> back: the constant is outside the IR basis.</p>
 </div>
 </div>
 <div class="admonition note">

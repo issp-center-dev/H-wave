@@ -451,7 +451,8 @@ FLEX converged after 64 iterations
 <li><p><code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>: 結合感受率ファイル</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>: 自己エネルギー<span class="math notranslate nohighlight">\(\Sigma(\mathbf{k}, i\omega_n)\)</span>（<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>
 では2つの成分<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>・<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>、マーカー<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>、
-収束の来歴も含みます。<a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock 繰り込みとボンド分解チャネル（実験的機能）</span></a>を参照）。
+収束の来歴も含みます。<a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock 繰り込みとボンド分解チャネル（実験的機能）</span></a>、IR 基底上のこのような計算のファイルは
+<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">IR 基底上の Hartree-Fock</span></a>を参照）。
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>では<code class="docutils literal notranslate"><span class="pre">flex_second_order</span></code>と
 <code class="docutils literal notranslate"><span class="pre">flex_second_order_schema</span></code>も記録されます</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">green.npz</span></code>: ドレスドグリーン関数<span class="math notranslate nohighlight">\(G(\mathbf{k}, i\omega_n)\)</span>
@@ -833,10 +834,12 @@ WARNING <code class="docutils literal notranslate"><span class="pre">...</span> 
 はゆらぎ部分をボンド分解した対基底の上で構築して、オフサイト
 <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code> / <code class="docutils literal notranslate"><span class="pre">Hund</span></code> / <code class="docutils literal notranslate"><span class="pre">Ising</span></code>の交換交差を自己無撞着に取り込みます
 （式と適用範囲は<a class="reference internal" href="../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Hartree-Fock 繰り込み付きボンド分解 FLEX（実験的機能）</span></a>を参照）。いずれも<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>・
-スピンフリー・一様格子のオプションで（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>では同じキーが
+スピンフリーのオプションです（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>では同じキーが
 <a class="reference internal" href="../../algorithm/rpa.html#flex-spin-orbital"><span class="std std-ref">スピン軌道 FLEX（実験的機能）</span></a>のスピン軌道 FLEX を選び、ボンドチャネルと併用すると
 <a class="reference internal" href="#flex-so-bond-tutorial"><span class="std std-ref">ボンドチャネル付きのスピン軌道 FLEX（実験的機能）</span></a>の CPU 専用の経路になります。この節の以下はスピンフリーの
-計算についての説明です）、いずれも CPU に加えて
+計算についての説明です）。ボンドチャネルには一様松原グリッドが必要です。ボンドチャネルを
+使わない<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>は IR 基底でも実行できますが、CPU のみです
+（下記<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">IR 基底上の Hartree-Fock</span></a>を参照）。一様グリッドでは、いずれも CPU に加えて
 GPU（<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>、CuPy 経由）でも実行できます。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>を単独で指定した場合は通常の FLEX の GPU 経路が使われます（下記<code class="docutils literal notranslate"><span class="pre">gpu</span></code>の
 項を参照）。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>（<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>が前提）の場合は代わりに、ボンドバブル・ドレッシング・有効相互作用・自己
 エネルギーの転送がすべて GPU 上で実行されます。Green 関数は反復をまたいで
@@ -994,6 +997,92 @@ hwave_sigma_split total.npz seed.npz --zero-static --asymmetry-tol 1e-4
 </div>
 <p>射影なしの計算は、最終的な偏差が<span class="math notranslate nohighlight">\(10^{-6}\)</span>を超えると終了時に警告し、
 そのアーカイブを<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>として読み込むと<span class="math notranslate nohighlight">\(10^{-3}\)</span>を超える場合に警告します。</p>
+<p id="flex-hf-ir-tutorial"><em>IR 基底上の Hartree-Fock。</em> <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>は、ボンドチャネルを使わない
+スピンフリーの general FLEX であれば<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>とも併用できます:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
+<span class="w">  </span><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FLEX"</span>
+<span class="w">  </span><span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"general"</span>
+<span class="k">[mode.param]</span>
+<span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
+<span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.35</span>
+<span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2048</span><span class="w">                 </span><span class="c1"># 密評価した出力ファイルのグリッド</span>
+<span class="w">  </span><span class="n">flex_hartree_fock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">  </span><span class="n">matsubara_basis</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ir"</span>
+<span class="w">  </span><span class="c1"># ir_wmax = 20.0            # 省略可: バンド幅（自動推定あり）</span>
+<span class="w">  </span><span class="c1"># ir_tol = 1e-8             # 省略可: 基底の打ち切り精度</span>
+</pre></div>
+</div>
+<p>このときゆらぎ部分（バブルと<span class="math notranslate nohighlight">\(\Sigma_{\rm fluct}\)</span>）と Green 関数はスパースな
+IR ノード上に置かれ、静的部分<span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho]\)</span>は IR 基底上で評価した
+等時刻密度<span class="math notranslate nohighlight">\(\rho_{ab}(r)\)</span>から作られます。一様グリッドの計算がボンドチャネルなしで
+受け付ける相互作用項はすべて受け付けます（オンサイト項と、オフサイトの<code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>、
+<code class="docutils literal notranslate"><span class="pre">Hund</span></code>、<code class="docutils literal notranslate"><span class="pre">Ising</span></code>、実数の<code class="docutils literal notranslate"><span class="pre">PairLift</span></code>）。オフサイトの<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>と
+<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>には引き続き<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>、したがって一様グリッドが
+必要です。次の組み合わせは起動時に、それぞれ専用のメッセージで拒否されます:
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>、
+<code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>以外の<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>、<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>、スピンフリーの<code class="docutils literal notranslate"><span class="pre">Extern</span></code>場、
+スピン分解した（9列の）<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>。UHFk の平均場（<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>/
+<code class="docutils literal notranslate"><span class="pre">green_init</span></code>）は一様グリッドと同様に静的自己エネルギーの初期値として受け付けます。</p>
+<ul>
+<li><p><em>精度。</em> 等時刻密度は静的ハミルトニアン（バンドと<span class="math notranslate nohighlight">\(\Sigma_{\rm static}\)</span>）の
+Green 関数を基準として評価し、基準の寄与は厳密に扱うため、IR フィットを通るのは
+ゆらぎ部分だけです。振動数に依存しない自己エネルギーに対して密度は厳密で、
+それ以外の場合の誤差は<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>の数倍程度です。化学ポテンシャルの探索と粒子数も
+同じ評価を使います。すべての IR 計算と同様に、<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>はドレスドスペクトルを
+覆う必要があります。</p></li>
+<li><p><em>収束。</em> 残差は IR ノード上で各ノードを等しい重みとして測るため、同じ<code class="docutils literal notranslate"><span class="pre">EPS</span></code>でも
+一様グリッドとは基準が異なります（数値を一対一には比べられません）。</p></li>
+<li><p><em>出力。</em> <code class="docutils literal notranslate"><span class="pre">write_densified</span> <span class="pre">=</span> <span class="pre">true</span></code>（デフォルト）では<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>、
+<code class="docutils literal notranslate"><span class="pre">green</span></code>、感受率を<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>グリッドへ密評価し、<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>は
+（振動数に依存しないので）そのまま書き出し、<code class="docutils literal notranslate"><span class="pre">sigma</span></code>は<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>と
+密評価した<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>の和です。通常の IR 計算と異なり、この計算の後もソルバー
+オブジェクトはノード上の状態を保持します（<code class="docutils literal notranslate"><span class="pre">solver.sigma</span></code>、<code class="docutils literal notranslate"><span class="pre">green_kw</span></code>、
+<code class="docutils literal notranslate"><span class="pre">chi_*</span></code>属性は IR ノード上のまま）。密評価されるのはファイルだけです。
+<code class="docutils literal notranslate"><span class="pre">write_densified</span> <span class="pre">=</span> <span class="pre">false</span></code>ではファイルもノード上のままで、<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>は
+<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>、形状<code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">nvol,</span> <span class="pre">n,</span> <span class="pre">n)</span></code>の<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>、
+フェルミオンノード上の<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>と<code class="docutils literal notranslate"><span class="pre">sigma</span></code>、および IR メタデータを持ちます。</p></li>
+<li><p><em>再開。</em> 分割アーカイブ（<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>）は、一様グリッドで
+書き出したものでも IR ノード上で書き出したものでも、どのノード集合（別の温度や別の
+IR パラメータ）のものでも初期値にできます。<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>は厳密にそのまま
+引き継ぎ、新しいノードへ再フィットするのは<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>だけです。IR ネイティブの
+アーカイブは書き出した計算の基底で、一様グリッドのアーカイブ（<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>は計算と
+一致する必要があります）は一様グリッドからフィットします。このフィットには
+<code class="docutils literal notranslate"><span class="pre">sigma_init_on_error</span></code>が適用され、<code class="docutils literal notranslate"><span class="pre">&quot;zero&quot;</span></code>ではゆらぎ部分をゼロから始め、
+静的部分は保持します。合計（非分割）アーカイブは一様グリッドと同様に拒否されます。
+<code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span></code>で変換してください。このツールは IR ネイティブの合計アーカイブも
+受け付けます（出力は IR ノードとメタデータを保持します）。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>はこの
+ような段をつなぎ、中断したスイープを再開できます。</p>
+<div class="admonition note">
+<p class="admonition-title">注釈</p>
+<p>再フィットされるのは<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>だけなので、振動数に依存しない部分は
+<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>に置いてください。別のノード集合で IR ネイティブの初期値を使う場合、
+<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>の中に残った定数（例えば静的部分のあった計算の IR ネイティブ合計に
+<code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span> <span class="pre">--zero-static</span></code>を適用した場合）は検出できません。フィットは
+ノード上で厳密ですが、定数は IR 基底の外にあり、正しく引き継がれません。そのような
+部分は<code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span> <span class="pre">--static</span> <span class="pre">static.npz</span></code>、UHFk の平均場であれば
+<code class="docutils literal notranslate"><span class="pre">--uhfk-trans-mod</span> <span class="pre">trans_mod.npz</span> <span class="pre">--bare-transfer</span> <span class="pre">transfer.dat</span></code>で
+<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>に置いてください。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>を使わない通常の IR
+FLEX 計算には静的部分がない（1次は化学ポテンシャルに吸収される）ため、その IR
+ネイティブ合計には<code class="docutils literal notranslate"><span class="pre">--zero-static</span></code>を安全に使えます。密評価した（一様グリッドの）
+アーカイブはこの問題の対象外です。一様グリッドからのフィットは残差を報告するので、
+そのような定数が検出されます。</p>
+</div>
+</li>
+<li><p><em>下流。</em> 密評価したファイルは<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>に、静的・
+動的のどちらでも（動的はどちらの松原基底でも）渡せ、<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>のリーダーは
+分割アーカイブを一様グリッドのものと同様に読みます。IR ネイティブのファイルを渡せるのは
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>の動的<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>だけです。ファイルには
+FLEX の基底のノードしかないため、<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>と<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>に同じ
+<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>と<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>を明示的に指定してください（または FLEX のログの
+<code class="docutils literal notranslate"><span class="pre">IR:</span> <span class="pre">auto</span> <span class="pre">ir_wmax</span> <span class="pre">=</span> <span class="pre">...</span></code>の値を写してください）。静的<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と
+<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>は、すべての IR ネイティブファイルと同様にこれを拒否します。</p></li>
+<li><p><em>ir_wmax の選び方。</em> 自動推定値は Hartree-Fock 項がバンドをずらす前の裸のバンドと
+相互作用スケールから作られるため、自己無撞着なスペクトルには小さすぎることがあります。
+試験的な温度で計算し、ログに係数減衰の警告
+（<code class="docutils literal notranslate"><span class="pre">IR</span> <span class="pre">coefficient</span> <span class="pre">tail</span> <span class="pre">of</span> <span class="pre">sigma_fluct</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">decaying</span></code>）が出ていないか確認して、
+本計算では<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>を明示的に指定してください。</p></li>
+</ul>
 <p><strong>スピン感受率</strong> <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q}, i\nu_0)\)</span>:</p>
 <figure class="align-center" id="id56">
 <a class="reference internal image-reference" href="../../_images/chi_s.png"><img alt="../../_images/chi_s.png" src="../../_images/chi_s.png" style="width: 60%;" />
@@ -2347,8 +2436,8 @@ sigma が記録します（このとき chi0q と chiq は書き出されませ�
 </div>
 <p>この版で使えないもの: プロセス内のペアリング、半分のボソン
 格子、初期値（<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>、<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>。オンサイトの
-スピン軌道 FLEX と同じ）。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>のその他の条件（一様松原格子、
-副格子なし、偶数の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>）も適用されます。Extern 場は受け付けます
+スピン軌道 FLEX と同じ）。この経路には一様松原格子が必要で、<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>のその他の条件（副格子なし、
+偶数の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>）も適用されます。Extern 場は受け付けます
 （<a class="reference internal" href="../../algorithm/rpa.html#flex-spin-orbital"><span class="std std-ref">スピン軌道 FLEX（実験的機能）</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>はこの経路を、FLEX のみの掃引
 （<code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">false</span></code>）で<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>のときだけ
 実行します。各段は裸の Hartree-Fock 状態から始まります。<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">true</span></code>と
@@ -3593,7 +3682,9 @@ FLEX を実行し直してください。</p>
 離散化アーティファクトが原理的に生じません）。<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>は出力グリッド
 として従来どおり必要で、出力ファイルは一様グリッドへ密評価されます。
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>
-のいずれとも併用できます。オプションの
+のいずれとも併用でき、ボンドチャネルを使わないスピンフリーの general FLEX では
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>とも併用できます（CPU のみ。
+<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">IR 基底上の Hartree-Fock</span></a>を参照）。オプションの
 <a class="reference external" href="https://sparse-ir.readthedocs.io">sparse-ir</a>が必要です。μ探索は
 <span class="math notranslate nohighlight">\(n = -\mathrm{Tr}\,G(\tau=\beta^-)\)</span>の基底評価に置き換わり、
 <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>は不要（無視）になります。</p></td>
@@ -3619,9 +3710,12 @@ FLEX を実行し直してください。</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">sigma_init_on_error</span></code></p></td>
 <td><p>str</p></td>
 <td><p>&quot;warn&quot;</p></td>
-<td><p>IR実行で一様グリッドの<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>のフィット残差が<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>
+<td><p>IR実行で<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>のフィット残差が<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>
 の100倍を超えた場合の挙動: <code class="docutils literal notranslate"><span class="pre">&quot;warn&quot;</span></code>は使用して警告、<code class="docutils literal notranslate"><span class="pre">&quot;abort&quot;</span></code>
-はエラー停止、<code class="docutils literal notranslate"><span class="pre">&quot;zero&quot;</span></code>はゼロ初期化に退避します。</p></td>
+はエラー停止、<code class="docutils literal notranslate"><span class="pre">&quot;zero&quot;</span></code>はゼロ初期化に退避します。分割した初期値
+（<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>）ではフィットするのは<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>だけで、
+<code class="docutils literal notranslate"><span class="pre">&quot;zero&quot;</span></code>はこれをゼロから始め、<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>は保持します。
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>を使わない IR 計算でも同じです。</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">write_densified</span></code></p></td>
 <td><p>bool</p></td>
@@ -3655,11 +3749,12 @@ GPU（CuPy）で実行します。CuPy または CUDA デバイスが無い場�
 CPU（numpy）実行へフォールバックします（結果は同一）。化学ポテンシャル探索も
 スピンブロックあたりの成分数が2以下（1軌道、およびスピン縮約した2軌道系など）
 なら閉形式の固有値により GPU 上で実行され、3以上の場合のみ非エルミート
-固有値分解を CPU で実行します。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>を
+固有値分解を CPU で実行します。一様グリッドでは、<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>を
 単独で指定した場合はこの通常の GPU 経路が使われます。
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>の場合は代わりに、
 <a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock 繰り込みとボンド分解チャネル（実験的機能）</span></a>で説明するボンド分解した GPU 経路が
-使われます。</p></td>
+使われます。<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>では<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>は
+CPU のみで実行され、<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>は拒否されます。</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fft_workers</span></code></p></td>
 <td><p>int</p></td>
@@ -3723,6 +3818,12 @@ CPU（numpy）実行へフォールバックします（結果は同一）。化
 間のseedにも対応）— で使うと、密評価とファイル書き出しの固定費が完全に
 消えます。ネイティブファイルは<code class="docutils literal notranslate"><span class="pre">.npz</span></code>内の
 <code class="docutils literal notranslate"><span class="pre">frequency_grid</span> <span class="pre">=</span> <span class="pre">&quot;sparse_ir_nodes&quot;</span></code>キーで識別できます。</p>
+<p><code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>で書き出した<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>（<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span>
+<span class="pre">&quot;split&quot;</span></code>、一様グリッドでも IR ノード上でも）は、これを使わない IR 計算の初期値にも
+なります。<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>は厳密に足し戻され、計算のノードへ再フィットされるのは
+<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>だけです（以前のバージョンは一様グリッドの分割アーカイブを定数ごと
+まとめて再フィットしていましたが、定数は IR 基底では表せません）。
+<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">IR 基底上の Hartree-Fock</span></a>を参照してください。</p>
 <div class="admonition warning">
 <p class="admonition-title">警告</p>
 <p>振動数軸を位置で参照する旧解析スクリプト（例: <code class="docutils literal notranslate"><span class="pre">Nmat/2</span></code>の静的
@@ -3732,7 +3833,10 @@ CPU（numpy）実行へフォールバックします（結果は同一）。化
 検出できません。一様グリッドのファイルが必要になった場合は、
 <code class="docutils literal notranslate"><span class="pre">write_densified</span> <span class="pre">=</span> <span class="pre">true</span></code>でFLEXを再実行するか（ネイティブ出力の
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>でseedすれば安価です）、ドキュメント記載のスニペットで
-オフライン密評価してください（英語版チュートリアル参照）。</p>
+オフライン密評価してください（英語版チュートリアル参照）。分割形式の
+<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>（<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>）では<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>だけを
+フェルミオンの軸（振動数は軸 1）で密評価し、<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>を足し戻してください（定数は IR
+基底の外にあります）。</p>
 </div>
 </div>
 <div class="admonition note">
