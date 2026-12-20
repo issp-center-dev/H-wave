@@ -623,6 +623,86 @@ def _load(path):
         return {k: np.array(data[k]) for k in data.files}
 
 
+class TestMuClosureTolerance(unittest.TestCase):
+    """The density-closure checks allow what the mu search left.
+
+    On Linux CI an intermediate iterate of the U-V model of
+    TestIrHfThenEliashberg had a near-pole of G at a Matsubara frequency
+    (|G^-1| ~ 1e-3), so the IR particle number had dN/dmu ~ 2.9e6 at the
+    root: the density matched the search's own N(mu) to round-off, but a
+    one-ulp step of mu (~9e-16 at mu ~ 7.2) moves N by ~3e-9 and the search
+    left N/2 = 7.2 off by 7.0e-9, above the old fixed tolerance 7.2e-10."""
+
+    def test_the_density_must_reproduce_the_signed_search_residual(self):
+        from hwave.solver.flex import _mu_closure_error as err
+        # the CI case: the search left +7.0e-9, the density agrees to 4e-11
+        self.assertIsNone(err(7.2, 7.2 + 7.04e-9, 7.0e-9, "search", "N/2"))
+        # an ordinary root: the old fixed tolerance
+        self.assertIsNone(err(7.2, 7.2 + 7.0e-10, 0.0, "search", "N/2"))
+        self.assertIn("residual", err(7.2, 7.2 + 7.3e-10, 0.0, "search", "N/2"))
+        # opposite signs: the evaluators differ by 1.4e-8
+        self.assertIn("residual", err(7.2, 7.2 - 7.0e-9, 7.0e-9, "search", "N/2"))
+
+    def test_an_unclosed_search_is_refused(self):
+        from hwave.solver.flex import _mu_closure_error as err
+        # e.g. a bisection that ended on a pole of N(mu), even when the
+        # density happens to sit on the target
+        for delta in (1e-3, float("nan"), float("inf")):
+            with self.subTest(delta=delta):
+                self.assertIn("did not close", err(7.2, 7.2, delta, "search", "N/2"))
+
+    def test_search_records_its_residual_at_the_returned_mu(self):
+        import numpy as np
+        from hwave.solver.flex import FLEX
+        s = object.__new__(FLEX)
+        s.H0_eigenvalue = np.linspace(-4.0, 4.0, 16)
+        s._ir_axF = None
+        s.use_ir = False
+        # N(mu) = 8 + 8 tanh(a (mu - m0)): slope 2.88e6 at m0, which is not
+        # the midpoint of the initial bracket
+        a, m0 = 3.6e5, 1.234567
+
+        def number(lam, ew, mu, beta, with_deriv=False):
+            t = np.tanh(a * (mu - m0))
+            n, dn = 8.0 + 8.0 * t, 8.0 * a * (1.0 - t * t)
+            return (n, dn) if with_deriv else n
+        s._matsubara_number_operator = lambda sigma, beta: (None, s.H0_eigenvalue)
+        s._number_from_eigs = number
+        mu = s._find_mu_dressed(np.zeros((1, 1, 1, 1), complex), 2.0, 8.0)
+        self.assertAlmostEqual(mu, m0, delta=1e-9)
+        self.assertEqual(s._mu_search_delta, number(None, None, mu, 2.0) - 8.0)
+
+    def _closure(self, delta, n_density):
+        """_phase_b_density_and_hf with a stubbed density of particle number
+        ``n_density`` (target 7.2) after a search that left ``delta``."""
+        import types
+        from unittest import mock
+        import numpy as np
+        from hwave.solver import flex_hf, hartree_fock
+        from hwave.solver.flex import FLEX
+        s = object.__new__(FLEX)
+        s.lattice = types.SimpleNamespace(shape=(1, 1, 1))
+        s.H0_k = np.zeros((1, 1, 1, 1))
+        s.flex_guard_policy, s.flex_hf_density_tol = "refuse", 1e-8
+        s.calc_mu, s._so_spinful, s._hf_tables, s.norb = True, False, None, 1
+        s._mu_search_delta = delta
+        dens = types.SimpleNamespace(n_per_spin=n_density, hermitian_deviation=0.0, rho_r=None)
+        s._phase_b_equal_time_density = lambda *a, **k: dens
+        with mock.patch.object(hartree_fock, "heff_eigenpairs", lambda *a: None), \
+                mock.patch.object(flex_hf, "hf_map", lambda *a: np.zeros((1,))):
+            return s._phase_b_density_and_hf(None, np.zeros((1, 1)), 0.0, 2.0, 7.2)
+
+    def test_the_closure_check_uses_the_search_residual(self):
+        # the CI case: the search left 7.0e-9, the density is 7.04e-9 off
+        self._closure(7.0e-9, 7.2 + 7.04e-9)
+        with self.assertRaisesRegex(ValueError, "search closed on N/2"):
+            self._closure(0.0, 7.2 + 7.04e-9)
+        with self.assertRaisesRegex(ValueError, "search closed on N/2"):
+            self._closure(7.0e-9, 7.2 - 7.0e-9)
+        with self.assertRaisesRegex(ValueError, "did not close on N/2"):
+            self._closure(1e-3, 7.2)
+
+
 @unittest.skipUnless(_HAVE_SPARSE_IR, "sparse-ir not installed")
 class TestIrHfArchive(unittest.TestCase):
 

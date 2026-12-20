@@ -109,6 +109,35 @@ def _all_finite(arr):
     return bool(_bk.to_host(xp.all(xp.isfinite(arr))))
 
 
+def _mu_closure_error(n_target, n_density, search_delta, what, label):
+    """The density-closure check of the Hartree-Fock FLEX: ``None`` when the
+    equal-time density ``n_density`` closes on ``n_target``, otherwise the
+    refusal message (``what`` names the search, ``label`` the count).
+
+    ``search_delta`` is N(mu) - n_target of the chemical-potential search's
+    own particle number at the mu it returned. The density and that number
+    are one evaluator, so the density must reproduce the search's signed
+    residual to ``1e-10 * max(1, |n_target|)``; a search residual that is
+    not finite or above ``1e-6 * max(1, |n_target|)`` is a search that did
+    not close and is refused. The residual itself is what the mu resolution
+    leaves: an intermediate iterate with a near-pole of G at a Matsubara
+    frequency (issue #400) had dN/dmu ~ 3e6 at the root, where a one-ulp
+    step of mu moves N by ~3e-9 and the search left 7.0e-9."""
+    scale = max(1.0, abs(n_target))
+    if not (np.isfinite(search_delta) and abs(search_delta) <= 1e-6 * scale):
+        return ("flex_hartree_fock: the {} did not close on {} = {:.12g} (its "
+                "particle number misses it by {:.3e} > {:.3e})".format(
+                    what, label, n_target, search_delta, 1e-6 * scale))
+    mismatch = abs((n_density - n_target) - search_delta)
+    if mismatch > 1e-10 * scale:
+        return ("flex_hartree_fock: the {} closed on {} = {:.12g} but the equal-time "
+                "density gives {:.12g} (residual {:.3e} > tolerance {:.3e}; the "
+                "search's own particle number misses it by {:.3e})".format(
+                    what, label, n_target, n_density, mismatch, 1e-10 * scale,
+                    search_delta))
+    return None
+
+
 def _small_matrix_blas(xp):
     """The BLAS region of a stack of tiny matrices on the host: one BLAS
     thread (``threaded.single_blas_thread``), since a multithreaded OpenBLAS
@@ -2495,15 +2524,11 @@ class FLEX(RPA):
         if self.calc_mu:
             # spin-free: one spin's count against N/2; spin-orbital: the trace
             # runs over both spins, so the total against N
-            dev = abs(dens.n_per_spin - Ncond_target)
-            if dev > 1e-10 * max(1.0, abs(Ncond_target)):
-                raise ValueError(
-                    "flex_hartree_fock: the chemical potential search closed on "
-                    "{} = {:.12g} but the equal-time density gives {:.12g} "
-                    "(residual {:.3e} > tolerance {:.3e})".format(
-                        "N" if self._so_spinful else "N/2",
-                        Ncond_target, dens.n_per_spin, dev,
-                        1e-10 * max(1.0, abs(Ncond_target))))
+            err = _mu_closure_error(Ncond_target, dens.n_per_spin, self._mu_search_delta,
+                                    "chemical potential search",
+                                    "N" if self._so_spinful else "N/2")
+            if err is not None:
+                raise ValueError(err)
         if self._so_spinful:
             sigma_hf = flex_hf.hf_map_spin_orbital(dens.rho_r, self._hf_tables, shape,
                                                    self.norb)
@@ -3575,15 +3600,20 @@ class FLEX(RPA):
                 if self.calc_mu:
                     # NOT named `dev`: that name holds the solve-scoped bond
                     # device context here, which the pairing hook below needs
+                    dens_label = "N" if self._so_spinful else "N/2"
+                    dens_err = _mu_closure_error(Ncond_target, dens.n_per_spin,
+                                                 self._mu_search_delta,
+                                                 "final-state chemical potential search",
+                                                 dens_label)
+                    if dens_err is not None:
+                        raise ValueError(dens_err)
                     dens_dev = abs(dens.n_per_spin - Ncond_target)
                     if dens_dev > 1e-10 * max(1.0, abs(Ncond_target)):
-                        raise ValueError(
-                            "flex_hartree_fock: the final-state chemical potential search closed "
-                            "on {} = {:.12g} but the equal-time density gives {:.12g} (residual "
-                            "{:.3e} > tolerance {:.3e})".format(
-                                "N" if self._so_spinful else "N/2",
-                                Ncond_target, dens.n_per_spin, dens_dev,
-                                1e-10 * max(1.0, abs(Ncond_target))))
+                        logger.warning(
+                            "flex_hartree_fock: the final-state density misses %s = %.12g by "
+                            "%.3e, above 1e-10 relative: N(mu) is steep at the root (the "
+                            "chemical potential search itself left %.3e)",
+                            dens_label, Ncond_target, dens_dev, self._mu_search_delta)
                 self.hf_density_error_state = abs(
                     nspin_count * dens.n_per_spin - getattr(self, "Ncond", float("nan"))) / nvol
                 physics = {"NCond": float(nspin_count * dens.n_per_spin), "Sz": 0.0,
@@ -5177,6 +5207,10 @@ class FLEX(RPA):
         # one -- a non-finite sigma (geev raises LinAlgError on it for
         # nd >= 3) and a target no filling can reach -- with the classified
         # RuntimeError. Both checks only read; they change no number.
+        # N(mu) - Ncond at the returned mu, for the closure checks of the
+        # Hartree-Fock FLEX (_mu_closure_error); an exact endpoint root
+        # (f == 0.0) keeps 0
+        self._mu_search_delta = 0.0
         nstate = int(np.size(ew_ref if ew_ref is not None else self.H0_eigenvalue))
         sigma_finite = bool(_bk.array_module_of(sigma).isfinite(sigma).all())
         if not sigma_finite or Ncond < 0.0 or Ncond > nstate:
@@ -5350,6 +5384,11 @@ class FLEX(RPA):
             else:
                 hi = mu
 
+        # the loop stops before evaluating the returned mu: the closure
+        # checks compare the density with this signed residual (issue #400)
+        f_root, _ = _eval(mu)
+        self._mu_search_delta = float(f_root)
+
         if fallback is not None:
             # the fallback root must be a real root inside its sub-interval
             # (classified like any other failure of the search; an error
@@ -5368,6 +5407,7 @@ class FLEX(RPA):
         return mu
 
     _scf_monitor = None      # per-solve ScfMonitor (issue #282)
+    _mu_search_delta = 0.0   # N(mu) - Ncond of the last mu search's root (#400)
     _stoner_last = None      # Stoner factors of the latest bubble (issue #282)
     _stoner_inputs = None    # (static bubble, channels, shape) of that bubble
     _onsite_pole = None      # RpaPoleReport of the final on-site iterate (#397)
