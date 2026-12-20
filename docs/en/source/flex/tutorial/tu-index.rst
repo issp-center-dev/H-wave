@@ -393,7 +393,10 @@ A single orbital at the origin.
 .. literalinclude:: ../sample/1orb/transfer.dat
 
 Nearest-neighbor (:math:`t = 1.0`) and next-nearest-neighbor
-(:math:`t' = 0.5`) hopping on the square lattice.
+(:math:`t' = 0.5`) hopping on the square lattice. FLEX applies the same
+checks to the Transfer and Extern files as RPA (non-finite coefficients are
+refused, and for Extern the orbital indices, the header and Hermiticity are
+checked); see :doc:`/rpa/filespecification/inputfiles/interaction`.
 
 **On-site interaction** (``coulombintra.dat``):
 

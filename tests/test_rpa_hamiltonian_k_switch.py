@@ -95,14 +95,14 @@ class TestNormalModeSpinBlockDroppedAtBoundary(unittest.TestCase):
     def test_folded_warns_once(self):
         self._check([2, 1, 1])
 
-    def test_extern_spin_block_dropped_once(self):
+    def test_extern_spin_block_refused(self):
+        # issue #303: Extern rows outside 1..norb used to be dropped with a
+        # warning; they are refused now (Transfer still drops its spin block)
         _write_chain(self.d, 2, _CHAIN,
                      extern_rows=[" 0 0 0 1 1 0.25 0.0", " 0 0 0 2 2 0.9 0.0"])
-        with self.assertLogs("qlms", level="WARNING") as cm:
-            s = _rpa(self.d, [1, 1, 1], extern=True, coeff_extern=1.0)
-        self.assertEqual(_count_ignore_warnings(cm.records), 1)
-        np.testing.assert_allclose(s.ham_info.ham_extern_q[:, 0, 0], 0.25,
-                                   atol=1e-12)
+        with self.assertRaisesRegex(ValueError, "extern.dat.*header declares "
+                                    "2 orbitals"):
+            _rpa(self.d, [1, 1, 1], extern=True, coeff_extern=1.0)
 
 
 class TestTranslationBeyondTheCell(unittest.TestCase):
