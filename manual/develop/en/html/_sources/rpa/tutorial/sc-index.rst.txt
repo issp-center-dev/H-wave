@@ -178,6 +178,10 @@ This section controls the Eliashberg solver. Key parameters:
      ``coeff_tail = 1.0``. The chi0q file records the value it was produced
      with, and ``hwave_sc`` warns on a mismatch when loading.
 
+  ``hwave_sc`` applies the same Transfer and Extern file checks as RPA
+  (non-finite coefficients; for Extern also the orbital indices, the header
+  and Hermiticity); see :doc:`/rpa/filespecification/inputfiles/interaction`.
+
   .. _sc_mean_field_band_note:
 
   .. note::
@@ -2993,7 +2997,8 @@ up-spin level by :math:`+h` and the down-spin level by :math:`-h` (the
   without ``enable_spin_orbital``. It does not use the
   :math:`1, \ldots, 2N` spin-orbital indices of the Transfer file; an index
   outside the physical range, a header (line 2) that declares another
-  orbital count, or a malformed header is rejected before any calculation,
+  orbital count, a malformed header, or a non-Hermitian table is rejected
+  before any calculation,
   in every ``chi0q_mode``. The operator is
   :math:`\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}`, scaled by
   ``[mode.param] coeff_extern`` (default 0.0, so the Extern file has no
@@ -3683,8 +3688,9 @@ before any calculation:
 - an ``output_gap`` whose gap archive name (see *Outputs*) equals
   ``output_eigenvalue``;
 - an odd spin-orbital count (Geometry ``norb``);
-- an ``Extern`` file with an orbital index outside :math:`1 \ldots N` or a
-  header that does not declare :math:`N` orbitals (see
+- an ``Extern`` file with an orbital index outside :math:`1 \ldots N`, a
+  header that does not declare :math:`N` orbitals, or a non-Hermitian
+  ``Extern`` table (see
   :ref:`sc_spin_polarized`);
 - ``[file.input] trans_mod`` and ``green_init`` (a mean-field one-body input is not
   supported yet; see issue #273);

@@ -242,15 +242,19 @@ Usage rules
    :math:`N_\text{orbital}` are taken into account.
    Extern uses physical orbital indices (1 to :math:`N_\text{orbital}`) in
    every mode. With ``mode.enable_spin_orbital = false``, the ignored
-   entries of Transfer and of Extern are reported with one warning per
-   file, with their number (**release note:** earlier releases skipped them
-   without a message).
+   entries of Transfer are reported with one warning per file, with their
+   number (**release note:** earlier releases skipped them without a
+   message).
 
    .. note::
 
       **Migration (RPA):** the geometry ``norb`` for spin-orbital input is now the
       spin-orbital count (= 2 × physical orbitals); double any pre-existing RPA
       spin-orbital ``geom.dat`` ``Norbit``.
+
+-  **Non-finite coefficients.** A Transfer or Extern coefficient that is not finite (``nan`` or ``inf``) is refused when the file is read, in every solver (RPA, FLEX, ``hwave_sc``); the error names the file, :math:`R` and the 1-based orbitals, and the value. The same Transfer check is made by UHFk and UHFr, and by the ``--bare-transfer`` file of ``hwave_sigma_split``.
+
+-  **Extern checks (every mode).** Without ``mode.enable_spin_orbital`` as well as with it, an Extern row whose orbital index lies outside 1 to :math:`N_\text{orbital}` is refused, and so is an Extern file whose header (line 2) declares an orbital count other than :math:`N_\text{orbital}`. The message names the file and the offending index and the valid range, or, for the header, the header's orbital count and :math:`N_\text{orbital}`. The Extern table must also be Hermitian, :math:`H_{ab}(R) = H_{ba}(-R)^*`, with :math:`R` evaluated modulo CellShape, to within :math:`10^{-8}` times its largest absolute entry (absolute floor :math:`10^{-12}`); otherwise it is refused, naming the file and the first offending :math:`(R, a, b)` (reported modulo CellShape) with both values. These checks run when the file is read, whatever ``coeff_extern`` is. **Release note:** without ``mode.enable_spin_orbital``, earlier releases dropped out-of-range Extern rows with a warning and did not compare the header's orbital count with :math:`N_\text{orbital}`; earlier releases also did not check the Hermiticity of the Extern table in any mode.
 
 -  **Complex coefficients in spin-orbital mode.** With
    ``mode.enable_spin_orbital = true`` every solver (RPA, FLEX and

@@ -429,7 +429,10 @@ solver. Ignored (unnecessary) when <code class="docutils literal notranslate"><s
 </pre></div>
 </div>
 <p>Nearest-neighbor (<span class="math notranslate nohighlight">\(t = 1.0\)</span>) and next-nearest-neighbor
-(<span class="math notranslate nohighlight">\(t' = 0.5\)</span>) hopping on the square lattice.</p>
+(<span class="math notranslate nohighlight">\(t' = 0.5\)</span>) hopping on the square lattice. FLEX applies the same
+checks to the Transfer and Extern files as RPA (non-finite coefficients are
+refused, and for Extern the orbital indices, the header and Hermiticity are
+checked); see <a class="reference internal" href="../../rpa/filespecification/inputfiles/interaction.html"><span class="doc">Interaction definition files</span></a>.</p>
 <p><strong>On-site interaction</strong> (<code class="docutils literal notranslate"><span class="pre">coulombintra.dat</span></code>):</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>CoulombIntra in wannier90-like format for uhfk
 1

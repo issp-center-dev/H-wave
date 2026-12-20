@@ -106,6 +106,8 @@ Usage rules
 -  Since the Hamiltonian should be hermite, the coefficients must satisfy the relation :math:`t_{ij\sigma_1\sigma_2}=t_{ji\sigma_2\sigma_1}^{\dagger}`.
    Otherwise, the program is terminated or a warning is reported, depending on the ``strict_hermite`` parameter.
 
+-  The program is terminated with error if a coefficient is not finite (``nan`` or ``inf``); the message names the file, the entry indices (``[i]``, ``[s1]``, ``[j]``, ``[s2]``) and the value.
+
 -  The program is terminated with error if there are duplicated entries.
 
 -  The program is terminated with error when the number of entries is different from ``[count]``.

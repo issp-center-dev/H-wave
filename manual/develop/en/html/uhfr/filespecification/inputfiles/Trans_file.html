@@ -118,6 +118,7 @@ Values for the real and imaginary parts of <span class="math notranslate nohighl
 <li><p>Headers cannot be omitted.</p></li>
 <li><p>Since the Hamiltonian should be hermite, the coefficients must satisfy the relation <span class="math notranslate nohighlight">\(t_{ij\sigma_1\sigma_2}=t_{ji\sigma_2\sigma_1}^{\dagger}\)</span>.
 Otherwise, the program is terminated or a warning is reported, depending on the <code class="docutils literal notranslate"><span class="pre">strict_hermite</span></code> parameter.</p></li>
+<li><p>The program is terminated with error if a coefficient is not finite (<code class="docutils literal notranslate"><span class="pre">nan</span></code> or <code class="docutils literal notranslate"><span class="pre">inf</span></code>); the message names the file, the entry indices (<code class="docutils literal notranslate"><span class="pre">[i]</span></code>, <code class="docutils literal notranslate"><span class="pre">[s1]</span></code>, <code class="docutils literal notranslate"><span class="pre">[j]</span></code>, <code class="docutils literal notranslate"><span class="pre">[s2]</span></code>) and the value.</p></li>
 <li><p>The program is terminated with error if there are duplicated entries.</p></li>
 <li><p>The program is terminated with error when the number of entries is different from <code class="docutils literal notranslate"><span class="pre">[count]</span></code>.</p></li>
 <li><p>The program is terminated with error if

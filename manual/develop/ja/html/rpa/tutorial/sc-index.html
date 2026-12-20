@@ -224,6 +224,7 @@ J. Phys. Soc. Jpn. <strong>76</strong>, 024706 (2007);
 chi0q ファイルには生成時の値が記録されており、読み込み時に設定と
 食い違う場合は<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が警告を出します。</p>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。<a class="reference internal" href="../filespecification/inputfiles/interaction.html"><span class="doc">相互作用指定ファイル</span></a>を参照してください。</p>
 <div class="admonition note" id="sc-mean-field-band-note">
 <p class="admonition-title">注釈</p>
 <p><strong>平均場の一体バンド: 組み立て。</strong> <code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">trans_mod</span></code>（UHFk が出力する
@@ -2745,7 +2746,7 @@ WARNING を出します。保存された<span class="math notranslate nohighlig
 <span class="math notranslate nohighlight">\(1, \ldots, N\)</span>、形式は<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を使わない場合と同じ
 Wannier90 形式です。Transfer ファイルのスピン軌道インデックス
 <span class="math notranslate nohighlight">\(1, \ldots, 2N\)</span>は使いません。物理軌道の範囲外のインデックス、別の軌道数を
-宣言するヘッダ（2行目）、または不正なヘッダは、どの<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>でも計算の前に
+宣言するヘッダ（2行目）、不正なヘッダ、またはエルミートでないテーブルは、どの<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>でも計算の前に
 拒否されます。演算子は
 <span class="math notranslate nohighlight">\(\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}\)</span>で、
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">coeff_extern</span></code>倍されます（既定値 0.0 なので、<code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code>を
@@ -3437,7 +3438,8 @@ WARNING になります）;</p></li>
 <code class="docutils literal notranslate"><span class="pre">output_gap</span></code>;</p></li>
 <li><p>奇数のスピン軌道数（Geometry の<code class="docutils literal notranslate"><span class="pre">norb</span></code>）;</p></li>
 <li><p>軌道インデックスが<span class="math notranslate nohighlight">\(1 \ldots N\)</span>の範囲外の<code class="docutils literal notranslate"><span class="pre">Extern</span></code>ファイル、
-またはヘッダが<span class="math notranslate nohighlight">\(N\)</span>軌道を宣言しない<code class="docutils literal notranslate"><span class="pre">Extern</span></code>ファイル
+ヘッダが<span class="math notranslate nohighlight">\(N\)</span>軌道を宣言しない<code class="docutils literal notranslate"><span class="pre">Extern</span></code>ファイル、
+またはエルミートでない<code class="docutils literal notranslate"><span class="pre">Extern</span></code>テーブル
 （<a class="reference internal" href="#sc-spin-polarized"><span class="std std-ref">スピン偏極した状態（Zeeman 磁場）</span></a>を参照）;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.input]</span></code>の<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>と<code class="docutils literal notranslate"><span class="pre">green_init</span></code>（平均場の一体入力は
 まだサポートされていません。issue #273 を参照）;</p></li>

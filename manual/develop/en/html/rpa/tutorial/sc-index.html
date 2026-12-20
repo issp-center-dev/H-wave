@@ -227,6 +227,9 @@ can be poorly converged; production RPA/FLEX runs typically use
 <code class="docutils literal notranslate"><span class="pre">coeff_tail</span> <span class="pre">=</span> <span class="pre">1.0</span></code>. The chi0q file records the value it was produced
 with, and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> warns on a mismatch when loading.</p>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> applies the same Transfer and Extern file checks as RPA
+(non-finite coefficients; for Extern also the orbital indices, the header
+and Hermiticity); see <a class="reference internal" href="../filespecification/inputfiles/interaction.html"><span class="doc">Interaction definition files</span></a>.</p>
 <div class="admonition note" id="sc-mean-field-band-note">
 <p class="admonition-title">Note</p>
 <p><strong>Mean-field one-body band: assembly.</strong> <code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">trans_mod</span></code> (the
@@ -2967,7 +2970,8 @@ up-spin level by <span class="math notranslate nohighlight">\(+h\)</span> and th
 without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>. It does not use the
 <span class="math notranslate nohighlight">\(1, \ldots, 2N\)</span> spin-orbital indices of the Transfer file; an index
 outside the physical range, a header (line 2) that declares another
-orbital count, or a malformed header is rejected before any calculation,
+orbital count, a malformed header, or a non-Hermitian table is rejected
+before any calculation,
 in every <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>. The operator is
 <span class="math notranslate nohighlight">\(\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}\)</span>, scaled by
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">coeff_extern</span></code> (default 0.0, so the Extern file has no
@@ -3702,8 +3706,9 @@ match);</p></li>
 <li><p>an <code class="docutils literal notranslate"><span class="pre">output_gap</span></code> whose gap archive name (see <em>Outputs</em>) equals
 <code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code>;</p></li>
 <li><p>an odd spin-orbital count (Geometry <code class="docutils literal notranslate"><span class="pre">norb</span></code>);</p></li>
-<li><p>an <code class="docutils literal notranslate"><span class="pre">Extern</span></code> file with an orbital index outside <span class="math notranslate nohighlight">\(1 \ldots N\)</span> or a
-header that does not declare <span class="math notranslate nohighlight">\(N\)</span> orbitals (see
+<li><p>an <code class="docutils literal notranslate"><span class="pre">Extern</span></code> file with an orbital index outside <span class="math notranslate nohighlight">\(1 \ldots N\)</span>, a
+header that does not declare <span class="math notranslate nohighlight">\(N\)</span> orbitals, or a non-Hermitian
+<code class="docutils literal notranslate"><span class="pre">Extern</span></code> table (see
 <a class="reference internal" href="#sc-spin-polarized"><span class="std std-ref">Spin-polarized states (Zeeman field)</span></a>);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">trans_mod</span></code> and <code class="docutils literal notranslate"><span class="pre">green_init</span></code> (a mean-field one-body input is not
 supported yet; see issue #273);</p></li>
