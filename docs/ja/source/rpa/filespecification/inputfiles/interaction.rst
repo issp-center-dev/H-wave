@@ -215,7 +215,7 @@
    ``mode.enable_spin_orbital``\ が\ ``false``\ の場合は、インデックスの範囲が
    1〜\ :math:`N_\text{orbital}`\ の行のみ考慮します。
    Extern はどのモードでも物理軌道インデックス（1〜\ :math:`N_\text{orbital}`\ ）で書きます。
-   ``mode.enable_spin_orbital = false``\ の場合、無視した Transfer・Extern の行は、ファイルごとに
+   ``mode.enable_spin_orbital = false``\ の場合、無視した Transfer の行は、ファイルごとに
    件数つきで 1 回警告されます（\ **リリースノート:**\ 以前のリリースでは何も出力せずに
    読み飛ばしていました）。
 
@@ -223,6 +223,10 @@
 
       **移行上の注意（RPA）：** スピン軌道入力の幾何\ ``Norbit``\ はスピン軌道数（= 物理軌道数 × 2）
       になりました。既存の RPA スピン軌道計算の\ ``geom.dat``\ の\ ``Norbit``\ は2倍にしてください。
+
+-  **有限でない係数。** Transfer または Extern の係数が有限でない値（\ ``nan``\ または\ ``inf``\ ）の場合、ファイルの読み込み時にどのソルバー（RPA、FLEX、\ ``hwave_sc``\ ）でも拒否されます。エラーメッセージにはファイル名・\ :math:`R`\ ・1 始まりの軌道番号・値が示されます。Transfer については UHFk、UHFr、\ ``hwave_sigma_split``\ の\ ``--bare-transfer``\ ファイルでも同じ検査を行います。
+
+-  **Extern の検査（すべてのモード）。** ``mode.enable_spin_orbital``\ の有無にかかわらず、軌道インデックスが 1〜\ :math:`N_\text{orbital}`\ の範囲外の Extern の行、およびヘッダ（2 行目）が\ :math:`N_\text{orbital}`\ と異なる軌道数を宣言している Extern ファイルは拒否されます。メッセージには、ファイル名と、該当するインデックスおよび有効な範囲が示されます。ヘッダの場合は、ヘッダの軌道数と\ :math:`N_\text{orbital}`\ が示されます。さらに Extern のテーブルはエルミートでなければならず、\ :math:`R`\ を\ ``CellShape``\ を法として評価したとき\ :math:`H_{ab}(R) = H_{ba}(-R)^*`\ が、テーブルの絶対値最大の成分の\ :math:`10^{-8}`\ 倍（絶対値の下限は\ :math:`10^{-12}`\ ）の範囲で成り立たない場合は拒否され、ファイル名と最初に該当する\ :math:`(R, a, b)`\ （\ ``CellShape``\ を法とした値）および両方の値が示されます。これらの検査は\ ``coeff_extern``\ の値にかかわらず、ファイルの読み込み時に行われます。\ **リリースノート:**\ ``mode.enable_spin_orbital``\ を使わない場合、以前のリリースは範囲外の Extern の行を警告つきで捨て、ヘッダの軌道数を\ :math:`N_\text{orbital}`\ と照合していませんでした。また、以前のリリースはどのモードでも Extern テーブルのエルミート性を検査していませんでした。
 
 -  **スピン軌道モードでの複素係数。** ``mode.enable_spin_orbital = true``\ では、
    すべてのソルバー（RPA、FLEX、\ ``hwave_sc``\ ）が、\ ``CoulombInter``\ ・\ ``Hund``\ ・

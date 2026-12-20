@@ -92,6 +92,9 @@ def rung_dir(output_dir, idx, T):
 
 
 def preflight(base, cont):
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys, as in hwave_sc
+    base = canonicalize_shape_keys(base)
     param = base.get("mode", {}).get("param", {})
     for field in ("CellShape", "Nmat"):
         if field not in param:
@@ -508,6 +511,8 @@ def config_fingerprint(base, run_eli, base_dir="."):
     continuation seeding flags, the interaction file *names*, and -- crucially
     -- a content digest of each interaction file, so an in-place edit of a
     Geometry/Transfer/Coulomb/... file also invalidates the resume."""
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    base = canonicalize_shape_keys(base)       # case-independent, refuses duplicates
     param = dict(base.get("mode", {}).get("param", {}))
     param.pop("T", None)                       # per-rung; excluded
     # flex_pair_space (#394): the default "auto" written out fingerprints
@@ -776,6 +781,11 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # the importable API must not mutate the caller's dict (mirrors the
     # non-mutation guarantee of make_rung_dicts).
     input_dict = copy.deepcopy(input_dict)
+    # CellShape / SubShape are case-insensitive keys: one spelling before the
+    # fingerprint, so inputs differing only in key case resume each other; a
+    # duplicate spelling is refused here, before any sweep output exists
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    input_dict = canonicalize_shape_keys(input_dict)
     base_dir = os.path.abspath(base_dir)
     cont = input_dict.get("continuation", {})
     preflight(input_dict, cont)

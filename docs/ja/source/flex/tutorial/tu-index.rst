@@ -370,7 +370,7 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 
 .. literalinclude:: ../sample/1orb/transfer.dat
 
-正方格子上の最近接 (:math:`t = 1.0`) および次近接 (:math:`t' = 0.5`) ホッピング。
+正方格子上の最近接 (:math:`t = 1.0`) および次近接 (:math:`t' = 0.5`) ホッピング。FLEX は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
 
 **オンサイト相互作用** (``coulombintra.dat``):
 
@@ -2264,6 +2264,12 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
    示して拒否します::
 
       [mode] enable_spin_orbital = true (hwave_sc, issue #83): '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true): the chi0q, chiq and green of that run describe the bond-resolved run, which [eliashberg] chi0q_mode = "flex" cannot use. Re-run FLEX with longitudinal_bond_channels = false for this mode.
+
+   ``chi0q_mode = "load"``\ も、この経路の\ ``chi0q.npz``\ を、ヘッダー
+   （メンバー名と 0 次元のマーカー。\ ``block_layout``\ または\ ``producer_stage = "flex_so_bond"``\ ）だけで、配列を
+   読む前に拒否します。メッセージは読み込み経路を名指しします::
+
+      [mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = "load": '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true); its chi0q describes the bond-resolved run and cannot be loaded as an on-site chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a spin-orbital FLEX run with longitudinal_bond_channels = false. For the bond model set [eliashberg] bond_channels = true with bond_green.
 
    オフサイトのある模型のペアリングには、
    :ref:`sc_so_bond_static`\ の静的なボンド経路を使ってください。この経路はボンドの

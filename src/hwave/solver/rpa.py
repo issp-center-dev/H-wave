@@ -31,7 +31,7 @@ import hwave.qlmsio.read_input_k as read_input_k
 import hwave.qlmsio.wan90 as wan90
 from hwave.solver.vertex_table import fierz_coefficients, ring_spin_table
 from hwave.solver.kgrid import reverse_fft_axes
-from hwave.solver.declarations import symmetrise_dense
+from hwave.solver.declarations import symmetrise_dense, validate_extern_hermitian
 from hwave.solver.density_projection import project_density_pairs
 from hwave.solver import scheme as _scheme
 from . import backend as _bk
@@ -846,8 +846,7 @@ class Interaction:
             _norb_phys = param_ham["Geometry"]["norb"]
             # a spin-resolved Transfer carries both spins as indices up to
             # 2 * norb by design: nothing to drop there
-            _keys = (("Extern",) if self.spin_resolved_transfer
-                     else ("Transfer", "Extern"))
+            _keys = (() if self.spin_resolved_transfer else ("Transfer",))
             for _key in _keys:
                 if _key in param_ham:
                     _tbl, _dropped = hamiltonian_k.drop_spin_block(
@@ -855,11 +854,14 @@ class Interaction:
                     if _dropped:
                         param_ham[_key] = _tbl
 
-        # issue #88: in spin-orbital mode the Extern file is written in
-        # PHYSICAL orbital indices 1..norb_phys; an out-of-range row used
-        # to be dropped without a word, so refuse it here, on the pre-fold
+        # Extern is written in PHYSICAL orbital indices 1..norb_phys in every
+        # mode. Issue #88 refused an out-of-range row or a header declaring
+        # another orbital count in spin-orbital mode; issue #303 does the
+        # same without it (such rows used to be dropped with a warning). The
+        # table must also be Hermitian, H_ab(R) = conj(H_ba(-R)) (#307): the
+        # band is diagonalised as Hermitian. All checks run on the pre-fold
         # table and header (before _init_interaction folds them).
-        if self.enable_spin_orbital and "Extern" in param_ham:
+        if "Extern" in param_ham:
             _files = getattr(param_ham, "source_files", {})
             _ext_file = _files.get("extern", "Extern")
             _declared = getattr(param_ham, "source_dimensions", {}).get("extern")
@@ -869,9 +871,13 @@ class Interaction:
                 _declared = wan90.read_w90_header_dim(_ext_file)
             spin_orbital.check_extern_indices(
                 param_ham["Extern"],
-                _so_physical_norb(param_ham["Geometry"]["norb"], True, source="Geometry"),
+                _so_physical_norb(param_ham["Geometry"]["norb"],
+                                  self.enable_spin_orbital, source="Geometry"),
                 _ext_file,
-                declared_norb=_declared)
+                declared_norb=_declared,
+                spin_orbital=self.enable_spin_orbital)
+            validate_extern_hermitian(param_ham["Extern"], source=_ext_file,
+                                      cell_shape=self.lattice.cellshape)
 
         # initialize, and reshape if use sublattice
         self._init_interaction()

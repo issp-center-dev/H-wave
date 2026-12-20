@@ -153,13 +153,13 @@ TOML形式
 
   **形式 :** int array型
 
-  **説明 :** box の形状 Lx, Ly, Lz を指定します。 
+  **説明 :** box の形状 Lx, Ly, Lz を指定します。\ ``hwave_sc``\ と\ ``hwave_tsweep``\ ではこのキーの大文字・小文字を区別しません（\ ``cellshape``\ は\ ``CellShape``\ として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
 
 - ``SubShape``
 
   **形式 :** int array型 (デフォルトは\ ``[`` Lx, Ly, Lz ``]``)
 
-  **説明 :** 副格子の形状 Bx, By, Bz を指定します。
+  **説明 :** 副格子の形状 Bx, By, Bz を指定します。\ ``hwave_sc``\ と\ ``hwave_tsweep``\ ではこのキーの大文字・小文字を区別しません（\ ``SUBSHAPE``\ は\ ``SubShape``\ として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
   general FLEX（\ ``enable_spin_orbital``\ とボンドチャネルなし）では各軌道の
   コピーがそれぞれ独立したサイトなので、畳み込んだ計算はデフォルトで同一サイトの
   ペア空間で解き、コンパクトな感受率のアーカイブを書き出します（下の
@@ -927,7 +927,7 @@ TOML形式
 
   **説明 :** 外場の係数\ :math:`h`\ を指定します。外場は\ :math:`\pm h H_{\alpha\beta}(r_{ij})`\ の形式で導入され、行列要素\ :math:`H_{\alpha\beta}(r_{ij})`\ の定義は相互作用入力ファイルで与えます。符号は\ :math:`+(-)`\ が spin up(down) です。
 
-  デフォルトの 0.0 のままでは Extern ファイルは効きません。適用するには\ ``coeff_extern``\ （例えば 1.0）を指定してください。
+  デフォルトの 0.0 のままでは Extern ファイルは効きません。適用するには\ ``coeff_extern``\ （例えば 1.0）を指定してください。宣言された Extern ファイルは、\ ``coeff_extern = 0.0``\ でも読み込み時に検査されます（軌道インデックス、ヘッダ、係数が有限であること、エルミート性）。\ :doc:`../inputfiles/interaction`\ を参照してください。
 
   スピン軌道モード（\ ``enable_spin_orbital = true``\ 。RPA、Hartree-Fock FLEX、Eliashberg ソルバー\ ``hwave_sc``\ ）でも、Extern ファイルは物理軌道インデックス 1〜\ :math:`N_\text{orbital}`\ で書き、同じ符号の規則が適用されます。上向きスピンは +\ ``coeff_extern``\ ·\ :math:`H_{\alpha\beta}`\ 、下向きスピンは −\ ``coeff_extern``\ ·\ :math:`H_{\alpha\beta}`\ だけずれます。磁場はここ（Extern + ``coeff_extern``\ ）で与えるか、Transfer ファイルのオンサイト項として与えるかのどちらか一方にしてください。両方書くと足し合わされます。\ :doc:`../inputfiles/interaction`\ を参照してください。スピン軌道モードでは、有限の実数でない値（例えば\ ``true``\ や\ ``nan``\ ）はどのソルバーでも拒否されます。
 

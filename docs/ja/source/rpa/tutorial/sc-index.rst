@@ -174,6 +174,8 @@ Eliashberg方程式ソルバーの設定です。主なパラメータ:
      chi0q ファイルには生成時の値が記録されており、読み込み時に設定と
      食い違う場合は\ ``hwave_sc``\ が警告を出します。
 
+  ``hwave_sc``\ は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
+
   .. _sc_mean_field_band_note:
 
   .. note::
@@ -2838,7 +2840,7 @@ WARNING を出します。保存された\ :math:`\chi`\ と Green 関数が整�
   :math:`1, \ldots, N`\ 、形式は\ ``enable_spin_orbital``\ を使わない場合と同じ
   Wannier90 形式です。Transfer ファイルのスピン軌道インデックス
   :math:`1, \ldots, 2N`\ は使いません。物理軌道の範囲外のインデックス、別の軌道数を
-  宣言するヘッダ（2行目）、または不正なヘッダは、どの\ ``chi0q_mode``\ でも計算の前に
+  宣言するヘッダ（2行目）、不正なヘッダ、またはエルミートでないテーブルは、どの\ ``chi0q_mode``\ でも計算の前に
   拒否されます。演算子は
   :math:`\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}`\ で、
   ``[mode.param] coeff_extern``\ 倍されます（既定値 0.0 なので、\ ``coeff_extern``\ を
@@ -3233,9 +3235,9 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
        ボンド分解した計算のギャップのアーカイブ（\ ``sc_so_bond_static``\ ）は、この
        段階より前に段階の検査で拒否されます。\ ``chi0q_mode = "flex"``\ では、
        オンサイトの FLEX の読み込み側が\ ``flex_so_bond``\ の出力を先に専用の
-       メッセージで拒否します（下記）。\ ``chi0q_mode = "load"``\ では、ボンドチャネル
-       付きのスピン軌道 FLEX が書いた\ ``chi0q.npz``\ に対してこのメッセージが出ます。
-       スピン軌道 RPA（\ ``rpa_so``\ ）またはオンサイトのスピン軌道 FLEX
+       メッセージで拒否します（下記）。\ ``chi0q_mode = "load"``\ も、ボンドチャネル
+       付きのスピン軌道 FLEX が書いた\ ``chi0q.npz``\ をヘッダーだけで拒否します
+       （専用のメッセージ、下記）。スピン軌道 RPA（\ ``rpa_so``\ ）またはオンサイトのスピン軌道 FLEX
        （\ ``flex_so_onsite``\ ）の chi0q を与えるか、ボンド分解の経路では出力側の FLEX の
        ``green.npz``\ を\ ``bond_green``\ で使ってください（\ :ref:`sc_so_bond_green`\ ）。
      - ``[file.output] chi0q``\ （\ ``"load"``\ ）。\ ``[eliashberg] bond_channels``\ 、
@@ -3295,6 +3297,28 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
      - FLEX の計算の\ ``[mode.param] longitudinal_bond_channels``\ 。この計算の
        ``[file.input] path_to_flex_output``\ 、\ ``[eliashberg] flex_chiq``\ 、
        ``flex_chi0q``\ 、\ ``flex_green``\ 、\ ``flex_sigma``
+   * - ``[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode =
+       "load": '<file>' was written by the spin-orbital FLEX with bond
+       channels ([mode.param] longitudinal_bond_channels = true); its chi0q
+       describes the bond-resolved run and cannot be loaded as an on-site
+       chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a
+       spin-orbital FLEX run with longitudinal_bond_channels = false. For
+       the bond model set [eliashberg] bond_channels = true with
+       bond_green.``\ （\ ``enable_spin_orbital``\ のない計算では、メッセージは
+       ``[eliashberg] chi0q_mode = "load"``\ で始まり、RPA または FLEX の計算を挙げます）。
+       実際のスピン軌道のボンドアーカイブは\ ``spin_orbital = True``\ を持つため、
+       ``enable_spin_orbital``\ のない計算では、非スピン軌道の事前検査が上記の
+       ``spin_orbital = True``\ のメッセージで先に拒否します。このメッセージは、
+       ``block_layout``\ または\ ``producer_stage``\ のマーカーだけを持つアーカイブ、
+       またはスピン軌道の計算の任意のアーカイブに対するものです
+     - ``chi0q_mode = "load"``\ に与えた\ ``chi0q.npz``\ が\ ``block_layout``\ メンバー、
+       または\ ``producer_stage = "flex_so_bond"``\ を持っています。ボンドチャネル付きの
+       FLEX が書いたファイルです。配列を読む前に、ヘッダー（メンバー名と 0 次元のマーカー）だけで拒否されます。
+       スピン軌道 RPA、またはボンドチャネルなしの FLEX の chi0q を与えるか、
+       ボンド分解の経路で\ ``bond_green``\ を使ってください（\ :ref:`sc_so_bond_green`\ ）。
+     - ``[file.output] chi0q``\ （\ ``"load"``\ ）。FLEX の計算の
+       ``[mode.param] longitudinal_bond_channels``\ 。\ ``[eliashberg] bond_channels``\ 、
+       ``bond_green``
    * - ``bond archive <file>: this is a spin-orbital bond archive (written by
        the spin-orbital FLEX with bond channels); the non-spin-orbital bond
        consumers cannot read it, and hwave_sc does not read it in this
@@ -3486,7 +3510,8 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
   ``output_gap``;
 - 奇数のスピン軌道数（Geometry の\ ``norb``\ ）;
 - 軌道インデックスが\ :math:`1 \ldots N`\ の範囲外の\ ``Extern``\ ファイル、
-  またはヘッダが\ :math:`N`\ 軌道を宣言しない\ ``Extern``\ ファイル
+  ヘッダが\ :math:`N`\ 軌道を宣言しない\ ``Extern``\ ファイル、
+  またはエルミートでない\ ``Extern``\ テーブル
   （\ :ref:`sc_spin_polarized`\ を参照）;
 - ``[file.input]``\ の\ ``trans_mod``\ と\ ``green_init``\ （平均場の一体入力は
   まだサポートされていません。issue #273 を参照）;
@@ -3501,7 +3526,10 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 計算前に拒否します。そのままでは\ :math:`2N`\ 軌道の非スピン軌道ファイルと誤って
 解釈されるためです。\ ``[mode] enable_spin_orbital``\ を有効にするか、非スピン
 軌道の計算でアーカイブを作り直してください。マーカーのないアーカイブはこれまで
-どおり読み込まれます。
+どおり読み込まれます。\ ``chi0q_mode = "flex"``\ では、FLEX の\ ``green.npz``\ も
+同様に、静的・動的どちらのソルバーでも計算前に検査されます。\ ``index_convention =
+"spin_block"``\ だけをもつ Green ファイルも拒否されます。メッセージはボンド経路の
+``bond_green``\ のものと同じです。
 
 実用上の注意
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -3001,6 +3001,10 @@ def solve_dynamic(input_dict):
                                             _archive_pair_space,
                                             _require_vertex_in_pair_space)
 
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys (#306)
+    input_dict = canonicalize_shape_keys(input_dict)
+
     # spin-orbital mode has its own solver (issue #284); solve_dynamic is
     # publicly callable, so route a direct call there too (its configuration
     # checks run first, before any file is read)

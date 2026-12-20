@@ -178,6 +178,10 @@ This section controls the Eliashberg solver. Key parameters:
      ``coeff_tail = 1.0``. The chi0q file records the value it was produced
      with, and ``hwave_sc`` warns on a mismatch when loading.
 
+  ``hwave_sc`` applies the same Transfer and Extern file checks as RPA
+  (non-finite coefficients; for Extern also the orbital indices, the header
+  and Hermiticity); see :doc:`/rpa/filespecification/inputfiles/interaction`.
+
   .. _sc_mean_field_band_note:
 
   .. note::
@@ -3061,7 +3065,8 @@ up-spin level by :math:`+h` and the down-spin level by :math:`-h` (the
   without ``enable_spin_orbital``. It does not use the
   :math:`1, \ldots, 2N` spin-orbital indices of the Transfer file; an index
   outside the physical range, a header (line 2) that declares another
-  orbital count, or a malformed header is rejected before any calculation,
+  orbital count, a malformed header, or a non-Hermitian table is rejected
+  before any calculation,
   in every ``chi0q_mode``. The operator is
   :math:`\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}`, scaled by
   ``[mode.param] coeff_extern`` (default 0.0, so the Extern file has no
@@ -3483,9 +3488,9 @@ producer:
        The gap archive of a bond-resolved run (``sc_so_bond_static``) is
        refused by the stage check before this step. With ``chi0q_mode =
        "flex"`` the on-site FLEX loader refuses the outputs of
-       ``flex_so_bond`` first, with its own message (below). With
-       ``chi0q_mode = "load"`` this message appears for a ``chi0q.npz``
-       written by the spin-orbital FLEX with bond channels. Give a chi0q
+       ``flex_so_bond`` first, and ``chi0q_mode = "load"`` refuses a
+       ``chi0q.npz`` written by the spin-orbital FLEX with bond channels
+       from its header, each with its own message (below). Give a chi0q
        written by a spin-orbital RPA (``rpa_so``) or an on-site
        spin-orbital FLEX (``flex_so_onsite``) run, or, for the bond-resolved
        path, use the ``green.npz`` of that FLEX run through ``bond_green``
@@ -3551,6 +3556,32 @@ producer:
      - ``[mode.param] longitudinal_bond_channels`` of the FLEX run;
        ``[file.input] path_to_flex_output``, ``[eliashberg] flex_chiq``,
        ``flex_chi0q``, ``flex_green``, ``flex_sigma`` of this run
+   * - ``[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode =
+       "load": '<file>' was written by the spin-orbital FLEX with bond
+       channels ([mode.param] longitudinal_bond_channels = true); its chi0q
+       describes the bond-resolved run and cannot be loaded as an on-site
+       chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a
+       spin-orbital FLEX run with longitudinal_bond_channels = false. For
+       the bond model set [eliashberg] bond_channels = true with
+       bond_green.`` (in a run without ``enable_spin_orbital`` the message
+       starts with ``[eliashberg] chi0q_mode = "load"`` and names an RPA or
+       FLEX run). A real spin-orbital bond archive carries ``spin_orbital =
+       True``; without ``enable_spin_orbital`` the non-spin-orbital
+       preflight refuses it first, with the ``spin_orbital = True`` message
+       above. This message is for an archive that carries only the
+       ``block_layout`` / ``producer_stage`` markers, or for any archive in
+       a spin-orbital run
+     - The ``chi0q.npz`` given with ``chi0q_mode = "load"`` carries a
+       ``block_layout`` member or ``producer_stage = "flex_so_bond"``: it
+       was written by the FLEX with bond channels. The file is refused
+       from its header (member names and the 0-d marker) before any array is
+       read. Load the chi0q of a
+       spin-orbital RPA run or of a FLEX run without the bond channels, or
+       use the bond-resolved path with ``bond_green``
+       (:ref:`sc_so_bond_green`).
+     - ``[file.output] chi0q`` (``"load"``); ``[mode.param]
+       longitudinal_bond_channels`` of the FLEX run; ``[eliashberg]
+       bond_channels``, ``bond_green``
    * - ``bond archive <file>: this is a spin-orbital bond archive (written by
        the spin-orbital FLEX with bond channels); the non-spin-orbital bond
        consumers cannot read it, and hwave_sc does not read it in this
@@ -3751,8 +3782,9 @@ before any calculation:
 - an ``output_gap`` whose gap archive name (see *Outputs*) equals
   ``output_eigenvalue``;
 - an odd spin-orbital count (Geometry ``norb``);
-- an ``Extern`` file with an orbital index outside :math:`1 \ldots N` or a
-  header that does not declare :math:`N` orbitals (see
+- an ``Extern`` file with an orbital index outside :math:`1 \ldots N`, a
+  header that does not declare :math:`N` orbitals, or a non-Hermitian
+  ``Extern`` table (see
   :ref:`sc_spin_polarized`);
 - ``[file.input] trans_mod`` and ``green_init`` (a mean-field one-body input is not
   supported yet; see issue #273);
@@ -3767,7 +3799,10 @@ FLEX archive that carries ``spin_orbital = True`` (or a FLEX
 its shape would otherwise be misread as a non-spin-orbital file over
 :math:`2N` orbitals. Enable ``[mode] enable_spin_orbital`` or regenerate the
 archive with a non-spin-orbital run; archives without the marker load as
-before.
+before. With ``chi0q_mode = "flex"`` the FLEX ``green.npz`` is checked in the
+same way, before any work, in the static and the dynamic solver, and so is a
+Green file that carries only ``index_convention = "spin_block"``; the
+message is the one of the bond path's ``bond_green``.
 
 Practical advice
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

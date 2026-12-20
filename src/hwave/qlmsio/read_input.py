@@ -56,7 +56,16 @@ class QLMSInput():
     def _read_ham(self, file_key, value_type="real"):
         if file_key in self.file_names:
             file_name = self.file_names[file_key]
-            return self._load_text(file_name, value_type)
+            data = self._load_text(file_name, value_type)
+            if file_key == "trans":
+                # issue #369: refuse a non-finite one-body coefficient
+                for row, v in data.items():
+                    if not np.isfinite(complex(v)):
+                        raise ValueError(
+                            "Transfer in {} declares a non-finite coefficient "
+                            "at entry indices (i, s1, j, s2) = {}: {}".format(
+                                file_name, row, v))
+            return data
         else:
             return None
 

@@ -42,6 +42,7 @@ from hwave.solver.eliashberg.config import (
     _coerce_run_beta,
     _coerce_g2_tail,
     _resolve_spin_orbital_flag,
+    canonicalize_shape_keys,
     _warn_if_g2_tail_outside_asymptotic_regime,
     _warn_if_g2_indefinite,
     _resolve_init_gap)
@@ -1704,7 +1705,8 @@ def calc_eliashberg(input_dict):
     # spin-orbital gap equation; every combination it does not support is
     # refused here, before any file is read (check_so_config), and after the
     # interaction files are read (check_so_supported, _read_model).
-    input_dict = _canonicalize_interaction_table(input_dict)
+    input_dict = canonicalize_shape_keys(
+        _canonicalize_interaction_table(input_dict))
     spin_orbital_mode = _resolve_spin_orbital_flag(input_dict)
     if spin_orbital_mode:
         from hwave.solver import so_pairing

@@ -393,7 +393,10 @@ A single orbital at the origin.
 .. literalinclude:: ../sample/1orb/transfer.dat
 
 Nearest-neighbor (:math:`t = 1.0`) and next-nearest-neighbor
-(:math:`t' = 0.5`) hopping on the square lattice.
+(:math:`t' = 0.5`) hopping on the square lattice. FLEX applies the same
+checks to the Transfer and Extern files as RPA (non-finite coefficients are
+refused, and for Extern the orbital indices, the header and Hermiticity are
+checked); see :doc:`/rpa/filespecification/inputfiles/interaction`.
 
 **On-site interaction** (``coulombintra.dat``):
 
@@ -2464,6 +2467,13 @@ Outputs
    file::
 
       [mode] enable_spin_orbital = true (hwave_sc, issue #83): '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true): the chi0q, chiq and green of that run describe the bond-resolved run, which [eliashberg] chi0q_mode = "flex" cannot use. Re-run FLEX with longitudinal_bond_channels = false for this mode.
+
+   ``chi0q_mode = "load"`` refuses the ``chi0q.npz`` of this path as well,
+   from its header (member names and the 0-d marker: ``block_layout`` or ``producer_stage =
+   "flex_so_bond"``) and before any array is read, with a message that
+   names the load route::
+
+      [mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = "load": '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true); its chi0q describes the bond-resolved run and cannot be loaded as an on-site chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a spin-orbital FLEX run with longitudinal_bond_channels = false. For the bond model set [eliashberg] bond_channels = true with bond_green.
 
    For the pairing of an off-site model use the static bond path of
    :ref:`sc_so_bond_static`. It builds its bond bubble from the bare band
