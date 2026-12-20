@@ -1008,5 +1008,115 @@ class TestIrHfTsweep(unittest.TestCase):
                                            rtol=0, atol=1e-12)
 
 
+_RPA_IN = os.path.join(_HERE, "rpa", "input")
+#: the one-orbital Hubbard model with a nearest-neighbour V (U = 4, V = 1)
+_UV_INTER = {"Geometry": "geom.dat", "Transfer": "transfer.dat",
+             "CoulombIntra": "coulombintra.dat", "CoulombInter": "coulombinter.dat"}
+_E2E_T, _E2E_FILLING, _E2E_NMAT = 0.5, 0.45, 128
+_E2E_IR = {"matsubara_basis": "ir", "ir_wmax": 10.0, "ir_tol": 1.0e-10}
+
+
+def _e2e_flex(out, extra):
+    """A converged Hartree-Fock FLEX run of the U-V model written to ``out``."""
+    import hwave.solver.flex as flex_mod
+    inter = dict(_UV_INTER, path_to_input=_RPA_IN)
+    r = read_input_k.QLMSkInput({"path_to_input": _RPA_IN, "interaction": inter})
+    gi = r.get_param("green")
+    par = {"T": _E2E_T, "filling": _E2E_FILLING, "CellShape": [4, 4, 1],
+           "SubShape": [1, 1, 1], "Nmat": _E2E_NMAT, "IterationMax": 400, "Mix": 0.3,
+           "EPS": 10, "mixing_scheme": "linear", "flex_hartree_fock": True,
+           "longitudinal_bond_channels": False}
+    par.update(extra)
+    info = {"mode": "FLEX", "param": par, "enable_spin_orbital": False,
+            "calc_scheme": "general"}
+    os.makedirs(out, exist_ok=True)
+    with _quiet():
+        s = flex_mod.FLEX(r.get_param("ham"), {}, info)
+        s.solve(gi, out)
+        s.save_results({"path_to_output": out, "chiq_s": "chiq_s.npz",
+                        "chiq_c": "chiq_c.npz", "green": "green.npz",
+                        "sigma": "sigma.npz"}, gi)
+    return s
+
+
+def _e2e_sc(out, nmat, eli_extra):
+    """The leading eigenvalue of dynamic hwave_sc (chi0q_mode = "flex") on
+    the FLEX outputs in ``out``."""
+    from hwave.solver.eliashberg import dynamic as ed
+    eli = {"chi0q_mode": "flex", "frequency": "dynamic", "solver_mode": "eigenvalue",
+           "num_eigenvalues": 4}
+    eli.update(eli_extra)
+    inp = {"mode": {"param": {"T": _E2E_T, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
+                              "Nmat": nmat, "filling": _E2E_FILLING}},
+           "file": {"input": {"interaction": dict(_UV_INTER, path_to_input=_RPA_IN)},
+                    "output": {"path_to_output": out}},
+           "eliashberg": eli}
+    with _quiet():
+        return float(ed.solve_dynamic(inp))
+
+
+@unittest.skipUnless(_HAVE_SPARSE_IR, "sparse-ir not installed")
+class TestIrHfThenEliashberg(unittest.TestCase):
+    """The chain FLEX (Phase B on the IR basis) -> dynamic hwave_sc.
+
+    Model: one-orbital square lattice 4 x 4, U = 4, nearest-neighbour V = 1,
+    T = 0.5, filling 0.45 (so sigma_static carries a k-dependent Fock part).
+    Measured leading eigenvalues (linear mixing, EPS 1e-10):
+
+    ==========================================  =================
+    chain                                       lambda
+    ==========================================  =================
+    IR Phase B (wmax 10, tol 1e-10) -> sc IR    0.0401672736
+    same, densified files -> sc uniform         0.0401672722
+    same, IR-native files -> sc IR (same basis) 0.0401672722
+    uniform Phase B Nmat 128 -> sc uniform      0.0395873322
+    uniform Phase B Nmat 256 -> sc uniform      0.0398876670
+    uniform Phase B Nmat 512 -> sc uniform      0.0400306409
+    Richardson 2 X(512) - X(256)                0.0401736148
+    ==========================================  =================
+
+    The uniform chain converges as O(1/Nmat) (differences to the IR chain
+    5.8e-4, 2.8e-4, 1.4e-4); its Richardson value is 6.3e-6 from the IR
+    chain. The IR-native files need the FLEX run's ir_wmax and ir_tol in
+    [eliashberg] (hwave_sc's own default basis has more coefficients than
+    the stored nodes). The tolerance (5e-5) sits above that residual and well below the
+    single-Nmat gaps.
+    """
+
+    def test_ir_hf_then_hwave_sc_dynamic(self):
+        import math
+        d = tempfile.mkdtemp(prefix="flex_hf_ir_sc_")
+        self.addCleanup(shutil.rmtree, d, True)
+        out_ir = os.path.join(d, "ir")
+        s = _e2e_flex(out_ir, _E2E_IR)
+        self.assertTrue(s.scf_converged and s._phase_b_ir)
+        lam_ir = _e2e_sc(out_ir, _E2E_NMAT, {"matsubara_basis": "ir"})
+        self.assertTrue(math.isfinite(lam_ir))
+        self.assertGreater(lam_ir, 0.0)
+        # the densified files also feed the uniform-grid kernel
+        lam_ir_u = _e2e_sc(out_ir, _E2E_NMAT, {})
+        self.assertAlmostEqual(lam_ir_u, lam_ir, delta=1e-7)
+        # the IR-native files (write_densified = false) give the same answer
+        out_nat = os.path.join(d, "native")
+        _e2e_flex(out_nat, dict(_E2E_IR, write_densified=False))
+        lam_nat = _e2e_sc(out_nat, _E2E_NMAT, {"matsubara_basis": "ir", "ir_wmax": 10.0,
+                                              "ir_tol": 1.0e-10})
+        self.assertAlmostEqual(lam_nat, lam_ir, delta=1e-7)
+        # the uniform Phase B chain at Nmat 256 and 512, extrapolated
+        lam_u = []
+        for nmat in (2 * _E2E_NMAT, 4 * _E2E_NMAT):
+            out = os.path.join(d, "u{}".format(nmat))
+            su = _e2e_flex(out, {"Nmat": nmat})
+            self.assertTrue(su.scf_converged)
+            lam_u.append(_e2e_sc(out, nmat, {}))
+        lam_rich = 2 * lam_u[1] - lam_u[0]
+        print("IR Phase B -> hwave_sc: lambda {:.10f}; uniform chain 256/512 "
+              "{:.10f} {:.10f}, Richardson {:.10f} (diff {:.2e})".format(
+                  lam_ir, lam_u[0], lam_u[1], lam_rich, lam_ir - lam_rich))
+        self.assertLess(abs(lam_ir - lam_rich), 5e-5)
+        # the single uniform runs approach the IR value from one side
+        self.assertLess(abs(lam_ir - lam_u[1]), abs(lam_ir - lam_u[0]))
+
+
 if __name__ == "__main__":
     unittest.main()
