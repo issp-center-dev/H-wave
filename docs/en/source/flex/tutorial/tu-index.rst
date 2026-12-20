@@ -2593,9 +2593,9 @@ Outputs
 
 Not available in this version: the in-process pairing,
 the half bosonic grid, and seeds (``sigma_init``, ``trans_mod``,
-``green_init``), as in the on-site spin-orbital FLEX. The other conditions
-of ``flex_hartree_fock`` apply (uniform Matsubara grid, no sublattice, even
-``Nmat``); an Extern field is accepted (see :ref:`flex_spin_orbital`).
+``green_init``), as in the on-site spin-orbital FLEX. This path needs
+the uniform Matsubara grid, and the other conditions of
+``flex_hartree_fock`` apply (no sublattice, even ``Nmat``); an Extern field is accepted (see :ref:`flex_spin_orbital`).
 ``hwave_tsweep`` runs this path only as a FLEX-only sweep
 (``[continuation] run_eliashberg = false``) with ``warm_start = false``:
 every rung starts from the bare Hartree-Fock state. ``warm_start = true``
@@ -4010,7 +4010,7 @@ times the available memory, not ``8.0``) and ``longitudinal_bond_freq_batch``
          chi_u = np.moveaxis(ax.eval_to_uniform(c, nmat=4096), -1, 0)
 
       For a split ``sigma.npz`` (``sigma_convention = "split"``) densify
-      ``sigma_fluct`` only, with the fermionic axis, and add
+      ``sigma_fluct`` only, with the fermionic axis (frequency is axis 1), and add
       ``sigma_static`` back: the constant is outside the IR basis.
 
 .. note::

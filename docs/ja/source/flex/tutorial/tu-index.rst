@@ -2374,8 +2374,8 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
 
 この版で使えないもの: プロセス内のペアリング、半分のボソン
 格子、初期値（\ ``sigma_init``\ 、\ ``trans_mod``\ 、\ ``green_init``\ 。オンサイトの
-スピン軌道 FLEX と同じ）。\ ``flex_hartree_fock``\ のその他の条件（一様松原格子、
-副格子なし、偶数の\ ``Nmat``\ ）も適用されます。Extern 場は受け付けます
+スピン軌道 FLEX と同じ）。この経路には一様松原格子が必要で、\ ``flex_hartree_fock``\ のその他の条件（副格子なし、
+偶数の\ ``Nmat``\ ）も適用されます。Extern 場は受け付けます
 （\ :ref:`flex_spin_orbital`\ を参照）。\ ``hwave_tsweep``\ はこの経路を、FLEX のみの掃引
 （\ ``[continuation] run_eliashberg = false``\ ）で\ ``warm_start = false``\ のときだけ
 実行します。各段は裸の Hartree-Fock 状態から始まります。\ ``warm_start = true``\ と
@@ -3721,7 +3721,7 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
       ``sigma_init``\ でseedすれば安価です）、ドキュメント記載のスニペットで
       オフライン密評価してください（英語版チュートリアル参照）。分割形式の
       ``sigma.npz``\ （\ ``sigma_convention = "split"``\ ）では\ ``sigma_fluct``\ だけを
-      フェルミオンの軸で密評価し、\ ``sigma_static``\ を足し戻してください（定数は IR
+      フェルミオンの軸（振動数は軸 1）で密評価し、\ ``sigma_static``\ を足し戻してください（定数は IR
       基底の外にあります）。
 
 .. note::
