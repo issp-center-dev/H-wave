@@ -1055,7 +1055,18 @@ class FLEX(RPA):
                         "(trans_mod/green_init) is also given; remove trans_mod/green_init "
                         "when resuming from a Phase B sigma archive, or fold the mean field "
                         "into the archive's sigma_static with hwave_sigma_split".format(env.file_name))
-                static, fluct = flex_hf.validate_split_seed(env, expected_shape)
+                ir_meta = getattr(env, "ir_meta", None)
+                seed_shape = tuple(expected_shape)
+                if ir_meta is not None:
+                    # an IR-native split archive (#400): sigma_fluct on the
+                    # writer's fermionic nodes; read_init admitted it only on
+                    # an IR run, which regrids it onto its own nodes
+                    # (_phase_b_ir_fluct_seed)
+                    seed_shape = (nb, int(np.asarray(ir_meta["freq_n"]).size), nvol,
+                                  norb, norb)
+                static, fluct = flex_hf.validate_split_seed(env, seed_shape)
+                self._phase_b_seed_source = ("ir_native", ir_meta) if ir_meta is not None \
+                    else ("uniform", None)
                 if getattr(self, "longitudinal_bond_half_grid", False):
                     # issue #223: the half grid rebuilds nu < 0 from
                     # chibar(-i nu) = chibar(i nu)^dagger, which needs
@@ -1069,7 +1080,9 @@ class FLEX(RPA):
                             "relative deviation is {:.3e} (tolerance {:.0e}); use a seed from a "
                             "converged run or set longitudinal_bond_half_grid = false.".format(
                                 env.file_name, dev, FLEX._HALF_GRID_SEED_TOL))
-                diag = flex_hf.split_tail_diagnostic(fluct, nmat)
+                # (the outer-window diagnostic reads a uniform grid)
+                diag = (flex_hf.split_tail_diagnostic(fluct, nmat) if ir_meta is None
+                        else None)
                 if diag is not None and diag[0] > 0.1 and diag[1] > 1e-8:
                     logger.warning(
                         "sigma_init '{}': sigma_fluct carries a frequency-independent "
@@ -2072,9 +2085,8 @@ class FLEX(RPA):
                         "the file is inconsistent or from a different "
                         "k-mesh. Regenerate sigma_init at this CellShape."
                         .format(sigma_init.shape, expected_native))
-                seed = self._ir_sigma_init_native(
-                    np.array(sigma_init, dtype=np.complex128, copy=True),
-                    seed_ir_meta, beta)
+                seed = self._ir_native_total_seed(
+                    sigma_init, green_info.get("sigma_init_envelope"), seed_ir_meta, beta)
             else:
                 if sigma_init.shape != expected_uniform:
                     raise ValueError(
@@ -2368,7 +2380,8 @@ class FLEX(RPA):
                      "_bond_xp_name", "_bond_mirror_guarded", "_bond_store_resident",
                      "_bond_est_host_store", "_bond_transfer_estimate",
                      "_bond_guard_exact_total", "_bond_guard_exact_max", "_bond_guard_blocks",
-                     "_bond_pole", "_bond_pole_final", "_phase_b_seed", "_hf_tables"):
+                     "_bond_pole", "_bond_pole_final", "_phase_b_seed", "_phase_b_seed_source",
+                     "_hf_tables"):
             if hasattr(self, attr):
                 delattr(self, attr)
         # the on-site pole check of the final iterate (issue #397; class
@@ -2506,20 +2519,6 @@ class FLEX(RPA):
                     "any Matsubara basis.")
             raise ValueError("flex_hartree_fock=true does not support an external field "
                              "(spin-diagonal H0)")
-        if getattr(self, "_phase_b_ir", False) and (
-                green_info.get("sigma_init") is not None
-                or green_info.get("sigma_init_envelope") is not None):
-            # temporary (#400): the split seed on the IR nodes (an IR-native
-            # split file, or a uniform one whose fluctuation part is fitted)
-            # comes with the IR split archive; until then a seed is refused
-            # rather than misread (a mean field, trans_mod / green_init, is
-            # a static seed and is accepted)
-            raise NotImplementedError(
-                "[mode.param] matsubara_basis = 'ir' with flex_hartree_fock = true: a "
-                "sigma_init seed is not supported in this "
-                "version (the IR split self-energy file and its restart are not "
-                "implemented yet); start without sigma_init or use "
-                "matsubara_basis = 'uniform'.")
         if self._so_spinful:
             self._phase_b_seed = self._spin_orbital_seed(green_info, expected)
         else:
@@ -3208,11 +3207,9 @@ class FLEX(RPA):
         nspin_count = 1.0 if self._so_spinful else 2.0
         static0, fluct0 = self._phase_b_seed
         if ir:
-            # no sigma_init reaches here (refused in _phase_b_preflight), so
-            # the fluctuation seed is zero: it starts on the nodes
-            assert not np.any(fluct0), "IR Hartree-Fock FLEX: unexpected fluctuation seed"
-            fluct0 = np.zeros((fluct0.shape[0], self._ir_axF.n_freq) + fluct0.shape[2:],
-                              dtype=np.complex128)
+            # the fluctuation seed moves onto this run's nodes; the static
+            # seed is frequency independent and is carried as is
+            fluct0 = self._phase_b_ir_fluct_seed(fluct0, beta)
         state = SplitState(static=np.array(static0, copy=True), fluct=np.array(fluct0, copy=True))
         del static0, fluct0
         del self._phase_b_seed            # the working state owns the seed from here on (spec 3.6)
@@ -3421,6 +3418,8 @@ class FLEX(RPA):
                     if not _all_finite(g_new):
                         raise _hf.NonFiniteError("non-finite Green function of the new "
                                                  "self-energy at iteration {}".format(iteration + 1))
+                    # on the IR basis the nodes are weighted evenly, so EPS
+                    # does not mean what it means on the uniform grid
                     res_sigma, res_g, res_comp = residuals(state, new_state, _bk.to_host(green_kw),
                                                            _bk.to_host(g_new))
                     del g_new
@@ -3648,8 +3647,70 @@ class FLEX(RPA):
                 green_info["so_bond_archive"] = self._so_bond_archive_pass(
                     store, gamma_b if so_ctx is None else so_ctx, green_scf, beta)
                 del green_scf
+        if ir and self.write_densified:
+            self._phase_b_ir_densify_outputs(green_info)
         self._scf_record_valid = True
         logger.info("End FLEX calculations")
+
+    def _phase_b_ir_densify_outputs(self, green_info):
+        """The uniform-grid outputs of the Hartree-Fock FLEX on the IR basis
+        (#400, ``write_densified = true``), as the plain IR path writes
+        them: ``sigma_fluct``, the Green function and the susceptibilities
+        are evaluated on the run's uniform Nmat grid; ``sigma_static`` is
+        frequency independent and is written as it is, and ``sigma`` is
+        ``sigma_static + sigma_fluct`` on that grid (densifying the total
+        would fit the constant into the IR basis, which does not contain
+        it). Only ``green_info`` changes: the solver keeps the
+        node-resolved state (``sigma_static``, ``sigma_fluct``, ``sigma``,
+        ``green_kw``, ``chi_s``, ``chi_c``)."""
+        axF, axB = self._ir_axF, self._ir_axB
+        static = np.array(self.sigma_static, copy=True)
+        fluct = self._ir_densify(self.sigma_fluct, axF, 1)
+        green_info["sigma_static"] = static
+        green_info["sigma_fluct"] = fluct
+        green_info["sigma"] = static + fluct
+        green_info["green"] = self._ir_densify(self.green_kw, axF, 1)
+        for key in ("chi0q", "chiq_s", "chiq_c"):
+            if green_info.get(key) is not None:
+                green_info[key] = self._ir_densify_chi(green_info[key], axB)
+
+    def _phase_b_ir_fluct_seed(self, fluct, beta):
+        """The fluctuation seed of the Hartree-Fock FLEX on this run's
+        fermionic IR nodes (#400). Only ``sigma_fluct`` is regridded; the
+        caller carries ``sigma_static`` unchanged, so a frequency-independent
+        part is never fitted into the IR basis (which does not contain it).
+
+        * an IR-native split seed: its nodes are used as they are when they
+          are this run's nodes; otherwise ``sigma_fluct`` is fitted in the
+          writer's basis and evaluated at this run's nodes
+          (:meth:`_ir_sigma_init_native`);
+        * a uniform split seed: ``sigma_fluct`` is fitted from the uniform
+          grid (:meth:`_ir_sigma_init`);
+        * no split seed (no seed, or a mean field): zero on the nodes.
+
+        A fit beyond the residual tolerance follows ``sigma_init_on_error``;
+        under ``"zero"`` the fluctuation part starts from zero while the
+        static part of the seed is kept."""
+        n_nodes = self._ir_axF.n_freq
+        zeros = np.zeros((fluct.shape[0], n_nodes) + tuple(fluct.shape[2:]),
+                         dtype=np.complex128)
+        source = getattr(self, "_phase_b_seed_source", None)
+        if source is None:
+            if np.any(fluct):
+                raise RuntimeError("IR Hartree-Fock FLEX: a fluctuation seed without a "
+                                   "split sigma_init")
+            return zeros
+        kind, meta = source
+        if kind == "ir_native":
+            out = self._ir_sigma_init_native(np.array(fluct, dtype=np.complex128, copy=True),
+                                             meta, beta)
+        else:
+            out = self._ir_sigma_init(np.array(fluct, dtype=np.complex128, copy=True))
+        if out is None:
+            logger.warning("sigma_init: the fluctuation part starts from zero on the IR "
+                           "nodes; the static part (sigma_static) of the split seed is kept")
+            return zeros
+        return np.array(out, dtype=np.complex128, copy=True)
 
     def _bond_allocate_store(self, xp):
         """The bond block store of this solve, on the residency the device
@@ -4609,6 +4670,28 @@ class FLEX(RPA):
             return None
         out = ax_file.eval_to_freq_points(coeffs, axF.freq_n)
         return np.ascontiguousarray(np.moveaxis(out, -1, 1))
+
+    def _ir_native_total_seed(self, sigma_init, env, meta, beta):
+        """The seed of a FLEX run without ``flex_hartree_fock`` from an
+        IR-native ``sigma_init`` (its total self-energy). On the writer's
+        nodes the total passes through. On other nodes, a split archive (a
+        Hartree-Fock FLEX run, #400) has only its ``sigma_fluct`` refitted
+        and its frequency-independent ``sigma_static`` added back, as the
+        Hartree-Fock FLEX restart does: the IR basis does not contain a
+        constant, and a fit of the total would interpolate it exactly on the
+        writer's nodes and miss it on the new ones. Returns None to request
+        the zero start (residual policy)."""
+        if (env is None or getattr(env, "marker", None) != "split"
+                or np.array_equal(np.asarray(meta["freq_n"], dtype=np.int64),
+                                  self._ir_axF.freq_n)):
+            return self._ir_sigma_init_native(
+                np.array(sigma_init, dtype=np.complex128, copy=True), meta, beta)
+        from hwave.solver import flex_hf
+        static, fluct = flex_hf.validate_split_seed(env, tuple(np.shape(sigma_init)))
+        fluct = self._ir_sigma_init_native(fluct, meta, beta)
+        if fluct is None:
+            return None
+        return np.ascontiguousarray(static + fluct)
 
     @do_profile
     def _calc_dressed_green(self, beta, mu, sigma):
@@ -6863,18 +6946,6 @@ class FLEX(RPA):
         logger.info("Save FLEX results")
         # the [file.output] scf_status name: refused before anything is written
         self.check_output_paths(info_outputfile)
-        if getattr(self, "_phase_b_ir", False):
-            # temporary (#400): the IR Hartree-Fock FLEX keeps its results on
-            # the IR nodes (sigma_static, sigma_fluct, sigma, green); the
-            # writers below would label them with the uniform grid's
-            # freq_index. Refused before any file is written until the IR
-            # split archive and the densified outputs exist.
-            raise NotImplementedError(
-                "[mode.param] matsubara_basis = 'ir' with flex_hartree_fock = true: "
-                "writing the output files is not supported in "
-                "this version (the IR split self-energy file and the densified outputs "
-                "are not implemented yet); the solved state is available on the solver "
-                "(sigma_static, sigma_fluct, sigma, green_kw on the IR nodes).")
         path_to_output = info_outputfile["path_to_output"]
         # #88: the fingerprint and state members of a spin-orbital run, built
         # ONCE and merged into chiq, green, sigma and chi0q; the Green digest

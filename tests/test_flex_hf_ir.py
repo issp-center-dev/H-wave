@@ -107,9 +107,9 @@ class TestIrHfAccepted(unittest.TestCase):
             s._validate_phase_b_interactions()
         self.assertIn("off-site 'Exchange'", str(cm.exception))
 
-    def test_accepted_run_solves_and_refuses_to_save(self):
-        # the IR loop runs through hwave.qlms.run; until the IR split archive
-        # exists, saving the result is refused before any file is written
+    def test_accepted_run_writes_outputs(self):
+        # the IR loop runs through hwave.qlms.run and writes its outputs
+        import numpy as np
         import hwave.qlms as qlms
         d = tempfile.mkdtemp(prefix="flex_hf_ir_")
         self.addCleanup(shutil.rmtree, d, True)
@@ -122,25 +122,13 @@ class TestIrHfAccepted(unittest.TestCase):
                                   "CoulombIntra": "coulombintra.dat",
                                   "CoulombInter": "coulombinter.dat"})
         with _quiet():
-            with self.assertRaises(NotImplementedError) as cm:
-                qlms.run(input_dict=copy.deepcopy(inp))
-        msg = str(cm.exception)
-        self.assertIn("matsubara_basis", msg)
-        self.assertIn("output", msg)
+            qlms.run(input_dict=copy.deepcopy(inp))
         out = os.path.join(d, "output")
-        self.assertEqual(os.listdir(out) if os.path.isdir(out) else [], [])
-
-    def test_sigma_init_refused(self):
-        # restarting an IR Hartree-Fock FLEX run from a sigma_init file is
-        # not available yet: refused before the loop, not silently misread
-        s = _build(_ISSUE_PARAM)
-        gi = {"sigma_init": None}
-        import numpy as np
-        gi["sigma_init"] = np.zeros((1, 32, 16, 2, 2), dtype=complex)
-        with _quiet():
-            with self.assertRaises(NotImplementedError) as cm:
-                s.solve(gi, tempfile.gettempdir())
-        self.assertIn("sigma_init", str(cm.exception))
+        self.assertIn("sigma.npz", os.listdir(out))
+        self.assertIn("scf_status.dat", os.listdir(out))
+        with np.load(os.path.join(out, "sigma.npz")) as data:
+            self.assertEqual(str(data["sigma_convention"]), "split")
+            self.assertEqual(data["sigma"].shape[1], 32)         # densified by default
 
 
 @unittest.skipUnless(_HAVE_SPARSE_IR, "sparse-ir not installed")
@@ -367,6 +355,12 @@ class TestEqualTimeDensityIr(unittest.TestCase):
         Gn[0, 0, 0, 0, 0] = np.nan
         with self.assertRaises(NonFiniteError):
             hf.equal_time_density_ir(Gn, self.ax, heff, self.mu, self.beta, self.shape)
+        from hwave.solver.ir_axis import IRAxis
+        axB = IRAxis(beta=self.beta, wmax=self.wmax, eps=self.ir_tol, statistics="B")
+        with self.assertRaisesRegex(ValueError, "fermionic"):     # a bosonic axis
+            hf.equal_time_density_ir(G, axB, heff, self.mu, self.beta, self.shape)
+        with self.assertRaisesRegex(ValueError, "prod"):          # prod(shape) != nvol
+            hf.equal_time_density_ir(G, self.ax, heff, self.mu, self.beta, (self.L, 2, 1))
 
 
 # ---------------------------------------------------------------------------
@@ -486,7 +480,7 @@ class TestIrHfLoop(unittest.TestCase):
     agrees with the 2048/4096 Richardson value to 4e-8 in all three (off-site
     model: sigma_static 6.7e-7), so the measured IR-vs-reference deviation
     is the residual of the 512/1024 Richardson value. The tolerances (mu
-    and the per-spin occupations 1e-5, sigma_static 1e-4) sit above it.
+    and the per-spin occupations 1e-5, sigma_static 2e-5) sit above it.
     """
 
     @classmethod
@@ -528,7 +522,7 @@ class TestIrHfLoop(unittest.TestCase):
         print("IR vs uniform (Richardson 512/1024){}: max|d sigma_static| {:.2e}, "
               "|d mu| {:.2e}, max|d n| {:.2e}".format(
                   " off-site" if offsite else "", d_sigma, d_mu, d_n))
-        self.assertLess(d_sigma, 1e-4)
+        self.assertLess(d_sigma, 2e-5)
         if check_mu:
             self.assertLess(d_mu, 1e-5)
         self.assertLess(d_n, 1e-5)
@@ -583,6 +577,372 @@ class TestIrHfLoop(unittest.TestCase):
         # the off-site Fock term is present: sigma_static(k) depends on k
         st = s.sigma_static[0, 0]
         self.assertGreater(float(np.max(np.abs(st - st[:1]))), 1e-3)
+
+
+
+# ---------------------------------------------------------------------------
+# The IR split self-energy archive and the restarts
+# ---------------------------------------------------------------------------
+
+#: a converging Hartree-Fock FLEX run of the two-orbital fixture on the IR basis
+_CONV = dict(_ISSUE_PARAM, IterationMax=60, EPS=10, mixing_scheme="anderson")
+#: the IR-native outputs
+_NATIVE = {"write_densified": False}
+#: the members of the IR-native frequency metadata (FLEX.save_results)
+_IR_META_KEYS = ("matsubara_basis", "frequency_grid", "ir_freq_n", "ir_beta", "ir_wmax",
+                 "ir_tol", "ir_L", "ir_statistics")
+
+
+def _hf_solver(extra=None, seed=None, info_extra=None):
+    """``(solver, green_info)`` of the two-orbital fixture, with ``seed``
+    (a sigma.npz path) read as ``sigma_init`` through ``read_init``."""
+    par = dict(_CONV)
+    par.update(extra or {})
+    s = _build(par, info_extra=info_extra)
+    gi = {}
+    if seed is not None:
+        with _quiet():
+            gi = s.read_init({"path_to_input": os.path.dirname(seed),
+                              "sigma_init": os.path.basename(seed)})
+    return s, gi
+
+
+def _solve_save(s, gi, d, name="sigma.npz", **outputs):
+    """Solve, write ``sigma`` (and ``outputs``) into ``d``; the sigma path."""
+    out = {"path_to_output": d, "sigma": name}
+    out.update(outputs)
+    with _quiet():
+        s.solve(gi, d)
+        s.save_results(out, gi)
+    return os.path.join(d, name)
+
+
+def _load(path):
+    import numpy as np
+    with np.load(path) as data:
+        return {k: np.array(data[k]) for k in data.files}
+
+
+@unittest.skipUnless(_HAVE_SPARSE_IR, "sparse-ir not installed")
+class TestIrHfArchive(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.d = tempfile.mkdtemp(prefix="flex_hf_ir_arch_")
+        # the converged IR-native archive at T = 0.5, the seed of the restarts
+        cls.s0, gi = _hf_solver(_NATIVE)
+        cls.native = _solve_save(cls.s0, gi, cls.d, "native.npz", green="green_native.npz",
+                                 chi0q="chi0q_native.npz", chiq="chiq_native.npz")
+        # a converged uniform Phase B archive of the same model (Nmat 32)
+        s_u, gi = _hf_solver({"matsubara_basis": "uniform"})
+        cls.uniform = _solve_save(s_u, gi, cls.d, "uniform.npz")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.d, True)
+
+    def test_ir_split_archive(self):
+        import numpy as np
+        s = self.s0
+        self.assertTrue(s.scf_converged)
+        f = _load(self.native)
+        nF, nvol, n = s._ir_axF.n_freq, s.lattice.nvol, 2
+        self.assertEqual(str(f["sigma_convention"]), "split")
+        self.assertEqual(f["sigma_static"].shape, (1, 1, nvol, n, n))
+        self.assertEqual(f["sigma_fluct"].shape, (1, nF, nvol, n, n))
+        self.assertEqual(f["sigma"].shape, (1, nF, nvol, n, n))
+        np.testing.assert_allclose(f["sigma"], f["sigma_static"] + f["sigma_fluct"],
+                                   rtol=0, atol=1e-14)
+        # the solved state, as stored
+        np.testing.assert_array_equal(f["sigma_static"], s.sigma_static)
+        np.testing.assert_array_equal(f["sigma_fluct"], s.sigma_fluct)
+        # the IR-native frequency metadata, no uniform-grid freq_index
+        for key in _IR_META_KEYS:
+            self.assertIn(key, f)
+        self.assertNotIn("freq_index", f)
+        self.assertEqual(str(f["frequency_grid"]), "sparse_ir_nodes")
+        self.assertEqual(str(f["ir_statistics"]), "F")
+        np.testing.assert_array_equal(f["ir_freq_n"], s._ir_axF.freq_n)
+        self.assertEqual(float(f["ir_beta"]), 1.0 / s.T)
+        # the provenance block of a Hartree-Fock FLEX archive
+        self.assertTrue(bool(f["scf_converged"]))
+        self.assertEqual(str(f["payload_kind"]), "final_state")
+        g = _load(os.path.join(self.d, "green_native.npz"))
+        self.assertEqual(g["green"].shape, (1, nF, nvol, n, n))
+        np.testing.assert_array_equal(g["ir_freq_n"], s._ir_axF.freq_n)
+        chi = _load(os.path.join(self.d, "chiq_native.npz"))
+        self.assertEqual(chi["chiq_s"].shape[0], s._ir_axB.n_freq)
+        np.testing.assert_array_equal(chi["ir_freq_n"], s._ir_axB.freq_n)
+
+    def test_ir_split_archive_densified(self):
+        import numpy as np
+        d = tempfile.mkdtemp(prefix="flex_hf_ir_dense_")
+        self.addCleanup(shutil.rmtree, d, True)
+        s, gi = _hf_solver()
+        path = _solve_save(s, gi, d, green="green.npz", chi0q="chi0q.npz", chiq="chiq.npz")
+        f = _load(path)
+        nmat, nvol, n = s.nmat, s.lattice.nvol, 2
+        self.assertEqual(str(f["sigma_convention"]), "split")
+        np.testing.assert_array_equal(f["freq_index"], np.arange(nmat))
+        for key in _IR_META_KEYS:
+            self.assertNotIn(key, f)
+        # sigma_static is carried as is; only sigma_fluct is densified
+        np.testing.assert_array_equal(f["sigma_static"], s.sigma_static)
+        np.testing.assert_array_equal(f["sigma_fluct"],
+                                      s._ir_densify(s.sigma_fluct, s._ir_axF, 1))
+        self.assertEqual(f["sigma"].shape, (1, nmat, nvol, n, n))
+        np.testing.assert_allclose(f["sigma"], f["sigma_static"] + f["sigma_fluct"],
+                                   rtol=0, atol=1e-14)
+        # densifying the total would refit the constant into the basis
+        dense_total = s._ir_densify(s.sigma, s._ir_axF, 1)
+        self.assertGreater(float(np.max(np.abs(dense_total - f["sigma"]))), 1e-6)
+        g = _load(os.path.join(d, "green.npz"))
+        np.testing.assert_array_equal(g["green"], s._ir_densify(s.green_kw, s._ir_axF, 1))
+        np.testing.assert_array_equal(g["freq_index"], np.arange(nmat))
+        chi = _load(os.path.join(d, "chiq.npz"))
+        self.assertEqual(chi["chiq_s"].shape[0], nmat)
+        np.testing.assert_array_equal(
+            chi["chiq_s"], s._ir_densify_chi(s.chi_s, s._ir_axB))
+        self.assertEqual(_load(os.path.join(d, "chi0q.npz"))["chi0q"].shape[0], nmat)
+        # the solver keeps the node-resolved state
+        self.assertEqual(s.sigma_fluct.shape[1], s._ir_axF.n_freq)
+
+    def test_restart_same_nodes(self):
+        import numpy as np
+        f = _load(self.native)
+        # IterationMax = 0: the final state is the seed state
+        s, gi = _hf_solver(dict(_NATIVE, IterationMax=0), seed=self.native)
+        with _quiet():
+            s.solve(gi, self.d)
+        np.testing.assert_array_equal(s.sigma_static, f["sigma_static"])
+        np.testing.assert_array_equal(s.sigma_fluct, f["sigma_fluct"])
+        # and the converged loop restarts at its fixed point
+        s, gi = _hf_solver(_NATIVE, seed=self.native)
+        with _quiet():
+            s.solve(gi, self.d)
+        self.assertTrue(s.scf_converged)
+        self.assertLessEqual(s.scf_iterations, 3)
+        np.testing.assert_allclose(s.sigma_static, f["sigma_static"], rtol=0, atol=1e-8)
+
+    def test_restart_other_T(self):
+        """A node-set-changing restart (T 0.5 -> 0.4) carries sigma_static
+        bitwise -- a constant c I planted into it included -- and refits
+        only sigma_fluct in the writer's basis. Fitting the total instead
+        loses the constant: it is not in the span of the IR basis."""
+        import numpy as np
+        from hwave.solver.ir_axis import IRAxis
+        f = _load(self.native)
+        c = 0.37
+        planted = f["sigma_static"] + c * np.eye(2)[None, None, None]
+        seed = os.path.join(self.d, "planted.npz")
+        np.savez(seed, **dict(f, sigma_static=planted, sigma=planted + f["sigma_fluct"]))
+        s, gi = _hf_solver(dict(_NATIVE, T=0.4, IterationMax=0), seed=seed)
+        with self.assertLogs("hwave.solver.flex", level="INFO") as logs:
+            s.solve(gi, self.d)
+        np.testing.assert_array_equal(s.sigma_static, planted)
+        self.assertFalse(np.array_equal(s._ir_axF.freq_n, f["ir_freq_n"]))
+        # the writer-basis fit of sigma_fluct, evaluated at the run's nodes
+        ax_file = IRAxis(beta=float(f["ir_beta"]), wmax=float(f["ir_wmax"]),
+                         eps=float(f["ir_tol"]), statistics="F")
+        a = np.moveaxis(f["sigma_fluct"], 1, -1)
+        coeffs = ax_file.fit_from_freq_points(a, f["ir_freq_n"])
+        expected = np.moveaxis(ax_file.eval_to_freq_points(coeffs, s._ir_axF.freq_n), -1, 1)
+        self.assertEqual(s.sigma_fluct.shape, expected.shape)
+        np.testing.assert_allclose(s.sigma_fluct, expected, rtol=0, atol=1e-13)
+        fit_lines = [m for m in logs.output if "writer basis" in m]
+        self.assertTrue(fit_lines)
+        print("restart T 0.5 -> 0.4:", fit_lines[0].split(":", 2)[-1].strip())
+        # the control: the total fitted on the nodes and moved to T = 0.4
+        tot = np.moveaxis(planted + f["sigma_fluct"], 1, -1)
+        ct = ax_file.fit_from_freq_points(tot, f["ir_freq_n"])
+        moved = np.moveaxis(ax_file.eval_to_freq_points(ct, s._ir_axF.freq_n), -1, 1)
+        err_total = float(np.max(np.abs(moved - (planted + expected))))
+        print("total-fit control: max |error| at the new nodes {:.3e} (c = {})".format(
+            err_total, c))
+        self.assertGreater(err_total, 1e-3)
+
+    def test_plain_ir_from_split_seed(self):
+        """A FLEX run without flex_hartree_fock seeded from an IR-native
+        split archive on other nodes: the total seed is sigma_static plus
+        the refitted sigma_fluct, not a fit of the total."""
+        import numpy as np
+        from hwave.solver.ir_axis import IRAxis
+        f = _load(self.native)
+        s, gi = _hf_solver(dict(_NATIVE, T=0.4, IterationMax=1, flex_hartree_fock=False),
+                           seed=self.native)
+        with _quiet():
+            s.solve(gi, self.d)                   # builds the run's IR axis
+        seed = s._ir_native_total_seed(gi["sigma_init"], gi["sigma_init_envelope"],
+                                       gi["sigma_init_ir"], 1.0 / 0.4)
+        ax_file = IRAxis(beta=float(f["ir_beta"]), wmax=float(f["ir_wmax"]),
+                         eps=float(f["ir_tol"]), statistics="F")
+        coeffs = ax_file.fit_from_freq_points(np.moveaxis(f["sigma_fluct"], 1, -1),
+                                              f["ir_freq_n"])
+        fl = np.moveaxis(ax_file.eval_to_freq_points(coeffs, s._ir_axF.freq_n), -1, 1)
+        np.testing.assert_allclose(seed, f["sigma_static"] + fl, rtol=0, atol=1e-13)
+        # on the writer's nodes the stored total passes through
+        s2, gi2 = _hf_solver(dict(_NATIVE, IterationMax=1, flex_hartree_fock=False),
+                             seed=self.native)
+        with _quiet():
+            s2.solve(gi2, self.d)
+        same = s2._ir_native_total_seed(gi2["sigma_init"], gi2["sigma_init_envelope"],
+                                        gi2["sigma_init_ir"], 2.0)
+        np.testing.assert_array_equal(same, f["sigma"])
+
+    def test_uniform_split_seed_on_ir(self):
+        """A uniform split archive (a uniform Phase B run) seeds an IR run:
+        the fluctuation part is fitted from the uniform grid, the static
+        part is carried."""
+        import numpy as np
+        f = _load(self.uniform)
+        self.assertIn("freq_index", f)
+        s, gi = _hf_solver({"IterationMax": 0}, seed=self.uniform)
+        with _quiet():
+            s.solve(gi, self.d)
+        np.testing.assert_array_equal(s.sigma_static, f["sigma_static"])
+        axF = s._ir_axF
+        a = np.moveaxis(f["sigma_fluct"], 1, -1)
+        expected = np.moveaxis(axF.eval_to_freq(axF.fit_from_uniform(a, s.nmat)), -1, 1)
+        np.testing.assert_allclose(s.sigma_fluct, expected, rtol=0, atol=1e-13)
+
+    def test_total_seed_refused(self):
+        """A total-form seed (no split) is refused on the IR Hartree-Fock
+        FLEX, as on the uniform one: an IR-native and a uniform one."""
+        for extra in (_NATIVE, {}):
+            with self.subTest(extra=extra):
+                s_p, gi = _hf_solver(dict(extra, flex_hartree_fock=False, IterationMax=3))
+                path = _solve_save(s_p, gi, self.d, "total{}.npz".format(len(extra)))
+                s, gi = _hf_solver(seed=path)
+                with self.assertRaises(ValueError) as cm:
+                    with _quiet():
+                        s.solve(gi, self.d)
+                self.assertIn("hwave_sigma_split", str(cm.exception))
+
+    def test_ir_native_seed_needs_ir(self):
+        # an IR-native split seed on a uniform run is refused at read_init
+        s = _build(dict(_CONV, matsubara_basis="uniform"))
+        with self.assertRaisesRegex(ValueError, "matsubara_basis = 'ir'"):
+            with _quiet():
+                s.read_init({"path_to_input": self.d, "sigma_init": "native.npz"})
+
+    def test_failed_fit_policy(self):
+        """sigma_init_on_error applies to the fit of sigma_fluct: a
+        frequency-independent remainder left in the fluctuation part of a
+        uniform seed is outside the IR basis. Under 'zero' the fluctuation
+        part starts from zero and sigma_static is kept."""
+        import numpy as np
+        f = _load(self.uniform)
+        bad = os.path.join(self.d, "bad_fluct.npz")
+        fl = f["sigma_fluct"] + 0.5 * np.eye(2)[None, None, None]
+        np.savez(bad, **dict(f, sigma_fluct=fl, sigma=f["sigma_static"] + fl))
+        s, gi = _hf_solver({"IterationMax": 0, "sigma_init_on_error": "abort"}, seed=bad)
+        with self.assertRaisesRegex(ValueError, "residual"):
+            with _quiet():
+                s.solve(gi, self.d)
+        s, gi = _hf_solver({"IterationMax": 0, "sigma_init_on_error": "zero"}, seed=bad)
+        with _quiet():
+            s.solve(gi, self.d)
+        np.testing.assert_array_equal(s.sigma_static, f["sigma_static"])
+        self.assertEqual(float(np.abs(s.sigma_fluct).max()), 0.0)
+        self.assertEqual(s.sigma_fluct.shape[1], s._ir_axF.n_freq)
+
+    def test_mean_field_seed(self):
+        """A mean field (trans_mod) seeds sigma_static of the IR run; the
+        loop reaches the fixed point of the zero start."""
+        import numpy as np
+        s, gi = _hf_solver()
+        nvol, norb = s.lattice.nvol, s.norb
+        base = np.asarray(s.ham_info.ham_trans_q).reshape(nvol, norb, norb)
+        shift = 0.5 * np.asarray(self.s0.sigma_static[0, 0])
+        H = np.zeros((nvol, 2, norb, 2, norb), complex)
+        H[:, 0, :, 0, :] = base + shift
+        H[:, 1, :, 1, :] = base + shift
+        gi["trans_mod"] = H.reshape(nvol, 2 * norb, 2 * norb)
+        with _quiet():
+            s.solve(gi, self.d)
+        self.assertTrue(s.scf_converged)
+        np.testing.assert_allclose(s.sigma_static, self.s0.sigma_static, rtol=0, atol=1e-8)
+        np.testing.assert_allclose(s.mu, self.s0.mu, rtol=0, atol=1e-8)
+
+    def test_sigma_split_cli_ir(self):
+        """hwave_sigma_split converts an IR-native total archive: the split
+        is taken node by node and the IR metadata is kept; the result seeds
+        an IR Hartree-Fock run on the same nodes unchanged."""
+        import numpy as np
+        from hwave import sigma_split
+        d = tempfile.mkdtemp(prefix="flex_hf_ir_cli_")
+        self.addCleanup(shutil.rmtree, d, True)
+        s_p, gi = _hf_solver(dict(_NATIVE, flex_hartree_fock=False, IterationMax=3))
+        total = _solve_save(s_p, gi, d, "total.npz")
+        out = os.path.join(d, "split.npz")
+        with _quiet():
+            self.assertEqual(sigma_split.main([total, out, "--zero-static"]), 0)
+        t, f = _load(total), _load(out)
+        self.assertEqual(str(f["sigma_convention"]), "split")
+        for key in _IR_META_KEYS:
+            np.testing.assert_array_equal(f[key], t[key])
+        self.assertNotIn("freq_index", f)
+        np.testing.assert_array_equal(f["sigma_static"], np.zeros_like(f["sigma_static"]))
+        s, gi = _hf_solver(dict(_NATIVE, IterationMax=0), seed=out)
+        with _quiet():
+            s.solve(gi, d)
+        np.testing.assert_array_equal(s.sigma_static, f["sigma_static"])
+        np.testing.assert_array_equal(s.sigma_fluct, f["sigma_fluct"])
+        # a split archive is not converted again
+        with _quiet():
+            self.assertEqual(sigma_split.main([self.native, os.path.join(d, "x.npz"),
+                                               "--zero-static"]), 1)
+
+
+@unittest.skipUnless(_HAVE_SPARSE_IR, "sparse-ir not installed")
+class TestIrHfTsweep(unittest.TestCase):
+    """hwave_tsweep chains IR Hartree-Fock FLEX rungs through their split
+    archives (IR-native or densified) and resumes such a sweep."""
+
+    def _base(self, d, extra):
+        for f in ("geom.dat", "transfer.dat", "coulombintra.dat", "coulombinter.dat"):
+            shutil.copy(os.path.join(_IN, f), os.path.join(d, f))
+        par = {"T": 0.5, "filling": 0.5, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
+               "Nmat": 32, "IterationMax": 60, "EPS": 8, "ir_wmax": 10.0,
+               "mixing_scheme": "anderson", "Flex_Hartree_Fock": True,
+               "Matsubara_Basis": "IR"}
+        par.update(extra)
+        base = _run_input(d, par, {"Geometry": "geom.dat", "Transfer": "transfer.dat",
+                                   "CoulombIntra": "coulombintra.dat",
+                                   "CoulombInter": "coulombinter.dat"})
+        base["continuation"] = {"temperatures": [0.5, 0.4], "output_dir": "sweep",
+                                "run_eliashberg": False, "warm_start": True,
+                                "seed_gap": False, "summary_file": "summary.dat"}
+        return base
+
+    def test_tsweep_ir_hf_resume(self):
+        import numpy as np
+        import hwave.tsweep as ts
+        for extra in (_NATIVE, {}):
+            with self.subTest(extra=extra):
+                d = tempfile.mkdtemp(prefix="flex_hf_ir_ts_")
+                self.addCleanup(shutil.rmtree, d, True)
+                base = self._base(d, extra)
+                with self.assertLogs("hwave.solver.flex", level="INFO") as logs:
+                    rows = ts.run(copy.deepcopy(base), base_dir=d)
+                self.assertEqual([r["status"] for r in rows], ["ok", "ok"])
+                self.assertEqual(sum("warm-starting the Phase B loop" in m
+                                     for m in logs.output), 1)
+                rung1 = os.path.join(d, "sweep", "001_T0.4", "output", "sigma.npz")
+                first = _load(rung1)
+                self.assertEqual(str(first["sigma_convention"]), "split")
+                self.assertEqual("ir_freq_n" in first, bool(extra))
+                # an interrupted sweep: rung 1's archive is lost; the resume
+                # reruns rung 1 from rung 0's archive and reaches the same state
+                os.remove(rung1)
+                with self.assertLogs("hwave.solver.flex", level="INFO") as logs:
+                    rows = ts.run(copy.deepcopy(base), base_dir=d, resume=True)
+                self.assertEqual([r["status"] for r in rows], ["ok", "ok"])
+                self.assertEqual(sum("warm-starting the Phase B loop" in m
+                                     for m in logs.output), 1)
+                again = _load(rung1)
+                np.testing.assert_allclose(again["sigma_static"], first["sigma_static"],
+                                           rtol=0, atol=1e-12)
 
 
 if __name__ == "__main__":

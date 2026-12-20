@@ -22,6 +22,14 @@ relative deviation removed is reported. An archive whose deviation exceeds
 ``--asymmetry-tol`` (default 1e-3) is refused: a FLEX run without the
 Hermitian projection can converge to a symmetry-broken, non-causal branch.
 
+An IR-native total archive (a FLEX run with ``matsubara_basis = "ir"`` and
+``write_densified = false``) is split node by node: ``sigma_fluct`` stays
+on the archive's sampling nodes and the IR metadata is kept, so the output
+seeds a ``flex_hartree_fock`` run on the IR basis. Only ``sigma_fluct`` is
+refitted when that run uses other nodes, so a frequency-independent part
+belongs in ``sigma_static`` (``--static``): left in ``sigma_fluct`` it is
+outside the IR basis.
+
     hwave_sigma_split --check sigma.npz [--asymmetry-tol TOL]
 
 only reports the relative deviation of an existing archive (exit status 1
