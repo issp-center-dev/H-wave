@@ -54,6 +54,8 @@ UHFk (and every route into the kernel) refuses a complex coefficient on
 :data:`REAL_COEFFICIENT_TYPES` (:func:`find_complex_coefficient`).
 """
 
+import math
+
 import numpy as np
 
 from hwave.solver.kgrid import reverse_fft_axes
@@ -317,20 +319,35 @@ def validate_extern_hermitian(table, source="", cell_shape=None):
             k = (tuple(int(r) % int(L) for r, L in zip(irvec, cell_shape)),
                  tuple(orbvec))
             wrapped[k] = wrapped.get(k, 0.0) + complex(v)
+        # finite images can sum to inf on the same slot: refuse, not pass
+        validate_finite_one_body("Extern", wrapped, source)
         table = wrapped
         cell = tuple(int(L) for L in cell_shape)
     else:
         cell = None
-    vmax = max(abs(complex(v)) for v in table.values())
-    tol = max(EXTERN_HERMITE_ATOL, EXTERN_HERMITE_RTOL * vmax)
     where = " in {}".format(source) if source else ""
+
+    def _mod(z):
+        # overflow-safe modulus (``abs`` of a complex raises OverflowError)
+        return math.hypot(z.real, z.imag)
+
+    for key in sorted(table, key=lambda k: (tuple(k[0]), tuple(k[1]))):
+        if not math.isfinite(_mod(complex(table[key]))):
+            raise ValueError(
+                "Extern{} has an entry whose magnitude overflows at R={} "
+                "orbitals ({}, {}): {}".format(
+                    where, tuple(key[0]), key[1][0] + 1, key[1][1] + 1,
+                    table[key]))
+    vmax = max(_mod(complex(v)) for v in table.values())
+    tol = max(EXTERN_HERMITE_ATOL, EXTERN_HERMITE_RTOL * vmax)
     for key in sorted(table, key=lambda k: (tuple(k[0]), tuple(k[1]))):
         irvec, (a, b) = key
         v = complex(table[key])
         rkey = (tuple((-int(x) % L) if cell else -int(x)
                       for x, L in zip(irvec, cell or (0, 0, 0))), (b, a))
         partner = complex(table.get(rkey, 0.0))
-        if abs(v - partner.conjugate()) > tol:
+        _d = v - partner.conjugate()
+        if _mod(_d) > tol:
             raise ValueError(
                 "Extern{} is not Hermitian: H_ab(R) = {} at R={} orbitals "
                 "({}, {}), but the partner H_ba(-R) at R={} orbitals ({}, "

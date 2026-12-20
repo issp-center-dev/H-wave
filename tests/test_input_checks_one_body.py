@@ -378,6 +378,21 @@ class TestHelpers(unittest.TestCase):
                                    ((-1, 0, 0), (0, 0)): 0.5}, "e",
                                   cell_shape=(4, 1, 1))
 
+    def test_hermitian_helper_extreme_magnitudes_are_value_errors(self):
+        from hwave.solver.declarations import validate_extern_hermitian
+        # finite components whose modulus overflows
+        big = complex(1.7e308, 1.7e308)
+        with self.assertRaisesRegex(ValueError, r"e\.dat.*R=\(0, 0, 0\) "
+                                    r"orbitals \(1, 1\)"):
+            validate_extern_hermitian({((0, 0, 0), (0, 0)): big}, "e.dat")
+        # two finite images that wrap onto one slot and sum to inf
+        tbl = {((0, 0, 0), (0, 0)): 1e308, ((4, 0, 0), (0, 0)): 1e308}
+        with self.assertRaisesRegex(ValueError, r"e\.dat.*non-finite"):
+            validate_extern_hermitian(tbl, "e.dat", cell_shape=(4, 1, 1))
+        # large but representable and Hermitian: accepted
+        validate_extern_hermitian({((0, 0, 0), (0, 0)): complex(1.7e308, 0.0)},
+                                  "e.dat")
+
     def test_extern_range_normal_mode_message(self):
         from hwave.solver.spin_orbital import check_extern_indices
         with self.assertRaisesRegex(ValueError, r"e\.dat.*index 3.*1\.\.2"):
