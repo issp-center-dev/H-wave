@@ -2541,6 +2541,13 @@ file:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): '&lt;file&gt;' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true): the chi0q, chiq and green of that run describe the bond-resolved run, which [eliashberg] chi0q_mode = "flex" cannot use. Re-run FLEX with longitudinal_bond_channels = false for this mode.
 </pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> refuses the <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code> of this path as well,
+from its header (member names and the 0-d marker: <code class="docutils literal notranslate"><span class="pre">block_layout</span></code> or <code class="docutils literal notranslate"><span class="pre">producer_stage</span> <span class="pre">=</span>
+<span class="pre">&quot;flex_so_bond&quot;</span></code>) and before any array is read, with a message that
+names the load route:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = "load": '&lt;file&gt;' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true); its chi0q describes the bond-resolved run and cannot be loaded as an on-site chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a spin-orbital FLEX run with longitudinal_bond_channels = false. For the bond model set [eliashberg] bond_channels = true with bond_green.
+</pre></div>
+</div>
 <p>For the pairing of an off-site model use the static bond path of
 <a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>. It builds its bond bubble from the bare band
 (Transfer and Extern) or, with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>, from the

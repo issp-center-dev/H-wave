@@ -3410,9 +3410,9 @@ interaction files of this input.</p></td>
 The gap archive of a bond-resolved run (<code class="docutils literal notranslate"><span class="pre">sc_so_bond_static</span></code>) is
 refused by the stage check before this step. With <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span>
 <span class="pre">&quot;flex&quot;</span></code> the on-site FLEX loader refuses the outputs of
-<code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code> first, with its own message (below). With
-<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> this message appears for a <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>
-written by the spin-orbital FLEX with bond channels. Give a chi0q
+<code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code> first, and <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> refuses a
+<code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code> written by the spin-orbital FLEX with bond channels
+from its header, each with its own message (below). Give a chi0q
 written by a spin-orbital RPA (<code class="docutils literal notranslate"><span class="pre">rpa_so</span></code>) or an on-site
 spin-orbital FLEX (<code class="docutils literal notranslate"><span class="pre">flex_so_onsite</span></code>) run, or, for the bond-resolved
 path, use the <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of that FLEX run through <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>
@@ -3487,7 +3487,34 @@ for the on-site solver.</p></td>
 <code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">path_to_flex_output</span></code>, <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_chiq</span></code>,
 <code class="docutils literal notranslate"><span class="pre">flex_chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_green</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code> of this run</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">&lt;file&gt;:</span> <span class="pre">this</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(written</span> <span class="pre">by</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span> <span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;load&quot;:</span> <span class="pre">'&lt;file&gt;'</span> <span class="pre">was</span> <span class="pre">written</span> <span class="pre">by</span> <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">FLEX</span> <span class="pre">with</span> <span class="pre">bond</span>
+<span class="pre">channels</span> <span class="pre">([mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true);</span> <span class="pre">its</span> <span class="pre">chi0q</span>
+<span class="pre">describes</span> <span class="pre">the</span> <span class="pre">bond-resolved</span> <span class="pre">run</span> <span class="pre">and</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">loaded</span> <span class="pre">as</span> <span class="pre">an</span> <span class="pre">on-site</span>
+<span class="pre">chi0q.</span> <span class="pre">Load</span> <span class="pre">the</span> <span class="pre">chi0q.npz</span> <span class="pre">of</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">RPA</span> <span class="pre">run</span> <span class="pre">or</span> <span class="pre">of</span> <span class="pre">a</span>
+<span class="pre">spin-orbital</span> <span class="pre">FLEX</span> <span class="pre">run</span> <span class="pre">with</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">false.</span> <span class="pre">For</span>
+<span class="pre">the</span> <span class="pre">bond</span> <span class="pre">model</span> <span class="pre">set</span> <span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span>
+<span class="pre">bond_green.</span></code> (in a run without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> the message
+starts with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> and names an RPA or
+FLEX run). A real spin-orbital bond archive carries <code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span>
+<span class="pre">True</span></code>; without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> the non-spin-orbital
+preflight refuses it first, with the <code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code> message
+above. This message is for an archive that carries only the
+<code class="docutils literal notranslate"><span class="pre">block_layout</span></code> / <code class="docutils literal notranslate"><span class="pre">producer_stage</span></code> markers, or for any archive in
+a spin-orbital run</p></td>
+<td><p>The <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code> given with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> carries a
+<code class="docutils literal notranslate"><span class="pre">block_layout</span></code> member or <code class="docutils literal notranslate"><span class="pre">producer_stage</span> <span class="pre">=</span> <span class="pre">&quot;flex_so_bond&quot;</span></code>: it
+was written by the FLEX with bond channels. The file is refused
+from its header (member names and the 0-d marker) before any array is
+read. Load the chi0q of a
+spin-orbital RPA run or of a FLEX run without the bond channels, or
+use the bond-resolved path with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>
+(<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>).</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi0q</span></code> (<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>); <code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
+<span class="pre">longitudinal_bond_channels</span></code> of the FLEX run; <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span>
+<span class="pre">bond_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_green</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">&lt;file&gt;:</span> <span class="pre">this</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(written</span> <span class="pre">by</span>
 <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">FLEX</span> <span class="pre">with</span> <span class="pre">bond</span> <span class="pre">channels);</span> <span class="pre">the</span> <span class="pre">non-spin-orbital</span> <span class="pre">bond</span>
 <span class="pre">consumers</span> <span class="pre">cannot</span> <span class="pre">read</span> <span class="pre">it,</span> <span class="pre">and</span> <span class="pre">hwave_sc</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">read</span> <span class="pre">it</span> <span class="pre">in</span> <span class="pre">this</span>
 <span class="pre">version</span> <span class="pre">(read</span> <span class="pre">it</span> <span class="pre">with</span>
@@ -3498,7 +3525,7 @@ for the on-site solver.</p></td>
 for the schema-3 archive.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_bond_archive</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_channels</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(bond_archive_schema</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(bond_archive_schema</span>
 <span class="pre">&lt;schema&gt;,</span> <span class="pre">spin_orbital</span> <span class="pre">&lt;so&gt;);</span> <span class="pre">write</span> <span class="pre">it</span> <span class="pre">with</span> <span class="pre">FLEX,</span> <span class="pre">[mode]</span>
 <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true,</span> <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span>
 <span class="pre">true</span> <span class="pre">and</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true.</span></code></p></td>
@@ -3509,13 +3536,13 @@ member.</p></td>
 <span class="pre">longitudinal_bond_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code>,
 <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;path&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span> <span class="pre">as</span> <span class="pre">an</span> <span class="pre">npz</span> <span class="pre">archive</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">re-run</span> <span class="pre">FLEX</span> <span class="pre">to</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;path&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span> <span class="pre">as</span> <span class="pre">an</span> <span class="pre">npz</span> <span class="pre">archive</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">re-run</span> <span class="pre">FLEX</span> <span class="pre">to</span>
 <span class="pre">regenerate</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive.</span></code></p></td>
 <td><p>The index given to <code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code> is empty, truncated or
 not an npz file (<code class="docutils literal notranslate"><span class="pre">&lt;error&gt;</span></code> names the exception). Rerun FLEX.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">missing</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">missing</span>
 <span class="pre">(keep</span> <span class="pre">the</span> <span class="pre">archive,</span> <span class="pre">its</span> <span class="pre">sidecars</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">together,</span> <span class="pre">or</span>
 <span class="pre">re-run</span> <span class="pre">FLEX)</span></code></p></td>
 <td><p>The archive was moved or copied without its green file, or the
@@ -3524,7 +3551,7 @@ file together, keeping the green file at the relative path
 <code class="docutils literal notranslate"><span class="pre">green_file</span></code> records (<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>), or rerun FLEX.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span>
 <span class="pre">as</span> <span class="pre">an</span> <span class="pre">npz</span> <span class="pre">archive</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">keep</span> <span class="pre">the</span> <span class="pre">archive,</span> <span class="pre">its</span> <span class="pre">sidecars</span> <span class="pre">and</span> <span class="pre">the</span>
 <span class="pre">green</span> <span class="pre">file</span> <span class="pre">together,</span> <span class="pre">or</span> <span class="pre">re-run</span> <span class="pre">FLEX.</span></code></p></td>
 <td><p>The green file is empty, truncated, or not an npz file (<code class="docutils literal notranslate"><span class="pre">&lt;error&gt;</span></code>
@@ -3532,14 +3559,14 @@ is <code class="docutils literal notranslate"><span class="pre">a</span> <span c
 of the same run, or rerun FLEX.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">sidecar</span> <span class="pre">file</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">symbolic</span> <span class="pre">link;</span> <span class="pre">the</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">sidecar</span> <span class="pre">file</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">symbolic</span> <span class="pre">link;</span> <span class="pre">the</span>
 <span class="pre">reader</span> <span class="pre">reads</span> <span class="pre">sidecars</span> <span class="pre">only</span> <span class="pre">as</span> <span class="pre">regular</span> <span class="pre">files</span> <span class="pre">next</span> <span class="pre">to</span> <span class="pre">the</span> <span class="pre">index</span> <span class="pre">(copy</span>
 <span class="pre">the</span> <span class="pre">file</span> <span class="pre">in</span> <span class="pre">place</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">link,</span> <span class="pre">or</span> <span class="pre">re-run</span> <span class="pre">FLEX).</span></code></p></td>
 <td><p>A sidecar was replaced by a symbolic link (also one pointing into
 the same directory). Copy the file itself.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">&lt;what&gt;</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">resolves</span> <span class="pre">to</span> <span class="pre">'&lt;real&gt;',</span> <span class="pre">outside</span> <span class="pre">the</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">&lt;what&gt;</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">resolves</span> <span class="pre">to</span> <span class="pre">'&lt;real&gt;',</span> <span class="pre">outside</span> <span class="pre">the</span>
 <span class="pre">archive</span> <span class="pre">directory</span> <span class="pre">'&lt;dir&gt;';</span> <span class="pre">keep</span> <span class="pre">the</span> <span class="pre">index,</span> <span class="pre">its</span> <span class="pre">sidecars</span> <span class="pre">and</span> <span class="pre">the</span>
 <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">in</span> <span class="pre">that</span> <span class="pre">directory</span> <span class="pre">(the</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">may</span> <span class="pre">be</span> <span class="pre">below</span>
 <span class="pre">it),</span> <span class="pre">or</span> <span class="pre">re-run</span> <span class="pre">FLEX.</span></code></p></td>
@@ -3549,7 +3576,7 @@ place outside the archive’s directory. Copy the file to <code class="docutils 
 in (or, for the green file, below) that directory.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">(written</span> <span class="pre">by</span> <span class="pre">&lt;producer&gt;):</span> <span class="pre">fp_green</span> <span class="pre">mismatch:</span> <span class="pre">the</span> <span class="pre">Green</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">(written</span> <span class="pre">by</span> <span class="pre">&lt;producer&gt;):</span> <span class="pre">fp_green</span> <span class="pre">mismatch:</span> <span class="pre">the</span> <span class="pre">Green</span>
 <span class="pre">function</span> <span class="pre">this</span> <span class="pre">run</span> <span class="pre">loaded</span> <span class="pre">has</span> <span class="pre">digest</span> <span class="pre">...,</span> <span class="pre">the</span> <span class="pre">archive</span> <span class="pre">records</span> <span class="pre">...;</span>
 <span class="pre">the</span> <span class="pre">Green</span> <span class="pre">function</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">susceptibility</span> <span class="pre">do</span> <span class="pre">not</span> <span class="pre">come</span> <span class="pre">from</span> <span class="pre">the</span> <span class="pre">same</span>
 <span class="pre">run.</span> <span class="pre">...</span></code></p></td>
@@ -3567,7 +3594,7 @@ and re-running</em> in <a class="reference internal" href="../../flex/tutorial/t
 or remove the stale archive.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">sidecar</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">has</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">sidecar</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">has</span>
 <span class="pre">the</span> <span class="pre">wrong</span> <span class="pre">size</span> <span class="pre">(...)</span></code>, <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">sidecar</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">file</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">is</span>
 <span class="pre">missing</span> <span class="pre">...</span></code>, <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">sidecar</span> <span class="pre">file</span> <span class="pre">name</span> <span class="pre">of</span> <span class="pre">&lt;block&gt;</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">carry</span> <span class="pre">the</span>
 <span class="pre">archive_nonce</span> <span class="pre">...</span></code>, <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">payload</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">has</span> <span class="pre">an</span> <span class="pre">unreadable</span>
@@ -3579,34 +3606,34 @@ only. Rerun FLEX (a re-run into the same path removes the replaced
 archive’s sidecars).</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">member</span> <span class="pre">block_layout</span> <span class="pre">is</span> <span class="pre">missing</span> <span class="pre">...</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">member</span> <span class="pre">block_layout</span> <span class="pre">is</span> <span class="pre">missing</span> <span class="pre">...</span></code></p></td>
 <td><p>An output of the spin-orbital FLEX with bond channels written before
 this version (it lacks <code class="docutils literal notranslate"><span class="pre">block_layout</span></code>). Regenerate it with this
 version.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq</span></code>, <code class="docutils literal notranslate"><span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma</span></code>,
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code> of the FLEX run</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">needs</span> <span class="pre">[file.output]</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">needs</span> <span class="pre">[file.output]</span>
 <span class="pre">green</span> <span class="pre">...</span></code> (<code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span></code> = <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span>
 <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(FLEX)</span></code>)</p></td>
 <td><p>The bond archive needs its companion green file; the <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>
 keys are case-sensitive.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">and</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">and</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span>
 <span class="pre">'&lt;green&gt;'</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">same</span> <span class="pre">directory</span> <span class="pre">or</span> <span class="pre">the</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">below</span> <span class="pre">it</span>
 <span class="pre">...</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">green_file</span></code> is stored as a relative path without <code class="docutils literal notranslate"><span class="pre">..</span></code>.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_layout</span> <span class="pre">=</span> <span class="pre">&quot;npz&quot;</span> <span class="pre">cannot</span> <span class="pre">hold</span> <span class="pre">the</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_layout</span> <span class="pre">=</span> <span class="pre">&quot;npz&quot;</span> <span class="pre">cannot</span> <span class="pre">hold</span> <span class="pre">the</span>
 <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">member</span> <span class="pre">&lt;member&gt;</span> <span class="pre">(&lt;size&gt;,</span> <span class="pre">above</span> <span class="pre">the</span> <span class="pre">small-array</span> <span class="pre">bound</span>
 <span class="pre">&lt;bound&gt;</span> <span class="pre">=</span> <span class="pre">min(1</span> <span class="pre">GiB,</span> <span class="pre">cap</span> <span class="pre">/</span> <span class="pre">8));</span> <span class="pre">...</span></code></p></td>
 <td><p>A <code class="docutils literal notranslate"><span class="pre">chi_w</span></code> member is too large for the single file. Set
 <code class="docutils literal notranslate"><span class="pre">&quot;sidecar&quot;</span></code> or remove the key.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_output_layout</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX</span> <span class="pre">needs</span> <span class="pre">an</span> <span class="pre">estimated</span> <span class="pre">peak</span> <span class="pre">of</span> <span class="pre">...</span> <span class="pre">in</span> <span class="pre">phase</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX</span> <span class="pre">needs</span> <span class="pre">an</span> <span class="pre">estimated</span> <span class="pre">peak</span> <span class="pre">of</span> <span class="pre">...</span> <span class="pre">in</span> <span class="pre">phase</span>
 <span class="pre">archive_...</span> <span class="pre">...</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">adds</span> <span class="pre">the</span> <span class="pre">archive</span>
 <span class="pre">phases</span> <span class="pre">(archive_bubble,</span> <span class="pre">archive_dressing,</span> <span class="pre">archive_write);</span> <span class="pre">setting</span> <span class="pre">it</span>
 <span class="pre">to</span> <span class="pre">false</span> <span class="pre">removes</span> <span class="pre">them.</span> <span class="pre">...</span></code></p></td>
@@ -3616,7 +3643,7 @@ Raise the cap, reduce <code class="docutils literal notranslate"><span class="pr
 <td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_memory_cap_gb</span></code>,
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">This</span> <span class="pre">happened</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">susceptibility</span> <span class="pre">pass</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">bond</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">This</span> <span class="pre">happened</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">susceptibility</span> <span class="pre">pass</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">bond</span>
 <span class="pre">archive;</span> <span class="pre">set</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">false</span> <span class="pre">to</span> <span class="pre">skip</span> <span class="pre">that</span>
 <span class="pre">pass.</span></code></p></td>
 <td><p>The dressing guard refused in the pass of the bond archive; no
@@ -3626,13 +3653,13 @@ standard outputs.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_cond_tol</span></code>,
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">needs</span> <span class="pre">the</span> <span class="pre">general</span> <span class="pre">(4-index)</span> <span class="pre">spinful</span> <span class="pre">chi0q</span> <span class="pre">...</span></code> (load mode,
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">needs</span> <span class="pre">the</span> <span class="pre">general</span> <span class="pre">(4-index)</span> <span class="pre">spinful</span> <span class="pre">chi0q</span> <span class="pre">...</span></code> (load mode,
 Zeeman field without spin-mixing hopping)</p></td>
 <td><p>The spin-orbital RPA reduces a Zeeman-only model to the spin-diagonal
 form. Use <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">&lt;check&gt;</span> <span class="pre">(&lt;stored&gt;</span> <span class="pre">vs</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">&lt;check&gt;</span> <span class="pre">(&lt;stored&gt;</span> <span class="pre">vs</span>
 <span class="pre">&lt;expected&gt;).</span> <span class="pre">Regenerate</span> <span class="pre">it</span> <span class="pre">with</span> <span class="pre">&lt;producer&gt;.</span></code> (also <code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">producer</span>
 <span class="pre">did</span> <span class="pre">not</span> <span class="pre">reach</span> <span class="pre">its</span> <span class="pre">filling</span></code>)</p></td>
 <td><p>A damaged, truncated or hand-edited archive, or a producer whose
@@ -3722,7 +3749,10 @@ FLEX archive that carries <code class="docutils literal notranslate"><span class
 its shape would otherwise be misread as a non-spin-orbital file over
 <span class="math notranslate nohighlight">\(2N\)</span> orbitals. Enable <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span></code> or regenerate the
 archive with a non-spin-orbital run; archives without the marker load as
-before.</p>
+before. With <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> the FLEX <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> is checked in the
+same way, before any work, in the static and the dynamic solver, and so is a
+Green file that carries only <code class="docutils literal notranslate"><span class="pre">index_convention</span> <span class="pre">=</span> <span class="pre">&quot;spin_block&quot;</span></code>; the
+message is the one of the bond path’s <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>.</p>
 </section>
 <section id="practical-advice">
 <h3>Practical advice<a class="headerlink" href="#practical-advice" title="Link to this heading">¶</a></h3>

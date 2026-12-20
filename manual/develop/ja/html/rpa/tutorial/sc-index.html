@@ -3157,9 +3157,9 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 ボンド分解した計算のギャップのアーカイブ（<code class="docutils literal notranslate"><span class="pre">sc_so_bond_static</span></code>）は、この
 段階より前に段階の検査で拒否されます。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>では、
 オンサイトの FLEX の読み込み側が<code class="docutils literal notranslate"><span class="pre">flex_so_bond</span></code>の出力を先に専用の
-メッセージで拒否します（下記）。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>では、ボンドチャネル
-付きのスピン軌道 FLEX が書いた<code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>に対してこのメッセージが出ます。
-スピン軌道 RPA（<code class="docutils literal notranslate"><span class="pre">rpa_so</span></code>）またはオンサイトのスピン軌道 FLEX
+メッセージで拒否します（下記）。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>も、ボンドチャネル
+付きのスピン軌道 FLEX が書いた<code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>をヘッダーだけで拒否します
+（専用のメッセージ、下記）。スピン軌道 RPA（<code class="docutils literal notranslate"><span class="pre">rpa_so</span></code>）またはオンサイトのスピン軌道 FLEX
 （<code class="docutils literal notranslate"><span class="pre">flex_so_onsite</span></code>）の chi0q を与えるか、ボンド分解の経路では出力側の FLEX の
 <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>を<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>で使ってください（<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>）。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi0q</span></code>（<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>）。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span></code>、
@@ -3228,7 +3228,30 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 <code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">path_to_flex_output</span></code>、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_chiq</span></code>、
 <code class="docutils literal notranslate"><span class="pre">flex_chi0q</span></code>、<code class="docutils literal notranslate"><span class="pre">flex_green</span></code>、<code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">&lt;file&gt;:</span> <span class="pre">this</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(written</span> <span class="pre">by</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span> <span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;load&quot;:</span> <span class="pre">'&lt;file&gt;'</span> <span class="pre">was</span> <span class="pre">written</span> <span class="pre">by</span> <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">FLEX</span> <span class="pre">with</span> <span class="pre">bond</span>
+<span class="pre">channels</span> <span class="pre">([mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true);</span> <span class="pre">its</span> <span class="pre">chi0q</span>
+<span class="pre">describes</span> <span class="pre">the</span> <span class="pre">bond-resolved</span> <span class="pre">run</span> <span class="pre">and</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">loaded</span> <span class="pre">as</span> <span class="pre">an</span> <span class="pre">on-site</span>
+<span class="pre">chi0q.</span> <span class="pre">Load</span> <span class="pre">the</span> <span class="pre">chi0q.npz</span> <span class="pre">of</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">RPA</span> <span class="pre">run</span> <span class="pre">or</span> <span class="pre">of</span> <span class="pre">a</span>
+<span class="pre">spin-orbital</span> <span class="pre">FLEX</span> <span class="pre">run</span> <span class="pre">with</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">false.</span> <span class="pre">For</span>
+<span class="pre">the</span> <span class="pre">bond</span> <span class="pre">model</span> <span class="pre">set</span> <span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span>
+<span class="pre">bond_green.</span></code>（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>のない計算では、メッセージは
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>で始まり、RPA または FLEX の計算を挙げます）。
+実際のスピン軌道のボンドアーカイブは<code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>を持つため、
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>のない計算では、非スピン軌道の事前検査が上記の
+<code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>のメッセージで先に拒否します。このメッセージは、
+<code class="docutils literal notranslate"><span class="pre">block_layout</span></code>または<code class="docutils literal notranslate"><span class="pre">producer_stage</span></code>のマーカーだけを持つアーカイブ、
+またはスピン軌道の計算の任意のアーカイブに対するものです</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>に与えた<code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>が<code class="docutils literal notranslate"><span class="pre">block_layout</span></code>メンバー、
+または<code class="docutils literal notranslate"><span class="pre">producer_stage</span> <span class="pre">=</span> <span class="pre">&quot;flex_so_bond&quot;</span></code>を持っています。ボンドチャネル付きの
+FLEX が書いたファイルです。配列を読む前に、ヘッダー（メンバー名と 0 次元のマーカー）だけで拒否されます。
+スピン軌道 RPA、またはボンドチャネルなしの FLEX の chi0q を与えるか、
+ボンド分解の経路で<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>を使ってください（<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>）。</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi0q</span></code>（<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>）。FLEX の計算の
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span></code>。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span></code>、
+<code class="docutils literal notranslate"><span class="pre">bond_green</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">&lt;file&gt;:</span> <span class="pre">this</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(written</span> <span class="pre">by</span>
 <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">FLEX</span> <span class="pre">with</span> <span class="pre">bond</span> <span class="pre">channels);</span> <span class="pre">the</span> <span class="pre">non-spin-orbital</span> <span class="pre">bond</span>
 <span class="pre">consumers</span> <span class="pre">cannot</span> <span class="pre">read</span> <span class="pre">it,</span> <span class="pre">and</span> <span class="pre">hwave_sc</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">read</span> <span class="pre">it</span> <span class="pre">in</span> <span class="pre">this</span>
 <span class="pre">version</span> <span class="pre">(read</span> <span class="pre">it</span> <span class="pre">with</span>
@@ -3238,7 +3261,7 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 ありません。スキーマ 3 のアーカイブを得るには、非スピン軌道の FLEX を実行し直してください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_bond_archive</span></code>、<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(bond_archive_schema</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">a</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">(bond_archive_schema</span>
 <span class="pre">&lt;schema&gt;,</span> <span class="pre">spin_orbital</span> <span class="pre">&lt;so&gt;);</span> <span class="pre">write</span> <span class="pre">it</span> <span class="pre">with</span> <span class="pre">FLEX,</span> <span class="pre">[mode]</span>
 <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true,</span> <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span>
 <span class="pre">true</span> <span class="pre">and</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true.</span></code></p></td>
@@ -3248,14 +3271,14 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 <span class="pre">longitudinal_bond_channels</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code>、
 <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;path&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span> <span class="pre">as</span> <span class="pre">an</span> <span class="pre">npz</span> <span class="pre">archive</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">re-run</span> <span class="pre">FLEX</span> <span class="pre">to</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;path&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span> <span class="pre">as</span> <span class="pre">an</span> <span class="pre">npz</span> <span class="pre">archive</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">re-run</span> <span class="pre">FLEX</span> <span class="pre">to</span>
 <span class="pre">regenerate</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive.</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code>に与えたインデックスが空、途中で切れている、または npz
 ファイルではありません（<code class="docutils literal notranslate"><span class="pre">&lt;error&gt;</span></code>は例外を示します）。FLEX を実行し直して
 ください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">missing</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">missing</span>
 <span class="pre">(keep</span> <span class="pre">the</span> <span class="pre">archive,</span> <span class="pre">its</span> <span class="pre">sidecars</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">together,</span> <span class="pre">or</span>
 <span class="pre">re-run</span> <span class="pre">FLEX)</span></code></p></td>
 <td><p>アーカイブを green ファイルなしで移動・コピーしたか、green ファイルを削除
@@ -3264,7 +3287,7 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 （<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>）か、FLEX を実行し直してください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">'&lt;green&gt;'</span> <span class="pre">named</span> <span class="pre">by</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">read</span>
 <span class="pre">as</span> <span class="pre">an</span> <span class="pre">npz</span> <span class="pre">archive</span> <span class="pre">(&lt;error&gt;);</span> <span class="pre">keep</span> <span class="pre">the</span> <span class="pre">archive,</span> <span class="pre">its</span> <span class="pre">sidecars</span> <span class="pre">and</span> <span class="pre">the</span>
 <span class="pre">green</span> <span class="pre">file</span> <span class="pre">together,</span> <span class="pre">or</span> <span class="pre">re-run</span> <span class="pre">FLEX.</span></code></p></td>
 <td><p>green ファイルが空、途中で切れている、または npz ファイルではありません
@@ -3272,14 +3295,14 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 ファイルを戻すか、FLEX を実行し直してください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">sidecar</span> <span class="pre">file</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">symbolic</span> <span class="pre">link;</span> <span class="pre">the</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">sidecar</span> <span class="pre">file</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">is</span> <span class="pre">a</span> <span class="pre">symbolic</span> <span class="pre">link;</span> <span class="pre">the</span>
 <span class="pre">reader</span> <span class="pre">reads</span> <span class="pre">sidecars</span> <span class="pre">only</span> <span class="pre">as</span> <span class="pre">regular</span> <span class="pre">files</span> <span class="pre">next</span> <span class="pre">to</span> <span class="pre">the</span> <span class="pre">index</span> <span class="pre">(copy</span>
 <span class="pre">the</span> <span class="pre">file</span> <span class="pre">in</span> <span class="pre">place</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">link,</span> <span class="pre">or</span> <span class="pre">re-run</span> <span class="pre">FLEX).</span></code></p></td>
 <td><p>サイドカーがシンボリックリンクに置き換えられています（同じディレクトリを指す
 リンクでも同じです）。ファイルそのものをコピーしてください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">&lt;what&gt;</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">resolves</span> <span class="pre">to</span> <span class="pre">'&lt;real&gt;',</span> <span class="pre">outside</span> <span class="pre">the</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;':</span> <span class="pre">the</span> <span class="pre">&lt;what&gt;</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">resolves</span> <span class="pre">to</span> <span class="pre">'&lt;real&gt;',</span> <span class="pre">outside</span> <span class="pre">the</span>
 <span class="pre">archive</span> <span class="pre">directory</span> <span class="pre">'&lt;dir&gt;';</span> <span class="pre">keep</span> <span class="pre">the</span> <span class="pre">index,</span> <span class="pre">its</span> <span class="pre">sidecars</span> <span class="pre">and</span> <span class="pre">the</span>
 <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">in</span> <span class="pre">that</span> <span class="pre">directory</span> <span class="pre">(the</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">may</span> <span class="pre">be</span> <span class="pre">below</span>
 <span class="pre">it),</span> <span class="pre">or</span> <span class="pre">re-run</span> <span class="pre">FLEX.</span></code></p></td>
@@ -3289,7 +3312,7 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 （green ファイルではその下でもかまいません）にコピーしてください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">(written</span> <span class="pre">by</span> <span class="pre">&lt;producer&gt;):</span> <span class="pre">fp_green</span> <span class="pre">mismatch:</span> <span class="pre">the</span> <span class="pre">Green</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">(written</span> <span class="pre">by</span> <span class="pre">&lt;producer&gt;):</span> <span class="pre">fp_green</span> <span class="pre">mismatch:</span> <span class="pre">the</span> <span class="pre">Green</span>
 <span class="pre">function</span> <span class="pre">this</span> <span class="pre">run</span> <span class="pre">loaded</span> <span class="pre">has</span> <span class="pre">digest</span> <span class="pre">...,</span> <span class="pre">the</span> <span class="pre">archive</span> <span class="pre">records</span> <span class="pre">...;</span>
 <span class="pre">the</span> <span class="pre">Green</span> <span class="pre">function</span> <span class="pre">and</span> <span class="pre">the</span> <span class="pre">susceptibility</span> <span class="pre">do</span> <span class="pre">not</span> <span class="pre">come</span> <span class="pre">from</span> <span class="pre">the</span> <span class="pre">same</span>
 <span class="pre">run.</span> <span class="pre">...</span></code></p></td>
@@ -3306,7 +3329,7 @@ green ファイルの確定とインデックスの確定の間で書き出し�
 <code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>）で FLEX を実行し直すか、古いアーカイブを削除してください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">sidecar</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">has</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;archive&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">sidecar</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">has</span>
 <span class="pre">the</span> <span class="pre">wrong</span> <span class="pre">size</span> <span class="pre">(...)</span></code>、<code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">sidecar</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">file</span> <span class="pre">'&lt;name&gt;'</span> <span class="pre">is</span>
 <span class="pre">missing</span> <span class="pre">...</span></code>、<code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">sidecar</span> <span class="pre">file</span> <span class="pre">name</span> <span class="pre">of</span> <span class="pre">&lt;block&gt;</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">carry</span> <span class="pre">the</span>
 <span class="pre">archive_nonce</span> <span class="pre">...</span></code>、<code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">payload</span> <span class="pre">member</span> <span class="pre">&lt;block&gt;</span> <span class="pre">has</span> <span class="pre">an</span> <span class="pre">unreadable</span>
@@ -3318,33 +3341,33 @@ FLEX を実行し直してください（同じパスへの再実行は、置き
 サイドカーを削除します）。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">member</span> <span class="pre">block_layout</span> <span class="pre">is</span> <span class="pre">missing</span> <span class="pre">...</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">member</span> <span class="pre">block_layout</span> <span class="pre">is</span> <span class="pre">missing</span> <span class="pre">...</span></code></p></td>
 <td><p>この版より前に書き出された、ボンドチャネル付きスピン軌道 FLEX の出力です
 （<code class="docutils literal notranslate"><span class="pre">block_layout</span></code>がない）。この版で作り直してください。</p></td>
 <td><p>FLEX の計算の<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi0q</span></code>、<code class="docutils literal notranslate"><span class="pre">chiq</span></code>、<code class="docutils literal notranslate"><span class="pre">green</span></code>、
 <code class="docutils literal notranslate"><span class="pre">sigma</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">needs</span> <span class="pre">[file.output]</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">needs</span> <span class="pre">[file.output]</span>
 <span class="pre">green</span> <span class="pre">...</span></code>（<code class="docutils literal notranslate"><span class="pre">&lt;head&gt;</span></code> = <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span>
 <span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(FLEX)</span></code>）</p></td>
 <td><p>ボンドアーカイブには対となる green ファイルが必要です。<code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>の
 キーは大文字小文字を区別します。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">and</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">the</span> <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">'&lt;archive&gt;'</span> <span class="pre">and</span> <span class="pre">its</span> <span class="pre">companion</span> <span class="pre">green</span> <span class="pre">file</span>
 <span class="pre">'&lt;green&gt;'</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">same</span> <span class="pre">directory</span> <span class="pre">or</span> <span class="pre">the</span> <span class="pre">green</span> <span class="pre">file</span> <span class="pre">below</span> <span class="pre">it</span>
 <span class="pre">...</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">green_file</span></code>は<code class="docutils literal notranslate"><span class="pre">..</span></code>を含まない相対パスで保存されます。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">green</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_layout</span> <span class="pre">=</span> <span class="pre">&quot;npz&quot;</span> <span class="pre">cannot</span> <span class="pre">hold</span> <span class="pre">the</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">&lt;head&gt;:</span> <span class="pre">longitudinal_bond_output_layout</span> <span class="pre">=</span> <span class="pre">&quot;npz&quot;</span> <span class="pre">cannot</span> <span class="pre">hold</span> <span class="pre">the</span>
 <span class="pre">bond</span> <span class="pre">archive</span> <span class="pre">member</span> <span class="pre">&lt;member&gt;</span> <span class="pre">(&lt;size&gt;,</span> <span class="pre">above</span> <span class="pre">the</span> <span class="pre">small-array</span> <span class="pre">bound</span>
 <span class="pre">&lt;bound&gt;</span> <span class="pre">=</span> <span class="pre">min(1</span> <span class="pre">GiB,</span> <span class="pre">cap</span> <span class="pre">/</span> <span class="pre">8));</span> <span class="pre">...</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">chi_w</span></code>のメンバーが単一ファイルには大きすぎます。<code class="docutils literal notranslate"><span class="pre">&quot;sidecar&quot;</span></code>を指定するか、
 キーを外してください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_output_layout</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX</span> <span class="pre">needs</span> <span class="pre">an</span> <span class="pre">estimated</span> <span class="pre">peak</span> <span class="pre">of</span> <span class="pre">...</span> <span class="pre">in</span> <span class="pre">phase</span>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">FLEX</span> <span class="pre">needs</span> <span class="pre">an</span> <span class="pre">estimated</span> <span class="pre">peak</span> <span class="pre">of</span> <span class="pre">...</span> <span class="pre">in</span> <span class="pre">phase</span>
 <span class="pre">archive_...</span> <span class="pre">...</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">adds</span> <span class="pre">the</span> <span class="pre">archive</span>
 <span class="pre">phases</span> <span class="pre">(archive_bubble,</span> <span class="pre">archive_dressing,</span> <span class="pre">archive_write);</span> <span class="pre">setting</span> <span class="pre">it</span>
 <span class="pre">to</span> <span class="pre">false</span> <span class="pre">removes</span> <span class="pre">them.</span> <span class="pre">...</span></code></p></td>
@@ -3354,7 +3377,7 @@ FLEX を実行し直してください（同じパスへの再実行は、置き
 <td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_memory_cap_gb</span></code>、
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">This</span> <span class="pre">happened</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">susceptibility</span> <span class="pre">pass</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">bond</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">This</span> <span class="pre">happened</span> <span class="pre">in</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">susceptibility</span> <span class="pre">pass</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">bond</span>
 <span class="pre">archive;</span> <span class="pre">set</span> <span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">false</span> <span class="pre">to</span> <span class="pre">skip</span> <span class="pre">that</span>
 <span class="pre">pass.</span></code></p></td>
 <td><p>ボンドアーカイブのパスでドレッシングのガードが拒否しました。計算の出力は
@@ -3363,13 +3386,13 @@ FLEX を実行し直してください（同じパスへの再実行は、置き
 <td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_cond_tol</span></code>、
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">needs</span> <span class="pre">the</span> <span class="pre">general</span> <span class="pre">(4-index)</span> <span class="pre">spinful</span> <span class="pre">chi0q</span> <span class="pre">...</span></code>（load モード、
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">needs</span> <span class="pre">the</span> <span class="pre">general</span> <span class="pre">(4-index)</span> <span class="pre">spinful</span> <span class="pre">chi0q</span> <span class="pre">...</span></code>（load モード、
 スピン混成のホッピングのない Zeeman 場）</p></td>
 <td><p>スピン軌道 RPA は Zeeman 項だけの模型をスピン対角の形に簡約します。
 <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>を使ってください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">&lt;check&gt;</span> <span class="pre">(&lt;stored&gt;</span> <span class="pre">vs</span>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">is</span> <span class="pre">malformed</span> <span class="pre">or</span> <span class="pre">truncated:</span> <span class="pre">&lt;check&gt;</span> <span class="pre">(&lt;stored&gt;</span> <span class="pre">vs</span>
 <span class="pre">&lt;expected&gt;).</span> <span class="pre">Regenerate</span> <span class="pre">it</span> <span class="pre">with</span> <span class="pre">&lt;producer&gt;.</span></code>（<code class="docutils literal notranslate"><span class="pre">the</span> <span class="pre">producer</span> <span class="pre">did</span> <span class="pre">not</span>
 <span class="pre">reach</span> <span class="pre">its</span> <span class="pre">filling</span></code>も）</p></td>
 <td><p>壊れた・途中で切れた・手で編集したアーカイブ、または密度が閉じなかった
@@ -3453,7 +3476,10 @@ WARNING になります）;</p></li>
 計算前に拒否します。そのままでは<span class="math notranslate nohighlight">\(2N\)</span>軌道の非スピン軌道ファイルと誤って
 解釈されるためです。<code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span></code>を有効にするか、非スピン
 軌道の計算でアーカイブを作り直してください。マーカーのないアーカイブはこれまで
-どおり読み込まれます。</p>
+どおり読み込まれます。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>では、FLEX の<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>も
+同様に、静的・動的どちらのソルバーでも計算前に検査されます。<code class="docutils literal notranslate"><span class="pre">index_convention</span> <span class="pre">=</span>
+<span class="pre">&quot;spin_block&quot;</span></code>だけをもつ Green ファイルも拒否されます。メッセージはボンド経路の
+<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>のものと同じです。</p>
 </section>
 <section id="id43">
 <h3>実用上の注意<a class="headerlink" href="#id43" title="Link to this heading">¶</a></h3>

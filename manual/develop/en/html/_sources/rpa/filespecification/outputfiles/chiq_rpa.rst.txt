@@ -52,8 +52,9 @@ The file contains several arrays bound to the following keys:
   longitudinal_bond_channels = true``): the layout of the solve,
   ``"dense"`` or ``"sz_packed"`` (a 0-d string). The arrays have the dense
   on-site shape in both cases, and the spin-orbital readers refuse a file
-  of that path without it (see :ref:`flex_so_bond_tutorial`). Other runs
-  do not write the key.
+  of that path without it (see :ref:`flex_so_bond_tutorial`). The non-bond
+  ``hwave_sc`` loaders (``chi0q_mode = "load"`` and ``"flex"``) refuse an
+  archive that carries it. Other runs do not write the key.
 
 When the sublattice is considered, the indices of the wave numbers and the orbitals are
 regarded as those of the sublattice.

@@ -260,14 +260,20 @@ IR 基底（<code class="docutils literal notranslate"><span class="pre">matsuba
 読みます。<code class="docutils literal notranslate"><span class="pre">legacy=True</span></code>が必要な FLEX のファイルは、それを受け付ける
 そのファイルの読み込み関数（例えばスキーマ 2 のボンドアーカイブでは
 <code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code>）を示すヒントつきで拒否されます。</p></li>
-<li><p><strong>hwave_sc のキーの大文字・小文字。</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の読み込み関数は
-<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキー<code class="docutils literal notranslate"><span class="pre">T</span></code>、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>、<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>、
-<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じくこの表記どおりに参照します。
+<li><p><strong>hwave_sc のキーの大文字・小文字。</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>、<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>、
+<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキー<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を
+大文字・小文字を区別せずに読みます（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、
+どちらかを表記を変えて二度書いたファイルを拒否し、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算を読む
+<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>も、入力ファイルを示す<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code>で拒否します）。<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>用の読み込み関数は
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキー<code class="docutils literal notranslate"><span class="pre">T</span></code>と<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じくこの
+表記どおりに参照します（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は<code class="docutils literal notranslate"><span class="pre">filling</span></code>も表記どおりに読み、
+<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>の事前検査も同様です）。
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーも表記どおりに参照しますが、スピン軌道の計算では
 大文字・小文字を区別しません。表記の異なるキーは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じく
 使われず、<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>に記録されるかエラーで示されます。
 ソルバーのないモード（<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;SC&quot;</span></code>など。読むのは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>だけです）
-では<code class="docutils literal notranslate"><span class="pre">run.param</span></code>も同じ規則に従います。ソルバーのモードでは、ソルバーと同じく
+では<code class="docutils literal notranslate"><span class="pre">run.param</span></code>も同じ規則に従います（<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>は例外で、
+<code class="docutils literal notranslate"><span class="pre">run.param</span></code>はどのモードでも大文字・小文字を区別しません）。ソルバーのモードでは、ソルバーと同じく
 大文字・小文字を区別しません。
 一つのキーを表記を変えて二度書いた入力（例えば<code class="docutils literal notranslate"><span class="pre">T</span></code>と<code class="docutils literal notranslate"><span class="pre">t</span></code>の両方）は、
 その最後のものだけを書いた入力と区別できません。そのような入力は避けてください。</p></li>

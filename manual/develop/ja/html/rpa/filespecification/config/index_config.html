@@ -199,11 +199,11 @@ Eliashberg 方程式を、ひとつの<span class="math notranslate nohighlight"
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">CellShape</span></code></p>
 <p><strong>形式 :</strong> int array型</p>
-<p><strong>説明 :</strong> box の形状 Lx, Ly, Lz を指定します。</p>
+<p><strong>説明 :</strong> box の形状 Lx, Ly, Lz を指定します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>ではこのキーの大文字・小文字を区別しません（<code class="docutils literal notranslate"><span class="pre">cellshape</span></code>は<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">SubShape</span></code></p>
 <p><strong>形式 :</strong> int array型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">[</span></code> Lx, Ly, Lz <code class="docutils literal notranslate"><span class="pre">]</span></code>)</p>
-<p><strong>説明 :</strong> 副格子の形状 Bx, By, Bz を指定します。</p>
+<p><strong>説明 :</strong> 副格子の形状 Bx, By, Bz を指定します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>ではこのキーの大文字・小文字を区別しません（<code class="docutils literal notranslate"><span class="pre">SUBSHAPE</span></code>は<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">T</span></code></p>
 <p><strong>形式 :</strong> float型 (デフォルトは0)</p>

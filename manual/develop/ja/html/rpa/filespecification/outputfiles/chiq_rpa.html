@@ -71,8 +71,9 @@
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>）だけが書き出します。計算の
 レイアウト<code class="docutils literal notranslate"><span class="pre">&quot;dense&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;sz_packed&quot;</span></code>（0 次元の文字列）です。配列は
 どちらでも密なオンサイトの形で、この経路のファイルにこのキーがなければスピン軌道の
-読み込み側は拒否します（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">ボンドチャネル付きのスピン軌道 FLEX（実験的機能）</span></a>を参照）。他の計算はこのキーを
-書き出しません。</p>
+読み込み側は拒否します（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">ボンドチャネル付きのスピン軌道 FLEX（実験的機能）</span></a>を参照）。ボンドなしの
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の読み込み（<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>と<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>）は、このキーを
+もつアーカイブを拒否します。他の計算はこのキーを書き出しません。</p>
 </li>
 </ul>
 <p>副格子を指定している場合は、出力されるデータは副格子を単位とした感受率の値です。波数ベクトルおよび軌道のインデックスは副格子に読み替えます。</p>

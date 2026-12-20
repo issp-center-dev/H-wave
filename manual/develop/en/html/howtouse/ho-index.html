@@ -274,14 +274,22 @@ frequencies are read only when their number equals <code class="docutils literal
 files only: a FLEX file that needs <code class="docutils literal notranslate"><span class="pre">legacy=True</span></code> is refused with a hint
 naming the reader of that file that takes it (e.g.
 <code class="docutils literal notranslate"><span class="pre">read_bond_archive_summary</span></code> for a bond archive of schema 2).</p></li>
-<li><p><strong>Key case of hwave_sc.</strong> The <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> readers look up the
-<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> keys <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> and <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>
-with this exact case, as <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does, and the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
-keys with their exact case too, except in spin-orbital runs, where case
-is ignored. A key in another case is not used, as in <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, and is
+<li><p><strong>Key case of hwave_sc.</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> and
+<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> read the <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> keys <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> and
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> case-insensitively (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> refuse
+a file that writes one of them twice in different case, and so do the
+<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> readers of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> runs, with an
+<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code> naming the input). The
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> readers of <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code> look up the <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>
+keys <code class="docutils literal notranslate"><span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> with their exact case, as <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does
+(which reads <code class="docutils literal notranslate"><span class="pre">filling</span></code> with its exact case too, as does the
+<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> pre-flight), and the
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> keys with their exact case too, except in spin-orbital
+runs, where case is ignored. A key in another case is not used, as in <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, and is
 reported in <code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code> or named in the error.
 <code class="docutils literal notranslate"><span class="pre">run.param</span></code> follows the same rule for a mode no solver has (such as
-<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;SC&quot;</span></code>), whose only reader is <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>; for the solver modes
+<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;SC&quot;</span></code>), whose only reader is <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (<code class="docutils literal notranslate"><span class="pre">CellShape</span></code> and
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> excepted: <code class="docutils literal notranslate"><span class="pre">run.param</span></code> ignores their case in every mode); for the solver modes
 it ignores case, as the solvers do. An input
 that writes one key twice in different case (e.g. both <code class="docutils literal notranslate"><span class="pre">T</span></code> and <code class="docutils literal notranslate"><span class="pre">t</span></code>)
 cannot be told apart from an input with the last of them only; avoid such

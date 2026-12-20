@@ -74,8 +74,9 @@ under <span class="math notranslate nohighlight">\(q \to -q\)</span> (for which 
 <span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>): the layout of the solve,
 <code class="docutils literal notranslate"><span class="pre">&quot;dense&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;sz_packed&quot;</span></code> (a 0-d string). The arrays have the dense
 on-site shape in both cases, and the spin-orbital readers refuse a file
-of that path without it (see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>). Other runs
-do not write the key.</p>
+of that path without it (see <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-tutorial"><span class="std std-ref">Spin-orbital FLEX with bond channels (experimental)</span></a>). The non-bond
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> loaders (<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>) refuse an
+archive that carries it. Other runs do not write the key.</p>
 </li>
 </ul>
 <p>When the sublattice is considered, the indices of the wave numbers and the orbitals are
