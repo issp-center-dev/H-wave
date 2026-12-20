@@ -1206,15 +1206,30 @@ self-energy, as on the uniform grid.
      a static part) cannot be detected: the fit is exact on the nodes, but
      the constant lies outside the IR basis and is not carried over
      correctly. Put such a part in ``sigma_static`` with
-     ``hwave_sigma_split --static``.
+     ``hwave_sigma_split --static static.npz``, or, for a UHFk mean field,
+     ``--uhfk-trans-mod trans_mod.npz --bare-transfer transfer.dat``. A
+     plain IR FLEX run (without ``flex_hartree_fock``) has no static part
+     (its first order is absorbed by the chemical potential), so
+     ``--zero-static`` is safe for its IR-native total. A densified
+     (uniform-grid) archive is not affected: there the fit from the uniform
+     grid reports its residual, which reveals such a constant.
 
-- *Downstream.* The densified files feed ``hwave_sc`` (dynamic,
-  ``chi0q_mode = "flex"``) on either Matsubara basis and the
-  ``hwave.results`` readers, which read the split archive as a uniform one.
-  The IR-native files feed ``hwave_sc`` with ``[eliashberg]
-  matsubara_basis = "ir"`` (give it the ``ir_wmax`` and ``ir_tol`` of the
-  FLEX run) and are refused by ``hwave.results``, as for every IR-native
-  file.
+- *Downstream.* The densified files feed ``hwave_sc`` with
+  ``chi0q_mode = "flex"``, static or dynamic, the dynamic solver on either
+  Matsubara basis, and the ``hwave.results`` readers, which read the split
+  archive as a uniform one. The IR-native files feed only the dynamic
+  ``hwave_sc`` with ``[eliashberg] matsubara_basis = "ir"``: set the same
+  explicit ``ir_wmax`` and ``ir_tol`` in ``[mode.param]`` and
+  ``[eliashberg]`` (or copy the ``IR: auto ir_wmax = ...`` value from the
+  FLEX log), because the files hold only the nodes of the FLEX basis. The
+  static ``hwave_sc`` and ``hwave.results`` refuse IR-native files, as for
+  every IR-native file.
+- *Choosing* ``ir_wmax``. The automatic estimate is formed from the bare
+  band and the interaction scale, before the Hartree-Fock term shifts the
+  bands, so it can be too small for the self-consistent spectrum. Run a
+  pilot temperature, check the log for the coefficient-decay warning
+  (``IR coefficient tail of sigma_fluct is not decaying``), and set
+  ``ir_wmax`` explicitly for production runs.
 
 **Spin susceptibility** :math:`\chi_s(\mathbf{q}, i\nu_0)`:
 
@@ -3893,10 +3908,12 @@ The FLEX solver accepts the following parameters in the
        via closed-form eigenvalues when each spin block has at most 2
        components (single-orbital, or e.g. a spin-reduced two-orbital model);
        only larger blocks fall back to a host non-Hermitian
-       eigendecomposition. ``flex_hartree_fock = true`` on its own uses
-       this ordinary GPU path; with ``longitudinal_bond_channels = true``
-       the bond-resolved GPU path described in
-       :ref:`flex_bond_hf_tutorial` applies instead.
+       eigendecomposition. On the uniform grid, ``flex_hartree_fock = true``
+       on its own uses this ordinary GPU path; with
+       ``longitudinal_bond_channels = true`` the bond-resolved GPU path
+       described in :ref:`flex_bond_hf_tutorial` applies instead. With
+       ``matsubara_basis = "ir"``, ``flex_hartree_fock = true`` runs on the
+       CPU only and refuses ``gpu = true``.
    * - ``fft_workers``
      - int
      - 1
@@ -3991,6 +4008,10 @@ times the available memory, not ``8.0``) and ``longitudinal_bond_freq_batch``
          c = ax.fit_from_freq_points(np.moveaxis(d["chiq_s"], 0, -1),
                                      d["ir_freq_n"])
          chi_u = np.moveaxis(ax.eval_to_uniform(c, nmat=4096), -1, 0)
+
+      For a split ``sigma.npz`` (``sigma_convention = "split"``) densify
+      ``sigma_fluct`` only, with the fermionic axis, and add
+      ``sigma_static`` back: the constant is outside the IR basis.
 
 .. note::
 

@@ -101,8 +101,10 @@ that has no effect under the current settings.
   - ``spinful_vertex_exchange`` must stay ``true`` (the default);
   - no seed: ``sigma_init``, ``trans_mod`` and ``green_init`` are refused,
     and the run starts from the bare Hartree-Fock state;
-  - the other conditions of ``flex_hartree_fock`` apply (uniform Matsubara
-    grid, no sublattice, even ``Nmat``); an Extern field is accepted (in the
+  - the uniform Matsubara grid is required (``matsubara_basis = "ir"`` is
+    refused in spin-orbital mode);
+  - the other conditions of ``flex_hartree_fock`` apply (no sublattice,
+    even ``Nmat``); an Extern field is accepted (in the
     physical orbital indices, scaled by ``coeff_extern``);
   - ``calc_scheme = "reduced"`` refuses spin-orbital input;
   - the static Eliashberg solver (``hwave_sc``) reads the outputs of a run
@@ -767,9 +769,8 @@ that has no effect under the current settings.
   ``matsubara_basis = "ir"`` is accepted for the spin-free run without
   ``longitudinal_bond_channels``, on the CPU only (``gpu = true``,
   ``enable_spin_orbital = true``, the bond channels and a spin-resolved
-  ``Transfer`` are refused with it; see the FLEX tutorial, *Hartree-Fock
-  on the IR basis*); the other combinations need the uniform Matsubara
-  grid. An off-site ``Exchange`` or ``PairHop`` is refused on its
+  ``Transfer`` are refused with it; see :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>`);
+  the other combinations need the uniform Matsubara grid. An off-site ``Exchange`` or ``PairHop`` is refused on its
   own (it has no Hartree content, so its first order would enter without
   any higher order); it is accepted together with
   ``longitudinal_bond_channels = true``. ``gpu = true`` is accepted on the uniform grid: on its own
@@ -1086,8 +1087,9 @@ that has no effect under the current settings.
   an identical result. Install CuPy as the precompiled binary wheel matching
   your CUDA version (e.g. ``pip install cupy-cuda12x`` for CUDA 12.x); see
   the `CuPy installation guide <https://docs.cupy.dev/en/stable/install.html>`_.
-  ``flex_hartree_fock = true`` on its own is accepted and uses this
-  ordinary GPU path; with ``longitudinal_bond_channels = true`` (which
+  On the uniform grid, ``flex_hartree_fock = true`` on its own is accepted
+  and uses this ordinary GPU path (with ``matsubara_basis = "ir"`` it runs
+  on the CPU only and refuses ``gpu = true``); with ``longitudinal_bond_channels = true`` (which
   requires ``flex_hartree_fock = true``) the bond-resolved GPU path
   described under ``longitudinal_bond_channels`` above applies instead.
   With ``enable_spin_orbital = true`` as well, the spin-orbital bond FLEX
@@ -1524,8 +1526,9 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   This parameter specifies the filename of a ``sigma.npz`` (written by an
   earlier FLEX run) used to seed the FLEX SCF loop instead of Sigma = 0. The
   path is resolved relative to ``path_to_input``. The recorded ``CellShape``
-  and the array's ``Nmat`` must match the current run (a mismatch is a
-  fail-fast error). See the FLEX tutorial section "Warm-starting the SCF
+  must match the current run, and so must the array's ``Nmat`` for an
+  archive on the uniform grid (an IR-native archive carries its own nodes);
+  a mismatch is a fail-fast error. See the FLEX tutorial section "Warm-starting the SCF
   loop" for the sweep workflow. With ``flex_hartree_fock = true`` only a
   ``sigma.npz`` written by such a run (``sigma_convention = "split"``,
   carrying ``sigma_static`` and ``sigma_fluct``) is accepted, the two

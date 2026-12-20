@@ -1038,13 +1038,13 @@ Hartree-Fock 自己エネルギーで、UHFk ソルバーと同じカーネル�
 このアーカイブのみが使えます。旧形式のアーカイブは\ ``hwave_sigma_split``\ で変換します
 （``--zero-static``\ 、\ ``--static static.npz``\ 、または UHFk 平均場からは
 ``--uhfk-trans-mod trans_mod.npz --bare-transfer transfer.dat``\ ）。このバージョンの
-適用範囲: スピンフリーの一般スキーム、一様松原格子、CPU、副格子なし、外場なし、実数の
+適用範囲: スピンフリーの一般スキーム、一様松原格子（CPU または GPU）、副格子なし、外場なし、実数の
 オフサイト係数、オフサイトの\ ``Exchange``\ と\ ``PairHop``\ は
 ``longitudinal_bond_channels = true``\ の場合のみ。解法全体の推定ピーク
 メモリは\ ``longitudinal_bond_memory_cap_gb``\ と照合され、振動数バッチはそれに収まる
 ように選ばれます。ボンドチャネルを使わない\ ``flex_hartree_fock = true``\ は sparse-ir
-基底（\ ``matsubara_basis = "ir"``\ 、CPU のみ）でも実行できます（FLEX チュートリアルを
-参照）。
+基底（\ ``matsubara_basis = "ir"``\ ）でも実行できます。この基底では CPU のみで、一様グリッドでは
+どちらの経路も GPU でも実行できます。\ :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照してください。
 
 .. _flex_spin_orbital:
 

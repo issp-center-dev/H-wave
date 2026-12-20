@@ -1077,14 +1077,27 @@ IR ノード上に置かれ、静的部分\ :math:`\Sigma_{\rm HF}[\rho]`\ は I
      ``sigma_fluct``\ の中に残った定数（例えば静的部分のあった計算の IR ネイティブ合計に
      ``hwave_sigma_split --zero-static``\ を適用した場合）は検出できません。フィットは
      ノード上で厳密ですが、定数は IR 基底の外にあり、正しく引き継がれません。そのような
-     部分は\ ``hwave_sigma_split --static``\ で\ ``sigma_static``\ に置いてください。
+     部分は\ ``hwave_sigma_split --static static.npz``\ 、UHFk の平均場であれば
+     ``--uhfk-trans-mod trans_mod.npz --bare-transfer transfer.dat``\ で
+     ``sigma_static``\ に置いてください。\ ``flex_hartree_fock``\ を使わない通常の IR
+     FLEX 計算には静的部分がない（1次は化学ポテンシャルに吸収される）ため、その IR
+     ネイティブ合計には\ ``--zero-static``\ を安全に使えます。密評価した（一様グリッドの）
+     アーカイブはこの問題の対象外です。一様グリッドからのフィットは残差を報告するので、
+     そのような定数が検出されます。
 
-- *下流。* 密評価したファイルは、どちらの松原基底でも\ ``hwave_sc``\ （動的、
-  ``chi0q_mode = "flex"``\ ）に渡せ、\ ``hwave.results``\ のリーダーは分割アーカイブを
-  一様グリッドのものと同様に読みます。IR ネイティブのファイルは
-  ``[eliashberg] matsubara_basis = "ir"``\ の\ ``hwave_sc``\ に渡せます（FLEX 計算の
-  ``ir_wmax``\ と\ ``ir_tol``\ を指定してください）。\ ``hwave.results``\ は、すべての
-  IR ネイティブファイルと同様にこれを拒否します。
+- *下流。* 密評価したファイルは\ ``chi0q_mode = "flex"``\ の\ ``hwave_sc``\ に、静的・
+  動的のどちらでも（動的はどちらの松原基底でも）渡せ、\ ``hwave.results``\ のリーダーは
+  分割アーカイブを一様グリッドのものと同様に読みます。IR ネイティブのファイルを渡せるのは
+  ``[eliashberg] matsubara_basis = "ir"``\ の動的\ ``hwave_sc``\ だけです。ファイルには
+  FLEX の基底のノードしかないため、\ ``[mode.param]``\ と\ ``[eliashberg]``\ に同じ
+  ``ir_wmax``\ と\ ``ir_tol``\ を明示的に指定してください（または FLEX のログの
+  ``IR: auto ir_wmax = ...``\ の値を写してください）。静的\ ``hwave_sc``\ と
+  ``hwave.results``\ は、すべての IR ネイティブファイルと同様にこれを拒否します。
+- *ir_wmax の選び方。* 自動推定値は Hartree-Fock 項がバンドをずらす前の裸のバンドと
+  相互作用スケールから作られるため、自己無撞着なスペクトルには小さすぎることがあります。
+  試験的な温度で計算し、ログに係数減衰の警告
+  （\ ``IR coefficient tail of sigma_fluct is not decaying``\ ）が出ていないか確認して、
+  本計算では\ ``ir_wmax``\ を明示的に指定してください。
 
 **スピン感受率** :math:`\chi_s(\mathbf{q}, i\nu_0)`:
 
@@ -3620,11 +3633,12 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
        CPU（numpy）実行へフォールバックします（結果は同一）。化学ポテンシャル探索も
        スピンブロックあたりの成分数が2以下（1軌道、およびスピン縮約した2軌道系など）
        なら閉形式の固有値により GPU 上で実行され、3以上の場合のみ非エルミート
-       固有値分解を CPU で実行します。\ ``flex_hartree_fock = true``\ を
+       固有値分解を CPU で実行します。一様グリッドでは、\ ``flex_hartree_fock = true``\ を
        単独で指定した場合はこの通常の GPU 経路が使われます。
        ``longitudinal_bond_channels = true``\ の場合は代わりに、
        :ref:`flex_bond_hf_tutorial`\ で説明するボンド分解した GPU 経路が
-       使われます。
+       使われます。\ ``matsubara_basis = "ir"``\ では\ ``flex_hartree_fock = true``\ は
+       CPU のみで実行され、\ ``gpu = true``\ は拒否されます。
    * - ``fft_workers``
      - int
      - 1
@@ -3705,7 +3719,10 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
       検出できません。一様グリッドのファイルが必要になった場合は、
       ``write_densified = true``\ でFLEXを再実行するか（ネイティブ出力の
       ``sigma_init``\ でseedすれば安価です）、ドキュメント記載のスニペットで
-      オフライン密評価してください（英語版チュートリアル参照）。
+      オフライン密評価してください（英語版チュートリアル参照）。分割形式の
+      ``sigma.npz``\ （\ ``sigma_convention = "split"``\ ）では\ ``sigma_fluct``\ だけを
+      フェルミオンの軸で密評価し、\ ``sigma_static``\ を足し戻してください（定数は IR
+      基底の外にあります）。
 
 .. note::
 
