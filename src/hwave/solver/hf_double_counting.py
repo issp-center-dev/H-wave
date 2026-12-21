@@ -174,6 +174,9 @@ def read_record(data, path, expected_shape) -> Optional[DoubleCounting]:
     has_s = "hf_double_counting" in data
     has_m = "sigma_hf_dc" in data
     if not has_s and not has_m:
+        for name in ("hf_dc_mu0", "hf_dc_n0"):
+            if name in data:
+                raise bad("hf_double_counting", "missing although {} is present".format(name))
         return None
     if not has_s:
         raise bad("hf_double_counting", "missing although sigma_hf_dc is present")

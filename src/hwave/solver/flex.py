@@ -2583,7 +2583,7 @@ class FLEX(RPA):
         shift = (0.0 if old is None else old.sigma) - (0.0 if new is None else new.sigma)
         if not np.any(shift):
             return static
-        logger.info("sigma_init: static part re-referenced from double counting '%s' to '%s'",
+        logger.info("seed: static part re-referenced from double counting '%s' to '%s'",
                     "none" if old is None else old.scheme,
                     "none" if new is None else new.scheme)
         return static + shift

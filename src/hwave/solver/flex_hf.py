@@ -475,7 +475,10 @@ def sigma_split_convert(total_path, out_path, *, static_path=None, zero_static=F
     if marker not in (None, "total"):
         raise ValueError("'{}' carries sigma_convention={!r}; only a total-form archive (no "
                          "marker or \"total\") can be converted".format(total_path, marker))
-    _dc.refuse_record_without_static(total, "'{}'".format(total_path))
+    for name in _dc.RECORD_MEMBERS:
+        if name in total:
+            raise ValueError("'{}': a total-form archive cannot carry a double-counting record "
+                             "(member {})".format(total_path, name))
     if "sigma" not in total:
         raise ValueError("'{}' has no 'sigma' member".format(total_path))
     sigma = np.asarray(total["sigma"], dtype=np.complex128)

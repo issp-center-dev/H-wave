@@ -159,6 +159,8 @@ class TestRecord(unittest.TestCase):
             "string n0": dict(hf_double_counting=rec.scheme, sigma_hf_dc=rec.sigma,
                               hf_dc_n0="a"),
             "none with matrix": dict(hf_double_counting="none", sigma_hf_dc=rec.sigma),
+            "mu0 alone": dict(hf_dc_mu0=np.float64(rec.mu0)),
+            "n0 alone": dict(hf_dc_n0=np.float64(rec.n0)),
         }
         for name, kw in cases.items():
             with self.subTest(name):
@@ -549,7 +551,7 @@ class TestSeeds(_KanamoriCase):
     own reference, ``static + old - new``, once, before the first iteration.
     ``IterationMax = 0`` returns the state the loop starts from."""
 
-    _LINE = "sigma_init: static part re-referenced from double counting "
+    _LINE = "seed: static part re-referenced from double counting "
 
     @classmethod
     def setUpClass(cls):
@@ -617,21 +619,25 @@ class TestSeeds(_KanamoriCase):
             np.testing.assert_allclose(sigma[part], self.on[part], rtol=0, atol=1e-10)
 
     def _mean_field(self, s):
-        """``(Delta H (nvol, n, n), H0 + Delta H (nvol, 2 n, 2 n))``."""
+        """``(Delta H (nvol, n, n), H0 + Delta H (nvol, 2 n, 2 n), the
+        real-space density of Delta H (nvol, 2 n, 2 n))``."""
         nvol, n = s.lattice.nvol, s.norb
         h0 = np.asarray(s.ham_info.ham_trans_q).reshape(nvol, n, n)
         rho = dc.zero_t_density(h0, tuple(s.lattice.shape), n_target=6.0).density.rho_r
         delta = self._hf_of(s, rho)
-        return delta, np.array([np.kron(np.eye(2), m) for m in h0 + delta])
+        return (delta,) + tuple(np.array([np.kron(np.eye(2), m) for m in a])
+                                for a in (h0 + delta, rho))
 
     def test_mean_field_seed_under_dc(self):
         model = self._start("mf_model")[0]
-        delta, h_mod = self._mean_field(model)
-        s, sigma, _ = run = self._start("mf", gi={"trans_mod": h_mod}, **_DC)
+        delta, h_mod, rho = self._mean_field(model)
         self.assertGreater(np.max(np.abs(delta)), 0.1)
-        np.testing.assert_allclose(sigma["sigma_static"][0, 0], delta - self._new(run)[0, 0],
-                                   rtol=0, atol=1e-14)
-        self.assertEqual(self._lines(s), ["'none' to 'fll_noninteracting'"])
+        for key, value in (("trans_mod", h_mod), ("green_init", rho)):
+            with self.subTest(key):
+                s, sigma, _ = run = self._start("mf_" + key, gi={key: value}, **_DC)
+                np.testing.assert_allclose(sigma["sigma_static"][0, 0],
+                                           delta - self._new(run)[0, 0], rtol=0, atol=1e-14)
+                self.assertEqual(self._lines(s), ["'none' to 'fll_noninteracting'"])
         # without the correction the seed is Delta H, as before
         s, sigma, _ = self._start("mf_none", gi={"trans_mod": h_mod})
         np.testing.assert_allclose(sigma["sigma_static"][0, 0], delta, rtol=0, atol=1e-14)
@@ -683,18 +689,24 @@ class TestSeeds(_KanamoriCase):
         record = {k: self.on[k] for k in _DC_MEMBERS}
         half = dict(self.on)
         del half["hf_double_counting"]
-        for name, tot, static in (
+        only_total = "a total-form archive cannot carry a double-counting record"
+        for name, tot, static, text in (
                 ("record in the total archive", save("t2.npz", dict(total, **record)),
-                 self._path("off")),
+                 self._path("off"), only_total),
+                ("record and sigma_static in the total archive",
+                 save("t3.npz", dict(total, sigma_static=self.on["sigma_static"], **record)),
+                 self._path("off"), only_total),
                 ("record without sigma_static", plain, save("s2.npz", dict(
-                    total, sigma=self.on["sigma_static"], **record))),
-                ("incomplete record", plain, save("s3.npz", half))):
+                    total, sigma=self.on["sigma_static"], **record)),
+                 "without the sigma_static it belongs to"),
+                ("incomplete record", plain, save("s3.npz", half), "is malformed")):
             with self.subTest(name):
                 with self.assertLogs(level="ERROR") as cm:
                     code, out = convert(tot, static, "refused.npz")
                 self.assertEqual(code, 1)
                 self.assertFalse(os.path.exists(out))
                 self.assertIn("double-counting record", "".join(cm.output))
+                self.assertIn(text, "".join(cm.output))
 
     def test_ir_seed_carries_rereferenced_static(self):
         try:
@@ -741,14 +753,15 @@ class TestSeeds(_KanamoriCase):
         shape = dict(self.on, sigma_hf_dc=self.on["sigma_hf_dc"][:, :, :-1])
         for members, member in ((no_scheme, "hf_double_counting"), (shape, "sigma_hf_dc"),
                                 (no_static, "sigma_static")):
-            with self.subTest(member):
-                np.savez(path, **members)
-                with mock.patch("hwave.solver.flex.FLEX.solve",
-                                side_effect=AssertionError("solved")):
-                    with self.assertRaises(ValueError) as cm:
-                        self._run("bad_" + member, seed=path, **_DC)
-                self.assertIn(path, str(cm.exception))
-                self.assertIn(member, str(cm.exception))
+            np.savez(path, **members)
+            for tag, extra in (("on", _DC), ("off", {})):
+                with self.subTest(member, setting=tag):
+                    with mock.patch("hwave.solver.flex.FLEX.solve",
+                                    side_effect=AssertionError("solved")):
+                        with self.assertRaises(ValueError) as cm:
+                            self._run("bad_{}_{}".format(tag, member), seed=path, **extra)
+                    self.assertIn(path, str(cm.exception))
+                    self.assertIn(member, str(cm.exception))
 
     def test_no_seed_unchanged(self):
         s, sigma, _ = self._start("no_seed", **_DC)
