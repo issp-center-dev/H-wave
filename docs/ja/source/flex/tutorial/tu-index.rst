@@ -884,6 +884,7 @@ GPU（``gpu = true``\ 、CuPy 経由）でも実行できます。\ ``flex_hartr
      T = 0.02
      filling = 0.35
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 2048
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -1026,6 +1027,7 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
      T = 0.02
      filling = 0.35
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 2048                 # 密評価した出力ファイルのグリッド
      flex_hartree_fock = true
      matsubara_basis = "ir"
@@ -1286,6 +1288,7 @@ Hartree-Fock の部分であり、最後のグリーン関数から求めたも�
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -3049,6 +3052,7 @@ bond 分解頂点によるペアリング固有値
      T = 0.02
      filling = 0.45
      CellShape = [32, 32, 1]
+     SubShape = [1, 1, 1]
      Nmat = 1024
      IterationMax = 100
      mixing_scheme = "anderson"
@@ -3097,6 +3101,7 @@ bond 分解頂点によるペアリング固有値
    [mode.param]
      T = 0.02
      CellShape = [32, 32, 1]
+     SubShape = [1, 1, 1]
      Nmat = 1024
      filling = 0.45
    [file.input]
@@ -3826,6 +3831,7 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
       calc_scheme = "reduced"     # または "general"
       [mode.param]
       CellShape = [64, 64, 1]
+      SubShape = [1, 1, 1]
       T = 0.05
       Nmat = 4096                 # 従来どおり必要（出力グリッド）
       matsubara_basis = "ir"      # sparse-IR 軸へのオプトイン

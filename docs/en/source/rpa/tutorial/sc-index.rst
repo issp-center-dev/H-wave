@@ -1977,6 +1977,7 @@ Example
     [mode.param]
       T         = 0.02
       CellShape = [32, 32, 1]
+      SubShape  = [1, 1, 1]
       Nmat      = 512
       filling   = 0.75
 
@@ -4220,6 +4221,7 @@ True``; see the table below).
      T = 0.05
      filling = 0.4                 # filling mode: do not set mu
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -4251,6 +4253,7 @@ then ``hwave_sc`` with the same state point and the same input files
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512                    # the FLEX run's Nmat
    [file.input]
      path_to_input = "."

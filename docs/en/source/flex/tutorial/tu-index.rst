@@ -987,6 +987,7 @@ lists the four bonds ``(+-1, 0, 0)``, ``(0, +-1, 0)``):
      T = 0.02
      filling = 0.35
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 2048
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -1145,6 +1146,7 @@ channels:
      T = 0.02
      filling = 0.35
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 2048                 # the output grid of the densified files
      flex_hartree_fock = true
      matsubara_basis = "ir"
@@ -1438,6 +1440,7 @@ Extern file:
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -3306,6 +3309,7 @@ lattice, ``Nmat`` 1024, solving both pairing channels in-process:
      T = 0.02
      filling = 0.45
      CellShape = [32, 32, 1]
+     SubShape = [1, 1, 1]
      Nmat = 1024
      IterationMax = 100
      mixing_scheme = "anderson"
@@ -3354,6 +3358,7 @@ only the post-processing entry is wanted), then a second input through
    [mode.param]
      T = 0.02
      CellShape = [32, 32, 1]
+     SubShape = [1, 1, 1]
      Nmat = 1024
      filling = 0.45
    [file.input]
@@ -4118,6 +4123,7 @@ times the available memory, not ``8.0``) and ``longitudinal_bond_freq_batch``
       calc_scheme = "reduced"     # or "general"
       [mode.param]
       CellShape = [64, 64, 1]
+      SubShape = [1, 1, 1]
       T = 0.05
       Nmat = 4096                 # still required: the output grid
       matsubara_basis = "ir"      # opt in to the sparse-IR axis

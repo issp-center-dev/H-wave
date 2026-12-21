@@ -1811,6 +1811,7 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
     [mode.param]
       T         = 0.02
       CellShape = [32, 32, 1]
+      SubShape  = [1, 1, 1]
       Nmat      = 512
       filling   = 0.75
 
@@ -3915,6 +3916,7 @@ FLEX の Green 関数（\ ``bond_green``\ ）
      T = 0.05
      filling = 0.4                 # filling mode: do not set mu
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -3946,6 +3948,7 @@ FLEX の Green 関数（\ ``bond_green``\ ）
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512                    # the FLEX run's Nmat
    [file.input]
      path_to_input = "."
