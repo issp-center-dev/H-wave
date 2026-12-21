@@ -67,7 +67,8 @@ def _parser():
                    help="only report the relative deviation max|Sigma(k,iw) - Sigma(k,-iw)^dag| / "
                         "max|Sigma| of the archive; exit status 1 above --asymmetry-tol")
     p.add_argument("--static", metavar="static.npz",
-                   help="archive with the static correction (member sigma_static; sigma as fallback)")
+                   help="archive with the static correction (member sigma_static; sigma as "
+                        "fallback); its double-counting record, if any, is kept")
     p.add_argument("--zero-static", action="store_true", help="write sigma_static = 0")
     p.add_argument("--uhfk-trans-mod", metavar="trans_mod.npz",
                    help="native UHFk trans_mod archive (requires --bare-transfer)")

@@ -1,5 +1,8 @@
+import contextlib
+import io
 import logging
 import os
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -124,49 +127,87 @@ class TestRecord(unittest.TestCase):
 
     def _save(self, **kw):
         d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
         p = os.path.join(d, "s.npz")
         np.savez(p, **kw)
-        return np.load(p)  # lazy NpzFile, no pickle
+        z = np.load(p)      # lazy NpzFile, no pickle
+        self.addCleanup(z.close)
+        return z
 
     def test_read_record_round_trip(self):
         rec, _, _ = _record()
-        z = self._save(hf_double_counting=rec.scheme, sigma_hf_dc=rec.sigma,
-                       hf_dc_mu0=np.float64(rec.mu0), hf_dc_n0=np.float64(rec.n0))
+        z = self._save(**dc.record_members(rec))
         got = dc.read_record(z, "p", rec.sigma.shape)
         self.assertEqual(got.scheme, rec.scheme)
         self.assertEqual(got.digest(), rec.digest())
         self.assertEqual((got.mu0, got.n0), (rec.mu0, rec.n0))
 
+    def test_read_record_byte_string_scheme(self):
+        rec, _, _ = _record()
+        full = dc.record_members(rec)
+        z = self._save(**dict(full, hf_double_counting=np.bytes_(b"FLL_noninteracting ")))
+        got = dc.read_record(z, "p", rec.sigma.shape)
+        self.assertEqual((got.scheme, got.digest()), (rec.scheme, rec.digest()))
+        z = self._save(hf_double_counting=np.bytes_(b"none"))
+        self.assertIsNone(dc.read_record(z, "p", rec.sigma.shape))
+
     def test_read_record_refusals(self):
         rec, _, _ = _record()
+        full = dc.record_members(rec)
         nan = rec.sigma.copy()
         nan.flat[0] = np.nan
+        # label: (replaced members, dropped members, named member, reason)
         cases = {
-            "scheme without matrix": dict(hf_double_counting="fll_noninteracting"),
-            "matrix without scheme": dict(sigma_hf_dc=rec.sigma),
-            "unknown scheme": dict(hf_double_counting="amf", sigma_hf_dc=rec.sigma),
-            "wrong shape": dict(hf_double_counting=rec.scheme, sigma_hf_dc=rec.sigma[..., :0]),
-            "nan": dict(hf_double_counting=rec.scheme, sigma_hf_dc=nan),
-            "string matrix": dict(hf_double_counting=rec.scheme,
-                                  sigma_hf_dc=np.full(rec.sigma.shape, "x")),
-            "bool matrix": dict(hf_double_counting=rec.scheme,
-                                sigma_hf_dc=np.ones(rec.sigma.shape, bool)),
-            "object matrix": dict(hf_double_counting=rec.scheme,
-                                  sigma_hf_dc=np.full(rec.sigma.shape, 1.0, dtype=object)),
-            "numeric scheme": dict(hf_double_counting=np.float64(1.0), sigma_hf_dc=rec.sigma),
-            "non-scalar mu0": dict(hf_double_counting=rec.scheme, sigma_hf_dc=rec.sigma,
-                                   hf_dc_mu0=np.zeros(2)),
-            "string n0": dict(hf_double_counting=rec.scheme, sigma_hf_dc=rec.sigma,
-                              hf_dc_n0="a"),
-            "none with matrix": dict(hf_double_counting="none", sigma_hf_dc=rec.sigma),
-            "mu0 alone": dict(hf_dc_mu0=np.float64(rec.mu0)),
-            "n0 alone": dict(hf_dc_n0=np.float64(rec.n0)),
+            "no matrix": ({}, ("sigma_hf_dc",), "sigma_hf_dc", "missing"),
+            "no scheme": ({}, ("hf_double_counting",), "hf_double_counting",
+                          "missing although sigma_hf_dc is present"),
+            "scheme alone": ({}, _DC_MEMBERS - {"hf_double_counting"}, "sigma_hf_dc", "missing"),
+            "mu0 alone": ({}, _DC_MEMBERS - {"hf_dc_mu0"}, "hf_double_counting",
+                          "missing although hf_dc_mu0 is present"),
+            "n0 alone": ({}, _DC_MEMBERS - {"hf_dc_n0"}, "hf_double_counting",
+                         "missing although hf_dc_n0 is present"),
+            "unknown scheme": (dict(hf_double_counting="amf"), (), "hf_double_counting",
+                               "unknown scheme 'amf'"),
+            "unknown byte scheme": (dict(hf_double_counting=np.bytes_(b"amf")), (),
+                                    "hf_double_counting", "unknown scheme 'amf'"),
+            "undecodable scheme": (dict(hf_double_counting=np.bytes_(b"fll\xff")), (),
+                                   "hf_double_counting", "not ASCII"),
+            "numeric scheme": (dict(hf_double_counting=np.float64(1.0)), (),
+                               "hf_double_counting", "not a scalar string"),
+            "length-1 scheme": (dict(hf_double_counting=np.array([rec.scheme])), (),
+                                "hf_double_counting", "not a scalar string"),
+            "wrong shape": (dict(sigma_hf_dc=rec.sigma[..., :0]), (), "sigma_hf_dc", "shape"),
+            "nan matrix": (dict(sigma_hf_dc=nan), (), "sigma_hf_dc", "non-finite"),
+            "string matrix": (dict(sigma_hf_dc=np.full(rec.sigma.shape, "x")), (),
+                              "sigma_hf_dc", "not numeric"),
+            "bool matrix": (dict(sigma_hf_dc=np.ones(rec.sigma.shape, bool)), (),
+                            "sigma_hf_dc", "not numeric"),
+            "object matrix": (dict(sigma_hf_dc=np.full(rec.sigma.shape, 1.0, dtype=object)), (),
+                              "sigma_hf_dc", "cannot be read"),
         }
-        for name, kw in cases.items():
-            with self.subTest(name):
-                z = self._save(**kw)
-                with self.assertRaisesRegex(ValueError, "double-counting record"):
+        for name in ("hf_dc_mu0", "hf_dc_n0"):
+            cases["no " + name] = ({}, (name,), name, "missing")
+            for label, value, why in (
+                    ("nan", np.nan, "non-finite"), ("inf", -np.inf, "non-finite"),
+                    ("length-1", np.zeros(1), "not a real scalar"),
+                    ("length-2", np.zeros(2), "not a real scalar"),
+                    ("complex", 1.0 + 0.0j, "not a real scalar"),
+                    ("string", "a", "not a real scalar"),
+                    ("bool", True, "not a real scalar")):
+                cases[label + " " + name] = ({name: value}, (), name, why)
+        for name in sorted(_DC_MEMBERS - {"hf_double_counting"}):
+            cases["none with " + name] = (
+                dict(hf_double_counting="none"), _DC_MEMBERS - {"hf_double_counting", name},
+                "hf_double_counting", "scheme 'none' together with " + name)
+        for label, (replace, drop, member, why) in cases.items():
+            with self.subTest(label):
+                z = self._save(**{k: v for k, v in dict(full, **replace).items()
+                                  if k not in drop})
+                with self.assertRaises(ValueError) as cm:
                     dc.read_record(z, "p", rec.sigma.shape)
+                self.assertIn("p: the double-counting record (member {}) is malformed: "
+                              .format(member), str(cm.exception))
+                self.assertIn(why, str(cm.exception))
 
     def test_read_record_absent_is_none(self):
         z = self._save(x=np.zeros(1))
@@ -199,7 +240,6 @@ class TestConfig(unittest.TestCase):
 
     def test_case_insensitive_through_run(self):
         import copy
-        import shutil
         import hwave.qlms as qlms
         from tests import test_flex_hf_ir as ir
         d = tempfile.mkdtemp(prefix="flex_hf_dc_")
@@ -235,6 +275,12 @@ class TestConfig(unittest.TestCase):
         self.assertIn("flex_hartree_fock", str(cm.exception))
         with self.assertRaises(ValueError):
             self._flex(flex_hf_double_counting="fll_noninteracting")
+        for gate in ({}, {"longitudinal_bond_channels": True}):
+            with self.subTest(gate=gate):
+                with self.assertRaisesRegex(ValueError, "flex_hf_double_counting = "
+                                            "'fll_noninteracting' .*: set "
+                                            "flex_hartree_fock = true"):
+                    self._flex(flex_hf_double_counting="fll_noninteracting", **gate)
         s = self._flex(flex_hartree_fock=False, flex_hf_double_counting="none")
         self.assertEqual(s.flex_hf_double_counting, "none")
 
@@ -677,6 +723,11 @@ class TestSeeds(_KanamoriCase):
             return path
         total = {k: v for k, v in self.on.items() if k not in
                  _DC_MEMBERS | {"sigma_convention", "sigma_static", "sigma_fluct"}}
+        help_text = io.StringIO()
+        with contextlib.redirect_stdout(help_text):
+            self.assertEqual(main(["--help"]), 0)
+        self.assertIn("double-counting record, if any, is kept",
+                      " ".join(help_text.getvalue().split()))
         plain = save("total.npz", total)
         code, out = convert(plain, self._path("on"), "ok.npz")
         self.assertEqual(code, 0)
@@ -751,8 +802,16 @@ class TestSeeds(_KanamoriCase):
         no_scheme = {k: v for k, v in self.on.items() if k != "hf_double_counting"}
         no_static = {k: v for k, v in self.on.items() if k != "sigma_static"}
         shape = dict(self.on, sigma_hf_dc=self.on["sigma_hf_dc"][:, :, :-1])
-        for members, member in ((no_scheme, "hf_double_counting"), (shape, "sigma_hf_dc"),
-                                (no_static, "sigma_static")):
+        cases = [(no_scheme, "hf_double_counting"), (shape, "sigma_hf_dc"),
+                 (no_static, "sigma_static"),
+                 (dict(self.on, hf_double_counting=np.bytes_(b"fll\xff")), "not ASCII"),
+                 (dict({k: v for k, v in self.on.items() if k != "sigma_hf_dc"},
+                       hf_double_counting="none"), "together with hf_dc_mu0")]
+        for name in ("hf_dc_mu0", "hf_dc_n0"):
+            cases += [({k: v for k, v in self.on.items() if k != name}, name),
+                      (dict(self.on, **{name: np.nan}), name),
+                      (dict(self.on, **{name: self.on[name].reshape(1)}), name)]
+        for members, member in cases:
             np.savez(path, **members)
             for tag, extra in (("on", _DC), ("off", {})):
                 with self.subTest(member, setting=tag):
@@ -762,6 +821,16 @@ class TestSeeds(_KanamoriCase):
                             self._run("bad_{}_{}".format(tag, member), seed=path, **extra)
                     self.assertIn(path, str(cm.exception))
                     self.assertIn(member, str(cm.exception))
+
+    def test_byte_string_scheme_in_a_seed(self):
+        path = self._path("on")
+        d = self._dir("bytes")
+        np.savez(os.path.join(d, "sigma.npz"), **dict(
+            _load(path), hf_double_counting=np.bytes_(b"fll_noninteracting")))
+        s, sigma, _ = self._start("bytes_off", "bytes")
+        np.testing.assert_array_equal(sigma["sigma_static"],
+                                      self.on["sigma_static"] + self.on["sigma_hf_dc"])
+        self.assertEqual(self._lines(s), ["'fll_noninteracting' to 'none'"])
 
     def test_no_seed_unchanged(self):
         s, sigma, _ = self._start("no_seed", **_DC)
@@ -957,7 +1026,6 @@ class TestSpinOrbital(unittest.TestCase):
 
     def _edited(self, name, key, drop=(), **replace):
         """A copy of the corrected run with one archive edited."""
-        import shutil
         d = os.path.join(self.d, name)
         shutil.copytree(self.on, d)
         path = os.path.join(d, key + ".npz")
@@ -1016,12 +1084,22 @@ class TestSpinOrbital(unittest.TestCase):
             "no_mu0": (("hf_dc_mu0",), {}, "member hf_dc_mu0"),
             "no_n0": (("hf_dc_n0",), {}, "member hf_dc_n0"),
             "bad_mu0": ((), {"hf_dc_mu0": np.zeros(2)}, "hf_dc_mu0"),
+            "length_1_mu0": ((), {"hf_dc_mu0": np.zeros(1)}, "member hf_dc_mu0"),
+            "nan_n0": ((), {"hf_dc_n0": np.nan}, "member hf_dc_n0"),
+            "bad_bytes": ((), {"hf_double_counting": np.bytes_(b"fll\xff")}, "not ASCII"),
             "not_a_digest": ((), {"fp_hf_dc": "x"}, "lowercase hex digest"),
         }
         for name, (drop, replace, text) in cases.items():
             with self.subTest(name):
                 self._assert_refused(*self._edited(name, "green", drop, **replace),
                                      text, "fp_hf_dc")
+
+    def test_byte_string_scheme_accepted(self):
+        d, path = self._edited("bytes", "green",
+                               hf_double_counting=np.bytes_(b"fll_noninteracting"))
+        sigma = _load(self._paths(self.on)["sigma"])
+        self._check_members({"green": path}, dc.read_record(
+            sigma, "sigma", sigma["sigma_static"].shape))
 
     def test_results_reader(self):
         """``hwave.results`` reads the provenance through the same check."""

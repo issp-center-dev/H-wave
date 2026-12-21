@@ -626,6 +626,14 @@ class TestSigma(unittest.TestCase):
                     "sigma_hf_dc.*non-finite"),
             "no matrix": ({}, ("sigma_hf_dc",), "sigma_hf_dc.*missing"),
             "no scheme": ({}, ("hf_double_counting",), "hf_double_counting.*missing"),
+            "no mu0": ({}, ("hf_dc_mu0",), "hf_dc_mu0.*missing"),
+            "no n0": ({}, ("hf_dc_n0",), "hf_dc_n0.*missing"),
+            "nan mu0": (dict(hf_dc_mu0=np.float64("nan")), (), "hf_dc_mu0.*non-finite"),
+            "length-1 n0": (dict(hf_dc_n0=np.ones(1)), (), "hf_dc_n0.*not a real scalar"),
+            "none with mu0": (dict(hf_double_counting=np.str_("none")),
+                              ("sigma_hf_dc", "hf_dc_n0"), "together with hf_dc_mu0"),
+            "undecodable scheme": (dict(hf_double_counting=np.bytes_(b"fll\xff")), (),
+                                   "hf_double_counting.*not ASCII"),
         }
         for label, (changes, drop, regex) in cases.items():
             with self.subTest(case=label):
@@ -635,6 +643,12 @@ class TestSigma(unittest.TestCase):
                 with self.assertRaisesRegex(UnsupportedLayoutError, regex) as cm:
                     read_flex_sigma(toml)
                 self.assertEqual(str(cm.exception).count(str(path)), 1)
+
+    def test_dc_record_byte_string_scheme(self):
+        toml = copy_fixture("flex_hf_dc")
+        rewrite_npz(output(toml, "sigma.npz"),
+                    hf_double_counting=np.bytes_(b"fll_noninteracting"))
+        self.assertEqual(read_flex_sigma(toml).hf_double_counting, "fll_noninteracting")
 
     def test_dc_record_without_sigma_static_refused(self):
         toml = copy_fixture("flex_hf_dc")

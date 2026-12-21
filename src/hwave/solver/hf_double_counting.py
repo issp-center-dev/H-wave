@@ -158,9 +158,10 @@ def refuse_record_without_static(data, path):
 
 
 def read_record(data, path, expected_shape) -> Optional[DoubleCounting]:
-    """The record from an npz mapping, or ``None`` when absent. Every
-    malformed member (wrong type, shape, non-finite, unreadable) raises
-    ``ValueError`` naming ``path`` and the member."""
+    """The record from an npz mapping, or ``None`` when absent (no member,
+    or the scheme ``"none"`` alone). A missing or malformed member (wrong
+    type, shape, non-finite, unreadable) raises ``ValueError`` naming
+    ``path`` and the member."""
     def bad(name, why):
         return ValueError("{}: the double-counting record (member {}) is malformed: {}"
                           .format(path, name, why))
@@ -171,28 +172,33 @@ def read_record(data, path, expected_shape) -> Optional[DoubleCounting]:
         except Exception as exc:        # lazy npz lookup can fail (e.g. pickled objects)
             raise bad(name, "cannot be read ({})".format(exc))
 
-    has_s = "hf_double_counting" in data
-    has_m = "sigma_hf_dc" in data
-    if not has_s and not has_m:
-        for name in ("hf_dc_mu0", "hf_dc_n0"):
-            if name in data:
-                raise bad("hf_double_counting", "missing although {} is present".format(name))
+    others = [name for name in RECORD_MEMBERS[1:] if name in data]
+    if "hf_double_counting" not in data:
+        if others:
+            raise bad("hf_double_counting", "missing although {} is present".format(others[0]))
         return None
-    if not has_s:
-        raise bad("hf_double_counting", "missing although sigma_hf_dc is present")
     raw = member("hf_double_counting")
-    if raw.dtype.kind not in "US" or raw.size != 1:
+    if raw.dtype.kind not in "US" or raw.ndim != 0:
         raise bad("hf_double_counting", "not a scalar string")
-    scheme = str(raw.reshape(())[()]).strip().lower()
+    scheme = raw[()]
+    if raw.dtype.kind == "S":
+        try:
+            scheme = scheme.decode("ascii")
+        except UnicodeDecodeError:
+            raise bad("hf_double_counting", "the byte string {!r} is not ASCII"
+                      .format(bytes(scheme)))
+    scheme = str(scheme).strip().lower()
     if scheme not in SCHEMES:
         raise bad("hf_double_counting", "unknown scheme {!r}; accepted: {}"
                   .format(scheme, ", ".join(SCHEMES)))
     if scheme == "none":
-        if not has_m:
-            return None
-        raise bad("hf_double_counting", "scheme 'none' with a matrix present")
-    if not has_m:
-        raise bad("sigma_hf_dc", "missing although a scheme is recorded")
+        if others:
+            raise bad("hf_double_counting", "scheme 'none' together with {}"
+                      .format(", ".join(others)))
+        return None
+    for name in RECORD_MEMBERS[1:]:
+        if name not in others:
+            raise bad(name, "missing although the scheme {!r} is recorded".format(scheme))
     sigma = member("sigma_hf_dc")
     if sigma.dtype.kind not in "iufc":
         raise bad("sigma_hf_dc", "dtype {} is not numeric".format(sigma.dtype))
@@ -203,12 +209,12 @@ def read_record(data, path, expected_shape) -> Optional[DoubleCounting]:
     sigma = np.array(sigma, dtype=np.complex128)
 
     def scal(name):
-        if name not in data:
-            return float("nan")
         a = member(name)
-        if a.dtype.kind not in "iuf" or a.size != 1:
+        if a.dtype.kind not in "iuf" or a.ndim != 0:
             raise bad(name, "not a real scalar")
-        return float(a.reshape(())[()])
+        if not np.isfinite(a):
+            raise bad(name, "non-finite value")
+        return float(a)
 
     return DoubleCounting(scheme=scheme, sigma=sigma,
                           mu0=scal("hf_dc_mu0"), n0=scal("hf_dc_n0"))

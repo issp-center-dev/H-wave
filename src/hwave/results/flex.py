@@ -175,9 +175,10 @@ class FlexSigma:
         run with ``flex_hf_double_counting``; None when the file records
         none.
     sigma_hf_dc : ndarray or None
-        The matrix ``Sigma_HF[rho0]`` subtracted from ``sigma_static``, in
-        its shape: ``sigma_static + sigma_hf_dc`` is the Hartree-Fock
-        self-energy ``Sigma_HF[rho[G]]``. None with ``hf_double_counting``.
+        The matrix ``Sigma_HF[rho0]`` subtracted from the Hartree-Fock
+        self-energy ``Sigma_HF[rho[G]]`` to form ``sigma_static``, in its
+        shape: ``sigma_static + sigma_hf_dc`` is ``Sigma_HF[rho[G]]`` of a
+        converged run. None with ``hf_double_counting``.
     """
     sigma: np.ndarray
     sigma_static: Optional[np.ndarray]
@@ -586,8 +587,8 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
     record that is incomplete, malformed or without a ``sigma_static``. A
     sigma file without ``cell_shape`` (written before July 2026) needs
     ``legacy=True``: its mesh is then the configured
-    ``CellShape // SubShape``, which its ``wavevector_index`` must list (as FLEX reads such a ``sigma_init``,
-    with a warning), and a note says so."""
+    ``CellShape // SubShape``, which its ``wavevector_index`` must list (as
+    FLEX reads such a ``sigma_init``, with a warning), and a note says so."""
     run = _flex_run(run_or_toml, base_dir)
     green_path = run.outputs.get("green")
     with_green = green_path is not None and green_path.is_file()

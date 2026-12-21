@@ -607,9 +607,9 @@ class FLEX(RPA):
         v = v.strip().lower()
         if v != "none" and not hf_on:
             raise ValueError(
-                "[mode.param] flex_hf_double_counting = {!r} requires "
-                "flex_hartree_fock = true (the correction is defined for the "
-                "Hartree-Fock term)".format(v))
+                "[mode.param] flex_hf_double_counting = {!r} corrects the "
+                "Hartree-Fock term: set flex_hartree_fock = true, or "
+                "flex_hf_double_counting = \"none\"".format(v))
         return v
 
     @staticmethod

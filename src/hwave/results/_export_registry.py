@@ -1208,8 +1208,8 @@ REGISTRY = (
                            "shape)"),
             _a("sigma_hf_dc", ["block", "freq_static", "q", "o1", "o2"], "energy",
                optional=True,
-               description="the double-counting self-energy subtracted from "
-                           "sigma_static (its dims)")) + _freq() + _QGRID,
+               description="the double-counting self-energy subtracted from the "
+                           "Hartree-Fock term to form sigma_static (its dims)")) + _freq() + _QGRID,
            _FREQ_UNITS, extract=_extract_flex_sigma),
     _entry("bond_archive", "read_bond_archive_summary", ("FLEX",), ["longitudinal_bond"],
            (_a("delta_r", ["channel", "basis"], "lattice_vectors",
