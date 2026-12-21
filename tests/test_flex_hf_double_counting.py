@@ -777,6 +777,7 @@ class TestSeeds(_KanamoriCase):
 
 
 _SO_RECORD = _DC_MEMBERS | {"fp_hf_dc"}
+_MISMATCH = "fp_hf_dc does not match the double-counting record"
 _SO_KINDS = {"chi0q": "chi0q", "chiq": "chiq", "green": "green", "sigma": "sigma",
              "longitudinal_bond": "bond"}
 
@@ -852,7 +853,31 @@ class TestSpinOrbital(unittest.TestCase):
         from tests import test_flex_spin_orbital as so
         d = self._dir("onsite_in")
         s, gi = so._build(d, so._write_model(d, True, soc=0.2), **_DC)
-        self._check(s, self._solve(s, gi, "onsite", ("sigma", "green")))
+        arch = self._solve(s, gi, "onsite", ("sigma", "green"))
+        self._check(s, arch)
+        # the reference itself, from the eigenvectors of the band alone:
+        # rho0_ab(k) = <c+_a c_b> = sum_j U_bj f_j conj(U_aj)
+        from hwave.solver import flex_hf
+        shape = tuple(int(x) for x in s.lattice.shape)
+        nd = 2 * s.norb
+        H0 = np.asarray(s.ham_info.ham_trans_q).reshape(-1, nd, nd)
+        nvol = H0.shape[0]
+        e, U = np.linalg.eigh(H0)
+        order = np.argsort(e, axis=None)
+        n_full = int(s.Ncond)
+        levels = e.ravel()[order]
+        # no level is degenerate with the partially filled one
+        self.assertGreater(np.min(np.diff(levels[n_full - 1:n_full + 2])), 1e-3)
+        f = np.zeros(e.size)
+        f[order[:n_full]] = 1.0
+        f[order[n_full]] = s.Ncond - n_full
+        rho_k = np.einsum("kbj,kj,kaj->kab", U, f.reshape(e.shape), U.conj())
+        rho_r = np.fft.fftn(rho_k.reshape(shape + (nd, nd)), axes=(0, 1, 2)) / nvol
+        ref = flex_hf.hf_map_spin_orbital(
+            rho_r.reshape(nvol, nd, nd),
+            flex_hf.build_flex_hf_tables(s.ham_info.param_ham, s.norb, shape), shape, s.norb)
+        self.assertGreater(np.max(np.abs(ref.imag)), 1e-2)      # not equal to its transpose
+        np.testing.assert_allclose(arch["sigma"]["sigma_hf_dc"][0, 0], ref, rtol=0, atol=1e-12)
 
     def test_spinful_zero_interaction(self):
         from tests import test_flex_spin_orbital as so
@@ -902,6 +927,19 @@ class TestSpinOrbital(unittest.TestCase):
         _, _, paths = self._bond("bond_none")
         self._check_members(paths, None)
 
+    def test_so_bond_archive_refuses_tampered_record(self):
+        from hwave.solver import fingerprint, so_bond_archive
+        from tests import so_bond_flex_fixtures as sf
+        s, _, paths = self._bond("bond_tampered", **_DC)
+        path = paths["longitudinal_bond"]
+        members = _load(path)
+        members["sigma_hf_dc"].flat[0] += 1e-13
+        np.savez(path, **members)
+        with self.assertRaises(fingerprint.SOArchiveError) as cm:
+            so_bond_archive.load_so_bond_archive(path, **sf.run_inputs(s))
+        self.assertIn(path, str(cm.exception))
+        self.assertIn(_MISMATCH, str(cm.exception))
+
     def _sc(self, flex_dir, out, **eli):
         from tests import test_sc_spin_orbital as sc
         return sc._run(sc._flex_input(self.d, self.files, flex_dir, eli=eli, out=out))
@@ -928,21 +966,37 @@ class TestSpinOrbital(unittest.TestCase):
         np.savez(path, **{k: v for k, v in members.items() if k not in drop})
         return d, path
 
-    def _assert_refused(self, d, path, *texts):
+    def _assert_refused(self, d, path, *texts, **eli):
         from hwave.solver import fingerprint
         with self.assertRaises(fingerprint.SOArchiveError) as cm:
-            self._sc(d, "refused")
+            self._sc(d, "refused", **eli)
         for text in (path,) + texts:
             self.assertIn(text, str(cm.exception))
         self.assertNotIn("\n", str(cm.exception))
 
     def test_hwave_sc_refuses_tampered_record(self):
-        for key in ("green", "chiq", "sigma"):
-            with self.subTest(key):
-                bad = _load(self._paths(self.on)[key])["sigma_hf_dc"]
-                bad.flat[0] += 1e-13
-                self._assert_refused(*self._edited("tampered_" + key, key, sigma_hf_dc=bad),
-                                     "fp_hf_dc")
+        for key in ("chi0q", "chiq", "green", "sigma"):
+            bad = _load(self._paths(self.on)[key])["sigma_hf_dc"]
+            bad.flat[0] += 1e-13
+            d, path = self._edited("tampered_" + key, key, sigma_hf_dc=bad)
+            for frequency in ("static", "dynamic"):
+                with self.subTest(key, frequency=frequency):
+                    self._assert_refused(d, path, _MISMATCH, frequency=frequency,
+                                         num_eigenvalues=1)
+
+    def test_hwave_sc_load_mode_refuses_tampered_record(self):
+        bad = _load(self._paths(self.on)["chi0q"])["sigma_hf_dc"]
+        bad.flat[0] += 1e-13
+        d, path = self._edited("tampered_load", "chi0q", sigma_hf_dc=bad)
+        from hwave.solver import fingerprint
+        from tests import test_sc_spin_orbital as sc
+        inp = sc._input(self.d, self.files, True,
+                        {"chi0q_mode": "load", "solver_mode": "eigenvalue"},
+                        nmat=32, out=os.path.basename(d))
+        with self.assertRaises(fingerprint.SOArchiveError) as cm:
+            sc._run(inp)
+        self.assertIn(path, str(cm.exception))
+        self.assertIn(_MISMATCH, str(cm.exception))
 
     def test_hwave_sc_refuses_incomplete_record(self):
         sigma = _load(self._paths(self.on)["sigma"])["sigma_hf_dc"]
@@ -959,6 +1013,8 @@ class TestSpinOrbital(unittest.TestCase):
             "scheme_none": (("sigma_hf_dc",), {"hf_double_counting": "none"}, "fp_hf_dc"),
             "other_mesh": ((), other(sigma[:, :, :-1]), "sigma_hf_dc"),
             "other_orbitals": ((), other(sigma[..., :-1, :-1]), "sigma_hf_dc"),
+            "no_mu0": (("hf_dc_mu0",), {}, "member hf_dc_mu0"),
+            "no_n0": (("hf_dc_n0",), {}, "member hf_dc_n0"),
             "bad_mu0": ((), {"hf_dc_mu0": np.zeros(2)}, "hf_dc_mu0"),
             "not_a_digest": ((), {"fp_hf_dc": "x"}, "lowercase hex digest"),
         }

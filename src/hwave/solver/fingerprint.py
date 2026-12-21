@@ -1485,13 +1485,15 @@ def _check_dc_record(data, names, path, digest, shape, malformed):
     if not _is_hex64(digest):
         malformed("fp_hf_dc is not a 64-character lowercase hex digest", repr(digest),
                   "64 hex characters")
+    for k in _dc.RECORD_MEMBERS:
+        if k not in names:
+            malformed("fp_hf_dc without member {} of its double-counting record".format(k),
+                      "absent", "present")
     try:
         record = _dc.read_record(data, path, shape)
     except ValueError as exc:
         malformed("the record of fp_hf_dc cannot be read", " ".join(str(exc).split()),
                   "a complete double-counting record")
-    if record is None:
-        malformed("fp_hf_dc without a double-counting record", "absent", "present")
     if record.digest() != digest:
         malformed("fp_hf_dc does not match the double-counting record", repr(digest),
                   repr(record.digest()))
