@@ -820,12 +820,12 @@ that has no effect under the current settings.
   shares its electrons equally. Because :math:`\rho_0` is evaluated
   on the :math:`k` mesh of the run, it depends on that mesh. ``sigma.npz``
   gains the members ``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0``
-  and ``hf_dc_n0``, and
+  and ``hf_dc_n0``, and for a converged run
   :math:`\Sigma_{\mathrm{HF}}[\rho[G]]` = ``sigma_static + sigma_hf_dc``.
   The static part of a seed is brought to the reference of the run. See
   :ref:`flex_hf_double_counting_tutorial` for the seeds, an external field
-  and an example. Requires
-  ``flex_hartree_fock = true``; any other value, or a non-string value, is
+  and an example. A value other than ``"none"`` requires
+  ``flex_hartree_fock = true``. An unknown scheme or a non-string value is
   refused.
 
 - ``flex_guard_policy``
@@ -1560,7 +1560,8 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   carrying ``sigma_static`` and ``sigma_fluct``) is accepted, the two
   components seed the loop as stored (apart from the projection of
   ``flex_sigma_hermitian_projection``, and from the static part when the
-  double-counting correction of the file and of the run differ, see
+  double-counting correction or its reference differs between the file and
+  the run, see
   :ref:`flex_hf_double_counting_tutorial`), and a mean field
   (``trans_mod`` / ``green_init``) given at the same time is refused; a
   legacy or ``"total"`` archive is converted with ``hwave_sigma_split``

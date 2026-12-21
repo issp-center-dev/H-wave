@@ -969,8 +969,9 @@ ORDER（スピンと電荷の秩序）
    ``sigma`` と ``sigma_fluct`` complex128 ``[block, freq, q, o1, o2]`` energy。
    ``sigma_static`` energy、次元は保存された形に従い ``[block, freq_static, q,
    o1, o2]``\ （ ``freq_static`` は長さ 1）、 ``[block, freq, q, o1, o2]`` または
-   ``[block, q, o1, o2]``\ 。 ``flex_hf_double_counting`` を使った計算では、
-   ``sigma_static`` から差し引いた行列 ``sigma_hf_dc`` complex128 energy も
+   ``[block, q, o1, o2]``\ 。 ``flex_hf_double_counting`` が ``"none"``
+   以外の計算では、 ``sigma_static`` を作るときに Hartree-Fock 項から差し引いた
+   行列 ``sigma_hf_dc`` complex128 energy も
    加わります（次元は ``sigma_static`` と同じ）。FREQ と QGRID。フィールド
    ``convention``\ 、 ``cell_shape``\ 、 ``spin_orbital``\ 、
    ``index_convention``\ 。 ``sigma_hf_dc`` があるときは
