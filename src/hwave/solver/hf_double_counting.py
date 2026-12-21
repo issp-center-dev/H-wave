@@ -204,17 +204,21 @@ def read_record(data, path, expected_shape) -> Optional[DoubleCounting]:
         raise bad("sigma_hf_dc", "dtype {} is not numeric".format(sigma.dtype))
     if tuple(sigma.shape) != tuple(expected_shape):
         raise bad("sigma_hf_dc", "shape {} != expected {}".format(sigma.shape, tuple(expected_shape)))
+    # checked after the conversion: extended precision can overflow in it
+    with np.errstate(over="ignore"):
+        sigma = np.array(sigma, dtype=np.complex128)
     if not np.all(np.isfinite(sigma)):
         raise bad("sigma_hf_dc", "non-finite values")
-    sigma = np.array(sigma, dtype=np.complex128)
 
     def scal(name):
         a = member(name)
         if a.dtype.kind not in "iuf" or a.ndim != 0:
             raise bad(name, "not a real scalar")
-        if not np.isfinite(a):
+        with np.errstate(over="ignore"):
+            value = float(a)
+        if not np.isfinite(value):
             raise bad(name, "non-finite value")
-        return float(a)
+        return value
 
     return DoubleCounting(scheme=scheme, sigma=sigma,
                           mu0=scal("hf_dc_mu0"), n0=scal("hf_dc_n0"))

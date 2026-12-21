@@ -209,6 +209,18 @@ class TestRecord(unittest.TestCase):
                               .format(member), str(cm.exception))
                 self.assertIn(why, str(cm.exception))
 
+    @unittest.skipUnless(np.finfo(np.longdouble).max > np.finfo(np.float64).max,
+                         "long double has the range of float64 here")
+    def test_read_record_refuses_values_beyond_double_precision(self):
+        rec, _, _ = _record()
+        big = np.longdouble(np.finfo(np.float64).max) * 4
+        for name, value in (("sigma_hf_dc", np.full(rec.sigma.shape, big, np.clongdouble)),
+                            ("hf_dc_mu0", big), ("hf_dc_n0", big)):
+            with self.subTest(name):
+                data = dict(dc.record_members(rec), **{name: value})
+                with self.assertRaisesRegex(ValueError, name + ".*non-finite"):
+                    dc.read_record(data, "p", rec.sigma.shape)
+
     def test_read_record_absent_is_none(self):
         z = self._save(x=np.zeros(1))
         self.assertIsNone(dc.read_record(z, "p", (1, 1, 4, 1, 1)))
@@ -880,14 +892,15 @@ class TestSpinOrbital(unittest.TestCase):
         solver.save_results(info, gi)
         return {k: _load(os.path.join(out, k + ".npz")) for k in output}
 
-    def _check(self, solver, arch, atol=1e-10):
-        """``sigma_static + sigma_hf_dc = Sigma_HF[rho[G]]``."""
+    def _check(self, solver, arch, atol=1e-10, field=0.0):
+        """``sigma_static + sigma_hf_dc = Sigma_HF[rho[G]]``; ``field``: the
+        Extern term, which ``ham_trans_q`` does not hold."""
         from hwave.solver import flex_hf
         s, sigma = solver, arch["sigma"]
         self.assertTrue(s.scf_converged)
         shape = tuple(int(x) for x in s.lattice.shape)
         nd = 2 * s.norb
-        H0 = np.asarray(s.ham_info.ham_trans_q).reshape(-1, nd, nd)
+        H0 = np.asarray(s.ham_info.ham_trans_q).reshape(-1, nd, nd) + field
         # the band mixes the spins
         self.assertGreater(np.max(np.abs(H0[:, :s.norb, s.norb:])), 0.05)
         tables = flex_hf.build_flex_hf_tables(s.ham_info.param_ham, s.norb, shape)
@@ -959,6 +972,40 @@ class TestSpinOrbital(unittest.TestCase):
         self.assertFalse(np.any(sigma["sigma_static"]))
         self.assertFalse(np.any(sigma["sigma_hf_dc"]))
         self.assertEqual(str(sigma["hf_double_counting"]), "fll_noninteracting")
+
+    def test_nine_column_transfer_equals_spin_orbital_mode(self):
+        """A spin-dependent 9-column Transfer with an Extern field gives the
+        correction of the spin-orbital run of the same model, both spins
+        counted; its archive has no ``fp_hf_dc``."""
+        import hwave.solver.flex as flex_mod
+        from tests import test_w90_spin_columns_rpa as w90
+        case = w90._Fixture()
+        case.setUp()
+        self.addCleanup(case.tearDown)
+        field = ["0 0 0 1 1 0.3 0.0", "0 0 0 2 2 0.3 0.0"]
+        got = {}
+        for name, so, d in (
+                ("nine", False, case._dir(w90._soc_entries(), extern_rows=field)),
+                ("so", True, case._dir(interleaved=w90._soc_entries(), geom_norb=4,
+                                       extern_rows=field))):
+            ham, gi = w90._ham(d, extern=True)
+            s = flex_mod.FLEX(ham, {}, {
+                "mode": "FLEX", "calc_scheme": "general", "enable_spin_orbital": so,
+                "param": dict(_DC, T=0.5, filling=0.3, CellShape=[4, 1, 1],
+                              SubShape=[1, 1, 1], Nmat=128, IterationMax=80, EPS=12,
+                              mixing_scheme="anderson", flex_hartree_fock=True,
+                              coeff_extern=1.0)})
+            arch = self._solve(s, gi, "col_" + name, ("sigma", "green"))
+            self._check(s, arch, field=np.diag([0.3, 0.3, -0.3, -0.3]))
+            got[name] = arch["sigma"]
+        nine, so = got["nine"], got["so"]
+        self.assertIn("fp_hf_dc", so)
+        self.assertNotIn("fp_hf_dc", nine)
+        for name in ("sigma", "sigma_static", "sigma_hf_dc", "hf_dc_mu0", "hf_dc_n0"):
+            np.testing.assert_allclose(nine[name], so[name], rtol=0, atol=1e-9, err_msg=name)
+        # the field polarizes the reference
+        ref = nine["sigma_hf_dc"][0, 0, 0]
+        self.assertGreater(abs(ref[0, 0] - ref[2, 2]), 1e-3)
 
     def _bond(self, name, **param):
         from tests import so_bond_entry_fixtures as F, so_bond_flex_fixtures as sf

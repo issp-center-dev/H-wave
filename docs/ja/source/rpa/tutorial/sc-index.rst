@@ -2962,8 +2962,9 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
 ``flex_hf_double_counting``\ が\ ``"none"``\ 以外の FLEX 計算のアーカイブは、二重計数補正
 ``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``
 （\ :ref:`flex_hf_double_counting_tutorial`\ ）とそのダイジェスト\ ``fp_hf_dc``\ も
-持ちます。ギャップのアーカイブは持ちません。\ ``hwave_sc``\ は、この5つのメンバーがすべて
-あることと、\ ``fp_hf_dc``\ が方式と行列のダイジェストに一致することを検査します。
+持ちます。ギャップのアーカイブは持ちません。\ ``hwave_sc``\ は、この5つのメンバーが
+一つでもあれば、すべてそろっていることと、\ ``fp_hf_dc``\ が方式と行列のダイジェストに
+一致することを検査します。
 ``hf_dc_mu0``\ と\ ``hf_dc_n0``\ はダイジェストの対象外です。\ ``hwave_sc``\ は
 ``flex_hf_double_counting``\ を自分の入力と比べません。このキーを変えたときは、
 ``hwave_sc``\ の前に FLEX を実行し直してください。

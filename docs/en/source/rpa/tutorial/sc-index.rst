@@ -3194,8 +3194,9 @@ The archives of a FLEX run with ``flex_hf_double_counting`` other than
 ``"none"`` also carry the double-counting correction,
 ``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0`` and ``hf_dc_n0``
 (:ref:`flex_hf_double_counting_tutorial`), and its digest ``fp_hf_dc``. The
-gap archives do not. ``hwave_sc`` checks that all five members are present
-and that ``fp_hf_dc`` is the digest of the scheme and the matrix;
+gap archives do not. When an archive has any of these five members,
+``hwave_sc`` checks that all five are present and that ``fp_hf_dc`` is the
+digest of the scheme and the matrix;
 ``hf_dc_mu0`` and ``hf_dc_n0`` are not covered by the digest. ``hwave_sc``
 does not compare ``flex_hf_double_counting`` with anything in its own input:
 after changing the key, rerun FLEX before ``hwave_sc``.
