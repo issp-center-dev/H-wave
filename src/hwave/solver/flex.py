@@ -7172,6 +7172,15 @@ class FLEX(RPA):
             else:
                 so_prov = self._so_provenance("flex_so_onsite", "hwave FLEX (spin-orbital)")
                 so_prov_map = so_prov
+            if self._hf_dc is not None:
+                # every archive of the run says from which reference its
+                # static self-energy was measured
+                from hwave.solver import hf_double_counting
+                dc_members = dict(hf_double_counting.record_members(self._hf_dc),
+                                  fp_hf_dc=np.str_(self._hf_dc.digest()))
+                for members in (so_prov, so_prov_map):
+                    if members:
+                        members.update(dc_members)
         # the spin-orbital bond archive (#270): written when the run admitted
         # one AND its final susceptibility pass left the payload; the one
         # predicate of the green commit and of the archive write. The payload

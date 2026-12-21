@@ -1471,9 +1471,10 @@ class TestTransferUnderSOC(_TmpDir):
         return E
 
 def _run_flex(d, files, out, so=True, scheme="general", nmat=32,
-              cell=None, T=0.25):
+              cell=None, T=0.25, param=None):
     """A FLEX run of the model in ``d`` through the public entry, writing
-    ``chiq``, ``chi0q``, ``green`` and ``sigma`` into ``d/out``."""
+    ``chiq``, ``chi0q``, ``green`` and ``sigma`` into ``d/out``. ``param``
+    updates ``[mode.param]``."""
     from hwave import qlms
     inp = _input(d, files, so, {}, T=T, nmat=nmat, out=out,
                  **({"CellShape": list(cell)} if cell else {}))
@@ -1482,6 +1483,7 @@ def _run_flex(d, files, out, so=True, scheme="general", nmat=32,
     inp["mode"]["param"].update({
         "IterationMax": 200, "Mix": 0.5, "EPS": 10, "mixing_scheme": "linear",
         "flex_hartree_fock": scheme == "general"})
+    inp["mode"]["param"].update(param or {})
     inp["file"]["input"]["path_to_input"] = d
     # sigma: hwave_sc records the closure density of the borrowed G (#88)
     inp["file"]["output"].update({"chiq": "chiq", "green": "green",

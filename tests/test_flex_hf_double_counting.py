@@ -776,5 +776,209 @@ class TestSeeds(_KanamoriCase):
         self.assertEqual(self._lines(s), [])
 
 
+_SO_RECORD = _DC_MEMBERS | {"fp_hf_dc"}
+_SO_KINDS = {"chi0q": "chi0q", "chiq": "chiq", "green": "green", "sigma": "sigma",
+             "longitudinal_bond": "bond"}
+
+
+class TestSpinOrbital(unittest.TestCase):
+    """Spin-orbital runs: the identity of the static part, and the record in
+    the provenance of every archive, which ``fp_hf_dc`` (the digest of the
+    scheme and the matrix) ties together for the readers."""
+
+    @classmethod
+    def setUpClass(cls):
+        from tests import test_sc_spin_orbital as sc
+        cls.tmp = tempfile.TemporaryDirectory(prefix="flex_hf_dc_so_")
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.d = cls.tmp.name
+        cls.files = sc._write_model(cls.d, so=True, soc=0.3)
+        cls.on = sc._run_flex(cls.d, cls.files, "on", param=_DC)
+        cls.off = sc._run_flex(cls.d, cls.files, "off")
+
+    def _dir(self, name):
+        d = os.path.join(self.d, name)
+        os.mkdir(d)
+        return d
+
+    def _solve(self, solver, gi, name, output):
+        out = self._dir(name)
+        info = dict({k: k + ".npz" for k in output}, path_to_output=out)
+        solver.validate_output_paths(info, out)
+        with self.assertLogs(level="INFO"):
+            solver.solve(gi, out)
+        solver.save_results(info, gi)
+        return {k: _load(os.path.join(out, k + ".npz")) for k in output}
+
+    def _check(self, solver, arch, atol=1e-10):
+        """``sigma_static + sigma_hf_dc = Sigma_HF[rho[G]]``."""
+        from hwave.solver import flex_hf
+        s, sigma = solver, arch["sigma"]
+        self.assertTrue(s.scf_converged)
+        shape = tuple(int(x) for x in s.lattice.shape)
+        nd = 2 * s.norb
+        H0 = np.asarray(s.ham_info.ham_trans_q).reshape(-1, nd, nd)
+        # the band mixes the spins
+        self.assertGreater(np.max(np.abs(H0[:, :s.norb, s.norb:])), 0.05)
+        tables = flex_hf.build_flex_hf_tables(s.ham_info.param_ham, s.norb, shape)
+        dens = hf.equal_time_density(
+            arch["green"]["green"], hf.heff_eigenpairs(H0, sigma["sigma_static"][0, 0]),
+            s.mu, 1.0 / s.T, shape)
+        full = flex_hf.hf_map_spin_orbital(dens.rho_r, tables, shape, s.norb)
+        np.testing.assert_allclose((sigma["sigma_static"] + sigma["sigma_hf_dc"])[0, 0], full,
+                                   rtol=0, atol=atol)
+        self.assertGreater(np.max(np.abs(sigma["sigma_hf_dc"])), 0.1)
+        self.assertGreater(np.max(np.abs(sigma["sigma_static"])), 100 * atol)
+        self.assertAlmostEqual(float(sigma["hf_dc_n0"]), s.Ncond, delta=1e-11)
+
+    def _check_members(self, paths, record):
+        """``paths``: output key -> archive; the structure check passes."""
+        from hwave.solver import fingerprint
+        for key, path in paths.items():
+            with self.subTest(key), np.load(path) as z:
+                names = set(z.files)
+                fingerprint.validate_structure(z, path, kind=_SO_KINDS[key],
+                                               sidecar_dir=os.path.dirname(path))
+                if record is None:
+                    self.assertFalse(_SO_RECORD & names)
+                    continue
+                self.assertLessEqual(_SO_RECORD, names)
+                rec = dc.read_record(z, path, record.sigma.shape)
+                self.assertEqual(str(z["fp_hf_dc"]), record.digest())
+                self.assertEqual(rec.digest(), record.digest())
+                self.assertEqual((rec.mu0, rec.n0), (record.mu0, record.n0))
+
+    def test_spinful_reconstruction(self):
+        from tests import test_flex_spin_orbital as so
+        d = self._dir("onsite_in")
+        s, gi = so._build(d, so._write_model(d, True, soc=0.2), **_DC)
+        self._check(s, self._solve(s, gi, "onsite", ("sigma", "green")))
+
+    def test_spinful_zero_interaction(self):
+        from tests import test_flex_spin_orbital as so
+        d = self._dir("zero_in")
+        files = so._write_model(d, True, soc=0.2, types=("CoulombIntra",))
+        so._wfile(os.path.join(d, files["CoulombIntra"]), "CoulombIntra", so.NP,
+                  [(0, 0, 0, a + 1, a + 1, 0.0, 0.0) for a in range(so.NP)])
+        s, gi = so._build(d, files, **_DC)
+        sigma = self._solve(s, gi, "zero", ("sigma",))["sigma"]
+        self.assertFalse(np.any(sigma["sigma_static"]))
+        self.assertFalse(np.any(sigma["sigma_hf_dc"]))
+        self.assertEqual(str(sigma["hf_double_counting"]), "fll_noninteracting")
+
+    def _bond(self, name, **param):
+        from tests import so_bond_entry_fixtures as F, so_bond_flex_fixtures as sf
+        fx = F.SOC_ALL_TYPES
+        inp = sf.write_flex_case(self._dir(name + "_in"), fx, param=dict(
+            filling=fx.filling, mixing_scheme="anderson", IterationMax=80,
+            longitudinal_bond_memory_cap_gb=4.0, longitudinal_bond_output_full=True, **param))
+        del inp["mode"]["param"]["mu"]
+        s, gi = sf.build_solver(inp)
+        arch = self._solve(s, gi, name, tuple(_SO_KINDS))
+        return s, arch, {k: os.path.join(self.d, name, k + ".npz") for k in _SO_KINDS}
+
+    def test_so_bond_reconstruction(self):
+        from hwave.solver import so_bond_archive
+        from tests import so_bond_flex_fixtures as sf
+        s, arch, paths = self._bond("bond", **_DC)
+        self._check(s, arch)
+        self._check_members(paths, s._hf_dc)
+        so_bond_archive.load_so_bond_archive(paths["longitudinal_bond"], **sf.run_inputs(s))
+
+    def _paths(self, d):
+        return {k: os.path.join(d, k + ".npz") for k in ("chi0q", "chiq", "green", "sigma")}
+
+    def test_every_archive_carries_the_record(self):
+        paths = self._paths(self.on)
+        sigma = _load(paths["sigma"])
+        self._check_members(paths, dc.read_record(sigma, "sigma", sigma["sigma_static"].shape))
+
+    def test_none_so_archives_unchanged(self):
+        self._check_members(self._paths(self.off), None)
+        for key, path in self._paths(self.off).items():
+            with self.subTest(key):
+                self.assertEqual(set(_load(self._paths(self.on)[key])) - set(_load(path)),
+                                 _SO_RECORD)
+        _, _, paths = self._bond("bond_none")
+        self._check_members(paths, None)
+
+    def _sc(self, flex_dir, out, **eli):
+        from tests import test_sc_spin_orbital as sc
+        return sc._run(sc._flex_input(self.d, self.files, flex_dir, eli=eli, out=out))
+
+    def test_hwave_sc_accepts_dc_archive(self):
+        for name, eli, gap in (("static", {}, "gap.npz"),
+                               ("dynamic", {"frequency": "dynamic", "num_eigenvalues": 1},
+                                "gap_dynamic.npz")):
+            with self.subTest(name):
+                self._sc(self.on, "sc_" + name, **eli)
+                gap = _load(os.path.join(self.d, "sc_" + name, gap))
+                self.assertEqual(str(gap["producer_stage"]), "sc_so_" + name)
+                self.assertGreater(np.max(np.abs(gap["gap"])), 0)
+                self.assertFalse(_SO_RECORD & set(gap))
+
+    def _edited(self, name, key, drop=(), **replace):
+        """A copy of the corrected run with one archive edited."""
+        import shutil
+        d = os.path.join(self.d, name)
+        shutil.copytree(self.on, d)
+        path = os.path.join(d, key + ".npz")
+        members = _load(path)
+        members.update(replace)
+        np.savez(path, **{k: v for k, v in members.items() if k not in drop})
+        return d, path
+
+    def _assert_refused(self, d, path, *texts):
+        from hwave.solver import fingerprint
+        with self.assertRaises(fingerprint.SOArchiveError) as cm:
+            self._sc(d, "refused")
+        for text in (path,) + texts:
+            self.assertIn(text, str(cm.exception))
+        self.assertNotIn("\n", str(cm.exception))
+
+    def test_hwave_sc_refuses_tampered_record(self):
+        for key in ("green", "chiq", "sigma"):
+            with self.subTest(key):
+                bad = _load(self._paths(self.on)[key])["sigma_hf_dc"]
+                bad.flat[0] += 1e-13
+                self._assert_refused(*self._edited("tampered_" + key, key, sigma_hf_dc=bad),
+                                     "fp_hf_dc")
+
+    def test_hwave_sc_refuses_incomplete_record(self):
+        sigma = _load(self._paths(self.on)["sigma"])["sigma_hf_dc"]
+
+        def other(matrix):      # with its own, matching digest
+            return {"sigma_hf_dc": matrix, "fp_hf_dc": dc.DoubleCounting(
+                "fll_noninteracting", matrix, 0.0, 0.0).digest()}
+
+        cases = {
+            "no_digest": (("fp_hf_dc",), {}, "fp_hf_dc"),
+            "no_scheme": (("hf_double_counting",), {}, "hf_double_counting"),
+            "no_matrix": (("sigma_hf_dc",), {}, "sigma_hf_dc"),
+            "digest_only": (tuple(_DC_MEMBERS), {}, "fp_hf_dc"),
+            "scheme_none": (("sigma_hf_dc",), {"hf_double_counting": "none"}, "fp_hf_dc"),
+            "other_mesh": ((), other(sigma[:, :, :-1]), "sigma_hf_dc"),
+            "other_orbitals": ((), other(sigma[..., :-1, :-1]), "sigma_hf_dc"),
+            "bad_mu0": ((), {"hf_dc_mu0": np.zeros(2)}, "hf_dc_mu0"),
+            "not_a_digest": ((), {"fp_hf_dc": "x"}, "lowercase hex digest"),
+        }
+        for name, (drop, replace, text) in cases.items():
+            with self.subTest(name):
+                self._assert_refused(*self._edited(name, "green", drop, **replace),
+                                     text, "fp_hf_dc")
+
+    def test_results_reader(self):
+        """``hwave.results`` reads the provenance through the same check."""
+        from hwave.results.errors import UnsupportedLayoutError
+        from hwave.results.provenance import read_provenance
+        path = self._paths(self.on)["green"]
+        with np.load(path) as z:
+            self.assertEqual(read_provenance(z, path, kind="green").stage, "flex_so_onsite")
+        bad = _load(path)
+        bad["sigma_hf_dc"].flat[0] += 1.0
+        with self.assertRaisesRegex(UnsupportedLayoutError, "fp_hf_dc"):
+            read_provenance(bad, path, kind="green")
+
+
 if __name__ == "__main__":
     unittest.main()
