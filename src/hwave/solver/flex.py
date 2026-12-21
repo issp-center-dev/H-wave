@@ -2414,6 +2414,8 @@ class FLEX(RPA):
     _iteration_hook = None      # test-only callback (spec G0)
     _phase_tracer = None        # test-only per-phase context factory (spec 3.6)
     _hf_dc = None               # hf_double_counting.DoubleCounting of the solve, or None
+    _phase_b_seed_given = False  # a split sigma_init or a mean field seeds the solve
+    _phase_b_seed_dc = None     # the double-counting record of that sigma_init, or None
     _info_outputfile = None     # [file.output] mapping stored by validate_output_paths
     _path_to_output = None
 
@@ -2457,8 +2459,11 @@ class FLEX(RPA):
         # defaults None)
         self._onsite_pole = None
         self._stoner_inputs = None
-        # the double-counting reference of the last solve (class default None)
+        # the double-counting reference of the last solve and of its seed
+        # (class defaults)
         self._hf_dc = None
+        self._phase_b_seed_given = False
+        self._phase_b_seed_dc = None
         # the spin-orbital bond admission and its per-solve state (class
         # defaults None)
         self._so_admission = None
@@ -2565,6 +2570,24 @@ class FLEX(RPA):
             sigma_hf = sigma_hf - self._hf_dc.sigma
         return dens, sigma_hf, heff
 
+    def _phase_b_rereference_seed(self, static):
+        """The static part of the seed measured from this run's
+        double-counting reference: ``static + old - new``, with ``old`` the
+        reference recorded in the ``sigma_init`` file and ``new`` this run's
+        (zero where there is none; a mean field has no record). A run without
+        a seed keeps its zero. ``static`` is not modified; it is returned as
+        it is when the two references are equal."""
+        old, new = self._phase_b_seed_dc, self._hf_dc
+        if not self._phase_b_seed_given or (old is None and new is None):
+            return static
+        shift = (0.0 if old is None else old.sigma) - (0.0 if new is None else new.sigma)
+        if not np.any(shift):
+            return static
+        logger.info("sigma_init: static part re-referenced from double counting '%s' to '%s'",
+                    "none" if old is None else old.scheme,
+                    "none" if new is None else new.scheme)
+        return static + shift
+
     def _phase_b_hf_map(self, rho_r, shape):
         """``Sigma_HF(k)`` ``(nvol, n, n)`` of the real-space density
         ``rho_r`` (one spin, or the full spin-orbital density)."""
@@ -2616,6 +2639,10 @@ class FLEX(RPA):
             self._phase_b_seed = self._spin_orbital_seed(green_info, expected)
         else:
             self._phase_b_seed = self._assemble_static_seed(green_info, expected)
+            env = green_info.get("sigma_init_envelope")
+            self._phase_b_seed_given = (env is not None or "trans_mod" in green_info
+                                        or "green_init" in green_info)
+            self._phase_b_seed_dc = None if env is None else env.hf_dc
         split = self._validate_phase_b_interactions()
         self._refuse_complex_hf_coefficients("flex_hartree_fock = true")
         self._hf_tables = flex_hf.build_flex_hf_tables(self.ham_info.param_ham, norb, shape)
@@ -3300,6 +3327,7 @@ class FLEX(RPA):
         nspin_count = 1.0 if self._so_spinful else 2.0
         self._hf_dc = self._phase_b_double_counting(Ncond_target, shape)
         static0, fluct0 = self._phase_b_seed
+        static0 = self._phase_b_rereference_seed(static0)
         if ir:
             # the fluctuation seed moves onto this run's nodes; the static
             # seed is frequency independent and is carried as is
@@ -3307,6 +3335,7 @@ class FLEX(RPA):
         state = SplitState(static=np.array(static0, copy=True), fluct=np.array(fluct0, copy=True))
         del static0, fluct0
         del self._phase_b_seed            # the working state owns the seed from here on (spec 3.6)
+        self._phase_b_seed_given, self._phase_b_seed_dc = False, None
         if np.any(state.static != 0) or np.any(state.fluct != 0):
             logger.info("FLEX: warm-starting the Phase B loop from the seed")
             state = self._project_sigma_seed(state)
@@ -7430,11 +7459,8 @@ class FLEX(RPA):
                                    sigma_static=green_info.get("sigma_static"),
                                    sigma_fluct=green_info.get("sigma_fluct"),
                                    **self._provenance_block("final_state"))
-                if self._hf_dc is not None:
-                    sigma_extra.update(hf_double_counting=self._hf_dc.scheme,
-                                       sigma_hf_dc=self._hf_dc.sigma,
-                                       hf_dc_mu0=np.float64(self._hf_dc.mu0),
-                                       hf_dc_n0=np.float64(self._hf_dc.n0))
+                from hwave.solver import hf_double_counting
+                sigma_extra.update(hf_double_counting.record_members(self._hf_dc))
             if self._so_spinful:
                 sigma_extra["index_convention"] = spin_orbital.INDEX_CONVENTION
                 sigma_extra.update(so_mark)

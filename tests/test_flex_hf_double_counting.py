@@ -256,11 +256,9 @@ def _load(path):
         return {k: z[k] for k in z.files}
 
 
-class TestPhaseB(unittest.TestCase):
-    """The correction inside the Hartree-Fock FLEX loop: the written static
-    part is ``Sigma_HF[rho] - Sigma_HF[rho0]``, with ``Sigma_HF[rho0]``
-    recorded next to it. Two-orbital Kanamori model of
-    ``tests/test_flex_hf_ir.py`` (4 x 4, T = 0.2), converged to 1e-12."""
+class _KanamoriCase(unittest.TestCase):
+    """Runs of the two-orbital Kanamori model of ``tests/test_flex_hf_ir.py``
+    (4 x 4, T = 0.2), converged to 1e-12."""
 
     #: the warnings of the IR run only: the tail estimate at ir_wmax 10, and
     #: its early iterations passing a Stoner factor of 1 before it converges
@@ -273,7 +271,6 @@ class TestPhaseB(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.model = cls._dir("model")
         ir._write_kanamori(cls.model)
-        cls.base = cls._run("base", **_DC)
 
     @classmethod
     def _dir(cls, name):
@@ -302,7 +299,9 @@ class TestPhaseB(unittest.TestCase):
                 _load(os.path.join(out, "green.npz")))
 
     @classmethod
-    def _run(cls, name, model=None, **extra):
+    def _run(cls, name, model=None, seed=None, gi=None, known=(), **extra):
+        """``seed``: the path of a ``sigma_init`` archive; ``gi``: the
+        ``green_info`` of the solve."""
         import hwave.qlmsio.read_input_k as read_input_k
         import hwave.solver.flex as flex_mod
         model = model or cls.model
@@ -320,7 +319,13 @@ class TestPhaseB(unittest.TestCase):
         s = flex_mod.FLEX(r.get_param("ham"), {}, {
             "mode": "FLEX", "param": par, "enable_spin_orbital": False,
             "calc_scheme": "general"})
-        return cls._finish(s, cls._dir(name), known=cls._IR_WARNINGS if s.use_ir else ())
+        if seed is not None:
+            gi = dict(gi or {}, **s.read_init({"path_to_input": "", "sigma_init": seed}))
+            # the 1/Nmat remainder of sigma_fluct at Nmat 256, with and
+            # without the correction
+            known = tuple(known) + ("sigma_fluct carries a frequency-independent remainder",)
+        return cls._finish(s, cls._dir(name), gi,
+                           tuple(known) + (cls._IR_WARNINGS if s.use_ir else ()))
 
     @staticmethod
     def _hf_of(solver, rho_r):
@@ -335,6 +340,17 @@ class TestPhaseB(unittest.TestCase):
         H0 = np.asarray(solver.ham_info.ham_trans_q).reshape(-1, solver.norb, solver.norb)
         return dc.build("fll_noninteracting", H0, shape,
                         lambda rho: self._hf_of(solver, rho), **kw)
+
+
+class TestPhaseB(_KanamoriCase):
+    """The correction inside the Hartree-Fock FLEX loop: the written static
+    part is ``Sigma_HF[rho] - Sigma_HF[rho0]``, with ``Sigma_HF[rho0]``
+    recorded next to it."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.base = cls._run("base", **_DC)
 
     def _check_reconstruction(self, run, atol):
         s, sigma, green = run
@@ -525,6 +541,226 @@ class TestPhaseB(unittest.TestCase):
                 rtol=0, atol=1e-12, err_msg=name)
         self.assertAlmostEqual(float(so["hf_dc_n0"]), 2 * float(free["hf_dc_n0"]), delta=1e-12)
         self.assertAlmostEqual(float(so["hf_dc_mu0"]), float(free["hf_dc_mu0"]), delta=1e-12)
+
+
+class TestSeeds(_KanamoriCase):
+    """The static part of a seed is measured from the reference of the run
+    that wrote it: a run with another double-counting setting moves it to its
+    own reference, ``static + old - new``, once, before the first iteration.
+    ``IterationMax = 0`` returns the state the loop starts from."""
+
+    _LINE = "sigma_init: static part re-referenced from double counting "
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.off = cls._run("off")[1]
+        cls.on = cls._run("on", **_DC)[1]
+
+    @classmethod
+    def _path(cls, name):
+        return os.path.join(cls.tmp.name, name, "sigma.npz")
+
+    def _start(self, name, seed=None, **kw):
+        return self._run(name, seed=None if seed is None else self._path(seed),
+                         IterationMax=0, **kw)
+
+    def _lines(self, solver):
+        return [m[len(self._LINE):] for m in solver.run_log if m.startswith(self._LINE)]
+
+    def _new(self, run):
+        """The reference of ``run``, checked against one built here."""
+        s, sigma, _ = run
+        ref = self._reference(s, n_target=s.Ncond / 2)
+        np.testing.assert_allclose(sigma["sigma_hf_dc"], ref.sigma, rtol=0, atol=1e-14)
+        self.assertGreater(np.max(np.abs(ref.sigma)), 0.1)
+        return sigma["sigma_hf_dc"]
+
+    def test_off_to_on(self):
+        s, sigma, _ = run = self._start("off_on", "off", **_DC)
+        np.testing.assert_array_equal(sigma["sigma_static"],
+                                      self.off["sigma_static"] - self._new(run))
+        np.testing.assert_array_equal(sigma["sigma_fluct"], self.off["sigma_fluct"])
+        self.assertEqual(s.sigma_static.dtype, np.complex128)
+        self.assertEqual(self._lines(s), ["'none' to 'fll_noninteracting'"])
+
+    def test_on_to_off(self):
+        s, sigma, _ = self._start("on_off", "on")
+        np.testing.assert_array_equal(sigma["sigma_static"],
+                                      self.on["sigma_static"] + self.on["sigma_hf_dc"])
+        np.testing.assert_array_equal(sigma["sigma_fluct"], self.on["sigma_fluct"])
+        self.assertFalse(_DC_MEMBERS & set(sigma))
+        self.assertEqual(self._lines(s), ["'fll_noninteracting' to 'none'"])
+
+    def test_same_setting_keeps_the_seed(self):
+        for name, seed, extra in (("on_on", self.on, _DC), ("off_off", self.off, {})):
+            with self.subTest(name):
+                s, sigma, _ = self._start(name, name.split("_")[0], **extra)
+                for part in ("sigma_static", "sigma_fluct"):
+                    np.testing.assert_array_equal(sigma[part], seed[part])
+                self.assertEqual(self._lines(s), [])
+
+    def test_on_to_on_other_filling(self):
+        old = self._run("on45", filling=0.45, IterationMax=2, **_DC)[1]
+        s, sigma, _ = run = self._start("on45_on40", "on45", **_DC)
+        new = self._new(run)
+        self.assertGreater(np.max(np.abs(old["sigma_hf_dc"] - new)), 1e-2)
+        np.testing.assert_allclose(sigma["sigma_static"],
+                                   old["sigma_static"] + old["sigma_hf_dc"] - new,
+                                   rtol=0, atol=1e-15)
+        self.assertEqual(self._lines(s), ["'fll_noninteracting' to 'fll_noninteracting'"])
+
+    def test_the_converged_state_does_not_depend_on_the_seed(self):
+        s, sigma, _ = self._run("off_on_full", seed=self._path("off"), **_DC)
+        self.assertTrue(s.scf_converged)
+        for part in ("sigma_static", "sigma_fluct"):
+            np.testing.assert_allclose(sigma[part], self.on[part], rtol=0, atol=1e-10)
+
+    def _mean_field(self, s):
+        """``(Delta H (nvol, n, n), H0 + Delta H (nvol, 2 n, 2 n))``."""
+        nvol, n = s.lattice.nvol, s.norb
+        h0 = np.asarray(s.ham_info.ham_trans_q).reshape(nvol, n, n)
+        rho = dc.zero_t_density(h0, tuple(s.lattice.shape), n_target=6.0).density.rho_r
+        delta = self._hf_of(s, rho)
+        return delta, np.array([np.kron(np.eye(2), m) for m in h0 + delta])
+
+    def test_mean_field_seed_under_dc(self):
+        model = self._start("mf_model")[0]
+        delta, h_mod = self._mean_field(model)
+        s, sigma, _ = run = self._start("mf", gi={"trans_mod": h_mod}, **_DC)
+        self.assertGreater(np.max(np.abs(delta)), 0.1)
+        np.testing.assert_allclose(sigma["sigma_static"][0, 0], delta - self._new(run)[0, 0],
+                                   rtol=0, atol=1e-14)
+        self.assertEqual(self._lines(s), ["'none' to 'fll_noninteracting'"])
+        # without the correction the seed is Delta H, as before
+        s, sigma, _ = self._start("mf_none", gi={"trans_mod": h_mod})
+        np.testing.assert_allclose(sigma["sigma_static"][0, 0], delta, rtol=0, atol=1e-14)
+        self.assertEqual(self._lines(s), [])
+        # the same mean field folded into an archive by hwave_sigma_split
+        from hwave.sigma_split import main
+        self._run("total", flex_hartree_fock=False, longitudinal_bond_channels=False,
+                  IterationMax=1, known=("looks divergent",))
+        d = self._dir("split")
+        shape = tuple(int(x) for x in s.lattice.shape)
+        np.savez(os.path.join(d, "tm.npz"), trans_mod=np.fft.fftn(
+            h_mod.reshape(shape + h_mod.shape[1:]), axes=(0, 1, 2)
+        ).reshape(h_mod.shape) / len(h_mod))
+        self.assertEqual(main([self._path("total"), self._path("split"), "--uhfk-trans-mod",
+                               os.path.join(d, "tm.npz"), "--bare-transfer",
+                               os.path.join(self.model, "transfer.dat")]), 0)
+        seed = _load(self._path("split"))
+        self.assertFalse(_DC_MEMBERS & set(seed))
+        np.testing.assert_allclose(seed["sigma_static"][0, 0], delta, rtol=0, atol=1e-13)
+        s, sigma, _ = run = self._start("mf_split", "split", **_DC)
+        np.testing.assert_array_equal(sigma["sigma_static"],
+                                      seed["sigma_static"] - self._new(run))
+
+    def test_sigma_split_static_keeps_the_record(self):
+        """``--static`` from a corrected archive: the record goes with the
+        static part it belongs to; one that has no such place is refused."""
+        from hwave.sigma_split import main
+        d = self._dir("cli")
+
+        def convert(total, static, name):
+            out = os.path.join(d, name)
+            return main([total, out, "--static", static]), out
+
+        def save(name, members):
+            path = os.path.join(d, name)
+            np.savez(path, **members)
+            return path
+        total = {k: v for k, v in self.on.items() if k not in
+                 _DC_MEMBERS | {"sigma_convention", "sigma_static", "sigma_fluct"}}
+        plain = save("total.npz", total)
+        code, out = convert(plain, self._path("on"), "ok.npz")
+        self.assertEqual(code, 0)
+        got = _load(out)
+        for name in sorted(_DC_MEMBERS) + ["sigma_static"]:
+            np.testing.assert_array_equal(got[name], self.on[name], err_msg=name)
+        code, out = convert(plain, self._path("off"), "off.npz")
+        self.assertEqual(code, 0)
+        self.assertFalse(_DC_MEMBERS & set(_load(out)))
+        record = {k: self.on[k] for k in _DC_MEMBERS}
+        half = dict(self.on)
+        del half["hf_double_counting"]
+        for name, tot, static in (
+                ("record in the total archive", save("t2.npz", dict(total, **record)),
+                 self._path("off")),
+                ("record without sigma_static", plain, save("s2.npz", dict(
+                    total, sigma=self.on["sigma_static"], **record))),
+                ("incomplete record", plain, save("s3.npz", half))):
+            with self.subTest(name):
+                with self.assertLogs(level="ERROR") as cm:
+                    code, out = convert(tot, static, "refused.npz")
+                self.assertEqual(code, 1)
+                self.assertFalse(os.path.exists(out))
+                self.assertIn("double-counting record", "".join(cm.output))
+
+    def test_ir_seed_carries_rereferenced_static(self):
+        try:
+            import sparse_ir  # noqa: F401
+        except ImportError:
+            self.skipTest("sparse-ir not installed")
+        ir = dict(matsubara_basis="ir", ir_wmax=10.0, ir_tol=1e-10, write_densified=False)
+        for name, extra in (("ir_on", _DC), ("ir_off", {})):
+            with self.subTest(name):
+                seed = self._run(name, **ir, **extra)[1]
+                s, sigma, _ = run = self._start(name + "_t03", name, T=0.3, **ir, **_DC)
+                self.assertNotEqual(list(seed["ir_freq_n"]), list(s._ir_axF.freq_n))
+                new = self._new(run)
+                np.testing.assert_array_equal(
+                    sigma["sigma_static"],
+                    seed["sigma_static"] - (0 if extra else new))
+                self.assertEqual(len(self._lines(s)), 0 if extra else 1)
+
+    def test_bond_gate_seed(self):
+        from tests import test_flex_bond_gate as bg
+
+        def run(name, seed=None, **param):
+            s, _ = bg._flex(dict(param, Nmat=32), mixing="anderson")
+            self.assertTrue(s.longitudinal_bond_channels)
+            gi = {} if seed is None else s.read_init(
+                {"path_to_input": "", "sigma_init": self._path(seed)})
+            before = {k: np.array(v) for k, v in vars(
+                gi.get("sigma_init_envelope", object)).items() if k.startswith("sigma")}
+            out = self._finish(s, self._dir(name), gi)
+            for k, v in before.items():       # the loaded seed is not modified
+                np.testing.assert_array_equal(getattr(gi["sigma_init_envelope"], k), v)
+            return out
+        seed = run("bond_off", IterationMax=2, EPS=12)[1]
+        s, sigma, _ = started = run("bond_on", "bond_off", IterationMax=0, EPS=12, **_DC)
+        np.testing.assert_array_equal(sigma["sigma_static"],
+                                      seed["sigma_static"] - self._new(started))
+        np.testing.assert_array_equal(sigma["sigma_fluct"], seed["sigma_fluct"])
+        self.assertEqual(self._lines(s), ["'none' to 'fll_noninteracting'"])
+
+    def test_malformed_record_refused(self):
+        path = os.path.join(self.tmp.name, "bad.npz")
+        no_scheme = {k: v for k, v in self.on.items() if k != "hf_double_counting"}
+        no_static = {k: v for k, v in self.on.items() if k != "sigma_static"}
+        shape = dict(self.on, sigma_hf_dc=self.on["sigma_hf_dc"][:, :, :-1])
+        for members, member in ((no_scheme, "hf_double_counting"), (shape, "sigma_hf_dc"),
+                                (no_static, "sigma_static")):
+            with self.subTest(member):
+                np.savez(path, **members)
+                with mock.patch("hwave.solver.flex.FLEX.solve",
+                                side_effect=AssertionError("solved")):
+                    with self.assertRaises(ValueError) as cm:
+                        self._run("bad_" + member, seed=path, **_DC)
+                self.assertIn(path, str(cm.exception))
+                self.assertIn(member, str(cm.exception))
+
+    def test_no_seed_unchanged(self):
+        s, sigma, _ = self._start("no_seed", **_DC)
+        self.assertFalse(np.any(sigma["sigma_static"]))
+        self.assertEqual(self._lines(s), [])
+
+    def test_a_second_solve_does_not_reuse_the_seed(self):
+        s, _, _ = self._start("first", "off", **_DC)
+        self.assertEqual(len(self._lines(s)), 1)
+        _, sigma, _ = self._finish(s, self._dir("second"))
+        self.assertFalse(np.any(sigma["sigma_static"]))
+        self.assertEqual(self._lines(s), [])
 
 
 if __name__ == "__main__":

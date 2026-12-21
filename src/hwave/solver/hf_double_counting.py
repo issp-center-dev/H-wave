@@ -135,6 +135,28 @@ def build(scheme, H0_k, shape, hf_map: Callable, *, n_target=None, mu=None) -> O
                           n0=float(zt.density.n_per_spin))
 
 
+#: the members of a self-energy archive that hold the record
+RECORD_MEMBERS = ("hf_double_counting", "sigma_hf_dc", "hf_dc_mu0", "hf_dc_n0")
+
+
+def record_members(record) -> dict:
+    """The archive members of ``record``; empty for ``None``."""
+    if record is None:
+        return {}
+    return dict(hf_double_counting=record.scheme, sigma_hf_dc=record.sigma,
+                hf_dc_mu0=np.float64(record.mu0), hf_dc_n0=np.float64(record.n0))
+
+
+def refuse_record_without_static(data, path):
+    """The record says from which reference ``sigma_static`` is measured: an
+    archive holding any of its members without ``sigma_static`` is refused."""
+    for name in RECORD_MEMBERS:
+        if name in data:
+            raise ValueError(
+                "{}: the double-counting record (member {}) is present without the "
+                "sigma_static it belongs to".format(path, name))
+
+
 def read_record(data, path, expected_shape) -> Optional[DoubleCounting]:
     """The record from an npz mapping, or ``None`` when absent. Every
     malformed member (wrong type, shape, non-finite, unreadable) raises

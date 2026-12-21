@@ -1770,3 +1770,48 @@ def test_config_fingerprint_shape_key_case(tmp_path):
     base["mode"]["param"]["cellshape"] = [2, 2, 1]
     with pytest.raises(ValueError, match="more than once"):
         ts.config_fingerprint(base, False, base_dir=str(tmp_path))
+
+
+def test_resume_with_hf_double_counting(tmp_path):
+    """A Hartree-Fock FLEX ladder with the double-counting correction,
+    interrupted after its first rung: the resumed rung starts from the first
+    rung's static part, which has the same T = 0 reference, unchanged."""
+    from unittest import mock
+    import hwave.qlms
+    from hwave.solver import flex_mixing
+    from tests import test_flex_hf_ir as ir
+    d = str(tmp_path)
+    base = ir.TestIrHfTsweep()._base(d, {
+        "matsubara_basis": "uniform", "flex_hf_double_counting": "fll_noninteracting"})
+    base["mode"]["param"].pop("Matsubara_Basis")
+    base["mode"]["param"]["longitudinal_bond_channels"] = False
+    real, calls = hwave.qlms.run, []
+
+    def interrupted(*args, **kw):
+        calls.append(1)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return real(*args, **kw)
+    with mock.patch.object(hwave.qlms, "run", interrupted):
+        with pytest.raises(KeyboardInterrupt):
+            ts.run(copy.deepcopy(base), base_dir=d)
+    assert len(calls) == 2
+
+    starts = []
+
+    class Recorded(flex_mixing.SplitState):
+        def __init__(self, *args, **kw):
+            super().__init__(*args, **kw)
+            starts.append(np.array(self.static))
+    with mock.patch.object(flex_mixing, "SplitState", Recorded):
+        rows = ts.run(copy.deepcopy(base), base_dir=d, resume=True)
+    assert [r["status"] for r in rows] == ["ok", "ok"]
+    archives = []
+    for rung in ("000_T0.5", "001_T0.4"):
+        with np.load(os.path.join(d, "sweep", rung, "output", "sigma.npz")) as z:
+            archives.append({k: z[k] for k in z.files})
+    first, second = archives
+    assert str(first["hf_double_counting"]) == "fll_noninteracting"
+    assert np.max(np.abs(first["sigma_static"])) > 1e-6
+    np.testing.assert_array_equal(starts[0], first["sigma_static"])
+    np.testing.assert_array_equal(second["sigma_hf_dc"], first["sigma_hf_dc"])
