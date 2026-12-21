@@ -3190,6 +3190,14 @@ spin-orbital bond archive (``longitudinal_bond.npz``,
 - the copies ``prov_*`` of the band and interaction input, and the realized
   state ``state_*``.
 
+The archives of a FLEX run with ``flex_hf_double_counting`` other than
+``"none"`` also carry the double-counting correction,
+``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0`` and ``hf_dc_n0``
+(:ref:`flex_hf_double_counting_tutorial`), and its digest ``fp_hf_dc``. The
+gap archives do not. ``hwave_sc`` checks that these five members are
+complete and agree with each other; the setting itself is not compared with
+anything in the input of ``hwave_sc``.
+
 The gap archive of a bond-resolved run (``producer_stage =
 "sc_so_bond_static"``, :ref:`sc_so_bond_static`) records ``fp_capability =
 "so_bond"`` and, as ``fp_resolved_topology``, the digest of its resolved
@@ -3258,7 +3266,9 @@ The check then runs in two steps.
      order; a string of any width) and shape; the digests are 64 lowercase
      hexadecimal characters; ``fp_capability`` and
      ``fp_resolved_topology`` agree with the stage; the duplicated fields
-     agree (``beta`` = ``state_beta``, ``nmat`` = ``state_nmat``); and the
+     agree (``beta`` = ``state_beta``, ``nmat`` = ``state_nmat``); the
+     members of a double-counting correction are present all together or not
+     at all, and ``fp_hf_dc`` matches them; and the
      recorded density residual is consistent and at most
      :math:`10^{-8}\max(1, |t|)` electrons per cell (:math:`t` the target).
    - *Payload members and markers.* The payload of the kind is present

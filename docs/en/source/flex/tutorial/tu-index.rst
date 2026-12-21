@@ -447,7 +447,9 @@ converge):
   ``flex_hartree_fock = true`` also its two components ``sigma_static`` and
   ``sigma_fluct``, the marker ``sigma_convention = "split"`` and the
   convergence provenance; see :ref:`flex_bond_hf_tutorial`, and
-  :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>` for the files of such a run on the IR basis). Under
+  :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>` for the files of such a run on the IR basis; with a
+  double-counting correction also the four members of
+  :ref:`flex_hf_double_counting_tutorial`). Under
   ``calc_scheme = "general"`` it also records ``flex_second_order`` and
   ``flex_second_order_schema``.
 - ``green.npz``: Dressed Green's function :math:`G(\mathbf{k}, i\omega_n)`
@@ -1073,7 +1075,9 @@ FLEX is spin-free.
 ``flex_hartree_fock = true`` carries the split components and seeds a new
 run as stored (``[file.input] sigma_init``; only the projection of
 ``flex_sigma_hermitian_projection`` is applied, which changes a converged
-archive at rounding level). Remove (or comment
+archive at rounding level; when the two runs differ in
+``flex_hf_double_counting``, or in its reference, the static part is
+re-referenced, see :ref:`flex_hf_double_counting_tutorial`). Remove (or comment
 out) ``trans_mod`` and ``green_init`` from ``[file.input]`` in that case:
 the archive already contains the static part, and a mean field given at
 the same time is refused. A ``sigma.npz`` from a run without
@@ -1265,6 +1269,115 @@ self-energy, as on the uniform grid.
    shows quasiparticle damping, while the
    :math:`1/\omega_n` tail at high frequencies indicates
    Fermi liquid behavior.
+
+
+.. _flex_hf_double_counting_tutorial:
+
+Double-counting correction of the Hartree-Fock term
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A band taken from a density-functional calculation already contains a mean
+field of the electron-electron interaction. A run with ``flex_hartree_fock
+= true`` adds the full Hartree-Fock self-energy on top of it, so that part
+of the interaction is counted twice. In a multi-orbital model this can shift
+the orbitals against each other and change their occupations and the Fermi
+surface; a shift common to all orbitals is absorbed by the chemical potential
+at fixed filling. The key ``flex_hf_double_counting`` subtracts a
+Hartree-Fock reference:
+
+.. code-block:: toml
+
+   [mode]
+     mode = "FLEX"
+     calc_scheme = "general"
+   [mode.param]
+     T = 0.02
+     filling = 0.35
+     CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
+     Nmat = 1024
+     flex_hartree_fock = true
+     flex_hf_double_counting = "fll_noninteracting"   # default: "none"
+
+The static part of the self-energy is then
+
+.. math::
+
+   \Sigma_{\rm static}(\mathbf{k}) =
+   \Sigma_{\rm HF}[\rho[G]](\mathbf{k}) - \Sigma_{\rm HF}[\rho_0](\mathbf{k}),
+
+where both terms contain every interaction term of the run and are built in
+the same way. :math:`\rho[G]` is the equal-time density of the dressed Green
+function and is updated in every iteration; :math:`\rho_0` is computed once,
+before the first iteration. The fluctuation part :math:`\Sigma_{\rm fluct}`
+has no correction of its own. The key works on the uniform grid and on the
+IR basis, with ``longitudinal_bond_channels = true``, and with
+``enable_spin_orbital = true``. The default ``"none"`` changes nothing.
+
+*The reference density.* :math:`\rho_0` is the :math:`T = 0` density matrix
+of the bare band :math:`H_0(\mathbf{k})` of the input:
+
+- It is taken at the filling of the run. If the Fermi level lies inside a
+  degenerate shell (levels equal within about :math:`10^{-10}`), the
+  electrons left for that shell are shared equally by its states, so
+  :math:`\rho_0` does not single out one of them.
+- With ``calc_mu = false`` it is taken at the given ``mu`` instead: levels
+  below ``mu`` are filled, and a level at ``mu`` is half filled. Its electron
+  number is then that of the bare band, not that of the dressed solution.
+- It is evaluated on the :math:`\mathbf{k}` mesh of the run (``CellShape``)
+  and therefore depends on it, most visibly for a metal on a coarse mesh.
+  Check the convergence with ``CellShape``, and compare runs on the same
+  mesh.
+- :math:`H_0` includes an ``Extern`` (Zeeman) field when one is given, which
+  the Hartree-Fock FLEX accepts with ``enable_spin_orbital = true`` only; the
+  same holds for a field written as on-site ``Transfer`` rows.
+  :math:`\rho_0` is then polarized by the field, and the first-order
+  Hartree-Fock enhancement of the response to the field is partly removed.
+  Keep this in mind when you compare such a run with one without the
+  correction.
+
+The log reports the reference in one line::
+
+   flex_hf_double_counting = fll_noninteracting: T = 0 reference mu0 = ..., N0 = ..., max|Sigma_HF[rho0]| = ...
+
+*Reading the result.* ``sigma.npz`` holds the subtracted matrix, so the full
+Hartree-Fock self-energy is recovered as
+:math:`\Sigma_{\rm HF}[\rho[G]]` = ``sigma_static + sigma_hf_dc``:
+
+.. code-block:: python
+
+   import numpy as np
+   d = np.load("output/sigma.npz")
+   print(d["hf_double_counting"], d["hf_dc_mu0"], d["hf_dc_n0"])
+   sigma_hf = d["sigma_static"] + d["sigma_hf_dc"]    # (1, 1, nvol, n, n)
+
+The members are listed under :ref:`sigma.npz <flex_sigma_npz>`. A file
+without them was written without the correction.
+
+*Seeds.* The spin-free run takes its initial static self-energy from
+``sigma_init``, ``trans_mod`` or ``green_init`` (a spin-orbital run accepts
+none of them), and brings it to its own reference:
+
+- ``sigma_init``: the matrix recorded in the file, if any, is added and the
+  matrix of the new run, if any, is subtracted. A file written with the
+  correction can thus seed a run without it, and the other way round, and a
+  change of the reference (for example of the filling) is followed as well.
+  Only the static part is changed, and the log then says ``seed: static part
+  re-referenced from double counting ... to ...``.
+- ``trans_mod`` and ``green_init``: the mean field carries no reference, so
+  :math:`\Sigma_{\rm HF}[\rho_0]` is subtracted from it.
+- ``sigma_init_on_error = "zero"`` drops only the fluctuation part of the
+  seed; the re-referenced static part is kept.
+- ``hwave_sigma_split total.npz seed.npz --static static.npz`` copies the
+  members of ``static.npz`` into the new seed, so it is treated like the file
+  the static part came from. Seeds made with ``--zero-static`` or
+  ``--uhfk-trans-mod`` carry no members and count as uncorrected.
+- A run without ``flex_hartree_fock`` that is seeded with a corrected file
+  starts from the total self-energy of that file, as from any split file. Only
+  the starting point is affected.
+
+A file with only one of ``hf_double_counting`` and ``sigma_hf_dc``, with a
+malformed member, or without the ``sigma_static`` they belong to is refused.
 
 
 .. _flex_so_bond_tutorial:
@@ -2807,6 +2920,11 @@ spin-block modes :math:`x, y`, :math:`S_z = +1/2` for :math:`x < N`) is
        "so_bond"``, ``fp_resolved_topology``, ``delta_r``, ``reverse``,
        ``slot_convention``, ``max_shells``, and ``fp_green`` and
        ``state_*`` of the final state
+   * - ``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0``,
+       ``hf_dc_n0``, ``fp_hf_dc``
+     - only with ``flex_hf_double_counting`` other than ``"none"``: the
+       double-counting correction of the run
+       (:ref:`sigma.npz <flex_sigma_npz>`) and its digest
    * - ``rpa_past_pole``, ``rpa_pole_indicator_spinful``,
        ``rpa_pole_q_spinful``
      - only past the pole (*Pole check* above)
@@ -3581,6 +3699,8 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
   nvol, |P|, |P|)``, unless ``[file.output] chi_full = true``; see
   :ref:`rpa_chiq_pair_space`.
 
+.. _flex_sigma_npz:
+
 ``sigma.npz``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3603,6 +3723,21 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
   declares an off-site row that is not symmetric under :math:`R \to -R` on
   the ``CellShape`` grid (see :ref:`the note on the interaction definition
   file page <rpa_interaction_orientation>`), and accepted otherwise.
+- ``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0`` and ``hf_dc_n0``:
+  written only by a run with ``flex_hf_double_counting`` other than
+  ``"none"`` (see :ref:`flex_hf_double_counting_tutorial`):
+
+  - ``hf_double_counting``: the scheme, the string ``"fll_noninteracting"``.
+  - ``sigma_hf_dc``: the matrix :math:`\Sigma_{\rm HF}[\rho_0](\mathbf{k})`
+    subtracted from ``sigma_static``, complex, with the shape of
+    ``sigma_static``, ``(1, 1, nvol, n, n)``.
+  - ``hf_dc_mu0``: the Fermi level of the reference density (float): the
+    middle of the gap between the highest filled and the lowest empty level
+    of the mesh, the energy of a partly filled level, or ``mu`` with
+    ``calc_mu = false``.
+  - ``hf_dc_n0``: the number of occupied states of the reference density
+    (float), summed over the wave vectors and orbitals: of one spin in a
+    spin-free run, of both spins in a spin-orbital run.
 
 .. note::
 
@@ -3677,6 +3812,12 @@ contents of its chi0q/chiq are described in :ref:`flex_so_bond_tutorial`
   :ref:`sc_so_archive_checks`. An archive of an earlier version, which has
   no ``fingerprint_version`` or version 1, is refused by ``hwave_sc`` and has
   to be regenerated by a run of this version.
+- With ``flex_hf_double_counting`` other than ``"none"`` each of these
+  archives also carries the four members ``hf_double_counting``,
+  ``sigma_hf_dc``, ``hf_dc_mu0`` and ``hf_dc_n0`` of
+  :ref:`sigma.npz <flex_sigma_npz>`, and ``fp_hf_dc``, the SHA-256 digest of
+  the scheme and the matrix. The bond archive (:ref:`flex_so_bond_archive`)
+  carries them too.
 - The susceptibility is a single spinful channel, written to ``chiq.npz`` as
   ``chiq`` with shape ``(nmat, nvol, nd, nd, nd, nd)``, ``chi_convention =
   "spin_orbital"``, ``chi_orbital_layout = "acbd"`` and ``index_convention =
@@ -3756,6 +3897,8 @@ With ``enable_spin_orbital = true`` the FLEX solver accepts the Extern route
 spin-orbital RPA and ``hwave_sc`` accept it too. Without
 ``enable_spin_orbital``, ``flex_hartree_fock = true`` still refuses an
 external field.
+With ``flex_hf_double_counting`` the reference density contains the field;
+see :ref:`flex_hf_double_counting_tutorial`.
 
 The output files of a run without ``enable_spin_orbital`` can also be used
 as input for the Eliashberg equation solver (``hwave_sc``) to analyze

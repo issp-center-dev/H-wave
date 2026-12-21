@@ -419,7 +419,8 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 - ``sigma.npz``: 自己エネルギー\ :math:`\Sigma(\mathbf{k}, i\omega_n)`\ （``flex_hartree_fock = true``
   では2つの成分\ ``sigma_static``\ ・\ ``sigma_fluct``\ 、マーカー\ ``sigma_convention = "split"``\ 、
   収束の来歴も含みます。:ref:`flex_bond_hf_tutorial`\ 、IR 基底上のこのような計算のファイルは
-  :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照）。
+  :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照。二重計数補正を使うと
+  :ref:`flex_hf_double_counting_tutorial`\ の4つのメンバーも加わります）。
   ``calc_scheme = "general"``\ では\ ``flex_second_order``\ と
   ``flex_second_order_schema``\ も記録されます
 - ``green.npz``: ドレスドグリーン関数\ :math:`G(\mathbf{k}, i\omega_n)`
@@ -963,7 +964,9 @@ UHFk 解から始まり、Hartree-Fock 項が二重に数えられることは�
 *以前の計算から再開する。* ``flex_hartree_fock = true``\ で出力された\ ``sigma.npz``\ は
 分割成分を含み、そのまま新しい計算の初期値になります（``[file.input] sigma_init``\ 。
 ``flex_sigma_hermitian_projection``\ の射影のみが適用され、収束したアーカイブは丸め誤差の
-範囲でしか変わりません）。
+範囲でしか変わりません。2つの計算で\ ``flex_hf_double_counting``\ の設定またはその基準が
+異なる場合は、静的部分の基準が取り直されます。\ :ref:`flex_hf_double_counting_tutorial`\ を
+参照）。
 その場合は\ ``[file.input]``\ の\ ``trans_mod``\ と\ ``green_init``\ を削除（またはコメント
 アウト）してください。アーカイブは既に静的部分を含むため、同時に平均場を渡すと拒否されます。
 ``flex_hartree_fock``\ なしの計算の\ ``sigma.npz``\ （や手作りの全自己エネルギー）は
@@ -1130,6 +1133,107 @@ IR ノード上に置かれ、静的部分\ :math:`\Sigma_{\rm HF}[\rho]`\ は I
    虚部\ :math:`\mathrm{Im}\,\Sigma(i\omega_n) < 0`\ は
    準粒子のダンピングを示し、高周波数での
    :math:`1/\omega_n`\ テイルはフェルミ液体的振る舞いを示します。
+
+
+.. _flex_hf_double_counting_tutorial:
+
+Hartree-Fock 項の二重計数補正
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+密度汎関数計算から得たバンドは、電子間相互作用の平均場を既に含んでいます。
+``flex_hartree_fock = true``\ の計算はその上に Hartree-Fock 自己エネルギーの全体を加える
+ので、相互作用のその部分が二重に数えられます。多軌道模型では、これによって軌道どうしの
+相対的な準位がずれ、軌道の占有数やフェルミ面が変わることがあります（すべての軌道に共通の
+ずれは、フィリング一定のもとで化学ポテンシャルに吸収されます）。
+``flex_hf_double_counting``\ は、Hartree-Fock の基準を差し引くキーです。
+
+.. code-block:: toml
+
+   [mode]
+     mode = "FLEX"
+     calc_scheme = "general"
+   [mode.param]
+     T = 0.02
+     filling = 0.35
+     CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
+     Nmat = 1024
+     flex_hartree_fock = true
+     flex_hf_double_counting = "fll_noninteracting"   # デフォルトは "none"
+
+このとき自己エネルギーの静的部分は
+
+.. math::
+
+   \Sigma_{\rm static}(\mathbf{k}) =
+   \Sigma_{\rm HF}[\rho[G]](\mathbf{k}) - \Sigma_{\rm HF}[\rho_0](\mathbf{k})
+
+になります。どちらの項も計算のすべての相互作用項を含み、同じ方法で組み立てられます。
+:math:`\rho[G]`\ はドレスドグリーン関数の等時刻密度で、反復ごとに更新されます。
+:math:`\rho_0`\ は最初の反復の前に一度だけ計算されます。ゆらぎの部分
+:math:`\Sigma_{\rm fluct}`\ に対する補正はありません。このキーは、一様格子と IR 基底、
+``longitudinal_bond_channels = true``\ 、\ ``enable_spin_orbital = true``\ のいずれでも
+使えます。デフォルトの\ ``"none"``\ では何も変わりません。
+
+*基準の密度。*  :math:`\rho_0`\ は、入力の裸のバンド\ :math:`H_0(\mathbf{k})`\ の
+:math:`T = 0`\ の密度行列です。
+
+- 計算のフィリングで求めます。フェルミ準位が縮退した準位の組の中にある場合
+  （およそ\ :math:`10^{-10}`\ 以内で等しい準位）、その組に残る電子は組の状態に等しく
+  分配されるので、\ :math:`\rho_0`\ が特定の状態だけを選ぶことはありません。
+- ``calc_mu = false``\ では、代わりに与えられた\ ``mu``\ で求めます。\ ``mu``\ より下の
+  準位は満たされ、\ ``mu``\ にある準位は半分だけ満たされます。このときの電子数は裸の
+  バンドのもので、相互作用を含む解の電子数ではありません。
+- 計算の\ :math:`\mathbf{k}`\ メッシュ（\ ``CellShape``\ ）上で評価するため、メッシュに
+  依存します。粗いメッシュの金属で特に目立ちます。\ ``CellShape``\ に対する収束を確認し、
+  計算どうしは同じメッシュで比べてください。
+- :math:`H_0`\ は、\ ``Extern``\ （ゼーマン）磁場を与えた場合はそれを含みます
+  （Hartree-Fock FLEX が\ ``Extern``\ を受け付けるのは\ ``enable_spin_orbital = true``\ の
+  ときだけです）。オンサイトの\ ``Transfer``\ の行として書いた磁場も同じです。このとき
+  :math:`\rho_0`\ は磁場で偏極しているので、磁場応答の1次の Hartree-Fock 増強の一部が
+  取り除かれます。補正なしの計算と比べるときは注意してください。
+
+ログには基準が1行で出力されます::
+
+   flex_hf_double_counting = fll_noninteracting: T = 0 reference mu0 = ..., N0 = ..., max|Sigma_HF[rho0]| = ...
+
+*結果の読み方。*  ``sigma.npz``\ には差し引いた行列が保存されるので、Hartree-Fock
+自己エネルギーの全体は\ :math:`\Sigma_{\rm HF}[\rho[G]]`\ =
+``sigma_static + sigma_hf_dc``\ で復元できます。
+
+.. code-block:: python
+
+   import numpy as np
+   d = np.load("output/sigma.npz")
+   print(d["hf_double_counting"], d["hf_dc_mu0"], d["hf_dc_n0"])
+   sigma_hf = d["sigma_static"] + d["sigma_hf_dc"]    # (1, 1, nvol, n, n)
+
+メンバーの一覧は\ :ref:`sigma.npz <flex_sigma_npz>`\ にあります。これらのないファイルは、
+補正なしで書き出されたものです。
+
+*初期値。*  スピンフリーの計算は、静的自己エネルギーの初期値を\ ``sigma_init``\ 、
+``trans_mod``\ 、\ ``green_init``\ のいずれかから受け取り（スピン軌道モードの計算はどれも
+受け付けません）、それを自分の基準に合わせます。
+
+- ``sigma_init``: ファイルに記録された行列があればそれを足し、新しい計算の行列があれば
+  それを引きます。したがって、補正ありで書き出したファイルを補正なしの計算の初期値に
+  することも、その逆もできます。基準の変更（たとえばフィリングの変更）にも対応します。
+  変わるのは静的部分だけで、そのときログに\ ``seed: static part re-referenced from double
+  counting ... to ...``\ と出ます。
+- ``trans_mod``\ と\ ``green_init``: 平均場は基準を持たないので、そこから
+  :math:`\Sigma_{\rm HF}[\rho_0]`\ を引きます。
+- ``sigma_init_on_error = "zero"``\ が落とすのは初期値のゆらぎの部分だけで、基準を合わせた
+  静的部分は残ります。
+- ``hwave_sigma_split total.npz seed.npz --static static.npz``\ は、\ ``static.npz``\ の
+  メンバーを新しい初期値ファイルに写すので、静的部分の元のファイルと同じように扱われます。
+  ``--zero-static``\ と\ ``--uhfk-trans-mod``\ で作ったファイルはこれらのメンバーを持たず、
+  補正なしとして扱われます。
+- ``flex_hartree_fock``\ を使わない計算に補正ありのファイルを与えると、ほかの分割形式の
+  ファイルと同じく、そのファイルの全自己エネルギーから始まります。影響を受けるのは
+  出発点だけです。
+
+``hf_double_counting``\ と\ ``sigma_hf_dc``\ の片方しかないファイル、メンバーが不正な
+ファイル、対応する\ ``sigma_static``\ がないファイルは拒否されます。
 
 
 .. _flex_so_bond_tutorial:
@@ -2568,6 +2672,10 @@ to skip that pass.``\ で終わります。\ ``longitudinal_bond_output_full = f
        ``fp_resolved_topology``\ 、\ ``delta_r``\ 、\ ``reverse``\ 、
        ``slot_convention``\ 、\ ``max_shells``\ 、および最終状態の\ ``fp_green``\ と
        ``state_*``
+   * - ``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、
+       ``hf_dc_n0``\ 、\ ``fp_hf_dc``
+     - ``flex_hf_double_counting``\ が\ ``"none"``\ 以外のときだけ。計算の二重計数補正
+       （\ :ref:`sigma.npz <flex_sigma_npz>`\ ）とそのダイジェスト
    * - ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_spinful``\ 、
        ``rpa_pole_q_spinful``
      - 極を超えたときだけ（上の「極の検査」）
@@ -3335,6 +3443,8 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
   ``(nmat, nvol, |P|, |P|)``\ で書き出します。\ :ref:`rpa_chiq_pair_space`\ を参照
   してください。
 
+.. _flex_sigma_npz:
+
 ``sigma.npz``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3355,6 +3465,20 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
   （\ :ref:`相互作用定義ファイルのページの注意 <rpa_interaction_orientation>`\ を参照）、
   このキーを持たない、またはより古い値を持つ\ ``sigma_init``\ の種は拒否され、
   それ以外の場合は受理されます。
+- ``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``:
+  ``flex_hf_double_counting``\ が\ ``"none"``\ 以外の計算だけが書き出します
+  （\ :ref:`flex_hf_double_counting_tutorial`\ を参照）。
+
+  - ``hf_double_counting``: 補正の方式。文字列\ ``"fll_noninteracting"``\ 。
+  - ``sigma_hf_dc``: ``sigma_static``\ から差し引いた行列
+    :math:`\Sigma_{\rm HF}[\rho_0](\mathbf{k})`\ 。複素数で、形状は\ ``sigma_static``\ と
+    同じ\ ``(1, 1, nvol, n, n)``\ です。
+  - ``hf_dc_mu0``: 基準の密度のフェルミ準位（浮動小数点数）。メッシュ上の最高占有準位と
+    最低非占有準位の中点、部分的に占有された準位のエネルギー、または
+    ``calc_mu = false``\ のときの\ ``mu``\ です。
+  - ``hf_dc_n0``: 基準の密度の占有状態数（浮動小数点数）。波数と軌道についての和で、
+    スピンフリーの計算では片方のスピン、スピン軌道モードの計算では両方のスピンの
+    数です。
 
 .. note::
 
@@ -3426,6 +3550,11 @@ chi0q/chiq のチャネル 0 の内容は\ :ref:`flex_so_bond_tutorial`\ （「�
   状態）を持ちます。\ :ref:`sc_so_archive_checks`\ を参照してください。以前のバージョンの
   アーカイブ（\ ``fingerprint_version``\ がないか version 1）は\ ``hwave_sc``\ が拒否する
   ので、このバージョンの計算で作り直す必要があります。
+- ``flex_hf_double_counting``\ が\ ``"none"``\ 以外の計算では、これらのアーカイブはどれも、
+  :ref:`sigma.npz <flex_sigma_npz>`\ の4つのメンバー\ ``hf_double_counting``\ 、
+  ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``\ と、方式と行列の SHA-256
+  ダイジェスト\ ``fp_hf_dc``\ も持ちます。ボンドのアーカイブ
+  （\ :ref:`flex_so_bond_archive`\ ）も同じです。
 - 感受率は1つのスピンフルなチャネルで、\ ``chiq.npz``\ に\ ``chiq``\ として書き出されます。
   形状は\ ``(nmat, nvol, nd, nd, nd, nd)``\ で、\ ``chi_convention = "spin_orbital"``\ 、
   ``chi_orbital_layout = "acbd"``\ 、\ ``index_convention = "spin_block"``\ を伴います。
@@ -3497,6 +3626,8 @@ FLEX を実行し直してください。
 （スピン軌道モードの FLEX には\ ``flex_hartree_fock = true``\ が必要です）。スピン軌道
 モードの RPA と\ ``hwave_sc``\ も受け付けます。\ ``enable_spin_orbital``\ を使わない場合、
 ``flex_hartree_fock = true``\ は引き続き外場を拒否します。
+``flex_hf_double_counting``\ を使うと、基準の密度は磁場を含みます。
+:ref:`flex_hf_double_counting_tutorial`\ を参照してください。
 
 ``enable_spin_orbital``\ を使わない計算の出力ファイルはEliashberg方程式ソルバー
 (``hwave_sc``) の入力としても使用できます。詳細は\ :doc:`/rpa/tutorial/sc-index`\ を参照してください。

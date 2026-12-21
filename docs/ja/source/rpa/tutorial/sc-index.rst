@@ -2959,6 +2959,13 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
   ``fp_resolved_topology``\ （リテラル\ ``"none:onsite"``\ ）;
 - バンドと相互作用の入力の写し\ ``prov_*``\ と、実現した状態\ ``state_*``\ 。
 
+``flex_hf_double_counting``\ が\ ``"none"``\ 以外の FLEX 計算のアーカイブは、二重計数補正
+``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``
+（\ :ref:`flex_hf_double_counting_tutorial`\ ）とそのダイジェスト\ ``fp_hf_dc``\ も
+持ちます。ギャップのアーカイブは持ちません。\ ``hwave_sc``\ は、この5つのメンバーが揃って
+いて互いに一致することを検査します。設定そのものを\ ``hwave_sc``\ の入力と比べることは
+ありません。
+
 ボンド分解した計算（\ :ref:`sc_so_bond_static`\ ）のギャップのアーカイブ
 （\ ``producer_stage = "sc_so_bond_static"``\ ）は\ ``fp_capability = "so_bond"``\ と、
 ``fp_resolved_topology``\ として分解したボンドチャネルのダイジェストを記録し、
@@ -3024,7 +3031,8 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
      存在すること、ダイジェストが 64 文字の小文字 16 進数であること、
      ``fp_capability``\ と\ ``fp_resolved_topology``\ が段階と一致すること、重複する
      フィールドが一致すること（\ ``beta`` = ``state_beta``\ 、\ ``nmat`` =
-     ``state_nmat``\ ）、記録された密度の残差が整合し、1セルあたり
+     ``state_nmat``\ ）、二重計数補正のメンバーがすべて揃っているか一つもなく、
+     ``fp_hf_dc``\ がそれと一致すること、記録された密度の残差が整合し、1セルあたり
      :math:`10^{-8}\max(1, |t|)`\ 電子以下であること（\ :math:`t`\ は目標値）。
    - *本体のメンバーとマーカー。*\ その種類の本体（下の表）が、マーカー
      ``index_convention``\ と\ ``spin_orbital = True``\ とともに存在すること。

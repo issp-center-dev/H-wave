@@ -816,8 +816,15 @@ that has no effect under the current settings.
   :math:`T = 0` equal-time density of the bare band at the filling of the
   run and on the :math:`k` mesh of the run. With ``calc_mu = false`` the
   chemical potential is fixed, and :math:`\rho_0` is the :math:`T = 0`
-  density at that chemical potential. Because :math:`\rho_0` is evaluated
-  on the :math:`k` mesh of the run, it depends on that mesh. Requires
+  density at that chemical potential. A degenerate shell at the Fermi level
+  shares its electrons equally. Because :math:`\rho_0` is evaluated
+  on the :math:`k` mesh of the run, it depends on that mesh. ``sigma.npz``
+  gains the members ``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0``
+  and ``hf_dc_n0``, and
+  :math:`\Sigma_{\mathrm{HF}}[\rho[G]]` = ``sigma_static + sigma_hf_dc``.
+  The static part of a seed is brought to the reference of the run. See
+  :ref:`flex_hf_double_counting_tutorial` for the seeds, an external field
+  and an example. Requires
   ``flex_hartree_fock = true``; any other value, or a non-string value, is
   refused.
 
@@ -1552,7 +1559,9 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   ``sigma.npz`` written by such a run (``sigma_convention = "split"``,
   carrying ``sigma_static`` and ``sigma_fluct``) is accepted, the two
   components seed the loop as stored (apart from the projection of
-  ``flex_sigma_hermitian_projection``), and a mean field
+  ``flex_sigma_hermitian_projection``, and from the static part when the
+  double-counting correction of the file and of the run differ, see
+  :ref:`flex_hf_double_counting_tutorial`), and a mean field
   (``trans_mod`` / ``green_init``) given at the same time is refused; a
   legacy or ``"total"`` archive is converted with ``hwave_sigma_split``
   (see :ref:`flex_bond_hf`). On the IR basis (``matsubara_basis = "ir"``)

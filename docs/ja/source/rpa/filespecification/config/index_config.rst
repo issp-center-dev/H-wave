@@ -717,9 +717,15 @@ TOML形式
   計算の充填率と計算の :math:`k`\ メッシュにおける、裸のバンドの
   :math:`T = 0`\ の等時刻密度です。\ ``calc_mu = false``\ では化学
   ポテンシャルが固定され、:math:`\rho_0`\ はその化学ポテンシャルでの
-  :math:`T = 0`\ の密度になります。:math:`\rho_0`\ は計算の
+  :math:`T = 0`\ の密度になります。フェルミ準位にある縮退した準位の組は
+  電子を等しく分け合います。:math:`\rho_0`\ は計算の
   :math:`k`\ メッシュ上で評価されるため、このメッシュに依存します。
-  \ ``flex_hartree_fock = true``\ が必要です。これ以外の値や文字列以外の
+  ``sigma.npz``\ にはメンバー\ ``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、
+  ``hf_dc_mu0``\ 、\ ``hf_dc_n0``\ が加わり、
+  :math:`\Sigma_{\mathrm{HF}}[\rho[G]]`\ = ``sigma_static + sigma_hf_dc``\ です。
+  初期値の静的部分は計算の基準に合わせられます。初期値、外場、入力例に
+  ついては\ :ref:`flex_hf_double_counting_tutorial`\ を参照してください。
+  ``flex_hartree_fock = true``\ が必要です。これ以外の値や文字列以外の
   値は拒否されます。
 
 - ``flex_guard_policy``
@@ -1292,7 +1298,7 @@ TOML形式
 
   **形式 :** str型（FLEXモードのみ）
 
-  **説明 :** FLEX の SCF ループの初期自己エネルギーとして読み込む\ ``sigma.npz``\ （以前の FLEX 計算の出力）のファイル名を指定します。パスは\ ``path_to_input``\ からの相対で解決されます。``CellShape``\ は現在の計算と一致している必要があり、一様グリッドのアーカイブでは\ ``Nmat``\ も一致している必要があります（IR ネイティブのアーカイブは自身のノードを持ちます）。不一致は即エラーです。詳細は FLEX チュートリアルの「SCFループのウォームスタート」を参照してください。\ ``flex_hartree_fock = true``\ の計算では、同じ設定の計算が出力した\ ``sigma.npz``\ （``sigma_convention = "split"``\ 、\ ``sigma_static``\ と\ ``sigma_fluct``\ を含む）のみが受理され、2つの成分は保存されたままの形でループの初期値になります（\ ``flex_sigma_hermitian_projection``\ の射影を除く）。同時に平均場（``trans_mod`` / ``green_init``\ ）を指定すると拒否されます。旧形式または\ ``"total"``\ 形式のアーカイブは\ ``hwave_sigma_split``\ で変換してください（:ref:`flex_bond_hf`\ を参照）。IR 基底（\ ``matsubara_basis = "ir"``\ ）では、一様グリッドまたは IR ノード上（ノード集合は問いません）で書き出した分割アーカイブを受け付けます。\ ``sigma_static``\ は厳密にそのまま引き継がれ、計算のノードへ再フィットされるのは\ ``sigma_fluct``\ だけです（このフィットには\ ``sigma_init_on_error``\ が適用されます）。\ ``flex_hartree_fock``\ を使わない IR 計算に分割アーカイブを与えた場合も同じです。
+  **説明 :** FLEX の SCF ループの初期自己エネルギーとして読み込む\ ``sigma.npz``\ （以前の FLEX 計算の出力）のファイル名を指定します。パスは\ ``path_to_input``\ からの相対で解決されます。``CellShape``\ は現在の計算と一致している必要があり、一様グリッドのアーカイブでは\ ``Nmat``\ も一致している必要があります（IR ネイティブのアーカイブは自身のノードを持ちます）。不一致は即エラーです。詳細は FLEX チュートリアルの「SCFループのウォームスタート」を参照してください。\ ``flex_hartree_fock = true``\ の計算では、同じ設定の計算が出力した\ ``sigma.npz``\ （``sigma_convention = "split"``\ 、\ ``sigma_static``\ と\ ``sigma_fluct``\ を含む）のみが受理され、2つの成分は保存されたままの形でループの初期値になります（\ ``flex_sigma_hermitian_projection``\ の射影を除く。また、ファイルと計算の二重計数補正が異なる場合は静的部分の基準が取り直されます。\ :ref:`flex_hf_double_counting_tutorial`\ を参照）。同時に平均場（``trans_mod`` / ``green_init``\ ）を指定すると拒否されます。旧形式または\ ``"total"``\ 形式のアーカイブは\ ``hwave_sigma_split``\ で変換してください（:ref:`flex_bond_hf`\ を参照）。IR 基底（\ ``matsubara_basis = "ir"``\ ）では、一様グリッドまたは IR ノード上（ノード集合は問いません）で書き出した分割アーカイブを受け付けます。\ ``sigma_static``\ は厳密にそのまま引き継がれ、計算のノードへ再フィットされるのは\ ``sigma_fluct``\ だけです（このフィットには\ ``sigma_init_on_error``\ が適用されます）。\ ``flex_hartree_fock``\ を使わない IR 計算に分割アーカイブを与えた場合も同じです。
 
   読み込み時に、種の\ :math:`\Sigma(\mathbf{k}, i\omega_n) = \Sigma(\mathbf{k}, -i\omega_n)^\dagger`\ からの
   相対偏差を測り、次の二つの場合を区別します。(1) 偏差が\ :math:`10^{-3}`\ を超えると、
