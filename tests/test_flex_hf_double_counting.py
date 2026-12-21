@@ -1,6 +1,8 @@
+import logging
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -243,6 +245,272 @@ class TestConfig(unittest.TestCase):
                 self.assertIn("flex_hf_double_counting", str(cm.exception))
                 if bad == "amf":
                     self.assertIn("none, fll_noninteracting", str(cm.exception))
+
+
+_DC = {"flex_hf_double_counting": "fll_noninteracting"}
+_DC_MEMBERS = {"hf_double_counting", "sigma_hf_dc", "hf_dc_mu0", "hf_dc_n0"}
+
+
+def _load(path):
+    with np.load(path) as z:
+        return {k: z[k] for k in z.files}
+
+
+class TestPhaseB(unittest.TestCase):
+    """The correction inside the Hartree-Fock FLEX loop: the written static
+    part is ``Sigma_HF[rho] - Sigma_HF[rho0]``, with ``Sigma_HF[rho0]``
+    recorded next to it. Two-orbital Kanamori model of
+    ``tests/test_flex_hf_ir.py`` (4 x 4, T = 0.2), converged to 1e-12."""
+
+    #: the IR tail estimate at ir_wmax 10, and the early iterations of the
+    #: correction-on run passing a Stoner factor of 1 before it converges
+    _KNOWN_WARNINGS = ("IR coefficient tail of", "looks divergent")
+
+    @classmethod
+    def setUpClass(cls):
+        from tests import test_flex_hf_ir as ir
+        cls.tmp = tempfile.TemporaryDirectory(prefix="flex_hf_dc_")
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.model = cls._dir("model")
+        ir._write_kanamori(cls.model)
+        cls.base = cls._run("base", **_DC)
+
+    @classmethod
+    def _dir(cls, name):
+        d = os.path.join(cls.tmp.name, name)
+        os.mkdir(d)
+        return d
+
+    @classmethod
+    def _finish(cls, solver, out):
+        """Solve and save; ``(solver, sigma.npz, green.npz)``."""
+        gi = {}
+        with cls().assertLogs(level="INFO") as cm:
+            solver.solve(gi, out)
+        solver.run_log = [r.getMessage() for r in cm.records]
+        # nothing but the warnings these small models are known to give
+        # (a run cut after one or two iterations reports its state too)
+        known = cls._KNOWN_WARNINGS + (("FLEX did not converge", "past its pole")
+                                       if solver.max_iter <= 2 else ())
+        for r in cm.records:
+            if r.levelno >= logging.WARNING and not any(
+                    m in r.getMessage() for m in known):
+                raise AssertionError("unexpected warning: " + r.getMessage())
+        solver.save_results({"path_to_output": out, "sigma": "sigma.npz",
+                             "green": "green.npz"}, gi)
+        return (solver, _load(os.path.join(out, "sigma.npz")),
+                _load(os.path.join(out, "green.npz")))
+
+    @classmethod
+    def _run(cls, name, model=None, **extra):
+        import hwave.qlmsio.read_input_k as read_input_k
+        import hwave.solver.flex as flex_mod
+        model = model or cls.model
+        r = read_input_k.QLMSkInput({"path_to_input": model, "interaction": {
+            "path_to_input": model, "Geometry": "geom.dat", "Transfer": "transfer.dat",
+            "CoulombIntra": "intra.dat", "CoulombInter": "inter.dat", "Hund": "hund.dat",
+            "Exchange": "exch.dat", "PairHop": "ph.dat"}})
+        par = {"T": 0.2, "filling": 0.4, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
+               "Nmat": 256, "IterationMax": 80, "Mix": 0.5, "EPS": 12,
+               "mixing_scheme": "anderson", "flex_hartree_fock": True,
+               "orbital_site": [1, 1]}
+        par.update(extra)
+        if "mu" in par:
+            del par["filling"]             # a fixed chemical potential
+        s = flex_mod.FLEX(r.get_param("ham"), {}, {
+            "mode": "FLEX", "param": par, "enable_spin_orbital": False,
+            "calc_scheme": "general"})
+        return cls._finish(s, cls._dir(name))
+
+    @staticmethod
+    def _hf_of(solver, rho_r):
+        from hwave.solver import flex_hf
+        shape = tuple(int(x) for x in solver.lattice.shape)
+        tables = flex_hf.build_flex_hf_tables(solver.ham_info.param_ham, solver.norb, shape)
+        return flex_hf.hf_map(rho_r, tables, shape, solver.norb)
+
+    def _reference(self, solver, **kw):
+        """``Sigma_HF[rho0]`` built outside the solver from the Transfer term."""
+        shape = tuple(int(x) for x in solver.lattice.shape)
+        H0 = np.asarray(solver.ham_info.ham_trans_q).reshape(-1, solver.norb, solver.norb)
+        return dc.build("fll_noninteracting", H0, shape,
+                        lambda rho: self._hf_of(solver, rho), **kw)
+
+    def _check_reconstruction(self, run, atol):
+        s, sigma, green = run
+        self.assertTrue(s.scf_converged)
+        shape = tuple(int(x) for x in s.lattice.shape)
+        heff = hf.heff_eigenpairs(
+            np.asarray(s.ham_info.ham_trans_q).reshape(-1, s.norb, s.norb),
+            sigma["sigma_static"][0, 0])
+        dens = hf.equal_time_density(green["green"], heff, s.mu, 1.0 / s.T, shape)
+        full = self._hf_of(s, dens.rho_r)
+        np.testing.assert_allclose(
+            (sigma["sigma_static"] + sigma["sigma_hf_dc"])[0, 0], full, rtol=0, atol=atol)
+        # the correction is of the size of the Hartree-Fock term itself
+        self.assertGreater(np.max(np.abs(sigma["sigma_hf_dc"])), 0.1)
+        self.assertGreater(np.max(np.abs(sigma["sigma_static"])), 100 * atol)
+        # sigma is the corrected total, and G was made from it
+        np.testing.assert_allclose(sigma["sigma"], sigma["sigma_static"] + sigma["sigma_fluct"],
+                                   rtol=0, atol=1e-14)
+        return dens
+
+    def test_reconstruction(self):
+        s, sigma, _ = self.base
+        dens = self._check_reconstruction(self.base, 1e-10)
+        self.assertEqual(str(sigma["hf_double_counting"]), "fll_noninteracting")
+        # the count of the reference is the one the run's own density has
+        self.assertAlmostEqual(dens.n_per_spin, s.Ncond / 2, delta=1e-9)
+        self.assertAlmostEqual(float(sigma["hf_dc_n0"]), s.Ncond / 2, delta=1e-12)
+        ref = self._reference(s, n_target=s.Ncond / 2)
+        self.assertEqual(sigma["sigma_hf_dc"].dtype, np.complex128)
+        np.testing.assert_allclose(sigma["sigma_hf_dc"], ref.sigma, rtol=0, atol=1e-14)
+        for name in ("hf_dc_mu0", "hf_dc_n0"):
+            self.assertEqual((sigma[name].shape, sigma[name].dtype), ((), np.float64))
+        self.assertAlmostEqual(float(sigma["hf_dc_mu0"]), ref.mu0, delta=1e-13)
+        rec = dc.read_record(sigma, "sigma.npz", sigma["sigma_static"].shape)
+        self.assertEqual(rec.digest(), s._hf_dc.digest())
+
+    def test_zero_interaction_static_is_zero(self):
+        from tests import test_flex_hf_ir as ir
+        model = self._dir("model0")
+        with mock.patch.multiple(ir, _KAN_U=0.0, _KAN_UP=0.0, _KAN_J=0.0, _KAN_JP=0.0):
+            ir._write_kanamori(model)
+        _, sigma, _ = self._run("zero", model=model, **_DC)
+        self.assertEqual(str(sigma["hf_double_counting"]), "fll_noninteracting")
+        self.assertFalse(np.any(sigma["sigma_static"]))
+        self.assertFalse(np.any(sigma["sigma_hf_dc"]))
+
+    def test_rho0_is_temperature_independent(self):
+        _, sigma, _ = self._run("t03", T=0.3, IterationMax=1, EPS=1, **_DC)
+        np.testing.assert_array_equal(sigma["sigma_hf_dc"], self.base[1]["sigma_hf_dc"])
+        self.assertEqual(sigma["hf_dc_mu0"], self.base[1]["hf_dc_mu0"])
+
+    def test_fixed_mu(self):
+        run = self._run("mu", mu=0.3, **_DC)
+        self._check_reconstruction(run, 1e-10)
+        ref = self._reference(run[0], mu=0.3)
+        np.testing.assert_allclose(run[1]["sigma_hf_dc"], ref.sigma, rtol=0, atol=1e-14)
+        self.assertEqual(float(run[1]["hf_dc_mu0"]), 0.3)
+        self.assertAlmostEqual(float(run[1]["hf_dc_n0"]), ref.n0, delta=1e-12)
+
+    def test_none_writes_nothing_new(self):
+        """``"none"`` is the run without the key. Two identical runs are
+        bitwise equal with numpy 2, but differ by up to 2.2e-15 with numpy
+        1.26 / OpenBLAS (without this feature too), hence the 1e-13."""
+        s_absent, absent, green_a = self._run("absent")
+        s_none, none, green_n = self._run("none", flex_hf_double_counting="none")
+        self.assertEqual(set(none), set(absent))
+        self.assertFalse(_DC_MEMBERS & set(none))
+        self.assertEqual(set(self.base[1]) - set(none), _DC_MEMBERS)
+        self.assertEqual(set(green_n), set(self.base[2]))
+        for a, b in ((none, absent), (green_n, green_a)):
+            for name in a:
+                if a[name].dtype.kind in "fc":
+                    np.testing.assert_allclose(a[name], b[name], rtol=0, atol=1e-13,
+                                               err_msg=name)
+                else:
+                    np.testing.assert_array_equal(a[name], b[name], err_msg=name)
+        for solver in (s_absent, s_none):
+            self.assertIsNone(solver._hf_dc)
+            self.assertFalse([m for m in solver.run_log if "double_counting" in m])
+
+    def test_reported_once_and_dropped_on_reset(self):
+        s, sigma, _ = self._run("log", IterationMax=2, EPS=1, **_DC)
+        lines = [m for m in s.run_log if "flex_hf_double_counting" in m]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("flex_hf_double_counting = fll_noninteracting: T = 0 reference mu0 = "
+                      "{:.10g}, N0 = 12.8, ".format(float(sigma["hf_dc_mu0"])), lines[0])
+        s._phase_b_reset({})
+        self.assertIsNone(s._hf_dc)
+
+    def test_uniform_and_ir_agree(self):
+        """The uniform mesh carries a 1/Nmat cutoff error: against the IR run
+        ``|d mu|`` is 1.6e-3, 8.2e-4, 4.1e-4 and ``max |d sigma_static|``
+        6.3e-5, 3.2e-5, 1.6e-5 at Nmat 512, 1024, 2048 (the 8.2e-4 of
+        ``tests/test_flex_hf_ir.py`` without the correction). The bounds at
+        1024 are three times the measured gaps; the extrapolation
+        ``2 x(1024) - x(512)`` removes the 1/Nmat term."""
+        try:
+            import sparse_ir  # noqa: F401
+        except ImportError:
+            self.skipTest("sparse-ir not installed")
+        s5, uni5, _ = self._run("nmat512", Nmat=512, **_DC)
+        su, uni, _ = self._run("nmat1024", Nmat=1024, **_DC)
+        si, nodes, _ = self._run("ir", matsubara_basis="ir", ir_wmax=10.0, ir_tol=1e-10, **_DC)
+        self.assertTrue(si.use_ir)
+        self.assertTrue(si.scf_converged and su.scf_converged and s5.scf_converged)
+        np.testing.assert_array_equal(nodes["sigma_hf_dc"], uni["sigma_hf_dc"])
+
+        def gap(x):
+            return float(np.max(np.abs(x - nodes["sigma_static"])))
+        self.assertLess(gap(uni["sigma_static"]), 1e-4)
+        self.assertLess(abs(su.mu - si.mu), 2.5e-3)
+        # measured 3.8e-7 and 1.9e-6
+        self.assertLess(gap(2 * uni["sigma_static"] - uni5["sigma_static"]), 1.2e-6)
+        self.assertLess(abs(2 * su.mu - s5.mu - si.mu), 6e-6)
+
+    def test_bond_gate_reconstruction(self):
+        from tests import test_flex_bond_gate as bg
+        s, _ = bg._flex(dict(_DC, IterationMax=80, EPS=12, Nmat=32), mixing="anderson")
+        self.assertTrue(s.longitudinal_bond_channels)
+        run = self._finish(s, self._dir("bond"))
+        self._check_reconstruction(run, 1e-10)
+        ref = self._reference(s, n_target=s.Ncond / 2)
+        np.testing.assert_allclose(run[1]["sigma_hf_dc"], ref.sigma, rtol=0, atol=1e-14)
+        # the off-site Fock term of the reference is momentum dependent
+        dk = run[1]["sigma_hf_dc"][0, 0]
+        self.assertGreater(np.max(np.abs(dk - dk[:1])), 1e-3)
+
+    def _so_case(self, name, fixture, gate, so=True, **param):
+        """A spin-orbital fixture at its filling (not at a fixed mu)."""
+        from tests import so_bond_flex_fixtures as sf
+        inp = sf.write_flex_case(self._dir(name + "_in"), fixture, gate=gate, so=so,
+                                 param=dict(_DC, filling=fixture.filling,
+                                            mixing_scheme="anderson",
+                                            longitudinal_bond_memory_cap_gb=4.0, **param))
+        del inp["mode"]["param"]["mu"]
+        s, _ = sf.build_solver(inp)
+        return self._finish(s, self._dir(name))
+
+    def test_spin_orbital_zeeman(self):
+        """In spin-orbital mode the band is the full spinful H0(k), the
+        Extern field included: the reference is the field-polarized state,
+        and its count is that of both spins."""
+        from hwave.solver import flex_hf
+        from tests import so_bond_entry_fixtures as F, so_bond_flex_fixtures as sf
+        fx = sf.ZEEMAN_EXTERN_ONSITE
+        s, sigma, green = self._so_case("zeeman", fx, False, IterationMax=80)
+        self.assertTrue(s.scf_converged)
+        shape = fx.shape
+        H0 = F._band(fx).reshape(-1, 2, 2)       # one orbital: both index orders agree
+        tables = flex_hf.build_flex_hf_tables(s.ham_info.param_ham, 1, shape)
+
+        def hf_of(rho):
+            return flex_hf.hf_map_spin_orbital(rho, tables, shape, 1)
+        ref = dc.build("fll_noninteracting", H0, shape, hf_of, n_target=s.Ncond)
+        np.testing.assert_allclose(sigma["sigma_hf_dc"], ref.sigma, rtol=0, atol=1e-13)
+        self.assertAlmostEqual(float(sigma["hf_dc_n0"]), s.Ncond, delta=1e-12)
+        self.assertGreater(abs(ref.sigma[0, 0, 0, 0, 0] - ref.sigma[0, 0, 0, 1, 1]), 1e-3)
+        dens = hf.equal_time_density(
+            green["green"], hf.heff_eigenpairs(H0, sigma["sigma_static"][0, 0]),
+            s.mu, 1.0 / s.T, shape)
+        np.testing.assert_allclose((sigma["sigma_static"] + sigma["sigma_hf_dc"])[0, 0],
+                                   hf_of(dens.rho_r), rtol=0, atol=1e-10)
+
+    def test_spin_orbital_equals_spin_free(self):
+        """A spin-independent two-orbital band with bond channels: the
+        spin-orbital reference is the spin-free one on both spins, in the
+        spin-block order of the archive."""
+        from tests import so_bond_flex_fixtures as sf
+        _, so, _ = self._so_case("so2", sf.SU2_MIXED_6, True)
+        _, free, _ = self._so_case("free2", sf.SU2_MIXED_6, True, so=False)
+        self.assertEqual(str(so["index_convention"]), "spin_block")
+        np.testing.assert_allclose(
+            so["sigma_hf_dc"][0, 0], [np.kron(np.eye(2), m) for m in free["sigma_hf_dc"][0, 0]],
+            rtol=0, atol=1e-12)
+        self.assertAlmostEqual(float(so["hf_dc_n0"]), 2 * float(free["hf_dc_n0"]), delta=1e-12)
+        self.assertAlmostEqual(float(so["hf_dc_mu0"]), float(free["hf_dc_mu0"]), delta=1e-12)
 
 
 if __name__ == "__main__":

@@ -2413,6 +2413,7 @@ class FLEX(RPA):
     # ------------------------------------------------------------------
     _iteration_hook = None      # test-only callback (spec G0)
     _phase_tracer = None        # test-only per-phase context factory (spec 3.6)
+    _hf_dc = None               # hf_double_counting.DoubleCounting of the solve, or None
     _info_outputfile = None     # [file.output] mapping stored by validate_output_paths
     _path_to_output = None
 
@@ -2456,6 +2457,8 @@ class FLEX(RPA):
         # defaults None)
         self._onsite_pole = None
         self._stoner_inputs = None
+        # the double-counting reference of the last solve (class default None)
+        self._hf_dc = None
         # the spin-orbital bond admission and its per-solve state (class
         # defaults None)
         self._so_admission = None
@@ -2525,7 +2528,9 @@ class FLEX(RPA):
                                       sym_tol=sym_tol)
 
     def _phase_b_density_and_hf(self, green_kw, static, mu, beta, Ncond_target, iteration=None):
-        """rho, the density-closure check and Sigma_HF for one map.
+        """rho, the density-closure check and Sigma_HF for one map; with
+        ``flex_hf_double_counting`` on, Sigma_HF is returned with the
+        reference Sigma_HF[rho0] already subtracted.
 
         The Hermitian symmetry of the equal-time density is refused at
         ``flex_hf_density_tol`` under ``flex_guard_policy = "refuse"``; under
@@ -2534,7 +2539,7 @@ class FLEX(RPA):
         before the projected density is used anyway (GitHub issue #199).
         The density-closure check against the target is NOT part of the
         policy: an unclosed chemical-potential search still ends the run."""
-        from hwave.solver import flex_hf, hartree_fock as _hf
+        from hwave.solver import hartree_fock as _hf
         shape = tuple(int(x) for x in self.lattice.shape)
         heff = _hf.heff_eigenpairs(np.asarray(self.H0_k)[0], np.asarray(static)[0, 0])
         warn = self.flex_guard_policy == "warn"
@@ -2555,12 +2560,36 @@ class FLEX(RPA):
                                     "N" if self._so_spinful else "N/2")
             if err is not None:
                 raise ValueError(err)
+        sigma_hf = self._phase_b_hf_map(dens.rho_r, shape)[None, None]
+        if self._hf_dc is not None:
+            sigma_hf = sigma_hf - self._hf_dc.sigma
+        return dens, sigma_hf, heff
+
+    def _phase_b_hf_map(self, rho_r, shape):
+        """``Sigma_HF(k)`` ``(nvol, n, n)`` of the real-space density
+        ``rho_r`` (one spin, or the full spin-orbital density)."""
+        from hwave.solver import flex_hf
         if self._so_spinful:
-            sigma_hf = flex_hf.hf_map_spin_orbital(dens.rho_r, self._hf_tables, shape,
-                                                   self.norb)
-        else:
-            sigma_hf = flex_hf.hf_map(dens.rho_r, self._hf_tables, shape, self.norb)
-        return dens, sigma_hf[None, None], heff
+            return flex_hf.hf_map_spin_orbital(rho_r, self._hf_tables, shape, self.norb)
+        return flex_hf.hf_map(rho_r, self._hf_tables, shape, self.norb)
+
+    def _phase_b_double_counting(self, Ncond_target, shape):
+        """The double-counting reference of this solve
+        (``flex_hf_double_counting``), ``None`` for ``"none"``:
+        ``Sigma_HF[rho0]`` of the T = 0 density of the bare band ``H0_k``, at
+        the run's own electron count, or at the configured chemical potential
+        when ``calc_mu`` is false."""
+        from hwave.solver import hf_double_counting
+        dc = hf_double_counting.build(
+            self.flex_hf_double_counting, np.asarray(self.H0_k)[0], shape,
+            lambda rho_r: self._phase_b_hf_map(rho_r, shape),
+            n_target=Ncond_target if self.calc_mu else None,
+            mu=None if self.calc_mu else self.mu_value)
+        if dc is not None:
+            logger.info("flex_hf_double_counting = %s: T = 0 reference mu0 = %.10g, "
+                        "N0 = %.10g, max|Sigma_HF[rho0]| = %.6g",
+                        dc.scheme, dc.mu0, dc.n0, float(np.max(np.abs(dc.sigma))))
+        return dc
 
     def _phase_b_preflight(self, green_info):
         """Refusal precedence steps 4-7 (spec 4.1): the copied mean-field
@@ -3269,6 +3298,7 @@ class FLEX(RPA):
         shape = tuple(int(x) for x in self.lattice.shape)
         # the density trace counts one spin (spin-free) or both (spin-orbital)
         nspin_count = 1.0 if self._so_spinful else 2.0
+        self._hf_dc = self._phase_b_double_counting(Ncond_target, shape)
         static0, fluct0 = self._phase_b_seed
         if ir:
             # the fluctuation seed moves onto this run's nodes; the static
@@ -7400,6 +7430,11 @@ class FLEX(RPA):
                                    sigma_static=green_info.get("sigma_static"),
                                    sigma_fluct=green_info.get("sigma_fluct"),
                                    **self._provenance_block("final_state"))
+                if self._hf_dc is not None:
+                    sigma_extra.update(hf_double_counting=self._hf_dc.scheme,
+                                       sigma_hf_dc=self._hf_dc.sigma,
+                                       hf_dc_mu0=np.float64(self._hf_dc.mu0),
+                                       hf_dc_n0=np.float64(self._hf_dc.n0))
             if self._so_spinful:
                 sigma_extra["index_convention"] = spin_orbital.INDEX_CONVENTION
                 sigma_extra.update(so_mark)
