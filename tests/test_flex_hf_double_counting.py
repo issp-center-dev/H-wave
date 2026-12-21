@@ -262,9 +262,9 @@ class TestPhaseB(unittest.TestCase):
     recorded next to it. Two-orbital Kanamori model of
     ``tests/test_flex_hf_ir.py`` (4 x 4, T = 0.2), converged to 1e-12."""
 
-    #: the IR tail estimate at ir_wmax 10, and the early iterations of the
-    #: correction-on run passing a Stoner factor of 1 before it converges
-    _KNOWN_WARNINGS = ("IR coefficient tail of", "looks divergent")
+    #: the warnings of the IR run only: the tail estimate at ir_wmax 10, and
+    #: its early iterations passing a Stoner factor of 1 before it converges
+    _IR_WARNINGS = ("IR coefficient tail of", "looks divergent")
 
     @classmethod
     def setUpClass(cls):
@@ -282,16 +282,16 @@ class TestPhaseB(unittest.TestCase):
         return d
 
     @classmethod
-    def _finish(cls, solver, out):
-        """Solve and save; ``(solver, sigma.npz, green.npz)``."""
-        gi = {}
+    def _finish(cls, solver, out, gi=None, known=()):
+        """Solve and save; ``(solver, sigma.npz, green.npz)``. ``known``: the
+        warnings this run may give."""
+        gi = {} if gi is None else gi
         with cls().assertLogs(level="INFO") as cm:
             solver.solve(gi, out)
         solver.run_log = [r.getMessage() for r in cm.records]
-        # nothing but the warnings these small models are known to give
-        # (a run cut after one or two iterations reports its state too)
-        known = cls._KNOWN_WARNINGS + (("FLEX did not converge", "past its pole")
-                                       if solver.max_iter <= 2 else ())
+        # a run cut after one or two iterations reports its state
+        if solver.max_iter <= 2:
+            known = tuple(known) + ("FLEX did not converge", "past its pole")
         for r in cm.records:
             if r.levelno >= logging.WARNING and not any(
                     m in r.getMessage() for m in known):
@@ -320,7 +320,7 @@ class TestPhaseB(unittest.TestCase):
         s = flex_mod.FLEX(r.get_param("ham"), {}, {
             "mode": "FLEX", "param": par, "enable_spin_orbital": False,
             "calc_scheme": "general"})
-        return cls._finish(s, cls._dir(name))
+        return cls._finish(s, cls._dir(name), known=cls._IR_WARNINGS if s.use_ir else ())
 
     @staticmethod
     def _hf_of(solver, rho_r):
@@ -415,14 +415,26 @@ class TestPhaseB(unittest.TestCase):
             self.assertIsNone(solver._hf_dc)
             self.assertFalse([m for m in solver.run_log if "double_counting" in m])
 
-    def test_reported_once_and_dropped_on_reset(self):
+    def test_reported_once_and_rebuilt_by_a_second_solve(self):
         s, sigma, _ = self._run("log", IterationMax=2, EPS=1, **_DC)
         lines = [m for m in s.run_log if "flex_hf_double_counting" in m]
         self.assertEqual(len(lines), 1)
         self.assertIn("flex_hf_double_counting = fll_noninteracting: T = 0 reference mu0 = "
                       "{:.10g}, N0 = 12.8, ".format(float(sigma["hf_dc_mu0"])), lines[0])
-        s._phase_b_reset({})
+        # the same instance at another filling: the record is the new one's
+        first, n_first = s._hf_dc, s.Ncond
+        s.Ncond = 0.75 * n_first
+        _, again, _ = self._finish(s, self._dir("log2"))
+        ref = self._reference(s, n_target=0.375 * n_first)
+        np.testing.assert_allclose(again["sigma_hf_dc"], ref.sigma, rtol=0, atol=1e-14)
+        self.assertAlmostEqual(float(again["hf_dc_n0"]), 9.6, delta=1e-12)
+        self.assertNotEqual(s._hf_dc.digest(), first.digest())
+        np.testing.assert_array_equal(first.sigma, sigma["sigma_hf_dc"])
+        # and without the correction there is none
+        s.flex_hf_double_counting = "none"
+        _, off, _ = self._finish(s, self._dir("log3"))
         self.assertIsNone(s._hf_dc)
+        self.assertFalse(_DC_MEMBERS & set(off))
 
     def test_uniform_and_ir_agree(self):
         """The uniform mesh carries a 1/Nmat cutoff error: against the IR run
@@ -506,9 +518,11 @@ class TestPhaseB(unittest.TestCase):
         _, so, _ = self._so_case("so2", sf.SU2_MIXED_6, True)
         _, free, _ = self._so_case("free2", sf.SU2_MIXED_6, True, so=False)
         self.assertEqual(str(so["index_convention"]), "spin_block")
-        np.testing.assert_allclose(
-            so["sigma_hf_dc"][0, 0], [np.kron(np.eye(2), m) for m in free["sigma_hf_dc"][0, 0]],
-            rtol=0, atol=1e-12)
+        for name in ("sigma_hf_dc", "sigma_static"):
+            self.assertGreater(np.max(np.abs(free[name])), 1e-3)
+            np.testing.assert_allclose(
+                so[name][0, 0], [np.kron(np.eye(2), m) for m in free[name][0, 0]],
+                rtol=0, atol=1e-12, err_msg=name)
         self.assertAlmostEqual(float(so["hf_dc_n0"]), 2 * float(free["hf_dc_n0"]), delta=1e-12)
         self.assertAlmostEqual(float(so["hf_dc_mu0"]), float(free["hf_dc_mu0"]), delta=1e-12)
 
