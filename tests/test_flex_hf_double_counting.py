@@ -171,5 +171,79 @@ class TestRecord(unittest.TestCase):
         self.assertIsNone(dc.read_record(z, "p", (1, 1, 4, 1, 1)))
 
 
+class TestConfig(unittest.TestCase):
+    """``flex_hf_double_counting``: parsed, validated and stored."""
+
+    def _flex(self, **extra):
+        from tests import test_flex_hf_ir as ir
+        return ir._build(extra)
+
+    def test_default_none(self):
+        for extra in ({}, {"flex_hartree_fock": True, "longitudinal_bond_channels": False}):
+            self.assertEqual(self._flex(**extra).flex_hf_double_counting, "none")
+
+    def test_reduced_scheme_has_attribute(self):
+        from tests import test_flex_hf_ir as ir
+        s = ir._build(info_extra={"calc_scheme": "reduced"})
+        self.assertEqual(s.flex_hf_double_counting, "none")
+
+    def test_case_insensitive(self):
+        s = self._flex(FLEX_HARTREE_FOCK=True, LONGITUDINAL_BOND_CHANNELS=False,
+                       FLEX_HF_Double_Counting=" FLL_NonInteracting ")
+        self.assertEqual(s.flex_hf_double_counting, "fll_noninteracting")
+        self.assertIn(s.flex_hf_double_counting, dc.SCHEMES)
+
+    def test_case_insensitive_through_run(self):
+        import copy
+        import shutil
+        import hwave.qlms as qlms
+        from tests import test_flex_hf_ir as ir
+        d = tempfile.mkdtemp(prefix="flex_hf_dc_")
+        self.addCleanup(shutil.rmtree, d, True)
+        for f in ("geom.dat", "transfer.dat", "coulombintra.dat", "coulombinter.dat"):
+            shutil.copy(os.path.join(ir._IN, f), os.path.join(d, f))
+        par = {"T": 0.5, "filling": 0.5, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
+               "Nmat": 32, "IterationMax": 1, "Flex_Hartree_Fock": True,
+               "Longitudinal_Bond_Channels": False,
+               "FLEX_HF_Double_Counting": " FLL_NonInteracting "}
+        inp = ir._run_input(d, par, {"Geometry": "geom.dat", "Transfer": "transfer.dat",
+                                     "CoulombIntra": "coulombintra.dat",
+                                     "CoulombInter": "coulombinter.dat"})
+        seen = []
+        import hwave.solver.flex as flex_mod
+        orig = flex_mod.FLEX._install_phase_b_keys
+
+        def spy(self_):
+            orig(self_)
+            seen.append(self_.flex_hf_double_counting)
+        flex_mod.FLEX._install_phase_b_keys = spy
+        try:
+            with ir._quiet():
+                qlms.run(input_dict=copy.deepcopy(inp))
+        finally:
+            flex_mod.FLEX._install_phase_b_keys = orig
+        self.assertEqual(seen, ["fll_noninteracting"])
+
+    def test_requires_hartree_fock(self):
+        with self.assertRaises(ValueError) as cm:
+            self._flex(flex_hartree_fock=False, flex_hf_double_counting="fll_noninteracting")
+        self.assertIn("flex_hf_double_counting", str(cm.exception))
+        self.assertIn("flex_hartree_fock", str(cm.exception))
+        with self.assertRaises(ValueError):
+            self._flex(flex_hf_double_counting="fll_noninteracting")
+        s = self._flex(flex_hartree_fock=False, flex_hf_double_counting="none")
+        self.assertEqual(s.flex_hf_double_counting, "none")
+
+    def test_unknown_and_non_string_refused(self):
+        hf = {"flex_hartree_fock": True, "longitudinal_bond_channels": False}
+        for bad in ("amf", 1, True):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError) as cm:
+                    self._flex(flex_hf_double_counting=bad, **hf)
+                self.assertIn("flex_hf_double_counting", str(cm.exception))
+                if bad == "amf":
+                    self.assertIn("none, fll_noninteracting", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

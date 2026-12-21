@@ -625,6 +625,23 @@ def test_fingerprint_normalises_the_default_flex_pair_space():
     assert ts.config_fingerprint(b, run_eli=True) != fp
 
 
+def test_fingerprint_normalises_the_default_flex_hf_double_counting():
+    """The default flex_hf_double_counting = "none" written out (any key case,
+    any spelling) fingerprints like the omitted key; a real scheme differs and
+    a non-string value reaches the solver's refusal instead of crashing."""
+    base = _valid_base()
+    fp = ts.config_fingerprint(base, run_eli=True)
+    for key, val in (("flex_hf_double_counting", "none"),
+                     ("FLEX_HF_Double_Counting", " None ")):
+        b = copy.deepcopy(base)
+        b["mode"]["param"][key] = val
+        assert ts.config_fingerprint(b, run_eli=True) == fp, (key, val)
+    for val in ("fll_noninteracting", 1, True):
+        b = copy.deepcopy(base)
+        b["mode"]["param"]["flex_hf_double_counting"] = val
+        assert ts.config_fingerprint(b, run_eli=True) != fp, val
+
+
 # --- review follow-ups: fingerprint completeness, final-rung validation,
 #     NaN ladder, strict summary parsing (Codex Phase-1 on #64) --------------
 

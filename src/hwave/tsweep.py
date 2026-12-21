@@ -522,6 +522,13 @@ def config_fingerprint(base, run_eli, base_dir="."):
         v = param[k]
         if isinstance(v, str) and v.strip().lower() == "auto":
             param.pop(k)
+    # flex_hf_double_counting: the default "none" written out fingerprints
+    # like the omitted key; a non-string value is kept and reaches the
+    # solver's own refusal.
+    for k in [k for k in param if str(k).lower() == "flex_hf_double_counting"]:
+        v = param[k]
+        if isinstance(v, str) and v.strip().lower() == "none":
+            param.pop(k)
     # The raw g2_tail key is EXCLUDED from the hashed mapping: equivalent
     # spellings (omitted / true / "on" / differently-cased) must fingerprint
     # identically, so only the canonical resolved boolean below enters.

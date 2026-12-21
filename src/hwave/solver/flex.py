@@ -591,6 +591,28 @@ class FLEX(RPA):
         return float(v)
 
     @staticmethod
+    def _parse_hf_double_counting(param, hf_on):
+        """``flex_hf_double_counting``: the double-counting scheme of the
+        Hartree-Fock term. A real scheme subtracts a reference that the
+        Hartree-Fock term alone defines, so it needs ``flex_hartree_fock``;
+        ``"none"`` (the default) is accepted either way."""
+        from hwave.solver import hf_double_counting as dcmod
+        if "flex_hf_double_counting" not in param:
+            return "none"
+        v = param["flex_hf_double_counting"]
+        if not isinstance(v, str) or v.strip().lower() not in dcmod.SCHEMES:
+            raise ValueError(
+                "[mode.param] flex_hf_double_counting must be one of {} "
+                "(case-insensitive), got {!r}".format(", ".join(dcmod.SCHEMES), v))
+        v = v.strip().lower()
+        if v != "none" and not hf_on:
+            raise ValueError(
+                "[mode.param] flex_hf_double_counting = {!r} requires "
+                "flex_hartree_fock = true (the correction is defined for the "
+                "Hartree-Fock term)".format(v))
+        return v
+
+    @staticmethod
     def _parse_guard_policy(param, active):
         """``flex_guard_policy`` (issue #199): ``"refuse"`` (the default) or
         ``"warn"``. Meaningful only while Phase B is active; otherwise a set
@@ -636,6 +658,7 @@ class FLEX(RPA):
         # three attributes always exist with the documented defaults
         out["flex_hf_density_tol"] = FLEX._parse_guard_density_tol(param, hf_on)
         out["flex_guard_policy"] = FLEX._parse_guard_policy(param, active)
+        out["flex_hf_double_counting"] = FLEX._parse_hf_double_counting(param, hf_on)
         out["longitudinal_bond_cond_tol"] = FLEX._GUARD_BOND_COND_TOL
         # the in-process pairing selector is validated on EVERY path (the value
         # domain first, then the gate coupling), so that a stale or misspelled
@@ -958,6 +981,9 @@ class FLEX(RPA):
         self.flex_hf_density_tol = raw["flex_hf_density_tol"]
         self.longitudinal_bond_cond_tol = raw["longitudinal_bond_cond_tol"]
         self.flex_guard_policy = raw["flex_guard_policy"]
+        #: the Hartree-Fock double-counting scheme ("none" or a scheme of
+        #: hf_double_counting.SCHEMES), set on every FLEX instance
+        self.flex_hf_double_counting = raw["flex_hf_double_counting"]
         #: transient guard violations tolerated under flex_guard_policy =
         #: "warn" in THIS run (reset at solve entry)
         self.flex_guard_violations = 0

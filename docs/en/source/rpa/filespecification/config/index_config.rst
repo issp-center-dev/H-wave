@@ -802,6 +802,25 @@ that has no effect under the current settings.
   function is not the Green function of a Hermitian problem. Ignored
   with a warning unless ``flex_hartree_fock = true``.
 
+- ``flex_hf_double_counting``
+
+  **Type :**
+  String (``"none"`` or ``"fll_noninteracting"``; case-insensitive;
+  default ``"none"``; FLEX mode only)
+
+  **Description :**
+  Double-counting correction of the Hartree-Fock term. With ``"none"``
+  nothing changes. With ``"fll_noninteracting"`` the static part of the
+  self-energy becomes :math:`\Sigma_{\mathrm{HF}}[\rho[G]] -
+  \Sigma_{\mathrm{HF}}[\rho_0]`, where :math:`\rho_0` is the
+  :math:`T = 0` equal-time density of the bare band at the filling of the
+  run and on the :math:`k` mesh of the run. With ``calc_mu = false`` the
+  chemical potential is fixed, and :math:`\rho_0` is the :math:`T = 0`
+  density at that chemical potential. Because :math:`\rho_0` is evaluated
+  on the :math:`k` mesh of the run, it depends on that mesh. Requires
+  ``flex_hartree_fock = true``; any other value, or a non-string value, is
+  refused.
+
 - ``flex_guard_policy``
 
   **Type :**

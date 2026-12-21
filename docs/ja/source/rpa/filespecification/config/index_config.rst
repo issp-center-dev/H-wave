@@ -704,6 +704,24 @@ TOML形式
   引き上げる際は意図的に行ってください。\ ``flex_hartree_fock = true``
   でない場合は警告付きで無視されます。
 
+- ``flex_hf_double_counting``
+
+  **形式 :** str型 (``"none"``\ または\ ``"fll_noninteracting"``\ 。
+  大文字小文字を区別しません。デフォルトは\ ``"none"``\ 。FLEXモードのみ)
+
+  **説明 :**
+  ハートリー・フォック項の二重計数補正です。\ ``"none"``\ では何も
+  変わりません。\ ``"fll_noninteracting"``\ では、自己エネルギーの
+  静的部分が :math:`\Sigma_{\mathrm{HF}}[\rho[G]] -
+  \Sigma_{\mathrm{HF}}[\rho_0]`\ になります。ここで :math:`\rho_0`\ は、
+  計算の充填率と計算の :math:`k`\ メッシュにおける、裸のバンドの
+  :math:`T = 0`\ の等時刻密度です。\ ``calc_mu = false``\ では化学
+  ポテンシャルが固定され、:math:`\rho_0`\ はその化学ポテンシャルでの
+  :math:`T = 0`\ の密度になります。:math:`\rho_0`\ は計算の
+  :math:`k`\ メッシュ上で評価されるため、このメッシュに依存します。
+  \ ``flex_hartree_fock = true``\ が必要です。これ以外の値や文字列以外の
+  値は拒否されます。
+
 - ``flex_guard_policy``
 
   **形式 :** str型 (``"refuse"``\ または\ ``"warn"``\ 。大文字小文字を
