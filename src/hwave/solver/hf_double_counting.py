@@ -74,7 +74,9 @@ def zero_t_density(H0_k, shape, *, n_target=None, mu=None):
     """T = 0 density of ``H0_k (nvol, n, n)`` as a :class:`ZeroTDensity`.
 
     Exactly one of ``n_target`` (number of occupied states summed over all k
-    and orbitals, i.e. ``DensityResult.n_per_spin``) or ``mu`` is given.
+    and orbitals, i.e. ``DensityResult.n_per_spin``) or ``mu`` is given. An
+    ``n_target`` within roundoff of an integer is snapped to it, so a gapped
+    filling gives exactly 0/1 occupations.
     """
     if (n_target is None) == (mu is None):
         raise ValueError("{}: give exactly one of n_target and mu".format(_WHO))
@@ -134,48 +136,54 @@ def build(scheme, H0_k, shape, hf_map: Callable, *, n_target=None, mu=None) -> O
 
 
 def read_record(data, path, expected_shape) -> Optional[DoubleCounting]:
-    """The record from an npz mapping, or ``None`` when absent."""
+    """The record from an npz mapping, or ``None`` when absent. Every
+    malformed member (wrong type, shape, non-finite, unreadable) raises
+    ``ValueError`` naming ``path`` and the member."""
     def bad(name, why):
         return ValueError("{}: the double-counting record (member {}) is malformed: {}"
                           .format(path, name, why))
+
+    def member(name):
+        try:
+            return np.asarray(data[name])
+        except Exception as exc:        # lazy npz lookup can fail (e.g. pickled objects)
+            raise bad(name, "cannot be read ({})".format(exc))
+
     has_s = "hf_double_counting" in data
     has_m = "sigma_hf_dc" in data
     if not has_s and not has_m:
         return None
-    scheme = None
-    if has_s:
-        try:
-            scheme = str(np.asarray(data["hf_double_counting"]).item()).strip().lower()
-        except (ValueError, TypeError):
-            raise bad("hf_double_counting", "not a scalar string")
-        if scheme not in SCHEMES:
-            raise bad("hf_double_counting", "unknown scheme {!r}; accepted: {}"
-                      .format(scheme, ", ".join(SCHEMES)))
-        if scheme == "none" and not has_m:
-            return None
-        if scheme == "none":
-            raise bad("hf_double_counting", "scheme 'none' with a matrix present")
     if not has_s:
         raise bad("hf_double_counting", "missing although sigma_hf_dc is present")
+    raw = member("hf_double_counting")
+    if raw.dtype.kind not in "US" or raw.size != 1:
+        raise bad("hf_double_counting", "not a scalar string")
+    scheme = str(raw.reshape(())[()]).strip().lower()
+    if scheme not in SCHEMES:
+        raise bad("hf_double_counting", "unknown scheme {!r}; accepted: {}"
+                  .format(scheme, ", ".join(SCHEMES)))
+    if scheme == "none":
+        if not has_m:
+            return None
+        raise bad("hf_double_counting", "scheme 'none' with a matrix present")
     if not has_m:
         raise bad("sigma_hf_dc", "missing although a scheme is recorded")
-    sigma = np.asarray(data["sigma_hf_dc"])
+    sigma = member("sigma_hf_dc")
+    if sigma.dtype.kind not in "iufc":
+        raise bad("sigma_hf_dc", "dtype {} is not numeric".format(sigma.dtype))
     if tuple(sigma.shape) != tuple(expected_shape):
         raise bad("sigma_hf_dc", "shape {} != expected {}".format(sigma.shape, tuple(expected_shape)))
     if not np.all(np.isfinite(sigma)):
         raise bad("sigma_hf_dc", "non-finite values")
     sigma = np.array(sigma, dtype=np.complex128)
+
     def scal(name):
         if name not in data:
             return float("nan")
-        try:
-            return float(np.asarray(data[name]).item())
-        except (ValueError, TypeError):
-            raise bad(name, "not a scalar")
+        a = member(name)
+        if a.dtype.kind not in "iuf" or a.size != 1:
+            raise bad(name, "not a real scalar")
+        return float(a.reshape(())[()])
+
     return DoubleCounting(scheme=scheme, sigma=sigma,
                           mu0=scal("hf_dc_mu0"), n0=scal("hf_dc_n0"))
-
-
-def digest(dc: Optional[DoubleCounting]) -> str:
-    """Provenance digest; the empty string when no correction is active."""
-    return "" if dc is None else dc.digest()

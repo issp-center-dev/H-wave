@@ -56,6 +56,20 @@ class TestZeroTDensity(unittest.TestCase):
         np.testing.assert_allclose(c.density.rho_k[:, 0, 0].real, [1, 1, 1, 0], atol=1e-14)
         self.assertEqual(c.mu0, 1.0)
 
+    def test_partial_nondegenerate_level(self):
+        H = np.zeros((1, 4, 4), complex)
+        H[0] = np.diag([-2.0, -1.0, 1.0, 2.0])
+        r = dc.zero_t_density(H, (1, 1, 1), n_target=1.5)
+        np.testing.assert_allclose(np.diag(r.density.rho_k[0]).real, [1, .5, 0, 0], atol=1e-14)
+        self.assertEqual(r.mu0, -1.0)
+
+    def test_full_shell_below_gap(self):
+        H = np.zeros((1, 4, 4), complex)
+        H[0] = np.diag([-2.0, -2.0, 1.0, 3.0])
+        r = dc.zero_t_density(H, (1, 1, 1), n_target=2.0)
+        np.testing.assert_allclose(np.diag(r.density.rho_k[0]).real, [1, 1, 0, 0], atol=1e-14)
+        self.assertEqual(r.mu0, -0.5)
+
     def test_edges(self):
         H, shape = _square_h0()
         z = dc.zero_t_density(H, shape, n_target=0.0)
@@ -110,7 +124,7 @@ class TestRecord(unittest.TestCase):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "s.npz")
         np.savez(p, **kw)
-        return np.load(p)
+        return np.load(p)  # lazy NpzFile, no pickle
 
     def test_read_record_round_trip(self):
         rec, _, _ = _record()
@@ -131,6 +145,18 @@ class TestRecord(unittest.TestCase):
             "unknown scheme": dict(hf_double_counting="amf", sigma_hf_dc=rec.sigma),
             "wrong shape": dict(hf_double_counting=rec.scheme, sigma_hf_dc=rec.sigma[..., :0]),
             "nan": dict(hf_double_counting=rec.scheme, sigma_hf_dc=nan),
+            "string matrix": dict(hf_double_counting=rec.scheme,
+                                  sigma_hf_dc=np.full(rec.sigma.shape, "x")),
+            "bool matrix": dict(hf_double_counting=rec.scheme,
+                                sigma_hf_dc=np.ones(rec.sigma.shape, bool)),
+            "object matrix": dict(hf_double_counting=rec.scheme,
+                                  sigma_hf_dc=np.full(rec.sigma.shape, 1.0, dtype=object)),
+            "numeric scheme": dict(hf_double_counting=np.float64(1.0), sigma_hf_dc=rec.sigma),
+            "non-scalar mu0": dict(hf_double_counting=rec.scheme, sigma_hf_dc=rec.sigma,
+                                   hf_dc_mu0=np.zeros(2)),
+            "string n0": dict(hf_double_counting=rec.scheme, sigma_hf_dc=rec.sigma,
+                              hf_dc_n0="a"),
+            "none with matrix": dict(hf_double_counting="none", sigma_hf_dc=rec.sigma),
         }
         for name, kw in cases.items():
             with self.subTest(name):
