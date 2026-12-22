@@ -480,7 +480,9 @@ converge):</p>
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> also its two components <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> and
 <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>, the marker <code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code> and the
 convergence provenance; see <a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock renormalisation and the bond-resolved channel (experimental)</span></a>, and
-<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">Hartree-Fock on the IR basis</span></a> for the files of such a run on the IR basis). Under
+<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">Hartree-Fock on the IR basis</span></a> for the files of such a run on the IR basis; with a
+double-counting correction also the four members of
+<a class="reference internal" href="#flex-hf-double-counting-tutorial"><span class="std std-ref">Double-counting correction of the Hartree-Fock term</span></a>). Under
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> it also records <code class="docutils literal notranslate"><span class="pre">flex_second_order</span></code> and
 <code class="docutils literal notranslate"><span class="pre">flex_second_order_schema</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">green.npz</span></code>: Dressed Green’s function <span class="math notranslate nohighlight">\(G(\mathbf{k}, i\omega_n)\)</span>
@@ -985,6 +987,7 @@ lists the four bonds <code class="docutils literal notranslate"><span class="pre
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.35</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2048</span>
 <span class="w">  </span><span class="n">mixing_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"anderson"</span>
 <span class="w">  </span><span class="n">anderson_depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
@@ -1069,7 +1072,9 @@ FLEX is spin-free.</p>
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> carries the split components and seeds a new
 run as stored (<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">sigma_init</span></code>; only the projection of
 <code class="docutils literal notranslate"><span class="pre">flex_sigma_hermitian_projection</span></code> is applied, which changes a converged
-archive at rounding level). Remove (or comment
+archive at rounding level; when the two runs differ in
+<code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>, or in its reference, the static part is
+re-referenced, see <a class="reference internal" href="#flex-hf-double-counting-tutorial"><span class="std std-ref">Double-counting correction of the Hartree-Fock term</span></a>). Remove (or comment
 out) <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> and <code class="docutils literal notranslate"><span class="pre">green_init</span></code> from <code class="docutils literal notranslate"><span class="pre">[file.input]</span></code> in that case:
 the archive already contains the static part, and a mean field given at
 the same time is refused. A <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> from a run without
@@ -1129,6 +1134,7 @@ channels:</p>
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.35</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2048</span><span class="w">                 </span><span class="c1"># the output grid of the densified files</span>
 <span class="w">  </span><span class="n">flex_hartree_fock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="w">  </span><span class="n">matsubara_basis</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ir"</span>
@@ -1256,6 +1262,110 @@ Fermi liquid behavior.</span><a class="headerlink" href="#id25" title="Link to t
 </figcaption>
 </figure>
 </section>
+<section id="double-counting-correction-of-the-hartree-fock-term">
+<span id="flex-hf-double-counting-tutorial"></span><h3>Double-counting correction of the Hartree-Fock term<a class="headerlink" href="#double-counting-correction-of-the-hartree-fock-term" title="Link to this heading">¶</a></h3>
+<p>A band taken from a density-functional calculation already contains a mean
+field of the electron-electron interaction. A run with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span>
+<span class="pre">=</span> <span class="pre">true</span></code> adds the full Hartree-Fock self-energy on top of it, so that part
+of the interaction is counted twice. In a multi-orbital model this can shift
+the orbitals against each other and change their occupations and the Fermi
+surface; a shift common to all orbitals is absorbed by the chemical potential
+at fixed filling. The key <code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code> subtracts a
+Hartree-Fock reference:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
+<span class="w">  </span><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FLEX"</span>
+<span class="w">  </span><span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"general"</span>
+<span class="k">[mode.param]</span>
+<span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
+<span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.35</span>
+<span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1024</span>
+<span class="w">  </span><span class="n">flex_hartree_fock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">  </span><span class="n">flex_hf_double_counting</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"fll_noninteracting"</span><span class="w">   </span><span class="c1"># default: "none"</span>
+</pre></div>
+</div>
+<p>The static part of the self-energy is then</p>
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-9">
+<span class="eqno">(6.10)<a class="headerlink" href="#equation-flex-tutorial-tu-index-9" title="Link to this equation">¶</a></span>\[\Sigma_{\rm static}(\mathbf{k}) =
+\Sigma_{\rm HF}[\rho[G]](\mathbf{k}) - \Sigma_{\rm HF}[\rho_0](\mathbf{k}),\]</div>
+<p>where both terms contain every interaction term of the run and are built in
+the same way. <span class="math notranslate nohighlight">\(\rho[G]\)</span> is the equal-time density of the dressed Green
+function and is updated in every iteration; <span class="math notranslate nohighlight">\(\rho_0\)</span> is computed once,
+before the first iteration. The fluctuation part <span class="math notranslate nohighlight">\(\Sigma_{\rm fluct}\)</span>
+has no correction of its own. The key works on the uniform grid and on the
+IR basis, with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, and with
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>. The default <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> changes nothing.</p>
+<p><em>The reference density.</em> <span class="math notranslate nohighlight">\(\rho_0\)</span> is the <span class="math notranslate nohighlight">\(T = 0\)</span> density matrix
+of the bare band <span class="math notranslate nohighlight">\(H_0(\mathbf{k})\)</span> of the input:</p>
+<ul class="simple">
+<li><p>It is taken at the filling of the run. If the Fermi level lies inside a
+degenerate shell (levels equal within about <span class="math notranslate nohighlight">\(10^{-10}\)</span>), the
+electrons left for that shell are shared equally by its states, so
+<span class="math notranslate nohighlight">\(\rho_0\)</span> does not single out one of them.</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">calc_mu</span> <span class="pre">=</span> <span class="pre">false</span></code> it is taken at the given <code class="docutils literal notranslate"><span class="pre">mu</span></code> instead: levels
+below <code class="docutils literal notranslate"><span class="pre">mu</span></code> are filled, and a level at <code class="docutils literal notranslate"><span class="pre">mu</span></code> is half filled. Its electron
+number is then that of the bare band, not that of the dressed solution.</p></li>
+<li><p>It is evaluated on the <span class="math notranslate nohighlight">\(\mathbf{k}\)</span> mesh of the run (<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>)
+and therefore depends on it, most visibly for a metal on a coarse mesh.
+Check the convergence with <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, and compare runs on the same
+mesh.</p></li>
+<li><p><span class="math notranslate nohighlight">\(H_0\)</span> includes an <code class="docutils literal notranslate"><span class="pre">Extern</span></code> (Zeeman) field when one is given, and
+likewise a field written as on-site <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> rows. The Hartree-Fock FLEX
+accepts a field in a spinful run only, that is, with
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> or with a spin-resolved (9-column)
+<code class="docutils literal notranslate"><span class="pre">Transfer</span></code> that depends on the spin.
+<span class="math notranslate nohighlight">\(\rho_0\)</span> is then polarized by the field, and the first-order
+Hartree-Fock enhancement of the response to the field is partly removed.
+Keep this in mind when you compare such a run with one without the
+correction.</p></li>
+</ul>
+<p>The log reports the reference in one line:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>flex_hf_double_counting = fll_noninteracting: T = 0 reference mu0 = ..., N0 = ..., max|Sigma_HF[rho0]| = ...
+</pre></div>
+</div>
+<p><em>Reading the result.</em> <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> holds the subtracted matrix, so the full
+Hartree-Fock self-energy of a converged run is recovered as
+<span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho[G]]\)</span> = <code class="docutils literal notranslate"><span class="pre">sigma_static</span> <span class="pre">+</span> <span class="pre">sigma_hf_dc</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="n">d</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"output/sigma.npz"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="s2">"hf_double_counting"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"hf_dc_mu0"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"hf_dc_n0"</span><span class="p">])</span>
+<span class="n">sigma_hf</span> <span class="o">=</span> <span class="n">d</span><span class="p">[</span><span class="s2">"sigma_static"</span><span class="p">]</span> <span class="o">+</span> <span class="n">d</span><span class="p">[</span><span class="s2">"sigma_hf_dc"</span><span class="p">]</span>    <span class="c1"># (1, 1, nvol, n, n)</span>
+</pre></div>
+</div>
+<p>The members are listed under <a class="reference internal" href="#flex-sigma-npz"><span class="std std-ref">sigma.npz</span></a>. A file
+without them was written without the correction. In an unconverged run the
+sum is the mixed Hartree-Fock part of the last iteration, which can differ
+from that of the last Green function.</p>
+<p><em>Seeds.</em> The spin-free run takes its initial static self-energy from
+<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>, <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> or <code class="docutils literal notranslate"><span class="pre">green_init</span></code>, and brings it to its own
+reference (a spinful run, with <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> or with a
+spin-dependent 9-column <code class="docutils literal notranslate"><span class="pre">Transfer</span></code>, accepts none of these seeds):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>: the matrix recorded in the file, if any, is added and the
+matrix of the new run, if any, is subtracted. A file written with the
+correction can thus seed a run without it, and the other way round, and a
+change of the reference (for example of the filling) is followed as well.
+Only the static part is changed, and the log then says <code class="docutils literal notranslate"><span class="pre">seed:</span> <span class="pre">static</span> <span class="pre">part</span>
+<span class="pre">re-referenced</span> <span class="pre">from</span> <span class="pre">double</span> <span class="pre">counting</span> <span class="pre">...</span> <span class="pre">to</span> <span class="pre">...</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> and <code class="docutils literal notranslate"><span class="pre">green_init</span></code>: the mean field carries no reference, so
+<span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho_0]\)</span> is subtracted from it.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sigma_init_on_error</span> <span class="pre">=</span> <span class="pre">&quot;zero&quot;</span></code> acts on the IR basis only, and only when
+the fit of the fluctuation part onto the nodes of the run is refused: that
+part then starts from zero, and the re-referenced static part is kept.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span> <span class="pre">total.npz</span> <span class="pre">seed.npz</span> <span class="pre">--static</span> <span class="pre">static.npz</span></code> copies the
+members of <code class="docutils literal notranslate"><span class="pre">static.npz</span></code> into the new seed, so it is treated like the file
+the static part came from. Seeds made with <code class="docutils literal notranslate"><span class="pre">--zero-static</span></code> or
+<code class="docutils literal notranslate"><span class="pre">--uhfk-trans-mod</span></code> carry none of these members and count as uncorrected.</p></li>
+<li><p>A run without <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> that is seeded with a corrected file
+starts from the total self-energy of that file, as from any split file. Only
+the starting point is affected.</p></li>
+</ul>
+<p>The four members belong together. A file is refused when it has only some of
+them, when one of them is malformed (a wrong type or shape, a non-finite
+value, or an unknown scheme), when it records the scheme <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> together
+with any other of them, or when it lacks the <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> they belong to.</p>
+</section>
 <section id="spin-orbital-flex-with-bond-channels-experimental">
 <span id="flex-so-bond-tutorial"></span><h3>Spin-orbital FLEX with bond channels (experimental)<a class="headerlink" href="#spin-orbital-flex-with-bond-channels-experimental" title="Link to this heading">¶</a></h3>
 <p>The spin-orbital FLEX of <a class="reference internal" href="../../algorithm/rpa.html#flex-spin-orbital"><span class="std std-ref">Spin-orbital FLEX (experimental)</span></a> takes on-site and in-cell
@@ -1298,6 +1408,7 @@ Extern file:</p>
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.05</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.4</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">512</span>
 <span class="w">  </span><span class="n">mixing_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"anderson"</span>
 <span class="w">  </span><span class="n">anderson_depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
@@ -2885,11 +2996,17 @@ int64 <span class="math notranslate nohighlight">\((n_{\rm vol}, 3)\)</span></p>
 <code class="docutils literal notranslate"><span class="pre">slot_convention</span></code>, <code class="docutils literal notranslate"><span class="pre">max_shells</span></code>, and <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> and
 <code class="docutils literal notranslate"><span class="pre">state_*</span></code> of the final state</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>, <code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>,
+<code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>, <code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code></p></td>
+<td><p>only with <code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code> other than <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>: the
+double-counting correction of the run
+(<a class="reference internal" href="#flex-sigma-npz"><span class="std std-ref">sigma.npz</span></a>) and its digest</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>,
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code></p></td>
 <td><p>only past the pole (<em>Pole check</em> above)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>,
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>, <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>,
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code></p></td>
 <td><p>conditional: only in an archive written by a run that computed on
@@ -3253,6 +3370,7 @@ lattice, <code class="docutils literal notranslate"><span class="pre">Nmat</span
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.45</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1024</span>
 <span class="w">  </span><span class="n">IterationMax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
 <span class="w">  </span><span class="n">mixing_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"anderson"</span>
@@ -3298,6 +3416,7 @@ only the post-processing entry is wanted), then a second input through
 <span class="k">[mode.param]</span>
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1024</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.45</span>
 <span class="k">[file.input]</span>
@@ -3452,8 +3571,8 @@ repulsive on-site mode and should be recomputed.</p>
 <h3>Model<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h3>
 <p>The second sample is a <strong>two-orbital Hubbard model</strong> with
 inter-orbital Coulomb interaction and Hund’s coupling:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-9">
-<span class="eqno">(6.10)<a class="headerlink" href="#equation-flex-tutorial-tu-index-9" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-10">
+<span class="eqno">(6.11)<a class="headerlink" href="#equation-flex-tutorial-tu-index-10" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
     \varepsilon_{\alpha\beta}(\mathbf{k})\,
     c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
   + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
@@ -3700,7 +3819,7 @@ the compact layout <code class="docutils literal notranslate"><span class="pre">
 </ul>
 </section>
 <section id="sigma-npz">
-<h3><code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code><a class="headerlink" href="#sigma-npz" title="Link to this heading">¶</a></h3>
+<span id="flex-sigma-npz"></span><h3><code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code><a class="headerlink" href="#sigma-npz" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma</span></code>: Self-energy <span class="math notranslate nohighlight">\(\Sigma(\mathbf{k}, i\omega_n)\)</span>,
 shape <code class="docutils literal notranslate"><span class="pre">(nblock,</span> <span class="pre">nmat,</span> <span class="pre">nvol,</span> <span class="pre">nd_block,</span> <span class="pre">nd_block)</span></code>
@@ -3721,6 +3840,27 @@ seed without it, or with an older value, is refused when the interaction
 declares an off-site row that is not symmetric under <span class="math notranslate nohighlight">\(R \to -R\)</span> on
 the <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> grid (see <a class="reference internal" href="../../rpa/filespecification/inputfiles/interaction.html#rpa-interaction-orientation"><span class="std std-ref">the note on the interaction definition
 file page</span></a>), and accepted otherwise.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>, <code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code> and <code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>:
+written only by a run with <code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code> other than
+<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> (see <a class="reference internal" href="#flex-hf-double-counting-tutorial"><span class="std std-ref">Double-counting correction of the Hartree-Fock term</span></a>):</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>: the scheme, the string <code class="docutils literal notranslate"><span class="pre">&quot;fll_noninteracting&quot;</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>: the matrix <span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho_0](\mathbf{k})\)</span>
+subtracted from <span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho[G]]\)</span> to form
+<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>, complex, with the shape of <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>,
+<code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">nvol,</span> <span class="pre">n,</span> <span class="pre">n)</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>: the Fermi level of the reference density (float): the
+middle of the gap between the highest filled and the lowest empty level
+of the mesh, the energy of a partly filled level, or <code class="docutils literal notranslate"><span class="pre">mu</span></code> with
+<code class="docutils literal notranslate"><span class="pre">calc_mu</span> <span class="pre">=</span> <span class="pre">false</span></code>. At fixed filling it is the lowest level minus 1 for
+an empty band and the highest level plus 1 for a full band (in energy
+units).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>: the number of occupied states of the reference density
+(float), summed over the wave vectors and orbitals: of one spin in a
+spin-free run, of both spins in a spinful run (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span>
+<span class="pre">true</span></code> or a spin-dependent 9-column <code class="docutils literal notranslate"><span class="pre">Transfer</span></code>).</p></li>
+</ul>
+</li>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -3792,6 +3932,14 @@ and Green-function digests, and the realized state); see
 <a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-archive-checks"><span class="std std-ref">Archive checks: exact state-point reuse only</span></a>. An archive of an earlier version, which has
 no <code class="docutils literal notranslate"><span class="pre">fingerprint_version</span></code> or version 1, is refused by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and has
 to be regenerated by a run of this version.</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code> other than <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> each of these
+archives also carries the four members <code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>,
+<code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>, <code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code> and <code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code> of
+<a class="reference internal" href="#flex-sigma-npz"><span class="std std-ref">sigma.npz</span></a>, and <code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code>, the SHA-256 digest of
+the scheme and the matrix. The bond archive (<a class="reference internal" href="#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>)
+carries them too. <code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code> is written with <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span>
+<span class="pre">true</span></code> only; every other run writes the four members to <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>
+alone.</p></li>
 <li><p>The susceptibility is a single spinful channel, written to <code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code> as
 <code class="docutils literal notranslate"><span class="pre">chiq</span></code> with shape <code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">nd,</span> <span class="pre">nd,</span> <span class="pre">nd,</span> <span class="pre">nd)</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_convention</span> <span class="pre">=</span>
 <span class="pre">&quot;spin_orbital&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;acbd&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">index_convention</span> <span class="pre">=</span>
@@ -3868,8 +4016,11 @@ every value.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> the FLEX solver accepts the Extern route
 (the spin-orbital FLEX requires <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>); the
 spin-orbital RPA and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> accept it too. Without
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> still refuses an
-external field.</p>
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> accepts an external
+field only together with a spin-resolved (9-column) <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> that depends
+on the spin, and refuses it in a spin-free run.
+With <code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code> the reference density contains the field;
+see <a class="reference internal" href="#flex-hf-double-counting-tutorial"><span class="std std-ref">Double-counting correction of the Hartree-Fock term</span></a>.</p>
 <p>The output files of a run without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> can also be used
 as input for the Eliashberg equation solver (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>) to analyze
 superconducting instabilities. See <a class="reference internal" href="../../rpa/tutorial/sc-index.html"><span class="doc">Tutorial: Eliashberg equation solver</span></a> for details.</p>
@@ -4088,6 +4239,7 @@ times the available memory, not <code class="docutils literal notranslate"><span
 <span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"reduced"</span><span class="w">     </span><span class="c1"># or "general"</span>
 <span class="k">[mode.param]</span>
 <span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">64</span><span class="p">,</span><span class="w"> </span><span class="mi">64</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.05</span>
 <span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4096</span><span class="w">                 </span><span class="c1"># still required: the output grid</span>
 <span class="n">matsubara_basis</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ir"</span><span class="w">      </span><span class="c1"># opt in to the sparse-IR axis</span>
@@ -4243,20 +4395,20 @@ run looks under-provisioned).</p>
 superconductors</strong> proposed by Raghu et al. <a class="footnote-reference brackets" href="#id17" id="id16" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a>
 The model describes the Fe-As plane using <span class="math notranslate nohighlight">\(d_{xz}\)</span> and
 <span class="math notranslate nohighlight">\(d_{yz}\)</span> orbitals on a square lattice (1-Fe unit cell).</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-10">
-<span class="eqno">(6.11)<a class="headerlink" href="#equation-flex-tutorial-tu-index-10" title="Link to this equation">¶</a></span>\[\begin{split}H_0(\mathbf{k}) = \begin{pmatrix}
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-11">
+<span class="eqno">(6.12)<a class="headerlink" href="#equation-flex-tutorial-tu-index-11" title="Link to this equation">¶</a></span>\[\begin{split}H_0(\mathbf{k}) = \begin{pmatrix}
 \varepsilon_x(\mathbf{k}) &amp; \varepsilon_{xy}(\mathbf{k}) \\
 \varepsilon_{xy}(\mathbf{k}) &amp; \varepsilon_y(\mathbf{k})
 \end{pmatrix}\end{split}\]</div>
 <p>where</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-11">
-<span class="eqno">(6.12)<a class="headerlink" href="#equation-flex-tutorial-tu-index-11" title="Link to this equation">¶</a></span>\[\begin{split}\varepsilon_x(\mathbf{k}) &amp;= -2t_1 \cos k_x - 2t_2 \cos k_y - 4t_3 \cos k_x \cos k_y \\
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-12">
+<span class="eqno">(6.13)<a class="headerlink" href="#equation-flex-tutorial-tu-index-12" title="Link to this equation">¶</a></span>\[\begin{split}\varepsilon_x(\mathbf{k}) &amp;= -2t_1 \cos k_x - 2t_2 \cos k_y - 4t_3 \cos k_x \cos k_y \\
 \varepsilon_y(\mathbf{k}) &amp;= -2t_2 \cos k_x - 2t_1 \cos k_y - 4t_3 \cos k_x \cos k_y \\
 \varepsilon_{xy}(\mathbf{k}) &amp;= -4t_4 \sin k_x \sin k_y\end{split}\]</div>
 <p>with <span class="math notranslate nohighlight">\(t_1 = -1.0\)</span>, <span class="math notranslate nohighlight">\(t_2 = 1.3\)</span>, <span class="math notranslate nohighlight">\(t_3 = t_4 = -0.85\)</span>.</p>
 <p>The interactions follow the Kanamori parameterization:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-12">
-<span class="eqno">(6.13)<a class="headerlink" href="#equation-flex-tutorial-tu-index-12" title="Link to this equation">¶</a></span>\[H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
+<span class="eqno">(6.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
 + U' \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
 - 2J \sum_{i,\alpha\neq\beta} \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
 + J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow} c^\dagger_{i\alpha\downarrow}
@@ -4686,8 +4838,8 @@ run rebuild the full susceptibilities after the last iteration and write
 the archives in the full layout, as before. The rebuild is exact: one full
 <span class="math notranslate nohighlight">\(\chi_0\)</span> is computed from the final Green function, and the dressed
 susceptibilities follow from the solution on <span class="math notranslate nohighlight">\(P\)</span>,</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
-<span class="eqno">(6.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[\chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
+<span class="eqno">(6.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[\chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
 \chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:},\]</div>
 <p>with <span class="math notranslate nohighlight">\(H = -U^s\)</span> for the spin and <span class="math notranslate nohighlight">\(H = +U^c\)</span> for the charge
 channel. The <span class="math notranslate nohighlight">\(P \times P\)</span> block equals the one of the restricted run.
@@ -4870,8 +5022,8 @@ All current sample files use this case.</p>
 <p><strong>Long-range interactions</strong> (with non-zero <code class="docutils literal notranslate"><span class="pre">(rx,</span> <span class="pre">ry,</span> <span class="pre">rz)</span></code>):</p>
 <p>These are automatically transformed into momentum-dependent
 interactions via FFT:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
-<span class="eqno">(6.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-15">
+<span class="eqno">(6.16)<a class="headerlink" href="#equation-flex-tutorial-tu-index-15" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
 <p>For example, to include nearest-neighbor Coulomb interactions,
 add entries with lattice vectors <code class="docutils literal notranslate"><span class="pre">(1,0,0)</span></code>, <code class="docutils literal notranslate"><span class="pre">(0,1,0)</span></code>, etc.
 to the interaction file.</p>
@@ -4890,8 +5042,8 @@ the 4-body interaction tensor
 <span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma',\alpha\sigma,\beta\sigma'}\)</span>
 to a 2-body contracted form <span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma'}\)</span>.</p>
 <p>Specifically, same-spin and cross-spin components are separated:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-15">
-<span class="eqno">(6.16)<a class="headerlink" href="#equation-flex-tutorial-tu-index-15" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-16">
+<span class="eqno">(6.17)<a class="headerlink" href="#equation-flex-tutorial-tu-index-16" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
 U_c &amp;= W_{\mathrm{cross}} + W_{\mathrm{same}}\end{split}\]</div>
 <p>where <span class="math notranslate nohighlight">\(W_{\mathrm{same}}\)</span> is the same-spin interaction and
 <span class="math notranslate nohighlight">\(W_{\mathrm{cross}}\)</span> is the cross-spin interaction.</p>

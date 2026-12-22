@@ -1782,6 +1782,7 @@ FLEX 計算が失敗した段、またはこの列ができる前に書かれた
 <span class="k">[mode.param]</span>
 <span class="w">  </span><span class="n">T</span><span class="w">         </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w">      </span><span class="o">=</span><span class="w"> </span><span class="mi">512</span>
 <span class="w">  </span><span class="n">filling</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="mf">0.75</span>
 
@@ -2913,6 +2914,15 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
 <code class="docutils literal notranslate"><span class="pre">fp_resolved_topology</span></code>（リテラル<code class="docutils literal notranslate"><span class="pre">&quot;none:onsite&quot;</span></code>）;</p></li>
 <li><p>バンドと相互作用の入力の写し<code class="docutils literal notranslate"><span class="pre">prov_*</span></code>と、実現した状態<code class="docutils literal notranslate"><span class="pre">state_*</span></code>。</p></li>
 </ul>
+<p><code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>が<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>以外の FLEX 計算のアーカイブは、二重計数補正
+<code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>、<code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>、<code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>
+（<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-hf-double-counting-tutorial"><span class="std std-ref">Hartree-Fock 項の二重計数補正</span></a>）とそのダイジェスト<code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code>も
+持ちます。ギャップのアーカイブは持ちません。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、この5つのメンバーが
+一つでもあれば、すべてそろっていることと、<code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code>が方式と行列のダイジェストに
+一致することを検査します。
+<code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>と<code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>はダイジェストの対象外です。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は
+<code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>を自分の入力と比べません。このキーを変えたときは、
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の前に FLEX を実行し直してください。</p>
 <p>ボンド分解した計算（<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">ボンド分解したスピン軌道の対形成（bond_channels）</span></a>）のギャップのアーカイブ
 （<code class="docutils literal notranslate"><span class="pre">producer_stage</span> <span class="pre">=</span> <span class="pre">&quot;sc_so_bond_static&quot;</span></code>）は<code class="docutils literal notranslate"><span class="pre">fp_capability</span> <span class="pre">=</span> <span class="pre">&quot;so_bond&quot;</span></code>と、
 <code class="docutils literal notranslate"><span class="pre">fp_resolved_topology</span></code>として分解したボンドチャネルのダイジェストを記録し、
@@ -2984,7 +2994,9 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
 存在すること、ダイジェストが 64 文字の小文字 16 進数であること、
 <code class="docutils literal notranslate"><span class="pre">fp_capability</span></code>と<code class="docutils literal notranslate"><span class="pre">fp_resolved_topology</span></code>が段階と一致すること、重複する
 フィールドが一致すること（<code class="docutils literal notranslate"><span class="pre">beta</span></code> = <code class="docutils literal notranslate"><span class="pre">state_beta</span></code>、<code class="docutils literal notranslate"><span class="pre">nmat</span></code> =
-<code class="docutils literal notranslate"><span class="pre">state_nmat</span></code>）、記録された密度の残差が整合し、1セルあたり
+<code class="docutils literal notranslate"><span class="pre">state_nmat</span></code>）、二重計数補正のメンバーは、すべて揃っているか、一つも含まれないかの
+どちらかであり、<code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code>が方式と行列に一致すること、記録された密度の残差が
+整合し、1セルあたり
 <span class="math notranslate nohighlight">\(10^{-8}\max(1, |t|)\)</span>電子以下であること（<span class="math notranslate nohighlight">\(t\)</span>は目標値）。</p></li>
 <li><p><em>本体のメンバーとマーカー。</em>その種類の本体（下の表）が、マーカー
 <code class="docutils literal notranslate"><span class="pre">index_convention</span></code>と<code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>とともに存在すること。
@@ -3900,6 +3912,7 @@ WARNING が必要な<code class="docutils literal notranslate"><span class="pre"
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.05</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.4</span><span class="w">                 </span><span class="c1"># filling mode: do not set mu</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">512</span>
 <span class="w">  </span><span class="n">mixing_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"anderson"</span>
 <span class="w">  </span><span class="n">anderson_depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
@@ -3929,6 +3942,7 @@ WARNING が必要な<code class="docutils literal notranslate"><span class="pre"
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.05</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.4</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">512</span><span class="w">                    </span><span class="c1"># the FLEX run's Nmat</span>
 <span class="k">[file.input]</span>
 <span class="w">  </span><span class="n">path_to_input</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"."</span>

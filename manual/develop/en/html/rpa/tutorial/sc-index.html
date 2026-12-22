@@ -1952,6 +1952,7 @@ rerun it.</p>
 <span class="k">[mode.param]</span>
 <span class="w">  </span><span class="n">T</span><span class="w">         </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w">  </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w">      </span><span class="o">=</span><span class="w"> </span><span class="mi">512</span>
 <span class="w">  </span><span class="n">filling</span><span class="w">   </span><span class="o">=</span><span class="w"> </span><span class="mf">0.75</span>
 
@@ -3150,6 +3151,16 @@ channels) and <code class="docutils literal notranslate"><span class="pre">fp_re
 <li><p>the copies <code class="docutils literal notranslate"><span class="pre">prov_*</span></code> of the band and interaction input, and the realized
 state <code class="docutils literal notranslate"><span class="pre">state_*</span></code>.</p></li>
 </ul>
+<p>The archives of a FLEX run with <code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code> other than
+<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> also carry the double-counting correction,
+<code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>, <code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code> and <code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>
+(<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-hf-double-counting-tutorial"><span class="std std-ref">Double-counting correction of the Hartree-Fock term</span></a>), and its digest <code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code>. The
+gap archives do not. When an archive has any of these five members,
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> checks that all five are present and that <code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code> is the
+digest of the scheme and the matrix;
+<code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code> and <code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code> are not covered by the digest. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
+does not compare <code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code> with anything in its own input:
+after changing the key, rerun FLEX before <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>.</p>
 <p>The gap archive of a bond-resolved run (<code class="docutils literal notranslate"><span class="pre">producer_stage</span> <span class="pre">=</span>
 <span class="pre">&quot;sc_so_bond_static&quot;</span></code>, <a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>) records <code class="docutils literal notranslate"><span class="pre">fp_capability</span> <span class="pre">=</span>
 <span class="pre">&quot;so_bond&quot;</span></code> and, as <code class="docutils literal notranslate"><span class="pre">fp_resolved_topology</span></code>, the digest of its resolved
@@ -3224,7 +3235,9 @@ kind of archive; every member is present with its exact dtype
 order; a string of any width) and shape; the digests are 64 lowercase
 hexadecimal characters; <code class="docutils literal notranslate"><span class="pre">fp_capability</span></code> and
 <code class="docutils literal notranslate"><span class="pre">fp_resolved_topology</span></code> agree with the stage; the duplicated fields
-agree (<code class="docutils literal notranslate"><span class="pre">beta</span></code> = <code class="docutils literal notranslate"><span class="pre">state_beta</span></code>, <code class="docutils literal notranslate"><span class="pre">nmat</span></code> = <code class="docutils literal notranslate"><span class="pre">state_nmat</span></code>); and the
+agree (<code class="docutils literal notranslate"><span class="pre">beta</span></code> = <code class="docutils literal notranslate"><span class="pre">state_beta</span></code>, <code class="docutils literal notranslate"><span class="pre">nmat</span></code> = <code class="docutils literal notranslate"><span class="pre">state_nmat</span></code>); the
+members of a double-counting correction are present all together or not
+at all, and <code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code> matches the scheme and the matrix; and the
 recorded density residual is consistent and at most
 <span class="math notranslate nohighlight">\(10^{-8}\max(1, |t|)\)</span> electrons per cell (<span class="math notranslate nohighlight">\(t\)</span> the target).</p></li>
 <li><p><em>Payload members and markers.</em> The payload of the kind is present
@@ -4213,6 +4226,7 @@ refused by the state check (<code class="docutils literal notranslate"><span cla
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.05</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.4</span><span class="w">                 </span><span class="c1"># filling mode: do not set mu</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">512</span>
 <span class="w">  </span><span class="n">mixing_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"anderson"</span>
 <span class="w">  </span><span class="n">anderson_depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
@@ -4242,6 +4256,7 @@ refused by the state check (<code class="docutils literal notranslate"><span cla
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.05</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.4</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">512</span><span class="w">                    </span><span class="c1"># the FLEX run's Nmat</span>
 <span class="k">[file.input]</span>
 <span class="w">  </span><span class="n">path_to_input</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"."</span>

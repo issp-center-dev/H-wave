@@ -996,9 +996,13 @@ The entries:
    ``sigma`` and ``sigma_fluct`` complex128 ``[block, freq, q, o1, o2]``
    energy; ``sigma_static`` energy with the dimensions of its stored shape:
    ``[block, freq_static, q, o1, o2]`` (``freq_static`` of length 1),
-   ``[block, freq, q, o1, o2]`` or ``[block, q, o1, o2]``. FREQ and QGRID.
+   ``[block, freq, q, o1, o2]`` or ``[block, q, o1, o2]``. For a run with
+   ``flex_hf_double_counting`` other than ``"none"`` also ``sigma_hf_dc``
+   complex128 energy, the matrix subtracted from the Hartree-Fock term to
+   form ``sigma_static``, with the dimensions of ``sigma_static``. FREQ and QGRID.
    Fields ``convention``, ``cell_shape``, ``spin_orbital``,
-   ``index_convention``.
+   ``index_convention``, and with ``sigma_hf_dc`` also
+   ``hf_double_counting`` (the scheme).
 
 ``bond_archive``
    ``delta_r`` int64 ``[channel, basis]`` lattice_vectors. Fields

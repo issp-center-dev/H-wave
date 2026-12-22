@@ -885,6 +885,9 @@ Hartree-Fock 自己エネルギーで、UHFk ソルバーと同じカーネル�
 固定点を再現します。ユーザー指定の平均場（<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> / <code class="docutils literal notranslate"><span class="pre">green_init</span></code>）はバンドに
 折り込まれません。バンドは裸の移動積分のままで、平均場は静的自己エネルギーの初期値
 <span class="math notranslate nohighlight">\(\Delta H = H_{\rm mod} - H_0\)</span>となるため、二重に数えられることはありません。
+（裸のバンドが既に含んでいる相互作用は別の問題です。これには、<span class="math notranslate nohighlight">\(\Sigma_{\rm HF}\)</span>から
+Hartree-Fock の基準を差し引く補正<code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>を使えます。
+<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-hf-double-counting-tutorial"><span class="std std-ref">Hartree-Fock 項の二重計数補正</span></a>を参照してください。）
 自己無撞着性は、全自己エネルギー・グリーン関数・分割成分の3つの残差が3反復連続で
 <code class="docutils literal notranslate"><span class="pre">EPS</span></code>を下回ったときに受理されます（反復ログには<code class="docutils literal notranslate"><span class="pre">[pass</span> <span class="pre">k/3]</span></code>カウンタとともに
 出力されます）。化学ポテンシャルは毎反復ドレスドグリーン関数から解き直されます。</p>

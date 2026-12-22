@@ -169,13 +169,13 @@ Phys. Rev. Lett. <strong>104</strong>, 157001 (2010).</p>
 </aside>
 <aside class="footnote brackets" id="id15" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id11">1</a>,<a role="doc-backlink" href="#id50">2</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id11">1</a>,<a role="doc-backlink" href="#id51">2</a>)</span>
 <p>M. Mochizuki, Y. Yanase, and M. Ogata,
 J. Phys. Soc. Jpn. (cond-mat/0407094).</p>
 </aside>
 <aside class="footnote brackets" id="id16" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id12">1</a>,<a role="doc-backlink" href="#id51">2</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id12">1</a>,<a role="doc-backlink" href="#id52">2</a>)</span>
 <p>T. Takimoto, T. Hotta, and K. Ueda,
 Phys. Rev. B <strong>69</strong>, 104504 (2004); cond-mat/0309575.</p>
 </aside>
@@ -452,7 +452,8 @@ FLEX converged after 64 iterations
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>: 自己エネルギー<span class="math notranslate nohighlight">\(\Sigma(\mathbf{k}, i\omega_n)\)</span>（<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>
 では2つの成分<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>・<code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>、マーカー<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>、
 収束の来歴も含みます。<a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock 繰り込みとボンド分解チャネル（実験的機能）</span></a>、IR 基底上のこのような計算のファイルは
-<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">IR 基底上の Hartree-Fock</span></a>を参照）。
+<a class="reference internal" href="#flex-hf-ir-tutorial"><span class="std std-ref">IR 基底上の Hartree-Fock</span></a>を参照。二重計数補正を使うと
+<a class="reference internal" href="#flex-hf-double-counting-tutorial"><span class="std std-ref">Hartree-Fock 項の二重計数補正</span></a>の4つのメンバーも加わります）。
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>では<code class="docutils literal notranslate"><span class="pre">flex_second_order</span></code>と
 <code class="docutils literal notranslate"><span class="pre">flex_second_order_schema</span></code>も記録されます</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">green.npz</span></code>: ドレスドグリーン関数<span class="math notranslate nohighlight">\(G(\mathbf{k}, i\omega_n)\)</span>
@@ -877,6 +878,7 @@ GPU（<code class="docutils literal notranslate"><span class="pre">gpu</span> <s
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.35</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2048</span>
 <span class="w">  </span><span class="n">mixing_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"anderson"</span>
 <span class="w">  </span><span class="n">anderson_depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
@@ -954,7 +956,9 @@ UHFk 解から始まり、Hartree-Fock 項が二重に数えられることは�
 <p><em>以前の計算から再開する。</em> <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>で出力された<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>は
 分割成分を含み、そのまま新しい計算の初期値になります（<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">sigma_init</span></code>。
 <code class="docutils literal notranslate"><span class="pre">flex_sigma_hermitian_projection</span></code>の射影のみが適用され、収束したアーカイブは丸め誤差の
-範囲でしか変わりません）。
+範囲でしか変わりません。2つの計算で<code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>の設定またはその基準が
+異なる場合は、静的部分の基準が取り直されます。<a class="reference internal" href="#flex-hf-double-counting-tutorial"><span class="std std-ref">Hartree-Fock 項の二重計数補正</span></a>を
+参照）。
 その場合は<code class="docutils literal notranslate"><span class="pre">[file.input]</span></code>の<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>と<code class="docutils literal notranslate"><span class="pre">green_init</span></code>を削除（またはコメント
 アウト）してください。アーカイブは既に静的部分を含むため、同時に平均場を渡すと拒否されます。
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>なしの計算の<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>（や手作りの全自己エネルギー）は
@@ -1006,6 +1010,7 @@ hwave_sigma_split total.npz seed.npz --zero-static --asymmetry-tol 1e-4
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.35</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2048</span><span class="w">                 </span><span class="c1"># 密評価した出力ファイルのグリッド</span>
 <span class="w">  </span><span class="n">flex_hartree_fock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="w">  </span><span class="n">matsubara_basis</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ir"</span>
@@ -1084,40 +1089,134 @@ FLEX の基底のノードしかないため、<code class="docutils literal not
 本計算では<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>を明示的に指定してください。</p></li>
 </ul>
 <p><strong>スピン感受率</strong> <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q}, i\nu_0)\)</span>:</p>
-<figure class="align-center" id="id56">
+<figure class="align-center" id="id57">
 <a class="reference internal image-reference" href="../../_images/chi_s.png"><img alt="../../_images/chi_s.png" src="../../_images/chi_s.png" style="width: 60%;" />
 </a>
 <figcaption>
 <p><span class="caption-number">図 6.1 </span><span class="caption-text">ハーフフィリングにおける1軌道Hubbardモデルの静的スピン感受率
 <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q})\)</span>。
 <span class="math notranslate nohighlight">\(\mathbf{Q} = (\pi, \pi)\)</span>のピークはフェルミ面の
-ネスティングに起因する強い反強磁性スピンゆらぎを示しています。</span><a class="headerlink" href="#id56" title="Link to this image">¶</a></p>
+ネスティングに起因する強い反強磁性スピンゆらぎを示しています。</span><a class="headerlink" href="#id57" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p><strong>自己エネルギー</strong> <span class="math notranslate nohighlight">\(\mathrm{Im}\,\Sigma(\mathbf{k}, i\omega_0)\)</span>:</p>
-<figure class="align-center" id="id57">
+<figure class="align-center" id="id58">
 <a class="reference internal image-reference" href="../../_images/sigma_kspace.png"><img alt="../../_images/sigma_kspace.png" src="../../_images/sigma_kspace.png" style="width: 60%;" />
 </a>
 <figcaption>
 <p><span class="caption-number">図 6.2 </span><span class="caption-text">最低松原周波数における自己エネルギーの虚部。
 k依存性はスピンゆらぎによる準粒子の散乱を反映しており、
-反強磁性ホットスポット付近でより強いダンピングを示します。</span><a class="headerlink" href="#id57" title="Link to this image">¶</a></p>
+反強磁性ホットスポット付近でより強いダンピングを示します。</span><a class="headerlink" href="#id58" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p><strong>自己エネルギーの周波数依存性</strong>:</p>
-<figure class="align-center" id="id58">
+<figure class="align-center" id="id59">
 <a class="reference internal image-reference" href="../../_images/sigma_matsubara.png"><img alt="../../_images/sigma_matsubara.png" src="../../_images/sigma_matsubara.png" style="width: 80%;" />
 </a>
 <figcaption>
 <p><span class="caption-number">図 6.3 </span><span class="caption-text">選択されたk点での自己エネルギーの周波数依存性。
 虚部<span class="math notranslate nohighlight">\(\mathrm{Im}\,\Sigma(i\omega_n) &lt; 0\)</span>は
 準粒子のダンピングを示し、高周波数での
-<span class="math notranslate nohighlight">\(1/\omega_n\)</span>テイルはフェルミ液体的振る舞いを示します。</span><a class="headerlink" href="#id58" title="Link to this image">¶</a></p>
+<span class="math notranslate nohighlight">\(1/\omega_n\)</span>テイルはフェルミ液体的振る舞いを示します。</span><a class="headerlink" href="#id59" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 </section>
+<section id="flex-hf-double-counting-tutorial">
+<span id="id22"></span><h3>Hartree-Fock 項の二重計数補正<a class="headerlink" href="#flex-hf-double-counting-tutorial" title="Link to this heading">¶</a></h3>
+<p>密度汎関数計算から得たバンドは、電子間相互作用の平均場を既に含んでいます。
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算はその上に Hartree-Fock 自己エネルギーの全体を加える
+ので、相互作用のその部分が二重に数えられます。多軌道模型では、これによって軌道どうしの
+相対的な準位がずれ、軌道の占有数やフェルミ面が変わることがあります（すべての軌道に共通の
+ずれは、フィリング一定のもとで化学ポテンシャルに吸収されます）。
+<code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>は、Hartree-Fock の基準を差し引くキーです。</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[mode]</span>
+<span class="w">  </span><span class="n">mode</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"FLEX"</span>
+<span class="w">  </span><span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"general"</span>
+<span class="k">[mode.param]</span>
+<span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
+<span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.35</span>
+<span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1024</span>
+<span class="w">  </span><span class="n">flex_hartree_fock</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">  </span><span class="n">flex_hf_double_counting</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"fll_noninteracting"</span><span class="w">   </span><span class="c1"># デフォルトは "none"</span>
+</pre></div>
+</div>
+<p>このとき自己エネルギーの静的部分は</p>
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-9">
+<span class="eqno">(6.10)<a class="headerlink" href="#equation-flex-tutorial-tu-index-9" title="Link to this equation">¶</a></span>\[\Sigma_{\rm static}(\mathbf{k}) =
+\Sigma_{\rm HF}[\rho[G]](\mathbf{k}) - \Sigma_{\rm HF}[\rho_0](\mathbf{k})\]</div>
+<p>になります。どちらの項も計算のすべての相互作用項を含み、同じ方法で組み立てられます。
+<span class="math notranslate nohighlight">\(\rho[G]\)</span>はドレスドグリーン関数の等時刻密度で、反復ごとに更新されます。
+<span class="math notranslate nohighlight">\(\rho_0\)</span>は最初の反復の前に一度だけ計算されます。ゆらぎの部分
+<span class="math notranslate nohighlight">\(\Sigma_{\rm fluct}\)</span>に対する補正はありません。このキーは、一様格子と IR 基底、
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>のいずれでも
+使えます。デフォルトの<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>では何も変わりません。</p>
+<p><em>基準の密度。</em>  <span class="math notranslate nohighlight">\(\rho_0\)</span>は、入力の裸のバンド<span class="math notranslate nohighlight">\(H_0(\mathbf{k})\)</span>の
+<span class="math notranslate nohighlight">\(T = 0\)</span>の密度行列です。</p>
+<ul class="simple">
+<li><p>計算のフィリングで求めます。フェルミ準位が縮退した準位の組の中にある場合
+（およそ<span class="math notranslate nohighlight">\(10^{-10}\)</span>以内で等しい準位）、その組に残る電子は組の状態に等しく
+分配されるので、<span class="math notranslate nohighlight">\(\rho_0\)</span>が特定の状態だけを選ぶことはありません。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">calc_mu</span> <span class="pre">=</span> <span class="pre">false</span></code>では、代わりに与えられた<code class="docutils literal notranslate"><span class="pre">mu</span></code>で求めます。<code class="docutils literal notranslate"><span class="pre">mu</span></code>より下の
+準位は満たされ、<code class="docutils literal notranslate"><span class="pre">mu</span></code>にある準位は半分だけ満たされます。このときの電子数は裸の
+バンドのもので、相互作用を含む解の電子数ではありません。</p></li>
+<li><p>計算の<span class="math notranslate nohighlight">\(\mathbf{k}\)</span>メッシュ（<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>）上で評価するため、メッシュに
+依存します。粗いメッシュの金属で特に目立ちます。<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>に対する収束を確認し、
+計算どうしは同じメッシュで比べてください。</p></li>
+<li><p><span class="math notranslate nohighlight">\(H_0\)</span>は、<code class="docutils literal notranslate"><span class="pre">Extern</span></code>（ゼーマン）磁場を与えた場合はそれを含みます。
+オンサイトの<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>の行として書いた磁場も同じです。Hartree-Fock FLEX が磁場を
+受け付けるのはスピンフルな計算、つまり<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算か、
+スピンに依存するスピン分解した（9列の）<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>の計算だけです。このとき
+<span class="math notranslate nohighlight">\(\rho_0\)</span>は磁場で偏極しているので、磁場応答の1次の Hartree-Fock 増強の一部が
+取り除かれます。補正なしの計算と比べるときは注意してください。</p></li>
+</ul>
+<p>ログには基準が1行で出力されます:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>flex_hf_double_counting = fll_noninteracting: T = 0 reference mu0 = ..., N0 = ..., max|Sigma_HF[rho0]| = ...
+</pre></div>
+</div>
+<p><em>結果の読み方。</em>  <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>には差し引いた行列が保存されるので、Hartree-Fock
+自己エネルギーの全体は、収束した計算では <span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho[G]]\)</span> =
+<code class="docutils literal notranslate"><span class="pre">sigma_static</span> <span class="pre">+</span> <span class="pre">sigma_hf_dc</span></code>で復元できます。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="n">d</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"output/sigma.npz"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">d</span><span class="p">[</span><span class="s2">"hf_double_counting"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"hf_dc_mu0"</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">"hf_dc_n0"</span><span class="p">])</span>
+<span class="n">sigma_hf</span> <span class="o">=</span> <span class="n">d</span><span class="p">[</span><span class="s2">"sigma_static"</span><span class="p">]</span> <span class="o">+</span> <span class="n">d</span><span class="p">[</span><span class="s2">"sigma_hf_dc"</span><span class="p">]</span>    <span class="c1"># (1, 1, nvol, n, n)</span>
+</pre></div>
+</div>
+<p>メンバーの一覧は<a class="reference internal" href="#flex-sigma-npz"><span class="std std-ref">sigma.npz</span></a>にあります。これらのないファイルは、
+補正なしで書き出されたものです。収束していない計算では、この和は最後の反復で混合した
+Hartree-Fock の部分であり、最後のグリーン関数から求めたものとは異なることがあります。</p>
+<p><em>初期値。</em>  スピンフリーの計算は、静的自己エネルギーの初期値を<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>、
+<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>のいずれかから受け取り、それを自分の基準に合わせます
+（スピンフルな計算、つまり<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算と、スピンに依存する
+9列の<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>の計算は、どの初期値も受け付けません）。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>: ファイルに記録された行列があればそれを足し、新しい計算の行列があれば
+それを引きます。したがって、補正ありで書き出したファイルを補正なしの計算の初期値に
+することも、その逆もできます。基準の変更（たとえばフィリングの変更）にも対応します。
+変わるのは静的部分だけで、そのときログに<code class="docutils literal notranslate"><span class="pre">seed:</span> <span class="pre">static</span> <span class="pre">part</span> <span class="pre">re-referenced</span> <span class="pre">from</span> <span class="pre">double</span>
+<span class="pre">counting</span> <span class="pre">...</span> <span class="pre">to</span> <span class="pre">...</span></code>と出ます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>と<code class="docutils literal notranslate"><span class="pre">green_init</span></code>: 平均場は基準を持たないので、そこから
+<span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho_0]\)</span>を引きます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sigma_init_on_error</span> <span class="pre">=</span> <span class="pre">&quot;zero&quot;</span></code>が働くのは IR 基底の計算で、ゆらぎの部分を計算の
+ノードへフィットした結果が拒否された場合だけです。そのときゆらぎの部分はゼロから
+始まり、基準を合わせた静的部分は残ります。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span> <span class="pre">total.npz</span> <span class="pre">seed.npz</span> <span class="pre">--static</span> <span class="pre">static.npz</span></code>は、<code class="docutils literal notranslate"><span class="pre">static.npz</span></code>の
+メンバーを新しい初期値ファイルに写すので、静的部分の元のファイルと同じように扱われます。
+<code class="docutils literal notranslate"><span class="pre">--zero-static</span></code>と<code class="docutils literal notranslate"><span class="pre">--uhfk-trans-mod</span></code>で作ったファイルはこれらのメンバーを一つも
+持たず、補正なしとして扱われます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>を使わない計算に補正ありのファイルを与えると、ほかの分割形式の
+ファイルと同じく、そのファイルの全自己エネルギーから始まります。影響を受けるのは
+出発点だけです。</p></li>
+</ul>
+<p>この4つのメンバーは一組です。次のファイルは拒否されます。一部のメンバーしかないファイル、
+不正なメンバー（型や形状の誤り、有限でない値、未知の方式）を持つファイル、方式
+<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>と一緒にほかのメンバーを持つファイル、対応する<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>がない
+ファイルです。</p>
+</section>
 <section id="flex-so-bond-tutorial">
-<span id="id22"></span><h3>ボンドチャネル付きのスピン軌道 FLEX（実験的機能）<a class="headerlink" href="#flex-so-bond-tutorial" title="Link to this heading">¶</a></h3>
+<span id="id23"></span><h3>ボンドチャネル付きのスピン軌道 FLEX（実験的機能）<a class="headerlink" href="#flex-so-bond-tutorial" title="Link to this heading">¶</a></h3>
 <p><a class="reference internal" href="../../algorithm/rpa.html#flex-spin-orbital"><span class="std std-ref">スピン軌道 FLEX（実験的機能）</span></a>のスピン軌道 FLEX が受け付けるのは、オンサイトおよびセル内の
 相互作用だけです。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>はこの制限を外します。
 すべての相互作用型のオフサイトの行を受け付け、各行の交換交差はその行を宣言した
@@ -1133,8 +1232,8 @@ k依存性はスピンゆらぎによる準粒子の散乱を反映しており�
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>longitudinal_bond_channels with enable_spin_orbital: bond channels of the single spinful channel; 'longitudinal' is historical
 </pre></div>
 </div>
-<section id="id23">
-<h4>入力<a class="headerlink" href="#id23" title="Link to this heading">¶</a></h4>
+<section id="id24">
+<h4>入力<a class="headerlink" href="#id24" title="Link to this heading">¶</a></h4>
 <p>計算には次の5つのフラグがすべて必要です。<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>の<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;FLEX&quot;</span></code>、
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>、<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>と、
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>の<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>、
@@ -1152,6 +1251,7 @@ k依存性はスピンゆらぎによる準粒子の散乱を反映しており�
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.05</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.4</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">512</span>
 <span class="w">  </span><span class="n">mixing_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"anderson"</span>
 <span class="w">  </span><span class="n">anderson_depth</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8</span>
@@ -1203,8 +1303,8 @@ k依存性はスピンゆらぎによる準粒子の散乱を反映しており�
 </pre></div>
 </div>
 </section>
-<section id="id24">
-<h4>厳密な部分<a class="headerlink" href="#id24" title="Link to this heading">¶</a></h4>
+<section id="id25">
+<h4>厳密な部分<a class="headerlink" href="#id25" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p><strong>1次。</strong> <span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[G]\)</span>は、オンサイト・オフサイトのすべての相互作用の
 行の自己無撞着な Hartree-Fock 項（Fock 項を含む）で、全スピン軌道密度（スピン
@@ -1229,8 +1329,8 @@ SU(2) 極限（スピンに依存しないホッピングと、すべてのボ�
 自己エネルギーの輸送とドレッシングの明示的な線形方程式の解法からテスト側で組み立てた
 結果と一致し（<span class="math notranslate nohighlight">\(\le 10^{-12}\)</span>）、2つのレイアウトが互いに一致します。</p>
 </section>
-<section id="id25">
-<h4>キー<a class="headerlink" href="#id25" title="Link to this heading">¶</a></h4>
+<section id="id26">
+<h4>キー<a class="headerlink" href="#id26" title="Link to this heading">¶</a></h4>
 <p>非スピン軌道 FLEX のボンドのキーは、意味を持つ範囲で適用されます。</p>
 <table class="docutils align-default">
 <colgroup>
@@ -1334,7 +1434,7 @@ GPU を使わないときストアはホストメモリに置かれます</p></t
 そろっていないときに<code class="docutils literal notranslate"><span class="pre">so_bond_layout</span></code>を指定すると、WARNING 付きで無視されます。</p>
 </section>
 <section id="flex-so-bond-layout">
-<span id="id26"></span><h4>レイアウト<a class="headerlink" href="#flex-so-bond-layout" title="Link to this heading">¶</a></h4>
+<span id="id27"></span><h4>レイアウト<a class="headerlink" href="#flex-so-bond-layout" title="Link to this heading">¶</a></h4>
 <p>ボンドの量（<span class="math notranslate nohighlight">\(\Gamma_B\)</span>、<span class="math notranslate nohighlight">\(\bar\chi_B\)</span>、<span class="math notranslate nohighlight">\(W\)</span>）は、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の
 ボンド経路（<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-static"><span class="std std-ref">ボンド分解したスピン軌道の対形成（bond_channels）</span></a>の「レイアウト」）と同じ2つのレイアウトの
 どちらかで保持されます。入力が<span class="math notranslate nohighlight">\(S_z\)</span>を保存するときは<code class="docutils literal notranslate"><span class="pre">&quot;sz_packed&quot;</span></code>（対<span class="math notranslate nohighlight">\(S_z\)</span>セクターのブロックだけ。密な成分数の<span class="math notranslate nohighlight">\(6/16\)</span>）、それ以外は
@@ -1359,7 +1459,7 @@ so bond layout: dense (reason: PairLift declared)
 セクターごとに求めます。</p>
 </section>
 <section id="flex-so-bond-memory">
-<span id="id27"></span><h4>メモリ<a class="headerlink" href="#flex-so-bond-memory" title="Link to this heading">¶</a></h4>
+<span id="id28"></span><h4>メモリ<a class="headerlink" href="#flex-so-bond-memory" title="Link to this heading">¶</a></h4>
 <p>計算の受け入れ判定は、Green 関数やボンドの配列を作る前に1回だけ行われ、受け入れた
 計算が後でメモリを理由に拒否されることはありません（ドレッシングのガードが止めることは
 あります）。ただし GPU では、ストアの確保がメモリ不足で失敗した後の受け入れ直しが計算を
@@ -2351,8 +2451,8 @@ INFO を記録します）。</p>
 （<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>、<code class="docutils literal notranslate"><span class="pre">load_so_bond_archive</span></code>）は、
 これらがあってもなくてもファイルを受け付けます。</p>
 </section>
-<section id="id28">
-<h4>反復のログ<a class="headerlink" href="#id28" title="Link to this heading">¶</a></h4>
+<section id="id29">
+<h4>反復のログ<a class="headerlink" href="#id29" title="Link to this heading">¶</a></h4>
 <p><span class="math notranslate nohighlight">\(\nu = 0\)</span>でのスピンフルなボンドチャネルの RPA 極の指標
 （ラベル<code class="docutils literal notranslate"><span class="pre">RPA</span> <span class="pre">pole</span> <span class="pre">indicator</span> <span class="pre">max_q</span> <span class="pre">eig[-chibar_B</span> <span class="pre">Gamma_B]</span> <span class="pre">(spinful)</span> <span class="pre">(q,</span> <span class="pre">i</span> <span class="pre">nu</span> <span class="pre">=</span>
 <span class="pre">0)</span></code>）は、最初と最後の写像、および反復が初めて発散的に見えた写像では INFO レベルで、
@@ -2366,8 +2466,8 @@ INFO を記録します）。</p>
 （<a class="reference internal" href="#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>を参照）。各計算は<code class="docutils literal notranslate"><span class="pre">bond</span> <span class="pre">store:</span> <span class="pre">W</span> <span class="pre">is</span> <span class="pre">written</span> <span class="pre">over</span> <span class="pre">chibar</span>
 <span class="pre">in</span> <span class="pre">place</span> <span class="pre">(no</span> <span class="pre">later</span> <span class="pre">reader</span> <span class="pre">of</span> <span class="pre">chibar;</span> <span class="pre">chibar_w</span> <span class="pre">archive:</span> <span class="pre">none)</span></code>も記録します。</p>
 </section>
-<section id="id29">
-<h4>出力<a class="headerlink" href="#id29" title="Link to this heading">¶</a></h4>
+<section id="id30">
+<h4>出力<a class="headerlink" href="#id30" title="Link to this heading">¶</a></h4>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">green.npz</span></code>と<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>はオンサイトのスピン軌道 FLEX と同じもの
 （<a class="reference internal" href="#flex-so-output-files"><span class="std std-ref">スピン軌道計算</span></a>を参照）で、最終状態のものです。</p></li>
@@ -2444,7 +2544,7 @@ sigma が記録します（このとき chi0q と chiq は書き出されませ�
 <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>は、すべてのスピン軌道計算と同じく拒否されます。</p>
 </section>
 <section id="flex-so-bond-archive">
-<span id="id30"></span><h4>ボンドアーカイブ<a class="headerlink" href="#flex-so-bond-archive" title="Link to this heading">¶</a></h4>
+<span id="id31"></span><h4>ボンドアーカイブ<a class="headerlink" href="#flex-so-bond-archive" title="Link to this heading">¶</a></h4>
 <p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_output_full</span> <span class="pre">=</span> <span class="pre">true</span></code>のとき、計算はスピン軌道ボンドアーカイブ
 （<code class="docutils literal notranslate"><span class="pre">bond_archive_schema</span> <span class="pre">=</span> <span class="pre">4</span></code>）を書き出します。中身は<strong>最終</strong>の Green 関数の
 ボンド分解したドレスド感受率<span class="math notranslate nohighlight">\(\chi_B\)</span>、裸のボンドバーテックス<span class="math notranslate nohighlight">\(\Gamma_B\)</span>、
@@ -2639,11 +2739,16 @@ INFO レベルで記録します: <code class="docutils literal notranslate"><sp
 <code class="docutils literal notranslate"><span class="pre">slot_convention</span></code>、<code class="docutils literal notranslate"><span class="pre">max_shells</span></code>、および最終状態の<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>と
 <code class="docutils literal notranslate"><span class="pre">state_*</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>、
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>、<code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>、
+<code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>、<code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>が<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>以外のときだけ。計算の二重計数補正
+（<a class="reference internal" href="#flex-sigma-npz"><span class="std std-ref">sigma.npz</span></a>）とそのダイジェスト</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>、
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code></p></td>
 <td><p>極を超えたときだけ（上の「極の検査」）</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>、
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">longitudinal_bond_device</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_method</span></code>、
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_guard_exact</span></code>、<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_nb</span></code>、
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_store_resident</span></code></p></td>
 <td><p>条件付き。デバイスで計算した計算が書き出したアーカイブにだけあります（0 次元。
@@ -2986,8 +3091,8 @@ INFO ログとともに無視されます -- 対形成ステップは再読み�
 <code class="docutils literal notranslate"><span class="pre">bond_memory_cap_gb</span></code>から自動的に選択します。選択された方式は
 出力に<code class="docutils literal notranslate"><span class="pre">bond_residency</span></code>として記録されます。</p>
 </section>
-<section id="id31">
-<h4>単一バンドの例（両方の経路）<a class="headerlink" href="#id31" title="Link to this heading">¶</a></h4>
+<section id="id32">
+<h4>単一バンドの例（両方の経路）<a class="headerlink" href="#id32" title="Link to this heading">¶</a></h4>
 <p>オンサイト<span class="math notranslate nohighlight">\(U = 4t\)</span>と最近接<span class="math notranslate nohighlight">\(V = t\)</span>を持つ
 32x32格子、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code> 1024 で、両方のペアリングチャネルをインプロセスで
 解く例です:</p>
@@ -2998,6 +3103,7 @@ INFO ログとともに無視されます -- 対形成ステップは再読み�
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.45</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1024</span>
 <span class="w">  </span><span class="n">IterationMax</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">100</span>
 <span class="w">  </span><span class="n">mixing_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"anderson"</span>
@@ -3043,6 +3149,7 @@ INFO ログとともに無視されます -- 対形成ステップは再読み�
 <span class="k">[mode.param]</span>
 <span class="w">  </span><span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.02</span>
 <span class="w">  </span><span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">32</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="w">  </span><span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="w">  </span><span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1024</span>
 <span class="w">  </span><span class="n">filling</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.45</span>
 <span class="k">[file.input]</span>
@@ -3167,8 +3274,8 @@ IR の結果をそのまま信頼する前に、自分のモデルの<code class
 デフォルトが、一様格子の<code class="docutils literal notranslate"><span class="pre">1e-8</span></code>よりも IR 基底で緩い<code class="docutils literal notranslate"><span class="pre">2e-2</span></code>
 になっている理由です。</p>
 </section>
-<section id="id32">
-<h4>収束していない FLEX 計算での対形成<a class="headerlink" href="#id32" title="Link to this heading">¶</a></h4>
+<section id="id33">
+<h4>収束していない FLEX 計算での対形成<a class="headerlink" href="#id33" title="Link to this heading">¶</a></h4>
 <p>インプロセスの対形成ステップは、FLEX の SCF ループが収束しなかった
 場合でも実行されます（計算コストはすでに払われているため）。
 カーネルは <strong>最後の</strong> 写像のドレスされた感受率と <strong>最終</strong> （混合後）の
@@ -3195,14 +3302,14 @@ IR の結果をそのまま信頼する前に、自分のモデルの<code class
 </section>
 </section>
 </section>
-<section id="id33">
-<h2><span class="section-number">6.1.4. </span>サンプル 2: 2軌道Hubbardモデル<a class="headerlink" href="#id33" title="Link to this heading">¶</a></h2>
 <section id="id34">
-<h3>モデル<a class="headerlink" href="#id34" title="Link to this heading">¶</a></h3>
+<h2><span class="section-number">6.1.4. </span>サンプル 2: 2軌道Hubbardモデル<a class="headerlink" href="#id34" title="Link to this heading">¶</a></h2>
+<section id="id35">
+<h3>モデル<a class="headerlink" href="#id35" title="Link to this heading">¶</a></h3>
 <p>2番目のサンプルは、軌道間クーロン相互作用とフント結合を含む
 <strong>2軌道Hubbardモデル</strong> です:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-9">
-<span class="eqno">(6.10)<a class="headerlink" href="#equation-flex-tutorial-tu-index-9" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-10">
+<span class="eqno">(6.11)<a class="headerlink" href="#equation-flex-tutorial-tu-index-10" title="Link to this equation">¶</a></span>\[H = \sum_{\mathbf{k},\alpha,\beta,\sigma}
     \varepsilon_{\alpha\beta}(\mathbf{k})\,
     c^\dagger_{\mathbf{k}\alpha\sigma} c_{\mathbf{k}\beta\sigma}
   + U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
@@ -3212,8 +3319,8 @@ IR の結果をそのまま信頼する前に、自分のモデルの<code class
 <p><span class="math notranslate nohighlight">\(U = 4.0\)</span>, <span class="math notranslate nohighlight">\(V = 1.0\)</span>, <span class="math notranslate nohighlight">\(J = 0.5\)</span>,
 温度<span class="math notranslate nohighlight">\(T = 1.0\)</span>を使用します。</p>
 </section>
-<section id="id35">
-<h3>入力ファイルの準備<a class="headerlink" href="#id35" title="Link to this heading">¶</a></h3>
+<section id="id36">
+<h3>入力ファイルの準備<a class="headerlink" href="#id36" title="Link to this heading">¶</a></h3>
 <p>サンプルファイルは<code class="docutils literal notranslate"><span class="pre">docs/ja/source/flex/sample/2orb/</span></code>にあります。</p>
 <p><strong>パラメータファイル</strong> (<code class="docutils literal notranslate"><span class="pre">input.toml</span></code>):</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[log]
@@ -3317,8 +3424,8 @@ IR の結果をそのまま信頼する前に、自分のモデルの<code class
 </div>
 <p>フント結合<span class="math notranslate nohighlight">\(J = 0.5\)</span>。</p>
 </section>
-<section id="id36">
-<h3>計算の実行<a class="headerlink" href="#id36" title="Link to this heading">¶</a></h3>
+<section id="id37">
+<h3>計算の実行<a class="headerlink" href="#id37" title="Link to this heading">¶</a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>docs/ja/source/flex/sample/2orb
 $<span class="w"> </span>hwave<span class="w"> </span>input.toml
 </pre></div>
@@ -3338,42 +3445,42 @@ FLEX converged after 59 iterations
 </div>
 <p>（粒子ホール対称なハーフフィリング模型のため<span class="math notranslate nohighlight">\(\mu = 0\)</span>となります。）</p>
 </section>
-<section id="id37">
-<h3>計算結果<a class="headerlink" href="#id37" title="Link to this heading">¶</a></h3>
+<section id="id38">
+<h3>計算結果<a class="headerlink" href="#id38" title="Link to this heading">¶</a></h3>
 <p><strong>スピン感受率</strong> <span class="math notranslate nohighlight">\(\chi_s(\mathbf{q}, i\nu_0)\)</span>:</p>
-<figure class="align-center" id="id59">
+<figure class="align-center" id="id60">
 <a class="reference internal image-reference" href="../../_images/chi_s1.png"><img alt="../../_images/chi_s1.png" src="../../_images/chi_s1.png" style="width: 60%;" />
 </a>
 <figcaption>
 <p><span class="caption-number">図 6.4 </span><span class="caption-text">2軌道モデルの静的スピン感受率。
 <span class="math notranslate nohighlight">\(\mathbf{Q} = (\pi, \pi)\)</span>のピークはフント結合により増強されており、
 各サイト内での強磁性的な配列を促進しつつ、
-サイト間の反強磁性相関を許容しています。</span><a class="headerlink" href="#id59" title="Link to this image">¶</a></p>
+サイト間の反強磁性相関を許容しています。</span><a class="headerlink" href="#id60" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p><strong>自己エネルギー</strong> <span class="math notranslate nohighlight">\(\mathrm{Im}\,\Sigma(\mathbf{k}, i\omega_0)\)</span>:</p>
-<figure class="align-center" id="id60">
+<figure class="align-center" id="id61">
 <a class="reference internal image-reference" href="../../_images/sigma_kspace1.png"><img alt="../../_images/sigma_kspace1.png" src="../../_images/sigma_kspace1.png" style="width: 60%;" />
 </a>
 <figcaption>
 <p><span class="caption-number">図 6.5 </span><span class="caption-text">2軌道モデルの自己エネルギー虚部。
-軌道依存のk構造は多軌道系における異なる散乱チャネルを反映しています。</span><a class="headerlink" href="#id60" title="Link to this image">¶</a></p>
+軌道依存のk構造は多軌道系における異なる散乱チャネルを反映しています。</span><a class="headerlink" href="#id61" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p><strong>自己エネルギーの周波数依存性</strong>:</p>
-<figure class="align-center" id="id61">
+<figure class="align-center" id="id62">
 <a class="reference internal image-reference" href="../../_images/sigma_matsubara1.png"><img alt="../../_images/sigma_matsubara1.png" src="../../_images/sigma_matsubara1.png" style="width: 80%;" />
 </a>
 <figcaption>
 <p><span class="caption-number">図 6.6 </span><span class="caption-text">2軌道モデルの自己エネルギーの周波数依存性。
 1軌道の場合と比較して大きな振幅は、
-軌道間相互作用による増強された相関を反映しています。</span><a class="headerlink" href="#id61" title="Link to this image">¶</a></p>
+軌道間相互作用による増強された相関を反映しています。</span><a class="headerlink" href="#id62" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 </section>
 </section>
-<section id="id38">
-<h2><span class="section-number">6.1.5. </span>プロット<a class="headerlink" href="#id38" title="Link to this heading">¶</a></h2>
+<section id="id39">
+<h2><span class="section-number">6.1.5. </span>プロット<a class="headerlink" href="#id39" title="Link to this heading">¶</a></h2>
 <p>上記の図は以下のプロットスクリプトで再現できます:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>docs/ja/source/flex/sample
 $<span class="w"> </span>python<span class="w"> </span>plot_results.py
@@ -3385,8 +3492,8 @@ $<span class="w"> </span>python<span class="w"> </span>../plot_results.py
 </pre></div>
 </div>
 </section>
-<section id="id39">
-<h2><span class="section-number">6.1.6. </span>出力ファイル形式<a class="headerlink" href="#id39" title="Link to this heading">¶</a></h2>
+<section id="id40">
+<h2><span class="section-number">6.1.6. </span>出力ファイル形式<a class="headerlink" href="#id40" title="Link to this heading">¶</a></h2>
 <p>FLEXソルバーは以下の内容を持つNumPy <code class="docutils literal notranslate"><span class="pre">.npz</span></code>ファイルを生成します:</p>
 <div class="admonition note">
 <p class="admonition-title">注釈</p>
@@ -3442,7 +3549,7 @@ MYO と Kuroki の差は、型別頂点内容の厳密対角化による裁定�
 </ul>
 </section>
 <section id="sigma-npz">
-<h3><code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code><a class="headerlink" href="#sigma-npz" title="Link to this heading">¶</a></h3>
+<span id="flex-sigma-npz"></span><h3><code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code><a class="headerlink" href="#sigma-npz" title="Link to this heading">¶</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma</span></code>: 自己エネルギー<span class="math notranslate nohighlight">\(\Sigma(\mathbf{k}, i\omega_n)\)</span>,
 形状<code class="docutils literal notranslate"><span class="pre">(nblock,</span> <span class="pre">nmat,</span> <span class="pre">nvol,</span> <span class="pre">nd_block,</span> <span class="pre">nd_block)</span></code>
@@ -3461,6 +3568,25 @@ MYO と Kuroki の差は、型別頂点内容の厳密対角化による裁定�
 （<a class="reference internal" href="../../rpa/filespecification/inputfiles/interaction.html#rpa-interaction-orientation"><span class="std std-ref">相互作用定義ファイルのページの注意</span></a>を参照）、
 このキーを持たない、またはより古い値を持つ<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>の種は拒否され、
 それ以外の場合は受理されます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>、<code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>、<code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>、<code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>:
+<code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>が<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>以外の計算だけが書き出します
+（<a class="reference internal" href="#flex-hf-double-counting-tutorial"><span class="std std-ref">Hartree-Fock 項の二重計数補正</span></a>を参照）。</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>: 補正の方式。文字列<code class="docutils literal notranslate"><span class="pre">&quot;fll_noninteracting&quot;</span></code>。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>: <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>を作るときに
+<span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho[G]]\)</span>から差し引いた行列
+<span class="math notranslate nohighlight">\(\Sigma_{\rm HF}[\rho_0](\mathbf{k})\)</span>。複素数で、形状は<code class="docutils literal notranslate"><span class="pre">sigma_static</span></code>と
+同じ<code class="docutils literal notranslate"><span class="pre">(1,</span> <span class="pre">1,</span> <span class="pre">nvol,</span> <span class="pre">n,</span> <span class="pre">n)</span></code>です。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>: 基準の密度のフェルミ準位（浮動小数点数）。メッシュ上の最高占有準位と
+最低非占有準位の中点、部分的に占有された準位のエネルギー、または
+<code class="docutils literal notranslate"><span class="pre">calc_mu</span> <span class="pre">=</span> <span class="pre">false</span></code>のときの<code class="docutils literal notranslate"><span class="pre">mu</span></code>です。フィリング一定の計算では、空のバンドなら
+最低準位から 1 を引いた値、満ちたバンドなら最高準位に 1 を足した値です（エネルギーの
+単位）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>: 基準の密度の占有状態数（浮動小数点数）。波数と軌道についての和で、
+スピンフリーの計算では片方のスピン、スピンフルな計算（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span>
+<span class="pre">true</span></code>か、スピンに依存する9列の<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>）では両方のスピンの数です。</p></li>
+</ul>
+</li>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">注釈</p>
@@ -3488,7 +3614,7 @@ MYO と Kuroki の差は、型別頂点内容の厳密対角化による裁定�
 （<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>）。</p>
 </section>
 <section id="flex-so-output-files">
-<span id="id40"></span><h3>スピン軌道計算<a class="headerlink" href="#flex-so-output-files" title="Link to this heading">¶</a></h3>
+<span id="id41"></span><h3>スピン軌道計算<a class="headerlink" href="#flex-so-output-files" title="Link to this heading">¶</a></h3>
 <div class="admonition important">
 <p class="admonition-title">重要</p>
 <p><strong>リリース・移行上の注意: スピン軌道モード。</strong> スピン軌道モードでは次のとおりです。</p>
@@ -3529,6 +3655,13 @@ chi0q/chiq のチャネル 0 の内容は<a class="reference internal" href="#fl
 状態）を持ちます。<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-archive-checks"><span class="std std-ref">アーカイブの検査: 同一の状態点でのみ再利用</span></a>を参照してください。以前のバージョンの
 アーカイブ（<code class="docutils literal notranslate"><span class="pre">fingerprint_version</span></code>がないか version 1）は<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が拒否する
 ので、このバージョンの計算で作り直す必要があります。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>が<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>以外の計算では、これらのアーカイブはどれも、
+<a class="reference internal" href="#flex-sigma-npz"><span class="std std-ref">sigma.npz</span></a>の4つのメンバー<code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>、
+<code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>、<code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>、<code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>と、方式と行列の SHA-256
+ダイジェスト<code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code>も持ちます。ボンドのアーカイブ
+（<a class="reference internal" href="#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>）も同じです。<code class="docutils literal notranslate"><span class="pre">fp_hf_dc</span></code>を書き出すのは
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算だけで、それ以外の計算は4つのメンバーを
+<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>だけに書き出します。</p></li>
 <li><p>感受率は1つのスピンフルなチャネルで、<code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>に<code class="docutils literal notranslate"><span class="pre">chiq</span></code>として書き出されます。
 形状は<code class="docutils literal notranslate"><span class="pre">(nmat,</span> <span class="pre">nvol,</span> <span class="pre">nd,</span> <span class="pre">nd,</span> <span class="pre">nd,</span> <span class="pre">nd)</span></code>で、<code class="docutils literal notranslate"><span class="pre">chi_convention</span> <span class="pre">=</span> <span class="pre">&quot;spin_orbital&quot;</span></code>、
 <code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;acbd&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">index_convention</span> <span class="pre">=</span> <span class="pre">&quot;spin_block&quot;</span></code>を伴います。
@@ -3598,13 +3731,16 @@ FLEX を実行し直してください。</p>
 <p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>では FLEX は Extern による方法を受け付けます
 （スピン軌道モードの FLEX には<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>が必要です）。スピン軌道
 モードの RPA と<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>も受け付けます。<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を使わない場合、
-<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>は引き続き外場を拒否します。</p>
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>が外場を受け付けるのは、スピンに依存するスピン分解した
+（9列の）<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>と一緒に与えたときだけで、スピンフリーの計算では拒否します。
+<code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>を使うと、基準の密度は磁場を含みます。
+<a class="reference internal" href="#flex-hf-double-counting-tutorial"><span class="std std-ref">Hartree-Fock 項の二重計数補正</span></a>を参照してください。</p>
 <p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を使わない計算の出力ファイルはEliashberg方程式ソルバー
 (<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>) の入力としても使用できます。詳細は<a class="reference internal" href="../../rpa/tutorial/sc-index.html"><span class="doc">チュートリアル: Eliashberg方程式ソルバー</span></a>を参照してください。</p>
 </section>
 </section>
 <section id="flex-params">
-<span id="id41"></span><h2><span class="section-number">6.1.7. </span>FLEX固有のパラメータ<a class="headerlink" href="#flex-params" title="Link to this heading">¶</a></h2>
+<span id="id42"></span><h2><span class="section-number">6.1.7. </span>FLEX固有のパラメータ<a class="headerlink" href="#flex-params" title="Link to this heading">¶</a></h2>
 <p>FLEXソルバーは<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>セクションで以下のパラメータを受け付けます:</p>
 <table class="docutils align-default">
 <colgroup>
@@ -3799,6 +3935,7 @@ CPU のみで実行され、<code class="docutils literal notranslate"><span cla
 <span class="n">calc_scheme</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"reduced"</span><span class="w">     </span><span class="c1"># または "general"</span>
 <span class="k">[mode.param]</span>
 <span class="n">CellShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">64</span><span class="p">,</span><span class="w"> </span><span class="mi">64</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
+<span class="n">SubShape</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">]</span>
 <span class="n">T</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.05</span>
 <span class="n">Nmat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4096</span><span class="w">                 </span><span class="c1"># 従来どおり必要（出力グリッド）</span>
 <span class="n">matsubara_basis</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"ir"</span><span class="w">      </span><span class="c1"># sparse-IR 軸へのオプトイン</span>
@@ -3932,29 +4069,29 @@ reduced スキームの自己エネルギーが本来あるべき通り機械精
 プリフライトは、実行のメモリ余裕が乏しい場合すでに警告を出します）。</p>
 </div>
 </section>
-<section id="id43">
-<h2><span class="section-number">6.1.8. </span>サンプル 3: 鉄系超伝導体2軌道モデル<a class="headerlink" href="#id43" title="Link to this heading">¶</a></h2>
 <section id="id44">
-<h3>モデル<a class="headerlink" href="#id44" title="Link to this heading">¶</a></h3>
-<p>3番目のサンプルは、Raghu et al. <a class="footnote-reference brackets" href="#id46" id="id45" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a> が提案した
+<h2><span class="section-number">6.1.8. </span>サンプル 3: 鉄系超伝導体2軌道モデル<a class="headerlink" href="#id44" title="Link to this heading">¶</a></h2>
+<section id="id45">
+<h3>モデル<a class="headerlink" href="#id45" title="Link to this heading">¶</a></h3>
+<p>3番目のサンプルは、Raghu et al. <a class="footnote-reference brackets" href="#id47" id="id46" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a> が提案した
 <strong>鉄系超伝導体の2軌道最小モデル</strong> です。
 Fe-As面を正方格子（1-Fe単位胞）上の<span class="math notranslate nohighlight">\(d_{xz}\)</span>と
 <span class="math notranslate nohighlight">\(d_{yz}\)</span>軌道で記述します。</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-10">
-<span class="eqno">(6.11)<a class="headerlink" href="#equation-flex-tutorial-tu-index-10" title="Link to this equation">¶</a></span>\[\begin{split}H_0(\mathbf{k}) = \begin{pmatrix}
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-11">
+<span class="eqno">(6.12)<a class="headerlink" href="#equation-flex-tutorial-tu-index-11" title="Link to this equation">¶</a></span>\[\begin{split}H_0(\mathbf{k}) = \begin{pmatrix}
 \varepsilon_x(\mathbf{k}) &amp; \varepsilon_{xy}(\mathbf{k}) \\
 \varepsilon_{xy}(\mathbf{k}) &amp; \varepsilon_y(\mathbf{k})
 \end{pmatrix}\end{split}\]</div>
 <p>ここで</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-11">
-<span class="eqno">(6.12)<a class="headerlink" href="#equation-flex-tutorial-tu-index-11" title="Link to this equation">¶</a></span>\[\begin{split}\varepsilon_x(\mathbf{k}) &amp;= -2t_1 \cos k_x - 2t_2 \cos k_y - 4t_3 \cos k_x \cos k_y \\
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-12">
+<span class="eqno">(6.13)<a class="headerlink" href="#equation-flex-tutorial-tu-index-12" title="Link to this equation">¶</a></span>\[\begin{split}\varepsilon_x(\mathbf{k}) &amp;= -2t_1 \cos k_x - 2t_2 \cos k_y - 4t_3 \cos k_x \cos k_y \\
 \varepsilon_y(\mathbf{k}) &amp;= -2t_2 \cos k_x - 2t_1 \cos k_y - 4t_3 \cos k_x \cos k_y \\
 \varepsilon_{xy}(\mathbf{k}) &amp;= -4t_4 \sin k_x \sin k_y\end{split}\]</div>
 <p>パラメータ: <span class="math notranslate nohighlight">\(t_1 = -1.0\)</span>, <span class="math notranslate nohighlight">\(t_2 = 1.3\)</span>,
 <span class="math notranslate nohighlight">\(t_3 = t_4 = -0.85\)</span>。</p>
 <p>相互作用はKanamoriパラメータ化に従います:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-12">
-<span class="eqno">(6.13)<a class="headerlink" href="#equation-flex-tutorial-tu-index-12" title="Link to this equation">¶</a></span>\[H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
+<span class="eqno">(6.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[H_{\mathrm{int}} = U \sum_{i,\alpha} n_{i\alpha\uparrow} n_{i\alpha\downarrow}
 + U' \sum_{i,\alpha\neq\beta} n_{i\alpha} n_{i\beta}
 - 2J \sum_{i,\alpha\neq\beta} \mathbf{S}_{i\alpha} \cdot \mathbf{S}_{i\beta}
 + J' \sum_{i,\alpha\neq\beta} c^\dagger_{i\alpha\uparrow} c^\dagger_{i\alpha\downarrow}
@@ -3967,15 +4104,15 @@ Fe-As面を正方格子（1-Fe単位胞）上の<span class="math notranslate no
 <span class="math notranslate nohighlight">\(\mathbf{Q} = (\pi, 0)\)</span>における強いスピンゆらぎを駆動します。
 これが鉄系超伝導体の特徴的な物理です。</p>
 <aside class="footnote-list brackets">
-<aside class="footnote brackets" id="id46" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id45">5</a><span class="fn-bracket">]</span></span>
+<aside class="footnote brackets" id="id47" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id46">5</a><span class="fn-bracket">]</span></span>
 <p>S. Raghu, X.-L. Qi, C.-X. Liu, D. J. Scalapino, and S.-C. Zhang,
 Phys. Rev. B <strong>77</strong>, 220503(R) (2008).</p>
 </aside>
 </aside>
 </section>
-<section id="id47">
-<h3>入力ファイルの準備<a class="headerlink" href="#id47" title="Link to this heading">¶</a></h3>
+<section id="id48">
+<h3>入力ファイルの準備<a class="headerlink" href="#id48" title="Link to this heading">¶</a></h3>
 <p>サンプルファイルは<code class="docutils literal notranslate"><span class="pre">docs/ja/source/flex/sample/iron_2orb/</span></code>にあります。</p>
 <p><strong>パラメータファイル</strong> (<code class="docutils literal notranslate"><span class="pre">input.toml</span></code>):</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[log]
@@ -4093,8 +4230,8 @@ Phys. Rev. B <strong>77</strong>, 220503(R) (2008).</p>
 </pre></div>
 </div>
 </section>
-<section id="id48">
-<h3>計算の実行<a class="headerlink" href="#id48" title="Link to this heading">¶</a></h3>
+<section id="id49">
+<h3>計算の実行<a class="headerlink" href="#id49" title="Link to this heading">¶</a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>docs/ja/source/flex/sample/iron_2orb
 $<span class="w"> </span>hwave<span class="w"> </span>input.toml
 </pre></div>
@@ -4113,10 +4250,10 @@ FLEX converged after 62 iterations
 </pre></div>
 </div>
 </section>
-<section id="id49">
-<h3>計算結果<a class="headerlink" href="#id49" title="Link to this heading">¶</a></h3>
+<section id="id50">
+<h3>計算結果<a class="headerlink" href="#id50" title="Link to this heading">¶</a></h3>
 <p><strong>スピン・電荷感受率</strong>:</p>
-<figure class="align-center" id="id62">
+<figure class="align-center" id="id63">
 <a class="reference internal image-reference" href="../../_images/chi_spin_charge.png"><img alt="../../_images/chi_spin_charge.png" src="../../_images/chi_spin_charge.png" style="width: 90%;" />
 </a>
 <figcaption>
@@ -4125,29 +4262,29 @@ FLEX converged after 62 iterations
 スピン感受率は<span class="math notranslate nohighlight">\(\mathbf{Q} = (\pi, 0)\)</span>および<span class="math notranslate nohighlight">\((0, \pi)\)</span>に
 ピークを持ち、ホールポケットと電子ポケット間のネスティングを反映しています。
 これは単一バンドHubbardモデル（<span class="math notranslate nohighlight">\((\pi, \pi)\)</span>にピーク）とは
-定性的に異なります。</span><a class="headerlink" href="#id62" title="Link to this image">¶</a></p>
+定性的に異なります。</span><a class="headerlink" href="#id63" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p><strong>軌道分解自己エネルギー</strong>:</p>
-<figure class="align-center" id="id63">
+<figure class="align-center" id="id64">
 <a class="reference internal image-reference" href="../../_images/sigma_orbital.png"><img alt="../../_images/sigma_orbital.png" src="../../_images/sigma_orbital.png" style="width: 90%;" />
 </a>
 <figcaption>
 <p><span class="caption-number">図 6.8 </span><span class="caption-text">最低松原周波数での軌道分解自己エネルギー虚部。
 <span class="math notranslate nohighlight">\(d_{xz}\)</span>軌道は<span class="math notranslate nohighlight">\(k_y\)</span>方向でより強い散乱を示し、
 <span class="math notranslate nohighlight">\(d_{yz}\)</span>軌道は<span class="math notranslate nohighlight">\(k_x\)</span>方向で強い散乱を示します。
-この軌道異方性はフェルミ面の軌道構造に起因します。</span><a class="headerlink" href="#id63" title="Link to this image">¶</a></p>
+この軌道異方性はフェルミ面の軌道構造に起因します。</span><a class="headerlink" href="#id64" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p><strong>自己エネルギーの周波数依存性</strong>:</p>
-<figure class="align-center" id="id64">
+<figure class="align-center" id="id65">
 <a class="reference internal image-reference" href="../../_images/sigma_matsubara_orbital.png"><img alt="../../_images/sigma_matsubara_orbital.png" src="../../_images/sigma_matsubara_orbital.png" style="width: 90%;" />
 </a>
 <figcaption>
 <p><span class="caption-number">図 6.9 </span><span class="caption-text">高対称k点での軌道分解自己エネルギーの周波数依存性。
 <span class="math notranslate nohighlight">\(M = (\pi, 0)\)</span>において<span class="math notranslate nohighlight">\(d_{yz}\)</span>軌道は
 <span class="math notranslate nohighlight">\(d_{xz}\)</span>よりも強くダンピングされ、
-軌道選択的な相関を反映しています。</span><a class="headerlink" href="#id64" title="Link to this image">¶</a></p>
+軌道選択的な相関を反映しています。</span><a class="headerlink" href="#id65" title="Link to this image">¶</a></p>
 </figcaption>
 </figure>
 <p><strong>プロットスクリプト</strong>:</p>
@@ -4166,8 +4303,8 @@ FLEX converged after 62 iterations
 モデルと相互作用ファイル（<code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>, <code class="docutils literal notranslate"><span class="pre">CoulombInter</span></code>, <code class="docutils literal notranslate"><span class="pre">Hund</span></code>,
 <code class="docutils literal notranslate"><span class="pre">Exchange</span></code>）を用い、off-diagonalな完全なKanamori頂点
 （スピンフリップのHund結合およびペアホッピング／交換項）を保持します。
-これは常磁性の完全頂点MYO定式化 <a class="footnote-reference brackets" href="#id15" id="id50" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a>
-（THU <a class="footnote-reference brackets" href="#id16" id="id51" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a> により裏付けられる）です。</p>
+これは常磁性の完全頂点MYO定式化 <a class="footnote-reference brackets" href="#id15" id="id51" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a>
+（THU <a class="footnote-reference brackets" href="#id16" id="id52" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a> により裏付けられる）です。</p>
 <p>この版は、Hund／交換／ペアホッピングのoff-diagonal頂点が重要となる
 多軌道モデル（ここでの鉄系超伝導体モデルなど）で、かつ常磁性のFLEXで
 十分な場合に適しています。なお<code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>スキームは
@@ -4376,8 +4513,8 @@ Python メモリのピーク（<code class="docutils literal notranslate"><span 
 後に全空間の感受率を再構成し、従来どおり全レイアウトでアーカイブを書き出します。
 再構成は厳密です。最終的なグリーン関数から全空間の<span class="math notranslate nohighlight">\(\chi_0\)</span>を1回計算し、
 dressed な感受率は<span class="math notranslate nohighlight">\(P\)</span>上の解から</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-13">
-<span class="eqno">(6.14)<a class="headerlink" href="#equation-flex-tutorial-tu-index-13" title="Link to this equation">¶</a></span>\[\chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
+<span class="eqno">(6.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[\chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
 \chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:}\]</div>
 <p>で求めます。スピンチャネルでは<span class="math notranslate nohighlight">\(H = -U^s\)</span>、電荷チャネルでは
 <span class="math notranslate nohighlight">\(H = +U^c\)</span>です。<span class="math notranslate nohighlight">\(P \times P\)</span>ブロックは制限した計算のものと同じです。
@@ -4476,10 +4613,10 @@ BLAS を 1 スレッドに固定するので、自分で<code class="docutils li
 </li>
 </ul>
 </section>
-<section id="id52">
-<h2><span class="section-number">6.1.12. </span>実装の詳細と制限事項<a class="headerlink" href="#id52" title="Link to this heading">¶</a></h2>
 <section id="id53">
-<h3>対応する相互作用型<a class="headerlink" href="#id53" title="Link to this heading">¶</a></h3>
+<h2><span class="section-number">6.1.12. </span>実装の詳細と制限事項<a class="headerlink" href="#id53" title="Link to this heading">¶</a></h2>
+<section id="id54">
+<h3>対応する相互作用型<a class="headerlink" href="#id54" title="Link to this heading">¶</a></h3>
 <p>FLEXソルバーは以下の相互作用型に対応しています:</p>
 <table class="docutils align-default">
 <colgroup>
@@ -4540,8 +4677,8 @@ BLAS を 1 スレッドに固定するので、自分で<code class="docutils li
 分解して指定してください。</p>
 </div>
 </section>
-<section id="id54">
-<h3>相互作用の運動量依存性（長距離相互作用）<a class="headerlink" href="#id54" title="Link to this heading">¶</a></h3>
+<section id="id55">
+<h3>相互作用の運動量依存性（長距離相互作用）<a class="headerlink" href="#id55" title="Link to this heading">¶</a></h3>
 <p>相互作用はWannier90形式の入力ファイルで指定します。
 各行の形式は<code class="docutils literal notranslate"><span class="pre">rx</span> <span class="pre">ry</span> <span class="pre">rz</span> <span class="pre">a</span> <span class="pre">b</span> <span class="pre">Re</span> <span class="pre">Im</span></code>であり、
 <code class="docutils literal notranslate"><span class="pre">(rx,</span> <span class="pre">ry,</span> <span class="pre">rz)</span></code>は実空間の格子ベクトルです。</p>
@@ -4551,8 +4688,8 @@ q非依存な相互作用<span class="math notranslate nohighlight">\(W(\mathbf{
 現在のサンプルはすべてこのケースです。</p>
 <p><strong>長距離相互作用</strong> (非零の<code class="docutils literal notranslate"><span class="pre">(rx,</span> <span class="pre">ry,</span> <span class="pre">rz)</span></code>を含む場合):</p>
 <p>FFT変換により自動的にq依存の相互作用となります:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-14">
-<span class="eqno">(6.15)<a class="headerlink" href="#equation-flex-tutorial-tu-index-14" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-15">
+<span class="eqno">(6.16)<a class="headerlink" href="#equation-flex-tutorial-tu-index-15" title="Link to this equation">¶</a></span>\[W(\mathbf{q}) = \sum_{\mathbf{r}} W(\mathbf{r})\, e^{+i\mathbf{q}\cdot\mathbf{r}}\]</div>
 <p>例えば、最近接サイト間のクーロン相互作用を含める場合は、
 相互作用ファイルに<code class="docutils literal notranslate"><span class="pre">(1,0,0)</span></code>や<code class="docutils literal notranslate"><span class="pre">(0,1,0)</span></code>等の格子ベクトルを持つ
 エントリを追加します。</p>
@@ -4563,16 +4700,16 @@ q非依存な相互作用<span class="math notranslate nohighlight">\(W(\mathbf{
 入力ファイルに指定する必要があります。</p>
 </div>
 </section>
-<section id="id55">
-<h3>スピン・電荷チャネル分解の制約<a class="headerlink" href="#id55" title="Link to this heading">¶</a></h3>
+<section id="id56">
+<h3>スピン・電荷チャネル分解の制約<a class="headerlink" href="#id56" title="Link to this heading">¶</a></h3>
 <p>FLEXソルバーは、自己エネルギーの計算において相互作用テンソルを
 スピンチャネルとチャネルに分解します。
 この分解では、4体相互作用テンソル
 <span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma',\alpha\sigma,\beta\sigma'}\)</span>
 を2体の縮約形式<span class="math notranslate nohighlight">\(W_{\alpha\sigma,\beta\sigma'}\)</span>に変換します。</p>
 <p>具体的には、同一スピン成分と異スピン成分に分離されます:</p>
-<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-15">
-<span class="eqno">(6.16)<a class="headerlink" href="#equation-flex-tutorial-tu-index-15" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
+<div class="math notranslate nohighlight" id="equation-flex-tutorial-tu-index-16">
+<span class="eqno">(6.17)<a class="headerlink" href="#equation-flex-tutorial-tu-index-16" title="Link to this equation">¶</a></span>\[\begin{split}U_s &amp;= W_{\mathrm{cross}} - W_{\mathrm{same}} \\
 U_c &amp;= W_{\mathrm{cross}} + W_{\mathrm{same}}\end{split}\]</div>
 <p>ここで<span class="math notranslate nohighlight">\(W_{\mathrm{same}}\)</span>は同一スピン間、
 <span class="math notranslate nohighlight">\(W_{\mathrm{cross}}\)</span>は異スピン間の相互作用です。</p>
@@ -4644,15 +4781,15 @@ U_c &amp;= W_{\mathrm{cross}} + W_{\mathrm{same}}\end{split}\]</div>
 <li class="toctree-l3"><a class="reference internal" href="#id1">6.1.1. 概要</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#id3">6.1.2. 理論</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#hubbard">6.1.3. サンプル 1: 1軌道Hubbardモデル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id33">6.1.4. サンプル 2: 2軌道Hubbardモデル</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id38">6.1.5. プロット</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id39">6.1.6. 出力ファイル形式</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id34">6.1.4. サンプル 2: 2軌道Hubbardモデル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id39">6.1.5. プロット</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id40">6.1.6. 出力ファイル形式</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#flex-params">6.1.7. FLEX固有のパラメータ</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id43">6.1.8. サンプル 3: 鉄系超伝導体2軌道モデル</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id44">6.1.8. サンプル 3: 鉄系超伝導体2軌道モデル</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#b-general">6.1.9. サンプル 3b: 完全頂点（general）版</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#general-flex">6.1.10. 同一サイトのペア空間（複数サイトの general FLEX）</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#tips">6.1.11. Tips</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#id52">6.1.12. 実装の詳細と制限事項</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#id53">6.1.12. 実装の詳細と制限事項</a></li>
 </ul>
 </li>
 </ul>

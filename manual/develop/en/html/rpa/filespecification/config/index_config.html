@@ -801,6 +801,30 @@ it only deliberately – a large deviation means the dressed Green
 function is not the Green function of a Hermitian problem. Ignored
 with a warning unless <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code></p>
+<p><strong>Type :</strong>
+String (<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;fll_noninteracting&quot;</span></code>; case-insensitive;
+default <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>; FLEX mode only)</p>
+<p><strong>Description :</strong>
+Double-counting correction of the Hartree-Fock term. With <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>
+nothing changes. With <code class="docutils literal notranslate"><span class="pre">&quot;fll_noninteracting&quot;</span></code> the static part of the
+self-energy becomes <span class="math notranslate nohighlight">\(\Sigma_{\mathrm{HF}}[\rho[G]] -
+\Sigma_{\mathrm{HF}}[\rho_0]\)</span>, where <span class="math notranslate nohighlight">\(\rho_0\)</span> is the
+<span class="math notranslate nohighlight">\(T = 0\)</span> equal-time density of the bare band at the filling of the
+run and on the <span class="math notranslate nohighlight">\(k\)</span> mesh of the run. With <code class="docutils literal notranslate"><span class="pre">calc_mu</span> <span class="pre">=</span> <span class="pre">false</span></code> the
+chemical potential is fixed, and <span class="math notranslate nohighlight">\(\rho_0\)</span> is the <span class="math notranslate nohighlight">\(T = 0\)</span>
+density at that chemical potential. A degenerate shell at the Fermi level
+shares its electrons equally. Because <span class="math notranslate nohighlight">\(\rho_0\)</span> is evaluated
+on the <span class="math notranslate nohighlight">\(k\)</span> mesh of the run, it depends on that mesh. <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>
+gains the members <code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>, <code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>, <code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>
+and <code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>, and for a converged run
+<span class="math notranslate nohighlight">\(\Sigma_{\mathrm{HF}}[\rho[G]]\)</span> = <code class="docutils literal notranslate"><span class="pre">sigma_static</span> <span class="pre">+</span> <span class="pre">sigma_hf_dc</span></code>.
+The static part of a seed is brought to the reference of the run. See
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-hf-double-counting-tutorial"><span class="std std-ref">Double-counting correction of the Hartree-Fock term</span></a> for the seeds, an external field
+and an example. A value other than <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> requires
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>. An unknown scheme or a non-string value is
+refused.</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flex_guard_policy</span></code></p>
 <p><strong>Type :</strong>
 String (<code class="docutils literal notranslate"><span class="pre">&quot;refuse&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;warn&quot;</span></code>; case-insensitive; default
@@ -1452,7 +1476,10 @@ loop” for the sweep workflow. With <code class="docutils literal notranslate">
 <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> written by such a run (<code class="docutils literal notranslate"><span class="pre">sigma_convention</span> <span class="pre">=</span> <span class="pre">&quot;split&quot;</span></code>,
 carrying <code class="docutils literal notranslate"><span class="pre">sigma_static</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma_fluct</span></code>) is accepted, the two
 components seed the loop as stored (apart from the projection of
-<code class="docutils literal notranslate"><span class="pre">flex_sigma_hermitian_projection</span></code>), and a mean field
+<code class="docutils literal notranslate"><span class="pre">flex_sigma_hermitian_projection</span></code>, and from the static part when the
+double-counting correction or its reference differs between the file and
+the run, see
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-hf-double-counting-tutorial"><span class="std std-ref">Double-counting correction of the Hartree-Fock term</span></a>), and a mean field
 (<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> / <code class="docutils literal notranslate"><span class="pre">green_init</span></code>) given at the same time is refused; a
 legacy or <code class="docutils literal notranslate"><span class="pre">&quot;total&quot;</span></code> archive is converted with <code class="docutils literal notranslate"><span class="pre">hwave_sigma_split</span></code>
 (see <a class="reference internal" href="../../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)</span></a>). On the IR basis (<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>)

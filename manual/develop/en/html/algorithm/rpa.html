@@ -956,7 +956,11 @@ dropped; with it the theory is exact at first order in every coupling,
 run reproduces the paramagnetic UHFk fixed point. A user mean field
 (<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> / <code class="docutils literal notranslate"><span class="pre">green_init</span></code>) is not folded into the band: the band stays
 the bare transfer and the mean field becomes the initial static self-energy
-<span class="math notranslate nohighlight">\(\Delta H = H_{\rm mod} - H_0\)</span>, so it is never counted twice. The
+<span class="math notranslate nohighlight">\(\Delta H = H_{\rm mod} - H_0\)</span>, so it is never counted twice. (An
+interaction already contained in the bare band is a different matter: the
+optional correction <code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code> subtracts a Hartree-Fock
+reference from <span class="math notranslate nohighlight">\(\Sigma_{\rm HF}\)</span>, see
+<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-hf-double-counting-tutorial"><span class="std std-ref">Double-counting correction of the Hartree-Fock term</span></a>.) The
 self-consistency is accepted when three residuals – of the total
 self-energy, of the Green function and of the split components – all fall
 below <code class="docutils literal notranslate"><span class="pre">EPS</span></code> for three consecutive iterations (the iteration log prints
