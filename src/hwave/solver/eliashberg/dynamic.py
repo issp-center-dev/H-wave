@@ -796,7 +796,7 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
       ``M = 16 norb^2 |P| Nk nmat`` -- the embedded chi_s, and for chi_c the
       block as read, its half-embedded form ``M`` and the embedded target. G
       is read after that, when only ``2 T`` is left, and its two copies are
-      smaller than ``M + R``;
+      not larger than ``M + R`` (for one spin block);
     * uniform grid (``m = nmat``): ``vertex`` ``3 T + g`` (chi_s, chi_c, the
       vertex, G), ``pair bubble`` ``2 T + 2 g`` (the vertex, G, its
       reversal, G2), ``transform`` ``5 T + g`` (the vertex, G2, three
@@ -837,7 +837,8 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
 
     Every stage adds ``4 T(1)`` (the S and C matrices and the two static
     slices) and 1 MiB (k grids, tables, interpreter objects).
-    ``raw_nd`` ``None`` assumes the reduced-FLEX layout ``2 norb``.
+    ``raw_nd`` ``None`` (not known) assumes the reduced-FLEX layout ``2 norb``,
+    and every pair, ``norb^2``, for a ``compact`` archive.
     Returns a dict of stage name -> bytes."""
     eli_param = eli_param or {}
     nd2 = norb ** 2
@@ -848,7 +849,10 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
     def g(m):
         return 16 * nd2 * Nk * m
 
-    raw = 2 * norb if raw_nd is None else int(raw_nd)
+    if raw_nd is None:
+        raw = nd2 if compact else 2 * norb
+    else:
+        raw = int(raw_nd)
     R = 16 * raw * raw * Nk * nmat
     seed = 1 if eli_param.get("seed_eigenvector") else 0
     if compact:

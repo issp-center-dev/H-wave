@@ -710,3 +710,13 @@ def test_compact_archive_changes_only_the_load_stage(ir):
     comp = ed.dynamic_memory_stages(4, 64, 1024, raw_nd=8, compact=True, **ir)
     assert comp.pop("load") != full.pop("load")
     assert comp == full
+
+
+def test_compact_archive_of_unknown_pair_count():
+    """Without the stored |P| (an unreadable header) the load stage assumes
+    every pair, so it is never below that of the archive."""
+    unknown = ed.dynamic_memory_stages(4, 64, 1024, compact=True)["load"]
+    assert unknown == ed.dynamic_memory_stages(4, 64, 1024, raw_nd=16,
+                                               compact=True)["load"]
+    assert unknown > ed.dynamic_memory_stages(4, 64, 1024, raw_nd=10,
+                                              compact=True)["load"]
