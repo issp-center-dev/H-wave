@@ -21,9 +21,9 @@ def _masked_fermi_count(w, T, mu, ene_cutoff):
     """Reference reimplementation of _find_mu's counter for asserting
     residuals (same masked arithmetic, independent code)."""
     x = (np.asarray(w).ravel() - mu) / T
-    mask = x < ene_cutoff
-    x1 = np.where(mask, x, 0.0)
-    f = np.where(mask, 1.0 / (1.0 + np.exp(x1)), 0.0)
+    beyond = x > ene_cutoff
+    x1 = np.where(beyond, 0.0, x)
+    f = np.where(beyond, 0.0, 1.0 / (1.0 + np.exp(x1)))
     return float(np.sum(f))
 
 

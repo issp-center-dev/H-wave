@@ -4488,7 +4488,8 @@ class RPA:
             # finite T puts the root outside the eigenvalue span, where the
             # unbracketed newton below stalls on the flat asymptote. Seed
             # the margin at S = max(ene_cutoff, 40): at ev[0] - T*S every
-            # level is masked out (delta_n = -Ncond) and at ev[-1] + T*S
+            # level is masked out or has the weight 1/(1+exp(S)) <= 5e-18
+            # (delta_n = -Ncond up to rounding) and at ev[-1] + T*S
             # every level has x <= -40, where 1/(1+exp(x)) is exactly 1.0
             # in double precision (delta_n = count - Ncond), so the
             # endpoints bracket every 0 < Ncond < count for any positive

@@ -298,7 +298,8 @@ def masked_fermi(t, mu, ev, ene_cutoff=1.0e2):
 
     ``ev`` is a NumPy or a CuPy array; the result is an array of the same
     module. ``ene_cutoff`` is the caller's: UHFk and RPA pass the
-    ``ene_cutoff`` of the input file; FLEX and hwave_sc use 100.
+    ``ene_cutoff`` of the input file; the dressed Green function of FLEX
+    and hwave_sc use 100.
     """
     xp = _bk.array_module_of(ev)
     w = (ev - mu) / t
