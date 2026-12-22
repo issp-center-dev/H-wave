@@ -198,24 +198,31 @@ Every run with at least one SCF step, converged or not, therefore writes the
 largest of these eigenvalues as ``sigma_max_im_eigenvalue``:
 
 -  **Negative or zero**: causal. The value is close to zero in many correct
-   runs, because it is taken at the largest frequency of the grid, where the
-   self-energy is small; it does not measure how good the solution is.
+   runs, because the maximum is usually reached near the largest frequency of
+   the grid, where the self-energy is small; it does not measure how good the
+   solution is.
 
--  **Positive**: the solution is not causal and therefore not physical. The
+-  **Positive (beyond rounding)**: the solution is not causal and therefore not physical. The
    run logs one WARNING when the value exceeds :math:`10^{-8}` of the
-   largest :math:`|\Sigma|` at the positive frequencies; a smaller positive
+   largest :math:`|\Sigma|` at the positive frequencies (with
+   ``flex_hartree_fock``, of its frequency-dependent part); a smaller positive
    value is rounding. No result is changed and all files are written, but
    they should not be used. A run that stopped before convergence can also
    be in a transient that later iterations leave.
 
-To reach the causal solution, repeat the run with ``mixing_scheme =
-"linear"`` if it used ``"anderson"``, with a smaller ``Mix``, or from a
-better starting self-energy (``sigma_init``), for example the causal
-solution at a somewhat higher temperature. Linear mixing alone is no
-guarantee: from :math:`\Sigma = 0` at strong coupling and low temperature it
-can also end on a non-causal solution, so check the value again. With few
-Matsubara frequencies, a ``coeff_tail`` other than 1 (or 0) can make the
-solution itself non-causal; the remedy is then the default ``coeff_tail``.
+-  ``nan``: the value could not be evaluated, or the self-energy is not
+   finite. The run logs a WARNING.
+
+To reach the causal solution, start from the causal solution at a higher
+temperature (``sigma_init``) and lower the temperature in steps, checking the
+value at every step. If the run used ``mixing_scheme = "anderson"``,
+``"linear"`` may also avoid the non-causal solution, but it is no guarantee:
+from :math:`\Sigma = 0` at strong coupling and low temperature linear mixing
+can end on one as well. Which solution such a start reaches depends on
+``Mix`` irregularly; a smaller ``Mix`` is not safer. With few Matsubara
+frequencies, a ``coeff_tail`` other than ``0.0`` (the default) or ``1.0`` can
+make the solution itself non-causal; the remedy is then one of these two
+values.
 
 On the IR basis the value is taken on the sampling nodes, where the
 self-energy is computed, and not on the uniform grid of ``sigma.npz``. The
@@ -303,8 +310,7 @@ How the file is read
 
 ``hwave.results.read_scf_status`` returns the causality value as
 ``meta["sigma_max_im_eigenvalue"]``; the key is missing for a file without
-that line, which is read as before. The ``hwave.results`` of earlier versions
-refuses a file with the line (``unknown key``).
+that line, which is read as before.
 
 ``hwave.results.read_scf_status`` uses the status file as the source of a
 FLEX run (``source_kind = "scf_status"``). Outputs written before FLEX wrote

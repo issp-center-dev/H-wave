@@ -2,7 +2,7 @@
 
 A causal self-energy has no positive eigenvalue of
 ``(Sigma - Sigma^dag) / 2i`` at ``w_n > 0``. A self-consistent iteration can
-converge to a solution that violates this, with no other signal; every run
+converge to a solution that violates this; every run
 that executed at least one map therefore evaluates the largest eigenvalue
 over the blocks, k and ``w_n > 0``, warns when it is positive beyond
 rounding, and records it in the status file
@@ -16,8 +16,8 @@ rounding, and records it in the status file
   uniform grid and IR basis (on the nodes), Hartree-Fock, double counting,
   bond channels, spin-orbital.
 * :class:`TestEndToEnd` -- ``hwave.qlms.run`` on a small lattice whose cold
-  start converges to a non-causal solution, and on the same input with a
-  smaller ``Mix``, which converges to the causal one: the warning and the
+  start converges to a non-causal solution, and on the same input with another
+  ``Mix``, which converges to the causal one: the warning and the
   status file.
 * :class:`TestNeverFailsTheSolve` -- a failure inside the check.
 """
@@ -225,14 +225,36 @@ class TestEveryLoop(_TmpDir):
                     s._check_final_causality(factor * sigma)
                 self.assertEqual(len(_not_causal(out)), int(warns), (excess, factor))
 
+    def test_remedy_names_linear_mixing_after_anderson_only(self):
+        sigma = 1j * np.ones((1, 4, 1, 1, 1))
+        for scheme in ("linear", "anderson"):
+            s, _ = self._dimer(mixing_scheme=scheme)
+            with self._warnings() as out:
+                s._check_final_causality(sigma)
+            (message,) = _not_causal(out)
+            self.assertIn("sigma_init", message)
+            self.assertEqual('mixing_scheme = "linear"' in message, scheme == "anderson")
+
+    def test_not_finite(self):
+        s, _ = self._dimer()
+        sigma = -1j * np.ones((1, 4, 1, 1, 1))
+        for bad in (np.nan, np.inf):
+            sigma[0, 3] = bad
+            with self.subTest(bad), self._warnings() as out:
+                s._check_final_causality(sigma)
+            self.assertTrue(np.isnan(s.sigma_max_im_eigenvalue))
+            self.assertEqual(len(out), 1)
+            self.assertIn("not finite", out[0])
+            self.assertEqual(_not_causal(out), [])
+
 
 class TestEndToEnd(_TmpDir):
     """The one-orbital tutorial at U = 2, T = 0.05 on 4 x 4 at half filling.
-    With linear mixing at ``Mix = 0.1`` the cold start converges to a
-    solution with a max eigenvalue of about +0.44; at ``Mix = 0.05`` it
-    converges to the causal one (about -0.016). Both outcomes and the
-    iteration counts are unchanged under relative changes of U of 1e-6, and
-    the outcomes under 1e-3."""
+    With linear mixing at ``Mix = 0.04`` the cold start converges to a
+    solution with a max eigenvalue of about +0.44; at ``Mix = 0.3`` it
+    converges to the causal one (about -0.016). Both outcomes are unchanged
+    under relative changes of U of 1e-4, 5e-4 and 1e-3 of either sign; at
+    ``Mix`` between 0.05 and 0.1 they are not."""
 
     def _run(self, name, mix, **param):
         out = os.path.join(self.d, name)
@@ -262,7 +284,7 @@ class TestEndToEnd(_TmpDir):
     def test_non_causal_solution(self):
         for name, extra in (("plain", {}), ("hf", {"flex_hartree_fock": True})):
             with self.subTest(name):
-                ret, table, sigma, warn = self._run(name, 0.1, **extra)
+                ret, table, sigma, warn = self._run(name, 0.04, **extra)
                 self.assertTrue(ret["scf_converged"])
                 value = _max_im_eig(sigma)
                 self.assertGreater(value, 0.1)
@@ -272,11 +294,11 @@ class TestEndToEnd(_TmpDir):
                 self.assertEqual(len(messages), 1)
                 self.assertIn("{:.3e}".format(float(table[_KEY])), messages[0])
                 self.assertIn("not a physical", messages[0])
-                self.assertIn('mixing_scheme = "linear"', messages[0])
+                self.assertNotIn("mixing_scheme", messages[0])       # is linear already
                 self.assertIn("sigma_init", messages[0])
 
     def test_causal_solution(self):
-        ret, table, sigma, warn = self._run("causal", 0.05)
+        ret, table, sigma, warn = self._run("causal", 0.3)
         self.assertTrue(ret["scf_converged"])
         self.assertLess(_max_im_eig(sigma), -1e-3)
         np.testing.assert_allclose(float(table[_KEY]), _max_im_eig(sigma), rtol=1e-10)
@@ -286,7 +308,7 @@ class TestEndToEnd(_TmpDir):
         # recorded and reported as well, and the warning does not claim
         # convergence
         with mock.patch.object(FLEX, "_calc_convergence", lambda *a: 1.0):
-            ret, table, sigma, warn = self._run("cut", 0.1, IterationMax=150)
+            ret, table, sigma, warn = self._run("cut", 0.04, IterationMax=350)
         self.assertFalse(ret["scf_converged"])
         self.assertEqual(table["converged"], "false")
         self.assertGreater(float(table[_KEY]), 0.1)

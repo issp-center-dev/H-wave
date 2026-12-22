@@ -1262,9 +1262,11 @@ class TestFlexStatusFile(unittest.TestCase):
         # nan: the solver could not evaluate it
         _set_status(toml, sigma_max_im_eigenvalue="nan")
         self.assertTrue(math.isnan(read_scf_status(toml).meta["sigma_max_im_eigenvalue"]))
-        _set_status(toml, sigma_max_im_eigenvalue="large")
-        with self.assertRaisesRegex(UnsupportedLayoutError, "sigma_max_im_eigenvalue"):
-            read_scf_status(toml)
+        for bad in ("large", "inf", "-inf"):
+            _set_status(toml, sigma_max_im_eigenvalue=bad)
+            with self.subTest(bad), \
+                    self.assertRaisesRegex(UnsupportedLayoutError, "sigma_max_im_eigenvalue"):
+                read_scf_status(toml)
         # no map, no self-energy to evaluate
         toml = copy_fixture("flex_1orb_zero_steps")
         with open(toml.parent / "output" / "scf_status.dat", "a") as f:

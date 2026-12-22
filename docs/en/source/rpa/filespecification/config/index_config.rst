@@ -1248,7 +1248,7 @@ that has no effect under the current settings.
   FLEX map preserves it, so a run that is already symmetric changes only at
   rounding level. Without it, a cold start past the bare Stoner instability
   can leave a slowly decaying asymmetric remnant in ``sigma.npz``, or
-  converge, with no other signal, to a symmetry-broken, non-causal branch
+  converge to a symmetry-broken, non-causal branch
   that is not the self-energy of the Hermitian problem; a
   ``flex_hartree_fock = true`` run refuses such an archive as
   ``sigma_init``. ``false`` restores the unprojected update, and the run

@@ -6836,7 +6836,7 @@ class FLEX(RPA):
     SIGMA_UNPROJECTED_WARN = 1.0e-6
     _BROKEN_BRANCH_NOTE = (
         "a run without flex_sigma_hermitian_projection past the bare Stoner instability can "
-        "converge, with no other signal, to a symmetry-broken, non-causal fixed point that is "
+        "converge to a symmetry-broken, non-causal fixed point that is "
         "not the self-energy of this Hermitian problem")
 
     # The final self-energy is reported as non-causal when the largest
@@ -6845,7 +6845,7 @@ class FLEX(RPA):
     # which tends to 0 with the frequency cutoff, the interaction and the
     # weight of the least correlated orbital; a direction without any
     # self-energy gives rounding, about 1e-15 relative; the anti-Hermitian
-    # rounding removed in one SCF update stays below 3e-11 (Nmat up to 8192).
+    # rounding removed in one SCF update was at most 7e-9 (Nmat up to 16384).
     # The non-causal self-energies seen have 2e-3 to 1.
     SIGMA_CAUSALITY_RTOL = 1.0e-8
 
@@ -6865,14 +6865,18 @@ class FLEX(RPA):
             self.sigma_max_im_eigenvalue = float("nan")
             return
         self.sigma_max_im_eigenvalue = value
-        if value > self.SIGMA_CAUSALITY_RTOL * scale:
+        if not np.isfinite(value):
+            logger.warning("FLEX: the final self-energy is not finite; its causality could not "
+                           "be checked")
+        elif value > self.SIGMA_CAUSALITY_RTOL * scale:
             logger.warning(
                 "FLEX: the final self-energy is not causal: the largest eigenvalue of "
                 "(Sigma - Sigma^dag)/2i at positive Matsubara frequencies is {:.3e} (max|Sigma| = "
                 "{:.3e}), and it must not be positive. This is not a physical solution, whatever "
-                "the residual is. Repeat the run with mixing_scheme = \"linear\", a smaller Mix or a "
-                "better starting self-energy (sigma_init, e.g. of a causal run at a higher "
-                "temperature).".format(value, scale))
+                "the residual is. Start from the self-energy of a causal run at a higher "
+                "temperature (sigma_init) and lower the temperature in steps{}.".format(
+                    value, scale, "; mixing_scheme = \"linear\" may also avoid it"
+                    if self.mixing_scheme == "anderson" else ""))
         else:
             logger.info("FLEX: largest eigenvalue of (Sigma - Sigma^dag)/2i at positive "
                         "Matsubara frequencies {:.3e} (causal)".format(value))

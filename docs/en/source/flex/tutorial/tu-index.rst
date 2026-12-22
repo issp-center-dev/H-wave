@@ -466,7 +466,8 @@ converge):
   ``Sz``, and the converged ``ChemicalPotential`` :math:`\mu`.
 - ``scf_status.dat``: Convergence status of the SCF loop (whether it
   converged, the last residual, ``eps``, the number of steps), also when
-  not converged; see :ref:`subsec:scf_status_flex.dat`.
+  not converged, and whether the final self-energy is causal
+  (:ref:`flex_causality`); see :ref:`subsec:scf_status_flex.dat`.
 
 .. note::
 
@@ -1112,7 +1113,7 @@ archive written without the projection (``flex_sigma_hermitian_projection
 = false``, or by a version without it) after a cold start past the bare
 Stoner instability may carry a slowly decaying remnant (about
 :math:`10^{-5}` was observed), which the symmetrization removes -- or the
-run may have CONVERGED, with no other signal, to a symmetry-broken,
+run may have CONVERGED to a symmetry-broken,
 non-causal branch (relative deviation :math:`\sim 0.3`, Stoner factor above
 1, :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)` with a positive eigenvalue),
 which is not the self-energy of the Hermitian problem at all. A deviation
@@ -3995,8 +3996,7 @@ The FLEX solver accepts the following parameters in the
        a symmetric run changes only at rounding level. Without the
        projection, a cold start past the bare Stoner instability amplifies
        the rounding-level asymmetry along with the transient; the run may
-       then keep a slowly decaying remnant, or CONVERGE without any other
-       signal to a symmetry-broken, non-causal branch that is not the
+       then keep a slowly decaying remnant, or CONVERGE to a symmetry-broken, non-causal branch that is not the
        self-energy of the Hermitian problem. Such an archive is also refused
        by the density check of a ``flex_hartree_fock = true`` run that uses
        it as ``sigma_init``. Applies on the uniform grid and on the IR

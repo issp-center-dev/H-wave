@@ -209,8 +209,9 @@ Basic usage
     disagrees with the archives; it does not detect a changed ``T``, ``U``
     or filling, and a plain run has no archive to compare with. A converged
     solution can be non-causal, which is not physical: then
-    ``meta["sigma_max_im_eigenvalue"]`` is positive (see
-    :ref:`flex_causality`).
+    ``meta["sigma_max_im_eigenvalue"]`` is positive beyond rounding (see
+    :ref:`flex_causality`). It is NaN when it could not be evaluated, and the
+    key is absent when the file does not record it.
   - **Past the static RPA pole.** A converged status does not say that the
     state is stable. An on-site FLEX run whose final iterate is past the
     static RPA pole, and a ``hwave_sc`` run that has the pole check, mark

@@ -749,6 +749,8 @@ def _from_status_file(run, path, *, strict=True, solver=None, definitions=None):
         if iterations == 0:
             raise bad(key, "present, but no SCF step was performed")
         meta[key] = number(key)
+        if math.isinf(meta[key]):
+            raise bad(key, "{!r} is neither finite nor nan".format(table[key]))
 
     if iterations == 0:
         if converged:

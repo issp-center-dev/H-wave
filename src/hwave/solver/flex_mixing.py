@@ -178,8 +178,8 @@ class StackedAndersonMixer:
 # (F(S Sigma) = S F(Sigma)), so the symmetric subspace is invariant, but it
 # need not be attracting. Past a bare Stoner instability the early
 # iterations amplify the round-off asymmetric component together with the
-# transient (issue #281), and the unprojected iteration can then CONVERGE,
-# with no other signal, to a symmetry-broken fixed point (S of it is an
+# transient (issue #281), and the unprojected iteration can then CONVERGE
+# to a symmetry-broken fixed point (S of it is an
 # equally good one): on the two-orbital dimer of
 # tests/test_flex_sigma_hermitian.py the relative violation is 0.3, the
 # Stoner factor exceeds 1 and the anti-Hermitian part of Sigma(k, i w_n > 0)
