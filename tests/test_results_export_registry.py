@@ -236,8 +236,8 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(reg.EXPORT_ENTRIES, EXPECTED_ENTRIES)
         self.assertEqual(tuple(e.name for e in reg.REGISTRY), EXPECTED_ENTRIES)
         self.assertEqual(reg._ORDER_OPTIONS_BY_ENTRY, {
-            "uhfr_order": ("site_positions", "lattice_shape"),
-            "uhfk_order": ("site_of_orbital", "site_positions")})
+            "uhfr_order": ("site_positions", "lattice_shape", "order_floor"),
+            "uhfk_order": ("site_of_orbital", "site_positions", "order_floor")})
         by_name = {e.name: e for e in reg.REGISTRY}
         self.assertEqual({n for n, e in by_name.items() if e.config_free_ok},
                          {"energy", "scf_status"})
@@ -660,8 +660,13 @@ class TestUHFkExtract(unittest.TestCase):
                          tuple("{}/{}".format(c.numerator, c.denominator)
                                for c in op.spin_ordering_vector))
         self.assertEqual(out.fields["units_text"], dict(op.units))
-        # the Green file, and the Geometry file that gives the orbital centres
-        self.assertEqual(out.sources, (op.source, op.meta["geometry"]))
+        # the Green file, the Geometry file that gives the orbital centres,
+        # and the convergence record whose residual gives the order floor
+        self.assertEqual(out.sources, (op.source, op.meta["geometry"],
+                                       self.target.outputs["scf_status"]))
+        given = self.extract("uhfk_order", self.target,
+                             order_options={"order_floor": 1e-6})
+        self.assertEqual(given.sources, (op.source, op.meta["geometry"]))
         self.assertEqual(out.sources[0], self.target.outputs["green"])
         # objects go to the metadata; an array stays an array there, for the
         # JSON rule of the export (which omits large ones)
@@ -670,7 +675,7 @@ class TestUHFkExtract(unittest.TestCase):
         self.assertEqual(out.meta["green_member"], "green_sublattice")
         self.assertEqual(dict(out.reader_args),
                          {"site_of_orbital": None, "site_positions": None,
-                          "legacy": False})
+                          "order_floor": None, "legacy": False})
         for field in ("spin_fourier", "charge_fourier", "staggered"):
             self.assertEqual(arrays["uhfk_order__" + field][0].dtype, np.complex128)
         # an independent read: the density of green_sublattice at r = 0
@@ -784,7 +789,8 @@ class TestUHFrExtract(unittest.TestCase):
                                    rtol=0, atol=1e-12)
         self.assertIsNone(out.fields["q_frac_exact"])
         self.assertEqual(dict(out.reader_args),
-                         {"site_positions": None, "lattice_shape": None})
+                         {"site_positions": None, "lattice_shape": None,
+                          "order_floor": None})
 
         positions = [[float(i), 0.0, 0.0] for i in range(8)]
         out = self.extract("uhfr_order", order_options={

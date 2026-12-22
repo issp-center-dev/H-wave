@@ -76,7 +76,45 @@ Ordering vector
 ---------------
 The ``q`` with the largest amplitude. Ties within 1e-12 go to the smallest
 ``sum_a q_a^2`` (exact Fraction), then to the lexicographically smallest
-``(q_x, q_y, q_z)``. ``None`` when the maximum is <= 1e-10.
+``(q_x, q_y, q_z)``. ``None`` when the maximum is at most the order floor
+(the spin and the charge amplitudes have the same one); the amplitudes
+themselves are reported as they are.
+
+Order floor
+-----------
+The amplitudes of a state without order are as large as the accuracy of the
+run, not zero. The floor is ``order_floor`` when given, exactly as given;
+otherwise 1e-10 (``ORDER_FLOOR``) for a density alone and, for the readers
+of a run, :func:`order_floor_from_residual`:
+
+``floor = min(max(20 B, 1e-10), 1e-3)``,
+``B = (residual g_size / 2) sqrt(2 m / N_site)``,
+
+with ``m`` the largest number of orbitals of a site. ``||dG||_F = residual
+g_size / 2`` is the change of the Green function in the last step (see the
+sum-rule tolerance), and ``B`` bounds what such a change does to ``|M(Q)|``
+and ``|dn(Q)|``: by the Cauchy-Schwarz inequality over the ``2 m N_site``
+diagonal elements for the charge, the spin being smaller. The residual
+alone is no measure of the amplitudes, as it is divided by the size of the
+Green function.
+
+The factor 20 (``ORDER_FLOOR_SAFETY``) is there because the distance to the
+self-consistent solution is larger than the last step, by
+``1 / (1 - lambda)`` when each step reduces it by ``lambda``. Measured in
+paramagnetic square lattices and chains (T = 0.5, up to 32 x 32 sites and
+64 sites, EPS = 6 and 8, random starts), the remaining ``|M(Q)|`` is 1 to 3
+times ``B`` away from the magnetic instability and up to 15 times ``B``
+just below it (U = 3 on the square lattice); in charge-ordered runs it is
+below 1e-3 ``B``. Closer to an instability it can exceed the floor. The last
+step meant here is the difference before the mixing.
+
+The upper limit 1e-3 (``ORDER_FLOOR_MAX``) keeps a run that is not converged
+(a large residual), or a large lattice with a loose threshold, from hiding a
+large moment: whatever the residual, an amplitude above 1e-3 has an ordering
+vector. In such a run a moment below 1e-3 has none unless ``order_floor`` is
+given, and what remains of the start can exceed 1e-3 and have a vector,
+also far from an instability (paramagnetic square lattice, U = 2, 16 x 16
+sites, EPS = 6: ``|M(Q)|`` = 1.5e-3). A larger ``EPS`` lowers both.
 
 Other relations
 ---------------
@@ -118,8 +156,14 @@ HERMITIAN_ATOL = 1e-10
 TIE_ATOL = 1e-12
 #: the largest |Im S| that cosine_amplitude drops
 COSINE_IMAG_ATOL = 1e-12
-#: no ordering vector when the largest amplitude is at most this
+#: no ordering vector when the largest amplitude is at most this: the floor
+#: of a density without a run, and the lowest one derived from a residual
 ORDER_FLOOR = 1e-10
+#: the highest floor derived from a residual
+ORDER_FLOOR_MAX = 1e-3
+#: the floor over the amplitude the last SCF step can change (see "Order
+#: floor" in the module docstring)
+ORDER_FLOOR_SAFETY = 20.0
 
 UNITS = {"spin": "hbar (same convention as Sz in energy.dat)",
          "charge": "electrons"}
@@ -171,7 +215,13 @@ class OrderParameters:
     source : Path or None
         ``None`` for results built by :func:`order_parameters_from_density`.
     meta : dict
-        ``rho_convention``; ``fourier_unavailable`` and
+        ``rho_convention``; ``order_floor``, the amplitude up to which no
+        ordering vector is given, and ``order_floor_source``, where it comes
+        from (``"given"``, ``"residual"``, with a note when a limit
+        applies, or ``"default"``, with the reason for a run);
+        ``order_floor_residual_file``, the file of the convergence record
+        read for the residual (only when one was read);
+        ``fourier_unavailable`` and
         ``staggered_unavailable`` give the reason when those fields are
         ``None``.
     """
@@ -307,11 +357,39 @@ def _q_set(cell_shape):
     return tuple(itertools.product(*axes))
 
 
-def _ordering_vector(amplitude, q_frac, candidates):
+def _order_floor_value(value):
+    try:
+        if isinstance(value, numbers.Real) and not isinstance(value, (bool, np.bool_)) \
+                and math.isfinite(value) and value >= 0:
+            return float(value)
+    except OverflowError:       # an int beyond the range of float
+        pass
+    raise ValueError("order_floor must be a finite real number >= 0, got {!r}"
+                     .format(value))
+
+
+def order_floor_from_residual(residual, *, g_size, n_site, orbitals_per_site):
+    """``(floor, source)``: the order floor of a run with the last
+    ``residual`` of a Green function of ``g_size`` elements, for ``n_site``
+    sites of at most ``orbitals_per_site`` orbitals, and the text of
+    ``meta["order_floor_source"]`` (see "Order floor" in the module
+    docstring). ``ORDER_FLOOR`` when ``residual`` is None or not finite."""
+    if residual is None or not math.isfinite(residual):
+        return ORDER_FLOOR, "default (the residual of the run is not known)"
+    floor = (ORDER_FLOOR_SAFETY * residual * g_size / 2
+             * math.sqrt(2 * orbitals_per_site / n_site))
+    if floor < ORDER_FLOOR:
+        return ORDER_FLOOR, "residual (at the lower limit)"
+    if floor > ORDER_FLOOR_MAX:
+        return ORDER_FLOOR_MAX, "residual (at the upper limit)"
+    return floor, "residual"
+
+
+def _ordering_vector(amplitude, q_frac, candidates, floor):
     if not candidates:
         return None
     best = max(amplitude[i] for i in candidates)
-    if best <= ORDER_FLOOR:
+    if best <= floor:
         return None
     tied = [q_frac[i] for i in candidates if amplitude[i] >= best - TIE_ATOL]
     return min(tied, key=lambda q: (sum(c * c for c in q), q))
@@ -328,7 +406,8 @@ def _phases(positions, q_frac):
 def order_parameters_from_density(rho, *, site_of_orbital=None,
                                   site_positions=None, cell_shape=None,
                                   lattice_shape=None, n_cell=None,
-                                  transverse_available=True) -> OrderParameters:
+                                  transverse_available=True,
+                                  order_floor=None) -> OrderParameters:
     """The order parameters of the one-cell density ``rho`` (the Green slot
     ``rho[o, s, t] = <c^dag_{o s} c_{o t}>``; see the module docstring for
     every definition).
@@ -337,6 +416,10 @@ def order_parameters_from_density(rho, *, site_of_orbital=None,
     ``source = None``. Without ``site_positions``, ``cell_shape`` or
     ``lattice_shape`` the result has the per-site and uniform quantities
     only, with every Fourier, ordering and staggered field ``None``.
+
+    ``order_floor`` is the amplitude (``|M(Q)|`` in hbar, ``|dn(Q)|`` in
+    electrons) up to which no ordering vector is given; default 1e-10. The
+    accuracy of the density is not known here: pass a floor above it.
 
     Raises
     ------
@@ -348,8 +431,13 @@ def order_parameters_from_density(rho, *, site_of_orbital=None,
         ``cell_shape``/``lattice_shape`` not positive integer triples or
         ``lattice_shape`` not divisible by ``cell_shape``; ``n_cell`` not a
         positive integer, or not ``prod(lattice_shape) / prod(cell_shape)``
-        when both shapes are given.
+        when both shapes are given; ``order_floor`` not a finite real number
+        >= 0.
     """
+    if order_floor is None:
+        floor, floor_source = ORDER_FLOOR, "default"
+    else:
+        floor, floor_source = _order_floor_value(order_floor), "given"
     rho = _validate_rho(rho)
     n_orb = rho.shape[0]
     cell_shape = _triple("cell_shape", cell_shape)
@@ -390,7 +478,8 @@ def order_parameters_from_density(rho, *, site_of_orbital=None,
     uniform = spin.mean(axis=0)
 
     meta = {"rho_convention": "rho[o, s, t] = <c^dag_{o s} c_{o t}> "
-                              "(the stored Green slot G_ab = <c^dag_a c_b>)"}
+                              "(the stored Green slot G_ab = <c^dag_a c_b>)",
+            "order_floor": floor, "order_floor_source": floor_source}
     fields = dict(q_frac=None, spin_fourier=None, spin_amplitude=None,
                   spin_ordering_vector=None, charge_fourier=None,
                   charge_amplitude=None, charge_ordering_vector=None,
@@ -416,10 +505,10 @@ def order_parameters_from_density(rho, *, site_of_orbital=None,
             q_frac=q_frac, spin_fourier=spin_fourier,
             spin_amplitude=spin_amplitude,
             spin_ordering_vector=_ordering_vector(
-                spin_amplitude, q_frac, list(range(len(q_frac)))),
+                spin_amplitude, q_frac, list(range(len(q_frac))), floor),
             charge_fourier=charge_fourier, charge_amplitude=charge_amplitude,
             charge_ordering_vector=_ordering_vector(
-                charge_amplitude, q_frac, nonzero),
+                charge_amplitude, q_frac, nonzero, floor),
             charge_order_amplitude=float(max(
                 (charge_amplitude[i] for i in nonzero), default=0.0)))
         extended = [a for a in range(3) if lattice_shape[a] > 1]

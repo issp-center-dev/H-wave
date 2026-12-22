@@ -29,7 +29,7 @@ from hwave.results import (
 from hwave.results import _export
 from hwave.results import _export_registry as reg
 from hwave.results import _io
-from tests.results_fixtures import REPO, copy_fixture
+from tests.results_fixtures import REPO, copy_fixture, fixture
 
 RECORD_FIELDS = {"role", "key", "value", "source", "resolved", "symlink", "exists",
                  "size", "sha256", "copied_as", "status", "note"}
@@ -1515,6 +1515,10 @@ class TestArguments(_ExportCase):
             (ValueError, dict(order_options={"site_of_orbital":
                                              np.array([2**63], dtype=np.uint64)})),
             (TypeError, dict(order_options={"lattice_shape": (True, 1, 1)})),
+            (TypeError, dict(order_options={"order_floor": True})),
+            (TypeError, dict(order_options={"order_floor": "1e-3"})),
+            (ValueError, dict(order_options={"order_floor": -1e-3})),
+            (ValueError, dict(order_options={"order_floor": float("nan")})),
             (ValueError, dict(order_options={"lattice_shape": (1, 1)})),
             (ValueError, dict(order_options={"lattice_shape": [1, 1, 1, 1]})),
             # no axis order, or no items
@@ -1610,10 +1614,61 @@ class TestArguments(_ExportCase):
                          {"site_of_orbital": [0], "site_positions": [[0.0, 0.0, 0.0]]})
         self.assertEqual(meta["entries"]["uhfk_order"]["reader_args"], {
             "base_dir": None, "legacy": False, "site_of_orbital": [0],
-            "site_positions": [[0.0, 0.0, 0.0]]})
+            "site_positions": [[0.0, 0.0, 0.0]], "order_floor": None})
         not_included = {r["name"] for r in meta["not_exported"]
                         if r["reason"] == "not included"}
         self.assertEqual(not_included, {"scf_status", "bands", "uhfk_green"})
+
+    def test_order_floor(self):
+        _, meta, warned = self.export(self.toml, include=["uhfk_order"],
+                                      order_options={"order_floor": np.float64(0.6)})
+        self.assertEqual(warned, [])
+        self.assertEqual(meta["options"]["order_options"], {"order_floor": 0.6})
+        entry = meta["entries"]["uhfk_order"]
+        self.assertEqual(entry["reader_args"]["order_floor"], 0.6)
+        self.assertIsNone(entry["fields"]["spin_ordering_vector"])
+        self.assertEqual(entry["meta"]["order_floor"], 0.6)
+        self.assertEqual(entry["meta"]["order_floor_source"], "given")
+        self.assertNotIn("order_floor_residual_file", entry["meta"])
+        for bad in (10 ** 400, float("inf"), float("nan"), -1.0):
+            with self.subTest(bad=str(bad)[:5]), \
+                    self.assertRaisesRegex(ValueError, "order_floor must be finite"):
+                self.export(self.toml, order_options={"order_floor": bad})
+
+    def test_order_floor_residual_file(self):
+        """The file that gives the default floor is a source of the entry,
+        and a change of it during the export is reported."""
+        toml = copy_fixture("uhfk_u8")
+        out = toml.parent / "output"
+
+        def export(name):
+            _, meta, _ = self.export(toml, self.tmp / name, include=["uhfk_order"])
+            entry = meta["entries"]["uhfk_order"]
+            return entry["sources"][2:], entry["meta"], meta
+        for name in ("scf_status.dat", "check.dat"):
+            sources, entry_meta, _ = export(name[:3])
+            self.assertEqual(sources, ["output/" + name])
+            self.assertEqual(entry_meta["order_floor_residual_file"], "output/" + name)
+            if name == "scf_status.dat":
+                (out / name).unlink()           # then print_check gives it
+
+        shutil.copy(fixture("uhfk_u8").parent / "output" / "scf_status.dat", out)
+        real_add = _export._Snapshot.add
+
+        def add(snapshot, path):
+            real_add(snapshot, path)
+            if os.fspath(path).endswith("scf_status.dat"):
+                with open(path, "a") as f:
+                    f.write("\n")
+        with mock.patch.object(_export._Snapshot, "add", add):
+            _, _, meta = export("changed")
+        self.assertIn("output/scf_status.dat",
+                      [c["path"] for c in meta["changed_during_export"]])
+        (out / "scf_status.dat").unlink()
+        (out / "check.dat").write_text("garbage\n")
+        sources, entry_meta, _ = export("damaged")
+        self.assertEqual(sources, [])
+        self.assertNotIn("order_floor_residual_file", entry_meta)
 
     def test_order_options_ignored(self):
         _, meta, warned = self.export(self.toml,

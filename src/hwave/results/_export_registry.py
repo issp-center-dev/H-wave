@@ -88,8 +88,9 @@ DIM_PREFIX = "dim_"
 ROLE_MASK = "mask"
 
 #: the order options each entry takes (the keys of ``order_options``)
-_ORDER_OPTIONS_BY_ENTRY = {"uhfr_order": ("site_positions", "lattice_shape"),
-                           "uhfk_order": ("site_of_orbital", "site_positions")}
+_ORDER_OPTIONS_BY_ENTRY = {"uhfr_order": ("site_positions", "lattice_shape", "order_floor"),
+                           "uhfk_order": ("site_of_orbital", "site_positions",
+                                          "order_floor")}
 
 
 def _freeze_fields(obj, names):
@@ -582,6 +583,9 @@ def _extract_order(entry, run, op, args):
     if isinstance(op.meta.get("geometry"), (str, Path)):
         # UHFk: the Geometry file gives the orbital centres
         sources.append(op.meta["geometry"])
+    if "order_floor_residual_file" in op.meta:
+        # the convergence record whose residual gives the default order floor
+        sources.append(op.meta["order_floor_residual_file"])
     return _extracted(entry, run, rows, fields=fields, sources=sources,
                       meta=op.meta, reader_args=args, notes=notes,
                       legacy_notes=op.meta.get("legacy_notes") or ())

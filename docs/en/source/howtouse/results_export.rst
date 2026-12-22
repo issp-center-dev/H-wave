@@ -158,11 +158,13 @@ Arguments
    * - ``order_options``
      - A mapping with keys of ``hr.ORDER_OPTION_KEYS``: ``site_positions``
        (finite reals, shape ``(n, 3)``), ``site_of_orbital`` (1-d integers
-       ≥ 0) and ``lattice_shape`` (a list, tuple or 1-d array of three
-       positive integers; another length is a ``ValueError``); ``bool`` is
-       refused as an integer. ``uhfr_order`` takes ``site_positions`` and
-       ``lattice_shape``, ``uhfk_order`` ``site_of_orbital`` and
-       ``site_positions``. A key that no planned entry (applicable and
+       ≥ 0), ``lattice_shape`` (a list, tuple or 1-d array of three
+       positive integers; another length is a ``ValueError``) and
+       ``order_floor`` (a finite real ≥ 0, see :doc:`results_scan`);
+       ``bool`` is refused as a number. ``uhfr_order`` takes
+       ``site_positions``, ``lattice_shape`` and ``order_floor``,
+       ``uhfk_order`` ``site_of_orbital``, ``site_positions`` and
+       ``order_floor``. A key that no planned entry (applicable and
        included) takes is recorded in ``options.order_options_ignored``
        with a ``UserWarning``; a key taken by an entry whose reader then
        refuses is not "ignored".
@@ -717,8 +719,10 @@ The keys, in this order:
 directory the readers used as a path-map key, or ``null``), ``output_keys``
 (the output keys of the run the entry reads), ``sources`` (the files the
 reader actually read, as path-map keys: they may include files that are
-not outputs, such as the Geometry file of ``uhfk_order`` or the energy
-file of ``bands``), ``arrays`` (the names of its arrays), ``fields`` (the
+not outputs, such as the Geometry file of ``uhfk_order``, or that belong
+to another entry, such as the energy file of ``bands`` or the convergence
+record that gives the default ``order_floor`` of ``uhfr_order`` and
+``uhfk_order``), ``arrays`` (the names of its arrays), ``fields`` (the
 scalar results), ``units`` (``{field: unit key}`` for the fields that have
 a unit), ``notes`` (free text from the export and the reader: e.g. why an
 array is missing), ``legacy_notes``, ``provenance`` (the provenance record
@@ -779,7 +783,7 @@ the input file".
      - ``green``
    * - ``uhfr_order``
      - ``read_uhfr_order_parameters`` (``site_positions``,
-       ``lattice_shape``)
+       ``lattice_shape``, ``order_floor``)
      - UHFr
      - ``green``
    * - ``bands``
@@ -792,7 +796,7 @@ the input file".
      - ``green``
    * - ``uhfk_order``
      - ``read_uhfk_order_parameters`` (``site_of_orbital``,
-       ``site_positions``, ``legacy``)
+       ``site_positions``, ``order_floor``, ``legacy``)
      - UHFk
      - ``green``
    * - ``chi0q``
@@ -1293,7 +1297,9 @@ a list, ``{}`` every key of a mapping) are written as path-map keys too:
 - ``chi0q``, ``chiq``: ``meta.block_layout.file``;
 - ``spin_charge``: ``meta.extra_members[].source``;
 - ``flex_sigma``: ``meta.green``;
-- ``bond_archive``: ``meta.green_file``.
+- ``bond_archive``: ``meta.green_file``;
+- ``uhfr_order``, ``uhfk_order``: ``meta.order_floor_residual_file``;
+- ``uhfk_order``: ``meta.geometry``.
 
 Other reader text (``notes``, ``legacy_notes``, free-text ``meta``
 values) is not rewritten.

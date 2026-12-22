@@ -660,8 +660,8 @@ def _state_label(G, facts, cache, *, q=None, phase=None, sign=None, spiral=False
 #: q vectors whose weight is at least this fraction of the largest one are
 #: named together (a near tie)
 Q_TIE = 0.9
-#: below this squared amplitude a state has no ordering vector
-_Q_FLOOR = 1e-16
+#: the order floor of a record without its own (``order_floor``)
+_ORDER_FLOOR = 1e-8
 
 
 def _dominant_q(op):
@@ -670,17 +670,20 @@ def _dominant_q(op):
     per orbital): the weight of q is ``|S(q)|^2 + |dn(q)|^2`` (the q = 0
     density, fixed by N, left out); the q of the largest weight and every q
     within :data:`Q_TIE` of it, as ``"a,b,c"`` strings in the reader's
-    order. ``[]`` when nothing is ordered."""
+    order. ``[]`` when no amplitude exceeds the order floor of the record
+    (the record then has no ordering vector either)."""
     qs = op.get("q") or []
     spin = op.get("spin_amplitude") or [0.0] * len(qs)
     charge = op.get("charge_amplitude") or [0.0] * len(qs)
-    w = []
+    w, largest = [], 0.0
     for q, a, b in zip(qs, spin, charge):
         zero = all(x.strip() == "0" for x in q.split(","))
-        w.append(float(a) ** 2 + (0.0 if zero else float(b) ** 2))
-    top = max(w, default=0.0)
-    if top <= _Q_FLOOR:
+        a, b = float(a), 0.0 if zero else float(b)
+        w.append(a ** 2 + b ** 2)
+        largest = max(largest, a, b)
+    if largest <= op.get("order_floor", _ORDER_FLOOR):
         return []
+    top = max(w)
     return [q for q, x in zip(qs, w) if x >= Q_TIE * top]
 
 
