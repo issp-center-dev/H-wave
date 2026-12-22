@@ -161,6 +161,12 @@ TOML形式
   **形式 :** int array型 (デフォルトは\ ``[`` Lx, Ly, Lz ``]``)
 
   **説明 :** 副格子の形状 Bx, By, Bz を指定します。\ ``hwave_sc``\ と\ ``hwave_tsweep``\ ではこのキーの大文字・小文字を区別しません（\ ``SUBSHAPE``\ は\ ``SubShape``\ として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
+  このキーを省略すると格子全体が1つの超格子になり、軌道の数は単位胞の Lx Ly Lz 倍、
+  k 点は1つで、感受率もその1点だけが出力されます。計算時間とメモリは軌道の数とともに
+  急激に増える（1軌道の 16x16 格子は 256 軌道の問題になる）ので、超格子を意図しない限り
+  ``SubShape = [1, 1, 1]``\ を指定してください。省略によって格子が畳み込まれると、
+  RPA と FLEX は WARNING を出力します。\ ``flex_hartree_fock = true``\ の FLEX は、
+  省略した場合も含めて副格子を拒否します。
   general FLEX（\ ``enable_spin_orbital``\ とボンドチャネルなし）では各軌道の
   コピーがそれぞれ独立したサイトなので、畳み込んだ計算はデフォルトで同一サイトの
   ペア空間で解き、コンパクトな感受率のアーカイブを書き出します（下の
@@ -668,7 +674,9 @@ TOML形式
   （:math:`\Sigma = \Sigma_{\rm HF} + \Sigma_{\rm fluct}`\ 。毎反復
   ドレスドグリーン関数から再計算。:ref:`flex_bond_hf`\ を参照）。
   スピンフリー系での\ ``calc_scheme = "general"``\ （\ ``enable_spin_orbital =
-  true``\ の場合は、そのキーの項で説明するスピン軌道 FLEX）、副格子なし、
+  true``\ の場合は、そのキーの項で説明するスピン軌道 FLEX）、副格子なし
+  （\ ``SubShape = [1, 1, 1]``\ 。成分の個数は\ ``CellShape``\ と同じ。省略した\ ``SubShape``\ は
+  ``CellShape``\ と等しいので、\ ``CellShape``\ に 1 より大きい成分があれば副格子になる）、
   外場なし（スピン軌道モードでは受け付けます）、偶数の\ ``Nmat``\ が必要です。
   ``matsubara_basis = "ir"``\ は\ ``longitudinal_bond_channels``\ を使わないスピンフリーの
   計算で CPU に限り受け付けます（このとき\ ``gpu = true``\ 、\ ``enable_spin_orbital = true``\ 、

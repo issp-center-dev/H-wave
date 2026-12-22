@@ -708,6 +708,17 @@ class Lattice:
 
         self.has_sublattice = (self.subvol > 1)
 
+        if self.has_sublattice and "SubShape" not in params:
+            # the default is kept (issue #427), its cost is announced before
+            # the folded tables are built, which may exhaust the memory
+            logger.warning(
+                "[mode.param] SubShape is not set and defaults to CellShape = %s: the whole "
+                "lattice is one supercell with %d times the orbitals of the unit cell and 1 k "
+                "point, and susceptibilities are written at q = 0 of that supercell only. Time "
+                "and memory grow steeply with the number of orbitals. Set SubShape = [1, 1, 1] "
+                "to use the %d k points of the unit cell.",
+                list(self.cellshape), self.subvol, self.cellvol)
+
         # check consistency
         # XXX use reciprocal lattice
         if not all([ self.cellshape[i] % self.subshape[i] == 0 for i in range(3) ]):
@@ -2307,7 +2318,9 @@ class RPA:
                                       "longitudinal_bond_store",
                                       "flex_second_order",
                                       "flex_pair_space",
-                                      "flex_hf_double_counting")
+                                      "flex_hf_double_counting",
+                                      "flex_hf_density_tol",
+                                      "flex_guard_policy")
                           if k in self.param_mod]
             if _flex_only:
                 logger.warning(
@@ -5906,10 +5919,10 @@ class RPA:
         if getattr(self.lattice, "has_sublattice", False):
             raise ValueError(
                 "[mode.param] transverse_bond_channels=true is not "
-                "supported with a sublattice (SubShape < CellShape): the "
+                "supported with a sublattice (SubShape other than [1, 1, 1]): the "
                 "bond-resolved transverse channel does not yet implement "
                 "the sublattice folding map for its off-site channels. "
-                "Run without a sublattice (SubShape == CellShape) or set "
+                "Run with SubShape = [1, 1, 1] (as many entries as CellShape) or set "
                 "transverse_bond_channels=false.")
 
         has_sub = getattr(self.lattice, "has_sublattice", False)
@@ -6314,9 +6327,9 @@ class RPA:
                 "function directly. Recompute chi0q internally.")
         if getattr(self.lattice, "has_sublattice", False):
             raise ValueError(
-                g + " is not supported with a sublattice (SubShape < "
-                "CellShape): the bond channels carry no folding map. Run "
-                "with SubShape == CellShape.")
+                g + " is not supported with a sublattice (SubShape other than "
+                "[1, 1, 1]): the bond channels carry no folding map. Run "
+                "with SubShape = [1, 1, 1] (as many entries as CellShape).")
         if int(self.nmat) % 2 != 0:
             raise ValueError(
                 g + " requires an even Nmat (the static bubble reads the "

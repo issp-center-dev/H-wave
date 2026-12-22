@@ -302,6 +302,72 @@ class TestPhaseBConfig(unittest.TestCase):
         self.assertTrue(any("FLEX-only" in m and "flex_hf_double_counting" in m
                             for m in cm.output))
 
+    def test_guard_keys_are_ignored_with_a_warning_in_rpa(self):
+        with self.assertLogs("hwave.solver.rpa", level="WARNING") as cm:
+            _build({"flex_hf_density_tol": 1e-6, "Flex_Guard_Policy": "warn"}, mode="RPA")
+        msgs = [m for m in cm.output if "FLEX-only" in m]
+        self.assertEqual(len(msgs), 1)
+        for k in ("flex_hf_density_tol", "flex_guard_policy"):
+            self.assertIn(k, msgs[0])
+
+    def test_an_omitted_subshape_is_refused_like_the_written_default(self):
+        """SubShape defaults to CellShape, one supercell of the whole
+        lattice (#427): the omitted key and the same value written out are
+        refused alike, and the message for the omitted one names the default."""
+        for keys in ({"flex_hartree_fock": True},
+                     {"flex_hartree_fock": True, "longitudinal_bond_channels": True},
+                     {"flex_hartree_fock": True, "matsubara_basis": "ir"}):
+            with self.subTest(keys=keys):
+                with self.assertRaisesRegex(ValueError, "sublattice.*SubShape") as written:
+                    _build(dict(keys, CellShape=[2, 2, 1], SubShape=[2, 2, 1]))
+                self.assertNotIn("omitted", str(written.exception))
+                with self.assertRaisesRegex(ValueError, "sublattice.*SubShape") as omitted:
+                    # _build drops a key whose value is None
+                    _build(dict(keys, CellShape=[2, 2, 1], SubShape=None))
+                self.assertIn("omitted", str(omitted.exception))
+                self.assertIn("SubShape = [1, 1, 1]", str(omitted.exception))
+                # the IR basis has a refusal of its own
+                for e in (written, omitted):
+                    self.assertEqual("matsubara_basis" in str(e.exception),
+                                     "matsubara_basis" in keys)
+
+    def test_a_fold_along_any_axis_is_refused(self):
+        for shapes in ({"CellShape": [1, 4, 1], "SubShape": None},
+                       {"CellShape": [1, 1, 4], "SubShape": None},
+                       {"SubShape": [1, 2, 1]}):
+            with self.subTest(shapes=shapes):
+                with self.assertRaisesRegex(ValueError, "sublattice.*SubShape"):
+                    _build(dict(shapes, flex_hartree_fock=True))
+
+    def test_a_subshape_that_does_not_fold_is_accepted(self):
+        for shapes in ({"CellShape": [4, 4], "SubShape": [1, 1]},
+                       {"CellShape": [4, 4, 1], "SubShape": None, "subshape": [1, 1, 1]},
+                       {"CellShape": 4, "SubShape": 1},
+                       {"CellShape": [1, 1, 1], "SubShape": None}):
+            with self.subTest(shapes=shapes):
+                s, _ = _build(dict(shapes, flex_hartree_fock=True), interactions={})
+                self.assertFalse(s.lattice.has_sublattice)
+
+    def test_an_omitted_folding_subshape_warns_in_rpa_and_plain_flex(self):
+        for mode in ("RPA", "FLEX"):
+            with self.subTest(mode=mode):
+                with self.assertLogs("hwave.solver.rpa", level="WARNING") as cm:
+                    s, _ = _build({"CellShape": [2, 2, 1], "SubShape": None}, mode=mode)
+                msgs = [m for m in cm.output if "SubShape is not set" in m]
+                self.assertEqual(len(msgs), 1, cm.output)
+                # the numbers of the message are those of the run (two
+                # orbitals in the unit cell)
+                self.assertEqual((s.norb, s.lattice.nvol), (8, 1))
+                self.assertIn("4 times the orbitals", msgs[0])
+                self.assertIn("1 k point,", msgs[0])
+        for extra in ({"CellShape": [2, 2, 1], "SubShape": [2, 2, 1]},
+                      {"CellShape": [2, 2, 1], "SubShape": [1, 1, 1]},
+                      {"CellShape": [1, 1, 1], "SubShape": None}):
+            with self.subTest(extra=extra):
+                with self.assertLogs("hwave.solver.rpa", level="INFO") as cm:
+                    _build(extra, mode="RPA", interactions={})
+                self.assertFalse([m for m in cm.output if "SubShape is not set" in m])
+
     def test_no_new_warning_for_legacy_inputs(self):
         logger = logging.getLogger("hwave.solver.flex")
         records = []
