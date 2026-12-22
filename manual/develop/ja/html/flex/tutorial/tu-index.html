@@ -3762,7 +3762,9 @@ FLEX を実行し直してください。</p>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">IterationMax</span></code></p></td>
 <td><p>int</p></td>
 <td><p>100</p></td>
-<td><p>SCF反復の最大回数</p></td>
+<td><p>SCF反復の最大回数（0以上の整数）。それ以外の値（負の数、<code class="docutils literal notranslate"><span class="pre">1e3</span></code>の
+ような浮動小数点数、文字列、真偽値）は拒否されます。<code class="docutils literal notranslate"><span class="pre">0</span></code>では反復を
+行いません。</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Mix</span></code></p></td>
 <td><p>float</p></td>

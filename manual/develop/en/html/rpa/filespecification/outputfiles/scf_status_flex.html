@@ -130,8 +130,7 @@ String (may be empty)</p>
 <p><strong>Description :</strong>
 Empty for an ordinary run. Otherwise one of:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">SCF</span> <span class="pre">step</span> <span class="pre">performed</span></code>: <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> gives no step (zero steps,
-see below);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">SCF</span> <span class="pre">step</span> <span class="pre">performed</span></code>: <code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code> (see below);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">not</span> <span class="pre">finite</span> <span class="pre">after</span> <span class="pre">step</span> <span class="pre">&lt;n&gt;</span></code>: the residual of the last
 completed step <code class="docutils literal notranslate"><span class="pre">&lt;n&gt;</span></code> was NaN or infinite; <code class="docutils literal notranslate"><span class="pre">residual</span></code> is then
 <code class="docutils literal notranslate"><span class="pre">nan</span></code> and <code class="docutils literal notranslate"><span class="pre">converged</span></code> is <code class="docutils literal notranslate"><span class="pre">false</span></code>.</p></li>
@@ -184,12 +183,9 @@ consecutive steps are needed).</p></li>
 </section>
 <section id="runs-without-any-scf-step">
 <h2>Runs without any SCF step<a class="headerlink" href="#runs-without-any-scf-step" title="Link to this heading">¶</a></h2>
-<p>When <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> gives zero steps, the status file is written with
+<p>With <code class="docutils literal notranslate"><span class="pre">IterationMax</span> <span class="pre">=</span> <span class="pre">0</span></code>, the status file is written with
 <code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>, <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">nan</span></code> and the note
-<code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">SCF</span> <span class="pre">step</span> <span class="pre">performed</span></code>. In a plain run <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> gives zero steps
-as <code class="docutils literal notranslate"><span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;0&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">0.5</span></code> or <code class="docutils literal notranslate"><span class="pre">false</span></code>; a run with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>
-or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> requires an integer, so there only <code class="docutils literal notranslate"><span class="pre">0</span></code>
-does. What else is written depends on the run.</p>
+<code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">SCF</span> <span class="pre">step</span> <span class="pre">performed</span></code>. What else is written depends on the run.</p>
 <ul class="simple">
 <li><p>A plain run writes <strong>only</strong> <code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>. <code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">green</span></code>,
 <code class="docutils literal notranslate"><span class="pre">sigma</span></code>, the susceptibilities and the other outputs are not written.
@@ -201,8 +197,18 @@ before. The last-map outputs (<code class="docutils literal notranslate"><span c
 <code class="docutils literal notranslate"><span class="pre">chiq</span></code> and the bond archive) are omitted, because no step produced
 them.</p></li>
 </ul>
-<p>A negative <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> is not covered here: it is still an error of the
-solver (issue #381).</p>
+<p>In every FLEX run <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> must be an integer &gt;= 0. A negative
+number, a float (<code class="docutils literal notranslate"><span class="pre">0.5</span></code>, and also <code class="docutils literal notranslate"><span class="pre">100.0</span></code> or <code class="docutils literal notranslate"><span class="pre">1e3</span></code>), a string (<code class="docutils literal notranslate"><span class="pre">&quot;0&quot;</span></code>)
+or a boolean stops the run with an error before any calculation, and
+nothing is written. Earlier versions checked this only with
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>; a plain run
+converted the value to an integer (issue #381). <code class="docutils literal notranslate"><span class="pre">hwave.results.read_scf_status</span></code>
+refuses an input with such a value. The other FLEX readers of the package
+refuse it when there is no status file; with a status file they emit a
+warning and read the files. To read the outputs of such an earlier run,
+change <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> in the input file to the integer. A partly
+finished <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> whose input has such a value cannot be resumed;
+start it again in a new <code class="docutils literal notranslate"><span class="pre">output_dir</span></code>.</p>
 </section>
 <section id="stale-files-after-a-failed-run">
 <h2>Stale files after a failed run<a class="headerlink" href="#stale-files-after-a-failed-run" title="Link to this heading">¶</a></h2>

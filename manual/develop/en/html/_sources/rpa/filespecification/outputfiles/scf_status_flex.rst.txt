@@ -124,8 +124,7 @@ Parameters
    **Description :**
    Empty for an ordinary run. Otherwise one of:
 
-   - ``no SCF step performed``: ``IterationMax`` gives no step (zero steps,
-     see below);
+   - ``no SCF step performed``: ``IterationMax = 0`` (see below);
    - ``residual not finite after step <n>``: the residual of the last
      completed step ``<n>`` was NaN or infinite; ``residual`` is then
      ``nan`` and ``converged`` is ``false``.
@@ -184,12 +183,9 @@ Invariants
 Runs without any SCF step
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When ``IterationMax`` gives zero steps, the status file is written with
+With ``IterationMax = 0``, the status file is written with
 ``iterations = 0``, ``converged = false``, ``residual = nan`` and the note
-``no SCF step performed``. In a plain run ``IterationMax`` gives zero steps
-as ``0``, ``"0"``, ``0.5`` or ``false``; a run with ``flex_hartree_fock``
-or ``longitudinal_bond_channels`` requires an integer, so there only ``0``
-does. What else is written depends on the run.
+``no SCF step performed``. What else is written depends on the run.
 
 -  A plain run writes **only** ``scf_status.dat``. ``energy``, ``green``,
    ``sigma``, the susceptibilities and the other outputs are not written.
@@ -202,8 +198,18 @@ does. What else is written depends on the run.
    ``chiq`` and the bond archive) are omitted, because no step produced
    them.
 
-A negative ``IterationMax`` is not covered here: it is still an error of the
-solver (issue #381).
+In every FLEX run ``IterationMax`` must be an integer >= 0. A negative
+number, a float (``0.5``, and also ``100.0`` or ``1e3``), a string (``"0"``)
+or a boolean stops the run with an error before any calculation, and
+nothing is written. Earlier versions checked this only with
+``flex_hartree_fock`` or ``longitudinal_bond_channels``; a plain run
+converted the value to an integer (issue #381). ``hwave.results.read_scf_status``
+refuses an input with such a value. The other FLEX readers of the package
+refuse it when there is no status file; with a status file they emit a
+warning and read the files. To read the outputs of such an earlier run,
+change ``IterationMax`` in the input file to the integer. A partly
+finished ``hwave_tsweep`` whose input has such a value cannot be resumed;
+start it again in a new ``output_dir``.
 
 Stale files after a failed run
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
