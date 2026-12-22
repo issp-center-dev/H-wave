@@ -2176,6 +2176,8 @@ class TestTransverseBondGatePrereqs(ApproxTestCase):
         with self.assertRaises(ValueError) as cm:
             solver.solve(gi, out)
         self.assertIn("sublattice", str(cm.exception))
+        # SubShape == CellShape is the whole-lattice fold, not its absence
+        self.assertIn("SubShape = [1, 1, 1]", str(cm.exception))
 
     def test_external_chi0q_init_rejected(self):
         # Build a spin-free chi0q with a plain ring solve, then feed it

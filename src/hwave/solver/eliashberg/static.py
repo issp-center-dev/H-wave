@@ -23,6 +23,7 @@ from hwave.solver.eliashberg.vertex import (
     _declarations_partner_closed,
     _compute_vertices,
     _build_vertex_sc_matrices,
+    _build_sc_matrices_all_q,
     _reject_reduced_flex_unsupported,
     _warn_reduced_flex_missing_components,
     _compute_vertices_flex)
@@ -41,6 +42,7 @@ from hwave.solver.eliashberg.config import (
     _coerce_run_beta,
     _coerce_g2_tail,
     _resolve_spin_orbital_flag,
+    canonicalize_shape_keys,
     _warn_if_g2_tail_outside_asymptotic_regime,
     _warn_if_g2_indefinite,
     _resolve_init_gap)
@@ -66,6 +68,8 @@ from hwave.solver.eliashberg.eigen import (
 from hwave.solver.eliashberg.io import (
     _refuse_so_green_file,
     _preflight_refuse_so_archives,
+    _archive_pair_space,
+    _require_vertex_in_pair_space,
     _load_chi0q,
     _calc_chi0q_internal,
     _chi0q_tensor_scheme,
@@ -258,6 +262,7 @@ class EliashbergRun:
     n_iter: Any = None
     iteration_spectral_shift: Any = None
     eigen_spectral_shift: Any = None
+    pair_space: Any = None
     iteration_info: Any = None
     so_basis: Any = None
     A_so: Any = None
@@ -504,6 +509,10 @@ def _check_bond_and_archives(run):
     if not run.spin_orbital_mode and not run.use_bond_channels:
         # a spin-orbital archive is refused before any heavy work (#271)
         _preflight_refuse_so_archives(run.input_dict, run.chi0q_mode)
+        # a compact pair-space archive (#394) brings the site labels that
+        # split the locality of the interaction
+        run.input_dict, run.pair_space = _archive_pair_space(
+            run.input_dict, run.chi0q_mode, run.norb)
 
 
 def _prepare_band(run):
@@ -723,6 +732,8 @@ def _vertex_flex(run):
     # each built its own full-grid pair).
     sc_mats = _build_vertex_sc_matrices(chi_convention, run.inter_k,
                                         run.norb, run.Nx, run.Ny, run.Nz)
+    _require_vertex_in_pair_space(sc_mats, run.pair_space,
+                                  "hwave_sc static (chi0q_mode = flex)")
     _warn_reduced_flex_missing_components(
         run.inter_k, run.norb, run.Nx, run.Ny, run.Nz, chi_convention,
         sc_matrices=(sc_mats if str(chi_convention).lower() == "kuroki"
@@ -879,6 +890,12 @@ def _vertex_rpa(run):
         run.band = None
         run.static_index = 0
     else:
+        if run.pair_space is not None:
+            # a compact pair-space chi0q (#394): the vertex must stay on its
+            # pairs (checked before the archive is read)
+            _require_vertex_in_pair_space(
+                _build_sc_matrices_all_q(run.inter_k, run.norb, run.Nx, run.Ny, run.Nz),
+                run.pair_space, "hwave_sc static (chi0q_mode = load)")
         run.chi0q_raw, run.static_index = _load_chi0q(run.input_dict, norb=run.norb)
 
     # Step 8: Convert chi0q format; the frequency axis is last in the
@@ -1099,6 +1116,7 @@ def _eigenvalue_leg(run):
                 sigma_shift=run.eli_param.get("sigma_shift"),
                 spectral_shift=run.eigen_spectral_shift)
         else:
+            analysis_info = {}
             run.eigenvalues_eig, run.eigenvectors_eig = _solve_eigenvalue(
                 run.Vs_q, run.G2, run.norb, run.Nx, run.Ny, run.Nz,
                 num_eigenvalues=run.num_eigenvalues,
@@ -1106,6 +1124,7 @@ def _eigenvalue_leg(run):
                 sigma_shift=run.eli_param.get("sigma_shift"),
                 spectral_shift=run.eigen_spectral_shift,
                 operator=run.kernel_operator,
+                info_out=analysis_info,
             )
         # The kernel preserves parity; promote the eigenpairs whose gap has the
         # requested channel parity (singlet even / triplet odd). On the
@@ -1126,7 +1145,8 @@ def _eigenvalue_leg(run):
                 _channel_eigenpairs(run.eigenvalues_eig, run.eigenvectors_eig,
                                     op_static, (run.norb, run.norb, run.Nx, run.Ny, run.Nz),
                                     run.parity_channel, run.num_eigenvalues,
-                                    spectral_shift=run.eigen_spectral_shift)
+                                    spectral_shift=run.eigen_spectral_shift,
+                                    selection=analysis_info.get("selection"))
             run.channel_found_flag = bool(channel_found
                                       and run.analysis_note is not None)
             if not channel_found:
@@ -1688,7 +1708,8 @@ def calc_eliashberg(input_dict):
     # spin-orbital gap equation; every combination it does not support is
     # refused here, before any file is read (check_so_config), and after the
     # interaction files are read (check_so_supported, _read_model).
-    input_dict = _canonicalize_interaction_table(input_dict)
+    input_dict = canonicalize_shape_keys(
+        _canonicalize_interaction_table(input_dict))
     spin_orbital_mode = _resolve_spin_orbital_flag(input_dict)
     if spin_orbital_mode:
         from hwave.solver import so_pairing

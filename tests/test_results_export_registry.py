@@ -236,8 +236,8 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(reg.EXPORT_ENTRIES, EXPECTED_ENTRIES)
         self.assertEqual(tuple(e.name for e in reg.REGISTRY), EXPECTED_ENTRIES)
         self.assertEqual(reg._ORDER_OPTIONS_BY_ENTRY, {
-            "uhfr_order": ("site_positions", "lattice_shape"),
-            "uhfk_order": ("site_of_orbital", "site_positions")})
+            "uhfr_order": ("site_positions", "lattice_shape", "order_floor"),
+            "uhfk_order": ("site_of_orbital", "site_positions", "order_floor")})
         by_name = {e.name: e for e in reg.REGISTRY}
         self.assertEqual({n for n, e in by_name.items() if e.config_free_ok},
                          {"energy", "scf_status"})
@@ -660,8 +660,13 @@ class TestUHFkExtract(unittest.TestCase):
                          tuple("{}/{}".format(c.numerator, c.denominator)
                                for c in op.spin_ordering_vector))
         self.assertEqual(out.fields["units_text"], dict(op.units))
-        # the Green file, and the Geometry file that gives the orbital centres
-        self.assertEqual(out.sources, (op.source, op.meta["geometry"]))
+        # the Green file, the Geometry file that gives the orbital centres,
+        # and the convergence record whose residual gives the order floor
+        self.assertEqual(out.sources, (op.source, op.meta["geometry"],
+                                       self.target.outputs["scf_status"]))
+        given = self.extract("uhfk_order", self.target,
+                             order_options={"order_floor": 1e-6})
+        self.assertEqual(given.sources, (op.source, op.meta["geometry"]))
         self.assertEqual(out.sources[0], self.target.outputs["green"])
         # objects go to the metadata; an array stays an array there, for the
         # JSON rule of the export (which omits large ones)
@@ -670,7 +675,7 @@ class TestUHFkExtract(unittest.TestCase):
         self.assertEqual(out.meta["green_member"], "green_sublattice")
         self.assertEqual(dict(out.reader_args),
                          {"site_of_orbital": None, "site_positions": None,
-                          "legacy": False})
+                          "order_floor": None, "legacy": False})
         for field in ("spin_fourier", "charge_fourier", "staggered"):
             self.assertEqual(arrays["uhfk_order__" + field][0].dtype, np.complex128)
         # an independent read: the density of green_sublattice at r = 0
@@ -784,7 +789,8 @@ class TestUHFrExtract(unittest.TestCase):
                                    rtol=0, atol=1e-12)
         self.assertIsNone(out.fields["q_frac_exact"])
         self.assertEqual(dict(out.reader_args),
-                         {"site_positions": None, "lattice_shape": None})
+                         {"site_positions": None, "lattice_shape": None,
+                          "order_floor": None})
 
         positions = [[float(i), 0.0, 0.0] for i in range(8)]
         out = self.extract("uhfr_order", order_options={
@@ -1090,11 +1096,29 @@ class TestFlexExtract(unittest.TestCase):
         with mock.patch.object(reg, "read_flex_sigma", return_value=odd), \
                 self.assertRaises(RuntimeError):
             _extract("flex_sigma", self.so)
+        # a run without a double-counting correction exports neither its
+        # scheme nor its array
+        out = _extract("flex_sigma", self.so)
+        self.assertNotIn("hf_double_counting", out.fields)
+        self.assertNotIn("flex_sigma__sigma_hf_dc", _by_name(out))
         # the spin-orbital FLEX chiq is an entry
         out = _extract("chiq", self.so)
         self.assertEqual(out.fields["producer"], "FLEX")
         self.assertEqual(_spec(out, "chiq__values").dims,
                          ("freq", "q", "o1", "o2", "o3", "o4"))
+
+    def test_flex_sigma_double_counting(self):
+        for name in ("flex_hf_dc", "so_flex_dc"):
+            with self.subTest(fixture=name):
+                run = open_run(fixture(name))
+                out = _extract("flex_sigma", run)
+                self.assertEqual(out.fields["hf_double_counting"], "fll_noninteracting")
+                static = _spec(out, "flex_sigma__sigma_static")
+                dc = _spec(out, "flex_sigma__sigma_hf_dc")
+                self.assertEqual((dc.dims, dc.units), (static.dims, "energy"))
+                with np.load(run.outputs["sigma"]) as raw:
+                    self.assertTrue(np.array_equal(
+                        _array(out, "flex_sigma__sigma_hf_dc"), raw["sigma_hf_dc"]))
 
 
 class TestBondArchiveExtract(unittest.TestCase):

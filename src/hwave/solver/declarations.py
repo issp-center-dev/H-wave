@@ -54,6 +54,8 @@ UHFk (and every route into the kernel) refuses a complex coefficient on
 :data:`REAL_COEFFICIENT_TYPES` (:func:`find_complex_coefficient`).
 """
 
+import math
+
 import numpy as np
 
 from hwave.solver.kgrid import reverse_fft_axes
@@ -271,6 +273,92 @@ def validate_no_onsite_same_orbital_inter(itype, table, source=""):
                 "chemical potential); an on-site interaction between DIFFERENT orbitals "
                 "stays in CoulombInter.".format(
                     " in {}".format(source) if source else "", int(orbvec[0]) + 1, v))
+
+
+def validate_finite_one_body(itype, table, source=""):
+    """Reject a non-finite (``nan`` / ``inf``) coefficient in a one-body
+    table (Transfer, Extern; #369), in the wording of the two-body check:
+    the type, the file, ``R`` and the 1-based orbitals, and the value.
+    Entries are visited in ascending ``(R, a, b)`` order so the first
+    offender named does not depend on the file's row order."""
+    where = " in {}".format(source) if source else ""
+    for (irvec, (a, b)) in sorted(table, key=lambda k: (tuple(k[0]), tuple(k[1]))):
+        v = table[(irvec, (a, b))]
+        if not np.isfinite(complex(v)):
+            raise ValueError(
+                "{}{} declares a non-finite coefficient at R={} orbitals "
+                "({}, {}): {}".format(itype, where, tuple(irvec), a + 1, b + 1,
+                                      v))
+
+
+EXTERN_HERMITE_ATOL = 1e-12
+EXTERN_HERMITE_RTOL = 1e-8
+
+
+def validate_extern_hermitian(table, source="", cell_shape=None):
+    """Reject an Extern table that is not Hermitian, ``H_ab(R) =
+    conj(H_ba(-R))`` (#307); the band ``coeff_extern * H(k)`` is
+    diagonalised as Hermitian, so a violation would silently give a wrong
+    band. An absent partner counts as zero. The tolerance is
+    ``EXTERN_HERMITE_RTOL`` (1e-8) times the table's largest absolute
+    entry, with an absolute floor ``EXTERN_HERMITE_ATOL`` (1e-12). The
+    first offending ``(R, a, b)`` in ascending order is named, with both
+    values. Non-finite entries are refused first (see
+    :func:`validate_finite_one_body`).
+
+    With ``cell_shape`` the translations are first taken modulo it (and
+    entries that land on the same ``(R, a, b)`` summed), the reading the
+    solvers give a row beyond the cell; the offender is then named by its
+    reduced ``R``."""
+    validate_finite_one_body("Extern", table, source)
+    if not table:
+        return
+    if cell_shape is not None:
+        wrapped = {}
+        for (irvec, orbvec), v in table.items():
+            k = (tuple(int(r) % int(L) for r, L in zip(irvec, cell_shape)),
+                 tuple(orbvec))
+            wrapped[k] = wrapped.get(k, 0.0) + complex(v)
+        # finite images can sum to inf on the same slot: refuse, not pass
+        validate_finite_one_body("Extern", wrapped, source)
+        table = wrapped
+        cell = tuple(int(L) for L in cell_shape)
+    else:
+        cell = None
+    where = " in {}".format(source) if source else ""
+
+    def _mod(z):
+        # overflow-safe modulus (``abs`` of a complex raises OverflowError)
+        return math.hypot(z.real, z.imag)
+
+    for key in sorted(table, key=lambda k: (tuple(k[0]), tuple(k[1]))):
+        if not math.isfinite(_mod(complex(table[key]))):
+            raise ValueError(
+                "Extern{} has an entry whose magnitude overflows at R={} "
+                "orbitals ({}, {}): {}".format(
+                    where, tuple(key[0]), key[1][0] + 1, key[1][1] + 1,
+                    table[key]))
+    vmax = max(_mod(complex(v)) for v in table.values())
+    tol = max(EXTERN_HERMITE_ATOL, EXTERN_HERMITE_RTOL * vmax)
+    for key in sorted(table, key=lambda k: (tuple(k[0]), tuple(k[1]))):
+        irvec, (a, b) = key
+        v = complex(table[key])
+        rkey = (tuple((-int(x) % L) if cell else -int(x)
+                      for x, L in zip(irvec, cell or (0, 0, 0))), (b, a))
+        partner = complex(table.get(rkey, 0.0))
+        _d = v - partner.conjugate()
+        if _mod(_d) > tol:
+            raise ValueError(
+                "Extern{} is not Hermitian: H_ab(R) = {} at R={} orbitals "
+                "({}, {}), but the partner H_ba(-R) at R={} orbitals ({}, "
+                "{}) is {}{} (expected conj = {}; tolerance {:g}){}. Declare "
+                "both directions of every entry: H_ab(R) = "
+                "conj(H_ba(-R)).".format(
+                    where, v, tuple(irvec), a + 1, b + 1, rkey[0], b + 1,
+                    a + 1, partner, "" if rkey in table else " (absent)",
+                    v.conjugate(), tol,
+                    "" if cell is None else
+                    " (R reduced modulo CellShape={})".format(cell)))
 
 
 def validate_hermitian_closure(itype, table, source=""):

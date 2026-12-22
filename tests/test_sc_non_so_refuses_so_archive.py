@@ -156,6 +156,124 @@ class TestLoadMode(_Base):
         self.assertEqual(chi0q.shape[-4:], (2, 2, 2, 2))
 
 
+class TestLoadModeBondMarkers(_Base):
+    """``chi0q_mode = "load"`` refuses a bond-FLEX chi0q.npz from its header,
+    with a message of its own, before any payload is read (#363)."""
+
+    def _bond_chi0q(self, name, **members):
+        d = os.path.join(self.d, name)
+        os.makedirs(d)
+        np.savez(os.path.join(d, "chi0q.npz"),
+                 chi0q=np.zeros((1, 1, 1, 1, 1, 1, 1)), **members)
+        return d
+
+    def _inp_load(self, d, so):
+        if so:
+            inp = _input(self.d, _write_one_orbital(self.d), True,
+                         {"chi0q_mode": "load"}, nmat=32, out=os.path.basename(d))
+            inp["file"]["output"]["path_to_output"] = d
+            return inp
+        return self._inp({"chi0q_mode": "load"}, d)
+
+    def _members(self):
+        from hwave.solver import so_bond_archive
+        return {
+            "stage": dict(producer_stage=np.array(so_bond_archive.PRODUCER_STAGE),
+                          spin_orbital=np.array(True)),
+            "layout": dict(block_layout=np.array("dense"),
+                           spin_orbital=np.array(True)),
+        }
+
+    def test_bond_flex_chi0q_refused_before_payload_read(self):
+        for name, members in self._members().items():
+            for so in (True, False):
+                with self.subTest(marker=name, so=so):
+                    d = self._bond_chi0q("bond_%s_%s" % (name, so), **members)
+                    path = os.path.join(d, "chi0q.npz")
+                    read = []
+                    real = np.lib.npyio.NpzFile.__getitem__
+
+                    def spy(npz, key, _real=real):
+                        read.append(key)
+                        return _real(npz, key)
+
+                    with mock.patch.object(
+                            sc_io, "_reject_ir_native",
+                            side_effect=AssertionError("payload path reached")), \
+                            mock.patch.object(np.lib.npyio.NpzFile,
+                                              "__getitem__", spy):
+                        with self.assertRaises(ValueError) as cm:
+                            sc_io._load_chi0q(self._inp_load(d, so), norb=2)
+                    self.assertNotIn("chi0q", read)
+                    self.assertLessEqual(set(read), {"producer_stage"})
+                    self.assertIn(path, str(cm.exception))
+
+    def test_block_layout_is_honoured_with_unreadable_stage(self):
+        """A listed block_layout refuses without reading producer_stage; an
+        object-dtype stage (needs pickle) cannot swallow the refusal."""
+        d = self._bond_chi0q(
+            "bond_objstage", block_layout=np.array("dense"),
+            spin_orbital=np.array(True),
+            producer_stage=np.array(["flex_so_bond"], dtype=object))
+        path = os.path.join(d, "chi0q.npz")
+        with self.assertRaises(ValueError):
+            sc_io._refuse_bond_flex_output(path)
+        for so in (True, False):
+            with self.subTest(so=so):
+                with mock.patch.object(
+                        sc_io, "_reject_ir_native",
+                        side_effect=AssertionError("payload path reached")):
+                    with self.assertRaises(ValueError) as cm:
+                        sc_io._load_chi0q(self._inp_load(d, so), norb=2)
+                self.assertIn("bond channels", str(cm.exception))
+
+    def test_message_names_the_load_route(self):
+        d = self._bond_chi0q("bond_text", producer_stage=np.array("flex_so_bond"))
+        path = os.path.join(d, "chi0q.npz")
+        with self.assertRaises(ValueError) as flex:
+            sc_io._refuse_bond_flex_output(path)
+        # the flex route's text is unchanged
+        from tests.test_so_bond_archive_flex import T_ONSITE_BOND
+        self.assertEqual(str(flex.exception), T_ONSITE_BOND.format(path=path))
+        with self.assertRaises(ValueError) as so:
+            sc_io._load_chi0q(self._inp_load(d, True), norb=2)
+        with self.assertRaises(ValueError) as nso:
+            sc_io._load_chi0q(self._inp_load(d, False), norb=2)
+        msg = str(so.exception)
+        self.assertTrue(msg.startswith(
+            "[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = "
+            "\"load\""), msg)
+        for text in (str(so.exception), str(nso.exception)):
+            self.assertIn(path, text)
+            self.assertIn("chi0q_mode = \"load\"", text)
+            self.assertNotIn("chi0q_mode = \"flex\"", text)
+            self.assertIn("bond_channels = true with bond_green", text)
+            self.assertIn("longitudinal_bond_channels = false", text)
+        self.assertIn("spin-orbital RPA run", str(so.exception))
+        self.assertTrue(str(nso.exception).startswith(
+            "[eliashberg] chi0q_mode = \"load\""), str(nso.exception))
+        self.assertNotIn("enable_spin_orbital", str(nso.exception))
+
+    def test_static_entry_does_not_rewrap_the_refusal(self):
+        d = self._bond_chi0q("bond_static", producer_stage=np.array("flex_so_bond"))
+        inp = self._inp_load(d, True)
+        inp["eliashberg"].update(solver_mode="eigenvalue", num_eigenvalues=2)
+        with _quiet(), self.assertRaises(ValueError) as cm:
+            sc.calc_eliashberg(inp)
+        self.assertIn("bond channels", str(cm.exception))
+        self.assertNotIn("physical-orbital chi0q", str(cm.exception))
+        self.assertNotIn("needs the general (4-index)", str(cm.exception))
+
+    def test_non_bond_loads_unchanged(self):
+        inp = _input(self.d, _write_one_orbital(self.d), True,
+                     {"chi0q_mode": "load"}, nmat=32, out="so_rpa")
+        chi0q, _ = sc_io._load_chi0q(inp, norb=2)
+        with np.load(os.path.join(self.rpa, "chi0q.npz")) as z:
+            self.assertTrue(np.array_equal(chi0q, z["chi0q"]))
+            self.assertEqual(str(z["producer_stage"]), "rpa_so")
+            self.assertNotIn("block_layout", z.files)
+
+
 class TestFlexMode(_Base):
     def _flex_inp(self, dynamic=False, chi=None):
         chi = chi or os.path.join(self.flex, "chiq.npz")
@@ -300,6 +418,85 @@ class TestFlexMode(_Base):
         inp["file"]["input"]["path_to_flex_output"] = out
         s, c, conv, _ = sc_io._read_flex_chi_raw(inp)
         self.assertEqual(conv, "myo")
+
+
+class TestFlexModeSOGreen(_Base):
+    """The FLEX Green file of ``chi0q_mode = "flex"`` is checked like the
+    susceptibility files (#305): clean chi_s / chi_c next to a spin-orbital
+    ``green.npz`` is refused before any Green function is read."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        d = os.path.join(cls.d, "nso_flex_mixed")
+        os.makedirs(d)
+        shutil.copy(os.path.join(cls.n, "geom.dat"), d)
+        shutil.copy(os.path.join(cls.n, "transfer.dat"), d)
+        files = _write_two_orbital_non_so(d)
+        cls.mixed = _run_flex(d, files, "flex", so=False, nmat=32)
+        cls.mixed_files = files
+        cls.mixed_d = d
+        cls.clean_green = os.path.join(cls.mixed, "green_clean.npz")
+        shutil.copy(os.path.join(cls.mixed, "green.npz"), cls.clean_green)
+        shutil.copy(os.path.join(cls.flex, "green.npz"),
+                    os.path.join(cls.mixed, "green.npz"))
+
+    def _inp(self, dynamic, green="green.npz"):
+        eli = {"chi0q_mode": "flex", "solver_mode": "eigenvalue",
+               "num_eigenvalues": 4, "flex_chi_s": "chiq_s.npz",
+               "flex_chi_c": "chiq_c.npz", "flex_green": green}
+        if dynamic:
+            eli["frequency"] = "dynamic"
+        inp = _input(self.mixed_d, self.mixed_files, False, eli, nmat=32,
+                     out="flex")
+        inp["file"]["input"]["path_to_flex_output"] = self.mixed
+        return inp
+
+    def _run(self, dynamic, **kw):
+        inp = self._inp(dynamic, **kw)
+        with _quiet(), \
+                mock.patch.object(sc_io, "_load_flex_green",
+                                  side_effect=AssertionError("green read")), \
+                mock.patch.object(sc_vertex, "_build_interaction_k_for_sites",
+                                  side_effect=AssertionError("kernel built")), \
+                mock.patch.object(sc_static, "_compute_vertices_flex",
+                                  side_effect=AssertionError("kernel built")):
+            if dynamic:
+                return eliashberg_dynamic.solve_dynamic(inp)
+            return sc.calc_eliashberg(inp)
+
+    def test_static_refuses_so_green(self):
+        with self.assertRaisesRegex(
+                ValueError, r"^Green-function file .*green\.npz.*"
+                            r"spin_orbital = True.*enable_spin_orbital"):
+            self._run(False)
+
+    def test_dynamic_refuses_so_green(self):
+        with self.assertRaisesRegex(
+                ValueError, r"^Green-function file .*green\.npz.*"
+                            r"spin_orbital = True.*enable_spin_orbital"):
+            self._run(True)
+
+    def test_message_equals_the_bond_path_message(self):
+        path = os.path.join(self.mixed, "green.npz")
+        with self.assertRaises(ValueError) as bond:
+            sc_io._refuse_so_green_file(path)
+        with self.assertRaises(ValueError) as flex:
+            self._run(False)
+        self.assertEqual(str(flex.exception), str(bond.exception))
+
+    def test_index_convention_only_green_refused(self):
+        _resave(os.path.join(self.flex, "green.npz"),
+                os.path.join(self.mixed, "green_tag.npz"),
+                drop=("spin_orbital",))
+        for dynamic in (False, True):
+            with self.subTest(dynamic=dynamic):
+                with self.assertRaisesRegex(ValueError, "spin_block"):
+                    self._run(dynamic, green="green_tag.npz")
+
+    def test_clean_green_is_not_refused(self):
+        sc_io._preflight_refuse_so_archives(
+            self._inp(False, green="green_clean.npz"), "flex")
 
 
 class TestBondGreen(_Base):

@@ -86,7 +86,8 @@ TOML形式
   - ``spinful_vertex_exchange``\ は\ ``true``\ （デフォルト）のままにする必要があります
   - 初期値の指定はできません。\ ``sigma_init``\ ・\ ``trans_mod``\ ・
     ``green_init``\ は拒否され、計算は裸の Hartree-Fock 状態から始まります
-  - ``flex_hartree_fock``\ のその他の条件（一様松原格子、副格子なし、偶数の
+  - 一様松原格子が必要です（スピン軌道モードでは\ ``matsubara_basis = "ir"``\ は拒否されます）
+  - ``flex_hartree_fock``\ のその他の条件（副格子なし、偶数の
     ``Nmat``\ ）も適用されます。Extern 場は受け付けます（物理軌道インデックスで書き、
     ``coeff_extern``\ 倍されます）
   - ``calc_scheme = "reduced"``\ はスピン軌道入力を拒否します
@@ -153,13 +154,23 @@ TOML形式
 
   **形式 :** int array型
 
-  **説明 :** box の形状 Lx, Ly, Lz を指定します。 
+  **説明 :** box の形状 Lx, Ly, Lz を指定します。\ ``hwave_sc``\ と\ ``hwave_tsweep``\ ではこのキーの大文字・小文字を区別しません（\ ``cellshape``\ は\ ``CellShape``\ として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
 
 - ``SubShape``
 
   **形式 :** int array型 (デフォルトは\ ``[`` Lx, Ly, Lz ``]``)
 
-  **説明 :** 副格子の形状 Bx, By, Bz を指定します。
+  **説明 :** 副格子の形状 Bx, By, Bz を指定します。\ ``hwave_sc``\ と\ ``hwave_tsweep``\ ではこのキーの大文字・小文字を区別しません（\ ``SUBSHAPE``\ は\ ``SubShape``\ として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
+  このキーを省略すると格子全体が1つの超格子になり、軌道の数は単位胞の Lx Ly Lz 倍、
+  k 点は1つで、感受率もその1点だけが出力されます。計算時間とメモリは軌道の数とともに
+  急激に増える（1軌道の 16x16 格子は 256 軌道の問題になる）ので、超格子を意図しない限り
+  ``SubShape = [1, 1, 1]``\ を指定してください。省略によって格子が畳み込まれると、
+  RPA と FLEX は WARNING を出力します。\ ``flex_hartree_fock = true``\ の FLEX は、
+  省略した場合も含めて副格子を拒否します。
+  general FLEX（\ ``enable_spin_orbital``\ とボンドチャネルなし）では各軌道の
+  コピーがそれぞれ独立したサイトなので、畳み込んだ計算はデフォルトで同一サイトの
+  ペア空間で解き、コンパクトな感受率のアーカイブを書き出します（下の
+  ``flex_pair_space``\ と\ ``file.output``\ の\ ``chi_full``\ を参照）。
 
 - ``T``
 
@@ -286,6 +297,10 @@ TOML形式
   サイトである場合には結果が単位胞の取り方に依存するため、キーがない場合は
   ``R = 0``\ の軌道間の行を挙げて警告します。原子の多軌道模型では全軌道を1つの
   サイトに宣言してください（例:\ ``orbital_site = [0, 0]``\ ）。
+
+  サイトが複数ある場合、general FLEX はデフォルトで同一サイトのペア空間で解き、
+  コンパクトな感受率のアーカイブを書き出します。下の\ ``flex_pair_space``\ と
+  ``file.output``\ の\ ``chi_full``\ を参照してください。
 
   影響を受けないもの: ボンド分解の経路（\ ``longitudinal_bond_channels``\ 、
   ``transverse_bond_channels``\ ）は、単位胞内のものも含めすべてのボンドの交換を
@@ -659,12 +674,17 @@ TOML形式
   （:math:`\Sigma = \Sigma_{\rm HF} + \Sigma_{\rm fluct}`\ 。毎反復
   ドレスドグリーン関数から再計算。:ref:`flex_bond_hf`\ を参照）。
   スピンフリー系での\ ``calc_scheme = "general"``\ （\ ``enable_spin_orbital =
-  true``\ の場合は、そのキーの項で説明するスピン軌道 FLEX）、一様松原格子
-  （``matsubara_basis = "ir"``\ は拒否）、副格子なし、外場なし（スピン軌道モードでは受け付けます）、
-  偶数の\ ``Nmat``\ が必要です。オフサイトの\ ``Exchange``\ や\ ``PairHop``\ は単独では拒否されます
+  true``\ の場合は、そのキーの項で説明するスピン軌道 FLEX）、副格子なし
+  （\ ``SubShape = [1, 1, 1]``\ 。成分の個数は\ ``CellShape``\ と同じ。省略した\ ``SubShape``\ は
+  ``CellShape``\ と等しいので、\ ``CellShape``\ に 1 より大きい成分があれば副格子になる）、
+  外場なし（スピン軌道モードでは受け付けます）、偶数の\ ``Nmat``\ が必要です。
+  ``matsubara_basis = "ir"``\ は\ ``longitudinal_bond_channels``\ を使わないスピンフリーの
+  計算で CPU に限り受け付けます（このとき\ ``gpu = true``\ 、\ ``enable_spin_orbital = true``\ 、
+  ボンドチャネル、スピン分解した\ ``Transfer``\ は拒否されます。
+  :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照）。それ以外の組み合わせには一様松原格子が必要です。オフサイトの\ ``Exchange``\ や\ ``PairHop``\ は単独では拒否されます
   （Hartree 成分がないため、その1次だけが高次なしに入ることになるため）。
   ``longitudinal_bond_channels = true``\ と併用する場合は受け付けられます。
-  ``gpu = true``\ は受理されます。
+  一様格子では\ ``gpu = true``\ は受理されます。
   単独では通常の FLEX の GPU 経路が使われ（下記\ ``gpu``\ を参照）、
   ``longitudinal_bond_channels = true``\ の場合は代わりに
   ``longitudinal_bond_channels``\ の項で説明するボンド分解した
@@ -691,6 +711,30 @@ TOML形式
   グリーン関数がエルミートな問題のものではないことを意味するため、
   引き上げる際は意図的に行ってください。\ ``flex_hartree_fock = true``
   でない場合は警告付きで無視されます。
+
+- ``flex_hf_double_counting``
+
+  **形式 :** str型 (``"none"``\ または\ ``"fll_noninteracting"``\ 。
+  大文字小文字を区別しません。デフォルトは\ ``"none"``\ 。FLEXモードのみ)
+
+  **説明 :**
+  ハートリー・フォック項の二重計数補正です。\ ``"none"``\ では何も
+  変わりません。\ ``"fll_noninteracting"``\ では、自己エネルギーの
+  静的部分が :math:`\Sigma_{\mathrm{HF}}[\rho[G]] -
+  \Sigma_{\mathrm{HF}}[\rho_0]`\ になります。ここで :math:`\rho_0`\ は、
+  計算の充填率と計算の :math:`k`\ メッシュにおける、裸のバンドの
+  :math:`T = 0`\ の等時刻密度です。\ ``calc_mu = false``\ では化学
+  ポテンシャルが固定され、:math:`\rho_0`\ はその化学ポテンシャルでの
+  :math:`T = 0`\ の密度になります。フェルミ準位にある縮退した準位の組は
+  電子を等しく分け合います。:math:`\rho_0`\ は計算の
+  :math:`k`\ メッシュ上で評価されるため、このメッシュに依存します。
+  ``sigma.npz``\ にはメンバー\ ``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、
+  ``hf_dc_mu0``\ 、\ ``hf_dc_n0``\ が加わり、収束した計算では
+  :math:`\Sigma_{\mathrm{HF}}[\rho[G]]` = ``sigma_static + sigma_hf_dc``\ です。
+  初期値の静的部分は計算の基準に合わせられます。初期値、外場、入力例に
+  ついては\ :ref:`flex_hf_double_counting_tutorial`\ を参照してください。
+  ``"none"``\ 以外の値には\ ``flex_hartree_fock = true``\ が必要です。未知の方式や
+  文字列以外の値は拒否されます。
 
 - ``flex_guard_policy``
 
@@ -877,6 +921,28 @@ TOML形式
   収束しなくなった場合の対処は\ :ref:`FLEX チュートリアル
   <flex_second_order_tutorial>`\ を参照してください。
 
+- ``flex_pair_space``
+
+  **形式 :**
+  str型（デフォルトは\ ``"auto"``\ 。FLEX モードで\ ``calc_scheme = "general"``\ の
+  場合のみ）
+
+  **説明 :**
+  general FLEX の求解に使うペア空間です。\ ``"auto"``\ は、同一サイトの軌道ペア
+  （2つの軌道が同じサイトにあり、\ ``SubShape``\ で畳み込む場合は同じコピーにも
+  あるペア）の集合\ :math:`P`\ が全\ :math:`n_\mathrm{orb}^2`\ ペアより小さいとき、
+  すなわち\ ``orbital_site``\ が複数のサイトを宣言するか単位胞を畳み込むときに、
+  :math:`P`\ 上で解きます。\ ``enable_spin_orbital``\ と
+  ``longitudinal_bond_channels``\ がない場合に適用され、それらの計算と、全軌道が
+  1サイトにある計算は全ペアで解きます。結果は全空間の計算と丸め誤差の範囲で
+  一致し、ペアを添字とする配列はおよそ\ :math:`(|P|/n_\mathrm{orb}^2)^2`\ 倍、
+  RPA の求解はおよそ\ :math:`(|P|/n_\mathrm{orb}^2)^3`\ 倍に小さくなります。
+  相互作用の要素が\ :math:`P`\ の外のペアに及ぶ場合は、WARNING を出して全ペアで
+  解きます。\ ``"full"``\ は常に全ペアで解きます。値の大文字小文字は区別せず、
+  それ以外の値は拒否されます。制限して解いた計算は、\ ``[file.output] chi_full =
+  true``\ でなければ感受率のアーカイブを\ :ref:`rpa_chiq_pair_space`\ のコンパクトな
+  レイアウトで書き出します。\ :ref:`flex_pair_space`\ を参照してください。
+
 - ``matsubara_frequency``
 
   **形式 :** int型, list型, または str型 (デフォルトは\ ``"all"``)
@@ -897,7 +963,7 @@ TOML形式
 
   **説明 :** 外場の係数\ :math:`h`\ を指定します。外場は\ :math:`\pm h H_{\alpha\beta}(r_{ij})`\ の形式で導入され、行列要素\ :math:`H_{\alpha\beta}(r_{ij})`\ の定義は相互作用入力ファイルで与えます。符号は\ :math:`+(-)`\ が spin up(down) です。
 
-  デフォルトの 0.0 のままでは Extern ファイルは効きません。適用するには\ ``coeff_extern``\ （例えば 1.0）を指定してください。
+  デフォルトの 0.0 のままでは Extern ファイルは効きません。適用するには\ ``coeff_extern``\ （例えば 1.0）を指定してください。宣言された Extern ファイルは、\ ``coeff_extern = 0.0``\ でも読み込み時に検査されます（軌道インデックス、ヘッダ、係数が有限であること、エルミート性）。\ :doc:`../inputfiles/interaction`\ を参照してください。
 
   スピン軌道モード（\ ``enable_spin_orbital = true``\ 。RPA、Hartree-Fock FLEX、Eliashberg ソルバー\ ``hwave_sc``\ ）でも、Extern ファイルは物理軌道インデックス 1〜\ :math:`N_\text{orbital}`\ で書き、同じ符号の規則が適用されます。上向きスピンは +\ ``coeff_extern``\ ·\ :math:`H_{\alpha\beta}`\ 、下向きスピンは −\ ``coeff_extern``\ ·\ :math:`H_{\alpha\beta}`\ だけずれます。磁場はここ（Extern + ``coeff_extern``\ ）で与えるか、Transfer ファイルのオンサイト項として与えるかのどちらか一方にしてください。両方書くと足し合わされます。\ :doc:`../inputfiles/interaction`\ を参照してください。スピン軌道モードでは、有限の実数でない値（例えば\ ``true``\ や\ ``nan``\ ）はどのソルバーでも拒否されます。
 
@@ -917,7 +983,7 @@ TOML形式
 
   **形式 :** bool型 (デフォルトは false)
 
-  **説明 :** ``true``\ にすると、計算の主要部（Green関数、感受率\ :math:`\chi_0(q)`\ のFFT、スピン展開、RPA方程式のバッチ解法。FLEXではSCFループ全体）を GPU（CuPy）で実行します。CuPy または CUDA デバイスが利用できない場合は、警告を出して CPU（numpy）実行に自動的にフォールバックします（結果は同一です）。CuPy は CUDA バージョンに合ったビルド済み wheel（CUDA 12.x なら\ ``pip install cupy-cuda12x``\ ）でのインストールを推奨します（`CuPyインストールガイド <https://docs.cupy.dev/en/stable/install.html>`_\ 参照）。\ ``flex_hartree_fock = true``\ を単独で指定した場合はこの通常の GPU 経路が使われます。\ ``longitudinal_bond_channels = true``\ （\ ``flex_hartree_fock = true``\ が前提）の場合は代わりに、上記の\ ``longitudinal_bond_channels``\ の項で説明するボンド分解した GPU 経路が使われます。\ ``enable_spin_orbital = true``\ も指定すると、スピン軌道ボンド FLEX が GPU 上で実行されます（\ :ref:`flex_so_bond_gpu`\ ）。\ **動作の変更:** 以前の版はそこで\ ``gpu = true``\ を警告付きで無視し、ホストで実行していました。\ ``gpu_required = true``\ では、この経路でホストで計算することになる計算は拒否されます。
+  **説明 :** ``true``\ にすると、計算の主要部（Green関数、感受率\ :math:`\chi_0(q)`\ のFFT、スピン展開、RPA方程式のバッチ解法。FLEXではSCFループ全体）を GPU（CuPy）で実行します。CuPy または CUDA デバイスが利用できない場合は、警告を出して CPU（numpy）実行に自動的にフォールバックします（結果は同一です）。CuPy は CUDA バージョンに合ったビルド済み wheel（CUDA 12.x なら\ ``pip install cupy-cuda12x``\ ）でのインストールを推奨します（`CuPyインストールガイド <https://docs.cupy.dev/en/stable/install.html>`_\ 参照）。一様グリッドでは、\ ``flex_hartree_fock = true``\ を単独で指定した場合はこの通常の GPU 経路が使われます（\ ``matsubara_basis = "ir"``\ では CPU のみで実行され、\ ``gpu = true``\ は拒否されます）。\ ``longitudinal_bond_channels = true``\ （\ ``flex_hartree_fock = true``\ が前提）の場合は代わりに、上記の\ ``longitudinal_bond_channels``\ の項で説明するボンド分解した GPU 経路が使われます。\ ``enable_spin_orbital = true``\ も指定すると、スピン軌道ボンド FLEX が GPU 上で実行されます（\ :ref:`flex_so_bond_gpu`\ ）。\ **動作の変更:** 以前の版はそこで\ ``gpu = true``\ を警告付きで無視し、ホストで実行していました。\ ``gpu_required = true``\ では、この経路でホストで計算することになる計算は拒否されます。
 
 - ``gpu_required``
 
@@ -943,7 +1009,7 @@ TOML形式
 
   **形式 :** str型 (デフォルトは "linear"、FLEXモードのみ)
 
-  **説明 :** FLEX の自己エネルギー更新方法を指定します。``"linear"``\ は従来の線形混合、``"anderson"``\ は Anderson 加速（直近の反復・残差履歴に基づく Pulay/DIIS 型の外挿）で、同じ固定点により少ない反復数で到達します。Anderson 加速は線形混合よりステップの不安定性に強いため、``Mix``\ をやや大きめ（例: 0.3--0.5）にしてさらに反復数を減らせる場合があります。履歴が退化した場合は自動的に線形ステップへフォールバックします。
+  **説明 :** FLEX の自己エネルギー更新方法を指定します。``"linear"``\ は従来の線形混合、``"anderson"``\ は Anderson 加速（直近の反復・残差履歴に基づく Pulay/DIIS 型の外挿）で、同じ固定点により少ない反復数で到達します。Anderson 加速は線形混合よりステップの不安定性に強いため、``Mix``\ をやや大きめ（例: 0.3--0.5）にしてさらに反復数を減らせる場合があります。履歴が退化した場合は自動的に線形ステップへフォールバックします。どちらの方法でも、非因果的で物理的でない解に収束することがあり、その場合は WARNING を出力します（\ :ref:`flex_causality`\ を参照）。
 
 - ``anderson_depth``
 
@@ -955,7 +1021,7 @@ TOML形式
 
   **形式 :** bool型 (デフォルトは true、FLEXモードのみ)
 
-  **説明 :** SCF ループで自己エネルギーを更新するたびに（線形混合・Anderson 加速、\ ``flex_hartree_fock``\ の有無によらず）、また\ ``sigma_init``\ の初期値に対して、\ :math:`\Sigma(\mathbf{k}, i\omega_n) = \Sigma(\mathbf{k}, -i\omega_n)^\dagger`\ を満たす部分へ射影します（各\ :math:`\mathbf{k}`\ で\ :math:`\Sigma \leftarrow [\Sigma(i\omega_n) + \Sigma(-i\omega_n)^\dagger]/2`\ 、一様格子でも IR ノード上でも）。この関係はエルミートな問題の自己エネルギーで厳密に成り立ち、FLEX の写像もこれを保つため、既に対称な計算は丸め誤差の範囲でしか変わりません。射影がないと、裸の Stoner 不安定性を超えたコールドスタートで\ ``sigma.npz``\ にゆっくり減衰する非対称な残差が残るか、他に何の兆候もなく、対称性の破れた非因果的な解（エルミートな問題の自己エネルギーではない）に収束することがあり、\ ``flex_hartree_fock = true``\ の計算はそのようなアーカイブを\ ``sigma_init``\ として拒否します。\ ``false``\ で射影しない従来の更新に戻り、最終的な相対偏差が\ :math:`10^{-6}`\ を超えると終了時に警告します。射影なしで（以前のバージョンを含む）書き出したアーカイブは\ ``hwave_sigma_split --check sigma.npz``\ で確認できます。
+  **説明 :** SCF ループで自己エネルギーを更新するたびに（線形混合・Anderson 加速、\ ``flex_hartree_fock``\ の有無によらず）、また\ ``sigma_init``\ の初期値に対して、\ :math:`\Sigma(\mathbf{k}, i\omega_n) = \Sigma(\mathbf{k}, -i\omega_n)^\dagger`\ を満たす部分へ射影します（各\ :math:`\mathbf{k}`\ で\ :math:`\Sigma \leftarrow [\Sigma(i\omega_n) + \Sigma(-i\omega_n)^\dagger]/2`\ 、一様格子でも IR ノード上でも）。この関係はエルミートな問題の自己エネルギーで厳密に成り立ち、FLEX の写像もこれを保つため、既に対称な計算は丸め誤差の範囲でしか変わりません。射影がないと、裸の Stoner 不安定性を超えたコールドスタートで\ ``sigma.npz``\ にゆっくり減衰する非対称な残差が残るか、対称性の破れた非因果的な解（エルミートな問題の自己エネルギーではない）に収束することがあり、\ ``flex_hartree_fock = true``\ の計算はそのようなアーカイブを\ ``sigma_init``\ として拒否します。\ ``false``\ で射影しない従来の更新に戻り、最終的な相対偏差が\ :math:`10^{-6}`\ を超えると終了時に警告します。射影なしで（以前のバージョンを含む）書き出したアーカイブは\ ``hwave_sigma_split --check sigma.npz``\ で確認できます。
 
 
 .. _eliashberg_bond_dynamic_config:
@@ -1068,9 +1134,9 @@ TOML形式
   非対角の部分は、最大要素に対して\ :math:`10^{-12}`\ までなら WARNING を出して
   射影で取り除き、それより大きければ拒否します。ファイルの Green 関数は、ボンドの
   バブルとギャップ方程式の対の伝播関数の両方でバンドの Green 関数を置き換えます。
-  ``bond_coeff_tail``\ はその Green 関数には適用しません（\ ``bond_coeff_tail_applied =
-  0.0``\ 。ゼロでない値を明示すると WARNING）。そのため固有値を\ ``Nmat``\ に対して
-  確かめてください。スピン軌道モードでは、\ ``frequency = "dynamic"``\ の
+  ``bond_coeff_tail``\ （既定値\ ``1.0``\ ）はバブルのテール補正の係数です。
+  以前の補正なしのバブルを再現するには\ ``0.0``\ にします。対の伝播関数の補正は
+  ``g2_tail``\ で別に設定します。スピン軌道モードでは、\ ``frequency = "dynamic"``\ の
   ``bond_channels = true``\ は\ ``bond_green``\ の有無によらず拒否されます。
   :ref:`sc_so_bond_green`\ を参照してください。
 
@@ -1216,6 +1282,9 @@ TOML形式
   **説明 :** 計算済みの既約感受率\ :math:`\chi_0(\vec{q})`\ を利用して感受率を計算する場合に利用します。既約感受率のデータを格納したファイルの名前を指定します。
   ファイルは Numpy zip 形式です。
   ``file.output``\ の\ ``chi0q``\ の出力ファイル形式に対応しています。
+  同一サイトのペア空間で解いた general FLEX の計算が書き出したコンパクトな
+  ``chi0q``\ （\ ``chi_orbital_layout = "pairs"``\ ）は拒否されます。その FLEX の
+  計算で\ ``[file.output] chi_full = true``\ として書き出してください。
 
 
 - ``trans_mod``
@@ -1237,7 +1306,7 @@ TOML形式
 
   **形式 :** str型（FLEXモードのみ）
 
-  **説明 :** FLEX の SCF ループの初期自己エネルギーとして読み込む\ ``sigma.npz``\ （以前の FLEX 計算の出力）のファイル名を指定します。パスは\ ``path_to_input``\ からの相対で解決されます。``CellShape``\ と\ ``Nmat``\ は現在の計算と一致している必要があります（不一致は即エラー）。詳細は FLEX チュートリアルの「SCFループのウォームスタート」を参照してください。\ ``flex_hartree_fock = true``\ の計算では、同じ設定の計算が出力した\ ``sigma.npz``\ （``sigma_convention = "split"``\ 、\ ``sigma_static``\ と\ ``sigma_fluct``\ を含む）のみが受理され、2つの成分は保存されたままの形でループの初期値になります（\ ``flex_sigma_hermitian_projection``\ の射影を除く）。同時に平均場（``trans_mod`` / ``green_init``\ ）を指定すると拒否されます。旧形式または\ ``"total"``\ 形式のアーカイブは\ ``hwave_sigma_split``\ で変換してください（:ref:`flex_bond_hf`\ を参照）。
+  **説明 :** FLEX の SCF ループの初期自己エネルギーとして読み込む\ ``sigma.npz``\ （以前の FLEX 計算の出力）のファイル名を指定します。パスは\ ``path_to_input``\ からの相対で解決されます。``CellShape``\ は現在の計算と一致している必要があり、一様グリッドのアーカイブでは\ ``Nmat``\ も一致している必要があります（IR ネイティブのアーカイブは自身のノードを持ちます）。不一致は即エラーです。詳細は FLEX チュートリアルの「SCFループのウォームスタート」を参照してください。\ ``flex_hartree_fock = true``\ の計算では、同じ設定の計算が出力した\ ``sigma.npz``\ （``sigma_convention = "split"``\ 、\ ``sigma_static``\ と\ ``sigma_fluct``\ を含む）のみが受理され、2つの成分は保存されたままの形でループの初期値になります（\ ``flex_sigma_hermitian_projection``\ の射影を除く。また、ファイルと計算とで二重計数補正またはその基準が異なる場合は静的部分の基準が取り直されます。\ :ref:`flex_hf_double_counting_tutorial`\ を参照）。同時に平均場（``trans_mod`` / ``green_init``\ ）を指定すると拒否されます。旧形式または\ ``"total"``\ 形式のアーカイブは\ ``hwave_sigma_split``\ で変換してください（:ref:`flex_bond_hf`\ を参照）。IR 基底（\ ``matsubara_basis = "ir"``\ ）では、一様グリッドまたは IR ノード上（ノード集合は問いません）で書き出した分割アーカイブを受け付けます。\ ``sigma_static``\ は厳密にそのまま引き継がれ、計算のノードへ再フィットされるのは\ ``sigma_fluct``\ だけです（このフィットには\ ``sigma_init_on_error``\ が適用されます）。\ ``flex_hartree_fock``\ を使わない IR 計算に分割アーカイブを与えた場合も同じです。
 
   読み込み時に、種の\ :math:`\Sigma(\mathbf{k}, i\omega_n) = \Sigma(\mathbf{k}, -i\omega_n)^\dagger`\ からの
   相対偏差を測り、次の二つの場合を区別します。(1) 偏差が\ :math:`10^{-3}`\ を超えると、
@@ -1294,6 +1363,19 @@ TOML形式
   **形式 :** str型
 
   **説明 :** 感受率行列\ :math:`\chi(\vec{q})`\ を出力するファイル名を指定します。このキーワードがない場合には情報は出力されません。
+
+- ``chi_full``
+
+  **形式 :** bool型（デフォルトは\ ``false``\ 。FLEXモードのみ）
+
+  **説明 :** 同一サイトのペア空間（\ ``[mode.param] flex_pair_space``\ ）で解く
+  general FLEX の計算で\ ``true``\ とすると、最後の反復の後に全空間の感受率を
+  再構成し、\ ``chi0q``\ 、\ ``chiq_s``\ 、\ ``chiq_c``\ 、\ ``chiq``\ を全軌道
+  レイアウトで書き出します。再構成は厳密で、計算の最後に全空間の
+  :math:`\chi_0`\ 1回分と全サイズのメモリを要します。\ ``false``\ ではそのような計算は
+  :ref:`rpa_chiq_pair_space`\ のコンパクトなレイアウトで書き出します。全ペアで解く
+  計算は常に全レイアウトで書き出します。キーの大文字小文字は区別せず、値は
+  真偽値でなければなりません。\ :ref:`flex_pair_space`\ を参照してください。
 
 - ``longitudinal_bond``
 

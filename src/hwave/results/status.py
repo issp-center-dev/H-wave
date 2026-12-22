@@ -17,6 +17,8 @@ For UHFr and UHFk, :func:`read_scf_status` reads, in this order:
 3. Otherwise the presence of the output files.
 
 FLEX writes the same status file (flex.py ``FLEX._save_scf_status``), with
+the additional key ``sigma_max_im_eigenvalue`` (:data:`OPTIONAL_KEYS`) after
+at least one step, and with
 ``residual_definition`` :data:`FLEX_PLAIN_RESIDUAL_DEFINITION` for a run
 without ``flex_hartree_fock`` and ``longitudinal_bond_channels`` and
 :data:`FLEX_RESIDUAL_DEFINITION` for a run with either. It is read first and
@@ -61,6 +63,9 @@ FORMAT_VERSION = 1
 #: the keys of format version 1, in the order they are written (base.py:564-574)
 KEYS = ("format_version", "solver", "converged", "residual", "eps", "iterations",
         "iteration_max", "residual_definition", "note")
+#: additional keys of a FLEX file after at least one step, written last;
+#: absent from the files of older versions
+OPTIONAL_KEYS = ("sigma_max_im_eigenvalue",)
 
 #: ``residual_definition`` per solver (uhfk.py:1792-1793, uhfr.py:1267-1268):
 #: ``2 * ||G_new - G_prev||_F / G.size`` over the whole Green function
@@ -159,7 +164,12 @@ class ScfStatus:
         From a status file: ``format_version``, ``solver`` and
         ``note_kind`` (``""``, ``"no_step"``, ``"residual_not_finite"`` with
         ``nonfinite_step``, or ``"iteration_max_negative"`` with
-        ``iteration_max_requested``). From ``print_check``:
+        ``iteration_max_requested``); for a FLEX run with at least one step
+        also ``sigma_max_im_eigenvalue``, the largest eigenvalue of
+        ``(Sigma - Sigma^dag) / 2i`` over the positive Matsubara frequencies
+        of the final self-energy, not positive (beyond rounding) for a
+        causal, physical solution; NaN when the solver could not evaluate
+        it, absent from files of older versions. From ``print_check``:
         ``residual_digits`` (8), ``incomplete_line`` (a cut last line),
         ``iteration_max_requested`` (a negative IterationMax, reported as 0)
         and, for ``"failed"``, ``scf_verdict``.
@@ -192,7 +202,10 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     path of its input TOML file); see the module text for the sources.
 
     ``converged`` is numerical self-consistency only: a converged FLEX run
-    can end past the static RPA pole. That is reported in ``meta`` of
+    can end on a non-causal, unphysical solution
+    (``meta["sigma_max_im_eigenvalue"]`` positive beyond rounding; NaN when
+    it could not be evaluated) or past the static RPA pole.
+    The latter is reported in ``meta`` of
     :func:`~hwave.results.read_spin_charge` / :func:`~hwave.results.read_chiq`
     (on-site FLEX) and of the pairing readers (``rpa_past_pole``), not
     here.
@@ -249,9 +262,9 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     ``eps`` the FLEX threshold (``EPS`` below 1 as a float is the threshold
     itself, else ``10**-int(EPS)``). Without any record: ``"unknown"``, or
     ``"not_run"`` when no configured output exists. A run without
-    ``flex_hartree_fock`` and ``longitudinal_bond_channels`` whose
-    IterationMax gives no step is ``"not_converged"`` with ``iterations =
-    0``, whatever files are present (they are not this run's).
+    ``flex_hartree_fock`` and ``longitudinal_bond_channels`` and with
+    ``IterationMax = 0`` is ``"not_converged"`` with ``iterations = 0``,
+    whatever files are present (they are not this run's).
 
     Raises UnsupportedLayoutError for an unreadable status or ``print_check``
     file, for an RPA run (RPA is not self-consistent), for a mode no solver
@@ -479,49 +492,21 @@ def _flex_switches(run):
 
 def _flex_steps(run):
     """``(steps, shown, active)`` of a FLEX run: the SCF steps
-    ``[mode.param] IterationMax`` allows, coerced as the solver coerces it,
-    the value as written in the input, and whether ``flex_hartree_fock`` or
-    ``longitudinal_bond_channels`` is on.
-
-    With either switch, the solver requires an integer >= 0 that is not a
-    boolean (flex.py ``_parse_phase_b_keys``). Without them it takes
-    ``int(IterationMax)`` (flex.py ``_init_flex_param``), so ``false`` and
-    ``0.5`` give 0 steps, and a string is converted with ``int()`` as
-    well (``"2"`` runs 2 steps; FLEX does not run the UHF range check). A
-    negative number is refused here (the solver stops in its first step
-    without an output), and so is a string ``int()`` does not convert (the
-    solver stops before it writes any output). Raises
-    UnsupportedLayoutError for a value refused."""
+    ``[mode.param] IterationMax`` allows, the value as written in the input,
+    and whether ``flex_hartree_fock`` or ``longitudinal_bond_channels`` is
+    on. The solver requires an integer >= 0 that is not a boolean (flex.py
+    ``_parse_phase_b_keys``); any other value raises
+    UnsupportedLayoutError."""
     active = _flex_switches(run)
     value = run.param("IterationMax")
     shown = _shown_iteration_max(value)
-
-    def refuse(rule):
-        return UnsupportedLayoutError(
-            "[mode.param] IterationMax = {} in {}: {}".format(
-                shown, run.input_path, rule), path=run.input_path)
-
-    if active:
-        if isinstance(value, bool) or not isinstance(value, numbers.Integral) \
-                or value < 0:
-            raise refuse("FLEX with flex_hartree_fock or longitudinal_bond_channels "
-                         "requires an integer >= 0, so no output is from this "
-                         "configuration")
-        return int(value), shown, active
-    if isinstance(value, bool) or (isinstance(value, numbers.Real)
-                                   and math.isfinite(value) and value >= 0):
-        return int(value), shown, active
-    if isinstance(value, str):
-        try:
-            steps = int(value)
-        except ValueError:
-            raise refuse("the solver converts IterationMax with int(), which refuses "
-                         "this text, so no output is from this configuration") from None
-        if steps >= 0:
-            return steps, shown, active
-    raise refuse("not a number of SCF steps >= 0 (a negative value stops FLEX "
-                 "before it writes any output), so no output is from this "
-                 "configuration")
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral) or value < 0:
+        raise UnsupportedLayoutError(
+            "[mode.param] IterationMax = {} in {}: FLEX requires an integer >= 0".format(
+                shown, run.input_path), path=run.input_path,
+            hint="earlier versions of FLEX converted some other values with int(); "
+                 "to read the outputs of such a run, write the integer in the input")
+    return int(value), shown, active
 
 
 def _shown_iteration_max(value):
@@ -650,7 +635,7 @@ def _from_status_file(run, path, *, strict=True, solver=None, definitions=None):
             .format(path, "format_version", table["format_version"], FORMAT_VERSION),
             path=path, hint="update hwave.results")
     for key in table:
-        if key not in KEYS:
+        if key not in KEYS + OPTIONAL_KEYS:
             raise bad(key, "unknown key in format version {}".format(FORMAT_VERSION))
     for key in KEYS:
         if key not in table:
@@ -729,6 +714,16 @@ def _from_status_file(run, path, *, strict=True, solver=None, definitions=None):
         raise bad("note", "{!r} is not a note of format version {}".format(
             note, FORMAT_VERSION))
     kind = meta["note_kind"]
+    for key in OPTIONAL_KEYS:
+        if key not in table:
+            continue
+        if solver != "FLEX":
+            raise bad(key, "{} does not write this key".format(solver))
+        if iterations == 0:
+            raise bad(key, "present, but no SCF step was performed")
+        meta[key] = number(key)
+        if math.isinf(meta[key]):
+            raise bad(key, "{!r} is neither finite nor nan".format(table[key]))
 
     if iterations == 0:
         if converged:

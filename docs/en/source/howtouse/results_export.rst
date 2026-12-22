@@ -158,11 +158,13 @@ Arguments
    * - ``order_options``
      - A mapping with keys of ``hr.ORDER_OPTION_KEYS``: ``site_positions``
        (finite reals, shape ``(n, 3)``), ``site_of_orbital`` (1-d integers
-       ≥ 0) and ``lattice_shape`` (a list, tuple or 1-d array of three
-       positive integers; another length is a ``ValueError``); ``bool`` is
-       refused as an integer. ``uhfr_order`` takes ``site_positions`` and
-       ``lattice_shape``, ``uhfk_order`` ``site_of_orbital`` and
-       ``site_positions``. A key that no planned entry (applicable and
+       ≥ 0), ``lattice_shape`` (a list, tuple or 1-d array of three
+       positive integers; another length is a ``ValueError``) and
+       ``order_floor`` (a finite real ≥ 0, see :doc:`results_scan`);
+       ``bool`` is refused as a number. ``uhfr_order`` takes
+       ``site_positions``, ``lattice_shape`` and ``order_floor``,
+       ``uhfk_order`` ``site_of_orbital``, ``site_positions`` and
+       ``order_floor``. A key that no planned entry (applicable and
        included) takes is recorded in ``options.order_options_ignored``
        with a ``UserWarning``; a key taken by an entry whose reader then
        refuses is not "ignored".
@@ -717,8 +719,10 @@ The keys, in this order:
 directory the readers used as a path-map key, or ``null``), ``output_keys``
 (the output keys of the run the entry reads), ``sources`` (the files the
 reader actually read, as path-map keys: they may include files that are
-not outputs, such as the Geometry file of ``uhfk_order`` or the energy
-file of ``bands``), ``arrays`` (the names of its arrays), ``fields`` (the
+not outputs, such as the Geometry file of ``uhfk_order``, or that belong
+to another entry, such as the energy file of ``bands`` or the convergence
+record that gives the default ``order_floor`` of ``uhfr_order`` and
+``uhfk_order``), ``arrays`` (the names of its arrays), ``fields`` (the
 scalar results), ``units`` (``{field: unit key}`` for the fields that have
 a unit), ``notes`` (free text from the export and the reader: e.g. why an
 array is missing), ``legacy_notes``, ``provenance`` (the provenance record
@@ -779,7 +783,7 @@ the input file".
      - ``green``
    * - ``uhfr_order``
      - ``read_uhfr_order_parameters`` (``site_positions``,
-       ``lattice_shape``)
+       ``lattice_shape``, ``order_floor``)
      - UHFr
      - ``green``
    * - ``bands``
@@ -792,7 +796,7 @@ the input file".
      - ``green``
    * - ``uhfk_order``
      - ``read_uhfk_order_parameters`` (``site_of_orbital``,
-       ``site_positions``, ``legacy``)
+       ``site_positions``, ``order_floor``, ``legacy``)
      - UHFk
      - ``green``
    * - ``chi0q``
@@ -971,7 +975,14 @@ The entries:
    of ``chi0 = -(T/N) Σ G G``, positive at the static frequency, the same
    for every susceptibility. FREQ (boson) and QGRID. Fields ``kind``,
    ``producer``, ``scheme``, ``spin_layout``, ``norb``, ``nd``,
-   ``chi_convention``, ``spin_orbital``, ``dims_note``.
+   ``chi_convention``, ``spin_orbital``, ``dims_note``. A compact
+   archive of a general FLEX run on the same-site pair space
+   (:ref:`rpa_chiq_pair_space`) has no four orbital legs and the exporter
+   refuses it: with ``strict=False`` (the default) the entry is skipped,
+   with one UserWarning and a record in ``metadata["skipped"]``; with
+   ``strict=True`` the export fails. Rerun FLEX with ``[file.output]
+   chi_full = true``, or leave ``chi0q`` out with ``include=`` (the
+   ``spin_charge`` entry exports a compact run).
 
 ``spin_charge``
    ``chi_s``, ``chi_c`` complex128 ``[freq, q, orb_a, orb_b]``;
@@ -989,9 +1000,13 @@ The entries:
    ``sigma`` and ``sigma_fluct`` complex128 ``[block, freq, q, o1, o2]``
    energy; ``sigma_static`` energy with the dimensions of its stored shape:
    ``[block, freq_static, q, o1, o2]`` (``freq_static`` of length 1),
-   ``[block, freq, q, o1, o2]`` or ``[block, q, o1, o2]``. FREQ and QGRID.
+   ``[block, freq, q, o1, o2]`` or ``[block, q, o1, o2]``. For a run with
+   ``flex_hf_double_counting`` other than ``"none"`` also ``sigma_hf_dc``
+   complex128 energy, the matrix subtracted from the Hartree-Fock term to
+   form ``sigma_static``, with the dimensions of ``sigma_static``. FREQ and QGRID.
    Fields ``convention``, ``cell_shape``, ``spin_orbital``,
-   ``index_convention``.
+   ``index_convention``, and with ``sigma_hf_dc`` also
+   ``hf_double_counting`` (the scheme).
 
 ``bond_archive``
    ``delta_r`` int64 ``[channel, basis]`` lattice_vectors. Fields
@@ -1282,7 +1297,9 @@ a list, ``{}`` every key of a mapping) are written as path-map keys too:
 - ``chi0q``, ``chiq``: ``meta.block_layout.file``;
 - ``spin_charge``: ``meta.extra_members[].source``;
 - ``flex_sigma``: ``meta.green``;
-- ``bond_archive``: ``meta.green_file``.
+- ``bond_archive``: ``meta.green_file``;
+- ``uhfr_order``, ``uhfk_order``: ``meta.order_floor_residual_file``;
+- ``uhfk_order``: ``meta.geometry``.
 
 Other reader text (``notes``, ``legacy_notes``, free-text ``meta``
 values) is not rewritten.

@@ -411,15 +411,15 @@ _ARROW_FRACTION = 0.4
 
 def _spin_plane(spin, floor):
     """``(a, b, c)``: the components drawn (``a < b``) and the one dropped,
-    or None when ``sum_s |S_s|`` of every component is at most ``floor``.
-    The two largest sums (ties in the order x, y, z); when the second is at
-    most ``floor`` (collinear spins), the largest and the next one
-    cyclically."""
-    weight = np.sum(np.abs(spin), axis=0)
-    if float(np.max(weight)) <= floor:
+    or None when every ``|S_s|`` is at most ``floor``. The components with
+    the two largest ``sum_s |S_s|`` (ties in the order x, y, z); when the
+    second is at most ``floor`` on every site (collinear spins), the largest
+    and the next one cyclically."""
+    if float(np.max(np.linalg.norm(spin, axis=1))) <= floor:
         return None
+    weight = np.sum(np.abs(spin), axis=0)
     first, second = sorted(range(3), key=lambda i: (-weight[i], i))[:2]
-    if weight[second] <= floor:
+    if float(np.max(np.abs(spin[:, second]))) <= floor:
         second = (first + 1) % 3
     a, b = sorted((first, second))
     return a, b, 3 - a - b
@@ -450,8 +450,9 @@ def plot_order(order_parameters, *, ax=None):
     plane and the largest dropped component. The arrows share one scale:
     the longest projected spin is 0.4 of the smallest distance between two
     distinct projected sites (1 when all sites project onto one point).
-    Without spin (every ``sum_s |S_s|`` at most 1e-10) no arrow is drawn and
-    a text says so.
+    Without spin (every ``|S_s|`` at most the order floor of the reader,
+    ``order_parameters.meta["order_floor"]``) no arrow is drawn and a text
+    says so.
 
     Returns the root figure. ValueError: no ``site_positions`` (pass
     ``site_positions=`` to :func:`hwave.results.read_uhfr_order_parameters`
@@ -484,13 +485,14 @@ def plot_order(order_parameters, *, ax=None):
         if not np.all(np.isfinite(values)):
             raise ValueError("plot_order: the {} of these order parameters are not "
                              "finite".format(name))
-    plane = _spin_plane(spin, ORDER_FLOOR)
+    floor = op.meta.get("order_floor", ORDER_FLOOR)
+    plane = _spin_plane(spin, floor)
 
     ax, fig = _new_axes(ax, feature)
     sites = ax.scatter(positions[:, 0], positions[:, 1], c=charge, s=80, zorder=1)
     fig.colorbar(sites, ax=ax, label=_label("charge", "electrons"))
     if plane is None:
-        note = "no spin moment (all |S| ≤ {:g})".format(ORDER_FLOOR)
+        note = "no spin moment (all |S| ≤ {:.3g})".format(floor)
     else:
         a, b, c = plane
         u, v = spin[:, a], spin[:, b]

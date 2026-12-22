@@ -38,6 +38,7 @@ import functools
 import hashlib
 import json
 import math
+import numbers
 import os
 import re
 import secrets
@@ -843,7 +844,8 @@ def _integer(value):
 
 def _check_order_options(order_options):
     """``order_options`` validated: a dict with the keys given, the arrays as
-    read-only numpy arrays and ``lattice_shape`` a tuple of ints."""
+    read-only numpy arrays, ``lattice_shape`` a tuple of ints and
+    ``order_floor`` a float."""
     if order_options is None:
         return {}
     if not isinstance(order_options, Mapping):
@@ -886,6 +888,18 @@ def _check_order_options(order_options):
                 raise ValueError("order_options: site_of_orbital must be at most {}"
                                  .format(np.iinfo(np.int64).max))
             out[key] = array.astype(np.int64)
+        elif key == "order_floor":
+            if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
+                raise TypeError("order_options: order_floor must be a real number, got "
+                                "{!r}".format(value))
+            try:
+                floor = float(value)
+            except OverflowError:       # an int beyond the range of float
+                floor = math.inf
+            if not math.isfinite(floor) or floor < 0:
+                raise ValueError("order_options: order_floor must be finite and >= 0, "
+                                 "got {!r}".format(value))
+            out[key] = floor
         else:                                   # lattice_shape
             # an ordered sequence: a set or a mapping has no axis order, a
             # 0-d array no items

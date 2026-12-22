@@ -178,6 +178,10 @@ This section controls the Eliashberg solver. Key parameters:
      ``coeff_tail = 1.0``. The chi0q file records the value it was produced
      with, and ``hwave_sc`` warns on a mismatch when loading.
 
+  ``hwave_sc`` applies the same Transfer and Extern file checks as RPA
+  (non-finite coefficients; for Extern also the orbital indices, the header
+  and Hermiticity); see :doc:`/rpa/filespecification/inputfiles/interaction`.
+
   .. _sc_mean_field_band_note:
 
   .. note::
@@ -775,11 +779,14 @@ contract.
   limits the count, so the leader's state appears again when the global set
   contains it. When the sector solve fails, no row is prepended.
 
-  When the
-  kernel does not commute with parity, the sector cannot be solved on its
-  own: the leader is the computed eigenpair that is dominantly of the
-  requested parity, or ``NaN`` with ``eigen_converged = false`` if there is
-  none -- never an opposite-parity value. The dynamic solvers select within
+  When the kernel does not commute with parity, the sector cannot be
+  solved on its own. The static solver looks for the leading eigenpair
+  with predominantly the requested parity. For a largest-magnitude
+  Arnoldi set, it retries by largest real part if no eigenpair matches
+  or if the best match's real part is below the smallest magnitude in
+  the set. The retry replaces the table. If the final set has no match,
+  the result is ``NaN`` with ``eigen_converged = false``.
+  The dynamic solvers select within
   the channel as described in :ref:`sc_dynamic_channels` (an eigenvalue
   run whose computed eigenpairs include none of the channel reports
   ``NaN``), and the
@@ -1168,6 +1175,61 @@ the inter-cell interactions, as Ref. [1]_ does; earlier versions added their
 exchange in an approximate, collapsed form. The numbers quoted in this section
 are computed with the current treatment (earlier versions gave
 :math:`\lambda_S \approx 0.94` and :math:`\lambda_T \approx 1.00`).
+
+
+.. _sc_pair_space_archives:
+
+Compact FLEX archives (same-site pair space)
+--------------------------------------------
+
+A general-scheme FLEX run whose orbitals form several sites solves on the
+same-site orbital pairs and, by default, writes its susceptibility archives
+in a compact layout that holds only those pairs (see
+:ref:`flex_pair_space` and :ref:`rpa_chiq_pair_space`). ``hwave_sc``
+without ``enable_spin_orbital`` and without ``bond_channels`` reads these
+archives in the static solver (``chi0q_mode = "flex"``, and
+``chi0q_mode = "load"`` for a compact ``chi0q``) and in the dynamic solver
+(uniform grid and IR-native files). The results equal those from the full
+archives (``[file.output] chi_full = true``) to round-off; for folded runs,
+once ``orbital_site`` is set to the folded site labels when the full
+archive is read (see the note below).
+
+How it reads them:
+
+- The stored block is placed into the full orbital-pair layout. This is
+  exact because the non-bond pairing vertex built from these
+  susceptibilities vanishes outside the same-site pairs when the locality
+  of the interaction is split with the same site labels.
+- ``hwave_sc`` therefore takes the archive's ``pair_site_labels`` as
+  ``[mode.param] orbital_site`` (one INFO line says so). An
+  ``orbital_site`` in the input that groups the orbitals in the same way is
+  accepted; one that groups them differently is refused with a message
+  naming the archive.
+- An interaction of the ``hwave_sc`` input whose spin or charge matrix
+  reaches a pair outside the archive's pairs is refused: the archive holds
+  no susceptibility there. The message asks for the full layout
+  (``chi_full = true`` in the FLEX run).
+- The spin-orbital mode of ``hwave_sc`` refuses a compact archive (a
+  spin-orbital FLEX run never writes one).
+
+.. note::
+
+   **Behaviour change for archives of folded runs.** ``hwave_sc`` does not
+   support sublattice folding (a ``SubShape`` other than ``[1, 1, 1]``); the archive of a folded FLEX run is read through a
+   hand-built model of the folded cell, whose orbitals are the fold copies
+   of the original ones. For such a FLEX run each fold copy is a site of
+   its own, and the compact archive records these labels. Reading it,
+   ``hwave_sc`` treats the in-cell (:math:`\mathbf{R} = 0`) rows of the
+   folded model between different fold copies as rows between sites:
+   only their density (Hartree) part enters, as in the FLEX run. Reading a
+   full archive (written with ``chi_full = true`` or by an earlier
+   version) without ``orbital_site``, ``hwave_sc`` keeps its previous
+   treatment and handles those rows as rows within one site (Kanamori,
+   exchange crossing included). To give a full archive the treatment of
+   the FLEX run, set ``orbital_site`` to the labels of the folded orbitals:
+   the folded orbital ``r * norb_orig + a`` has the label
+   ``r * nsite + orbital_site[a]`` with ``nsite = max(orbital_site) + 1``,
+   or simply ``r`` when the FLEX run had no ``orbital_site``.
 
 
 .. _sc_dynamic_frequency:
@@ -1663,6 +1725,19 @@ every other shape-determining field are held fixed across the ladder, which
 is what keeps each rung's ``sigma_init``/``seed_eigenvector`` files
 shape-compatible with the next rung.
 
+.. note::
+
+   A general FLEX sweep whose orbitals form several sites (or a folded one)
+   writes compact susceptibility archives by default
+   (:ref:`sc_pair_space_archives`). Keep ``[file.output] chi_full`` the same
+   on every rung: it is not part of the resume check, so changing it
+   between the original run and ``--resume`` gives rungs of both layouts.
+   Before resuming a sweep that was started with an earlier version, which
+   wrote the 6-axis layout, set ``chi_full = true`` if downstream scripts
+   expect 6-axis files on every rung. Writing the default
+   ``flex_pair_space = "auto"`` explicitly does not change the resume
+   check; ``"full"`` does.
+
 The ``[continuation]`` section
 """"""""""""""""""""""""""""""
 
@@ -1899,6 +1974,7 @@ Example
     [mode.param]
       T         = 0.02
       CellShape = [32, 32, 1]
+      SubShape  = [1, 1, 1]
       Nmat      = 512
       filling   = 0.75
 
@@ -2058,9 +2134,15 @@ uniform-grid solve are
        N_{\mathrm{mat}}`, :math:`d` the last axis of the stored
        :math:`\chi`: :math:`2 N_{\mathrm{orb}}` for a ``calc_scheme =
        "reduced"`` archive (:math:`R = 64\, N_{\mathrm{orb}}^2 N_k
-       N_{\mathrm{mat}}`), :math:`N_{\mathrm{orb}}` for a ``"general"``
-       archive (:math:`R = T_2`; its expansion is a view, so this slightly
-       over-counts)
+       N_{\mathrm{mat}}`), :math:`N_{\mathrm{orb}}` for a full
+       ``"general"`` archive (:math:`R = T_2`; its expansion is a view, so
+       this slightly over-counts). A compact pair-space archive
+       (``chi_orbital_layout = "pairs"``, :math:`d = |P|`, the number of
+       same-site orbital pairs; :ref:`sc_pair_space_archives`) is placed into
+       the full layout one channel after the other: :math:`2\,T_4 + R +
+       16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}` (the last term is the
+       intermediate array with one pair axis placed; :math:`G` is read
+       afterwards)
    * - vertex (``vertex``)
      - :math:`\chi_s`, :math:`\chi_c`, :math:`G` and the vertex:
        :math:`3\,T_4 + T_2`
@@ -2108,7 +2190,9 @@ and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
 (:math:`32\, N_c L_F` bytes), with IR-native archives the fermionic pair
 only; with one orbital, a small k grid and a large ``Nmat`` they can
 dominate. For IR runs the peak is usually the fit of uniform archives, or the
-output stage for IR-native archives with a large ``Nmat``.
+output stage for IR-native archives with a large ``Nmat``; for a compact
+archive with :math:`|P|` close to :math:`N_{\mathrm{orb}}^2` it can be the
+``load`` stage.
 
 Measured with ``tracemalloc`` (1 to 4 orbitals; uniform, IR and IR-native
 archives; arnoldi with ``num_eigenvalues`` 2 and 10, the re-solve for the
@@ -2451,8 +2535,9 @@ each off-site row acts on the bond it was declared on.
   channels, see :ref:`sc_so_bond_green`).
   ``chi0q_mode`` and ``chi0q_tensor`` are not used, and
   ``chi0q_mode = "flex"`` is refused. ``bond_coeff_tail`` (default ``1.0``)
-  is the Matsubara tail coefficient of that bubble for the bare Green
-  function (it is not applied to the Green function of ``bond_green``).
+  controls the bubble tail for the bare Green function and for a validated
+  spin-orbital bond FLEX file. In non-spin-orbital mode the tail remains
+  off for external files.
 - **Keys.** ``bond_max_shells`` keeps that many off-site shells (ordered by
   bond length; shell 0 is the on-site point) and refuses a cutoff that would
   drop a declared nonzero coefficient (declared-zero shells may be cut).
@@ -2987,7 +3072,8 @@ up-spin level by :math:`+h` and the down-spin level by :math:`-h` (the
   without ``enable_spin_orbital``. It does not use the
   :math:`1, \ldots, 2N` spin-orbital indices of the Transfer file; an index
   outside the physical range, a header (line 2) that declares another
-  orbital count, or a malformed header is rejected before any calculation,
+  orbital count, a malformed header, or a non-Hermitian table is rejected
+  before any calculation,
   in every ``chi0q_mode``. The operator is
   :math:`\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}`, scaled by
   ``[mode.param] coeff_extern`` (default 0.0, so the Extern file has no
@@ -3111,6 +3197,17 @@ spin-orbital bond archive (``longitudinal_bond.npz``,
 - the copies ``prov_*`` of the band and interaction input, and the realized
   state ``state_*``.
 
+The archives of a FLEX run with ``flex_hf_double_counting`` other than
+``"none"`` also carry the double-counting correction,
+``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0`` and ``hf_dc_n0``
+(:ref:`flex_hf_double_counting_tutorial`), and its digest ``fp_hf_dc``. The
+gap archives do not. When an archive has any of these five members,
+``hwave_sc`` checks that all five are present and that ``fp_hf_dc`` is the
+digest of the scheme and the matrix;
+``hf_dc_mu0`` and ``hf_dc_n0`` are not covered by the digest. ``hwave_sc``
+does not compare ``flex_hf_double_counting`` with anything in its own input:
+after changing the key, rerun FLEX before ``hwave_sc``.
+
 The gap archive of a bond-resolved run (``producer_stage =
 "sc_so_bond_static"``, :ref:`sc_so_bond_static`) records ``fp_capability =
 "so_bond"`` and, as ``fp_resolved_topology``, the digest of its resolved
@@ -3179,7 +3276,9 @@ The check then runs in two steps.
      order; a string of any width) and shape; the digests are 64 lowercase
      hexadecimal characters; ``fp_capability`` and
      ``fp_resolved_topology`` agree with the stage; the duplicated fields
-     agree (``beta`` = ``state_beta``, ``nmat`` = ``state_nmat``); and the
+     agree (``beta`` = ``state_beta``, ``nmat`` = ``state_nmat``); the
+     members of a double-counting correction are present all together or not
+     at all, and ``fp_hf_dc`` matches the scheme and the matrix; and the
      recorded density residual is consistent and at most
      :math:`10^{-8}\max(1, |t|)` electrons per cell (:math:`t` the target).
    - *Payload members and markers.* The payload of the kind is present
@@ -3409,9 +3508,9 @@ producer:
        The gap archive of a bond-resolved run (``sc_so_bond_static``) is
        refused by the stage check before this step. With ``chi0q_mode =
        "flex"`` the on-site FLEX loader refuses the outputs of
-       ``flex_so_bond`` first, with its own message (below). With
-       ``chi0q_mode = "load"`` this message appears for a ``chi0q.npz``
-       written by the spin-orbital FLEX with bond channels. Give a chi0q
+       ``flex_so_bond`` first, and ``chi0q_mode = "load"`` refuses a
+       ``chi0q.npz`` written by the spin-orbital FLEX with bond channels
+       from its header, each with its own message (below). Give a chi0q
        written by a spin-orbital RPA (``rpa_so``) or an on-site
        spin-orbital FLEX (``flex_so_onsite``) run, or, for the bond-resolved
        path, use the ``green.npz`` of that FLEX run through ``bond_green``
@@ -3477,6 +3576,32 @@ producer:
      - ``[mode.param] longitudinal_bond_channels`` of the FLEX run;
        ``[file.input] path_to_flex_output``, ``[eliashberg] flex_chiq``,
        ``flex_chi0q``, ``flex_green``, ``flex_sigma`` of this run
+   * - ``[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode =
+       "load": '<file>' was written by the spin-orbital FLEX with bond
+       channels ([mode.param] longitudinal_bond_channels = true); its chi0q
+       describes the bond-resolved run and cannot be loaded as an on-site
+       chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a
+       spin-orbital FLEX run with longitudinal_bond_channels = false. For
+       the bond model set [eliashberg] bond_channels = true with
+       bond_green.`` (in a run without ``enable_spin_orbital`` the message
+       starts with ``[eliashberg] chi0q_mode = "load"`` and names an RPA or
+       FLEX run). A real spin-orbital bond archive carries ``spin_orbital =
+       True``; without ``enable_spin_orbital`` the non-spin-orbital
+       preflight refuses it first, with the ``spin_orbital = True`` message
+       above. This message is for an archive that carries only the
+       ``block_layout`` / ``producer_stage`` markers, or for any archive in
+       a spin-orbital run
+     - The ``chi0q.npz`` given with ``chi0q_mode = "load"`` carries a
+       ``block_layout`` member or ``producer_stage = "flex_so_bond"``: it
+       was written by the FLEX with bond channels. The file is refused
+       from its header (member names and the 0-d marker) before any array is
+       read. Load the chi0q of a
+       spin-orbital RPA run or of a FLEX run without the bond channels, or
+       use the bond-resolved path with ``bond_green``
+       (:ref:`sc_so_bond_green`).
+     - ``[file.output] chi0q`` (``"load"``); ``[mode.param]
+       longitudinal_bond_channels`` of the FLEX run; ``[eliashberg]
+       bond_channels``, ``bond_green``
    * - ``bond archive <file>: this is a spin-orbital bond archive (written by
        the spin-orbital FLEX with bond channels); the non-spin-orbital bond
        consumers cannot read it, and hwave_sc does not read it in this
@@ -3677,8 +3802,9 @@ before any calculation:
 - an ``output_gap`` whose gap archive name (see *Outputs*) equals
   ``output_eigenvalue``;
 - an odd spin-orbital count (Geometry ``norb``);
-- an ``Extern`` file with an orbital index outside :math:`1 \ldots N` or a
-  header that does not declare :math:`N` orbitals (see
+- an ``Extern`` file with an orbital index outside :math:`1 \ldots N`, a
+  header that does not declare :math:`N` orbitals, or a non-Hermitian
+  ``Extern`` table (see
   :ref:`sc_spin_polarized`);
 - ``[file.input] trans_mod`` and ``green_init`` (a mean-field one-body input is not
   supported yet; see issue #273);
@@ -3693,7 +3819,10 @@ FLEX archive that carries ``spin_orbital = True`` (or a FLEX
 its shape would otherwise be misread as a non-spin-orbital file over
 :math:`2N` orbitals. Enable ``[mode] enable_spin_orbital`` or regenerate the
 archive with a non-spin-orbital run; archives without the marker load as
-before.
+before. With ``chi0q_mode = "flex"`` the FLEX ``green.npz`` is checked in the
+same way, before any work, in the static and the dynamic solver, and so is a
+Green file that carries only ``index_convention = "spin_block"``; the
+message is the one of the bond path's ``bond_green``.
 
 Practical advice
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -3900,8 +4029,8 @@ site (``solver_mode``, ``num_eigenvalues``, ``spectral_shift``,
   channels, used in place of the bare Green function in the bond bubble and
   in the pair propagator of the gap equation (:ref:`sc_so_bond_green`).
 - ``bond_coeff_tail`` (default ``1.0``): the Matsubara tail coefficient of
-  the Green function of the bond bubble, as on the non-spin-orbital bond
-  path. It is not applied to a Green function read with ``bond_green``.
+  the bond bubble for both the band Green function and ``bond_green``.
+  Set it to ``0.0`` to disable this correction.
 - ``g2_tail`` (default ``true``): the Matsubara tail correction of the pair
   propagator (applied with ``bond_green`` too).
 
@@ -4098,6 +4227,7 @@ True``; see the table below).
      T = 0.05
      filling = 0.4                 # filling mode: do not set mu
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -4129,6 +4259,7 @@ then ``hwave_sc`` with the same state point and the same input files
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512                    # the FLEX run's Nmat
    [file.input]
      path_to_input = "."
@@ -4188,21 +4319,19 @@ residual of the FLEX run included) is accepted with one WARNING::
 
    [eliashberg] bond_green '<path>' records scf_converged = false: the FLEX run did not converge; its Green function is used as stored.
 
-**No tail correction.** ``bond_coeff_tail`` is the tail coefficient of the
-band Green function; a Green function read from a file is used without a
-tail correction (``bond_coeff_tail_applied = 0.0``). :math:`\bar\chi_B` then
-carries the truncation error of the Matsubara sum, which decreases only
-about as :math:`1/N_{\mathrm{mat}}`: check the eigenvalue against ``Nmat``
-(run the FLEX and ``hwave_sc`` again at a larger ``Nmat`` and compare).
-``g2_tail`` still applies to the pair propagator. Without the key, an INFO
-line says so::
+**Matsubara tail (issue #362).** A spin-orbital bond FLEX Green function
+has the same leading term :math:`I/(i\omega_n)` as the band Green function.
+For the bond bubble, ``hwave_sc`` subtracts :math:`cI/(i\omega_n)` before
+the frequency transform and includes its analytic imaginary-time contribution,
+where :math:`c` is ``bond_coeff_tail`` (default ``1.0``). The pair
+propagator uses the full Green function and its own ``g2_tail`` setting.
+The stored state and the Green function digest are unchanged.
 
-   [eliashberg] bond_coeff_tail: the default 1.0 applies to the band Green function only; the Green function read from bond_green is used without a tail correction.
-
-An explicit nonzero value gives one WARNING (``bond_coeff_tail = 0`` gives
-neither line)::
-
-   [eliashberg] bond_coeff_tail = <value> is not applied with bond_green = '<path>': the tail correction is implemented for the band Green function only (bond_coeff_tail_applied = 0), so the bond bubble carries the Matsubara truncation error, which decreases only about as 1/Nmat; check the eigenvalue against Nmat.
+Earlier versions always used ``0.0`` for this bubble when reading
+``bond_green``. Set ``bond_coeff_tail = 0.0`` to reproduce that calculation.
+Check convergence by increasing ``Nmat`` in both FLEX and ``hwave_sc``.
+The correction reduces the truncation error of the bubble. The FLEX
+self-energy and chemical potential can also change with ``Nmat``.
 
 **What the kernel is.** :math:`\bar\chi_B` is the bubble of the Green
 function read from the file, the pair propagator :math:`G(k)G(-k)` is built
@@ -4230,8 +4359,7 @@ function``, and in addition:
      - the requested value (with ``bond_coeff_tail_source``), as on the
        bare-band path
    * - ``bond_coeff_tail_applied``
-     - ``0.0``: no tail correction is applied to a Green function read
-       from a file
+     - the coefficient used for this bubble (``0.0`` disables the correction)
    * - ``bond_green_leak``
      - the measured leak (``%.3e``); only when the input conserves
        :math:`S_z`
@@ -4501,14 +4629,13 @@ The run is admitted once, from an estimate made before the Green function
 or any bond array is built; an admitted run is not refused later. The
 estimate is :math:`1.25\times` the largest phase total (the arrays resident
 for the whole run plus those of one phase). With :math:`P = (2N)^2`,
-:math:`N_k` k points and ``ND = B P``, the rows, the largest first for
-realistic sizes, are:
+:math:`N_k` k points and ``ND = B P``, the estimate includes the following rows.
 
-- the bubble's per-shift workspace, ``16 N_k (3 Nmat P^2 + 3 Nmat P + 8 P)``
-  bytes, in the pairing phase: about 12.8 GiB for :math:`N = 2`, a
-  :math:`32 \times 32` grid and ``Nmat = 1024``. It grows linearly with
-  ``Nmat`` and with :math:`N_k`, and does not depend on :math:`B` or on
-  the layout;
+- The static bubble needs ``16 N_k (5 Nmat P + 4 P^2 + 8 P)`` bytes per
+  shift in the pairing phase, about 1.27 GiB for :math:`N = 2`, a
+  :math:`32 \times 32` grid and ``Nmat = 1024``. It sums over imaginary
+  time before the spatial FFT, so only the Green function buffers grow
+  with ``Nmat``. The workspace is independent of :math:`B` and the layout.
 - the Green function, ``G = 16 Nmat N_k P`` bytes: ``4 G`` while it is
   built, then ``3 G`` resident to the end of the solve (0.25 GiB per ``G``
   in the same example);
@@ -4533,10 +4660,10 @@ realistic sizes, are:
   :math:`N_k\,ND^2`) and the gap and matvec work arrays, independent of
   ``Nmat``.
 
-For the example above with :math:`B = 9` the estimated peak is about 22 GiB
-dense and 19 GiB packed; ``Nmat = 256`` brings it to about 9.4 GiB dense.
-``Nmat`` and the k grid therefore dominate. The remedies, in order: reduce
-``Nmat``, reduce the k grid, or raise ``bond_memory_cap_gb``.
+For the example above with :math:`B = 9` the estimated peak is about 7.7 GiB
+dense and 4.7 GiB packed. Reducing ``Nmat`` to 256 brings the dense estimate
+to about 5.8 GiB. A smaller k grid also reduces the vertex and dressing
+arrays, whose sizes stay fixed when only ``Nmat`` changes.
 ``bond_max_shells`` lowers :math:`B` only by the shells whose coupling is
 zero (a cutoff that drops a nonzero shell is refused), so it helps only for
 declared-zero shells.
@@ -4570,7 +4697,7 @@ spin-orbital bond path is disabled``.
 **The refusal.** An estimate above the cap is refused before the Green
 function and :math:`\Gamma_B` are built::
 
-   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys⁴ (the bubble's per-shift workspace) and Nmat · nvol · norb_phys² (the Green function); independent of Nmat, as nvol · B² · norb_phys⁴ (the vertex arrays and the kernel workspace); the eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
+   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys² for the Green function and its transforms. The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent of Nmat. The eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
    rows (phase  name  bytes):
      ...
    admitted cases (machine | path | admitted):

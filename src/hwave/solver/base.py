@@ -588,7 +588,7 @@ def check_scf_status_path(info_outputfile, artifacts, print_check=None):
 
 def write_scf_status(info_outputfile, *, solver_name, converged, residual, eps,
                      iterations, iteration_max, residual_definition,
-                     log=logger):
+                     sigma_max_im_eigenvalue=None, log=logger):
     """Write the convergence status file (format version 1), unless
     ``[file.output] scf_status`` is ``""``; returns the number of steps.
 
@@ -597,8 +597,10 @@ def write_scf_status(info_outputfile, *, solver_name, converged, residual, eps,
     note ``IterationMax <value> treated as 0``. Zero steps give the note
     ``no SCF step performed``; a non-finite residual is written as ``nan``
     with the note ``residual not finite after step <iterations>`` and forces
-    ``converged = false``. See ``solver_base._save_scf_status`` for the
-    invariants of the format. Messages go to ``log``."""
+    ``converged = false``. ``sigma_max_im_eigenvalue`` (FLEX, after at least
+    one step) is written as a last, additional row; without it the row is
+    absent. See ``solver_base._save_scf_status`` for the invariants of the
+    format. Messages go to ``log``."""
     file_name = scf_status_file_name(info_outputfile)
     iterations = int(iterations)
     iteration_max = int(iteration_max)
@@ -624,6 +626,8 @@ def write_scf_status(info_outputfile, *, solver_name, converged, residual, eps,
             ("residual_definition", residual_definition),
             ("note", note),
         )
+        if sigma_max_im_eigenvalue is not None:
+            rows += (("sigma_max_im_eigenvalue", repr(float(sigma_max_im_eigenvalue))),)
         path = os.path.join(info_outputfile["path_to_output"], file_name)
         with open(path, "w") as fw:
             fw.write("".join("{} = {}\n".format(k, v) for k, v in rows))

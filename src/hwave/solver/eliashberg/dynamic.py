@@ -769,7 +769,8 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
 
 
 def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
-                          ir_nodes=None, config_nmat=None, ir_file_nodes=None):
+                          ir_nodes=None, config_nmat=None, ir_file_nodes=None,
+                          compact=False):
     """Host bytes resident at the peak of each stage of the on-site dynamic
     solve (:func:`solve_dynamic`). With ``T(m) = 16 norb^4 Nk m`` (one complex
     four-leg tensor on ``m`` frequencies) and ``g(m) = 16 norb^2 Nk m`` (one
@@ -780,7 +781,13 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
       two raw archives as read, ``R = 16 raw_nd^2 Nk nmat`` with ``raw_nd``
       the last axis of the stored chi (``2 norb`` for a reduced-FLEX archive;
       ``norb`` for the six-axis layout of a general archive, whose expansion
-      is a view, so ``2 R = 2 g`` over-counts it slightly);
+      is a view, so ``2 R = 2 g`` over-counts it slightly). A ``compact``
+      pair-space archive (``raw_nd = |P|``) is embedded one channel after the
+      other, and one orbital-pair axis after the other: ``2 T + M + R`` with
+      ``M = 16 norb^2 |P| Nk nmat`` -- the embedded chi_s, and for chi_c the
+      block as read, its half-embedded form ``M`` and the embedded target. G
+      is read after that, when only ``2 T`` is left, and its two copies are
+      not larger than ``M + R`` (for one spin block);
     * uniform grid (``m = nmat``): ``vertex`` ``3 T + g`` (chi_s, chi_c, the
       vertex, G), ``pair bubble`` ``2 T + 2 g`` (the vertex, G, its
       reversal, G2), ``transform`` ``5 T + g`` (the vertex, G2, three
@@ -821,7 +828,8 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
 
     Every stage adds ``4 T(1)`` (the S and C matrices and the two static
     slices) and 1 MiB (k grids, tables, interpreter objects).
-    ``raw_nd`` ``None`` assumes the reduced-FLEX layout ``2 norb``.
+    ``raw_nd`` ``None`` (not known) assumes the reduced-FLEX layout ``2 norb``,
+    and every pair, ``norb^2``, for a ``compact`` archive.
     Returns a dict of stage name -> bytes."""
     eli_param = eli_param or {}
     nd2 = norb ** 2
@@ -832,10 +840,16 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
     def g(m):
         return 16 * nd2 * Nk * m
 
-    raw = 2 * norb if raw_nd is None else int(raw_nd)
+    if raw_nd is None:
+        raw = nd2 if compact else 2 * norb
+    else:
+        raw = int(raw_nd)
     R = 16 * raw * raw * Nk * nmat
     seed = 1 if eli_param.get("seed_eigenvector") else 0
-    stages = {"load": 2 * T(nmat) + g(nmat) + 2 * R}
+    if compact:
+        stages = {"load": 2 * T(nmat) + 16 * nd2 * raw * Nk * nmat + R}
+    else:
+        stages = {"load": 2 * T(nmat) + g(nmat) + 2 * R}
     if ir_nodes is None:
         m = nmat
         E = eigen_work_vectors(nd2 * Nk * m, eli_param)
@@ -904,12 +918,14 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
 
 
 def estimate_memory_bytes(norb, Nk, nmat, eli_param=None, raw_nd=None,
-                          ir_nodes=None, config_nmat=None, ir_file_nodes=None):
+                          ir_nodes=None, config_nmat=None, ir_file_nodes=None,
+                          compact=False):
     """Estimated host peak of the on-site dynamic solve: the largest stage of
     :func:`dynamic_memory_stages` (the arguments are documented there)."""
     return max(dynamic_memory_stages(
         norb, Nk, nmat, eli_param=eli_param, raw_nd=raw_nd, ir_nodes=ir_nodes,
-        config_nmat=config_nmat, ir_file_nodes=ir_file_nodes).values())
+        config_nmat=config_nmat, ir_file_nodes=ir_file_nodes,
+        compact=compact).values())
 
 
 #: where the process's cgroup tree is mounted and where the kernel lists the
@@ -1106,14 +1122,16 @@ GUARD_REMEDY = (
 
 
 def check_memory(norb, Nk, nmat, mem_limit_gb=None, eli_param=None, raw_nd=None,
-                 ir_nodes=None, config_nmat=None, ir_file_nodes=None):
+                 ir_nodes=None, config_nmat=None, ir_file_nodes=None,
+                 compact=False):
     """Refuse a dynamic on-site run whose estimated host peak
     (:func:`estimate_memory_bytes`) exceeds ``[eliashberg] mem_limit_gb``
     (default: 80 % of :func:`_available_memory`; 0 disables the guard)."""
     stages = dynamic_memory_stages(norb, Nk, nmat, eli_param=eli_param,
                                    raw_nd=raw_nd, ir_nodes=ir_nodes,
                                    config_nmat=config_nmat,
-                                   ir_file_nodes=ir_file_nodes)
+                                   ir_file_nodes=ir_file_nodes,
+                                   compact=compact)
     need = max(stages.values())
     logger.info("dynamic Eliashberg memory by stage (GiB): %s", ", ".join(
         "{} {:.2f}".format(k, v / 2**30) for k, v in stages.items()))
@@ -1265,6 +1283,18 @@ def _npz_is_ir_native(path):
         return False
 
 
+def _npz_is_compact(path):
+    """True for a compact pair-space chi archive (#394), read from its
+    layout marker only. Missing/unreadable files return False -- the
+    authoritative loader raises the clearer error."""
+    try:
+        with np.load(path) as data:
+            return ("chi_orbital_layout" in data
+                    and str(data["chi_orbital_layout"]) == "pairs")
+    except Exception:
+        return False
+
+
 def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
                           interactions=None, ir_axes=None):
     from hwave.solver.eliashberg.io import _resolve_flex_paths, _load_flex_susceptibilities_full
@@ -1347,7 +1377,8 @@ def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
                  eli_param=input_dict["eliashberg"],
                  raw_nd=_npz_freq_size(chi_s_path, ("chiq_s", "chiq"), axis=-1),
                  ir_nodes=ir_nodes, config_nmat=cfg_nmat,
-                 ir_file_nodes=ir_file_nodes)
+                 ir_file_nodes=ir_file_nodes,
+                 compact=_npz_is_compact(chi_s_path))
 
     # reuse the exact static path/name/convention/spin-orbital-expansion logic
     if allow_ir:
@@ -2984,7 +3015,14 @@ def solve_dynamic(input_dict):
         _compute_vertices_flex,
         _nonbond_site,
         _reject_reduced_flex_unsupported)
-    from hwave.solver.eliashberg.io import _read_interaction_files, _preflight_refuse_so_archives
+    from hwave.solver.eliashberg.io import (_read_interaction_files,
+                                            _preflight_refuse_so_archives,
+                                            _archive_pair_space,
+                                            _require_vertex_in_pair_space)
+
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys (#306)
+    input_dict = canonicalize_shape_keys(input_dict)
 
     # spin-orbital mode has its own solver (issue #284); solve_dynamic is
     # publicly callable, so route a direct call there too (its configuration
@@ -3079,12 +3117,22 @@ def solve_dynamic(input_dict):
     kx_array = np.linspace(0, 2.0 * np.pi, Nx, endpoint=False)
     ky_array = np.linspace(0, 2.0 * np.pi, Ny, endpoint=False)
     kz_array = np.linspace(0, 2.0 * np.pi, Nz, endpoint=False)
-    _check_nonbond_offsite(interactions, "hwave_sc dynamic (bond_channels = false)",
-                           _nonbond_site(input_dict, norb))
     # a spin-orbital archive is refused before the k-space table is built (#271)
     _preflight_refuse_so_archives(input_dict, "flex")
+    # a compact pair-space archive (#394) brings the site labels that split
+    # the locality of the interaction
+    input_dict, pair_space = _archive_pair_space(input_dict, "flex", norb)
+    _check_nonbond_offsite(interactions, "hwave_sc dynamic (bond_channels = false)",
+                           _nonbond_site(input_dict, norb))
     inter_k = _build_interaction_k_for_sites(kx_array, ky_array, kz_array,
                                              interactions, norb, input_dict)
+    if pair_space is not None:
+        # a compact pair-space archive (#394): the vertex must stay on its
+        # pairs (checked before any archive payload is read)
+        from hwave.solver.eliashberg.vertex import _build_sc_matrices_all_q
+        _require_vertex_in_pair_space(
+            _build_sc_matrices_all_q(inter_k, norb, Nx, Ny, Nz), pair_space,
+            "hwave_sc dynamic (chi0q_mode = flex)")
 
     # --- IR frequency axes: built before the archives are read, so that the
     #     memory guard can size the stages after the fit on the run's nodes

@@ -878,6 +878,13 @@ class TestCollect(_Base):
         self.assertEqual(_dominant_q(op), ["1/2,0,0"])
         op["spin_amplitude"] = [0.0] * 4
         self.assertEqual(_dominant_q(op), [])
+        # the floor of the record: no q exactly when it has no ordering vector
+        op["spin_amplitude"] = [0.0, 1e-6, 0.0, 0.0]
+        self.assertEqual(_dominant_q(op), ["1/2,0,0"])
+        self.assertEqual(_dominant_q(dict(op, order_floor=9e-7)), ["1/2,0,0"])
+        self.assertEqual(_dominant_q(dict(op, order_floor=1e-6)), [])
+        op["charge_amplitude"] = [1.0, 0.0, 2e-6, 0.0]
+        self.assertEqual(_dominant_q(dict(op, order_floor=1e-6)), ["0,1/2,0"])
 
     def test_collect_broken_manifest_one_line(self):
         work, ids = self.prepared()

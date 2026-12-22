@@ -591,6 +591,9 @@ def solve_dynamic_bond(input_dict):
     from hwave.solver.eliashberg import dynamic as _ed
     from hwave.solver import flex_bond as _fb
 
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys (#306)
+    input_dict = canonicalize_shape_keys(input_dict)
     # publicly callable, so guard the unsupported mode here too (issue #83)
     reject_spin_orbital_mode(input_dict)
     mode_param = input_dict["mode"]["param"]

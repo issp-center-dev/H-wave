@@ -619,6 +619,9 @@ class TestOrderParameters(_Tmp):
         out = report.order_parameter_records(toml, site_groups=groups,
                                              orbital_centres=centres)
         po, ps = out["per_orbital"], out["per_site"]
+        for record in (po, ps):
+            self.assertGreaterEqual(record["order_floor"], 1e-10)
+            self.assertIsInstance(record["order_floor_source"], str)
         self.assertIsNotNone(po)
         self.assertIsNotNone(ps)
         self.assertIsNone(out["per_site_reason"])

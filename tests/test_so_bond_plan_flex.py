@@ -10,13 +10,12 @@ bond FLEX (``flex_bond.flex_scf_rows``, ``flex_so_bond.flex_so_bond_rows``).
   resident-only consumer phases ``vertex`` and ``flex_scf`` included.
 * ``resident_rows`` adds named rows alive in every phase; a name that
   repeats a row of the plan is refused.
-* ``remedy_note`` is inserted after the head sentence of the over-cap
-  refusal; without it every text is the one of a92b533d.
-* Every parameter set of the existing plan and estimate tests gives the
-  rows, peak and reason (estimate: the whole returned dict) of a92b533d:
-  the digests below were recorded at a92b533d (numpy 2.4.6 and 1.26.4
-  give the same digests) by running ``existing_plan_cases`` and
-  ``estimate_cases`` unchanged against that revision.
+* ``remedy_note`` is inserted after the head sentence of the over-cap refusal.
+* The plan and estimate digests record ``existing_plan_cases`` and
+  ``estimate_cases`` at a92b533d. For #314, replaying ff4313f with only
+  the static bubble row, scaling text and example table replaced changes
+  258 plans with static consumers and two dynamic refusals supplied the
+  example table. The other 182 plan digests and all estimates are unchanged.
 """
 import hashlib
 import itertools
@@ -158,119 +157,119 @@ def estimate_cases():
     return out
 
 
-#: recorded at a92b533d (see the module docstring)
+#: Recorded at a92b533d with the static workspace update of #314 (see above).
 _PLAN_DIGESTS = (
     'b241fe91c8648923', 'd973d8aee9b0f053', '365611d74795942e', '674f9f0b12ccdfde',
-    '0b2948d455fe20f9', 'bf1659c6967585c9', '141f549fcb38d237', '37d1c3c002e77127',
+    '1cab385d4c4bcf3e', '5bcd68c8bab3b17c', '1e1f3ee1f127e9dc', 'ad42be0ac3c24fcc',
     '52e4a58274c2d814', 'd36db021ea309a80', '6871c439dcf2dc92', 'd94c727512440556',
     '13948083debb913b', '530236441d37f467', 'cedf01ac0e53f5db', 'b7af866e182cb47b',
-    'a4c1a547d3033efd', 'f3f87ed7ef4ed1c7', '21a0dcd4147f1616', '76d92d1098f46539',
-    '02f09c5a880c209f', '447f3ee767a2ef29', 'cad3855d7032a303', '4cbd4655b6ba23b4',
-    'bcc0c912a494975e', '9e4948595b3bbdba', '123b76f2c4d2efbc', '271cde28f2830a48',
+    '5ce6160c286df33a', 'aada249bba32f1e9', '183664d6296749cb', 'b8861107013f3086',
+    'b413c7b7c9be1d5b', 'dd0793a395c917d8', '96a98694d5823a5c', '3b0d91e022d4e586',
+    '1ac112e5fb4f3923', 'ad47942fb2fd23ec', '8ebcc89c39f2295f', '7612e5730fd26f2d',
     '7012ba5689ade22f', '60c06d2a21845e69', '891045118377f804', '0aea6d6a566c5598',
-    'd55e4356702f811d', 'ca8ebd40b6505cd5', '4b93bc81949e06a7', '7a45bd116fde0c03',
+    '7b7eea7704fadd8f', 'ba5c1f403c518fc5', '2527c0cb3db5505a', 'f68232a98fca86d2',
     '325c7fff3caabed6', 'da25f64c91f44c4b', '5437830acc5bc367', 'e396381b15a1d10b',
     '1149af7855de44f5', '7fb9d9050925a270', '06cf93aa3f3aaa91', 'ef5b0ea83ffe3585',
-    '1e14733c3c619b45', 'dcd2ceac3ec84f27', 'b602830610add6a7', '8d1e85f998ec42ed',
-    'a2ea599258bdfd1a', '92d627825e916a2a', '47e83906b373ca7b', 'd39b5e9dfc041fef',
-    '7b6f841382b0d9c4', '69269da611a62046', '458997410c66c527', '4c160090e06e9f9b',
+    '386291f413a8f2b0', '02932c18e5c712dd', 'cd8e0f219e72d32f', 'c4374a756648b797',
+    'f43775a655c8ca75', '7f47203095ca1708', '04e28bdc6dd80dc9', 'a5860ef19bdc8986',
+    'd0bbe3598c9a2134', '61dce26815eccd9b', '2a0ecbf8eba74a22', '9da9d72f86653d43',
     '842324f6431c4069', '43739981dbe780fc', '9b30ef4d675a9057', '54b413af1af802c7',
-    '243cc8b8737a9d47', '44686b1843766ba3', 'edb0b1fd057181f5', '5d36c3e426c0d727',
+    '9217190b27e43268', '66ba2b23c4f08075', '1e8ae834625d69f8', '0c6fb7beea44b4e0',
     'c6e7778ed5338361', 'd39895ff2c0978f0', '37f2a1d9f6dff317', '1170f745a3ec4e7d',
     '84bbc20d7c8c3c7c', '618e3c89674989c3', 'b5e2970b030db6e9', 'b738753a0b6d21f7',
-    '5d9bc1cd6935524e', '6e594cf06b861340', '082e4df3e5d65fc4', 'c27c7d13c6aded61',
-    'afa9ef0a875e3f9a', 'd57600472f1aee87', '6041f2489c6d547c', '2a9d7731cbed5d2e',
-    'b52c46ba438136cb', '2e6129409298e43b', '30604f7d1e94fdb4', '79abd0e7f89bcbeb',
+    '1a300ad90299f03e', '25ece8948c8b3f5d', '2a7cd30ebc3de321', '305c3874a192e0a6',
+    '48f80f614bddabe0', 'b3c5044e16c39256', 'a16d6270007c55ee', 'd55c113834f855f8',
+    '1171f9b33416cd3d', '32947d2c123b9129', 'ab8879e3c8cadecd', '4c1861f118e83461',
     '742a178c91e0cb62', '0a13f01962318f82', 'fde0df6108eecf1f', '34ae4b09101f01fb',
-    '281841aad6866eed', 'd55f86b5bf649ea1', 'cc094150eff0438a', '9fbeda84fb019320',
+    'c91169761ec74842', '0c5dab8f23423b56', 'ec405b2384826347', '6de054817875ce6d',
     '0e658231d0313088', '470a0e92dcb212ca', '7d0508507f7f7743', '58c45cb9ccdac095',
     'f0586a65f978e0b4', '3af2c6a556d71141', '7674b7f343ecdbec', 'c5bba6706636f602',
-    'b418e051a72940e5', 'f337e966d28d28ab', '5302f5d67f848932', 'a94d7193b31c58e0',
-    'c326fea2f1d73185', '5115a660be2113bc', '1f9a4d680b342b5c', '5d0cf8d6a9ffaa2a',
-    'de52698e04896526', '4abf7daa6a771fe5', 'f0808ba84182e5a0', 'f91bc6dc1e9a0e90',
+    '9205826705144058', '560a737a60717322', 'd97ea86afaabbdb6', '42c76b3b5412560b',
+    'e70d3dd34fd74eed', '34f156a971152c2d', 'b341e928f16af3c1', '1f600b162bc7f2b8',
+    '7592d217d8bfbcb9', 'd321722fa92cefa2', '4147b2b1010b9fc8', '985a1a24ca03c856',
     'f43725c83e57a296', '0118bdc2c47fce01', 'de812ac8019873d5', '9ea080fd0cf7fa25',
-    '87d0a08c167b7fb8', '87341916e23ec1ad', 'd157660c33d942db', 'b852e5412ffb7a74',
+    '4b4532841f095fd4', '7bc94c0cfc44e009', 'cd59d983982cc5ec', '4b9c3e7f10145ba4',
     'a7e60f99670fc3fb', 'b2cfec2098ea1b4c', 'fb166e616a2a1583', '52686e9f6a3ff442',
     '9dd0d4b94906f52a', '745703adb11febc6', '1448d27d624ae536', 'd03bb9852828e08f',
-    '872d408dc0035268', '74ae0375b258ffec', '0fa320266c31db85', '6740ddd8a3480a46',
-    '980affdb40a46361', '4d84e794e6728e24', '192e3961ac556d44', 'c6c9808afae0c9e7',
-    'd63b03b5a57a18cc', 'f2189df93a1a7813', '1eac51a727c4aa5a', '8d971c028e7cd359',
+    '6b6ebad6c54af060', '7f14fbb6173ae04c', '535305cd478972ad', '740b82ee605ff710',
+    '2c7c6322137c564f', '6524f2c678342619', '61e0f9af20b1bbb9', 'e14138816f94773a',
+    'd3bb364a683ad241', '4c63f4a258ad4cb3', '46eb76803f1cc97c', '26563c64d33eaa83',
     'a5e22ebd377ffdff', '3d3d027606f9e32f', '02ae0ccfe1b71af8', 'a30b6dd0937f6198',
-    'bae9ad9caaedf028', '7752553ee229f440', '22f0c29248a3652e', '96513a2fd72926c4',
+    'fa8ddb361cb4e7a3', '5e974f42f512c76d', 'cea113b47612acce', 'dffbebfe213111ff',
     'ce6d23a5689d7005', '78a69101bfa8f455', '2d6f005d74374b3d', 'f0dd96647e385ec1',
-    '8e2951c40d9293c0', '54d0794f0296dd9d', '6d0a30aca3472400', 'f5304cf87c10be97',
-    '6bb68f43ec4ca841', '4b58e8566d2036b9', 'a2f196cace0fe9df', '82182418c5eb0f1d',
-    '8dc2d3f151bf252b', '0942297d920dc826', '222a73ea1c4f89e9', 'f06f53a0ad6446e6',
-    'c213207d63634824', '4bc80e5f418d0af9', 'eba1015b3b81ebfb', '8c0f83d4cb24d8c3',
-    'dc4e54333ad67e8d', 'a8d76e88f8a70d3b', 'c501a95037dd942b', 'b8050497ba99a21f',
-    '2ecd95d0f8487d44', 'd0a3721fb9bd2072', '4ddb93d62b20c759', '35cfc10a0808df30',
-    'f8ebbb8b7fc70ab5', 'd444eb4025d70cfc', '11427f1eb1d9db9b', '2bc8b982779dfd8c',
-    '5ccd9b133f55e260', '7df803a9dff429ca', '38518b1e6e2ef753', '2e25b1dfe96de070',
-    'b4f09358abc22a61', 'b394b4fca1669015', '24a97966ca2a2151', '368fef77ed38198a',
+    '8e2951c40d9293c0', '000b3392ed433099', '6d0a30aca3472400', 'f5304cf87c10be97',
+    '6bb68f43ec4ca841', '4b58e8566d2036b9', 'a2f196cace0fe9df', '4ea9ade8659e26a9',
+    '270068dc232fcbfa', '09eb8e9d1cbbe449', '4f675eb759988a1c', 'ed20b490cb2370aa',
+    '7704ab1c694d6bd1', '1f6810ae35dfd73b', '767922e71f4dbba8', 'c717148c00cc3472',
+    '3f65465ef4e23c7f', '40dfedb23caf6bfe', '4457a832dea051ef', '6629fbbe75220651',
+    '27a835a31b869c2e', '85032f3177811866', '098844c8ba0ae55a', '87dbfe4ddc8a9b34',
+    '42d28da39b89bd68', 'd2b455740ab640db', '11427f1eb1d9db9b', '2bc8b982779dfd8c',
+    '5ccd9b133f55e260', '7df803a9dff429ca', '3f3d22868b062ac0', '1ed56269fd437062',
+    '97839560da7c56d0', 'a14a6454737c4472', '24a97966ca2a2151', '368fef77ed38198a',
     '668808aa9b68fc26', 'ace2dc67145939f2', 'd8ba282ccd8d51b5', '311cfec8a6d9bd83',
-    '662cf9ce06a236a4', '9bade4aa7fdb2e7c', '98ae51760e42370c', '30400b61d9d7a1bf',
-    '6cd8bf61c7ed492a', 'c43bef456cd761dd', '27e70a391b4ad35b', '83e4bf77b8884214',
-    'd361951b7ee4eaa2', '55574f643532c2e8', 'a02a8891e9dba45a', '0e0b405556612dba',
-    'c43db2f600bc22b0', '4cb8072acae77843', '77c978fa1f7983e5', '77c978fa1f7983e5',
-    '122f73f0bbcd8809', '122f73f0bbcd8809', '741e7e201fc8e6e1', '741e7e201fc8e6e1',
-    'b258d252c437bf11', 'b258d252c437bf11', '2ff74914499031a8', '2ff74914499031a8',
+    '662cf9ce06a236a4', '9bade4aa7fdb2e7c', '49b765a51eee6b25', '057d567b7296f8b2',
+    'ecbc7eda86a85992', '6e83c298aee3c8b4', 'c79179233b252054', '4884f6b5a0fcc00b',
+    '2bba8e8a0dd30e8a', '9eaa4397563783e2', 'e7d8cabce3d8115f', '395f2b2f4d2fa970',
+    '9c26e118550bf663', '5aadc204c1df4916', '77c978fa1f7983e5', '77c978fa1f7983e5',
+    '122f73f0bbcd8809', '122f73f0bbcd8809', '17e711dd286a7c03', '17e711dd286a7c03',
+    '8d672f994a705281', '8d672f994a705281', '2ff74914499031a8', '2ff74914499031a8',
     'ac57cf0a45748907', 'ac57cf0a45748907', '9fb5cd6d2dd6bba5', '9fb5cd6d2dd6bba5',
-    'd84e73d650c5bfdf', 'd84e73d650c5bfdf', '1dad051694afcfa6', '1dad051694afcfa6',
-    'cc41775a790d3103', 'cc41775a790d3103', '80ea0afc2462665d', '80ea0afc2462665d',
-    'c918f0ee413ba2f0', 'c918f0ee413ba2f0', '8b0d2811d4a257cc', '8b0d2811d4a257cc',
-    'd6b44cbd34420505', 'd6b44cbd34420505', '6858a1a929da0cbe', '6858a1a929da0cbe',
-    '6310d1eccbd2f2a9', '6310d1eccbd2f2a9', 'd97e14fe147d5851', 'd97e14fe147d5851',
-    'ed40f17b2f867e35', 'ed40f17b2f867e35', '5511fbce201f3e72', '5511fbce201f3e72',
+    'd84e73d650c5bfdf', 'd84e73d650c5bfdf', 'e2c70e592d8385bb', 'e2c70e592d8385bb',
+    '3ffc4f7f8f0a22c0', '3ffc4f7f8f0a22c0', 'af95c5c9c5e1ac3a', 'af95c5c9c5e1ac3a',
+    '6c25956d7a1c8ec9', '6c25956d7a1c8ec9', 'f4f2e2050476edda', 'f4f2e2050476edda',
+    'c0a4d8ca830ea051', 'c0a4d8ca830ea051', '6858a1a929da0cbe', '6858a1a929da0cbe',
+    '6310d1eccbd2f2a9', '6310d1eccbd2f2a9', '9bcca33e240a07af', '9bcca33e240a07af',
+    'a5027e12fe0a8d41', 'a5027e12fe0a8d41', '5511fbce201f3e72', '5511fbce201f3e72',
     'a66e4286532eb7fc', 'a66e4286532eb7fc', 'aacae35f45819a5a', 'aacae35f45819a5a',
-    '42d3f071d69a3418', '42d3f071d69a3418', '57629e7d9383febd', '57629e7d9383febd',
-    'cbd19d54b60cf81c', '529fd11567643cc7', 'ea5ecb466aca5d69', '88f8718f806d2923',
-    '88f8718f806d2923', 'd0f5bbe30cd7aee3', '5c74a0587ab63aea', '73e7fa50aa259233',
-    '115ce5687e500199', '115ce5687e500199', 'a5f7660ceeb4f6d0', 'a5f7660ceeb4f6d0',
-    '5b0b93b1ed02fe4c', '5b0b93b1ed02fe4c', '2a273f8a898f532d', '2a273f8a898f532d',
+    '42d3f071d69a3418', '42d3f071d69a3418', '3d2d6cf8bf981d99', '3d2d6cf8bf981d99',
+    'c5b067203ad49ca8', '08430592d644db16', '7ccd163d84fd91da', '13ab5a0cdb9148dd',
+    '13ab5a0cdb9148dd', 'b93ce1beb91834b6', 'b0ea7ba7b9b8d731', 'b6a1a5ade5bfd704',
+    'b9b032873c05d988', 'b9b032873c05d988', '16ecf1f1129d9c34', '16ecf1f1129d9c34',
+    'ed6404ac9fdc4af2', 'ed6404ac9fdc4af2', '5d558d44e98101b9', '5d558d44e98101b9',
     '7db8905406af5681', '7db8905406af5681', '0b8bfbb78b86bd24', '0b8bfbb78b86bd24',
-    '8b5acddf19b2a9fa', '8b5acddf19b2a9fa', 'fa46a735c46c709c', 'fa46a735c46c709c',
+    'e96df78d278f5ea5', 'e96df78d278f5ea5', '3f73c0017148d1f0', '3f73c0017148d1f0',
     'b178c74a756f69e5', 'b178c74a756f69e5', 'e0a9da4b38e01fa8', 'e0a9da4b38e01fa8',
     '9477086f96ad4c04', '9477086f96ad4c04', '4ee5eb5104ca42bc', '4ee5eb5104ca42bc',
-    '894877dbd27327fb', '894877dbd27327fb', '6b16de7107cdc91f', '6b16de7107cdc91f',
-    '6c8bd599ba5ef82c', '6c8bd599ba5ef82c', '650b6c64afe4f542', '650b6c64afe4f542',
-    'bec37a2dc6d3993b', 'bec37a2dc6d3993b', '3fb725b62ae045e1', '3fb725b62ae045e1',
+    'd67d3514007af49b', 'd67d3514007af49b', '429e6584f752922a', '429e6584f752922a',
+    'fcb5a8d5567eebb8', 'fcb5a8d5567eebb8', '038cdee699cf0804', '038cdee699cf0804',
+    '70464a2e04f2c52c', '70464a2e04f2c52c', '31936ff78f108c0c', '31936ff78f108c0c',
     '4f2303e797d3a7d3', '4f2303e797d3a7d3', '9a5c12f2714fa7d2', '9a5c12f2714fa7d2',
-    '9e32bc982abe3d9f', '9e32bc982abe3d9f', 'e6261de25a92e69e', 'e6261de25a92e69e',
+    '32a3ec5c7c81ae5b', '32a3ec5c7c81ae5b', 'db7cd98c14418760', 'db7cd98c14418760',
     'c97b9561dd1dfc0e', 'c97b9561dd1dfc0e', '8971776b5f0fa32d', '8971776b5f0fa32d',
     '0ccb45f1843f0210', '0ccb45f1843f0210', '81221516d5873818', '81221516d5873818',
-    '82cd8ccf633356d4', '82cd8ccf633356d4', 'ab5375e6fb094a6a', 'ab5375e6fb094a6a',
-    '2b29ccda5aa831f4', '2b29ccda5aa831f4', '60beae384f8f469e', '60beae384f8f469e',
-    '5f3379fc48996ead', '5f3379fc48996ead', '6420748216e06a53', '6420748216e06a53',
+    '78ab4fe557988557', '78ab4fe557988557', '10039fd25e9294ae', '10039fd25e9294ae',
+    '92c80a837000804e', '92c80a837000804e', 'a741236e2b52ad99', 'a741236e2b52ad99',
+    'fd10dc731500a371', 'fd10dc731500a371', '833293c46d74fd8f', '833293c46d74fd8f',
     '55502c213e7fcd90', '55502c213e7fcd90', '9d5ae334de4338f9', '9d5ae334de4338f9',
-    '60b05227401a336d', '60b05227401a336d', 'eca2d9fbfe6a37b3', 'eca2d9fbfe6a37b3',
+    'bf0870275fd86590', 'bf0870275fd86590', 'cd6ecfce1c291300', 'cd6ecfce1c291300',
     '7ba707e2ee227399', '7ba707e2ee227399', 'c6d17af66c1a4b87', 'c6d17af66c1a4b87',
     '0f0a280b2602532e', '0f0a280b2602532e', 'bca3e7964d107a53', 'bca3e7964d107a53',
-    '075382b9a969e54e', '075382b9a969e54e', '65ea25497b4e6ced', '65ea25497b4e6ced',
-    '26e02d33e0324674', '26e02d33e0324674', 'b0336e315995c5e7', 'b0336e315995c5e7',
-    '78b9e339f6d2aa01', '78b9e339f6d2aa01', 'a7cc3da60751d07d', 'a7cc3da60751d07d',
+    'a282f7adc9faebde', 'a282f7adc9faebde', 'b1acc028e4b7f606', 'b1acc028e4b7f606',
+    'bc3a443b82bf8cb2', 'bc3a443b82bf8cb2', '7a553aa45fbc0be9', '7a553aa45fbc0be9',
+    '7a6c0143ea0690a1', '7a6c0143ea0690a1', 'd090ced42e95201f', 'd090ced42e95201f',
     'fe088097c449a7cd', 'fe088097c449a7cd', 'b5223469844ac794', 'b5223469844ac794',
-    'c5cdf8e004768425', 'c5cdf8e004768425', '0ac249d78f2234f8', '0ac249d78f2234f8',
+    'a52bda2ce84415b4', 'a52bda2ce84415b4', '89697a79825811ce', '89697a79825811ce',
     'c164622a86cbb5f1', 'c164622a86cbb5f1', 'd5eba82bd656a329', 'd5eba82bd656a329',
     '14756a221d53df06', '14756a221d53df06', '9b28d3c9cecb3c91', '9b28d3c9cecb3c91',
-    'c36b57e3037d9376', 'c36b57e3037d9376', '01df729f011db681', '01df729f011db681',
-    '880ab7c02b884451', '880ab7c02b884451', '64919567d43ea291', '64919567d43ea291',
-    '4f16856daaea0328', '4f16856daaea0328', 'b6f788cbc3cc9411', 'b6f788cbc3cc9411',
+    '069309e13efb4010', '069309e13efb4010', 'ee1ef759e88b8297', 'ee1ef759e88b8297',
+    '394bb87536154f74', '394bb87536154f74', 'b314b87ab6752d1a', 'b314b87ab6752d1a',
+    'a4c32c287018017d', 'a4c32c287018017d', '71cac98b9c0b4e07', '71cac98b9c0b4e07',
     'ad47b7687978b48f', 'ad47b7687978b48f', 'c05725dc213e384b', 'c05725dc213e384b',
-    '01f78df5614d5f29', '01f78df5614d5f29', 'ed9600700e0d32cf', 'ed9600700e0d32cf',
+    'fd945daea676384d', 'fd945daea676384d', 'b329bbe6e7fc8027', 'b329bbe6e7fc8027',
     '60f1866bbaa6b286', '60f1866bbaa6b286', 'bb6acca0fd7f0e59', 'bb6acca0fd7f0e59',
     '91fbefe85f1e7cc8', '91fbefe85f1e7cc8', '893ffba44c96144e', '893ffba44c96144e',
-    '4cb5149939bddd88', '4cb5149939bddd88', '6a4fc9d8b4c33255', '6a4fc9d8b4c33255',
-    'e6a1b943ace449ee', 'e6a1b943ace449ee', 'ff3900525815f7b0', 'ff3900525815f7b0',
-    'd1629db14296ca27', 'd1629db14296ca27', '0a7377ec155f6168', '0a7377ec155f6168',
+    '8c06f0bf9e381d0b', '8c06f0bf9e381d0b', '9ddeddbc94fc03f7', '9ddeddbc94fc03f7',
+    'c94ddda2ec856f36', 'c94ddda2ec856f36', 'b6ac4cdb4a404520', 'b6ac4cdb4a404520',
+    '8e374233a1ded581', '8e374233a1ded581', '1507259ff63df567', '1507259ff63df567',
     '5a0426c4936604eb', '5a861f947a940794', 'cc671871bc10df54', '6f20c476546e3819',
-    '9b2ee35650b1ad79', '83e6f6bf79725030', '9da54a923f150605', 'e619215d90653786',
+    '65c6e4a6f560302b', '68a75e298f0e651a', '2351c1ab26c079f1', 'bed54b172a2948b4',
     '32aad6ec0e5b60e4', 'b014b26242790014', 'e2b09fc5f9a07aa9', '55eec8c26a5798b8',
     '47bb0cefb690e877', '9845e2f6561e3f33', '549a3a8168e9417a', '52f6608b85fbfa32',
-    'c2c82600e6f6f451', 'dc7030a433ddda24', '5b2503692d42034b', 'c8e96b1e1357bb47',
-    '059020e4b8545857', 'ac0d4da3af4a47eb', '24154cb03b59eb92', '0c8aa1c6c954b481',
-    'e873f6f87dff7780', 'a4416e40a7c6b756', 'aec44160df5cd6a3', 'ba661f9ebff00c5c',
-    'ed0820a4800919f7', '3dc40bb215acacb6', '063225b2278ccac5', '5ac11e1755e75ffc',
-    'bb8201d23ca52ad6', 'b2c3f21196464fba',
+    '6e7b270fd8fda6b6', '72ef2b30d8cfb72f', 'c6c96f30b48011f0', '788bea6b24994c58',
+    '46f6dcd2c699d34a', 'c89bff26081ddc8c', '7f9520e9a95d3374', 'f178fd5247083672',
+    'd948983da22aa809', '0a5056396177b011', '5d46ac612bc46975', 'fccc30c605bbf04c',
+    '836992de318b3c49', '742713bb9728cc21', '7780cdd76d71a169', 'dabd49cd763adaca',
+    '7943a86d9712c1d6', '2789f0f5b47c7b92',
 )
 _ESTIMATE_DIGESTS = (
     'ce0167b25dc06220', '90274f4344c11081', '06c991f66ccc4c03', '0abcb93447994131',
@@ -767,7 +766,7 @@ class TestRows(unittest.TestCase):
                 self.assertTrue(first.startswith(head + " N. Memory grows as "), first)
                 self.assertTrue(plain.startswith(head + " Memory grows as "), plain)
                 self.assertEqual(noted.replace(head + " N.", head, 1), plain)
-        # without a note every existing text is byte-identical (a92b533d)
+        # without a note the dynamic refusal is byte-identical (a92b533d)
         with self.assertRaises(ValueError) as cm:
             plan_so_bond(nmat=8, nvol=16, B=5, nd=2, consumers=("chi_dynamic",), caps=SMALL,
                          cap_key=KEY)
@@ -791,7 +790,7 @@ class TestRows(unittest.TestCase):
                          caps=SMALL, extra_rows=rows, remedy_note="N.", cap_key=KEY)
         msg = str(cm.exception)
         self.assertTrue(msg.startswith("spin-orbital bond Eliashberg needs"))
-        self.assertIn("(" + KEY + "). N. Memory grows as Nmat · nvol · norb_phys⁴", msg)
+        self.assertIn("(" + KEY + "). N. Memory grows as Nmat · nvol · norb_phys²", msg)
         for bad in ("", 3, b"N."):
             with self.subTest(bad=bad):
                 with self.assertRaisesRegex(ValueError, r"^plan_so_bond: remedy_note must be "

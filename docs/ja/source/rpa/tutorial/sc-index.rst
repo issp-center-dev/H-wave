@@ -174,6 +174,8 @@ Eliashberg方程式ソルバーの設定です。主なパラメータ:
      chi0q ファイルには生成時の値が記録されており、読み込み時に設定と
      食い違う場合は\ ``hwave_sc``\ が警告を出します。
 
+  ``hwave_sc``\ は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
+
   .. _sc_mean_field_band_note:
 
   .. note::
@@ -730,9 +732,12 @@ Arnoldi固有値解析は複数の固有値を検出します。
   場合はそれより少なくなります。全体の集合が主固有値の状態を含む場合はその状態が
   再び現れます。セクターの求解が失敗した場合は行を前に置きません。
 
-  カーネルがパリティと可換でない場合はセクターを単独で解けないため、主固有値は要求したパリティを主に持つ
-  計算済みの固有対であり、それがなければ\ ``NaN``\ と\ ``eigen_converged = false``\ を
-  報告します。逆パリティの値を報告することはありません。動的ソルバーは
+  カーネルがパリティと可換でない場合、セクターを単独で解けないため、静的ソルバーは
+  要求したパリティが支配的な固有対のうち実部が最大のものを探します。
+  Arnoldi 法で絶対値の大きい順に求めた集合に該当する固有対がない場合、または
+  該当する固有値の最大実部が集合内の最小絶対値を下回る場合は、実部の大きい順に
+  求め直し、その結果で表を置き換えます。最終的な集合に該当する固有対がなければ
+  ``NaN``\ と\ ``eigen_converged = false``\ を報告します。動的ソルバーは
   :ref:`sc_dynamic_channels`\ のとおりチャネル内で選び（計算された固有対に
   チャネルのものが無い固有値計算は\ ``NaN``\ を報告します）、スピン軌道ソルバーは反対称
   空間で解きます。
@@ -1075,6 +1080,55 @@ false``\ ）も、文献 [1]_ と同じく単位胞をまたぐ相互作用の H
 （以前の版ではその交換を近似的に、つぶした形で加えていました）。この節に示す数値は
 現在の扱いで計算したものです（以前の版では\ :math:`\lambda_S \approx 0.94`\ 、
 :math:`\lambda_T \approx 1.00`\ でした）。
+
+
+.. _sc_pair_space_archives:
+
+コンパクトな FLEX アーカイブ（同一サイトのペア空間）
+------------------------------------------------------
+
+軌道が複数のサイトをなす general スキームの FLEX 計算は、同一サイトの軌道ペア上で
+解き、デフォルトではそのペアだけを持つコンパクトなレイアウトで感受率のアーカイブを
+書き出します（\ :ref:`flex_pair_space`\ と\ :ref:`rpa_chiq_pair_space`\ を参照）。
+``enable_spin_orbital``\ と\ ``bond_channels``\ を使わない\ ``hwave_sc``\ は、静的
+ソルバー（\ ``chi0q_mode = "flex"``\ 、およびコンパクトな\ ``chi0q``\ に対する
+``chi0q_mode = "load"``\ ）と動的ソルバー（一様グリッドと IR ネイティブのファイル）で
+これを読みます。結果は全レイアウトのアーカイブ（\ ``[file.output] chi_full = true``\ ）
+から得たものと丸め誤差の範囲で一致します。畳み込んだ計算では、全レイアウトの
+アーカイブを読むときに\ ``orbital_site``\ を畳み込んだサイトラベルに設定した場合に
+一致します（下の注を参照）。
+
+読み込みの仕組み:
+
+- 格納されたブロックを全軌道ペアのレイアウトに配置します。同じサイトラベルで
+  相互作用の局所性を分割すれば、これらの感受率から作るボンドなしの対形成
+  バーテックスは同一サイトのペアの外でゼロになるので、これは厳密です。
+- そのため\ ``hwave_sc``\ はアーカイブの\ ``pair_site_labels``\ を
+  ``[mode.param] orbital_site``\ として使います（INFO 行が1行出ます）。入力の
+  ``orbital_site``\ が軌道を同じようにグループ分けしていれば受け付け、異なる
+  グループ分けであればアーカイブ名を示して拒否します。
+- ``hwave_sc``\ の入力の相互作用のスピンまたは電荷の行列が、アーカイブのペアの外の
+  ペアに及ぶ場合は拒否します。アーカイブにはそこでの感受率がないためです。
+  メッセージは全レイアウト（FLEX 計算で\ ``chi_full = true``\ ）を求めます。
+- ``hwave_sc``\ のスピン軌道モードはコンパクトなアーカイブを拒否します（スピン軌道の
+  FLEX 計算はこれを書き出しません）。
+
+.. note::
+
+   **畳み込んだ計算のアーカイブについての動作の変更。** ``hwave_sc``\ は
+   副格子の畳み込み（\ ``[1, 1, 1]``\ 以外の\ ``SubShape``\ ）を扱わないので、畳み込んだ FLEX 計算のアーカイブは、元の軌道の
+   コピーを軌道とする、畳み込んだ単位胞の手作りのモデルを通して読みます。そのような
+   FLEX 計算では各コピーが独立したサイトであり、コンパクトなアーカイブはこのラベルを
+   記録しています。これを読むとき\ ``hwave_sc``\ は、畳み込んだモデルの異なるコピー
+   の間の単位胞内（\ :math:`\mathbf{R} = 0`\ ）の行をサイト間の行として扱い、
+   FLEX 計算と同じく密度（Hartree）部分だけを含めます。全レイアウトのアーカイブ
+   （\ ``chi_full = true``\ で書いたもの、または以前の版のもの）を
+   ``orbital_site``\ なしで読む場合は従来どおりで、それらの行を1つのサイト内の行（交換の寄与を含む
+   Kanamori 型）として扱います。全レイアウトのアーカイブに FLEX 計算と同じ扱いを
+   させるには、\ ``orbital_site``\ に畳み込んだ軌道のラベルを指定してください。
+   軌道\ ``r * norb_orig + a``\ のラベルは\ ``r * nsite + orbital_site[a]``
+   （\ ``nsite = max(orbital_site) + 1``\ ）で、FLEX 計算に\ ``orbital_site``\ が
+   なければ単に\ ``r``\ です。
 
 
 .. _sc_dynamic_frequency:
@@ -1527,6 +1581,18 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 その他の形状を決定するフィールドはラダー全体で固定されます。これにより、各段の
 ``sigma_init``\ ／``seed_eigenvector``\ ファイルが次の段と形状互換になります。
 
+.. note::
+
+   軌道が複数のサイトをなす（または畳み込んだ）general FLEX のスイープは、
+   デフォルトでコンパクトな感受率のアーカイブを書き出します
+   （\ :ref:`sc_pair_space_archives`\ ）。\ ``[file.output] chi_full``\ はすべての段で
+   同じにしてください。これは再開時の照合に含まれないので、元の実行と
+   ``--resume``\ の間で変えると両方のレイアウトの段が混在します。以前の版で始めた
+   （6軸のレイアウトを書き出した）スイープを再開する前には、後段のスクリプトが
+   すべての段で6軸のファイルを前提とするなら\ ``chi_full = true``\ としてください。
+   デフォルトの\ ``flex_pair_space = "auto"``\ を明示的に書いても再開時の照合は
+   変わりません。\ ``"full"``\ は変わります。
+
 ``[continuation]``\ セクション
 """"""""""""""""""""""""""""""
 
@@ -1742,6 +1808,7 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
     [mode.param]
       T         = 0.02
       CellShape = [32, 32, 1]
+      SubShape  = [1, 1, 1]
       Nmat      = 512
       filling   = 0.75
 
@@ -1893,8 +1960,13 @@ N_{\mathrm{mat}}`\ バイト（複素数の 4 脚テンソル 1 つ分：\ :math
        N_{\mathrm{mat}}`\ 。\ :math:`d`\ は保存された\ :math:`\chi`\ の最後の軸で、
        ``calc_scheme = "reduced"``\ のアーカイブでは\ :math:`2 N_{\mathrm{orb}}`
        （\ :math:`R = 64\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}`\ ）、
-       ``"general"``\ のアーカイブでは\ :math:`N_{\mathrm{orb}}`
-       （\ :math:`R = T_2`\ 。展開はビューなので少し多めに数えます）
+       完全な形の\ ``"general"``\ のアーカイブでは\ :math:`N_{\mathrm{orb}}`
+       （\ :math:`R = T_2`\ 。展開はビューなので少し多めに数えます）。
+       同一サイトのペア空間のコンパクトなアーカイブ（\ ``chi_orbital_layout = "pairs"``\ 、
+       :math:`d = |P|`\ は同一サイトの軌道ペアの数、\ :ref:`sc_pair_space_archives`\ ）は
+       1 チャネルずつ完全な形に埋め込むので、
+       :math:`2\,T_4 + R + 16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}`
+       （最後の項は片方のペア軸だけ埋め込んだ途中の配列。\ :math:`G`\ はその後に読みます）
    * - 頂点（\ ``vertex``\ ）
      - :math:`\chi_s`\ 、\ :math:`\chi_c`\ 、\ :math:`G`\ と頂点：
        :math:`3\,T_4 + T_2`
@@ -1939,7 +2011,9 @@ IR の軸は一様格子のフィットと評価の行列（複素数、大き�
 （\ :math:`32\, N_c L_F`\ バイト）、IR ネイティブのアーカイブではフェルミオンの組
 だけです。1 軌道、小さな k 点の格子、大きな\ ``Nmat``\ では、これらが支配的になる
 ことがあります。IR の計算では、一様格子のアーカイブのフィットか、\ ``Nmat``\ が大きい IR ネイティブの
-アーカイブでは出力の段階が、たいていピークになります。
+アーカイブでは出力の段階が、たいていピークになります。\ :math:`|P|`\ が
+:math:`N_{\mathrm{orb}}^2`\ に近いコンパクトなアーカイブでは、読み込み（\ ``load``\ ）の
+段階がピークになることもあります。
 
 ``tracemalloc``\ で測ると（1 から 4 軌道。一様格子、IR、IR ネイティブのアーカイブ。
 ``num_eigenvalues``\ が 2 と 10 の arnoldi、最大実部の解き直し、shift-invert、
@@ -2268,8 +2342,9 @@ Eliashberg方程式ソルバーは、H-waveで利用可能な
   ``green.npz``\ 。スピン軌道モードではボンドチャネル付きのスピン軌道 FLEX の
   ``green.npz``\ 。\ :ref:`sc_so_bond_green`\ を参照）です。\ ``chi0q_mode``\ と\ ``chi0q_tensor``\ は
   使われず、\ ``chi0q_mode = "flex"``\ は拒否されます。
-  ``bond_coeff_tail``\ （デフォルト\ ``1.0``\ ）は、裸の Green 関数で作るこのバブルの
-  松原テール補正の係数です（\ ``bond_green``\ の Green 関数には適用しません）。
+  ``bond_coeff_tail``\ （デフォルト\ ``1.0``\ ）は、裸の Green 関数と検証済みの
+  スピン軌道ボンド FLEX の Green 関数で作るバブルの松原テール補正の係数です。
+  非スピン軌道モードでは外部ファイルの Green 関数に補正を適用しません。
 - **キー。** ``bond_max_shells``\ はオフサイトのシェルを（ボンド長の
   順に。シェル0はオンサイトの点）その数だけ残し、宣言された非ゼロの係数を
   落とすことになるカットオフは拒否します（宣言値がゼロのシェルは切れます）。
@@ -2771,7 +2846,7 @@ WARNING を出します。保存された\ :math:`\chi`\ と Green 関数が整�
   :math:`1, \ldots, N`\ 、形式は\ ``enable_spin_orbital``\ を使わない場合と同じ
   Wannier90 形式です。Transfer ファイルのスピン軌道インデックス
   :math:`1, \ldots, 2N`\ は使いません。物理軌道の範囲外のインデックス、別の軌道数を
-  宣言するヘッダ（2行目）、または不正なヘッダは、どの\ ``chi0q_mode``\ でも計算の前に
+  宣言するヘッダ（2行目）、不正なヘッダ、またはエルミートでないテーブルは、どの\ ``chi0q_mode``\ でも計算の前に
   拒否されます。演算子は
   :math:`\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}`\ で、
   ``[mode.param] coeff_extern``\ 倍されます（既定値 0.0 なので、\ ``coeff_extern``\ を
@@ -2890,6 +2965,16 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
   ``fp_resolved_topology``\ （リテラル\ ``"none:onsite"``\ ）;
 - バンドと相互作用の入力の写し\ ``prov_*``\ と、実現した状態\ ``state_*``\ 。
 
+``flex_hf_double_counting``\ が\ ``"none"``\ 以外の FLEX 計算のアーカイブは、二重計数補正
+``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``
+（\ :ref:`flex_hf_double_counting_tutorial`\ ）とそのダイジェスト\ ``fp_hf_dc``\ も
+持ちます。ギャップのアーカイブは持ちません。\ ``hwave_sc``\ は、この5つのメンバーが
+一つでもあれば、すべてそろっていることと、\ ``fp_hf_dc``\ が方式と行列のダイジェストに
+一致することを検査します。
+``hf_dc_mu0``\ と\ ``hf_dc_n0``\ はダイジェストの対象外です。\ ``hwave_sc``\ は
+``flex_hf_double_counting``\ を自分の入力と比べません。このキーを変えたときは、
+``hwave_sc``\ の前に FLEX を実行し直してください。
+
 ボンド分解した計算（\ :ref:`sc_so_bond_static`\ ）のギャップのアーカイブ
 （\ ``producer_stage = "sc_so_bond_static"``\ ）は\ ``fp_capability = "so_bond"``\ と、
 ``fp_resolved_topology``\ として分解したボンドチャネルのダイジェストを記録し、
@@ -2955,7 +3040,9 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
      存在すること、ダイジェストが 64 文字の小文字 16 進数であること、
      ``fp_capability``\ と\ ``fp_resolved_topology``\ が段階と一致すること、重複する
      フィールドが一致すること（\ ``beta`` = ``state_beta``\ 、\ ``nmat`` =
-     ``state_nmat``\ ）、記録された密度の残差が整合し、1セルあたり
+     ``state_nmat``\ ）、二重計数補正のメンバーは、すべて揃っているか、一つも含まれないかの
+     どちらかであり、\ ``fp_hf_dc``\ が方式と行列に一致すること、記録された密度の残差が
+     整合し、1セルあたり
      :math:`10^{-8}\max(1, |t|)`\ 電子以下であること（\ :math:`t`\ は目標値）。
    - *本体のメンバーとマーカー。*\ その種類の本体（下の表）が、マーカー
      ``index_convention``\ と\ ``spin_orbital = True``\ とともに存在すること。
@@ -3166,9 +3253,9 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
        ボンド分解した計算のギャップのアーカイブ（\ ``sc_so_bond_static``\ ）は、この
        段階より前に段階の検査で拒否されます。\ ``chi0q_mode = "flex"``\ では、
        オンサイトの FLEX の読み込み側が\ ``flex_so_bond``\ の出力を先に専用の
-       メッセージで拒否します（下記）。\ ``chi0q_mode = "load"``\ では、ボンドチャネル
-       付きのスピン軌道 FLEX が書いた\ ``chi0q.npz``\ に対してこのメッセージが出ます。
-       スピン軌道 RPA（\ ``rpa_so``\ ）またはオンサイトのスピン軌道 FLEX
+       メッセージで拒否します（下記）。\ ``chi0q_mode = "load"``\ も、ボンドチャネル
+       付きのスピン軌道 FLEX が書いた\ ``chi0q.npz``\ をヘッダーだけで拒否します
+       （専用のメッセージ、下記）。スピン軌道 RPA（\ ``rpa_so``\ ）またはオンサイトのスピン軌道 FLEX
        （\ ``flex_so_onsite``\ ）の chi0q を与えるか、ボンド分解の経路では出力側の FLEX の
        ``green.npz``\ を\ ``bond_green``\ で使ってください（\ :ref:`sc_so_bond_green`\ ）。
      - ``[file.output] chi0q``\ （\ ``"load"``\ ）。\ ``[eliashberg] bond_channels``\ 、
@@ -3228,6 +3315,28 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
      - FLEX の計算の\ ``[mode.param] longitudinal_bond_channels``\ 。この計算の
        ``[file.input] path_to_flex_output``\ 、\ ``[eliashberg] flex_chiq``\ 、
        ``flex_chi0q``\ 、\ ``flex_green``\ 、\ ``flex_sigma``
+   * - ``[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode =
+       "load": '<file>' was written by the spin-orbital FLEX with bond
+       channels ([mode.param] longitudinal_bond_channels = true); its chi0q
+       describes the bond-resolved run and cannot be loaded as an on-site
+       chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a
+       spin-orbital FLEX run with longitudinal_bond_channels = false. For
+       the bond model set [eliashberg] bond_channels = true with
+       bond_green.``\ （\ ``enable_spin_orbital``\ のない計算では、メッセージは
+       ``[eliashberg] chi0q_mode = "load"``\ で始まり、RPA または FLEX の計算を挙げます）。
+       実際のスピン軌道のボンドアーカイブは\ ``spin_orbital = True``\ を持つため、
+       ``enable_spin_orbital``\ のない計算では、非スピン軌道の事前検査が上記の
+       ``spin_orbital = True``\ のメッセージで先に拒否します。このメッセージは、
+       ``block_layout``\ または\ ``producer_stage``\ のマーカーだけを持つアーカイブ、
+       またはスピン軌道の計算の任意のアーカイブに対するものです
+     - ``chi0q_mode = "load"``\ に与えた\ ``chi0q.npz``\ が\ ``block_layout``\ メンバー、
+       または\ ``producer_stage = "flex_so_bond"``\ を持っています。ボンドチャネル付きの
+       FLEX が書いたファイルです。配列を読む前に、ヘッダー（メンバー名と 0 次元のマーカー）だけで拒否されます。
+       スピン軌道 RPA、またはボンドチャネルなしの FLEX の chi0q を与えるか、
+       ボンド分解の経路で\ ``bond_green``\ を使ってください（\ :ref:`sc_so_bond_green`\ ）。
+     - ``[file.output] chi0q``\ （\ ``"load"``\ ）。FLEX の計算の
+       ``[mode.param] longitudinal_bond_channels``\ 。\ ``[eliashberg] bond_channels``\ 、
+       ``bond_green``
    * - ``bond archive <file>: this is a spin-orbital bond archive (written by
        the spin-orbital FLEX with bond channels); the non-spin-orbital bond
        consumers cannot read it, and hwave_sc does not read it in this
@@ -3419,7 +3528,8 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
   ``output_gap``;
 - 奇数のスピン軌道数（Geometry の\ ``norb``\ ）;
 - 軌道インデックスが\ :math:`1 \ldots N`\ の範囲外の\ ``Extern``\ ファイル、
-  またはヘッダが\ :math:`N`\ 軌道を宣言しない\ ``Extern``\ ファイル
+  ヘッダが\ :math:`N`\ 軌道を宣言しない\ ``Extern``\ ファイル、
+  またはエルミートでない\ ``Extern``\ テーブル
   （\ :ref:`sc_spin_polarized`\ を参照）;
 - ``[file.input]``\ の\ ``trans_mod``\ と\ ``green_init``\ （平均場の一体入力は
   まだサポートされていません。issue #273 を参照）;
@@ -3434,7 +3544,10 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 計算前に拒否します。そのままでは\ :math:`2N`\ 軌道の非スピン軌道ファイルと誤って
 解釈されるためです。\ ``[mode] enable_spin_orbital``\ を有効にするか、非スピン
 軌道の計算でアーカイブを作り直してください。マーカーのないアーカイブはこれまで
-どおり読み込まれます。
+どおり読み込まれます。\ ``chi0q_mode = "flex"``\ では、FLEX の\ ``green.npz``\ も
+同様に、静的・動的どちらのソルバーでも計算前に検査されます。\ ``index_convention =
+"spin_block"``\ だけをもつ Green ファイルも拒否されます。メッセージはボンド経路の
+``bond_green``\ のものと同じです。
 
 実用上の注意
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -3628,8 +3741,8 @@ WARNING）は当てはまりません。対形成頂点は
   バブルとギャップ方程式の対の伝播関数で、裸の Green 関数の代わりに使います
   （\ :ref:`sc_so_bond_green`\ ）。
 - ``bond_coeff_tail``\ （既定値\ ``1.0``\ ）: ボンドのバブルの Green 関数の松原テールの
-  係数。非スピン軌道のボンドの経路と同じです。\ ``bond_green``\ で読んだ Green 関数には
-  適用しません。
+  係数。バンドの Green 関数にも\ ``bond_green``\ にも適用します。
+  ``0.0``\ でこの補正を無効にします。
 - ``g2_tail``\ （既定値\ ``true``\ ）: 対の伝播関数の松原テール補正
   （\ ``bond_green``\ でも適用します）。
 
@@ -3808,6 +3921,7 @@ FLEX の Green 関数（\ ``bond_green``\ ）
      T = 0.05
      filling = 0.4                 # filling mode: do not set mu
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -3839,6 +3953,7 @@ FLEX の Green 関数（\ ``bond_green``\ ）
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512                    # the FLEX run's Nmat
    [file.input]
      path_to_input = "."
@@ -3894,20 +4009,19 @@ not conserve S_z)``\ と出ます。\ ``scf_converged = false``\ を記録した
 
    [eliashberg] bond_green '<path>' records scf_converged = false: the FLEX run did not converge; its Green function is used as stored.
 
-**テール補正なし。**\ ``bond_coeff_tail``\ はバンドの Green 関数のテールの係数です。
-ファイルから読んだ Green 関数はテール補正なしで使います
-（\ ``bond_coeff_tail_applied = 0.0``\ ）。このとき\ :math:`\bar\chi_B`\ は松原和の
-打ち切り誤差を含み、その誤差はおよそ\ :math:`1/N_{\mathrm{mat}}`\ でしか小さくなりません。
-固有値を\ ``Nmat``\ に対して確かめてください（より大きな\ ``Nmat``\ で FLEX と
-``hwave_sc``\ を実行し直して比べます）。対の伝播関数には\ ``g2_tail``\ が引き続き
-適用されます。キーを指定しないときは INFO で次を示します::
+**松原テール補正（issue #362）。** スピン軌道ボンド FLEX の Green 関数は、
+バンドの Green 関数と同じ高振動数での主要項\ :math:`I/(i\omega_n)`\ を持ちます。
+ボンドのバブルを計算するとき、\ ``hwave_sc``\ は振動数変換の前に
+:math:`cI/(i\omega_n)`\ を引き、その虚時間での寄与を解析的に加えます。
+:math:`c`\ は\ ``bond_coeff_tail``\ （既定値\ ``1.0``\ ）です。
+対の伝播関数には元の Green 関数を使い、補正は\ ``g2_tail``\ で別に設定します。
+保存した状態や Green 関数のダイジェストは変わりません。
 
-   [eliashberg] bond_coeff_tail: the default 1.0 applies to the band Green function only; the Green function read from bond_green is used without a tail correction.
-
-ゼロでない値を明示すると WARNING を 1 回出します（\ ``bond_coeff_tail = 0``\ ではどちらの
-行も出ません）::
-
-   [eliashberg] bond_coeff_tail = <value> is not applied with bond_green = '<path>': the tail correction is implemented for the band Green function only (bond_coeff_tail_applied = 0), so the bond bubble carries the Matsubara truncation error, which decreases only about as 1/Nmat; check the eigenvalue against Nmat.
+以前のバージョンでは\ ``bond_green``\ を読むとき、バブルの補正係数は常に
+``0.0``\ でした。以前の計算を再現するには\ ``bond_coeff_tail = 0.0``\ とします。
+FLEX と\ ``hwave_sc``\ の両方で\ ``Nmat``\ を増やして収束を確認してください。
+補正によってバブルの打ち切り誤差は小さくなりますが、FLEX の自己エネルギーと
+化学ポテンシャルも\ ``Nmat``\ によって変わり得ます。
 
 **カーネルの性質。**\ :math:`\bar\chi_B`\ はファイルから読んだ Green 関数のバブルです。
 対の伝播関数\ :math:`G(k)G(-k)`\ も同じ Green 関数から作り、対形成頂点は
@@ -3933,7 +4047,7 @@ static RPA-ladder bond dressing on a borrowed Green function``\ となり、さ�
    * - ``bond_coeff_tail``
      - 指定した値（\ ``bond_coeff_tail_source``\ とともに）。裸のバンドの経路と同じ
    * - ``bond_coeff_tail_applied``
-     - ``0.0``\ 。ファイルから読んだ Green 関数にはテール補正を適用しません
+     - バブルに適用した係数（\ ``0.0``\ で補正を無効にします）
    * - ``bond_green_leak``
      - 測った漏れ（\ ``%.3e``\ ）。入力が\ :math:`S_z`\ を保存するときのみ
    * - ``bond_green_scf_converged``
@@ -4190,13 +4304,14 @@ Green 関数の行は裸のバンドの経路と同じです。
 計算は、Green 関数やボンドの配列を作る前の見積もりで一度だけ受け入れの判定をします。
 受け入れた計算が後で拒否されることはありません。見積もりは、段階ごとの合計（計算の
 間ずっと保持する配列と、その段階の配列の和）の最大値の\ :math:`1.25`\ 倍です。
-:math:`P = (2N)^2`\ 、k 点の数\ :math:`N_k`\ 、\ ``ND = B P``\ として、現実的な大きさで
-大きいものから順に次の行があります。
+:math:`P = (2N)^2`\ 、k 点の数\ :math:`N_k`\ 、\ ``ND = B P``\ として、見積もりには
+次の行が含まれます。
 
-- バブルのシフトごとの作業領域\ ``16 N_k (3 Nmat P^2 + 3 Nmat P + 8 P)``\ バイト
+- 静的バブルのシフトごとの作業領域\ ``16 N_k (5 Nmat P + 4 P^2 + 8 P)``\ バイト
   （対形成の段階）。\ :math:`N = 2`\ 、\ :math:`32 \times 32`\ の格子、\ ``Nmat = 1024``\ で
-  約 12.8 GiB です。\ ``Nmat``\ と\ :math:`N_k`\ に比例し、\ :math:`B`\ やレイアウトには
-  依存しません;
+  約 1.27 GiB です。空間 FFT の前に虚時間について和を取るため、\ ``Nmat``\ とともに
+  増えるのは Green 関数のバッファだけです。作業領域は\ :math:`B`\ やレイアウトには
+  依存しません。
 - Green 関数\ ``G = 16 Nmat N_k P``\ バイト。作る間は\ ``4 G``\ 、その後は求解の終わりまで
   ``3 G``\ を保持します（同じ例で\ ``G``\ あたり 0.25 GiB）;
 - :math:`(N_k, ND, ND)`\ の配列（\ :math:`\Gamma_B`\ は常駐。対形成の段階では
@@ -4215,10 +4330,10 @@ Green 関数の行は裸のバンドの経路と同じです。
 - カーネルの作業領域: 持ち上げたバーテックスのブロック（\ :math:`N_k\,ND^2`\ に比例）と
   ギャップおよび matvec の作業配列で、\ ``Nmat``\ には依存しません。
 
-上の例で\ :math:`B = 9`\ とすると、見積もりのピークは dense で約 22 GiB、packed で
-19 GiB です。\ ``Nmat = 256``\ では dense で約 9.4 GiB になります。したがって\ ``Nmat``\ と
-k 格子が支配的です。対処は次の順です: ``Nmat``\ を減らす、k 格子を小さくする、
-``bond_memory_cap_gb``\ を上げる。\ ``bond_max_shells``\ で\ :math:`B`\ を減らせるのは
+上の例で\ :math:`B = 9`\ とすると、見積もりのピークは dense で約 7.7 GiB、packed で
+約 4.7 GiB です。\ ``Nmat = 256``\ では dense で約 5.8 GiB になります。k 格子を小さくすると、
+\ ``Nmat``\ だけを変えても大きさが変わらないバーテックスや繰り込み用の配列も小さくなります。
+\ ``bond_max_shells``\ で\ :math:`B`\ を減らせるのは
 結合がゼロのシェルだけなので（非ゼロのシェルを落とすカットオフは拒否されます）、
 効果があるのは結合ゼロで宣言されたシェルに限られます。
 
@@ -4249,7 +4364,7 @@ the spin-orbital bond path is disabled``\ を出して検査を無効にしま�
 **拒否。**\ 上限を超える見積もりは、Green 関数と\ :math:`\Gamma_B`\ を作る前に
 拒否されます::
 
-   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys⁴ (the bubble's per-shift workspace) and Nmat · nvol · norb_phys² (the Green function); independent of Nmat, as nvol · B² · norb_phys⁴ (the vertex arrays and the kernel workspace); the eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
+   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys² for the Green function and its transforms. The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent of Nmat. The eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
    rows (phase  name  bytes):
      ...
    admitted cases (machine | path | admitted):

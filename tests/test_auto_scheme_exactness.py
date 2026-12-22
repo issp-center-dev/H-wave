@@ -312,15 +312,12 @@ class TestRPAAutoResolution(_Case):
         self.assertEqual(solver.preview_scheme({"green_init": object()})[1],
                          "auto:mixed:green_init")
 
-    def test_folded_extern_spin_block_rows_do_not_promote(self):
-        """The Extern off-diagonal scan reads the PRE-FOLD table, so its
-        index limit must be the PRE-FOLD physical orbital count.
-
-        A 1-orbital chain folded onto a 2-cell supercell has post-fold
-        norb == 2, so a post-fold limit would admit the spin-block rows
-        (file index 2) that ``_make_ham_trans`` discards, and a
-        flavour-conserving model would be promoted to 'general'.
-        """
+    def test_folded_extern_spin_block_rows_are_refused(self):
+        """An Extern file in the spin-block-extended layout is refused on
+        the PRE-FOLD physical orbital count (issue #303): a 1-orbital chain
+        folded onto a 2-cell supercell has post-fold norb == 2, but the
+        file's index 2 is still outside 1..1. (The rows used to be dropped
+        with a warning.)"""
         import hwave.qlmsio.read_input_k as read_input_k
         import hwave.solver.rpa as rpa_mod
         d = self._dir()
@@ -342,14 +339,8 @@ class TestRPAAutoResolution(_Case):
                                "Nmat": 16, "coeff_extern": 0.5},
                      "enable_spin_orbital": False,
                      "calc_scheme": "auto", "calc_type": "ring"}
-        solver = rpa_mod.RPA(reader.get_param("ham"), {}, info_mode)
-        # the fixture is only meaningful while the two candidate limits
-        # differ: post-fold norb == 2, pre-fold physical norb == 1
-        self.assertTrue(solver.lattice.has_sublattice)
-        self.assertEqual((solver.ham_info.norb, solver.ham_info.norb_orig),
-                         (2, 1))
-        self.assertEqual(solver.preview_scheme(),
-                         ("reduced", "auto:exact:folded_diagonal"))
+        with self.assertRaisesRegex(ValueError, "extern.dat.*2 orbitals"):
+            rpa_mod.RPA(reader.get_param("ham"), {}, info_mode)
 
     def test_transfer_spin_block_rows_do_not_promote_in_normal_mode(self):
         """The Transfer off-diagonal scan must mirror ``_make_ham_trans``'s

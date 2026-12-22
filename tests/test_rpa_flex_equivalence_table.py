@@ -1580,6 +1580,12 @@ def build_solver(spec: FixtureSpec, solver_kind: str, stack: ExitStack):
             "calc_type": spec.calc_type,
         }
         solver_obj = flex_mod.FLEX(ham, {}, info)
+        if tuple(spec.SubShape) != (1, 1, 1):
+            # a folded cell solves on the same-site pair space (#394) and
+            # by default keeps only that block of chi; the cells compare
+            # every element, so ask for the full layout, read before the
+            # solve as hwave.qlms.run does ([file.output] chi_full = true)
+            solver_obj.check_output_paths({"chi_full": True, "path_to_output": out_dir})
     else:
         raise ValueError(
             "build_solver: solver_kind must be 'rpa' or 'flex', got "
