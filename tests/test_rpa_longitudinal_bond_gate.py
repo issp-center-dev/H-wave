@@ -145,6 +145,7 @@ class TestGatePrerequisites(unittest.TestCase):
         cases = [
             ({}, {"CoulombInter": "onsite_inter.dat"}, _IN, "declared off-site"),
             ({"SubShape": [2, 1, 1]}, None, _IN, "sublattice"),
+            ({"SubShape": [2, 1, 1]}, None, _IN, "SubShape = [1, 1, 1]"),
         ]
         for extra, inter, path, fragment in cases:
             with self.subTest(fragment=fragment):

@@ -772,7 +772,8 @@ that has no effect under the current settings.
   + \Sigma_{\rm fluct}`, recomputed from the dressed Green function every
   iteration (see :ref:`flex_bond_hf`). Requires ``calc_scheme =
   "general"`` on a spin-free system (or, with ``enable_spin_orbital =
-  true``, the spin-orbital FLEX described under that key), no sublattice,
+  true``, the spin-orbital FLEX described under that key), no sublattice
+  (``SubShape = [1, 1, 1]``; an omitted ``SubShape`` is a sublattice),
   no external field (accepted in spin-orbital mode) and an even ``Nmat``.
   ``matsubara_basis = "ir"`` is accepted for the spin-free run without
   ``longitudinal_bond_channels``, on the CPU only (``gpu = true``,

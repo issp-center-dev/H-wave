@@ -5919,10 +5919,10 @@ class RPA:
         if getattr(self.lattice, "has_sublattice", False):
             raise ValueError(
                 "[mode.param] transverse_bond_channels=true is not "
-                "supported with a sublattice (SubShape < CellShape): the "
+                "supported with a sublattice (SubShape other than [1, 1, 1]): the "
                 "bond-resolved transverse channel does not yet implement "
                 "the sublattice folding map for its off-site channels. "
-                "Run without a sublattice (SubShape == CellShape) or set "
+                "Run with SubShape = [1, 1, 1] (as many entries as CellShape) or set "
                 "transverse_bond_channels=false.")
 
         has_sub = getattr(self.lattice, "has_sublattice", False)
@@ -6327,9 +6327,9 @@ class RPA:
                 "function directly. Recompute chi0q internally.")
         if getattr(self.lattice, "has_sublattice", False):
             raise ValueError(
-                g + " is not supported with a sublattice (SubShape < "
-                "CellShape): the bond channels carry no folding map. Run "
-                "with SubShape == CellShape.")
+                g + " is not supported with a sublattice (SubShape other than "
+                "[1, 1, 1]): the bond channels carry no folding map. Run "
+                "with SubShape = [1, 1, 1] (as many entries as CellShape).")
         if int(self.nmat) % 2 != 0:
             raise ValueError(
                 g + " requires an even Nmat (the static bubble reads the "

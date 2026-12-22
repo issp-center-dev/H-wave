@@ -1042,7 +1042,7 @@ IR ノード上に置かれ、静的部分\ :math:`\Sigma_{\rm HF}[\rho]`\ は I
 ``PairHop``\ には引き続き\ ``longitudinal_bond_channels = true``\ 、したがって一様グリッドが
 必要です。次の組み合わせは起動時に、それぞれ専用のメッセージで拒否されます:
 ``longitudinal_bond_channels = true``\ 、\ ``enable_spin_orbital = true``\ 、
-``[1, 1, 1]``\ 以外の\ ``SubShape``\ 、\ ``gpu = true``\ 、スピンフリーの\ ``Extern``\ 場、
+``SubShape``\ の省略または\ ``[1, 1, 1]``\ 以外の指定、\ ``gpu = true``\ 、スピンフリーの\ ``Extern``\ 場、
 スピン分解した（9列の）\ ``Transfer``\ 。UHFk の平均場（\ ``trans_mod``\ /
 ``green_init``\ ）は一様グリッドと同様に静的自己エネルギーの初期値として受け付けます。
 

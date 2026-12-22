@@ -1163,7 +1163,7 @@ the uniform-grid run accepts without the bond channels is accepted
 ``longitudinal_bond_channels = true`` and hence the uniform grid. The
 following are refused at start-up, each with its own message:
 ``longitudinal_bond_channels = true``, ``enable_spin_orbital = true``, a
-``SubShape`` other than ``[1, 1, 1]``, ``gpu = true``, a spin-free
+``SubShape`` that is omitted or other than ``[1, 1, 1]``, ``gpu = true``, a spin-free
 ``Extern`` field, and a spin-resolved (9-column) ``Transfer``. A UHFk mean
 field (``trans_mod`` / ``green_init``) is accepted as the initial static
 self-energy, as on the uniform grid.
