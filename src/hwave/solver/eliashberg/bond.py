@@ -685,7 +685,7 @@ class _SOBondGreen(NamedTuple):
     nd, Nx, Ny, Nz, nmat)`` in spin-block order, on the centered fermionic
     grid ``w_n = (2n + 1 - nmat) pi / beta``): built on the canonical band
     (``source = "internal"``), or read from ``[eliashberg] bond_green``
-    (``source = "external_npz"``, no tail correction). ``fp_green`` is the
+    (``source = "external_npz"``). ``fp_green`` is the
     digest of the Green function the kernel uses (:func:`_so_green_fp`;
     for a borrowed one projected onto the S_z sectors, the projected one);
     ``conserving`` whether the band conserves S_z (decided by the Transfer
@@ -722,16 +722,32 @@ _SO_BOND_GREEN_LEAK_UNCHECKED = "not checked (the input does not conserve S_z)"
 _SO_BOND_GREEN_UNCONVERGED = (
     "[eliashberg] bond_green '%s' records scf_converged = false: the FLEX run did not "
     "converge; its Green function is used as stored.")
-#: WARNING (``%r`` the configured bond_coeff_tail, ``%s`` path)
-_SO_BOND_TAIL_NOT_APPLIED = (
-    "[eliashberg] bond_coeff_tail = %r is not applied with bond_green = '%s': the tail "
-    "correction is implemented for the band Green function only (bond_coeff_tail_applied = "
-    "0), so the bond bubble carries the Matsubara truncation error, which decreases only "
-    "about as 1/Nmat; check the eigenvalue against Nmat.")
-#: INFO
-_SO_BOND_TAIL_DEFAULT_INFO = (
-    "[eliashberg] bond_coeff_tail: the default 1.0 applies to the band Green function only; "
-    "the Green function read from bond_green is used without a tail correction.")
+
+
+def _so_borrowed_bubble_inputs(green, beta, coeff_tail):
+    """Split a validated spin-orbital FLEX Green for the static bubble.
+
+    The dressed G has the same leading I/(iw) as the band Green (#362).
+    This is the split in green.build_green with V V^dagger = I, also
+    used by FLEX before its bubble transform. No band diagonalization
+    or new chemical potential is needed. Keep the full G for the digest
+    and pair propagator, whose g2_tail switch is independent.
+    """
+    if coeff_tail == 0.0:
+        return green, None
+
+    _, nmat, nvol, nd, _ = green.shape
+    iw = 1j * ((2 * np.arange(nmat) + 1 - nmat) * np.pi / beta)
+    correction = (coeff_tail / iw)[:, None]
+    deflated = np.array(green, dtype=np.complex128, copy=True)
+    # Store a single time slice so the bubble can flatten (k, a, b)
+    # without materializing another frequency-sized array.
+    tail = np.zeros((nvol, nd, nd), dtype=np.complex128)
+    for a in range(nd):
+        deflated[0, :, :, a, a] -= correction
+        tail[:, a, a] = 0.5 * coeff_tail * beta
+    deflated.setflags(write=False)
+    return deflated, np.broadcast_to(tail, green.shape)
 
 
 def _so_conserving_input(so_run, norb_phys):
@@ -768,10 +784,9 @@ def _so_bond_green(epsilon_k, so_run, *, norb_phys, filling, beta, nmat,
     With ``bond_green`` (a path) the Green function is read from that file
     (:func:`_so_borrowed_green`; the band still decides the checks and,
     with the interaction, whether the G is projected onto the S_z sectors,
-    :func:`_so_conserving_input`); mu and the state are the file's, and no
-    tail correction is applied (``coeff_tail_applied = 0``): the default
-    ``bond_coeff_tail`` (``coeff_tail_source = "default"``) is noted at
-    INFO, a configured non-zero one gets a WARNING. Once the file is
+    :func:`_so_conserving_input`); mu and the state are the file's.
+    The same coefficient controls the bubble's tail correction on both
+    paths (:func:`_so_borrowed_bubble_inputs`). Once the file is
     accepted, one INFO line gives its leak and whether it was projected,
     and a file that records ``scf_converged = false`` gets one WARNING.
 
@@ -790,18 +805,18 @@ def _so_bond_green(epsilon_k, so_run, *, norb_phys, filling, beta, nmat,
                                       shape=shape, conserving_input=conserving_input)
         full_sc = _green_canonical_to_sc(borrowed.used, shape)
         full_sc.setflags(write=False)
-        carrier = _BondGreen(full_sc=full_sc, deflated_kw=borrowed.used, green0_tail=None,
-                             coeff_tail_requested=float(coeff_tail), coeff_tail_applied=0.0,
+        coeff_tail = float(coeff_tail)
+        deflated, tail = _so_borrowed_bubble_inputs(borrowed.used, beta, coeff_tail)
+        carrier = _BondGreen(full_sc=full_sc, deflated_kw=deflated, green0_tail=tail,
+                             coeff_tail_requested=coeff_tail, coeff_tail_applied=coeff_tail,
                              source="external_npz")
         logger.info(_SO_BOND_GREEN_ACCEPTED_INFO, bond_green, borrowed.label,
                     _SO_BOND_GREEN_LEAK_UNCHECKED if borrowed.leak is None
                     else "%.3e" % borrowed.leak, "yes" if borrowed.projected else "no")
         if borrowed.scf_converged is False:
             logger.warning(_SO_BOND_GREEN_UNCONVERGED, bond_green)
-        if coeff_tail_source == "default":
-            logger.info(_SO_BOND_TAIL_DEFAULT_INFO)
-        elif float(coeff_tail) != 0.0:
-            logger.warning(_SO_BOND_TAIL_NOT_APPLIED, float(coeff_tail), bond_green)
+        logger.info("[eliashberg] bond_green: bond_coeff_tail = %s (source=%s) "
+                    "applied to the static bubble.", coeff_tail, coeff_tail_source)
         return _SOBondGreen(
             carrier, borrowed.fp_used, conserving, None, float(borrowed.state.mu),
             state=borrowed.state,
