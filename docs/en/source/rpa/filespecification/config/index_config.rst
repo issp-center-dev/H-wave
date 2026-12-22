@@ -1267,8 +1267,9 @@ that has no effect under the current settings.
   ``0.98`` is a good first choice, together with
   ``mixing_scheme = "anderson"``. The value must lie above the Stoner factor
   of the solution, so a value close to 1 also covers solutions near the pole;
-  in return, the enhancement :math:`1/(1 - \lambda)` of the ladders in a scaled
-  iteration grows as the value approaches 1 (a factor of 50 at ``0.98``).
+  in return, the ladders of a scaled iteration, enhanced by
+  :math:`1/(1 - c)` for ``flex_stoner_cap`` :math:`= c`, grow as the value
+  approaches 1 (a factor of 50 at ``0.98``).
 
   The run counts as converged only when the convergence criterion is met with
   the full interaction (with ``flex_hartree_fock = true``, in all three
@@ -1279,8 +1280,8 @@ that has no effect under the current settings.
     too low (the Stoner factor of the solution lies above it or close to it),
     and one closer to 1, such as ``0.995``, may reach the solution, or there
     is no solution below the pole.
-  - The iterations still switch between the scaled and the full interaction
-    near ``IterationMax``. A WARNING says so. Besides a value closer to 1, a
+  - The interaction is still scaled in some or all of the last iterations
+    before ``IterationMax``, without settling. A WARNING says so. Besides a value closer to 1, a
     larger ``IterationMax``, a smaller ``Mix`` or Anderson mixing may help;
     there may also be no solution below the pole.
 

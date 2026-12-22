@@ -181,10 +181,11 @@ this is valid, and the file is not inconsistent.
 
 **With** ``flex_stoner_cap``, a step on a scaled interaction does not count as
 converged in either kind of run. A run whose self-energy settles on one stops
-there, with ``residual < eps``, ``converged = false``, fewer than
+there, with ``residual < eps``, ``converged = false``, usually fewer than
 ``iteration_max`` iterations and an empty ``note``; the log has a WARNING with
-the reason. Its results belong to the scaled interaction and should not be
-used, so test ``converged``, not ``residual``; see ``flex_stoner_cap`` in
+the reason. None of its results should be used (``sigma`` and
+``green`` belong to the scaled interaction, and the susceptibilities are past
+the RPA pole), so test ``converged``, not ``residual``; see ``flex_stoner_cap`` in
 :ref:`Ch:Config_rpa` for what to try next.
 
 On the IR basis (``matsubara_basis = "ir"``) the three residuals are taken
