@@ -675,7 +675,8 @@ TOML形式
   ドレスドグリーン関数から再計算。:ref:`flex_bond_hf`\ を参照）。
   スピンフリー系での\ ``calc_scheme = "general"``\ （\ ``enable_spin_orbital =
   true``\ の場合は、そのキーの項で説明するスピン軌道 FLEX）、副格子なし
-  （\ ``SubShape = [1, 1, 1]``\ 。\ ``SubShape``\ の省略は副格子になる）、
+  （\ ``SubShape = [1, 1, 1]``\ 。成分の個数は\ ``CellShape``\ と同じ。省略した\ ``SubShape``\ は
+  ``CellShape``\ と等しいので、\ ``CellShape``\ に 1 より大きい成分があれば副格子になる）、
   外場なし（スピン軌道モードでは受け付けます）、偶数の\ ``Nmat``\ が必要です。
   ``matsubara_basis = "ir"``\ は\ ``longitudinal_bond_channels``\ を使わないスピンフリーの
   計算で CPU に限り受け付けます（このとき\ ``gpu = true``\ 、\ ``enable_spin_orbital = true``\ 、
