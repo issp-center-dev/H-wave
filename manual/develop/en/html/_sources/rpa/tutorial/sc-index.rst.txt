@@ -2137,9 +2137,15 @@ uniform-grid solve are
        N_{\mathrm{mat}}`, :math:`d` the last axis of the stored
        :math:`\chi`: :math:`2 N_{\mathrm{orb}}` for a ``calc_scheme =
        "reduced"`` archive (:math:`R = 64\, N_{\mathrm{orb}}^2 N_k
-       N_{\mathrm{mat}}`), :math:`N_{\mathrm{orb}}` for a ``"general"``
-       archive (:math:`R = T_2`; its expansion is a view, so this slightly
-       over-counts)
+       N_{\mathrm{mat}}`), :math:`N_{\mathrm{orb}}` for a full
+       ``"general"`` archive (:math:`R = T_2`; its expansion is a view, so
+       this slightly over-counts). A compact pair-space archive
+       (``chi_orbital_layout = "pairs"``, :math:`d = |P|`, the number of
+       same-site orbital pairs; :ref:`sc_pair_space_archives`) is placed into
+       the full layout one channel after the other: :math:`2\,T_4 + R +
+       16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}` (the last term is the
+       intermediate array with one pair axis placed; :math:`G` is read
+       afterwards)
    * - vertex (``vertex``)
      - :math:`\chi_s`, :math:`\chi_c`, :math:`G` and the vertex:
        :math:`3\,T_4 + T_2`
@@ -2187,7 +2193,9 @@ and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
 (:math:`32\, N_c L_F` bytes), with IR-native archives the fermionic pair
 only; with one orbital, a small k grid and a large ``Nmat`` they can
 dominate. For IR runs the peak is usually the fit of uniform archives, or the
-output stage for IR-native archives with a large ``Nmat``.
+output stage for IR-native archives with a large ``Nmat``; for a compact
+archive with :math:`|P|` close to :math:`N_{\mathrm{orb}}^2` it can be the
+``load`` stage.
 
 Measured with ``tracemalloc`` (1 to 4 orbitals; uniform, IR and IR-native
 archives; arnoldi with ``num_eigenvalues`` 2 and 10, the re-solve for the

@@ -2106,9 +2106,15 @@ read: <span class="math notranslate nohighlight">\(2\,T_4 + T_2 + 2R\)</span> wi
 N_{\mathrm{mat}}\)</span>, <span class="math notranslate nohighlight">\(d\)</span> the last axis of the stored
 <span class="math notranslate nohighlight">\(\chi\)</span>: <span class="math notranslate nohighlight">\(2 N_{\mathrm{orb}}\)</span> for a <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span>
 <span class="pre">&quot;reduced&quot;</span></code> archive (<span class="math notranslate nohighlight">\(R = 64\, N_{\mathrm{orb}}^2 N_k
-N_{\mathrm{mat}}\)</span>), <span class="math notranslate nohighlight">\(N_{\mathrm{orb}}\)</span> for a <code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>
-archive (<span class="math notranslate nohighlight">\(R = T_2\)</span>; its expansion is a view, so this slightly
-over-counts)</p></td>
+N_{\mathrm{mat}}\)</span>), <span class="math notranslate nohighlight">\(N_{\mathrm{orb}}\)</span> for a full
+<code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code> archive (<span class="math notranslate nohighlight">\(R = T_2\)</span>; its expansion is a view, so
+this slightly over-counts). A compact pair-space archive
+(<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>, <span class="math notranslate nohighlight">\(d = |P|\)</span>, the number of
+same-site orbital pairs; <a class="reference internal" href="#sc-pair-space-archives"><span class="std std-ref">Compact FLEX archives (same-site pair space)</span></a>) is placed into
+the full layout one channel after the other: <span class="math notranslate nohighlight">\(2\,T_4 + R +
+16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}\)</span> (the last term is the
+intermediate array with one pair axis placed; <span class="math notranslate nohighlight">\(G\)</span> is read
+afterwards)</p></td>
 </tr>
 <tr class="row-odd"><td><p>vertex (<code class="docutils literal notranslate"><span class="pre">vertex</span></code>)</p></td>
 <td><p><span class="math notranslate nohighlight">\(\chi_s\)</span>, <span class="math notranslate nohighlight">\(\chi_c\)</span>, <span class="math notranslate nohighlight">\(G\)</span> and the vertex:
@@ -2161,7 +2167,9 @@ and of size <span class="math notranslate nohighlight">\(N_c \times L\)</span>: 
 (<span class="math notranslate nohighlight">\(32\, N_c L_F\)</span> bytes), with IR-native archives the fermionic pair
 only; with one orbital, a small k grid and a large <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> they can
 dominate. For IR runs the peak is usually the fit of uniform archives, or the
-output stage for IR-native archives with a large <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>.</p>
+output stage for IR-native archives with a large <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>; for a compact
+archive with <span class="math notranslate nohighlight">\(|P|\)</span> close to <span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^2\)</span> it can be the
+<code class="docutils literal notranslate"><span class="pre">load</span></code> stage.</p>
 <p>Measured with <code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code> (1 to 4 orbitals; uniform, IR and IR-native
 archives; arnoldi with <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> 2 and 10, the re-solve for the
 largest real part, shift-invert, iteration) on scipy 1.15.3 with numpy 2.2.6

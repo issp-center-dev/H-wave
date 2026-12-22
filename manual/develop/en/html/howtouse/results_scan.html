@@ -337,7 +337,8 @@ along those axes; otherwise the cell is missing with an
 <td><p>q</p></td>
 <td><p>UHFr, UHFk</p></td>
 <td><p>The <span class="math notranslate nohighlight">\(Q\)</span> of the magnetic cell (<span class="math notranslate nohighlight">\(Q = 0\)</span> included) with
-the largest <span class="math notranslate nohighlight">\(|M(Q)|\)</span>. Range <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>.</p></td>
+the largest <span class="math notranslate nohighlight">\(|M(Q)|\)</span>; None up to the order floor (see
+<a class="reference internal" href="#order-options">Order options</a>). Range <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code></p></td>
 <td><p>float</p></td>
@@ -353,7 +354,8 @@ magnetic cell.</p></td>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code></p></td>
 <td><p>q</p></td>
 <td><p>UHFr, UHFk</p></td>
-<td><p>The <span class="math notranslate nohighlight">\(Q \ne 0\)</span> of <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>. Range <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>.</p></td>
+<td><p>The <span class="math notranslate nohighlight">\(Q \ne 0\)</span> of <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>; None up to the order floor
+(see <a class="reference internal" href="#order-options">Order options</a>). Range <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lambda</span></code></p></td>
 <td><p>float</p></td>
@@ -489,16 +491,18 @@ them in <code class="docutils literal notranslate"><span class="pre">order_optio
 </thead>
 <tbody>
 <tr class="row-even"><td><p>UHFr</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">site_positions</span></code>, <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_positions</span></code>, <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">order_floor</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">m_staggered</span></code>, <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code>, <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>,
-<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> (without them these cells are missing, with one
-<code class="docutils literal notranslate"><span class="pre">needs_option</span></code> info per row)</p></td>
+<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> (without <code class="docutils literal notranslate"><span class="pre">site_positions</span></code> and
+<code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code> these cells are missing, with one
+<code class="docutils literal notranslate"><span class="pre">needs_option</span></code> info per row; <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> is optional)</p></td>
 </tr>
 <tr class="row-odd"><td><p>UHFk</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>, <code class="docutils literal notranslate"><span class="pre">site_positions</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>, <code class="docutils literal notranslate"><span class="pre">site_positions</span></code>, <code class="docutils literal notranslate"><span class="pre">order_floor</span></code></p></td>
 <td><p>every order column: <code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code> groups the orbitals of a
 cell position into sites (default: one site per orbital),
-<code class="docutils literal notranslate"><span class="pre">site_positions</span></code> replaces the Geometry centres of the sites</p></td>
+<code class="docutils literal notranslate"><span class="pre">site_positions</span></code> replaces the Geometry centres of the sites;
+<code class="docutils literal notranslate"><span class="pre">order_floor</span></code> is optional (<code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code>, <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code>)</p></td>
 </tr>
 <tr class="row-even"><td><p>FLEX</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code></p></td>
@@ -515,12 +519,37 @@ one site per orbital is assumed and a <code class="docutils literal notranslate"
 lattice together. <code class="docutils literal notranslate"><span class="pre">table.meta[&quot;order_options_ignored&quot;]</span></code> lists, for each
 mode in the table, the given keys that the mode does not take. An unknown
 key raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">order_floor</span></code> is the amplitude up to which <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> (in ħ) and
+<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> (in electrons) are None. Without it, the floor follows
+from the residual <span class="math notranslate nohighlight">\(R\)</span> of the last SCF step of each run:</p>
+<div class="math notranslate nohighlight" id="equation-howtouse-results-scan-0">
+<span class="eqno">(2.1)<a class="headerlink" href="#equation-howtouse-results-scan-0" title="Link to this equation">¶</a></span>\[\min\left[\max\left(20 B, 10^{-10}\right), 10^{-3}\right],
+\qquad B = \frac{R\, g}{2} \sqrt{\frac{2m}{N_\mathrm{site}}},\]</div>
+<p>with <span class="math notranslate nohighlight">\(g\)</span> the number of elements of the Green function
+(<span class="math notranslate nohighlight">\(4 N^2\)</span> for UHFr with <span class="math notranslate nohighlight">\(N\)</span> sites; for UHFk, the number of
+magnetic cells times the square of the number of spin-orbitals of one),
+<span class="math notranslate nohighlight">\(N_\mathrm{site}\)</span> the sites of the magnetic cell and <span class="math notranslate nohighlight">\(m\)</span> the
+largest number of orbitals of a site. <span class="math notranslate nohighlight">\(B\)</span> is the largest change of an
+amplitude in the last step; the factor 20 allows for the distance to the
+self-consistent solution, which is larger than one step. The floor is
+<span class="math notranslate nohighlight">\(10^{-10}\)</span> when the residual is not known. Because of the upper limit,
+a moment above <span class="math notranslate nohighlight">\(10^{-3}\)</span> always has its ordering vector, also in a
+run that did not converge. Give <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> (a number ≥ 0, used exactly
+as given) to look for smaller moments, e.g.
+<code class="docutils literal notranslate"><span class="pre">order_options={&quot;order_floor&quot;:</span> <span class="pre">1e-6}</span></code>. A lower value only changes what is
+reported, not the accuracy of the run: raise <code class="docutils literal notranslate"><span class="pre">EPS</span></code> to make a small moment
+reliable. A run with a given <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> gets no <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> info. The
+amplitudes themselves (<code class="docutils literal notranslate"><span class="pre">m_staggered</span></code>, <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>, …) do not depend on
+the floor. The readers
+<code class="docutils literal notranslate"><span class="pre">read_uhfr_order_parameters</span></code> and <code class="docutils literal notranslate"><span class="pre">read_uhfk_order_parameters</span></code> take the
+same <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> argument and record the floor in
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;order_floor&quot;]</span></code> and <code class="docutils literal notranslate"><span class="pre">meta[&quot;order_floor_source&quot;]</span></code>.</p>
 </section>
 <section id="the-flex-uniform-magnetization">
 <h3>The FLEX uniform magnetization<a class="headerlink" href="#the-flex-uniform-magnetization" title="Link to this heading">¶</a></h3>
 <p>For a FLEX run,</p>
-<div class="math notranslate nohighlight" id="equation-howtouse-results-scan-0">
-<span class="eqno">(2.1)<a class="headerlink" href="#equation-howtouse-results-scan-0" title="Link to this equation">¶</a></span>\[m_\mathrm{uniform} = \frac{|(S_x, S_y, S_z)|}
+<div class="math notranslate nohighlight" id="equation-howtouse-results-scan-1">
+<span class="eqno">(2.2)<a class="headerlink" href="#equation-howtouse-results-scan-1" title="Link to this equation">¶</a></span>\[m_\mathrm{uniform} = \frac{|(S_x, S_y, S_z)|}
 {N_\mathrm{site} \times \mathrm{prod(CellShape)}},\]</div>
 <p>where <span class="math notranslate nohighlight">\(S_x, S_y, S_z\)</span> are the lattice totals of the energy file and
 <span class="math notranslate nohighlight">\(N_\mathrm{site}\)</span> is the number of sites of the cell. The unit is
@@ -647,6 +676,17 @@ measured (<code class="docutils literal notranslate"><span class="pre">charge_or
 <td><p>kept</p></td>
 <td><p>The spin-up and spin-down blocks of χ differ; the values are those
 of the spin-up row.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">order_floor</span></code></p></td>
+<td><p>info</p></td>
+<td><p>missing (vector left out), or kept (vector shown, floor at its upper
+limit)</p></td>
+<td><p>The floor derived from the residual left out an ordering vector
+(<code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code>, <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code>) of an amplitude above 1/20 of
+the floor and above <span class="math notranslate nohighlight">\(10^{-10}\)</span> (at or below either, it is left
+out without an info); or the floor is at its upper limit
+<span class="math notranslate nohighlight">\(10^{-3}\)</span>, and the vector shown can be noise when its amplitude
+is not much larger (see <a class="reference internal" href="#limitations">Limitations</a>).</p></td>
 </tr>
 </tbody>
 </table>
@@ -775,16 +815,29 @@ exception are never raised: a value of the wrong type, the
 </section>
 <section id="limitations">
 <h3>Limitations<a class="headerlink" href="#limitations" title="Link to this heading">¶</a></h3>
-<ul class="simple">
-<li><p><strong>Ordering vectors near zero.</strong> The order reader reports no ordering
-vector (None) when the largest amplitude is at most 1e-10, an absolute
-floor. A moment that is zero up to round-off can sit at that floor. For
-example, the largest spin amplitude of one charge-ordered test run is
-about 6e-11 with one numpy and BLAS and about 5e-10 with another, so its
-<code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> is None on one machine and <code class="docutils literal notranslate"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></code> on the
-other. Read <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> together with <code class="docutils literal notranslate"><span class="pre">m_uniform</span></code> and
-<code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code>. The same applies to <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> of a
-state without charge order.</p></li>
+<ul>
+<li><p><strong>Ordering vectors of small moments.</strong> The amplitudes of a state without
+order are not zero but as large as the accuracy of the run, so
+<code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> and <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> are None up to a floor (see
+<a class="reference internal" href="#order-options">Order options</a>). A real moment below the floor has no ordering vector
+either. The remaining amplitude can exceed the floor in two cases: close
+to a magnetic instability, where the SCF converges slowly, and, also far
+from one, when the floor is at its upper limit <span class="math notranslate nohighlight">\(10^{-3}\)</span>, as on a
+large lattice with a loose threshold (a paramagnetic 16 × 16 lattice with
+<code class="docutils literal notranslate"><span class="pre">EPS</span> <span class="pre">=</span> <span class="pre">6</span></code> can keep <span class="math notranslate nohighlight">\(1.5\times10^{-3}\)</span>). Converged runs with the
+default <code class="docutils literal notranslate"><span class="pre">EPS</span> <span class="pre">=</span> <span class="pre">6</span></code> can reach the upper limit already on lattices of
+modest size. Read the ordering vectors together with <code class="docutils literal notranslate"><span class="pre">m_uniform</span></code>,
+<code class="docutils literal notranslate"><span class="pre">m_staggered</span></code>, <code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code> and <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>, which do not
+depend on the floor, and lower the SCF threshold (raise <code class="docutils literal notranslate"><span class="pre">EPS</span></code>) when
+they are small.</p>
+<p>For a floor derived from the residual, an <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> info in
+<code class="docutils literal notranslate"><span class="pre">table.problems</span></code> marks a vector that is shown while the floor is at its
+upper limit, and a vector that was left out although its amplitude is above
+1/20 of the floor and above <span class="math notranslate nohighlight">\(10^{-10}\)</span>; at the upper limit, an
+amplitude up to <span class="math notranslate nohighlight">\(5\times10^{-5}\)</span> is left out without an info. The
+HTML view of the table does not show infos. The readers give no notice at
+all: look at <code class="docutils literal notranslate"><span class="pre">meta[&quot;order_floor&quot;]</span></code> and <code class="docutils literal notranslate"><span class="pre">meta[&quot;order_floor_source&quot;]</span></code>.</p>
+</li>
 <li><p>One <code class="docutils literal notranslate"><span class="pre">order_options</span></code> mapping applies to the whole scan.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">legacy=True</span></code> is passed to every reader that takes it.</p></li>
 </ul>

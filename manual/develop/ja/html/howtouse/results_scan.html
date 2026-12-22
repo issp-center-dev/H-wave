@@ -322,7 +322,8 @@ None を返してください。</p></li>
 <td><p>q</p></td>
 <td><p>UHFr, UHFk</p></td>
 <td><p>磁気セルの <span class="math notranslate nohighlight">\(Q\)</span>（ <span class="math notranslate nohighlight">\(Q = 0\)</span> を含む）のうち <span class="math notranslate nohighlight">\(|M(Q)|\)</span> が
-最大のもの。範囲は <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>。</p></td>
+最大のもの。振幅が下限以下なら None（ <a class="reference internal" href="#id10">秩序変数のオプション</a> を参照）。範囲は
+<span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>。</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code></p></td>
 <td><p>float</p></td>
@@ -337,7 +338,8 @@ None を返してください。</p></li>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code></p></td>
 <td><p>q</p></td>
 <td><p>UHFr, UHFk</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">charge_order</span></code> を与える <span class="math notranslate nohighlight">\(Q \ne 0\)</span>。範囲は <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>。</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">charge_order</span></code> を与える <span class="math notranslate nohighlight">\(Q \ne 0\)</span>。振幅が下限以下なら None
+（ <a class="reference internal" href="#id10">秩序変数のオプション</a> を参照）。範囲は <span class="math notranslate nohighlight">\((-1/2, 1/2]\)</span>。</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">lambda</span></code></p></td>
 <td><p>float</p></td>
@@ -469,16 +471,18 @@ q メッシュの範囲です。</p></li>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>UHFr</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">site_positions</span></code>、 <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_positions</span></code>、 <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code>、 <code class="docutils literal notranslate"><span class="pre">order_floor</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">m_staggered</span></code>、 <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code>、 <code class="docutils literal notranslate"><span class="pre">charge_order</span></code>、
-<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code>（これらがないとセルは欠損値になり、行ごとに一つ
-<code class="docutils literal notranslate"><span class="pre">needs_option</span></code> の情報が付きます）</p></td>
+<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code>（ <code class="docutils literal notranslate"><span class="pre">site_positions</span></code> と <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code> がないと
+セルは欠損値になり、行ごとに一つ <code class="docutils literal notranslate"><span class="pre">needs_option</span></code> の情報が付きます。
+<code class="docutils literal notranslate"><span class="pre">order_floor</span></code> は省略できます）</p></td>
 </tr>
 <tr class="row-odd"><td><p>UHFk</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">site_positions</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>、 <code class="docutils literal notranslate"><span class="pre">site_positions</span></code>、 <code class="docutils literal notranslate"><span class="pre">order_floor</span></code></p></td>
 <td><p>すべての秩序の列: <code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code> はセル内の一つの位置の軌道を
 サイトにまとめ（既定は軌道ごとに一サイト）、 <code class="docutils literal notranslate"><span class="pre">site_positions</span></code> は
-サイトの Geometry 上の中心の代わりに使われます</p></td>
+サイトの Geometry 上の中心の代わりに使われます。 <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> は
+省略できます（ <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code>、 <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> 用）</p></td>
 </tr>
 <tr class="row-even"><td><p>FLEX</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code></p></td>
@@ -495,12 +499,33 @@ q メッシュの範囲です。</p></li>
 ください。 <code class="docutils literal notranslate"><span class="pre">table.meta[&quot;order_options_ignored&quot;]</span></code> は、表にある各モードについて、
 そのモードが受け取らない指定済みのキーを挙げます。未知のキーは <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>
 になります。</p>
+<p><code class="docutils literal notranslate"><span class="pre">order_floor</span></code> は、振幅がそれ以下のとき <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code>（ħ 単位）と
+<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code>（電子数）を None にする下限です。指定しなければ、各計算の最後の
+SCF ステップの残差 <span class="math notranslate nohighlight">\(R\)</span> から次のように決まります:</p>
+<div class="math notranslate nohighlight" id="equation-howtouse-results-scan-0">
+<span class="eqno">(2.1)<a class="headerlink" href="#equation-howtouse-results-scan-0" title="Link to this equation">¶</a></span>\[\min\left[\max\left(20 B, 10^{-10}\right), 10^{-3}\right],
+\qquad B = \frac{R\, g}{2} \sqrt{\frac{2m}{N_\mathrm{site}}}\]</div>
+<p>ここで <span class="math notranslate nohighlight">\(g\)</span> はグリーン関数の要素数（ <span class="math notranslate nohighlight">\(N\)</span> サイトの UHFr では
+<span class="math notranslate nohighlight">\(4 N^2\)</span>、UHFk では磁気セルの数と、磁気セル一つのスピン軌道の数の 2 乗の積）、
+<span class="math notranslate nohighlight">\(N_\mathrm{site}\)</span> は磁気セルのサイト数、 <span class="math notranslate nohighlight">\(m\)</span> は一サイトの軌道数の最大値
+です。 <span class="math notranslate nohighlight">\(B\)</span> は最後のステップで振幅が変わりうる最大の大きさです。自己無撞着解まで
+の距離は 1 ステップの変化より大きいので、係数 20 を掛けます。残差が分からないときの
+下限は <span class="math notranslate nohighlight">\(10^{-10}\)</span> です。上限があるため、 <span class="math notranslate nohighlight">\(10^{-3}\)</span> を超えるモーメント
+には、収束しなかった計算でも必ず秩序ベクトルが付きます。より小さなモーメントを調べる
+ときは <code class="docutils literal notranslate"><span class="pre">order_floor</span></code>（0 以上の数。そのままの値を使います）を、たとえば
+<code class="docutils literal notranslate"><span class="pre">order_options={&quot;order_floor&quot;:</span> <span class="pre">1e-6}</span></code> のように指定してください。小さな値を指定しても
+変わるのは表示の基準だけで、計算の精度は変わりません。小さなモーメントを確かめるには
+<code class="docutils literal notranslate"><span class="pre">EPS</span></code> を大きくしてください。 <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> を指定した計算には <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> の info は付きません。
+振幅そのもの（ <code class="docutils literal notranslate"><span class="pre">m_staggered</span></code>、 <code class="docutils literal notranslate"><span class="pre">charge_order</span></code> など）は下限によりません。読み込み関数
+<code class="docutils literal notranslate"><span class="pre">read_uhfr_order_parameters</span></code> と <code class="docutils literal notranslate"><span class="pre">read_uhfk_order_parameters</span></code> も同じ引数
+<code class="docutils literal notranslate"><span class="pre">order_floor</span></code> を受け取り、使った下限を <code class="docutils literal notranslate"><span class="pre">meta[&quot;order_floor&quot;]</span></code> と
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;order_floor_source&quot;]</span></code> に記録します。</p>
 </section>
 <section id="flex">
 <h3>FLEX の一様磁化<a class="headerlink" href="#flex" title="Link to this heading">¶</a></h3>
 <p>FLEX の計算では</p>
-<div class="math notranslate nohighlight" id="equation-howtouse-results-scan-0">
-<span class="eqno">(2.1)<a class="headerlink" href="#equation-howtouse-results-scan-0" title="Link to this equation">¶</a></span>\[m_\mathrm{uniform} = \frac{|(S_x, S_y, S_z)|}
+<div class="math notranslate nohighlight" id="equation-howtouse-results-scan-1">
+<span class="eqno">(2.2)<a class="headerlink" href="#equation-howtouse-results-scan-1" title="Link to this equation">¶</a></span>\[m_\mathrm{uniform} = \frac{|(S_x, S_y, S_z)|}
 {N_\mathrm{site} \times \mathrm{prod(CellShape)}}\]</div>
 <p>です。 <span class="math notranslate nohighlight">\(S_x, S_y, S_z\)</span> はエネルギーファイルの格子全体の合計、
 <span class="math notranslate nohighlight">\(N_\mathrm{site}\)</span> はセルのサイト数です。単位は UHF と同じく <span class="math notranslate nohighlight">\(\hbar\)</span>
@@ -623,6 +648,16 @@ None）です。 <code class="docutils literal notranslate"><span class="pre">co
 <td><p>χ のスピン上向きと下向きのブロックが異なる。値はスピン上向きの行の
 ものです。</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">order_floor</span></code></p></td>
+<td><p>info</p></td>
+<td><p>欠損（ベクトルを省いた場合）、または保持（下限が上限に達し、ベクトルを
+表示した場合）</p></td>
+<td><p>残差から決めた下限によって、下限の 1/20 と <span class="math notranslate nohighlight">\(10^{-10}\)</span> をともに
+超える振幅の秩序ベクトル（ <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code>、 <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code>）が
+省かれた（どちらか一方でも超えない振幅では info は付かない）。または、下限が上限
+<span class="math notranslate nohighlight">\(10^{-3}\)</span> に達していて、表示した秩序ベクトルは、振幅がそれを大きく
+超えなければ雑音の可能性がある（ <a class="reference internal" href="#id15">制限</a> を参照）。</p></td>
+</tr>
 </tbody>
 </table>
 <p>警告が付いた値も残ります。警告は値の読み方を示すもので、値を隠しはしません。</p>
@@ -741,15 +776,25 @@ SCF 由来の列の最初のものに付き、それらすべてを挙げます�
 </section>
 <section id="id15">
 <h3>制限<a class="headerlink" href="#id15" title="Link to this heading">¶</a></h3>
-<ul class="simple">
-<li><p><strong>ゼロに近い秩序ベクトル。</strong> 秩序変数の読み込みは、最大の振幅が 1e-10（絶対的な
-下限）以下のとき秩序ベクトルを報告しません（None）。丸め誤差の範囲でゼロの
-モーメントは、ちょうどこの下限付近にあることがあります。たとえば電荷秩序の
-テスト計算の一つでは、最大のスピン振幅がある numpy と BLAS では約 6e-11、
-別の組み合わせでは約 5e-10 になり、 <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> が一方の環境では None、
-もう一方では <code class="docutils literal notranslate"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></code> になります。 <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> は <code class="docutils literal notranslate"><span class="pre">m_uniform</span></code>
-や <code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code> と合わせて読んでください。電荷秩序のない状態の
-<code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> についても同様です。</p></li>
+<ul>
+<li><p><strong>小さなモーメントの秩序ベクトル。</strong> 秩序のない状態の振幅はゼロではなく、計算の
+精度程度の大きさを持ちます。そのため <code class="docutils literal notranslate"><span class="pre">m_ordering_q</span></code> と <code class="docutils literal notranslate"><span class="pre">charge_order_q</span></code> は、
+振幅が下限以下のとき None になります（ <a class="reference internal" href="#id10">秩序変数のオプション</a> を参照）。下限より
+小さな本物のモーメントにも秩序ベクトルは付きません。残った振幅が下限を超えるのは
+次の二つの場合です。SCF の収束が遅い磁気不安定性の近くと、不安定性から離れていても、
+大きな格子で閾値が緩いときのように下限が上限 <span class="math notranslate nohighlight">\(10^{-3}\)</span> に達した場合です
+（常磁性の 16 × 16 格子で <code class="docutils literal notranslate"><span class="pre">EPS</span> <span class="pre">=</span> <span class="pre">6</span></code> のとき <span class="math notranslate nohighlight">\(1.5\times10^{-3}\)</span> 残ることが
+あります）。既定の <code class="docutils literal notranslate"><span class="pre">EPS</span> <span class="pre">=</span> <span class="pre">6</span></code> では、収束した計算でも、それほど大きくない格子で
+上限に達することがあります。秩序ベクトルは、下限によらない <code class="docutils literal notranslate"><span class="pre">m_uniform</span></code>、
+<code class="docutils literal notranslate"><span class="pre">m_staggered</span></code>、 <code class="docutils literal notranslate"><span class="pre">mean_local_moment</span></code>、 <code class="docutils literal notranslate"><span class="pre">charge_order</span></code> と合わせて読み、
+これらが小さいときは SCF の閾値を下げて（ <code class="docutils literal notranslate"><span class="pre">EPS</span></code> を大きくして）ください。</p>
+<p>残差から決めた下限では、 <code class="docutils literal notranslate"><span class="pre">table.problems</span></code> の <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> の info が付くのは、
+下限が上限に達しているときに表示したベクトルと、振幅が下限の 1/20 と
+<span class="math notranslate nohighlight">\(10^{-10}\)</span> をともに超えるのに省かれたベクトルです。
+上限に達しているときは、 <span class="math notranslate nohighlight">\(5\times10^{-5}\)</span> 以下の振幅は info なしで省かれます。
+表の HTML 表示に info は出ません。読み込み関数を直接使うときは通知がないので、
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;order_floor&quot;]</span></code> と <code class="docutils literal notranslate"><span class="pre">meta[&quot;order_floor_source&quot;]</span></code> を確認してください。</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">order_options</span></code> は表全体で一つです。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">legacy=True</span></code> は、それを受け取るすべての読み込み関数に渡されます。</p></li>
 </ul>

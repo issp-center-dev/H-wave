@@ -1928,8 +1928,13 @@ N_{\mathrm{mat}}\)</span>バイト（複素数の 4 脚テンソル 1 つ分：<
 N_{\mathrm{mat}}\)</span>。<span class="math notranslate nohighlight">\(d\)</span>は保存された<span class="math notranslate nohighlight">\(\chi\)</span>の最後の軸で、
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code>のアーカイブでは<span class="math notranslate nohighlight">\(2 N_{\mathrm{orb}}\)</span>
 （<span class="math notranslate nohighlight">\(R = 64\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}\)</span>）、
-<code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>のアーカイブでは<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}\)</span>
-（<span class="math notranslate nohighlight">\(R = T_2\)</span>。展開はビューなので少し多めに数えます）</p></td>
+完全な形の<code class="docutils literal notranslate"><span class="pre">&quot;general&quot;</span></code>のアーカイブでは<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}\)</span>
+（<span class="math notranslate nohighlight">\(R = T_2\)</span>。展開はビューなので少し多めに数えます）。
+同一サイトのペア空間のコンパクトなアーカイブ（<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>、
+<span class="math notranslate nohighlight">\(d = |P|\)</span>は同一サイトの軌道ペアの数、<a class="reference internal" href="#sc-pair-space-archives"><span class="std std-ref">コンパクトな FLEX アーカイブ（同一サイトのペア空間）</span></a>）は
+1 チャネルずつ完全な形に埋め込むので、
+<span class="math notranslate nohighlight">\(2\,T_4 + R + 16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}\)</span>
+（最後の項は片方のペア軸だけ埋め込んだ途中の配列。<span class="math notranslate nohighlight">\(G\)</span>はその後に読みます）</p></td>
 </tr>
 <tr class="row-odd"><td><p>頂点（<code class="docutils literal notranslate"><span class="pre">vertex</span></code>）</p></td>
 <td><p><span class="math notranslate nohighlight">\(\chi_s\)</span>、<span class="math notranslate nohighlight">\(\chi_c\)</span>、<span class="math notranslate nohighlight">\(G\)</span>と頂点：
@@ -1979,7 +1984,9 @@ IR の軸は一様格子のフィットと評価の行列（複素数、大き�
 （<span class="math notranslate nohighlight">\(32\, N_c L_F\)</span>バイト）、IR ネイティブのアーカイブではフェルミオンの組
 だけです。1 軌道、小さな k 点の格子、大きな<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>では、これらが支配的になる
 ことがあります。IR の計算では、一様格子のアーカイブのフィットか、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>が大きい IR ネイティブの
-アーカイブでは出力の段階が、たいていピークになります。</p>
+アーカイブでは出力の段階が、たいていピークになります。<span class="math notranslate nohighlight">\(|P|\)</span>が
+<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^2\)</span>に近いコンパクトなアーカイブでは、読み込み（<code class="docutils literal notranslate"><span class="pre">load</span></code>）の
+段階がピークになることもあります。</p>
 <p><code class="docutils literal notranslate"><span class="pre">tracemalloc</span></code>で測ると（1 から 4 軌道。一様格子、IR、IR ネイティブのアーカイブ。
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>が 2 と 10 の arnoldi、最大実部の解き直し、shift-invert、
 iteration。scipy 1.15.3 と numpy 2.2.6、scipy 1.17.1 と numpy 1.26.4 および 2.4.6）、

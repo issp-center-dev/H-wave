@@ -235,11 +235,13 @@ versions of H-wave with the assumptions listed in their
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">order_options</span></code></p></td>
 <td><p>A mapping with keys of <code class="docutils literal notranslate"><span class="pre">hr.ORDER_OPTION_KEYS</span></code>: <code class="docutils literal notranslate"><span class="pre">site_positions</span></code>
 (finite reals, shape <code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">3)</span></code>), <code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code> (1-d integers
-≥ 0) and <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code> (a list, tuple or 1-d array of three
-positive integers; another length is a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>); <code class="docutils literal notranslate"><span class="pre">bool</span></code> is
-refused as an integer. <code class="docutils literal notranslate"><span class="pre">uhfr_order</span></code> takes <code class="docutils literal notranslate"><span class="pre">site_positions</span></code> and
-<code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code> <code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code> and
-<code class="docutils literal notranslate"><span class="pre">site_positions</span></code>. A key that no planned entry (applicable and
+≥ 0), <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code> (a list, tuple or 1-d array of three
+positive integers; another length is a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>) and
+<code class="docutils literal notranslate"><span class="pre">order_floor</span></code> (a finite real ≥ 0, see <a class="reference internal" href="results_scan.html"><span class="doc">Tables of observables across runs</span></a>);
+<code class="docutils literal notranslate"><span class="pre">bool</span></code> is refused as a number. <code class="docutils literal notranslate"><span class="pre">uhfr_order</span></code> takes
+<code class="docutils literal notranslate"><span class="pre">site_positions</span></code>, <code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code> and <code class="docutils literal notranslate"><span class="pre">order_floor</span></code>,
+<code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code> <code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>, <code class="docutils literal notranslate"><span class="pre">site_positions</span></code> and
+<code class="docutils literal notranslate"><span class="pre">order_floor</span></code>. A key that no planned entry (applicable and
 included) takes is recorded in <code class="docutils literal notranslate"><span class="pre">options.order_options_ignored</span></code>
 with a <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code>; a key taken by an entry whose reader then
 refuses is not “ignored”.</p></td>
@@ -844,8 +846,10 @@ export never lists them). <code class="docutils literal notranslate"><span class
 directory the readers used as a path-map key, or <code class="docutils literal notranslate"><span class="pre">null</span></code>), <code class="docutils literal notranslate"><span class="pre">output_keys</span></code>
 (the output keys of the run the entry reads), <code class="docutils literal notranslate"><span class="pre">sources</span></code> (the files the
 reader actually read, as path-map keys: they may include files that are
-not outputs, such as the Geometry file of <code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code> or the energy
-file of <code class="docutils literal notranslate"><span class="pre">bands</span></code>), <code class="docutils literal notranslate"><span class="pre">arrays</span></code> (the names of its arrays), <code class="docutils literal notranslate"><span class="pre">fields</span></code> (the
+not outputs, such as the Geometry file of <code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code>, or that belong
+to another entry, such as the energy file of <code class="docutils literal notranslate"><span class="pre">bands</span></code> or the convergence
+record that gives the default <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> of <code class="docutils literal notranslate"><span class="pre">uhfr_order</span></code> and
+<code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code>), <code class="docutils literal notranslate"><span class="pre">arrays</span></code> (the names of its arrays), <code class="docutils literal notranslate"><span class="pre">fields</span></code> (the
 scalar results), <code class="docutils literal notranslate"><span class="pre">units</span></code> (<code class="docutils literal notranslate"><span class="pre">{field:</span> <span class="pre">unit</span> <span class="pre">key}</span></code> for the fields that have
 a unit), <code class="docutils literal notranslate"><span class="pre">notes</span></code> (free text from the export and the reader: e.g. why an
 array is missing), <code class="docutils literal notranslate"><span class="pre">legacy_notes</span></code>, <code class="docutils literal notranslate"><span class="pre">provenance</span></code> (the provenance record
@@ -912,7 +916,7 @@ reads it, below), <code class="docutils literal notranslate"><span class="pre">l
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">uhfr_order</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">read_uhfr_order_parameters</span></code> (<code class="docutils literal notranslate"><span class="pre">site_positions</span></code>,
-<code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code>)</p></td>
+<code class="docutils literal notranslate"><span class="pre">lattice_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">order_floor</span></code>)</p></td>
 <td><p>UHFr</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">green</span></code></p></td>
 </tr>
@@ -928,7 +932,7 @@ reads it, below), <code class="docutils literal notranslate"><span class="pre">l
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">read_uhfk_order_parameters</span></code> (<code class="docutils literal notranslate"><span class="pre">site_of_orbital</span></code>,
-<code class="docutils literal notranslate"><span class="pre">site_positions</span></code>, <code class="docutils literal notranslate"><span class="pre">legacy</span></code>)</p></td>
+<code class="docutils literal notranslate"><span class="pre">site_positions</span></code>, <code class="docutils literal notranslate"><span class="pre">order_floor</span></code>, <code class="docutils literal notranslate"><span class="pre">legacy</span></code>)</p></td>
 <td><p>UHFk</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">green</span></code></p></td>
 </tr>
@@ -1445,7 +1449,9 @@ a list, <code class="docutils literal notranslate"><span class="pre">{}</span></
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">chiq</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.block_layout.file</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spin_charge</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.extra_members[].source</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.green</span></code>;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">bond_archive</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.green_file</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bond_archive</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.green_file</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">uhfr_order</span></code>, <code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.order_floor_residual_file</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">uhfk_order</span></code>: <code class="docutils literal notranslate"><span class="pre">meta.geometry</span></code>.</p></li>
 </ul>
 <p>Other reader text (<code class="docutils literal notranslate"><span class="pre">notes</span></code>, <code class="docutils literal notranslate"><span class="pre">legacy_notes</span></code>, free-text <code class="docutils literal notranslate"><span class="pre">meta</span></code>
 values) is not rewritten.</p>

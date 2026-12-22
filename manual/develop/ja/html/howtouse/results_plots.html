@@ -228,17 +228,22 @@ Geometry ファイルから位置を設定します。 <code class="docutils lit
 座標（ラベル <code class="docutils literal notranslate"><span class="pre">a1</span> <span class="pre">(fractional)</span></code>、 <code class="docutils literal notranslate"><span class="pre">a2</span> <span class="pre">(fractional)</span></code>。第 3 の座標は
 捨てます）に描き、電荷で色分けして、カラーバー <code class="docutils literal notranslate"><span class="pre">charge</span> <span class="pre">(e)</span></code> を付けます。
 これは格子座標でデカルト座標ではないので、正方格子でなければ図はゆがみます。</p>
+<p><em>秩序の下限</em> は、モーメントをゼロとみなす振幅の上限で、秩序変数の
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;order_floor&quot;]</span></code> です。読み込み関数は計算の残差からこれを決め
+（ <a class="reference internal" href="results_scan.html"><span class="doc">複数の計算の観測量の表</span></a> の「秩序変数のオプション」を参照）、
+<code class="docutils literal notranslate"><span class="pre">order_parameters_from_density</span></code> は <span class="math notranslate nohighlight">\(10^{-10}\)</span> を使います。どちらも引数
+<code class="docutils literal notranslate"><span class="pre">order_floor</span></code> で指定できます。</p>
 <p>スピン（ħ 単位）は、スピン空間の一つの面の矢印として描きます。面は、サイト
 についての <span class="math notranslate nohighlight">\(\sum_s |S_s|\)</span> が大きい二つの成分で張ります（同じ値なら
-x、y、z の順）。スピンが同一直線上にあるとき（二番目の和が 1e-10 以下）は、
-スピンの軸と巡回的に次の軸の面です。x 軸なら (S<sup>x</sup>, S<sup>y</sup>)、
+x、y、z の順）。スピンが同一直線上にあるとき（二番目の成分がすべてのサイトで
+秩序の下限以下）は、スピンの軸と巡回的に次の軸の面です。x 軸なら (S<sup>x</sup>, S<sup>y</sup>)、
 y なら (S<sup>y</sup>, S<sup>z</sup>)、z なら (S<sup>x</sup>, S<sup>z</sup>) です。
 面と、捨てた成分の最大値を文で示します。例:
 <code class="docutils literal notranslate"><span class="pre">spins</span> <span class="pre">(S^x,</span> <span class="pre">S^z)</span> <span class="pre">in</span> <span class="pre">ħ;</span> <span class="pre">dropped</span> <span class="pre">S^y:</span> <span class="pre">max</span> <span class="pre">|S^y|</span> <span class="pre">=</span> <span class="pre">0</span></code>。矢印はすべて一つの
 尺度を共有し、射影したスピンのうち最も長いものが、射影した異なるサイトの最短
 距離の 0.4 倍になります（すべてのサイトが 1 点に射影されるときは 1）。すべての
-和が 1e-10 以下なら矢印は描かず、 <code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">spin</span> <span class="pre">moment</span> <span class="pre">(all</span> <span class="pre">|S|</span> <span class="pre">≤</span> <span class="pre">1e-10)</span></code> と
-示します。</p>
+<span class="math notranslate nohighlight">\(|S_s|\)</span> が秩序の下限以下なら矢印は描かず、
+<code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">spin</span> <span class="pre">moment</span> <span class="pre">(all</span> <span class="pre">|S|</span> <span class="pre">≤</span> <span class="pre">1e-10)</span></code> のように下限を示します。</p>
 <p>位置、電荷、スピンが有限でないときも <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> です。</p>
 </section>
 <section id="plot-gap-k">

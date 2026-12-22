@@ -155,9 +155,11 @@ H-wave のソースから入れる場合は ``pip install -e ".[export]"``\ 、P
      - ``hr.ORDER_OPTION_KEYS`` のキーを持つマッピング: ``site_positions``\ （有限の
        実数、形 ``(n, 3)``\ ）、 ``site_of_orbital``\ （0 以上の整数の 1 次元配列）、
        ``lattice_shape``\ （三つの正の整数のリスト、タプルまたは 1 次元配列。
-       長さが違えば ``ValueError``\ ）。 ``bool`` は整数として認めません。
-       ``uhfr_order`` は ``site_positions`` と ``lattice_shape``\ 、 ``uhfk_order`` は
-       ``site_of_orbital`` と ``site_positions`` を使います。予定したどのエントリ
+       長さが違えば ``ValueError``\ ）、 ``order_floor``\ （0 以上の有限の実数。
+       :doc:`results_scan` を参照）。 ``bool`` は数として認めません。
+       ``uhfr_order`` は ``site_positions``\ 、 ``lattice_shape``\ 、 ``order_floor``
+       を、 ``uhfk_order`` は ``site_of_orbital``\ 、 ``site_positions``\ 、
+       ``order_floor`` を使います。予定したどのエントリ
        （該当し、含めるもの）も使わないキーは ``options.order_options_ignored`` に
        記録され、 ``UserWarning`` が出ます。使うエントリの読み込み関数がそのあと
        拒否したキーは「使われない」には入りません。
@@ -698,8 +700,9 @@ metadata.json の最上位
 （渡したキーワード引数と、読み込み関数が使った基準ディレクトリ ``base_dir`` を
 パス対応表のキーまたは ``null`` で）、 ``output_keys``\ （エントリが読む計算の
 出力キー）、 ``sources``\ （読み込み関数が実際に読んだファイル、パス対応表の
-キーで。出力でないファイル、例えば ``uhfk_order`` の Geometry ファイルや
-``bands`` の energy ファイルも含みえます）、 ``arrays``\ （その配列の名前）、
+キーで。出力でないファイル、例えば ``uhfk_order`` の Geometry ファイルや、
+``bands`` の energy ファイル、 ``uhfr_order`` と ``uhfk_order`` の ``order_floor``
+の既定値を決める収束の記録のように、ほかのエントリのファイルも含みえます）、 ``arrays``\ （その配列の名前）、
 ``fields``\ （スカラーの結果）、 ``units``\ （単位のあるフィールドの
 ``{field: 単位キー}``\ ）、 ``notes``\ （書き出しと読み込み関数からの自由な文章。
 配列がない理由など）、 ``legacy_notes``\ 、 ``provenance``\ （スピン軌道
@@ -759,7 +762,7 @@ metadata.json の最上位
      - ``green``
    * - ``uhfr_order``
      - ``read_uhfr_order_parameters``\ （ ``site_positions``\ 、
-       ``lattice_shape``\ ）
+       ``lattice_shape``\ 、 ``order_floor``\ ）
      - UHFr
      - ``green``
    * - ``bands``
@@ -772,7 +775,7 @@ metadata.json の最上位
      - ``green``
    * - ``uhfk_order``
      - ``read_uhfk_order_parameters``\ （ ``site_of_orbital``\ 、
-       ``site_positions``\ 、 ``legacy``\ ）
+       ``site_positions``\ 、 ``order_floor``\ 、 ``legacy``\ ）
      - UHFk
      - ``green``
    * - ``chi0q``
@@ -1244,6 +1247,8 @@ JSON の値と上限
 - ``spin_charge``: ``meta.extra_members[].source``\ 。
 - ``flex_sigma``: ``meta.green``\ 。
 - ``bond_archive``: ``meta.green_file``\ 。
+- ``uhfr_order``\ 、 ``uhfk_order``: ``meta.order_floor_residual_file``\ 。
+- ``uhfk_order``: ``meta.geometry``\ 。
 
 読み込み関数のほかの文章（ ``notes``\ 、 ``legacy_notes``\ 、 ``meta`` の自由な
 文章の値）は書き換えません。

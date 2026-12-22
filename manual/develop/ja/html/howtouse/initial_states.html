@@ -376,8 +376,10 @@ $<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span
 反転（TR）について even または odd、そうでなければ mixed と呼びます。
 秩序ベクトルはそれが表すサイト上の成分の直後に置かれ、ボンドの成分は
 その後に続きます（例: ホッピングの一様な変化を伴うネール状態は
-<code class="docutils literal notranslate"><span class="pre">spin-z</span> <span class="pre">ferro-orbital</span> <span class="pre">q=(1/2,1/2,0)</span> <span class="pre">+</span> <span class="pre">bond-charge</span></code>）。閾値はレポートに
-記録されます。</p></li>
+<code class="docutils literal notranslate"><span class="pre">spin-z</span> <span class="pre">ferro-orbital</span> <span class="pre">q=(1/2,1/2,0)</span> <span class="pre">+</span> <span class="pre">bond-charge</span></code>）。どの振幅も計算の
+秩序の下限（ <a class="reference internal" href="results_scan.html"><span class="doc">複数の計算の観測量の表</span></a> の「秩序変数のオプション」を参照）を超えない
+ときは <code class="docutils literal notranslate"><span class="pre">q=(...)</span></code> は付きません。下限はレポートに <code class="docutils literal notranslate"><span class="pre">order_floor</span></code> と
+<code class="docutils literal notranslate"><span class="pre">order_floor_source</span></code> として記録されます。閾値もレポートに記録されます。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">collect</span></code> は収束した実行を、 <code class="docutils literal notranslate"><span class="pre">T</span></code>、セルあたりの <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>、
 <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>、 <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> が等しい比較グループの中で、サイトあたり（サイト
 数が定まらない場合はセルあたり）の自由エネルギーの順に並べます。互いに
