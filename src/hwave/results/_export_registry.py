@@ -27,8 +27,6 @@ metadata.
 import contextlib
 import contextvars
 import dataclasses
-import math
-import numbers
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -348,22 +346,6 @@ def entry_output_keys(entry, run):
     return keys
 
 
-def _flex_steps_mirror(value):
-    """The SCF steps a FLEX run without its two switches takes from
-    ``IterationMax`` (``int()`` of it, status.py ``_flex_steps``), or None
-    when the reader would refuse the value."""
-    if isinstance(value, bool) or (isinstance(value, numbers.Real)
-                                   and math.isfinite(value) and value >= 0):
-        return int(value)
-    if isinstance(value, str):
-        try:
-            steps = int(value)
-        except ValueError:
-            return None
-        return steps if steps >= 0 else None
-    return None
-
-
 def _flex_status_reads_archives(run):
     """Whether ``read_scf_status`` of the FLEX ``run`` may read its archives:
     False only when it certainly returns before them, i.e. zero SCF steps
@@ -386,10 +368,10 @@ def _flex_status_reads_archives(run):
     if status is not None:
         return status.iterations != 0
     try:
-        steps = _flex_steps_mirror(run.param("IterationMax"))
+        steps, _, _ = _status._flex_steps(run)
     except ResultsError:
         return True
-    return steps is None or steps != 0
+    return steps != 0
 
 
 def _plain_fields(result, skip=("source", "meta")):
