@@ -1964,7 +1964,11 @@ N_{\mathrm{mat}}`\ バイト（複素数の 4 脚テンソル 1 つ分：\ :math
        ``calc_scheme = "reduced"``\ のアーカイブでは\ :math:`2 N_{\mathrm{orb}}`
        （\ :math:`R = 64\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}`\ ）、
        ``"general"``\ のアーカイブでは\ :math:`N_{\mathrm{orb}}`
-       （\ :math:`R = T_2`\ 。展開はビューなので少し多めに数えます）
+       （\ :math:`R = T_2`\ 。展開はビューなので少し多めに数えます）。
+       同一サイトのペア空間のコンパクトなアーカイブ（\ ``chi_orbital_layout = "pairs"``\ 、
+       :math:`d = |P|`\ ）は 1 チャネルずつ完全な形に埋め込むので、
+       :math:`2\,T_4 + R + 16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}`
+       （最後の項は片方の軸だけ埋め込んだ途中の配列）
    * - 頂点（\ ``vertex``\ ）
      - :math:`\chi_s`\ 、\ :math:`\chi_c`\ 、\ :math:`G`\ と頂点：
        :math:`3\,T_4 + T_2`

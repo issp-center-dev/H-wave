@@ -624,3 +624,89 @@ def test_estimate_covers_ir_axis_matrices_of_a_large_uniform_grid(tmp_path):
                           "ir_wmax": 12.0}}
     est, peak = _measure(inp)
     assert est >= peak, (est, peak)
+
+
+# ---------------------------------------------------------------------------
+# the load stage of a compact pair-space archive (issue #423)
+# ---------------------------------------------------------------------------
+
+def _write_chi_archives(d, labels, compact, L=6, nmat=128):
+    """chi_s, chi_c and G archives of a general FLEX run (random chi on the
+    same-site pairs of ``labels``), compact or in the full layout; returns
+    the hwave_sc input that reads them."""
+    from hwave.solver.flex import _pair_space_members
+    from hwave.solver.pair_space import embed, from_site_labels
+    ps = from_site_labels(np.array(labels))
+    chi = np.random.default_rng(0).random((nmat, L * L, ps.n, ps.n)) + 0j
+    meta = {"chi_orbital_layout": "acbd"}
+    if compact:
+        meta = _pair_space_members(ps)
+    else:
+        chi = embed(chi, ps).reshape((nmat, L * L) + (ps.norb,) * 4)
+    os.makedirs(d)
+    for name in ("chiq_s", "chiq_c"):
+        np.savez(os.path.join(d, name + ".npz"), **{name: chi}, **meta,
+                 chi_convention="myo", momentum_convention="e_plus_ikR")
+    np.savez(os.path.join(d, "green.npz"),
+             green=np.ones((1, nmat, L * L, ps.norb, ps.norb), complex),
+             momentum_convention="e_plus_ikR")
+    return {"mode": {"param": {"T": 0.5, "Nmat": nmat, "CellShape": [L, L, 1]}},
+            "file": {"input": {"path_to_flex_output": d}},
+            "eliashberg": {"mem_limit_gb": 0}}
+
+
+def _load_stage_and_peak(monkeypatch, inp, norb, L=6):
+    """The load stage the guard computes (without the constant allowances)
+    and the tracemalloc peak of the load, both in bytes."""
+    import tracemalloc
+    seen = []
+    real = ed.dynamic_memory_stages
+
+    def spy(*a, **k):
+        seen.append(real(*a, **k))
+        return seen[-1]
+
+    monkeypatch.setattr(ed, "dynamic_memory_stages", spy)
+    ed.load_flex_chi_dynamic(inp, norb, L, L, 1)     # warm-up
+    tracemalloc.start()
+    try:
+        ed.load_flex_chi_dynamic(inp, norb, L, L, 1)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    small = 4 * 16 * norb ** 4 * L * L + ed._SMALL_ALLOWANCE
+    return seen[-1]["load"] - small, peak
+
+
+@pytest.mark.parametrize("labels", [[0, 0, 1, 1], [0, 0, 0, 1]])
+def test_load_stage_of_a_compact_archive(tmp_path, monkeypatch, labels):
+    """The load of a compact archive peaks while chi_c is embedded: chi_s
+    embedded, the compact chi_c, its half-embedded norb^2 x |P| form and its
+    embedded target. The load stage is that sum and the measured peak."""
+    norb, L, nmat = len(labels), 6, 128
+    N = norb ** 2
+    P = sum(a == b for a in labels for b in labels)
+    inp = _write_chi_archives(str(tmp_path / "flex"), labels, compact=True)
+    load, peak = _load_stage_and_peak(monkeypatch, inp, norb)
+    assert load == 16 * L * L * nmat * (2 * N * N + N * P + P * P)
+    # the interpreter's small objects are covered by the constant allowance
+    assert load == pytest.approx(peak, rel=0.01)
+    assert load + ed._SMALL_ALLOWANCE >= peak
+
+
+def test_load_stage_of_a_full_archive_is_unchanged(tmp_path, monkeypatch):
+    """The six-axis full layout keeps 2 T + g + 2 R with R = g."""
+    norb, L, nmat = 4, 6, 128
+    N = norb ** 2
+    inp = _write_chi_archives(str(tmp_path / "flex"), [0, 0, 1, 1], compact=False)
+    load, peak = _load_stage_and_peak(monkeypatch, inp, norb)
+    assert load == 16 * L * L * nmat * (2 * N * N + 3 * N)
+    assert load + ed._SMALL_ALLOWANCE >= peak
+
+
+@pytest.mark.parametrize("ir", [{}, {"ir_nodes": (15, 14, 14), "config_nmat": 4096}])
+def test_compact_archive_changes_only_the_load_stage(ir):
+    full = ed.dynamic_memory_stages(4, 64, 1024, raw_nd=4, **ir)
+    comp = ed.dynamic_memory_stages(4, 64, 1024, raw_nd=8, compact=True, **ir)
+    assert comp.pop("load") != full.pop("load")
+    assert comp == full

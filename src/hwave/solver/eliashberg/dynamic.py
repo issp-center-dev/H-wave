@@ -778,7 +778,8 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
 
 
 def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
-                          ir_nodes=None, config_nmat=None, ir_file_nodes=None):
+                          ir_nodes=None, config_nmat=None, ir_file_nodes=None,
+                          compact=False):
     """Host bytes resident at the peak of each stage of the on-site dynamic
     solve (:func:`solve_dynamic`). With ``T(m) = 16 norb^4 Nk m`` (one complex
     four-leg tensor on ``m`` frequencies) and ``g(m) = 16 norb^2 Nk m`` (one
@@ -789,7 +790,13 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
       two raw archives as read, ``R = 16 raw_nd^2 Nk nmat`` with ``raw_nd``
       the last axis of the stored chi (``2 norb`` for a reduced-FLEX archive;
       ``norb`` for the six-axis layout of a general archive, whose expansion
-      is a view, so ``2 R = 2 g`` over-counts it slightly);
+      is a view, so ``2 R = 2 g`` over-counts it slightly). A ``compact``
+      pair-space archive (``raw_nd = |P|``) is embedded one channel after the
+      other, and one orbital-pair axis after the other: ``2 T + M + R`` with
+      ``M = 16 norb^2 |P| Nk nmat`` -- the embedded chi_s, and for chi_c the
+      block as read, its half-embedded form ``M`` and the embedded target. G
+      is read after that, when only ``2 T`` is left, and its two copies are
+      smaller than ``M + R``;
     * uniform grid (``m = nmat``): ``vertex`` ``3 T + g`` (chi_s, chi_c, the
       vertex, G), ``pair bubble`` ``2 T + 2 g`` (the vertex, G, its
       reversal, G2), ``transform`` ``5 T + g`` (the vertex, G2, three
@@ -844,7 +851,10 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
     raw = 2 * norb if raw_nd is None else int(raw_nd)
     R = 16 * raw * raw * Nk * nmat
     seed = 1 if eli_param.get("seed_eigenvector") else 0
-    stages = {"load": 2 * T(nmat) + g(nmat) + 2 * R}
+    if compact:
+        stages = {"load": 2 * T(nmat) + 16 * nd2 * raw * Nk * nmat + R}
+    else:
+        stages = {"load": 2 * T(nmat) + g(nmat) + 2 * R}
     if ir_nodes is None:
         m = nmat
         E = eigen_work_vectors(nd2 * Nk * m, eli_param)
@@ -913,12 +923,14 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
 
 
 def estimate_memory_bytes(norb, Nk, nmat, eli_param=None, raw_nd=None,
-                          ir_nodes=None, config_nmat=None, ir_file_nodes=None):
+                          ir_nodes=None, config_nmat=None, ir_file_nodes=None,
+                          compact=False):
     """Estimated host peak of the on-site dynamic solve: the largest stage of
     :func:`dynamic_memory_stages` (the arguments are documented there)."""
     return max(dynamic_memory_stages(
         norb, Nk, nmat, eli_param=eli_param, raw_nd=raw_nd, ir_nodes=ir_nodes,
-        config_nmat=config_nmat, ir_file_nodes=ir_file_nodes).values())
+        config_nmat=config_nmat, ir_file_nodes=ir_file_nodes,
+        compact=compact).values())
 
 
 #: where the process's cgroup tree is mounted and where the kernel lists the
@@ -1115,14 +1127,16 @@ GUARD_REMEDY = (
 
 
 def check_memory(norb, Nk, nmat, mem_limit_gb=None, eli_param=None, raw_nd=None,
-                 ir_nodes=None, config_nmat=None, ir_file_nodes=None):
+                 ir_nodes=None, config_nmat=None, ir_file_nodes=None,
+                 compact=False):
     """Refuse a dynamic on-site run whose estimated host peak
     (:func:`estimate_memory_bytes`) exceeds ``[eliashberg] mem_limit_gb``
     (default: 80 % of :func:`_available_memory`; 0 disables the guard)."""
     stages = dynamic_memory_stages(norb, Nk, nmat, eli_param=eli_param,
                                    raw_nd=raw_nd, ir_nodes=ir_nodes,
                                    config_nmat=config_nmat,
-                                   ir_file_nodes=ir_file_nodes)
+                                   ir_file_nodes=ir_file_nodes,
+                                   compact=compact)
     need = max(stages.values())
     logger.info("dynamic Eliashberg memory by stage (GiB): %s", ", ".join(
         "{} {:.2f}".format(k, v / 2**30) for k, v in stages.items()))
@@ -1274,6 +1288,18 @@ def _npz_is_ir_native(path):
         return False
 
 
+def _npz_is_compact(path):
+    """True for a compact pair-space chi archive (#394), read from its
+    layout marker only. Missing/unreadable files return False -- the
+    authoritative loader raises the clearer error."""
+    try:
+        with np.load(path) as data:
+            return ("chi_orbital_layout" in data
+                    and str(data["chi_orbital_layout"]) == "pairs")
+    except Exception:
+        return False
+
+
 def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
                           interactions=None, ir_axes=None):
     from hwave.solver.eliashberg.io import _resolve_flex_paths, _load_flex_susceptibilities_full
@@ -1356,7 +1382,8 @@ def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
                  eli_param=input_dict["eliashberg"],
                  raw_nd=_npz_freq_size(chi_s_path, ("chiq_s", "chiq"), axis=-1),
                  ir_nodes=ir_nodes, config_nmat=cfg_nmat,
-                 ir_file_nodes=ir_file_nodes)
+                 ir_file_nodes=ir_file_nodes,
+                 compact=_npz_is_compact(chi_s_path))
 
     # reuse the exact static path/name/convention/spin-orbital-expansion logic
     if allow_ir:

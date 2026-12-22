@@ -2139,7 +2139,10 @@ uniform-grid solve are
        "reduced"`` archive (:math:`R = 64\, N_{\mathrm{orb}}^2 N_k
        N_{\mathrm{mat}}`), :math:`N_{\mathrm{orb}}` for a ``"general"``
        archive (:math:`R = T_2`; its expansion is a view, so this slightly
-       over-counts)
+       over-counts). A compact pair-space archive (``chi_orbital_layout =
+       "pairs"``, :math:`d = |P|`) is placed into the full layout one channel
+       after the other: :math:`2\,T_4 + R + 16\, N_{\mathrm{orb}}^2 |P| N_k
+       N_{\mathrm{mat}}` (the last term is the half-placed channel)
    * - vertex (``vertex``)
      - :math:`\chi_s`, :math:`\chi_c`, :math:`G` and the vertex:
        :math:`3\,T_4 + T_2`
