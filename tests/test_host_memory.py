@@ -810,7 +810,7 @@ class TestCaps(unittest.TestCase):
             return str(cm.exception), rows
 
         # the bubble workspace leads (pairing phase)
-        msg, _ = static(64, (8, 8, 1), 5, 4)
+        msg, _ = static(1024, (8, 8, 1), 5, 4)
         self.assertIn(" in phase pairing_static ", msg)
         self.assertIn("; largest row in that phase: bubble_pair_block = ", msg)
         self.assertIn(" " + so_bond._STATIC_SCALING + " Reduce Nmat ", msg)
@@ -822,7 +822,7 @@ class TestCaps(unittest.TestCase):
         self.assertEqual(max(kernel, key=kernel.get), "eigensolver")
         self.assertIn(" in phase kernel_static ", msg)
         self.assertIn("; largest row in that phase: eigensolver = ", msg)
-        for part in ("the eigensolver rows grow with the reduced gap dimension dim",
+        for part in ("The eigensolver rows grow with the reduced gap dimension dim",
                      "as dim² for the dense fallback (dim <= 2000)", "num_eigenvalues",
                      "max_iter", "the layout and spectral_shift", "the kernel workspace"):
             self.assertIn(part, msg)
@@ -861,9 +861,9 @@ class TestCaps(unittest.TestCase):
             "admitted cases (machine | path | admitted):",
             "  S_z-packed layout (S_z-conserving input: Zeeman, no SOC, no PairLift)  <- this run"])
         self.assertEqual(text[2], (
-            "    64 GiB host | hwave_sc static, CPU | norb_phys = 1: B = 9, 64², Nmat = 8192 "
-            "(45.5 GiB); norb_phys = 2: B = 9, 32², Nmat = 2048 (35.9 GiB); norb_phys = 2: "
-            "B = 5, 64², Nmat = 512 (36.4 GiB)"))
+            "    64 GiB host | hwave_sc static, CPU | norb_phys = 1: B = 9, 64², Nmat = 16384 "
+            "(40.6 GiB); norb_phys = 2: B = 9, 32², Nmat = 16384 (42.2 GiB); norb_phys = 2: "
+            "B = 5, 64², Nmat = 4096 (42.8 GiB)"))
         self.assertEqual(text[-1], (
             "  (the largest power-of-two Nmat whose estimated peak fits the default cap, 0.8 x "
             "the host memory, with the default solver settings)"))

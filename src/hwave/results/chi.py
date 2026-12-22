@@ -376,6 +376,35 @@ def _render(axes, n):
     return "({})".format(", ".join(names.get(a, a) for a in axes))
 
 
+#: the switch that makes general FLEX write the full orbital layout
+_CHI_FULL_HINT = "write the full susceptibilities with [file.output] chi_full = true"
+#: the members of a general FLEX run that have a compact pair-space form
+_COMPACT_KEYS = ("chi0q", "chiq_s", "chiq_c")
+
+
+def _compact_meta(path, producer, key, scalars, shapes, marked_so, n, nq):
+    """``(PairSpace, shape check)`` of a compact pair-space member (#394), or
+    None when the file holds the full layout. The pair list is validated by
+    the solver reader (``load_pair_space_meta``)."""
+    if "chi_orbital_layout" not in shapes or scalars.get("chi_orbital_layout") != "pairs":
+        return None
+    if producer != "FLEX" or key not in _COMPACT_KEYS or marked_so:
+        raise _bad(path, "chi_orbital_layout = 'pairs' does not fit a {} {}{} file".format(
+            producer, key, " of a spin-orbital run" if marked_so else ""),
+            hint=_CHI_FULL_HINT)
+    from hwave.solver.eliashberg.io import load_pair_space_meta
+    with _io.open_npz(path) as data:
+        try:
+            ps = load_pair_space_meta(data, str(path))
+        except ValueError as exc:
+            raise _bad(path, str(exc), hint=_CHI_FULL_HINT) from None
+        stored_norb = int(data["norb"])
+    if stored_norb != n:
+        raise _bad(path, "the pair-space archive holds norb = {}, but the run has {} "
+                   "orbitals".format(stored_norb, n), hint=_CHI_FULL_HINT)
+    return ps
+
+
 def _layout(path, producer, key, shape, n, nq):
     """``(scheme, spin_layout)`` of a stored ``shape``; UnsupportedLayoutError
     naming the shape and the expected ones when no row fits."""
@@ -390,6 +419,18 @@ def _layout(path, producer, key, shape, n, nq):
     raise _bad(path, "member {!r} has shape {}, which fits no {} {} layout for {} "
                "orbitals and {} q points; expected one of {}".format(
                    key, tuple(shape), producer, key, n, nq, expected))
+
+
+def _pair_meta(ps):
+    """The metadata of a compact archive: the stored values are the ``P x P``
+    block of the acbd orbital-pair matrix, row ``i`` the pair
+    ``pair_index[i]`` (first two legs), column ``j`` the pair ``pair_index[j]``
+    (last two)."""
+    return {"chi_orbital_layout": "pairs", "pair_index": np.array(ps.pairs),
+            "pair_site_labels": np.array(ps.site_labels),
+            "pair_note": "values hold the same-site pair block (|P|, |P|) of the "
+                         "full (norb, norb, norb, norb) layout, not zero-padded; "
+                         + _CHI_FULL_HINT + " for the full layout"}
 
 
 def _klist(n):
@@ -465,7 +506,18 @@ def _read_sus(run, key, legacy):
     cell, sub = config_lattice(run)
     mesh = tuple(c // s for c, s in zip(cell, sub))
     nq = int(np.prod(mesh))
-    scheme, spin_layout = _layout(path, producer, key, shapes[key], n, nq)
+    pair_space = _compact_meta(path, producer, key, scalars, shapes, marked_so, n, nq)
+    if pair_space is not None:
+        shp = tuple(shapes[key])
+        if len(shp) != 4 or shp[1] != nq or shp[2:] != (pair_space.n, pair_space.n):
+            raise _bad(path, "member {!r} has shape {}, but a pair-space archive of {} "
+                       "pairs and {} q points holds (nfreq, {}, {}, {})".format(
+                           key, shp, pair_space.n, nq, nq, pair_space.n, pair_space.n),
+                       hint=_CHI_FULL_HINT)
+        scheme = "general"
+        spin_layout = "channel" if key != "chi0q" else "spin_free"
+    else:
+        scheme, spin_layout = _layout(path, producer, key, shapes[key], n, nq)
     stored_scheme = _text(path, scalars, shapes, "calc_scheme")
     if stored_scheme is not None and stored_scheme != scheme:
         raise _bad(path, "calc_scheme = {!r}, but member {!r} of shape {} has the {} "
@@ -478,8 +530,10 @@ def _read_sus(run, key, legacy):
     if producer == "FLEX" and scheme == "general" and key == "chiq" and pair_order is None:
         raise _bad(path, "the general FLEX chiq has no chi_orbital_layout marker; its "
                    "orbital-pair order cannot be verified")
-    if pair_order is not None and (producer != "FLEX" or scheme != "general"
-                                   or pair_order != _PAIR_ORDER):
+    if pair_space is not None:
+        pass        # validated by _compact_meta
+    elif pair_order is not None and (producer != "FLEX" or scheme != "general"
+                                     or pair_order != _PAIR_ORDER):
         raise _bad(path, "chi_orbital_layout = {!r} does not fit a {} {} {} file (this "
                    "version reads {!r} on general FLEX files only)".format(
                        pair_order, scheme, producer, key, _PAIR_ORDER))
@@ -528,6 +582,8 @@ def _read_sus(run, key, legacy):
         check_same_run(prov, T=run.param("T"))
 
     meta = {"legacy_notes": notes, "supercell": tuple(sub)}
+    if pair_space is not None:
+        meta.update(_pair_meta(pair_space))
     for name in ("calc_scheme_requested", "scheme_resolution", "tail_endpoint"):
         value = _text(path, scalars, shapes, name)
         if value is not None:
@@ -604,6 +660,9 @@ def density_block(sus, s, t):
     0 or 1."""
     s = _check_spin(s, "s")
     t = _check_spin(t, "t")
+    if sus.meta.get("chi_orbital_layout") == "pairs":
+        raise ValueError("{} is a compact pair-space archive, which holds no full "
+                         "orbital legs; {}".format(sus.source, _CHI_FULL_HINT))
     if sus.spin_layout == "channel":
         raise ValueError("{} is a FLEX channel file ({}), which holds no spin blocks; "
                          "read it with read_spin_charge".format(sus.source, sus.kind))
@@ -653,6 +712,13 @@ def _channel_values(sus):
     the density pairs ``[a, a, b, b]`` of a general (Myo) file."""
     n = sus.norb
     v = sus.values
+    if sus.meta.get("chi_orbital_layout") == "pairs":
+        # the density pairs (a, a) are always in P: row/column of the pair
+        # (a, a) in the stored list
+        pairs = np.asarray(sus.meta["pair_index"])
+        flat = {(int(a), int(b)): i for i, (a, b) in enumerate(pairs)}
+        diag = np.array([flat[(a, a)] for a in range(n)])
+        return np.array(v[:, :, diag[:, None], diag[None, :]])
     if sus.scheme == "general":
         idx = np.arange(n)
         return np.array(v[:, :, idx[:, None], idx[:, None], idx[None, :], idx[None, :]])
@@ -706,6 +772,15 @@ def _flex_spin_charge(run, legacy):
     for name in ("rpa_past_pole", "rpa_pole"):
         if name in s_sus.meta:
             meta[name] = s_sus.meta[name]
+    # both files of one run carry the same pair space (or neither does)
+    for name in ("chi_orbital_layout", "pair_index", "pair_site_labels"):
+        a, b = s_sus.meta.get(name), c_sus.meta.get(name)
+        if (a is None) != (b is None) or (a is not None and not np.array_equal(a, b)):
+            from hwave.results.flex import _different
+            raise _different(paths[0], paths[1], "differ in {} (compact and full "
+                             "layouts or different pair lists)".format(name))
+        if a is not None:
+            meta[name] = a
     return SpinCharge(
         chi_s=_freeze(chi_s), chi_c=_freeze(chi_c),
         chi_s_total=_freeze(chi_s.sum(axis=(-2, -1))),

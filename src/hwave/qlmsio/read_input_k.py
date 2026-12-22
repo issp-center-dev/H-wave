@@ -162,6 +162,14 @@ class QLMSkInput():
                 _VALIDATED = ("coulomb", "coulombintra", "coulombinter",
                               "hund", "exchange", "ising", "pairlift",
                               "pairhop")
+                # issue #369: a non-finite coefficient of the one-body
+                # files is refused here, for every consumer of this reader
+                # (UHFk, RPA, FLEX). Hermiticity of Extern is checked by the
+                # consumer, after its index/header checks (#303, #307).
+                if k.lower() in ("transfer", "extern"):
+                    from hwave.solver.declarations import (
+                        validate_finite_one_body)
+                    validate_finite_one_body(k, tbl, source=f)
                 if k.lower() in _VALIDATED:
                     from hwave.solver.declarations import (
                         validate_hermitian_closure,

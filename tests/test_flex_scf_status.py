@@ -264,12 +264,14 @@ class TestPlain(_Base):
     def test_plain_zero_steps(self):
         # #381: IterationMax = 0 with chi0q / green / sigma configured used
         # to fail with KeyError 'chi0q' in save_results
-        for value in (0, "0"):
-            with self.subTest(IterationMax=value):
-                out = self._out("o{!r}".format(value))
-                inp = _plain_input(out, IterationMax=value)
-                for key in ("chi0q", "green", "sigma"):
-                    self.assertIn(key, inp["file"]["output"])
+        for key in ("IterationMax", "iterationmax"):
+            with self.subTest(key=key):
+                out = self._out("o_" + str(key == "IterationMax"))
+                inp = _plain_input(out)
+                del inp["mode"]["param"]["IterationMax"]
+                inp["mode"]["param"][key] = 0
+                for name in ("chi0q", "green", "sigma"):
+                    self.assertIn(name, inp["file"]["output"])
                 with self.assertLogs(_LOGGER, level="WARNING") as logs:
                     ret = self._run(inp)
                 self.assertEqual(ret, {"scf_converged": False, "scf_iterations": 0})
@@ -459,6 +461,42 @@ class TestRefusals(_Base):
         with self.assertRaisesRegex(ValueError, "resolve to the same file"):
             captured["solver"].save_results(info, captured["green_info"])
         self.assertEqual(os.listdir(out), [])
+
+
+class TestIterationMax(_Base):
+    """``IterationMax`` must be an integer >= 0 in every FLEX run (#381)."""
+
+    MESSAGE = "[mode.param] IterationMax must be an integer >= 0, got {!r}"
+
+    def test_refused_before_any_work(self):
+        from hwave.solver.rpa import RPA
+        for make in (_plain_input, _split_input):
+            for key in ("IterationMax", "iterationmax"):
+                for value in ("0", "2", 0.5, 2.0, False, True, -1):
+                    with self.subTest(make=make.__name__, key=key, value=value):
+                        out = self._out("refused")
+                        inp = make(out)
+                        del inp["mode"]["param"]["IterationMax"]
+                        inp["mode"]["param"][key] = value
+                        with mock.patch.object(RPA, "__init__") as init, \
+                                mock.patch.object(FLEX, "solve") as solve, \
+                                self.assertRaises(ValueError) as cm:
+                            self._run(inp)
+                        self.assertEqual(str(cm.exception), self.MESSAGE.format(value))
+                        init.assert_not_called()
+                        solve.assert_not_called()
+                        self.assertFalse(os.path.isdir(out) and os.listdir(out))
+
+    def test_one_step_runs(self):
+        for key in ("IterationMax", "iterationmax"):
+            with self.subTest(key=key):
+                out = self._out("one_" + str(key == "IterationMax"))
+                inp = _plain_input(out)
+                del inp["mode"]["param"]["IterationMax"]
+                inp["mode"]["param"][key] = 1
+                self.assertEqual(self._run(inp)["scf_iterations"], 1)
+                t, _ = self._status(out)
+                self.assertEqual((t["iterations"], t["iteration_max"]), ("1", "1"))
 
 
 class TestSolveScope(_Base):

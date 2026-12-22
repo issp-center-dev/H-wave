@@ -4,8 +4,8 @@
 * ``compute = "host"`` (the default, explicit or omitted) keeps every row,
   peak, reason and refusal of the host plan: the digests of every parameter
   set of ``tests/test_so_bond_plan_flex.py`` (``existing_plan_cases`` and the
-  four ``_FLEX_ROWS`` keys) hash to the total recorded at caa18cd7
-  (numpy 2.4.6 and 1.26.4 give the same total).
+  four ``_FLEX_ROWS`` keys) hash to the host total, updated for the static
+  bubble workspace in #314 (see ``tests/test_so_bond_plan_flex.py``).
 * ``compute = "device"`` charges the host only for what a device run
   allocates there in its placement: the host plan's rows without the
   arrays that move to the device (the bubble's pair block, the dressing
@@ -35,8 +35,8 @@ from tests import test_so_bond_plan_flex as PF
 E = 16
 NOCAP = SOBondCaps(None, None, None)
 _PACKED = "so bond layout: sz_packed (S_z conserved)"
-#: sha256 over the host literals of the 446 parameter sets at caa18cd7
-_HOST_TOTAL = "f442b3cfd63a869d36661fd0543c27e48ea3ace6baf0d8fbd9f94d9747511c71"
+#: sha256 over the 446 host cases of caa18cd7 with the static update of #314.
+_HOST_TOTAL = "e623acaee0759d02e231720372130f59dd82d1db1c3776be64d8e3ae86d732f1"
 #: the (nmat, nvol, B, nd, nb, layout) of the row-formula cases
 _CASES = ((8, 16, 3, 2, 4, "dense"), (8, 16, 3, 2, 4, "sz_packed"),
           (32, 64, 5, 4, 8, "sz_packed"), (32, 64, 5, 4, 1, "sz_packed"),
@@ -143,7 +143,7 @@ def _host_text_head(peak, phase, detail, cap):
 
 
 def _host_literal_total(extra_kw):
-    """The caa18cd7 record of the host literals, with ``extra_kw`` added to
+    """The record of the host literals, with ``extra_kw`` added to
     every call (sha256 over the per-case digest, peak, phase and reason)."""
     cases = list(PF.existing_plan_cases())
     for (nmat, nvol, B, nd, layout) in PF._FLEX_ROWS:

@@ -48,9 +48,10 @@ need none: their k mesh is ``k_i = 2 pi i / N`` (eliashberg/static.py
 ``_build_hamiltonian``), stored as fractions ``i / N`` in
 :attr:`PairingGap.k_fractional`.
 
-``[mode.param]`` keys (``T``, ``Nmat``, ``CellShape``, ``SubShape``) are
-read with their exact case, as hwave_sc reads them (a plain dict); a key in
-another case is not used, as in hwave_sc.
+``[mode.param]`` keys ``T`` and ``Nmat`` are read with their exact case, as
+hwave_sc reads them (a plain dict); a key in another case is not used, as in
+hwave_sc. ``CellShape`` and ``SubShape`` are read case-insensitively, as
+hwave_sc reads them.
 """
 from __future__ import annotations
 
@@ -67,7 +68,7 @@ import numpy as np
 from hwave.results import _io
 from hwave.results._frozen import _freeze
 from hwave.results._lattice import (
-    ScLattice, _sc_param, sc_geometry, sc_mesh)
+    ScLattice, _sc_param, refuse_duplicate_shape_keys, sc_geometry, sc_mesh)
 from hwave.results.axes import FrequencyAxis
 from hwave.results.errors import UnsupportedLayoutError
 from hwave.results.provenance import Provenance, check_same_run, read_provenance
@@ -664,6 +665,7 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
     spin-orbital file whose ``state_beta`` is not 1 / T. A file without
     ``eigen_converged`` needs ``legacy=True`` (module text)."""
     run = as_run(run_or_toml, base_dir=base_dir)
+    refuse_duplicate_shape_keys(run)
     path = run.path("eliashberg:eigenvalue")
     frequency = _frequency(run)
     so = bool(run._sc_spin_orbital)
@@ -1392,6 +1394,7 @@ def _read_pairing_gap(run, *, legacy, with_vectors, lattice: Optional[ScLattice]
     already read: its mesh and Geometry norb are used, and no Geometry file
     is read here. With ``lattice=None`` the mesh and the Geometry are read
     where :func:`read_pairing_gap` has always read them."""
+    refuse_duplicate_shape_keys(run)
     frequency = _frequency(run)
     so = bool(run._sc_spin_orbital)
     if lattice is None:

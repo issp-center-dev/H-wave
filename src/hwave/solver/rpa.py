@@ -31,7 +31,7 @@ import hwave.qlmsio.read_input_k as read_input_k
 import hwave.qlmsio.wan90 as wan90
 from hwave.solver.vertex_table import fierz_coefficients, ring_spin_table
 from hwave.solver.kgrid import reverse_fft_axes
-from hwave.solver.declarations import symmetrise_dense
+from hwave.solver.declarations import symmetrise_dense, validate_extern_hermitian
 from hwave.solver.density_projection import project_density_pairs
 from hwave.solver import scheme as _scheme
 from . import backend as _bk
@@ -708,6 +708,17 @@ class Lattice:
 
         self.has_sublattice = (self.subvol > 1)
 
+        if self.has_sublattice and "SubShape" not in params:
+            # the default is kept (issue #427), its cost is announced before
+            # the folded tables are built, which may exhaust the memory
+            logger.warning(
+                "[mode.param] SubShape is not set and defaults to CellShape = %s: the whole "
+                "lattice is one supercell with %d times the orbitals of the unit cell and 1 k "
+                "point, and susceptibilities are written at q = 0 of that supercell only. Time "
+                "and memory grow steeply with the number of orbitals. Set SubShape = [1, 1, 1] "
+                "to use the %d k points of the unit cell.",
+                list(self.cellshape), self.subvol, self.cellvol)
+
         # check consistency
         # XXX use reciprocal lattice
         if not all([ self.cellshape[i] % self.subshape[i] == 0 for i in range(3) ]):
@@ -846,8 +857,7 @@ class Interaction:
             _norb_phys = param_ham["Geometry"]["norb"]
             # a spin-resolved Transfer carries both spins as indices up to
             # 2 * norb by design: nothing to drop there
-            _keys = (("Extern",) if self.spin_resolved_transfer
-                     else ("Transfer", "Extern"))
+            _keys = (() if self.spin_resolved_transfer else ("Transfer",))
             for _key in _keys:
                 if _key in param_ham:
                     _tbl, _dropped = hamiltonian_k.drop_spin_block(
@@ -855,11 +865,14 @@ class Interaction:
                     if _dropped:
                         param_ham[_key] = _tbl
 
-        # issue #88: in spin-orbital mode the Extern file is written in
-        # PHYSICAL orbital indices 1..norb_phys; an out-of-range row used
-        # to be dropped without a word, so refuse it here, on the pre-fold
+        # Extern is written in PHYSICAL orbital indices 1..norb_phys in every
+        # mode. Issue #88 refused an out-of-range row or a header declaring
+        # another orbital count in spin-orbital mode; issue #303 does the
+        # same without it (such rows used to be dropped with a warning). The
+        # table must also be Hermitian, H_ab(R) = conj(H_ba(-R)) (#307): the
+        # band is diagonalised as Hermitian. All checks run on the pre-fold
         # table and header (before _init_interaction folds them).
-        if self.enable_spin_orbital and "Extern" in param_ham:
+        if "Extern" in param_ham:
             _files = getattr(param_ham, "source_files", {})
             _ext_file = _files.get("extern", "Extern")
             _declared = getattr(param_ham, "source_dimensions", {}).get("extern")
@@ -869,9 +882,13 @@ class Interaction:
                 _declared = wan90.read_w90_header_dim(_ext_file)
             spin_orbital.check_extern_indices(
                 param_ham["Extern"],
-                _so_physical_norb(param_ham["Geometry"]["norb"], True, source="Geometry"),
+                _so_physical_norb(param_ham["Geometry"]["norb"],
+                                  self.enable_spin_orbital, source="Geometry"),
                 _ext_file,
-                declared_norb=_declared)
+                declared_norb=_declared,
+                spin_orbital=self.enable_spin_orbital)
+            validate_extern_hermitian(param_ham["Extern"], source=_ext_file,
+                                      cell_shape=self.lattice.cellshape)
 
         # initialize, and reshape if use sublattice
         self._init_interaction()
@@ -2299,7 +2316,11 @@ class RPA:
                                       "longitudinal_bond_freq_batch",
                                       "longitudinal_bond_half_grid",
                                       "longitudinal_bond_store",
-                                      "flex_second_order")
+                                      "flex_second_order",
+                                      "flex_pair_space",
+                                      "flex_hf_double_counting",
+                                      "flex_hf_density_tol",
+                                      "flex_guard_policy")
                           if k in self.param_mod]
             if _flex_only:
                 logger.warning(
@@ -3773,6 +3794,16 @@ class RPA:
             logger.error("read_chi0q failed: {}".format(e))
             sys.exit(1)
 
+        # a compact pair-space chi0q of general FLEX (#394) holds the same-site
+        # pair block only, never the full orbital legs this solver contracts
+        if "chi_orbital_layout" in data.files and \
+                str(data["chi_orbital_layout"]) == "pairs":
+            raise ValueError(
+                "chi0q_init file '{}' is a compact pair-space archive "
+                "(chi_orbital_layout = 'pairs'), which RPA cannot read; write the "
+                "full susceptibilities with [file.output] chi_full = true in the "
+                "FLEX run that produced it".format(file_name))
+
         # Stage 3 (design ir-matsubara-stage3.md Sec. 4): chi0q_init assumes
         # a uniform frequency grid; sparse-node files must not fall through
         # to the positional metadata handling below. (Outside the try block
@@ -4628,7 +4659,7 @@ class RPA:
         return green, green_tail
 
     @do_profile
-    def _calc_chi0q(self, green_kw, green0_tail, beta, static_only=False):
+    def _calc_chi0q(self, green_kw, green0_tail, beta, static_only=False, pairs=None):
         """Calculate the bare susceptibility chi0q.
 
         Parameters
@@ -4651,6 +4682,11 @@ class RPA:
             ``bubble.dense_bubble_static`` (memory ``O(nvol * nd**4)``
             instead of ``O(nmat * nvol * nd**4)``). Used by hwave_sc's static
             ``chi0q_mode = "calc"`` (issue #272). Default false.
+        pairs : array_like of shape (n, 2), or None, optional
+            General scheme only: compute only the ``pairs x pairs`` block of
+            the bubble (``bubble.dense_bubble``'s ``pairs``), shape
+            ``(nblock, nmat, nvol, n, n)``. Used by the general FLEX on its
+            same-site pair space (#394). Default None (all pairs).
 
         Returns
         -------
@@ -4725,6 +4761,12 @@ class RPA:
         # (mirroring the legacy _tail_on predicate) handles it.
         kernel = (bubble.dense_bubble_static if static_only
                   else bubble.dense_bubble)
+        if pairs is not None:
+            return kernel(
+                green_kw, green0_tail, beta,
+                spatial_shape=(nx, ny, nz),
+                scheme="reduced" if self.enable_reduced else "general",
+                workers=workers, pairs=pairs)
         return kernel(
             green_kw, green0_tail, beta,
             spatial_shape=(nx, ny, nz),
@@ -5877,10 +5919,10 @@ class RPA:
         if getattr(self.lattice, "has_sublattice", False):
             raise ValueError(
                 "[mode.param] transverse_bond_channels=true is not "
-                "supported with a sublattice (SubShape < CellShape): the "
+                "supported with a sublattice (SubShape other than [1, 1, 1]): the "
                 "bond-resolved transverse channel does not yet implement "
                 "the sublattice folding map for its off-site channels. "
-                "Run without a sublattice (SubShape == CellShape) or set "
+                "Run with SubShape = [1, 1, 1] (as many entries as CellShape) or set "
                 "transverse_bond_channels=false.")
 
         has_sub = getattr(self.lattice, "has_sublattice", False)
@@ -6285,9 +6327,9 @@ class RPA:
                 "function directly. Recompute chi0q internally.")
         if getattr(self.lattice, "has_sublattice", False):
             raise ValueError(
-                g + " is not supported with a sublattice (SubShape < "
-                "CellShape): the bond channels carry no folding map. Run "
-                "with SubShape == CellShape.")
+                g + " is not supported with a sublattice (SubShape other than "
+                "[1, 1, 1]): the bond channels carry no folding map. Run "
+                "with SubShape = [1, 1, 1] (as many entries as CellShape).")
         if int(self.nmat) % 2 != 0:
             raise ValueError(
                 g + " requires an even Nmat (the static bubble reads the "
@@ -6336,8 +6378,8 @@ class RPA:
         ``ND = B * norb**2``): ``peak_solve = 1.25 * (5 + K_solve + t) *
         U`` (``K_solve = 2`` LU allowance, ``t = 1`` when a device backend
         mirrors the vertex; ``gpu_active`` is the state ``solve()`` resolved, falling back to the requested ``use_gpu``), ``bubble_bytes = 1.25 * max(prep, pair)`` with
-        the same preparation/pair-loop formulas as the transverse
-        preflight (single-block Green tensor), ``peak = max(bubble_bytes,
+        two q-resolved arrays and the single-block static workspace in the
+        pair loop (#314), ``peak = max(bubble_bytes,
         peak_solve)`` against ``longitudinal_bond_memory_cap_gb`` in
         BINARY GiB; a warning when the two dense solves exceed about
         ``2 * nvol * ND**3 = 1e12`` operations. Returns the estimate
@@ -6359,8 +6401,7 @@ class RPA:
         t = 1 if gpu_active else 0
         peak_solve = 1.25 * (5 + K_solve + t) * U
         prep_bytes = itemsize * nvol * (ND ** 2 + 4 * P * (nmat + 2))
-        pair_bytes = itemsize * nvol * (
-            2 * ND ** 2 + 3 * nmat * P ** 2 + 2 * nmat * P + 8 * P)
+        pair_bytes = 2 * U + bubble.static_bond_workspace_bytes(nmat, nvol, P)
         bubble_bytes = 1.25 * max(prep_bytes, pair_bytes)
         peak = max(bubble_bytes, peak_solve)
         cap_bytes = float(self.longitudinal_bond_memory_cap_gb) * 1024 ** 3

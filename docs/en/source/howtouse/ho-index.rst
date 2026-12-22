@@ -105,7 +105,10 @@ Basic usage
   - FLEX: ``read_flex_green`` and ``read_flex_sigma`` read the Green function
     and the self-energy, ``read_bond_archive_summary`` describes the
     ``longitudinal_bond`` archive from its headers, and ``read_scf_status``
-    and ``read_energy`` also accept FLEX runs.
+    and ``read_energy`` also accept FLEX runs. A FLEX file kept on the IR
+    nodes (``write_densified = false``) is refused, with a hint to write the
+    densified output; the densified split ``sigma.npz`` of a Hartree-Fock
+    run on the IR basis is read like a uniform one.
   - ``hwave_sc``: ``read_pairing_eigenvalues`` reads the eigenvalue file and
     ``read_pairing_gap`` the gap (``gap.dat``, ``gap.npz`` in spin-orbital
     runs with on-site interactions, or ``gap_dynamic.npz`` in dynamic runs;
@@ -204,7 +207,11 @@ Basic usage
     or ``iteration_max`` differs from the input, and, with
     ``flex_hartree_fock`` or ``longitudinal_bond_channels``, one that
     disagrees with the archives; it does not detect a changed ``T``, ``U``
-    or filling, and a plain run has no archive to compare with.
+    or filling, and a plain run has no archive to compare with. A converged
+    solution can be non-causal, which is not physical: then
+    ``meta["sigma_max_im_eigenvalue"]`` is positive beyond rounding (see
+    :ref:`flex_causality`). It is NaN when it could not be evaluated, and the
+    key is absent when the file does not record it.
   - **Past the static RPA pole.** A converged status does not say that the
     state is stable. An on-site FLEX run whose final iterate is past the
     static RPA pole, and a ``hwave_sc`` run that has the pole check, mark
@@ -218,6 +225,21 @@ Basic usage
     not report the pole, and the plain RPA solver has no check. The keys are
     absent below the pole and in outputs written before the check. Do not
     use such a point in a :math:`T_c` or phase-boundary analysis.
+  - **Compact FLEX archives.** A general FLEX run on the same-site pair
+    space (see :ref:`flex_pair_space`) writes its susceptibilities as the
+    block of the same-site pairs only (:ref:`rpa_chiq_pair_space`).
+    ``read_chi0q`` then returns that block, ``values`` of shape ``(nfreq,
+    nq, n, n)``, with ``meta["chi_orbital_layout"] = "pairs"``,
+    ``meta["pair_index"]`` (the orbital pair of each row and column) and
+    ``meta["pair_site_labels"]``, and ``meta["pair_note"]`` (a one-line
+    description of the block); its ``nd`` is :math:`|P|`. ``read_spin_charge``
+    carries the first three keys. The spin and charge susceptibilities, ``chi_peak``,
+    ``q_path``, ``on_grid`` and the scans are the same as for the full
+    layout, since the density pairs :math:`(a, a)` are always in the block.
+    The block is never padded with zeros: ``density_block`` and the exports
+    of ``chi0q`` and ``chiq``, which need the four orbital legs, refuse a
+    compact archive with a hint to rerun the FLEX calculation with
+    ``[file.output] chi_full = true`` (the ``spin_charge`` export works).
   - **Older files and special runs.** A file written by an older H-wave
     without a convention marker is refused with a hint. ``legacy=True``
     reads it with the stated assumption, recorded in ``meta["legacy_notes"]``.
@@ -236,14 +258,22 @@ Basic usage
     files only: a FLEX file that needs ``legacy=True`` is refused with a hint
     naming the reader of that file that takes it (e.g.
     ``read_bond_archive_summary`` for a bond archive of schema 2).
-  - **Key case of hwave_sc.** The ``hwave_sc`` readers look up the
-    ``[mode.param]`` keys ``T``, ``Nmat``, ``CellShape`` and ``SubShape``
-    with this exact case, as ``hwave_sc`` does, and the ``[eliashberg]``
-    keys with their exact case too, except in spin-orbital runs, where case
-    is ignored. A key in another case is not used, as in ``hwave_sc``, and is
+  - **Key case of hwave_sc.** ``hwave_sc``, ``hwave.results`` and
+    ``hwave_tsweep`` read the ``[mode.param]`` keys ``CellShape`` and
+    ``SubShape`` case-insensitively (``hwave_sc`` and ``hwave_tsweep`` refuse
+    a file that writes one of them twice in different case, and so do the
+    ``hwave.results`` readers of ``hwave_sc`` runs, with an
+    ``UnsupportedLayoutError`` naming the input). The
+    ``hwave_sc`` readers of ``hwave.results`` look up the ``[mode.param]``
+    keys ``T`` and ``Nmat`` with their exact case, as ``hwave_sc`` does
+    (which reads ``filling`` with its exact case too, as does the
+    ``hwave_tsweep`` pre-flight), and the
+    ``[eliashberg]`` keys with their exact case too, except in spin-orbital
+    runs, where case is ignored. A key in another case is not used, as in ``hwave_sc``, and is
     reported in ``run.meta["ignored_keys"]`` or named in the error.
     ``run.param`` follows the same rule for a mode no solver has (such as
-    ``mode = "SC"``), whose only reader is ``hwave_sc``; for the solver modes
+    ``mode = "SC"``), whose only reader is ``hwave_sc`` (``CellShape`` and
+    ``SubShape`` excepted: ``run.param`` ignores their case in every mode); for the solver modes
     it ignores case, as the solvers do. An input
     that writes one key twice in different case (e.g. both ``T`` and ``t``)
     cannot be told apart from an input with the last of them only; avoid such

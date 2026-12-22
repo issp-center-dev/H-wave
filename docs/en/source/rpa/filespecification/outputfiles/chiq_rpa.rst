@@ -52,8 +52,9 @@ The file contains several arrays bound to the following keys:
   longitudinal_bond_channels = true``): the layout of the solve,
   ``"dense"`` or ``"sz_packed"`` (a 0-d string). The arrays have the dense
   on-site shape in both cases, and the spin-orbital readers refuse a file
-  of that path without it (see :ref:`flex_so_bond_tutorial`). Other runs
-  do not write the key.
+  of that path without it (see :ref:`flex_so_bond_tutorial`). The non-bond
+  ``hwave_sc`` loaders (``chi0q_mode = "load"`` and ``"flex"``) refuse an
+  archive that carries it. Other runs do not write the key.
 
 When the sublattice is considered, the indices of the wave numbers and the orbitals are
 regarded as those of the sublattice.
@@ -113,6 +114,63 @@ combined ``chiq.npz``; a spin-orbital run writes ``chiq.npz`` only with
 and ``charge``, or ``spinful``. ``chi0q.npz``, ``green.npz`` and
 ``sigma.npz`` never carry them. See :ref:`bond_rpa_pole`.
 
+.. _rpa_chiq_pair_space:
+
+Compact pair-space layout (general FLEX)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A general-scheme FLEX run that solves on the same-site pair space
+(``[mode.param] flex_pair_space``, see :ref:`flex_pair_space`) writes
+``chi0q.npz``, ``chiq_s.npz``, ``chiq_c.npz`` and the combined ``chiq.npz``
+in a compact layout, unless ``[file.output] chi_full = true``.
+
+.. warning::
+
+   Multi-site and folded general FLEX runs write these 4-axis compact
+   archives by default. A script that tells the general layout from the
+   reduced one by ``ndim == 6`` does **not** fail on them (both are 4-axis)
+   but silently sums the wrong elements: test ``chi_orbital_layout ==
+   "pairs"`` instead. Remedies: ``[file.output] chi_full = true`` (it only
+   changes the files written, not the FLEX run), ``hwave.results``
+   (``read_spin_charge``), or the density-block extraction from
+   ``pair_index`` shown in :ref:`flex_pair_space`. For folded runs read
+   into ``hwave_sc``, a full archive without ``orbital_site`` is treated
+   differently from a compact one (:ref:`sc_pair_space_archives`).
+
+The arrays
+``chi0q``, ``chiq_s`` and ``chiq_c`` then hold only the block of the
+same-site pairs :math:`P`, shape ``(nmat, nvol, n, n)`` with
+:math:`n = |P|`, in place of ``(nmat, nvol, norb, norb, norb, norb)``. The
+archive carries these members:
+
+- ``chi_orbital_layout``: ``"pairs"`` (in place of ``"acbd"``).
+- ``pair_index``: ``int64`` array ``(n, 2)``. Row ``i`` is the orbital pair
+  ``(a, a')`` of row and column ``i`` of the block, in ascending order of
+  ``a * norb + a'``: element ``[l, q, i, j]`` is the element
+  ``[l, q, a, a', b, b']`` of the full layout with
+  ``(a, a') = pair_index[i]`` and ``(b, b') = pair_index[j]``.
+- ``pair_site_labels``: ``int64`` array ``(norb,)``, the site label of each
+  (folded) orbital that defined :math:`P`; :math:`P` is every pair of
+  orbitals with equal labels. For a folded run the label of the folded
+  orbital ``r * norb_orig + a`` is ``r * nsite + orbital_site[a]``, with
+  ``nsite = max(orbital_site) + 1`` (``nsite = 1`` and label ``r`` when
+  the key is absent).
+- ``norb``: ``int64`` scalar, the number of (folded) orbitals.
+- ``pair_space_version``: ``int64`` scalar, currently ``1``.
+
+For an IR-native archive (``matsubara_basis = "ir"`` with
+``write_densified = false``) the leading axis is the number of bosonic IR
+nodes, as for the full layout.
+
+All other members (frequencies, wave vectors, ``chi_convention``, the
+provenance fields and, past the pole, the ``rpa_pole_*`` fields) are
+unchanged. The susceptibility outside :math:`P \times P` is not zero; it is
+not computed, so the block must not be padded with zeros. ``[file.output]
+chi_full = true`` writes the full layout instead. ``hwave_sc`` and
+``hwave.results`` read both layouts; the RPA solver refuses a compact
+``chi0q_init``. Earlier H-wave versions stop on the unknown layout or on the
+array shape.
+
 
 Data format of chi0q
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -123,7 +181,7 @@ Data format of ``chi0q`` relies on the presence of spin-orbital interaction and 
 
   If ``enable_spin_orbital`` parameter is set to ``false``, or even if it is set to ``true`` when :math:`T_{\tilde\alpha\tilde\beta}(k)` is diagonal and symmetric with respect to spin degree of freedom, while the external field is not present, the spin-independent irreducible susceptibility matrix is exported. 
   
-  - When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)`` whose indices are given as follows:
+  - When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)`` (the full layout) whose indices are given as follows. A general FLEX run on the same-site pair space writes the compact ``ndarray(l,q,i,j)`` with ``chi_orbital_layout = "pairs"`` instead, unless ``chi_full = true`` (see :ref:`rpa_chiq_pair_space`):
 
     - ``l``: label of Matsubara frequency. The map from the label to the index is provided by the aforementioned array ``freq_index``.
 
@@ -155,7 +213,7 @@ Data format of chiq
 
 Data format of ``chiq`` takes the following form depending on the value of ``calc_scheme`` parameter:
 
-- When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)``, where ``a``, ``ap``, ``b``, and ``bp`` correspond to the generalized orbital indices including spin degree of freedom denoted by :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, and :math:`\tilde\beta^\prime`, respectively.
+- When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)``, where ``a``, ``ap``, ``b``, and ``bp`` correspond to the generalized orbital indices including spin degree of freedom denoted by :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, and :math:`\tilde\beta^\prime`, respectively. This is the full layout (``chi_orbital_layout = "acbd"`` in FLEX archives); a general FLEX run on the same-site pair space writes the compact ``ndarray(l,q,i,j)`` with ``chi_orbital_layout = "pairs"`` instead, unless ``chi_full = true`` (see :ref:`rpa_chiq_pair_space`).
 
 - When ``calc_scheme = reduced``, the array format takes the form of ``ndarray(l,q,a,b)``, where ``a`` and ``b`` correspond to the generalized orbital indices :math:`\tilde\alpha` and :math:`\tilde\beta`, respectively.
 

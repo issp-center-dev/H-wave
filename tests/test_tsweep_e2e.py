@@ -45,6 +45,48 @@ def test_e2e_reentrancy_no_leakage(tmp_path):
     assert rows[0]["flex_iter"] == rows[1]["flex_iter"]
 
 
+def test_seeded_arnoldi_keeps_attractive_leader(tmp_path, caplog):
+    """#392: the real two-temperature FLEX ladder used to return a
+    repulsive mode on the seeded second rung. Here the six largest
+    magnitudes are repulsive but the leading singlet is attractive.
+    """
+    base = _tsweep_base(tmp_path, [4.0, 3.0], run_eli=True)
+    base["mode"]["calc_scheme"] = "general"
+    base["mode"]["param"]["CellShape"] = [3, 3, 1]  # isolated leading singlet
+    base["file"]["output"].update(chiq_s="chiq_s", chiq_c="chiq_c", green="green")
+    base["eliashberg"] = dict(frequency="dynamic", chi0q_mode="flex",
+                              pairing_type="singlet", num_eigenvalues=6,
+                              eigenvalue_method="arnoldi")
+    del base["continuation"]["seed_gap"]  # exercise the default
+
+    def solve(directory):
+        base["continuation"]["output_dir"] = directory
+        caplog.clear()
+        with caplog.at_level("INFO", logger="qlms.eliashberg_dynamic"):
+            rows = ts.run(base, base_dir=str(tmp_path))
+        assert [r["status"] for r in rows] == ["ok", "ok"]
+        return rows[1]
+
+    seeded = solve("seeded")
+    assert seeded["re"] > 0
+    # Agreement alone would also pass if the sweep silently dropped its seed.
+    assert "only as the ARPACK start vector" in caplog.text
+    assert seeded["sector_selection"] == "channel"
+    assert seeded["seed_branch"] == 0
+    base["continuation"]["seed_gap"] = False
+    unseeded = solve("unseeded")
+    assert "only as the ARPACK start vector" not in caplog.text
+    assert seeded["re"] == pytest.approx(unseeded["re"], rel=1e-6)
+
+    def gap(directory):
+        path = tmp_path / directory / "001_T3" / "output" / "gap_dynamic.npz"
+        with np.load(path) as data:
+            return data["gap"]
+
+    # The saved leading states agree up to an arbitrary phase.
+    assert abs(np.vdot(gap("seeded"), gap("unseeded"))) > 1 - 1e-6
+
+
 @pytest.mark.slow
 def test_e2e_dynamic_eliashberg_two_rungs_real_solver(tmp_path):
     """Real-solver end-to-end: hwave.tsweep.run() driving DYNAMIC Eliashberg

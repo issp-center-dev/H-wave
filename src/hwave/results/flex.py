@@ -24,7 +24,10 @@ with ``H0(k) = sum_R t(R) e^{+ikR}`` (``momentum_convention =
 A run with ``flex_hartree_fock`` or ``longitudinal_bond_channels`` stores
 the self-energy split into its frequency-independent part ``sigma_static``
 and the rest ``sigma_fluct`` (``convention = "split"``); every other run
-stores only the total (``"full"``).
+stores only the total (``"full"``). With ``flex_hf_double_counting`` the
+static part is ``Sigma_HF[rho[G]] - Sigma_HF[rho0]``, and the file records
+the scheme and the subtracted ``Sigma_HF[rho0]``
+(:attr:`FlexSigma.hf_double_counting`, :attr:`FlexSigma.sigma_hf_dc`).
 
 Files of one run. FLEX writes no run identifier into the files of a run
 without ``flex_hartree_fock`` or ``longitudinal_bond_channels``, so a file
@@ -53,6 +56,7 @@ from hwave.results.errors import MissingOutputError, UnsupportedLayoutError
 from hwave.results.provenance import Provenance, check_same_run, read_provenance
 from hwave.results.run import as_run, require_mode
 from hwave.results.status import require_scf_steps
+from hwave.solver.hf_double_counting import read_record, refuse_record_without_static
 
 __all__ = ["FlexGreen", "FlexSigma", "read_flex_green", "read_flex_sigma",
            "BondArchiveSummary", "read_bond_archive_summary"]
@@ -166,6 +170,15 @@ class FlexSigma:
         against). A self-energy of a run that is not spin-orbital records no
         temperature: without a present Green function file
         ``temperature_unchecked = True`` and ``temperature_note``.
+    hf_double_counting : str or None
+        The stored double-counting scheme (``"fll_noninteracting"``) of a
+        run with ``flex_hf_double_counting``; None when the file records
+        none.
+    sigma_hf_dc : ndarray or None
+        The matrix ``Sigma_HF[rho0]`` subtracted from the Hartree-Fock
+        self-energy ``Sigma_HF[rho[G]]`` to form ``sigma_static``, in its
+        shape: ``sigma_static + sigma_hf_dc`` is ``Sigma_HF[rho[G]]`` of a
+        converged run. None with ``hf_double_counting``.
     """
     sigma: np.ndarray
     sigma_static: Optional[np.ndarray]
@@ -179,6 +192,8 @@ class FlexSigma:
     provenance: Optional[Provenance]
     source: Path
     meta: dict
+    hf_double_counting: Optional[str] = None
+    sigma_hf_dc: Optional[np.ndarray] = None
 
 
 # ------------------------------------------------------------------ helpers
@@ -538,6 +553,18 @@ def _split_parts(path, shapes, scalars, sigma_shape):
     return conv
 
 
+def _double_counting(data, path, static):
+    """The double-counting record of a sigma file, or None; ``static`` is its
+    ``sigma_static`` (None for a ``"full"`` file, which may hold no record)."""
+    try:
+        if static is None:
+            refuse_record_without_static(data, path)
+            return None
+        return read_record(data, path, static.shape)
+    except ValueError as exc:       # its message begins with the path
+        raise UnsupportedLayoutError(str(exc), path=path, hint=_REGENERATE) from exc
+
+
 def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
     """Read the self-energy ``sigma`` of a FLEX run, as
     :func:`read_flex_green` reads ``green``.
@@ -556,11 +583,12 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
     UnsupportedLayoutError for a ``sigma_convention`` other than ``"split"``
     and ``"full"``, a split file without both parts, and a part of another
     shape than those :class:`FlexSigma` lists, or parts that do not sum to
-    ``sigma`` within 1e-10 of ``max |sigma|``. A sigma file without
-    ``cell_shape`` (written before July 2026) needs ``legacy=True``: its
-    mesh is then the configured ``CellShape // SubShape``, which its
-    ``wavevector_index`` must list (as FLEX reads such a ``sigma_init``,
-    with a warning), and a note says so."""
+    ``sigma`` within 1e-10 of ``max |sigma|``, and for a double-counting
+    record that is incomplete, malformed or without a ``sigma_static``. A
+    sigma file without ``cell_shape`` (written before July 2026) needs
+    ``legacy=True``: its mesh is then the configured
+    ``CellShape // SubShape``, which its ``wavevector_index`` must list (as
+    FLEX reads such a ``sigma_init``, with a warning), and a note says so."""
     run = _flex_run(run_or_toml, base_dir)
     green_path = run.outputs.get("green")
     with_green = green_path is not None and green_path.is_file()
@@ -576,6 +604,7 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
         if conv == "split":
             static = _io.npz_member(data, path, "sigma_static", "c")
             fluct = _io.npz_member(data, path, "sigma_fluct", "c")
+        dc = _double_counting(data, path, static)
         cell = _io.npz_member(data, path, "cell_shape", "i") if "cell_shape" in shapes \
             else None
     if cell is None:
@@ -623,7 +652,9 @@ def read_flex_sigma(run_or_toml, *, base_dir=None, legacy=False) -> FlexSigma:
         sigma_fluct=None if fluct is None else _freeze(fluct), convention=conv,
         freq=freq, q=q, cell_shape=tuple(int(c) for c in cell), spin_orbital=so,
         index_convention=scalars.get("index_convention") if so else None,
-        provenance=prov, source=Path(path), meta=_freeze(meta))
+        provenance=prov, source=Path(path), meta=_freeze(meta),
+        hf_double_counting=None if dc is None else dc.scheme,
+        sigma_hf_dc=None if dc is None else _freeze(dc.sigma))
 
 
 # ------------------------------------------------------------ bond archive

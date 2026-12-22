@@ -736,8 +736,25 @@ def _listing_with_leader(vals, gaps, lead, lead_gap):
     return out_vals, out_gaps
 
 
+def _lm_needs_lr(vals, leading_real):
+    """Can an eigenvalue outside this largest-magnitude set beat the leader?"""
+    magnitudes = np.abs(vals)
+    tol = 1.0e-10 * max(1.0, float(np.max(magnitudes)))
+    return leading_real < float(np.min(magnitudes)) - tol
+
+
+def _auto_lr_shift(vals):
+    """Size the real shift from a largest-magnitude sample."""
+    sig = float(np.max(np.abs(vals))) * 1.5 + 1.0e-6
+    if not np.isfinite(sig):
+        raise ValueError(
+            "auto spectral_shift overflowed to a non-finite value "
+            "(spectral radius too large); pass an explicit shift.")
+    return sig
+
+
 def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
-                        num_eigenvalues, spectral_shift=None):
+                        num_eigenvalues, spectral_shift=None, selection=None):
     """The reported leader of the requested pairing channel (static,
     non-spin-orbital).
 
@@ -753,7 +770,9 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
     (LR re-solve, dense fallback, NaN sentinel). When it does not commute,
     the sector cannot be solved on its own; the leader is then the retained
     eigenpair that is dominantly of the requested parity, or NaN if there is
-    none.
+    none. If the actual global selection was LM, the largest-real-part
+    bound must hold for this channel, too. Otherwise replace the listing
+    with the largest-real-part solve before choosing the channel leader.
 
     The sector solve uses the user's ``spectral_shift`` (largest real part
     of the shifted sector operator) and otherwise the plain Arnoldi rules; it
@@ -784,9 +803,26 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
     nan = complex(np.nan, np.nan)
     commuting = leakage <= 1.0e-8
     vals_r, gaps_r = _reorder_eigenpairs_by_parity(vals, gaps, pairing_type,
-                                                   warn=not commuting)
+                                                   warn=False)
     if not commuting:
         matched = bool(len(gaps_r) and _is_gap_parity(gaps_r[0], pairing_type))
+        # The global LM bound may have passed on the opposite parity (#405).
+        # Every omitted real part is at most min |lambda|. A positive
+        # channel match alone is insufficient for a complex eigenvalue.
+        if selection == "LM" and (not matched or _lm_needs_lr(vals, vals_r[0].real)):
+            logger.warning(
+                "The largest-magnitude set does not certify the '%s' channel "
+                "leader; re-solving for the largest real parts.", pairing_type)
+            # Reuse the known spectral radius instead of probing LM again.
+            _, _, retry = _solve_leading(
+                lambda: operator, n, "arnoldi", num_eigenvalues=num_eigenvalues,
+                spectral_shift=_auto_lr_shift(vals))
+            retry_vals = retry["eigenvalues"]
+            retry_gaps = retry["eigenvectors"].T.reshape((-1,) + shape)
+            vals_r, gaps_r = _reorder_eigenpairs_by_parity(
+                retry_vals, retry_gaps, pairing_type, warn=False)
+            matched = bool(len(gaps_r) and np.isfinite(vals_r[0])
+                           and _is_gap_parity(gaps_r[0], pairing_type))
         logger.warning(
             "The Eliashberg kernel does not commute with parity (leakage "
             "%.2e), so the '%s' channel cannot be solved on its own parity "
@@ -1648,13 +1684,9 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                     # error below, which is for a finite but huge radius)
                     raise _ShiftProbeFailed(_NonFiniteEigenvalues(
                         "the probe returned non-finite eigenvalues"))
-                sig = float(np.max(np.abs(vals_pre))) * 1.5 + 1.0e-6
+                sig = _auto_lr_shift(vals_pre)
             else:
                 sig = 1.0
-            if not np.isfinite(sig):
-                raise ValueError(
-                    "auto spectral_shift overflowed to a non-finite value "
-                    "(spectral radius too large); pass an explicit shift.")
         else:
             sig = float(shift_option)
         logger.info("Spectral shift sigma={:.6f}: eigs(A+sigma*I, LR)".format(sig))
@@ -1827,9 +1859,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             # on purpose and is left alone.
             if selection_label == "LM" and seed_vec is None and len(vals):
                 re_max = float(np.max(vals.real))
-                m_min = float(np.min(np.abs(vals)))
-                tol_c = 1.0e-10 * max(1.0, float(np.max(np.abs(vals))))
-                if re_max < m_min - tol_c:
+                if _lm_needs_lr(vals, re_max):
+                    m_min = float(np.min(np.abs(vals)))
                     logger.warning(
                         "arnoldi (which='LM', %d eigenvalues): the largest "
                         "real part found, %.6g, is below the smallest "
@@ -1932,7 +1963,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
 
 def _solve_eigenvalue(Vs_q, G2, norb, Nx, Ny, Nz, num_eigenvalues=10,
                       method="arnoldi", sigma_shift=None, spectral_shift=None,
-                      operator=None):
+                      operator=None, info_out=None):
     """Solve linearized Eliashberg equation by eigenvalue analysis.
 
     Parameters
@@ -1973,6 +2004,8 @@ def _solve_eigenvalue(Vs_q, G2, norb, Nx, Ny, Nz, num_eigenvalues=10,
     operator : tuple, optional
         Pre-built ``(A, vec_size)`` kernel, bypassing
         ``_make_kernel_operator(Vs_q, G2, ...)`` (see ``_solve_iteration``).
+    info_out : dict, optional
+        Receives the actual eigenvalue selection, including any retry.
 
     Returns
     -------
@@ -2019,6 +2052,8 @@ def _solve_eigenvalue(Vs_q, G2, norb, Nx, Ny, Nz, num_eigenvalues=10,
             max_ev = 1
         logger.info("Computing {} eigenvalues with method='{}'...".format(
             max_ev, method))
+        if info_out is not None:
+            info_out["selection"] = "subspace"
         return _solve_subspace_iteration(
             Vs_q, G2, norb, Nx, Ny, Nz,
             num_eigenvalues=max_ev, operator=operator
@@ -2035,6 +2070,8 @@ def _solve_eigenvalue(Vs_q, G2, norb, Nx, Ny, Nz, num_eigenvalues=10,
     )
     vals = eig_analysis["eigenvalues"]
     vecs = eig_analysis["eigenvectors"]
+    if info_out is not None:
+        info_out["selection"] = eig_analysis.get("selection")
 
     eigenvectors = np.array([
         vecs[:, i].reshape(norb, norb, Nx, Ny, Nz)

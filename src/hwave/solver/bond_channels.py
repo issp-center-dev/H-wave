@@ -1209,53 +1209,9 @@ def _g2_from_green(green, beta, tail=False):
 
 
 # ---------------------------------------------------------------------------
-# bond bubble memory contract  --  read together with eliashberg.bond._bond_memory_estimate
+# Legacy re-exports for full-frequency bond blocks. The static longitudinal
+# preflight now uses bubble.static_bond_workspace_bytes (#314).
 # ---------------------------------------------------------------------------
-#
-# The resource preflight (``eliashberg.bond._bond_resource_preflight``) refuses a run whose
-# estimated peak exceeds ``bond_memory_cap_gb``. That guard is only worth
-# anything if the estimate is not an UNDERCOUNT, so the shared kernel's
-# ``bubble.bond_bubble_static`` (the PRODUCTION streaming assembly, the sole
-# implementation since the unified-bubble-kernel series' Task 11 legacy
-# deletion) is written to a fixed, documented working set: every temporary is
-# released (``del`` / in-place rescaling) as soon as it is consumed, and the
-# two counts below are imported FROM ``hwave.solver.bubble`` -- which owns
-# the canonical definition -- so the value actually used by
-# ``eliashberg.bond._bond_memory_estimate`` always matches what the PRODUCTION path
-# allocates. ``tests/test_sc_bond.py`` measures the real
-# ``bubble.bond_bubble_static`` peak against the budget.
-#
-# The per-pair high-water mark is inside ``tau_to_boson(chi0_qt)`` in the
-# channel-pair loop:
-#
-#   ``norb**4``-sized, on the ``(N_q, nmat)`` grid (BOND_BUBBLE_N4_BUFFERS;
-#   the shared kernel's per-pair generator, ``bubble._iter_bond_channel_
-#   pairs``, matches this same count -- its own risk of an extra buffer
-#   (the previous pair's block staying alive across ``yield`` in the
-#   generator's suspended frame) is closed by an explicit ``del`` right
-#   after the ``yield``, documented beside the constant in
-#   ``hwave.solver.bubble``):
-#     1. ``chi0_qt``            -- the q,tau bubble being transformed
-#     2. ``arr * omg``          -- tau_to_boson's internal phase-multiplied copy
-#     3. the ``ifft`` output    -- becomes ``chi0_qw`` (rescaled IN PLACE)
-#   (``chi0_rt`` is ``del``-ed right after ``spatial_fftn`` consumes it, and
-#   the previous iteration's ``chi0_qw`` right after its block is stored, so
-#   neither is alive here. ``spatial_fftn``'s own axis-by-axis pipeline holds
-#   at most the same three.)
-#
-#   ``norb**2``-sized, on the ``(N_q, nmat)`` grid (BOND_BUBBLE_N2_BUFFERS,
-#   the input ``green`` NOT included -- the preflight budgets that separately
-#   as ``carrier_bytes``):
-#     1. ``green_rev``          -- G(-r,-tau) (an np.flip VIEW of one np.roll)
-#     2. ``G_fwd_sgn``          -- G(r,tau)*sgn(tau)
-#     3. one transient          -- covers ``green_rev_shifted`` in the loop and,
-#                                  in the setup phase (where no ``norb**4``
-#                                  buffer exists yet), the fft temporaries of
-#                                  ``fermion_to_tau``/``spatial_ifftn``
-#   (``green_kt`` and ``green_rt`` are ``del``-ed as soon as they are consumed.)
-#
-# The output ``chi_bar`` is ``(N_q, ND, ND)`` and is already one of the
-# ``eliashberg.bond._BOND_N_Q_ARRAYS`` q-resolved arrays, so it is not counted twice here.
 BOND_BUBBLE_N4_BUFFERS = _bubble.BOND_BUBBLE_N4_BUFFERS
 BOND_BUBBLE_N2_BUFFERS = _bubble.BOND_BUBBLE_N2_BUFFERS
 

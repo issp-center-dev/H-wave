@@ -610,6 +610,38 @@ def test_fingerprint_ignores_temperature_but_tracks_shape():
     assert ts.config_fingerprint(base, run_eli=True) != fp_a
 
 
+def test_fingerprint_normalises_the_default_flex_pair_space():
+    """Writing the default flex_pair_space = "auto" (any spelling) leaves the
+    fingerprint of a sweep that omits the key unchanged, so --resume keeps
+    working; "full" is a different setting and changes it."""
+    base = _valid_base()
+    fp = ts.config_fingerprint(base, run_eli=True)
+    for key, val in (("flex_pair_space", "auto"), ("FLEX_Pair_Space", " AUTO ")):
+        b = copy.deepcopy(base)
+        b["mode"]["param"][key] = val
+        assert ts.config_fingerprint(b, run_eli=True) == fp, (key, val)
+    b = copy.deepcopy(base)
+    b["mode"]["param"]["flex_pair_space"] = "full"
+    assert ts.config_fingerprint(b, run_eli=True) != fp
+
+
+def test_fingerprint_normalises_the_default_flex_hf_double_counting():
+    """The default flex_hf_double_counting = "none" written out (any key case,
+    any spelling) fingerprints like the omitted key; a real scheme differs and
+    a non-string value reaches the solver's refusal instead of crashing."""
+    base = _valid_base()
+    fp = ts.config_fingerprint(base, run_eli=True)
+    for key, val in (("flex_hf_double_counting", "none"),
+                     ("FLEX_HF_Double_Counting", " None ")):
+        b = copy.deepcopy(base)
+        b["mode"]["param"][key] = val
+        assert ts.config_fingerprint(b, run_eli=True) == fp, (key, val)
+    for val in ("fll_noninteracting", 1, True):
+        b = copy.deepcopy(base)
+        b["mode"]["param"]["flex_hf_double_counting"] = val
+        assert ts.config_fingerprint(b, run_eli=True) != fp, val
+
+
 # --- review follow-ups: fingerprint completeness, final-rung validation,
 #     NaN ladder, strict summary parsing (Codex Phase-1 on #64) --------------
 
@@ -1677,3 +1709,109 @@ def test_read_summary_rows_flag_named_in_another_column(tmp_path):
     rows = ts.read_summary_rows(str(p))
     assert [r["idx"] for r in rows] == [0, 1]
     assert [r["rpa_past_pole"] for r in rows] == [-1, -1]
+
+
+def test_preflight_shape_keys_case_insensitive():
+    # CellShape is read case-insensitively by hwave_sc, so the sweep's
+    # pre-flight accepts any spelling (#306) and refuses two of one key
+    base = _valid_base()
+    base["mode"]["param"]["cellshape"] = base["mode"]["param"].pop("CellShape")
+    ts.preflight(base, {"run_eliashberg": True})
+    assert "cellshape" in base["mode"]["param"]      # the caller's dict is kept
+    base["mode"]["param"]["CELLSHAPE"] = [2, 2, 1]
+    with pytest.raises(ValueError, match="more than once"):
+        ts.preflight(base, {"run_eliashberg": True})
+    # the other required fields keep their exact case
+    base = _valid_base()
+    base["mode"]["param"]["nmat"] = base["mode"]["param"].pop("Nmat")
+    with pytest.raises(ValueError, match="Nmat"):
+        ts.preflight(base, {"run_eliashberg": True})
+
+
+def test_resume_with_only_shape_key_case_changed(monkeypatch, tmp_path):
+    """CellShape / SubShape are case-insensitive keys, so a resume whose
+    input differs from the original only in their spelling is the same
+    sweep (#306): same fingerprint, no rerun."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    base["mode"]["param"]["SubShape"] = [1, 1, 1]
+    ts.run(base, base_dir=str(tmp_path))
+    mixed = copy.deepcopy(base)
+    param = mixed["mode"]["param"]
+    param["cellshape"] = param.pop("CellShape")
+    param["SUBSHAPE"] = param.pop("SubShape")
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    rows = ts.run(mixed, base_dir=str(tmp_path), resume=True)
+    assert calls["flex"] == [] and calls["eli"] == []
+    assert [r["status"] for r in rows] == ["ok", "ok"]
+    # the caller's dict keeps its spelling
+    assert "cellshape" in mixed["mode"]["param"]
+
+
+def test_duplicate_shape_spelling_refused_before_output(monkeypatch, tmp_path):
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    base["mode"]["param"]["cellshape"] = [2, 2, 1]
+    with pytest.raises(ValueError, match="more than once"):
+        ts.run(base, base_dir=str(tmp_path))
+    assert not (tmp_path / "sweep").exists()
+    assert calls["flex"] == [] and calls["eli"] == []
+
+
+def test_config_fingerprint_shape_key_case(tmp_path):
+    base = _valid_base()
+    base["mode"]["param"]["SubShape"] = [1, 1, 1]
+    mixed = copy.deepcopy(base)
+    param = mixed["mode"]["param"]
+    param["cellshape"] = param.pop("CellShape")
+    param["SUBSHAPE"] = param.pop("SubShape")
+    assert (ts.config_fingerprint(mixed, False, base_dir=str(tmp_path))
+            == ts.config_fingerprint(base, False, base_dir=str(tmp_path)))
+    base["mode"]["param"]["cellshape"] = [2, 2, 1]
+    with pytest.raises(ValueError, match="more than once"):
+        ts.config_fingerprint(base, False, base_dir=str(tmp_path))
+
+
+def test_resume_with_hf_double_counting(tmp_path):
+    """A Hartree-Fock FLEX ladder with the double-counting correction,
+    interrupted after its first rung: the resumed rung starts from the first
+    rung's static part, which has the same T = 0 reference, unchanged."""
+    from unittest import mock
+    import hwave.qlms
+    from hwave.solver import flex_mixing
+    from tests import test_flex_hf_ir as ir
+    d = str(tmp_path)
+    base = ir.TestIrHfTsweep()._base(d, {
+        "matsubara_basis": "uniform", "flex_hf_double_counting": "fll_noninteracting"})
+    base["mode"]["param"].pop("Matsubara_Basis")
+    base["mode"]["param"]["longitudinal_bond_channels"] = False
+    real, calls = hwave.qlms.run, []
+
+    def interrupted(*args, **kw):
+        calls.append(1)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        return real(*args, **kw)
+    with mock.patch.object(hwave.qlms, "run", interrupted):
+        with pytest.raises(KeyboardInterrupt):
+            ts.run(copy.deepcopy(base), base_dir=d)
+    assert len(calls) == 2
+
+    starts = []
+
+    class Recorded(flex_mixing.SplitState):
+        def __init__(self, *args, **kw):
+            super().__init__(*args, **kw)
+            starts.append(np.array(self.static))
+    with mock.patch.object(flex_mixing, "SplitState", Recorded):
+        rows = ts.run(copy.deepcopy(base), base_dir=d, resume=True)
+    assert [r["status"] for r in rows] == ["ok", "ok"]
+    archives = []
+    for rung in ("000_T0.5", "001_T0.4"):
+        with np.load(os.path.join(d, "sweep", rung, "output", "sigma.npz")) as z:
+            archives.append({k: z[k] for k in z.files})
+    first, second = archives
+    assert str(first["hf_double_counting"]) == "fll_noninteracting"
+    assert np.max(np.abs(first["sigma_static"])) > 1e-6
+    np.testing.assert_array_equal(starts[0], first["sigma_static"])
+    np.testing.assert_array_equal(second["sigma_hf_dc"], first["sigma_hf_dc"])

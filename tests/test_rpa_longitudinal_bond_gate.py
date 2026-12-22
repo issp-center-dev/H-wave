@@ -11,7 +11,7 @@ import numpy as np
 
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as rpa_mod
-from tests.isolated_trace import run_isolated
+from tests.isolated_trace import run_isolated, start_tracing
 
 _IN = "tests/rpa/input_2orb"
 
@@ -145,6 +145,7 @@ class TestGatePrerequisites(unittest.TestCase):
         cases = [
             ({}, {"CoulombInter": "onsite_inter.dat"}, _IN, "declared off-site"),
             ({"SubShape": [2, 1, 1]}, None, _IN, "sublattice"),
+            ({"SubShape": [2, 1, 1]}, None, _IN, "SubShape = [1, 1, 1]"),
         ]
         for extra, inter, path, fragment in cases:
             with self.subTest(fragment=fragment):
@@ -383,7 +384,7 @@ class TestGatePreflight(unittest.TestCase):
         self.assertEqual(est["ND"], ND)
         self.assertAlmostEqual(est["peak_solve"], 1.25 * (5 + 2) * U)
         prep = 16 * nvol * (ND ** 2 + 4 * P * (nmat + 2))
-        pair = 16 * nvol * (2 * ND ** 2 + 3 * nmat * P ** 2 + 2 * nmat * P + 8 * P)
+        pair = 16 * nvol * (2 * ND ** 2 + 5 * nmat * P + 4 * P ** 2 + 8 * P)
         self.assertAlmostEqual(est["bubble_bytes"], 1.25 * max(prep, pair))
         self.assertAlmostEqual(est["peak"], max(est["bubble_bytes"], est["peak_solve"]))
         self.assertEqual(est["cap_bytes"], 1e6 * 1024 ** 3)
@@ -866,7 +867,7 @@ def _traced_bond_pipeline(out_dir):
                                     s.norb, nx, ny, nz)
     S0 = S0.reshape(nvol, nd, nd)
     C0 = C0.reshape(nvol, nd, nd)
-    tracemalloc.start()
+    start_tracing()
     try:
         res = s._run_longitudinal_bond_pipeline(s.green0, s.green0_tail, 0.5, topo, S0, C0)
         _, peak = tracemalloc.get_traced_memory()

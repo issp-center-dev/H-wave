@@ -27,8 +27,6 @@ metadata.
 import contextlib
 import contextvars
 import dataclasses
-import math
-import numbers
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -38,7 +36,7 @@ from typing import Callable, Optional
 import numpy as np
 
 from hwave.results._frozen import _freeze
-from hwave.results.errors import ResultsError
+from hwave.results.errors import ResultsError, UnsupportedLayoutError
 from hwave.results.chi import _LAYOUTS, read_chi0q, read_chiq, read_spin_charge
 from hwave.results.flex import read_bond_archive_summary, read_flex_green, read_flex_sigma
 from hwave.results.pairing import read_pairing_eigenvalues, read_pairing_gap
@@ -88,8 +86,9 @@ DIM_PREFIX = "dim_"
 ROLE_MASK = "mask"
 
 #: the order options each entry takes (the keys of ``order_options``)
-_ORDER_OPTIONS_BY_ENTRY = {"uhfr_order": ("site_positions", "lattice_shape"),
-                           "uhfk_order": ("site_of_orbital", "site_positions")}
+_ORDER_OPTIONS_BY_ENTRY = {"uhfr_order": ("site_positions", "lattice_shape", "order_floor"),
+                           "uhfk_order": ("site_of_orbital", "site_positions",
+                                          "order_floor")}
 
 
 def _freeze_fields(obj, names):
@@ -347,22 +346,6 @@ def entry_output_keys(entry, run):
     return keys
 
 
-def _flex_steps_mirror(value):
-    """The SCF steps a FLEX run without its two switches takes from
-    ``IterationMax`` (``int()`` of it, status.py ``_flex_steps``), or None
-    when the reader would refuse the value."""
-    if isinstance(value, bool) or (isinstance(value, numbers.Real)
-                                   and math.isfinite(value) and value >= 0):
-        return int(value)
-    if isinstance(value, str):
-        try:
-            steps = int(value)
-        except ValueError:
-            return None
-        return steps if steps >= 0 else None
-    return None
-
-
 def _flex_status_reads_archives(run):
     """Whether ``read_scf_status`` of the FLEX ``run`` may read its archives:
     False only when it certainly returns before them, i.e. zero SCF steps
@@ -385,10 +368,10 @@ def _flex_status_reads_archives(run):
     if status is not None:
         return status.iterations != 0
     try:
-        steps = _flex_steps_mirror(run.param("IterationMax"))
+        steps, _, _ = _status._flex_steps(run)
     except ResultsError:
         return True
-    return steps is None or steps != 0
+    return steps != 0
 
 
 def _plain_fields(result, skip=("source", "meta")):
@@ -582,6 +565,9 @@ def _extract_order(entry, run, op, args):
     if isinstance(op.meta.get("geometry"), (str, Path)):
         # UHFk: the Geometry file gives the orbital centres
         sources.append(op.meta["geometry"])
+    if "order_floor_residual_file" in op.meta:
+        # the convergence record whose residual gives the default order floor
+        sources.append(op.meta["order_floor_residual_file"])
     return _extracted(entry, run, rows, fields=fields, sources=sources,
                       meta=op.meta, reader_args=args, notes=notes,
                       legacy_notes=op.meta.get("legacy_notes") or ())
@@ -779,10 +765,24 @@ def _legacy_notes(meta):
 # ---------------------------------------------------------------------------
 # RPA and FLEX extractors
 
+def _refuse_compact(sus):
+    """The export dims of a susceptibility fix four orbital legs; a compact
+    pair-space block (#394) has none, and is never padded with zeros."""
+    if sus.meta.get("chi_orbital_layout") == "pairs":
+        raise UnsupportedLayoutError(
+            "{}: a compact pair-space archive cannot be exported as a {} entry (its "
+            "orbital legs are a pair list, not four orbital axes); write the full "
+            "susceptibilities with [file.output] chi_full = true, or export "
+            "spin_charge".format(sus.source, sus.kind), path=sus.source,
+            hint="rerun with [file.output] chi_full = true")
+    return sus
+
+
 def _extract_sus(name, reader, run, options):
     entry = _BY_NAME[name]
     args = {"legacy": bool(options.legacy)}
     sus = _read(reader, run, **args)
+    _read(_refuse_compact, sus)
     dims, dims_note = _sus_dims(sus)
     rows = _Rows(entry)
     rows.add("values", sus.values, dims=dims)
@@ -855,10 +855,15 @@ def _extract_flex_sigma(run, options):
     if sigma.sigma_static is not None:
         rows.add("sigma_static", sigma.sigma_static,
                  dims=_static_dims(sigma.sigma_static, sigma.sigma))
+    if sigma.sigma_hf_dc is not None:
+        rows.add("sigma_hf_dc", sigma.sigma_hf_dc,
+                 dims=_static_dims(sigma.sigma_hf_dc, sigma.sigma))
     fields, notes = _axes_rows(rows, sigma.freq, sigma.q)
     fields.update(convention=sigma.convention, cell_shape=sigma.cell_shape,
                   spin_orbital=sigma.spin_orbital,
                   index_convention=sigma.index_convention)
+    if sigma.hf_double_counting is not None:
+        fields["hf_double_counting"] = sigma.hf_double_counting
     sources = [sigma.source]
     if sigma.meta.get("green") is not None:
         sources.append(Path(sigma.meta["green"]))
@@ -1186,7 +1191,11 @@ REGISTRY = (
             _a("sigma_static", ["block", "freq_static", "q", "o1", "o2"], "energy",
                optional=True,
                description="the static part of the self-energy (dims by its stored "
-                           "shape)")) + _freq() + _QGRID,
+                           "shape)"),
+            _a("sigma_hf_dc", ["block", "freq_static", "q", "o1", "o2"], "energy",
+               optional=True,
+               description="the double-counting self-energy subtracted from the "
+                           "Hartree-Fock term to form sigma_static (its dims)")) + _freq() + _QGRID,
            _FREQ_UNITS, extract=_extract_flex_sigma),
     _entry("bond_archive", "read_bond_archive_summary", ("FLEX",), ["longitudinal_bond"],
            (_a("delta_r", ["channel", "basis"], "lattice_vectors",

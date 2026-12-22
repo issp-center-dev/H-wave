@@ -1631,11 +1631,11 @@ def shell_rows(compiled, topo, cell):
 #: spectral_shift unset) fits the default cap, 0.8 x the host memory
 _ENVELOPE = (
     ("sz_packed", "S_z-packed layout (S_z-conserving input: Zeeman, no SOC, no PairLift)", (
-        (64, ((1, 9, 64, 8192, 45.5), (2, 9, 32, 2048, 35.9), (2, 5, 64, 512, 36.4))),
-        (256, ((1, 9, 64, 32768, 180.5), (2, 9, 32, 8192, 137.2), (2, 5, 64, 2048, 137.7))))),
+        (64, ((1, 9, 64, 16384, 40.6), (2, 9, 32, 16384, 42.2), (2, 5, 64, 4096, 42.8))),
+        (256, ((1, 9, 64, 65536, 160.6), (2, 9, 32, 65536, 162.2), (2, 5, 64, 16384, 162.8))))),
     ("dense", "dense layout (S_z broken by SOC or PairLift)", (
-        (64, ((1, 9, 64, 8192, 46.3), (2, 9, 32, 2048, 38.9), (2, 5, 64, 512, 40.1))),
-        (256, ((1, 9, 64, 32768, 181.3), (2, 9, 32, 8192, 140.1), (2, 5, 64, 2048, 141.4))))),
+        (64, ((1, 9, 64, 16384, 41.3), (2, 9, 32, 16384, 45.2), (2, 5, 64, 4096, 46.4))),
+        (256, ((1, 9, 64, 65536, 161.3), (2, 9, 32, 65536, 165.2), (2, 5, 64, 16384, 166.4))))),
 )
 _ENVELOPE_PATH = "hwave_sc static, CPU"
 _ENVELOPE_NOTE = ("  (the largest power-of-two Nmat whose estimated peak fits the default cap, "
@@ -1985,10 +1985,9 @@ def small_array_bound(caps):
 
 
 def _pair_block_bytes(nmat, nvol, P):
-    """The bond bubble's per-shift workspace (bytes): per k point its
+    """The all-frequency bond bubble's per-shift workspace (bytes): per k point its
     P^2-sized and P-sized frequency-grid buffers
-    (bubble.BOND_BUBBLE_N4_BUFFERS and BOND_BUBBLE_N2_BUFFERS, the counts the
-    bubble's memory contract and sc's estimator use) plus 8 P per-k
+    (bubble.BOND_BUBBLE_N4_BUFFERS and BOND_BUBBLE_N2_BUFFERS) plus 8 P per-k
     temporaries; the same on the host and on the device."""
     return _ENTRY * nvol * (bubble.BOND_BUBBLE_N4_BUFFERS * nmat * P * P
                             + bubble.BOND_BUBBLE_N2_BUFFERS * nmat * P + 8 * P)
@@ -2025,6 +2024,7 @@ def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layou
     dense_full = _ENTRY * nvol * ND * ND                    # one dense (nvol, ND, ND) array
     P = nd * nd
     pair_block = _pair_block_bytes(nmat, nvol, P)
+    static_pair_block = bubble.static_bond_workspace_bytes(nmat, nvol, P)
     dress = 7 * _ENTRY * dress_capacity * nvol * S
     if static_svd_only:
         dress = _static_svd_bytes(nvol, ND, S)
@@ -2032,7 +2032,7 @@ def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layou
     if "chi_static" in consumers:
         rows += [("chi_static", "chibar_static", full),
                  ("chi_static", "bubble_static_temp", dense_full),
-                 ("chi_static", "bubble_pair_block", pair_block),
+                 ("chi_static", "bubble_pair_block", static_pair_block),
                  ("chi_static", "dress_batch", dress), ("chi_static", "chi_static", full)]
     if "chi_dynamic" in consumers:
         rows += [("chi_dynamic", "chibar", _ENTRY * nmat * nvol * S)]
@@ -2045,7 +2045,7 @@ def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layou
     if "pairing_static" in consumers:
         rows += [("pairing_static", "chibar_static", full),
                  ("pairing_static", "bubble_static_temp", dense_full),
-                 ("pairing_static", "bubble_pair_block", pair_block),
+                 ("pairing_static", "bubble_pair_block", static_pair_block),
                  ("pairing_static", "chi_static", full),
                  ("pairing_static", "dress_batch", dress), ("pairing_static", "v_bare", full),
                  ("pairing_static", "v_fluct", full),
@@ -2213,9 +2213,9 @@ _STATIC_PHASES = frozenset(("green_static", "g2_static", "kernel_static"))
 #: the scaling sentence of the static path's over-cap refusal (the rows of
 #: _plan_rows for pairing_static and of static_so_bond_rows)
 _STATIC_SCALING = (
-    "Memory grows as Nmat · nvol · norb_phys⁴ (the bubble's per-shift workspace) and "
-    "Nmat · nvol · norb_phys² (the Green function); independent of Nmat, as nvol · B² · "
-    "norb_phys⁴ (the vertex arrays and the kernel workspace); the eigensolver rows grow "
+    "Memory grows as Nmat · nvol · norb_phys² for the Green function and its transforms. "
+    "The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, "
+    "independent of Nmat. The eigensolver rows grow "
     "with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times "
     "num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with "
     "max_iter for the power iteration, and they depend on the layout and spectral_shift.")
@@ -2234,8 +2234,7 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     ----------
     nmat : int
         The Green function's Matsubara count, a positive even integer
-        (static plans keep it: the bubble's per-shift pair block scales with
-        it).
+        (static plans keep it for the Green function and its transforms).
     nvol, B, nd : int
         k points, bond channels and ``nd = 2 * norb_phys``.
     consumers : iterable of str
@@ -2351,10 +2350,11 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     (:data:`DEVICE_OVER_REMEDY`).
 
     Rows (16 bytes per complex entry): ``gamma_b = 16 nvol ND^2``
-    (resident); the per-shift ``bubble_pair_block = 16 nvol (3 nmat P^2 +
-    3 nmat P + 8 P)`` (``P = nd^2``; the 3s are
-    ``bubble.BOND_BUBBLE_N4_BUFFERS`` and ``BOND_BUBBLE_N2_BUFFERS``) in
-    every bubble or pairing phase; ``chi_static``: the static bubble
+    (resident). With ``P = nd^2``, the per-shift ``bubble_pair_block`` is
+    ``16 nvol (5 nmat P + 4 P^2 + 8 P)`` for ``chi_static`` and
+    ``pairing_static`` (only the Green buffers scale with ``nmat``) and
+    ``16 nvol (3 nmat P^2 + 3 nmat P + 8 P)`` for the all-frequency
+    bubble, including FLEX and its archive. ``chi_static``: the static bubble
     output and its temporary, ``chi_static``; ``chi_dynamic``: the store
     slot ``chibar = 16 nmat nvol ND^2`` (and ``chi`` with ``keep_chi``);
     ``dress_batch = 7 * 16 dress_capacity nvol ND^2`` in every phase that

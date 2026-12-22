@@ -302,6 +302,10 @@ class TestStatusFileValues(_StatusFile):
     def test_unknown_key(self):
         self.refused(status_text(extra=(("comment", "x"),)), "comment")
 
+    def test_causality_value_is_a_flex_key(self):
+        self.refused(status_text(extra=(("sigma_max_im_eigenvalue", "-0.5"),)),
+                     "sigma_max_im_eigenvalue")
+
     def test_other_version(self):
         for version in ("2", "1.0", "", "one"):
             with self.subTest(version=version):
@@ -818,38 +822,29 @@ class TestFlexZeroSteps(unittest.TestCase):
         for key in ("chi0q", "longitudinal_bond", "chiq_s", "green", "energy"):
             require_scf_steps(run, key)
 
-    def test_zero_step_coercion(self):
-        # without flex_hartree_fock and longitudinal_bond_channels FLEX takes
-        # int(IterationMax)
-        for written, shown in (("0.5", "0.5"), ("false", "false"), ("0", "0"),
-                               ('"0"', '"0"'), ('" 0 "', '" 0 "')):
-            with self.subTest(value=written):
-                run = self._run("IterationMax = {}".format(written))
+    def test_iteration_max_rule(self):
+        # the rule of the solver (flex.py _parse_phase_b_keys), with and
+        # without the switches: an integer >= 0, not a bool
+        for switch in ("", self.PHASE_B):
+            for key in ("IterationMax", "iterationmax"):
+                for written in ("0.5", "true", "false", "2.0", "nan", "-1", '"0"', '"2"',
+                                '"many"', '""'):
+                    with self.subTest(switch=switch, key=key, value=written):
+                        run = self._run("{}{} = {}".format(switch, key, written))
+                        with self.assertRaises(UnsupportedLayoutError) as cm:
+                            require_scf_steps(run, "green")
+                        self.assertIn("IterationMax = {} in ".format(written),
+                                      str(cm.exception))
+                        self.assertIn("requires an integer >= 0", str(cm.exception))
+                        with self.assertRaises(UnsupportedLayoutError):
+                            read_scf_status(run)
+        for key in ("IterationMax", "iterationmax"):
+            with self.subTest(key=key):
                 with self.assertRaises(MissingOutputError) as cm:
-                    require_scf_steps(run, "chiq_s")
-                self.assertIn("IterationMax = {} ".format(shown), str(cm.exception))
-                self.assertIn("IterationMax = {} performs".format(shown),
-                              cm.exception.hint)
-        for written in ("-1", '"many"', "-0.5", '"-1"', '"2.0"', '""'):
-            with self.subTest(value=written):
-                run = self._run("IterationMax = {}".format(written))
-                with self.assertRaises(UnsupportedLayoutError) as cm:
-                    require_scf_steps(run, "chiq_s")
-                self.assertIn("IterationMax", str(cm.exception))
-        # a string is converted with int(), as FLEX does ("2" runs 2 steps);
-        # one int() refuses stops the solver before any output
-        with self.assertRaisesRegex(UnsupportedLayoutError, r"int\(\)"):
-            require_scf_steps(self._run('IterationMax = "many"'), "chiq_s")
-        for written in ("1.5", "true", "3", '"2"', '"+3"'):
-            require_scf_steps(self._run("IterationMax = {}".format(written)), "chiq_s")
+                    require_scf_steps(self._run(key + " = 0"), "chiq_s")
+                self.assertIn("IterationMax = 0 performs", cm.exception.hint)
+                require_scf_steps(self._run(key + " = 3"), "chiq_s")
         require_scf_steps(self._run(""), "chiq_s")                # the default 100
-        # with them, the pre-parser rule: an integer >= 0, not a bool
-        for written in ("0.5", "true", "false", '"0"', "-1", "2.0"):
-            with self.subTest(phase_b=written):
-                run = self._run(self.PHASE_B + "IterationMax = {}".format(written))
-                with self.assertRaises(UnsupportedLayoutError) as cm:
-                    require_scf_steps(run, "green")
-                self.assertIn("IterationMax", str(cm.exception))
         run = self._run(self.PHASE_B + "IterationMax = 0")
         require_scf_steps(run, "green")
         with self.assertRaises(MissingOutputError):
@@ -1217,6 +1212,58 @@ class TestFlexStatusFile(unittest.TestCase):
         self.assertTrue((toml.parent / "output" / "scf_status.dat").is_file())
         st = read_scf_status(toml)
         self.assertEqual(st.source_kind, "flex_archive")
+
+    def test_causality_value(self):
+        # written by every run with at least one map, in the meta of the status
+        for name in ("flex_2orb_reduced", "flex_bond", "so_flex"):
+            with self.subTest(name):
+                toml = fixture(name).resolve()
+                table = (toml.parent / "output" / "scf_status.dat").read_text()
+                self.assertRegex(table, r"(?m)^sigma_max_im_eigenvalue = -")
+                value = read_scf_status(toml).meta["sigma_max_im_eigenvalue"]
+                self.assertIsInstance(value, float)
+                self.assertIn("sigma_max_im_eigenvalue = {!r}\n".format(value), table)
+
+    def test_causality_value_absent(self):
+        # a run of zero maps has none; a file of an older version, which has
+        # none after steps either, still reads
+        for name in ("flex_1orb_zero_steps", "flex_bond_zero_steps"):
+            with self.subTest(name):
+                toml = fixture(name)
+                self.assertNotIn("sigma_max_im", (
+                    toml.parent / "output" / "scf_status.dat").read_text())
+                self.assertNotIn("sigma_max_im_eigenvalue", read_scf_status(toml).meta)
+        for name in ("flex_2orb_reduced", "flex_bond"):
+            with self.subTest(name):
+                toml = copy_fixture(name)
+                path = toml.parent / "output" / "scf_status.dat"
+                new = read_scf_status(toml)
+                path.write_text("".join(
+                    line for line in path.read_text().splitlines(True)
+                    if not line.startswith("sigma_max_im_eigenvalue")))
+                old = read_scf_status(toml)
+                self.assertNotIn("sigma_max_im_eigenvalue", old.meta)
+                self.assertEqual((old.status, old.iterations, old.residual),
+                                 (new.status, new.iterations, new.residual))
+
+    def test_causality_value_checked(self):
+        toml = copy_fixture("flex_2orb_reduced")
+        _set_status(toml, sigma_max_im_eigenvalue="0.25")
+        self.assertEqual(read_scf_status(toml).meta["sigma_max_im_eigenvalue"], 0.25)
+        # nan: the solver could not evaluate it
+        _set_status(toml, sigma_max_im_eigenvalue="nan")
+        self.assertTrue(math.isnan(read_scf_status(toml).meta["sigma_max_im_eigenvalue"]))
+        for bad in ("large", "inf", "-inf"):
+            _set_status(toml, sigma_max_im_eigenvalue=bad)
+            with self.subTest(bad), \
+                    self.assertRaisesRegex(UnsupportedLayoutError, "sigma_max_im_eigenvalue"):
+                read_scf_status(toml)
+        # no map, no self-energy to evaluate
+        toml = copy_fixture("flex_1orb_zero_steps")
+        with open(toml.parent / "output" / "scf_status.dat", "a") as f:
+            f.write("sigma_max_im_eigenvalue = -0.5\n")
+        with self.assertRaisesRegex(UnsupportedLayoutError, "sigma_max_im_eigenvalue"):
+            read_scf_status(toml)
 
     def test_flex_status_file_matches_archive(self):
         # the residual of the file is bitwise the one of the final_state record

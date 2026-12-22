@@ -103,7 +103,10 @@
     - FLEX: ``read_flex_green``\ と\ ``read_flex_sigma``\ はグリーン関数と
       自己エネルギーを読み込み、\ ``read_bond_archive_summary``\ は
       ``longitudinal_bond``\ アーカイブの内容をヘッダから要約します。
-      ``read_scf_status``\ と\ ``read_energy``\ も FLEX の計算に使えます。
+      ``read_scf_status``\ と\ ``read_energy``\ も FLEX の計算に使えます。IR ノード上の
+      まま書き出した FLEX のファイル（\ ``write_densified = false``\ ）は、密評価した出力を
+      書き出すよう促すメッセージとともに拒否されます。IR 基底上の Hartree-Fock 計算が
+      密評価して書き出した分割形式の\ ``sigma.npz``\ は、一様グリッドのものと同様に読みます。
     - ``hwave_sc``\ : ``read_pairing_eigenvalues``\ は固有値ファイルを、
       ``read_pairing_gap``\ はギャップ（\ ``gap.dat``\ 、オンサイトの相互作用の
       スピン軌道の計算では\ ``gap.npz``\ 、動的な計算では\ ``gap_dynamic.npz``\ ）を
@@ -195,7 +198,9 @@
       異なるステータスファイルを拒否し、\ ``flex_hartree_fock``\ または
       ``longitudinal_bond_channels``\ を使う計算ではアーカイブと食い違うものも拒否します。
       ``T``\ 、\ ``U``\ 、フィリングの変更は検出せず、通常の計算には照合できるアーカイブが
-      ありません。
+      ありません。収束した解が非因果的で物理的でないこともあり、そのときは
+      ``meta["sigma_max_im_eigenvalue"]``\ が丸め誤差を超えて正になります（\ :ref:`flex_causality`\ を参照）。
+      評価できなかった場合は NaN で、ファイルに記録がない場合このキーはありません。
     - **静的 RPA 極を越えた場合。** 収束したという状態は、その状態が安定であることを
       意味しません。最終反復が静的 RPA 極を越えたサイト上の FLEX 計算と、極のチェックを
       持つ\ ``hwave_sc``\ の計算は出力に印を付け（\ :ref:`bond_rpa_pole`\ ）、そのとき読み込み
@@ -207,6 +212,19 @@
       ``meta``\ に読み込まず、\ ``read_scf_status``\ は極を報告せず、通常の RPA ソルバには
       チェックがありません。極より下の出力とこのチェック以前の出力にはこれらのキーは
       ありません。そのような点を\ :math:`T_c`\ や相境界の解析に使わないでください。
+    - **コンパクトな FLEX アーカイブ。** 同一サイトのペア空間で解いた general FLEX の
+      計算（\ :ref:`flex_pair_space`\ ）は、感受率を同一サイトのペアのブロックだけで
+      書き出します（\ :ref:`rpa_chiq_pair_space`\ ）。このとき\ ``read_chi0q``\ はその
+      ブロック（\ ``values``\ の形状は\ ``(nfreq, nq, n, n)``\ ）を返し、
+      ``meta["chi_orbital_layout"] = "pairs"``\ 、\ ``meta["pair_index"]``\ （各行・列の
+      軌道ペア）、\ ``meta["pair_site_labels"]``\ 、\ ``meta["pair_note"]``\ （ブロックの
+      1行の説明）を設定し、\ ``nd``\ は\ :math:`|P|`\ です。\ ``read_spin_charge``\ は
+      最初の3つのキーを持ちます。密度のペア\ :math:`(a, a)`\ は常にブロックに含まれるので、
+      スピンと電荷の感受率、\ ``chi_peak``\ 、\ ``q_path``\ 、\ ``on_grid``\ 、スキャンは
+      全レイアウトの場合と同じです。ブロックをゼロで埋めることはしません。4本の軌道脚を
+      必要とする\ ``density_block``\ と\ ``chi0q``\ ・\ ``chiq``\ のエクスポートは、FLEX
+      計算を\ ``[file.output] chi_full = true``\ でやり直すよう促して、コンパクトな
+      アーカイブを拒否します（\ ``spin_charge``\ のエクスポートは動作します）。
     - **古いファイルと特別な計算。** 規約の情報を持たない古い H-wave のファイルは
       ヒントつきで拒否されます。\ ``legacy=True``\ を指定すると、明示した仮定のもとで
       読み込み、その仮定を\ ``meta["legacy_notes"]``\ に記録します。\ ``hwave_sc``\ が
@@ -224,14 +242,20 @@
       読みます。\ ``legacy=True``\ が必要な FLEX のファイルは、それを受け付ける
       そのファイルの読み込み関数（例えばスキーマ 2 のボンドアーカイブでは
       ``read_bond_archive_summary``\ ）を示すヒントつきで拒否されます。
-    - **hwave_sc のキーの大文字・小文字。** ``hwave_sc``\ の読み込み関数は
-      ``[mode.param]``\ のキー\ ``T``\ 、\ ``Nmat``\ 、\ ``CellShape``\ 、
-      ``SubShape``\ を、\ ``hwave_sc``\ と同じくこの表記どおりに参照します。
+    - **hwave_sc のキーの大文字・小文字。** ``hwave_sc``\ 、\ ``hwave.results``\ 、
+      ``hwave_tsweep``\ は\ ``[mode.param]``\ のキー\ ``CellShape``\ と\ ``SubShape``\ を
+      大文字・小文字を区別せずに読みます（\ ``hwave_sc``\ と\ ``hwave_tsweep``\ は、
+      どちらかを表記を変えて二度書いたファイルを拒否し、\ ``hwave_sc``\ の計算を読む
+      ``hwave.results``\ も、入力ファイルを示す\ ``UnsupportedLayoutError``\ で拒否します）。\ ``hwave.results``\ の\ ``hwave_sc``\ 用の読み込み関数は
+      ``[mode.param]``\ のキー\ ``T``\ と\ ``Nmat``\ を、\ ``hwave_sc``\ と同じくこの
+      表記どおりに参照します（\ ``hwave_sc``\ は\ ``filling``\ も表記どおりに読み、
+      ``hwave_tsweep``\ の事前検査も同様です）。
       ``[eliashberg]``\ のキーも表記どおりに参照しますが、スピン軌道の計算では
       大文字・小文字を区別しません。表記の異なるキーは\ ``hwave_sc``\ と同じく
       使われず、\ ``run.meta["ignored_keys"]``\ に記録されるかエラーで示されます。
       ソルバーのないモード（\ ``mode = "SC"``\ など。読むのは\ ``hwave_sc``\ だけです）
-      では\ ``run.param``\ も同じ規則に従います。ソルバーのモードでは、ソルバーと同じく
+      では\ ``run.param``\ も同じ規則に従います（\ ``CellShape``\ と\ ``SubShape``\ は例外で、
+      ``run.param``\ はどのモードでも大文字・小文字を区別しません）。ソルバーのモードでは、ソルバーと同じく
       大文字・小文字を区別しません。
       一つのキーを表記を変えて二度書いた入力（例えば\ ``T``\ と\ ``t``\ の両方）は、
       その最後のものだけを書いた入力と区別できません。そのような入力は避けてください。

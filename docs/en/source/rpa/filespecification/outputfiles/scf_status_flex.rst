@@ -8,7 +8,9 @@ scf_status (FLEX)
 The convergence status of the self-consistent (SCF) loop of a FLEX run:
 whether it converged, the last residual, the convergence threshold and the
 number of steps. It is the same file, in the same format (version 1), as
-the one written by the UHF solvers (see :ref:`subsec:scf_status_uhfk.dat`).
+the one written by the UHF solvers (see :ref:`subsec:scf_status_uhfk.dat`),
+with one additional line, ``sigma_max_im_eigenvalue``, that tells whether
+the final self-energy is causal.
 The file is written by default as ``scf_status.dat`` in the output
 directory, after every other result file of the run, and also when the
 loop did not converge. A save that fails part-way (for example a full disk)
@@ -17,8 +19,9 @@ therefore leaves no new status file. Its name is set by the keyword ``scf_status
 not self-consistent and does not write this file.
 
 An example of the file is shown as follows (the FLEX tutorial
-``docs/tutorial/Hubbard/FLEX/1orb``; the last digits of ``residual`` can
-differ between platforms and NumPy versions).
+``docs/tutorial/Hubbard/FLEX/1orb``; the last digits of ``residual`` and
+``sigma_max_im_eigenvalue`` can differ between platforms and NumPy
+versions).
 
 ::
 
@@ -31,6 +34,7 @@ differ between platforms and NumPy versions).
     iteration_max = 100
     residual_definition = relative_frobenius:flex_sigma
     note =
+    sigma_max_im_eigenvalue = -0.05508510078822832
 
 File format
 ^^^^^^^^^^^
@@ -57,6 +61,10 @@ space and the newline (for example ``note =`` in an ordinary run).
 -  ``residual_definition = [residual_definition]``
 
 -  ``note = [note]``
+
+-  ``sigma_max_im_eigenvalue = [sigma_max_im_eigenvalue]`` (absent when no
+   SCF step was performed, and in the files of versions that did not write
+   it)
 
 Parameters
 ^^^^^^^^^^
@@ -124,11 +132,22 @@ Parameters
    **Description :**
    Empty for an ordinary run. Otherwise one of:
 
-   - ``no SCF step performed``: ``IterationMax`` gives no step (zero steps,
-     see below);
+   - ``no SCF step performed``: ``IterationMax = 0`` (see below);
    - ``residual not finite after step <n>``: the residual of the last
      completed step ``<n>`` was NaN or infinite; ``residual`` is then
      ``nan`` and ``converged`` is ``false``.
+
+-  ``[sigma_max_im_eigenvalue]``
+
+   **Type :**
+   Float (Python ``repr`` of the value, full precision), or ``nan``
+
+   **Description :**
+   The largest eigenvalue of
+   :math:`[\Sigma(\mathbf{k}, i\omega_n) - \Sigma(\mathbf{k}, i\omega_n)^\dagger]/2i`
+   over the spin blocks, :math:`\mathbf{k}` and the positive Matsubara
+   frequencies of the final self-energy, in the energy unit of the input.
+   ``nan`` when it could not be evaluated. See :ref:`flex_causality`.
 
 The residual and the convergence rule
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -159,6 +178,55 @@ steps** in which all three residuals are below ``eps``. The status file
 records the outcome (``converged``), not this count, so a run that stops at
 ``IterationMax`` with ``residual < eps`` can still be ``converged = false``:
 this is valid, and the file is not inconsistent.
+On the IR basis (``matsubara_basis = "ir"``) the three residuals are taken
+over the sparse IR nodes, which count evenly, instead of the ``Nmat``
+uniform frequencies, so the same ``eps`` is not the same criterion as on
+the uniform grid.
+
+.. _flex_causality:
+
+Causality of the final self-energy
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The self-energy of a physical solution is causal: no eigenvalue of
+:math:`[\Sigma(\mathbf{k}, i\omega_n) - \Sigma(\mathbf{k}, i\omega_n)^\dagger]/2i`
+is positive at :math:`\omega_n > 0`. The FLEX equations also have
+self-consistent solutions that violate this condition, and the loop can
+converge to one of them; ``converged`` and ``residual`` do not show it.
+Every run with at least one SCF step, converged or not, therefore writes the
+largest of these eigenvalues as ``sigma_max_im_eigenvalue``:
+
+-  **Negative or zero**: causal. The value is close to zero in many correct
+   runs, because the maximum is usually reached near the largest frequency of
+   the grid, where the self-energy is small; it does not measure how good the
+   solution is.
+
+-  **Positive (beyond rounding)**: the solution is not causal and therefore not physical. The
+   run logs one WARNING when the value exceeds :math:`10^{-8}` of the
+   largest :math:`|\Sigma|` at the positive frequencies (with
+   ``flex_hartree_fock``, of its frequency-dependent part); a smaller positive
+   value is rounding. No result is changed and all files are written, but
+   they should not be used. A run that stopped before convergence can also
+   be in a transient that later iterations leave.
+
+-  ``nan``: the value could not be evaluated, or the self-energy is not
+   finite. The run logs a WARNING.
+
+To reach the causal solution, start from the causal solution at a higher
+temperature (``sigma_init``) and lower the temperature in steps, checking the
+value at every step. If the run used ``mixing_scheme = "anderson"``,
+``"linear"`` may also avoid the non-causal solution, but it is no guarantee:
+from :math:`\Sigma = 0` at strong coupling and low temperature linear mixing
+can end on one as well. Which solution such a start reaches depends on
+``Mix`` irregularly; a smaller ``Mix`` is not safer. With few Matsubara
+frequencies, a ``coeff_tail`` other than ``0.0`` (the default) or ``1.0`` can
+make the solution itself non-causal; the remedy is then one of these two
+values.
+
+On the IR basis the value is taken on the sampling nodes, where the
+self-energy is computed, and not on the uniform grid of ``sigma.npz``. The
+static (Hartree-Fock) part of the self-energy is Hermitian and does not
+contribute.
 
 Invariants
 ^^^^^^^^^^
@@ -175,17 +243,16 @@ Invariants
    ``flex_hartree_fock`` or ``longitudinal_bond_channels`` (three
    consecutive steps are needed).
 
--  If ``iterations = 0``, then ``converged = false`` and ``residual = nan``.
+-  If ``iterations = 0``, then ``converged = false`` and ``residual = nan``,
+   and the line ``sigma_max_im_eigenvalue`` is absent. Otherwise its value,
+   if the line is present, is finite or ``nan``, never infinite.
 
 Runs without any SCF step
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-When ``IterationMax`` gives zero steps, the status file is written with
+With ``IterationMax = 0``, the status file is written with
 ``iterations = 0``, ``converged = false``, ``residual = nan`` and the note
-``no SCF step performed``. In a plain run ``IterationMax`` gives zero steps
-as ``0``, ``"0"``, ``0.5`` or ``false``; a run with ``flex_hartree_fock``
-or ``longitudinal_bond_channels`` requires an integer, so there only ``0``
-does. What else is written depends on the run.
+``no SCF step performed``. What else is written depends on the run.
 
 -  A plain run writes **only** ``scf_status.dat``. ``energy``, ``green``,
    ``sigma``, the susceptibilities and the other outputs are not written.
@@ -198,8 +265,18 @@ does. What else is written depends on the run.
    ``chiq`` and the bond archive) are omitted, because no step produced
    them.
 
-A negative ``IterationMax`` is not covered here: it is still an error of the
-solver (issue #381).
+In every FLEX run ``IterationMax`` must be an integer >= 0. A negative
+number, a float (``0.5``, and also ``100.0`` or ``1e3``), a string (``"0"``)
+or a boolean stops the run with an error before any calculation, and
+nothing is written. Earlier versions checked this only with
+``flex_hartree_fock`` or ``longitudinal_bond_channels``; a plain run
+converted the value to an integer (issue #381). ``hwave.results.read_scf_status``
+refuses an input with such a value. The other FLEX readers of the package
+refuse it when there is no status file; with a status file they emit a
+warning and read the files. To read the outputs of such an earlier run,
+change ``IterationMax`` in the input file to the integer. A partly
+finished ``hwave_tsweep`` whose input has such a value cannot be resumed;
+start it again in a new ``output_dir``.
 
 Stale files after a failed run
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -237,6 +314,10 @@ read the run's files.
 
 How the file is read
 ^^^^^^^^^^^^^^^^^^^^
+
+``hwave.results.read_scf_status`` returns the causality value as
+``meta["sigma_max_im_eigenvalue"]``; the key is missing for a file without
+that line, which is read as before.
 
 ``hwave.results.read_scf_status`` uses the status file as the source of a
 FLEX run (``source_kind = "scf_status"``). Outputs written before FLEX wrote

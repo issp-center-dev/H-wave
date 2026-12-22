@@ -43,6 +43,7 @@ import numpy as np
 
 from . import fingerprint as _fp
 from . import so_bond
+from .hf_double_counting import RECORD_MEMBERS
 from hwave.solver.eliashberg.bond_io import _tmp_name
 
 # ---------------------------------------------------------------- fixed values
@@ -548,7 +549,7 @@ def _check_provenance(provenance, sc):
             type(provenance).__name__))
     need = set(_fp.SO_PROVENANCE_MEMBERS + _fp.SO_BOND_MEMBERS)
     missing = sorted(need - set(provenance))
-    extra = sorted(set(provenance) - need - set(_fp.OPTIONAL_MEMBERS))
+    extra = sorted(set(provenance) - need - set(_fp.OPTIONAL_MEMBERS) - set(RECORD_MEMBERS))
     if missing or extra:
         raise ValueError(_W + "provenance must carry the spin-orbital and bond provenance "
                          "members; missing {}; unexpected {}".format(

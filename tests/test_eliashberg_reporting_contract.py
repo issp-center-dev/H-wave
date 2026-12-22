@@ -246,6 +246,76 @@ class TestChannelLeaderFromTheSectorSolve(unittest.TestCase):
         lam, text = self._run(M, solver_mode="eigenvalue", num_eigenvalues=2)
         self.assertAlmostEqual(lam, -100.0, delta=1e-8)
 
+    def _mixed_parity_spectrum(self, odd=(2.0,)):
+        """A real kernel with a large complex pair hiding a singlet (#405)."""
+        M = self._kernel([0.1, 0.25, 0.25, 0.8], odd, leak=0.05)
+        u, v = self._basis("singlet")[1:3]
+        return M + 1.5 * (np.outer(u, v.conj()) - np.outer(v, u.conj()))
+
+    def test_non_commuting_hidden_positive_channel_leader(self):
+        # The global LM bound passes on the triplet (~2). The retained
+        # singlets 0.25 +/- 1.5i pass a positivity test but miss 0.8.
+        M = self._mixed_parity_spectrum()
+        vals, vecs = np.linalg.eig(M)
+        expected = max(lam.real for lam, v in zip(vals, vecs.T)
+                       if sc_eigen._is_gap_parity(v.reshape(self.N), "singlet"))
+        self.assertAlmostEqual(expected, 0.8)
+        for count, expected_calls in ((3, ["LM", "LR"]), (5, ["LM"])):
+            with self.subTest(count=count), \
+                    mock.patch.object(sc_eigen, "eigs", wraps=sc_eigen.eigs) as eigs:
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=count)
+                self.assertEqual([c.kwargs["which"] for c in eigs.call_args_list],
+                                 expected_calls)
+                self.assertAlmostEqual(lam, expected, delta=1e-8)
+                self.assertIn("# eigen_converged = true", text)
+                rows = [s.split() for s in text.splitlines()
+                        if s.strip() and not s.startswith("#") and len(s.split()) == 5]
+                self.assertEqual(len(rows), count)
+                self.assertAlmostEqual(float(rows[0][1]), expected, delta=1e-8)
+                self.assertEqual(rows[0][-1], "1")
+
+    def test_non_commuting_explicit_lr_is_not_retried(self):
+        # Its real part is below the minimum modulus but this is an LR set.
+        M = self._kernel([0.1, 0.25 + 0.7j, 0.2], [2.0], leak=0.05)
+        with mock.patch.object(sc_eigen, "eigs", wraps=sc_eigen.eigs) as eigs:
+            lam, _ = self._run(M, solver_mode="eigenvalue", num_eigenvalues=2,
+                               spectral_shift=1.5)
+        self.assertEqual([c.kwargs["which"] for c in eigs.call_args_list], ["LR"])
+        self.assertAlmostEqual(lam, 0.25, delta=1e-8)
+
+    def test_non_commuting_no_channel_after_retry(self):
+        # All three largest real parts belong to triplets. The old LM
+        # pair is not a certified substitute when the retry has no match.
+        M = self._mixed_parity_spectrum(odd=(2.0, 1.4, 1.3))
+        lam, text = self._run(M, solver_mode="eigenvalue", num_eigenvalues=3)
+        self.assertTrue(np.isnan(lam))
+        self.assertIn("# eigen_converged = false", text)
+
+    def test_non_commuting_no_match_in_magnitude_set(self):
+        M = self._kernel([0.1, 0.8], [3.0, -2.0], leak=0.05)
+        lam, _ = self._run(M, solver_mode="eigenvalue", num_eigenvalues=2)
+        self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+
+    def test_non_commuting_retry_failure(self):
+        # Preserve the shared driver's dense fallback and failure sentinel.
+        from scipy.sparse.linalg import ArpackError
+        real_eigs = sc_eigen.eigs
+
+        def fail_lr(A, k, which, **kw):
+            if which == "LR":
+                raise ArpackError(-1)
+            return real_eigs(A, k=k, which=which, **kw)
+
+        M = self._mixed_parity_spectrum()
+        with mock.patch.object(sc_eigen, "eigs", fail_lr):
+            lam, _ = self._run(M, solver_mode="eigenvalue", num_eigenvalues=3)
+            self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+            with mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1):
+                lam, text = self._run(M, solver_mode="eigenvalue", num_eigenvalues=3)
+                self.assertTrue(np.isnan(lam))
+                self.assertIn("# eigen_converged = false", text)
+
     def test_non_commuting_kernel_is_not_solved_in_a_sector(self):
         """A kernel that couples the parities does not commute with parity:
         the sector solve is refused by the parity guard; the reported value is

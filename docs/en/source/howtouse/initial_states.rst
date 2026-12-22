@@ -369,8 +369,10 @@ proposal).
   than 10% of the weight, otherwise mixed. The ordering vector follows the
   on-site components it describes; bond components come after it, e.g.
   ``spin-z ferro-orbital q=(1/2,1/2,0) + bond-charge`` for the Néel state
-  with its uniform change of the hopping. The thresholds are recorded in the
-  report.
+  with its uniform change of the hopping. ``q=(...)`` is left out when no
+  amplitude exceeds the order floor of the run (see "Order options" in
+  :doc:`results_scan`); the report records it as ``order_floor``, with
+  ``order_floor_source``. The thresholds are recorded in the report.
 - ``collect`` ranks the converged runs by free energy per site (per cell
   when the number of sites is not defined) within a comparison group of
   equal ``T``, ``Ncond`` per cell, ``CellShape`` and ``2Sz``. Rows within
