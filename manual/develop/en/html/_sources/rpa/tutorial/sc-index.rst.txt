@@ -779,11 +779,14 @@ contract.
   limits the count, so the leader's state appears again when the global set
   contains it. When the sector solve fails, no row is prepended.
 
-  When the
-  kernel does not commute with parity, the sector cannot be solved on its
-  own: the leader is the computed eigenpair that is dominantly of the
-  requested parity, or ``NaN`` with ``eigen_converged = false`` if there is
-  none -- never an opposite-parity value. The dynamic solvers select within
+  When the kernel does not commute with parity, the sector cannot be
+  solved on its own. The static solver looks for the leading eigenpair
+  with predominantly the requested parity. For a largest-magnitude
+  Arnoldi set, it retries by largest real part if no eigenpair matches
+  or if the best match's real part is below the smallest magnitude in
+  the set. The retry replaces the table. If the final set has no match,
+  the result is ``NaN`` with ``eigen_converged = false``.
+  The dynamic solvers select within
   the channel as described in :ref:`sc_dynamic_channels` (an eigenvalue
   run whose computed eigenpairs include none of the channel reports
   ``NaN``), and the
@@ -2538,8 +2541,9 @@ each off-site row acts on the bond it was declared on.
   channels, see :ref:`sc_so_bond_green`).
   ``chi0q_mode`` and ``chi0q_tensor`` are not used, and
   ``chi0q_mode = "flex"`` is refused. ``bond_coeff_tail`` (default ``1.0``)
-  is the Matsubara tail coefficient of that bubble for the bare Green
-  function (it is not applied to the Green function of ``bond_green``).
+  controls the bubble tail for the bare Green function and for a validated
+  spin-orbital bond FLEX file. In non-spin-orbital mode the tail remains
+  off for external files.
 - **Keys.** ``bond_max_shells`` keeps that many off-site shells (ordered by
   bond length; shell 0 is the on-site point) and refuses a cutoff that would
   drop a declared nonzero coefficient (declared-zero shells may be cut).
@@ -4031,8 +4035,8 @@ site (``solver_mode``, ``num_eigenvalues``, ``spectral_shift``,
   channels, used in place of the bare Green function in the bond bubble and
   in the pair propagator of the gap equation (:ref:`sc_so_bond_green`).
 - ``bond_coeff_tail`` (default ``1.0``): the Matsubara tail coefficient of
-  the Green function of the bond bubble, as on the non-spin-orbital bond
-  path. It is not applied to a Green function read with ``bond_green``.
+  the bond bubble for both the band Green function and ``bond_green``.
+  Set it to ``0.0`` to disable this correction.
 - ``g2_tail`` (default ``true``): the Matsubara tail correction of the pair
   propagator (applied with ``bond_green`` too).
 
@@ -4321,21 +4325,19 @@ residual of the FLEX run included) is accepted with one WARNING::
 
    [eliashberg] bond_green '<path>' records scf_converged = false: the FLEX run did not converge; its Green function is used as stored.
 
-**No tail correction.** ``bond_coeff_tail`` is the tail coefficient of the
-band Green function; a Green function read from a file is used without a
-tail correction (``bond_coeff_tail_applied = 0.0``). :math:`\bar\chi_B` then
-carries the truncation error of the Matsubara sum, which decreases only
-about as :math:`1/N_{\mathrm{mat}}`: check the eigenvalue against ``Nmat``
-(run the FLEX and ``hwave_sc`` again at a larger ``Nmat`` and compare).
-``g2_tail`` still applies to the pair propagator. Without the key, an INFO
-line says so::
+**Matsubara tail (issue #362).** A spin-orbital bond FLEX Green function
+has the same leading term :math:`I/(i\omega_n)` as the band Green function.
+For the bond bubble, ``hwave_sc`` subtracts :math:`cI/(i\omega_n)` before
+the frequency transform and includes its analytic imaginary-time contribution,
+where :math:`c` is ``bond_coeff_tail`` (default ``1.0``). The pair
+propagator uses the full Green function and its own ``g2_tail`` setting.
+The stored state and the Green function digest are unchanged.
 
-   [eliashberg] bond_coeff_tail: the default 1.0 applies to the band Green function only; the Green function read from bond_green is used without a tail correction.
-
-An explicit nonzero value gives one WARNING (``bond_coeff_tail = 0`` gives
-neither line)::
-
-   [eliashberg] bond_coeff_tail = <value> is not applied with bond_green = '<path>': the tail correction is implemented for the band Green function only (bond_coeff_tail_applied = 0), so the bond bubble carries the Matsubara truncation error, which decreases only about as 1/Nmat; check the eigenvalue against Nmat.
+Earlier versions always used ``0.0`` for this bubble when reading
+``bond_green``. Set ``bond_coeff_tail = 0.0`` to reproduce that calculation.
+Check convergence by increasing ``Nmat`` in both FLEX and ``hwave_sc``.
+The correction reduces the truncation error of the bubble. The FLEX
+self-energy and chemical potential can also change with ``Nmat``.
 
 **What the kernel is.** :math:`\bar\chi_B` is the bubble of the Green
 function read from the file, the pair propagator :math:`G(k)G(-k)` is built
@@ -4363,8 +4365,7 @@ function``, and in addition:
      - the requested value (with ``bond_coeff_tail_source``), as on the
        bare-band path
    * - ``bond_coeff_tail_applied``
-     - ``0.0``: no tail correction is applied to a Green function read
-       from a file
+     - the coefficient used for this bubble (``0.0`` disables the correction)
    * - ``bond_green_leak``
      - the measured leak (``%.3e``); only when the input conserves
        :math:`S_z`

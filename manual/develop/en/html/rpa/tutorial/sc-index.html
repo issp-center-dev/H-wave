@@ -825,11 +825,14 @@ line says where it comes from. The global eigenpairs follow with their
 normally <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> rows, fewer when the operator dimension
 limits the count, so the leader’s state appears again when the global set
 contains it. When the sector solve fails, no row is prepended.</p>
-<p>When the
-kernel does not commute with parity, the sector cannot be solved on its
-own: the leader is the computed eigenpair that is dominantly of the
-requested parity, or <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> if there is
-none – never an opposite-parity value. The dynamic solvers select within
+<p>When the kernel does not commute with parity, the sector cannot be
+solved on its own. The static solver looks for the leading eigenpair
+with predominantly the requested parity. For a largest-magnitude
+Arnoldi set, it retries by largest real part if no eigenpair matches
+or if the best match’s real part is below the smallest magnitude in
+the set. The retry replaces the table. If the final set has no match,
+the result is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>.
+The dynamic solvers select within
 the channel as described in <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a> (an eigenvalue
 run whose computed eigenpairs include none of the channel reports
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>), and the
@@ -2489,8 +2492,9 @@ spin-orbital mode the <code class="docutils literal notranslate"><span class="pr
 channels, see <a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>).
 <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> and <code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code> are not used, and
 <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code> is refused. <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code> (default <code class="docutils literal notranslate"><span class="pre">1.0</span></code>)
-is the Matsubara tail coefficient of that bubble for the bare Green
-function (it is not applied to the Green function of <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>).</p></li>
+controls the bubble tail for the bare Green function and for a validated
+spin-orbital bond FLEX file. In non-spin-orbital mode the tail remains
+off for external files.</p></li>
 <li><p><strong>Keys.</strong> <code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code> keeps that many off-site shells (ordered by
 bond length; shell 0 is the on-site point) and refuses a cutoff that would
 drop a declared nonzero coefficient (declared-zero shells may be cut).
@@ -4034,8 +4038,8 @@ with a WARNING. A negative or non-finite value (or a boolean) is refused:
 channels, used in place of the bare Green function in the bond bubble and
 in the pair propagator of the gap equation (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code> (default <code class="docutils literal notranslate"><span class="pre">1.0</span></code>): the Matsubara tail coefficient of
-the Green function of the bond bubble, as on the non-spin-orbital bond
-path. It is not applied to a Green function read with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>.</p></li>
+the bond bubble for both the band Green function and <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>.
+Set it to <code class="docutils literal notranslate"><span class="pre">0.0</span></code> to disable this correction.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">g2_tail</span></code> (default <code class="docutils literal notranslate"><span class="pre">true</span></code>): the Matsubara tail correction of the pair
 propagator (applied with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> too).</p></li>
 </ul>
@@ -4324,22 +4328,18 @@ residual of the FLEX run included) is accepted with one WARNING:</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_green '&lt;path&gt;' records scf_converged = false: the FLEX run did not converge; its Green function is used as stored.
 </pre></div>
 </div>
-<p><strong>No tail correction.</strong> <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code> is the tail coefficient of the
-band Green function; a Green function read from a file is used without a
-tail correction (<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail_applied</span> <span class="pre">=</span> <span class="pre">0.0</span></code>). <span class="math notranslate nohighlight">\(\bar\chi_B\)</span> then
-carries the truncation error of the Matsubara sum, which decreases only
-about as <span class="math notranslate nohighlight">\(1/N_{\mathrm{mat}}\)</span>: check the eigenvalue against <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>
-(run the FLEX and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> again at a larger <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> and compare).
-<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code> still applies to the pair propagator. Without the key, an INFO
-line says so:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_coeff_tail: the default 1.0 applies to the band Green function only; the Green function read from bond_green is used without a tail correction.
-</pre></div>
-</div>
-<p>An explicit nonzero value gives one WARNING (<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span> <span class="pre">=</span> <span class="pre">0</span></code> gives
-neither line):</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_coeff_tail = &lt;value&gt; is not applied with bond_green = '&lt;path&gt;': the tail correction is implemented for the band Green function only (bond_coeff_tail_applied = 0), so the bond bubble carries the Matsubara truncation error, which decreases only about as 1/Nmat; check the eigenvalue against Nmat.
-</pre></div>
-</div>
+<p><strong>Matsubara tail (issue #362).</strong> A spin-orbital bond FLEX Green function
+has the same leading term <span class="math notranslate nohighlight">\(I/(i\omega_n)\)</span> as the band Green function.
+For the bond bubble, <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> subtracts <span class="math notranslate nohighlight">\(cI/(i\omega_n)\)</span> before
+the frequency transform and includes its analytic imaginary-time contribution,
+where <span class="math notranslate nohighlight">\(c\)</span> is <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code> (default <code class="docutils literal notranslate"><span class="pre">1.0</span></code>). The pair
+propagator uses the full Green function and its own <code class="docutils literal notranslate"><span class="pre">g2_tail</span></code> setting.
+The stored state and the Green function digest are unchanged.</p>
+<p>Earlier versions always used <code class="docutils literal notranslate"><span class="pre">0.0</span></code> for this bubble when reading
+<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>. Set <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span> <span class="pre">=</span> <span class="pre">0.0</span></code> to reproduce that calculation.
+Check convergence by increasing <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> in both FLEX and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>.
+The correction reduces the truncation error of the bubble. The FLEX
+self-energy and chemical potential can also change with <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>.</p>
 <p><strong>What the kernel is.</strong> <span class="math notranslate nohighlight">\(\bar\chi_B\)</span> is the bubble of the Green
 function read from the file, the pair propagator <span class="math notranslate nohighlight">\(G(k)G(-k)\)</span> is built
 from the same Green function, and the pairing vertex is dressed with
@@ -4372,8 +4372,7 @@ of the bare-band WARNING of <em>What is exact</em>:</p>
 bare-band path</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bond_coeff_tail_applied</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">0.0</span></code>: no tail correction is applied to a Green function read
-from a file</p></td>
+<td><p>the coefficient used for this bubble (<code class="docutils literal notranslate"><span class="pre">0.0</span></code> disables the correction)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bond_green_leak</span></code></p></td>
 <td><p>the measured leak (<code class="docutils literal notranslate"><span class="pre">%.3e</span></code>); only when the input conserves

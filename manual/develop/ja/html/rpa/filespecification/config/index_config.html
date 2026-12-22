@@ -1069,9 +1069,9 @@ Green 関数は、記録された状態がこの計算と異なるため拒否�
 非対角の部分は、最大要素に対して<span class="math notranslate nohighlight">\(10^{-12}\)</span>までなら WARNING を出して
 射影で取り除き、それより大きければ拒否します。ファイルの Green 関数は、ボンドの
 バブルとギャップ方程式の対の伝播関数の両方でバンドの Green 関数を置き換えます。
-<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>はその Green 関数には適用しません（<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail_applied</span> <span class="pre">=</span>
-<span class="pre">0.0</span></code>。ゼロでない値を明示すると WARNING）。そのため固有値を<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>に対して
-確かめてください。スピン軌道モードでは、<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>の
+<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>（既定値<code class="docutils literal notranslate"><span class="pre">1.0</span></code>）はバブルのテール補正の係数です。
+以前の補正なしのバブルを再現するには<code class="docutils literal notranslate"><span class="pre">0.0</span></code>にします。対の伝播関数の補正は
+<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>で別に設定します。スピン軌道モードでは、<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>の
 <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>は<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>の有無によらず拒否されます。
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>を参照してください。</p>
 <p><code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">false</span></code>の場合（静的・動的とも）、オフサイトの行は RPA の

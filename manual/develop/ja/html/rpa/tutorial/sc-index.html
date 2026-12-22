@@ -779,9 +779,12 @@ shift-invert 実行（<code class="docutils literal notranslate"><span class="pr
 されずに続きます。行数は通常<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>で、演算子の次元で制限される
 場合はそれより少なくなります。全体の集合が主固有値の状態を含む場合はその状態が
 再び現れます。セクターの求解が失敗した場合は行を前に置きません。</p>
-<p>カーネルがパリティと可換でない場合はセクターを単独で解けないため、主固有値は要求したパリティを主に持つ
-計算済みの固有対であり、それがなければ<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>を
-報告します。逆パリティの値を報告することはありません。動的ソルバーは
+<p>カーネルがパリティと可換でない場合、セクターを単独で解けないため、静的ソルバーは
+要求したパリティが支配的な固有対のうち実部が最大のものを探します。
+Arnoldi 法で絶対値の大きい順に求めた集合に該当する固有対がない場合、または
+該当する固有値の最大実部が集合内の最小絶対値を下回る場合は、実部の大きい順に
+求め直し、その結果で表を置き換えます。最終的な集合に該当する固有対がなければ
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>を報告します。動的ソルバーは
 <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>のとおりチャネル内で選び（計算された固有対に
 チャネルのものが無い固有値計算は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告します）、スピン軌道ソルバーは反対称
 空間で解きます。</p>
@@ -2291,8 +2294,9 @@ reduced の2インデックス chi0q にはまったく同じ非密度成分が�
 <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>。スピン軌道モードではボンドチャネル付きのスピン軌道 FLEX の
 <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>。<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>を参照）です。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>と<code class="docutils literal notranslate"><span class="pre">chi0q_tensor</span></code>は
 使われず、<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>は拒否されます。
-<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">1.0</span></code>）は、裸の Green 関数で作るこのバブルの
-松原テール補正の係数です（<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>の Green 関数には適用しません）。</p></li>
+<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">1.0</span></code>）は、裸の Green 関数と検証済みの
+スピン軌道ボンド FLEX の Green 関数で作るバブルの松原テール補正の係数です。
+非スピン軌道モードでは外部ファイルの Green 関数に補正を適用しません。</p></li>
 <li><p><strong>キー。</strong> <code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>はオフサイトのシェルを（ボンド長の
 順に。シェル0はオンサイトの点）その数だけ残し、宣言された非ゼロの係数を
 落とすことになるカットオフは拒否します（宣言値がゼロのシェルは切れます）。
@@ -3739,8 +3743,8 @@ WARNING）は当てはまりません。対形成頂点は</p>
 バブルとギャップ方程式の対の伝播関数で、裸の Green 関数の代わりに使います
 （<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>）。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>（既定値<code class="docutils literal notranslate"><span class="pre">1.0</span></code>）: ボンドのバブルの Green 関数の松原テールの
-係数。非スピン軌道のボンドの経路と同じです。<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>で読んだ Green 関数には
-適用しません。</p></li>
+係数。バンドの Green 関数にも<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>にも適用します。
+<code class="docutils literal notranslate"><span class="pre">0.0</span></code>でこの補正を無効にします。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>（既定値<code class="docutils literal notranslate"><span class="pre">true</span></code>）: 対の伝播関数の松原テール補正
 （<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>でも適用します）。</p></li>
 </ul>
@@ -4003,21 +4007,18 @@ Transfer の要素も、<span class="math notranslate nohighlight">\(S_z\)</span
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_green '&lt;path&gt;' records scf_converged = false: the FLEX run did not converge; its Green function is used as stored.
 </pre></div>
 </div>
-<p><strong>テール補正なし。</strong><code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>はバンドの Green 関数のテールの係数です。
-ファイルから読んだ Green 関数はテール補正なしで使います
-（<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail_applied</span> <span class="pre">=</span> <span class="pre">0.0</span></code>）。このとき<span class="math notranslate nohighlight">\(\bar\chi_B\)</span>は松原和の
-打ち切り誤差を含み、その誤差はおよそ<span class="math notranslate nohighlight">\(1/N_{\mathrm{mat}}\)</span>でしか小さくなりません。
-固有値を<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>に対して確かめてください（より大きな<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>で FLEX と
-<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>を実行し直して比べます）。対の伝播関数には<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>が引き続き
-適用されます。キーを指定しないときは INFO で次を示します:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_coeff_tail: the default 1.0 applies to the band Green function only; the Green function read from bond_green is used without a tail correction.
-</pre></div>
-</div>
-<p>ゼロでない値を明示すると WARNING を 1 回出します（<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span> <span class="pre">=</span> <span class="pre">0</span></code>ではどちらの
-行も出ません）:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[eliashberg] bond_coeff_tail = &lt;value&gt; is not applied with bond_green = '&lt;path&gt;': the tail correction is implemented for the band Green function only (bond_coeff_tail_applied = 0), so the bond bubble carries the Matsubara truncation error, which decreases only about as 1/Nmat; check the eigenvalue against Nmat.
-</pre></div>
-</div>
+<p><strong>松原テール補正（issue #362）。</strong> スピン軌道ボンド FLEX の Green 関数は、
+バンドの Green 関数と同じ高振動数での主要項<span class="math notranslate nohighlight">\(I/(i\omega_n)\)</span>を持ちます。
+ボンドのバブルを計算するとき、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は振動数変換の前に
+<span class="math notranslate nohighlight">\(cI/(i\omega_n)\)</span>を引き、その虚時間での寄与を解析的に加えます。
+<span class="math notranslate nohighlight">\(c\)</span>は<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>（既定値<code class="docutils literal notranslate"><span class="pre">1.0</span></code>）です。
+対の伝播関数には元の Green 関数を使い、補正は<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>で別に設定します。
+保存した状態や Green 関数のダイジェストは変わりません。</p>
+<p>以前のバージョンでは<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>を読むとき、バブルの補正係数は常に
+<code class="docutils literal notranslate"><span class="pre">0.0</span></code>でした。以前の計算を再現するには<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span> <span class="pre">=</span> <span class="pre">0.0</span></code>とします。
+FLEX と<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の両方で<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を増やして収束を確認してください。
+補正によってバブルの打ち切り誤差は小さくなりますが、FLEX の自己エネルギーと
+化学ポテンシャルも<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>によって変わり得ます。</p>
 <p><strong>カーネルの性質。</strong><span class="math notranslate nohighlight">\(\bar\chi_B\)</span>はファイルから読んだ Green 関数のバブルです。
 対の伝播関数<span class="math notranslate nohighlight">\(G(k)G(-k)\)</span>も同じ Green 関数から作り、対形成頂点は
 <span class="math notranslate nohighlight">\(\bar\chi_B\)</span>を使って静的な RPA-ladder の水準で繰り込みます。したがって
@@ -4048,7 +4049,7 @@ Transfer の要素も、<span class="math notranslate nohighlight">\(S_z\)</span
 <td><p>指定した値（<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail_source</span></code>とともに）。裸のバンドの経路と同じ</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">bond_coeff_tail_applied</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">0.0</span></code>。ファイルから読んだ Green 関数にはテール補正を適用しません</p></td>
+<td><p>バブルに適用した係数（<code class="docutils literal notranslate"><span class="pre">0.0</span></code>で補正を無効にします）</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bond_green_leak</span></code></p></td>
 <td><p>測った漏れ（<code class="docutils literal notranslate"><span class="pre">%.3e</span></code>）。入力が<span class="math notranslate nohighlight">\(S_z\)</span>を保存するときのみ</p></td>

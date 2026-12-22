@@ -1318,10 +1318,10 @@ agree. When the input conserves <span class="math notranslate nohighlight">\(S_z
 of the file’s Green function up to <span class="math notranslate nohighlight">\(10^{-12}\)</span> (relative to its
 largest entry) is projected out with a WARNING, and a larger one is
 refused. The file’s Green function replaces the band’s in the bond bubble
-and in the pair propagator of the gap equation. <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code> is not
-applied to that Green function (<code class="docutils literal notranslate"><span class="pre">bond_coeff_tail_applied</span> <span class="pre">=</span> <span class="pre">0.0</span></code>; an
-explicit nonzero value gives a WARNING), so check the eigenvalue against
-<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>. <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> is
+and in the pair propagator of the gap equation. <code class="docutils literal notranslate"><span class="pre">bond_coeff_tail</span></code>
+(default <code class="docutils literal notranslate"><span class="pre">1.0</span></code>) controls the bubble tail. Set it to <code class="docutils literal notranslate"><span class="pre">0.0</span></code> for the
+earlier uncorrected bubble. The pair propagator has its own <code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>
+setting. <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> is
 refused in spin-orbital mode, with or without <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>. See
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">false</span></code> (both frequencies) an off-site row keeps its
