@@ -1219,7 +1219,9 @@ that has no effect under the current settings.
   acceleration is less sensitive to step-size instability than linear
   mixing, so a somewhat larger ``Mix`` (e.g. 0.3--0.5) can reduce the
   iteration count further. Falls back to a plain linear step automatically
-  if the history becomes degenerate.
+  if the history becomes degenerate. With either scheme the loop can
+  converge to a non-causal, unphysical solution; the run then logs a WARNING
+  (see :ref:`flex_causality`).
 
 - ``anderson_depth``
 

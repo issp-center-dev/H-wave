@@ -207,7 +207,10 @@ Basic usage
     or ``iteration_max`` differs from the input, and, with
     ``flex_hartree_fock`` or ``longitudinal_bond_channels``, one that
     disagrees with the archives; it does not detect a changed ``T``, ``U``
-    or filling, and a plain run has no archive to compare with.
+    or filling, and a plain run has no archive to compare with. A converged
+    solution can be non-causal, which is not physical: then
+    ``meta["sigma_max_im_eigenvalue"]`` is positive (see
+    :ref:`flex_causality`).
   - **Past the static RPA pole.** A converged status does not say that the
     state is stable. An on-site FLEX run whose final iterate is past the
     static RPA pole, and a ``hwave_sc`` run that has the pole check, mark

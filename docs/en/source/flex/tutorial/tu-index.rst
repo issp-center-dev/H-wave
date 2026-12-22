@@ -270,6 +270,13 @@ this subsection belongs to the ``[mode.param]`` table:
   slightly higher temperature (``[file.input] sigma_init``). A cold
   start at the lowest temperature of a sweep can fail where the
   descending ladder converges.
+- **Check that the solution is causal.** The loop can converge to a
+  self-energy with a positive eigenvalue of
+  :math:`[\Sigma(i\omega_n) - \Sigma(i\omega_n)^\dagger]/2i` at
+  :math:`\omega_n > 0`, which is not a physical solution. The run then logs
+  a WARNING ``FLEX: the final self-energy is not causal``, and
+  ``sigma_max_im_eigenvalue`` in ``scf_status.dat`` is positive (see
+  :ref:`flex_causality`, also for the remedies).
 - **Cross-check an Anderson-mixing result by a linear recomputation.**
   Anderson mixing has been observed to land on an unphysical fixed
   point -- one whose pairing eigenvalue saturates instead of growing --
@@ -3965,7 +3972,9 @@ The FLEX solver accepts the following parameters in the
        iterate/residual history), which reaches the same fixed point in far
        fewer iterations (e.g. 78 -> 13 on the 8x8 Hubbard benchmark at
        :math:`U=3.5`, ``Mix=0.2``). Falls back to a plain linear step
-       automatically if the history becomes degenerate.
+       automatically if the history becomes degenerate. With either scheme
+       the loop can converge to a non-causal, unphysical solution; the run
+       then logs a WARNING (see :ref:`flex_causality`).
    * - ``anderson_depth``
      - int
      - 5

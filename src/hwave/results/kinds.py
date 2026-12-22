@@ -40,6 +40,7 @@ from hwave.results._frozen import _read_only
 from hwave.results.errors import MissingConfigError, MissingOutputError, ResultsError
 from hwave.results.status import FORMAT_VERSION as _STATUS_FORMAT_VERSION
 from hwave.results.status import KEYS as _STATUS_KEYS
+from hwave.results.status import OPTIONAL_KEYS as _STATUS_OPTIONAL_KEYS
 from hwave.results.uhf import _INT
 
 __all__ = ["FileKind", "Signature", "detect_kind", "KIND_SIGNATURES", "PRODUCERS",
@@ -323,7 +324,7 @@ def _p_scf_status(f):
     if solver not in _STATUS_SOLVERS:
         return None
     if rows["format_version"][0] == str(_STATUS_FORMAT_VERSION) \
-            and not set(rows) <= set(_STATUS_KEYS):
+            and not set(rows) <= set(_STATUS_KEYS + _STATUS_OPTIONAL_KEYS):
         return None
     return _Match((rows["format_version"][1], rows["solver"][1]), producers=(solver,))
 

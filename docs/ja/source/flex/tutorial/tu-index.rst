@@ -253,6 +253,12 @@ H-wave 2.0.0 以前は Takimoto-Hotta-Ueda の式
   各計算は1つ前のわずかに高い温度で収束した自己エネルギーから開始
   します（``[file.input] sigma_init``\ ）。掃引の最低温度からいきなり
   計算すると、降順のはしごなら収束する点でも失敗することがあります。
+- **解が因果的であることを確認する。** ループは、\ :math:`\omega_n > 0`\ で
+  :math:`[\Sigma(i\omega_n) - \Sigma(i\omega_n)^\dagger]/2i`\ が正の固有値を持つ
+  自己エネルギーに収束することがあります。これは物理的な解ではありません。
+  そのとき計算は WARNING ``FLEX: the final self-energy is not causal``\ を出力し、
+  ``scf_status.dat``\ の\ ``sigma_max_im_eigenvalue``\ は正になります（対処法も含めて
+  :ref:`flex_causality`\ を参照）。
 - **Anderson 混合の結果は線形混合で計算し直して確認する。** 1軌道
   Hubbard モデルの :math:`U = 8t`\ では、Anderson 混合が非物理的な
   不動点（対形成固有値が増大せず飽和する解）に落ち着く例が観測されて
@@ -3688,6 +3694,8 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
        （Pulay/DIIS型の外挿）で、同じ固定点により少ない反復数で到達します
        （例: :math:`U=3.5`, ``Mix=0.2``\ の8×8 Hubbardで78→13反復）。
        履歴が退化した場合は自動的に線形ステップへフォールバックします。
+       どちらの方法でも、非因果的で物理的でない解に収束することがあり、その場合は
+       WARNING を出力します（\ :ref:`flex_causality`\ を参照）。
    * - ``anderson_depth``
      - int
      - 5

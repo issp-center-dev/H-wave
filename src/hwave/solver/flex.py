@@ -1948,6 +1948,9 @@ class FLEX(RPA):
         self.sigma_hermitian_removed_max = 0.0
         self.sigma_seed_hermitian_deviation = None
         self.sigma_final_hermitian_deviation = None
+        # the causality check of the final self-energy (issue #433); None
+        # until a map has run
+        self.sigma_max_im_eigenvalue = None
 
         beta = 1.0 / self.T
         nvol = self.lattice.nvol
@@ -2299,6 +2302,8 @@ class FLEX(RPA):
 
         if self.max_iter > 0:
             self._log_sigma_projection_summary(sigma)
+            # before the IR densification: on the sampling nodes
+            self._check_final_causality(sigma)
             # the static RPA pole of the final iterate (issue #397)
             self._check_final_onsite_pole()
 
@@ -3650,6 +3655,9 @@ class FLEX(RPA):
                                    self.max_iter, self.scf_sigma_residual, self.scf_green_residual,
                                    self.scf_component_residual, self.eps))
             self._log_sigma_projection_summary(state)
+            if self.max_iter > 0:
+                # the static part is Hermitian and drops out
+                self._check_final_causality(state.fluct)
             self.scf_converged = converged
             self.scf_iterations = n_iter_done
             with self._traced("post_scf"):
@@ -6831,6 +6839,44 @@ class FLEX(RPA):
         "converge, with no other signal, to a symmetry-broken, non-causal fixed point that is "
         "not the self-energy of this Hermitian problem")
 
+    # The final self-energy is reported as non-causal when the largest
+    # eigenvalue of (Sigma - Sigma^dag)/2i at w_n > 0 exceeds this fraction
+    # of max|Sigma| (issue #433). Causal solutions have a negative value,
+    # which tends to 0 with the frequency cutoff, the interaction and the
+    # weight of the least correlated orbital; a direction without any
+    # self-energy gives rounding, about 1e-15 relative; the anti-Hermitian
+    # rounding removed in one SCF update stays below 3e-11 (Nmat up to 8192).
+    # The non-causal self-energies seen have 2e-3 to 1.
+    SIGMA_CAUSALITY_RTOL = 1.0e-8
+
+    def _check_final_causality(self, sigma):
+        """End-of-solve diagnostic (issue #433): record the largest
+        eigenvalue of ``(Sigma - Sigma^dag) / 2i`` at ``w_n > 0`` in
+        ``self.sigma_max_im_eigenvalue`` and warn when it is positive beyond
+        rounding. Like every diagnostic it must not fail a solve: a failure
+        is logged and recorded as NaN."""
+        from hwave.solver import flex_mixing as _fm
+        try:
+            with _small_matrix_blas(_bk.array_module_of(sigma)):
+                value, scale = _fm.max_im_eigenvalue(sigma)
+        except Exception as exc:          # diagnostics only
+            logger.warning("FLEX: the causality check of the final self-energy was "
+                           "skipped (%s: %s)", type(exc).__name__, exc)
+            self.sigma_max_im_eigenvalue = float("nan")
+            return
+        self.sigma_max_im_eigenvalue = value
+        if value > self.SIGMA_CAUSALITY_RTOL * scale:
+            logger.warning(
+                "FLEX: the final self-energy is not causal: the largest eigenvalue of "
+                "(Sigma - Sigma^dag)/2i at positive Matsubara frequencies is {:.3e} (max|Sigma| = "
+                "{:.3e}), and it must not be positive. This is not a physical solution, whatever "
+                "the residual is. Repeat the run with mixing_scheme = \"linear\", a smaller Mix or a "
+                "better starting self-energy (sigma_init, e.g. of a causal run at a higher "
+                "temperature).".format(value, scale))
+        else:
+            logger.info("FLEX: largest eigenvalue of (Sigma - Sigma^dag)/2i at positive "
+                        "Matsubara frequencies {:.3e} (causal)".format(value))
+
     @staticmethod
     def _sigma_deviation(sigma):
         from hwave.solver import flex_mixing as _fm
@@ -7106,7 +7152,8 @@ class FLEX(RPA):
         write_scf_status(
             info_outputfile, solver_name="FLEX", converged=self.scf_converged,
             residual=residual, eps=float(self.eps), iterations=self.scf_iterations,
-            iteration_max=self.max_iter, residual_definition=definition, log=logger)
+            iteration_max=self.max_iter, residual_definition=definition,
+            sigma_max_im_eigenvalue=self.sigma_max_im_eigenvalue, log=logger)
 
     @do_profile
     def save_results(self, info_outputfile, green_info):
