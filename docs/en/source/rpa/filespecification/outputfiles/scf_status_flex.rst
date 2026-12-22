@@ -223,6 +223,10 @@ frequencies, a ``coeff_tail`` other than ``0.0`` (the default) or ``1.0`` can
 make the solution itself non-causal; the remedy is then one of these two
 values.
 
+If the first iterations pass the RPA pole (a Stoner factor of 1 or larger in
+the log), ``flex_stoner_cap`` keeps them below it and usually leads directly
+to the causal solution; it is no guarantee either.
+
 On the IR basis the value is taken on the sampling nodes, where the
 self-energy is computed, and not on the uniform grid of ``sigma.npz``. The
 static (Hartree-Fock) part of the self-energy is Hermitian and does not

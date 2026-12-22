@@ -1243,6 +1243,38 @@ that has no effect under the current settings.
   History depth of the Anderson acceleration. Memory grows by 2*depth
   sigma-sized arrays (kept on the device under GPU execution).
 
+- ``flex_stoner_cap``
+
+  **Type :**
+  Float, strictly between 0 and 1 (not set by default; FLEX mode only)
+
+  **Description :**
+  Weakens the interaction while an iterate is past the RPA pole. The first
+  iterations of a run from :math:`\Sigma = 0` can have a Stoner factor
+  :math:`\lambda` (the largest eigenvalue of
+  :math:`-\chi_0(\mathbf{q}, 0) W(\mathbf{q})` over :math:`\mathbf{q}` and
+  the channels) above 1 although the solution lies below. The ladders then
+  have the wrong sign near the pole, and the loop can need many iterations or
+  end on another, non-causal solution (see :ref:`flex_causality`). With this
+  option, every iteration with :math:`\lambda \ge 1` multiplies the
+  interaction in the RPA ladders of all channels by
+  ``flex_stoner_cap`` :math:`/\lambda`. The second-order term and the
+  Hartree-Fock term keep the full interaction. An iteration with
+  :math:`\lambda < 1` is not changed, also when :math:`\lambda` exceeds the
+  value given here, so a run that never reaches 1 gives the same result as
+  without the option.
+
+  ``0.98`` is a good first choice, together with
+  ``mixing_scheme = "anderson"``. The run counts as converged only when the
+  last iteration used the full interaction. If the self-energy settles while
+  the interaction is still scaled, the run stops with a WARNING and
+  ``converged = false``. Either the Stoner factor of the solution lies above
+  the value given here, and a value closer to 1 reaches it, or there is no
+  solution below the pole. The susceptibilities are written for the full
+  interaction in every case.
+
+  Not supported with ``longitudinal_bond_channels = true``.
+
 - ``flex_sigma_hermitian_projection``
 
   **Type :**
