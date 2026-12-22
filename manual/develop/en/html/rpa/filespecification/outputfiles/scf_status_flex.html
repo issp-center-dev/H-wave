@@ -178,8 +178,16 @@ them is not finite. The run is converged only after <strong>three consecutive
 steps</strong> in which all three residuals are below <code class="docutils literal notranslate"><span class="pre">eps</span></code>. The status file
 records the outcome (<code class="docutils literal notranslate"><span class="pre">converged</span></code>), not this count, so a run that stops at
 <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> with <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">&lt;</span> <span class="pre">eps</span></code> can still be <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>:
-this is valid, and the file is not inconsistent.
-On the IR basis (<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>) the three residuals are taken
+this is valid, and the file is not inconsistent.</p>
+<p><strong>With</strong> <code class="docutils literal notranslate"><span class="pre">flex_stoner_cap</span></code>, a step on a scaled interaction does not count as
+converged in either kind of run. A run whose self-energy settles on one stops
+there, with <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">&lt;</span> <span class="pre">eps</span></code>, <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>, usually fewer than
+<code class="docutils literal notranslate"><span class="pre">iteration_max</span></code> iterations and an empty <code class="docutils literal notranslate"><span class="pre">note</span></code>; the log has a WARNING with
+the reason. None of its results should be used (<code class="docutils literal notranslate"><span class="pre">sigma</span></code> and
+<code class="docutils literal notranslate"><span class="pre">green</span></code> belong to the scaled interaction, and the susceptibilities are past
+the RPA pole), so test <code class="docutils literal notranslate"><span class="pre">converged</span></code>, not <code class="docutils literal notranslate"><span class="pre">residual</span></code>; see <code class="docutils literal notranslate"><span class="pre">flex_stoner_cap</span></code> in
+<a class="reference internal" href="../config/index_config.html#ch-config-rpa"><span class="std std-ref">Parameter files</span></a> for what to try next.</p>
+<p>On the IR basis (<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>) the three residuals are taken
 over the sparse IR nodes, which count evenly, instead of the <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>
 uniform frequencies, so the same <code class="docutils literal notranslate"><span class="pre">eps</span></code> is not the same criterion as on
 the uniform grid.</p>
@@ -218,6 +226,9 @@ can end on one as well. Which solution such a start reaches depends on
 frequencies, a <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code> other than <code class="docutils literal notranslate"><span class="pre">0.0</span></code> (the default) or <code class="docutils literal notranslate"><span class="pre">1.0</span></code> can
 make the solution itself non-causal; the remedy is then one of these two
 values.</p>
+<p>If the first iterations pass the RPA pole (a Stoner factor of 1 or larger in
+the log), <code class="docutils literal notranslate"><span class="pre">flex_stoner_cap</span> <span class="pre">=</span> <span class="pre">0.98</span></code> keeps them below it and usually leads directly
+to the causal solution; it is no guarantee either.</p>
 <p>On the IR basis the value is taken on the sampling nodes, where the
 self-energy is computed, and not on the uniform grid of <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>. The
 static (Hartree-Fock) part of the self-energy is Hermitian and does not
@@ -233,7 +244,7 @@ contribute.</p>
 <li><p>If <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">true</span></code>, then <code class="docutils literal notranslate"><span class="pre">iterations</span></code> &gt; 0 and <code class="docutils literal notranslate"><span class="pre">residual</span></code> &lt;
 <code class="docutils literal notranslate"><span class="pre">eps</span></code>. The converse does not hold for the runs with
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> (three
-consecutive steps are needed).</p></li>
+consecutive steps are needed), nor for the runs with <code class="docutils literal notranslate"><span class="pre">flex_stoner_cap</span></code>.</p></li>
 <li><p>If <code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">0</span></code>, then <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">nan</span></code>,
 and the line <code class="docutils literal notranslate"><span class="pre">sigma_max_im_eigenvalue</span></code> is absent. Otherwise its value,
 if the line is present, is finite or <code class="docutils literal notranslate"><span class="pre">nan</span></code>, never infinite.</p></li>

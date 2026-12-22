@@ -285,11 +285,13 @@ FLEX収束のための\ ``Nmat``\ ・混合・``IterationMax``\ の選び方
 Anderson 混合（``mixing_scheme = "anderson"``\ ）は、控えめな ``Mix``\ と
 ウォームスタートを組み合わせると、低温での自己無撞着計算を通常の線形混合
 よりずっと少ない反復回数で収束させられることが多いので、``IterationMax``\ を
-増やすのはまずこちらを試してからにしてください。収束した解が非因果的で
+増やすのはまずこちらを試してからにしてください。最初の数反復でログの
+Stoner 因子が 1 以上になる場合は、\ ``flex_stoner_cap = 0.98``\ で反復回数が
+減ることがよくあります。収束した解が非因果的で
 物理的でないこともあるため、\ :ref:`flex_causality`\ にある WARNING が
 出ていないことも確認してください。``IterationMax``\ ・
-``Mix``\ ・``EPS``\ ・``mixing_scheme``\ ・``anderson_depth``\ の全パラメータ
-表は :ref:`flex_params`\ を参照してください。
+``Mix``\ ・``EPS``\ ・``mixing_scheme``\ ・``anderson_depth``\ ・
+``flex_stoner_cap``\ の全パラメータ表は :ref:`flex_params`\ を参照してください。
 
 ``calc_scheme = "auto"``\ が混成模型・FLEX計算を\ ``general``\ に昇格させる
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

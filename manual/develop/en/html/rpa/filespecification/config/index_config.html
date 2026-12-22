@@ -1199,6 +1199,50 @@ Integer (default value is 5; FLEX mode only)</p>
 History depth of the Anderson acceleration. Memory grows by 2*depth
 sigma-sized arrays (kept on the device under GPU execution).</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flex_stoner_cap</span></code></p>
+<p><strong>Type :</strong>
+Float, strictly between 0 and 1 (not set by default; FLEX mode only)</p>
+<p><strong>Description :</strong>
+Weakens the interaction while an iterate is past the RPA pole. The first
+iterations of a run from <span class="math notranslate nohighlight">\(\Sigma = 0\)</span> can have a Stoner factor
+<span class="math notranslate nohighlight">\(\lambda\)</span> (the largest real eigenvalue of
+<span class="math notranslate nohighlight">\(-\chi_0(\mathbf{q}, 0) W(\mathbf{q})\)</span> over <span class="math notranslate nohighlight">\(\mathbf{q}\)</span> and
+the channels) above 1 although the solution lies below. The ladders then
+have the wrong sign near the pole, and the loop can need many iterations or
+end on another, non-causal solution (see <a class="reference internal" href="../outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">Causality of the final self-energy</span></a>). With this
+option, every iteration with <span class="math notranslate nohighlight">\(\lambda \ge 1\)</span> multiplies the
+interaction in the RPA ladders of all channels by
+<code class="docutils literal notranslate"><span class="pre">flex_stoner_cap</span></code><span class="math notranslate nohighlight">\(/\lambda\)</span>. The second-order term and the
+Hartree-Fock term keep the full interaction. An iteration with
+<span class="math notranslate nohighlight">\(\lambda &lt; 1\)</span> is not changed, also when <span class="math notranslate nohighlight">\(\lambda\)</span> exceeds the
+value given here, so a run that never reaches 1 gives the same result as
+without the option.</p>
+<p><code class="docutils literal notranslate"><span class="pre">0.98</span></code> is a good first choice, together with
+<code class="docutils literal notranslate"><span class="pre">mixing_scheme</span> <span class="pre">=</span> <span class="pre">&quot;anderson&quot;</span></code>. The value must lie above the Stoner factor
+of the solution, so a value close to 1 also covers solutions near the pole;
+in return, the ladders of a scaled iteration, enhanced by
+<span class="math notranslate nohighlight">\(1/(1 - c)\)</span> for <code class="docutils literal notranslate"><span class="pre">flex_stoner_cap</span></code> <span class="math notranslate nohighlight">\(= c\)</span>, grow as the value
+approaches 1 (a factor of 50 at <code class="docutils literal notranslate"><span class="pre">0.98</span></code>).</p>
+<p>The run counts as converged only when the convergence criterion is met with
+the full interaction (with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>, in all three
+consecutive steps). It can fail to get there in two ways:</p>
+<ul class="simple">
+<li><p>The self-energy settles while the interaction is still scaled. The run
+then stops with a WARNING and <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code>. Either the value is
+too low (the Stoner factor of the solution lies above it or close to it),
+and one closer to 1, such as <code class="docutils literal notranslate"><span class="pre">0.995</span></code>, may reach the solution, or there
+is no solution below the pole.</p></li>
+<li><p>The interaction is still scaled in some or all of the last iterations
+before <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>, without settling. A WARNING says so. Besides a value closer to 1, a
+larger <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>, a smaller <code class="docutils literal notranslate"><span class="pre">Mix</span></code> or Anderson mixing may help;
+there may also be no solution below the pole.</p></li>
+</ul>
+<p>When the last iteration of a run was still scaled, none of its results
+should be used: <code class="docutils literal notranslate"><span class="pre">sigma</span></code> and <code class="docutils literal notranslate"><span class="pre">green</span></code> belong to the scaled interaction,
+and the susceptibilities, which are always written for the full
+interaction, are past the RPA pole.</p>
+<p>Not supported with <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>.</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flex_sigma_hermitian_projection</span></code></p>
 <p><strong>Type :</strong>
 Boolean (default value is true; FLEX mode only)</p>

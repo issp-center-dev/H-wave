@@ -1243,6 +1243,55 @@ that has no effect under the current settings.
   History depth of the Anderson acceleration. Memory grows by 2*depth
   sigma-sized arrays (kept on the device under GPU execution).
 
+- ``flex_stoner_cap``
+
+  **Type :**
+  Float, strictly between 0 and 1 (not set by default; FLEX mode only)
+
+  **Description :**
+  Weakens the interaction while an iterate is past the RPA pole. The first
+  iterations of a run from :math:`\Sigma = 0` can have a Stoner factor
+  :math:`\lambda` (the largest real eigenvalue of
+  :math:`-\chi_0(\mathbf{q}, 0) W(\mathbf{q})` over :math:`\mathbf{q}` and
+  the channels) above 1 although the solution lies below. The ladders then
+  have the wrong sign near the pole, and the loop can need many iterations or
+  end on another, non-causal solution (see :ref:`flex_causality`). With this
+  option, every iteration with :math:`\lambda \ge 1` multiplies the
+  interaction in the RPA ladders of all channels by
+  ``flex_stoner_cap``\ :math:`/\lambda`. The second-order term and the
+  Hartree-Fock term keep the full interaction. An iteration with
+  :math:`\lambda < 1` is not changed, also when :math:`\lambda` exceeds the
+  value given here, so a run that never reaches 1 gives the same result as
+  without the option.
+
+  ``0.98`` is a good first choice, together with
+  ``mixing_scheme = "anderson"``. The value must lie above the Stoner factor
+  of the solution, so a value close to 1 also covers solutions near the pole;
+  in return, the ladders of a scaled iteration, enhanced by
+  :math:`1/(1 - c)` for ``flex_stoner_cap`` :math:`= c`, grow as the value
+  approaches 1 (a factor of 50 at ``0.98``).
+
+  The run counts as converged only when the convergence criterion is met with
+  the full interaction (with ``flex_hartree_fock = true``, in all three
+  consecutive steps). It can fail to get there in two ways:
+
+  - The self-energy settles while the interaction is still scaled. The run
+    then stops with a WARNING and ``converged = false``. Either the value is
+    too low (the Stoner factor of the solution lies above it or close to it),
+    and one closer to 1, such as ``0.995``, may reach the solution, or there
+    is no solution below the pole.
+  - The interaction is still scaled in some or all of the last iterations
+    before ``IterationMax``, without settling. A WARNING says so. Besides a value closer to 1, a
+    larger ``IterationMax``, a smaller ``Mix`` or Anderson mixing may help;
+    there may also be no solution below the pole.
+
+  When the last iteration of a run was still scaled, none of its results
+  should be used: ``sigma`` and ``green`` belong to the scaled interaction,
+  and the susceptibilities, which are always written for the full
+  interaction, are past the RPA pole.
+
+  Not supported with ``longitudinal_bond_channels = true``.
+
 - ``flex_sigma_hermitian_projection``
 
   **Type :**

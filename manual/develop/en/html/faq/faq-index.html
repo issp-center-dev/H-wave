@@ -287,10 +287,13 @@ low-frequency structure at the target temperature (a good rule of thumb is
 mixing (<code class="docutils literal notranslate"><span class="pre">mixing_scheme</span> <span class="pre">=</span> <span class="pre">&quot;anderson&quot;</span></code>) together with a modest <code class="docutils literal notranslate"><span class="pre">Mix</span></code> and a
 warm start typically reaches self-consistency in far fewer iterations than
 plain linear mixing at low <span class="math notranslate nohighlight">\(T\)</span>, so raise <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> only after
-trying it. A converged solution can still be non-causal and therefore not
+trying it. If the log shows a Stoner factor of 1 or larger in the first
+iterations, <code class="docutils literal notranslate"><span class="pre">flex_stoner_cap</span> <span class="pre">=</span> <span class="pre">0.98</span></code> often shortens the run. A converged
+solution can still be non-causal and therefore not
 physical; check for the WARNING described in <a class="reference internal" href="../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">Causality of the final self-energy</span></a>.
 See <a class="reference internal" href="../flex/tutorial/tu-index.html#flex-params"><span class="std std-ref">FLEX-specific parameters</span></a> for the full parameter table
-(<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>, <code class="docutils literal notranslate"><span class="pre">Mix</span></code>, <code class="docutils literal notranslate"><span class="pre">EPS</span></code>, <code class="docutils literal notranslate"><span class="pre">mixing_scheme</span></code>, <code class="docutils literal notranslate"><span class="pre">anderson_depth</span></code>).</p>
+(<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>, <code class="docutils literal notranslate"><span class="pre">Mix</span></code>, <code class="docutils literal notranslate"><span class="pre">EPS</span></code>, <code class="docutils literal notranslate"><span class="pre">mixing_scheme</span></code>, <code class="docutils literal notranslate"><span class="pre">anderson_depth</span></code>,
+<code class="docutils literal notranslate"><span class="pre">flex_stoner_cap</span></code>).</p>
 </section>
 <section id="calc-scheme-auto-promotes-hybridised-flex-runs-to-general">
 <h3><span class="section-number">8.2.5. </span><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> promotes hybridised/FLEX runs to <code class="docutils literal notranslate"><span class="pre">general</span></code><a class="headerlink" href="#calc-scheme-auto-promotes-hybridised-flex-runs-to-general" title="Link to this heading">¶</a></h3>
