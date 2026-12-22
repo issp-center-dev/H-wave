@@ -658,7 +658,7 @@ def test_g2_dynamic_sums_to_static(norb):
         atol=1e-12)
 
 
-def _write_geom_transfer_coulomb(input_dir, norb=1):
+def _write_geom_transfer_coulomb(input_dir, norb=1, imag_x=0.0):
     import os
     os.makedirs(input_dir, exist_ok=True)
     with open(os.path.join(input_dir, "geom.dat"), "w") as f:
@@ -669,8 +669,8 @@ def _write_geom_transfer_coulomb(input_dir, norb=1):
     with open(os.path.join(input_dir, "transfer.dat"), "w") as f:
         f.write("Transfer\n{}\n5\n 1 1 1 1 1\n".format(norb))
         for orb in range(norb):
-            f.write("  1  0  0  {0}  {0}  1.0 0.0\n".format(orb + 1))
-            f.write(" -1  0  0  {0}  {0}  1.0 0.0\n".format(orb + 1))
+            f.write("  1  0  0  {0}  {0}  1.0 {1}\n".format(orb + 1, imag_x))
+            f.write(" -1  0  0  {0}  {0}  1.0 {1}\n".format(orb + 1, -imag_x))
             f.write("  0  1  0  {0}  {0}  1.0 0.0\n".format(orb + 1))
             f.write("  0 -1  0  {0}  {0}  1.0 0.0\n".format(orb + 1))
     with open(os.path.join(input_dir, "coulombintra.dat"), "w") as f:
@@ -1770,6 +1770,61 @@ def test_iteration_falls_back_to_combined_parity_projection(caplog):
     assert weights["odd_k_odd_w"] > 0.4
 
 
+def test_triplet_continuous_under_tiny_imaginary_hopping(tmp_path):
+    """#404: a tiny symmetry breaking must not promote an odd-frequency mode."""
+    import hwave.sc as sc
+
+    values = []
+    for i, eps in enumerate((0.0, 1e-6)):
+        folder = tmp_path / str(i)
+        _write_geom_transfer_coulomb(str(folder), imag_x=eps)
+        args = (str(folder), str(folder), 0.2, 64, [8, 8, 1])
+        _run_real_flex(*args)
+        inp = _eliashberg_input(*args, frequency="dynamic",
+                                solver_mode="eigenvalue", pairing_type="triplet")
+        del inp["eliashberg"]["spectral_shift"]  # default Arnoldi and listing length
+        values.append(sc.calc_eliashberg(inp))
+        with np.load(folder / "gap_dynamic.npz") as data:
+            assert data["eigen_converged"]
+            assert str(data["sector_selection"]) == "channel"
+            assert data["gap_sector_weights"][1] > 0.99
+    assert values[0] == pytest.approx(0.017872, abs=1e-6)
+    assert values[1] == pytest.approx(values[0], abs=1e-8)
+
+
+def test_channel_weight_requires_strict_majority():
+    from hwave.solver.eliashberg import dynamic as ed
+    # k = 0, two frequencies. A gap (1, 0) has exactly half its weight
+    # in the singlet. Changing the sign of the second entry crosses 1/2.
+    shape = (1, 1, 1, 1, 1, 2)
+    for y, expected in ((-0.1, False), (0., False), (1e-16, False), (1e-10, True), (0.1, True)):
+        gap = np.array([1., y]).reshape(shape)
+        assert bool(ed._is_parity_dynamic(gap, "singlet")) == expected
+
+
+def test_channel_weight_uses_output_grid_for_ir():
+    from hwave.solver.eliashberg import dynamic as ed
+
+    class Axis:
+        def fit_from_freq(self, gap):
+            return gap
+
+        def eval_to_uniform(self, gap, nmat):
+            # Give the outer (odd) values more weight than the inner
+            # (even) values on the output grid.
+            assert nmat == 6
+            return gap[..., [0, 0, 1, 2, 3, 3]]
+
+    shape = (1, 1, 1, 1, 1, 4)
+    vecs = np.array([[1., 1.2, 1.2, -1.], [1., 1., 1., 1.]]).T
+    vals = np.array([0.9, 0.3])
+    assert ed._is_parity_dynamic(vecs[:, 0].reshape(shape), "singlet")
+    ordered, _, match, selection = ed._reorder_eigenpairs_by_parity_dynamic(
+        vals, vecs, shape, "singlet", ir_axis=Axis(), nmat=6)
+    assert selection == "channel" and ordered[0] == 0.3
+    np.testing.assert_array_equal(match, [True, False])
+
+
 def test_odd_frequency_alone_is_not_a_channel_match():
     """Neither a pure odd mode nor contamination from the other combined
     sector supplies the requested even component, even on a mixing kernel."""
@@ -1781,7 +1836,7 @@ def test_odd_frequency_alone_is_not_a_channel_match():
     vecs = np.column_stack([odd, odd + 0.4 * other, odd + 1e-10 * even])
     vals = np.array([3., 2., 1.])
     rv, rc, match, selection = ed._reorder_eigenpairs_by_parity_dynamic(
-        vals, vecs, shape, "singlet", mixing_tol=1e-8)
+        vals, vecs, shape, "singlet")
     assert selection == "none" and not match.any()
     np.testing.assert_array_equal(rv, vals)
     np.testing.assert_array_equal(rc, vecs)
@@ -1808,7 +1863,10 @@ def test_dynamic_sector_independent_of_listing_length(channel, coupling):
         y = 0.5 * a * np.vdot(a, x)
         y -= 0.9 * p * np.vdot(p, x) + 0.8 * q * np.vdot(q, x)
         if coupling == "mixed":
-            return y + b * np.vdot(u, x) + u * np.vdot(b, x)
+            # A 60% channel weight passes the strict-majority test,
+            # even though it fails the previous 90%-of-norm test.
+            m = np.sqrt(0.6) * b + np.sqrt(0.4) * u
+            return y + m * np.vdot(m, x)
         # Break channel conservation elsewhere in the spectrum.
         c = v if coupling == "same" else r
         y += 0.01 * (b * np.vdot(c, x) + c * np.vdot(b, x))
@@ -1825,11 +1883,11 @@ def test_dynamic_sector_independent_of_listing_length(channel, coupling):
     for k in (3, 6):
         out, converged = solve(k)
         assert converged and out[3][0]
+        assert out[7] == "channel"
         if coupling == "mixed":
-            assert out[7] == "combined_parity"
             assert np.isclose(out[0], 1.0)
+            assert np.isclose(out[6][even], 0.6)
         else:
-            assert out[7] == "channel"
             assert np.isclose(out[0], 0.5)
             if k == 3:
                 assert out[8] == "LR_retry"
@@ -1841,48 +1899,33 @@ def test_dynamic_sector_independent_of_listing_length(channel, coupling):
         assert out[7:] == ("none", "not-converged")
 
 
-def test_eigenvalue_file_labels_the_combined_parity_fallback(tmp_path):
-    """When no eigenpair lies in the channel's even-frequency sector, the
-    match column must NOT be labelled as a channel-parity match -- that is the
-    ambiguity issue #209 removes -- and the file records the stage used.
-
-    The combined-parity fallback is reached only on the UNPROJECTED path, i.e.
-    when the kernel does NOT conserve the even-frequency channel (issue #202
-    projects a conserved channel instead). This kernel swaps the even-frequency
-    channel with an odd-frequency mode of the SAME combined parity, so it leaks
-    out of the channel (no projected solve) while its eigenvectors still lie in
-    the channel's combined-parity sector."""
-    import os
+def test_short_odd_dominated_listing_reports_no_channel(tmp_path):
+    """A combined-parity partner alone must not be marked as a match."""
     from hwave.solver.eliashberg import dynamic as ed
-    gap_shape = (1, 1, 4, 4, 1, 8)
-    a = _pure_sector(gap_shape, "even_k_even_w", 91).ravel()   # channel, combined +1
-    b = _pure_sector(gap_shape, "odd_k_odd_w", 92).ravel()     # odd freq, combined +1
+    shape = (1, 1, 4, 4, 1, 8)
+    a = _pure_sector(shape, "even_k_even_w", 91).ravel()
+    b = _pure_sector(shape, "odd_k_odd_w", 92).ravel()
+    mode = np.sqrt(0.4) * a + np.sqrt(0.6) * b
 
     def matvec(x):
-        x = np.asarray(x).ravel()
-        ca, cb = np.vdot(a, x), np.vdot(b, x)
-        rest = x - ca * a - cb * b
-        # swap a <-> b: eigenvectors (a +- b)/sqrt(2), eigenvalues +-0.9, each an
-        # even/odd-frequency mixture of definite (singlet) combined parity
-        return 0.9 * ca * b + 0.9 * cb * a + 0.001 * rest
+        return mode * np.vdot(mode, x)
 
-    phi0 = _pure_sector(gap_shape, "even_k_even_w", 94)
+    info = {}
     out = ed.run_leading_eigenproblem(
-        matvec, gap_shape,
-        {"solver_mode": "eigenvalue", "num_eigenvalues": 3},
-        "singlet", phi0=phi0, seed_vec=None, use_ir=False, axF=None, nmat=8)
-    lam, _gap, evs, match, note, _leak, _weights, selection, _eig_sel = out
-    assert selection == "combined_parity"
-    assert np.isclose(lam, 0.9, atol=1e-6)
-
-    path = os.path.join(str(tmp_path), "eigenvalue.dat")
-    ed.write_eigenvalue_file(path, lam, evs, match, note, selection=selection)
-    with open(path) as fh:
-        text = fh.read()
-    assert "# sector_selection=combined_parity" in text
-    assert "match(1=combined-parity sector; mixed-frequency leader)" in text
-    assert "match(1=channel-parity)" not in text
-    assert "match(1=channel even-frequency sector)" not in text
+        matvec, shape, {"solver_mode": "eigenvalue", "num_eigenvalues": 1},
+        "singlet", phi0=a.reshape(shape), seed_vec=None, use_ir=False,
+        axF=None, nmat=8, info_out=info)
+    lam, _gap, evs, match, note, _leak, _weights, selection, criterion = out
+    assert np.isnan(lam) and not info["eigen_converged"]
+    assert (selection, criterion) == ("none", "not-converged")
+    assert not match.any()
+    path = tmp_path / "eigenvalue.dat"
+    ed.write_eigenvalue_file(str(path), lam, evs, match, note, selection=selection,
+                             eigen_converged=False, eigenvalue_selection=criterion)
+    text = path.read_text()
+    assert "# sector_selection=none" in text
+    assert "# eigen_converged=false" in text
+    assert "match(1=channel-parity)" in text
 
 
 def test_solve_dynamic_eigenvalue_writes_match_column(tmp_path):

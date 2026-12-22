@@ -718,6 +718,18 @@ def test_resume_final_rung_corrupt_output_recomputed(monkeypatch, tmp_path):
     assert [c["mode"]["param"]["T"] for c in calls2["flex"]] == [0.006]
 
 
+@pytest.mark.parametrize("run_eli, frequency", [(True, "static"), (False, "dynamic")])
+def test_version_four_resumes_unaffected_sweeps(monkeypatch, tmp_path, run_eli, frequency):
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008], run_eli=run_eli)
+    base["eliashberg"]["frequency"] = frequency
+    ts.run(base, base_dir=str(tmp_path))
+    assert ts.load_manifest(tmp_path / "sweep")["version"] == 4
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls == {"flex": [], "eli": []}
+
+
 def test_resume_flex_only_with_dynamic_block_is_noop(monkeypatch, tmp_path):
     """A FLEX-only sweep (run_eliashberg=false) that still carries a dynamic
     [eliashberg] block must not demand a gap file: it seeds only sigma, and a

@@ -493,10 +493,9 @@ with the same text, in the npz key ``eigenvalue_seed_branch``: the value is
 the seed-tracked branch, not necessarily the largest real part (see
 :ref:`sc_seed_eigenvector`). Both are written only when a finite
 channel-matched leader is reported, and never by other runs.
-The ``match`` column marks only eigenpairs of the same class as the leader
-with ``1``. Its heading is ``match(1=channel even-frequency sector)`` or
-``match(1=combined-parity sector; mixed-frequency leader)``. A mixed leader
-can precede an even-frequency pair (see :ref:`sc_dynamic_channels`).
+The ``match(1=channel even-frequency sector)`` column marks each pair
+with more than half of its total weight in the requested even-frequency
+channel with ``1`` (see :ref:`sc_dynamic_channels`).
 When no pair qualifies (``sector_selection`` is ``none``) the
 column keeps the historical label ``match(1=channel-parity)`` and every entry
 is ``0``.

@@ -472,11 +472,9 @@ even_k_odd_w=... odd_k_odd_w=...``\ のヘッダー行（小数6桁）を
 ``eigenvalue_seed_branch``\ にも書かれます。その内容は、値がシードで追跡した
 ブランチであり、実部最大とは限らないことです（\ :ref:`sc_seed_eigenvector`\ ）。
 どちらも、有限のチャネル一致の主固有値を報告したときにだけ書かれ、ほかの実行では
-書かれません。固有値表の\ ``match``\ 列では主固有対と同じ分類の固有対だけが
-``1``\ になります。見出しは\ ``match(1=channel even-frequency sector)``\ または
-``match(1=combined-parity sector; mixed-frequency leader)``\ です。
-偶振動数の固有対があっても混合状態が先頭になることがあります
-（\ :ref:`sc_dynamic_channels`\ ）。条件を満たす固有対がない場合
+書かれません。固有値表の\ ``match(1=channel even-frequency sector)``\ 列では、
+指定チャネルの偶振動数セクターの重みが全体の半分を超える固有対に
+``1``\ が付きます（\ :ref:`sc_dynamic_channels`\ ）。条件を満たす固有対がない場合
 （\ ``sector_selection``\ が\ ``none``\ ）は、列見出しは従来の\ ``match(1=channel-parity)``\ の
 ままで、値はすべて\ ``0``\ です。
 

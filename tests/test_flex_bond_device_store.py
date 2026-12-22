@@ -329,6 +329,11 @@ class TestTransportFromADeviceStore(unittest.TestCase):
 _PAIRING_MARK = []
 
 
+# The UV fixture needs a longer listing to compare finite channel leaders
+# across storage backends. Keep its memory estimate in sync (#404).
+_STORE_EIGENVALUES = 8
+
+
 def _solve(store, pairing="none", half=False, extra=None, cp_kw=None, setup=None, eli=None):
     """One bond-gate FLEX solve of tests/test_bond_half_grid's "UV" fixture on
     the fake device (frequency batch pinned to 3 there); returns the solver,
@@ -337,6 +342,8 @@ def _solve(store, pairing="none", half=False, extra=None, cp_kw=None, setup=None
     ``_PAIRING_MARK[0]``."""
     from hwave.solver.eliashberg import bond_io as io
     from tests.test_bond_half_grid import _ELI_UNIFORM, _run
+    if eli is None and pairing != "none":
+        eli = dict(_ELI_UNIFORM, num_eigenvalues=_STORE_EIGENVALUES)
     par = {"gpu": True, "longitudinal_bond_store": store,
            "longitudinal_bond_pairing": pairing}
     par.update(extra or {})
@@ -350,7 +357,7 @@ def _solve(store, pairing="none", half=False, extra=None, cp_kw=None, setup=None
             setup(cp)
         with mock.patch.object(io, "run_inprocess_pairing", marked):
             s, gi, files = _run("UV", par, half=half,
-                                eli=None if pairing == "none" else (eli or _ELI_UNIFORM))
+                                eli=None if pairing == "none" else eli)
         return s, gi, files, list(cp.transfers)
 
 
@@ -615,7 +622,8 @@ class TestStoreLeavesTheDeviceBeforeThePairingKernel(unittest.TestCase):
         from hwave.solver import backend as bk, flex_bond as fb
         from hwave.solver.eliashberg import bond_dynamic as eb, bond_io as io
         table = eb.estimate_pair_memory(
-            nmat=8, ntau=0, nfreq=8, nvol=16, norb=2, B=5, num_eigenvalues=3,
+            nmat=8, ntau=0, nfreq=8, nvol=16, norb=2, B=5,
+            num_eigenvalues=_STORE_EIGENVALUES,
             residency="auto", ir=False, L_B=0, n_channels=1, in_process=True)
         d_need = table.need("device")[1]
         slots = 2 * 8 * 16 * 20 * 20 * 16          # chibar + W, full grid

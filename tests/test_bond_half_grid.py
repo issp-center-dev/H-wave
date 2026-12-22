@@ -1823,6 +1823,20 @@ def _blockwise_rel(a, b, nd, ref=None):
     return worst
 
 
+def _assert_channel_eigenvalue(test, full, half, key):
+    """A short listing may leave the requested channel uncertified on both grids."""
+    flag = key.removesuffix("eigenvalue") + "eigen_converged"
+    test.assertEqual(full[flag], half[flag], key)
+    if full[flag]:
+        test.assertTrue(np.isfinite(full[key]) and np.isfinite(half[key]), key)
+        test.assertLessEqual(abs(full[key] - half[key]), _EIG_TOL * max(1e-300, abs(full[key])), key)
+    else:
+        test.assertTrue(np.isnan(full[key]) and np.isnan(half[key]), key)
+        meta = key.removesuffix("eigenvalue") + "meta"
+        for result in (full, half):
+            test.assertEqual(result[meta]["sector_selection"], "none", key)
+
+
 class _PairingOracle(unittest.TestCase):
 
     def _assert_pairing(self, case, extra, eli, n_kernels):
@@ -1844,7 +1858,7 @@ class _PairingOracle(unittest.TestCase):
         etas = [k for k in gf if k.startswith("pairing_") and k.endswith("_eigenvalue")]
         self.assertEqual(len(etas), n_kernels)
         for k in etas:
-            self.assertLessEqual(abs(gf[k] - gh[k]), _EIG_TOL * max(1e-300, abs(gf[k])), k)
+            _assert_channel_eigenvalue(self, gf, gh, k)
         # the pairing kept the two store slots, now of half length
         self.assertFalse(sh._bond_w_in_place())
         self.assertEqual(sh._bond_est["persistent_rows"]["chibar_W"], 2 * sh._bond_est["U_store"])
@@ -2027,8 +2041,7 @@ class TestPairingRedressRefusal(unittest.TestCase):
                     if not refused:
                         for eta in ("singlet", "triplet"):
                             k = "pairing_{}_eigenvalue".format(eta)
-                            self.assertLessEqual(abs(out[True][k] - out[False][k]),
-                                                 _EIG_TOL * abs(out[False][k]))
+                            _assert_channel_eigenvalue(self, out[False], out[True], k)
 
 
 class TestPairingOracleUniform(_PairingOracle):
