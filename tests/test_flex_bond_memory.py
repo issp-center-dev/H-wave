@@ -15,7 +15,7 @@ import unittest
 import numpy as np
 
 from tests.heavy_tests import heavy
-from tests.isolated_trace import run_isolated
+from tests.isolated_trace import run_isolated, start_tracing
 
 _IN2 = "tests/rpa/input_2orb"
 #: this module under the name the isolated child imports it by (unittest
@@ -290,7 +290,7 @@ def _traced_solve(param_extra):
         with tempfile.TemporaryDirectory() as out:
             w.solve(gw, out)
         del w, rw, gw
-        tracemalloc.start()
+        start_tracing()
         try:
             with tempfile.TemporaryDirectory() as out:
                 tracer.base = tracemalloc.get_traced_memory()[0]
@@ -316,7 +316,7 @@ def _traced_warm_start():
         _preimport()
         tracer = _Tracer()
         s2._phase_tracer = tracer
-        tracemalloc.start()
+        start_tracing()
         try:
             tracer.base = tracemalloc.get_traced_memory()[0]
             s2.solve(gi2, out)
@@ -727,7 +727,7 @@ def _so_traced_solve(fixture, nmat, drop=None):
         s, gi = X.build_solver(X.write_flex_case(d, fx, param=param))
         tracer = _Tracer()
         s._phase_tracer = tracer
-        tracemalloc.start()
+        start_tracing()
         try:
             tracer.base = tracemalloc.get_traced_memory()[0]
             s.solve(gi, out)
@@ -820,7 +820,7 @@ def _so_archive_traced_solve(case, nmat, drops=(None,)):
             s.save_results(info, gi)
             return s
         s._phase_tracer = tracer
-        tracemalloc.start()
+        start_tracing()
         try:
             tracer.base = tracemalloc.get_traced_memory()[0]
             s.solve(gi, out)
@@ -950,6 +950,37 @@ class TestSOBondArchiveRows(unittest.TestCase):
                            "without its dress_batch row".format(v["peak"], v["bound"]))
 
 
+def _traced_interning(counts):
+    """The bytes tracemalloc counts while ``n`` new names are interned, for
+    each ``n`` of ``counts`` in order, after one
+    :func:`tests.isolated_trace.start_tracing`; runs in a fresh process."""
+    names = [["traced_name_{}_{}".format(k, i) for i in range(n)] for k, n in enumerate(counts)]
+    out = []
+    start_tracing()
+    try:
+        for group in names:
+            base = tracemalloc.get_traced_memory()[0]
+            for name in group:
+                sys.intern(name)
+            out.append(tracemalloc.get_traced_memory()[0] - base)
+    finally:
+        tracemalloc.stop()
+    return out
+
+
+class TestStartTracing(unittest.TestCase):
+    """The growth of the interpreter's table of interned strings, one
+    allocation of a few MB in these processes, is not part of a
+    measurement that begins with ``start_tracing``: which phase it fell in
+    depended on the number of names in all imported modules."""
+
+    def test_room_for_new_names(self):
+        few, many = run_isolated(_THIS, "_traced_interning", [5000, 400000])
+        self.assertLess(few, 2 ** 12)
+        # the growth is an allocation tracemalloc counts
+        self.assertGreater(many, 10 ** 6)
+
+
 class TestSOBondPlanRows(unittest.TestCase):
     """Host memory: every traced phase of the spin-orbital bond FLEX
     solve stays within the admitted plan's phase total (resident rows plus
@@ -1015,7 +1046,7 @@ def _so_overcap_solve(fixture):
         s, gi = X.build_solver(X.write_flex_case(
             d, _so_fixture(fixture), param={"Nmat": 32, _SO_CAP_KEY.split()[-1]: 1e-6}))
         msg = None
-        tracemalloc.start()
+        start_tracing()
         try:
             base = tracemalloc.get_traced_memory()[0]
             tracemalloc.reset_peak()

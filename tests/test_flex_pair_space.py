@@ -308,6 +308,7 @@ def test_full_mode_is_existing_path(tmp_path, monkeypatch):
     monkeypatch.setattr(pair_space, "restrict", boom)
     monkeypatch.setattr(pair_space, "support_within", boom)
     monkeypatch.setattr(pair_space, "pair_transpose_index", boom)
+    monkeypatch.setattr(pair_space, "self_energy_blocks", boom)
     monkeypatch.setattr(second_order, "restrict_factors", boom)
     monkeypatch.setattr(flex_mod.FLEX, "_sigma_contract_pairs", boom)
     d = str(tmp_path)
@@ -395,6 +396,195 @@ def test_restricted_w2_equals_full_block():
     outside = np.ones(16, dtype=bool)
     outside[ps.flat] = False
     assert np.all(w_full[..., outside, :] == 0) and np.all(w_full[..., :, outside] == 0)
+
+
+# --------------------------------------------------------------------------
+# the self-energy contraction on the pair space (#422)
+
+
+def _sigma_reference(v_rt, green_rt, ps):
+    """``E^T (V o G_P) E`` with ``G_P[i, j] = G[mu_i, nu_j]`` and the one-hot
+    ``E[i, m] = delta(m_i, m)``: the dense form of the contraction."""
+    first = ps.pairs[:, 0]
+    E = np.zeros((ps.n, ps.norb))
+    E[np.arange(ps.n), ps.pairs[:, 1]] = 1.0
+    x = green_rt[..., first[:, None], first[None, :]]
+    x *= v_rt[np.newaxis]
+    return np.matmul(np.matmul(E.T, x), E)
+
+
+def _contractor(ps, piece_bytes=None):
+    from hwave.solver.flex import FLEX
+    solver = object.__new__(FLEX)
+    solver._pair_space = ps
+    if piece_bytes is not None:
+        solver._SIGMA_PAIR_PIECE_BYTES = piece_bytes
+    return solver._sigma_contract_pairs
+
+
+def _random_vg(ps, nblock=1, nfreq=5, nvol=3, hermitian=False, seed=0):
+    rng = np.random.default_rng(seed)
+
+    def draw(*shape):
+        x = rng.standard_normal(shape) + 1j * rng.standard_normal(shape)
+        return x + x.conj().swapaxes(-1, -2) if hermitian else x
+    return draw(nfreq, nvol, ps.n, ps.n), draw(nblock, nfreq, nvol, ps.norb, ps.norb)
+
+
+_SITE_LABELS = {
+    "two_sites": [0, 0, 1, 1],
+    "interleaved": [0, 1, 0, 1],
+    "unequal": [0, 0, 0, 1, 2, 2],
+    "unequal_interleaved": [2, 0, 1, 0, 2, 7, 0, 1],
+    "one_orbital_sites": [0, 1, 2, 3, 4],
+    "one_site": [0, 0, 0],
+}
+
+
+@pytest.mark.parametrize("piece_bytes", [None, 1])
+@pytest.mark.parametrize("hermitian", [False, True])
+@pytest.mark.parametrize("nblock, nfreq", [(1, 1), (1, 5), (2, 37)])
+@pytest.mark.parametrize("labels", list(_SITE_LABELS.values()), ids=list(_SITE_LABELS))
+def test_sigma_contraction_matches_reference(labels, nblock, nfreq, hermitian,
+                                              piece_bytes):
+    from hwave.solver.pair_space import from_site_labels
+    ps = from_site_labels(labels)
+    v, g = _random_vg(ps, nblock=nblock, nfreq=nfreq, hermitian=hermitian)
+    v0, g0 = v.copy(), g.copy()
+    ref = _sigma_reference(v, g, ps)
+    got = _contractor(ps, piece_bytes)(v, g)
+    assert got.shape == ref.shape and got.dtype == ref.dtype
+    np.testing.assert_allclose(got, ref, rtol=0, atol=1e-13 * np.abs(ref).max())
+    # the inputs are left alone
+    np.testing.assert_array_equal(v, v0)
+    np.testing.assert_array_equal(g, g0)
+
+
+@pytest.mark.parametrize("labels", list(_SITE_LABELS.values()), ids=list(_SITE_LABELS))
+def test_sigma_blocks_visit_each_vertex_element_once(labels):
+    """The contraction costs ``|P|**2`` products per (frequency, r)."""
+    from hwave.solver.pair_space import from_site_labels, self_energy_blocks
+    ps = from_site_labels(labels)
+    blocks = self_energy_blocks(ps)
+    elem = np.concatenate([e.ravel() for _, e in blocks])
+    np.testing.assert_array_equal(np.sort(elem), np.arange(ps.n ** 2))
+    orb = np.concatenate([o.ravel() for o, _ in blocks])
+    np.testing.assert_array_equal(np.sort(orb), np.arange(ps.norb ** 2))
+
+
+def test_sigma_blocks_need_every_same_site_pair():
+    from hwave.solver.pair_space import PairSpace, from_site_labels, self_energy_blocks
+    ps = from_site_labels([0, 0, 1])
+    for keep in (slice(0, -1), slice(None)):
+        flat = ps.flat[keep].copy()
+        flat[-1] = 7                    # (2, 1): not a same-site pair
+        pairs = np.stack([flat // 3, flat % 3], axis=1)
+        with pytest.raises(ValueError, match="same-site pairs"):
+            self_energy_blocks(PairSpace(3, pairs, flat, ps.site_labels))
+
+
+def test_sigma_blocks_follow_the_pair_space():
+    """The index arrays of one pair space are not used for another one of
+    the same size."""
+    from hwave.solver.flex import FLEX
+    from hwave.solver.pair_space import from_site_labels
+    solver = object.__new__(FLEX)
+    for labels in ([0, 0, 1, 1], [0, 1, 0, 1]):
+        ps = solver._pair_space = from_site_labels(labels)
+        v, g = _random_vg(ps)
+        np.testing.assert_allclose(solver._sigma_contract_pairs(v, g),
+                                   _sigma_reference(v, g, ps), rtol=1e-12)
+
+
+@pytest.mark.parametrize("labels", list(_SITE_LABELS.values()), ids=list(_SITE_LABELS))
+@pytest.mark.parametrize("piece_bytes", [None, 1])
+def test_sigma_contraction_on_a_gpu(labels, piece_bytes):
+    from hwave.solver.pair_space import from_site_labels
+    from tests.gpu_requirement import gpu_or_skip
+    cupy = gpu_or_skip()
+    ps = from_site_labels(labels)
+    v, g = _random_vg(ps, nblock=2, nfreq=37)
+    ref = _sigma_reference(v, g, ps)
+    out = _contractor(ps, piece_bytes)(cupy.asarray(v), cupy.asarray(g))
+    assert isinstance(out, cupy.ndarray)
+    np.testing.assert_allclose(cupy.asnumpy(out), ref, rtol=0,
+                               atol=1e-13 * np.abs(ref).max())
+
+
+def test_sigma_contraction_stays_on_the_device():
+    """No array goes back to the host, and the index arrays go to the device
+    once (on the CPU stand-in for the device)."""
+    from hwave.solver.pair_space import from_site_labels, self_energy_blocks
+    from tests.fake_device import fake_cupy, is_device
+    ps = from_site_labels(_SITE_LABELS["unequal_interleaved"])
+    v, g = _random_vg(ps, nblock=2)
+    ref = _sigma_reference(v, g, ps)
+    contract = _contractor(ps)
+    np.testing.assert_allclose(contract(v, g), ref, rtol=1e-12)     # numpy first
+    with fake_cupy() as cp:
+        vd, gd = cp.asarray(v), cp.asarray(g)
+        cp.reset()
+        out = contract(vd, gd)
+        assert is_device(out)
+        assert {t[0] for t in cp.transfers} == {"h2d"}
+        assert len(cp.transfers) == 2 * len(self_energy_blocks(ps))
+        cp.reset()
+        again = contract(vd, gd)
+        assert cp.transfers == []
+        np.testing.assert_allclose(cp.asnumpy(out), ref, rtol=1e-12)
+        np.testing.assert_array_equal(cp.asnumpy(again), cp.asnumpy(out))
+
+
+@pytest.mark.parametrize("labels", [[0, 0, 1, 1], [0, 1, 0, 1], [0, 1, 2, 3, 4, 5, 6, 7]])
+def test_sigma_contraction_peak_memory(labels):
+    """The working memory of a ``V`` cut into pieces stays below that of
+    the dense form."""
+    import tracemalloc
+    from hwave.solver.pair_space import from_site_labels
+    ps = from_site_labels(labels)
+    v, g = _random_vg(ps, nfreq=64, nvol=32)
+    contract = _contractor(ps, piece_bytes=1)
+    peak = []
+    for fn in (lambda: _sigma_reference(v, g, ps), lambda: contract(v, g)):
+        tracemalloc.start()
+        try:
+            fn()
+            peak.append(tracemalloc.get_traced_memory()[1])
+        finally:
+            tracemalloc.stop()
+    assert peak[1] < peak[0], peak
+
+
+@pytest.mark.parametrize("basis", ["uniform", "ir"])
+def test_sigma_contraction_in_a_solve(tmp_path, monkeypatch, basis):
+    """Every contraction of a run equals the dense form, with the index
+    arrays built once per solve and dropped at its end."""
+    import hwave.solver.flex as flex_mod
+    from hwave.solver import pair_space
+    param = {"orbital_site": [0, 0, 1, 1], "IterationMax": 3}
+    if basis == "ir":
+        pytest.importorskip("sparse_ir")
+        param.update({"matsubara_basis": "ir", "Nmat": 64, "ir_wmax": 20.0})
+    solvers, built = [], []
+    contract, build = flex_mod.FLEX._sigma_contract_pairs, pair_space.self_energy_blocks
+
+    def checked(self, v_rt, green_rt):
+        out = contract(self, v_rt, green_rt)
+        ref = _sigma_reference(v_rt, green_rt, self._pair_space)
+        np.testing.assert_allclose(out, ref, rtol=0, atol=1e-13 * np.abs(ref).max())
+        solvers.append(self)
+        return out
+
+    def counted(ps):
+        built.append(ps)
+        return build(ps)
+    monkeypatch.setattr(flex_mod.FLEX, "_sigma_contract_pairs", checked)
+    monkeypatch.setattr(pair_space, "self_energy_blocks", counted)
+    d = str(tmp_path)
+    _run(d, _write_two_site(d), param, None, "out")
+    assert len(solvers) >= 3
+    assert len(built) == 1
+    assert solvers[0]._pair_sigma_index is None
 
 
 # --------------------------------------------------------------------------

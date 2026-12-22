@@ -1243,6 +1243,9 @@ class FLEX(RPA):
     _pair_factors = None
     #: the pair transpose of the pair space as a flat (n*n,) permutation
     _pair_tperm = None
+    #: the index arrays of :meth:`_sigma_contract_pairs`, on the array module
+    #: of the solve; see :meth:`_pair_sigma_blocks`. Solve-scoped.
+    _pair_sigma_index = None
     #: ``[file.output] chi_full`` (#394): rebuild and write the full chi
     #: layout after a restricted solve. Read from the ``[file.output]``
     #: mapping by :meth:`check_output_paths`, which ``hwave.qlms.run`` calls
@@ -1927,6 +1930,7 @@ class FLEX(RPA):
             return self._solve_restoring_host_attrs(green_info, path_to_output)
         finally:
             self._second_order_device = None
+            self._pair_sigma_index = None
             # the log-only iteration record is solve-scoped (issue #282)
             self._scf_monitor = None
             self._stoner_last = None
@@ -6733,22 +6737,59 @@ class FLEX(RPA):
             Sigma_{mn} = sum_{i: m_i = m} sum_{j: n_j = n}
                          V_{ij} G_{mu_i nu_j}
 
-        computed as ``E^T (V o G_P) E`` with ``G_P[i, j] = G[mu_i, nu_j]``
-        and the one-hot ``E[i, m] = delta(m_i, m)``; nothing of size
-        ``norb**4`` is formed."""
+        computed for each pair of sites as a matrix-vector product, row
+        ``(m, n)`` and column ``(mu, nu)``, which touches every element of
+        ``V`` once (:func:`hwave.solver.pair_space.self_energy_blocks`). The
+        frequency (first) axis of ``V`` is cut into at most
+        ``_SIGMA_PAIR_PIECES`` pieces of about ``_SIGMA_PAIR_PIECE_BYTES``
+        or more, which bounds the gathered copy of a large ``V``."""
         xp = _bk.array_module_of(green_rt)
         ps = self._pair_space
         no = green_rt.shape[-1]
         if ps is None or v_rt.shape[-1] != ps.n or ps.norb != no:
             raise ValueError("pair-space self-energy: V has {} pairs, the pair space {}"
                              .format(v_rt.shape[-1], None if ps is None else ps.n))
-        first = xp.asarray(ps.pairs[:, 0])
-        E = np.zeros((ps.n, no), dtype=np.float64)
-        E[np.arange(ps.n), ps.pairs[:, 1]] = 1.0
-        E = xp.asarray(E)
-        x = green_rt[..., first[:, None], first[None, :]]       # (g, f, r, n, n)
-        x *= v_rt[np.newaxis]
-        return xp.matmul(xp.matmul(E.T, x), E)
+        blocks = self._pair_sigma_blocks(xp)
+        nblock, nfreq, nvol = green_rt.shape[:3]
+        v_flat = v_rt.reshape(nfreq, nvol, ps.n * ps.n)
+        g_flat = green_rt.reshape(nblock, nfreq, nvol, no * no)
+        sigma = xp.zeros((nblock, nfreq, nvol, no * no), dtype=np.complex128)
+        pieces = min(self._SIGMA_PAIR_PIECES,
+                     max(1, v_rt.size * 16 // self._SIGMA_PAIR_PIECE_BYTES))
+        step = max(1, -(-nfreq // pieces))
+        for start in range(0, nfreq, step):
+            sl = slice(start, start + step)
+            for orb, elem in blocks:
+                if orb.shape[-1] == 1:
+                    # one-orbital sites: a product for each pair of sites
+                    o = orb[..., 0]
+                    sigma[:, sl][..., o] = (v_flat[sl].take(elem[..., 0, 0], axis=2)
+                                            * g_flat[:, sl].take(o, axis=3))
+                    continue
+                # (f, r, s, t, mn, uv) @ (f, r, s, t, uv, g)
+                x = xp.matmul(v_flat[sl].take(elem, axis=2),
+                              xp.moveaxis(g_flat[:, sl].take(orb, axis=3), 0, -1))
+                sigma[:, sl][..., orb] = xp.moveaxis(x, -1, 0)
+        return sigma.reshape(nblock, nfreq, nvol, no, no)
+
+    #: the largest number of pieces of the frequency axis of ``V`` in
+    #: :meth:`_sigma_contract_pairs`, and the size below which ``V`` is not cut
+    #: further (many small pieces are slow on a device)
+    _SIGMA_PAIR_PIECES = 16
+    _SIGMA_PAIR_PIECE_BYTES = 2 ** 24
+
+    def _pair_sigma_blocks(self, xp):
+        """:func:`hwave.solver.pair_space.self_energy_blocks` of the pair
+        space as ``xp`` arrays, built and moved to the device once per
+        solve."""
+        cached = self._pair_sigma_index
+        if (cached is None or cached[0] is not self._pair_space
+                or cached[1] != xp.__name__):
+            from hwave.solver.pair_space import self_energy_blocks
+            blocks = [(xp.asarray(orb), xp.asarray(elem))
+                      for orb, elem in self_energy_blocks(self._pair_space)]
+            cached = self._pair_sigma_index = (self._pair_space, xp.__name__, blocks)
+        return cached[2]
 
     @do_profile
     def _calc_self_energy_general(self, green_kw, v_eff, beta):

@@ -145,6 +145,48 @@ def pair_transpose_index(ps):
     return pos.astype(np.int64)
 
 
+def self_energy_blocks(ps):
+    """The index arrays of the self-energy contraction on ``P``::
+
+        Sigma_{mn} = sum_{u in site(m), v in site(n)} V_{(u m),(v n)} G_{uv}
+
+    Site ``s`` contributes only the pairs ``(u, m)`` of its own orbitals,
+    so the sum splits into one matrix-vector product per site pair ``(s,
+    t)``: row ``(m, n)``, column ``(u, v)``, ``|P|**2`` elements in all.
+    Sites with the same number of orbitals are batched. The orbitals of a
+    site need not be contiguous.
+
+    Returns a list of ``(orb, elem)`` int64 arrays, one for each pair of
+    site sizes ``(a, b)``, with ``S`` and ``T`` sites of these sizes:
+
+    - ``orb``, ``(S, T, a*b)``: the flat index ``m * norb + n`` of the row
+      ``(m, n)``; the same array indexes ``(u, v)`` of ``G``.
+    - ``elem``, ``(S, T, a*b, a*b)``: the flat index ``i * |P| + j`` into
+      ``V`` with ``pairs[i] = (u, m)`` and ``pairs[j] = (v, n)``."""
+    norb = ps.norb
+    sites = [np.flatnonzero(ps.site_labels == s) for s in np.unique(ps.site_labels)]
+    if sum(len(s) ** 2 for s in sites) != ps.n:
+        raise ValueError("the pair space is not the set of all same-site pairs")
+    classes = []
+    for size in sorted({len(s) for s in sites}):
+        orb = np.array([s for s in sites if len(s) == size], dtype=np.int64)   # (S, a)
+        # pos[s, m, u]: the position of the pair (u, m) in P
+        flat = orb[:, None, :] * norb + orb[:, :, None]
+        pos = np.searchsorted(ps.flat, flat).astype(np.int64)
+        if not np.array_equal(ps.flat[np.minimum(pos, ps.n - 1)], flat):
+            raise ValueError("the pair space is not the set of all same-site pairs")
+        classes.append((orb, pos))
+    blocks = []
+    for orb_s, pos_s in classes:
+        for orb_t, pos_t in classes:
+            shape = (len(orb_s), len(orb_t), orb_s.shape[1] * orb_t.shape[1])
+            orb = orb_s[:, None, :, None] * norb + orb_t[None, :, None, :]
+            elem = (pos_s[:, None, :, None, :, None] * ps.n
+                    + pos_t[None, :, None, :, None, :])          # (s, t, m, n, u, v)
+            blocks.append((orb.reshape(shape), elem.reshape(shape + shape[-1:])))
+    return blocks
+
+
 def rebuild_full_chi(chi0_full, chi_p, U_pp, ps, sign):
     """The full RPA susceptibility from the full bubble and the solution on
     ``P``, for an interaction supported on ``P x P``.
