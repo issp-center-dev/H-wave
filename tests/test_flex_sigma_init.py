@@ -10,6 +10,7 @@ fixed point that one iteration reproduces), and a grid mismatch fails fast.
 import os
 import numpy as np
 import pytest
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _make_solver(fixing, Lx=4, Ly=4, Nmat=32, T=4.0, U=1.0,
@@ -89,11 +90,7 @@ def test_sigma_init_gpu_matches_cpu():
     """A GPU run seeded with sigma_init must accept the host-loaded seed
     (moved to the device internally) and reproduce the CPU warm-started
     result."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
 
     sigma_star = _converged_sigma()
 

@@ -118,6 +118,16 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     fmt = "%(asctime)s %(levelname)s %(name)s: %(message)s"
     logging.basicConfig(level=logging.INFO, format=fmt)
 
+    # [file.input.interaction] keys are case-insensitive: rewrite them to the
+    # canonical spelling once, here, so that no reader or solver sees the
+    # user's spelling (a lower-case 'geometry' crashed UHFk); two keys that
+    # differ only in case raise ValueError. A shallow copy: the caller's
+    # input_dict keeps its own interaction mapping.
+    if "interaction" in info_inputfile:
+        info_inputfile = dict(info_inputfile)
+        info_inputfile["interaction"] = qlmsio.keys.canonicalize_interaction_keys(
+            info_inputfile["interaction"])
+
     # Validate calculation mode
     if "mode" not in info_mode:
         logger.error("mode is not defined in [mode].")
@@ -221,7 +231,7 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
         # output-path validation before any work (a collision between two
         # artifacts is refused here, at solve entry and again before writing)
         solver.validate_output_paths(info_outputfile, path_to_output)
-    if mode in ("UHFr", "UHFk"):
+    if mode in ("UHFr", "UHFk", "FLEX"):
         # a bad [file.output] scf_status (not a string, or the same file as
         # another output of the run) is refused before any work
         solver.check_output_paths(info_outputfile, info_log.get("print_check"))
@@ -233,10 +243,21 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
     logger.info("All procedures are finished.")
 
     if mode == "FLEX":
-        return {
+        out = {
             "scf_converged": bool(getattr(solver, "scf_converged", False)),
             "scf_iterations": int(getattr(solver, "scf_iterations", -1)),
         }
+        # the static RPA pole check of the final state: the on-site iterate
+        # (issue #397) or the bond map (issue #345). True past the pole (with
+        # its WARNING and archive keys), False when the check ran and every
+        # channel is below the pole; absent when it did not run or an
+        # indicator could not be computed, so absence never claims "below"
+        status = getattr(solver, "rpa_pole_status", None)
+        if status is True or getattr(solver, "rpa_past_pole", False):
+            out["rpa_past_pole"] = True
+        elif status is False:
+            out["rpa_past_pole"] = False
+        return out
     return {}
 
 

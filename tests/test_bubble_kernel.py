@@ -20,6 +20,7 @@ from tests.approx_util import assert_approx_array
 from hwave.solver import green as green_mod
 from hwave.solver import bubble as bubble_mod
 from tests.test_bond_channels import _bond_view
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _tiny_eig(nvol=4, p=2, seed=7):
@@ -930,6 +931,32 @@ class TestBubbleOldVsNewBondStatic(unittest.TestCase):
         self.assertEqual(new.shape, ref_reshaped.shape)
         assert_approx_array(new, ref_reshaped, rel=1e-6, abs=1e-8)
 
+    def test_static_only_matches_full_transform_for_each_shift(self):
+        """#314: nonsymmetric complex data expose conjugation and index swaps.
+
+        Exercise the shortest even grid and a non-power-of-two length. A
+        spatially varying tail makes a missing shift on the jump visible.
+        """
+        from tests.test_bond_channels import _nn_square_2orb
+        view = _bond_view(_nn_square_2orb(), np.eye(3), norb=2)
+        rng = np.random.default_rng(314)
+        shape = (3, 4, 2)
+        nvol, beta, p = int(np.prod(shape)), 3.0, 4
+        for nt in (2, 14):
+            size = (1, nt, nvol, 2, 2)
+            g = (rng.normal(size=size) + 1j * rng.normal(size=size)).swapaxes(-1, -2)
+            tail = np.broadcast_to(g[:, :1] * 0.1, size)
+            for correction in (None, tail):
+                with self.subTest(nt=nt, tail=correction is not None):
+                    with mock.patch.object(bubble_mod._ms, "tau_to_boson",
+                                           side_effect=AssertionError("full frequency stack")):
+                        got = bubble_mod.bond_bubble_static(
+                            g, correction, beta, view, spatial_shape=shape)
+                    for (i, j), full in bubble_mod._iter_bond_dynamic(
+                            g, correction, beta, view, spatial_shape=shape):
+                        block = got[:, i * p:(i + 1) * p, j * p:(j + 1) * p]
+                        np.testing.assert_allclose(block, full[nt // 2], rtol=0, atol=1e-13)
+
     def test_shared_primitive_pin_m0_block(self):
         from tests.test_bond_channels import _nn_square_2orb
 
@@ -1191,9 +1218,8 @@ class TestBondDynamicOracle(unittest.TestCase):
 
     def test_l_half_nmat_pins_static_output(self):
         """The generator's ``l = nmat // 2`` slice must equal
-        ``bond_bubble_static``'s output at ``abs=1e-13`` -- same per-pair
-        pipeline (:func:`bubble._bond_pair_full_block`), so this is a
-        near-exact numerical pin, not an independent-oracle tolerance."""
+        ``bond_bubble_static``'s output at ``abs=1e-13`` despite reversing
+        the order of the time sum and the spatial FFT (#314)."""
         from tests.test_bond_channels import _toy_green_4x4, _nn_square
 
         green, T, N = _toy_green_4x4(Nx=self.Nx, Ny=self.Ny, Nz=self.Nz,
@@ -1251,8 +1277,7 @@ class TestBondEndpointShift(unittest.TestCase):
     phase-like term representing orbital 2 sitting at a lattice offset from
     orbital 1, which breaks ``H(-k) == H(k)`` and hence ``G(+r) == G(-r)``.
     Mutation-checked (task report has the full log): temporarily negating
-    the shift tuple in ``bubble._iter_bond_channel_pairs`` (the production
-    roll consumed by ``bond_bubble_static``) made this test's error jump
+    the shift tuple in the static bond assembly made this test's error jump
     from the measured ~5e-7 (see the tolerance derivation below) to
     4.6e-3 at q=(0,0,0) and 1.16e-2 at q=(1,1,0) -- confirmed FAILING at
     ``abs=1e-5``, then the mutation was reverted (bytecode cache cleared
@@ -2565,16 +2590,7 @@ class TestBubbleGpuParity(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        try:
-            import cupy
-        except ImportError:
-            raise unittest.SkipTest("cupy not installed")
-        try:
-            cupy.zeros(1)
-        except Exception:
-            raise unittest.SkipTest("cupy installed but no usable CUDA "
-                                    "device")
-        cls.cupy = cupy
+        cls.cupy = gpu_or_skip()
 
     def _to_device(self, arr):
         if arr is None:

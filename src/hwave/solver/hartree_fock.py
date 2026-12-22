@@ -198,6 +198,35 @@ def build_interaction_tables(param_ham, norb, shape):
     return InteractionTables(inter_table, spin_table, tuple(discarded))
 
 
+def sz_breaking_types(inter_table, spin_table):
+    """The interaction types whose mean-field terms change S_z.
+
+    Read from the raw tables of :func:`build_interaction_tables`, before
+    any block mask. :func:`accumulate_hf` adds, for a nonzero spin-table
+    entry ``spin[p, q, r, w]``, a Hartree term to ``H^{p w}`` driven by
+    ``G^{q r}`` and a Fock term to ``H^{p r}`` driven by ``G^{q w}`` (the
+    PairHop terms use the same index pairs through the conjugated G). Both
+    conserve S_z exactly when the two spin labels written first carry the
+    same total S_z as the two written last, ``p + q == r + w`` with the
+    labels 0 (up) and 1 (down). An entry with ``p + q != r + w`` maps a
+    Green function onto a spin-off-diagonal element that a spin-diagonal
+    (fixed-2Sz) state cannot sustain, and the 2Sz block mask of UHFk
+    removes it (today only PairLift: ``spin[0, 0, 1, 1]``).
+
+    Returns the names, in :data:`HF_TYPE_ORDER`, of the types with a
+    nonzero coefficient table and such a spin entry.
+    """
+    found = []
+    for name in HF_TYPE_ORDER:
+        table = inter_table.get(name)
+        if table is None or not np.any(table != 0):
+            continue
+        p, q, r, w = np.nonzero(spin_table[name])
+        if np.any(p + q != r + w):
+            found.append(name)
+    return found
+
+
 def accumulate_hf(out, rho_so_r, inter_table, spin_table, shape, *,
                   include_fock, debug=None):
     """Add the Hartree (+ Fock) mean-field terms of every type onto ``out``
@@ -390,14 +419,80 @@ def equal_time_density(green_kw, heff_eig, mu, beta, shape, *, sym_tol=1e-8):
     nx, ny, nz = (int(x) for x in shape)
     if nx * ny * nz != nvol:
         raise ValueError("equal_time_density: prod(shape) != nvol")
+    T = 1.0 / beta
+    iw = 1j * (2 * np.arange(nmat) + 1 - nmat) * np.pi / beta
+    D_ref, G_ref = _reference_parts(heff_eig, mu, beta, iw)
+    D = D_ref + T * (G[0] - G_ref).sum(axis=0)
+    return _density_result(D, shape, sym_tol, "equal_time_density")
+
+
+def equal_time_density_ir(green_ir, ax_fermi, heff_eig, mu, beta, shape, *,
+                          sym_tol=1e-8):
+    """``rho`` from the dressed Green function on the fermionic IR nodes of
+    ``ax_fermi`` (an :class:`hwave.solver.ir_axis.IRAxis`, statistics 'F'),
+    the IR counterpart of :func:`equal_time_density` with the same output
+    convention, validation and projection:
+
+        D_ab(k) = D^ref_ab(k) - [ G_ab(k, tau) - G^ref_ab(k, tau) ]_{tau = beta^-}
+        G^ref   = U diag(1 / (i w_n + mu - e_j)) U^dag  on the IR nodes
+
+    The difference is fitted onto the IR coefficients and evaluated at
+    ``beta^-`` (``ax_fermi.u_beta_minus``); since ``-G(beta^-) = <c^dag c>``
+    this is the same ``D`` as the regularized Matsubara sum of the uniform
+    evaluator. The slowly decaying ``1/(i w)`` tail sits in the analytic
+    ``D^ref``, so only the ``O(1/w^2)`` remainder goes through the basis;
+    for a frequency-independent self-energy (``G == G^ref``) the result is
+    ``D^ref`` exactly. ``green_ir`` is ``(1, n_freq, nvol, n, n)``.
+    """
+    G = np.asarray(green_ir)
+    if G.ndim != 5 or G.shape[0] != 1:
+        raise ValueError(
+            "equal_time_density_ir: green_ir must be (1, n_freq, nvol, n, n), got {}"
+            .format(G.shape))
+    if getattr(ax_fermi, "statistics", None) != "F":
+        raise ValueError("equal_time_density_ir: ax_fermi must be a fermionic IR axis")
+    if G.shape[1] != ax_fermi.n_freq:
+        raise ValueError(
+            "equal_time_density_ir: green_ir has {} frequencies, the IR axis {} nodes"
+            .format(G.shape[1], ax_fermi.n_freq))
+    if not np.isclose(float(beta), ax_fermi.beta, rtol=1e-12, atol=0.0):
+        raise ValueError(
+            "equal_time_density_ir: beta={!r} differs from the IR axis beta={!r}"
+            .format(beta, ax_fermi.beta))
+    if not np.all(np.isfinite(G)):
+        raise NonFiniteError("equal_time_density_ir: non-finite Green function")
+    nvol = G.shape[2]
+    nx, ny, nz = (int(x) for x in shape)
+    if nx * ny * nz != nvol:
+        raise ValueError("equal_time_density_ir: prod(shape) != nvol")
+    iw = 1j * np.asarray(ax_fermi.freq_n, dtype=np.float64) * (np.pi / beta)
+    D_ref, G_ref = _reference_parts(heff_eig, mu, beta, iw)
+    dG = np.moveaxis(G[0] - G_ref, 0, -1)                        # (nvol, n, n, n_freq)
+    dG_beta = ax_fermi.fit_from_freq(dG) @ np.asarray(ax_fermi.u_beta_minus)
+    D = D_ref - dG_beta
+    return _density_result(D, shape, sym_tol, "equal_time_density_ir")
+
+
+def _reference_parts(heff_eig, mu, beta, iw):
+    """``(D_ref, G_ref)`` of the Heff reference on the frequencies ``iw``:
+    ``D_ref_ab = sum_j U_aj f(e_j - mu) conj(U_bj)`` and
+    ``G_ref = U diag(1 / (iw + mu - e)) U^dag`` of shape (nw, nvol, n, n)."""
     e, U = heff_eig
     T = 1.0 / beta
     f = masked_fermi(T, mu, e)                                   # (nvol, n)
     D_ref = np.einsum('kaj,kj,kbj->kab', U, f, U.conj())         # sum_j U_aj f_j conj(U_bj)
-    iw = 1j * (2 * np.arange(nmat) + 1 - nmat) * np.pi / beta
-    inv = 1.0 / (iw[:, None, None] + mu - e[None, :, :])         # (nmat, nvol, n)
-    G_ref = np.einsum('kaj,wkj,kbj->wkab', U, inv, U.conj())     # (nmat, nvol, n, n)
-    D = D_ref + T * (G[0] - G_ref).sum(axis=0)
+    inv = 1.0 / (iw[:, None, None] + mu - e[None, :, :])         # (nw, nvol, n)
+    G_ref = np.einsum('kaj,wkj,kbj->wkab', U, inv, U.conj())     # (nw, nvol, n, n)
+    return D_ref, G_ref
+
+
+def _density_result(D, shape, sym_tol, who):
+    """Shared tail of the equal-time density evaluators: ``rho_k = D^T``,
+    ``rho_r = fftn(rho_k, norm="forward")``, the Hermitian validation of
+    ``rho_ab(r) = conj(rho_ba(-r))`` (refused above ``sym_tol``), the
+    projection, and the ``Tr rho(0)`` check. ``who`` prefixes messages."""
+    nvol, n = D.shape[0], D.shape[-1]
+    nx, ny, nz = (int(x) for x in shape)
     rho_k = np.swapaxes(D, -1, -2)
     rho_r = np.fft.fftn(rho_k.reshape(nx, ny, nz, n, n), axes=(0, 1, 2),
                         norm="forward").reshape(nvol, n, n)
@@ -408,21 +503,21 @@ def equal_time_density(green_kw, heff_eig, mu, beta, shape, *, sym_tol=1e-8):
     rev = rev.reshape(nvol, n, n)
     err = float(np.linalg.norm((rho_r - rev).ravel())) / max(1.0, float(np.linalg.norm(rho_r.ravel())))
     if not np.isfinite(err):
-        raise NonFiniteError("equal_time_density: non-finite density")
+        raise NonFiniteError("{}: non-finite density".format(who))
     if sym_tol is not None and err > sym_tol:
         raise ValueError(
-            "equal_time_density: the equal-time density violates rho_ab(r) = "
+            "{}: the equal-time density violates rho_ab(r) = "
             "conj(rho_ba(-r)) (relative deviation {:.3e} > {:.1e}); the Green "
             "function is not the Green function of a Hermitian problem"
-            .format(err, sym_tol))
+            .format(who, err, sym_tol))
     rho_r = 0.5 * (rho_r + rev)
     rho_k = np.fft.ifftn(rho_r.reshape(nx, ny, nz, n, n), axes=(0, 1, 2),
                          norm="forward").reshape(nvol, n, n)
     tr0 = complex(np.trace(rho_r[0]))
     if abs(tr0.imag) > 1e-10 * max(1.0, abs(tr0.real)):
         raise ValueError(
-            "equal_time_density: Tr rho(0) has a non-negligible imaginary part "
-            "({:.3e})".format(tr0.imag))
+            "{}: Tr rho(0) has a non-negligible imaginary part "
+            "({:.3e})".format(who, tr0.imag))
     n_per_spin = float(nvol * tr0.real)
     rho_k.flags.writeable = False
     rho_r.flags.writeable = False

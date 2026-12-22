@@ -85,9 +85,11 @@ that has no effect under the current settings.
     interactions only (an off-site declaration is refused);
   - ``longitudinal_bond_channels = true`` is supported: off-site rows of
     every type are accepted (a complex coefficient on ``PairHop`` only) and
-    their exchange is resolved exactly on the bond channels. It runs on the
-    CPU (``gpu = true`` is ignored with a WARNING; ``gpu_required = true``
-    and ``longitudinal_bond_store = "device"`` are refused), writes the
+    their exchange is resolved exactly on the bond channels. With ``gpu =
+    true`` it runs on the GPU, with ``gpu_required`` and
+    ``longitudinal_bond_store`` (**behaviour change**: earlier versions
+    ignored ``gpu = true`` with a warning and ran on the host; see
+    :ref:`flex_so_bond_gpu`), writes the
     spin-orbital bond archive (schema 4) of the final Green function with
     ``longitudinal_bond_output_full = true`` (``[file.output] green`` is
     then required; see :ref:`flex_so_bond_archive`), takes no in-process
@@ -99,8 +101,10 @@ that has no effect under the current settings.
   - ``spinful_vertex_exchange`` must stay ``true`` (the default);
   - no seed: ``sigma_init``, ``trans_mod`` and ``green_init`` are refused,
     and the run starts from the bare Hartree-Fock state;
-  - the other conditions of ``flex_hartree_fock`` apply (uniform Matsubara
-    grid, no sublattice, even ``Nmat``); an Extern field is accepted (in the
+  - the uniform Matsubara grid is required (``matsubara_basis = "ir"`` is
+    refused in spin-orbital mode);
+  - the other conditions of ``flex_hartree_fock`` apply (no sublattice,
+    even ``Nmat``); an Extern field is accepted (in the
     physical orbital indices, scaled by ``coeff_extern``);
   - ``calc_scheme = "reduced"`` refuses spin-orbital input;
   - the static Eliashberg solver (``hwave_sc``) reads the outputs of a run
@@ -177,6 +181,7 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the shape of the lattice Lx, Ly, Lz.
+  The key is case-insensitive in ``hwave_sc`` and ``hwave_tsweep`` (``cellshape`` is read as ``CellShape``); giving it more than once with different capitalization is an error.
 
 - ``SubShape``
 
@@ -185,6 +190,20 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the shape of the sublattice Bx, By, Bz.
+  The key is case-insensitive in ``hwave_sc`` and ``hwave_tsweep`` (``SUBSHAPE`` is read as ``SubShape``); giving it more than once with different capitalization is an error.
+  When the key is omitted, the whole lattice is one supercell: it has Lx Ly Lz
+  times the orbitals of the unit cell and a single k point, and the
+  susceptibilities are written at that point only. Time and memory grow
+  steeply with the number of orbitals (a 16x16 one-orbital lattice becomes a
+  256-orbital problem), so set ``SubShape = [1, 1, 1]`` unless a supercell is
+  intended. RPA and FLEX log a WARNING when the omitted key folds the lattice;
+  FLEX with ``flex_hartree_fock = true`` refuses a sublattice, the omitted key
+  included.
+  In general FLEX (without ``enable_spin_orbital`` and bond channels) each
+  fold copy of an orbital is a site of its own, so a folded run solves on
+  the same-site pair space and writes compact susceptibility archives by
+  default (see
+  ``flex_pair_space`` below and ``chi_full`` in ``file.output``).
 
 - ``T``
 
@@ -346,6 +365,10 @@ that has no effect under the current settings.
   absent; for an atomic multi-orbital model declare all orbitals on one site
   (e.g. ``orbital_site = [0, 0]``).
 
+  With several sites, general FLEX solves on the same-site pair space and
+  writes compact susceptibility archives by default; see
+  ``flex_pair_space`` below and ``chi_full`` in ``file.output``.
+
   Not affected: the bond-resolved paths (``longitudinal_bond_channels``,
   ``transverse_bond_channels``), which resolve the exchange of every bond,
   the in-cell ones included, and the Hartree-Fock self-energy of
@@ -384,19 +407,23 @@ that has no effect under the current settings.
   not SU(2) symmetric; requires ``flex_hartree_fock = true``,
   ``calc_scheme = "general"``, a spin-free system (or, with
   ``enable_spin_orbital = true``, the spin-orbital FLEX with bond channels
-  of :ref:`flex_so_bond_tutorial`, where the GPU and pairing options below
-  are not available and the archive is the spin-orbital bond archive of
+  of :ref:`flex_so_bond_tutorial`, where the pairing options below are
+  not available, the GPU path is the one of :ref:`flex_so_bond_gpu` and
+  the archive is the spin-orbital bond archive of
   :ref:`flex_so_bond_archive`), the uniform Matsubara grid, no
   sublattice and an even ``Nmat``; see :ref:`flex_bond_hf`).
-  With ``longitudinal_bond_channels = true``
+  In the non-spin-orbital path, with ``longitudinal_bond_channels = true``
   (which requires ``flex_hartree_fock = true``) and ``gpu = true``,
   the dressing, the effective interaction and the self-energy
   transport run on the GPU (CuPy); the bond arrays stay in host memory
+  (unless ``longitudinal_bond_store`` puts them on the device)
   and one frequency batch is transferred at a time; the batch is
   chosen against both the host cap and the free device memory
   (``longitudinal_bond_freq_batch`` overrides both, see there). Results
-  agree with the CPU path to round-off; the outputs record
+  agree with the CPU path to round-off; the outputs of that path record
   ``longitudinal_bond_device`` and ``longitudinal_bond_nb``. The
+  spin-orbital path has its own GPU admission and run members
+  (:ref:`flex_so_bond_gpu`). The
   bond-specific companions below keep their meaning;
   ``longitudinal_bond_output_full`` and ``longitudinal_bond_freq_batch``
   are FLEX-only.
@@ -467,8 +494,9 @@ that has no effect under the current settings.
   member). The default does not depend on ``gpu``. Ignored with a
   warning unless ``longitudinal_bond_channels = true``. With
   ``enable_spin_orbital = true`` (FLEX) only ``"all"`` is accepted
-  (``"static"`` is refused: the spin-orbital dressing decomposes every block
-  exactly); see :ref:`flex_so_bond_tutorial`.
+  (``"static"`` is refused: the spin-orbital dressing guards every bosonic
+  frequency, exactly on the host and with the conditioning interval on the
+  device; see :ref:`flex_so_bond_gpu`); see :ref:`flex_so_bond_tutorial`.
 
 - ``longitudinal_bond_guard_exact``
 
@@ -501,6 +529,12 @@ that has no effect under the current settings.
   behaviour of previous versions). The setting changes nothing on the
   CPU path, nor with ``longitudinal_bond_guard_freqs = "static"``.
   Ignored with a warning unless ``longitudinal_bond_channels = true``.
+  With ``enable_spin_orbital = true`` (FLEX) the same rule applies to a run
+  that computes on the device (in the packed layout the bounds are
+  combined over the :math:`S_z` sectors, and the ``guards:`` line reads
+  ``bond cond_min spinful in bracket ...``); a run that computes on the
+  host decomposes every block exactly and, when the key is set, logs one
+  INFO line that it has no effect. See :ref:`flex_so_bond_gpu`.
 
 - ``longitudinal_bond_cond_tol``
 
@@ -677,6 +711,25 @@ that has no effect under the current settings.
   always in host memory there). Ignored with a warning unless
   ``longitudinal_bond_channels = true``.
 
+  With ``enable_spin_orbital = true`` (FLEX, the spin-orbital FLEX with
+  bond channels) the values mean the same, with the admission of
+  :ref:`flex_so_bond_gpu`: ``"auto"`` keeps the store in device memory
+  when it fits there, otherwise keeps it in host memory and computes on
+  the device when that fits, and otherwise computes on the host (with a
+  WARNING);
+  ``"host"`` keeps the store in host memory and computes on the device,
+  and computes on the host (with a WARNING) when the device cannot hold
+  the rest of the working set; ``"device"`` is refused when the store
+  does not fit. With ``gpu_required = true`` every fallback to host
+  compute is refused instead, with the remedies (a smaller
+  ``longitudinal_bond_freq_batch``, ``Nmat`` or k grid, or ``gpu_required =
+  false``; a raised ``longitudinal_bond_memory_cap_gb`` when the host cap
+  is the limit). An out-of-memory failure while the store is
+  allocated on the device makes ``"auto"`` re-admit the store in host
+  memory with the computation still on the device; that re-admission
+  never switches to host compute (the run is refused when the store in
+  host memory does not fit either).
+
 - ``longitudinal_bond_pairing``
 
   **Type :**
@@ -719,13 +772,19 @@ that has no effect under the current settings.
   + \Sigma_{\rm fluct}`, recomputed from the dressed Green function every
   iteration (see :ref:`flex_bond_hf`). Requires ``calc_scheme =
   "general"`` on a spin-free system (or, with ``enable_spin_orbital =
-  true``, the spin-orbital FLEX described under that key), the uniform
-  Matsubara grid
-  (``matsubara_basis = "ir"`` is refused), no sublattice, no external
-  field (accepted in spin-orbital mode) and an even ``Nmat``. An off-site ``Exchange`` or ``PairHop`` is refused on its
+  true``, the spin-orbital FLEX described under that key), no sublattice
+  (``SubShape = [1, 1, 1]``, with as many entries as ``CellShape``; an
+  omitted ``SubShape`` is equal to ``CellShape``, hence a sublattice when
+  ``CellShape`` has an entry larger than 1),
+  no external field (accepted in spin-orbital mode) and an even ``Nmat``.
+  ``matsubara_basis = "ir"`` is accepted for the spin-free run without
+  ``longitudinal_bond_channels``, on the CPU only (``gpu = true``,
+  ``enable_spin_orbital = true``, the bond channels and a spin-resolved
+  ``Transfer`` are refused with it; see :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>`);
+  the other combinations need the uniform Matsubara grid. An off-site ``Exchange`` or ``PairHop`` is refused on its
   own (it has no Hartree content, so its first order would enter without
   any higher order); it is accepted together with
-  ``longitudinal_bond_channels = true``. ``gpu = true`` is accepted: on its own
+  ``longitudinal_bond_channels = true``. ``gpu = true`` is accepted on the uniform grid: on its own
   the ordinary FLEX GPU path applies (see ``gpu`` below); with
   ``longitudinal_bond_channels = true`` the bond-resolved GPU path
   described there applies instead.
@@ -753,6 +812,32 @@ that has no effect under the current settings.
   it only deliberately -- a large deviation means the dressed Green
   function is not the Green function of a Hermitian problem. Ignored
   with a warning unless ``flex_hartree_fock = true``.
+
+- ``flex_hf_double_counting``
+
+  **Type :**
+  String (``"none"`` or ``"fll_noninteracting"``; case-insensitive;
+  default ``"none"``; FLEX mode only)
+
+  **Description :**
+  Double-counting correction of the Hartree-Fock term. With ``"none"``
+  nothing changes. With ``"fll_noninteracting"`` the static part of the
+  self-energy becomes :math:`\Sigma_{\mathrm{HF}}[\rho[G]] -
+  \Sigma_{\mathrm{HF}}[\rho_0]`, where :math:`\rho_0` is the
+  :math:`T = 0` equal-time density of the bare band at the filling of the
+  run and on the :math:`k` mesh of the run. With ``calc_mu = false`` the
+  chemical potential is fixed, and :math:`\rho_0` is the :math:`T = 0`
+  density at that chemical potential. A degenerate shell at the Fermi level
+  shares its electrons equally. Because :math:`\rho_0` is evaluated
+  on the :math:`k` mesh of the run, it depends on that mesh. ``sigma.npz``
+  gains the members ``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0``
+  and ``hf_dc_n0``, and for a converged run
+  :math:`\Sigma_{\mathrm{HF}}[\rho[G]]` = ``sigma_static + sigma_hf_dc``.
+  The static part of a seed is brought to the reference of the run. See
+  :ref:`flex_hf_double_counting_tutorial` for the seeds, an external field
+  and an example. A value other than ``"none"`` requires
+  ``flex_hartree_fock = true``. An unknown scheme or a non-string value is
+  refused.
 
 - ``flex_guard_policy``
 
@@ -953,6 +1038,31 @@ that has no effect under the current settings.
   :ref:`FLEX tutorial <flex_second_order_tutorial>` for what to do when a
   run that converged before does not.
 
+- ``flex_pair_space``
+
+  **Type :**
+  String (default value is ``"auto"``; FLEX mode with
+  ``calc_scheme = "general"`` only)
+
+  **Description :**
+  The pair space of the general FLEX solve. ``"auto"`` solves on the set
+  :math:`P` of same-site orbital pairs (both orbitals on the same site and,
+  under ``SubShape`` folding, in the same fold copy) when :math:`P` is
+  smaller than the set of all :math:`n_\mathrm{orb}^2` pairs, that is when
+  ``orbital_site`` declares several sites or the cell is folded. It applies
+  without ``enable_spin_orbital`` and without
+  ``longitudinal_bond_channels``; those runs, and runs whose orbitals are
+  all on one site, solve on all pairs. The results equal the full-space run
+  to round-off; the arrays over pairs shrink by about
+  :math:`(|P|/n_\mathrm{orb}^2)^2` and the RPA solve by about
+  :math:`(|P|/n_\mathrm{orb}^2)^3`. When an interaction entry reaches a
+  pair outside :math:`P`, the run solves on all pairs with a WARNING.
+  ``"full"`` always solves on all pairs. The value is read
+  case-insensitively; any other value is refused. A restricted run writes
+  its susceptibility archives in the compact layout of
+  :ref:`rpa_chiq_pair_space` unless ``[file.output] chi_full = true``. See
+  :ref:`flex_pair_space`.
+
 - ``matsubara_frequency``
 
   **Type :**
@@ -979,7 +1089,7 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies the coefficient :math:`h` of the external field given by the form :math:`\pm h H_{\alpha\beta}(r_{ij})`. The definition of the matrix :math:`H_{\alpha\beta}(r_{ij})` will be provided by an input file. The sign :math:`+` and :math:`-` correspond to spin up and down, respectively.
 
-  With the default 0.0 an Extern file has no effect; set ``coeff_extern`` (e.g. 1.0) to apply it.
+  With the default 0.0 an Extern file has no effect; set ``coeff_extern`` (e.g. 1.0) to apply it. A declared Extern file is still validated when it is read (orbital indices, header, finite coefficients, Hermiticity), even with ``coeff_extern = 0.0``; see :doc:`../inputfiles/interaction`.
 
   In spin-orbital mode (``enable_spin_orbital = true``: RPA, the Hartree-Fock FLEX and the Eliashberg solver ``hwave_sc``) the Extern file keeps the physical orbital indices :math:`1, \ldots, N_\text{orbital}` and the same sign rule applies: spin up is shifted by +\ ``coeff_extern``\ ·\ :math:`H_{\alpha\beta}` and spin down by −\ ``coeff_extern``\ ·\ :math:`H_{\alpha\beta}`. The field can be given either here (Extern + ``coeff_extern``) or as on-site entries in the Transfer file, not both: the two add. See :doc:`../inputfiles/interaction`. In spin-orbital mode a value that is not a finite real number (for example ``true`` or ``nan``) is refused by every solver.
   
@@ -1014,10 +1124,30 @@ that has no effect under the current settings.
   an identical result. Install CuPy as the precompiled binary wheel matching
   your CUDA version (e.g. ``pip install cupy-cuda12x`` for CUDA 12.x); see
   the `CuPy installation guide <https://docs.cupy.dev/en/stable/install.html>`_.
-  ``flex_hartree_fock = true`` on its own is accepted and uses this
-  ordinary GPU path; with ``longitudinal_bond_channels = true`` (which
+  On the uniform grid, ``flex_hartree_fock = true`` on its own is accepted
+  and uses this ordinary GPU path (with ``matsubara_basis = "ir"`` it runs
+  on the CPU only and refuses ``gpu = true``); with ``longitudinal_bond_channels = true`` (which
   requires ``flex_hartree_fock = true``) the bond-resolved GPU path
   described under ``longitudinal_bond_channels`` above applies instead.
+  With ``enable_spin_orbital = true`` as well, the spin-orbital bond FLEX
+  runs on the GPU (:ref:`flex_so_bond_gpu`). **Behaviour change:** earlier
+  versions ignored ``gpu = true`` there with a warning and ran on the host.
+  With ``gpu_required = true`` a run of that path that would compute on
+  the host is refused.
+
+- ``gpu_required``
+
+  **Type :**
+  Boolean (default value is false)
+
+  **Description :**
+  Strict GPU mode; it acts only together with ``gpu = true`` (with ``gpu =
+  false`` the run uses the CPU and this key has no effect). When CuPy is not
+  installed or no usable CUDA device is found, the RPA or FLEX run stops
+  with an error instead of falling back to the CPU, so a large batch job
+  fails fast rather than running much longer on the CPU. For the
+  spin-orbital bond FLEX it also refuses a memory admission that would
+  compute on the host (:ref:`flex_so_bond_gpu`).
 
 - ``fft_workers``
 
@@ -1034,10 +1164,58 @@ that has no effect under the current settings.
   With ``longitudinal_bond_channels`` the same number also threads the
   host-side batched dressing (solve, conditioning guard, products) of the
   bond channels, including the host-side exact decomposition of the GPU
-  conditioning guard; this needs
-  ``threadpoolctl`` (``pip install "hwave[threads]"``; otherwise it stays
-  serial, with a warning). The results
+  conditioning guard; this uses ``threadpoolctl``, which is installed with
+  H-wave (without it that work stays serial, with a warning). The results
   agree with the serial ones to rounding error.
+
+  The default is 1 so that results stay bit for bit those of earlier
+  releases: ``scipy.fft`` and ``numpy.fft`` round differently, so with any
+  other value the results can differ in the last digits (at the level of
+  rounding error). For a large RPA or FLEX run on the CPU, set it to the
+  number of cores given to the job (for example ``fft_workers = 32`` on a
+  32-core allocation; ``-1`` takes every core the operating system
+  reports, which can exceed a batch-system allocation). The worker cap
+  described below also applies to the host-side bond dressing of
+  ``longitudinal_bond_channels``. A negative value follows ``scipy.fft``
+  for the FFTs and the bond dressing alike: ``-k`` uses the number of cores
+  plus 1 minus ``k`` (``-1`` every core, ``-2`` one fewer), for ``k`` up to
+  the number of cores; ``0`` is serial, like ``1``; a value below minus the
+  number of cores is refused when the input is read, before any
+  computation. FLEX logs the resolved value at the start of the run, in
+  the line ``CPU threads: fft_workers = ..., RPA solve pool: up to ...
+  workers`` (on the GPU, with bond channels, as the threads of the
+  host-side conditioning guard).
+
+  The other CPU thread setting of RPA and FLEX is the environment variable
+  ``HWAVE_RPA_THREADS``: the number of threads of the batched RPA solve
+  :math:`[1 + \chi_0 W]^{-1}\chi_0`, which is split along the Matsubara
+  frequency axis. Unset, empty or 0, it is the smaller of the number of
+  cores and 4; any value of 1 or below other than 0 makes the solve serial
+  (``-1`` does not mean every core here); a value that is not an integer
+  is an error. The pool is used only when the problem is large: the
+  matrices of the solve have dimension ``ndx >= 16`` (for example 4
+  orbitals in the general scheme, or 8 orbitals in the reduced one) and
+  ``nmat * nvol * ndx^2`` is at least :math:`10^6`; smaller solves run
+  serially. The pool takes at most ``nmat // 4`` workers, so that every
+  worker has at least four frequencies. The worker count in the start-up
+  log line is the configured upper bound. The threads give the serial
+  result bit for bit. The number of workers is also capped one below the
+  thread limit of the loaded OpenBLAS build (its ``MAX_THREADS`` build
+  option, for example 64 in the numpy 1.26 wheel): OpenBLAS limits the
+  number of threads that call it at once, and a pool above that limit
+  crashed it (128 workers did, 64 did not). A request that is reduced logs
+  a warning. When the limit cannot be read (another BLAS, or an OpenBLAS
+  that does not report it), the cap is 32. The pool and the pinning
+  described next need ``threadpoolctl`` 3.1 or later; without it they are
+  off and a warning says so.
+
+  ``OMP_NUM_THREADS`` and ``OPENBLAS_NUM_THREADS`` do not set
+  ``fft_workers`` or the RPA solve pool. They set the threads of the BLAS
+  itself. Around the batched solves and inversions of many small matrices
+  (the RPA solve, the Dyson inversion and the chemical-potential search of
+  FLEX), H-wave pins the BLAS to one thread, since a multithreaded BLAS
+  makes these calls several times slower; there is no need to set
+  ``OPENBLAS_NUM_THREADS=1`` for the whole run.
 
 - ``mixing_scheme``
 
@@ -1052,7 +1230,9 @@ that has no effect under the current settings.
   acceleration is less sensitive to step-size instability than linear
   mixing, so a somewhat larger ``Mix`` (e.g. 0.3--0.5) can reduce the
   iteration count further. Falls back to a plain linear step automatically
-  if the history becomes degenerate.
+  if the history becomes degenerate. With either scheme the loop can
+  converge to a non-causal, unphysical solution; the run then logs a WARNING
+  (see :ref:`flex_causality`).
 
 - ``anderson_depth``
 
@@ -1079,7 +1259,7 @@ that has no effect under the current settings.
   FLEX map preserves it, so a run that is already symmetric changes only at
   rounding level. Without it, a cold start past the bare Stoner instability
   can leave a slowly decaying asymmetric remnant in ``sigma.npz``, or
-  converge, with no other signal, to a symmetry-broken, non-causal branch
+  converge to a symmetry-broken, non-causal branch
   that is not the self-energy of the Hermitian problem; a
   ``flex_hartree_fock = true`` run refuses such an archive as
   ``sigma_init``. ``false`` restores the unprojected update, and the run
@@ -1198,10 +1378,10 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   of the file's Green function up to :math:`10^{-12}` (relative to its
   largest entry) is projected out with a WARNING, and a larger one is
   refused. The file's Green function replaces the band's in the bond bubble
-  and in the pair propagator of the gap equation. ``bond_coeff_tail`` is not
-  applied to that Green function (``bond_coeff_tail_applied = 0.0``; an
-  explicit nonzero value gives a WARNING), so check the eigenvalue against
-  ``Nmat``. ``bond_channels = true`` with ``frequency = "dynamic"`` is
+  and in the pair propagator of the gap equation. ``bond_coeff_tail``
+  (default ``1.0``) controls the bubble tail. Set it to ``0.0`` for the
+  earlier uncorrected bubble. The pair propagator has its own ``g2_tail``
+  setting. ``bond_channels = true`` with ``frequency = "dynamic"`` is
   refused in spin-orbital mode, with or without ``bond_green``. See
   :ref:`sc_so_bond_green`.
 
@@ -1353,7 +1533,10 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   This parameter specifies the filename of the pre-calculated irreducible susceptibility
   :math:`\chi_0(\vec{q})` to be used for the calculation of the susceptibility matrix.
   The input file is in NumPy binary format that corresponds to the output format of
-  ``chi0q`` in ``file.output`` section.
+  ``chi0q`` in ``file.output`` section. A compact ``chi0q`` written by a
+  general FLEX run on the same-site pair space
+  (``chi_orbital_layout = "pairs"``) is refused; write it with
+  ``[file.output] chi_full = true`` in that FLEX run.
 
 - ``trans_mod``
 
@@ -1382,16 +1565,25 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   This parameter specifies the filename of a ``sigma.npz`` (written by an
   earlier FLEX run) used to seed the FLEX SCF loop instead of Sigma = 0. The
   path is resolved relative to ``path_to_input``. The recorded ``CellShape``
-  and the array's ``Nmat`` must match the current run (a mismatch is a
-  fail-fast error). See the FLEX tutorial section "Warm-starting the SCF
+  must match the current run, and so must the array's ``Nmat`` for an
+  archive on the uniform grid (an IR-native archive carries its own nodes);
+  a mismatch is a fail-fast error. See the FLEX tutorial section "Warm-starting the SCF
   loop" for the sweep workflow. With ``flex_hartree_fock = true`` only a
   ``sigma.npz`` written by such a run (``sigma_convention = "split"``,
   carrying ``sigma_static`` and ``sigma_fluct``) is accepted, the two
   components seed the loop as stored (apart from the projection of
-  ``flex_sigma_hermitian_projection``), and a mean field
+  ``flex_sigma_hermitian_projection``, and from the static part when the
+  double-counting correction or its reference differs between the file and
+  the run, see
+  :ref:`flex_hf_double_counting_tutorial`), and a mean field
   (``trans_mod`` / ``green_init``) given at the same time is refused; a
   legacy or ``"total"`` archive is converted with ``hwave_sigma_split``
-  (see :ref:`flex_bond_hf`).
+  (see :ref:`flex_bond_hf`). On the IR basis (``matsubara_basis = "ir"``)
+  a split archive written on the uniform grid or on the IR nodes (any node
+  set) is accepted: ``sigma_static`` is carried over exactly and only
+  ``sigma_fluct`` is refitted onto the run's nodes (``sigma_init_on_error``
+  applies to that fit). An IR run without ``flex_hartree_fock`` seeded from
+  a split archive does the same.
 
   The seed's relative deviation from :math:`\Sigma(\mathbf{k}, i\omega_n) =
   \Sigma(\mathbf{k}, -i\omega_n)^\dagger` is measured on loading, and two
@@ -1410,6 +1602,7 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
 
 This section describes the relation of the interaction types and geometry information
 to the definition files.
+The keys of this section are case-insensitive (``geometry`` is treated as ``Geometry``); giving the same key more than once with different capitalization is an error.
 
 - ``path_to_input``
 
@@ -1469,6 +1662,22 @@ to the definition files.
   :math:`\chi(\vec{q})`.
   If it is not set, no output will be generated.
 
+- ``chi_full``
+
+  **Type :**
+  Boolean (default value is ``false``; FLEX mode only)
+
+  **Description :**
+  For a general FLEX run on the same-site pair space (``[mode.param]
+  flex_pair_space``), ``true`` rebuilds the full susceptibilities after the
+  last iteration and writes ``chi0q``, ``chiq_s``, ``chiq_c`` and ``chiq``
+  in the full orbital layout. The rebuild is exact and costs one full
+  :math:`\chi_0` and the full-size memory at the end of the run. With
+  ``false`` such a run writes the compact layout of
+  :ref:`rpa_chiq_pair_space`. Runs on all pairs always write the full
+  layout. The key is matched case-insensitively and the value must be a
+  boolean. See :ref:`flex_pair_space`.
+
 - ``longitudinal_bond``
 
   **Type :**
@@ -1509,3 +1718,20 @@ to the definition files.
   ``.npz`` outputs. Each name must not resolve to the same file as any
   other output of the run (the collision is refused before the calculation
   starts).
+
+- ``scf_status``
+
+  **Type :**
+  String (default value is ``"scf_status.dat"``; FLEX mode only, RPA does not write it)
+
+  **Description :**
+  This parameter specifies the name of the file to store the convergence
+  status of the SCF loop (see :ref:`subsec:scf_status_flex.dat`). It is
+  written by default, also when the loop did not converge; if it is set to
+  an empty string, no output will be generated. The value must be a string,
+  and the file must not be the same file as another result file of the run
+  (as written, including the ``.npz`` suffix and the default names, ignoring
+  case). An input whose other output is named like the status file (for
+  example ``energy = "scf_status.dat"``) is refused before any calculation:
+  set ``scf_status`` to another name or to ``""``. The key is matched
+  exactly.

@@ -18,6 +18,7 @@ from unittest import mock
 import numpy as np
 
 from tests.fake_device import DevArray, fake_cupy, is_device
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _host(x):
@@ -564,13 +565,7 @@ class TestRealCupyStreams(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        try:
-            import cupy
-            if cupy.cuda.runtime.getDeviceCount() < 1:
-                raise RuntimeError("no device")
-        except Exception as exc:                  # noqa: BLE001
-            raise unittest.SkipTest("CuPy with a CUDA device is needed ({})".format(exc))
-        cls.cp = cupy
+        cls.cp = gpu_or_skip()
 
     def test_multi_chunk_on_a_non_default_stream(self):
         from hwave.solver import staging

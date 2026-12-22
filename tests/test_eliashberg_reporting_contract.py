@@ -246,6 +246,76 @@ class TestChannelLeaderFromTheSectorSolve(unittest.TestCase):
         lam, text = self._run(M, solver_mode="eigenvalue", num_eigenvalues=2)
         self.assertAlmostEqual(lam, -100.0, delta=1e-8)
 
+    def _mixed_parity_spectrum(self, odd=(2.0,)):
+        """A real kernel with a large complex pair hiding a singlet (#405)."""
+        M = self._kernel([0.1, 0.25, 0.25, 0.8], odd, leak=0.05)
+        u, v = self._basis("singlet")[1:3]
+        return M + 1.5 * (np.outer(u, v.conj()) - np.outer(v, u.conj()))
+
+    def test_non_commuting_hidden_positive_channel_leader(self):
+        # The global LM bound passes on the triplet (~2). The retained
+        # singlets 0.25 +/- 1.5i pass a positivity test but miss 0.8.
+        M = self._mixed_parity_spectrum()
+        vals, vecs = np.linalg.eig(M)
+        expected = max(lam.real for lam, v in zip(vals, vecs.T)
+                       if sc_eigen._is_gap_parity(v.reshape(self.N), "singlet"))
+        self.assertAlmostEqual(expected, 0.8)
+        for count, expected_calls in ((3, ["LM", "LR"]), (5, ["LM"])):
+            with self.subTest(count=count), \
+                    mock.patch.object(sc_eigen, "eigs", wraps=sc_eigen.eigs) as eigs:
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=count)
+                self.assertEqual([c.kwargs["which"] for c in eigs.call_args_list],
+                                 expected_calls)
+                self.assertAlmostEqual(lam, expected, delta=1e-8)
+                self.assertIn("# eigen_converged = true", text)
+                rows = [s.split() for s in text.splitlines()
+                        if s.strip() and not s.startswith("#") and len(s.split()) == 5]
+                self.assertEqual(len(rows), count)
+                self.assertAlmostEqual(float(rows[0][1]), expected, delta=1e-8)
+                self.assertEqual(rows[0][-1], "1")
+
+    def test_non_commuting_explicit_lr_is_not_retried(self):
+        # Its real part is below the minimum modulus but this is an LR set.
+        M = self._kernel([0.1, 0.25 + 0.7j, 0.2], [2.0], leak=0.05)
+        with mock.patch.object(sc_eigen, "eigs", wraps=sc_eigen.eigs) as eigs:
+            lam, _ = self._run(M, solver_mode="eigenvalue", num_eigenvalues=2,
+                               spectral_shift=1.5)
+        self.assertEqual([c.kwargs["which"] for c in eigs.call_args_list], ["LR"])
+        self.assertAlmostEqual(lam, 0.25, delta=1e-8)
+
+    def test_non_commuting_no_channel_after_retry(self):
+        # All three largest real parts belong to triplets. The old LM
+        # pair is not a certified substitute when the retry has no match.
+        M = self._mixed_parity_spectrum(odd=(2.0, 1.4, 1.3))
+        lam, text = self._run(M, solver_mode="eigenvalue", num_eigenvalues=3)
+        self.assertTrue(np.isnan(lam))
+        self.assertIn("# eigen_converged = false", text)
+
+    def test_non_commuting_no_match_in_magnitude_set(self):
+        M = self._kernel([0.1, 0.8], [3.0, -2.0], leak=0.05)
+        lam, _ = self._run(M, solver_mode="eigenvalue", num_eigenvalues=2)
+        self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+
+    def test_non_commuting_retry_failure(self):
+        # Preserve the shared driver's dense fallback and failure sentinel.
+        from scipy.sparse.linalg import ArpackError
+        real_eigs = sc_eigen.eigs
+
+        def fail_lr(A, k, which, **kw):
+            if which == "LR":
+                raise ArpackError(-1)
+            return real_eigs(A, k=k, which=which, **kw)
+
+        M = self._mixed_parity_spectrum()
+        with mock.patch.object(sc_eigen, "eigs", fail_lr):
+            lam, _ = self._run(M, solver_mode="eigenvalue", num_eigenvalues=3)
+            self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+            with mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1):
+                lam, text = self._run(M, solver_mode="eigenvalue", num_eigenvalues=3)
+                self.assertTrue(np.isnan(lam))
+                self.assertIn("# eigen_converged = false", text)
+
     def test_non_commuting_kernel_is_not_solved_in_a_sector(self):
         """A kernel that couples the parities does not commute with parity:
         the sector solve is refused by the parity guard; the reported value is
@@ -984,11 +1054,39 @@ class TestExactlyZeroOperator(unittest.TestCase):
                 self.assertEqual(out[7], "none")
                 self.assertEqual(out[8], "not-converged")
 
-    def test_seeded_dynamic_run_reports_an_uncertified_zero(self):
-        """A seeded (continuation) run on a zero kernel keeps the solve's
-        value 0 with eigen_converged = true, the label "null-operator" and
-        sector_selection "none" (an uncertified continuation, as for any
-        seeded run without a channel match)."""
+    def test_seeded_arnoldi_run_reports_what_the_unseeded_one_does(self):
+        """Issue #392: on the arnoldi path the seed is only the start vector,
+        so a seeded run on a zero kernel reports exactly the unseeded result
+        (the projected channel solve: 0, converged, "LR_projected")."""
+        from hwave.solver.eliashberg import dynamic as ed
+        shape = (1, 1, 4, 1, 1, 4)
+        phi0 = ed._project_seed_dynamic(np.ones(shape, complex), "singlet")
+        seed = phi0.ravel() / np.linalg.norm(phi0)
+        for forced in (False, True):
+            with self.subTest(forced=forced), \
+                    mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1), \
+                    (_forced_arpack_error(-9) if forced
+                     else contextlib.nullcontext()):
+                res = []
+                for s in (None, seed):
+                    info = {}
+                    out = ed.run_leading_eigenproblem(
+                        lambda x: np.zeros_like(np.asarray(x).ravel()), shape,
+                        {"solver_mode": "eigenvalue", "num_eigenvalues": 2},
+                        "singlet", phi0=phi0, seed_vec=s, use_ir=False,
+                        axF=None, nmat=shape[-1], info_out=info)
+                    res.append((out[0], info["eigen_converged"], out[7],
+                                out[8]))
+                self.assertEqual(res[0], res[1])
+                self.assertEqual(res[1], (0.0, True, "channel",
+                                          "LR_projected"))
+
+    def test_seeded_shift_invert_run_on_a_zero_kernel_is_the_failed_case(self):
+        """A seeded shift-invert (continuation) run on a zero kernel: the
+        placeholder vectors carry no channel parity, so -- as for the
+        unseeded run and every other path (issue #392 review) -- it reports
+        NaN with eigen_converged = false, labelled "not-converged", never an
+        uncertified 0 recorded as converged."""
         from hwave.solver.eliashberg import dynamic as ed
         shape = (1, 1, 4, 1, 1, 4)
         phi0 = ed._project_seed_dynamic(np.ones(shape, complex), "singlet")
@@ -1001,13 +1099,14 @@ class TestExactlyZeroOperator(unittest.TestCase):
                 info = {}
                 out = ed.run_leading_eigenproblem(
                     lambda x: np.zeros_like(np.asarray(x).ravel()), shape,
-                    {"solver_mode": "eigenvalue", "num_eigenvalues": 2},
+                    {"solver_mode": "eigenvalue", "num_eigenvalues": 2,
+                     "eigenvalue_method": "shift-invert-gmres"},
                     "singlet", phi0=phi0, seed_vec=seed, use_ir=False,
                     axF=None, nmat=shape[-1], info_out=info)
-                self.assertEqual(out[0], 0.0)
-                self.assertIs(info["eigen_converged"], True)
+                self.assertTrue(np.isnan(out[0]))
+                self.assertIs(info["eigen_converged"], False)
                 self.assertEqual(out[7], "none")
-                self.assertEqual(out[8], "null-operator")
+                self.assertEqual(out[8], "not-converged")
 
     def test_nan_operator_is_a_failed_solve(self):
         """An operator that returns NaN has no eigendecomposition: the NaN
@@ -1195,9 +1294,9 @@ def _no_channel_kernel(shape=(1, 1, 4, 1, 1, 4)):
 
 class TestDynamicNoChannelEigenpair(unittest.TestCase):
     """Dynamic eigenvalue solve whose computed set holds no eigenpair of the
-    channel or combined parity (sector_selection "none"): an unseeded run
-    reports NaN with eigen_converged = false, not an opposite-channel
-    value; a seeded continuation keeps its value with a WARNING."""
+    channel or combined parity (sector_selection "none"): every run, seeded
+    or not, arnoldi or shift-invert, reports NaN with eigen_converged =
+    false, not an opposite-channel or uncertified value (issue #392)."""
 
     def _run(self, seed_vec=None, **eli):
         from hwave.solver.eliashberg import dynamic as ed
@@ -1224,15 +1323,51 @@ class TestDynamicNoChannelEigenpair(unittest.TestCase):
                 self.assertIs(info["eigen_converged"], False)
                 self.assertIn("no computed eigenpair", msg)
 
-    def test_seeded_continuation_keeps_its_value_with_a_warning(self):
+    def test_seeded_arnoldi_reports_nan_like_unseeded(self):
         _out, _info, _msg, M = self._run()
         ev, vec = np.linalg.eig(M)
         seed = vec[:, int(np.argmax(ev.real))]
-        out, info, msg, _M = self._run(seed_vec=seed)
+        for eli in ({}, {"spectral_shift": "auto"}):
+            with self.subTest(**eli):
+                out, info, msg, _M = self._run(seed_vec=seed, **eli)
+                self.assertEqual(out[7], "none")
+                self.assertTrue(np.isnan(out[0]))
+                self.assertIs(info["eigen_converged"], False)
+                self.assertIn("no computed eigenpair", msg)
+                self.assertNotIn("seeded continuation", msg)
+
+    def test_seeded_shift_invert_reports_nan_too(self):
+        # issue #392 review: a seeded shift-invert run without a channel match
+        # reports NaN with eigen_converged = false, like every other path --
+        # an uncertified value is never recorded as converged
+        _out, _info, _msg, M = self._run()
+        ev, vec = np.linalg.eig(M)
+        seed = vec[:, int(np.argmax(ev.real))]
+        out, info, msg, _M = self._run(
+            seed_vec=seed, eigenvalue_method="shift-invert-gmres")
         self.assertEqual(out[7], "none")
-        self.assertTrue(np.isfinite(out[0]))
-        self.assertIs(info["eigen_converged"], True)
-        self.assertIn("not certified", msg)
+        self.assertTrue(np.isnan(out[0]))
+        self.assertIs(info["eigen_converged"], False)
+        self.assertIn("no computed eigenpair", msg)
+        self.assertEqual(out[8], "not-converged")
+
+    def test_every_no_match_run_is_labelled_not_converged(self):
+        # the NaN of a run without a channel eigenpair always travels with
+        # eigenvalue_selection "not-converged", never the solve's own label
+        _out, _info, _msg, M = self._run()
+        ev, vec = np.linalg.eig(M)
+        seed = vec[:, int(np.argmax(ev.real))]
+        for kw in ({}, {"spectral_shift": "auto"}, {"seed_vec": seed},
+                   {"eigenvalue_method": "shift-invert-gmres"},
+                   {"seed_vec": seed,
+                    "eigenvalue_method": "shift-invert-gmres"}):
+            with self.subTest(**{k: (v if k != "seed_vec" else "seed")
+                                 for k, v in kw.items()}):
+                out, info, _msg2, _M = self._run(**kw)
+                self.assertEqual(out[7], "none")
+                self.assertTrue(np.isnan(out[0]))
+                self.assertIs(info["eigen_converged"], False)
+                self.assertEqual(out[8], "not-converged")
 
 
 class TestArpackErrorsInTheSharedDriver(unittest.TestCase):

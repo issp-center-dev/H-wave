@@ -15,6 +15,7 @@ import hwave.sc as sc
 from hwave.solver.eliashberg import eigen as sc_eigen
 from hwave.solver.eliashberg import kernel as sc_kernel
 from hwave.solver import backend
+from tests.gpu_requirement import requires_cuda
 
 
 def _spy_backend(record):
@@ -172,18 +173,6 @@ def test_static_gpu_false_default_unchanged(flex_outdir):
 
 
 # --- real-CuPy parity (skips without a usable CUDA device) ----------------
-
-def _usable_cuda():
-    try:
-        import cupy
-        return cupy.cuda.runtime.getDeviceCount() >= 1
-    except Exception:
-        return False
-
-
-requires_cuda = pytest.mark.skipif(
-    not _usable_cuda(), reason="no usable CUDA device / CuPy")
-
 
 def _phase_align(g_gpu, g_cpu):
     """Remove the arbitrary global complex phase between two eigenvectors."""

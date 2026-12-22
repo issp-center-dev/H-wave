@@ -478,6 +478,34 @@ def _arpack_start(A, v0=None):
     return v / np.linalg.norm(v)
 
 
+# Relative weight of the fixed generic vector mixed into a continuation start
+# vector (``_solve_leading(start_vec=...)``): the Krylov space of a start
+# vector confined to one invariant subspace of the kernel never leaves it, so
+# a seed that lies in the wrong sector (or is an exact eigenvector) could hide
+# the largest real part from ARPACK. 1e-2 keeps the seed dominant.
+_START_VEC_ADMIX = 1.0e-2
+
+
+def _continuation_start(A, start_vec):
+    """The ARPACK start vector of a run with an eigenvector-continuation seed
+    used ONLY as a start vector (issue #392): the normalized seed plus
+    ``_START_VEC_ADMIX`` times the fixed generic vector of ``_arpack_start``,
+    normalized. ``None`` (or a zero / non-finite seed) gives the generic
+    vector alone."""
+    generic = _arpack_start(A)
+    if start_vec is None:
+        return generic
+    s = np.asarray(start_vec).ravel()
+    ns = float(np.linalg.norm(s)) if np.all(np.isfinite(s)) else 0.0
+    if s.size != generic.size or not ns > 0.0:
+        return generic
+    v = s / ns + _START_VEC_ADMIX * generic
+    if not np.issubdtype(generic.dtype, np.complexfloating):
+        v = v.real
+    v = v.astype(generic.dtype)
+    return v / np.linalg.norm(v)
+
+
 def _order_by_seed_overlap(vals, vecs, seed_vec):
     """Order eigenpairs by descending overlap ``|<seed, vec>|`` with a seed
     eigenvector (columns already L2-normalized by ARPACK).
@@ -708,8 +736,25 @@ def _listing_with_leader(vals, gaps, lead, lead_gap):
     return out_vals, out_gaps
 
 
+def _lm_needs_lr(vals, leading_real):
+    """Can an eigenvalue outside this largest-magnitude set beat the leader?"""
+    magnitudes = np.abs(vals)
+    tol = 1.0e-10 * max(1.0, float(np.max(magnitudes)))
+    return leading_real < float(np.min(magnitudes)) - tol
+
+
+def _auto_lr_shift(vals):
+    """Size the real shift from a largest-magnitude sample."""
+    sig = float(np.max(np.abs(vals))) * 1.5 + 1.0e-6
+    if not np.isfinite(sig):
+        raise ValueError(
+            "auto spectral_shift overflowed to a non-finite value "
+            "(spectral radius too large); pass an explicit shift.")
+    return sig
+
+
 def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
-                        num_eigenvalues, spectral_shift=None):
+                        num_eigenvalues, spectral_shift=None, selection=None):
     """The reported leader of the requested pairing channel (static,
     non-spin-orbital).
 
@@ -725,7 +770,9 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
     (LR re-solve, dense fallback, NaN sentinel). When it does not commute,
     the sector cannot be solved on its own; the leader is then the retained
     eigenpair that is dominantly of the requested parity, or NaN if there is
-    none.
+    none. If the actual global selection was LM, the largest-real-part
+    bound must hold for this channel, too. Otherwise replace the listing
+    with the largest-real-part solve before choosing the channel leader.
 
     The sector solve uses the user's ``spectral_shift`` (largest real part
     of the shifted sector operator) and otherwise the plain Arnoldi rules; it
@@ -756,9 +803,26 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
     nan = complex(np.nan, np.nan)
     commuting = leakage <= 1.0e-8
     vals_r, gaps_r = _reorder_eigenpairs_by_parity(vals, gaps, pairing_type,
-                                                   warn=not commuting)
+                                                   warn=False)
     if not commuting:
         matched = bool(len(gaps_r) and _is_gap_parity(gaps_r[0], pairing_type))
+        # The global LM bound may have passed on the opposite parity (#405).
+        # Every omitted real part is at most min |lambda|. A positive
+        # channel match alone is insufficient for a complex eigenvalue.
+        if selection == "LM" and (not matched or _lm_needs_lr(vals, vals_r[0].real)):
+            logger.warning(
+                "The largest-magnitude set does not certify the '%s' channel "
+                "leader; re-solving for the largest real parts.", pairing_type)
+            # Reuse the known spectral radius instead of probing LM again.
+            _, _, retry = _solve_leading(
+                lambda: operator, n, "arnoldi", num_eigenvalues=num_eigenvalues,
+                spectral_shift=_auto_lr_shift(vals))
+            retry_vals = retry["eigenvalues"]
+            retry_gaps = retry["eigenvectors"].T.reshape((-1,) + shape)
+            vals_r, gaps_r = _reorder_eigenpairs_by_parity(
+                retry_vals, retry_gaps, pairing_type, warn=False)
+            matched = bool(len(gaps_r) and np.isfinite(vals_r[0])
+                           and _is_gap_parity(gaps_r[0], pairing_type))
         logger.warning(
             "The Eliashberg kernel does not commute with parity (leakage "
             "%.2e), so the '%s' channel cannot be solved on its own parity "
@@ -1062,7 +1126,8 @@ _SIGMA_SHIFT_IGNORED = (
 def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                    max_iter=1000, convergence_tol=1.0e-5, init_vec=None,
                    sigma_shift=None, alpha=0.5, project_fn=None, seed_vec=None,
-                   spectral_shift=None, warn_negative_leading=True):
+                   spectral_shift=None, warn_negative_leading=True,
+                   start_vec=None):
     """Shared leading-eigenpair driver behind the static Eliashberg solvers.
 
     This holds the ARPACK/shift-invert eigen-selection-and-ordering body of
@@ -1120,6 +1185,14 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         unchanged by the shift. ``"auto"`` estimates sigma from the spectral
         radius (see ``_resolve_iteration_shift`` for the iteration path).
         Rejected for every other mode.
+    start_vec : ndarray, optional
+        Flat vector, shape ``(vec_size,)``, used ONLY as the ARPACK start
+        vector of the "arnoldi" solves (mixed with a small fixed generic
+        vector, ``_continuation_start``). Unlike ``seed_vec`` it does not
+        order the eigenpairs and does not exempt the run from the
+        largest-real re-solve, so the reported eigenvalue is the one an
+        unseeded run reports (issue #392). Ignored when ``seed_vec`` is
+        given.
     warn_negative_leading : bool, optional
         When True (default), the plain ``arnoldi`` (no ``spectral_shift``, no
         ``seed_vec``) path logs an advisory if the leading eigenvalue comes out
@@ -1134,8 +1207,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         ``_order_eigenpairs``; an unshifted ``which='LM'`` set that cannot
         contain the largest real part (its largest real part is below its
         smallest magnitude) is re-solved for it (``selection = "LR_retry"``,
-        unseeded runs only). Iteration path: the SIGNED Rayleigh eigenvalue
-        ``<v|K|v>/<v|v>`` of the converged iterate on the original K (with or
+        runs without ``seed_vec`` only). Iteration path: the SIGNED Rayleigh
+        eigenvalue ``<v|K|v>/<v|v>`` of the converged iterate on the original K (with or
         without ``spectral_shift``), and ``NaN`` whenever the iteration did not
         converge -- by ``max_iter``, by a detected sign-alternating two-cycle
         (a negative dominant eigenvalue of the iterated operator) or by a
@@ -1569,6 +1642,16 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
     retry_record = {}
     selection_label = None
 
+    def _start(op):
+        """The ARPACK start vector of an arnoldi solve on ``op``: the
+        seed (``seed_vec``) as is, else the ``start_vec`` continuation
+        start, else the fixed generic vector."""
+        if seed_vec is not None:
+            return _arpack_start(op, seed_vec)
+        if start_vec is not None:
+            return _continuation_start(op, start_vec)
+        return _arpack_start(op)
+
     def _largest_real_solve(shift_option):
         """``eigs(A + sigma*I, which='LR')`` with sigma subtracted back."""
         from scipy.sparse.linalg import LinearOperator as _LinOp
@@ -1577,8 +1660,10 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             k_pre = min(6, vec_size - 2)
             if k_pre >= 1:
                 try:
-                    vals_pre, _ = eigs(A, k=k_pre, which='LM',
-                                       v0=_arpack_start(A))
+                    # [0]: only the values set the shift; the eigenvectors
+                    # (k_pre gap vectors) are not kept through the solve
+                    vals_pre = eigs(A, k=k_pre, which='LM',
+                                    v0=_arpack_start(A))[0]
                 except ArpackNoConvergence as exc:
                     vals_pre = np.asarray(exc.eigenvalues)
                     vals_pre = vals_pre[np.isfinite(vals_pre)]
@@ -1599,20 +1684,16 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                     # error below, which is for a finite but huge radius)
                     raise _ShiftProbeFailed(_NonFiniteEigenvalues(
                         "the probe returned non-finite eigenvalues"))
-                sig = float(np.max(np.abs(vals_pre))) * 1.5 + 1.0e-6
+                sig = _auto_lr_shift(vals_pre)
             else:
                 sig = 1.0
-            if not np.isfinite(sig):
-                raise ValueError(
-                    "auto spectral_shift overflowed to a non-finite value "
-                    "(spectral radius too large); pass an explicit shift.")
         else:
             sig = float(shift_option)
         logger.info("Spectral shift sigma={:.6f}: eigs(A+sigma*I, LR)".format(sig))
         A_sh = _LinOp(A.shape, matvec=lambda v: A.matvec(v) + sig * v,
                       dtype=A.dtype)
         vals_lr, vecs_lr = eigs(A_sh, k=max_ev, which='LR',
-                                v0=_arpack_start(A_sh, seed_vec))
+                                v0=_start(A_sh))
         if not np.all(np.isfinite(vals_lr)):
             raise _NonFiniteEigenvalues("non-finite eigenvalues returned")
         return vals_lr - sig, vecs_lr
@@ -1754,7 +1835,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             from scipy.sparse.linalg import ArpackError
             try:
                 vals, vecs = eigs(A, k=max_ev, which='LM',
-                                  v0=_arpack_start(A, seed_vec))
+                                  v0=_start(A))
                 if not np.all(np.isfinite(vals)):
                     raise _NonFiniteEigenvalues(
                         "non-finite eigenvalues returned")
@@ -1778,9 +1859,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             # on purpose and is left alone.
             if selection_label == "LM" and seed_vec is None and len(vals):
                 re_max = float(np.max(vals.real))
-                m_min = float(np.min(np.abs(vals)))
-                tol_c = 1.0e-10 * max(1.0, float(np.max(np.abs(vals))))
-                if re_max < m_min - tol_c:
+                if _lm_needs_lr(vals, re_max):
+                    m_min = float(np.min(np.abs(vals)))
                     logger.warning(
                         "arnoldi (which='LM', %d eigenvalues): the largest "
                         "real part found, %.6g, is below the smallest "
@@ -1811,8 +1891,10 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                 logger.info("Estimating shift with preliminary Arnoldi...")
                 from scipy.sparse.linalg import ArpackError
                 try:
-                    vals_pre, _ = eigs(A, k=k_pre, which='LM',
-                                       v0=_arpack_start(A))
+                    # [0]: only the values set the shift; the eigenvectors
+                    # are not kept through the shift-invert solve
+                    vals_pre = eigs(A, k=k_pre, which='LM',
+                                    v0=_arpack_start(A))[0]
                     if not np.all(np.isfinite(vals_pre)):
                         raise _NonFiniteEigenvalues(
                             "non-finite eigenvalues returned")
@@ -1881,7 +1963,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
 
 def _solve_eigenvalue(Vs_q, G2, norb, Nx, Ny, Nz, num_eigenvalues=10,
                       method="arnoldi", sigma_shift=None, spectral_shift=None,
-                      operator=None):
+                      operator=None, info_out=None):
     """Solve linearized Eliashberg equation by eigenvalue analysis.
 
     Parameters
@@ -1922,6 +2004,8 @@ def _solve_eigenvalue(Vs_q, G2, norb, Nx, Ny, Nz, num_eigenvalues=10,
     operator : tuple, optional
         Pre-built ``(A, vec_size)`` kernel, bypassing
         ``_make_kernel_operator(Vs_q, G2, ...)`` (see ``_solve_iteration``).
+    info_out : dict, optional
+        Receives the actual eigenvalue selection, including any retry.
 
     Returns
     -------
@@ -1968,6 +2052,8 @@ def _solve_eigenvalue(Vs_q, G2, norb, Nx, Ny, Nz, num_eigenvalues=10,
             max_ev = 1
         logger.info("Computing {} eigenvalues with method='{}'...".format(
             max_ev, method))
+        if info_out is not None:
+            info_out["selection"] = "subspace"
         return _solve_subspace_iteration(
             Vs_q, G2, norb, Nx, Ny, Nz,
             num_eigenvalues=max_ev, operator=operator
@@ -1984,6 +2070,8 @@ def _solve_eigenvalue(Vs_q, G2, norb, Nx, Ny, Nz, num_eigenvalues=10,
     )
     vals = eig_analysis["eigenvalues"]
     vecs = eig_analysis["eigenvectors"]
+    if info_out is not None:
+        info_out["selection"] = eig_analysis.get("selection")
 
     eigenvectors = np.array([
         vecs[:, i].reshape(norb, norb, Nx, Ny, Nz)

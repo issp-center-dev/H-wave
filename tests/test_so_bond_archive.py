@@ -250,6 +250,55 @@ class TestWriter(_Dir):
         with np.load(path) as z:
             self.assertIs(bool(z["scf_converged"][()]), False)
 
+    def test_run_members(self):
+        """``run_members`` (a run that computed on the device): exactly the
+        five keys, written as 0-d members; the structure check accepts the
+        archive; ``None`` adds nothing."""
+        run = {"longitudinal_bond_device": np.str_("cupy"),
+               "longitudinal_bond_guard_method": np.str_("interval"),
+               "longitudinal_bond_guard_exact": np.str_("decide"),
+               "longitudinal_bond_nb": np.int64(4),
+               "longitudinal_bond_store_resident": np.str_("device")}
+        self.assertEqual(tuple(run), sa.RUN_MEMBERS)
+        for output_layout in ("npz", "sidecar"):
+            with self.subTest(output_layout=output_layout):
+                d = self.sub("run_" + output_layout)
+                path, _ = self.write(d=d, output_layout=output_layout, run_members=dict(run))
+                with np.load(path) as z:
+                    for k, v in run.items():
+                        self.assertEqual(z[k].ndim, 0, k)
+                        self.assertEqual(z[k][()], v, k)
+                self.assert_valid(path, output_layout=output_layout)
+                plain, _ = self.write("plain.npz", d=d, output_layout=output_layout,
+                                      run_members=None)
+                with np.load(plain) as z:
+                    self.assertFalse(set(sa.RUN_MEMBERS) & set(z.files))
+        W = "write_so_bond_archive: "
+        partial = {k: v for k, v in run.items() if k != "longitudinal_bond_nb"}
+        rows = [
+            ("missing key", partial,
+             W + "run_members must be None or have exactly the keys {}, got {}".format(
+                 ", ".join(sa.RUN_MEMBERS), ", ".join(sorted(partial)))),
+            ("extra key", dict(run, longitudinal_bond_extra=np.int64(1)),
+             W + "run_members must be None or have exactly the keys {}, got {}".format(
+                 ", ".join(sa.RUN_MEMBERS),
+                 ", ".join(sorted(dict(run, longitudinal_bond_extra=1))))),
+            ("not 0-d", dict(run, longitudinal_bond_nb=np.array([4])),
+             W + "run member longitudinal_bond_nb must be a 0-d string or integer, got "
+             "int64 (1,)"),
+            ("float", dict(run, longitudinal_bond_nb=np.float64(4)),
+             W + "run member longitudinal_bond_nb must be a 0-d string or integer, got "
+             "float64 ()"),
+            ("a list", [("longitudinal_bond_nb", 4)],
+             W + "run_members must be None or have exactly the keys {}, got list".format(
+                 ", ".join(sa.RUN_MEMBERS))),
+        ]
+        for name, value, text in rows:
+            with self.subTest(row=name), self.assertRaises(ValueError) as cm:
+                self.write("bad.npz", output_layout="npz", run_members=value)
+            self.assertEqual(str(cm.exception), text)
+            self.assertFalse(os.path.exists(os.path.join(self.dir, "bad.npz")))
+
 
 class TestNoCopy(_Dir):
     """A 64 MiB ``chi_w``: the sidecar write peaks at <= 1 MiB of traced

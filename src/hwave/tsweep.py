@@ -5,6 +5,7 @@ rung's converged self-energy (sigma_init) and dynamic gap (seed_eigenvector)
 into the next.  See docs/.../2026-07-11-hwave-tsweep-continuation.md.
 """
 import copy
+import gc
 import hashlib
 import json
 import logging
@@ -26,7 +27,20 @@ MANIFEST_NAME = "tsweep_manifest.json"
 # of every k/q-resolved artifact for non-centrosymmetric models; a
 # version-2 manifest's rungs may have been computed with the flipped
 # convention, so resuming one would mix q and -q rungs in one ladder.
-_MANIFEST_VERSION = 3
+# Version 4: issue #392 made the seed_eigenvector of a dynamic rung only the
+# arnoldi start vector (it used to select the reported eigenpair and skip the
+# largest-real re-solve), so a version-3 seeded rung may hold a value the
+# current code does not report; resuming one would mix the two in one ladder.
+_MANIFEST_VERSION = 4
+
+# Why each older manifest version cannot be resumed, for the refusal message.
+_MANIFEST_VERSION_CHANGES = {
+    1: "the G2 Matsubara tail correction (issue #86)",
+    2: "the Fourier-sign alignment of momentum labels (issue #133)",
+    3: "the seed_eigenvector fix of the dynamic Eliashberg solver (issue "
+       "#392: a seeded arnoldi rung now reports the largest real part; the "
+       "seed is only the start vector)",
+}
 
 
 def build_ladder(cont):
@@ -78,6 +92,9 @@ def rung_dir(output_dir, idx, T):
 
 
 def preflight(base, cont):
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys, as in hwave_sc
+    base = canonicalize_shape_keys(base)
     param = base.get("mode", {}).get("param", {})
     for field in ("CellShape", "Nmat"):
         if field not in param:
@@ -154,20 +171,116 @@ def make_rung_dicts(base, T, rung_out, run_eliashberg,
     return flex, eli
 
 
+# Selection fields of a summary row (issue #399). UNKNOWN: the eigenvalue file
+# was read but does not record the field (a static file, or a dynamic file
+# written before the field existed); NO_EIGENVALUE: the row has no eigenvalue
+# (FLEX-only sweep, a failed rung, a dry run).
+SELECTION_UNKNOWN = "unknown"
+SELECTION_NO_EIGENVALUE = "-"
+
+
+class LeadingEig(tuple):
+    """``(Re, Im, match)`` of a reported leading eigenpair, carrying the
+    selection recorded in its eigenvalue file as attributes:
+
+    ``sector_selection``
+        ``channel``, ``combined_parity`` or ``none`` (the dynamic file's
+        ``# sector_selection=`` line), else ``"unknown"``;
+    ``eigenvalue_selection``
+        the criterion of the ``# eigenvalue_selection:`` line (``LR``,
+        ``LR_retry``, ``LR_projected``, ``LM``, ``shift-invert``, ...),
+        else ``"unknown"``;
+    ``seed_branch``
+        1 when the file carries the seed-tracked-branch note of a seeded
+        shift-invert run (``SEED_BRANCH_NOTE``), 0 when it records an
+        ``eigenvalue_selection`` but no such note, -1 when it records
+        neither (undetermined);
+    ``rpa_past_pole``
+        1 when the file's header records ``rpa_past_pole = true`` (the run
+        is past the static RPA pole, issue #397), 0 when it records
+        ``false``, else -1: the writers add the key only past the pole, so a
+        file without it may be below the pole or predate the check.
+
+    It unpacks and compares as the historical 3-tuple."""
+
+    def __new__(cls, re, im, match, sector_selection=SELECTION_UNKNOWN,
+                eigenvalue_selection=SELECTION_UNKNOWN, seed_branch=-1,
+                rpa_past_pole=-1):
+        self = super().__new__(cls, (re, im, match))
+        self.sector_selection = sector_selection
+        self.eigenvalue_selection = eigenvalue_selection
+        self.seed_branch = seed_branch
+        self.rpa_past_pole = rpa_past_pole
+        return self
+
+    def __reduce__(self):
+        # all seven constructor arguments, so pickle (every protocol),
+        # copy.copy and copy.deepcopy rebuild the attributes too
+        return (type(self), tuple(self) + (self.sector_selection,
+                                           self.eigenvalue_selection,
+                                           self.seed_branch,
+                                           self.rpa_past_pole))
+
+
+#: the static RPA pole flag of the FLEX archives and the eigenvalue files
+#: (issues #345, #397), written only past the pole
+_POLE_KEY = "rpa_past_pole"
+
+
+def _header_token(value):
+    """One whitespace-free summary token for a header value."""
+    token = "_".join(str(value).split())
+    return token if token else SELECTION_UNKNOWN
+
+
 def parse_leading_eig(path):
     """``(Re, Im, match)`` of the reported leading eigenpair of an eigenvalue
     file: the ``# leading_eigenvalue = <Re> <Im>`` line of the static solver
     when present (``match`` 1), else the index-0 row of the table (dynamic
     files and files written before that line existed).
 
+    The returned :class:`LeadingEig` also carries the ``sector_selection``,
+    ``eigenvalue_selection`` and ``seed_branch`` recorded in the file's
+    header (issue #399; ``"unknown"`` / -1 when the file does not record
+    them) and its static RPA pole flag ``rpa_past_pole`` (1 for a
+    ``# rpa_past_pole`` line set to ``true``, 0 for ``false``, -1 when the
+    header has no such line). A ``match`` of 1 with
+    ``sector_selection = combined_parity`` is the combined-parity fallback,
+    not an even-frequency channel match.
+
     Raises ``ValueError`` when the file records ``eigen_converged = false`` or
     the leading eigenpair is not finite: such a rung has no eigenvalue, and
     its gap (a placeholder) must not seed the next rung."""
+    from hwave.solver.eliashberg.dynamic import SEED_BRANCH_NOTE
     if not os.path.exists(path):
         raise ValueError("eigenvalue file not found: %s" % path)
     leading = None
+    sector = eig_sel = None
+    seed_note = False
+    past_pole = -1
     for line in open(path, encoding="utf-8"):
         s = line.strip()
+        if s.startswith("#"):
+            body = s.lstrip("#").strip()
+            if body == SEED_BRANCH_NOTE:
+                seed_note = True
+            # the static RPA pole flag: '# rpa_past_pole = true' (static
+            # writer) or '# rpa_past_pole=true' (dynamic writer)
+            if body.startswith(_POLE_KEY):
+                rest = body[len(_POLE_KEY):]
+                if rest[:1] in ("=", ":", " "):
+                    value = rest.strip(" =:").lower()
+                    past_pole = (1 if value == "true"
+                                 else 0 if value == "false" else past_pole)
+            for key in ("sector_selection", "eigenvalue_selection"):
+                if body.startswith(key):
+                    rest = body[len(key):]
+                    if rest[:1] in ("=", ":", " "):
+                        value = rest.strip(" =:")
+                        if key == "sector_selection":
+                            sector = _header_token(value)
+                        else:
+                            eig_sel = _header_token(value)
         if s.startswith("#") and "leading_eigenvalue" in s:
             # the static solver's machine-readable reported leader (it is
             # also row 0 of the table); preferred over the table
@@ -195,12 +308,46 @@ def parse_leading_eig(path):
         if not (math.isfinite(re) and math.isfinite(im)):
             raise ValueError("the leading eigenpair in %s is not finite "
                              "(%r, %r)" % (path, re, im))
-        return re, im, match
+        # the header precedes the table in every writer, so it is complete
+        # once the index-0 row is reached
+        seed_branch = 1 if seed_note else (0 if eig_sel is not None else -1)
+        return LeadingEig(re, im, match,
+                          sector if sector is not None else SELECTION_UNKNOWN,
+                          eig_sel if eig_sel is not None else SELECTION_UNKNOWN,
+                          seed_branch, past_pole)
     raise ValueError("no leading (index 0) eigenpair row in %s" % path)
 
 
-_SUMMARY_HEADER = ("# idx  T  status  error_stage  Re_lambda  Im_lambda  "
-                   "parity_match  flex_converged  flex_iter\n")
+# Columns 10-12 (issue #399) and column 13 (rpa_past_pole) are appended after
+# the nine historical ones, so position-based readers of those are
+# unaffected; a summary written before them has nine or twelve columns and is
+# still read (read_summary_rows).
+_SUMMARY_HEADER = (
+    "# idx  T  status  error_stage  Re_lambda  Im_lambda  "
+    "parity_match  flex_converged  flex_iter  "
+    "sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole\n"
+    "# This header spans several '#' lines: skip every '#' line, not a "
+    "fixed number of lines.\n"
+    "# sector_selection: channel | combined_parity | none from the rung's "
+    "eigenvalue file; parity_match = 1 with combined_parity is the "
+    "combined-parity fallback (no even-frequency eigenpair), not a channel "
+    "match.\n"
+    "# eigenvalue_selection: the criterion recorded in the eigenvalue file "
+    "(LR_projected, LM, LR, LR_retry, shift-invert, ...).\n"
+    "# For these two string columns: unknown = the eigenvalue file does not "
+    "record it (static runs, older files, older summaries); - = the row has "
+    "no eigenvalue.\n"
+    "# seed_branch: 1 = a seeded shift-invert run reported the seed-tracked "
+    "branch (not necessarily the largest real part), 0 = not, "
+    "-1 = undetermined or no eigenvalue.\n"
+    "# rpa_past_pole: 1 = the rung's FLEX run or its eigenvalue file flags "
+    "a state past the static RPA pole (do not use its lambda), 0 = the "
+    "FLEX check ran and every channel is below the pole, and the eigenvalue "
+    "file does not flag it, -1 = unknown (the check could not run, no FLEX "
+    "result, or a resumed rung whose files carry no flag).\n")
+_SUMMARY_NCOL_LEGACY = 9
+_SUMMARY_NCOL_SELECTION = 12
+_SUMMARY_NCOL = 13
 
 
 def _atomic_write_text(path, text):
@@ -232,11 +379,36 @@ def _atomic_write_text(path, text):
 def write_summary(path, rows):
     lines = [_SUMMARY_HEADER]
     for r in rows:
-        lines.append("%d %.12g %s %s %.6f %.6f %d %d %d\n" % (
+        lines.append("%d %.12g %s %s %.6f %.6f %d %d %d %s %s %d %d\n" % (
             r["idx"], r["T"], r["status"], r["error_stage"],
             r["re"], r["im"], r["match"],
-            r["flex_converged"], r["flex_iter"]))
+            r["flex_converged"], r["flex_iter"],
+            r.get("sector_selection", SELECTION_NO_EIGENVALUE),
+            r.get("eigenvalue_selection", SELECTION_NO_EIGENVALUE),
+            r.get("seed_branch", -1), r.get("rpa_past_pole", -1)))
     _atomic_write_text(path, "".join(lines))
+
+
+def _summary_schema(lines):
+    """The column count whose 13th column is the flag (``_SUMMARY_NCOL``)
+    or ``_SUMMARY_NCOL_SELECTION``, decided once for the whole file before
+    any row is read: the 13-column schema only when the file has a
+    column-name line (``# idx ...``), every such line is the same, and it
+    names ``rpa_past_pole`` as exactly its 13th column. A file without one,
+    or with conflicting ones, may carry a downstream field in column 13,
+    so its flag is not trusted (-1, which a resume back-fills)."""
+    headers = set()
+    for line in lines:
+        s = line.strip()
+        if s.startswith("#"):
+            names = s.lstrip("#").split()
+            if names[:1] == ["idx"]:
+                headers.add(tuple(names))
+    if len(headers) == 1:
+        names = next(iter(headers))
+        if len(names) > 12 and names[12] == _POLE_KEY:
+            return _SUMMARY_NCOL
+    return _SUMMARY_NCOL_SELECTION
 
 
 def read_summary_rows(path):
@@ -247,23 +419,51 @@ def read_summary_rows(path):
     (a duplicate or out-of-order index), TRUNCATES the result. A damaged
     checkpoint must shorten the reusable prefix, never be silently patched over
     with last-row-wins semantics that could resurrect a stale/incompatible
-    rung."""
+    rung.
+
+    A row of 9-11 columns (a summary written before the selection columns
+    of issue #399, possibly with trailing downstream fields) is read as the
+    historical nine, with ``sector_selection`` and ``eigenvalue_selection``
+    ``"unknown"`` and ``seed_branch`` -1; a row of 12 columns is read with
+    ``rpa_past_pole`` -1 (unknown); a row of 13 or more columns is read from
+    its first 13 when the file's column-name header line (``# idx ...``)
+    names ``rpa_past_pole`` as its 13th column. The schema is decided once
+    for the whole file (:func:`_summary_schema`): a summary without such a
+    line, with conflicting ones, or naming the flag elsewhere may carry a
+    downstream field in column 13, which is then ignored
+    (``rpa_past_pole`` -1). Trailing fields are ignored, as before."""
     rows = []
     if not os.path.exists(path):
         return rows
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    ncol = _summary_schema(lines)
     expected = 0
-    for line in open(path, encoding="utf-8"):
+    for line in lines:
         s = line.strip()
         if not s or s.startswith("#"):
             continue
         c = s.split()
-        if len(c) < 9:
+        if len(c) < _SUMMARY_NCOL_LEGACY:
             break
         try:
             row = dict(
                 idx=int(c[0]), T=float(c[1]), status=c[2], error_stage=c[3],
                 re=float(c[4]), im=float(c[5]), match=int(c[6]),
                 flex_converged=int(c[7]), flex_iter=int(c[8]))
+            if len(c) >= _SUMMARY_NCOL_SELECTION:
+                row.update(sector_selection=c[9], eigenvalue_selection=c[10],
+                           seed_branch=int(c[11]))
+            else:
+                row.update(sector_selection=SELECTION_UNKNOWN,
+                           eigenvalue_selection=SELECTION_UNKNOWN,
+                           seed_branch=-1)
+            row["rpa_past_pole"] = -1
+            if len(c) >= _SUMMARY_NCOL and ncol >= _SUMMARY_NCOL:
+                flag = int(c[12])
+                if flag not in (-1, 0, 1):
+                    raise ValueError("rpa_past_pole = %r" % c[12])
+                row["rpa_past_pole"] = flag
         except ValueError:
             break
         if row["idx"] != expected:              # duplicate / out-of-order
@@ -311,8 +511,24 @@ def config_fingerprint(base, run_eli, base_dir="."):
     continuation seeding flags, the interaction file *names*, and -- crucially
     -- a content digest of each interaction file, so an in-place edit of a
     Geometry/Transfer/Coulomb/... file also invalidates the resume."""
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    base = canonicalize_shape_keys(base)       # case-independent, refuses duplicates
     param = dict(base.get("mode", {}).get("param", {}))
     param.pop("T", None)                       # per-rung; excluded
+    # flex_pair_space (#394): the default "auto" written out fingerprints
+    # like the omitted key, so a sweep resumed with the default spelled out
+    # (or spelled in another case) is not refused; "full" stays distinct.
+    for k in [k for k in param if str(k).lower() == "flex_pair_space"]:
+        v = param[k]
+        if isinstance(v, str) and v.strip().lower() == "auto":
+            param.pop(k)
+    # flex_hf_double_counting: the default "none" written out fingerprints
+    # like the omitted key; a non-string value is kept and reaches the
+    # solver's own refusal.
+    for k in [k for k in param if str(k).lower() == "flex_hf_double_counting"]:
+        v = param[k]
+        if isinstance(v, str) and v.strip().lower() == "none":
+            param.pop(k)
     # The raw g2_tail key is EXCLUDED from the hashed mapping: equivalent
     # spellings (omitted / true / "on" / differently-cased) must fingerprint
     # identically, so only the canonical resolved boolean below enters.
@@ -397,10 +613,23 @@ def _validate_resume(manifest, ladder, fingerprint):
             "cannot prove existing rungs belong to this sweep. Run without "
             "resume to start fresh." % MANIFEST_NAME)
     if not isinstance(manifest, dict) or manifest.get("version") != _MANIFEST_VERSION:
+        found = manifest.get("version") if isinstance(manifest, dict) else None
+        why = ""
+        if isinstance(found, int) and 0 < found < _MANIFEST_VERSION:
+            changes = [_MANIFEST_VERSION_CHANGES[v]
+                       for v in range(found, _MANIFEST_VERSION)
+                       if v in _MANIFEST_VERSION_CHANGES]
+            if changes:
+                why = (" The manifest version changed with %s, so a sweep "
+                       "written before it (any sweep, FLEX-only and static "
+                       "ones included) is not resumed." %
+                       "; and with ".join(changes))
         raise ValueError(
-            "resume manifest version mismatch: expected version %d. Start "
-            "fresh in a new output_dir or regenerate the sweep." %
-            _MANIFEST_VERSION)
+            "resume manifest version mismatch: expected version %d, found %r."
+            "%s Start a fresh output_dir, or drop --resume AND set "
+            "[continuation] resume = false to rerun the ladder in place (a "
+            "fresh run overwrites the existing sweep rung by rung)." %
+            (_MANIFEST_VERSION, found, why))
     m_ladder = [float(t) for t in manifest.get("ladder", [])]
     # Reject non-finite entries explicitly: NaN comparisons are always False,
     # so a NaN manifest temperature would otherwise slip through the tolerance
@@ -444,6 +673,46 @@ def _npz_parseable(path, key):
         return False
 
 
+def _archive_past_pole(rout):
+    """Whether an ``.npz`` archive of a rung's output directory records the
+    static RPA pole flag: a 0-d ``True`` member ``rpa_past_pole`` (the
+    on-site chiq archives, issue #397; a dynamic gap archive) or
+    ``<prefix>_rpa_past_pole`` (the bond archives, issue #345). The members
+    are written only past the pole, so ``False`` means "not recorded", not
+    "below the pole". Only the directory of each archive and that one small
+    member are read; an unreadable archive is skipped."""
+    try:
+        names = sorted(os.listdir(rout))
+    except OSError:
+        return False
+    for name in names:
+        if not name.endswith(".npz"):
+            continue
+        try:
+            with np.load(os.path.join(rout, name), allow_pickle=False) as z:
+                for key in z.files:
+                    if key != _POLE_KEY and not key.endswith("_" + _POLE_KEY):
+                        continue
+                    flag = np.asarray(z[key])
+                    if (flag.shape == () and flag.dtype == np.bool_
+                            and bool(flag)):
+                        return True
+        except (OSError, ValueError, KeyError, EOFError):
+            continue
+    return False
+
+
+def _warn_past_pole(row, resumed=False):
+    """One WARNING for a rung past the static RPA pole, naming its T."""
+    if row.get("rpa_past_pole") == 1:
+        logger.warning(
+            "%srung %d T=%g is past the static RPA pole (rpa_past_pole = 1 in "
+            "the summary): its FLEX state, and any lambda computed from it, "
+            "describes no stable state; do not use this rung in a T_c or "
+            "phase-boundary analysis.", "resumed " if resumed else "",
+            row["idx"], row["T"])
+
+
 def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
                  seed_gap_on, sigma_name, gap_name, eig_name):
     """Longest contiguous prefix of completed rungs.
@@ -456,7 +725,15 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
     completed rung -- including the final ladder rung -- so a fully resumed
     sweep can never report success while retaining a missing/corrupt output.
     Returns ``(prefix_rows, prev, start_idx)`` where ``prev`` is the seed
-    source (always a validated rung) for ``ladder[start_idx]``."""
+    source (always a validated rung) for ``ladder[start_idx]``. A reused row
+    without a recorded ``sector_selection`` (an older summary) gets the
+    selection columns from its rung's eigenvalue file, or ``- - -1`` (no
+    eigenvalue) in a FLEX-only sweep. A reused row whose ``rpa_past_pole``
+    is unknown (-1: a summary written before that column) is 1 when the
+    rung's eigenvalue file or FLEX archives record the pole flag, and stays
+    -1 otherwise: those keys are written only past the pole, so their
+    absence cannot tell a rung below the pole from one computed before the
+    check existed. A recorded 0 or 1 is kept."""
     prefix_rows, prev, start_idx = [], None, 0
     for idx, T in enumerate(ladder):
         row = old_by_idx.get(idx)
@@ -472,6 +749,28 @@ def _resume_scan(out_dir, ladder, old_by_idx, run_eli, warm_start,
                                     sigma_name, gap_name, quiet=True))
         if not completed:
             break
+        if not run_eli:
+            # a FLEX-only rung has no eigenvalue (an older summary reads
+            # "unknown" for it)
+            row = dict(row, sector_selection=SELECTION_NO_EIGENVALUE,
+                       eigenvalue_selection=SELECTION_NO_EIGENVALUE,
+                       seed_branch=-1)
+        elif row.get("sector_selection",
+                     SELECTION_UNKNOWN) == SELECTION_UNKNOWN:
+            # a row of a summary written before the selection columns
+            # (issue #399): take them from the rung's eigenvalue file, which
+            # the row's Re/Im/parity_match were read from
+            lead = parse_leading_eig(os.path.join(rout, eig_name))
+            row = dict(row, sector_selection=lead.sector_selection,
+                       eigenvalue_selection=lead.eigenvalue_selection,
+                       seed_branch=lead.seed_branch)
+        if row.get("rpa_past_pole", -1) == -1:
+            flagged = _archive_past_pole(rout) or (
+                run_eli
+                and parse_leading_eig(os.path.join(rout, eig_name))
+                .rpa_past_pole == 1)
+            row = dict(row, rpa_past_pole=1 if flagged else -1)
+        _warn_past_pole(row, resumed=True)
         prefix_rows.append(row)
         start_idx = idx + 1
         prev = rout
@@ -489,6 +788,11 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # the importable API must not mutate the caller's dict (mirrors the
     # non-mutation guarantee of make_rung_dicts).
     input_dict = copy.deepcopy(input_dict)
+    # CellShape / SubShape are case-insensitive keys: one spelling before the
+    # fingerprint, so inputs differing only in key case resume each other; a
+    # duplicate spelling is refused here, before any sweep output exists
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    input_dict = canonicalize_shape_keys(input_dict)
     base_dir = os.path.abspath(base_dir)
     cont = input_dict.get("continuation", {})
     preflight(input_dict, cont)
@@ -502,6 +806,17 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # rung is ever reusable) and normal continuation would cold-start every rung.
     seed_gap_on = (run_eli and cont.get("seed_gap", True)
                    and eliashberg_frequency(input_dict) == "dynamic")
+    method = str(input_dict.get("eliashberg", {}).get("eigenvalue_method",
+                                                      "arnoldi"))
+    if seed_gap_on and method.startswith("shift-invert"):
+        # issue #392 review: with a shift-invert method the seed selects the
+        # reported eigenpair, so lambda_vs_T.dat follows one branch
+        logger.info(
+            "seed_gap with eigenvalue_method = %r: every rung after the first "
+            "reports the seed-tracked branch (the returned eigenpair that "
+            "overlaps the previous rung's gap most), not necessarily the "
+            "largest real part; use eigenvalue_method = \"arnoldi\" for the "
+            "largest real part.", method)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
     summary_file = cont.get("summary_file", "lambda_vs_T.dat")
     resume = resume or bool(cont.get("resume", False))
@@ -590,7 +905,10 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                         idx, T, rdir, sigma_init, seed)
             rows.append(dict(idx=idx, T=T, status="dry", error_stage="none",
                              re=float("nan"), im=float("nan"), match=-1,
-                             flex_converged=-1, flex_iter=-1))
+                             flex_converged=-1, flex_iter=-1,
+                             sector_selection=SELECTION_NO_EIGENVALUE,
+                             eigenvalue_selection=SELECTION_NO_EIGENVALUE,
+                             seed_branch=-1, rpa_past_pole=-1))
             write_summary(summary_path, rows)
             prev = rout
             continue
@@ -612,23 +930,44 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
                     pass
         row = dict(idx=idx, T=T, status="ok", error_stage="none",
                    re=float("nan"), im=float("nan"), match=-1,
-                   flex_converged=-1, flex_iter=-1)
+                   flex_converged=-1, flex_iter=-1,
+                   sector_selection=SELECTION_NO_EIGENVALUE,
+                   eigenvalue_selection=SELECTION_NO_EIGENVALUE,
+                   seed_branch=-1, rpa_past_pole=-1)
         try:
             res = qlms.run(input_dict=flex_dict) or {}
             row["flex_converged"] = 1 if res.get("scf_converged") else 0
             row["flex_iter"] = int(res.get("scf_iterations", -1))
+            # the static RPA pole check of the FLEX run (issue #397): True
+            # past the pole, False checked and below it, absent when the
+            # check could not run (unknown)
+            pole = res.get("rpa_past_pole")
+            row["rpa_past_pole"] = (1 if pole is True
+                                    else 0 if pole is False else -1)
             if not res.get("scf_converged", False):
                 row["status"] = "not_converged"
             if run_eli:
+                # qlms.run returned only a small dict: the FLEX solver and its
+                # arrays are unreferenced now (the next rung's warm start
+                # reads sigma from disk). Collect any reference cycle so
+                # nothing of FLEX is held while Eliashberg allocates
+                # (issue #393); its per-case memory line reports what is left.
+                gc.collect()
                 sc.calc_eliashberg(eli_dict)
-                re, im, match = parse_leading_eig(
-                    os.path.join(rout, eig_name))
-                row["re"], row["im"], row["match"] = re, im, match
+                lead = parse_leading_eig(os.path.join(rout, eig_name))
+                row["re"], row["im"], row["match"] = lead
+                row["sector_selection"] = lead.sector_selection
+                row["eigenvalue_selection"] = lead.eigenvalue_selection
+                row["seed_branch"] = lead.seed_branch
+                if lead.rpa_past_pole == 1:
+                    # hwave_sc's own check (recomputed, or the archive's)
+                    row["rpa_past_pole"] = 1
         except Exception as exc:                   # noqa: BLE001 - record & stop/continue
             row["status"] = "error"
             row["error_stage"] = "eliashberg" if row["flex_iter"] >= 0 else "flex"
             logger.error("rung %d T=%g failed at %s: %s",
                          idx, T, row["error_stage"], exc)
+        _warn_past_pole(row)
         rows.append(row)
         # Atomically checkpoint after every rung so an interruption leaves a
         # valid (never truncated) summary that a later --resume can read.

@@ -67,7 +67,7 @@ class TestInflationEqualsEinsum(unittest.TestCase):
         param = {"T": 0.5, "mu": 0.0, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
                  "Nmat": 16}
         if extern:
-            files["Extern"] = "extern.dat"
+            files["Extern"] = "extern_2orb.dat" if two_orb else "extern.dat"
             param["coeff_extern"] = 0.3
         io = read_input_k.QLMSkInput({"path_to_input": _INPUT, "interaction": files})
         solver = rpa_mod.RPA(io.get_param("ham"), {},

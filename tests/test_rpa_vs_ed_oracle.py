@@ -69,6 +69,7 @@ import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as solver_rpa
 from tests import ed_oracle_util
 from tests.heavy_tests import heavy
+from tests.gpu_requirement import gpu_or_skip
 
 
 LX, NORB, NS = 2, 2, 2
@@ -870,11 +871,7 @@ class TestComplexPairHopGpuMatchesCpu(unittest.TestCase):
     identity, so they cannot see it."""
 
     def test_cpu_gpu(self):
-        try:
-            import cupy
-            cupy.zeros(1)
-        except Exception:
-            self.skipTest("cupy unavailable or no usable CUDA device")
+        gpu_or_skip()
         out = {}
         for gpu in (False, True):
             tmp = tempfile.TemporaryDirectory()

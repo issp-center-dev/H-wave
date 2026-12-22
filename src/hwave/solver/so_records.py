@@ -52,7 +52,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from hwave.qlmsio.wan90 import split_coulomb
-from hwave.solver.declarations import (REVERSE_ATOL, REVERSE_RTOL,
+from hwave.solver.declarations import (REAL_COEFFICIENT_TYPES, find_complex_coefficient,
                                        validate_hermitian_closure,
                                        validate_no_onsite_same_orbital_inter)
 
@@ -75,8 +75,9 @@ TYPES = ("CoulombIntra", "CoulombInter", "Hund", "Ising", "Exchange", "PairLift"
 _CANONICAL = {t.lower(): t for t in TYPES}
 _IGNORED = frozenset(("geometry", "transfer", "extern"))
 #: types whose imaginary part is refused (CoulombIntra is required real by
-#: the Hermitian-closure validation)
-_REAL_TYPES = ("CoulombInter", "Hund", "Ising", "Exchange", "PairLift")
+#: the Hermitian-closure validation); the rule shared with the other
+#: solvers (``declarations.find_complex_coefficient``, issue #378)
+_REAL_TYPES = REAL_COEFFICIENT_TYPES
 
 _SAME_OPERATOR_MESSAGE = (
     "{t} coefficient at R={R} orbitals ({a}, {b}) has an imaginary part ({im:.6g}). "
@@ -337,15 +338,11 @@ def compile_interaction(tables, norb_phys: int) -> CompiledInteraction:
         validate_hermitian_closure(name, tbl)
         validate_no_onsite_same_orbital_inter(name, tbl)
     # (3) the complex contract, on the entries as declared
-    for name, tbl in tabs.items():
-        if name not in _REAL_TYPES:
-            continue
-        for key in sorted(tbl, key=_signed_key):
-            v = complex(tbl[key])
-            if abs(v.imag) > REVERSE_ATOL + REVERSE_RTOL * abs(v):
-                (R, (a, b)) = key
-                msg = _EXCHANGE_MESSAGE if name == "Exchange" else _SAME_OPERATOR_MESSAGE
-                raise ValueError(msg.format(t=name, R=R, a=a + 1, b=b + 1, im=v.imag))
+    found = find_complex_coefficient(tabs, _REAL_TYPES)
+    if found is not None:
+        name, (R, (a, b)), v = found
+        msg = _EXCHANGE_MESSAGE if name == "Exchange" else _SAME_OPERATOR_MESSAGE
+        raise ValueError(msg.format(t=name, R=R, a=a + 1, b=b + 1, im=v.imag))
 
     # (4) symmetrised reading, (5) expansion and canonical reduction
     contributions = {}

@@ -30,6 +30,7 @@ pytestmark = pytest.mark.skipif(not _HAVE_SPARSE_IR,
 
 # Reuse the on-site 2-orbital fixture writer from the general-scheme tests.
 from tests.test_flex_general import _write_2d_2orb_onsite_fixture
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _make_general_solver(nmat, matsubara_basis="uniform", T=2.0,
@@ -550,18 +551,9 @@ def test_dynamic_rejects_ir_native_missing_convention(tmp_path):
 # Task 5: CPU/GPU parity, dtype, and static-solver graceful handling
 # ---------------------------------------------------------------------------
 
-def _has_cupy_device():
-    try:
-        import cupy
-        cupy.zeros(1)
-        return True
-    except Exception:
-        return False
-
-
-@pytest.mark.skipif(not _has_cupy_device(), reason="no CuPy device")
 def test_general_ir_gpu_matches_cpu():
     """general+IR SCF on GPU reproduces the CPU run (host outputs)."""
+    gpu_or_skip()
     T = 2.0
     s_c, gi_c = _make_general_solver(256, "ir", T=T, iteration_max=10)
     s_c.solve(gi_c, 'tests/flex/output')
@@ -657,11 +649,7 @@ def test_second_order_local_ir_gpu_matches_cpu(monkeypatch):
     the IR path builds and consumes its effective interaction through a
     different transport, so the device residency of the factor pack is not
     implied by that case."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
     s_c, gi_c = _make_offsite_general_solver(64, "ir")
     os.makedirs('tests/flex/output', exist_ok=True)
     s_c.solve(gi_c, 'tests/flex/output')

@@ -361,8 +361,9 @@ class TestPackedStore(unittest.TestCase):
                    "layout", "sector_map", "slot_names", "nbytes", "released", "put_pair",
                    "get_pair", "get_pair_full", "put_freq_batch", "get_freq_batch",
                    "get_freq_batch_on", "packed", "grid_index", "detach", "release_slot",
-                   "release", "to_host", "__enter__", "__exit__")
-        absent = ("put_pair_fullgrid", "expand_full", "stager", "copy_workers")
+                   "release", "to_host", "__enter__", "__exit__", "xp", "stager",
+                   "copy_workers")
+        absent = ("put_pair_fullgrid", "expand_full")
         with self._store() as st:
             for name in present:
                 self.assertTrue(hasattr(st, name), name)
@@ -374,6 +375,8 @@ class TestPackedStore(unittest.TestCase):
             self.assertEqual(st.sector_map.nd, self.fx.nd)       # modes, not the pair size
             self.assertEqual((st.half_grid, st.resident, st.layout),
                              (False, "host", "sz_packed"))
+            self.assertIs(st.xp, np)
+            self.assertEqual(st.copy_workers, 1)
             self.assertIs(st.sector_map, sm)
             self.assertEqual(st.slot_names, ("chibar",))
             self.assertTrue(np.array_equal(st.grid_index(1, 3), [1, 2]))
@@ -395,18 +398,18 @@ class TestPackedStore(unittest.TestCase):
                 "PackedBondBlockStore: the half bosonic grid is not available on the "
                 "S_z-packed store")):
             PackedBondBlockStore(4, 5, sm, ("chibar",), half_grid=True)
-        fake = types.ModuleType("cupy")
+        # a module that is neither numpy nor the CuPy module of the backend
+        fake = types.ModuleType("torch")
         with self.assertRaisesRegex(ValueError, exact(
-                "PackedBondBlockStore: the S_z-packed store is host only (xp must be numpy), "
-                "got cupy")):
+                "PackedBondBlockStore: xp must be numpy or cupy, got torch")):
             PackedBondBlockStore(4, 5, sm, ("chibar",), xp=fake)
         with self._store() as st:
             for meth, args in (("get_pair_full", ("chibar", 0, 0)),
                                ("get_freq_batch_on", ("chibar", 0, 1))):
                 with self.subTest(method=meth):
                     with self.assertRaisesRegex(ValueError, exact(
-                            "PackedBondBlockStore.{}: the S_z-packed store is host only (xp "
-                            "must be None or numpy), got cupy".format(meth))):
+                            "PackedBondBlockStore.{}: xp must be None, numpy or cupy, got "
+                            "torch".format(meth))):
                         getattr(st, meth)(*args, xp=fake)
             self.assertTrue(np.shares_memory(st.get_freq_batch_on("chibar", 0, 1, np).blocks[0],
                                              st.packed("chibar").blocks[0]))

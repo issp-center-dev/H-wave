@@ -174,6 +174,8 @@ Eliashberg方程式ソルバーの設定です。主なパラメータ:
      chi0q ファイルには生成時の値が記録されており、読み込み時に設定と
      食い違う場合は\ ``hwave_sc``\ が警告を出します。
 
+  ``hwave_sc``\ は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
+
   .. _sc_mean_field_band_note:
 
   .. note::
@@ -377,13 +379,16 @@ Eliashberg方程式ソルバーの設定です。主なパラメータ:
   適用されます（issue #202）。カーネルがチャネルの偶振動数セクターを保存する
   場合、主固有値はそのセクター自身の座標で解いた対称性整合な解（``eigenvalue_selection
   = "LR_projected"``\ ）から取られ、その実部最大の固有値は\ ``num_eigenvalues``
-  に依存しません。セクターを保存せず、かつ素の\ ``arnoldi``\ の集合に正のチャネル
-  固有値が含まれない場合は、代わりに\ ``spectral_shift = "auto"``\ で一度だけ
-  解き直します（``"LR_retry"``\ ）。いずれも\ ``eigenvalue_selection``\ に記録
+  に依存しません。セクターを保存せず、素の\ ``arnoldi``\ の集合に正のチャネル
+  固有値が含まれない場合、またはそのチャネルの主固有値の実部が集合の絶対値の最小値を
+  下回る（実部のより大きいチャネル固有値が集合の外にありうる）場合は、代わりに
+  ``spectral_shift = "auto"``\ で一度だけ解き直します（``"LR_retry"``\ ）。いずれも\ ``eigenvalue_selection``\ に記録
   されます（下記参照）。利用者が指定した\ ``spectral_shift``\ は射影の求解にも
-  非射影の求解にも適用されます。シード（固有ベクトル継続）付きの実行は解き直されないため、斥力
-  優勢な温度スキャンでは各点で\ ``spectral_shift = "auto"``\ を指定して、シード
-  継続を主固有値と一致させてください。
+  非射影の求解にも適用されます。シード（固有ベクトル継続、\ ``seed_eigenvector``\ ）付きの
+  ``arnoldi``\ の実行（\ ``hwave_tsweep``\ の 2 段目以降など）も、同じ射影の求解と同じ
+  自動の解き直しを受けます。シードは ARPACK の開始ベクトルにすぎず、報告する固有値
+  （実部最大）を変えません。斥力優勢な温度スキャンで\ ``spectral_shift = "auto"``\ を
+  指定すると、余分な求解を省けます。
 - ``gpu``: ``true``\ でカーネル適用（matvec/matmat、FFT 畳み込み）を GPU（CuPy）で
   実行します。``frequency = "dynamic"``\ と\ ``frequency = "static"``\ の **両方** に
   対応します（デフォルト\ ``false``\ ）。固有値ソルバー本体（ARPACK Arnoldi・べき乗
@@ -400,6 +405,10 @@ Eliashberg方程式ソルバーの設定です。主なパラメータ:
 - ``fft_workers``: 動的モードの空間 FFT のワーカースレッド数
   （デフォルト\ ``1`` = 従来どおりの直列 numpy。``-1``\ で全コア。
   GPU 実行時は無視されます）。
+- ``mem_limit_gb``: 動的モードのメモリのガードの上限（GiB）。既定では、推定
+  ピークが利用可能なメモリ（ノードの値とジョブの cgroup の上限の残りの小さい方）の
+  80 % を超える計算を拒否します。値を指定するとその上限としてそのまま使われ、
+  ``0``\ でガードを無効にします。\ :ref:`sc_dynamic_memory_packing`\ を参照。
 - ``matsubara_basis``: 動的モードの松原軸の表現。デフォルトは\ ``"uniform"``
   （従来どおり）。``"ir"``\ を指定すると sparse-ir による中間表現基底を
   使用します（下記の\ :ref:`IR基底の節 <sc_dynamic_ir>`\ を参照）。
@@ -696,13 +705,14 @@ Arnoldi固有値解析は複数の固有値を検出します。
   射影した動的の各ソルバーは次元によらず全ての固有値を 0 として収束扱いで報告し、
   選択基準は\ ``"null-operator"``\ となります（射影した動的実行では
   ``"LR_projected"``\ のままで、\ ``# eigenvalue listing``\ の行にその旨を記します）。
-  シードなしの射影しない動的実行（shift-invert）では、仮のベクトルがチャネルの
-  パリティを持たない場合、引き続き\ ``NaN``\ ・\ ``eigen_converged = false``\ ・
-  ``"not-converged"``\ を報告します。シード付き実行は 0 を保証のない継続
-  （\ ``sector_selection = "none"``\ ）として報告します。静的な
+  射影しない動的実行（\ ``arnoldi``\ でも shift-invert でも、シードの有無によらず）では、
+  仮のベクトルがチャネルのパリティを持たない場合、引き続き\ ``NaN``\ ・
+  ``eigen_converged = false``\ ・\ ``"not-converged"``\ を報告します。静的な
   非スピン軌道経路でカーネルがパリティと可換な場合、全体の求解の失敗は一覧を空に
-  するだけで、主固有値は引き続きパリティセクターの求解から得られます。シード付き実行（\ ``seed_eigenvector``\ ）は意図的に
-  継続ブランチを追います。
+  するだけで、主固有値は引き続きパリティセクターの求解から得られます。シード付きの
+  shift-invert 実行（\ ``seed_eigenvector``\ ）は意図的にシードで追跡したブランチを
+  報告し、出力にその旨を記します（\ :ref:`sc_seed_eigenvector`\ を参照）。シード付きの
+  ``arnoldi``\ 実行はシードなしと同じく実部最大を報告します。
 - **要求したチャネル** （\ ``pairing_type``\ ）。静的な非スピン軌道経路では、
   カーネルがパリティと可換なとき（反転対称な場合）:
 
@@ -722,11 +732,14 @@ Arnoldi固有値解析は複数の固有値を検出します。
   場合はそれより少なくなります。全体の集合が主固有値の状態を含む場合はその状態が
   再び現れます。セクターの求解が失敗した場合は行を前に置きません。
 
-  カーネルがパリティと可換でない場合はセクターを単独で解けないため、主固有値は要求したパリティを主に持つ
-  計算済みの固有対であり、それがなければ\ ``NaN``\ と\ ``eigen_converged = false``\ を
-  報告します。逆パリティの値を報告することはありません。動的ソルバーは
+  カーネルがパリティと可換でない場合、セクターを単独で解けないため、静的ソルバーは
+  要求したパリティが支配的な固有対のうち実部が最大のものを探します。
+  Arnoldi 法で絶対値の大きい順に求めた集合に該当する固有対がない場合、または
+  該当する固有値の最大実部が集合内の最小絶対値を下回る場合は、実部の大きい順に
+  求め直し、その結果で表を置き換えます。最終的な集合に該当する固有対がなければ
+  ``NaN``\ と\ ``eigen_converged = false``\ を報告します。動的ソルバーは
   :ref:`sc_dynamic_channels`\ のとおりチャネル内で選び（計算された固有対に
-  チャネルのものが無いシードなしの固有値計算は\ ``NaN``\ を報告します）、スピン軌道ソルバーは反対称
+  チャネルのものが無い固有値計算は\ ``NaN``\ を報告します）、スピン軌道ソルバーは反対称
   空間で解きます。
 - **べき乗反復は収束したときにのみ値を報告します。** その値は収束した反復ベクトルの
   *符号付き* Rayleigh 商
@@ -836,8 +849,8 @@ Arnoldi固有値解析は複数の固有値を検出します。
 ので、ステータスはそのチャネルについてのものです。既定の
 ``solver_mode = "eigenvalue"``\ では、密行列フォールバックには大きすぎる演算子で
 ARPACK の求解（最初の絶対値最大の求解または実部最大の求解）に失敗したとき、
-またはチャネルの固有対が得られなかったとき（動的ソルバーでは、シードなしの
-実行で計算された固有対にチャネルのものが無いとき、\ ``sector_selection = "none"``\ ）だけ
+またはチャネルの固有対が得られなかったとき（動的ソルバーでは、計算された
+固有対にチャネルのものが無いとき、\ ``sector_selection = "none"``\ ）だけ
 ステータス\ ``3``\ になります。\ ``solver_mode = "iteration"``\ では、反復が値を保証
 できなかったときに\ ``3``\ になります。\ ``solver_mode = "both"``\ では、報告される値、
 ``eigen_converged``\ 、終了ステータスは固有値解析に従います（その主固有ベクトルが
@@ -935,11 +948,33 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
    **チャネルの固有対が無い動的固有値ソルバー。** 以前の版では、計算された固有対が
    どれも要求したチャネルの判定を通らない場合（\ ``sector_selection = "none"``\ ）、
    動的固有値ソルバーがチャネルの固有値ではない値を主固有値として報告することが
-   ありました。このような実行は（シード付きでない限り）\ ``NaN``\ と
-   ``eigen_converged = false``\ を報告し、\ ``hwave_sc``\ は終了ステータス\ ``3``\ で
+   ありました。このような実行は（シードの有無によらず）\ ``NaN``\ ・
+   ``eigen_converged = false``\ ・\ ``eigenvalue_selection = "not-converged"``\ を報告し、\ ``hwave_sc``\ は終了ステータス\ ``3``\ で
    終了するようになりました。\ ``num_eigenvalues``\ を増やすか、カーネルがチャネルの
    パリティを保存しているか確認してください。パリティを混ぜるカーネルでは固有値を
    増やしても解決しません（\ :ref:`sc_dynamic_channels`\ を参照）。
+
+   **シード付きの動的実行（issue #392）。** ``eigenvalue_method = "arnoldi"``
+   （既定）では、\ ``seed_eigenvector``\ は ARPACK の開始ベクトルにすぎなくなり、
+   報告する固有値はシードなしの実行とまったく同じく常に実部最大です。以前の版では
+   シードが重なりの大きい固有対を選び、射影したチャネルの求解と実部最大での自動の
+   解き直しを飛ばしていたため、シード付きの実行（\ ``hwave_tsweep``\ の 2 段目以降
+   すべて）が、正のチャネル固有値があるのに負の値を主固有値として報告することが
+   ありました。この修正より前に計算した動的な\ ``hwave_tsweep``\ のラダーは
+   **計算し直してください**\ 。\ ``spectral_shift``\ を指定せずに行った単独の
+   シード付き\ ``arnoldi``\ の動的計算と、\ ``eigenvalue_selection = "LM"``\ の非射影の
+   動的計算（シードの有無によらず。下のチャネルごとの評価で値が変わりうるため）も
+   同様です。修正前に書かれた掃引のディレクトリ
+   （マニフェストの版 3）はすべて、FLEX のみの掃引や静的な掃引も含めて\ ``--resume``\ が
+   拒否されます。新しい\ ``output_dir``\ で始めるか、\ ``--resume``\ を外し、かつ
+   ``[continuation] resume = false``\ にしてください。シードとの重なりで1つのブランチを
+   追跡するには shift-invert の方法を使ってください（\ :ref:`sc_seed_eigenvector`\ ）。
+   チャネルの固有対が無いシード付きの shift-invert 実行も\ ``NaN``\ を報告するように
+   なりました。スピン軌道の動的ソルバーの\ ``eigenvalue_selection``\ には
+   ``_seed_overlap``\ の接尾辞が付かなくなりました。シードの有無によらず、チャネルの
+   主固有値の実部が集合の絶対値の最小値を下回る非射影の\ ``which='LM'``\ の集合は、
+   実部最大を求めて解き直すようになりました（\ ``"LR_retry"``\ ）。以前の版は、
+   チャネルの実部最大ではない正のチャネル固有値を報告することがありました。
 
    **動的な射影求解の一覧。** ``eigenvalue_selection = "LR_projected"``\ で、
    ``spectral_shift``\ を指定せず、かつ自動の解き直し（絶対値最大の集合の実部の
@@ -1048,6 +1083,55 @@ false``\ ）も、文献 [1]_ と同じく単位胞をまたぐ相互作用の H
 （以前の版ではその交換を近似的に、つぶした形で加えていました）。この節に示す数値は
 現在の扱いで計算したものです（以前の版では\ :math:`\lambda_S \approx 0.94`\ 、
 :math:`\lambda_T \approx 1.00`\ でした）。
+
+
+.. _sc_pair_space_archives:
+
+コンパクトな FLEX アーカイブ（同一サイトのペア空間）
+------------------------------------------------------
+
+軌道が複数のサイトをなす general スキームの FLEX 計算は、同一サイトの軌道ペア上で
+解き、デフォルトではそのペアだけを持つコンパクトなレイアウトで感受率のアーカイブを
+書き出します（\ :ref:`flex_pair_space`\ と\ :ref:`rpa_chiq_pair_space`\ を参照）。
+``enable_spin_orbital``\ と\ ``bond_channels``\ を使わない\ ``hwave_sc``\ は、静的
+ソルバー（\ ``chi0q_mode = "flex"``\ 、およびコンパクトな\ ``chi0q``\ に対する
+``chi0q_mode = "load"``\ ）と動的ソルバー（一様グリッドと IR ネイティブのファイル）で
+これを読みます。結果は全レイアウトのアーカイブ（\ ``[file.output] chi_full = true``\ ）
+から得たものと丸め誤差の範囲で一致します。畳み込んだ計算では、全レイアウトの
+アーカイブを読むときに\ ``orbital_site``\ を畳み込んだサイトラベルに設定した場合に
+一致します（下の注を参照）。
+
+読み込みの仕組み:
+
+- 格納されたブロックを全軌道ペアのレイアウトに配置します。同じサイトラベルで
+  相互作用の局所性を分割すれば、これらの感受率から作るボンドなしの対形成
+  バーテックスは同一サイトのペアの外でゼロになるので、これは厳密です。
+- そのため\ ``hwave_sc``\ はアーカイブの\ ``pair_site_labels``\ を
+  ``[mode.param] orbital_site``\ として使います（INFO 行が1行出ます）。入力の
+  ``orbital_site``\ が軌道を同じようにグループ分けしていれば受け付け、異なる
+  グループ分けであればアーカイブ名を示して拒否します。
+- ``hwave_sc``\ の入力の相互作用のスピンまたは電荷の行列が、アーカイブのペアの外の
+  ペアに及ぶ場合は拒否します。アーカイブにはそこでの感受率がないためです。
+  メッセージは全レイアウト（FLEX 計算で\ ``chi_full = true``\ ）を求めます。
+- ``hwave_sc``\ のスピン軌道モードはコンパクトなアーカイブを拒否します（スピン軌道の
+  FLEX 計算はこれを書き出しません）。
+
+.. note::
+
+   **畳み込んだ計算のアーカイブについての動作の変更。** ``hwave_sc``\ は
+   副格子の畳み込み（\ ``[1, 1, 1]``\ 以外の\ ``SubShape``\ ）を扱わないので、畳み込んだ FLEX 計算のアーカイブは、元の軌道の
+   コピーを軌道とする、畳み込んだ単位胞の手作りのモデルを通して読みます。そのような
+   FLEX 計算では各コピーが独立したサイトであり、コンパクトなアーカイブはこのラベルを
+   記録しています。これを読むとき\ ``hwave_sc``\ は、畳み込んだモデルの異なるコピー
+   の間の単位胞内（\ :math:`\mathbf{R} = 0`\ ）の行をサイト間の行として扱い、
+   FLEX 計算と同じく密度（Hartree）部分だけを含めます。全レイアウトのアーカイブ
+   （\ ``chi_full = true``\ で書いたもの、または以前の版のもの）を
+   ``orbital_site``\ なしで読む場合は従来どおりで、それらの行を1つのサイト内の行（交換の寄与を含む
+   Kanamori 型）として扱います。全レイアウトのアーカイブに FLEX 計算と同じ扱いを
+   させるには、\ ``orbital_site``\ に畳み込んだ軌道のラベルを指定してください。
+   軌道\ ``r * norb_orig + a``\ のラベルは\ ``r * nsite + orbital_site[a]``
+   （\ ``nsite = max(orbital_site) + 1``\ ）で、FLEX 計算に\ ``orbital_site``\ が
+   なければ単に\ ``r``\ です。
 
 
 .. _sc_dynamic_frequency:
@@ -1185,18 +1269,35 @@ Eliashberg ステップが読み込むディレクトリへ以下を書き出す
      ``"odd_k_odd_w"``\ 。
    - ``sector_selection``: その実行が選んだセクター。``"channel"``\ ・
      ``"combined_parity"``\ ・\ ``"none"``\ のいずれかです。べき乗反復の経路では
-     反復ベクトルを射影したセクターを、（射影を行わない）固有値ソルバーモードでは
-     固有対の並べ替えが一致した段階を表し、後者は\ ``eigenvalue.dat``\ の
-     ``match``\ 列の意味そのものです。同じ節を参照してください。
+     反復ベクトルを射影したセクターを、固有値ソルバーモードでは固有対の並べ替えが
+     一致した段階（射影した求解、\ ``"LR_projected"``\ では構成上チャネル）を表し、
+     後者は\ ``eigenvalue.dat``\ の\ ``match``\ 列の意味そのものです。同じ節を参照してください。
    - ``eigenvalue_selection``: 報告される主固有値を生んだ選択基準。
      ``"LR_projected"``\ （保存されたチャネルセクターに制限した対称性整合な解。
      ``num_eigenvalues``\ 非依存の基準）・``"LM"``\ （素の\ ``arnoldi``\ 、絶対値
      最大）・``"LR"``\ （利用者指定の\ ``spectral_shift``\ 、実部最大）・
      ``"LR_retry"``\ （非射影の\ ``"LM"``\ 集合に正のチャネル固有値が無かった、
-     または実部最大を含みえなかったときの、実部最大を求める自動再求解）・``"dense-LR"``\ （微小演算子の稠密な
-     実部最大解）・``"shift-invert"``\ ・``"iteration"``\ （べき乗反復）のいずれか
-     です。``eigenvalue.dat``\ には\ ``# eigenvalue_selection: ...``\ ヘッダー行と
+     またはチャネルの実部最大を保証できなかった（チャネルの主固有値の実部が集合の
+     絶対値の最小値を下回った）ときの、実部最大を求める自動再求解）・``"dense-LR"``\ （微小演算子の稠密な
+     実部最大解）・``"shift-invert"``\ ・``"iteration"``\ （べき乗反復）・
+     ``"not-converged"``\ （保証された主固有値が無い。求解の失敗、またはチャネルの
+     固有対が計算されなかった場合で、値は\ ``NaN``\ ）のいずれかです。``eigenvalue.dat``\ には\ ``# eigenvalue_selection: ...``\ ヘッダー行と
      しても書き出されます。
+   - ``eigenvalue_seed_branch``\ （シード付きの shift-invert 実行のみ）: 報告した固有対が
+     シードで追跡したブランチであり、実部最大とは限らないことを示す注記です。
+     ``eigenvalue.dat``\ にも同じ注記がコメント行として書かれます。
+     :ref:`sc_seed_eigenvector`\ を参照してください。
+   - ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_<channel>``\ 、
+     ``rpa_pole_q_<channel>``\ （\ ``spin``\ 、\ ``charge``\ 。読み込んだ FLEX の感受率が
+     静的 RPA 極を越えているときだけ）: 計算は WARNING を 1 回出力し、\ ``eigenvalue.dat``\ にも
+     同じキーを\ ``# key=value``\ ヘッダー行として書きます。値は FLEX が\ ``chiq_s``\ /
+     ``chiq_c``\ アーカイブに記録したものです。記録の無いアーカイブ（このチェック以前のもの）
+     では、アーカイブの dress した感受率とこの計算のスピン・電荷バーテックスから指標を
+     復元します。静的な計算（\ ``frequency = "static"``\ 、\ ``chi0q_mode = "flex"``\ ）も同じキーを
+     ``eigenvalue.dat``\ に\ ``# key = value``\ 行として書きます（\ ``gap.dat``\ は変わりません）。
+     :math:`\lambda`\ と
+     ``eigen_converged``\ は変わりませんが、そのような\ :math:`\lambda`\ は物理的な状態を
+     表しません。\ :ref:`bond_rpa_pole`\ と\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ を参照してください。
 
 ``gap.dat``
    最小の正の松原振動数（インデックス\ ``Nmat//2``\ ）におけるギャップの単一振動数
@@ -1222,7 +1323,8 @@ Eliashberg ステップが読み込むディレクトリへ以下を書き出す
 場合は\ ``match(1=combined-parity sector; no even-frequency eigenpair)``\ で、
 ``1``\ の意味を推測する必要はありません。計算した\ ``num_eigenvalues``\ 個の
 固有対のいずれもどちらのセクターにも無い
-場合は、警告を出して生の先頭固有対にフォールバックします。その際は
+場合は、警告を出して\ ``NaN``\ と\ ``eigen_converged = false``\ を報告します（下記）。
+その際は
 ``num_eigenvalues``\ を増やすか\ ``pairing_type``\ を確認してください。べき乗反復
 （``solver_mode = "iteration"``\ ）では、カーネルがチャネルセクターを保つ場合は
 各反復ベクトルをそのセクターへ、結合パリティのみを保つ場合はより広い結合パリティ
@@ -1291,12 +1393,13 @@ bond エントリの\ ``eigenvalue_bond_<type>.dat``\ ）には次のヘッダ�
    どれも要求したチャネルの判定（偶振動数または結合パリティ）を通らない場合
    （\ ``sector_selection = "none"``\ ）、保持した固有対がすべて他方のチャネルのものか、
    カーネルがパリティを混ぜているかのどちらかで、チャネルについて保証された主固有値は
-   ありません。シードなしの実行は\ ``NaN``\ と\ ``eigen_converged = false``\ （終了
+   ありません。その実行は（求解がどの基準を使ったかによらず）\ ``NaN``\ ・
+   ``eigen_converged = false``\ ・\ ``eigenvalue_selection = "not-converged"``\ （終了
    ステータス\ ``3``\ ）を報告し、原因を示す WARNING を出します。\ ``num_eigenvalues``\ を
    増やすか、カーネルがチャネルのパリティを保存しているか確認してください（パリティを
-   混ぜるカーネルでは固有値を増やしても解決しません）。シード付きの継続
-   （\ ``seed_eigenvector``\ ）は追跡しているブランチの値を保ちますが、その値が
-   チャネルについて保証されていないことを WARNING で示します。
+   混ぜるカーネルでは固有値を増やしても解決しません）。シード付きの実行も
+   （\ ``arnoldi``\ でも shift-invert でも）同じ扱いで、保証のない値を収束扱いで
+   記録することはありません。
 
 .. note::
 
@@ -1317,11 +1420,14 @@ bond エントリの\ ``eigenvalue_bond_<type>.dat``\ ）には次のヘッダ�
    固有値を実部の順に並べたものです（\ ``spectral_shift``\ を指定した場合、
    解き直した場合、密行列として対角化した場合は実部最大のもの）。どちらの集合かは
    一覧の上のコメント行\ ``# eigenvalue listing: ...``\ に記録されます。セクターを保存しない場合は、非射影の\ ``"LM"``
-   集合に正のチャネル固有値が無ければ\ ``spectral_shift = "auto"``\ （実部最大）で
-   \ **一度だけ**\ 解き直します（ベストエフォート）。用いた基準は
+   集合に正のチャネル固有値が無いとき、またはチャネルの主固有値の実部が集合の
+   絶対値の最小値を下回るとき（上の評価のチャネルごとの形です。集合の外の固有値は
+   絶対値が小さく、したがって実部も小さくなります）に、\ ``spectral_shift = "auto"``
+   （実部最大）で\ **一度だけ**\ 解き直します。用いた基準は
    ``eigenvalue_selection``\ として記録されます（``"LR_projected"``\ ・``"LM"``\ ・
    ``"LR"``\ （利用者指定の\ ``spectral_shift``\ ）・``"LR_retry"``\ （自動再求解）・
-   ``"dense-LR"``\ ・``"shift-invert"``\ ・``"iteration"``\ ）。npz のキーとしても、
+   ``"dense-LR"``\ ・``"shift-invert"``\ ・``"iteration"``\ ・``"not-converged"``
+   （保証された主固有値が無く、値は\ ``NaN``\ ））。npz のキーとしても、
    ``eigenvalue.dat``\ の\ ``# eigenvalue_selection: ...``\ ヘッダー行としても
    書き出されます。あらかじめ\ ``spectral_shift = "auto"``\ を指定しておけば非射影
    経路での追加の求解は生じません。主となる正の固有値の基準は\ ``solver_mode = "iteration"``
@@ -1413,17 +1519,37 @@ bond エントリの\ ``eigenvalue_bond_<type>.dat``\ ）には次のヘッダ�
 通常、報告される先頭固有対は「代数的に最大」のものです。振動数依存（非エルミート）
 カーネルでは、これは *exceptional point*\ （2つの実固有値が衝突して複素共役対に分裂
 する点）近傍で脆弱になり、FLEX自己エネルギーが滑らかに変化していても、隣接温度で
-「先頭」ブランチが不連続にジャンプすることがあります。1つの物理ブランチの追跡を
-助けるには、``[eliashberg] seed_eigenvector``\ に近傍の計算（例：1つ上の温度）が
-出力した\ ``gap_dynamic.npz``\ を指定します。その gap は ARPACK の開始ベクトルとして
-使われ、\ **かつ**\ 、固有値ソルバが実際に\ *返した*\ 固有対（``num_eigenvalues``\ 、
-および shift-invert 経路では\ ``sigma_shift``\ で決まる範囲）の中から、単に代数的に
-最大の固有値ではなく、最も重なりの大きい固有対を選ぶのに使われます。物理的な
-ブランチがそもそも返された固有対の中になければ、``num_eigenvalues``\ を増やすか
-``sigma_shift``\ をその近傍に移してください。温度を段階的に下げ、各計算に直前の
-``gap_dynamic.npz``\ を与えることは、同じ対称性（例：d波）を掃引全体で追跡する助けに
-なりますが、保証ではありません。温度刻みが大きすぎると、物理的なブランチを
-見失うことがあります。種は計算と同じ\ ``CellShape``\ と\ ``Nmat``\ でなければならず
+「先頭」ブランチが不連続にジャンプすることがあります。``[eliashberg]
+seed_eigenvector``\ に近傍の計算（例：1つ上の温度）が出力した\ ``gap_dynamic.npz``\ を
+指定すると、固有値ソルバをその gap から始めます。\ ``eigenvalue_method = "arnoldi"``
+（既定）では、シードは ARPACK の開始ベクトル\ **だけ**\ に使われます。シードが求解を
+1つの対称性セクターに閉じ込めないよう、小さな汎用ベクトルを混ぜます。報告する固有値は
+シードなしの実行とまったく同じ規則で選んだ実部最大で、射影したチャネルの求解、実部最大
+での自動の解き直し（\ ``eigenvalue_selection = "LR_retry"``\ ）、チャネルの固有対が
+無い実行の\ ``NaN``\ がすべて適用され、シードを開始ベクトルとしてだけ使うことを INFO
+ログで示します。開始ベクトルで求解が速くなるかどうかは場合によるので、当てにしないで
+ください。shift-invert の方法（\ ``eigenvalue_method = "shift-invert-*"``\ ）では、
+gap は開始ベクトルとして使われ、\ **かつ**\ 、固有値ソルバが実際に\ *返した*\ 固有対
+（``num_eigenvalues``\ と\ ``sigma_shift``\ で決まる範囲）の中から、単に代数的に最大の
+固有値ではなく、チャネルの判定を通るもののうち最も重なりの大きい固有対を選ぶのに
+使われます。このような実行は
+``eigenvalue_selection = "shift-invert"``\ のままで、値がシードで追跡したブランチで
+あることを\ ``eigenvalue.dat``\ のコメント行と\ ``gap_dynamic.npz``\ の
+``eigenvalue_seed_branch``\ に記録します。返された固有対がどれもチャネルの判定を
+通らなければ、ほかの実行と同じく\ ``NaN``\ と\ ``eigen_converged = false``\ を
+報告します。物理的なブランチがそもそも返された固有対の中になければ、
+``num_eigenvalues``\ を増やすか\ ``sigma_shift``\ をその近傍に移してください。
+shift-invert で温度を段階的に下げ、各計算に直前の\ ``gap_dynamic.npz``\ を与えることは、
+同じ対称性（例：d波）を掃引全体で追跡する助けになりますが、保証ではありません。温度刻みが
+大きすぎると、物理的なブランチを見失うことがあります。\ ``arnoldi``\ では、報告される
+主固有値が温度の間でブランチを変えても選択基準の表示には現れません。
+``gap_sector_weights``\ と\ ``match``\ 列が捉えるのはパリティセクターの間の
+切り替わりだけです。セクター内の切り替わりは、隣り合う\ ``gap_dynamic.npz``\ の
+重なり\ :math:`|\langle\Delta_i, \Delta_{i+1}\rangle| / (\|\Delta_i\|\,\|\Delta_{i+1}\|)`\ 、
+``hwave.results.gap_symmetry``\ による対称性分解（\ :ref:`results_symmetry`\ ）、
+または\ ``gap.dat``\ を比べて確かめてください。\ ``solver_mode = "iteration"``\ は
+``seed_eigenvector``\ を使わず（反復は\ ``init_gap``\ から始まります）、その旨を
+ログに出します。種は計算と同じ\ ``CellShape``\ と\ ``Nmat``\ でなければならず
 （不一致は即エラー）、continuation スイープでは\ ``Nmat``\ を固定してください。
 IR経路では種の gap は IR ノードへ自動で再フィットされます。``[eliashberg]
 sigma_shift``\ は shift-invert の狙い値を明示指定します（未指定なら予備 Arnoldi
@@ -1447,7 +1573,10 @@ Eliashberg ソルバー）を実行します。各段では、直前の段の\ *
 直前の段の動的ギャップを ``seed_eigenvector``\ としてこの段の Eliashberg 計算へ
 （固有ベクトル継続）与えます。ウォームスタートの連鎖全体を自動化することで、
 各段を（毎回異なる準安定解に落ち着く恐れを抱えながら）コールドスタートせずに
-済みます。この連鎖は直前の段が収束していることを要求しません。エラーになって
+済みます。既定の\ ``eigenvalue_method = "arnoldi"``\ では、連鎖したギャップは次の段の
+開始ベクトルにすぎず、各段は実部最大を報告します。shift-invert の方法では、直前の段の
+ギャップとの重なりで固有対も選びます（ラダーに沿って1つのブランチを追い、その旨を
+INFO ログで一度示し、各段の出力にも記録します）。この連鎖は直前の段が収束していることを要求しません。エラーになって
 おらず種ファイルが存在する段であれば、その FLEX の収束状況にかかわらず次の段の
 種として使われるため、あるウォームスタートが実際に収束した自己エネルギーに
 由来するとは仮定せず、（後述の）サマリーの ``flex_converged``\ 列を確認して
@@ -1456,6 +1585,18 @@ Eliashberg ソルバー）を実行します。各段では、直前の段の\ *
 段の間で変化させるのは\ ``mode.param.T``\ のみです。``CellShape``\ 、``Nmat``\ 、
 その他の形状を決定するフィールドはラダー全体で固定されます。これにより、各段の
 ``sigma_init``\ ／``seed_eigenvector``\ ファイルが次の段と形状互換になります。
+
+.. note::
+
+   軌道が複数のサイトをなす（または畳み込んだ）general FLEX のスイープは、
+   デフォルトでコンパクトな感受率のアーカイブを書き出します
+   （\ :ref:`sc_pair_space_archives`\ ）。\ ``[file.output] chi_full``\ はすべての段で
+   同じにしてください。これは再開時の照合に含まれないので、元の実行と
+   ``--resume``\ の間で変えると両方のレイアウトの段が混在します。以前の版で始めた
+   （6軸のレイアウトを書き出した）スイープを再開する前には、後段のスクリプトが
+   すべての段で6軸のファイルを前提とするなら\ ``chi_full = true``\ としてください。
+   デフォルトの\ ``flex_pair_space = "auto"``\ を明示的に書いても再開時の照合は
+   変わりません。\ ``"full"``\ は変わります。
 
 ``[continuation]``\ セクション
 """"""""""""""""""""""""""""""
@@ -1495,7 +1636,9 @@ Eliashberg ソルバー）を実行します。各段では、直前の段の\ *
 - ``seed_gap``\ （デフォルト\ ``true``\ ）: 各段のギャップを次の段の
   ``seed_eigenvector``\ として連鎖させます。これは動的 Eliashberg ソルバー
   （``[eliashberg] frequency = "dynamic"``\ ）でのみ有効です。``seed_eigenvector``
-  自体が動的モード専用のため、静的ラダーでは効果を持ちません。
+  自体が動的モード専用のため、静的ラダーでは効果を持ちません。\ ``arnoldi``\ では
+  シードは開始ベクトルにすぎず（各段で実部最大を報告します）、shift-invert の方法では
+  直前の段のギャップとの重なりで固有対も選びます（\ :ref:`sc_seed_eigenvector`\ ）。
 - ``summary_file``\ （デフォルト\ ``"lambda_vs_T.dat"``\ ）: ``<output_dir>/<summary_file>``
   に書き出されるサマリー表のファイル名。
 
@@ -1530,10 +1673,14 @@ Eliashberg ソルバー）を実行します。各段では、直前の段の\ *
   形状・物理設定=\ ``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``/相互作用
   ファイル/``[eliashberg]`` frequency・pairing のフィンガープリントを記録）で保護されます。
   異なるラダーや設定に対して resume すると、非互換な結果を混ぜずに **即時停止** します。
-  スキーマ版が現行より古いマニフェスト（#86 の tail 補正と #133 のフーリエ
-  符号整列でバンプ済み）も同様に拒否されます。サマリーは各段の後に、
+  スキーマ版が現行より古いマニフェスト（#86 の tail 補正、#133 のフーリエ
+  符号整列、#392 のシードの変更でバンプ済み）も同様に、原因となった変更を示して
+  拒否されます（FLEX のみの掃引や静的な掃引も含め、古い掃引はすべて）。新しい
+  ``output_dir``\ で始めるか、\ ``--resume``\ を外し\ **かつ**\ ``[continuation]
+  resume = false``\ にして、その場でラダーを計算し直してください。サマリーは各段の後に、
   マニフェストはスイープ確立時にアトミックに書かれるため、中断でチェックポイントが
-  途中で切れることはありません。``--resume``\ 無しでの再実行は新規実行として既存の掃引を
+  途中で切れることはありません。resume 無し（\ ``--resume``\ も\ ``[continuation]
+  resume = true``\ も指定しない）での再実行は新規実行として既存の掃引を
   段ごとに上書きします（既存の掃引を検出すると警告を出します）。
 
 3つは別物です。**ウォームスタート**\ （``warm_start``/``seed_gap``\ ）は1回の実行内で
@@ -1548,10 +1695,11 @@ Eliashberg ソルバー）を実行します。各段では、直前の段の\ *
 
 .. code-block:: text
 
-    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter
-    0 0.02   ok    none 0.845000 0.000000 1 1 18
-    1 0.015  ok    none 0.902000 0.000000 1 1 22
-    2 0.01   error flex nan      nan      -1 0 -1
+    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole
+    # ... (最後の4列を説明するコメント行)
+    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0  0
+    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0  1
+    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1 -1
     ...
 
 ``status``\ は以下のいずれかです:
@@ -1568,8 +1716,91 @@ Eliashberg ソルバー）を実行します。各段では、直前の段の\ *
 
 浮動小数点値が欠けている場合（Eliashberg を実行しなかった、または失敗した場合の
 ``Re_lambda``/``Im_lambda``\ ）は\ ``nan``\ と表示され、整数フィールドが欠けている場合
-（``parity_match``\ 、``flex_converged``\ 、``flex_iter``\ ）は\ ``-1``\ と表示されます。
+（``parity_match``\ 、``flex_converged``\ 、``flex_iter``\ 、``seed_branch``\ 、``rpa_past_pole``\ ）は\ ``-1``\ と表示されます。
 ``error_stage``\ は\ ``status = error``\ でない限り\ ``none``\ です。
+``parity_match``\ が調べるのはチャネルのパリティ（その段の\ ``eigenvalue.dat``\ の
+``match``\ 列）だけで、主固有値が直前の段と同じブランチに留まったかどうかは示しません
+（その確かめ方は\ :ref:`sc_seed_eigenvector`\ を参照）。
+
+10〜12列は、その段の\ ``eigenvalue.dat``\ のヘッダーから写したものです:
+
+- ``sector_selection`` -- パリティの一致を判定したセクター（動的計算のファイルの
+  ``# sector_selection``\ 行）。``channel``\ （指定した偶振動数のセクター）、
+  ``combined_parity``\ （偶振動数の判定を通る候補がなく、結合パリティだけで
+  一致とした場合）、または\ ``none``\ です。したがって\ ``parity_match = 1``\ で
+  ``sector_selection = combined_parity``\ の行は、チャネルとの一致ではなく
+  この代替の選択を表します。
+- ``eigenvalue_selection`` -- 出力した固有値を選んだ基準（\ ``# eigenvalue_selection``\
+  行。例: ``LR_projected``\ 、``LM``\ 、``LR``\ 、``LR_retry``\ 、``shift-invert``\ 。
+  全体の一覧は\ :ref:`sc_dynamic_frequency`\ の出力の\ ``eigenvalue_selection``\ を参照）。
+- ``seed_branch`` -- シード付きの shift-invert 実行で、報告した値がシードで追跡した
+  ブランチであるという注記がファイルにある場合は\ ``1``\ （報告した値はシードとの
+  重なりが最大のブランチで、実部最大とは限りません）、ない場合は\ ``0``\ 、
+  ファイルに\ ``eigenvalue_selection``\ がない場合、またはその行に固有値がない場合は
+  ``-1``\ です。
+
+文字列の2列（\ ``sector_selection``\ と\ ``eigenvalue_selection``\ ）では、
+``unknown``\ は固有値ファイルにその項目が記録されていないこと（静的計算や、
+その項目ができる前に書かれたファイル）、``-``\ はその行に固有値がないことを
+表します。最初の9列の位置は変わりません。
+
+13列目の\ ``rpa_past_pole``\ は、その段がいずれかのチャネルの静的 RPA 極を越えているかを
+示します（\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ 、\ :ref:`bond_rpa_pole`\ ）。越えている段の FLEX の
+状態と、それから求めたすべての\ :math:`\lambda`\ は安定な状態を表さないので、その段は
+:math:`T_c`\ や相境界の解析に使わないでください。
+
+- ``1`` -- その段の FLEX 計算が極を越えたと判定した（\ ``hwave.qlms.run``\ の結果に
+  ``"rpa_past_pole": True``\ がある）か、その段の\ ``eigenvalue.dat``\ に値が\ ``true``\ の
+  ``# rpa_past_pole``\ 行がある（静的ソルバは\ ``# rpa_past_pole = true``\ 、動的ソルバは
+  ``# rpa_past_pole=true``\ と書きます。\ ``hwave_sc``\ は FLEX のアーカイブからこの判定を
+  読むか、自ら計算し直します）場合です。\ ``hwave_tsweep``\ はそのような段ごとに、
+  温度を示す WARNING も 1 回出力します。
+- ``0`` -- その段の FLEX 計算がすべてのチャネルを調べて極より下と判定し
+  （\ ``hwave.qlms.run``\ の結果に\ ``"rpa_past_pole": False``\ がある）、
+  その段の\ ``eigenvalue.dat``\ （あれば）も極を越えたと判定していない場合です。
+- ``-1`` -- 不明です。FLEX の判定が行えなかった段（\ ``IterationMax = 0``\ 、
+  :math:`i\nu = 0`\ の点を持たない IR のボソン軸、指標が計算できなかった場合、指標のない
+  最終のボンド写像。\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ を参照。
+  このとき\ ``hwave.qlms.run``\ は\ ``rpa_past_pole``\ キーを返しません）、dry-run の行、
+  FLEX 計算が失敗した段、またはこの列ができる前に書かれたサマリーから\ ``--resume``\ で
+  再利用した段のうち、ファイルに極のキーがないものです。極のキーは極を越えたときにだけ書かれるので、キーがないことからは、極より
+  下の段と、判定ができる前に計算された段とを区別できません。そのような段は\ ``-1``\ の
+  ままです。再利用した段の\ ``eigenvalue.dat``\ または FLEX のアーカイブ（\ ``rpa_past_pole``\
+  またはボンドの接頭辞付きの\ ``*_rpa_past_pole``\ メンバー）に判定があれば、FLEX のみの
+  掃引でも\ ``1``\ になり、記録済みの\ ``0``\ や\ ``1``\ はそのまま使います。
+
+ヘッダーは複数の\ ``#``\ 行にわたります。後段の解析では行数を決め打ちで読み飛ばさず、
+``#``\ で始まる行をすべて読み飛ばしてください（\ ``comment='#'``\ 、``numpy.loadtxt``\ 、
+``awk '!/^#/'``\ ）。``hwave.tsweep.read_summary_rows``\ は現行の13列のサマリーと
+以前の12列・9列のサマリーを読めます（これらでは\ ``rpa_past_pole``\ は\ ``-1``\ に
+なります）。13列目を\ ``rpa_past_pole``\ として読むのは、ファイルの列名の行
+（\ ``# idx ...``\ ）が13番目の列名としてその名前を挙げ、ファイル中のそのような行が
+すべて同じときだけです。この形式はファイル全体で一度だけ決めます。列名の行がない
+サマリー、食い違う列名の行があるサマリー、別の列にその名前を挙げるサマリーでは、
+13列目は後段で加えた列とみなして読み飛ばします（\ ``-1``\ になり、\ ``--resume``\ で補います）。これらの列ができる前に書かれたサマリーも
+（現行のマニフェストの版 4 のもとで）\ ``--resume``\ で読み込め、再利用する段の選択は
+その段の\ ``eigenvalue.dat``\ から補います。FLEX のみの掃引では\ ``- - -1``\ になります。
+``rpa_past_pole``\ は上に述べたとおりです。
+
+**転移温度や相境界の解析に使う段の選び方。** ``status = ok``\ 、\ ``parity_match = 1``\ 、
+``sector_selection = channel``\ （動的計算。静的計算は\ ``unknown``\ を記録します）、
+``rpa_past_pole = 0``\ の行だけを使ってください。\ ``-1``\ は「極より下」ではありません。
+そのような段は、ログ（FLEX の WARNING）やアーカイブを確かめるか、計算し直してください。
+
+.. code-block:: python
+
+    from hwave.tsweep import read_summary_rows
+
+    rows = read_summary_rows("tsweep/lambda_vs_T.dat")
+    usable = [r for r in rows
+              if r["status"] == "ok" and r["match"] == 1
+              and r["sector_selection"] in ("channel", "unknown")  # "unknown": static
+              and r["rpa_past_pole"] == 0]
+    unchecked = [r["T"] for r in rows if r["rpa_past_pole"] == -1]
+    T, lam = [r["T"] for r in usable], [r["re"] for r in usable]
+
+行のキーはサマリーの列名と同じですが、\ ``parity_match``\ は\ ``match``\ 、
+``Re_lambda``\ /\ ``Im_lambda``\ は\ ``re``\ /\ ``im``\ です。
 
 設定例
 """"""""""""""""""""""""""""""
@@ -1583,6 +1814,7 @@ Eliashberg ソルバー）を実行します。各段では、直前の段の\ *
     [mode.param]
       T         = 0.02
       CellShape = [32, 32, 1]
+      SubShape  = [1, 1, 1]
       Nmat      = 512
       filling   = 0.75
 
@@ -1658,12 +1890,185 @@ Eliashberg ソルバー）を実行します。各段では、直前の段の\ *
 k メッシュ・松原振動数の数に対して急速に大きくなります。``hwave_sc``\ は確保前に
 ピーク必要量を見積もり、上限を超える場合は停止します。``[eliashberg] mem_limit_gb``
 で上限を明示的に指定でき（``0``\ でガードを無効化）、指定しない場合は利用可能な
-RAM の一部が上限に使われます。この見積もりは、設定値だけを信頼せず、ディスク上のファイルヘッダ
+RAM の一部が上限に使われます（この値と、同じノードで複数のケースを流す方法は
+:ref:`sc_dynamic_memory_packing`\ を参照）。この見積もりは、設定値だけを信頼せず、ディスク上のファイルヘッダ
 （``chiq_s.npz`` / ``chiq_c.npz`` / ``green.npz``\ ）から保存された\ ``Nmat``
 （松原振動数軸）を読み取ります。そのため、ファイルに保存された\ ``Nmat``\ が設定と
 異なる場合は、ロード途中で OOM で落ちるのではなく、確保前に事前に拒否されます
 （k メッシュと軌道数は設定から取得し、その不一致はローダーの reshape エラーとして
 現れます）。
+
+.. _sc_dynamic_memory_packing:
+
+同じノードで複数の計算を流す場合
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**ガードが見ているもの。** ガードは見積もりを、FLEX のアーカイブを読む直前の
+*確認の時点で*\ 利用可能なメモリの 80 % と比べます。この値は、ノードの利用可能
+メモリと、プロセスが cgroup のメモリ上限の下で動いている場合（cgroup でメモリを
+制限する PBS や Slurm のジョブはこれに当たります）のその cgroup の上限から現在の
+使用量を引いた値のうち、小さい方です。プロセスの cgroup から根までの各階層を読み
+（cgroup v2 では\ ``memory.max``\ と\ ``memory.current``\ 、cgroup v1 では
+``memory.limit_in_bytes``\ と\ ``memory.usage_in_bytes``\ ）、最も厳しい階層の値を
+使います。回収可能なページキャッシュ（\ ``inactive_file``\ 。例えば FLEX の段階が
+書いたばかりのアーカイブ）は使用量に数えず、上限のない階層（\ ``max``\ ）は
+飛ばします。これらのファイルがない環境（macOS など）や、スケジューラが cgroup を
+使わずにメモリを制限している場合はノードの値だけを使うので、\ ``[eliashberg]
+mem_limit_gb``\ を指定してください。どちらの値を使ったかは INFO の行に出ます
+（プロセス内で同じ上限について 2 回目以降の確認は DEBUG）。例えば
+
+.. code-block:: text
+
+   available memory 61.20 GiB, bounded by the cgroup limit
+   /sys/fs/cgroup/.../memory.max minus its usage (node available 230.40 GiB)
+
+``[eliashberg] mem_limit_gb``\ を明示すると、この値の代わりにそのまま使われます
+（0.8 倍はされず、ノードも cgroup も読みません）。ガードが守るのは Eliashberg の
+段階だけで、FLEX の段階には何のガードもありません。
+
+ガードの確認は一度だけです。同じノードや同じジョブで動いていて、これから
+メモリを確保する他の計算は見えません。他の計算がまだ FLEX の段階にある間にそれぞれ
+確認を通った複数の計算が、後で同時に Eliashberg の段階に入り、合わせてメモリを
+使い切ることがあります（\ ``Unable to allocate``\ のエラー、またはシステムによる
+プロセスの強制終了）。
+
+**1 ケースあたりのピーク。** ``hwave_tsweep``\ は各段で FLEX と Eliashberg を
+1 つのプロセスで順に実行します。その段の FLEX ソルバーは Eliashberg の前に解放され
+（次の段のウォームスタートは\ ``sigma.npz``\ をディスクから読みます）、Eliashberg の
+段階はアーカイブから読んだ\ :math:`\chi_s`\ 、\ :math:`\chi_c`\ 、\ :math:`G`\ を、
+頂点とペアバブルを作り終えた時点で捨てます。段階の前に INFO の行が 1 つ出て、
+プロセスにまだ残っている FLEX の配列（解放後は 0）、Eliashberg の推定ピーク、
+その和を示します。この和が Eliashberg の段階に見込むピークです（FLEX 自体が
+動いている間は FLEX のピークが当てはまります）。
+
+.. code-block:: text
+
+   dynamic Eliashberg per-case memory: FLEX arrays still resident 0.00 GiB +
+   estimated Eliashberg peak 40.52 GiB = sum 40.52 GiB (...)
+
+1 ケースのピークは、FLEX の段階のピークとこの和の大きい方です。見積もりは計算の
+各段階のうち最大のもので、その直前の INFO の行（\ ``dynamic Eliashberg memory by
+stage``\ ）に段階ごとの値が出ます。\ :math:`T_4 = 16\, N_{\mathrm{orb}}^4 N_k
+N_{\mathrm{mat}}`\ バイト（複素数の 4 脚テンソル 1 つ分：\ :math:`\chi_s`\ 、
+:math:`\chi_c`\ 、頂点、その\ :math:`(\mathbf{r}, \tau)`\ 表示、ペアバブル）、
+:math:`T_2 = T_4 / N_{\mathrm{orb}}^2`\ （ギャップのベクトル 1 本、またはグリーン
+関数）とすると、一様格子での計算の段階は次のとおりです。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - 段階（ログのキー）
+     - ピークで常駐するもの
+   * - 読み込み（\ ``load``\ ）
+     - :math:`\chi_s`\ 、\ :math:`\chi_c`\ 、\ :math:`G`\ と、読んだままの 2 つの
+       アーカイブ：\ :math:`2\,T_4 + T_2 + 2R`\ 、\ :math:`R = 16\, d^2 N_k
+       N_{\mathrm{mat}}`\ 。\ :math:`d`\ は保存された\ :math:`\chi`\ の最後の軸で、
+       ``calc_scheme = "reduced"``\ のアーカイブでは\ :math:`2 N_{\mathrm{orb}}`
+       （\ :math:`R = 64\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}`\ ）、
+       完全な形の\ ``"general"``\ のアーカイブでは\ :math:`N_{\mathrm{orb}}`
+       （\ :math:`R = T_2`\ 。展開はビューなので少し多めに数えます）。
+       同一サイトのペア空間のコンパクトなアーカイブ（\ ``chi_orbital_layout = "pairs"``\ 、
+       :math:`d = |P|`\ は同一サイトの軌道ペアの数、\ :ref:`sc_pair_space_archives`\ ）は
+       1 チャネルずつ完全な形に埋め込むので、
+       :math:`2\,T_4 + R + 16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}`
+       （最後の項は片方のペア軸だけ埋め込んだ途中の配列。\ :math:`G`\ はその後に読みます）
+   * - 頂点（\ ``vertex``\ ）
+     - :math:`\chi_s`\ 、\ :math:`\chi_c`\ 、\ :math:`G`\ と頂点：
+       :math:`3\,T_4 + T_2`
+   * - ペアバブル（\ ``pair bubble``\ ）
+     - 頂点、\ :math:`G`\ 、その反転とペアバブル：\ :math:`2\,T_4 + 2\,T_2`
+   * - 頂点の\ :math:`(\mathbf{r}, \tau)`\ への変換（\ ``transform``\ ）
+     - 頂点、ペアバブル、FFT のバッファ 3 つと初期ギャップ：
+       :math:`5\,T_4 + T_2`
+   * - 固有値の求解（\ ``eigen solve``\ ）
+     - 変換した頂点、ペアバブル、初期ギャップ、シード（\ ``seed_eigenvector``
+       があれば\ :math:`s = 1`\ 、なければ 0）と固有値ソルバーのベクトル：
+       :math:`2\,T_4 + (1 + s + E)\,T_2`
+
+:math:`E`\ は固有値ソルバーのベクトルの本数で、設定から起こりうる経路のうち
+最大のものです（どの経路を通るかは求解の中で決まります）。\ ``num_eigenvalues``
+:math:`= k`\ 、カーネル 1 回の適用に要る作業ベクトル 6 本として、固有値\ :math:`m`
+個を求める ARPACK の求解 1 回は\ :math:`A(m) = \max(n_{cv} + 11, X)`\ 本を持ちます。
+:math:`n_{cv} = \max(2m+1, 20)`\ は基底、\ :math:`X`\ は固有ベクトルを取り出す間の
+本数で、scipy 1.17 以降では\ :math:`X = n_{cv} + m + 5`\ 、それより前の版では
+取り出しの間に基底をもう 1 つ持つので\ :math:`X = 2 n_{cv} + 5`\ です（scipy 1.15 と
+1.16 で測定）。arnoldi（既定）はたかだか\ :math:`k + 1 + \max(A(k), A(6))`\ 本を
+持ちます（最大実部の解き直しは最初の\ :math:`k`\ 本を保持し、\ :math:`A(6)`\ は
+そのスペクトル半径の予備計算の分です）。例えば\ :math:`k = 10`\ で 47 本、
+:math:`k = 2`\ で 34 本です（scipy 1.17 より前では 58 本と 48 本）。
+``solver_mode = "iteration"``\ は 13 本、shift-invert の方法は\ :math:`n_{cv} + 13`
+本に内部の線形ソルバーの作業領域（GMRES 26、LGMRES 80、BiCGSTAB 8）を加えた
+本数です。演算子の次元が 2000 以下のときは、ARPACK が失敗
+したときの密行列による代替（長さ\ :math:`n`\ のベクトル\ :math:`4n`\ 本、最大で
+約 244 MiB）も数えます。どの段階にも S と C の行列、極の確認に使う 2 つの静的
+スライス、1 MiB が加わります。
+
+IR 基底では、一様格子のアーカイブはまずフィットされ（\ ``compress``\ ：
+:math:`3\,T_4 + T_2`\ とフィットのバッファ）、IR ネイティブのアーカイブは保存された
+節点から計算の節点へフィットし直され（\ ``refit``\ ）、その後の段階は IR の節点上の
+テンソルしか持ちません。2 つの段階は節点ではなく設定した\ ``Nmat``
+（\ :math:`N_c`\ 、出力の格子）に比例します。\ ``seed_eigenvector``\ のフィット（\ ``seed``\ 、
+:math:`2.25\, T_2(N_c)`\ ）と、一様格子に戻した出力ギャップとそのゲージを固定した
+コピー、4 つのセクターの反転（\ ``output``\ 、\ :math:`6\, T_2(N_c)`\ ）です。
+IR の軸は一様格子のフィットと評価の行列（複素数、大きさ\ :math:`N_c \times L`\ ）を
+計算の終わりまで保持します。一様格子のアーカイブではボソンの組
+（\ :math:`16\, N_c (4 L_B + 1)`\ バイト）とフェルミオンの組
+（\ :math:`32\, N_c L_F`\ バイト）、IR ネイティブのアーカイブではフェルミオンの組
+だけです。1 軌道、小さな k 点の格子、大きな\ ``Nmat``\ では、これらが支配的になる
+ことがあります。IR の計算では、一様格子のアーカイブのフィットか、\ ``Nmat``\ が大きい IR ネイティブの
+アーカイブでは出力の段階が、たいていピークになります。\ :math:`|P|`\ が
+:math:`N_{\mathrm{orb}}^2`\ に近いコンパクトなアーカイブでは、読み込み（\ ``load``\ ）の
+段階がピークになることもあります。
+
+``tracemalloc``\ で測ると（1 から 4 軌道。一様格子、IR、IR ネイティブのアーカイブ。
+``num_eigenvalues``\ が 2 と 10 の arnoldi、最大実部の解き直し、shift-invert、
+iteration。scipy 1.15.3 と numpy 2.2.6、scipy 1.17.1 と numpy 1.26.4 および 2.4.6）、
+見積もりは実測のピークの 1.0 倍から約 1.35 倍の間でした。見積もりが
+大きくなることが分かっている場合が 2 つあります。チャネルの振動数パリティを保存
+するカーネル（例えば 1 軌道）では求解が射影した部分空間で行われ、見積もりが
+ピークの約 2 倍になることがあります。また小さな IR の計算では、密行列による代替の
+項（最大で約 244 MiB）が支配的になります。
+
+4 軌道の模型、\ :math:`16 \times 16 \times 4`\ の k 点、\ ``Nmat = 2048``\ では
+:math:`T_4 = 8` GiB で、各段階は読み込み 20.52、頂点 24.52、ペアバブル 17.02、
+変換 40.52、固有値の求解 40.02 GiB（既定の arnoldi、\ ``num_eigenvalues = 10``\ ）
+なので、変換の段階の 40.52 GiB がピークです（scipy 1.17 より前では固有値の求解の 45.52 GiB がピークです）。FLEX の段階のピークは計算方式や
+オプションによるので、見積もるより 1 ケースで一度測ってください（ジョブの最大
+常駐メモリ。例えば PBS の\ ``resources_used.mem``\ や Slurm の\ ``sacct``\ の
+``MaxRSS``\ ）。
+
+.. note::
+
+   issue #393 の修正前にガードを通っていた計算が、今は拒否されることがあります。
+   理由は 2 つで、見積もりが上の段階ごとのものになったこと（以前は
+   :math:`1.5\,(2\,T_4 + 4\,T_2)`\ で、上の例では約 40 GiB に対して 27 GiB）と、
+   既定の上限がジョブの cgroup の上限でも抑えられるようになったことです。
+   そのような計算の多くは、変換か固有値の求解でメモリが足りなくなるおそれが
+   ありました。収まることが分かっている計算（メモリの 80 % から 100 % の間に
+   収まるもの、または見積もりがピークの約 2 倍になる 1 軌道の場合）は、引き続き
+   ``[eliashberg] mem_limit_gb``\ を指定できます。
+
+**複数の計算の詰め込み。** 1 つのノードまたは 1 つのジョブで\ :math:`n`\ ケースを
+流すときは、
+
+- 各ケースを、実測した FLEX のピークと Eliashberg の推定ピーク（INFO の行）の
+  大きい方で見込み、その\ :math:`n`\ 倍がノードまたはジョブのメモリを下回るように
+  します。
+- ``[eliashberg] mem_limit_gb``\ で各計算に取り分を与えます。値はそのまま使われる
+  ので余裕を残してください。例えば（ノードまたはジョブのメモリ）\ :math:`\times
+  0.8 / n`\ （GiB 単位）です。見積もりが取り分を超える計算は、その時点で他の計算が
+  何をしていても、確保の前に拒否されます。これが守るのは Eliashberg の段階だけで、
+  FLEX は守りません。
+- さらに良いのは、各ケースをそれぞれのメモリ要求を持つ別のジョブとして投入する
+  ことです。スケジューラがジョブの cgroup で上限を課し、ガードはその上限を読みます。
+  要求するメモリは、ログに出た見積もりより約 25 % 多くし（ガードの 0.8 倍の分）、
+  プロセスがもともと使っている分を足してください。あるいは\ ``mem_limit_gb``\ を
+  明示してください。
+
+ガードが計算を拒否したときのメッセージには、どの上限を使ったかが書かれます。
+``Nmat``\ か k 点の格子を小さくする、同時に流すケースを減らす、または
+``mem_limit_gb``\ を指定してください。
 
 性能に関する注意
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1943,8 +2348,9 @@ Eliashberg方程式ソルバーは、H-waveで利用可能な
   ``green.npz``\ 。スピン軌道モードではボンドチャネル付きのスピン軌道 FLEX の
   ``green.npz``\ 。\ :ref:`sc_so_bond_green`\ を参照）です。\ ``chi0q_mode``\ と\ ``chi0q_tensor``\ は
   使われず、\ ``chi0q_mode = "flex"``\ は拒否されます。
-  ``bond_coeff_tail``\ （デフォルト\ ``1.0``\ ）は、裸の Green 関数で作るこのバブルの
-  松原テール補正の係数です（\ ``bond_green``\ の Green 関数には適用しません）。
+  ``bond_coeff_tail``\ （デフォルト\ ``1.0``\ ）は、裸の Green 関数と検証済みの
+  スピン軌道ボンド FLEX の Green 関数で作るバブルの松原テール補正の係数です。
+  非スピン軌道モードでは外部ファイルの Green 関数に補正を適用しません。
 - **キー。** ``bond_max_shells``\ はオフサイトのシェルを（ボンド長の
   順に。シェル0はオンサイトの点）その数だけ残し、宣言された非ゼロの係数を
   落とすことになるカットオフは拒否します（宣言値がゼロのシェルは切れます）。
@@ -2446,7 +2852,7 @@ WARNING を出します。保存された\ :math:`\chi`\ と Green 関数が整�
   :math:`1, \ldots, N`\ 、形式は\ ``enable_spin_orbital``\ を使わない場合と同じ
   Wannier90 形式です。Transfer ファイルのスピン軌道インデックス
   :math:`1, \ldots, 2N`\ は使いません。物理軌道の範囲外のインデックス、別の軌道数を
-  宣言するヘッダ（2行目）、または不正なヘッダは、どの\ ``chi0q_mode``\ でも計算の前に
+  宣言するヘッダ（2行目）、不正なヘッダ、またはエルミートでないテーブルは、どの\ ``chi0q_mode``\ でも計算の前に
   拒否されます。演算子は
   :math:`\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}`\ で、
   ``[mode.param] coeff_extern``\ 倍されます（既定値 0.0 なので、\ ``coeff_extern``\ を
@@ -2565,6 +2971,16 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
   ``fp_resolved_topology``\ （リテラル\ ``"none:onsite"``\ ）;
 - バンドと相互作用の入力の写し\ ``prov_*``\ と、実現した状態\ ``state_*``\ 。
 
+``flex_hf_double_counting``\ が\ ``"none"``\ 以外の FLEX 計算のアーカイブは、二重計数補正
+``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``
+（\ :ref:`flex_hf_double_counting_tutorial`\ ）とそのダイジェスト\ ``fp_hf_dc``\ も
+持ちます。ギャップのアーカイブは持ちません。\ ``hwave_sc``\ は、この5つのメンバーが
+一つでもあれば、すべてそろっていることと、\ ``fp_hf_dc``\ が方式と行列のダイジェストに
+一致することを検査します。
+``hf_dc_mu0``\ と\ ``hf_dc_n0``\ はダイジェストの対象外です。\ ``hwave_sc``\ は
+``flex_hf_double_counting``\ を自分の入力と比べません。このキーを変えたときは、
+``hwave_sc``\ の前に FLEX を実行し直してください。
+
 ボンド分解した計算（\ :ref:`sc_so_bond_static`\ ）のギャップのアーカイブ
 （\ ``producer_stage = "sc_so_bond_static"``\ ）は\ ``fp_capability = "so_bond"``\ と、
 ``fp_resolved_topology``\ として分解したボンドチャネルのダイジェストを記録し、
@@ -2630,7 +3046,9 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
      存在すること、ダイジェストが 64 文字の小文字 16 進数であること、
      ``fp_capability``\ と\ ``fp_resolved_topology``\ が段階と一致すること、重複する
      フィールドが一致すること（\ ``beta`` = ``state_beta``\ 、\ ``nmat`` =
-     ``state_nmat``\ ）、記録された密度の残差が整合し、1セルあたり
+     ``state_nmat``\ ）、二重計数補正のメンバーは、すべて揃っているか、一つも含まれないかの
+     どちらかであり、\ ``fp_hf_dc``\ が方式と行列に一致すること、記録された密度の残差が
+     整合し、1セルあたり
      :math:`10^{-8}\max(1, |t|)`\ 電子以下であること（\ :math:`t`\ は目標値）。
    - *本体のメンバーとマーカー。*\ その種類の本体（下の表）が、マーカー
      ``index_convention``\ と\ ``spin_orbital = True``\ とともに存在すること。
@@ -2841,9 +3259,9 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
        ボンド分解した計算のギャップのアーカイブ（\ ``sc_so_bond_static``\ ）は、この
        段階より前に段階の検査で拒否されます。\ ``chi0q_mode = "flex"``\ では、
        オンサイトの FLEX の読み込み側が\ ``flex_so_bond``\ の出力を先に専用の
-       メッセージで拒否します（下記）。\ ``chi0q_mode = "load"``\ では、ボンドチャネル
-       付きのスピン軌道 FLEX が書いた\ ``chi0q.npz``\ に対してこのメッセージが出ます。
-       スピン軌道 RPA（\ ``rpa_so``\ ）またはオンサイトのスピン軌道 FLEX
+       メッセージで拒否します（下記）。\ ``chi0q_mode = "load"``\ も、ボンドチャネル
+       付きのスピン軌道 FLEX が書いた\ ``chi0q.npz``\ をヘッダーだけで拒否します
+       （専用のメッセージ、下記）。スピン軌道 RPA（\ ``rpa_so``\ ）またはオンサイトのスピン軌道 FLEX
        （\ ``flex_so_onsite``\ ）の chi0q を与えるか、ボンド分解の経路では出力側の FLEX の
        ``green.npz``\ を\ ``bond_green``\ で使ってください（\ :ref:`sc_so_bond_green`\ ）。
      - ``[file.output] chi0q``\ （\ ``"load"``\ ）。\ ``[eliashberg] bond_channels``\ 、
@@ -2903,6 +3321,28 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
      - FLEX の計算の\ ``[mode.param] longitudinal_bond_channels``\ 。この計算の
        ``[file.input] path_to_flex_output``\ 、\ ``[eliashberg] flex_chiq``\ 、
        ``flex_chi0q``\ 、\ ``flex_green``\ 、\ ``flex_sigma``
+   * - ``[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode =
+       "load": '<file>' was written by the spin-orbital FLEX with bond
+       channels ([mode.param] longitudinal_bond_channels = true); its chi0q
+       describes the bond-resolved run and cannot be loaded as an on-site
+       chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a
+       spin-orbital FLEX run with longitudinal_bond_channels = false. For
+       the bond model set [eliashberg] bond_channels = true with
+       bond_green.``\ （\ ``enable_spin_orbital``\ のない計算では、メッセージは
+       ``[eliashberg] chi0q_mode = "load"``\ で始まり、RPA または FLEX の計算を挙げます）。
+       実際のスピン軌道のボンドアーカイブは\ ``spin_orbital = True``\ を持つため、
+       ``enable_spin_orbital``\ のない計算では、非スピン軌道の事前検査が上記の
+       ``spin_orbital = True``\ のメッセージで先に拒否します。このメッセージは、
+       ``block_layout``\ または\ ``producer_stage``\ のマーカーだけを持つアーカイブ、
+       またはスピン軌道の計算の任意のアーカイブに対するものです
+     - ``chi0q_mode = "load"``\ に与えた\ ``chi0q.npz``\ が\ ``block_layout``\ メンバー、
+       または\ ``producer_stage = "flex_so_bond"``\ を持っています。ボンドチャネル付きの
+       FLEX が書いたファイルです。配列を読む前に、ヘッダー（メンバー名と 0 次元のマーカー）だけで拒否されます。
+       スピン軌道 RPA、またはボンドチャネルなしの FLEX の chi0q を与えるか、
+       ボンド分解の経路で\ ``bond_green``\ を使ってください（\ :ref:`sc_so_bond_green`\ ）。
+     - ``[file.output] chi0q``\ （\ ``"load"``\ ）。FLEX の計算の
+       ``[mode.param] longitudinal_bond_channels``\ 。\ ``[eliashberg] bond_channels``\ 、
+       ``bond_green``
    * - ``bond archive <file>: this is a spin-orbital bond archive (written by
        the spin-orbital FLEX with bond channels); the non-spin-orbital bond
        consumers cannot read it, and hwave_sc does not read it in this
@@ -3094,7 +3534,8 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
   ``output_gap``;
 - 奇数のスピン軌道数（Geometry の\ ``norb``\ ）;
 - 軌道インデックスが\ :math:`1 \ldots N`\ の範囲外の\ ``Extern``\ ファイル、
-  またはヘッダが\ :math:`N`\ 軌道を宣言しない\ ``Extern``\ ファイル
+  ヘッダが\ :math:`N`\ 軌道を宣言しない\ ``Extern``\ ファイル、
+  またはエルミートでない\ ``Extern``\ テーブル
   （\ :ref:`sc_spin_polarized`\ を参照）;
 - ``[file.input]``\ の\ ``trans_mod``\ と\ ``green_init``\ （平均場の一体入力は
   まだサポートされていません。issue #273 を参照）;
@@ -3109,7 +3550,10 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 計算前に拒否します。そのままでは\ :math:`2N`\ 軌道の非スピン軌道ファイルと誤って
 解釈されるためです。\ ``[mode] enable_spin_orbital``\ を有効にするか、非スピン
 軌道の計算でアーカイブを作り直してください。マーカーのないアーカイブはこれまで
-どおり読み込まれます。
+どおり読み込まれます。\ ``chi0q_mode = "flex"``\ では、FLEX の\ ``green.npz``\ も
+同様に、静的・動的どちらのソルバーでも計算前に検査されます。\ ``index_convention =
+"spin_block"``\ だけをもつ Green ファイルも拒否されます。メッセージはボンド経路の
+``bond_green``\ のものと同じです。
 
 実用上の注意
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -3303,8 +3747,8 @@ WARNING）は当てはまりません。対形成頂点は
   バブルとギャップ方程式の対の伝播関数で、裸の Green 関数の代わりに使います
   （\ :ref:`sc_so_bond_green`\ ）。
 - ``bond_coeff_tail``\ （既定値\ ``1.0``\ ）: ボンドのバブルの Green 関数の松原テールの
-  係数。非スピン軌道のボンドの経路と同じです。\ ``bond_green``\ で読んだ Green 関数には
-  適用しません。
+  係数。バンドの Green 関数にも\ ``bond_green``\ にも適用します。
+  ``0.0``\ でこの補正を無効にします。
 - ``g2_tail``\ （既定値\ ``true``\ ）: 対の伝播関数の松原テール補正
   （\ ``bond_green``\ でも適用します）。
 
@@ -3483,6 +3927,7 @@ FLEX の Green 関数（\ ``bond_green``\ ）
      T = 0.05
      filling = 0.4                 # filling mode: do not set mu
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -3514,6 +3959,7 @@ FLEX の Green 関数（\ ``bond_green``\ ）
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512                    # the FLEX run's Nmat
    [file.input]
      path_to_input = "."
@@ -3569,20 +4015,19 @@ not conserve S_z)``\ と出ます。\ ``scf_converged = false``\ を記録した
 
    [eliashberg] bond_green '<path>' records scf_converged = false: the FLEX run did not converge; its Green function is used as stored.
 
-**テール補正なし。**\ ``bond_coeff_tail``\ はバンドの Green 関数のテールの係数です。
-ファイルから読んだ Green 関数はテール補正なしで使います
-（\ ``bond_coeff_tail_applied = 0.0``\ ）。このとき\ :math:`\bar\chi_B`\ は松原和の
-打ち切り誤差を含み、その誤差はおよそ\ :math:`1/N_{\mathrm{mat}}`\ でしか小さくなりません。
-固有値を\ ``Nmat``\ に対して確かめてください（より大きな\ ``Nmat``\ で FLEX と
-``hwave_sc``\ を実行し直して比べます）。対の伝播関数には\ ``g2_tail``\ が引き続き
-適用されます。キーを指定しないときは INFO で次を示します::
+**松原テール補正（issue #362）。** スピン軌道ボンド FLEX の Green 関数は、
+バンドの Green 関数と同じ高振動数での主要項\ :math:`I/(i\omega_n)`\ を持ちます。
+ボンドのバブルを計算するとき、\ ``hwave_sc``\ は振動数変換の前に
+:math:`cI/(i\omega_n)`\ を引き、その虚時間での寄与を解析的に加えます。
+:math:`c`\ は\ ``bond_coeff_tail``\ （既定値\ ``1.0``\ ）です。
+対の伝播関数には元の Green 関数を使い、補正は\ ``g2_tail``\ で別に設定します。
+保存した状態や Green 関数のダイジェストは変わりません。
 
-   [eliashberg] bond_coeff_tail: the default 1.0 applies to the band Green function only; the Green function read from bond_green is used without a tail correction.
-
-ゼロでない値を明示すると WARNING を 1 回出します（\ ``bond_coeff_tail = 0``\ ではどちらの
-行も出ません）::
-
-   [eliashberg] bond_coeff_tail = <value> is not applied with bond_green = '<path>': the tail correction is implemented for the band Green function only (bond_coeff_tail_applied = 0), so the bond bubble carries the Matsubara truncation error, which decreases only about as 1/Nmat; check the eigenvalue against Nmat.
+以前のバージョンでは\ ``bond_green``\ を読むとき、バブルの補正係数は常に
+``0.0``\ でした。以前の計算を再現するには\ ``bond_coeff_tail = 0.0``\ とします。
+FLEX と\ ``hwave_sc``\ の両方で\ ``Nmat``\ を増やして収束を確認してください。
+補正によってバブルの打ち切り誤差は小さくなりますが、FLEX の自己エネルギーと
+化学ポテンシャルも\ ``Nmat``\ によって変わり得ます。
 
 **カーネルの性質。**\ :math:`\bar\chi_B`\ はファイルから読んだ Green 関数のバブルです。
 対の伝播関数\ :math:`G(k)G(-k)`\ も同じ Green 関数から作り、対形成頂点は
@@ -3608,7 +4053,7 @@ static RPA-ladder bond dressing on a borrowed Green function``\ となり、さ�
    * - ``bond_coeff_tail``
      - 指定した値（\ ``bond_coeff_tail_source``\ とともに）。裸のバンドの経路と同じ
    * - ``bond_coeff_tail_applied``
-     - ``0.0``\ 。ファイルから読んだ Green 関数にはテール補正を適用しません
+     - バブルに適用した係数（\ ``0.0``\ で補正を無効にします）
    * - ``bond_green_leak``
      - 測った漏れ（\ ``%.3e``\ ）。入力が\ :math:`S_z`\ を保存するときのみ
    * - ``bond_green_scf_converged``
@@ -3865,13 +4310,14 @@ Green 関数の行は裸のバンドの経路と同じです。
 計算は、Green 関数やボンドの配列を作る前の見積もりで一度だけ受け入れの判定をします。
 受け入れた計算が後で拒否されることはありません。見積もりは、段階ごとの合計（計算の
 間ずっと保持する配列と、その段階の配列の和）の最大値の\ :math:`1.25`\ 倍です。
-:math:`P = (2N)^2`\ 、k 点の数\ :math:`N_k`\ 、\ ``ND = B P``\ として、現実的な大きさで
-大きいものから順に次の行があります。
+:math:`P = (2N)^2`\ 、k 点の数\ :math:`N_k`\ 、\ ``ND = B P``\ として、見積もりには
+次の行が含まれます。
 
-- バブルのシフトごとの作業領域\ ``16 N_k (3 Nmat P^2 + 3 Nmat P + 8 P)``\ バイト
+- 静的バブルのシフトごとの作業領域\ ``16 N_k (5 Nmat P + 4 P^2 + 8 P)``\ バイト
   （対形成の段階）。\ :math:`N = 2`\ 、\ :math:`32 \times 32`\ の格子、\ ``Nmat = 1024``\ で
-  約 12.8 GiB です。\ ``Nmat``\ と\ :math:`N_k`\ に比例し、\ :math:`B`\ やレイアウトには
-  依存しません;
+  約 1.27 GiB です。空間 FFT の前に虚時間について和を取るため、\ ``Nmat``\ とともに
+  増えるのは Green 関数のバッファだけです。作業領域は\ :math:`B`\ やレイアウトには
+  依存しません。
 - Green 関数\ ``G = 16 Nmat N_k P``\ バイト。作る間は\ ``4 G``\ 、その後は求解の終わりまで
   ``3 G``\ を保持します（同じ例で\ ``G``\ あたり 0.25 GiB）;
 - :math:`(N_k, ND, ND)`\ の配列（\ :math:`\Gamma_B`\ は常駐。対形成の段階では
@@ -3890,10 +4336,10 @@ Green 関数の行は裸のバンドの経路と同じです。
 - カーネルの作業領域: 持ち上げたバーテックスのブロック（\ :math:`N_k\,ND^2`\ に比例）と
   ギャップおよび matvec の作業配列で、\ ``Nmat``\ には依存しません。
 
-上の例で\ :math:`B = 9`\ とすると、見積もりのピークは dense で約 22 GiB、packed で
-19 GiB です。\ ``Nmat = 256``\ では dense で約 9.4 GiB になります。したがって\ ``Nmat``\ と
-k 格子が支配的です。対処は次の順です: ``Nmat``\ を減らす、k 格子を小さくする、
-``bond_memory_cap_gb``\ を上げる。\ ``bond_max_shells``\ で\ :math:`B`\ を減らせるのは
+上の例で\ :math:`B = 9`\ とすると、見積もりのピークは dense で約 7.7 GiB、packed で
+約 4.7 GiB です。\ ``Nmat = 256``\ では dense で約 5.8 GiB になります。k 格子を小さくすると、
+\ ``Nmat``\ だけを変えても大きさが変わらないバーテックスや繰り込み用の配列も小さくなります。
+\ ``bond_max_shells``\ で\ :math:`B`\ を減らせるのは
 結合がゼロのシェルだけなので（非ゼロのシェルを落とすカットオフは拒否されます）、
 効果があるのは結合ゼロで宣言されたシェルに限られます。
 
@@ -3924,7 +4370,7 @@ the spin-orbital bond path is disabled``\ を出して検査を無効にしま�
 **拒否。**\ 上限を超える見積もりは、Green 関数と\ :math:`\Gamma_B`\ を作る前に
 拒否されます::
 
-   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys⁴ (the bubble's per-shift workspace) and Nmat · nvol · norb_phys² (the Green function); independent of Nmat, as nvol · B² · norb_phys⁴ (the vertex arrays and the kernel workspace); the eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
+   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys² for the Green function and its transforms. The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent of Nmat. The eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
    rows (phase  name  bytes):
      ...
    admitted cases (machine | path | admitted):
@@ -4034,7 +4480,10 @@ the spin-orbital bond path is disabled``\ を出して検査を無効にしま�
 - ``eigenvalue_method = "arnoldi"``\ での\ ``solver_mode = "iteration"``\ または
   ``"eigenvalue"``\ 。\ ``"both"``\ は非スピン軌道の動的ソルバーと同じく固有値の
   計算だけを行います。\ ``spectral_shift``\ と\ ``seed_eigenvector``\ （同じ格子での
-  別のスピン軌道動的計算の\ ``gap_dynamic.npz``\ ）を使えます。
+  別のスピン軌道動的計算の\ ``gap_dynamic.npz``\ ）を使えます。シードは ARPACK の
+  開始ベクトルにすぎず、報告する固有値はシードなしの実行と同じく実部最大です。
+  稠密な分岐（\ ``num_eigenvalues``\ が反対称空間の次元マイナス1以上）では
+  シードは使われません。
 
 拒否される組み合わせ
 """"""""""""""""""""
@@ -4087,8 +4536,9 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
   ``gap_frequency_parity_weights``\ 、\ ``gap_spin_frequency_weights``\ （下の
   :math:`4 \times 2`\ の表）、\ ``pauli_leakage``\ 、\ ``chi0q_mode``\ 、flex モードでは
   ``flex_vertex_backward_error_max``\ 。その後に\ ``# eigenvalue_selection: LM``
-  （\ ``spectral_shift``\ では\ ``LR``\ 、べき乗反復では\ ``iteration``\ 。seed で固有対を
-  並べた場合は\ ``_seed_overlap``\ が付き、下で述べる場合は\ ``LR_retry``\ ）、主要固有値、
+  （\ ``spectral_shift``\ では\ ``LR``\ 、べき乗反復では\ ``iteration``\ 、下で述べる場合は
+  ``LR_retry``\ 。\ ``seed_eigenvector``\ は開始ベクトルにすぎず、この表示を変えません。
+  以前の版ではシード付きの実行の表示に\ ``_seed_overlap``\ が付いていました）、主要固有値、
   表が続きます。列の並びは
   非スピン軌道の動的ソルバーの表と互換で、どちらも match の列は5列目です
   （\ ``hwave_tsweep``\ 自体は引き続きスピン軌道モードを拒否します）。
@@ -4146,12 +4596,23 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
          **保存しません**\ 。主要なものだけを\ ``gap``\ として書きます
      * - ``eigenvalue_selection``\ 、\ ``pauli_leakage``
        - ``eigenvalue.dat``\ と同じ
+     * - ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_spinful``\ 、
+         ``rpa_pole_q_spinful``
+       - spinful チャネルが静的 RPA 極を越えているとき
+         （\ :math:`\max_{\mathbf{q}}\mathrm{eig}[-\chi_0(\mathbf{q}, 0)\Gamma] \ge 1`\ 。
+         ``chi0q_mode = "flex"``\ では FLEX が\ ``chiq``\ に記録した値を、アーカイブのバブル
+         ``chi0q``\ から求めた値と比べて使い、\ ``"calc"``\ では裸のバブルを使います）だけ
+         書きます。そのとき計算は WARNING を 1 回出力し、\ ``eigenvalue.dat``\ にも同じキーを
+         ``# key = value``\ 行として書きます。FLEX のアーカイブに対するスピン軌道の静的計算も、
+         ``gap.npz``\ と\ ``eigenvalue.dat``\ に書きます。
+         :math:`\lambda`\ と\ ``eigen_converged``\ は変わりません。\ :ref:`bond_rpa_pole`\ を
+         参照してください
 
 **絶対値最大の選択。** ``spectral_shift``\ を指定しない Arnoldi 法は、絶対値の
 大きい\ ``num_eigenvalues``\ 個の固有値を選びます。斥力的（負）な動的固有値は
 ``Nmat``\ とともに大きくなり、この集合を埋めることがあります。非スピン軌道の
 動的ソルバーと同じく、その集合が実部最大を含みえないとき（集合の実部の最大値が
-絶対値の最小値を下回るとき。特に主要固有値が負のとき）で seed がない場合は
+絶対値の最小値を下回るとき。特に主要固有値が負のとき）は、seed の有無によらず
 ``spectral_shift = "auto"``\ （実部最大）で一度だけ解き直し、WARNING を出して
 ``eigenvalue.dat``\ に\ ``eigenvalue_selection: LR_retry``\ と注記を書きます。
 余分な求解を避けるには\ ``spectral_shift = "auto"``\ を自分で指定してください。
@@ -4181,8 +4642,9 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
 ペアバブル、求解）の最大で、求解の段階には ARPACK の基底、つまり
 ``num_eigenvalues``\ :math:`= k`\ に対してギャップの半分の長さのベクトル
 :math:`(\max(2k+1, 20) + 4)`\ 本を含めます。見積もりが\ ``[eliashberg]
-mem_limit_gb``\ （既定値は利用可能メモリの 80 %。\ ``0``\ で無効）を超えると
-計算を拒否します。
+mem_limit_gb``\ （既定値は利用可能メモリの 80 %。利用可能メモリはノードの値と
+ジョブの cgroup のメモリ上限の残りの小さい方で、\ :ref:`sc_dynamic_memory_packing`
+を参照。\ ``0``\ で無効）を超えると計算を拒否します。
 
 .. list-table::
    :header-rows: 1

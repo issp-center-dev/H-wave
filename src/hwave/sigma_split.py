@@ -22,6 +22,15 @@ relative deviation removed is reported. An archive whose deviation exceeds
 ``--asymmetry-tol`` (default 1e-3) is refused: a FLEX run without the
 Hermitian projection can converge to a symmetry-broken, non-causal branch.
 
+An IR-native total archive (a FLEX run with ``matsubara_basis = "ir"`` and
+``write_densified = false``) is split node by node: ``sigma_fluct`` stays
+on the archive's sampling nodes and the IR metadata is kept, so the output
+seeds a ``flex_hartree_fock`` run on the IR basis. Only ``sigma_fluct`` is
+refitted when that run uses other nodes, so a frequency-independent part
+belongs in ``sigma_static`` (``--static``, or ``--uhfk-trans-mod`` with
+``--bare-transfer`` for a UHFk mean field): left in ``sigma_fluct`` it is
+outside the IR basis.
+
     hwave_sigma_split --check sigma.npz [--asymmetry-tol TOL]
 
 only reports the relative deviation of an existing archive (exit status 1
@@ -58,7 +67,8 @@ def _parser():
                    help="only report the relative deviation max|Sigma(k,iw) - Sigma(k,-iw)^dag| / "
                         "max|Sigma| of the archive; exit status 1 above --asymmetry-tol")
     p.add_argument("--static", metavar="static.npz",
-                   help="archive with the static correction (member sigma_static; sigma as fallback)")
+                   help="archive with the static correction (member sigma_static; sigma as "
+                        "fallback); its double-counting record, if any, is kept")
     p.add_argument("--zero-static", action="store_true", help="write sigma_static = 0")
     p.add_argument("--uhfk-trans-mod", metavar="trans_mod.npz",
                    help="native UHFk trans_mod archive (requires --bare-transfer)")
@@ -126,9 +136,11 @@ def main(argv=None):
         log.error("%s", exc)
         parser.print_usage(sys.stderr)
         return 1
-    log.info("wrote %s (nmat=%d, nvol=%d, norb=%d; max|sigma_static| = %.3e, max|sigma_fluct| = %.3e; "
+    # an IR-native archive holds its sampling nodes on the frequency axis
+    freq_label = "nfreq (IR nodes)" if summary.get("ir_native") else "nmat"
+    log.info("wrote %s (%s=%d, nvol=%d, norb=%d; max|sigma_static| = %.3e, max|sigma_fluct| = %.3e; "
              "relative Hermitian deviation removed %.3e)",
-             summary["out"], summary["nmat"], summary["nvol"], summary["norb"],
+             summary["out"], freq_label, summary["nmat"], summary["nvol"], summary["norb"],
              summary["static_max"], summary["fluct_max"], summary["asymmetry"])
     return 0
 

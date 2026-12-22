@@ -11,6 +11,7 @@ products), so a real affine combination of Hermitian static matrices
 stays Hermitian. The legacy ``flex._AndersonMixer`` (total sigma, HF off)
 is untouched.
 """
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -177,8 +178,8 @@ class StackedAndersonMixer:
 # (F(S Sigma) = S F(Sigma)), so the symmetric subspace is invariant, but it
 # need not be attracting. Past a bare Stoner instability the early
 # iterations amplify the round-off asymmetric component together with the
-# transient (issue #281), and the unprojected iteration can then CONVERGE,
-# with no other signal, to a symmetry-broken fixed point (S of it is an
+# transient (issue #281), and the unprojected iteration can then CONVERGE
+# to a symmetry-broken fixed point (S of it is an
 # equally good one): on the two-orbital dimer of
 # tests/test_flex_sigma_hermitian.py the relative violation is 0.3, the
 # Stoner factor exceeds 1 and the anti-Hermitian part of Sigma(k, i w_n > 0)
@@ -246,6 +247,35 @@ def frequency_hermitian_deviation(sigma, static=None):
         smax = _acc(smax, abs(a).max())
         smax = _acc(smax, abs(b).max())
     return _finish(dmax, smax)
+
+
+def max_im_eigenvalue(sigma):
+    """``(value, scale)``: the largest eigenvalue of ``(Sigma - Sigma^dag)
+    / 2i`` over the blocks, k and the frequencies ``w_n > 0`` (the upper half
+    of the symmetric axis), and ``max |Sigma|`` there; ``(0.0, 0.0)`` for an
+    empty array, ``value`` NaN when the self-energy is not finite.
+
+    A causal self-energy has ``value <= 0``. The projection above does not
+    ensure this: a solution can obey ``Sigma(k, i w) = Sigma(k, -i w)^dag``
+    exactly and still have a positive value (issue #433). A static
+    self-energy is Hermitian and drops out, so the fluctuation part of a
+    :class:`SplitState` alone gives the value of the total, without the
+    rounding of the larger static part. One frequency at a time, on numpy
+    and cupy arrays."""
+    vmax = smax = None
+    if sigma.size:
+        xp = _bk.array_module_of(sigma)
+        for n in range((sigma.shape[1] + 1) // 2, sigma.shape[1]):
+            s = sigma[:, n]
+            smax = _acc(smax, abs(s).max())
+            if s.shape[-1] == 1:
+                vmax = _acc(vmax, s.imag.max())
+            else:
+                vmax = _acc(vmax, xp.linalg.eigvalsh((s - _dagger(s)) / 2j).max())
+    if vmax is None:
+        return 0.0, 0.0
+    value, scale = float(vmax), float(smax)
+    return (value if math.isfinite(scale) else float("nan")), scale
 
 
 def project_frequency_hermitian_inplace(sigma, with_deviation=False):
