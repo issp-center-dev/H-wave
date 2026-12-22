@@ -35,9 +35,10 @@ from hwave.results._io import (
     read_geometry, read_key_value_text)
 from hwave.results.errors import (
     MissingOutputError, UnsupportedLayoutError)
-from hwave.results.order import order_parameters_from_density
+from hwave.results.order import (
+    order_floor_from_residual, order_parameters_from_density)
 from hwave.results.run import as_run, require_mode
-from hwave.results.status import require_scf_steps
+from hwave.results.status import read_scf_status, require_scf_steps
 
 __all__ = ["Energy", "read_energy", "UHFrEigen", "read_uhfr_eigen",
            "UHFrGreen", "read_uhfr_green", "read_uhfr_order_parameters",
@@ -498,8 +499,21 @@ def read_uhfr_green(run_or_toml, *, base_dir=None) -> UHFrGreen:
                            "index": "site + Nsite * spin"})
 
 
+def _run_order_floor(run, *, g_size, sites):
+    """The default ``(order_floor, source)`` of a run whose Green function
+    has ``g_size`` elements, with ``sites`` the site of each orbital."""
+    try:
+        residual = read_scf_status(run).residual
+    except UnsupportedLayoutError:
+        # a convergence record that cannot be read costs only the residual
+        residual = None
+    per_site = np.bincount(sites)
+    return order_floor_from_residual(residual, g_size=g_size, n_site=len(per_site),
+                                     orbitals_per_site=int(per_site.max()))
+
+
 def read_uhfr_order_parameters(run_or_toml, *, base_dir=None, site_positions=None,
-                               lattice_shape=None):
+                               lattice_shape=None, order_floor=None):
     """The order parameters of a UHFr run (a :class:`hwave.results.Run` or
     the path of its input TOML file), from its ``green`` file.
 
@@ -523,9 +537,17 @@ def read_uhfr_order_parameters(run_or_toml, *, base_dir=None, site_positions=Non
     file are then not used, and ``meta["spin_offdiagonal_ignored"]`` (only
     set with a fixed 2Sz) counts them.
 
+    ``order_floor`` is the amplitude (``|M(Q)|`` in hbar, ``|dn(Q)|`` in
+    electrons) up to which no ordering vector is given. By default it
+    follows from the residual of the run ("Order floor" in
+    :mod:`hwave.results.order`), between 1e-10 and 1e-3, and is 1e-10 when
+    the residual is not known; ``meta["order_floor"]`` and
+    ``meta["order_floor_source"]`` record it. The amplitudes do not depend
+    on it.
+
     Raises MissingOutputError naming the missing entries (and the errors of
-    :func:`read_uhfr_green`); ValueError for bad ``site_positions`` or
-    ``lattice_shape`` (from
+    :func:`read_uhfr_green`); ValueError for bad ``site_positions``,
+    ``lattice_shape`` or ``order_floor`` (from
     :func:`hwave.results.order_parameters_from_density`)."""
     run = _uhfr_run(run_or_toml, base_dir)
     result = read_uhfr_green(run)
@@ -556,11 +578,14 @@ def read_uhfr_order_parameters(run_or_toml, *, base_dir=None, site_positions=Non
     if two_sz is None:
         rho[:, 0, 1] = g[site, site + nsite]
         rho[:, 1, 0] = g[site + nsite, site]
+    floor, floor_source = order_floor, "given"
+    if order_floor is None:
+        floor, floor_source = _run_order_floor(run, g_size=(2 * nsite) ** 2, sites=site)
     op = order_parameters_from_density(
         rho, site_of_orbital=site, site_positions=site_positions,
         cell_shape=lattice_shape, lattice_shape=lattice_shape, n_cell=1,
-        transverse_available=two_sz is None)
-    meta = dict(op.meta)
+        transverse_available=two_sz is None, order_floor=floor)
+    meta = dict(op.meta, order_floor_source=floor_source)
     meta.update(solver="UHFr", nsite=nsite, two_sz=two_sz,
                 green_index="site + Nsite * spin")
     if two_sz is not None:
@@ -988,7 +1013,8 @@ def _orbital_centres(geometry, so):
 
 
 def read_uhfk_order_parameters(run_or_toml, *, site_of_orbital=None,
-                               site_positions=None, legacy=False, base_dir=None):
+                               site_positions=None, legacy=False, base_dir=None,
+                               order_floor=None):
     """The order parameters of a UHFk run (a :class:`hwave.results.Run` or
     the path of its input TOML file), from ``green.npz`` at ``r = 0``.
 
@@ -1015,12 +1041,21 @@ def read_uhfk_order_parameters(run_or_toml, *, site_of_orbital=None,
     no spin-mixing term they are zero, and so are S^x and S^y;
     ``meta["transverse_note"]`` then says so).
 
+    ``order_floor`` is the amplitude (``|M(Q)|`` in hbar, ``|dn(Q)|`` in
+    electrons) up to which no ordering vector is given. By default it
+    follows from the residual of the run ("Order floor" in
+    :mod:`hwave.results.order`), between 1e-10 and 1e-3, and is 1e-10 when
+    the residual is not known; ``meta["order_floor"]`` and
+    ``meta["order_floor_source"]`` record it. The amplitudes do not depend
+    on it.
+
     Raises MissingOutputError for a missing Geometry or Green function file
     (and the errors of :func:`read_uhfk_green`); UnsupportedLayoutError when
     the Geometry does not fit the Green function, or when the two
     spin-orbital entries of one physical orbital have different centres;
-    ValueError for a bad ``site_of_orbital`` or ``site_positions``, or when
-    the orbitals of one site have different centres (naming them)."""
+    ValueError for a bad ``site_of_orbital``, ``site_positions`` or
+    ``order_floor``, or when the orbitals of one site have different centres
+    (naming them)."""
     run = _uhfk_run(run_or_toml, base_dir)
     lattice = _lattice(run)
     green = read_uhfk_green(run, legacy=legacy)
@@ -1093,11 +1128,16 @@ def read_uhfk_order_parameters(run_or_toml, *, site_of_orbital=None,
     entry_sites = (entries // norb_phys) * n_site + groups[entries % norb_phys]
     positions = (cell_pos[:, None, :] + tau[None, :, :]).reshape(-1, 3)
 
+    floor, floor_source = order_floor, "given"
+    if order_floor is None:
+        # the residual is that of the member read here (uhfk.py _calc_phys)
+        floor, floor_source = _run_order_floor(run, g_size=values.size,
+                                               sites=entry_sites)
     op = order_parameters_from_density(
         rho, site_of_orbital=entry_sites, site_positions=positions,
         cell_shape=lattice.sub_shape, lattice_shape=lattice.cell_shape,
-        n_cell=lattice.nvol, transverse_available=True)
-    meta = dict(op.meta)
+        n_cell=lattice.nvol, transverse_available=True, order_floor=floor)
+    meta = dict(op.meta, order_floor_source=floor_source)
     meta.update(solver="UHFk", spin_orbital=so, green_member=member.meta["member"],
                 legacy_notes=_freeze(green.meta["legacy_notes"]),
                 geometry=geometry.source, norb_phys_orig=norb_phys,

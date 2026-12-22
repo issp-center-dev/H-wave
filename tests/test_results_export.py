@@ -1515,6 +1515,10 @@ class TestArguments(_ExportCase):
             (ValueError, dict(order_options={"site_of_orbital":
                                              np.array([2**63], dtype=np.uint64)})),
             (TypeError, dict(order_options={"lattice_shape": (True, 1, 1)})),
+            (TypeError, dict(order_options={"order_floor": True})),
+            (TypeError, dict(order_options={"order_floor": "1e-3"})),
+            (ValueError, dict(order_options={"order_floor": -1e-3})),
+            (ValueError, dict(order_options={"order_floor": float("nan")})),
             (ValueError, dict(order_options={"lattice_shape": (1, 1)})),
             (ValueError, dict(order_options={"lattice_shape": [1, 1, 1, 1]})),
             # no axis order, or no items
@@ -1610,10 +1614,21 @@ class TestArguments(_ExportCase):
                          {"site_of_orbital": [0], "site_positions": [[0.0, 0.0, 0.0]]})
         self.assertEqual(meta["entries"]["uhfk_order"]["reader_args"], {
             "base_dir": None, "legacy": False, "site_of_orbital": [0],
-            "site_positions": [[0.0, 0.0, 0.0]]})
+            "site_positions": [[0.0, 0.0, 0.0]], "order_floor": None})
         not_included = {r["name"] for r in meta["not_exported"]
                         if r["reason"] == "not included"}
         self.assertEqual(not_included, {"scf_status", "bands", "uhfk_green"})
+
+    def test_order_floor(self):
+        _, meta, warned = self.export(self.toml, include=["uhfk_order"],
+                                      order_options={"order_floor": np.float64(0.6)})
+        self.assertEqual(warned, [])
+        self.assertEqual(meta["options"]["order_options"], {"order_floor": 0.6})
+        entry = meta["entries"]["uhfk_order"]
+        self.assertEqual(entry["reader_args"]["order_floor"], 0.6)
+        self.assertIsNone(entry["fields"]["spin_ordering_vector"])
+        self.assertEqual(entry["meta"]["order_floor"], 0.6)
+        self.assertEqual(entry["meta"]["order_floor_source"], "given")
 
     def test_order_options_ignored(self):
         _, meta, warned = self.export(self.toml,

@@ -421,12 +421,12 @@ them in ``order_options``, a dict with the keys of
      - Keys taken
      - Needed for
    * - UHFr
-     - ``site_positions``, ``lattice_shape``
+     - ``site_positions``, ``lattice_shape``, ``order_floor``
      - ``m_staggered``, ``m_ordering_q``, ``charge_order``,
        ``charge_order_q`` (without them these cells are missing, with one
        ``needs_option`` info per row)
    * - UHFk
-     - ``site_of_orbital``, ``site_positions``
+     - ``site_of_orbital``, ``site_positions``, ``order_floor``
      - every order column: ``site_of_orbital`` groups the orbitals of a
        cell position into sites (default: one site per orbital),
        ``site_positions`` replaces the Geometry centres of the sites
@@ -442,6 +442,32 @@ The same options apply to every row of the scan, so scan runs of one
 lattice together. ``table.meta["order_options_ignored"]`` lists, for each
 mode in the table, the given keys that the mode does not take. An unknown
 key raises ``ValueError``.
+
+``order_floor`` is the amplitude up to which ``m_ordering_q`` (in ħ) and
+``charge_order_q`` (in electrons) are None. Without it, the floor follows
+from the residual :math:`R` of the last SCF step of each run:
+
+.. math::
+
+   \min\left[\max\left(20 B, 10^{-10}\right), 10^{-3}\right],
+   \qquad B = \frac{R\, g}{2} \sqrt{\frac{2m}{N_\mathrm{site}}},
+
+with :math:`g` the number of elements of the Green function
+(:math:`4 N^2` for UHFr with :math:`N` sites; for UHFk, the number of
+magnetic cells times the square of the number of spin-orbitals of one),
+:math:`N_\mathrm{site}` the sites of the magnetic cell and :math:`m` the
+largest number of orbitals of a site. :math:`B` is the largest change of an
+amplitude in the last step; the factor 20 allows for the distance to the
+self-consistent solution, which is larger than one step. The floor is
+:math:`10^{-10}` when the residual is not known. Because of the upper limit,
+a moment above :math:`10^{-3}` always has its ordering vector, also in a
+run that did not converge. Give ``order_floor`` (a number ≥ 0, used exactly
+as given) to look for smaller moments, e.g.
+``order_options={"order_floor": 1e-6}``. The amplitudes themselves
+(``m_staggered``, ``charge_order``, ...) do not depend on it. The readers
+``read_uhfr_order_parameters`` and ``read_uhfk_order_parameters`` take the
+same ``order_floor`` argument and record the floor in
+``meta["order_floor"]`` and ``meta["order_floor_source"]``.
 
 The FLEX uniform magnetization
 ------------------------------
@@ -690,14 +716,14 @@ exception are never raised: a value of the wrong type, the
 Limitations
 -----------
 
-- **Ordering vectors near zero.** The order reader reports no ordering
-  vector (None) when the largest amplitude is at most 1e-10, an absolute
-  floor. A moment that is zero up to round-off can sit at that floor. For
-  example, the largest spin amplitude of one charge-ordered test run is
-  about 6e-11 with one numpy and BLAS and about 5e-10 with another, so its
-  ``m_ordering_q`` is None on one machine and ``(0.0, 0.0, 0.0)`` on the
-  other. Read ``m_ordering_q`` together with ``m_uniform`` and
-  ``mean_local_moment``. The same applies to ``charge_order_q`` of a
-  state without charge order.
+- **Ordering vectors of small moments.** The amplitudes of a state without
+  order are not zero but as large as the accuracy of the run, so
+  ``m_ordering_q`` and ``charge_order_q`` are None up to a floor (see
+  `Order options`_). A real moment below the floor has no ordering vector
+  either, and close to a magnetic instability, where the SCF converges
+  slowly, the remaining amplitude can exceed the floor. Read the ordering
+  vectors together with ``m_staggered``, ``mean_local_moment`` and
+  ``charge_order``, which do not depend on the floor, and lower the SCF
+  threshold (raise ``EPS``) when they are small.
 - One ``order_options`` mapping applies to the whole scan.
 - ``legacy=True`` is passed to every reader that takes it.

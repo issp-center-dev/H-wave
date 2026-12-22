@@ -88,8 +88,9 @@ DIM_PREFIX = "dim_"
 ROLE_MASK = "mask"
 
 #: the order options each entry takes (the keys of ``order_options``)
-_ORDER_OPTIONS_BY_ENTRY = {"uhfr_order": ("site_positions", "lattice_shape"),
-                           "uhfk_order": ("site_of_orbital", "site_positions")}
+_ORDER_OPTIONS_BY_ENTRY = {"uhfr_order": ("site_positions", "lattice_shape", "order_floor"),
+                           "uhfk_order": ("site_of_orbital", "site_positions",
+                                          "order_floor")}
 
 
 def _freeze_fields(obj, names):

@@ -209,15 +209,18 @@ picture is sheared.
 
 The spins (in ħ) are arrows in one plane of spin space. The plane is spanned
 by the two components with the largest :math:`\sum_s |S_s|` over the sites
-(ties in the order x, y, z). For collinear spins (the second sum at most
-1e-10), it is the spin axis and the next axis cyclically: an x axis gives
+(ties in the order x, y, z). For collinear spins (the second component
+at most the order floor on every site), it is the spin axis and the next axis cyclically: an x axis gives
 (S\ :sup:`x`, S\ :sup:`y`), y gives (S\ :sup:`y`, S\ :sup:`z`), z gives
 (S\ :sup:`x`, S\ :sup:`z`). A text names the plane and the largest dropped
 component, e.g. ``spins (S^x, S^z) in ħ; dropped S^y: max |S^y| = 0``.
 All arrows share one scale: the longest projected spin is 0.4 of the
 smallest distance between two distinct projected sites (1 when all sites
-project onto one point). When every sum is at most 1e-10, no arrow is
-drawn and the text says ``no spin moment (all |S| ≤ 1e-10)``.
+project onto one point). When every :math:`|S_s|` is at most the order floor
+of the reader (``meta["order_floor"]`` of the order parameters, which follows
+from the residual of the run; the ``order_floor`` argument of the reader sets
+it), no arrow is drawn and the text gives the floor, e.g.
+``no spin moment (all |S| ≤ 1e-10)``.
 
 ``ValueError`` also for positions, charges or spins that are not finite.
 

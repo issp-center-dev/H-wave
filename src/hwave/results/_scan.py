@@ -518,12 +518,13 @@ def _build_table(names, types, cells, problems, undefined, meta):
 # scan()
 
 #: the keys of ``order_options``
-ORDER_OPTION_KEYS = ("site_of_orbital", "site_positions", "lattice_shape")
+ORDER_OPTION_KEYS = ("site_of_orbital", "site_positions", "lattice_shape",
+                     "order_floor")
 
 #: the ``order_options`` keys the readers of each mode take
 _ORDER_OPTIONS_TAKEN = {
-    "UHFr": ("site_positions", "lattice_shape"),
-    "UHFk": ("site_of_orbital", "site_positions"),
+    "UHFr": ("site_positions", "lattice_shape", "order_floor"),
+    "UHFk": ("site_of_orbital", "site_positions", "order_floor"),
     "FLEX": ("site_of_orbital",),
 }
 
@@ -881,8 +882,8 @@ def scan(targets, *, observables=DEFAULT_OBSERVABLES, params=(), legacy=False,
     legacy : bool
         Passed to the readers that take it.
     order_options : Mapping or None
-        ``site_of_orbital``, ``site_positions``, ``lattice_shape``: passed
-        to the order-parameter readers of the modes that take them; the
+        ``site_of_orbital``, ``site_positions``, ``lattice_shape``,
+        ``order_floor``: passed to the order-parameter readers of the modes that take them; the
         keys a mode does not take are listed in
         ``meta["order_options_ignored"]``.
     point_group : str or None

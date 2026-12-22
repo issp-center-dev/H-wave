@@ -1266,10 +1266,9 @@ class TestScanOrderUHFk(unittest.TestCase):
         self.assertAlmostEqual(r["charge_order"], amplitude[best], delta=1e-10)
         self.assertEqual(r["charge_order_q"], best)
         self.assertLessEqual(r["m_staggered"], 1e-8)
-        # no magnetic order: |M(Q)| is SCF noise near the reader's absolute
-        # floor ORDER_FLOOR = 1e-10 (order.py:122, applied in _ordering_vector,
-        # order.py:310): None with numpy 2, (0, 0, 0) with numpy 1.26/OpenBLAS
-        self.assertIn(r["m_ordering_q"], (None, (0.0, 0.0, 0.0)))
+        # no magnetic order: |M(Q)| is SCF noise, below the floor the reader
+        # derives from the residual of the run (#385)
+        self.assertIsNone(r["m_ordering_q"])
         self.assertLess(r["mean_local_moment"], 1e-8)
         self.assertEqual(t.problems, ())
 

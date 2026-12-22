@@ -819,6 +819,23 @@ class TestOrder(PlotCase):
                 self.assertEqual(len(sites), 1)
                 self.assertEqual(sites[0].get_array().tolist(), [0.8, 1.2])
 
+    def test_order_floor_of_the_reader(self):
+        """The spins of a run without magnetic order are noise below the
+        floor of its reader: no arrows. A lower floor draws them."""
+        positions = [(0, 0, 0), (1, 0, 0)]
+        rho = np.zeros((2, 2, 2))
+        for i, m in enumerate((3e-6, -3e-6)):
+            rho[i] = np.diag([0.5 + m, 0.5 - m])
+        for floor, text, arrows in (
+                (1e-5, "no spin moment (all |S| ≤ 1e-05)", 0), (1e-6, "spins (S^x", 1)):
+            with self.subTest(floor=floor):
+                op = hr.order_parameters_from_density(
+                    rho, site_positions=positions, order_floor=floor)
+                with _no_pyplot():
+                    ax = hr.plot_order(op).axes[0]
+                self.assertEqual(len(_of_type(ax, "Quiver")), arrows)
+                self.assertTrue(_texts(ax)[0].startswith(text), _texts(ax))
+
     def test_order_needs_positions(self):
         op = read_uhfr_order_parameters(fixture("uhfr_u8"))
         self.assertIsNone(op.site_positions)

@@ -158,11 +158,13 @@ Arguments
    * - ``order_options``
      - A mapping with keys of ``hr.ORDER_OPTION_KEYS``: ``site_positions``
        (finite reals, shape ``(n, 3)``), ``site_of_orbital`` (1-d integers
-       ≥ 0) and ``lattice_shape`` (a list, tuple or 1-d array of three
-       positive integers; another length is a ``ValueError``); ``bool`` is
-       refused as an integer. ``uhfr_order`` takes ``site_positions`` and
-       ``lattice_shape``, ``uhfk_order`` ``site_of_orbital`` and
-       ``site_positions``. A key that no planned entry (applicable and
+       ≥ 0), ``lattice_shape`` (a list, tuple or 1-d array of three
+       positive integers; another length is a ``ValueError``) and
+       ``order_floor`` (a finite real ≥ 0, see :doc:`results_scan`);
+       ``bool`` is refused as a number. ``uhfr_order`` takes
+       ``site_positions``, ``lattice_shape`` and ``order_floor``,
+       ``uhfk_order`` ``site_of_orbital``, ``site_positions`` and
+       ``order_floor``. A key that no planned entry (applicable and
        included) takes is recorded in ``options.order_options_ignored``
        with a ``UserWarning``; a key taken by an entry whose reader then
        refuses is not "ignored".
@@ -779,7 +781,7 @@ the input file".
      - ``green``
    * - ``uhfr_order``
      - ``read_uhfr_order_parameters`` (``site_positions``,
-       ``lattice_shape``)
+       ``lattice_shape``, ``order_floor``)
      - UHFr
      - ``green``
    * - ``bands``
@@ -792,7 +794,7 @@ the input file".
      - ``green``
    * - ``uhfk_order``
      - ``read_uhfk_order_parameters`` (``site_of_orbital``,
-       ``site_positions``, ``legacy``)
+       ``site_positions``, ``order_floor``, ``legacy``)
      - UHFk
      - ``green``
    * - ``chi0q``

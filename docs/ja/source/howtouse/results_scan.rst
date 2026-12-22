@@ -400,12 +400,12 @@ q の範囲
      - 受け取るキー
      - 用途
    * - UHFr
-     - ``site_positions``\ 、 ``lattice_shape``
+     - ``site_positions``\ 、 ``lattice_shape``\ 、 ``order_floor``
      - ``m_staggered``\ 、 ``m_ordering_q``\ 、 ``charge_order``\ 、
        ``charge_order_q``\ （これらがないとセルは欠損値になり、行ごとに一つ
        ``needs_option`` の情報が付きます）
    * - UHFk
-     - ``site_of_orbital``\ 、 ``site_positions``
+     - ``site_of_orbital``\ 、 ``site_positions``\ 、 ``order_floor``
      - すべての秩序の列: ``site_of_orbital`` はセル内の一つの位置の軌道を
        サイトにまとめ（既定は軌道ごとに一サイト）、 ``site_positions`` は
        サイトの Geometry 上の中心の代わりに使われます
@@ -421,6 +421,29 @@ q の範囲
 ください。 ``table.meta["order_options_ignored"]`` は、表にある各モードについて、
 そのモードが受け取らない指定済みのキーを挙げます。未知のキーは ``ValueError``
 になります。
+
+``order_floor`` は、振幅がそれ以下のとき ``m_ordering_q``\ （ħ 単位）と
+``charge_order_q``\ （電子数）を None にする下限です。指定しなければ、各計算の最後の
+SCF ステップの残差 :math:`R` から次のように決まります:
+
+.. math::
+
+   \min\left[\max\left(20 B, 10^{-10}\right), 10^{-3}\right],
+   \qquad B = \frac{R\, g}{2} \sqrt{\frac{2m}{N_\mathrm{site}}}
+
+ここで :math:`g` はグリーン関数の要素数（ :math:`N` サイトの UHFr では
+:math:`4 N^2`\ 、UHFk では磁気セルの数と、磁気セル一つのスピン軌道の数の 2 乗の積）、
+:math:`N_\mathrm{site}` は磁気セルのサイト数、 :math:`m` は一サイトの軌道数の最大値
+です。 :math:`B` は最後のステップで振幅が変わりうる最大の大きさです。自己無撞着解まで
+の距離は 1 ステップの変化より大きいので、係数 20 を掛けます。残差が分からないときの
+下限は :math:`10^{-10}` です。上限があるため、 :math:`10^{-3}` を超えるモーメント
+には、収束しなかった計算でも必ず秩序ベクトルが付きます。より小さなモーメントを調べる
+ときは ``order_floor``\ （0 以上の数。そのままの値を使います）を、たとえば
+``order_options={"order_floor": 1e-6}`` のように指定してください。振幅そのもの
+（ ``m_staggered``\ 、 ``charge_order`` など）はこの値によりません。読み込み関数
+``read_uhfr_order_parameters`` と ``read_uhfk_order_parameters`` も同じ引数
+``order_floor`` を受け取り、使った下限を ``meta["order_floor"]`` と
+``meta["order_floor_source"]`` に記録します。
 
 FLEX の一様磁化
 ---------------
@@ -655,13 +678,12 @@ SCF 由来の列の最初のものに付き、それらすべてを挙げます�
 制限
 ----
 
-- **ゼロに近い秩序ベクトル。** 秩序変数の読み込みは、最大の振幅が 1e-10（絶対的な
-  下限）以下のとき秩序ベクトルを報告しません（None）。丸め誤差の範囲でゼロの
-  モーメントは、ちょうどこの下限付近にあることがあります。たとえば電荷秩序の
-  テスト計算の一つでは、最大のスピン振幅がある numpy と BLAS では約 6e-11、
-  別の組み合わせでは約 5e-10 になり、 ``m_ordering_q`` が一方の環境では None、
-  もう一方では ``(0.0, 0.0, 0.0)`` になります。 ``m_ordering_q`` は ``m_uniform``
-  や ``mean_local_moment`` と合わせて読んでください。電荷秩序のない状態の
-  ``charge_order_q`` についても同様です。
+- **小さなモーメントの秩序ベクトル。** 秩序のない状態の振幅はゼロではなく、計算の
+  精度程度の大きさを持ちます。そのため ``m_ordering_q`` と ``charge_order_q`` は、
+  振幅が下限以下のとき None になります（ `秩序変数のオプション`_ を参照）。下限より
+  小さな本物のモーメントにも秩序ベクトルは付きません。また、SCF の収束が遅い磁気
+  不安定性の近くでは、残った振幅が下限を超えることがあります。秩序ベクトルは、下限に
+  よらない ``m_staggered``\ 、 ``mean_local_moment``\ 、 ``charge_order`` と合わせて
+  読み、これらが小さいときは SCF の閾値を下げて（ ``EPS`` を大きくして）ください。
 - ``order_options`` は表全体で一つです。
 - ``legacy=True`` は、それを受け取るすべての読み込み関数に渡されます。

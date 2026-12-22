@@ -155,9 +155,11 @@ H-wave のソースから入れる場合は ``pip install -e ".[export]"``\ 、P
      - ``hr.ORDER_OPTION_KEYS`` のキーを持つマッピング: ``site_positions``\ （有限の
        実数、形 ``(n, 3)``\ ）、 ``site_of_orbital``\ （0 以上の整数の 1 次元配列）、
        ``lattice_shape``\ （三つの正の整数のリスト、タプルまたは 1 次元配列。
-       長さが違えば ``ValueError``\ ）。 ``bool`` は整数として認めません。
-       ``uhfr_order`` は ``site_positions`` と ``lattice_shape``\ 、 ``uhfk_order`` は
-       ``site_of_orbital`` と ``site_positions`` を使います。予定したどのエントリ
+       長さが違えば ``ValueError``\ ）、 ``order_floor``\ （0 以上の有限の実数。
+       :doc:`results_scan` を参照）。 ``bool`` は数として認めません。
+       ``uhfr_order`` は ``site_positions``\ 、 ``lattice_shape``\ 、 ``order_floor``
+       を、 ``uhfk_order`` は ``site_of_orbital``\ 、 ``site_positions``\ 、
+       ``order_floor`` を使います。予定したどのエントリ
        （該当し、含めるもの）も使わないキーは ``options.order_options_ignored`` に
        記録され、 ``UserWarning`` が出ます。使うエントリの読み込み関数がそのあと
        拒否したキーは「使われない」には入りません。
@@ -759,7 +761,7 @@ metadata.json の最上位
      - ``green``
    * - ``uhfr_order``
      - ``read_uhfr_order_parameters``\ （ ``site_positions``\ 、
-       ``lattice_shape``\ ）
+       ``lattice_shape``\ 、 ``order_floor``\ ）
      - UHFr
      - ``green``
    * - ``bands``
@@ -772,7 +774,7 @@ metadata.json の最上位
      - ``green``
    * - ``uhfk_order``
      - ``read_uhfk_order_parameters``\ （ ``site_of_orbital``\ 、
-       ``site_positions``\ 、 ``legacy``\ ）
+       ``site_positions``\ 、 ``order_floor``\ 、 ``legacy``\ ）
      - UHFk
      - ``green``
    * - ``chi0q``
