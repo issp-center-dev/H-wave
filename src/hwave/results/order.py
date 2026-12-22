@@ -219,6 +219,8 @@ class OrderParameters:
         ordering vector is given, and ``order_floor_source``, where it comes
         from (``"given"``, ``"residual"``, with a note when a limit
         applies, or ``"default"``, with the reason for a run);
+        ``order_floor_residual_file``, the file of the convergence record
+        read for the residual (only when one was read);
         ``fourier_unavailable`` and
         ``staggered_unavailable`` give the reason when those fields are
         ``None``.

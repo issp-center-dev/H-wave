@@ -404,8 +404,9 @@ q の範囲
    * - UHFr
      - ``site_positions``\ 、 ``lattice_shape``\ 、 ``order_floor``
      - ``m_staggered``\ 、 ``m_ordering_q``\ 、 ``charge_order``\ 、
-       ``charge_order_q``\ （これらがないとセルは欠損値になり、行ごとに一つ
-       ``needs_option`` の情報が付きます）
+       ``charge_order_q``\ （ ``site_positions`` と ``lattice_shape`` がないと
+       セルは欠損値になり、行ごとに一つ ``needs_option`` の情報が付きます。
+       ``order_floor`` は省略できます）
    * - UHFk
      - ``site_of_orbital``\ 、 ``site_positions``\ 、 ``order_floor``
      - すべての秩序の列: ``site_of_orbital`` はセル内の一つの位置の軌道を
@@ -441,8 +442,10 @@ SCF ステップの残差 :math:`R` から次のように決まります:
 下限は :math:`10^{-10}` です。上限があるため、 :math:`10^{-3}` を超えるモーメント
 には、収束しなかった計算でも必ず秩序ベクトルが付きます。より小さなモーメントを調べる
 ときは ``order_floor``\ （0 以上の数。そのままの値を使います）を、たとえば
-``order_options={"order_floor": 1e-6}`` のように指定してください。振幅そのもの
-（ ``m_staggered``\ 、 ``charge_order`` など）はこの値によりません。読み込み関数
+``order_options={"order_floor": 1e-6}`` のように指定してください。小さな値を指定しても
+変わるのは表示の基準だけで、計算の精度は変わりません。小さなモーメントを確かめるには
+``EPS`` を大きくしてください。指定したときは ``order_floor`` の info は付きません。
+振幅そのもの（ ``m_staggered``\ 、 ``charge_order`` など）は下限によりません。読み込み関数
 ``read_uhfr_order_parameters`` と ``read_uhfk_order_parameters`` も同じ引数
 ``order_floor`` を受け取り、使った下限を ``meta["order_floor"]`` と
 ``meta["order_floor_source"]`` に記録します。
@@ -568,10 +571,11 @@ None）です。 ``columns`` は、その問題が影響する要求された列
        ものです。
    * - ``order_floor``
      - info
-     - 欠損。上限のときは保持
-     - 残差から決めた下限によって、下限の 1/20 を超える振幅の秩序ベクトル
-       （ ``m_ordering_q``\ 、 ``charge_order_q``\ ）が省かれた（それより小さい
-       振幅では info は付かない）。または、下限が上限
+     - 欠損（ベクトルを省いた場合）、または保持（下限が上限に達し、ベクトルを
+       表示した場合）
+     - 残差から決めた下限によって、下限の 1/20 と :math:`10^{-10}` をともに
+       超える振幅の秩序ベクトル（ ``m_ordering_q``\ 、 ``charge_order_q``\ ）が
+       省かれた（それより小さい振幅では info は付かない）。または、下限が上限
        :math:`10^{-3}` に達していて、表示した秩序ベクトルは、振幅がそれを大きく
        超えなければ雑音の可能性がある（ `制限`_ を参照）。
 
@@ -695,8 +699,15 @@ SCF 由来の列の最初のものに付き、それらすべてを挙げます�
   次の二つの場合です。SCF の収束が遅い磁気不安定性の近くと、不安定性から離れていても、
   大きな格子で閾値が緩いときのように下限が上限 :math:`10^{-3}` に達した場合です
   （常磁性の 16 × 16 格子で ``EPS = 6`` のとき :math:`1.5\times10^{-3}` 残ることが
-  あります）。上限に達した行には ``order_floor`` の info が付きます。秩序ベクトルは、下限に
-  よらない ``m_staggered``\ 、 ``mean_local_moment``\ 、 ``charge_order`` と合わせて
-  読み、これらが小さいときは SCF の閾値を下げて（ ``EPS`` を大きくして）ください。
+  あります）。既定の ``EPS = 6`` では、収束した計算でも、それほど大きくない格子で
+  上限に達することがあります。秩序ベクトルは、下限によらない ``m_uniform``\ 、
+  ``m_staggered``\ 、 ``mean_local_moment``\ 、 ``charge_order`` と合わせて読み、
+  これらが小さいときは SCF の閾値を下げて（ ``EPS`` を大きくして）ください。
+
+  ``table.problems`` の ``order_floor`` の info が付くのは、下限が上限に達している
+  ときに表示したベクトルと、振幅が下限の 1/20 を超えるのに省かれたベクトルです。
+  上限に達しているときは、 :math:`5\times10^{-5}` 以下の振幅は info なしで省かれます。
+  表の HTML 表示に info は出ません。読み込み関数を直接使うときは通知がないので、
+  ``meta["order_floor"]`` と ``meta["order_floor_source"]`` を確認してください。
 - ``order_options`` は表全体で一つです。
 - ``legacy=True`` は、それを受け取るすべての読み込み関数に渡されます。

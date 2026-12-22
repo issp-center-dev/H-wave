@@ -500,16 +500,26 @@ def read_uhfr_green(run_or_toml, *, base_dir=None) -> UHFrGreen:
 
 
 def _run_order_floor(run, *, g_size, sites):
-    """The default ``(order_floor, source)`` of a run whose Green function
-    has ``g_size`` elements, with ``sites`` the site of each orbital."""
+    """The default order floor of a run whose Green function has ``g_size``
+    elements, with ``sites`` the site of each orbital, and the ``meta``
+    fields that say where it comes from: ``order_floor_source`` and, when
+    a convergence record was read, its file ``order_floor_residual_file``."""
+    residual, path = None, None
     try:
-        residual = read_scf_status(run).residual
+        status = read_scf_status(run)
     except UnsupportedLayoutError:
         # a convergence record that cannot be read costs only the residual
-        residual = None
+        pass
+    else:
+        residual, path = status.residual, status.source
     per_site = np.bincount(sites)
-    return order_floor_from_residual(residual, g_size=g_size, n_site=len(per_site),
-                                     orbitals_per_site=int(per_site.max()))
+    floor, source = order_floor_from_residual(
+        residual, g_size=g_size, n_site=len(per_site),
+        orbitals_per_site=int(per_site.max()))
+    origin = {"order_floor_source": source}
+    if path is not None:
+        origin["order_floor_residual_file"] = path
+    return floor, origin
 
 
 def read_uhfr_order_parameters(run_or_toml, *, base_dir=None, site_positions=None,
@@ -578,14 +588,14 @@ def read_uhfr_order_parameters(run_or_toml, *, base_dir=None, site_positions=Non
     if two_sz is None:
         rho[:, 0, 1] = g[site, site + nsite]
         rho[:, 1, 0] = g[site + nsite, site]
-    floor, floor_source = order_floor, "given"
+    floor, origin = order_floor, {"order_floor_source": "given"}
     if order_floor is None:
-        floor, floor_source = _run_order_floor(run, g_size=(2 * nsite) ** 2, sites=site)
+        floor, origin = _run_order_floor(run, g_size=(2 * nsite) ** 2, sites=site)
     op = order_parameters_from_density(
         rho, site_of_orbital=site, site_positions=site_positions,
         cell_shape=lattice_shape, lattice_shape=lattice_shape, n_cell=1,
         transverse_available=two_sz is None, order_floor=floor)
-    meta = dict(op.meta, order_floor_source=floor_source)
+    meta = dict(op.meta, **origin)
     meta.update(solver="UHFr", nsite=nsite, two_sz=two_sz,
                 green_index="site + Nsite * spin")
     if two_sz is not None:
@@ -1128,16 +1138,15 @@ def read_uhfk_order_parameters(run_or_toml, *, site_of_orbital=None,
     entry_sites = (entries // norb_phys) * n_site + groups[entries % norb_phys]
     positions = (cell_pos[:, None, :] + tau[None, :, :]).reshape(-1, 3)
 
-    floor, floor_source = order_floor, "given"
+    floor, origin = order_floor, {"order_floor_source": "given"}
     if order_floor is None:
         # the residual is that of the member read here (uhfk.py _calc_phys)
-        floor, floor_source = _run_order_floor(run, g_size=values.size,
-                                               sites=entry_sites)
+        floor, origin = _run_order_floor(run, g_size=values.size, sites=entry_sites)
     op = order_parameters_from_density(
         rho, site_of_orbital=entry_sites, site_positions=positions,
         cell_shape=lattice.sub_shape, lattice_shape=lattice.cell_shape,
         n_cell=lattice.nvol, transverse_available=True, order_floor=floor)
-    meta = dict(op.meta, order_floor_source=floor_source)
+    meta = dict(op.meta, **origin)
     meta.update(solver="UHFk", spin_orbital=so, green_member=member.meta["member"],
                 legacy_notes=_freeze(green.meta["legacy_notes"]),
                 geometry=geometry.source, norb_phys_orig=norb_phys,

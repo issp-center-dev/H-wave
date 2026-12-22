@@ -719,8 +719,10 @@ The keys, in this order:
 directory the readers used as a path-map key, or ``null``), ``output_keys``
 (the output keys of the run the entry reads), ``sources`` (the files the
 reader actually read, as path-map keys: they may include files that are
-not outputs, such as the Geometry file of ``uhfk_order`` or the energy
-file of ``bands``), ``arrays`` (the names of its arrays), ``fields`` (the
+not outputs, such as the Geometry file of ``uhfk_order``, or that belong
+to another entry, such as the energy file of ``bands`` or the convergence
+record that gives the default ``order_floor`` of ``uhfr_order`` and
+``uhfk_order``), ``arrays`` (the names of its arrays), ``fields`` (the
 scalar results), ``units`` (``{field: unit key}`` for the fields that have
 a unit), ``notes`` (free text from the export and the reader: e.g. why an
 array is missing), ``legacy_notes``, ``provenance`` (the provenance record
@@ -1295,7 +1297,9 @@ a list, ``{}`` every key of a mapping) are written as path-map keys too:
 - ``chi0q``, ``chiq``: ``meta.block_layout.file``;
 - ``spin_charge``: ``meta.extra_members[].source``;
 - ``flex_sigma``: ``meta.green``;
-- ``bond_archive``: ``meta.green_file``.
+- ``bond_archive``: ``meta.green_file``;
+- ``uhfr_order``, ``uhfk_order``: ``meta.order_floor_residual_file``;
+- ``uhfk_order``: ``meta.geometry``.
 
 Other reader text (``notes``, ``legacy_notes``, free-text ``meta``
 values) is not rewritten.

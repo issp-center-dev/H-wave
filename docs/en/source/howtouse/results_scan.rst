@@ -425,8 +425,9 @@ them in ``order_options``, a dict with the keys of
    * - UHFr
      - ``site_positions``, ``lattice_shape``, ``order_floor``
      - ``m_staggered``, ``m_ordering_q``, ``charge_order``,
-       ``charge_order_q`` (without them these cells are missing, with one
-       ``needs_option`` info per row)
+       ``charge_order_q`` (without ``site_positions`` and
+       ``lattice_shape`` these cells are missing, with one
+       ``needs_option`` info per row; ``order_floor`` is optional)
    * - UHFk
      - ``site_of_orbital``, ``site_positions``, ``order_floor``
      - every order column: ``site_of_orbital`` groups the orbitals of a
@@ -465,8 +466,10 @@ self-consistent solution, which is larger than one step. The floor is
 a moment above :math:`10^{-3}` always has its ordering vector, also in a
 run that did not converge. Give ``order_floor`` (a number ≥ 0, used exactly
 as given) to look for smaller moments, e.g.
-``order_options={"order_floor": 1e-6}``. The amplitudes themselves
-(``m_staggered``, ``charge_order``, ...) do not depend on it. The readers
+``order_options={"order_floor": 1e-6}``. A lower value only changes what is
+reported, not the accuracy of the run: raise ``EPS`` to make a small moment
+reliable. No ``order_floor`` info is given then. The amplitudes themselves
+(``m_staggered``, ``charge_order``, ...) do not depend on the floor. The readers
 ``read_uhfr_order_parameters`` and ``read_uhfk_order_parameters`` take the
 same ``order_floor`` argument and record the floor in
 ``meta["order_floor"]`` and ``meta["order_floor_source"]``.
@@ -597,10 +600,12 @@ The kinds (``hr.PROBLEM_KINDS``), with what happens to the cell:
        of the spin-up row.
    * - ``order_floor``
      - info
-     - missing, or kept at the upper limit
+     - missing (vector left out), or kept (vector shown, floor at its upper
+       limit)
      - The floor derived from the residual left out an ordering vector
-       (``m_ordering_q``, ``charge_order_q``) of an amplitude above
-       1/20 of the floor (smaller ones are left out without an info); or the floor is at its upper limit
+       (``m_ordering_q``, ``charge_order_q``) of an amplitude above 1/20 of
+       the floor and above :math:`10^{-10}` (smaller ones are left out
+       without an info); or the floor is at its upper limit
        :math:`10^{-3}`, and the vector shown can be noise when its amplitude
        is not much larger (see `Limitations`_).
 
@@ -734,10 +739,18 @@ Limitations
   to a magnetic instability, where the SCF converges slowly, and, also far
   from one, when the floor is at its upper limit :math:`10^{-3}`, as on a
   large lattice with a loose threshold (a paramagnetic 16 × 16 lattice with
-  ``EPS = 6`` can keep :math:`1.5\times10^{-3}`). An ``order_floor`` info
-  marks the rows at the upper limit. Read the ordering
-  vectors together with ``m_staggered``, ``mean_local_moment`` and
-  ``charge_order``, which do not depend on the floor, and lower the SCF
-  threshold (raise ``EPS``) when they are small.
+  ``EPS = 6`` can keep :math:`1.5\times10^{-3}`). Converged runs with the
+  default ``EPS = 6`` can reach the upper limit already on lattices of
+  modest size. Read the ordering vectors together with ``m_uniform``,
+  ``m_staggered``, ``mean_local_moment`` and ``charge_order``, which do not
+  depend on the floor, and lower the SCF threshold (raise ``EPS``) when
+  they are small.
+
+  An ``order_floor`` info in ``table.problems`` marks a vector that is shown
+  while the floor is at its upper limit, and a vector that was left out
+  although its amplitude is above 1/20 of the floor; at the upper limit, an
+  amplitude up to :math:`5\times10^{-5}` is left out without an info. The
+  HTML view of the table does not show infos. The readers give no notice at
+  all: look at ``meta["order_floor"]`` and ``meta["order_floor_source"]``.
 - One ``order_options`` mapping applies to the whole scan.
 - ``legacy=True`` is passed to every reader that takes it.

@@ -1277,7 +1277,8 @@ def _ordering_cell(row, column, order, vector, amplitude):
             row.note_once("order_floor_" + column, "order_floor", "info",
                           "no ordering vector: the largest amplitude {:.3g} is within "
                           "the accuracy of the run (order floor {:.3g}, from its "
-                          "residual)".format(amplitude, floor), (column,))
+                          "residual; raise EPS, or give order_floor)".format(
+                              amplitude, floor), (column,))
         elif vector is not None and source.endswith("upper limit)"):
             row.note_once("order_floor_limit_" + column, "order_floor", "info",
                           "the accuracy of the run, estimated from its residual, is "

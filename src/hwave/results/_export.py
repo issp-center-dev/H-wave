@@ -892,10 +892,14 @@ def _check_order_options(order_options):
             if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
                 raise TypeError("order_options: order_floor must be a real number, got "
                                 "{!r}".format(value))
-            if not math.isfinite(float(value)) or value < 0:
+            try:
+                floor = float(value)
+            except OverflowError:       # an int beyond the range of float
+                floor = math.inf
+            if not math.isfinite(floor) or floor < 0:
                 raise ValueError("order_options: order_floor must be finite and >= 0, "
                                  "got {!r}".format(value))
-            out[key] = float(value)
+            out[key] = floor
         else:                                   # lattice_shape
             # an ordered sequence: a set or a mapping has no axis order, a
             # 0-d array no items

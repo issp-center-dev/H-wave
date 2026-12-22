@@ -660,8 +660,13 @@ class TestUHFkExtract(unittest.TestCase):
                          tuple("{}/{}".format(c.numerator, c.denominator)
                                for c in op.spin_ordering_vector))
         self.assertEqual(out.fields["units_text"], dict(op.units))
-        # the Green file, and the Geometry file that gives the orbital centres
-        self.assertEqual(out.sources, (op.source, op.meta["geometry"]))
+        # the Green file, the Geometry file that gives the orbital centres,
+        # and the convergence record whose residual gives the order floor
+        self.assertEqual(out.sources, (op.source, op.meta["geometry"],
+                                       self.target.outputs["scf_status"]))
+        given = self.extract("uhfk_order", self.target,
+                             order_options={"order_floor": 1e-6})
+        self.assertEqual(given.sources, (op.source, op.meta["geometry"]))
         self.assertEqual(out.sources[0], self.target.outputs["green"])
         # objects go to the metadata; an array stays an array there, for the
         # JSON rule of the export (which omits large ones)

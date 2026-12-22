@@ -700,8 +700,9 @@ metadata.json の最上位
 （渡したキーワード引数と、読み込み関数が使った基準ディレクトリ ``base_dir`` を
 パス対応表のキーまたは ``null`` で）、 ``output_keys``\ （エントリが読む計算の
 出力キー）、 ``sources``\ （読み込み関数が実際に読んだファイル、パス対応表の
-キーで。出力でないファイル、例えば ``uhfk_order`` の Geometry ファイルや
-``bands`` の energy ファイルも含みえます）、 ``arrays``\ （その配列の名前）、
+キーで。出力でないファイル、例えば ``uhfk_order`` の Geometry ファイルや、
+``bands`` の energy ファイル、 ``uhfr_order`` と ``uhfk_order`` の ``order_floor``
+の既定値を決める収束の記録のように、ほかのエントリのファイルも含みえます）、 ``arrays``\ （その配列の名前）、
 ``fields``\ （スカラーの結果）、 ``units``\ （単位のあるフィールドの
 ``{field: 単位キー}``\ ）、 ``notes``\ （書き出しと読み込み関数からの自由な文章。
 配列がない理由など）、 ``legacy_notes``\ 、 ``provenance``\ （スピン軌道
@@ -1246,6 +1247,8 @@ JSON の値と上限
 - ``spin_charge``: ``meta.extra_members[].source``\ 。
 - ``flex_sigma``: ``meta.green``\ 。
 - ``bond_archive``: ``meta.green_file``\ 。
+- ``uhfr_order``\ 、 ``uhfk_order``: ``meta.order_floor_residual_file``\ 。
+- ``uhfk_order``: ``meta.geometry``\ 。
 
 読み込み関数のほかの文章（ ``notes``\ 、 ``legacy_notes``\ 、 ``meta`` の自由な
 文章の値）は書き換えません。
