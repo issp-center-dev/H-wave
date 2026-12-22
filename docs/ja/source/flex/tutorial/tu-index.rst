@@ -3713,7 +3713,8 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
        RPA の梯子に入る相互作用に\ ``flex_stoner_cap``\ :math:`/\lambda`\ を掛けます。
        元の相互作用での反復だけを収束とみなします。最初の反復が RPA の極を超える計算の
        収束を速め、因果的な解に至りやすくします。最初は\ ``0.98``\ を勧めます。
-       ``longitudinal_bond_channels``\ とは併用できません。
+       ``longitudinal_bond_channels``\ とは併用できません。収束しない場合の対処は
+       :ref:`Ch:Config_rpa`\ を参照してください。
    * - ``flex_sigma_hermitian_projection``
      - bool
      - true

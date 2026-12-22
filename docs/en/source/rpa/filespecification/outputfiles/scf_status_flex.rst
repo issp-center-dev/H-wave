@@ -183,7 +183,9 @@ this is valid, and the file is not inconsistent.
 converged in either kind of run. A run whose self-energy settles on one stops
 there, with ``residual < eps``, ``converged = false``, fewer than
 ``iteration_max`` iterations and an empty ``note``; the log has a WARNING with
-the reason.
+the reason. Its results belong to the scaled interaction and should not be
+used, so test ``converged``, not ``residual``; see ``flex_stoner_cap`` in
+:ref:`Ch:Config_rpa` for what to try next.
 
 On the IR basis (``matsubara_basis = "ir"``) the three residuals are taken
 over the sparse IR nodes, which count evenly, instead of the ``Nmat``
@@ -231,7 +233,7 @@ make the solution itself non-causal; the remedy is then one of these two
 values.
 
 If the first iterations pass the RPA pole (a Stoner factor of 1 or larger in
-the log), ``flex_stoner_cap`` keeps them below it and usually leads directly
+the log), ``flex_stoner_cap = 0.98`` keeps them below it and usually leads directly
 to the causal solution; it is no guarantee either.
 
 On the IR basis the value is taken on the sampling nodes, where the

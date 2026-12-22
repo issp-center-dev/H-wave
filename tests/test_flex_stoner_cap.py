@@ -307,22 +307,26 @@ class TestLoop(_Base):
     def test_advice_when_the_iterates_keep_crossing_the_pole(self):
         """The last map may be unscaled: the run then neither converges nor
         settles on a scaled map."""
+        above, below = {"spin": (1.5, None, 1.5)}, {"spin": (0.5, None, 0.5)}
+        update = FLEX._update_stoner_scale
         for name, extra in _PATHS.items():
-            for scales, advised in (((0.5, 0.5, 1.0), True), ((0.5, 1.0, 1.0), False)):
-                with self.subTest(name, scales=scales):
-                    left = iter(scales)
+            for text, advised in (("ab" * 6, True), ("abb" * 4, True), ("a" + 9 * "b", True),
+                                  ("a" + 10 * "b", False), (12 * "b", False)):
+                with self.subTest(name, maps=text):
+                    left = iter(text)
 
                     def scripted(this):
-                        this._stoner_scale = next(left)
-                        this.scf_capped_iterations += this._stoner_scale != 1.0
-                        return this._stoner_scale
+                        this._stoner_last = above if next(left) == "a" else below
+                        return update(this)
 
-                    s, gi = self._dimer(IterationMax=3, flex_stoner_cap=0.9, **extra)
+                    s, gi = self._dimer(IterationMax=len(text), EPS=14, flex_stoner_cap=0.9,
+                                        **extra)
                     with mock.patch.object(FLEX, "_update_stoner_scale", scripted), \
                             self._messages() as out:
                         s.solve(gi, self.d)
                     self.assertFalse(s.scf_converged)
-                    self.assertEqual(sum("closer to 1" in m for m in out), int(advised))
+                    self.assertEqual(s.scf_iterations, len(text))
+                    self.assertEqual(sum("near the end" in m for m in out), int(advised))
 
     def test_pole_warning_of_a_scaled_run(self):
         for cap, text in ((0.9, "scaled by flex_stoner_cap"), (None, "is built on that")):
@@ -399,6 +403,19 @@ class TestLoop(_Base):
                 s.max_iter = 0
                 s.solve(gi, self.d)
                 self.assertEqual((s._stoner_scale, s.scf_capped_iterations), (1.0, 0))
+                self.assertIsNone(s._maps_since_scaled)
+
+    def test_solve_after_a_settled_one(self):
+        for name, extra in _PATHS.items():
+            with self.subTest(name):
+                s, gi = self._dimer(flex_stoner_cap=0.4, **extra)
+                s.solve(gi, self.d)
+                self.assertTrue(s._stoner_cap_settled)
+                s.max_iter = 1
+                with self._messages() as out:
+                    s.solve(gi, self.d)
+                self.assertFalse(s._stoner_cap_settled)
+                self.assertEqual(sum("near the end" in m for m in out), 1)
 
 
 @requires_cuda

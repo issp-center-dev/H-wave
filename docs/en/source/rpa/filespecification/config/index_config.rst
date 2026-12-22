@@ -1265,20 +1265,29 @@ that has no effect under the current settings.
   without the option.
 
   ``0.98`` is a good first choice, together with
-  ``mixing_scheme = "anderson"``. The run counts as converged only when the
-  convergence criterion is met with the full interaction (with
-  ``flex_hartree_fock = true``, in all three consecutive steps). If the
-  self-energy settles while the interaction is still scaled, the run stops
-  with a WARNING and ``converged = false``. The iterations can also keep
-  switching between the scaled and the full interaction until
-  ``IterationMax``. In both cases the value is too low (the Stoner factor of
-  the solution lies above it or close to it), and one closer to 1 may reach
-  the solution, or there is no solution below the pole.
+  ``mixing_scheme = "anderson"``. The value must lie above the Stoner factor
+  of the solution, so a value close to 1 also covers solutions near the pole;
+  in return, the enhancement :math:`1/(1 - \lambda)` of the ladders in a scaled
+  iteration grows as the value approaches 1 (a factor of 50 at ``0.98``).
 
-  When the last iteration of a run was still scaled, ``sigma`` and ``green``
-  belong to the scaled interaction, not to the model, and should not be used
-  as results. The susceptibilities are always written for the full
-  interaction.
+  The run counts as converged only when the convergence criterion is met with
+  the full interaction (with ``flex_hartree_fock = true``, in all three
+  consecutive steps). It can fail to get there in two ways:
+
+  - The self-energy settles while the interaction is still scaled. The run
+    then stops with a WARNING and ``converged = false``. Either the value is
+    too low (the Stoner factor of the solution lies above it or close to it),
+    and one closer to 1, such as ``0.995``, may reach the solution, or there
+    is no solution below the pole.
+  - The iterations still switch between the scaled and the full interaction
+    near ``IterationMax``. A WARNING says so. Besides a value closer to 1, a
+    larger ``IterationMax``, a smaller ``Mix`` or Anderson mixing may help;
+    there may also be no solution below the pole.
+
+  When the last iteration of a run was still scaled, none of its results
+  should be used: ``sigma`` and ``green`` belong to the scaled interaction,
+  and the susceptibilities, which are always written for the full
+  interaction, are past the RPA pole.
 
   Not supported with ``longitudinal_bond_channels = true``.
 

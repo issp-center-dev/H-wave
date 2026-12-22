@@ -290,8 +290,8 @@ Stoner 因子が 1 以上になる場合は、\ ``flex_stoner_cap = 0.98``\ で�
 減ることがよくあります。収束した解が非因果的で
 物理的でないこともあるため、\ :ref:`flex_causality`\ にある WARNING が
 出ていないことも確認してください。``IterationMax``\ ・
-``Mix``\ ・``EPS``\ ・``mixing_scheme``\ ・``anderson_depth``\ の全パラメータ
-表は :ref:`flex_params`\ を参照してください。
+``Mix``\ ・``EPS``\ ・``mixing_scheme``\ ・``anderson_depth``\ ・
+``flex_stoner_cap``\ の全パラメータ表は :ref:`flex_params`\ を参照してください。
 
 ``calc_scheme = "auto"``\ が混成模型・FLEX計算を\ ``general``\ に昇格させる
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -2242,7 +2242,7 @@ class FLEX(RPA):
         # and the context of a failed chemical-potential search
         self._scf_monitor = _diag.ScfMonitor(logger)
         self._stoner_scale, self.scf_capped_iterations = 1.0, 0
-        self._stoner_cap_settled = False
+        self._stoner_cap_settled, self._maps_since_scaled = False, None
         for iteration in range(self.max_iter):
             logger.info("FLEX iteration {}/{}".format(iteration + 1, self.max_iter))
             # set again by this iteration's Stoner factors: a stale bubble
@@ -3420,7 +3420,7 @@ class FLEX(RPA):
                 "eig[-chibar C] (charge) (q, i nu = 0)")
             self._scf_monitor.context_label = "RPA pole indicator (final map)"
         self._stoner_scale, self.scf_capped_iterations = 1.0, 0
-        self._stoner_cap_settled = False
+        self._stoner_cap_settled, self._maps_since_scaled = False, None
         converged = False
         n_iter_done = 0
         chi0q_out = chi_s = chi_c = None
@@ -5686,6 +5686,7 @@ class FLEX(RPA):
     #: how many maps of the last solve ran on a scaled interaction (#428)
     scf_capped_iterations = 0
     _stoner_cap_settled = False  # the last run stopped on a scaled map
+    _maps_since_scaled = None    # maps after the last scaled one; None: none was scaled
 
     def _update_stoner_scale(self):
         """The factor that multiplies the interaction in the RPA ladders of
@@ -5699,6 +5700,8 @@ class FLEX(RPA):
         self._stoner_scale = 1.0
         if self.flex_stoner_cap is None:
             return 1.0
+        if self._maps_since_scaled is not None:
+            self._maps_since_scaled += 1
         lams = [e[0] for e in (self._stoner_last or {}).values() if np.isfinite(e[0])]
         if not lams:
             logger.warning("flex_stoner_cap: the Stoner factor of this iteration could not "
@@ -5708,22 +5711,23 @@ class FLEX(RPA):
         if lam >= 1.0:
             self._stoner_scale = self.flex_stoner_cap / lam
             self.scf_capped_iterations += 1
+            self._maps_since_scaled = 0
             logger.info("  flex_stoner_cap: Stoner factor {:.4g} >= 1, interaction of the "
                         "ladders scaled by {:.4g}".format(lam, self._stoner_scale))
         return self._stoner_scale
 
-    #: what to do about a run that flex_stoner_cap keeps from converging
-    _STONER_CAP_ADVICE = (
-        "Either flex_stoner_cap = %g is too low (the Stoner factor of the solution lies above "
-        "it or close to it), and a value closer to 1 may reach the solution, or there is no "
-        "solution below the RPA pole at these parameters.")
+    #: a run that ends within this many maps of a scaled one still crosses the pole
+    _STONER_CAP_RECENT = 10
 
     def _warn_stoner_cap_settled(self, iteration):
         self._stoner_cap_settled = True
         logger.warning(
             "FLEX iteration %d: the self-energy settled while flex_stoner_cap was still "
             "scaling the interaction (multiplied by %.4g). This is not a solution of the "
-            "model; the run stops and is reported as not converged. " + self._STONER_CAP_ADVICE,
+            "model; the run stops and is reported as not converged. "
+            "Either flex_stoner_cap = %g is too low (the Stoner factor of the solution lies "
+            "above it or close to it), and a value closer to 1 may reach the solution, or "
+            "there is no solution below the RPA pole at these parameters.",
             iteration, self._stoner_scale, self.flex_stoner_cap)
 
     def _log_stoner_cap_summary(self, n_iter, converged):
@@ -5731,11 +5735,15 @@ class FLEX(RPA):
             return
         logger.info("flex_stoner_cap: the interaction was scaled in {} of {} iterations".format(
             self.scf_capped_iterations, n_iter))
-        if not (converged or self._stoner_cap_settled) and 2 * self.scf_capped_iterations > n_iter:
-            # e.g. iterates that keep crossing the pole
+        recent = (self._maps_since_scaled is not None
+                  and self._maps_since_scaled < self._STONER_CAP_RECENT)
+        if recent and not (converged or self._stoner_cap_settled):
             logger.warning(
-                "flex_stoner_cap: the run did not converge and the interaction was scaled in "
-                "%d of its %d iterations. " + self._STONER_CAP_ADVICE,
+                "flex_stoner_cap: the run did not converge, and its iterates were still "
+                "crossing the RPA pole near the end (interaction scaled in %d of %d "
+                "iterations). A larger IterationMax, a smaller Mix, mixing_scheme = "
+                "\"anderson\" or a flex_stoner_cap closer to 1 than %g may reach the solution; "
+                "there may also be no solution below the pole at these parameters.",
                 self.scf_capped_iterations, n_iter, self.flex_stoner_cap)
         if self._stoner_scale != 1.0:
             logger.warning(

@@ -290,7 +290,8 @@ iterations, ``flex_stoner_cap = 0.98`` often shortens the run. A converged
 solution can still be non-causal and therefore not
 physical; check for the WARNING described in :ref:`flex_causality`.
 See :ref:`flex_params` for the full parameter table
-(``IterationMax``, ``Mix``, ``EPS``, ``mixing_scheme``, ``anderson_depth``).
+(``IterationMax``, ``Mix``, ``EPS``, ``mixing_scheme``, ``anderson_depth``,
+``flex_stoner_cap``).
 
 ``calc_scheme = "auto"`` promotes hybridised/FLEX runs to ``general``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
