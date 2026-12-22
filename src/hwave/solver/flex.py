@@ -737,7 +737,8 @@ class FLEX(RPA):
         if sub is not None:
             raise ValueError(
                 "[mode.param] a sublattice (SubShape={}) is not supported with flex_hartree_fock / "
-                "longitudinal_bond_channels; run with SubShape = [1, 1, 1]".format(sub))
+                "longitudinal_bond_channels; run with SubShape = [1, 1, 1] (as many entries "
+                "as CellShape)".format(sub))
         # step 3: gate-HF coupling
         if gate_on and not hf_on:
             raise ValueError(
@@ -882,7 +883,8 @@ class FLEX(RPA):
         """The sublattice of the raw ``[mode.param]`` table as a string for
         the refusals, or None when the lattice is not folded. An omitted
         ``SubShape`` is resolved as ``Lattice`` resolves it, to ``CellShape``
-        (issue #427). A shape ``Lattice`` refuses is left to it."""
+        (issue #427). It only tells a folded shape from an unfolded one;
+        whether the shape is valid is checked by ``Lattice``."""
         written = "SubShape" in param
         sub = param.get("SubShape" if written else "CellShape", None)
         sub = list(sub) if isinstance(sub, (list, tuple)) else [sub]
@@ -911,7 +913,7 @@ class FLEX(RPA):
         if sub is not None:
             raise ValueError(
                 H + "; it does not support a sublattice (SubShape={}). Run with "
-                "SubShape = [1, 1, 1].".format(sub))
+                "SubShape = [1, 1, 1] (as many entries as CellShape).".format(sub))
         if _bk.as_bool(param.get("gpu", False)):
             raise ValueError(
                 H + "; it does not run on the GPU backend in this version (gpu = true). "

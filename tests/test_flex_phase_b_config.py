@@ -326,6 +326,18 @@ class TestPhaseBConfig(unittest.TestCase):
                     _build(dict(keys, CellShape=[2, 2, 1], SubShape=None))
                 self.assertIn("omitted", str(omitted.exception))
                 self.assertIn("SubShape = [1, 1, 1]", str(omitted.exception))
+                # the IR basis has a refusal of its own
+                for e in (written, omitted):
+                    self.assertEqual("matsubara_basis" in str(e.exception),
+                                     "matsubara_basis" in keys)
+
+    def test_a_fold_along_any_axis_is_refused(self):
+        for shapes in ({"CellShape": [1, 4, 1], "SubShape": None},
+                       {"CellShape": [1, 1, 4], "SubShape": None},
+                       {"SubShape": [1, 2, 1]}):
+            with self.subTest(shapes=shapes):
+                with self.assertRaisesRegex(ValueError, "sublattice.*SubShape"):
+                    _build(dict(shapes, flex_hartree_fock=True))
 
     def test_a_subshape_that_does_not_fold_is_accepted(self):
         for shapes in ({"CellShape": [4, 4], "SubShape": [1, 1]},
