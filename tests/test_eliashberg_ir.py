@@ -12,6 +12,7 @@ import unittest
 
 import numpy as np
 import pytest
+from tests.gpu_requirement import gpu_or_skip
 
 # Import-safe under BOTH pytest and unittest discovery (the CI runs
 # `unittest discover`, where pytest.importorskip at module level would turn
@@ -257,11 +258,7 @@ def test_solve_dynamic_rejects_unknown_basis(flex_outdir):
 def test_solve_dynamic_ir_gpu_matches_cpu(flex_outdir):
     """The IR kernel is xp-dispatched (transform matmuls + einsums); gpu=true
     must reproduce the CPU IR lambda."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
     from hwave.solver.eliashberg import dynamic as ed
     lam_cpu = ed.solve_dynamic(_eliashberg_input(
         flex_outdir, extra={"matsubara_basis": "ir"}))
@@ -458,11 +455,7 @@ def test_solve_dynamic_ir_gpu_matches_cpu_offsite(flex_outdir_offsite):
     """gpu=true with a NONZERO instantaneous vertex: exercises the device
     handling of the V_inst split (the pure-CoulombIntra GPU test cannot --
     there V_inst cancels exactly)."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
     from hwave.solver.eliashberg import dynamic as ed
     lam_cpu = ed.solve_dynamic(_offsite_input(
         flex_outdir_offsite, extra={"matsubara_basis": "ir"}))

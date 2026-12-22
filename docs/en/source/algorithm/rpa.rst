@@ -1033,7 +1033,11 @@ dropped; with it the theory is exact at first order in every coupling,
 run reproduces the paramagnetic UHFk fixed point. A user mean field
 (``trans_mod`` / ``green_init``) is not folded into the band: the band stays
 the bare transfer and the mean field becomes the initial static self-energy
-:math:`\Delta H = H_{\rm mod} - H_0`, so it is never counted twice. The
+:math:`\Delta H = H_{\rm mod} - H_0`, so it is never counted twice. (An
+interaction already contained in the bare band is a different matter: the
+optional correction ``flex_hf_double_counting`` subtracts a Hartree-Fock
+reference from :math:`\Sigma_{\rm HF}`, see
+:ref:`flex_hf_double_counting_tutorial`.) The
 self-consistency is accepted when three residuals -- of the total
 self-energy, of the Green function and of the split components -- all fall
 below ``EPS`` for three consecutive iterations (the iteration log prints
@@ -1121,12 +1125,15 @@ a run with ``flex_hartree_fock = true``; a legacy archive is converted with
 ``hwave_sigma_split`` (``--zero-static``, ``--static static.npz`` or, for a
 UHFk mean field, ``--uhfk-trans-mod trans_mod.npz --bare-transfer
 transfer.dat``). Domain of this version: spin-free general scheme, uniform
-Matsubara grid, CPU, no sublattice, no external field, real off-site
+Matsubara grid (CPU or GPU), no sublattice, no external field, real off-site
 coefficients, off-site ``Exchange`` and ``PairHop`` only with
 ``longitudinal_bond_channels = true``; the estimated peak
 memory of the whole solve is checked against
 ``longitudinal_bond_memory_cap_gb`` and the frequency batch is chosen to fit
-it.
+it. Without the bond channels, ``flex_hartree_fock = true`` also runs on
+the sparse-ir basis (``matsubara_basis = "ir"``; on that basis on the CPU
+only, while on the uniform grid both paths also run on the GPU); see
+:ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>`.
 
 .. _flex_spin_orbital:
 
@@ -1262,7 +1269,8 @@ non-spin-orbital bond FLEX of :ref:`flex_bond_hf` (self-energy times the
 unit matrix in spin; the susceptibility projects onto its charge,
 longitudinal and transverse spin channels). The run, its keys, its memory
 and its outputs are described in :ref:`flex_so_bond_tutorial`; in this
-version it runs on the CPU and writes ``chi0q``/``chiq`` as the channel-0
+version it runs on the CPU or, with ``gpu = true``, on the GPU
+(:ref:`flex_so_bond_gpu`), and writes ``chi0q``/``chiq`` as the channel-0
 blocks of the last SCF iteration; with ``longitudinal_bond_output_full =
 true`` it also writes the spin-orbital bond archive of the final Green
 function (:ref:`flex_so_bond_archive`). ``hwave_sc`` reads its

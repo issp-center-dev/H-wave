@@ -103,6 +103,66 @@ def _same_file_key(path):
     return os.path.realpath(path).casefold()
 
 
+def check_spin_flip_with_fixed_sz(trans_abs, norb):
+    """Reject one-body spin-flip terms in 2Sz-fixed mode.
+
+    Such terms genuinely break Sz conservation, so a fixed 2Sz is
+    ill-defined.  Numerical noise must not abort the run: cross-spin
+    entries are compared against the overall transfer scale (Wannier
+    transfers carry ~1e-14 cross-spin residues, and a k-sum amplifies
+    them past any absolute epsilon), so entries below 1e-8 of the scale
+    are treated as zero (and masked by the block structure downstream).
+
+    Parameters
+    ----------
+    trans_abs : ndarray, shape (2*norb, 2*norb)
+        Non-negative magnitudes of the one-body terms in spin-block
+        order (possibly summed over k).
+    norb : int
+        Number of orbitals per spin sector.
+
+    Raises
+    ------
+    ValueError
+        If a cross-spin entry exceeds 1e-8 of the largest entry.
+    """
+    scale = trans_abs.max() if trans_abs.size > 0 else 0.0
+    if scale <= 0.0:
+        return
+    cross = max(trans_abs[:norb, norb:].max(initial=0.0),
+                trans_abs[norb:, :norb].max(initial=0.0))
+    if cross > 1.0e-8 * scale:
+        msg = ("2Sz-fixed mode is incompatible with spin-flip one-body "
+               "terms: Sz is not conserved, so a fixed 2Sz is "
+               "ill-defined. Use the Sz-free mode (omit 2Sz) for such "
+               "systems.")
+        logger.error(msg)
+        raise ValueError(msg)
+    if cross > 0.0:
+        # nonzero but below the noise threshold: masked, not fatal --
+        # say so, in case it is a deliberately weak physical term
+        logger.warning(
+            "2Sz-fixed mode: cross-spin one-body entries up to {:.3e} "
+            "({:.1e} relative to the transfer scale) are below the "
+            "noise threshold (1e-8) and are ignored. If they are "
+            "physical (e.g. weak spin-orbit coupling), use the Sz-free "
+            "mode.".format(cross, cross / scale))
+
+
+#: the default ``[mode.param]`` values of every solver (``solver_base``);
+#: code outside the solvers that needs one of them reads it from here
+PARAM_DEFAULTS = {
+    "Nsite":  0,
+    "Ncond":  0,
+    "2Sz":    None,
+    "Mix":    0.5,
+    "EPS":    6,
+    "IterationMax": 20000,
+    "RndSeed": 1234,
+    "T":      0.0,
+    "ene_cutoff": 1.0e+2,
+}
+
 class solver_base():
     """Base solver class for Hartree-Fock calculations.
     
@@ -143,17 +203,7 @@ class solver_base():
         self.threshold = 1.0e-12  # cutoff on elements of green function
 
         # default values
-        para_init = CaseInsensitiveDict({
-            "Nsite":  0,
-            "Ncond":  0,
-            "2Sz":    None,
-            "Mix":    0.5,
-            "EPS":    6,
-            "IterationMax": 20000,
-            "RndSeed": 1234,
-            "T":      0.0,
-            "ene_cutoff": 1.0e+2,
-        })
+        para_init = CaseInsensitiveDict(PARAM_DEFAULTS)
 
         range_list = {
             "T":     [ 0, None ],
@@ -388,49 +438,9 @@ class solver_base():
         return ret
 
     def _check_spin_flip_with_fixed_sz(self, trans_abs, norb):
-        """Reject one-body spin-flip terms in 2Sz-fixed mode.
-
-        Such terms genuinely break Sz conservation, so a fixed 2Sz is
-        ill-defined.  Numerical noise must not abort the run: cross-spin
-        entries are compared against the overall transfer scale (Wannier
-        transfers carry ~1e-14 cross-spin residues, and a k-sum amplifies
-        them past any absolute epsilon), so entries below 1e-8 of the scale
-        are treated as zero (and masked by the block structure downstream).
-
-        Parameters
-        ----------
-        trans_abs : ndarray, shape (2*norb, 2*norb)
-            Non-negative magnitudes of the one-body terms in spin-block
-            order (possibly summed over k).
-        norb : int
-            Number of orbitals per spin sector.
-
-        Raises
-        ------
-        ValueError
-            If a cross-spin entry exceeds 1e-8 of the largest entry.
-        """
-        scale = trans_abs.max() if trans_abs.size > 0 else 0.0
-        if scale <= 0.0:
-            return
-        cross = max(trans_abs[:norb, norb:].max(initial=0.0),
-                    trans_abs[norb:, :norb].max(initial=0.0))
-        if cross > 1.0e-8 * scale:
-            msg = ("2Sz-fixed mode is incompatible with spin-flip one-body "
-                   "terms: Sz is not conserved, so a fixed 2Sz is "
-                   "ill-defined. Use the Sz-free mode (omit 2Sz) for such "
-                   "systems.")
-            logger.error(msg)
-            raise ValueError(msg)
-        if cross > 0.0:
-            # nonzero but below the noise threshold: masked, not fatal --
-            # say so, in case it is a deliberately weak physical term
-            logger.warning(
-                "2Sz-fixed mode: cross-spin one-body entries up to {:.3e} "
-                "({:.1e} relative to the transfer scale) are below the "
-                "noise threshold (1e-8) and are ignored. If they are "
-                "physical (e.g. weak spin-orbit coupling), use the Sz-free "
-                "mode.".format(cross, cross / scale))
+        """Reject one-body spin-flip terms in 2Sz-fixed mode: see
+        :func:`check_spin_flip_with_fixed_sz`."""
+        check_spin_flip_with_fixed_sz(trans_abs, norb)
 
     def solve(self, path_to_output):
         """Solve the Hartree-Fock equations.
@@ -503,23 +513,11 @@ class solver_base():
 
         Called by ``qlms.run`` before the SCF starts and again at the start
         of ``save_results``, so direct callers of the solver are covered."""
-        name = scf_status_file_name(info_outputfile)
-        if name == "":
-            return
         if print_check is None:
             print_check = getattr(self, "info_log", {}).get("print_check")
-        path_to_output = info_outputfile.get("path_to_output", "output")
-        target = _same_file_key(os.path.join(path_to_output, name))
-        artifacts = list(self._output_artifacts(info_outputfile))
-        if isinstance(print_check, str):
-            artifacts.append(("[log] print_check",
-                              os.path.join(path_to_output, print_check)))
-        for label, path in artifacts:
-            if _same_file_key(path) == target:
-                raise ValueError(
-                    "[file.output] scf_status = {!r} is the same file as the "
-                    "output of {} ({}); choose another name, or \"\" to "
-                    "disable the status file".format(name, label, path))
+        check_scf_status_path(info_outputfile,
+                              self._output_artifacts(info_outputfile),
+                              print_check)
 
     def _save_scf_status(self, info_outputfile, solver_name, residual_definition):
         """Write the convergence status file (format version 1) and report
@@ -548,35 +546,14 @@ class solver_base():
         returned: there is no result to write besides the status itself.
         """
         file_name = scf_status_file_name(info_outputfile)
-        iterations = int(self.scf_iterations)
-        iteration_max = int(self.param_mod["IterationMax"])
-        residual = float(self.scf_residual)
-        note = ""
-        if iteration_max < 0:
-            note = "IterationMax {} treated as 0".format(iteration_max)
-        elif iterations == 0:
-            note = "no SCF step performed"
-        elif not math.isfinite(residual):
-            residual = float("nan")
-            note = "residual not finite after step {}".format(iterations)
-        converged = bool(self.scf_converged) and math.isfinite(residual)
-        if file_name != "":
-            rows = (
-                ("format_version", "1"),
-                ("solver", solver_name),
-                ("converged", "true" if converged else "false"),
-                ("residual", repr(residual)),
-                ("eps", repr(float(self.param_mod["eps"]))),
-                ("iterations", str(iterations)),
-                ("iteration_max", str(max(iteration_max, 0))),
-                ("residual_definition", residual_definition),
-                ("note", note),
-            )
-            path = os.path.join(info_outputfile["path_to_output"], file_name)
-            with open(path, "w") as fw:
-                fw.write("".join("{} = {}\n".format(k, v) for k, v in rows))
-            logger.info("save_results: save convergence status in file {}".format(path))
+        iterations = write_scf_status(
+            info_outputfile, solver_name=solver_name,
+            converged=self.scf_converged, residual=self.scf_residual,
+            eps=float(self.param_mod["eps"]), iterations=int(self.scf_iterations),
+            iteration_max=int(self.param_mod["IterationMax"]),
+            residual_definition=residual_definition)
         if iterations == 0:
+            iteration_max = int(self.param_mod["IterationMax"])
             if file_name != "":
                 rest = "no result file other than {} is written".format(file_name)
             else:
@@ -585,3 +562,74 @@ class solver_base():
                            .format(iteration_max, rest))
             return False
         return True
+
+
+def check_scf_status_path(info_outputfile, artifacts, print_check=None):
+    """Raise ValueError when ``[file.output] scf_status`` is not a string, or
+    names the same file (``_same_file_key``) as one of ``artifacts``
+    (``[(label, path)]``) or as the ``print_check`` file. ``""`` returns at
+    once."""
+    name = scf_status_file_name(info_outputfile)
+    if name == "":
+        return
+    path_to_output = info_outputfile.get("path_to_output", "output")
+    target = _same_file_key(os.path.join(path_to_output, name))
+    artifacts = list(artifacts)
+    if isinstance(print_check, str):
+        artifacts.append(("[log] print_check",
+                          os.path.join(path_to_output, print_check)))
+    for label, path in artifacts:
+        if _same_file_key(path) == target:
+            raise ValueError(
+                "[file.output] scf_status = {!r} is the same file as the "
+                "output of {} ({}); choose another name, or \"\" to "
+                "disable the status file".format(name, label, path))
+
+
+def write_scf_status(info_outputfile, *, solver_name, converged, residual, eps,
+                     iterations, iteration_max, residual_definition,
+                     sigma_max_im_eigenvalue=None, log=logger):
+    """Write the convergence status file (format version 1), unless
+    ``[file.output] scf_status`` is ``""``; returns the number of steps.
+
+    A negative ``iteration_max`` (only reachable with relaxed parameter
+    checks) runs no step and is written as ``iteration_max = 0`` with the
+    note ``IterationMax <value> treated as 0``. Zero steps give the note
+    ``no SCF step performed``; a non-finite residual is written as ``nan``
+    with the note ``residual not finite after step <iterations>`` and forces
+    ``converged = false``. ``sigma_max_im_eigenvalue`` (FLEX, after at least
+    one step) is written as a last, additional row; without it the row is
+    absent. See ``solver_base._save_scf_status`` for the invariants of the
+    format. Messages go to ``log``."""
+    file_name = scf_status_file_name(info_outputfile)
+    iterations = int(iterations)
+    iteration_max = int(iteration_max)
+    residual = float(residual)
+    note = ""
+    if iteration_max < 0:
+        note = "IterationMax {} treated as 0".format(iteration_max)
+    elif iterations == 0:
+        note = "no SCF step performed"
+    elif not math.isfinite(residual):
+        residual = float("nan")
+        note = "residual not finite after step {}".format(iterations)
+    converged = bool(converged) and math.isfinite(residual)
+    if file_name != "":
+        rows = (
+            ("format_version", "1"),
+            ("solver", solver_name),
+            ("converged", "true" if converged else "false"),
+            ("residual", repr(residual)),
+            ("eps", repr(float(eps))),
+            ("iterations", str(iterations)),
+            ("iteration_max", str(max(iteration_max, 0))),
+            ("residual_definition", residual_definition),
+            ("note", note),
+        )
+        if sigma_max_im_eigenvalue is not None:
+            rows += (("sigma_max_im_eigenvalue", repr(float(sigma_max_im_eigenvalue))),)
+        path = os.path.join(info_outputfile["path_to_output"], file_name)
+        with open(path, "w") as fw:
+            fw.write("".join("{} = {}\n".format(k, v) for k, v in rows))
+        log.info("save_results: save convergence status in file {}".format(path))
+    return iterations

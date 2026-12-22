@@ -270,6 +270,13 @@ this subsection belongs to the ``[mode.param]`` table:
   slightly higher temperature (``[file.input] sigma_init``). A cold
   start at the lowest temperature of a sweep can fail where the
   descending ladder converges.
+- **Check that the solution is causal.** The loop can converge to a
+  self-energy with a positive eigenvalue of
+  :math:`[\Sigma(i\omega_n) - \Sigma(i\omega_n)^\dagger]/2i` at
+  :math:`\omega_n > 0`, which is not a physical solution. The run then logs
+  a WARNING ``FLEX: the final self-energy is not causal``, and
+  ``sigma_max_im_eigenvalue`` in ``scf_status.dat`` is positive beyond
+  rounding (see :ref:`flex_causality`, also for the remedies).
 - **Cross-check an Anderson-mixing result by a linear recomputation.**
   Anderson mixing has been observed to land on an unphysical fixed
   point -- one whose pairing eigenvalue saturates instead of growing --
@@ -393,7 +400,10 @@ A single orbital at the origin.
 .. literalinclude:: ../sample/1orb/transfer.dat
 
 Nearest-neighbor (:math:`t = 1.0`) and next-nearest-neighbor
-(:math:`t' = 0.5`) hopping on the square lattice.
+(:math:`t' = 0.5`) hopping on the square lattice. FLEX applies the same
+checks to the Transfer and Extern files as RPA (non-finite coefficients are
+refused, and for Extern the orbital indices, the header and Hermiticity are
+checked); see :doc:`/rpa/filespecification/inputfiles/interaction`.
 
 **On-site interaction** (``coulombintra.dat``):
 
@@ -432,8 +442,9 @@ The output log shows the SCF convergence:
 Results
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-After convergence, the solver produces the following output files
-in the ``output`` directory:
+The solver produces the following output files in the ``output``
+directory (``scf_status.dat`` is written also when the loop did not
+converge):
 
 - ``chi0q.npz``: Bare susceptibility :math:`\chi_0(\mathbf{q}, i\nu_m)`
 - ``chiq_s.npz``: Spin susceptibility :math:`\chi_s(\mathbf{q}, i\nu_m)`
@@ -442,7 +453,10 @@ in the ``output`` directory:
 - ``sigma.npz``: Self-energy :math:`\Sigma(\mathbf{k}, i\omega_n)` (with
   ``flex_hartree_fock = true`` also its two components ``sigma_static`` and
   ``sigma_fluct``, the marker ``sigma_convention = "split"`` and the
-  convergence provenance; see :ref:`flex_bond_hf_tutorial`). Under
+  convergence provenance; see :ref:`flex_bond_hf_tutorial`, and
+  :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>` for the files of such a run on the IR basis; with a
+  double-counting correction also the four members of
+  :ref:`flex_hf_double_counting_tutorial`). Under
   ``calc_scheme = "general"`` it also records ``flex_second_order`` and
   ``flex_second_order_schema``.
 - ``green.npz``: Dressed Green's function :math:`G(\mathbf{k}, i\omega_n)`
@@ -450,6 +464,10 @@ in the ``output`` directory:
   "general"``)
 - ``energy.dat``: Text file with the particle number ``NCond``, spin
   ``Sz``, and the converged ``ChemicalPotential`` :math:`\mu`.
+- ``scf_status.dat``: Convergence status of the SCF loop (whether it
+  converged, the last residual, ``eps``, the number of steps), also when
+  not converged, and whether the final self-energy is causal
+  (:ref:`flex_causality`); see :ref:`subsec:scf_status_flex.dat`.
 
 .. note::
 
@@ -568,9 +586,12 @@ eig[-chibar C] (charge) (q, i nu = 0)`` (see :ref:`bond_rpa_pole`); on the
 other iterations its conditioning guard line plays this role.
 
 How to read it: :math:`\lambda \ge 1` means that the channel's sum is
-statically unstable for that bubble. A converged FLEX solution stays below 1,
+statically unstable for that bubble. A physical FLEX solution stays below 1,
 and the distance from 1 tells how close the run is to the instability. A
 cold start may begin above 1 and recover (the sample above starts at 1.056).
+A numerically converged solution can also end above 1 (for example at a
+fixed chemical potential); the run then warns and marks its outputs, see
+:ref:`the final iterate past the pole <flex_onsite_rpa_pole>` below.
 For choosing the step of a warm-started U scan, a rough heuristic: the first
 map uses the new U with the previous self-energy, so if the previous run
 ended at :math:`\lambda` the first value is about
@@ -588,6 +609,62 @@ If some channel stays at :math:`\lambda \ge 1` for three iterations in a row
 while :math:`|d\Sigma|/|\Sigma| \ge 0.5`, or the step is not finite, the log
 warns once (``FLEX iteration N looks divergent: ...``). The warning does not
 stop the run.
+
+.. _flex_onsite_rpa_pole:
+
+**The final iterate past the static RPA pole.** The value of the FINAL
+iteration decides whether the result is past the pole of its channel
+(:math:`\lambda \ge 1`): the archived ``chiq`` is dressed from that
+iteration's bubble. A converged run (``converged = true`` in
+``scf_status.dat``) can end there, and its dressed susceptibility then
+describes no stable state. The on-site path (``longitudinal_bond_channels``
+off, with or without ``flex_hartree_fock``, spin-orbital runs included)
+then
+
+- logs ONE WARNING at the end of the SCF loop, naming the channel, the value
+  and q:
+
+  .. code-block:: text
+
+     FLEX (final iterate): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.228113 >= 1 at q = (0, 0, 0). Nothing refuses this state, so the run continues, ...
+
+- writes the keys ``rpa_past_pole``, ``rpa_pole_indicator_<channel>`` and
+  ``rpa_pole_q_<channel>`` of :ref:`bond_rpa_pole` (channels ``spin`` and
+  ``charge``, or ``spinful``) into the archives of the dressed
+  susceptibility only: ``chiq_s``, ``chiq_c`` and the combined ``chiq``
+  (a spin-orbital run writes its susceptibility, and so the keys, only when
+  ``[file.output] chiq`` is set). ``chi0q``, ``green``, ``sigma`` and
+  ``scf_status.dat`` do not carry them;
+- adds ``"rpa_past_pole": True`` to the dictionary ``hwave.qlms.run``
+  returns (also for a bond run past the pole).
+
+Below the pole that dictionary carries ``"rpa_past_pole": False`` when the
+check ran and every channel has a finite indicator (on-site and bond runs
+alike). The key is absent when the check did not run or is incomplete:
+``IterationMax = 0``, an IR bosonic axis without the :math:`i\nu = 0`
+node, an indicator that could not be computed, or a final bond map without
+indicators. Absence therefore never means "below the pole"; test
+``res.get("rpa_past_pole") is True`` rather than whether the key is
+present, since it is present (``False``) below the pole.
+
+When the final iterate has no static indicator, the run says so instead:
+a WARNING ``... could not be computed ...`` when its eigenvalues could not
+be obtained, or, on an IR bosonic axis without the :math:`i\nu = 0` node, a
+WARNING that the pole is not checked.
+
+Only the final iterate counts: an earlier iteration above 1 that recovers,
+such as the cold start above, is not reported. Nothing is refused and no
+number changes: ``scf_status.dat`` keeps its format and ``converged``
+keeps its meaning of numerical self-consistency. A run below the pole
+writes exactly the output files it wrote before (only the dictionary
+``hwave.qlms.run`` returns gains ``"rpa_past_pole": False``, as above).
+The value follows the rules of
+:ref:`bond_rpa_pole` (the same real-eigenvalue rule; among
+symmetry-equivalent maxima the lowest flat q index), so its q can differ
+from the Stoner line's when several q points tie. A ``hwave_sc`` run on
+these outputs (``chi0q_mode = "flex"``) carries the same keys (see
+:ref:`bond_rpa_pole`). The plain RPA solver (``mode = "RPA"``) has no such
+check.
 
 A diverged self-energy usually ends the run in the chemical-potential
 search, because :math:`N(\mu)` no longer behaves like a particle number. A
@@ -639,7 +716,7 @@ search starts.
 
 .. _bond_rpa_pole:
 
-The static RPA pole of the bond-resolved paths
+The static RPA pole (bond and on-site paths)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The bond-resolved paths dress the bond bubble :math:`\bar\chi` with the
@@ -671,8 +748,9 @@ that is :math:`\mathrm{eig}(\bar\chi S)` for spin,
 equals the on-site FLEX Stoner factor. The pole is at
 :math:`\lambda_{\mathrm{RPA}} = 1`; the run is past it when
 :math:`\lambda_{\mathrm{RPA}} \ge 1`. :math:`\mathbf{q}` is in units of the
-reciprocal lattice vectors; among symmetry-equivalent maxima the lowest flat
-q index is reported.
+reciprocal vectors of the lattice the run is solved on (the ``CellShape /
+SubShape`` grid, the supercell when ``SubShape`` is not 1); among
+symmetry-equivalent maxima the lowest flat q index is reported.
 
 - **INFO.** The indicator is always logged at INFO level. ``hwave_sc``
   writes ``RPA pole indicator max_q eig[-sign chibar W](q, i nu = 0): spin
@@ -703,7 +781,7 @@ q index is reported.
   of them. The run completes unchanged, and that channel gets no pole
   provenance keys.
 - **Provenance, written only past the pole.** A run below the pole writes
-  exactly the outputs it wrote before. Past the pole:
+  exactly the output files it wrote before. Past the pole:
 
   .. list-table::
      :header-rows: 1
@@ -743,6 +821,87 @@ q index is reported.
     (:math:`\mu = \lambda / (1 - \lambda)`) as
     :math:`\lambda = \mu / (1 + \mu)`.
 
+  The on-site paths (no bond channels) use the same keys, without a
+  prefix, with :math:`\bar\chi = \chi_0` the on-site bubble and the
+  vertices of :ref:`flex_stoner_divergence`:
+
+  - on-site FLEX, for its final iterate, in the dressed-susceptibility
+    archives ``chiq_s``, ``chiq_c`` and ``chiq``
+    (:ref:`the final iterate past the pole <flex_onsite_rpa_pole>`);
+  - ``hwave_sc`` without ``bond_channels`` on FLEX archives
+    (``chi0q_mode = "flex"``), dynamic and static: ``eigenvalue.dat``
+    (``# key=value`` lines on the dynamic path that is not spin-orbital,
+    ``# key = value`` lines otherwise), ``gap_dynamic.npz`` (dynamic) and,
+    spin-orbital static, ``gap.npz``. The ``gap.dat`` of a static run that is
+    not spin-orbital is unchanged. The run reports the keys FLEX recorded
+    in the chiq archive. It also computes the indicator itself: from the
+    archived dressed ``chiq_s`` / ``chiq_c`` and its own spin and charge
+    vertices, as for the bond archives above, or, spin-orbital, from the
+    archived bubble ``chi0q`` and the spinful vertex. Without recorded keys
+    the computed value is reported. An archive has no keys when it was
+    written before this check, but ALSO when a current FLEX run ended below
+    the pole; a ``hwave_sc`` run with an interaction other than the FLEX
+    run's can then report a pole from its computed value, with no
+    ``differs`` WARNING. With both, they are compared on the channels where
+    either value is positive: they agree when the values differ by at most
+    :math:`10^{-8}\max(1, |\lambda_{\mathrm{recorded}}|)` and q is the
+    same. A disagreement gets a WARNING ``... differs from the one the FLEX
+    run recorded ...`` naming both values (the usual cause is an
+    interaction other than the FLEX run's), and the recorded value is
+    reported. A channel the archive does not record but whose computed
+    value is past the pole is reported too, with a WARNING that the archive
+    did not record it. When ``chiq_s`` and ``chiq_c`` record different
+    keys, or only one of them has keys, a WARNING says so and their union is used, a channel recorded
+    differently taking the value that agrees with the computed one. A block
+    that is not the writer's (a channel other than ``spin`` / ``charge``,
+    or ``spinful`` on the spin-orbital path; an indicator without its q or
+    the reverse; ``rpa_past_pole`` not true; no indicator :math:`\ge 1`) is
+    ignored as a whole, with a WARNING ``... malformed ...``, and the value
+    is computed. A value computed from a
+    REDUCED (``calc_scheme = "reduced"``) multi-orbital archive can misstate
+    the charge indicator and its q: the archive has no off-density block,
+    whose slots then give 0. It cannot report a pole that is not there;
+  - the spin-orbital dynamic run with ``chi0q_mode = "calc"``, from its own
+    bare bubble.
+
+  The WARNING names the run: ``hwave_sc dynamic (chi0q_mode = flex, FLEX
+  archives)``, ``hwave_sc dynamic spin-orbital (chi0q_mode = flex|calc)``,
+  ``hwave_sc static (chi0q_mode = flex, FLEX archives)`` or ``hwave_sc
+  static spin-orbital (chi0q_mode = flex)``. ``hwave_sc`` with ``chi0q_mode
+  = "calc"`` or ``"load"`` (not spin-orbital dynamic) and the plain RPA
+  solver have no check.
+
+  ``hwave.results`` exposes the keys in ``meta`` as ``rpa_past_pole``
+  (True) and ``rpa_pole`` (``{channel: {"indicator": float, "q": (qx, qy,
+  qz)}}``):
+
+  - :func:`~hwave.results.read_pairing_eigenvalues`: every ``hwave_sc`` run
+    that has the check (bond and on-site);
+  - :func:`~hwave.results.read_pairing_gap`: from ``gap_dynamic.npz`` and
+    the spin-orbital ``gap.npz`` (not from ``gap.dat``); the gap file and the
+    eigenvalue file must agree;
+  - :func:`~hwave.results.read_spin_charge` for an on-site FLEX run (its
+    ``chiq_s`` and ``chiq_c`` must agree), and
+    :func:`~hwave.results.read_chiq` for a spin-orbital on-site FLEX run.
+
+  The prefixed keys of a bond FLEX archive (``longitudinal_bond_*``,
+  ``longitudinal_bond.npz``) are not read into ``meta``. Both keys are absent
+  below the pole and in outputs written before the check; ``read_scf_status``
+  does not report them. For example:
+
+  .. code-block:: python
+
+     import hwave.results as hr
+     ev = hr.read_pairing_eigenvalues("input.toml")
+     if ev.meta.get("rpa_past_pole", False):
+         for ch, e in ev.meta["rpa_pole"].items():
+             print(ch, e["indicator"], e["q"])    # q in [0, 1) per axis
+
+  q is given per axis as :math:`n_i / N_i \in [0, 1)` on the
+  ``CellShape / SubShape`` grid, in units of the reciprocal vectors of that
+  (super)cell, while :func:`~hwave.results.chi_peak` reports
+  :math:`[-1/2, 1/2)`: :math:`q = 0.75` here is :math:`-0.25` there.
+
 **Checking older outputs.** Outputs written before this check carry no
 indicator.
 
@@ -766,6 +925,11 @@ indicator.
   apart. A ``hwave_sc`` dynamic run on such an archive inherits its state.
 - A static ``hwave_sc`` bond run: ``eigenvalue.dat`` and ``gap.npz`` carry
   no susceptibility, so the run must be repeated with this version to know.
+- An on-site FLEX run: run ``hwave_sc`` with ``chi0q_mode = "flex"`` on its
+  archives (``frequency = "dynamic"`` or ``"static"``). Without recorded
+  keys it computes the indicator from the archived susceptibility (see
+  above) and writes the keys past the pole. ``hwave_sc`` outputs of an older
+  version must be recomputed the same way.
 
 .. _flex_bond_hf_tutorial:
 
@@ -778,11 +942,14 @@ self-energy of every interaction term to the FLEX loop, and
 fluctuation part on the bond-resolved pair basis so that the exchange
 crossing of an off-site ``CoulombInter`` / ``Hund`` / ``Ising`` enters
 self-consistently (see :ref:`flex_bond_hf` for the equations and the domain).
-Both are ``calc_scheme = "general"``, spin-free, uniform-grid options (with
+Both are ``calc_scheme = "general"``, spin-free options (with
 ``enable_spin_orbital = true`` the same keys select the spin-orbital FLEX of
 :ref:`flex_spin_orbital` and, with the bond channels, the CPU-only path of
 :ref:`flex_so_bond_tutorial`; the rest of this section is about the
-spin-free runs), and both run on the GPU (``gpu = true``, via CuPy) as well as on the CPU: on
+spin-free runs). The bond channels need the uniform Matsubara grid;
+``flex_hartree_fock = true`` without them also runs on the IR basis, on the
+CPU only (see :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>` below). On the uniform grid
+both run on the GPU (``gpu = true``, via CuPy) as well as on the CPU: on
 its own, ``flex_hartree_fock = true`` uses the ordinary FLEX GPU path (see
 the ``gpu`` option below); with ``longitudinal_bond_channels = true``
 (which requires ``flex_hartree_fock = true``) the bond bubble, the
@@ -828,6 +995,7 @@ lists the four bonds ``(+-1, 0, 0)``, ``(0, +-1, 0)``):
      T = 0.02
      filling = 0.35
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 2048
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -916,7 +1084,9 @@ FLEX is spin-free.
 ``flex_hartree_fock = true`` carries the split components and seeds a new
 run as stored (``[file.input] sigma_init``; only the projection of
 ``flex_sigma_hermitian_projection`` is applied, which changes a converged
-archive at rounding level). Remove (or comment
+archive at rounding level; when the two runs differ in
+``flex_hf_double_counting``, or in its reference, the static part is
+re-referenced, see :ref:`flex_hf_double_counting_tutorial`). Remove (or comment
 out) ``trans_mod`` and ``green_init`` from ``[file.input]`` in that case:
 the archive already contains the static part, and a mean field given at
 the same time is refused. A ``sigma.npz`` from a run without
@@ -943,7 +1113,7 @@ archive written without the projection (``flex_sigma_hermitian_projection
 = false``, or by a version without it) after a cold start past the bare
 Stoner instability may carry a slowly decaying remnant (about
 :math:`10^{-5}` was observed), which the symmetrization removes -- or the
-run may have CONVERGED, with no other signal, to a symmetry-broken,
+run may have CONVERGED to a symmetry-broken,
 non-causal branch (relative deviation :math:`\sim 0.3`, Stoner factor above
 1, :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)` with a positive eigenvalue),
 which is not the self-energy of the Hermitian problem at all. A deviation
@@ -968,6 +1138,114 @@ the refusal threshold of a conversion::
 A run made with the projection off warns at its end
 when its final deviation exceeds :math:`10^{-6}`, and loading such an
 archive as ``sigma_init`` warns above :math:`10^{-3}`.
+
+.. _flex_hf_ir_tutorial:
+
+*Hartree-Fock on the IR basis.* ``flex_hartree_fock = true`` also runs with
+``matsubara_basis = "ir"`` for the spin-free general FLEX without the bond
+channels:
+
+.. code-block:: toml
+
+   [mode]
+     mode = "FLEX"
+     calc_scheme = "general"
+   [mode.param]
+     T = 0.02
+     filling = 0.35
+     CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
+     Nmat = 2048                 # the output grid of the densified files
+     flex_hartree_fock = true
+     matsubara_basis = "ir"
+     # ir_wmax = 20.0            # optional: bandwidth (auto-estimated)
+     # ir_tol = 1e-8             # optional: basis cutoff accuracy
+
+The fluctuation part (the bubble and :math:`\Sigma_{\rm fluct}`) and the
+Green function then live on the sparse IR nodes, and the static part
+:math:`\Sigma_{\rm HF}[\rho]` is built from the equal-time density
+:math:`\rho_{ab}(r)` evaluated on the IR basis. Every interaction term that
+the uniform-grid run accepts without the bond channels is accepted
+(on-site terms, and off-site ``CoulombInter``, ``Hund``, ``Ising`` and real
+``PairLift``); an off-site ``Exchange`` or ``PairHop`` still needs
+``longitudinal_bond_channels = true`` and hence the uniform grid. The
+following are refused at start-up, each with its own message:
+``longitudinal_bond_channels = true``, ``enable_spin_orbital = true``, a
+sublattice (a ``SubShape`` with an entry larger than 1; an omitted
+``SubShape`` is equal to ``CellShape``, so give ``SubShape = [1, 1, 1]``, with
+as many entries as ``CellShape``), ``gpu = true``, a spin-free ``Extern``
+field, and a spin-resolved (9-column) ``Transfer``. A UHFk mean
+field (``trans_mod`` / ``green_init``) is accepted as the initial static
+self-energy, as on the uniform grid.
+
+- *Accuracy.* The equal-time density is evaluated relative to the Green
+  function of the static Hamiltonian (the band plus
+  :math:`\Sigma_{\rm static}`), which is treated exactly, so only the
+  fluctuation part goes through the IR fit; the density is exact for a
+  frequency-independent self-energy, and otherwise its error is of the
+  order of a few ``ir_tol``. The chemical-potential search and the particle
+  number use the same evaluation. As for every IR run, ``ir_wmax`` must
+  cover the dressed spectrum.
+- *Convergence.* The residuals are measured on the IR nodes, weighted
+  evenly, so the same ``EPS`` is not the same criterion as on the uniform
+  grid (the numbers are not comparable one to one).
+- *Outputs.* With ``write_densified = true`` (the default) ``sigma_fluct``,
+  ``green`` and the susceptibilities are densified onto the ``Nmat`` grid,
+  ``sigma_static`` is written as it is (it does not depend on the
+  frequency), and ``sigma`` is ``sigma_static`` plus the densified
+  ``sigma_fluct``. Unlike a plain IR run, the solver object keeps its
+  node-resolved state after such a run (``solver.sigma``, ``green_kw`` and
+  the ``chi_*`` attributes stay on the IR nodes); only the files are
+  densified. With ``write_densified = false`` the files stay on the nodes:
+  ``sigma.npz`` then holds ``sigma_convention = "split"``,
+  ``sigma_static`` of shape ``(1, 1, nvol, n, n)``, ``sigma_fluct`` and
+  ``sigma`` on the fermionic nodes, and the IR metadata.
+- *Restarts.* A split archive (``sigma_convention = "split"``) seeds the
+  run whether it was written on the uniform grid or on the IR nodes, and on
+  any node set (another temperature or other IR parameters). Its
+  ``sigma_static`` is carried over exactly and only ``sigma_fluct`` is
+  refitted onto the new nodes: in the basis of the writing run for an
+  IR-native archive, and from the uniform grid (whose ``Nmat`` must match
+  the run's) for a uniform archive. ``sigma_init_on_error`` applies to that
+  fit; ``"zero"`` starts the fluctuation part from zero and keeps the static
+  part. A total (non-split) archive is refused, as on the uniform grid;
+  convert it with ``hwave_sigma_split``, which also accepts an IR-native
+  total archive (the output keeps the IR nodes and metadata).
+  ``hwave_tsweep`` chains such rungs and resumes an interrupted sweep.
+
+  .. note::
+
+     Only ``sigma_fluct`` is refitted, so a frequency-independent part
+     belongs in ``sigma_static``. With an IR-native seed on another node
+     set, a constant left inside ``sigma_fluct`` (for example after
+     ``hwave_sigma_split --zero-static`` on an IR-native total whose run had
+     a static part) cannot be detected: the fit is exact on the nodes, but
+     the constant lies outside the IR basis and is not carried over
+     correctly. Put such a part in ``sigma_static`` with
+     ``hwave_sigma_split --static static.npz``, or, for a UHFk mean field,
+     ``--uhfk-trans-mod trans_mod.npz --bare-transfer transfer.dat``. A
+     plain IR FLEX run (without ``flex_hartree_fock``) has no static part
+     (its first order is absorbed by the chemical potential), so
+     ``--zero-static`` is safe for its IR-native total. A densified
+     (uniform-grid) archive is not affected: there the fit from the uniform
+     grid reports its residual, which reveals such a constant.
+
+- *Downstream.* The densified files feed ``hwave_sc`` with
+  ``chi0q_mode = "flex"``, static or dynamic, the dynamic solver on either
+  Matsubara basis, and the ``hwave.results`` readers, which read the split
+  archive as a uniform one. The IR-native files feed only the dynamic
+  ``hwave_sc`` with ``[eliashberg] matsubara_basis = "ir"``: set the same
+  explicit ``ir_wmax`` and ``ir_tol`` in ``[mode.param]`` and
+  ``[eliashberg]`` (or copy the ``IR: auto ir_wmax = ...`` value from the
+  FLEX log), because the files hold only the nodes of the FLEX basis. The
+  static ``hwave_sc`` and ``hwave.results`` refuse IR-native files, as for
+  every IR-native file.
+- *Choosing* ``ir_wmax``. The automatic estimate is formed from the bare
+  band and the interaction scale, before the Hartree-Fock term shifts the
+  bands, so it can be too small for the self-consistent spectrum. Run a
+  pilot temperature, check the log for the coefficient-decay warning
+  (``IR coefficient tail of sigma_fluct is not decaying``), and set
+  ``ir_wmax`` explicitly for production runs.
 
 **Spin susceptibility** :math:`\chi_s(\mathbf{q}, i\nu_0)`:
 
@@ -1003,6 +1281,123 @@ archive as ``sigma_init`` warns above :math:`10^{-3}`.
    shows quasiparticle damping, while the
    :math:`1/\omega_n` tail at high frequencies indicates
    Fermi liquid behavior.
+
+
+.. _flex_hf_double_counting_tutorial:
+
+Double-counting correction of the Hartree-Fock term
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A band taken from a density-functional calculation already contains a mean
+field of the electron-electron interaction. A run with ``flex_hartree_fock
+= true`` adds the full Hartree-Fock self-energy on top of it, so that part
+of the interaction is counted twice. In a multi-orbital model this can shift
+the orbitals against each other and change their occupations and the Fermi
+surface; a shift common to all orbitals is absorbed by the chemical potential
+at fixed filling. The key ``flex_hf_double_counting`` subtracts a
+Hartree-Fock reference:
+
+.. code-block:: toml
+
+   [mode]
+     mode = "FLEX"
+     calc_scheme = "general"
+   [mode.param]
+     T = 0.02
+     filling = 0.35
+     CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
+     Nmat = 1024
+     flex_hartree_fock = true
+     flex_hf_double_counting = "fll_noninteracting"   # default: "none"
+
+The static part of the self-energy is then
+
+.. math::
+
+   \Sigma_{\rm static}(\mathbf{k}) =
+   \Sigma_{\rm HF}[\rho[G]](\mathbf{k}) - \Sigma_{\rm HF}[\rho_0](\mathbf{k}),
+
+where both terms contain every interaction term of the run and are built in
+the same way. :math:`\rho[G]` is the equal-time density of the dressed Green
+function and is updated in every iteration; :math:`\rho_0` is computed once,
+before the first iteration. The fluctuation part :math:`\Sigma_{\rm fluct}`
+has no correction of its own. The key works on the uniform grid and on the
+IR basis, with ``longitudinal_bond_channels = true``, and with
+``enable_spin_orbital = true``. The default ``"none"`` changes nothing.
+
+*The reference density.* :math:`\rho_0` is the :math:`T = 0` density matrix
+of the bare band :math:`H_0(\mathbf{k})` of the input:
+
+- It is taken at the filling of the run. If the Fermi level lies inside a
+  degenerate shell (levels equal within about :math:`10^{-10}`), the
+  electrons left for that shell are shared equally by its states, so
+  :math:`\rho_0` does not single out one of them.
+- With ``calc_mu = false`` it is taken at the given ``mu`` instead: levels
+  below ``mu`` are filled, and a level at ``mu`` is half filled. Its electron
+  number is then that of the bare band, not that of the dressed solution.
+- It is evaluated on the :math:`\mathbf{k}` mesh of the run (``CellShape``)
+  and therefore depends on it, most visibly for a metal on a coarse mesh.
+  Check the convergence with ``CellShape``, and compare runs on the same
+  mesh.
+- :math:`H_0` includes an ``Extern`` (Zeeman) field when one is given, and
+  likewise a field written as on-site ``Transfer`` rows. The Hartree-Fock FLEX
+  accepts a field in a spinful run only, that is, with
+  ``enable_spin_orbital = true`` or with a spin-resolved (9-column)
+  ``Transfer`` that depends on the spin.
+  :math:`\rho_0` is then polarized by the field, and the first-order
+  Hartree-Fock enhancement of the response to the field is partly removed.
+  Keep this in mind when you compare such a run with one without the
+  correction.
+
+The log reports the reference in one line::
+
+   flex_hf_double_counting = fll_noninteracting: T = 0 reference mu0 = ..., N0 = ..., max|Sigma_HF[rho0]| = ...
+
+*Reading the result.* ``sigma.npz`` holds the subtracted matrix, so the full
+Hartree-Fock self-energy of a converged run is recovered as
+:math:`\Sigma_{\rm HF}[\rho[G]]` = ``sigma_static + sigma_hf_dc``:
+
+.. code-block:: python
+
+   import numpy as np
+   d = np.load("output/sigma.npz")
+   print(d["hf_double_counting"], d["hf_dc_mu0"], d["hf_dc_n0"])
+   sigma_hf = d["sigma_static"] + d["sigma_hf_dc"]    # (1, 1, nvol, n, n)
+
+The members are listed under :ref:`sigma.npz <flex_sigma_npz>`. A file
+without them was written without the correction. In an unconverged run the
+sum is the mixed Hartree-Fock part of the last iteration, which can differ
+from that of the last Green function.
+
+*Seeds.* The spin-free run takes its initial static self-energy from
+``sigma_init``, ``trans_mod`` or ``green_init``, and brings it to its own
+reference (a spinful run, with ``enable_spin_orbital = true`` or with a
+spin-dependent 9-column ``Transfer``, accepts none of these seeds):
+
+- ``sigma_init``: the matrix recorded in the file, if any, is added and the
+  matrix of the new run, if any, is subtracted. A file written with the
+  correction can thus seed a run without it, and the other way round, and a
+  change of the reference (for example of the filling) is followed as well.
+  Only the static part is changed, and the log then says ``seed: static part
+  re-referenced from double counting ... to ...``.
+- ``trans_mod`` and ``green_init``: the mean field carries no reference, so
+  :math:`\Sigma_{\rm HF}[\rho_0]` is subtracted from it.
+- ``sigma_init_on_error = "zero"`` acts on the IR basis only, and only when
+  the fit of the fluctuation part onto the nodes of the run is refused: that
+  part then starts from zero, and the re-referenced static part is kept.
+- ``hwave_sigma_split total.npz seed.npz --static static.npz`` copies the
+  members of ``static.npz`` into the new seed, so it is treated like the file
+  the static part came from. Seeds made with ``--zero-static`` or
+  ``--uhfk-trans-mod`` carry none of these members and count as uncorrected.
+- A run without ``flex_hartree_fock`` that is seeded with a corrected file
+  starts from the total self-energy of that file, as from any split file. Only
+  the starting point is affected.
+
+The four members belong together. A file is refused when it has only some of
+them, when one of them is malformed (a wrong type or shape, a non-finite
+value, or an unknown scheme), when it records the scheme ``"none"`` together
+with any other of them, or when it lacks the ``sigma_static`` they belong to.
 
 
 .. _flex_so_bond_tutorial:
@@ -1055,6 +1450,7 @@ Extern file:
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -1066,6 +1462,7 @@ Extern file:
      # longitudinal_bond_memory_cap_gb = 32.0  # GiB; unset: 0.8 x the available memory
      # longitudinal_bond_freq_batch = 8        # unset: the largest of 16, 8, 4, 2, 1 that fits
      # longitudinal_bond_cond_tol = 1.0e-3     # the conditioning floor of the dressing (default)
+     # gpu = true                              # run on the GPU; see "On the GPU" below
      # coeff_extern = 1.0                      # with the Extern file below
    [file.input]
      path_to_input = "."
@@ -1169,12 +1566,23 @@ The bond keys of the non-spin-orbital FLEX apply where they make sense:
        condition number :math:`\sigma_{\min}/\sigma_{\max}` of
        :math:`\hat I + \bar\chi_B\Gamma_B` at every :math:`(q, i\nu)`
        (default ``1.0e-3``)
+   * - ``gpu``
+     - ``true`` runs the solve on the GPU; see :ref:`flex_so_bond_gpu`
+   * - ``gpu_required``
+     - with ``gpu = true``: ``true`` refuses a run that would compute on the
+       host (no usable GPU, or the bond FLEX does not fit the device); see
+       :ref:`flex_so_bond_gpu`
    * - ``longitudinal_bond_store``
-     - ``"auto"`` or ``"host"`` (the store is in host memory)
+     - where the bond store lives on the GPU: ``"auto"`` (default),
+       ``"host"`` or ``"device"`` (needs ``gpu = true``); see
+       :ref:`flex_so_bond_gpu`. Without the GPU the store is in host memory
    * - ``longitudinal_bond_guard_freqs``
      - ``"all"`` only (the default)
    * - ``longitudinal_bond_guard_exact``
-     - no effect (one INFO line)
+     - ``"decide"`` (default) or ``"always"``: when the guard of a run that
+       computes on the device decomposes blocks exactly; see
+       :ref:`flex_so_bond_gpu`. No effect on a run that computes on the
+       host (one INFO line)
    * - ``longitudinal_bond_pairing``
      - ``"none"`` only (the default)
    * - ``longitudinal_bond_output_full``
@@ -1194,20 +1602,13 @@ The refusals name the setting and the reason. With the head
 - ``longitudinal_bond_pairing`` other than ``"none"``: ``<head> does not run
   the in-process pairing in this version (it arrives in a later version);
   remove longitudinal_bond_pairing.``;
-- ``longitudinal_bond_store = "device"`` (with or without ``gpu = true``): ``<head>
-  runs on the host only in this version (the device store arrives in a later
-  version); set longitudinal_bond_store = "host" or "auto", or remove it.``;
-- ``gpu_required = true``: ``<head> runs on the host only in this version
-  (the device path arrives in a later version); remove gpu_required or set
-  it to false.``;
 - ``longitudinal_bond_guard_freqs = "static"``: ``<head> guards every
-  bosonic frequency (the spin-orbital dressing decomposes every block
-  exactly); remove longitudinal_bond_guard_freqs or set it to "all".``
+  bosonic frequency (exactly on the host, with the conditioning interval on
+  the device); remove longitudinal_bond_guard_freqs or set it to "all".``
 
-Two settings are accepted with a WARNING:
+The refusals of the GPU settings are listed in :ref:`flex_so_bond_gpu`.
+One setting is accepted with a WARNING:
 
-- ``gpu = true``: ``<head> runs on the host only in this version; gpu =
-  true is ignored for this run.`` The whole run is on the CPU.
 - ``flex_guard_policy = "warn"``: ``<head>: flex_guard_policy = "warn"
   relaxes the density guard only; the bond dressing guard refuses a
   near-singular block (lower longitudinal_bond_cond_tol to admit it).`` A
@@ -1258,7 +1659,11 @@ Memory
 
 The run is admitted once, before the Green function and any bond array are
 built; an admitted run is not refused later for memory (the dressing
-guard can still stop it). The estimate is
+guard can still stop it), except on the GPU, where the re-admission after
+an out-of-memory failure of the store's allocation can refuse the run
+(*Out of memory* in :ref:`flex_so_bond_gpu`). With ``gpu = true`` the
+admission waits until the backend is known and also checks the device
+memory (*Device memory* below and :ref:`flex_so_bond_gpu`). The estimate is
 :math:`1.25\times` the largest phase total (the arrays resident for the
 whole run plus those of one phase). The sizes below are in bytes, 16
 bytes per complex128 entry. The largest array is the store slot
@@ -1366,8 +1771,9 @@ GiB), the packed layout admits up to :math:`N = 2`, :math:`B = 9`,
 :math:`32 \times 32`, ``Nmat = 1024`` (at the limit); the dense layout
 admits :math:`N = 2`, :math:`B = 5`, :math:`32 \times 32`, ``Nmat = 1024``,
 and :math:`B = 9` on :math:`32 \times 32` needs ``Nmat <= 256`` (about 154
-GiB). The dense multi-orbital spin-orbit coupled case is a long host-only
-run in this version.
+GiB). On the host alone the dense multi-orbital spin-orbit coupled case
+is a long run; with ``gpu = true`` it runs on the GPU (*Device memory*
+below, *Measured speed on an A100* and :ref:`flex_so_bond_gpu`).
 
 **The cap.** ``longitudinal_bond_memory_cap_gb`` has the meaning of
 ``[eliashberg] bond_memory_cap_gb`` of :ref:`sc_so_bond_memory` (the
@@ -1428,6 +1834,803 @@ rows; when the outer shells carry only zero couplings it ends with the
 clause naming the ``longitudinal_bond_max_shells`` value that removes
 them.
 
+**Device memory** (``gpu = true``). A run that computes on the device is
+admitted against two tables (the order is in :ref:`flex_so_bond_gpu`).
+
+- The *host table* keeps the rows above except the arrays that live on the
+  device: the bubble workspace, the dressing batch and the W-conversion
+  workspace (also in the archive phases) and, with the store in device
+  memory, the store slot. It adds ``pinned_stager`` (resident, 256 MiB:
+  the page-locked staging buffer of the host-device copies),
+  ``guard_exact_gather = 16 nb nvol S`` in ``dressing`` (and
+  ``archive_dressing``): the blocks the guard gathers for an exact
+  decomposition on the host, at most one batch; and, with the store in
+  device memory and ``longitudinal_bond_output_full = true``,
+  ``archive_slot_host = 16 Nmat nvol S`` in ``archive_transfer`` and
+  ``archive_write`` (the host copy of the archive's slot). The host cap
+  applies to this table only.
+- The *device table* has the rows below. Its peak is :math:`1.25\times` the
+  largest phase total (the resident rows plus one phase), and it must not
+  exceed 0.9 times the device memory reading.
+
+Here ``S`` is the number of entries of one slot matrix (``ND^2`` dense,
+:math:`6/16` of that packed), ``P = (2N)^2``, ``G = 16 Nmat nvol (2N)^2``
+(one Green-function-sized array) and ``C = 16 Nmat nvol P^2``:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 36 42
+
+   * - phase
+     - row
+     - bytes
+   * - resident
+     - ``gamma_b``
+     - ``16 nvol S``
+   * - resident
+     - ``chibar`` (store in device memory only)
+     - ``16 Nmat nvol S``
+   * - resident
+     - ``fft_plan_cache`` (the cuFFT work areas kept across phases)
+     - ``2 C``
+   * - resident
+     - ``flex_arrays``, ``green_tails``, ``eigenpairs``
+     - ``5 G``, ``2 G``, ``2 x 16 nvol (2N)^2``
+   * - resident
+     - ``device_bookkeeping`` (the index arrays of the packed layout)
+     - ``8 (2 ND + 2 P) + P^2 + 65536`` packed, ``65536`` dense
+   * - ``bubble``
+     - ``bubble_pair_block``; ``bubble_fft_copy`` (on the GPU an FFT along
+       an axis other than the last copies its input, so the bubble's FFTs
+       hold one more ``C``-sized array than on the host)
+     - ``16 nvol (3 Nmat P^2 + 3 Nmat P + 8 P)``; ``C``
+   * - ``dressing``
+     - ``dress_batch``, ``guard_workspace``, ``channel0_copy``
+     - ``7 x 16 nb nvol S``, ``4 x 16 nb nvol S``, ``2 x 16 nb nvol P^2``
+   * - ``w_conversion``
+     - ``w_batch_workspace``, ``y_batch``, ``w_batch_out``
+     - ``4 x 16 nb nvol S``, ``16 nb nvol S``, ``16 nb nvol S``
+   * - ``transport``
+     - ``transport``
+     - ``4 G + 6 C``
+   * - ``green_mu``, ``convergence``, ``post_scf``
+     - ``dyson``
+     - ``3 G``
+   * - ``dressing``, ``w_conversion`` (store in host memory only)
+     - ``x_batch_staged``
+     - ``16 nb nvol S``
+   * - ``transport`` (store in host memory only)
+     - ``transport_pair_staged``
+     - ``C``
+   * - ``archive_bubble``, ``archive_dressing`` (with
+       ``longitudinal_bond_output_full = true``)
+     - the rows of ``bubble`` and of ``dressing`` without ``channel0_copy``
+       (with the store in host memory, ``x_batch_staged`` included)
+     - as above (``archive_transfer`` has no device row)
+
+Both tables are logged at INFO level: the host table as in every run, the
+device table as ``spin-orbital bond FLEX device plan (ESTIMATE): need
+<need> GiB in phase <phase> against 0.9 * available <cap> GiB at frequency
+batch <nb>`` followed by its rows.
+
+The peaks below are **estimated from the plan rows** for the cases of the
+host table above (GiB; ``nb = 16``, ``anderson_depth = 8``, two interaction
+types (``n_types = 2``: ``CoulombIntra`` and ``CoulombInter``), no
+archive), for the two placements of the store. The host columns are the
+host table of the device run, against the host cap. They are an **upper
+bound**: under device compute the FLEX rows of the host table (the
+Green-function and self-energy arrays, the transport and the Dyson phases)
+keep their CPU-run size, although that work runs on the device:
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`N`
+     - :math:`B`
+     - k grid
+     - ``Nmat``
+     - layout
+     - device peak, store on device
+     - host peak, store on device
+     - device peak, store on host
+     - host peak, store on host
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - packed
+     - 6.3
+     - 7.7
+     - 3.7
+     - 10.6
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - dense
+     - 11.2
+     - 7.7
+     - 3.7
+     - 15.5
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - packed
+     - 12.9
+     - 7.7
+     - 3.7
+     - 17.2
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - dense
+     - 30.9
+     - 7.7
+     - 6.0
+     - 33.0
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - packed
+     - 11.3
+     - 6.8
+     - 6.1
+     - 12.7
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - dense
+     - 22.6
+     - 6.8
+     - 7.5
+     - 22.5
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - packed
+     - 45.2
+     - 26.3
+     - 24.3
+     - 49.7
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - dense
+     - 90.4
+     - 26.4
+     - 29.8
+     - 88.9
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - packed
+     - 90.4
+     - 52.2
+     - 48.5
+     - 99.1
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - dense
+     - 168.6
+     - 52.3
+     - 48.6
+     - 177.3
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - packed
+     - 27.1
+     - 6.8
+     - 8.7
+     - 25.8
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - dense
+     - 69.7
+     - 6.9
+     - 20.6
+     - 57.5
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - packed
+     - 108.4
+     - 26.4
+     - 34.9
+     - 102.3
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - dense
+     - 278.8
+     - 26.6
+     - 82.6
+     - 229.1
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - packed
+     - 195.5
+     - 52.3
+     - 48.6
+     - 204.2
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - dense
+     - 487.3
+     - 52.6
+     - 88.7
+     - 457.6
+
+With the store in host memory the device holds the batches, the bubble
+and the transport but not the store, whose slot stays in the host table.
+
+**A100, estimated from the plan rows.** What the admission chooses under
+``longitudinal_bond_store = "auto"`` and ``"host"`` on a 40 GB card (a
+device memory reading of 39.4 GiB: 0.9 times that is 35.5 GiB) and on an 80
+GB card (79.4 GiB: 71.5 GiB), for the same cases, with a host cap that
+admits the host columns above. "device store" and "host store" give the
+frequency batch; "host only" means the run computes on the host (refused
+with ``gpu_required = true``). A reading is lower when other processes
+use the device.
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`N`
+     - :math:`B`
+     - k grid
+     - ``Nmat``
+     - layout
+     - 40 GB, ``"auto"``
+     - 40 GB, ``"host"``
+     - 80 GB, ``"auto"``
+     - 80 GB, ``"host"``
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - packed
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - dense
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - packed
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - dense
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - packed
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - dense
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - packed
+     - host store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - dense
+     - host store, nb 16
+     - host store, nb 16
+     - host store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - packed
+     - host only
+     - host only
+     - host store, nb 16
+     - host store, nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - dense
+     - host only
+     - host only
+     - host store, nb 16
+     - host store, nb 16
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - packed
+     - device store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - dense
+     - host store, nb 16
+     - host store, nb 16
+     - device store, nb 16
+     - host store, nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - packed
+     - host store, nb 16
+     - host store, nb 16
+     - host store, nb 16
+     - host store, nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - dense
+     - host store, nb 4
+     - host store, nb 4
+     - host store, nb 8
+     - host store, nb 8
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - packed
+     - host only
+     - host only
+     - host store, nb 16
+     - host store, nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - dense
+     - host only
+     - host only
+     - host store, nb 8
+     - host store, nb 8
+
+**Measured on an A100.** On an NVIDIA A100-PCIE-40GB (CuPy 13.6.0, numpy
+1.26.4) one SCF map of a two-orbital case (``norb_phys = 2``, :math:`B = 5`,
+16 x 16, ``Nmat = 512``, ``nb = 16``) was traced phase by phase. The table
+gives, in GiB, the **measured** high-water of the CuPy memory pool in each
+phase against the device rows of that phase (the resident rows plus the
+phase's rows, without the 1.25 margin), as "measured / estimate". The
+trace runs one map outside a whole solve, so it holds fewer resident FLEX
+arrays than the rows charge; the growth of each phase alone (the arrays it
+allocates) stayed within that phase's rows.
+
+.. list-table::
+   :header-rows: 1
+
+   * - layout, store
+     - ``bubble``
+     - ``dressing``
+     - ``w_conversion``
+     - ``transport``
+   * - packed, device memory
+     - 7.51 / 8.01
+     - 6.02 / 7.56
+     - 5.83 / 6.79
+     - 7.64 / 9.04
+   * - packed, host memory
+     - 2.82 / 3.32
+     - 1.46 / 3.02
+     - 1.31 / 2.25
+     - 2.95 / 4.85
+   * - dense, device memory
+     - 15.34 / 15.84
+     - 15.56 / 18.07
+     - 14.78 / 16.09
+     - 15.34 / 16.87
+   * - dense, host memory
+     - 2.84 / 3.34
+     - 3.45 / 5.96
+     - 2.67 / 3.98
+     - 2.84 / 4.87
+
+The cuFFT plan cache held 0.566 GiB against its row ``fft_plan_cache`` of
+1.0 GiB. The row ``bubble_fft_copy`` comes from this measurement.
+
+**Measured speed on an A100.** Wall time of one SCF map on an NVIDIA
+A100-PCIE-40GB (CuPy 13.6.0, numpy 1.26.4), the median of three maps after
+one warm-up map, ``benchmarks/bench_so_bond_flex_gpu.py``. The host-only
+runs used 32 threads (OpenBLAS and the FFTs) on 32 physical cores; the GPU
+runs used one host thread. *Large*: two orbitals (``norb_phys = 2``),
+:math:`B = 5`, 16 x 16, ``Nmat = 512``, ``nb = 16``. *Small*: one orbital,
+:math:`B = 5`, 8 x 8, ``Nmat = 64``, at the batch the admission chose (the
+packed case has an S\ :sub:`z`-conserving Zeeman band, the dense one a
+spin-flip hopping). These numbers hold for this configuration only:
+
+.. list-table::
+   :header-rows: 1
+
+   * - case
+     - host only (s)
+     - store in host memory, computation on the device (s)
+     - store in device memory (s)
+   * - packed, small
+     - 0.429
+     - 0.214 (2.0x)
+     - 0.185 (2.3x)
+   * - dense, small
+     - 0.677
+     - 0.116 (5.8x)
+     - 0.076 (8.9x)
+   * - packed, large
+     - 282.442
+     - 16.574 (17.0x)
+     - 2.157 (131x)
+   * - dense, large
+     - 666.601
+     - 6.680 (99.8x)
+     - 2.934 (227x)
+
+The factor in parentheses is the speed-up over the host-only run. The
+phases of the large cases (median seconds per map):
+
+.. list-table::
+   :header-rows: 1
+
+   * - case, mode
+     - ``bubble``
+     - ``dressing``
+     - ``w_conversion``
+     - ``transport``
+   * - packed, host only
+     - 145.8
+     - 86.2
+     - 11.8
+     - 37.4
+   * - packed, store in host memory
+     - 5.19
+     - 1.49
+     - 0.57
+     - 8.33
+   * - packed, store in device memory
+     - 0.25
+     - 1.07
+     - 0.21
+     - 0.34
+   * - dense, host only
+     - 140.4
+     - 316.4
+     - 27.7
+     - 180.8
+   * - dense, store in host memory
+     - 1.40
+     - 2.66
+     - 1.12
+     - 1.21
+   * - dense, store in device memory
+     - 0.21
+     - 1.84
+     - 0.26
+     - 0.32
+
+With the store in host memory the packed layout is slower in the bubble and
+the transport than the dense one, although its store is smaller: for every
+channel pair it scatters (bubble) or gathers (transport) the sector pieces
+on the host through index arrays, while the dense store copies a strided
+view of the pair block. In every measured case the store in host memory
+with the computation on the device was faster than computing on the host,
+so ``"auto"`` takes it when the store does not fit in device memory
+(:ref:`flex_so_bond_gpu`).
+
+.. _flex_so_bond_gpu:
+
+On the GPU
+""""""""""
+
+.. important::
+
+   **Behaviour change.** ``gpu = true`` now runs the spin-orbital bond FLEX
+   on the GPU; earlier versions ignored it with a warning and ran on the
+   host. ``gpu_required = true`` and ``longitudinal_bond_store =
+   "device"``, refused by earlier versions, are now accepted. To keep such
+   an input on the CPU, set ``gpu = false``. With ``gpu = true`` the memory
+   admission is made once the backend is known, after H0 is diagonalised
+   and the initial chemical potential is found; on a host without a usable
+   GPU an input over the host cap is therefore refused there, not in the
+   pre-flight as with ``gpu = false``.
+
+With ``gpu = true`` and a usable CuPy / CUDA device, every SCF map runs on
+the device: the Green function (sector by sector when :math:`S_z` is
+conserved), the density, the bond bubble, the dressing with its
+conditioning guard, the W conversion, the self-energy transport and the
+Green function of the new self-energy. The host keeps the H0
+eigendecomposition and the chemical-potential search (as in every FLEX GPU
+run), the self-energy mixing, the static RPA pole indicator (the
+:math:`\nu = 0` slice is copied to the host), the exact decompositions of
+the guard and the output files; the channel-0 blocks of chi0q and chiq are
+copied to the host on every map. The arithmetic is that of the CPU run.
+The test suite runs the device code on a stand-in for CuPy that computes
+with numpy, and checks that the maps, the archive pass and a whole run
+reproduce the CPU run to :math:`10^{-14}` relative to the size of each
+array (bit for bit for most arrays). On a real GPU the libraries round
+differently; the GPU tests accept a map within :math:`10^{-12}` (relative,
+for a dressing whose condition number :math:`\kappa` is at most
+:math:`10^2`) and chi0q, chiq and the self-energy of a run within
+:math:`10^{-10}\kappa`.
+
+**Measured on an A100.** On an NVIDIA A100-PCIE-40GB (CuPy 13.6.0, numpy
+1.26.4) the device map and the host map on the same inputs agreed to a
+largest relative difference of about :math:`5 \times 10^{-16}`
+(:math:`\kappa \approx 1.6`--1.7), in the dense and the packed layout and
+with the store in device and in host memory. Whole runs at a fixed
+chemical potential agreed to about :math:`5 \times 10^{-16}` after the
+first map and converged in the same number of iterations as on the host
+(23 for the packed and 22 for the dense test case).
+
+
+**The admission.** It has two stages.
+
+1. The pre-flight, before H0 is diagonalised, prepares the admission (the
+   bond topology, the layout and its reason line, the host cap, the
+   archive layout) and logs ``spin-orbital bond FLEX: gpu = true is set;
+   the memory admission runs once the backend is known``. Nothing is
+   refused on memory there.
+2. Once the backend is known, and before any array of the solve moves to
+   the device, the one admission of the run: the free blocks of the CuPy
+   memory pool are released, the device memory is read once, and the
+   placement of the store and the frequency batch are chosen. A candidate
+   is taken at the largest batch (of 16, 8, 4, 2, 1 not above ``Nmat``,
+   or the set ``longitudinal_bond_freq_batch``) at which its host table
+   fits the host cap and its device peak fits 0.9 times the reading
+   (*Device memory* in :ref:`flex_so_bond_memory`). The host cap bounds
+   the host residency only: arrays that live on the device are not charged
+   to it.
+
+The candidates are tried in this order:
+
+- the store in **device memory**, with ``longitudinal_bond_store =
+  "auto"`` (the default) or ``"device"``. ``"auto"`` takes it only when its
+  batch is at least ``min(nb_host, ceil(4096 / nvol))``, where ``nb_host``
+  is the largest batch the host cap admits (a smaller batch underfills the
+  device);
+- the store in **host memory** with the computation on the device, with
+  ``longitudinal_bond_store = "host"``, and with ``"auto"`` when the store
+  does not fit in device memory (or only below the batch above). Every map
+  then copies the store's batches between host and device; in every case
+  measured on an A100-PCIE-40GB it was still faster than computing on the
+  host, by 2 to 100 times (*Measured speed on an A100* in
+  :ref:`flex_so_bond_memory`);
+- otherwise (``"auto"`` or ``"host"`` when the device cannot hold the
+  batches and the transport either) the run **computes on the host**
+  (numpy), with the admission of a CPU run and the WARNING::
+
+     longitudinal_bond_store = '<request>': the spin-orbital bond store does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
+     longitudinal_bond_store = 'host': the spin-orbital bond FLEX does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
+
+  (the second line under ``"host"``, whose store is in host memory already).
+  ``<reason>`` gives the device need, the phase and 0.9 times the reading
+  of each candidate that failed. With ``gpu_required = true`` this run is
+  refused instead (below).
+
+The decision is logged at INFO level, one of::
+
+   longitudinal_bond_store = '<request>': the spin-orbital bond store is kept in DEVICE memory (<size> GiB, layout <layout>); frequency batch <nb>.
+   longitudinal_bond_store = '<request>': the spin-orbital bond store is kept in HOST memory (<size> GiB, layout <layout>): <reason>; the bubble, the dressing and the transport run on the device; frequency batch <nb>.
+
+When the device memory cannot be read, the store stays in host memory and
+the device rows are not checked (WARNING ``the GPU backend is active but
+the device memory could not be queried; the spin-orbital bond store stays
+in host memory and the device rows are not checked (frequency batch
+<nb>).``); ``"device"`` is then refused. Once the store is open the run
+logs its settings at INFO level::
+
+   spin-orbital bond FLEX on the device: guard_method <method>, guard_exact <mode>, frequency batch <nb>, bond store in <device|host> memory
+
+**The transfer volume.** The admission logs the estimated host-device
+traffic, per SCF map and, when the run writes the bond archive, for the
+archive once. The figures count the arrays of more than one dimension
+(the blocks, batches and Green-function-sized arrays); scalars and small
+index vectors are left out::
+
+   spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map <h2d> GiB host-to-device, <d2h> GiB device-to-host; the bond archive once: <ah2d> GiB host-to-device, <ad2h> GiB device-to-host
+
+The part after the semicolon is present only with the archive. With the
+store in device memory the estimate of the host-to-device part is 0: the
+bond path copies nothing that way (in the packed layout a ``P x P`` index
+mask, once); the device-to-host part is the channel-0 blocks, the static
+slice of the pole indicator, the blocks of the exact guard (at most every
+block) and five Green-function-sized arrays. The store in host memory adds
+four slot volumes per map (two each way). The estimate leaves out the
+self-energy the host mixes, which the solve copies to the device directly
+(one Green-function-sized array per map); the benchmark's transfer count
+leaves it out as well.
+
+**gpu_required.** With ``gpu = true``, ``gpu_required = true`` refuses
+every way the run could compute on the host (with ``gpu = false`` it has
+no effect). Without a usable CuPy / CUDA device the run stops
+when the backend is resolved (as every FLEX run with
+``gpu_required``). When the bond FLEX does not fit the device::
+
+   gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '<request>': <reason>): device need <need> GiB at frequency batch <nb> against 0.9 * available <cap> GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch, Nmat or the k grid, or set gpu_required = false to allow the host run.
+
+The remedies: a smaller batch, ``Nmat`` or k grid lowers the device rows;
+``gpu_required = false`` lets the run compute on the host. The store in host
+memory with the computation on the device is not suggested, since ``"auto"``
+and ``"host"`` have already tried it. When the host rows of the device
+placements exceed the host cap at every batch, the refusal names the cap
+instead::
+
+   gpu_required = true: the host rows of the spin-orbital bond FLEX with the computation on the device exceed the host cap (longitudinal_bond_store = '<request>': <reason>), so it would compute on the host. Raise [mode.param] longitudinal_bond_memory_cap_gb, or reduce the k grid or Nmat.
+
+**longitudinal_bond_store = "device"** needs ``gpu = true`` (without it the
+input is refused when read: ``[mode.param] longitudinal_bond_store =
+"device" needs gpu = true (the bond block store can only be kept in device
+memory on the GPU backend); use "auto" or "host".``). When the GPU backend
+falls back to numpy: ``[mode.param] longitudinal_bond_store = "device"
+needs the GPU backend (gpu = true with a usable CuPy / CUDA device); this
+run uses numpy. Use "auto" or "host".`` When the store does not fit at the
+smallest batch::
+
+   spin-orbital bond FLEX needs an estimated device peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>, frequency batch <nb>, bond store in device memory) but 0.9 × the available device memory is <cap> GiB. longitudinal_bond_store = "device" is set. Reduce Nmat or the k grid, set [mode.param] longitudinal_bond_store = "host" when the store is the excess, or run with gpu = false.
+   rows (phase  name  bytes):
+     ...
+
+When the host table of that plan exceeds the host cap, the host over-cap
+message of *Memory* is given instead (it names the largest host row, since
+the store is not a host row).
+
+**Out of memory.** The admission reads the device once; another process
+or fragmentation can still make the store's allocation fail. That happens
+before the first SCF map (after H0 is diagonalised and the initial chemical
+potential is found):
+
+- under ``"auto"`` the partial store is released, the free blocks of the
+  memory pool go back to the driver, and the store in host memory (with
+  the computation still on the device) is admitted again against the same
+  reading, with a new batch search. The solve is already on the device at
+  that point, so this re-admission never switches to the host: when the
+  store in host memory does not fit, the run is refused with the plan's
+  message. The device must also have room now for what that plan still
+  needs, else ``longitudinal_bond_store = "auto": allocating the
+  spin-orbital bond store on the device failed (<error>) and the host store
+  does not fit the device either (need <need> GiB still to allocate on the
+  device, the resident rows not allocated yet and the largest phase with
+  the 1.25 margin, against 0.9 * available <cap> GiB now); reduce
+  longitudinal_bond_freq_batch, Nmat or the k grid, or run with gpu =
+  false.`` (when the device cannot be read at that point, this check is
+  skipped with a WARNING). On success the run continues with the WARNING
+  ``longitudinal_bond_store = "auto": allocating the spin-orbital bond
+  store on the device failed (<error>); it is kept in HOST memory instead.
+  No SCF map has run yet, so the run is otherwise unchanged.``;
+- under ``"device"`` the error is logged with the advice ``use
+  longitudinal_bond_store = "auto" (the host store when the device store
+  cannot be allocated) or "host".`` and the run stops.
+
+An out-of-memory error during an iteration is not retried.
+
+**The guard on the device.** The conditioning guard of the dressing
+(``longitudinal_bond_cond_tol``) bounds the conditioning score of every
+block on the device (in the packed layout per :math:`S_z` sector; the
+smallest and the largest singular value of the block are the minimum and
+the maximum over its sectors) and decomposes exactly, on the host, only the
+blocks that can attain the batch minimum. ``longitudinal_bond_guard_exact``
+selects when this happens, with the rule of the non-spin-orbital GPU path:
+
+- ``"decide"`` (default): a frequency batch whose bounds already prove that
+  every block passes is passed without any exact decomposition; the
+  others are decomposed as under ``"always"``. Every map that can be the
+  last one (the map of ``IterationMax`` and any map that can complete the
+  convergence criterion) is decomposed as under ``"always"``. When a map's
+  minimum was not computed exactly, the ``guards:`` line reports ``bond
+  cond_min spinful in bracket [<low>, <up>] (interval bound, no exact SVD;
+  smallest upper end at <where>)`` instead of the value: the exact
+  minimum lies in ``[<low>, <up>]``, and ``<where>`` is ``flat index <i>``,
+  with ``<i> = l * nvol + q`` the flattened (bosonic grid index, q-point)
+  position of the smallest upper bound, or ``n/a`` when no position was
+  recorded. In the packed layout
+  the sectors of the smallest and largest singular value are then
+  ``None``;
+- ``"always"``: every map decomposes the selected blocks exactly.
+
+A refusal of the guard, and its message, do not depend on the mode. The
+final susceptibility pass of the bond archive always runs as under
+``"always"``. A run that computes on the host decomposes every block
+exactly, whatever the setting (with ``gpu = true`` it then logs the INFO
+line of the key at the start of the solve).
+
+**The CPU fallback.** Without CuPy or a CUDA device, ``gpu = true`` falls
+back to numpy with the warning of every FLEX run; the admission is then
+that of a CPU run (same batch, same messages), made once the backend is
+known. The admission also chooses the host when the bond FLEX does not fit
+the device (above). Either way the whole run is on the CPU, its results are
+those of a run with ``gpu = false``, and its files carry no run members.
+
+**The bond archive.** With ``longitudinal_bond_output_full = true`` the
+final susceptibility pass runs on the device too. Its slot is copied to the
+host (phase ``archive_transfer``) and checked (complex128, C-contiguous)
+before the archive is written; the archive is the one of
+:ref:`flex_so_bond_archive`, with the run members below.
+
+**Run members.** A run that computes on the device records its settings
+in ``green.npz``, ``sigma.npz``, ``chi0q.npz``, ``chiq.npz`` and the bond
+archive, as 0-d members:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - member
+     - content
+   * - ``longitudinal_bond_device``
+     - ``"cupy"``
+   * - ``longitudinal_bond_guard_method``
+     - the method of the dressing guard on the device (``"interval"``)
+   * - ``longitudinal_bond_guard_exact``
+     - the setting, ``"decide"`` or ``"always"``
+   * - ``longitudinal_bond_nb``
+     - the frequency batch (integer)
+   * - ``longitudinal_bond_store_resident``
+     - ``"device"`` or ``"host"``: where the bond store lived
+
+They are **conditional**: they are written only by runs that computed on
+the device. Their absence means that the run computed on the host, but only
+for files written by this version or later: files of earlier versions never
+carry them. The spin-orbital readers (``hwave_sc`` with ``[eliashberg]
+bond_green``, ``load_so_bond_archive``) accept files with and without them.
+
 The iteration log
 """""""""""""""""
 
@@ -1436,7 +2639,9 @@ The RPA pole indicator of the spinful bond channel at :math:`\nu = 0`
 = 0)``) is logged at INFO level on the first and the last map, and on the
 map where the iteration first looks divergent (at DEBUG level otherwise). Every map logs at INFO level the smallest conditioning
 score of the dressing (``bond cond_min spinful``; in the packed layout with
-the :math:`S_z` sectors of the smallest and largest singular value). After the
+the :math:`S_z` sectors of the smallest and largest singular value; on the
+device, a minimum that was not computed exactly is given as a bracket, see
+:ref:`flex_so_bond_gpu`). After the
 last map the pole is checked once more; an indicator at or above 1 gives a
 WARNING ending with ``The final FLEX state (its effective interaction W and
 self-energy) is built on that susceptibility; it describes no physical
@@ -1458,7 +2663,8 @@ Outputs
   nd, nd)``, ``chi_convention = "spin_orbital"``); at :math:`B = 1` they
   equal the on-site arrays. They are written only when requested in
   ``[file.output]``, and not at all with ``IterationMax = 0`` (no map ran).
-  No ``longitudinal_bond_*`` member is written into them. When chi0q or
+  No ``longitudinal_bond_*`` member is written into them, except the run
+  members of a run that computed on the device (below). When chi0q or
   chiq is written the run says so at INFO level, without the bond
   archive::
 
@@ -1486,6 +2692,14 @@ Outputs
   the same rule: chi0q/chiq record the state point of the last map (its
   ``mu`` and density), green/sigma that of the final state.
 
+- Run members (conditional): a run that computed on the device writes
+  ``longitudinal_bond_device``, ``longitudinal_bond_guard_method``,
+  ``longitudinal_bond_guard_exact``, ``longitudinal_bond_nb`` and
+  ``longitudinal_bond_store_resident`` into green, sigma, chi0q and chiq
+  (see *Run members* in :ref:`flex_so_bond_gpu`). A host run writes none;
+  their absence means host compute only for files written by this
+  version or later.
+
 .. important::
 
    ``hwave_sc`` reads the ``green.npz`` of this path through
@@ -1497,6 +2711,13 @@ Outputs
 
       [mode] enable_spin_orbital = true (hwave_sc, issue #83): '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true): the chi0q, chiq and green of that run describe the bond-resolved run, which [eliashberg] chi0q_mode = "flex" cannot use. Re-run FLEX with longitudinal_bond_channels = false for this mode.
 
+   ``chi0q_mode = "load"`` refuses the ``chi0q.npz`` of this path as well,
+   from its header (member names and the 0-d marker: ``block_layout`` or ``producer_stage =
+   "flex_so_bond"``) and before any array is read, with a message that
+   names the load route::
+
+      [mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = "load": '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true); its chi0q describes the bond-resolved run and cannot be loaded as an on-site chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a spin-orbital FLEX run with longitudinal_bond_channels = false. For the bond model set [eliashberg] bond_channels = true with bond_green.
+
    For the pairing of an off-site model use the static bond path of
    :ref:`sc_so_bond_static`. It builds its bond bubble from the bare band
    (Transfer and Extern) or, with ``[eliashberg] bond_green``, from the
@@ -1505,10 +2726,10 @@ Outputs
    at the ``T``, ``filling`` and ``Nmat`` of the ``hwave_sc`` run.
 
 Not available in this version: the in-process pairing,
-the GPU, the half bosonic grid, and seeds (``sigma_init``, ``trans_mod``,
-``green_init``), as in the on-site spin-orbital FLEX. The other conditions
-of ``flex_hartree_fock`` apply (uniform Matsubara grid, no sublattice, even
-``Nmat``); an Extern field is accepted (see :ref:`flex_spin_orbital`).
+the half bosonic grid, and seeds (``sigma_init``, ``trans_mod``,
+``green_init``), as in the on-site spin-orbital FLEX. This path needs
+the uniform Matsubara grid, and the other conditions of
+``flex_hartree_fock`` apply (no sublattice, even ``Nmat``); an Extern field is accepted (see :ref:`flex_spin_orbital`).
 ``hwave_tsweep`` runs this path only as a FLEX-only sweep
 (``[continuation] run_eliashberg = false``) with ``warm_start = false``:
 every rung starts from the bare Hartree-Fock state. ``warm_start = true``
@@ -1612,7 +2833,9 @@ from ``chiq`` in general. The archive's ``fp_green`` equals the ``fp_green``
 of ``green.npz``.
 
 *Cost.* The pass costs about one SCF iteration without the effective
-interaction and the self-energy. The pre-flight memory check
+interaction and the self-energy. On a run that computes on the device the
+pass runs on the device as well, and its slot is copied to the host once
+before the write (phase ``archive_transfer``; see :ref:`flex_so_bond_gpu`). The pre-flight memory check
 (:ref:`Memory <flex_so_bond_memory>` above) adds its three phases
 (``archive_bubble``, ``archive_dressing``, ``archive_write``); they hold
 the final-state arrays together with the pass's own rows.
@@ -1718,9 +2941,22 @@ spin-block modes :math:`x, y`, :math:`S_z = +1/2` for :math:`x < N`) is
        "so_bond"``, ``fp_resolved_topology``, ``delta_r``, ``reverse``,
        ``slot_convention``, ``max_shells``, and ``fp_green`` and
        ``state_*`` of the final state
+   * - ``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0``,
+       ``hf_dc_n0``, ``fp_hf_dc``
+     - only with ``flex_hf_double_counting`` other than ``"none"``: the
+       double-counting correction of the run
+       (:ref:`sigma.npz <flex_sigma_npz>`) and its digest
    * - ``rpa_past_pole``, ``rpa_pole_indicator_spinful``,
        ``rpa_pole_q_spinful``
      - only past the pole (*Pole check* above)
+   * - ``longitudinal_bond_device``, ``longitudinal_bond_guard_method``,
+       ``longitudinal_bond_guard_exact``, ``longitudinal_bond_nb``,
+       ``longitudinal_bond_store_resident``
+     - conditional: only in an archive written by a run that computed on
+       the device (0-d; *Run members* in :ref:`flex_so_bond_gpu`). Their
+       absence means host compute only for archives written by this
+       version or later (older archives never carry them); the reader
+       accepts the archive with or without them
 
 ``chibar_w`` (the bare :math:`\bar\chi_B`) is not written by FLEX; the
 reader accepts it when present (``has_slot("chibar_w")``), and the log line
@@ -2083,6 +3319,7 @@ lattice, ``Nmat`` 1024, solving both pairing channels in-process:
      T = 0.02
      filling = 0.45
      CellShape = [32, 32, 1]
+     SubShape = [1, 1, 1]
      Nmat = 1024
      IterationMax = 100
      mixing_scheme = "anderson"
@@ -2131,6 +3368,7 @@ only the post-processing entry is wanted), then a second input through
    [mode.param]
      T = 0.02
      CellShape = [32, 32, 1]
+     SubShape = [1, 1, 1]
      Nmat = 1024
      filling = 0.45
    [file.input]
@@ -2441,7 +3679,11 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 - ``chi0q``: Bare susceptibility :math:`\chi_0(\mathbf{q}, i\nu_m)`,
-  shape ``(nmat, nvol, nd, nd)``.
+  shape ``(nmat, nvol, nd, nd)`` for the reduced scheme; for the general
+  scheme ``(nmat, nvol, norb, norb, norb, norb)`` (full layout) or, for a
+  run on the same-site pair space without ``chi_full``, the compact
+  ``(nmat, nvol, |P|, |P|)`` with ``chi_orbital_layout = "pairs"`` (see
+  :ref:`flex_pair_space`).
 - ``freq_index``: Matsubara frequency indices.
 - ``wavevector_unit``: k-point vectors.
 - ``wavevector_index``: Wavenum table.
@@ -2463,7 +3705,8 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
   indices; it is essential for two-orbital systems, where the spin-orbital and
   orbital-pair dimensions coincide (both ``4``) and shape alone is ambiguous.
 - ``chi_orbital_layout``: written by the **general** scheme only, value
-  ``"acbd"`` — the four orbital legs are stored as the pairs ``(a,c)`` (row)
+  ``"acbd"`` for the full layout or ``"pairs"`` for the compact layout of
+  :ref:`flex_pair_space` (check it rather than ``ndim``). With ``"acbd"`` the four orbital legs are stored as the pairs ``(a,c)`` (row)
   and ``(b,d)`` (column). Reduced-scheme files do not carry it: their axes
   are spin-orbital (``s*norb + a``), not four orbital legs, so the loader has
   to extract a spin block before the array is an orbital-pair object at all.
@@ -2473,6 +3716,13 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
   with a regenerate message instead of silently producing a transposed pairing
   vertex, and so that any future layout change fails fast rather than being
   misread.
+- A general-scheme run on the same-site pair space (see
+  :ref:`flex_pair_space`) writes ``chi0q``, ``chiq_s`` and ``chiq_c`` in
+  the compact layout ``chi_orbital_layout = "pairs"``, shape ``(nmat,
+  nvol, |P|, |P|)``, unless ``[file.output] chi_full = true``; see
+  :ref:`rpa_chiq_pair_space`.
+
+.. _flex_sigma_npz:
 
 ``sigma.npz``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2496,6 +3746,25 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
   declares an off-site row that is not symmetric under :math:`R \to -R` on
   the ``CellShape`` grid (see :ref:`the note on the interaction definition
   file page <rpa_interaction_orientation>`), and accepted otherwise.
+- ``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0`` and ``hf_dc_n0``:
+  written only by a run with ``flex_hf_double_counting`` other than
+  ``"none"`` (see :ref:`flex_hf_double_counting_tutorial`):
+
+  - ``hf_double_counting``: the scheme, the string ``"fll_noninteracting"``.
+  - ``sigma_hf_dc``: the matrix :math:`\Sigma_{\rm HF}[\rho_0](\mathbf{k})`
+    subtracted from :math:`\Sigma_{\rm HF}[\rho[G]]` to form
+    ``sigma_static``, complex, with the shape of ``sigma_static``,
+    ``(1, 1, nvol, n, n)``.
+  - ``hf_dc_mu0``: the Fermi level of the reference density (float): the
+    middle of the gap between the highest filled and the lowest empty level
+    of the mesh, the energy of a partly filled level, or ``mu`` with
+    ``calc_mu = false``. At fixed filling it is the lowest level minus 1 for
+    an empty band and the highest level plus 1 for a full band (in energy
+    units).
+  - ``hf_dc_n0``: the number of occupied states of the reference density
+    (float), summed over the wave vectors and orbitals: of one spin in a
+    spin-free run, of both spins in a spinful run (``enable_spin_orbital =
+    true`` or a spin-dependent 9-column ``Transfer``).
 
 .. note::
 
@@ -2570,6 +3839,14 @@ contents of its chi0q/chiq are described in :ref:`flex_so_bond_tutorial`
   :ref:`sc_so_archive_checks`. An archive of an earlier version, which has
   no ``fingerprint_version`` or version 1, is refused by ``hwave_sc`` and has
   to be regenerated by a run of this version.
+- With ``flex_hf_double_counting`` other than ``"none"`` each of these
+  archives also carries the four members ``hf_double_counting``,
+  ``sigma_hf_dc``, ``hf_dc_mu0`` and ``hf_dc_n0`` of
+  :ref:`sigma.npz <flex_sigma_npz>`, and ``fp_hf_dc``, the SHA-256 digest of
+  the scheme and the matrix. The bond archive (:ref:`flex_so_bond_archive`)
+  carries them too. ``fp_hf_dc`` is written with ``enable_spin_orbital =
+  true`` only; every other run writes the four members to ``sigma.npz``
+  alone.
 - The susceptibility is a single spinful channel, written to ``chiq.npz`` as
   ``chiq`` with shape ``(nmat, nvol, nd, nd, nd, nd)``, ``chi_convention =
   "spin_orbital"``, ``chi_orbital_layout = "acbd"`` and ``index_convention =
@@ -2647,8 +3924,11 @@ every value.
 With ``enable_spin_orbital = true`` the FLEX solver accepts the Extern route
 (the spin-orbital FLEX requires ``flex_hartree_fock = true``); the
 spin-orbital RPA and ``hwave_sc`` accept it too. Without
-``enable_spin_orbital``, ``flex_hartree_fock = true`` still refuses an
-external field.
+``enable_spin_orbital``, ``flex_hartree_fock = true`` accepts an external
+field only together with a spin-resolved (9-column) ``Transfer`` that depends
+on the spin, and refuses it in a spin-free run.
+With ``flex_hf_double_counting`` the reference density contains the field;
+see :ref:`flex_hf_double_counting_tutorial`.
 
 The output files of a run without ``enable_spin_orbital`` can also be used
 as input for the Eliashberg equation solver (``hwave_sc``) to analyze
@@ -2674,7 +3954,9 @@ The FLEX solver accepts the following parameters in the
    * - ``IterationMax``
      - int
      - 100
-     - Maximum number of SCF iterations.
+     - Maximum number of SCF iterations, an integer >= 0. Any other value
+       (a negative number, a float such as ``1e3``, a string, a boolean) is
+       refused. ``0`` performs no iteration.
    * - ``Mix``
      - float
      - 0.2
@@ -2695,7 +3977,9 @@ The FLEX solver accepts the following parameters in the
        iterate/residual history), which reaches the same fixed point in far
        fewer iterations (e.g. 78 -> 13 on the 8x8 Hubbard benchmark at
        :math:`U=3.5`, ``Mix=0.2``). Falls back to a plain linear step
-       automatically if the history becomes degenerate.
+       automatically if the history becomes degenerate. With either scheme
+       the loop can converge to a non-causal, unphysical solution; the run
+       then logs a WARNING (see :ref:`flex_causality`).
    * - ``anderson_depth``
      - int
      - 5
@@ -2716,8 +4000,7 @@ The FLEX solver accepts the following parameters in the
        a symmetric run changes only at rounding level. Without the
        projection, a cold start past the bare Stoner instability amplifies
        the rounding-level asymmetry along with the transient; the run may
-       then keep a slowly decaying remnant, or CONVERGE without any other
-       signal to a symmetry-broken, non-causal branch that is not the
+       then keep a slowly decaying remnant, or CONVERGE to a symmetry-broken, non-causal branch that is not the
        self-energy of the Hermitian problem. Such an archive is also refused
        by the density check of a ``flex_hartree_fock = true`` run that uses
        it as ``sigma_init``. Applies on the uniform grid and on the IR
@@ -2734,7 +4017,9 @@ The FLEX solver accepts the following parameters in the
        :math:`O(\beta/N_{\mathrm{mat}})` discretization artifacts do not
        arise by construction). ``Nmat`` keeps its role as the output grid
        (all output files are densified onto it). Supported with
-       ``calc_scheme = "reduced"`` and ``"general"``.
+       ``calc_scheme = "reduced"`` and ``"general"``, and with
+       ``flex_hartree_fock = true`` for the spin-free general FLEX without
+       the bond channels (CPU only; see :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>`).
        Requires the optional
        `sparse-ir <https://sparse-ir.readthedocs.io>`_ package. The mu
        search becomes the basis evaluation of
@@ -2761,9 +4046,12 @@ The FLEX solver accepts the following parameters in the
    * - ``sigma_init_on_error``
      - str
      - "warn"
-     - Behavior when the IR fit residual of a (uniform-grid) ``sigma_init``
-       exceeds 100x ``ir_tol``: ``"warn"`` (use it, warn), ``"abort"``, or
-       ``"zero"`` (fall back to the zero start).
+     - Behavior when the IR fit residual of a ``sigma_init`` exceeds 100x
+       ``ir_tol``: ``"warn"`` (use it, warn), ``"abort"``, or ``"zero"``
+       (fall back to the zero start). For a split seed
+       (``sigma_convention = "split"``) only ``sigma_fluct`` is fitted, and
+       ``"zero"`` starts it from zero while ``sigma_static`` is kept; this
+       also holds for an IR run without ``flex_hartree_fock``.
    * - ``write_densified``
      - bool
      - true
@@ -2796,10 +4084,12 @@ The FLEX solver accepts the following parameters in the
        via closed-form eigenvalues when each spin block has at most 2
        components (single-orbital, or e.g. a spin-reduced two-orbital model);
        only larger blocks fall back to a host non-Hermitian
-       eigendecomposition. ``flex_hartree_fock = true`` on its own uses
-       this ordinary GPU path; with ``longitudinal_bond_channels = true``
-       the bond-resolved GPU path described in
-       :ref:`flex_bond_hf_tutorial` applies instead.
+       eigendecomposition. On the uniform grid, ``flex_hartree_fock = true``
+       on its own uses this ordinary GPU path; with
+       ``longitudinal_bond_channels = true`` the bond-resolved GPU path
+       described in :ref:`flex_bond_hf_tutorial` applies instead. With
+       ``matsubara_basis = "ir"``, ``flex_hartree_fock = true`` runs on the
+       CPU only and refuses ``gpu = true``.
    * - ``fft_workers``
      - int
      - 1
@@ -2807,7 +4097,20 @@ The FLEX solver accepts the following parameters in the
        ``scipy.fft``). The default ``1`` keeps the serial numpy path,
        unchanged from previous releases (opt-in); ``-1`` uses all cores.
        Ignored on the GPU. Set a smaller number when running several
-       calculations concurrently.
+       calculations concurrently. Values other than ``1`` can change the results in
+       the last digits. See the tip on many-core CPUs below.
+   * - ``flex_pair_space``
+     - str
+     - "auto"
+     - ``calc_scheme = "general"`` only. ``"auto"`` (default) solves on the
+       same-site orbital pairs when the orbitals form several sites
+       (``orbital_site``, or ``SubShape`` folding), without
+       ``enable_spin_orbital`` and without ``longitudinal_bond_channels``;
+       the results equal the full-space run to round-off, and the
+       susceptibility archives are written in a compact layout unless
+       ``[file.output] chi_full = true``. ``"full"`` solves on all
+       :math:`n_\mathrm{orb}^2` pairs. Read case-insensitively; any other
+       value is refused. See :ref:`flex_pair_space`.
 
 All other parameters (``T``, ``CellShape``, ``Nmat``, ``filling``, etc.)
 are shared with the RPA solver. See :ref:`Ch:Config_rpa` for details. This
@@ -2833,6 +4136,7 @@ times the available memory, not ``8.0``) and ``longitudinal_bond_freq_batch``
       calc_scheme = "reduced"     # or "general"
       [mode.param]
       CellShape = [64, 64, 1]
+      SubShape = [1, 1, 1]
       T = 0.05
       Nmat = 4096                 # still required: the output grid
       matsubara_basis = "ir"      # opt in to the sparse-IR axis
@@ -2854,6 +4158,14 @@ times the available memory, not ``8.0``) and ``longitudinal_bond_freq_batch``
    cost entirely. You can recognize such a file by the
    ``frequency_grid = "sparse_ir_nodes"`` key in the ``.npz``.
 
+   A ``sigma_init`` written with ``flex_hartree_fock = true``
+   (``sigma_convention = "split"``, on the uniform grid or on the IR nodes)
+   also seeds an IR run without it: ``sigma_static`` is added back
+   exactly and only ``sigma_fluct`` is refitted onto the run's nodes.
+   (Earlier versions refitted a uniform split archive as a whole, constant
+   included, which the IR basis cannot represent.) See
+   :ref:`Hartree-Fock on the IR basis <flex_hf_ir_tutorial>`.
+
    .. warning::
 
       Do **not** point legacy analysis scripts (anything that indexes the
@@ -2873,6 +4185,10 @@ times the available memory, not ``8.0``) and ``longitudinal_bond_freq_batch``
          c = ax.fit_from_freq_points(np.moveaxis(d["chiq_s"], 0, -1),
                                      d["ir_freq_n"])
          chi_u = np.moveaxis(ax.eval_to_uniform(c, nmat=4096), -1, 0)
+
+      For a split ``sigma.npz`` (``sigma_convention = "split"``) densify
+      ``sigma_fluct`` only, with the fermionic axis (frequency is axis 1), and add
+      ``sigma_static`` back: the constant is outside the IR basis.
 
 .. note::
 
@@ -3159,6 +4475,205 @@ The only difference from Sample 3 is the explicit
 interaction files are identical, and so are the results.
 
 
+.. _flex_pair_space:
+
+Same-site pair space (multi-site general FLEX)
+------------------------------------------------
+
+With ``calc_scheme = "general"`` FLEX works in the particle-hole space of
+the orbital pairs :math:`(a, b)`, all :math:`n_\mathrm{orb}^2` of them: the
+bare and dressed susceptibilities, the RPA solve, the effective interaction
+:math:`V_\mathrm{eff}` and its real-space copy are matrices over these pairs.
+When the orbitals belong to several sites, the interaction of the general
+path (without bond channels) only touches the pairs whose two orbitals are
+on the same site. The on-site rows couple such pairs, and the rows between
+sites enter through their density part, which acts on the pairs
+:math:`(a, a)`; these are same-site pairs too. The self-consistency then
+closes on the set :math:`P` of same-site pairs, and FLEX solves on
+:math:`P` by default.
+
+.. warning::
+
+   **Migration: multi-site and folded general FLEX runs now write 4-axis
+   compact archives by default.** ``chi0q.npz``, ``chiq_s.npz``,
+   ``chiq_c.npz`` and ``chiq.npz`` of such a run hold the block of the
+   same-site pairs, shape ``(nmat, nvol, |P|, |P|)``, instead of the 6-axis
+   ``(nmat, nvol, norb, norb, norb, norb)`` array. A script that tells the
+   general layout from the reduced one by ``ndim == 6`` does **not** fail
+   on such a file: both the compact and the reduced layout have four axes,
+   so it silently sums the wrong elements. Test
+   ``chi_orbital_layout == "pairs"`` instead. Remedies:
+
+   - set ``[file.output] chi_full = true`` to keep writing the 6-axis
+     files. It changes only the files written: the FLEX run itself (its
+     self-energy, Green function and every printed result) is the same;
+   - or read the archives with ``hwave.results.read_spin_charge``, which
+     handles every layout;
+   - or extract the density block :math:`\chi_{(a,a),(b,b)}` with
+     ``pair_index``, as below (the sample scripts ``plot_results.py`` do
+     this).
+
+   .. code-block:: python
+
+      import numpy as np
+
+      with np.load("output/chiq_s.npz") as z:
+          chi = z["chiq_s"]
+          if "chi_orbital_layout" in z.files and str(z["chi_orbital_layout"]) == "pairs":
+              # compact: rows and columns are the orbital pairs of pair_index
+              pairs = z["pair_index"]
+              dens = np.flatnonzero(pairs[:, 0] == pairs[:, 1])  # the pairs (a, a), a ascending
+              x = chi[:, :, dens[:, None], dens[None, :]]
+          elif chi.ndim == 6:
+              # full general layout [l, q, a, a', b, b']
+              a = np.arange(chi.shape[-1])
+              x = chi[:, :, a[:, None], a[:, None], a[None, :], a[None, :]]
+          else:
+              # reduced layout (nmat, nvol, 2*norb, 2*norb): spin-inflated,
+              # block-diagonal in spin with axes s*norb + a; take one spin block
+              norb = chi.shape[-1] // 2
+              x = chi[:, :, :norb, :norb]
+      # x[l, q, a, b] = chi_{(a,a),(b,b)}; the orbital sum is x.sum(axis=(-2, -1))
+
+   For folded runs read into ``hwave_sc``, a full archive without
+   ``orbital_site`` is treated differently from a compact one; see the note
+   in :ref:`sc_pair_space_archives`.
+
+**When it applies.** The restriction is used, with no input change, when
+
+- ``mode = "FLEX"`` runs the general scheme (``calc_scheme = "general"``,
+  or ``"auto"`` resolved to it), without ``enable_spin_orbital`` and
+  without ``longitudinal_bond_channels``, and
+- :math:`P` is smaller than the set of all pairs. This is the case when
+  ``[mode.param] orbital_site`` declares several sites, or when the cell is
+  folded with ``SubShape``: each fold copy of an orbital is a site of its
+  own (copy index crossed with the ``orbital_site`` label; one site per
+  copy when the key is absent).
+
+It covers the CPU and GPU paths, the uniform Matsubara grid and the IR
+basis, and ``flex_hartree_fock = true``. The log then shows one INFO line
+``general FLEX: pair space restricted to n of N pairs (same-site)``. As a
+safeguard the solver checks that the spin and charge interaction matrices
+and the second-order factors stay inside :math:`P \times P`; if an entry
+reaches a pair outside :math:`P`, it solves on all pairs instead and logs a
+WARNING (``general FLEX: the interaction reaches pairs outside the
+same-site set ...``). Nothing is ever dropped. ``[mode.param]
+flex_pair_space = "full"`` turns the restriction off (see
+:ref:`flex_params`).
+
+The results equal those of the full-space run to round-off: the
+self-energy, the Green function, :math:`\mu`, the occupations, the energies,
+the susceptibilities on :math:`P` and the static RPA pole indicator (see
+:ref:`the on-site pole check <flex_onsite_rpa_pole>`; the full spectrum is the spectrum on :math:`P`
+plus exact zeros, so the reported indicator is the same).
+
+**Savings.** The arrays over pairs shrink by about
+:math:`(|P|/n_\mathrm{orb}^2)^2` and the RPA solve by about
+:math:`(|P|/n_\mathrm{orb}^2)^3`. Two sites of two orbitals have 8 same-site
+pairs out of 16; two sites of five orbitals have 50 out of 100. Measured on
+one workstation (CPU, numpy), for two sites of two orbitals per cell with
+``orbital_site = [0, 0, 1, 1]``, ``CellShape = [16, 16, 1]``: the Python
+memory peak (``tracemalloc``) of a run of four iterations that writes
+``chi0q``, ``chiq_s`` and ``chiq_c``, and the time per iteration:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 20 20
+
+   * - Setting
+     - ``Nmat``
+     - memory peak (MiB)
+     - time per iteration (s)
+   * - default (compact archives)
+     - 128
+     - 404
+     - 0.43
+   * - ``chi_full = true``
+     - 128
+     - 877
+     - 0.43
+   * - ``flex_pair_space = "full"``
+     - 128
+     - 1257
+     - 0.88
+   * - default (compact archives)
+     - 256
+     - 749
+     - 0.88
+   * - ``chi_full = true``
+     - 256
+     - 1693
+     - 0.87
+   * - ``flex_pair_space = "full"``
+     - 256
+     - 2449
+     - 1.78
+
+A folded model (one site of two orbitals, ``SubShape = [2, 1, 1]``, so four
+folded orbitals with 8 same-site pairs) gives the same memory figures and
+0.98 s against 1.93 s per iteration at ``Nmat = 256``. With ``chi_full =
+true`` the iterations cost the same as the default, and the end of the run
+adds one full bubble (about 1.1 s at ``Nmat = 256``) and the memory of the full arrays.
+
+**Compact archives.** A restricted run writes ``chi0q.npz``,
+``chiq_s.npz``, ``chiq_c.npz`` and the combined ``chiq.npz`` in a compact
+layout: the arrays hold the :math:`P \times P` block, shape ``(nmat, nvol,
+|P|, |P|)``, instead of ``(nmat, nvol, norb, norb, norb, norb)``. Element
+``[l, q, i, j]`` is the full element ``[l, q, a, a', b, b']`` with
+``(a, a') = pair_index[i]`` and ``(b, b') = pair_index[j]``. The archive
+says so itself: ``chi_orbital_layout = "pairs"``, ``pair_index``,
+``pair_site_labels``, ``norb`` and ``pair_space_version`` (see
+:ref:`rpa_chiq_pair_space`). The other members are unchanged. The entries
+outside :math:`P \times P` are not zero; they are not computed. Do not pad
+the block with zeros to obtain the full layout.
+
+**The full layout on request.** ``[file.output] chi_full = true`` makes the
+run rebuild the full susceptibilities after the last iteration and write
+the archives in the full layout, as before. The rebuild is exact: one full
+:math:`\chi_0` is computed from the final Green function, and the dressed
+susceptibilities follow from the solution on :math:`P`,
+
+.. math::
+
+   \chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
+   \chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:},
+
+with :math:`H = -U^s` for the spin and :math:`H = +U^c` for the charge
+channel. The :math:`P \times P` block equals the one of the restricted run.
+The cost is one full bubble and the full-size memory at the end of the
+run (table above). ``hwave`` reads the key before the solve; it must be a
+boolean. In a temperature sweep (``hwave_tsweep``) keep ``chi_full`` the
+same on every rung, and before resuming a sweep started with an earlier
+version set ``chi_full = true`` if downstream scripts expect 6-axis files
+on every rung (see :ref:`sc_tsweep`).
+
+**Reading compact archives.**
+
+- ``hwave_sc`` reads them in the static (``chi0q_mode = "flex"`` and
+  ``"load"``) and dynamic (uniform grid and IR-native) solvers, and splits
+  the locality of its interaction with the archive's site labels; see
+  :ref:`sc_pair_space_archives`, which also describes a behaviour change
+  for archives of folded runs.
+- ``hwave.results`` returns the stored block with ``pair_index`` and
+  ``pair_site_labels`` in ``meta``; ``read_spin_charge``, ``chi_peak`` and
+  the scans work as for the full layout. Raw exports of ``chi0q`` and
+  ``chiq`` and ``density_block`` need the full layout (see
+  the reader item of :doc:`/howtouse/ho-index`).
+- The RPA solver refuses a compact ``chi0q`` as ``chi0q_init``; write it
+  with ``chi_full = true``.
+- Earlier H-wave versions stop on the unknown layout or on the array shape
+  instead of misreading the block.
+
+In a Python script that drives the ``hwave.solver.flex.FLEX`` solver directly,
+``chi_full`` must be known BEFORE ``solve()``: call
+``solver.check_output_paths(info_outputfile)`` (which reads ``[file.output]``
+as ``hwave`` does) or set ``solver.chi_full = True`` before ``solve()``;
+set only at ``save_results`` it is ignored with a WARNING and the compact
+layout is written. The attribute ``chi_pair_space`` tells which layout the
+in-memory results have: ``None`` for the full layout, otherwise the pair
+space of the compact blocks.
+
+
 .. _flex_tips:
 
 Tips
@@ -3183,6 +4698,23 @@ Tips
   SCF loop. The cost scales as
   :math:`O(N_{\mathrm{iter}} \times N_k \times N_\omega \times N_d^3)`
   where :math:`N_d = N_{\mathrm{orb}} \times N_{\mathrm{spin}}`.
+
+- **Many-core CPUs**: two settings decide how many cores a CPU run uses.
+  ``fft_workers`` in ``[mode.param]`` (default 1, serial FFTs, kept for
+  bit-for-bit agreement with earlier releases) sets the threads of the
+  spatial FFTs; for a large run set it to the number of cores given to the
+  job. The environment variable ``HWAVE_RPA_THREADS`` sets the threads of
+  the RPA solve of the spin and charge channels (default: the number of
+  cores, at most 4; capped below the thread limit of OpenBLAS; used only
+  for large problems). Leaving it unset is usually enough: the solve is
+  limited by memory bandwidth, and in our measurements it stopped getting
+  faster at about four threads. ``OMP_NUM_THREADS`` and
+  ``OPENBLAS_NUM_THREADS`` set neither of the two; H-wave pins the BLAS to
+  one thread around its batched small-matrix solves, so there is no need to
+  set ``OPENBLAS_NUM_THREADS=1`` yourself. FLEX logs the settings at the
+  start of a CPU run (``CPU threads: fft_workers = ..., RPA solve pool: up
+  to ... workers``). See ``fft_workers`` in :ref:`Ch:Config_rpa` for the
+  details.
 
 - **Connection to Eliashberg equation**: The FLEX output files
   (``chiq_s.npz`` and ``chiq_c.npz``) can be used with ``hwave_sc``

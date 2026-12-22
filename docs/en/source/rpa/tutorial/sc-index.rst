@@ -178,6 +178,10 @@ This section controls the Eliashberg solver. Key parameters:
      ``coeff_tail = 1.0``. The chi0q file records the value it was produced
      with, and ``hwave_sc`` warns on a mismatch when loading.
 
+  ``hwave_sc`` applies the same Transfer and Extern file checks as RPA
+  (non-finite coefficients; for Extern also the orbital indices, the header
+  and Hermiticity); see :doc:`/rpa/filespecification/inputfiles/interaction`.
+
   .. _sc_mean_field_band_note:
 
   .. note::
@@ -400,14 +404,18 @@ This section controls the Eliashberg solver. Key parameters:
   symmetry-valid solve on that sector's own coordinates (``eigenvalue_selection =
   "LR_projected"``), whose largest-real eigenvalue is num_eigenvalues-
   independent; when it does not conserve the sector and a plain ``arnoldi`` set
-  holds no positive channel eigenvalue, the solver instead re-solves once with
+  holds no positive channel eigenvalue, or its channel leader's real part is
+  below the set's smallest magnitude (so a channel eigenvalue with a larger
+  real part may lie outside the set), the solver instead re-solves once with
   ``spectral_shift = "auto"`` (``"LR_retry"``). Both are recorded in
   ``eigenvalue_selection`` (see below). A user-supplied ``spectral_shift``
-  applies to the projected and the unprojected solve alike; a seeded
-  (eigenvector-continuation) run is
-  never re-solved, so a repulsive-dominant temperature scan should set
-  ``spectral_shift = "auto"`` for every point to keep the seeded continuation
-  consistent with the leading value.
+  applies to the projected and the unprojected solve alike. A seeded
+  (eigenvector-continuation, ``seed_eigenvector``) ``arnoldi`` run, such as
+  every rung after the first of ``hwave_tsweep``, gets the same projected
+  solve and the same automatic re-solve: the seed is only the ARPACK start
+  vector and does not change which eigenvalue is reported, the largest real
+  part. Setting ``spectral_shift = "auto"`` for a repulsive-dominant
+  temperature scan still saves the extra solve.
 - ``gpu``: ``true`` runs the kernel-apply (matvec/matmat, the FFT convolution)
   on the GPU (CuPy) for **both** ``frequency = "dynamic"`` and
   ``frequency = "static"`` (default ``false``). The eigensolver itself (ARPACK
@@ -425,6 +433,11 @@ This section controls the Eliashberg solver. Key parameters:
 - ``fft_workers``: Number of FFT worker threads for the dynamic-mode spatial
   FFTs (default ``1`` = the serial numpy path, unchanged from previous
   releases; ``-1`` uses all cores; ignored on the GPU).
+- ``mem_limit_gb``: Host-memory limit (GiB) of the dynamic mode's memory
+  guard. By default the guard refuses a run whose estimated peak exceeds 80 %
+  of the available memory (the smaller of the node's and the room under the
+  job's cgroup limit); a value replaces that limit as given, and ``0``
+  disables the guard. See :ref:`sc_dynamic_memory_packing`.
 - ``matsubara_basis``: Matsubara-axis representation of the dynamic mode:
   ``"uniform"`` (default, unchanged) or ``"ir"`` (the sparse-ir intermediate
   representation; see :ref:`the IR section <sc_dynamic_ir_en>` below).
@@ -734,15 +747,16 @@ contract.
   spin-orbital and projected dynamic solvers report every eigenvalue as 0 and
   converged at any dimension, with the selection ``"null-operator"`` (a
   projected dynamic run keeps ``"LR_projected"`` and says so in its
-  ``# eigenvalue listing`` line). An unseeded unprojected dynamic run
-  (shift-invert) on such a kernel still reports ``NaN`` with
-  ``eigen_converged = false`` and ``"not-converged"`` when its placeholder
-  vectors carry no channel parity; a seeded run reports 0 as an uncertified
-  continuation (``sector_selection = "none"``). On
+  ``# eigenvalue listing`` line). An unprojected dynamic run on such a
+  kernel (``arnoldi`` or shift-invert, seeded or not) still reports ``NaN``
+  with ``eigen_converged = false`` and ``"not-converged"`` when its
+  placeholder vectors carry no channel parity. On
   the static non-spin-orbital path with a parity-commuting kernel a failed
   global solve only empties the listing: the leader still comes from the
-  parity-sector solve. A seeded run (``seed_eigenvector``) follows its continuation branch by
-  design.
+  parity-sector solve. A seeded shift-invert run (``seed_eigenvector``)
+  reports the seed-tracked branch by design and says so in its outputs (see
+  :ref:`sc_seed_eigenvector`); a seeded ``arnoldi`` run reports the largest
+  real part like an unseeded one.
 - **The requested channel** (``pairing_type``). On the static
   non-spin-orbital path, when the kernel commutes with parity (the
   centrosymmetric case):
@@ -765,14 +779,17 @@ contract.
   limits the count, so the leader's state appears again when the global set
   contains it. When the sector solve fails, no row is prepended.
 
-  When the
-  kernel does not commute with parity, the sector cannot be solved on its
-  own: the leader is the computed eigenpair that is dominantly of the
-  requested parity, or ``NaN`` with ``eigen_converged = false`` if there is
-  none -- never an opposite-parity value. The dynamic solvers select within
-  the channel as described in :ref:`sc_dynamic_channels` (an unseeded
-  eigenvalue run whose computed eigenpairs include none of the channel
-  reports ``NaN``), and the
+  When the kernel does not commute with parity, the sector cannot be
+  solved on its own. The static solver looks for the leading eigenpair
+  with predominantly the requested parity. For a largest-magnitude
+  Arnoldi set, it retries by largest real part if no eigenpair matches
+  or if the best match's real part is below the smallest magnitude in
+  the set. The retry replaces the table. If the final set has no match,
+  the result is ``NaN`` with ``eigen_converged = false``.
+  The dynamic solvers select within
+  the channel as described in :ref:`sc_dynamic_channels` (an eigenvalue
+  run whose computed eigenpairs include none of the channel reports
+  ``NaN``), and the
   spin-orbital solvers work on the antisymmetric space.
 - **A power iteration reports a value only when it converged.** The value is
   the *signed* Rayleigh quotient
@@ -904,7 +921,7 @@ the status refers to that channel. With the default ``solver_mode =
 largest-magnitude solve or the largest-real-part solve) failed on an
 operator too large for the dense fallback, or no eigenpair of the channel
 could be obtained (for the dynamic solver: no computed eigenpair of the
-channel, ``sector_selection = "none"``, in an unseeded run). With
+channel, ``sector_selection = "none"``). With
 ``solver_mode = "iteration"`` it is
 ``3`` whenever the iteration could not certify a value. With ``solver_mode
 = "both"`` the reported value, ``eigen_converged`` and the exit status
@@ -1018,10 +1035,37 @@ table only for the eigenvalue solver.
    leading eigenvalue of the dynamic eigenvalue solver when no computed
    eigenpair passed the requested channel match (``sector_selection =
    "none"``). Such a run now reports ``NaN`` with ``eigen_converged = false``
-   (unless seeded), and ``hwave_sc`` exits with status ``3``. Increase
+   and ``eigenvalue_selection = "not-converged"`` (seeded or not), and
+   ``hwave_sc`` exits with status ``3``. Increase
    ``num_eigenvalues``, or check that the kernel conserves the channel's
    parity -- more eigenvalues do not help a parity-mixing kernel (see
    :ref:`sc_dynamic_channels`).
+
+   **Seeded dynamic runs (issue #392).** With ``eigenvalue_method =
+   "arnoldi"`` (the default) a ``seed_eigenvector`` is now only the ARPACK
+   start vector: the reported eigenvalue is always the largest real part,
+   exactly as in an unseeded run. Earlier versions let the seed pick the
+   eigenpair it overlapped and skipped the projected channel solve and the
+   automatic largest-real re-solve, so a seeded run -- every rung after the
+   first of ``hwave_tsweep`` -- could report a negative leader while a
+   positive channel eigenvalue existed. **Rerun** dynamic ``hwave_tsweep``
+   ladders computed before this fix, standalone seeded ``arnoldi`` dynamic
+   runs made without a ``spectral_shift``, and unprojected dynamic runs
+   labelled ``eigenvalue_selection = "LM"`` (seeded or not: the per-channel
+   bound below can change their value). ``--resume`` is now
+   refused for every sweep directory written before the fix (manifest
+   version 3), FLEX-only and static sweeps included: start a fresh
+   ``output_dir``, or drop ``--resume`` and set ``[continuation] resume =
+   false``. To track one branch by its
+   overlap with the seed, use a shift-invert method (see
+   :ref:`sc_seed_eigenvector`). A seeded shift-invert run without a channel
+   eigenpair now reports ``NaN`` as well. The spin-orbital dynamic solver's
+   ``eigenvalue_selection`` no longer carries the ``_seed_overlap`` suffix.
+   Seeded or not, an unprojected ``which='LM'`` set whose channel leader has
+   a real part below the set's smallest magnitude is now re-solved for the
+   largest real part (``"LR_retry"``); earlier versions could report a
+   positive channel eigenvalue that was not the channel's largest real
+   part.
 
    **Dynamic projected listing.** For dynamic runs with ``eigenvalue_selection
    = "LR_projected"``, no ``spectral_shift`` and no automatic re-solve (the
@@ -1136,6 +1180,61 @@ the inter-cell interactions, as Ref. [1]_ does; earlier versions added their
 exchange in an approximate, collapsed form. The numbers quoted in this section
 are computed with the current treatment (earlier versions gave
 :math:`\lambda_S \approx 0.94` and :math:`\lambda_T \approx 1.00`).
+
+
+.. _sc_pair_space_archives:
+
+Compact FLEX archives (same-site pair space)
+--------------------------------------------
+
+A general-scheme FLEX run whose orbitals form several sites solves on the
+same-site orbital pairs and, by default, writes its susceptibility archives
+in a compact layout that holds only those pairs (see
+:ref:`flex_pair_space` and :ref:`rpa_chiq_pair_space`). ``hwave_sc``
+without ``enable_spin_orbital`` and without ``bond_channels`` reads these
+archives in the static solver (``chi0q_mode = "flex"``, and
+``chi0q_mode = "load"`` for a compact ``chi0q``) and in the dynamic solver
+(uniform grid and IR-native files). The results equal those from the full
+archives (``[file.output] chi_full = true``) to round-off; for folded runs,
+once ``orbital_site`` is set to the folded site labels when the full
+archive is read (see the note below).
+
+How it reads them:
+
+- The stored block is placed into the full orbital-pair layout. This is
+  exact because the non-bond pairing vertex built from these
+  susceptibilities vanishes outside the same-site pairs when the locality
+  of the interaction is split with the same site labels.
+- ``hwave_sc`` therefore takes the archive's ``pair_site_labels`` as
+  ``[mode.param] orbital_site`` (one INFO line says so). An
+  ``orbital_site`` in the input that groups the orbitals in the same way is
+  accepted; one that groups them differently is refused with a message
+  naming the archive.
+- An interaction of the ``hwave_sc`` input whose spin or charge matrix
+  reaches a pair outside the archive's pairs is refused: the archive holds
+  no susceptibility there. The message asks for the full layout
+  (``chi_full = true`` in the FLEX run).
+- The spin-orbital mode of ``hwave_sc`` refuses a compact archive (a
+  spin-orbital FLEX run never writes one).
+
+.. note::
+
+   **Behaviour change for archives of folded runs.** ``hwave_sc`` does not
+   support sublattice folding (a ``SubShape`` other than ``[1, 1, 1]``); the archive of a folded FLEX run is read through a
+   hand-built model of the folded cell, whose orbitals are the fold copies
+   of the original ones. For such a FLEX run each fold copy is a site of
+   its own, and the compact archive records these labels. Reading it,
+   ``hwave_sc`` treats the in-cell (:math:`\mathbf{R} = 0`) rows of the
+   folded model between different fold copies as rows between sites:
+   only their density (Hartree) part enters, as in the FLEX run. Reading a
+   full archive (written with ``chi_full = true`` or by an earlier
+   version) without ``orbital_site``, ``hwave_sc`` keeps its previous
+   treatment and handles those rows as rows within one site (Kanamori,
+   exchange crossing included). To give a full archive the treatment of
+   the FLEX run, set ``orbital_site`` to the labels of the folded orbitals:
+   the folded orbital ``r * norb_orig + a`` has the label
+   ``r * nsite + orbital_site[a]`` with ``nsite = max(orbital_site) + 1``,
+   or simply ``r`` when the FLEX run had no ``orbital_site``.
 
 
 .. _sc_dynamic_frequency:
@@ -1280,20 +1379,40 @@ mode writes:
    - ``sector_selection``: the sector this run selected in -- ``"channel"``,
      ``"combined_parity"`` or ``"none"``. On the power-iteration path it is
      the sector the iterates were projected onto; on the eigenvalue solver
-     modes, which never project, it is the stage the eigenpair reordering
-     matched with, and therefore what the ``match`` column of
-     ``eigenvalue.dat`` means. See the same subsection.
+     modes it is the stage the eigenpair reordering matched with (the
+     channel by construction for a projected solve, ``"LR_projected"``),
+     and therefore what the ``match`` column of ``eigenvalue.dat`` means. See the same subsection.
    - ``eigenvalue_selection``: which selection criterion produced the reported
      leading eigenvalue -- ``"LR_projected"`` (a symmetry-valid solve restricted
      to a conserved channel sector, the num_eigenvalues-independent criterion),
      ``"LM"`` (plain ``arnoldi``, largest magnitude), ``"LR"`` (``spectral_shift``
      set by the user, largest real part), ``"LR_retry"`` (the automatic
      largest-real re-solve when an unprojected ``"LM"`` set held no positive
-     channel eigenvalue, or could not contain the largest real part),
+     channel eigenvalue, or could not certify the channel's largest real part:
+     its channel leader's real part was below the set's smallest magnitude),
      ``"dense-LR"`` (the tiny-operator dense largest-real
-     path), ``"shift-invert"``, or ``"iteration"`` (the power iteration). Also
+     path), ``"shift-invert"``, ``"iteration"`` (the power iteration), or
+     ``"not-converged"`` (no certified leader: a failed solve, or no
+     computed eigenpair of the channel; the value is ``NaN``). Also
      written as the ``# eigenvalue_selection: ...`` header line of
      ``eigenvalue.dat``.
+   - ``eigenvalue_seed_branch`` (only in a seeded shift-invert run): a note
+     that the reported eigenpair is the seed-tracked branch, not necessarily
+     the largest real part; ``eigenvalue.dat`` carries the same note as a
+     comment line. See :ref:`sc_seed_eigenvector`.
+   - ``rpa_past_pole``, ``rpa_pole_indicator_<channel>``,
+     ``rpa_pole_q_<channel>`` (``spin``, ``charge``; only when the FLEX
+     susceptibilities the run reads are past the static RPA pole):
+     the run logs one WARNING, and ``eigenvalue.dat`` carries the same keys
+     as ``# key=value`` header lines. The values are those FLEX recorded in
+     its ``chiq_s`` / ``chiq_c`` archive; for an archive without them (written
+     before the check) the indicator is recovered from the archived dressed
+     susceptibility and the run's spin and charge vertices. A static run
+     (``frequency = "static"``, ``chi0q_mode = "flex"``) writes the same
+     keys into ``eigenvalue.dat`` as ``# key = value`` lines (its ``gap.dat``
+     is unchanged). :math:`\lambda` and ``eigen_converged`` are unchanged,
+     but such a :math:`\lambda` describes no physical state. See
+     :ref:`bond_rpa_pole` and :ref:`the final iterate past the pole <flex_onsite_rpa_pole>`.
 
 ``gap.dat``
    A single-frequency slice of the gap at the lowest positive Matsubara
@@ -1321,8 +1440,8 @@ outside it). That column is **named after the sector that matched** --
 ``match(1=combined-parity sector; no even-frequency eigenpair)`` when the
 fallback stage was used -- so a ``1`` never has to be guessed at. If none of
 the ``num_eigenvalues`` computed eigenpairs lies in either sector, the solver
-warns and falls back to the raw leading pair; increase ``num_eigenvalues`` or
-check ``pairing_type`` in that case. The power-iteration path (``solver_mode =
+warns and reports ``NaN`` with ``eigen_converged = false`` (see below);
+increase ``num_eigenvalues`` or check ``pairing_type`` in that case. The power-iteration path (``solver_mode =
 "iteration"``) likewise projects every iterate onto the channel sector when the
 kernel preserves it, onto the wider combined-parity sector when it preserves
 only that, and not at all when it preserves neither (each fallback is warned
@@ -1392,13 +1511,14 @@ the requested channel, and the weights say what it is instead.
    ``eigenvalue.dat``. When no computed eigenpair passed the requested channel
    match, even-frequency or combined-parity (``sector_selection = "none"``),
    either all retained eigenpairs are of the other channel or the kernel
-   mixes parity, and no channel-certified leader exists: an unseeded run
-   reports ``NaN`` with ``eigen_converged = false`` (exit status ``3``) and a
-   WARNING naming the cause. Increase ``num_eigenvalues``, or check that the
+   mixes parity, and no channel-certified leader exists: the run reports
+   ``NaN`` with ``eigen_converged = false`` and ``eigenvalue_selection =
+   "not-converged"`` (whatever criterion the solve used; exit status ``3``)
+   and a WARNING naming the cause. Increase ``num_eigenvalues``, or check that the
    kernel conserves the channel's parity (more eigenvalues do not help a
-   parity-mixing kernel). A seeded continuation (``seed_eigenvector``)
-   keeps the value of the branch it follows, with a WARNING that this value is
-   not certified for the channel.
+   parity-mixing kernel). A seeded run, ``arnoldi`` or shift-invert, is
+   treated the same way: an uncertified value is never recorded as
+   converged.
 
 .. note::
 
@@ -1422,12 +1542,16 @@ the requested channel, and the weights say what it is instead.
    instead with a ``spectral_shift``, after the re-solve, or from a dense
    diagonalization), as on the static sector solve; the comment line
    ``# eigenvalue listing: ...`` above the listing names which set it is. When the kernel does not conserve the sector, an unprojected
-   ``"LM"`` set holding no positive channel eigenvalue is re-solved **once** with
-   ``spectral_shift = "auto"`` (largest real part) as a best effort. Which
+   ``"LM"`` set is re-solved **once** with ``spectral_shift = "auto"``
+   (largest real part) when it holds no positive channel eigenvalue or when
+   its channel leader's real part is below the set's smallest magnitude (the
+   per-channel form of the bound above: every eigenvalue outside the set has
+   a smaller magnitude, hence a smaller real part). Which
    criterion was used is recorded as ``eigenvalue_selection`` --
    ``"LR_projected"``, ``"LM"``, ``"LR"`` (user ``spectral_shift``),
-   ``"LR_retry"`` (the automatic re-solve), ``"dense-LR"``, ``"shift-invert"``
-   or ``"iteration"`` -- both as an npz key and as the
+   ``"LR_retry"`` (the automatic re-solve), ``"dense-LR"``, ``"shift-invert"``,
+   ``"iteration"`` or ``"not-converged"`` (no certified leader, the value is
+   ``NaN``) -- both as an npz key and as the
    ``# eigenvalue_selection: ...`` header line of ``eigenvalue.dat``. Setting
    ``spectral_shift = "auto"`` up front avoids the extra solve on the
    unprojected path. The reference
@@ -1528,18 +1652,41 @@ frequency-dependent (non-Hermitian) kernel this can be fragile near an
 *exceptional point* — where two real eigenvalues collide and split into a
 complex-conjugate pair — so the "leading" branch may jump discontinuously
 between neighbouring temperatures even when the FLEX self-energy varies
-smoothly. To help follow one physical branch, set ``[eliashberg]
-seed_eigenvector`` to a ``gap_dynamic.npz`` written by a neighbouring run
-(e.g. the next-higher temperature): its gap is used as the ARPACK start
+smoothly. Set ``[eliashberg] seed_eigenvector`` to a ``gap_dynamic.npz``
+written by a neighbouring run (e.g. the next-higher temperature) to start
+the eigensolver from that gap. With ``eigenvalue_method = "arnoldi"`` (the
+default) the seed is **only** the ARPACK start vector, mixed with a small
+generic vector so that the seed cannot confine the solve to one symmetry
+sector. The reported eigenvalue is the largest real part, chosen exactly as
+in an unseeded run -- the projected channel solve, the automatic
+largest-real re-solve (``eigenvalue_selection = "LR_retry"``) and the
+``NaN`` of a run without a channel eigenpair all apply -- and the log says
+at INFO that the seed is used only as the start vector. A start vector may
+or may not speed up the solve; do not count on it. With a shift-invert
+method (``eigenvalue_method = "shift-invert-*"``) the seed is the start
 vector **and**, among the eigenpairs actually *returned* by the eigensolver
-(governed by ``num_eigenvalues`` and, on the shift-invert path,
-``sigma_shift``), to select the one whose eigenvector maximally overlaps it,
-rather than the algebraically largest one. If the physical branch is not
-among the returned eigenpairs at all, increase ``num_eigenvalues`` or move
-``sigma_shift`` near it. Stepping temperature down and feeding each run the
-previous ``gap_dynamic.npz`` helps track the same gap symmetry (e.g. the
-d-wave mode) across the sweep, though it is not a guarantee: too large a
-step between temperatures can still lose the physical branch. The seed must
+(governed by ``num_eigenvalues`` and ``sigma_shift``), selects the
+channel-matched one whose eigenvector maximally overlaps it, rather than the
+algebraically largest one. Such a run keeps ``eigenvalue_selection = "shift-invert"`` and records
+that the value is the seed-tracked branch: a comment line in
+``eigenvalue.dat`` and the ``eigenvalue_seed_branch`` member of
+``gap_dynamic.npz``. If no returned eigenpair passes the channel match, it
+reports ``NaN`` with ``eigen_converged = false`` like every other run. If
+the physical branch is not among the returned eigenpairs at all, increase
+``num_eigenvalues`` or move ``sigma_shift`` near it. With a shift-invert
+method, stepping temperature down and feeding each run the previous
+``gap_dynamic.npz`` helps track the same gap symmetry (e.g. the d-wave mode)
+across the sweep, though it is not a guarantee: too large a step between
+temperatures can still lose the physical branch. With ``arnoldi`` the
+reported leader can change branch between temperatures without any signal
+in the selection label. ``gap_sector_weights`` and the ``match`` column
+catch only a switch between parity sectors; to detect a switch within a
+sector, compare the overlap
+:math:`|\langle\Delta_i, \Delta_{i+1}\rangle| / (\|\Delta_i\|\,\|\Delta_{i+1}\|)`
+of consecutive ``gap_dynamic.npz`` files, the symmetry decomposition of
+``hwave.results.gap_symmetry`` (:ref:`results_symmetry`), or ``gap.dat``.
+``solver_mode = "iteration"`` ignores ``seed_eigenvector`` (the iteration
+starts from ``init_gap``) and logs so. The seed must
 share the run's ``CellShape`` and ``Nmat`` (a mismatch is a fail-fast error), so
 keep ``Nmat`` fixed across a continuation sweep; on the IR path the seed gap is
 refit onto the IR nodes automatically. ``[eliashberg] sigma_shift`` sets an
@@ -1565,7 +1712,12 @@ saved self-energy into this rung's FLEX via ``sigma_init`` (warm start) and
 the previous rung's dynamic gap into this rung's Eliashberg solve via
 ``seed_eigenvector`` (eigenvector continuation) -- automating the whole
 warm-start chain instead of cold-starting (and potentially landing on a
-different metastable solution) at every rung. This chaining does not
+different metastable solution) at every rung. With the default
+``eigenvalue_method = "arnoldi"`` the chained gap is only the next rung's
+start vector, so each rung reports its largest real part; with a
+shift-invert method it also selects the eigenpair that overlaps the
+previous rung's gap (one branch followed down the ladder, logged once at
+INFO and recorded in each rung's outputs). This chaining does not
 require the previous rung to have converged: any non-error rung whose seed
 files are present is used as the next rung's seed regardless of its FLEX
 convergence status, so inspect the summary's ``flex_converged`` column
@@ -1576,6 +1728,19 @@ Only ``mode.param.T`` is varied between rungs; ``CellShape``, ``Nmat``, and
 every other shape-determining field are held fixed across the ladder, which
 is what keeps each rung's ``sigma_init``/``seed_eigenvector`` files
 shape-compatible with the next rung.
+
+.. note::
+
+   A general FLEX sweep whose orbitals form several sites (or a folded one)
+   writes compact susceptibility archives by default
+   (:ref:`sc_pair_space_archives`). Keep ``[file.output] chi_full`` the same
+   on every rung: it is not part of the resume check, so changing it
+   between the original run and ``--resume`` gives rungs of both layouts.
+   Before resuming a sweep that was started with an earlier version, which
+   wrote the 6-axis layout, set ``chi_full = true`` if downstream scripts
+   expect 6-axis files on every rung. Writing the default
+   ``flex_pair_space = "auto"`` explicitly does not change the resume
+   check; ``"full"`` does.
 
 The ``[continuation]`` section
 """"""""""""""""""""""""""""""
@@ -1618,6 +1783,10 @@ The ``[continuation]`` section
   rung's ``seed_eigenvector``. This is only active for the dynamic
   Eliashberg solver (``[eliashberg] frequency = "dynamic"``); for a static
   ladder it has no effect, since ``seed_eigenvector`` itself is dynamic-only.
+  Under ``arnoldi`` the seed is only the start vector (the largest real part
+  is reported at every rung); under a shift-invert method it also selects
+  the eigenpair by its overlap with the previous rung's gap (see
+  :ref:`sc_seed_eigenvector`).
 - ``summary_file`` (default ``"lambda_vs_T.dat"``): filename of the summary
   table written to ``<output_dir>/<summary_file>``.
 
@@ -1657,11 +1826,15 @@ Three flags control the run:
   files/``[eliashberg]`` frequency/pairing). Resuming against a different
   ladder or configuration **fails fast** rather than mixing incompatible
   results; a manifest whose schema version predates the current one (bumped
-  by the #86 tail-correction and #133 Fourier-sign changes) is likewise
-  refused. The summary is written atomically after every rung and the
+  by the #86 tail-correction, #133 Fourier-sign and #392 seed changes) is
+  likewise refused, with a message naming the change -- every older sweep,
+  FLEX-only and static ones included. Start a fresh ``output_dir``, or drop
+  ``--resume`` **and** set ``[continuation] resume = false`` to rerun the
+  ladder in place. The summary is written atomically after every rung and the
   manifest when the sweep is established,
   so an interruption can never leave a truncated checkpoint. Without
-  ``--resume`` a rerun starts fresh and overwrites the existing sweep
+  resume (neither ``--resume`` nor ``[continuation] resume = true``) a rerun
+  starts fresh and overwrites the existing sweep
   rung-by-rung (a warning is logged when it detects an existing sweep).
 
 The three are distinct: **warm start** (``warm_start``/``seed_gap``) chains
@@ -1677,10 +1850,11 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 
 .. code-block:: text
 
-    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter
-    0 0.02   ok    none 0.845000 0.000000 1 1 18
-    1 0.015  ok    none 0.902000 0.000000 1 1 22
-    2 0.01   error flex nan      nan      -1 0 -1
+    # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole
+    # ... (comment lines describing the last four columns)
+    0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0  0
+    1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0  1
+    2 0.01   error flex nan      nan      -1 0 -1 -               -  -1 -1
     ...
 
 ``status`` is one of:
@@ -1697,8 +1871,102 @@ Each run writes ``<output_dir>/<summary_file>`` (default
 
 Missing floats (``Re_lambda``/``Im_lambda`` when Eliashberg did not run or
 failed) print as ``nan``; missing integer fields (``parity_match``,
-``flex_converged``, ``flex_iter``) print as ``-1``. ``error_stage`` is
-``none`` unless ``status = error``.
+``flex_converged``, ``flex_iter``, ``seed_branch``, ``rpa_past_pole``) print as ``-1``. ``error_stage`` is
+``none`` unless ``status = error``. ``parity_match`` checks only the
+channel's parity (the ``match`` column of the rung's ``eigenvalue.dat``); it
+does not show whether the leader stayed on the same branch as the previous
+rung (see :ref:`sc_seed_eigenvector` for how to check that).
+
+Columns 10-12 are copied from the header of the rung's
+``eigenvalue.dat``:
+
+- ``sector_selection`` -- the sector in which the parity match was found
+  (the dynamic file's ``# sector_selection`` line): ``channel`` (the
+  requested even-frequency sector), ``combined_parity`` (no candidate passed
+  the even-frequency test, so the match is only the combined parity), or
+  ``none``. ``parity_match = 1`` together with
+  ``sector_selection = combined_parity`` therefore means the fallback, not a
+  channel match.
+- ``eigenvalue_selection`` -- the criterion that produced the reported value
+  (the ``# eigenvalue_selection`` line, e.g. ``LR_projected``, ``LM``,
+  ``LR``, ``LR_retry``, ``shift-invert``; the full list is under
+  ``eigenvalue_selection`` in the Outputs of
+  :ref:`sc_dynamic_frequency`).
+- ``seed_branch`` -- ``1`` when the file carries the seed-tracked-branch note
+  of a seeded shift-invert run (the reported value is the branch that
+  overlaps the seed most, not necessarily the largest real part), ``0`` when
+  it does not, ``-1`` when the file records no ``eigenvalue_selection`` or
+  the row has no eigenvalue.
+
+For the two string columns ``sector_selection`` and ``eigenvalue_selection``,
+``unknown`` means that the eigenvalue file does not record the field (static
+runs, and files written before the field existed) and ``-`` means that the
+row has no eigenvalue. The first nine columns keep their positions.
+
+Column 13, ``rpa_past_pole``, says whether the rung is past the static RPA
+pole of a channel (:ref:`the final iterate past the pole <flex_onsite_rpa_pole>`, :ref:`bond_rpa_pole`): its
+FLEX state, and every :math:`\lambda` computed from it, then describes no
+stable state, so do not use that rung in a :math:`T_c` or phase-boundary
+analysis.
+
+- ``1`` -- the rung's FLEX run flagged it (``"rpa_past_pole": True`` in the
+  result of ``hwave.qlms.run``), or its ``eigenvalue.dat`` carries a
+  ``# rpa_past_pole`` line set to ``true`` (``# rpa_past_pole = true`` from
+  the static solver, ``# rpa_past_pole=true`` from the dynamic one;
+  ``hwave_sc`` reads the flag from the FLEX archives or recomputes it). ``hwave_tsweep`` also logs one WARNING for
+  each such rung, naming its temperature.
+- ``0`` -- the rung's FLEX run checked every channel and found it below
+  the pole (``"rpa_past_pole": False`` in the result of
+  ``hwave.qlms.run``), and its ``eigenvalue.dat`` (if any) does not flag
+  it.
+- ``-1`` -- unknown: the FLEX check could not run (``IterationMax = 0``, an
+  IR bosonic axis without the :math:`i\nu = 0` node, an indicator that
+  could not be computed, a final bond map without indicators; see
+  :ref:`the final iterate past the pole <flex_onsite_rpa_pole>`;
+  ``hwave.qlms.run`` then returns no ``rpa_past_pole`` key), a dry-run row, a rung whose FLEX run failed, or a
+  rung reused by ``--resume`` from a summary written before this column
+  whose files carry no pole keys. The pole keys are written only past the
+  pole, so their absence cannot tell a rung below the pole from one
+  computed before the check existed; such a rung stays ``-1``. A reused
+  rung whose ``eigenvalue.dat`` or FLEX archives (``rpa_past_pole`` or a
+  bond-prefixed ``*_rpa_past_pole`` member) carry the flag reads ``1``,
+  also in a FLEX-only sweep, and a recorded ``0`` or ``1`` is kept.
+
+The header spans several ``#`` lines. A downstream parser should skip every
+``#`` line (``comment='#'``, ``numpy.loadtxt``, ``awk '!/^#/'``), not a fixed
+number of lines; ``hwave.tsweep.read_summary_rows`` reads the current
+13-column summaries and the older 12- and 9-column ones (``rpa_past_pole``
+reads ``-1`` for these). Column 13 is read as ``rpa_past_pole`` only when
+the file's column-name line (``# idx ...``) names it as its 13th column and
+every such line of the file is the same; the schema is decided once for
+the whole file. In a summary without such a line, with conflicting ones, or
+naming the flag in another column, a 13th column is a downstream field and
+is ignored (``-1``, which ``--resume`` back-fills). A summary written before these columns existed is still read
+by ``--resume`` (under the current manifest version 4); the selection of
+each reused rung is then taken from that rung's ``eigenvalue.dat``, or is
+``- - -1`` in a FLEX-only sweep, and ``rpa_past_pole`` as described above.
+
+**Selecting rungs for a** :math:`T_c` **or phase-boundary analysis.** Use
+only rows with ``status = ok``, ``parity_match = 1``,
+``sector_selection = channel`` (dynamic runs; static runs record
+``unknown``) and ``rpa_past_pole = 0``. A ``-1`` is not "below the pole":
+for such a rung, check its log (the FLEX WARNING) or its archives, or
+rerun it.
+
+.. code-block:: python
+
+    from hwave.tsweep import read_summary_rows
+
+    rows = read_summary_rows("tsweep/lambda_vs_T.dat")
+    usable = [r for r in rows
+              if r["status"] == "ok" and r["match"] == 1
+              and r["sector_selection"] in ("channel", "unknown")  # "unknown": static
+              and r["rpa_past_pole"] == 0]
+    unchecked = [r["T"] for r in rows if r["rpa_past_pole"] == -1]
+    T, lam = [r["T"] for r in usable], [r["re"] for r in usable]
+
+The row keys are those of the summary columns, with ``match`` for
+``parity_match`` and ``re`` / ``im`` for ``Re_lambda`` / ``Im_lambda``.
 
 Example
 """"""""""""""""""""""""""""""
@@ -1712,6 +1980,7 @@ Example
     [mode.param]
       T         = 0.02
       CellShape = [32, 32, 1]
+      SubShape  = [1, 1, 1]
       Nmat      = 512
       filling   = 0.75
 
@@ -1788,7 +2057,9 @@ the pair bubble, and the gap), so its peak memory scales roughly as
 quickly with the orbital count, k-mesh, and number of Matsubara frequencies.
 Before allocating, ``hwave_sc`` estimates the peak requirement and aborts if it
 would exceed the limit; set ``[eliashberg] mem_limit_gb`` to cap it explicitly
-(``0`` disables the guard), otherwise a fraction of the available RAM is used.
+(``0`` disables the guard), otherwise a fraction of the available RAM is used
+(see :ref:`sc_dynamic_memory_packing` for that figure and for running several
+cases on one node).
 The estimate reads the stored ``Nmat`` (the Matsubara-frequency axis) from the
 on-disk file headers (``chiq_s.npz`` / ``chiq_c.npz`` / ``green.npz``) rather
 than trusting only the configured value, so a file whose stored ``Nmat`` differs
@@ -1796,6 +2067,190 @@ from the configuration is rejected up front (before allocation) instead of
 causing an out-of-memory crash mid-load. (The k-mesh and orbital count are taken
 from the configuration; a mismatch there surfaces as a reshape error from the
 loader.)
+
+.. _sc_dynamic_memory_packing:
+
+Several runs on one node
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**What the guard sees.** The guard compares the estimate with 80 % of the
+memory available *at the moment of the check*, just before the solver reads
+the FLEX archives. That figure is the smaller of the node's available memory
+and, when the process runs under a cgroup memory limit (PBS and Slurm jobs
+that confine memory with cgroups do), the limit minus the current usage of
+that cgroup. Every level from the process's cgroup up to the root is read
+(cgroup v2 ``memory.max`` / ``memory.current``, cgroup v1
+``memory.limit_in_bytes`` / ``memory.usage_in_bytes``) and the tightest one
+wins; reclaimable page cache (``inactive_file``, e.g. the archives the FLEX
+step just wrote) is not counted as used, and an unlimited level (``max``) is
+skipped. Where these files do not exist (e.g. macOS), or when the scheduler
+enforces memory without cgroups, only the node figure is used; set
+``[eliashberg] mem_limit_gb`` then. An INFO line names the bound that was
+used (once per bound and process; repeated checks log it at DEBUG), for
+example
+
+.. code-block:: text
+
+   available memory 61.20 GiB, bounded by the cgroup limit
+   /sys/fs/cgroup/.../memory.max minus its usage (node available 230.40 GiB)
+
+An explicit ``[eliashberg] mem_limit_gb`` replaces this figure: it is used as
+given (not multiplied by 0.8), and neither the node nor the cgroup is read.
+The guard covers the Eliashberg step only; nothing guards the FLEX step.
+
+The guard checks once. It cannot see runs that share the node or the job and
+will start allocating later: several runs that each pass the check while the
+others are still in their FLEX step can later be in their Eliashberg step at
+the same time and together exhaust the memory (an ``Unable to allocate``
+error, or the process killed by the system).
+
+**Per-case peak.** ``hwave_tsweep`` runs FLEX and then Eliashberg for each
+rung in one process. The FLEX solver of the rung is released before the
+Eliashberg step (the next rung's warm start reads ``sigma.npz`` from disk),
+and the Eliashberg step drops the archived :math:`\chi_s`, :math:`\chi_c` and
+:math:`G` as soon as the vertex and the pair bubble are built. Before the step
+one INFO line reports the FLEX arrays still resident in the process (0 once
+they are released), the estimated Eliashberg peak and their sum, which is the
+peak to budget for the Eliashberg step (while FLEX itself runs, its own peak
+applies instead):
+
+.. code-block:: text
+
+   dynamic Eliashberg per-case memory: FLEX arrays still resident 0.00 GiB +
+   estimated Eliashberg peak 40.52 GiB = sum 40.52 GiB (...)
+
+The peak of a run is the larger of the FLEX step's peak and this sum. The
+estimate is the largest of the stages of the solve, and the preceding INFO
+line lists them (``dynamic Eliashberg memory by stage``). With
+:math:`T_4 = 16\, N_{\mathrm{orb}}^4 N_k N_{\mathrm{mat}}` bytes (one complex
+four-leg tensor: :math:`\chi_s`, :math:`\chi_c`, the vertex, its
+:math:`(\mathbf{r}, \tau)` form, the pair bubble) and :math:`T_2 = T_4 /
+N_{\mathrm{orb}}^2` (one gap vector, or the Green function), the stages of the
+uniform-grid solve are
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - stage (log key)
+     - resident at its peak
+   * - load (``load``)
+     - :math:`\chi_s`, :math:`\chi_c`, :math:`G`, and the two archives as
+       read: :math:`2\,T_4 + T_2 + 2R` with :math:`R = 16\, d^2 N_k
+       N_{\mathrm{mat}}`, :math:`d` the last axis of the stored
+       :math:`\chi`: :math:`2 N_{\mathrm{orb}}` for a ``calc_scheme =
+       "reduced"`` archive (:math:`R = 64\, N_{\mathrm{orb}}^2 N_k
+       N_{\mathrm{mat}}`), :math:`N_{\mathrm{orb}}` for a full
+       ``"general"`` archive (:math:`R = T_2`; its expansion is a view, so
+       this slightly over-counts). A compact pair-space archive
+       (``chi_orbital_layout = "pairs"``, :math:`d = |P|`, the number of
+       same-site orbital pairs; :ref:`sc_pair_space_archives`) is placed into
+       the full layout one channel after the other: :math:`2\,T_4 + R +
+       16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}` (the last term is the
+       intermediate array with one pair axis placed; :math:`G` is read
+       afterwards)
+   * - vertex (``vertex``)
+     - :math:`\chi_s`, :math:`\chi_c`, :math:`G` and the vertex:
+       :math:`3\,T_4 + T_2`
+   * - pair bubble (``pair bubble``)
+     - the vertex, :math:`G`, its reversal and the pair bubble:
+       :math:`2\,T_4 + 2\,T_2`
+   * - transform of the vertex to :math:`(\mathbf{r}, \tau)` (``transform``)
+     - the vertex, the pair bubble, three FFT buffers and the start gap:
+       :math:`5\,T_4 + T_2`
+   * - eigen solve (``eigen solve``)
+     - the transformed vertex, the pair bubble, the start gap, the seed
+       (:math:`s = 1` with ``seed_eigenvector``, else 0) and the solver's
+       vectors: :math:`2\,T_4 + (1 + s + E)\,T_2`
+
+:math:`E` counts the vectors of the eigen solver, as the largest over the
+paths the settings allow (which one runs is decided inside the solve). With
+``num_eigenvalues`` :math:`= k` and the 6 work vectors of one kernel
+application, one ARPACK solve for :math:`m` eigenvalues holds
+:math:`A(m) = \max(n_{cv} + 11, X)` vectors, with the basis
+:math:`n_{cv} = \max(2m+1, 20)` and its extraction of the eigenvectors
+:math:`X = n_{cv} + m + 5` (scipy 1.17 and later) or :math:`X = 2 n_{cv} + 5`
+(earlier releases, which keep a second basis while extracting; measured on
+scipy 1.15 and 1.16). Arnoldi (the default) holds at most
+:math:`k + 1 + \max(A(k), A(6))` vectors (the re-solve for the largest real
+part keeps the first :math:`k` vectors; :math:`A(6)` is its spectral-radius
+probe), e.g. 47 for :math:`k = 10` and 34 for :math:`k = 2` (58 and 48 with
+scipy before 1.17); ``solver_mode = "iteration"`` holds 13; the shift-invert
+methods hold :math:`n_{cv} + 13` plus the inner solver's workspace (GMRES 26,
+LGMRES 80, BiCGSTAB 8). When the operator has at most 2000 dimensions, the dense
+fallback of a failed ARPACK solve (:math:`4n` vectors of length :math:`n`, at
+most about 244 MiB) is counted too. Every stage adds the S and C matrices,
+the two static slices of the pole check and 1 MiB.
+
+On the IR basis, uniform archives are fitted first (``compress``:
+:math:`3\,T_4 + T_2` plus the fit's buffers), IR-native archives are refit
+from their stored nodes onto the run's (``refit``), and the later stages hold
+tensors on the IR nodes only. Two stages scale with the configured ``Nmat``
+:math:`N_c` (the output grid) rather than the nodes: the fit of a
+``seed_eigenvector`` (``seed``, :math:`2.25\, T_2(N_c)`) and the densified
+output gap with its gauge-fixed copy and four sector reflections
+(``output``, :math:`6\, T_2(N_c)`). The IR axes also keep the fit and
+evaluation matrices of the uniform grid for the rest of the solve, complex
+and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
+(:math:`16\, N_c (4 L_B + 1)` bytes) and the fermionic pair
+(:math:`32\, N_c L_F` bytes), with IR-native archives the fermionic pair
+only; with one orbital, a small k grid and a large ``Nmat`` they can
+dominate. For IR runs the peak is usually the fit of uniform archives, or the
+output stage for IR-native archives with a large ``Nmat``; for a compact
+archive with :math:`|P|` close to :math:`N_{\mathrm{orb}}^2` it can be the
+``load`` stage.
+
+Measured with ``tracemalloc`` (1 to 4 orbitals; uniform, IR and IR-native
+archives; arnoldi with ``num_eigenvalues`` 2 and 10, the re-solve for the
+largest real part, shift-invert, iteration) on scipy 1.15.3 with numpy 2.2.6
+and on scipy 1.17.1 with numpy 1.26.4 and 2.4.6, the estimate lies between
+1.0 and about 1.35 times the measured peak. It is known to be higher in two
+cases: a kernel that conserves the channel's frequency parity (e.g. one
+orbital) is solved on the projected sector, where the estimate can be about
+twice the peak; and small IR runs, where the dense-fallback term (at most
+about 244 MiB) dominates.
+
+For a 4-orbital model with :math:`16 \times 16 \times 4` k points and
+``Nmat = 2048``, :math:`T_4 = 8` GiB: the stages are load 20.52, vertex 24.52,
+pair bubble 17.02, transform 40.52 and eigen solve 40.02 GiB (default arnoldi,
+``num_eigenvalues = 10``), so the transform stage is the peak at 40.52 GiB;
+with scipy before 1.17 the eigen solve, 45.52 GiB, is the peak.
+The FLEX step's own peak depends on the scheme and the options; measure it
+once on one case (the job's maximum resident memory, e.g.
+``resources_used.mem`` of PBS or ``MaxRSS`` of Slurm's ``sacct``) rather than
+estimating it.
+
+.. note::
+
+   Runs that passed the guard before issue #393 was fixed may now be refused,
+   for two reasons: the estimate is now the stage-based one above (it was
+   :math:`1.5\,(2\,T_4 + 4\,T_2)`, 27 GiB instead of about 40 GiB in the
+   example), and the default limit is now also bounded by the job's cgroup
+   limit. Many such runs were at risk of running out of memory in the
+   transform or the eigen solve. A run known to fit (one between 80 % and
+   100 % of the memory, or the one-orbital case where the estimate is about
+   twice the peak) can still set ``[eliashberg] mem_limit_gb``.
+
+**Packing runs.** To run :math:`n` cases on one node or in one job:
+
+- budget each case at the larger of its measured FLEX peak and the
+  estimated Eliashberg peak (the INFO line), and keep :math:`n` times that
+  below the memory of the node or the job;
+- give each run its share with ``[eliashberg] mem_limit_gb``, leaving
+  headroom because the value is used as given: for example
+  :math:`0.8 \times` (the memory of the node or job) :math:`/ n`, in GiB. A
+  run whose estimate exceeds its share is refused before it allocates,
+  whatever the other runs are doing at that moment. This guards the
+  Eliashberg step only, not FLEX;
+- better still, submit each case as its own job with its own memory request:
+  the scheduler then enforces the limit through the job's cgroup, and the
+  guard reads that limit. Request about 25 % above the logged estimate plus
+  the process's baseline usage (the 0.8 factor of the guard), or set
+  ``mem_limit_gb`` explicitly.
+
+When the guard refuses a run, its message says which limit was used; reduce
+``Nmat`` or the k grid, run fewer cases at the same time, or set
+``mem_limit_gb``.
 
 Performance note
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2086,8 +2541,9 @@ each off-site row acts on the bond it was declared on.
   channels, see :ref:`sc_so_bond_green`).
   ``chi0q_mode`` and ``chi0q_tensor`` are not used, and
   ``chi0q_mode = "flex"`` is refused. ``bond_coeff_tail`` (default ``1.0``)
-  is the Matsubara tail coefficient of that bubble for the bare Green
-  function (it is not applied to the Green function of ``bond_green``).
+  controls the bubble tail for the bare Green function and for a validated
+  spin-orbital bond FLEX file. In non-spin-orbital mode the tail remains
+  off for external files.
 - **Keys.** ``bond_max_shells`` keeps that many off-site shells (ordered by
   bond length; shell 0 is the on-site point) and refuses a cutoff that would
   drop a declared nonzero coefficient (declared-zero shells may be cut).
@@ -2622,7 +3078,8 @@ up-spin level by :math:`+h` and the down-spin level by :math:`-h` (the
   without ``enable_spin_orbital``. It does not use the
   :math:`1, \ldots, 2N` spin-orbital indices of the Transfer file; an index
   outside the physical range, a header (line 2) that declares another
-  orbital count, or a malformed header is rejected before any calculation,
+  orbital count, a malformed header, or a non-Hermitian table is rejected
+  before any calculation,
   in every ``chi0q_mode``. The operator is
   :math:`\sum H_{ab}(R)\,\sigma^z_{ss'}\,c^\dagger_{as} c_{bs'}`, scaled by
   ``[mode.param] coeff_extern`` (default 0.0, so the Extern file has no
@@ -2746,6 +3203,17 @@ spin-orbital bond archive (``longitudinal_bond.npz``,
 - the copies ``prov_*`` of the band and interaction input, and the realized
   state ``state_*``.
 
+The archives of a FLEX run with ``flex_hf_double_counting`` other than
+``"none"`` also carry the double-counting correction,
+``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0`` and ``hf_dc_n0``
+(:ref:`flex_hf_double_counting_tutorial`), and its digest ``fp_hf_dc``. The
+gap archives do not. When an archive has any of these five members,
+``hwave_sc`` checks that all five are present and that ``fp_hf_dc`` is the
+digest of the scheme and the matrix;
+``hf_dc_mu0`` and ``hf_dc_n0`` are not covered by the digest. ``hwave_sc``
+does not compare ``flex_hf_double_counting`` with anything in its own input:
+after changing the key, rerun FLEX before ``hwave_sc``.
+
 The gap archive of a bond-resolved run (``producer_stage =
 "sc_so_bond_static"``, :ref:`sc_so_bond_static`) records ``fp_capability =
 "so_bond"`` and, as ``fp_resolved_topology``, the digest of its resolved
@@ -2814,7 +3282,9 @@ The check then runs in two steps.
      order; a string of any width) and shape; the digests are 64 lowercase
      hexadecimal characters; ``fp_capability`` and
      ``fp_resolved_topology`` agree with the stage; the duplicated fields
-     agree (``beta`` = ``state_beta``, ``nmat`` = ``state_nmat``); and the
+     agree (``beta`` = ``state_beta``, ``nmat`` = ``state_nmat``); the
+     members of a double-counting correction are present all together or not
+     at all, and ``fp_hf_dc`` matches the scheme and the matrix; and the
      recorded density residual is consistent and at most
      :math:`10^{-8}\max(1, |t|)` electrons per cell (:math:`t` the target).
    - *Payload members and markers.* The payload of the kind is present
@@ -3044,9 +3514,9 @@ producer:
        The gap archive of a bond-resolved run (``sc_so_bond_static``) is
        refused by the stage check before this step. With ``chi0q_mode =
        "flex"`` the on-site FLEX loader refuses the outputs of
-       ``flex_so_bond`` first, with its own message (below). With
-       ``chi0q_mode = "load"`` this message appears for a ``chi0q.npz``
-       written by the spin-orbital FLEX with bond channels. Give a chi0q
+       ``flex_so_bond`` first, and ``chi0q_mode = "load"`` refuses a
+       ``chi0q.npz`` written by the spin-orbital FLEX with bond channels
+       from its header, each with its own message (below). Give a chi0q
        written by a spin-orbital RPA (``rpa_so``) or an on-site
        spin-orbital FLEX (``flex_so_onsite``) run, or, for the bond-resolved
        path, use the ``green.npz`` of that FLEX run through ``bond_green``
@@ -3112,6 +3582,32 @@ producer:
      - ``[mode.param] longitudinal_bond_channels`` of the FLEX run;
        ``[file.input] path_to_flex_output``, ``[eliashberg] flex_chiq``,
        ``flex_chi0q``, ``flex_green``, ``flex_sigma`` of this run
+   * - ``[mode] enable_spin_orbital = true with [eliashberg] chi0q_mode =
+       "load": '<file>' was written by the spin-orbital FLEX with bond
+       channels ([mode.param] longitudinal_bond_channels = true); its chi0q
+       describes the bond-resolved run and cannot be loaded as an on-site
+       chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a
+       spin-orbital FLEX run with longitudinal_bond_channels = false. For
+       the bond model set [eliashberg] bond_channels = true with
+       bond_green.`` (in a run without ``enable_spin_orbital`` the message
+       starts with ``[eliashberg] chi0q_mode = "load"`` and names an RPA or
+       FLEX run). A real spin-orbital bond archive carries ``spin_orbital =
+       True``; without ``enable_spin_orbital`` the non-spin-orbital
+       preflight refuses it first, with the ``spin_orbital = True`` message
+       above. This message is for an archive that carries only the
+       ``block_layout`` / ``producer_stage`` markers, or for any archive in
+       a spin-orbital run
+     - The ``chi0q.npz`` given with ``chi0q_mode = "load"`` carries a
+       ``block_layout`` member or ``producer_stage = "flex_so_bond"``: it
+       was written by the FLEX with bond channels. The file is refused
+       from its header (member names and the 0-d marker) before any array is
+       read. Load the chi0q of a
+       spin-orbital RPA run or of a FLEX run without the bond channels, or
+       use the bond-resolved path with ``bond_green``
+       (:ref:`sc_so_bond_green`).
+     - ``[file.output] chi0q`` (``"load"``); ``[mode.param]
+       longitudinal_bond_channels`` of the FLEX run; ``[eliashberg]
+       bond_channels``, ``bond_green``
    * - ``bond archive <file>: this is a spin-orbital bond archive (written by
        the spin-orbital FLEX with bond channels); the non-spin-orbital bond
        consumers cannot read it, and hwave_sc does not read it in this
@@ -3312,8 +3808,9 @@ before any calculation:
 - an ``output_gap`` whose gap archive name (see *Outputs*) equals
   ``output_eigenvalue``;
 - an odd spin-orbital count (Geometry ``norb``);
-- an ``Extern`` file with an orbital index outside :math:`1 \ldots N` or a
-  header that does not declare :math:`N` orbitals (see
+- an ``Extern`` file with an orbital index outside :math:`1 \ldots N`, a
+  header that does not declare :math:`N` orbitals, or a non-Hermitian
+  ``Extern`` table (see
   :ref:`sc_spin_polarized`);
 - ``[file.input] trans_mod`` and ``green_init`` (a mean-field one-body input is not
   supported yet; see issue #273);
@@ -3328,7 +3825,10 @@ FLEX archive that carries ``spin_orbital = True`` (or a FLEX
 its shape would otherwise be misread as a non-spin-orbital file over
 :math:`2N` orbitals. Enable ``[mode] enable_spin_orbital`` or regenerate the
 archive with a non-spin-orbital run; archives without the marker load as
-before.
+before. With ``chi0q_mode = "flex"`` the FLEX ``green.npz`` is checked in the
+same way, before any work, in the static and the dynamic solver, and so is a
+Green file that carries only ``index_convention = "spin_block"``; the
+message is the one of the bond path's ``bond_green``.
 
 Practical advice
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -3535,8 +4035,8 @@ site (``solver_mode``, ``num_eigenvalues``, ``spectral_shift``,
   channels, used in place of the bare Green function in the bond bubble and
   in the pair propagator of the gap equation (:ref:`sc_so_bond_green`).
 - ``bond_coeff_tail`` (default ``1.0``): the Matsubara tail coefficient of
-  the Green function of the bond bubble, as on the non-spin-orbital bond
-  path. It is not applied to a Green function read with ``bond_green``.
+  the bond bubble for both the band Green function and ``bond_green``.
+  Set it to ``0.0`` to disable this correction.
 - ``g2_tail`` (default ``true``): the Matsubara tail correction of the pair
   propagator (applied with ``bond_green`` too).
 
@@ -3733,6 +4233,7 @@ True``; see the table below).
      T = 0.05
      filling = 0.4                 # filling mode: do not set mu
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -3764,6 +4265,7 @@ then ``hwave_sc`` with the same state point and the same input files
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512                    # the FLEX run's Nmat
    [file.input]
      path_to_input = "."
@@ -3823,21 +4325,19 @@ residual of the FLEX run included) is accepted with one WARNING::
 
    [eliashberg] bond_green '<path>' records scf_converged = false: the FLEX run did not converge; its Green function is used as stored.
 
-**No tail correction.** ``bond_coeff_tail`` is the tail coefficient of the
-band Green function; a Green function read from a file is used without a
-tail correction (``bond_coeff_tail_applied = 0.0``). :math:`\bar\chi_B` then
-carries the truncation error of the Matsubara sum, which decreases only
-about as :math:`1/N_{\mathrm{mat}}`: check the eigenvalue against ``Nmat``
-(run the FLEX and ``hwave_sc`` again at a larger ``Nmat`` and compare).
-``g2_tail`` still applies to the pair propagator. Without the key, an INFO
-line says so::
+**Matsubara tail (issue #362).** A spin-orbital bond FLEX Green function
+has the same leading term :math:`I/(i\omega_n)` as the band Green function.
+For the bond bubble, ``hwave_sc`` subtracts :math:`cI/(i\omega_n)` before
+the frequency transform and includes its analytic imaginary-time contribution,
+where :math:`c` is ``bond_coeff_tail`` (default ``1.0``). The pair
+propagator uses the full Green function and its own ``g2_tail`` setting.
+The stored state and the Green function digest are unchanged.
 
-   [eliashberg] bond_coeff_tail: the default 1.0 applies to the band Green function only; the Green function read from bond_green is used without a tail correction.
-
-An explicit nonzero value gives one WARNING (``bond_coeff_tail = 0`` gives
-neither line)::
-
-   [eliashberg] bond_coeff_tail = <value> is not applied with bond_green = '<path>': the tail correction is implemented for the band Green function only (bond_coeff_tail_applied = 0), so the bond bubble carries the Matsubara truncation error, which decreases only about as 1/Nmat; check the eigenvalue against Nmat.
+Earlier versions always used ``0.0`` for this bubble when reading
+``bond_green``. Set ``bond_coeff_tail = 0.0`` to reproduce that calculation.
+Check convergence by increasing ``Nmat`` in both FLEX and ``hwave_sc``.
+The correction reduces the truncation error of the bubble. The FLEX
+self-energy and chemical potential can also change with ``Nmat``.
 
 **What the kernel is.** :math:`\bar\chi_B` is the bubble of the Green
 function read from the file, the pair propagator :math:`G(k)G(-k)` is built
@@ -3865,8 +4365,7 @@ function``, and in addition:
      - the requested value (with ``bond_coeff_tail_source``), as on the
        bare-band path
    * - ``bond_coeff_tail_applied``
-     - ``0.0``: no tail correction is applied to a Green function read
-       from a file
+     - the coefficient used for this bubble (``0.0`` disables the correction)
    * - ``bond_green_leak``
      - the measured leak (``%.3e``); only when the input conserves
        :math:`S_z`
@@ -4136,14 +4635,13 @@ The run is admitted once, from an estimate made before the Green function
 or any bond array is built; an admitted run is not refused later. The
 estimate is :math:`1.25\times` the largest phase total (the arrays resident
 for the whole run plus those of one phase). With :math:`P = (2N)^2`,
-:math:`N_k` k points and ``ND = B P``, the rows, the largest first for
-realistic sizes, are:
+:math:`N_k` k points and ``ND = B P``, the estimate includes the following rows.
 
-- the bubble's per-shift workspace, ``16 N_k (3 Nmat P^2 + 3 Nmat P + 8 P)``
-  bytes, in the pairing phase: about 12.8 GiB for :math:`N = 2`, a
-  :math:`32 \times 32` grid and ``Nmat = 1024``. It grows linearly with
-  ``Nmat`` and with :math:`N_k`, and does not depend on :math:`B` or on
-  the layout;
+- The static bubble needs ``16 N_k (5 Nmat P + 4 P^2 + 8 P)`` bytes per
+  shift in the pairing phase, about 1.27 GiB for :math:`N = 2`, a
+  :math:`32 \times 32` grid and ``Nmat = 1024``. It sums over imaginary
+  time before the spatial FFT, so only the Green function buffers grow
+  with ``Nmat``. The workspace is independent of :math:`B` and the layout.
 - the Green function, ``G = 16 Nmat N_k P`` bytes: ``4 G`` while it is
   built, then ``3 G`` resident to the end of the solve (0.25 GiB per ``G``
   in the same example);
@@ -4168,10 +4666,10 @@ realistic sizes, are:
   :math:`N_k\,ND^2`) and the gap and matvec work arrays, independent of
   ``Nmat``.
 
-For the example above with :math:`B = 9` the estimated peak is about 22 GiB
-dense and 19 GiB packed; ``Nmat = 256`` brings it to about 9.4 GiB dense.
-``Nmat`` and the k grid therefore dominate. The remedies, in order: reduce
-``Nmat``, reduce the k grid, or raise ``bond_memory_cap_gb``.
+For the example above with :math:`B = 9` the estimated peak is about 7.7 GiB
+dense and 4.7 GiB packed. Reducing ``Nmat`` to 256 brings the dense estimate
+to about 5.8 GiB. A smaller k grid also reduces the vertex and dressing
+arrays, whose sizes stay fixed when only ``Nmat`` changes.
 ``bond_max_shells`` lowers :math:`B` only by the shells whose coupling is
 zero (a cutoff that drops a nonzero shell is refused), so it helps only for
 declared-zero shells.
@@ -4205,7 +4703,7 @@ spin-orbital bond path is disabled``.
 **The refusal.** An estimate above the cap is refused before the Green
 function and :math:`\Gamma_B` are built::
 
-   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys⁴ (the bubble's per-shift workspace) and Nmat · nvol · norb_phys² (the Green function); independent of Nmat, as nvol · B² · norb_phys⁴ (the vertex arrays and the kernel workspace); the eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
+   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys² for the Green function and its transforms. The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent of Nmat. The eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
    rows (phase  name  bytes):
      ...
    admitted cases (machine | path | admitted):
@@ -4327,7 +4825,10 @@ Scope
   ``eigenvalue_method = "arnoldi"``. ``"both"`` runs the eigenvalue leg only,
   as in the non-spin-orbital dynamic solver. ``spectral_shift`` and
   ``seed_eigenvector`` (a ``gap_dynamic.npz`` of another spin-orbital dynamic
-  run on the same grid) are supported.
+  run on the same grid) are supported. The seed is only the ARPACK start
+  vector: the reported eigenvalue is the largest real part, as in an
+  unseeded run, and on the dense branch (``num_eigenvalues`` at least the
+  antisymmetric dimension minus one) the seed is ignored.
 
 Refused combinations
 """"""""""""""""""""
@@ -4387,8 +4888,10 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
   :math:`4 \times 2` table below), ``pauli_leakage``, ``chi0q_mode`` and, in
   flex mode, ``flex_vertex_backward_error_max``. Then come
   ``# eigenvalue_selection: LM`` (``LR`` with ``spectral_shift``,
-  ``iteration`` for the power iteration, with ``_seed_overlap`` appended when
-  a seed orders the eigenpairs, ``LR_retry`` as described below), the leading
+  ``iteration`` for the power iteration, ``LR_retry`` as described below;
+  a ``seed_eigenvector`` is only the start vector and does not change the
+  label; earlier versions appended ``_seed_overlap`` to the label of a
+  seeded run), the leading
   eigenvalue, and the table. The column layout is compatible with the table
   of the non-spin-orbital dynamic solver: the match column is the fifth
   column in both (``hwave_tsweep`` itself still refuses spin-orbital mode):
@@ -4450,14 +4953,25 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
          leading one is written, as ``gap``
      * - ``eigenvalue_selection``, ``pauli_leakage``
        - as in ``eigenvalue.dat``
+     * - ``rpa_past_pole``, ``rpa_pole_indicator_spinful``,
+         ``rpa_pole_q_spinful``
+       - only past the static RPA pole of the spinful channel
+         (:math:`\max_{\mathbf{q}}\mathrm{eig}[-\chi_0(\mathbf{q}, 0)\Gamma]
+         \ge 1`; with ``chi0q_mode = "flex"`` the values FLEX recorded in
+         ``chiq``, compared with the archived bubble ``chi0q``; with
+         ``"calc"`` the bare bubble); the run then logs one WARNING and
+         ``eigenvalue.dat`` carries the same keys as ``# key = value``
+         lines. The static spin-orbital run on FLEX archives writes them
+         into its ``gap.npz`` and ``eigenvalue.dat`` too. :math:`\lambda`
+         and ``eigen_converged`` are unchanged. See :ref:`bond_rpa_pole`
 
 **Largest-magnitude selection.** Without ``spectral_shift`` the Arnoldi
 solver selects the ``num_eigenvalues`` eigenvalues of largest magnitude. The
 repulsive (negative) dynamic eigenvalues grow with ``Nmat`` and can fill that
 set. As in the non-spin-orbital dynamic solver, when that set cannot contain
 the largest real part (its largest real part is below its smallest
-magnitude; in particular when its leading eigenvalue is negative) and no
-seed is given, the solver re-solves once with ``spectral_shift = "auto"``
+magnitude; in particular when its leading eigenvalue is negative), the
+solver, seeded or not, re-solves once with ``spectral_shift = "auto"``
 (largest real part), logs a WARNING, writes ``eigenvalue_selection:
 LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift = "auto"``
 yourself to avoid the extra solve. When ``num_eigenvalues`` reaches the
@@ -4491,8 +5005,9 @@ The estimate is the largest of the stages (input, vertex, transform, pair
 bubble, solve), and the solve stage includes the ARPACK basis,
 :math:`(\max(2k+1, 20) + 4)` vectors of half the gap length for
 ``num_eigenvalues`` :math:`= k`. The run is refused when the estimate exceeds
-``[eliashberg] mem_limit_gb`` (default: 80 % of the available memory; ``0``
-disables the guard).
+``[eliashberg] mem_limit_gb`` (default: 80 % of the available memory, the
+smaller of the node's and the room under the job's cgroup memory limit, see
+:ref:`sc_dynamic_memory_packing`; ``0`` disables the guard).
 
 .. list-table::
    :header-rows: 1

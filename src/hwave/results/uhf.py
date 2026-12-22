@@ -35,9 +35,10 @@ from hwave.results._io import (
     read_geometry, read_key_value_text)
 from hwave.results.errors import (
     MissingOutputError, UnsupportedLayoutError)
-from hwave.results.order import order_parameters_from_density
-from hwave.results.run import as_run
-from hwave.results.status import require_scf_steps
+from hwave.results.order import (
+    order_floor_from_residual, order_parameters_from_density)
+from hwave.results.run import as_run, require_mode
+from hwave.results.status import read_scf_status, require_scf_steps
 
 __all__ = ["Energy", "read_energy", "UHFrEigen", "read_uhfr_eigen",
            "UHFrGreen", "read_uhfr_green", "read_uhfr_order_parameters",
@@ -60,6 +61,10 @@ _ENERGY_FIELDS = (
 )
 
 _MU = "chemicalpotential"
+
+#: the fields FLEX writes in every run (flex.py ``FLEX.save_results``);
+#: spin-orbital runs add ``sx`` and ``sy``
+_FLEX_FIELDS = ("ncond", "sz", "mu")
 
 #: the order of :attr:`Energy.meta` ``["missing_keys"]``
 _FIELD_ORDER = ("total", "band", "free_total", "free_band", "ncond", "sz", "mu",
@@ -88,13 +93,32 @@ class Energy:
         ``ChemicalPotential``; a dict ``{suffix: value}`` when the file has
         one ``ChemicalPotential_<suffix>`` per group (UHFk mu groups ``0``,
         ``1``, ...; UHFr blocks ``spin-up``, ``spin-down``).
-    solver : str
-        ``"UHFr"`` or ``"UHFk"``, from the input.
+    solver : str or None
+        ``"UHFr"``, ``"UHFk"`` or ``"FLEX"``, from the input. For a run
+        opened without its input file, the one program that writes files
+        of this content (:func:`hwave.results.detect_kind`); when the content
+        names none, the ``solver`` of the status file of the run
+        (``meta["solver_from_status"]``); else None.
     source : Path
         The file read.
     meta : dict
-        ``missing_keys``: the names of the fields above whose key is absent
-        from the file, in field order.
+        ``missing_keys``: the names of the fields above that the solver
+        writes and whose key is absent from the file, in field order.
+        Without the input file: ``config_free`` (True); ``steps_unchecked``
+        when no status file was found next to the file, so the zero-step
+        rule was not applied; for FLEX ``spin_orbital_unknown`` (``ncond``,
+        ``sz`` and ``mu`` are expected, ``sx``/``sy`` read when present);
+        with no solver ``missing_keys`` is ``()`` and
+        ``missing_keys_unchecked`` is True.
+
+    FLEX (flex.py ``FLEX.save_results``) writes ``NCond``, ``Sz``, ``Sx``
+    and ``Sy`` for every run of its spinful route (spin-orbital runs and
+    runs with a spin-resolved, 9-column Transfer), and
+    ``ChemicalPotential`` (the chemical potential of the stored Green
+    function): ``ncond``, ``sz``, ``sx``/``sy`` (when written) and ``mu``
+    are filled; ``total``, ``band``, ``free_total`` and ``free_band`` are
+    None, and ``missing_keys`` lists only absent keys of those FLEX writes
+    (``Sx``/``Sy`` are expected for spin-orbital runs only).
 
     The keys are matched case-insensitively (the solvers write them in
     different case).
@@ -109,7 +133,7 @@ class Energy:
     sx: Optional[float]
     sy: Optional[float]
     mu: Union[float, dict, None]
-    solver: str
+    solver: Optional[str]
     source: Path
     meta: dict
 
@@ -119,15 +143,34 @@ def read_energy(run_or_toml, *, base_dir=None) -> Energy:
     path of its input TOML file).
 
     Raises MissingOutputError when the output is not configured or its file
-    is absent, or when the status file records zero SCF steps (the file is
-    then left over from an earlier run; :func:`hwave.results.status.require_scf_steps`),
-    and UnsupportedLayoutError for a line that is not
+    is absent, or when the status file (FLEX: the configuration) records
+    zero SCF steps (the file is then left over from an earlier run;
+    :func:`hwave.results.status.require_scf_steps`), and
+    UnsupportedLayoutError for a run that is not a UHFr, UHFk or FLEX run
+    (:func:`hwave.results.run.require_mode`), for a line that is not
     ``key = number``, for a key given twice (compared case-insensitively),
     or for a file with both ``ChemicalPotential`` and
-    ``ChemicalPotential_<suffix>``."""
-    run = as_run(run_or_toml, base_dir=base_dir)
-    require_scf_steps(run, "energy")
-    path = run.path("energy")
+    ``ChemicalPotential_<suffix>``.
+
+    A run opened without its input file (:func:`hwave.results.open_output`,
+    :func:`hwave.results.discover_run`) is read too. The solver is the
+    program whose energy files have this content (``Energy_Total``: UHFk,
+    ``Energy_total``: UHFr, no ``Energy_*`` key: FLEX); when the content
+    names none, the ``solver`` of the status file, else None. The zero-step
+    rule follows the status file of the run (none found:
+    ``meta["steps_unchecked"]``). The one producer check made here: a status
+    file whose ``solver`` does not write energy files of this content
+    raises UnsupportedLayoutError ("files from different runs");
+    ``run.meta["producer_conflict"]`` (the other outputs) is diagnostic
+    metadata and is not checked."""
+    run = as_run(run_or_toml, base_dir=base_dir, config_free=True)
+    if run.config_free:
+        path, solver, meta = _config_free_energy(run)
+    else:
+        require_mode(run, ("UHFr", "UHFk", "FLEX"))
+        require_scf_steps(run, "energy")
+        path = run.path("energy")
+        solver, meta = run.mode, {}
     values = {}
     seen = {}
     for key, text, lineno in read_key_value_text(path):
@@ -155,10 +198,65 @@ def read_energy(run_or_toml, *, base_dir=None) -> Energy:
             "ChemicalPotential_<suffix> lines".format(path, first), path=path)
     mu = by_lower.get(_MU, groups or None)
     fields["mu"] = mu
-    missing = tuple(name for name in _FIELD_ORDER if fields[name] is None)
-    return Energy(values=_freeze(values), mu=_freeze(mu), solver=run.mode,
-                  source=Path(path), meta={"missing_keys": missing},
+    expected = _FIELD_ORDER
+    if solver == "FLEX":
+        # without the input, sx and sy are read when present and not expected
+        expected = _FLEX_FIELDS + (("sx", "sy") if run.spin_orbital else ())
+    if solver is None:
+        expected = ()
+    missing = tuple(name for name in _FIELD_ORDER
+                    if name in expected and fields[name] is None)
+    meta["missing_keys"] = missing
+    return Energy(values=_freeze(values), mu=_freeze(mu), solver=solver,
+                  source=Path(path), meta=meta,
                   **{name: fields[name] for name, _ in _ENERGY_FIELDS})
+
+
+def _config_free_energy(run):
+    """``(path, solver, meta)`` of the energy file of a run opened without
+    its input file, after the zero-step rule and the producer check."""
+    from hwave.results.kinds import detect_kind
+    from hwave.results.status import (
+        CONFIG_FREE_DEFINITIONS, CONFIG_FREE_SOLVERS, _from_status_file,
+        config_free_status_path)
+    status_path = config_free_status_path(run)       # AmbiguousRunError
+    path = run.path("energy")
+    kind = detect_kind(path)
+    if kind.kind != "energy":
+        raise UnsupportedLayoutError(
+            "{}: the content ({}) is not an energy file".format(path, kind.kind),
+            path=path, hint="open the run from its input TOML file (open_run), "
+                            "or pass the energy file to open_output")
+    producers = kind.producers
+    meta = {"config_free": True}
+    writer = None
+    if status_path is not None:
+        status = _from_status_file(run, status_path, strict=False,
+                                   solver=CONFIG_FREE_SOLVERS,
+                                   definitions=CONFIG_FREE_DEFINITIONS)
+        writer = status.meta["solver"]
+        # FLEX writes no Energy_* key: content with such keys is not FLEX's
+        writes = producers if producers else ("UHFr", "UHFk")
+        if writer not in writes:
+            raise UnsupportedLayoutError(
+                "files from different runs: {} says {}, {} was written by {}".format(
+                    status_path, writer, path, " or ".join(writes)),
+                path=path, hint="pass the input TOML file of the run")
+    require_scf_steps(run, "energy")
+    if status_path is None or run.meta.get("steps_unchecked"):
+        meta["steps_unchecked"] = True
+    if len(producers) == 1:
+        solver = producers[0]
+    elif not producers and writer is not None:
+        solver = writer                       # the content names none
+        meta["solver_from_status"] = True
+    else:
+        solver = None
+    if solver == "FLEX":
+        meta["spin_orbital_unknown"] = True
+    elif solver is None:
+        meta["missing_keys_unchecked"] = True
+    return path, solver, meta
 
 
 # ===================================================================== UHFr
@@ -175,12 +273,7 @@ _INT = re.compile(r"[+-]?[0-9]+")
 
 
 def _uhfr_run(run_or_toml, base_dir):
-    run = as_run(run_or_toml, base_dir=base_dir)
-    if run.mode != "UHFr":
-        raise UnsupportedLayoutError(
-            "{} is a {!r} run, not a UHFr run".format(run.input_path, run.mode),
-            path=run.input_path)
-    return run
+    return require_mode(as_run(run_or_toml, base_dir=base_dir), ("UHFr",))
 
 
 def _nsite(run):
@@ -406,8 +499,31 @@ def read_uhfr_green(run_or_toml, *, base_dir=None) -> UHFrGreen:
                            "index": "site + Nsite * spin"})
 
 
+def _run_order_floor(run, *, g_size, sites):
+    """The default order floor of a run whose Green function has ``g_size``
+    elements, with ``sites`` the site of each orbital, and the ``meta``
+    fields that say where it comes from: ``order_floor_source`` and, when
+    a convergence record was read, its file ``order_floor_residual_file``."""
+    residual, path = None, None
+    try:
+        status = read_scf_status(run)
+    except UnsupportedLayoutError:
+        # a convergence record that cannot be read costs only the residual
+        pass
+    else:
+        residual, path = status.residual, status.source
+    per_site = np.bincount(sites)
+    floor, source = order_floor_from_residual(
+        residual, g_size=g_size, n_site=len(per_site),
+        orbitals_per_site=int(per_site.max()))
+    origin = {"order_floor_source": source}
+    if path is not None:
+        origin["order_floor_residual_file"] = path
+    return floor, origin
+
+
 def read_uhfr_order_parameters(run_or_toml, *, base_dir=None, site_positions=None,
-                               lattice_shape=None):
+                               lattice_shape=None, order_floor=None):
     """The order parameters of a UHFr run (a :class:`hwave.results.Run` or
     the path of its input TOML file), from its ``green`` file.
 
@@ -431,9 +547,17 @@ def read_uhfr_order_parameters(run_or_toml, *, base_dir=None, site_positions=Non
     file are then not used, and ``meta["spin_offdiagonal_ignored"]`` (only
     set with a fixed 2Sz) counts them.
 
+    ``order_floor`` is the amplitude (``|M(Q)|`` in hbar, ``|dn(Q)|`` in
+    electrons) up to which no ordering vector is given. By default it
+    follows from the residual of the run ("Order floor" in
+    :mod:`hwave.results.order`), between 1e-10 and 1e-3, and is 1e-10 when
+    the residual is not known; ``meta["order_floor"]`` and
+    ``meta["order_floor_source"]`` record it. The amplitudes do not depend
+    on it.
+
     Raises MissingOutputError naming the missing entries (and the errors of
-    :func:`read_uhfr_green`); ValueError for bad ``site_positions`` or
-    ``lattice_shape`` (from
+    :func:`read_uhfr_green`); ValueError for bad ``site_positions``,
+    ``lattice_shape`` or ``order_floor`` (from
     :func:`hwave.results.order_parameters_from_density`)."""
     run = _uhfr_run(run_or_toml, base_dir)
     result = read_uhfr_green(run)
@@ -464,11 +588,14 @@ def read_uhfr_order_parameters(run_or_toml, *, base_dir=None, site_positions=Non
     if two_sz is None:
         rho[:, 0, 1] = g[site, site + nsite]
         rho[:, 1, 0] = g[site + nsite, site]
+    floor, origin = order_floor, {"order_floor_source": "given"}
+    if order_floor is None:
+        floor, origin = _run_order_floor(run, g_size=(2 * nsite) ** 2, sites=site)
     op = order_parameters_from_density(
         rho, site_of_orbital=site, site_positions=site_positions,
         cell_shape=lattice_shape, lattice_shape=lattice_shape, n_cell=1,
-        transverse_available=two_sz is None)
-    meta = dict(op.meta)
+        transverse_available=two_sz is None, order_floor=floor)
+    meta = dict(op.meta, **origin)
     meta.update(solver="UHFr", nsite=nsite, two_sz=two_sz,
                 green_index="site + Nsite * spin")
     if two_sz is not None:
@@ -506,12 +633,7 @@ HOMO_LUMO_NOTE = ("spectral neighbours at integer NCond; not a band gap unless "
 
 
 def _uhfk_run(run_or_toml, base_dir):
-    run = as_run(run_or_toml, base_dir=base_dir)
-    if run.mode != "UHFk":
-        raise UnsupportedLayoutError(
-            "{} is a {!r} run, not a UHFk run".format(run.input_path, run.mode),
-            path=run.input_path)
-    return run
+    return require_mode(as_run(run_or_toml, base_dir=base_dir), ("UHFk",))
 
 
 def _shape_param(run, name, default=None):
@@ -901,7 +1023,8 @@ def _orbital_centres(geometry, so):
 
 
 def read_uhfk_order_parameters(run_or_toml, *, site_of_orbital=None,
-                               site_positions=None, legacy=False, base_dir=None):
+                               site_positions=None, legacy=False, base_dir=None,
+                               order_floor=None):
     """The order parameters of a UHFk run (a :class:`hwave.results.Run` or
     the path of its input TOML file), from ``green.npz`` at ``r = 0``.
 
@@ -928,12 +1051,21 @@ def read_uhfk_order_parameters(run_or_toml, *, site_of_orbital=None,
     no spin-mixing term they are zero, and so are S^x and S^y;
     ``meta["transverse_note"]`` then says so).
 
+    ``order_floor`` is the amplitude (``|M(Q)|`` in hbar, ``|dn(Q)|`` in
+    electrons) up to which no ordering vector is given. By default it
+    follows from the residual of the run ("Order floor" in
+    :mod:`hwave.results.order`), between 1e-10 and 1e-3, and is 1e-10 when
+    the residual is not known; ``meta["order_floor"]`` and
+    ``meta["order_floor_source"]`` record it. The amplitudes do not depend
+    on it.
+
     Raises MissingOutputError for a missing Geometry or Green function file
     (and the errors of :func:`read_uhfk_green`); UnsupportedLayoutError when
     the Geometry does not fit the Green function, or when the two
     spin-orbital entries of one physical orbital have different centres;
-    ValueError for a bad ``site_of_orbital`` or ``site_positions``, or when
-    the orbitals of one site have different centres (naming them)."""
+    ValueError for a bad ``site_of_orbital``, ``site_positions`` or
+    ``order_floor``, or when the orbitals of one site have different centres
+    (naming them)."""
     run = _uhfk_run(run_or_toml, base_dir)
     lattice = _lattice(run)
     green = read_uhfk_green(run, legacy=legacy)
@@ -1006,11 +1138,15 @@ def read_uhfk_order_parameters(run_or_toml, *, site_of_orbital=None,
     entry_sites = (entries // norb_phys) * n_site + groups[entries % norb_phys]
     positions = (cell_pos[:, None, :] + tau[None, :, :]).reshape(-1, 3)
 
+    floor, origin = order_floor, {"order_floor_source": "given"}
+    if order_floor is None:
+        # the residual is that of the member read here (uhfk.py _calc_phys)
+        floor, origin = _run_order_floor(run, g_size=values.size, sites=entry_sites)
     op = order_parameters_from_density(
         rho, site_of_orbital=entry_sites, site_positions=positions,
         cell_shape=lattice.sub_shape, lattice_shape=lattice.cell_shape,
-        n_cell=lattice.nvol, transverse_available=True)
-    meta = dict(op.meta)
+        n_cell=lattice.nvol, transverse_available=True, order_floor=floor)
+    meta = dict(op.meta, **origin)
     meta.update(solver="UHFk", spin_orbital=so, green_member=member.meta["member"],
                 legacy_notes=_freeze(green.meta["legacy_notes"]),
                 geometry=geometry.source, norb_phys_orig=norb_phys,

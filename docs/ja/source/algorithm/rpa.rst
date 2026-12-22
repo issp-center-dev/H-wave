@@ -965,6 +965,9 @@ Hartree-Fock 自己エネルギーで、UHFk ソルバーと同じカーネル�
 固定点を再現します。ユーザー指定の平均場（``trans_mod`` / ``green_init``\ ）はバンドに
 折り込まれません。バンドは裸の移動積分のままで、平均場は静的自己エネルギーの初期値
 :math:`\Delta H = H_{\rm mod} - H_0`\ となるため、二重に数えられることはありません。
+（裸のバンドが既に含んでいる相互作用は別の問題です。これには、\ :math:`\Sigma_{\rm HF}`\ から
+Hartree-Fock の基準を差し引く補正\ ``flex_hf_double_counting``\ を使えます。
+:ref:`flex_hf_double_counting_tutorial`\ を参照してください。）
 自己無撞着性は、全自己エネルギー・グリーン関数・分割成分の3つの残差が3反復連続で
 ``EPS``\ を下回ったときに受理されます（反復ログには\ ``[pass k/3]``\ カウンタとともに
 出力されます）。化学ポテンシャルは毎反復ドレスドグリーン関数から解き直されます。
@@ -1038,11 +1041,13 @@ Hartree-Fock 自己エネルギーで、UHFk ソルバーと同じカーネル�
 このアーカイブのみが使えます。旧形式のアーカイブは\ ``hwave_sigma_split``\ で変換します
 （``--zero-static``\ 、\ ``--static static.npz``\ 、または UHFk 平均場からは
 ``--uhfk-trans-mod trans_mod.npz --bare-transfer transfer.dat``\ ）。このバージョンの
-適用範囲: スピンフリーの一般スキーム、一様松原格子、CPU、副格子なし、外場なし、実数の
+適用範囲: スピンフリーの一般スキーム、一様松原格子（CPU または GPU）、副格子なし、外場なし、実数の
 オフサイト係数、オフサイトの\ ``Exchange``\ と\ ``PairHop``\ は
 ``longitudinal_bond_channels = true``\ の場合のみ。解法全体の推定ピーク
 メモリは\ ``longitudinal_bond_memory_cap_gb``\ と照合され、振動数バッチはそれに収まる
-ように選ばれます。
+ように選ばれます。ボンドチャネルを使わない\ ``flex_hartree_fock = true``\ は sparse-ir
+基底（\ ``matsubara_basis = "ir"``\ ）でも実行できます。この基底では CPU のみで、一様グリッドでは
+どちらの経路も GPU でも実行できます。\ :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照してください。
 
 .. _flex_spin_orbital:
 
@@ -1162,7 +1167,8 @@ reduced スキームはスピン軌道入力を拒否します。Eliashberg ソ�
 なり、SU(2) 極限では\ :ref:`flex_bond_hf`\ の非スピン軌道のボンド FLEX を再現します
 （自己エネルギーはスピンの単位行列との積になり、感受率はその電荷・縦スピン・横スピンの
 チャネルに射影されます）。計算、キー、メモリ、出力は\ :ref:`flex_so_bond_tutorial`\ に
-まとめています。この版では CPU で動作し、\ ``chi0q``\ /\ ``chiq``\ を最後の SCF 反復の
+まとめています。この版では CPU で、\ ``gpu = true``\ では GPU で動作し
+（\ :ref:`flex_so_bond_gpu`\ ）、\ ``chi0q``\ /\ ``chiq``\ を最後の SCF 反復の
 チャネル 0 ブロックとして書き出します。\ ``longitudinal_bond_output_full = true``\ では、
 最終 Green 関数のスピン軌道ボンドアーカイブも書き出します（\ :ref:`flex_so_bond_archive`\ ）。
 ``hwave_sc``\ はその\ ``green.npz``\ を静的なボンド経路で\ ``[eliashberg] bond_green``\ により

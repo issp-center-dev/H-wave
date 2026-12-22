@@ -9,6 +9,7 @@ import os
 
 import numpy as np
 import pytest
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _run_flex(gpu=False, fft_workers=1, Lx=4, Ly=4, Nmat=32, T=2.0, mu=0.0,
@@ -85,11 +86,7 @@ def test_flex_gpu_matches_cpu():
     """gpu=true on a real CUDA device must reproduce the CPU FLEX results to
     fp64 round-off, including the outputs stored in green_info (which must be
     host numpy arrays)."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
 
     ref = _run_flex(gpu=False)
     out = _run_flex(gpu=True)
@@ -105,11 +102,7 @@ def test_flex_gpu_calc_mu_matches_cpu():
     chemical-potential search (_matsubara_number_operator brings its
     non-Hermitian operator to the host). Also checks that no CuPy arrays
     leak into public solver attributes or ham_info after the solve."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
 
     ref, _ = _run_flex(gpu=False, filling=0.4, return_solver=True)
     out, solver = _run_flex(gpu=True, filling=0.4, return_solver=True)
@@ -317,11 +310,7 @@ def test_flex_gpu_second_order_local_matches_cpu(monkeypatch):
     CPU self-energy to fp64 round-off, and every operand of the second-order
     kernel must be a device array (no silent host round trip of the factor
     pack, the bubble batch or the off-site vpair)."""
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
 
     ref, _ = _run_flex_second_order_local(gpu=False)
     import hwave.solver.second_order as so_mod

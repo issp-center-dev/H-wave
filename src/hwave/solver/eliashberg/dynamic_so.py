@@ -52,7 +52,7 @@ from scipy.sparse.linalg import LinearOperator
 
 from hwave.solver import backend
 from hwave.solver.eliashberg.dynamic import (
-    _available_ram_bytes, _fix_gauge, _npz_freq_size, _reverse_kw_and_orbital,
+    _fix_gauge, _npz_freq_size, _reverse_kw_and_orbital,
     _reverse_w_dynamic, calc_g2_dynamic, eliashberg_kernel_dynamic)
 
 logger = logging.getLogger("qlms").getChild("eliashberg_dynamic_so")
@@ -196,23 +196,24 @@ def estimate_memory_bytes(nd, Nk, nmat, solver_mode="iteration",
 
 def check_memory(need, mem_limit_gb):
     """Refuse a run whose estimate exceeds ``[eliashberg] mem_limit_gb``
-    (default: 80 % of the available RAM; 0 disables the guard)."""
+    (default: 80 % of the available memory, the smaller of the node's and the
+    room under the process's cgroup limit; 0 disables the guard)."""
+    from hwave.solver.eliashberg import dynamic as _ed
+    _ed.log_per_case_memory(need, "spin-orbital dynamic Eliashberg")
     if mem_limit_gb == 0:
         logger.info("spin-orbital dynamic Eliashberg est. peak %.2f GiB (guard "
                     "disabled)", need / 2 ** 30)
         return
-    limit = ((0.8 * _available_ram_bytes()) if mem_limit_gb is None
-             else float(mem_limit_gb) * 2 ** 30)
+    limit, where = _ed.guard_limit(mem_limit_gb)
     logger.info("spin-orbital dynamic Eliashberg est. peak %.2f GiB (limit %.2f "
                 "GiB)", need / 2 ** 30, limit / 2 ** 30)
     if need > limit:
         raise MemoryError(
             "[mode] enable_spin_orbital = true with frequency = \"dynamic\": the "
-            "estimated peak memory {:.1f} GiB exceeds the limit {:.1f} GiB "
-            "([eliashberg] mem_limit_gb; default 80% of the available RAM). Every "
-            "four-leg tensor scales as nd^4 Nk Nmat with nd = 2 x the physical "
-            "orbitals: reduce Nmat or the k grid, or raise mem_limit_gb (0 "
-            "disables the guard).".format(need / 2 ** 30, limit / 2 ** 30))
+            "estimated peak memory {:.1f} GiB exceeds the limit {:.1f} GiB, {}. "
+            "Every four-leg tensor scales as nd^4 Nk Nmat with nd = 2 x the "
+            "physical orbitals. {}".format(need / 2 ** 30, limit / 2 ** 30, where,
+                                           _ed.GUARD_REMEDY))
 
 
 # ---------------------------------------------------------------------------
@@ -428,11 +429,45 @@ def _fmt_weights(labels, w):
     return " ".join("{}={:.8e}".format(k, float(v)) for k, v in zip(labels, w))
 
 
+#: what a spin-orbital dynamic solve past the static RPA pole means (#397)
+_POLE_CONSEQUENCE = (
+    "The pairing vertex of this run is built on that susceptibility, so its pairing "
+    "eigenvalue lambda describes no physical state; it is still reported "
+    "(eigen_converged keeps its meaning of eigen-solver convergence).")
+
+
+def _check_static_pole(chi0_static, gam, spatial_shape, chi0q_mode, archive=None,
+                       where=None):
+    """The static RPA pole check of the spinful channel (issue #397): the
+    indicator ``max_q eig[-chi0(q, 0) Gamma]`` of the bubble the run
+    dresses (``chi0q_mode = "flex"``: the FLEX run's archived bubble of its
+    final iterate; ``"calc"``: the bare bubble). With ``archive`` (the
+    FLEX run's chiq archive) the keys the FLEX run recorded there are
+    preferred and compared with this value
+    (:func:`~hwave.solver.bond_channels.resolve_archive_pole`). One INFO
+    line and, past the pole, ONE WARNING. Returns the
+    :class:`~hwave.solver.bond_channels.RpaPoleReport`. Changes no
+    number."""
+    from hwave.solver import bond_channels as _bc
+    shape = tuple(int(x) for x in spatial_shape)
+    try:
+        entry = _bc.stoner_pole_indicator(chi0_static, gam, shape)
+    except Exception as exc:     # a diagnostic must never end a run
+        logger.debug("RPA pole indicator not computed: %s", exc)
+        entry = _bc.POLE_UNAVAILABLE
+    archived = {} if archive is None else _bc.archived_pole_indicators(
+        archive, _bc.SPINFUL_CHANNELS, log=logger)
+    return _bc.resolve_archive_pole(
+        archived, {"spinful": entry}, archive=archive,
+        where=where or "hwave_sc dynamic spin-orbital (chi0q_mode = {})".format(chi0q_mode),
+        consequence=_POLE_CONSEQUENCE, log=logger)
+
+
 def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
                   eigenvalues, eigen_weights, match, norb_phys, T, kx, ky, kz,
                   eigenvalue_selection, leakage, note=None, extra_prov=None,
                   sz_residual=None, sz_weights=None, provenance_members=None,
-                  eigen_converged=None):
+                  eigen_converged=None, pole_report=None):
     """Write ``eigenvalue.dat``, ``gap.dat`` and ``gap_dynamic.npz`` in the
     spin-orbital schema of the static solver (#269) plus the frequency
     content (see the user guide).
@@ -449,7 +484,11 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
 
     ``eigen_converged`` (bool, optional) is written as the npz key and as an
     ``# eigen_converged=<true|false>`` line; false means the power iteration
-    did not converge (``lam`` is NaN, the gap is not an eigenvector)."""
+    did not converge (``lam`` is NaN, the gap is not an eigenvector).
+
+    ``pole_report`` (the run's
+    :class:`~hwave.solver.bond_channels.RpaPoleReport`, issue #397) adds,
+    past the static RPA pole only, its keys to both files."""
     from hwave.solver.eliashberg.so_solve import _so_provenance_lines
     from hwave.solver import so_pairing, spin_orbital
     os.makedirs(output_dir, exist_ok=True)
@@ -487,6 +526,8 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
     }
     prov.update(extra_prov or {})
     prov.update(_so_provenance_lines(provenance_members))
+    if pole_report is not None:
+        prov.update(pole_report.text_members())
     with open(os.path.join(output_dir, eigenvalue_file), "w") as fw:
         fw.write("# Dynamic Eliashberg leading eigenvalue\n")
         if eigen_converged is not None:
@@ -544,6 +585,8 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
             sz_weights = [so_pairing.so_sz_decomposition(gap_w, norb_phys)]
         record.update(so_pairing.sz_report(sz_weights, sz_residual, logger))
     record.update(provenance_members or {})
+    if pole_report is not None:
+        record.update(pole_report.npz_members())
     np.savez(os.path.join(output_dir, _OUTPUT_NPZ), **record)
 
     n0 = nmat // 2
@@ -609,6 +652,9 @@ def solve_dynamic_so(input_dict):
     from hwave.solver.eliashberg.eigen import _resolve_spectral_shift
     from hwave.solver import so_pairing, spin_orbital
 
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys (#306)
+    input_dict = canonicalize_shape_keys(input_dict)
     t_start = time.time()
     # this IS the dynamic entry (also when eliashberg_dynamic.solve_dynamic is
     # called directly, without a frequency key): check the configuration as a
@@ -618,6 +664,9 @@ def solve_dynamic_so(input_dict):
     eli_raw["frequency"] = "dynamic"
     so_pairing.check_so_config(dict(input_dict, eliashberg=eli_raw))
     eli = CaseInsensitiveDict(eli_raw)
+    # checked before anything is read (issue #391)
+    from hwave.solver.threaded import validate_fft_workers
+    fft_workers = validate_fft_workers(eli.get("fft_workers", 1), "[eliashberg] fft_workers")
     mode_param = input_dict["mode"]["param"]
     T = mode_param["T"]
     beta = _coerce_run_beta(T)
@@ -638,7 +687,6 @@ def solve_dynamic_so(input_dict):
         eli.get("spectral_shift"),
         "iteration" if solver_mode == "iteration" else "eigenvalue")
     init_gap_mode = eli.get("init_gap", DEFAULT_INIT_GAP)
-    fft_workers = eli.get("fft_workers", 1)
     for key in ("ir_wmax", "ir_tol", "ir_keep_static_chi"):
         if key in eli:
             logger.warning("[eliashberg] %s is not used on the uniform grid "
@@ -738,6 +786,10 @@ def solve_dynamic_so(input_dict):
             beta)
         consistency = _check_vertex_every_frequency(gam, chi_w, chi0_w,
                                                     chi_path, T)
+        # issue #397: the static RPA pole of the archived bubble (the FLEX
+        # run's final iterate)
+        pole = _check_static_pole(chi0_w[nmat // 2], gam, (Nx, Ny, Nz), chi0q_mode,
+                                  archive=chi_path)
         del chi0_w
     else:
         # spin-block band, Extern included (the band of the spinful RPA chi0)
@@ -761,6 +813,10 @@ def solve_dynamic_so(input_dict):
             raise ValueError(
                 "internal error: the spinful chi0q has shape {}, expected "
                 "{}".format(np.shape(chi0q_raw), (nmat, nvol) + (nd,) * 4))
+        # issue #397: the static RPA pole of the bare bubble
+        pole = _check_static_pole(
+            np.asarray(chi0q_raw[nmat // 2]).reshape(nvol, nd2, nd2), gam,
+            (Nx, Ny, Nz), chi0q_mode)
         chi_w = np.empty((nmat, nvol, nd2, nd2), dtype=complex)
         eye = np.eye(nd2, dtype=complex)
         for m in range(nmat):
@@ -811,6 +867,25 @@ def solve_dynamic_so(input_dict):
     gap_shape = basis.shape
     seed_path = eli.get("seed_eigenvector")
     seed_full = load_seed(seed_path, gap_shape) if seed_path else None
+    if seed_full is not None:
+        # what the seed does (issue #392), as dynamic.run_leading_eigenproblem
+        # says it for the non-spin-orbital solver
+        if solver_mode == "iteration":
+            logger.info(
+                "Spin-orbital dynamic Eliashberg: solver_mode = \"iteration\" "
+                "ignores seed_eigenvector (the iteration starts from init_gap).")
+        elif num_eigenvalues >= basis.dim - 1:
+            logger.info(
+                "Spin-orbital dynamic Eliashberg: seed_eigenvector is ignored on "
+                "the dense branch (num_eigenvalues = %d >= dim - 1 = %d of the "
+                "antisymmetric space): the complete spectrum is diagonalized and "
+                "the largest real part is reported.", num_eigenvalues,
+                basis.dim - 1)
+        else:
+            logger.info(
+                "Spin-orbital dynamic Eliashberg: seed_eigenvector is used only "
+                "as the ARPACK start vector; the reported eigenvalue is the "
+                "largest real part, as in an unseeded run.")
 
     # --- solve ---
     eigenvalues_eig = eig_weights = match = sz_weights = None
@@ -853,11 +928,15 @@ def solve_dynamic_so(input_dict):
                 "power-iteration cross-check is skipped.")
         eigen_converged = True
         seed_red = basis.to_reduced(seed_full) if seed_full is not None else None
+        # Issue #392: the seed (seed_eigenvector) is ONLY the ARPACK start
+        # vector. It does not order the eigenpairs and does not exempt the
+        # run from the largest-real re-solve, so a seeded run reports the
+        # eigenvalue an unseeded one reports (the largest real part, #316).
         sel_info = {}
         vals, vecs = _so_solve_eigenvalue(
             A, basis, num_eigenvalues, eigenvalue_method,
             sigma_shift=eli.get("sigma_shift"), spectral_shift=spectral_shift,
-            seed_vec=seed_red, map_back=False, info_out=sel_info)
+            map_back=False, info_out=sel_info, start_vec=seed_red)
         selection = "LR" if spectral_shift is not None else "LM"
         if sel_info.get("selection") == "not-converged":
             # the NaN sentinel of a failed largest-real-part solve
@@ -878,11 +957,8 @@ def solve_dynamic_so(input_dict):
         elif sel_info.get("selection") == "dense-LR" and spectral_shift is None:
             # the complete dense spectrum, selected by the largest real part
             selection = "dense-LR"
-        if seed_red is not None and selection != "not-converged":
-            # (a failed solve is labelled "not-converged" whatever the seed)
-            selection += "_seed_overlap"
         # As in the non-spin-orbital dynamic solver: a plain which='LM' set
-        # (no spectral_shift, no seed, and not every eigenpair returned)
+        # (no spectral_shift, and not every eigenpair returned; seeded or not)
         # whose leading eigenvalue is negative may have lost the physical
         # leading eigenvalue to large repulsive ones, which grow with Nmat;
         # re-solve ONCE with spectral_shift = "auto" (largest real part) on
@@ -909,7 +985,7 @@ def solve_dynamic_so(input_dict):
                 vals, vecs = _so_solve_eigenvalue(
                     A, basis, num_eigenvalues, eigenvalue_method,
                     sigma_shift=eli.get("sigma_shift"), spectral_shift="auto",
-                    seed_vec=None, map_back=False, info_out=retry_info)
+                    map_back=False, info_out=retry_info, start_vec=seed_red)
                 retry_selection = retry_info.get("selection")
                 vals_retry = np.asarray(vals)
                 if (retry_selection == "not-converged" or not vals_retry.size
@@ -961,7 +1037,8 @@ def solve_dynamic_so(input_dict):
         norb_phys=norb_phys, T=T, kx=kx, ky=ky, kz=kz,
         eigenvalue_selection=selection, leakage=leakage, note=note,
         extra_prov=extra, sz_residual=sz_residual, sz_weights=sz_weights,
-        provenance_members=so_members, eigen_converged=eigen_converged)
+        provenance_members=so_members, eigen_converged=eigen_converged,
+        pole_report=pole)
     logger.info("leading gap: spin weights %s; frequency parity %s",
                 _fmt_weights(so_pairing.SPIN_COMPONENTS, w["spin"]),
                 _fmt_weights(FREQUENCY_PARITY_LABELS, w["parity"]))

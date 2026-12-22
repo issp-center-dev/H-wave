@@ -276,11 +276,12 @@ class TestRPAFoldRejectsOutOfRangeTwoBodyIndex(unittest.TestCase):
         self.assertIn("CoulombInter", solver.ham_info.param_ham)
 
 
-class TestRPAFoldDropsExternSpinBlock(unittest.TestCase):
-    """Extern is one-body: a spin-block entry in a folded RPA run is dropped
-    with the single ignore-warning, and the physical entry survives."""
+class TestRPAFoldRefusesExternSpinBlock(unittest.TestCase):
+    """Extern is physical-indexed in every mode: a spin-block entry (and a
+    header declaring the doubled orbital count) is refused in a folded RPA
+    run (issue #303; it used to be dropped with the ignore-warning)."""
 
-    def test_extern_spin_block_dropped_physical_kept(self):
+    def test_extern_spin_block_refused(self):
         import hwave.qlmsio.read_input_k as read_input_k
         import hwave.solver.rpa as rpa_module
         d = tempfile.mkdtemp(prefix="rpa_extern_spinblock_")
@@ -289,29 +290,17 @@ class TestRPAFoldDropsExternSpinBlock(unittest.TestCase):
             with open(os.path.join(d, "extern.dat"), "w") as f:
                 f.write("h\n2\n1\n 1\n")
                 f.write(" 0 0 0 1 1 0.25 0.0\n")     # physical onsite field
-                f.write(" 0 0 0 2 2 0.90 0.0\n")     # spin block -> dropped
+                f.write(" 0 0 0 2 2 0.90 0.0\n")     # spin block -> refused
             info_input = {'path_to_input': d, 'interaction': {
                 'path_to_input': d, 'Geometry': 'geom.dat',
                 'Transfer': 'transfer.dat', 'Extern': 'extern.dat'}}
-            # explicit scheme: with no two-body term the chi0q-only path
-            # requires one (calc_scheme is a top-level [mode] key)
             info_mode = {'mode': 'RPA', 'calc_scheme': 'reduced', 'param': {
                 'T': 0.5, 'Ncond': 1, 'CellShape': [4, 1, 1],
                 'SubShape': [2, 1, 1], 'Nmat': 16, 'coeff_extern': 1.0}}
             read_io = read_input_k.QLMSkInput(info_input)
-            with self.assertLogs("qlms", level="WARNING") as cm:
-                solver = rpa_module.RPA(
-                    read_io.get_param("ham"),
-                    {"print_level": 0, "print_step": 100}, info_mode)
-            self.assertEqual(_count_ignore_warnings(cm.records), 1)
-            ext = solver.ham_info.param_ham["Extern"]
-            self.assertTrue(all(o in (0, 1) for (_, ov) in ext for o in ov),
-                            "folded Extern must carry only sublattice-orbital "
-                            "indices: {}".format(ext))
-            # the physical onsite field appears once per sublattice cell
-            self.assertTrue(np.isclose(sum(ext.values()), 2 * 0.25),
-                            "spin-block Extern entry leaked into the fold: "
-                            "{}".format(ext))
+            with self.assertRaisesRegex(ValueError, "extern.dat.*2 orbitals"):
+                rpa_module.RPA(read_io.get_param("ham"),
+                               {"print_level": 0, "print_step": 100}, info_mode)
         finally:
             shutil.rmtree(d, ignore_errors=True)
 

@@ -253,6 +253,12 @@ H-wave 2.0.0 以前は Takimoto-Hotta-Ueda の式
   各計算は1つ前のわずかに高い温度で収束した自己エネルギーから開始
   します（``[file.input] sigma_init``\ ）。掃引の最低温度からいきなり
   計算すると、降順のはしごなら収束する点でも失敗することがあります。
+- **解が因果的であることを確認する。** ループは、\ :math:`\omega_n > 0`\ で
+  :math:`[\Sigma(i\omega_n) - \Sigma(i\omega_n)^\dagger]/2i`\ が正の固有値を持つ
+  自己エネルギーに収束することがあります。これは物理的な解ではありません。
+  そのとき計算は WARNING ``FLEX: the final self-energy is not causal``\ を出力し、
+  ``scf_status.dat``\ の\ ``sigma_max_im_eigenvalue``\ は丸め誤差を超えて正になります（対処法も含めて
+  :ref:`flex_causality`\ を参照）。
 - **Anderson 混合の結果は線形混合で計算し直して確認する。** 1軌道
   Hubbard モデルの :math:`U = 8t`\ では、Anderson 混合が非物理的な
   不動点（対形成固有値が増大せず飽和する解）に落ち着く例が観測されて
@@ -370,7 +376,7 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 
 .. literalinclude:: ../sample/1orb/transfer.dat
 
-正方格子上の最近接 (:math:`t = 1.0`) および次近接 (:math:`t' = 0.5`) ホッピング。
+正方格子上の最近接 (:math:`t = 1.0`) および次近接 (:math:`t' = 0.5`) ホッピング。FLEX は Transfer と Extern のファイルに RPA と同じ検査を行います（有限でない係数は拒否され、Extern についてはさらに軌道インデックス・ヘッダ・エルミート性も検査されます）。\ :doc:`/rpa/filespecification/inputfiles/interaction`\ を参照してください。
 
 **オンサイト相互作用** (``coulombintra.dat``):
 
@@ -409,7 +415,8 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 計算結果
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-収束後、ソルバーは\ ``output``\ ディレクトリに以下の出力ファイルを生成します:
+ソルバーは\ ``output``\ ディレクトリに以下の出力ファイルを生成します
+（\ ``scf_status.dat``\ は収束しなかった場合にも出力されます）:
 
 - ``chi0q.npz``: 裸感受率\ :math:`\chi_0(\mathbf{q}, i\nu_m)`
 - ``chiq_s.npz``: スピン感受率\ :math:`\chi_s(\mathbf{q}, i\nu_m)`
@@ -417,7 +424,9 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
 - ``chiq.npz``: 結合感受率ファイル
 - ``sigma.npz``: 自己エネルギー\ :math:`\Sigma(\mathbf{k}, i\omega_n)`\ （``flex_hartree_fock = true``
   では2つの成分\ ``sigma_static``\ ・\ ``sigma_fluct``\ 、マーカー\ ``sigma_convention = "split"``\ 、
-  収束の来歴も含みます。:ref:`flex_bond_hf_tutorial`\ を参照）。
+  収束の来歴も含みます。:ref:`flex_bond_hf_tutorial`\ 、IR 基底上のこのような計算のファイルは
+  :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照。二重計数補正を使うと
+  :ref:`flex_hf_double_counting_tutorial`\ の4つのメンバーも加わります）。
   ``calc_scheme = "general"``\ では\ ``flex_second_order``\ と
   ``flex_second_order_schema``\ も記録されます
 - ``green.npz``: ドレスドグリーン関数\ :math:`G(\mathbf{k}, i\omega_n)`
@@ -426,6 +435,10 @@ GPU 経路では、条件の良い写像で値の代わりに\ ``in bracket [low
   フィールドを含みます）
 - ``energy.dat``: 粒子数\ ``NCond``\ 、スピン\ ``Sz``\ 、収束した化学ポテンシャル
   ``ChemicalPotential`` :math:`\mu`\ を記載したテキストファイル。
+- ``scf_status.dat``: SCFループの収束状態（収束したか、最後の残差、\ ``eps``\ 、
+  ステップ数）と、最終的な自己エネルギーが因果的かどうか（\ :ref:`flex_causality`\ ）。
+  収束しなかった場合にも出力されます。
+  :ref:`subsec:scf_status_flex.dat`\ を参照。
 
 .. note::
 
@@ -532,9 +545,11 @@ Stoner 因子と発散した計算
 それ以外の反復では条件数ガードの行がその役割を担います。
 
 読み方: :math:`\lambda \ge 1`\ は、そのバブルに対してチャネルの和が静的に不安定で
-あることを意味します。収束した FLEX 解は 1 未満にとどまり、1 からの距離が不安定点への
+あることを意味します。物理的な FLEX 解は 1 未満にとどまり、1 からの距離が不安定点への
 近さを表します。コールドスタートでは 1 を超えた値から始まって回復することがあります
-（上のサンプルは 1.056 から始まります）。warm start による U スキャンの刻みの
+（上のサンプルは 1.056 から始まります）。数値的に収束した解が 1 以上で終わることもあり
+（たとえば化学ポテンシャルを固定した場合）、そのとき計算は警告を出して出力に印を付けます
+（下の\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ ）。warm start による U スキャンの刻みの
 目安（大まかな経験則）: 最初の写像は新しい U と前の自己エネルギーを使うので、前の計算が
 :math:`\lambda`\ で終わっていれば最初の値はおよそ\ :math:`\lambda (U + \Delta U)/U`\ で、
 これを 1 未満に保つには\ :math:`\Delta U / U < (1 - \lambda)/\lambda`\ です
@@ -548,6 +563,51 @@ Stoner 因子と発散した計算
 あるチャネルで\ :math:`\lambda \ge 1`\ が 3 反復続けて\ :math:`|d\Sigma|/|\Sigma| \ge 0.5`\ と
 同時に起こるか、刻みが有限でない場合、ログに一度だけ警告
 （\ ``FLEX iteration N looks divergent: ...``\ ）が出ます。この警告で計算は止まりません。
+
+.. _flex_onsite_rpa_pole:
+
+**静的 RPA 極を越えた最終反復。** 結果がそのチャネルの極を越えているか
+（\ :math:`\lambda \ge 1`\ ）は、最終反復の値で決まります。保存される\ ``chiq``\ は
+その反復のバブルから dress したものだからです。収束した計算（\ ``scf_status.dat``\ で
+``converged = true``\ ）がそこで終わることもあり、そのとき dress した感受率は安定な状態を
+表しません。サイト上の経路（\ ``longitudinal_bond_channels``\ なし。\ ``flex_hartree_fock``\ の
+有無を問わず、スピン軌道の計算を含む）はそのとき次のようにします。
+
+- SCF ループの終了時に WARNING を 1 回出力し、チャネル、値、q を示します。
+
+  .. code-block:: text
+
+     FLEX (final iterate): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.228113 >= 1 at q = (0, 0, 0). Nothing refuses this state, so the run continues, ...
+
+- :ref:`bond_rpa_pole`\ のキー\ ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_<channel>``\ 、
+  ``rpa_pole_q_<channel>``\ （チャネルは\ ``spin``\ と\ ``charge``\ 、または\ ``spinful``\ ）を、
+  dress した感受率のアーカイブ\ ``chiq_s``\ 、\ ``chiq_c``\ 、結合した\ ``chiq``\ にだけ書きます
+  （スピン軌道の計算は\ ``[file.output] chiq``\ を設定したときだけ感受率を、したがってキーを
+  書きます）。\ ``chi0q``\ 、\ ``green``\ 、\ ``sigma``\ 、\ ``scf_status.dat``\ には書きません。
+- ``hwave.qlms.run``\ が返す辞書に\ ``"rpa_past_pole": True``\ を加えます（極を越えた
+  ボンド計算でも同じです）。
+
+極より下では、判定が行われすべてのチャネルの指標が有限のとき、その辞書は
+``"rpa_past_pole": False``\ を持ちます（サイト上の計算でもボンドの計算でも同じです）。
+判定が行われなかったか不完全なとき、すなわち\ ``IterationMax = 0``\ 、
+:math:`i\nu = 0`\ の点を持たない IR のボソン軸、指標が計算できなかった場合、
+指標のない最終のボンド写像のときは、このキーはありません。したがってキーがないことは
+「極より下」を意味しません。極より下でもキーは（\ ``False``\ として）あるので、
+キーの有無ではなく\ ``res.get("rpa_past_pole") is True``\ で判定してください。
+
+最終反復に静的な指標が無いときは、そのことを述べます。固有値が求まらなければ
+``... could not be computed ...``\ の WARNING を、\ :math:`i\nu = 0`\ の点を持たない IR の
+ボソン軸では極を調べないという WARNING を出力します。
+
+数えるのは最終反復だけです。上のコールドスタートのように途中で 1 を超えて回復した場合は
+報告しません。拒否はせず、数値も変わりません。\ ``scf_status.dat``\ の形式は変わらず、
+``converged``\ は数値的な自己無撞着の意味を保ちます。極より下の計算は以前とまったく同じ
+出力ファイルを書きます（上のとおり、\ ``hwave.qlms.run``\ が返す辞書に
+``"rpa_past_pole": False``\ が加わるだけです）。値は\ :ref:`bond_rpa_pole`\ の規則（同じ実固有値の規則、対称性で等価な
+最大値では平坦化した q の添字が最小のもの）に従うので、複数の q が同値のときは q が Stoner の
+行と異なることがあります。この出力を読む\ ``hwave_sc``\ の計算（\ ``chi0q_mode = "flex"``\ ）は
+同じキーを書きます（\ :ref:`bond_rpa_pole`\ ）。通常の RPA ソルバ（\ ``mode = "RPA"``\ ）には
+このチェックはありません。
 
 自己エネルギーが発散すると、\ :math:`N(\mu)`\ が粒子数として振る舞わなくなるため、
 通常は化学ポテンシャル探索で計算が停止します。正常な\ :math:`N(\mu)`\ は 0 から状態数まで
@@ -593,7 +653,7 @@ warm start した例です。
 
 .. _bond_rpa_pole:
 
-ボンド分解経路の静的 RPA 極
+静的 RPA 極（ボンド経路とサイト上の経路）
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 ボンド分解経路はボンドバブル\ :math:`\bar\chi`\ を分母\ :math:`1 + s\,\bar\chi W`\ で
@@ -618,8 +678,9 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
 :math:`S_z`\ セクターにわたる最大）です。これは\ :ref:`flex_stoner_divergence`\ の Stoner 因子を
 ボンド分解したバブルとバーテックスで評価したもので（「実固有値」の規則も同じ）、サイト外相互作用が
 0 のときはサイト上 FLEX の Stoner 因子に一致します。極は\ :math:`\lambda_{\mathrm{RPA}} = 1`\ にあり、
-:math:`\lambda_{\mathrm{RPA}} \ge 1`\ のとき極を越えています。\ :math:`\mathbf{q}`\ は逆格子ベクトル単位で、
-対称性で等価な最大値が複数あるときは平坦化した q の添字が最小のものを報告します。
+:math:`\lambda_{\mathrm{RPA}} \ge 1`\ のとき極を越えています。\ :math:`\mathbf{q}`\ は、計算を解く
+格子（\ ``CellShape / SubShape``\ の格子。\ ``SubShape``\ が 1 でなければ超格子）の逆格子ベクトル
+単位で、対称性で等価な最大値が複数あるときは平坦化した q の添字が最小のものを報告します。
 
 - **INFO.** 指標は常に INFO レベルで出力されます。\ ``hwave_sc``\ は
   ``RPA pole indicator max_q eig[-sign chibar W](q, i nu = 0): spin ... at q = (...); charge ...``
@@ -643,7 +704,7 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
   （\ ``... could not be computed ...``\ ）。単独の WARNING として、または別のチャネルが極を
   越えているときは極の WARNING の中で述べるので、出る WARNING は 1 回までです。計算はそのまま
   完了し、そのチャネルには極の来歴キーを書きません。
-- **来歴は極を越えたときだけ書きます。** 極より下の計算は以前とまったく同じ出力を書きます。
+- **来歴は極を越えたときだけ書きます。** 極より下の計算は以前とまったく同じ出力ファイルを書きます。
   極を越えたときは次を書きます。
 
   .. list-table::
@@ -677,6 +738,72 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
     :math:`-s\,\chi W`\ の固有値\ :math:`\mu`\ （\ :math:`\mu = \lambda / (1 - \lambda)`\ ）から
     :math:`\lambda = \mu / (1 + \mu)`\ として復元します。
 
+  サイト上の経路（ボンドチャネルなし）も同じキーを接頭辞なしで使います。\ :math:`\bar\chi`\ は
+  サイト上のバブル\ :math:`\chi_0`\ 、バーテックスは\ :ref:`flex_stoner_divergence`\ のものです。
+
+  - サイト上の FLEX: 最終反復について、dress した感受率のアーカイブ\ ``chiq_s``\ 、
+    ``chiq_c``\ 、\ ``chiq``\ （\ :ref:`静的 RPA 極を越えた最終反復 <flex_onsite_rpa_pole>`\ ）。
+  - FLEX のアーカイブに対する\ ``bond_channels``\ なしの\ ``hwave_sc``\ （\ ``chi0q_mode = "flex"``\ 、
+    動的と静的）: ``eigenvalue.dat``\ （スピン軌道でない動的経路では\ ``# key=value``\ 行、
+    それ以外は\ ``# key = value``\ 行）、\ ``gap_dynamic.npz``\ （動的）、スピン軌道の静的計算では
+    ``gap.npz``\ 。スピン軌道でない静的計算の\ ``gap.dat``\ は変わりません。計算は FLEX が
+    chiq アーカイブに記録したキーを報告します。指標は計算自身でも求めます。上のボンドの
+    アーカイブと同様にアーカイブの dress した\ ``chiq_s``\ / ``chiq_c``\ と自身のスピン・電荷
+    バーテックスから、スピン軌道ではアーカイブのバブル\ ``chi0q``\ と spinful バーテックスから
+    求めます。記録されたキーが無いときは、求めた値を報告します。キーが無いのは、このチェック
+    以前に書かれたアーカイブのほか、現在の FLEX 計算が極より下で終わった場合もです。そのとき
+    FLEX 計算と異なる相互作用の\ ``hwave_sc``\ は、求めた値から極を報告することがあり、
+    ``differs``\ の WARNING は出ません。両方あるときは、どちらかの値が正のチャネルについて
+    比較し、値の差が\ :math:`10^{-8}\max(1, |\lambda_{\mathrm{recorded}}|)`\ 以下で q が同じなら
+    一致とみなします。食い違うと両方の値を示す WARNING
+    ``... differs from the one the FLEX run recorded ...``\ を出力し（よくある原因は FLEX 計算と
+    異なる相互作用です）、記録された値を報告します。アーカイブが記録していないチャネルでも、
+    求めた値が極を越えていれば、アーカイブに記録が無いという WARNING とともに報告します。
+    ``chiq_s``\ と\ ``chiq_c``\ の記録が異なるとき（一方にしかキーが無い場合を含む）は WARNING を出して両者の和集合を使い、
+    異なって記録されたチャネルには求めた値と一致する方を採ります。書き手のものでないブロック
+    （\ ``spin`` / ``charge``\ またはスピン軌道経路の\ ``spinful``\ 以外のチャネル、q の無い
+    指標やその逆、真でない\ ``rpa_past_pole``\ 、\ :math:`\ge 1`\ の指標が無い）は全体を無視し、
+    WARNING ``... malformed ...``\ を出して値を求めます。
+    縮約（\ ``calc_scheme = "reduced"``\ ）の多軌道アーカイブから求めた値は、電荷の指標とその q を
+    誤ることがあります。アーカイブには密度対角以外のブロックが無く、その成分が 0 を与えるためです。
+    存在しない極を報告することはありません。
+  - ``chi0q_mode = "calc"``\ のスピン軌道の動的計算: 自身の裸のバブルから。
+
+  WARNING は計算を名指しします: ``hwave_sc dynamic (chi0q_mode = flex, FLEX archives)``\ 、
+  ``hwave_sc dynamic spin-orbital (chi0q_mode = flex|calc)``\ 、
+  ``hwave_sc static (chi0q_mode = flex, FLEX archives)``\ 、
+  ``hwave_sc static spin-orbital (chi0q_mode = flex)``\ 。\ ``chi0q_mode = "calc"``\ または
+  ``"load"``\ の\ ``hwave_sc``\ （スピン軌道の動的計算を除く）と通常の RPA ソルバには
+  このチェックはありません。
+
+  ``hwave.results``\ はキーを\ ``meta``\ の\ ``rpa_past_pole``\ （True）と\ ``rpa_pole``\
+  （\ ``{channel: {"indicator": float, "q": (qx, qy, qz)}}``\ ）として出します。
+
+  - :func:`~hwave.results.read_pairing_eigenvalues`\ : チェックを持つすべての\ ``hwave_sc``\ の
+    計算（ボンドとサイト上）。
+  - :func:`~hwave.results.read_pairing_gap`\ : ``gap_dynamic.npz``\ とスピン軌道の\ ``gap.npz``\ から
+    （\ ``gap.dat``\ からは読みません）。ギャップのファイルと固有値のファイルは一致しなければ
+    なりません。
+  - サイト上の FLEX 計算については\ :func:`~hwave.results.read_spin_charge`\ （\ ``chiq_s``\ と
+    ``chiq_c``\ は一致しなければなりません）、スピン軌道のサイト上の FLEX 計算については
+    :func:`~hwave.results.read_chiq`\ 。
+
+  ボンドの FLEX アーカイブの接頭辞付きのキー（\ ``longitudinal_bond_*``\ 、
+  ``longitudinal_bond.npz``\ ）は\ ``meta``\ に読み込みません。極より下とこのチェック以前の
+  出力にはどちらのキーもなく、\ ``read_scf_status``\ はこれらを報告しません。例:
+
+  .. code-block:: python
+
+     import hwave.results as hr
+     ev = hr.read_pairing_eigenvalues("input.toml")
+     if ev.meta.get("rpa_past_pole", False):
+         for ch, e in ev.meta["rpa_pole"].items():
+             print(ch, e["indicator"], e["q"])    # q in [0, 1) per axis
+
+  q は各軸\ :math:`n_i / N_i \in [0, 1)`\ で、\ ``CellShape / SubShape``\ の格子（の単位胞）の
+  逆格子ベクトル単位です。\ :func:`~hwave.results.chi_peak`\ は\ :math:`[-1/2, 1/2)`\ で
+  報告するので、ここでの\ :math:`q = 0.75`\ はそちらの\ :math:`-0.25`\ です。
+
 **以前の出力の確認方法。** このチェック以前に書かれた出力には指標がありません。
 
 - FLEX のボンド計算: 静的に dress した感受率\ ``longitudinal_bond_chi_s``\ /
@@ -698,6 +825,10 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
   ``hwave_sc``\ の動的計算は、アーカイブの状態を引き継ぎます。
 - 静的\ ``hwave_sc``\ のボンド計算: ``eigenvalue.dat``\ と\ ``gap.npz``\ は感受率を持たないため、
   確認するにはこの版で計算し直す必要があります。
+- サイト上の FLEX 計算: そのアーカイブに対して\ ``chi0q_mode = "flex"``\ の\ ``hwave_sc``\ を
+  実行します（\ ``frequency = "dynamic"``\ または\ ``"static"``\ ）。記録されたキーが無ければ、
+  アーカイブの感受率から指標を求め（上記）、極を越えていればキーを書きます。古い版の
+  ``hwave_sc``\ の出力も同じ方法で計算し直してください。
 
 .. _flex_bond_hf_tutorial:
 
@@ -709,10 +840,12 @@ Hartree-Fock 繰り込みとボンド分解チャネル（実験的機能）
 はゆらぎ部分をボンド分解した対基底の上で構築して、オフサイト
 ``CoulombInter`` / ``Hund`` / ``Ising``\ の交換交差を自己無撞着に取り込みます
 （式と適用範囲は\ :ref:`flex_bond_hf`\ を参照）。いずれも\ ``calc_scheme = "general"``\ ・
-スピンフリー・一様格子のオプションで（\ ``enable_spin_orbital = true``\ では同じキーが
+スピンフリーのオプションです（\ ``enable_spin_orbital = true``\ では同じキーが
 :ref:`flex_spin_orbital`\ のスピン軌道 FLEX を選び、ボンドチャネルと併用すると
 :ref:`flex_so_bond_tutorial`\ の CPU 専用の経路になります。この節の以下はスピンフリーの
-計算についての説明です）、いずれも CPU に加えて
+計算についての説明です）。ボンドチャネルには一様松原グリッドが必要です。ボンドチャネルを
+使わない\ ``flex_hartree_fock = true``\ は IR 基底でも実行できますが、CPU のみです
+（下記\ :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照）。一様グリッドでは、いずれも CPU に加えて
 GPU（``gpu = true``\ 、CuPy 経由）でも実行できます。\ ``flex_hartree_fock = true``\
 を単独で指定した場合は通常の FLEX の GPU 経路が使われます（下記\ ``gpu``\ の
 項を参照）。\ ``longitudinal_bond_channels = true``\ （\ ``flex_hartree_fock = true``\
@@ -758,6 +891,7 @@ GPU（``gpu = true``\ 、CuPy 経由）でも実行できます。\ ``flex_hartr
      T = 0.02
      filling = 0.35
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 2048
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -838,7 +972,9 @@ UHFk 解から始まり、Hartree-Fock 項が二重に数えられることは�
 *以前の計算から再開する。* ``flex_hartree_fock = true``\ で出力された\ ``sigma.npz``\ は
 分割成分を含み、そのまま新しい計算の初期値になります（``[file.input] sigma_init``\ 。
 ``flex_sigma_hermitian_projection``\ の射影のみが適用され、収束したアーカイブは丸め誤差の
-範囲でしか変わりません）。
+範囲でしか変わりません。2つの計算で\ ``flex_hf_double_counting``\ の設定またはその基準が
+異なる場合は、静的部分の基準が取り直されます。\ :ref:`flex_hf_double_counting_tutorial`\ を
+参照）。
 その場合は\ ``[file.input]``\ の\ ``trans_mod``\ と\ ``green_init``\ を削除（またはコメント
 アウト）してください。アーカイブは既に静的部分を含むため、同時に平均場を渡すと拒否されます。
 ``flex_hartree_fock``\ なしの計算の\ ``sigma.npz``\ （や手作りの全自己エネルギー）は
@@ -862,7 +998,7 @@ UHFk 解から始まり、Hartree-Fock 項が二重に数えられることは�
 射影なし（\ ``flex_sigma_hermitian_projection = false``\ 、または射影のないバージョン）で
 裸の Stoner 不安定性を超えたコールドスタートから書き出したアーカイブには、ゆっくり減衰する
 残差（\ :math:`10^{-5}`\ 程度が観測されています）が残ることがあり、対称化でこれを除去します。
-しかし計算が、他に何の兆候もなく、対称性の破れた非因果的な解（相対偏差\ :math:`\sim 0.3`\ 、
+しかし計算が、対称性の破れた非因果的な解（相対偏差\ :math:`\sim 0.3`\ 、
 Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が正の固有値を持つ）に
 **収束** してしまっている場合もあり、これはエルミートな問題の自己エネルギーではありません。
 そのため偏差が\ ``--asymmetry-tol``\ （デフォルト\ :math:`10^{-3}`\ ）を超える場合は拒否します。
@@ -883,6 +1019,99 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
 
 射影なしの計算は、最終的な偏差が\ :math:`10^{-6}`\ を超えると終了時に警告し、
 そのアーカイブを\ ``sigma_init``\ として読み込むと\ :math:`10^{-3}`\ を超える場合に警告します。
+
+.. _flex_hf_ir_tutorial:
+
+*IR 基底上の Hartree-Fock。* ``flex_hartree_fock = true``\ は、ボンドチャネルを使わない
+スピンフリーの general FLEX であれば\ ``matsubara_basis = "ir"``\ とも併用できます:
+
+.. code-block:: toml
+
+   [mode]
+     mode = "FLEX"
+     calc_scheme = "general"
+   [mode.param]
+     T = 0.02
+     filling = 0.35
+     CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
+     Nmat = 2048                 # 密評価した出力ファイルのグリッド
+     flex_hartree_fock = true
+     matsubara_basis = "ir"
+     # ir_wmax = 20.0            # 省略可: バンド幅（自動推定あり）
+     # ir_tol = 1e-8             # 省略可: 基底の打ち切り精度
+
+このときゆらぎ部分（バブルと\ :math:`\Sigma_{\rm fluct}`\ ）と Green 関数はスパースな
+IR ノード上に置かれ、静的部分\ :math:`\Sigma_{\rm HF}[\rho]`\ は IR 基底上で評価した
+等時刻密度\ :math:`\rho_{ab}(r)`\ から作られます。一様グリッドの計算がボンドチャネルなしで
+受け付ける相互作用項はすべて受け付けます（オンサイト項と、オフサイトの\ ``CoulombInter``\ 、
+``Hund``\ 、\ ``Ising``\ 、実数の\ ``PairLift``\ ）。オフサイトの\ ``Exchange``\ と
+``PairHop``\ には引き続き\ ``longitudinal_bond_channels = true``\ 、したがって一様グリッドが
+必要です。次の組み合わせは起動時に、それぞれ専用のメッセージで拒否されます:
+``longitudinal_bond_channels = true``\ 、\ ``enable_spin_orbital = true``\ 、
+副格子（1 より大きい成分を持つ\ ``SubShape``\ 。省略した\ ``SubShape``\ は\ ``CellShape``\ と
+等しくなるので、\ ``CellShape``\ と同じ個数の 1 を並べて\ ``SubShape = [1, 1, 1]``\ のように
+指定してください）、\ ``gpu = true``\ 、スピンフリーの\ ``Extern``\ 場、
+スピン分解した（9列の）\ ``Transfer``\ 。UHFk の平均場（\ ``trans_mod``\ /
+``green_init``\ ）は一様グリッドと同様に静的自己エネルギーの初期値として受け付けます。
+
+- *精度。* 等時刻密度は静的ハミルトニアン（バンドと\ :math:`\Sigma_{\rm static}`\ ）の
+  Green 関数を基準として評価し、基準の寄与は厳密に扱うため、IR フィットを通るのは
+  ゆらぎ部分だけです。振動数に依存しない自己エネルギーに対して密度は厳密で、
+  それ以外の場合の誤差は\ ``ir_tol``\ の数倍程度です。化学ポテンシャルの探索と粒子数も
+  同じ評価を使います。すべての IR 計算と同様に、\ ``ir_wmax``\ はドレスドスペクトルを
+  覆う必要があります。
+- *収束。* 残差は IR ノード上で各ノードを等しい重みとして測るため、同じ\ ``EPS``\ でも
+  一様グリッドとは基準が異なります（数値を一対一には比べられません）。
+- *出力。* ``write_densified = true``\ （デフォルト）では\ ``sigma_fluct``\ 、
+  ``green``\ 、感受率を\ ``Nmat``\ グリッドへ密評価し、\ ``sigma_static``\ は
+  （振動数に依存しないので）そのまま書き出し、\ ``sigma``\ は\ ``sigma_static``\ と
+  密評価した\ ``sigma_fluct``\ の和です。通常の IR 計算と異なり、この計算の後もソルバー
+  オブジェクトはノード上の状態を保持します（\ ``solver.sigma``\ 、\ ``green_kw``\ 、
+  ``chi_*``\ 属性は IR ノード上のまま）。密評価されるのはファイルだけです。
+  ``write_densified = false``\ ではファイルもノード上のままで、\ ``sigma.npz``\ は
+  ``sigma_convention = "split"``\ 、形状\ ``(1, 1, nvol, n, n)``\ の\ ``sigma_static``\ 、
+  フェルミオンノード上の\ ``sigma_fluct``\ と\ ``sigma``\ 、および IR メタデータを持ちます。
+- *再開。* 分割アーカイブ（\ ``sigma_convention = "split"``\ ）は、一様グリッドで
+  書き出したものでも IR ノード上で書き出したものでも、どのノード集合（別の温度や別の
+  IR パラメータ）のものでも初期値にできます。\ ``sigma_static``\ は厳密にそのまま
+  引き継ぎ、新しいノードへ再フィットするのは\ ``sigma_fluct``\ だけです。IR ネイティブの
+  アーカイブは書き出した計算の基底で、一様グリッドのアーカイブ（\ ``Nmat``\ は計算と
+  一致する必要があります）は一様グリッドからフィットします。このフィットには
+  ``sigma_init_on_error``\ が適用され、\ ``"zero"``\ ではゆらぎ部分をゼロから始め、
+  静的部分は保持します。合計（非分割）アーカイブは一様グリッドと同様に拒否されます。
+  ``hwave_sigma_split``\ で変換してください。このツールは IR ネイティブの合計アーカイブも
+  受け付けます（出力は IR ノードとメタデータを保持します）。\ ``hwave_tsweep``\ はこの
+  ような段をつなぎ、中断したスイープを再開できます。
+
+  .. note::
+
+     再フィットされるのは\ ``sigma_fluct``\ だけなので、振動数に依存しない部分は
+     ``sigma_static``\ に置いてください。別のノード集合で IR ネイティブの初期値を使う場合、
+     ``sigma_fluct``\ の中に残った定数（例えば静的部分のあった計算の IR ネイティブ合計に
+     ``hwave_sigma_split --zero-static``\ を適用した場合）は検出できません。フィットは
+     ノード上で厳密ですが、定数は IR 基底の外にあり、正しく引き継がれません。そのような
+     部分は\ ``hwave_sigma_split --static static.npz``\ 、UHFk の平均場であれば
+     ``--uhfk-trans-mod trans_mod.npz --bare-transfer transfer.dat``\ で
+     ``sigma_static``\ に置いてください。\ ``flex_hartree_fock``\ を使わない通常の IR
+     FLEX 計算には静的部分がない（1次は化学ポテンシャルに吸収される）ため、その IR
+     ネイティブ合計には\ ``--zero-static``\ を安全に使えます。密評価した（一様グリッドの）
+     アーカイブはこの問題の対象外です。一様グリッドからのフィットは残差を報告するので、
+     そのような定数が検出されます。
+
+- *下流。* 密評価したファイルは\ ``chi0q_mode = "flex"``\ の\ ``hwave_sc``\ に、静的・
+  動的のどちらでも（動的はどちらの松原基底でも）渡せ、\ ``hwave.results``\ のリーダーは
+  分割アーカイブを一様グリッドのものと同様に読みます。IR ネイティブのファイルを渡せるのは
+  ``[eliashberg] matsubara_basis = "ir"``\ の動的\ ``hwave_sc``\ だけです。ファイルには
+  FLEX の基底のノードしかないため、\ ``[mode.param]``\ と\ ``[eliashberg]``\ に同じ
+  ``ir_wmax``\ と\ ``ir_tol``\ を明示的に指定してください（または FLEX のログの
+  ``IR: auto ir_wmax = ...``\ の値を写してください）。静的\ ``hwave_sc``\ と
+  ``hwave.results``\ は、すべての IR ネイティブファイルと同様にこれを拒否します。
+- *ir_wmax の選び方。* 自動推定値は Hartree-Fock 項がバンドをずらす前の裸のバンドと
+  相互作用スケールから作られるため、自己無撞着なスペクトルには小さすぎることがあります。
+  試験的な温度で計算し、ログに係数減衰の警告
+  （\ ``IR coefficient tail of sigma_fluct is not decaying``\ ）が出ていないか確認して、
+  本計算では\ ``ir_wmax``\ を明示的に指定してください。
 
 **スピン感受率** :math:`\chi_s(\mathbf{q}, i\nu_0)`:
 
@@ -915,6 +1144,113 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
    虚部\ :math:`\mathrm{Im}\,\Sigma(i\omega_n) < 0`\ は
    準粒子のダンピングを示し、高周波数での
    :math:`1/\omega_n`\ テイルはフェルミ液体的振る舞いを示します。
+
+
+.. _flex_hf_double_counting_tutorial:
+
+Hartree-Fock 項の二重計数補正
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+密度汎関数計算から得たバンドは、電子間相互作用の平均場を既に含んでいます。
+``flex_hartree_fock = true``\ の計算はその上に Hartree-Fock 自己エネルギーの全体を加える
+ので、相互作用のその部分が二重に数えられます。多軌道模型では、これによって軌道どうしの
+相対的な準位がずれ、軌道の占有数やフェルミ面が変わることがあります（すべての軌道に共通の
+ずれは、フィリング一定のもとで化学ポテンシャルに吸収されます）。
+``flex_hf_double_counting``\ は、Hartree-Fock の基準を差し引くキーです。
+
+.. code-block:: toml
+
+   [mode]
+     mode = "FLEX"
+     calc_scheme = "general"
+   [mode.param]
+     T = 0.02
+     filling = 0.35
+     CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
+     Nmat = 1024
+     flex_hartree_fock = true
+     flex_hf_double_counting = "fll_noninteracting"   # デフォルトは "none"
+
+このとき自己エネルギーの静的部分は
+
+.. math::
+
+   \Sigma_{\rm static}(\mathbf{k}) =
+   \Sigma_{\rm HF}[\rho[G]](\mathbf{k}) - \Sigma_{\rm HF}[\rho_0](\mathbf{k})
+
+になります。どちらの項も計算のすべての相互作用項を含み、同じ方法で組み立てられます。
+:math:`\rho[G]`\ はドレスドグリーン関数の等時刻密度で、反復ごとに更新されます。
+:math:`\rho_0`\ は最初の反復の前に一度だけ計算されます。ゆらぎの部分
+:math:`\Sigma_{\rm fluct}`\ に対する補正はありません。このキーは、一様格子と IR 基底、
+``longitudinal_bond_channels = true``\ 、\ ``enable_spin_orbital = true``\ のいずれでも
+使えます。デフォルトの\ ``"none"``\ では何も変わりません。
+
+*基準の密度。*  :math:`\rho_0`\ は、入力の裸のバンド\ :math:`H_0(\mathbf{k})`\ の
+:math:`T = 0`\ の密度行列です。
+
+- 計算のフィリングで求めます。フェルミ準位が縮退した準位の組の中にある場合
+  （およそ\ :math:`10^{-10}`\ 以内で等しい準位）、その組に残る電子は組の状態に等しく
+  分配されるので、\ :math:`\rho_0`\ が特定の状態だけを選ぶことはありません。
+- ``calc_mu = false``\ では、代わりに与えられた\ ``mu``\ で求めます。\ ``mu``\ より下の
+  準位は満たされ、\ ``mu``\ にある準位は半分だけ満たされます。このときの電子数は裸の
+  バンドのもので、相互作用を含む解の電子数ではありません。
+- 計算の\ :math:`\mathbf{k}`\ メッシュ（\ ``CellShape``\ ）上で評価するため、メッシュに
+  依存します。粗いメッシュの金属で特に目立ちます。\ ``CellShape``\ に対する収束を確認し、
+  計算どうしは同じメッシュで比べてください。
+- :math:`H_0`\ は、\ ``Extern``\ （ゼーマン）磁場を与えた場合はそれを含みます。
+  オンサイトの\ ``Transfer``\ の行として書いた磁場も同じです。Hartree-Fock FLEX が磁場を
+  受け付けるのはスピンフルな計算、つまり\ ``enable_spin_orbital = true``\ の計算か、
+  スピンに依存するスピン分解した（9列の）\ ``Transfer``\ の計算だけです。このとき
+  :math:`\rho_0`\ は磁場で偏極しているので、磁場応答の1次の Hartree-Fock 増強の一部が
+  取り除かれます。補正なしの計算と比べるときは注意してください。
+
+ログには基準が1行で出力されます::
+
+   flex_hf_double_counting = fll_noninteracting: T = 0 reference mu0 = ..., N0 = ..., max|Sigma_HF[rho0]| = ...
+
+*結果の読み方。*  ``sigma.npz``\ には差し引いた行列が保存されるので、Hartree-Fock
+自己エネルギーの全体は、収束した計算では :math:`\Sigma_{\rm HF}[\rho[G]]` =
+``sigma_static + sigma_hf_dc``\ で復元できます。
+
+.. code-block:: python
+
+   import numpy as np
+   d = np.load("output/sigma.npz")
+   print(d["hf_double_counting"], d["hf_dc_mu0"], d["hf_dc_n0"])
+   sigma_hf = d["sigma_static"] + d["sigma_hf_dc"]    # (1, 1, nvol, n, n)
+
+メンバーの一覧は\ :ref:`sigma.npz <flex_sigma_npz>`\ にあります。これらのないファイルは、
+補正なしで書き出されたものです。収束していない計算では、この和は最後の反復で混合した
+Hartree-Fock の部分であり、最後のグリーン関数から求めたものとは異なることがあります。
+
+*初期値。*  スピンフリーの計算は、静的自己エネルギーの初期値を\ ``sigma_init``\ 、
+``trans_mod``\ 、\ ``green_init``\ のいずれかから受け取り、それを自分の基準に合わせます
+（スピンフルな計算、つまり\ ``enable_spin_orbital = true``\ の計算と、スピンに依存する
+9列の\ ``Transfer``\ の計算は、どの初期値も受け付けません）。
+
+- ``sigma_init``: ファイルに記録された行列があればそれを足し、新しい計算の行列があれば
+  それを引きます。したがって、補正ありで書き出したファイルを補正なしの計算の初期値に
+  することも、その逆もできます。基準の変更（たとえばフィリングの変更）にも対応します。
+  変わるのは静的部分だけで、そのときログに\ ``seed: static part re-referenced from double
+  counting ... to ...``\ と出ます。
+- ``trans_mod``\ と\ ``green_init``: 平均場は基準を持たないので、そこから
+  :math:`\Sigma_{\rm HF}[\rho_0]`\ を引きます。
+- ``sigma_init_on_error = "zero"``\ が働くのは IR 基底の計算で、ゆらぎの部分を計算の
+  ノードへフィットした結果が拒否された場合だけです。そのときゆらぎの部分はゼロから
+  始まり、基準を合わせた静的部分は残ります。
+- ``hwave_sigma_split total.npz seed.npz --static static.npz``\ は、\ ``static.npz``\ の
+  メンバーを新しい初期値ファイルに写すので、静的部分の元のファイルと同じように扱われます。
+  ``--zero-static``\ と\ ``--uhfk-trans-mod``\ で作ったファイルはこれらのメンバーを一つも
+  持たず、補正なしとして扱われます。
+- ``flex_hartree_fock``\ を使わない計算に補正ありのファイルを与えると、ほかの分割形式の
+  ファイルと同じく、そのファイルの全自己エネルギーから始まります。影響を受けるのは
+  出発点だけです。
+
+この4つのメンバーは一組です。次のファイルは拒否されます。一部のメンバーしかないファイル、
+不正なメンバー（型や形状の誤り、有限でない値、未知の方式）を持つファイル、方式
+``"none"``\ と一緒にほかのメンバーを持つファイル、対応する\ ``sigma_static``\ がない
+ファイルです。
 
 
 .. _flex_so_bond_tutorial:
@@ -961,6 +1297,7 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -972,6 +1309,7 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
      # longitudinal_bond_memory_cap_gb = 32.0  # GiB。未指定: 利用可能メモリの 0.8 倍
      # longitudinal_bond_freq_batch = 8        # 未指定: 16, 8, 4, 2, 1 のうち収まる最大の値
      # longitudinal_bond_cond_tol = 1.0e-3     # ドレッシングの条件スコアの下限（デフォルト）
+     # gpu = true                              # GPU で実行。下の「GPU での実行」を参照
      # coeff_extern = 1.0                      # 下の Extern ファイルと併用
    [file.input]
      path_to_input = "."
@@ -1067,12 +1405,22 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
      - ドレッシングの条件スコア（逆条件数）の下限。すべての\ :math:`(q, i\nu)`\ での
        :math:`\hat I + \bar\chi_B\Gamma_B`\ の\ :math:`\sigma_{\min}/\sigma_{\max}`\ です
        （デフォルト\ ``1.0e-3``\ ）
+   * - ``gpu``
+     - ``true``\ で GPU 上で計算します。\ :ref:`flex_so_bond_gpu`\ を参照
+   * - ``gpu_required``
+     - ``gpu = true``\ のとき、\ ``true``\ で、ホストで計算することになる計算（使える GPU が
+       ない、またはボンド FLEX がデバイスに収まらない）を拒否します。\ :ref:`flex_so_bond_gpu`\ を参照
    * - ``longitudinal_bond_store``
-     - ``"auto"``\ または\ ``"host"``\ （ストアはホストメモリに置かれます）
+     - GPU でのボンドのストアの置き場所。\ ``"auto"``\ （デフォルト）、\ ``"host"``\ 、
+       ``"device"``\ （\ ``gpu = true``\ が必要）。\ :ref:`flex_so_bond_gpu`\ を参照。
+       GPU を使わないときストアはホストメモリに置かれます
    * - ``longitudinal_bond_guard_freqs``
      - ``"all"``\ のみ（デフォルト）
    * - ``longitudinal_bond_guard_exact``
-     - 効果なし（INFO を1行出します）
+     - ``"decide"``\ （デフォルト）または\ ``"always"``\ 。デバイスで計算する計算の
+       ガードがブロックを厳密に分解するタイミングを指定します。
+       :ref:`flex_so_bond_gpu`\ を参照。ホストで計算する計算では効果なし（INFO を1行
+       出します）
    * - ``longitudinal_bond_pairing``
      - ``"none"``\ のみ（デフォルト）
    * - ``longitudinal_bond_output_full``
@@ -1092,21 +1440,13 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
 - ``"none"``\ 以外の\ ``longitudinal_bond_pairing``\ : ``<head> does not run
   the in-process pairing in this version (it arrives in a later version);
   remove longitudinal_bond_pairing.``
-- ``longitudinal_bond_store = "device"``\ （\ ``gpu = true``\ の有無によらない）:
-  ``<head> runs on the host only in this version (the device store arrives in
-  a later version); set longitudinal_bond_store = "host" or "auto", or remove
-  it.``
-- ``gpu_required = true``\ : ``<head> runs on the host only in this version
-  (the device path arrives in a later version); remove gpu_required or set it
-  to false.``
 - ``longitudinal_bond_guard_freqs = "static"``\ : ``<head> guards every
-  bosonic frequency (the spin-orbital dressing decomposes every block
-  exactly); remove longitudinal_bond_guard_freqs or set it to "all".``
+  bosonic frequency (exactly on the host, with the conditioning interval on
+  the device); remove longitudinal_bond_guard_freqs or set it to "all".``
 
-次の2つの設定は WARNING 付きで受け付けます。
+GPU の設定の拒否は\ :ref:`flex_so_bond_gpu`\ にまとめています。
+次の1つの設定は WARNING 付きで受け付けます。
 
-- ``gpu = true``\ : ``<head> runs on the host only in this version; gpu =
-  true is ignored for this run.``\ 計算全体が CPU で行われます。
 - ``flex_guard_policy = "warn"``\ : ``<head>: flex_guard_policy = "warn"
   relaxes the density guard only; the bond dressing guard refuses a
   near-singular block (lower longitudinal_bond_cond_tol to admit it).``
@@ -1154,7 +1494,9 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
 
 計算の受け入れ判定は、Green 関数やボンドの配列を作る前に1回だけ行われ、受け入れた
 計算が後でメモリを理由に拒否されることはありません（ドレッシングのガードが止めることは
-あります）。見積もりは最大のフェーズ合計（計算全体で常駐する配列と、1つのフェーズの
+あります）。ただし GPU では、ストアの確保がメモリ不足で失敗した後の受け入れ直しが計算を
+拒否することがあります（\ :ref:`flex_so_bond_gpu`\ の「メモリ不足」）。\ ``gpu = true``\ では、受け入れ判定はバックエンドが決まるまで待ち、
+デバイスメモリも検査します（下の「デバイスメモリ」と\ :ref:`flex_so_bond_gpu`\ ）。見積もりは最大のフェーズ合計（計算全体で常駐する配列と、1つのフェーズの
 配列の和）の\ :math:`1.25`\ 倍です。以下の大きさの単位はバイトで、16 は complex128 の
 1成分のバイト数です。最大の配列は
 ストアのスロット\ :math:`\bar\chi_B`\ （\ :math:`W`\ はその上にそのまま書き込まれます）で、
@@ -1258,8 +1600,9 @@ Stoner 因子が 1 を超え、\ :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)`\ が�
 :math:`B = 9`\ 、\ :math:`32 \times 32`\ 、\ ``Nmat = 1024``\ まで（ちょうど上限）、密な
 レイアウトは\ :math:`N = 2`\ 、\ :math:`B = 5`\ 、\ :math:`32 \times 32`\ 、\ ``Nmat = 1024``\ を
 受け入れます。\ :math:`32 \times 32`\ で\ :math:`B = 9`\ の密な場合は\ ``Nmat <= 256``\
-（約 154 GiB）が必要です。多軌道でスピン軌道結合のある密な場合は、この版ではホストだけの
-長い計算になります。
+（約 154 GiB）が必要です。多軌道でスピン軌道結合のある密な場合は、ホストだけでは長い
+計算になります。\ ``gpu = true``\ では GPU で実行されます（下の\ *デバイスメモリ*\ 、
+*A100 での実測速度*\ 、\ :ref:`flex_so_bond_gpu`\ ）。
 
 **上限。** ``longitudinal_bond_memory_cap_gb``\ は\ :ref:`sc_so_bond_memory`\ の
 ``[eliashberg] bond_memory_cap_gb``\ と同じ意味を持ちます（非スピン軌道 FLEX の
@@ -1314,6 +1657,758 @@ false removes them.``\ という文が続きます。
 その行の最大の結合を示し、外側のシェルが結合ゼロだけを持つときは、それらを取り除く
 ``longitudinal_bond_max_shells``\ の値を示す節で終わります。
 
+**デバイスメモリ**\ （\ ``gpu = true``\ ）。デバイスで計算する計算は、2つの表に照らして
+受け入れられます（順序は\ :ref:`flex_so_bond_gpu`\ ）。
+
+- *ホストの表*\ は、上の行からデバイスに置かれる配列を除いたものです。除かれるのは
+  バブルの作業領域、ドレッシングのバッチ、W への変換の作業領域（アーカイブのフェーズでも）
+  と、ストアをデバイスメモリに置くときのストアのスロットです。加わるのは
+  ``pinned_stager``\ （常駐、256 MiB。ホストとデバイスの間のコピーに使うページロックされた
+  ステージングバッファ）、\ ``dressing``\ （と\ ``archive_dressing``\ ）の
+  ``guard_exact_gather = 16 nb nvol S``\ （ガードがホストでの厳密な分解のために集める
+  ブロック。最大で1バッチ）、およびストアをデバイスメモリに置き
+  ``longitudinal_bond_output_full = true``\ のときの\ ``archive_transfer``\ と
+  ``archive_write``\ の\ ``archive_slot_host = 16 Nmat nvol S``\ （アーカイブのスロットの
+  ホスト側のコピー）です。ホストの上限はこの表にだけ適用されます。
+- *デバイスの表*\ は下の行からなります。そのピークは最大のフェーズ合計（常駐する行と
+  1つのフェーズの和）の\ :math:`1.25`\ 倍で、デバイスメモリの読み取り値の 0.9 倍を
+  超えてはなりません。
+
+ここで\ ``S``\ は1つのスロット行列の成分数（密で\ ``ND^2``\ 、パックでその\ :math:`6/16`\ ）、
+``P = (2N)^2``\ 、\ ``G = 16 Nmat nvol (2N)^2``\ （Green 関数1つ分の大きさの配列）、
+``C = 16 Nmat nvol P^2``\ です。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 36 42
+
+   * - フェーズ
+     - 行
+     - バイト数
+   * - 常駐
+     - ``gamma_b``
+     - ``16 nvol S``
+   * - 常駐
+     - ``chibar``\ （ストアをデバイスメモリに置くときのみ）
+     - ``16 Nmat nvol S``
+   * - 常駐
+     - ``fft_plan_cache``\ （フェーズをまたいで保持される cuFFT の作業領域）
+     - ``2 C``
+   * - 常駐
+     - ``flex_arrays``\ 、\ ``green_tails``\ 、\ ``eigenpairs``
+     - ``5 G``\ 、\ ``2 G``\ 、\ ``2 x 16 nvol (2N)^2``
+   * - 常駐
+     - ``device_bookkeeping``\ （パックのレイアウトのインデックス配列）
+     - パックで\ ``8 (2 ND + 2 P) + P^2 + 65536``\ 、密で\ ``65536``
+   * - ``bubble``
+     - ``bubble_pair_block``\ 、\ ``bubble_fft_copy``\ （GPU では最後以外の軸に沿う FFT
+       がその入力をコピーするため、バブルの FFT はホストより ``C`` の大きさの配列を
+       1 つ多く保持します）
+     - ``16 nvol (3 Nmat P^2 + 3 Nmat P + 8 P)``\ 、\ ``C``
+   * - ``dressing``
+     - ``dress_batch``\ 、\ ``guard_workspace``\ 、\ ``channel0_copy``
+     - ``7 x 16 nb nvol S``\ 、\ ``4 x 16 nb nvol S``\ 、\ ``2 x 16 nb nvol P^2``
+   * - ``w_conversion``
+     - ``w_batch_workspace``\ 、\ ``y_batch``\ 、\ ``w_batch_out``
+     - ``4 x 16 nb nvol S``\ 、\ ``16 nb nvol S``\ 、\ ``16 nb nvol S``
+   * - ``transport``
+     - ``transport``
+     - ``4 G + 6 C``
+   * - ``green_mu``\ 、\ ``convergence``\ 、\ ``post_scf``
+     - ``dyson``
+     - ``3 G``
+   * - ``dressing``\ 、\ ``w_conversion``\ （ストアをホストメモリに置くときのみ）
+     - ``x_batch_staged``
+     - ``16 nb nvol S``
+   * - ``transport``\ （ストアをホストメモリに置くときのみ）
+     - ``transport_pair_staged``
+     - ``C``
+   * - ``archive_bubble``\ 、\ ``archive_dressing``\
+       （\ ``longitudinal_bond_output_full = true``\ のとき）
+     - ``bubble``\ の行と、\ ``channel0_copy``\ を除く\ ``dressing``\ の行
+       （ストアをホストメモリに置くときは\ ``x_batch_staged``\ を含む）
+     - 上と同じ（\ ``archive_transfer``\ にデバイスの行はありません）
+
+2つの表はどちらも INFO レベルで記録されます。ホストの表はすべての計算と同じく、
+デバイスの表は\ ``spin-orbital bond FLEX device plan (ESTIMATE): need <need> GiB in
+phase <phase> against 0.9 * available <cap> GiB at frequency batch <nb>``\ に続けて
+その行として記録されます。
+
+以下のピークは、上のホストの表の場合について\ **計画の行から見積もった値**\ です
+（GiB。\ ``nb = 16``\ 、\ ``anderson_depth = 8``\ 、相互作用の型は2つ
+（\ ``n_types = 2``\ : ``CoulombIntra``\ と\ ``CoulombInter``\ ）、アーカイブなし）。
+ストアの2つの置き場所について示します。ホストの列はデバイスで計算する計算のホストの表で、
+ホストの上限と比べられます。これは\ **上限値**\ です。デバイスで計算するとき、ホストの表の
+FLEX の行（Green 関数と自己エネルギーの配列、輸送と Dyson のフェーズ）は、その処理が
+デバイス上で行われるにもかかわらず CPU での計算と同じ大きさのまま数えられます。
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`N`
+     - :math:`B`
+     - k 点
+     - ``Nmat``
+     - レイアウト
+     - デバイスのピーク（ストアはデバイス）
+     - ホストのピーク（ストアはデバイス）
+     - デバイスのピーク（ストアはホスト）
+     - ホストのピーク（ストアはホスト）
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - パック
+     - 6.3
+     - 7.7
+     - 3.7
+     - 10.6
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - 密
+     - 11.2
+     - 7.7
+     - 3.7
+     - 15.5
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - パック
+     - 12.9
+     - 7.7
+     - 3.7
+     - 17.2
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - 密
+     - 30.9
+     - 7.7
+     - 6.0
+     - 33.0
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - パック
+     - 11.3
+     - 6.8
+     - 6.1
+     - 12.7
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - 密
+     - 22.6
+     - 6.8
+     - 7.5
+     - 22.5
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - パック
+     - 45.2
+     - 26.3
+     - 24.3
+     - 49.7
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - 密
+     - 90.4
+     - 26.4
+     - 29.8
+     - 88.9
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - パック
+     - 90.4
+     - 52.2
+     - 48.5
+     - 99.1
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - 密
+     - 168.6
+     - 52.3
+     - 48.6
+     - 177.3
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - パック
+     - 27.1
+     - 6.8
+     - 8.7
+     - 25.8
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - 密
+     - 69.7
+     - 6.9
+     - 20.6
+     - 57.5
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - パック
+     - 108.4
+     - 26.4
+     - 34.9
+     - 102.3
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - 密
+     - 278.8
+     - 26.6
+     - 82.6
+     - 229.1
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - パック
+     - 195.5
+     - 52.3
+     - 48.6
+     - 204.2
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - 密
+     - 487.3
+     - 52.6
+     - 88.7
+     - 457.6
+
+ストアをホストメモリに置くと、デバイスはバッチ、バブル、輸送を保持しますがストアは
+保持せず、ストアのスロットはホストの表に残ります。
+
+**A100（計画の行から見積もった値）。** 同じ場合について、
+``longitudinal_bond_store = "auto"``\ と\ ``"host"``\ のときに受け入れ判定が選ぶもの
+です。40 GB のカード（デバイスメモリの読み取り値 39.4 GiB。その 0.9 倍は 35.5 GiB）と
+80 GB のカード（79.4 GiB。71.5 GiB）について、上のホストの列を受け入れるホストの
+上限を仮定しています。「デバイスのストア」と「ホストのストア」は振動数バッチを示し、
+「ホストのみ」は計算がホストで行われることを意味します（\ ``gpu_required = true``\ では
+拒否されます）。他のプロセスがデバイスを使っていると読み取り値は小さくなります。
+
+.. list-table::
+   :header-rows: 1
+
+   * - :math:`N`
+     - :math:`B`
+     - k 点
+     - ``Nmat``
+     - レイアウト
+     - 40 GB、\ ``"auto"``
+     - 40 GB、\ ``"host"``
+     - 80 GB、\ ``"auto"``
+     - 80 GB、\ ``"host"``
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - パック
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 1
+     - 5
+     - 32 x 32
+     - 1024
+     - 密
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - パック
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 1
+     - 9
+     - 32 x 32
+     - 1024
+     - 密
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - パック
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 16 x 16
+     - 512
+     - 密
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - パック
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 512
+     - 密
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - パック
+     - ホストのみ
+     - ホストのみ
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 5
+     - 32 x 32
+     - 1024
+     - 密
+     - ホストのみ
+     - ホストのみ
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - パック
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 16 x 16
+     - 512
+     - 密
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+     - デバイスのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - パック
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 512
+     - 密
+     - ホストのストア、nb 4
+     - ホストのストア、nb 4
+     - ホストのストア、nb 8
+     - ホストのストア、nb 8
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - パック
+     - ホストのみ
+     - ホストのみ
+     - ホストのストア、nb 16
+     - ホストのストア、nb 16
+   * - 2
+     - 9
+     - 32 x 32
+     - 1024
+     - 密
+     - ホストのみ
+     - ホストのみ
+     - ホストのストア、nb 8
+     - ホストのストア、nb 8
+
+**A100 での実測。** NVIDIA A100-PCIE-40GB（CuPy 13.6.0、numpy 1.26.4）で、2 軌道の場合
+（\ ``norb_phys = 2``\ 、\ :math:`B = 5`\ 、16 x 16、\ ``Nmat = 512``\ 、\ ``nb = 16``\ ）の
+SCF 写像 1 回をフェーズごとに追跡しました。表は、各フェーズでの CuPy メモリプールの
+最大使用量の\ **実測値**\ を、そのフェーズのデバイスの行（常駐の行とそのフェーズの行。
+1.25 の余裕は含めない）と並べ、「実測 / 見積もり」として GiB で示します。追跡は
+計算全体の外で写像を 1 回実行するので、保持する FLEX の常駐配列は行が計上する量より
+少なくなります。各フェーズだけの増加（そのフェーズが確保する配列）は
+そのフェーズの行に収まりました。
+
+.. list-table::
+   :header-rows: 1
+
+   * - レイアウト、ストア
+     - ``bubble``
+     - ``dressing``
+     - ``w_conversion``
+     - ``transport``
+   * - パック、デバイスメモリ
+     - 7.51 / 8.01
+     - 6.02 / 7.56
+     - 5.83 / 6.79
+     - 7.64 / 9.04
+   * - パック、ホストメモリ
+     - 2.82 / 3.32
+     - 1.46 / 3.02
+     - 1.31 / 2.25
+     - 2.95 / 4.85
+   * - 密、デバイスメモリ
+     - 15.34 / 15.84
+     - 15.56 / 18.07
+     - 14.78 / 16.09
+     - 15.34 / 16.87
+   * - 密、ホストメモリ
+     - 2.84 / 3.34
+     - 3.45 / 5.96
+     - 2.67 / 3.98
+     - 2.84 / 4.87
+
+cuFFT のプランキャッシュは、行\ ``fft_plan_cache``\ の 1.0 GiB に対して 0.566 GiB を
+保持しました。行\ ``bubble_fft_copy``\ はこの測定に基づきます。
+
+**A100 での実測速度。** NVIDIA A100-PCIE-40GB（CuPy 13.6.0、numpy 1.26.4）での SCF 写像
+1 回の実時間で、ウォームアップの写像 1 回のあとの 3 回の中央値です
+（\ ``benchmarks/bench_so_bond_flex_gpu.py``\ ）。ホストのみの計算は 32 物理コアで 32 スレッド
+（OpenBLAS と FFT）を使い、GPU の計算はホストのスレッド 1 つで実行しました。\ *大*\ : 2 軌道
+（\ ``norb_phys = 2``\ ）、\ :math:`B = 5`\ 、16 x 16、\ ``Nmat = 512``\ 、\ ``nb = 16``\ 。
+*小*\ : 1 軌道、\ :math:`B = 5`\ 、8 x 8、\ ``Nmat = 64``\ 、バッチは受け入れ判定が選んだもの
+（パックの場合は S\ :sub:`z` を保存するゼーマンのバンド、密の場合はスピン反転のホッピング）。
+これらの数値はこの構成に限ったものです:
+
+.. list-table::
+   :header-rows: 1
+
+   * - 場合
+     - ホストのみ (s)
+     - ストアはホストメモリ、計算はデバイス (s)
+     - ストアはデバイスメモリ (s)
+   * - パック、小
+     - 0.429
+     - 0.214 (2.0x)
+     - 0.185 (2.3x)
+   * - 密、小
+     - 0.677
+     - 0.116 (5.8x)
+     - 0.076 (8.9x)
+   * - パック、大
+     - 282.442
+     - 16.574 (17.0x)
+     - 2.157 (131x)
+   * - 密、大
+     - 666.601
+     - 6.680 (99.8x)
+     - 2.934 (227x)
+
+括弧内はホストのみの計算に対する速度比です。大きい場合のフェーズ（写像 1 回あたりの
+秒の中央値）:
+
+.. list-table::
+   :header-rows: 1
+
+   * - 場合、モード
+     - ``bubble``
+     - ``dressing``
+     - ``w_conversion``
+     - ``transport``
+   * - パック、ホストのみ
+     - 145.8
+     - 86.2
+     - 11.8
+     - 37.4
+   * - パック、ストアはホストメモリ
+     - 5.19
+     - 1.49
+     - 0.57
+     - 8.33
+   * - パック、ストアはデバイスメモリ
+     - 0.25
+     - 1.07
+     - 0.21
+     - 0.34
+   * - 密、ホストのみ
+     - 140.4
+     - 316.4
+     - 27.7
+     - 180.8
+   * - 密、ストアはホストメモリ
+     - 1.40
+     - 2.66
+     - 1.12
+     - 1.21
+   * - 密、ストアはデバイスメモリ
+     - 0.21
+     - 1.84
+     - 0.26
+     - 0.32
+
+ストアをホストメモリに置くとき、パックのレイアウトはストアが小さいにもかかわらず
+バブルと輸送で密より遅くなります。チャネル対ごとにセクターの断片をインデックス配列で
+ホスト上に散らし（バブル）または集める（輸送）のに対し、密のストアは対ブロックの
+ストライド付きビューをそのままコピーするためです。測定したすべての場合で、ストアを
+ホストメモリに置いてデバイスで計算する方がホストで計算するより速かったため、
+``"auto"``\ はストアがデバイスメモリに収まらないときこれを採ります
+（\ :ref:`flex_so_bond_gpu`\ ）。
+
+.. _flex_so_bond_gpu:
+
+GPU での実行
+""""""""""""
+
+.. important::
+
+   **動作の変更。** ``gpu = true``\ でスピン軌道ボンド FLEX が GPU 上で実行されるように
+   なりました。以前の版はこれを警告付きで無視し、ホストで実行していました。以前の版が
+   拒否していた\ ``gpu_required = true``\ と\ ``longitudinal_bond_store = "device"``\ も
+   受け付けるようになりました。そのような入力を CPU で実行し続けるには
+   ``gpu = false``\ にしてください。\ ``gpu = true``\ ではメモリの受け入れ判定は
+   バックエンドが決まってから、つまり H0 の対角化と化学ポテンシャルの初期探索のあとに
+   行われます。そのため、使える GPU のないホストでは、ホストの上限を超える入力は
+   ``gpu = false``\ のときのような事前チェックではなく、その時点で拒否されます。
+
+``gpu = true``\ で CuPy と CUDA デバイスが使えるとき、SCF の各写像はデバイス上で
+実行されます。Green 関数（\ :math:`S_z`\ が保存されるときはセクターごと）、密度、
+ボンドのバブル、条件数ガード付きのドレッシング、W への変換、自己エネルギーの輸送、
+新しい自己エネルギーの Green 関数です。ホストに残るのは、H0 の固有値分解と化学
+ポテンシャルの探索（すべての FLEX の GPU 計算と同じ）、自己エネルギーの混合、静的な
+RPA 極の指標（\ :math:`\nu = 0`\ のスライスをホストにコピーします）、ガードの厳密な
+分解、出力ファイルです。chi0q と chiq のチャネル 0 ブロックは写像ごとにホストに
+コピーされます。演算は CPU での計算と同じです。テストスイートは、numpy で計算する CuPy の
+代用品の上でデバイスのコードを実行し、写像、アーカイブのパス、計算全体が CPU での計算を
+各配列の大きさに対して相対\ :math:`10^{-14}`\ で再現することを確かめます（多くの配列は
+ビット単位で一致）。実際の GPU ではライブラリの丸めが異なります。GPU のテストは、写像を
+相対\ :math:`10^{-12}`\ 以内（条件数\ :math:`\kappa`\ が\ :math:`10^2`\ 以下のドレッシング
+について）、計算の chi0q、chiq、自己エネルギーを\ :math:`10^{-10}\kappa`\ 以内で
+受け入れます。
+
+**A100 での実測。** NVIDIA A100-PCIE-40GB（CuPy 13.6.0、numpy 1.26.4）では、同じ入力での
+デバイスの写像とホストの写像の差は、相対値の最大でおよそ\ :math:`5 \times 10^{-16}`
+（\ :math:`\kappa \approx 1.6`\ --1.7）でした。密とパックの両方のレイアウト、ストアを
+デバイスメモリとホストメモリに置く両方の場合です。化学ポテンシャルを固定した計算全体も、
+最初の写像のあとでおよそ\ :math:`5 \times 10^{-16}`\ まで一致し、ホストと同じ反復回数で
+収束しました（パックのテストケースで 23 回、密で 22 回）。
+
+**受け入れ判定。** 2段階で行います。
+
+1. H0 を対角化する前の事前チェックは受け入れ判定を準備し（ボンドのトポロジー、
+   レイアウトとその理由の行、ホストの上限、アーカイブのレイアウト）、
+   ``spin-orbital bond FLEX: gpu = true is set; the memory admission runs once the
+   backend is known``\ と記録します。ここではメモリを理由に拒否することはありません。
+2. バックエンドが決まった後、計算の配列をデバイスに移す前に、計算で1回だけの
+   受け入れ判定を行います。CuPy のメモリプールの空きブロックを解放し、デバイスメモリを
+   1回読み取り、ストアの置き場所と振動数バッチを選びます。候補は、ホストの表がホストの
+   上限に収まり、デバイスのピークが読み取り値の 0.9 倍に収まる最大のバッチ（\ ``Nmat``\ を
+   超えない 16、8、4、2、1、または指定した\ ``longitudinal_bond_freq_batch``\ ）で
+   採られます（\ :ref:`flex_so_bond_memory`\ の「デバイスメモリ」）。ホストの上限が
+   制限するのはホストに置かれる量だけで、デバイスに置かれる配列はそこに数えません。
+
+候補は次の順に試されます。
+
+- **デバイスメモリ**\ のストア。\ ``longitudinal_bond_store = "auto"``\ （デフォルト）
+  または\ ``"device"``\ のとき。\ ``"auto"``\ がこれを採るのは、そのバッチが
+  ``min(nb_host, ceil(4096 / nvol))``\ 以上のときだけです。\ ``nb_host``\ はホストの上限が
+  受け入れる最大のバッチです（それより小さいバッチではデバイスを使い切れません）。
+- **ホストメモリ**\ のストアとデバイスでの計算。\ ``longitudinal_bond_store = "host"``\ の
+  とき、および\ ``"auto"``\ でストアがデバイスメモリに収まらない（または上のバッチより
+  小さくしか収まらない）とき。各写像はストアのバッチをホストとデバイスの間でコピー
+  しますが、A100-PCIE-40GB で測定したすべての場合で、それでもホストでの計算より 2 から
+  100 倍速くなりました（\ :ref:`flex_so_bond_memory`\ の\ *A100 での実測速度*\ ）。
+- それ以外（\ ``"auto"``\ または\ ``"host"``\ で、バッチと輸送もデバイスが保持できない
+  とき）は、計算は\ **ホストで**\ （numpy で）、
+  CPU での計算の受け入れ判定で行われ、次の WARNING が出ます::
+
+     longitudinal_bond_store = '<request>': the spin-orbital bond store does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
+     longitudinal_bond_store = 'host': the spin-orbital bond FLEX does not fit on the device (<reason>); this run computes on the host (numpy); frequency batch <nb>.
+
+  （2行目は、ストアがすでにホストメモリにある\ ``"host"``\ のとき）。
+  ``<reason>``\ は、採れなかった各候補のデバイスの必要量、フェーズ、読み取り値の 0.9 倍を
+  示します。\ ``gpu_required = true``\ ではこの計算は代わりに拒否されます（下記）。
+
+決定は INFO レベルで、次のいずれかとして記録されます::
+
+   longitudinal_bond_store = '<request>': the spin-orbital bond store is kept in DEVICE memory (<size> GiB, layout <layout>); frequency batch <nb>.
+   longitudinal_bond_store = '<request>': the spin-orbital bond store is kept in HOST memory (<size> GiB, layout <layout>): <reason>; the bubble, the dressing and the transport run on the device; frequency batch <nb>.
+
+デバイスメモリを読み取れないときは、ストアはホストメモリに置かれ、デバイスの行は
+検査されません（WARNING ``the GPU backend is active but the device memory could not be
+queried; the spin-orbital bond store stays in host memory and the device rows are not
+checked (frequency batch <nb>).``\ ）。このとき\ ``"device"``\ は拒否されます。ストアを
+開くと、計算はその設定を INFO レベルで記録します::
+
+   spin-orbital bond FLEX on the device: guard_method <method>, guard_exact <mode>, frequency batch <nb>, bond store in <device|host> memory
+
+**転送量。** 受け入れ判定は、ホストとデバイスの間の転送量の見積もりを、SCF の写像
+1回あたりと、ボンドアーカイブを書き出すときはアーカイブの1回分について記録します。
+数えるのは2次元以上の配列（ブロック、バッチ、Green 関数の大きさの配列）で、スカラーや
+小さなインデックスのベクトルは含めません::
+
+   spin-orbital bond FLEX host <-> device transfer (ESTIMATE): per SCF map <h2d> GiB host-to-device, <d2h> GiB device-to-host; the bond archive once: <ah2d> GiB host-to-device, <ad2h> GiB device-to-host
+
+セミコロンより後の部分はアーカイブがあるときだけ出ます。ストアをデバイスメモリに
+置くと、ホストからデバイスへの部分の見積もりは 0 です。ボンドの経路はその向きには何も
+コピーしません（パックのレイアウトでは\ ``P x P``\ のインデックスのマスクを1回だけ）。
+デバイスからホストへの転送は、チャネル 0 ブロック、極の指標の静的スライス、厳密なガードの
+ブロック（最大ですべてのブロック）、Green 関数の大きさの配列5つです。ストアをホストメモリに
+置くと、写像ごとにスロット4つ分（各方向に2つ分）が加わります。見積もりには、ホストで混合した
+自己エネルギーを計算がデバイスへ直接コピーする分（写像ごとに Green 関数の大きさの配列
+1つ）は含まれません。ベンチマークの転送の計数にも含まれません。
+
+**gpu_required。** ``gpu = true``\ のとき、\ ``gpu_required = true``\ は、計算がホストで行われる
+ことになるすべての場合を拒否します（\ ``gpu = false``\ では効果を持ちません）。使える CuPy / CUDA デバイスがないときは、バックエンドを決める時点で
+計算が止まります（\ ``gpu_required``\ を指定したすべての FLEX 計算と同じ）。ボンド FLEX が
+デバイスに収まらないとき::
+
+   gpu_required = true: the spin-orbital bond FLEX does not fit the device (longitudinal_bond_store = '<request>': <reason>): device need <need> GiB at frequency batch <nb> against 0.9 * available <cap> GiB, so it would compute on the host. Reduce longitudinal_bond_freq_batch, Nmat or the k grid, or set gpu_required = false to allow the host run.
+
+対処は、小さいバッチ、\ ``Nmat``\ 、k 点でデバイスの行を減らすこと、\ ``gpu_required = false``\ で
+ホストでの計算を許すことです。ストアをホストメモリに置いて計算をデバイスで行うことは、
+``"auto"``\ と\ ``"host"``\ がすでに試しているので勧められません。デバイスでの配置のホストの
+行がすべてのバッチでホストの上限を超えるときは、拒否は代わりに上限を示します::
+
+   gpu_required = true: the host rows of the spin-orbital bond FLEX with the computation on the device exceed the host cap (longitudinal_bond_store = '<request>': <reason>), so it would compute on the host. Raise [mode.param] longitudinal_bond_memory_cap_gb, or reduce the k grid or Nmat.
+
+**longitudinal_bond_store = "device"**\ には\ ``gpu = true``\ が必要です（ない場合は入力を
+読む時点で拒否されます: ``[mode.param] longitudinal_bond_store = "device" needs gpu =
+true (the bond block store can only be kept in device memory on the GPU backend); use
+"auto" or "host".``\ ）。GPU バックエンドが numpy にフォールバックしたとき:
+``[mode.param] longitudinal_bond_store = "device" needs the GPU backend (gpu = true with
+a usable CuPy / CUDA device); this run uses numpy. Use "auto" or "host".``\ 。最小の
+バッチでもストアが収まらないとき::
+
+   spin-orbital bond FLEX needs an estimated device peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>, frequency batch <nb>, bond store in device memory) but 0.9 × the available device memory is <cap> GiB. longitudinal_bond_store = "device" is set. Reduce Nmat or the k grid, set [mode.param] longitudinal_bond_store = "host" when the store is the excess, or run with gpu = false.
+   rows (phase  name  bytes):
+     ...
+
+その計画のホストの表がホストの上限を超えるときは、代わりに「メモリ」のホストの上限
+超過のメッセージが出ます（ストアはホストの行ではないので、最大のホストの行を示します）。
+
+**メモリ不足。** 受け入れ判定はデバイスを1回だけ読み取るので、他のプロセスや断片化に
+よってストアの確保が失敗することがあります。これは最初の SCF 写像の前（H0 の対角化と化学
+ポテンシャルの初期探索のあと）に起こります。
+
+- ``"auto"``\ では、確保しかけたストアを解放し、メモリプールの空きブロックをドライバに
+  返し、ホストメモリのストア（計算はデバイスのまま）を同じ読み取り値に対して、バッチを
+  探し直して受け入れ直します。この時点で計算はすでにデバイス上にあるので、この
+  受け入れ直しはホストでの計算に切り替えません。ホストメモリのストアが収まらないときは、
+  計画のメッセージで拒否されます。計画がまだ必要とする量の空きがいまのデバイスにも
+  なければ\ ``longitudinal_bond_store = "auto": allocating the spin-orbital bond store on
+  the device failed (<error>) and the host store does not fit the device either
+  (need <need> GiB still to allocate on the device, the resident rows not allocated
+  yet and the largest phase with the 1.25 margin, against 0.9 * available <cap> GiB
+  now); reduce longitudinal_bond_freq_batch, Nmat or the k grid, or run with gpu =
+  false.``\ で拒否されます（その時点でデバイスを読み取れない
+  ときは、この検査は WARNING 付きで省かれます）。成功すれば、計算は WARNING
+  ``longitudinal_bond_store = "auto": allocating the spin-orbital bond store on the
+  device failed (<error>); it is kept in HOST memory instead. No SCF map has run yet,
+  so the run is otherwise unchanged.``\ を出して続きます。
+- ``"device"``\ では、エラーを助言\ ``use longitudinal_bond_store = "auto" (the host store
+  when the device store cannot be allocated) or "host".``\ とともに記録して計算は止まります。
+
+反復中のメモリ不足は再試行しません。
+
+**デバイス上のガード。** ドレッシングの条件数ガード（\ ``longitudinal_bond_cond_tol``\ ）は、
+すべてのブロックの条件スコアをデバイス上で上下から抑え（パックのレイアウトでは
+:math:`S_z`\ セクターごと。ブロックの最小・最大の特異値はそのセクターでの最小・最大
+です）、バッチの最小値になり得るブロックだけをホストで厳密に分解します。
+``longitudinal_bond_guard_exact``\ は、非スピン軌道の GPU 経路と同じ規則で、それを行う
+タイミングを選びます。
+
+- ``"decide"``\ （デフォルト）: すべてのブロックの合格がバウンドだけで証明できる振動数
+  バッチは、厳密な分解なしで合格とします。それ以外は\ ``"always"``\ と同じく分解します。
+  最後の写像になり得る写像（\ ``IterationMax``\ 回目の写像と、収束判定を満たし得る
+  写像）は\ ``"always"``\ と同じく分解します。写像の最小値を厳密に計算していないとき、
+  ``guards:``\ 行には値の代わりに\ ``bond cond_min spinful in bracket [<low>, <up>]
+  (interval bound, no exact SVD; smallest upper end at <where>)``\ が出ます。
+  厳密な最小値は\ ``[<low>, <up>]``\ の範囲にあり、\ ``<where>``\ は\ ``flat index <i>``\ で、
+  ``<i> = l * nvol + q``\ は上限が最小となる（ボソン格子インデックス, :math:`q`\ 点）を平坦化
+  した位置です。位置が記録されていないときは\ ``<where>``\ は\ ``n/a``\ です。このときパックのレイアウトでは最小・最大の特異値の
+  セクターは\ ``None``\ になります。
+- ``"always"``\ : すべての写像で、選んだブロックを厳密に分解します。
+
+ガードの拒否とそのメッセージはモードによりません。ボンドアーカイブの最後の感受率の
+パスは常に\ ``"always"``\ と同じく実行されます。ホストで計算する計算は、設定によらず
+すべてのブロックを厳密に分解します（\ ``gpu = true``\ のときは、計算の開始時にこのキーの
+INFO を記録します）。
+
+**CPU へのフォールバック。** CuPy や CUDA デバイスがないとき、\ ``gpu = true``\ は
+すべての FLEX 計算と同じ警告を出して numpy にフォールバックし、受け入れ判定は
+バックエンドが決まった時点で CPU での計算のもの（同じバッチ、同じメッセージ）になります。
+ボンド FLEX がデバイスに収まらないときも、受け入れ判定はホストを選びます（上記）。
+いずれの場合も計算全体が CPU で行われ、結果は\ ``gpu = false``\ の計算と同じで、
+ファイルに実行メンバーは書かれません。
+
+**ボンドアーカイブ。** ``longitudinal_bond_output_full = true``\ では、最後の感受率の
+パスもデバイス上で実行されます。そのスロットはホストにコピーされ（フェーズ
+``archive_transfer``\ ）、検査（complex128、C 連続）を経てからアーカイブが書き出されます。
+アーカイブは\ :ref:`flex_so_bond_archive`\ のもので、下の実行メンバーを持ちます。
+
+**実行メンバー。** デバイスで計算した計算は、その設定を\ ``green.npz``\ 、\ ``sigma.npz``\ 、
+``chi0q.npz``\ 、\ ``chiq.npz``\ とボンドアーカイブに、0 次元のメンバーとして記録します。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - メンバー
+     - 内容
+   * - ``longitudinal_bond_device``
+     - ``"cupy"``
+   * - ``longitudinal_bond_guard_method``
+     - デバイス上のドレッシングのガードの方法（\ ``"interval"``\ ）
+   * - ``longitudinal_bond_guard_exact``
+     - 設定値。\ ``"decide"``\ または\ ``"always"``
+   * - ``longitudinal_bond_nb``
+     - 振動数バッチ（整数）
+   * - ``longitudinal_bond_store_resident``
+     - ``"device"``\ または\ ``"host"``\ 。ボンドのストアを置いた場所
+
+これらは\ **条件付き**\ です。デバイスで計算した計算だけが書き出します。これらが
+ないことはホストで計算したことを意味しますが、それはこの版以降に書き出したファイル
+についてだけです。以前の版のファイルはこれらを持ちません。スピン軌道の読み込み側
+（\ ``[eliashberg] bond_green``\ の\ ``hwave_sc``\ 、\ ``load_so_bond_archive``\ ）は、
+これらがあってもなくてもファイルを受け付けます。
+
 反復のログ
 """"""""""
 
@@ -1322,7 +2417,8 @@ false removes them.``\ という文が続きます。
 0)``\ ）は、最初と最後の写像、および反復が初めて発散的に見えた写像では INFO レベルで、
 それ以外では DEBUG レベルで記録されます。各写像は INFO レベルで、ドレッシングの最小の
 条件スコア（\ ``bond cond_min spinful``\ 。パックのレイアウトでは最小・最大の特異値の
-:math:`S_z`\ セクターも）を記録します。最後の
+:math:`S_z`\ セクターも。デバイス上で厳密に計算しなかった最小値は区間で示されます。
+:ref:`flex_so_bond_gpu`\ を参照）を記録します。最後の
 写像の後に極をもう一度検査し、指標が 1 以上なら\ ``The final FLEX state (its
 effective interaction W and self-energy) is built on that susceptibility; it
 describes no physical state and is still reported.``\ で終わる WARNING が出ます
@@ -1341,8 +2437,8 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
   規約（\ ``(nmat, nvol, nd, nd, nd, nd)``\ 、\ ``chi_convention = "spin_orbital"``\ ）で
   持ちます。\ :math:`B = 1`\ ではオンサイトの配列に一致します。これらは
   ``[file.output]``\ で指定したときだけ書き出され、\ ``IterationMax = 0``\ （写像を1回も
-  行わない）では書き出されません。\ ``longitudinal_bond_*``\ のメンバーはこれらには
-  書き込まれません。chi0q か chiq を書き出すとき、計算は INFO レベルでそのことを
+  行わない）では書き出されません。\ ``longitudinal_bond_*``\ のメンバーは、デバイスで
+  計算した計算の実行メンバー（下記）を除き、これらには書き込まれません。chi0q か chiq を書き出すとき、計算は INFO レベルでそのことを
   記録します。ボンドアーカイブなしでは::
 
      spin-orbital bond FLEX: chi0q and chiq are the channel-0 blocks of chibar_B and chi_B of the last SCF iteration; the bond-resolved arrays are written only with longitudinal_bond_output_full = true.
@@ -1367,6 +2463,13 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
   ``state_*``\ のメンバーも同じ規則に従い、chi0q/chiq は最後の写像の状態点（その
   ``mu``\ と密度）を、green/sigma は最終状態の状態点を記録します。
 
+- 実行メンバー（条件付き）: デバイスで計算した計算は、green、sigma、chi0q、chiq に
+  ``longitudinal_bond_device``\ 、\ ``longitudinal_bond_guard_method``\ 、
+  ``longitudinal_bond_guard_exact``\ 、\ ``longitudinal_bond_nb``\ 、
+  ``longitudinal_bond_store_resident``\ を書き込みます（\ :ref:`flex_so_bond_gpu`\ の
+  「実行メンバー」を参照）。ホストでの計算は書き込みません。これらがないことがホストでの
+  計算を意味するのは、この版以降に書き出したファイルについてだけです。
+
 .. important::
 
    ``hwave_sc``\ はこの経路の\ ``green.npz``\ を\ ``[eliashberg] bond_green``\ で読みます
@@ -1377,6 +2480,12 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
 
       [mode] enable_spin_orbital = true (hwave_sc, issue #83): '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true): the chi0q, chiq and green of that run describe the bond-resolved run, which [eliashberg] chi0q_mode = "flex" cannot use. Re-run FLEX with longitudinal_bond_channels = false for this mode.
 
+   ``chi0q_mode = "load"``\ も、この経路の\ ``chi0q.npz``\ を、ヘッダー
+   （メンバー名と 0 次元のマーカー。\ ``block_layout``\ または\ ``producer_stage = "flex_so_bond"``\ ）だけで、配列を
+   読む前に拒否します。メッセージは読み込み経路を名指しします::
+
+      [mode] enable_spin_orbital = true with [eliashberg] chi0q_mode = "load": '<file>' was written by the spin-orbital FLEX with bond channels ([mode.param] longitudinal_bond_channels = true); its chi0q describes the bond-resolved run and cannot be loaded as an on-site chi0q. Load the chi0q.npz of a spin-orbital RPA run or of a spin-orbital FLEX run with longitudinal_bond_channels = false. For the bond model set [eliashberg] bond_channels = true with bond_green.
+
    オフサイトのある模型のペアリングには、
    :ref:`sc_so_bond_static`\ の静的なボンド経路を使ってください。この経路はボンドの
    バブルを裸のバンド（Transfer と Extern）から、または\ ``[eliashberg] bond_green``\ を
@@ -1385,10 +2494,10 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
    ``[file.output] green``\ を指定し、\ ``hwave_sc``\ の計算と同じ\ ``T``\ 、
    ``filling``\ 、\ ``Nmat``\ で実行してください。
 
-この版で使えないもの: プロセス内のペアリング、GPU、半分のボソン
+この版で使えないもの: プロセス内のペアリング、半分のボソン
 格子、初期値（\ ``sigma_init``\ 、\ ``trans_mod``\ 、\ ``green_init``\ 。オンサイトの
-スピン軌道 FLEX と同じ）。\ ``flex_hartree_fock``\ のその他の条件（一様松原格子、
-副格子なし、偶数の\ ``Nmat``\ ）も適用されます。Extern 場は受け付けます
+スピン軌道 FLEX と同じ）。この経路には一様松原格子が必要で、\ ``flex_hartree_fock``\ のその他の条件（副格子なし、
+偶数の\ ``Nmat``\ ）も適用されます。Extern 場は受け付けます
 （\ :ref:`flex_spin_orbital`\ を参照）。\ ``hwave_tsweep``\ はこの経路を、FLEX のみの掃引
 （\ ``[continuation] run_eliashberg = false``\ ）で\ ``warm_start = false``\ のときだけ
 実行します。各段は裸の Hartree-Fock 状態から始まります。\ ``warm_start = true``\ と
@@ -1483,6 +2592,9 @@ function (one extra susceptibility pass after the self-consistency).``\ を記�
 アーカイブの\ ``fp_green``\ は\ ``green.npz``\ の\ ``fp_green``\ に等しくなります。
 
 *コスト。* このパスのコストは、有効相互作用と自己エネルギーを除いた SCF 反復1回分程度です。
+デバイスで計算する計算では、このパスもデバイス上で実行され、そのスロットは書き出しの前に
+1回だけホストにコピーされます（フェーズ\ ``archive_transfer``\ 。\ :ref:`flex_so_bond_gpu`\ を
+参照）。
 計算前のメモリ検査（上の\ :ref:`メモリ <flex_so_bond_memory>`\ ）にはこのパスの3つの
 フェーズ（\ ``archive_bubble``\ 、\ ``archive_dressing``\ 、\ ``archive_write``\ ）が
 加わります。
@@ -1578,9 +2690,20 @@ to skip that pass.``\ で終わります。\ ``longitudinal_bond_output_full = f
        ``fp_resolved_topology``\ 、\ ``delta_r``\ 、\ ``reverse``\ 、
        ``slot_convention``\ 、\ ``max_shells``\ 、および最終状態の\ ``fp_green``\ と
        ``state_*``
+   * - ``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、
+       ``hf_dc_n0``\ 、\ ``fp_hf_dc``
+     - ``flex_hf_double_counting``\ が\ ``"none"``\ 以外のときだけ。計算の二重計数補正
+       （\ :ref:`sigma.npz <flex_sigma_npz>`\ ）とそのダイジェスト
    * - ``rpa_past_pole``\ 、\ ``rpa_pole_indicator_spinful``\ 、
        ``rpa_pole_q_spinful``
      - 極を超えたときだけ（上の「極の検査」）
+   * - ``longitudinal_bond_device``\ 、\ ``longitudinal_bond_guard_method``\ 、
+       ``longitudinal_bond_guard_exact``\ 、\ ``longitudinal_bond_nb``\ 、
+       ``longitudinal_bond_store_resident``
+     - 条件付き。デバイスで計算した計算が書き出したアーカイブにだけあります（0 次元。
+       :ref:`flex_so_bond_gpu`\ の「実行メンバー」）。これらがないことがホストでの計算を
+       意味するのは、この版以降に書き出したアーカイブについてだけです（以前のアーカイブは
+       これらを持ちません）。読み込み側は、これらがあってもなくてもアーカイブを受け付けます
 
 ``chibar_w``\ （裸の\ :math:`\bar\chi_B`\ ）は FLEX では書き出しません。読み込み側は、
 あれば受け付けます（\ ``has_slot("chibar_w")``\ ）。ログには、この経路のすべての計算と同じく\ ``chibar_w archive:
@@ -1938,6 +3061,7 @@ bond 分解頂点によるペアリング固有値
      T = 0.02
      filling = 0.45
      CellShape = [32, 32, 1]
+     SubShape = [1, 1, 1]
      Nmat = 1024
      IterationMax = 100
      mixing_scheme = "anderson"
@@ -1986,6 +3110,7 @@ bond 分解頂点によるペアリング固有値
    [mode.param]
      T = 0.02
      CellShape = [32, 32, 1]
+     SubShape = [1, 1, 1]
      Nmat = 1024
      filling = 0.45
    [file.input]
@@ -2299,7 +3424,11 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 - ``chi0q``: 裸感受率\ :math:`\chi_0(\mathbf{q}, i\nu_m)`,
-  形状\ ``(nmat, nvol, nd, nd)``
+  形状は reduced スキームでは\ ``(nmat, nvol, nd, nd)``\ 、general スキームでは
+  ``(nmat, nvol, norb, norb, norb, norb)``\ （全レイアウト）、または同一サイトの
+  ペア空間で解き\ ``chi_full``\ を指定しない計算ではコンパクトな
+  ``(nmat, nvol, |P|, |P|)``\ と\ ``chi_orbital_layout = "pairs"``
+  （\ :ref:`flex_pair_space`\ を参照）
 - ``freq_index``: 松原周波数インデックス
 - ``wavevector_unit``: k点ベクトル
 - ``wavevector_index``: 波数テーブル
@@ -2317,8 +3446,9 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
   両ビルダーは一致します）。Eliashberg ローダー（\ ``hwave_sc``\ ）はこのタグで軌道
   インデックスを解釈します。2軌道系ではスピン軌道次元と orbital-pair 次元が
   一致（ともに\ ``4``\ ）し形状だけでは区別できないため、このタグが必須です。
-- ``chi_orbital_layout``: **general** スキームのみが書き出します。値は
-  ``"acbd"``\ で、4本の軌道脚を\ ``(a,c)``\ （行）と\ ``(b,d)``\ （列）の
+- ``chi_orbital_layout``: **general** スキームのみが書き出します。値は全レイアウトでは
+  ``"acbd"``\ 、\ :ref:`flex_pair_space`\ のコンパクトなレイアウトでは\ ``"pairs"``\ です
+  （\ ``ndim``\ ではなくこの値を調べてください）。\ ``"acbd"``\ は、4本の軌道脚を\ ``(a,c)``\ （行）と\ ``(b,d)``\ （列）の
   ペアとしてこの順序で格納していることを表します。reduced スキームの
   ファイルには付きません。これらの軸はスピン軌道\ ``s*norb + a``\ であり4本の
   軌道脚ではないため、loader はスピンブロックを抽出して初めて軌道ペアの
@@ -2327,6 +3457,13 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
   できない）ファイルを、転置されたペアリング頂点を黙って構成する代わりに
   再生成を促して読み込み拒否するため、また将来レイアウトが変わった場合に
   誤読せず即座に失敗させるために存在します。
+- 同一サイトのペア空間で解いた general スキームの計算（\ :ref:`flex_pair_space`\ ）は、
+  ``[file.output] chi_full = true``\ でなければ\ ``chi0q``\ 、\ ``chiq_s``\ 、
+  ``chiq_c``\ をコンパクトなレイアウト\ ``chi_orbital_layout = "pairs"``\ 、形状
+  ``(nmat, nvol, |P|, |P|)``\ で書き出します。\ :ref:`rpa_chiq_pair_space`\ を参照
+  してください。
+
+.. _flex_sigma_npz:
 
 ``sigma.npz``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2348,6 +3485,23 @@ FLEXソルバーは以下の内容を持つNumPy ``.npz``\ ファイルを生成
   （\ :ref:`相互作用定義ファイルのページの注意 <rpa_interaction_orientation>`\ を参照）、
   このキーを持たない、またはより古い値を持つ\ ``sigma_init``\ の種は拒否され、
   それ以外の場合は受理されます。
+- ``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``:
+  ``flex_hf_double_counting``\ が\ ``"none"``\ 以外の計算だけが書き出します
+  （\ :ref:`flex_hf_double_counting_tutorial`\ を参照）。
+
+  - ``hf_double_counting``: 補正の方式。文字列\ ``"fll_noninteracting"``\ 。
+  - ``sigma_hf_dc``: ``sigma_static``\ を作るときに
+    :math:`\Sigma_{\rm HF}[\rho[G]]`\ から差し引いた行列
+    :math:`\Sigma_{\rm HF}[\rho_0](\mathbf{k})`\ 。複素数で、形状は\ ``sigma_static``\ と
+    同じ\ ``(1, 1, nvol, n, n)``\ です。
+  - ``hf_dc_mu0``: 基準の密度のフェルミ準位（浮動小数点数）。メッシュ上の最高占有準位と
+    最低非占有準位の中点、部分的に占有された準位のエネルギー、または
+    ``calc_mu = false``\ のときの\ ``mu``\ です。フィリング一定の計算では、空のバンドなら
+    最低準位から 1 を引いた値、満ちたバンドなら最高準位に 1 を足した値です（エネルギーの
+    単位）。
+  - ``hf_dc_n0``: 基準の密度の占有状態数（浮動小数点数）。波数と軌道についての和で、
+    スピンフリーの計算では片方のスピン、スピンフルな計算（\ ``enable_spin_orbital =
+    true``\ か、スピンに依存する9列の\ ``Transfer``\ ）では両方のスピンの数です。
 
 .. note::
 
@@ -2419,6 +3573,13 @@ chi0q/chiq のチャネル 0 の内容は\ :ref:`flex_so_bond_tutorial`\ （「�
   状態）を持ちます。\ :ref:`sc_so_archive_checks`\ を参照してください。以前のバージョンの
   アーカイブ（\ ``fingerprint_version``\ がないか version 1）は\ ``hwave_sc``\ が拒否する
   ので、このバージョンの計算で作り直す必要があります。
+- ``flex_hf_double_counting``\ が\ ``"none"``\ 以外の計算では、これらのアーカイブはどれも、
+  :ref:`sigma.npz <flex_sigma_npz>`\ の4つのメンバー\ ``hf_double_counting``\ 、
+  ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``\ と、方式と行列の SHA-256
+  ダイジェスト\ ``fp_hf_dc``\ も持ちます。ボンドのアーカイブ
+  （\ :ref:`flex_so_bond_archive`\ ）も同じです。\ ``fp_hf_dc``\ を書き出すのは
+  ``enable_spin_orbital = true``\ の計算だけで、それ以外の計算は4つのメンバーを
+  ``sigma.npz``\ だけに書き出します。
 - 感受率は1つのスピンフルなチャネルで、\ ``chiq.npz``\ に\ ``chiq``\ として書き出されます。
   形状は\ ``(nmat, nvol, nd, nd, nd, nd)``\ で、\ ``chi_convention = "spin_orbital"``\ 、
   ``chi_orbital_layout = "acbd"``\ 、\ ``index_convention = "spin_block"``\ を伴います。
@@ -2489,7 +3650,10 @@ FLEX を実行し直してください。
 ``enable_spin_orbital = true``\ では FLEX は Extern による方法を受け付けます
 （スピン軌道モードの FLEX には\ ``flex_hartree_fock = true``\ が必要です）。スピン軌道
 モードの RPA と\ ``hwave_sc``\ も受け付けます。\ ``enable_spin_orbital``\ を使わない場合、
-``flex_hartree_fock = true``\ は引き続き外場を拒否します。
+``flex_hartree_fock = true``\ が外場を受け付けるのは、スピンに依存するスピン分解した
+（9列の）\ ``Transfer``\ と一緒に与えたときだけで、スピンフリーの計算では拒否します。
+``flex_hf_double_counting``\ を使うと、基準の密度は磁場を含みます。
+:ref:`flex_hf_double_counting_tutorial`\ を参照してください。
 
 ``enable_spin_orbital``\ を使わない計算の出力ファイルはEliashberg方程式ソルバー
 (``hwave_sc``) の入力としても使用できます。詳細は\ :doc:`/rpa/tutorial/sc-index`\ を参照してください。
@@ -2513,7 +3677,9 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
    * - ``IterationMax``
      - int
      - 100
-     - SCF反復の最大回数
+     - SCF反復の最大回数（0以上の整数）。それ以外の値（負の数、\ ``1e3``\ の
+       ような浮動小数点数、文字列、真偽値）は拒否されます。\ ``0``\ では反復を
+       行いません。
    * - ``Mix``
      - float
      - 0.2
@@ -2533,6 +3699,8 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
        （Pulay/DIIS型の外挿）で、同じ固定点により少ない反復数で到達します
        （例: :math:`U=3.5`, ``Mix=0.2``\ の8×8 Hubbardで78→13反復）。
        履歴が退化した場合は自動的に線形ステップへフォールバックします。
+       どちらの方法でも、非因果的で物理的でない解に収束することがあり、その場合は
+       WARNING を出力します（\ :ref:`flex_causality`\ を参照）。
    * - ``anderson_depth``
      - int
      - 5
@@ -2549,7 +3717,7 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
        これを保つため、対称な計算は丸め誤差の範囲でしか変わりません。射影がないと、
        裸の Stoner 不安定性を超えたコールドスタートでは丸め誤差程度の非対称成分が
        過渡的な発散とともに増幅されます。計算はゆっくり減衰する残差を残すか、
-       他に何の兆候もなく、対称性の破れた非因果的な解（エルミートな問題の
+       対称性の破れた非因果的な解（エルミートな問題の
        自己エネルギーではない）に収束することがあります。そのようなアーカイブは
        ``sigma_init``\ に使う\ ``flex_hartree_fock = true``\ の計算の密度チェックでも
        拒否されます。一様格子と IR ノードの両方、すべてのスキームで適用されます。
@@ -2565,7 +3733,9 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
        離散化アーティファクトが原理的に生じません）。``Nmat``\ は出力グリッド
        として従来どおり必要で、出力ファイルは一様グリッドへ密評価されます。
        ``calc_scheme = "reduced"``\ 、``"general"``
-       のいずれとも併用できます。オプションの
+       のいずれとも併用でき、ボンドチャネルを使わないスピンフリーの general FLEX では
+       ``flex_hartree_fock = true``\ とも併用できます（CPU のみ。
+       :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照）。オプションの
        `sparse-ir <https://sparse-ir.readthedocs.io>`_\ が必要です。μ探索は
        :math:`n = -\mathrm{Tr}\,G(\tau=\beta^-)`\ の基底評価に置き換わり、
        ``coeff_tail``\ は不要（無視）になります。
@@ -2588,9 +3758,12 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
    * - ``sigma_init_on_error``
      - str
      - "warn"
-     - IR実行で一様グリッドの\ ``sigma_init``\ のフィット残差が\ ``ir_tol``
+     - IR実行で\ ``sigma_init``\ のフィット残差が\ ``ir_tol``
        の100倍を超えた場合の挙動: ``"warn"``\ は使用して警告、``"abort"``
-       はエラー停止、``"zero"``\ はゼロ初期化に退避します。
+       はエラー停止、``"zero"``\ はゼロ初期化に退避します。分割した初期値
+       （\ ``sigma_convention = "split"``\ ）ではフィットするのは\ ``sigma_fluct``\ だけで、
+       ``"zero"``\ はこれをゼロから始め、\ ``sigma_static``\ は保持します。
+       ``flex_hartree_fock``\ を使わない IR 計算でも同じです。
    * - ``write_densified``
      - bool
      - true
@@ -2621,18 +3794,31 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
        CPU（numpy）実行へフォールバックします（結果は同一）。化学ポテンシャル探索も
        スピンブロックあたりの成分数が2以下（1軌道、およびスピン縮約した2軌道系など）
        なら閉形式の固有値により GPU 上で実行され、3以上の場合のみ非エルミート
-       固有値分解を CPU で実行します。\ ``flex_hartree_fock = true``\ を
+       固有値分解を CPU で実行します。一様グリッドでは、\ ``flex_hartree_fock = true``\ を
        単独で指定した場合はこの通常の GPU 経路が使われます。
        ``longitudinal_bond_channels = true``\ の場合は代わりに、
        :ref:`flex_bond_hf_tutorial`\ で説明するボンド分解した GPU 経路が
-       使われます。
+       使われます。\ ``matsubara_basis = "ir"``\ では\ ``flex_hartree_fock = true``\ は
+       CPU のみで実行され、\ ``gpu = true``\ は拒否されます。
    * - ``fft_workers``
      - int
      - 1
      - 空間 FFT のワーカースレッド数（``scipy.fft``\ による並列化）。デフォルト
        ``1``\ は従来どおりの直列 numpy（並列化はオプトイン）。``-1``\ で全コアを
        使用。GPU 実行時は無視されます。複数の計算を同時に走らせる場合は
-       小さめの値に設定してください。
+       小さめの値に設定してください。1 以外の値では結果が末尾の桁で
+       変わることがあります。下の Tips の「多コアの CPU」も参照してください。
+   * - ``flex_pair_space``
+     - str
+     - "auto"
+     - ``calc_scheme = "general"``\ のみ。\ ``"auto"``\ （デフォルト）は、軌道が
+       複数のサイトをなす場合（\ ``orbital_site``\ 、または\ ``SubShape``\ による
+       畳み込み）に、\ ``enable_spin_orbital``\ と\ ``longitudinal_bond_channels``\ が
+       なければ同一サイトの軌道ペア上で解きます。結果は全空間の計算と丸め誤差の
+       範囲で一致し、\ ``[file.output] chi_full = true``\ でなければ感受率の
+       アーカイブはコンパクトなレイアウトで書き出されます。\ ``"full"``\ は全
+       :math:`n_\mathrm{orb}^2`\ ペア上で解きます。大文字小文字は区別せず、それ以外の
+       値は拒否されます。\ :ref:`flex_pair_space`\ を参照してください。
 
 その他のパラメータ (``T``, ``CellShape``, ``Nmat``, ``filling``\ 等)
 はRPAソルバーと共通です。詳細は\ :ref:`Ch:Config_rpa`\ を参照してください。
@@ -2658,6 +3844,7 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
       calc_scheme = "reduced"     # または "general"
       [mode.param]
       CellShape = [64, 64, 1]
+      SubShape = [1, 1, 1]
       T = 0.05
       Nmat = 4096                 # 従来どおり必要（出力グリッド）
       matsubara_basis = "ir"      # sparse-IR 軸へのオプトイン
@@ -2678,6 +3865,13 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
    消えます。ネイティブファイルは\ ``.npz``\ 内の
    ``frequency_grid = "sparse_ir_nodes"``\ キーで識別できます。
 
+   ``flex_hartree_fock = true``\ で書き出した\ ``sigma_init``\ （\ ``sigma_convention =
+   "split"``\ 、一様グリッドでも IR ノード上でも）は、これを使わない IR 計算の初期値にも
+   なります。\ ``sigma_static``\ は厳密に足し戻され、計算のノードへ再フィットされるのは
+   ``sigma_fluct``\ だけです（以前のバージョンは一様グリッドの分割アーカイブを定数ごと
+   まとめて再フィットしていましたが、定数は IR 基底では表せません）。
+   :ref:`IR 基底上の Hartree-Fock <flex_hf_ir_tutorial>`\ を参照してください。
+
    .. warning::
 
       振動数軸を位置で参照する旧解析スクリプト（例: ``Nmat/2``\ の静的
@@ -2687,7 +3881,10 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
       検出できません。一様グリッドのファイルが必要になった場合は、
       ``write_densified = true``\ でFLEXを再実行するか（ネイティブ出力の
       ``sigma_init``\ でseedすれば安価です）、ドキュメント記載のスニペットで
-      オフライン密評価してください（英語版チュートリアル参照）。
+      オフライン密評価してください（英語版チュートリアル参照）。分割形式の
+      ``sigma.npz``\ （\ ``sigma_convention = "split"``\ ）では\ ``sigma_fluct``\ だけを
+      フェルミオンの軸（振動数は軸 1）で密評価し、\ ``sigma_static``\ を足し戻してください（定数は IR
+      基底の外にあります）。
 
 .. note::
 
@@ -2973,6 +4170,195 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
 一致します。
 
 
+.. _flex_pair_space:
+
+同一サイトのペア空間（複数サイトの general FLEX）
+------------------------------------------------------
+
+``calc_scheme = "general"``\ の FLEX は、軌道ペア\ :math:`(a, b)`\ 全
+:math:`n_\mathrm{orb}^2`\ 個からなる粒子–正孔空間で計算します。裸および dressed
+な感受率、RPA の求解、有効相互作用\ :math:`V_\mathrm{eff}`\ とその実空間表現は、
+いずれもこのペアを添字とする行列です。軌道が複数のサイトに属する場合、
+（ボンドチャネルなしの）general 経路の相互作用は、2つの軌道が同じサイトにある
+ペアにしか作用しません。オンサイトの行はそのようなペアを結合し、サイト間の行は
+密度部分を通じてペア\ :math:`(a, a)`\ に作用しますが、これも同一サイトのペアです。
+したがって自己無撞着計算は同一サイトのペアの集合\ :math:`P`\ の上で閉じ、FLEX は
+デフォルトで\ :math:`P`\ 上で解きます。
+
+.. warning::
+
+   **移行上の注意: 複数サイトおよび畳み込みの general FLEX の計算は、デフォルトで
+   4軸のコンパクトなアーカイブを書き出すようになりました。** そのような計算の
+   ``chi0q.npz``\ 、\ ``chiq_s.npz``\ 、\ ``chiq_c.npz``\ 、\ ``chiq.npz``\ は、6軸の
+   ``(nmat, nvol, norb, norb, norb, norb)``\ ではなく、同一サイトのペアのブロック
+   ``(nmat, nvol, |P|, |P|)``\ を持ちます。general と reduced のレイアウトを
+   ``ndim == 6``\ で見分けるスクリプトは、このファイルでも\ **失敗しません**\ 。
+   コンパクトと reduced のレイアウトはどちらも4軸なので、誤った要素を黙って足し合わせ
+   ます。代わりに\ ``chi_orbital_layout == "pairs"``\ を調べてください。対処法:
+
+   - ``[file.output] chi_full = true``\ とすれば6軸のファイルを書き出し続けます。
+     変わるのは書き出すファイルだけで、FLEX の計算そのもの（自己エネルギー、
+     グリーン関数、出力されるすべての結果）は同じです。
+   - または\ ``hwave.results.read_spin_charge``\ で読みます。どのレイアウトも
+     扱えます。
+   - または下のように\ ``pair_index``\ を使って密度ブロック
+     :math:`\chi_{(a,a),(b,b)}`\ を取り出します（サンプルスクリプト
+     ``plot_results.py``\ もこうしています）。
+
+   .. code-block:: python
+
+      import numpy as np
+
+      with np.load("output/chiq_s.npz") as z:
+          chi = z["chiq_s"]
+          if "chi_orbital_layout" in z.files and str(z["chi_orbital_layout"]) == "pairs":
+              # compact: rows and columns are the orbital pairs of pair_index
+              pairs = z["pair_index"]
+              dens = np.flatnonzero(pairs[:, 0] == pairs[:, 1])  # the pairs (a, a), a ascending
+              x = chi[:, :, dens[:, None], dens[None, :]]
+          elif chi.ndim == 6:
+              # full general layout [l, q, a, a', b, b']
+              a = np.arange(chi.shape[-1])
+              x = chi[:, :, a[:, None], a[:, None], a[None, :], a[None, :]]
+          else:
+              # reduced layout (nmat, nvol, 2*norb, 2*norb): spin-inflated,
+              # block-diagonal in spin with axes s*norb + a; take one spin block
+              norb = chi.shape[-1] // 2
+              x = chi[:, :, :norb, :norb]
+      # x[l, q, a, b] = chi_{(a,a),(b,b)}; the orbital sum is x.sum(axis=(-2, -1))
+
+   畳み込んだ計算を\ ``hwave_sc``\ で読む場合、\ ``orbital_site``\ なしの全
+   レイアウトのアーカイブはコンパクトなものとは異なる扱いになります。
+   :ref:`sc_pair_space_archives`\ の注を参照してください。
+
+**適用条件。** 入力を変えなくても、次の場合にこの制限が使われます。
+
+- ``mode = "FLEX"``\ が general スキーム（\ ``calc_scheme = "general"``\ 、
+  または\ ``"general"``\ に解決された\ ``"auto"``\ ）で、\ ``enable_spin_orbital``\ も
+  ``longitudinal_bond_channels``\ も指定しない場合で、かつ
+- :math:`P`\ が全ペアの集合より小さい場合。これは\ ``[mode.param] orbital_site``\ が
+  複数のサイトを宣言する場合、または\ ``SubShape``\ で単位胞を畳み込む場合です。
+  畳み込みでは各軌道のコピーがそれぞれ独立したサイトになります（コピー番号と
+  ``orbital_site``\ のラベルの組。キーがなければコピーごとに1サイト）。
+
+CPU と GPU の経路、一様な松原グリッドと IR 基底、\ ``flex_hartree_fock = true``\ の
+いずれにも対応します。このときログに INFO 行
+``general FLEX: pair space restricted to n of N pairs (same-site)``\ が1行出ます。
+安全策として、ソルバーはスピンと電荷の相互作用行列および2次の因子が
+:math:`P \times P`\ の内側にあることを確認します。\ :math:`P`\ の外のペアに及ぶ要素が
+あれば、全ペアで解き、WARNING（\ ``general FLEX: the interaction reaches pairs outside
+the same-site set ...``\ ）を出します。項が落とされることはありません。
+``[mode.param] flex_pair_space = "full"``\ で制限を無効にできます（\ :ref:`flex_params`\ を
+参照）。
+
+結果は全空間で解いた場合と丸め誤差の範囲で一致します。自己エネルギー、グリーン関数、
+:math:`\mu`\ 、占有数、エネルギー、\ :math:`P`\ 上の感受率、静的 RPA 極の指標
+（\ :ref:`オンサイトの極のチェック <flex_onsite_rpa_pole>`\ を参照。全空間のスペクトルは\ :math:`P`\ 上の
+スペクトルに厳密なゼロを加えたものなので、報告される指標は同じです）がそうです。
+
+**削減量。** ペアを添字とする配列はおよそ\ :math:`(|P|/n_\mathrm{orb}^2)^2`\ 倍、
+RPA の求解はおよそ\ :math:`(|P|/n_\mathrm{orb}^2)^3`\ 倍に小さくなります。2軌道の
+サイトが2つあれば同一サイトのペアは16個中8個、5軌道のサイトが2つあれば100個中50個
+です。1台のワークステーション（CPU、numpy）で、単位胞あたり2サイト×2軌道
+（\ ``orbital_site = [0, 0, 1, 1]``\ 、\ ``CellShape = [16, 16, 1]``\ ）について
+測定した、\ ``chi0q``\ 、\ ``chiq_s``\ 、\ ``chiq_c``\ を書き出す4反復の計算の
+Python メモリのピーク（\ ``tracemalloc``\ ）と1反復あたりの時間です。
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 20 20
+
+   * - 設定
+     - ``Nmat``
+     - メモリのピーク (MiB)
+     - 1反復の時間 (s)
+   * - デフォルト（コンパクトなアーカイブ）
+     - 128
+     - 404
+     - 0.43
+   * - ``chi_full = true``
+     - 128
+     - 877
+     - 0.43
+   * - ``flex_pair_space = "full"``
+     - 128
+     - 1257
+     - 0.88
+   * - デフォルト（コンパクトなアーカイブ）
+     - 256
+     - 749
+     - 0.88
+   * - ``chi_full = true``
+     - 256
+     - 1693
+     - 0.87
+   * - ``flex_pair_space = "full"``
+     - 256
+     - 2449
+     - 1.78
+
+畳み込んだモデル（2軌道の1サイト、\ ``SubShape = [2, 1, 1]``\ 。畳み込み後は4軌道で
+同一サイトのペアは8個）でもメモリは同じ値で、\ ``Nmat = 256``\ での1反復は 0.98 s
+（全空間では 1.93 s）でした。\ ``chi_full = true``\ では反復のコストはデフォルトと
+同じで、計算の最後に全空間のバブル1回分（\ ``Nmat = 256``\ で約 1.1 s）と全サイズの
+配列のメモリが加わります。
+
+**コンパクトなアーカイブ。** 制限して解いた計算は、\ ``chi0q.npz``\ 、
+``chiq_s.npz``\ 、\ ``chiq_c.npz``\ と結合した\ ``chiq.npz``\ をコンパクトな
+レイアウトで書き出します。配列は\ ``(nmat, nvol, norb, norb, norb, norb)``\ ではなく
+:math:`P \times P`\ ブロック、形状\ ``(nmat, nvol, |P|, |P|)``\ を持ちます。要素
+``[l, q, i, j]``\ は全レイアウトの要素\ ``[l, q, a, a', b, b']``\ で、
+``(a, a') = pair_index[i]``\ 、\ ``(b, b') = pair_index[j]``\ です。アーカイブ自身が
+``chi_orbital_layout = "pairs"``\ 、\ ``pair_index``\ 、\ ``pair_site_labels``\ 、
+``norb``\ 、\ ``pair_space_version``\ でそれを示します（\ :ref:`rpa_chiq_pair_space`\ を
+参照）。その他のメンバーは変わりません。\ :math:`P \times P`\ の外の成分はゼロでは
+なく、計算されていないだけです。全レイアウトを得るためにブロックをゼロで埋めないで
+ください。
+
+**全レイアウトの出力。** ``[file.output] chi_full = true``\ とすると、最後の反復の
+後に全空間の感受率を再構成し、従来どおり全レイアウトでアーカイブを書き出します。
+再構成は厳密です。最終的なグリーン関数から全空間の\ :math:`\chi_0`\ を1回計算し、
+dressed な感受率は\ :math:`P`\ 上の解から
+
+.. math::
+
+   \chi_{P,:} = [1 + \chi_{0,PP} H_{PP}]^{-1}\chi_{0,P,:},\qquad
+   \chi = \chi_0 - \chi_{0,:,P} H_{PP}\,\chi_{P,:}
+
+で求めます。スピンチャネルでは\ :math:`H = -U^s`\ 、電荷チャネルでは
+:math:`H = +U^c`\ です。\ :math:`P \times P`\ ブロックは制限した計算のものと同じです。
+コストは計算の最後の全空間のバブル1回分と全サイズのメモリです（上の表）。
+``hwave``\ はこのキーを求解の前に読みます。値は真偽値でなければなりません。
+温度スイープ（\ ``hwave_tsweep``\ ）ではすべての段で\ ``chi_full``\ を同じにし、
+以前の版で始めたスイープを再開する前には、後段のスクリプトがすべての段で6軸の
+ファイルを前提とするなら\ ``chi_full = true``\ としてください（\ :ref:`sc_tsweep`\ を
+参照）。
+
+**コンパクトなアーカイブの読み込み。**
+
+- ``hwave_sc``\ は静的（\ ``chi0q_mode = "flex"``\ と\ ``"load"``\ ）および動的
+  （一様グリッドと IR ネイティブ）ソルバーでこれを読み、相互作用の局所性の分割に
+  アーカイブのサイトラベルを使います。\ :ref:`sc_pair_space_archives`\ を参照して
+  ください。畳み込んだ計算のアーカイブについての動作の変更もそこに記しています。
+- ``hwave.results``\ は格納されたブロックを返し、\ ``meta``\ に\ ``pair_index``\ と
+  ``pair_site_labels``\ を入れます。\ ``read_spin_charge``\ 、\ ``chi_peak``\ 、
+  スキャンは全レイアウトと同様に動作します。\ ``chi0q``\ と\ ``chiq``\ の生の
+  エクスポートと\ ``density_block``\ には全レイアウトが必要です
+  （\ :doc:`/howtouse/ho-index`\ の読み込みの項を参照）。
+- RPA ソルバーはコンパクトな\ ``chi0q``\ を\ ``chi0q_init``\ として受け付けません。
+  ``chi_full = true``\ で書き出してください。
+- 以前の H-wave は、ブロックを誤読せず、未知のレイアウトまたは配列の形状で停止します。
+
+``hwave.solver.flex.FLEX``\ ソルバーを Python スクリプトから直接使う場合は、
+``chi_full``\ を\ ``solve()``\ の\ **前に**\ 知らせる必要があります。
+``solver.check_output_paths(info_outputfile)``\ を呼ぶ（\ ``hwave``\ と同じく
+``[file.output]``\ を読みます）か、\ ``solve()``\ の前に\ ``solver.chi_full = True``\ と
+してください。\ ``save_results``\ の時点で設定しても WARNING とともに無視され、
+コンパクトなレイアウトが書き出されます。属性
+``chi_pair_space``\ がメモリ上の結果のレイアウトを示します。\ ``None``\ なら全
+レイアウト、それ以外ならコンパクトなブロックのペア空間です。
+
+
 .. _flex_tips:
 
 Tips
@@ -2994,6 +4380,21 @@ Tips
   コストは\ :math:`O(N_{\mathrm{iter}} \times N_k \times N_\omega \times N_d^3)`
   (ここで\ :math:`N_d = N_{\mathrm{orb}} \times N_{\mathrm{spin}}`)
   でスケールします。
+
+- **多コアの CPU**: CPU での実行が使うコア数は二つの設定で決まります。
+  ``[mode.param]``\ の\ ``fft_workers``\ （デフォルト 1 は直列の FFT で、
+  以前の版との結果のビット単位の一致のためのもの）は空間 FFT のスレッド数で、
+  大きな計算ではジョブに割り当てたコア数を指定してください。環境変数
+  ``HWAVE_RPA_THREADS``\ はスピン・電荷チャネルの RPA 求解のスレッド数です
+  （デフォルトはコア数、ただし最大 4。OpenBLAS のスレッド上限より下に
+  抑えられ、問題が大きいときだけ使われます）。通常は未設定のままで十分です。
+  この求解はメモリ帯域で律速され、測定では 4 スレッド程度で速くならなく
+  なりました。\ ``OMP_NUM_THREADS``\ と\ ``OPENBLAS_NUM_THREADS``\ は
+  この二つのどちらも決めません。H-wave は小さな行列をまとめて解く部分で
+  BLAS を 1 スレッドに固定するので、自分で\ ``OPENBLAS_NUM_THREADS=1``\ を
+  設定する必要はありません。FLEX は CPU での実行開始時に設定をログに出します
+  （\ ``CPU threads: fft_workers = ..., RPA solve pool: up to ... workers``\ ）。
+  詳しくは\ :ref:`Ch:Config_rpa`\ の\ ``fft_workers``\ を参照してください。
 
 - **Eliashberg方程式との連携**: FLEX出力ファイル (``chiq_s.npz``,
   ``chiq_c.npz``) は\ ``hwave_sc``\ の\ ``[eliashberg]``\ セクションで

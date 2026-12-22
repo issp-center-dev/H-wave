@@ -55,7 +55,8 @@ class TestRPAParallelSolve(unittest.TestCase):
     """The frequency-parallel RPA solve (issue #310): its worker threads run
     with the BLAS pinned to one thread (threads over a multithreaded OpenBLAS
     oversubscribe the CPU and crashed numpy 1.26 at ndx = 36), it gives the
-    serial result, and without threadpoolctl the solve stays serial."""
+    serial result, and without threadpoolctl the solve stays serial (with one
+    warning per process)."""
 
     def _case(self, nmat=1024, nvol=4, ndx=16, blocks=None):
         # default: nmat * nvol * ndx^2 >= 1e6, the parallel branch
@@ -161,15 +162,16 @@ class TestRPAParallelSolve(unittest.TestCase):
                 mock.patch.object(rpa_module._threaded, "_warned", False), \
                 mock.patch.object(rpa_module._threaded.logger, "warning") as warn, \
                 mock.patch.object(rpa_module.RPA, "_solve_rpa_parallel") as par:
-            # the automatic default: serial, no warning
+            # the automatic default: serial, one warning naming threadpoolctl
+            # (a regular dependency since issue #391, so its absence is news)
             sol = self._solve(rpa_module, stub, chi0q, ham, threads="0")
-            warn.assert_not_called()
+            self.assertEqual(warn.call_count, 1)
+            self.assertIn("threadpoolctl", warn.call_args[0][0])
             self._assert_ref(sol, ref)
-            # an explicit request: serial, one warning naming threadpoolctl
+            # an explicit request: serial, no second warning in the process
             sol = self._solve(rpa_module, stub, chi0q, ham, threads="4")
             self._solve(rpa_module, stub, chi0q, ham, threads="4")
             self.assertEqual(warn.call_count, 1)
-            self.assertIn("threadpoolctl", warn.call_args[0][0])
             self._assert_ref(sol, ref)
         par.assert_not_called()
 

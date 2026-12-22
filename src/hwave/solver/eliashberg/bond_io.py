@@ -63,13 +63,10 @@ class PairingControls:
             accepts only down to ``-os.cpu_count()``; ``0`` is refused by
             ``scipy.fft`` itself. Checked here so the run fails at input
             parsing, not at the first spatial FFT after the FLEX solve."""
-            v = p.get(key, default)
-            floor = -(os.cpu_count() or 1)
-            if isinstance(v, bool) or int(v) != v or int(v) == 0 or int(v) < floor:
-                raise ValueError("[eliashberg] {} must be a positive integer or a negative one "
-                                 "down to {} (-1 = use all cores), got {!r}"
-                                 .format(key, floor, v))
-            return int(v)
+            # the shared check (issue #391); 0 and strings stay refused here, as before
+            from hwave.solver.threaded import validate_fft_workers
+            return validate_fft_workers(p.get(key, default), "[eliashberg] " + key,
+                                        allow_zero=False, allow_str=False)
 
         def _pos_int(key, default):
             v = p.get(key, default)
@@ -594,6 +591,9 @@ def solve_dynamic_bond(input_dict):
     from hwave.solver.eliashberg import dynamic as _ed
     from hwave.solver import flex_bond as _fb
 
+    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    # CellShape / SubShape are case-insensitive keys (#306)
+    input_dict = canonicalize_shape_keys(input_dict)
     # publicly callable, so guard the unsupported mode here too (issue #83)
     reject_spin_orbital_mode(input_dict)
     mode_param = input_dict["mode"]["param"]
@@ -758,6 +758,7 @@ def solve_dynamic_bond(input_dict):
     if leakage is not None:
         extra["bond_parity_leakage"] = float(leakage)
     extra.update(pole.npz_members())
+    extra.update(_ed.seed_branch_meta(eig_info))
     if use_ir:
         extra.update({"matsubara_basis": "ir", "ir_tol": axF.eps, "ir_wmax": axF.wmax,
                       "ir_L": axF.L, "bond_ir_fit_residual_rel": vertex.fit_residual_rel})
@@ -1084,6 +1085,7 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
                     meta["eigenvalue_selection"] = str(eigenvalue_selection)
                 if leakage is not None:
                     meta["bond_parity_leakage"] = float(leakage)
+                meta.update(_ed.seed_branch_meta(eig_info))
                 # issue #345: the FLEX final map's static RPA pole check (the
                 # vertex is re-dressed from that map's chibar), only past the
                 # pole

@@ -100,6 +100,9 @@ def hf_map_spin_orbital(rho_r, tables, shape, norb, *, herm_tol=1e-10):
 # =============================================================================
 
 from dataclasses import dataclass as _dataclass
+from typing import Optional as _Optional
+
+from . import hf_double_counting as _dc
 
 
 @_dataclass(frozen=True)
@@ -128,6 +131,9 @@ class SigmaSeedEnvelope:
     # able to refuse a member that is not a single canonical one.
     second_order: object = None
     second_order_schema: object = None
+    # the double-counting reference ``sigma_static`` is measured from, or
+    # None when the file records none
+    hf_dc: _Optional[_dc.DoubleCounting] = None
 
 
 def _readonly(a):
@@ -138,19 +144,25 @@ def _readonly(a):
 
 def make_seed_envelope(data, file_name, sigma, ir_meta):
     """Build the envelope from an opened npz ``data`` (its ``sigma`` and
-    ``ir_meta`` already extracted by the caller)."""
+    ``ir_meta`` already extracted by the caller). A malformed
+    double-counting record, or one without a ``sigma_static``, is refused."""
     marker = None
     if "sigma_convention" in data.files:
         marker = str(np.asarray(data["sigma_convention"]).ravel()[0])
     st = _readonly(data["sigma_static"]) if "sigma_static" in data.files else None
     fl = _readonly(data["sigma_fluct"]) if "sigma_fluct" in data.files else None
+    if st is None:
+        _dc.refuse_record_without_static(data, file_name)
+        record = None
+    else:
+        record = _dc.read_record(data, file_name, st.shape)
     so = (np.asarray(data["flex_second_order"])
           if "flex_second_order" in data.files else None)
     schema = (np.asarray(data["flex_second_order_schema"])
               if "flex_second_order_schema" in data.files else None)
     return SigmaSeedEnvelope(sigma=_readonly(sigma), sigma_static=st, sigma_fluct=fl,
                              marker=marker, ir_meta=ir_meta, file_name=str(file_name),
-                             second_order=so, second_order_schema=schema)
+                             second_order=so, second_order_schema=schema, hf_dc=record)
 
 
 def split_tail_diagnostic(fluct, nmat):
@@ -252,6 +264,8 @@ def _bare_transfer_k(transfer_file, cell_shape, norb):
     else:
         from hwave.qlmsio.wan90 import read_w90
         table = read_w90(str(transfer_file))
+        from hwave.solver.declarations import validate_finite_one_body
+        validate_finite_one_body("Transfer", table, source=str(transfer_file))
         tab_r = np.zeros((nx, ny, nz, norb, norb), dtype=np.complex128)
         for (irvec, orbvec), v in table.items():
             if orbvec[0] < norb and orbvec[1] < norb:
@@ -260,6 +274,9 @@ def _bare_transfer_k(transfer_file, cell_shape, norb):
                 raise ValueError("--bare-transfer {}: orbital index {} exceeds norb {} of the "
                                  "total archive (a spin-dependent Transfer file is not a bare "
                                  "one-body transfer)".format(transfer_file, orbvec, norb))
+    if not np.all(np.isfinite(tab_r)):
+        raise ValueError("--bare-transfer {}: the Transfer table holds a non-finite "
+                         "(nan or inf) coefficient".format(transfer_file))
     return (np.fft.ifftn(tab_r, axes=(0, 1, 2)) * nvol).reshape(nvol, norb, norb)
 
 
@@ -286,7 +303,13 @@ def _static_from_uhfk_trans_mod(trans_mod_file, transfer_file, cell_shape, norb)
 
 
 def _static_from_file(static_file, total, norb, nvol, spin_major, log):
+    """``(static (1, 1, nvol, norb, norb), record)`` of a ``--static`` file:
+    ``record`` is the double-counting reference the file's ``sigma_static``
+    is measured from, or ``None``."""
     data = np.load(static_file)
+    label = "--static {}".format(static_file)
+    if "sigma_static" not in data:
+        _dc.refuse_record_without_static(data, label)
     if "sigma_static" in data:
         st = np.asarray(data["sigma_static"])
     elif "sigma" in data:
@@ -318,7 +341,8 @@ def _static_from_file(static_file, total, norb, nvol, spin_major, log):
     elif st.shape != (1, 1, nvol, norb, norb):
         raise ValueError("--static: sigma_static must be (1, 1, nvol, norb, norb) = {} (or rank 4 "
                          "without the frequency axis), got {}".format((1, 1, nvol, norb, norb), st.shape))
-    return np.array(st, dtype=np.complex128, copy=True)
+    return (np.array(st, dtype=np.complex128, copy=True),
+            _dc.read_record(data, label, (1, 1, nvol, norb, norb)))
 
 
 #: Default refusal threshold of :func:`sigma_split_convert` for the relative
@@ -420,6 +444,13 @@ def sigma_split_convert(total_path, out_path, *, static_path=None, zero_static=F
     deviation removed is logged and returned as ``asymmetry``. A deviation
     above ``asymmetry_tol`` is refused.
 
+    An IR-native total archive (sparse-ir nodes, no ``freq_index``) is split
+    node by node; its IR metadata is carried into the output, which a
+    ``flex_hartree_fock`` run on the IR basis accepts as a seed (#400).
+
+    The double-counting record of a ``static_path`` archive is copied with
+    its ``sigma_static``; one in the total archive is refused.
+
     Returns a summary dict; raises ``ValueError`` / ``FileExistsError`` on
     any refusal (nothing is written then)."""
     import logging
@@ -444,6 +475,10 @@ def sigma_split_convert(total_path, out_path, *, static_path=None, zero_static=F
     if marker not in (None, "total"):
         raise ValueError("'{}' carries sigma_convention={!r}; only a total-form archive (no "
                          "marker or \"total\") can be converted".format(total_path, marker))
+    for name in _dc.RECORD_MEMBERS:
+        if name in total:
+            raise ValueError("'{}': a total-form archive cannot carry a double-counting record "
+                             "(member {})".format(total_path, name))
     if "sigma" not in total:
         raise ValueError("'{}' has no 'sigma' member".format(total_path))
     sigma = np.asarray(total["sigma"], dtype=np.complex128)
@@ -473,10 +508,11 @@ def sigma_split_convert(total_path, out_path, *, static_path=None, zero_static=F
         cs = tuple(int(x) for x in total["cell_shape"])
         if int(np.prod(cs)) != nvol:
             raise ValueError("'{}': cell_shape {} does not match nvol {}".format(total_path, cs, nvol))
+    record = None
     if zero_static:
         static = np.zeros((1, 1, nvol, norb, norb), dtype=np.complex128)
     elif static_path is not None:
-        static = _static_from_file(static_path, total, norb, nvol, uhfk_spin_major, log)
+        static, record = _static_from_file(static_path, total, norb, nvol, uhfk_spin_major, log)
     else:
         if "cell_shape" not in total:
             raise ValueError("--uhfk-trans-mod needs the cell_shape member of the total archive")
@@ -497,11 +533,13 @@ def sigma_split_convert(total_path, out_path, *, static_path=None, zero_static=F
     validate_split_seed(env, sigma.shape)
     members = {k: v for k, v in total.items() if k not in _SPLIT_FIELDS and k != "sigma"}
     members.update(sigma=sigma, sigma_convention=np.str_("split"), sigma_static=static,
-                   sigma_fluct=fluct)
+                   sigma_fluct=fluct, **_dc.record_members(record))
     np.savez(out_path, **members)
     # read-back check of the written archive
     with np.load(out_path) as data:
         validate_split_seed(make_seed_envelope(data, out_path, data["sigma"], None), sigma.shape)
+    from hwave.solver.ir_axis import is_ir_native
     return dict(out=out_path, nmat=nmat, nvol=nvol, norb=norb,
+                ir_native=bool(is_ir_native(total)),
                 static_max=float(np.max(np.abs(static))), fluct_max=float(np.max(np.abs(fluct))),
                 asymmetry=asym)

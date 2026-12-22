@@ -1,0 +1,5 @@
+# Releases younger than two weeks that the pip installs after Poetry (the
+# extras and sparse-ir) would otherwise resolve, held back in CI only.
+# Format: <requirement with an upper bound>  # until YYYY-MM-DD: <reason>
+# Remove a line on or after its date (tests/test_ci_holdbacks.py fails from that
+# date on).

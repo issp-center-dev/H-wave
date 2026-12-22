@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import Optional
 
 import sys, os
+import contextlib
 import dataclasses
 import numpy as np
 import numpy.fft as FFT
@@ -30,7 +31,7 @@ import hwave.qlmsio.read_input_k as read_input_k
 import hwave.qlmsio.wan90 as wan90
 from hwave.solver.vertex_table import fierz_coefficients, ring_spin_table
 from hwave.solver.kgrid import reverse_fft_axes
-from hwave.solver.declarations import symmetrise_dense
+from hwave.solver.declarations import symmetrise_dense, validate_extern_hermitian
 from hwave.solver.density_projection import project_density_pairs
 from hwave.solver.hartree_fock import (masked_fermi, masked_fermi_delta_n,
                                        polish_mu_root)
@@ -653,6 +654,17 @@ class Lattice:
 
         self.has_sublattice = (self.subvol > 1)
 
+        if self.has_sublattice and "SubShape" not in params:
+            # the default is kept (issue #427), its cost is announced before
+            # the folded tables are built, which may exhaust the memory
+            logger.warning(
+                "[mode.param] SubShape is not set and defaults to CellShape = %s: the whole "
+                "lattice is one supercell with %d times the orbitals of the unit cell and 1 k "
+                "point, and susceptibilities are written at q = 0 of that supercell only. Time "
+                "and memory grow steeply with the number of orbitals. Set SubShape = [1, 1, 1] "
+                "to use the %d k points of the unit cell.",
+                list(self.cellshape), self.subvol, self.cellvol)
+
         # check consistency
         # XXX use reciprocal lattice
         if not all([ self.cellshape[i] % self.subshape[i] == 0 for i in range(3) ]):
@@ -791,8 +803,7 @@ class Interaction:
             _norb_phys = param_ham["Geometry"]["norb"]
             # a spin-resolved Transfer carries both spins as indices up to
             # 2 * norb by design: nothing to drop there
-            _keys = (("Extern",) if self.spin_resolved_transfer
-                     else ("Transfer", "Extern"))
+            _keys = (() if self.spin_resolved_transfer else ("Transfer",))
             for _key in _keys:
                 if _key in param_ham:
                     _tbl, _dropped = hamiltonian_k.drop_spin_block(
@@ -800,11 +811,14 @@ class Interaction:
                     if _dropped:
                         param_ham[_key] = _tbl
 
-        # issue #88: in spin-orbital mode the Extern file is written in
-        # PHYSICAL orbital indices 1..norb_phys; an out-of-range row used
-        # to be dropped without a word, so refuse it here, on the pre-fold
+        # Extern is written in PHYSICAL orbital indices 1..norb_phys in every
+        # mode. Issue #88 refused an out-of-range row or a header declaring
+        # another orbital count in spin-orbital mode; issue #303 does the
+        # same without it (such rows used to be dropped with a warning). The
+        # table must also be Hermitian, H_ab(R) = conj(H_ba(-R)) (#307): the
+        # band is diagonalised as Hermitian. All checks run on the pre-fold
         # table and header (before _init_interaction folds them).
-        if self.enable_spin_orbital and "Extern" in param_ham:
+        if "Extern" in param_ham:
             _files = getattr(param_ham, "source_files", {})
             _ext_file = _files.get("extern", "Extern")
             _declared = getattr(param_ham, "source_dimensions", {}).get("extern")
@@ -814,9 +828,13 @@ class Interaction:
                 _declared = wan90.read_w90_header_dim(_ext_file)
             spin_orbital.check_extern_indices(
                 param_ham["Extern"],
-                _so_physical_norb(param_ham["Geometry"]["norb"], True, source="Geometry"),
+                _so_physical_norb(param_ham["Geometry"]["norb"],
+                                  self.enable_spin_orbital, source="Geometry"),
                 _ext_file,
-                declared_norb=_declared)
+                declared_norb=_declared,
+                spin_orbital=self.enable_spin_orbital)
+            validate_extern_hermitian(param_ham["Extern"], source=_ext_file,
+                                      cell_shape=self.lattice.cellshape)
 
         # initialize, and reshape if use sublattice
         self._init_interaction()
@@ -1593,6 +1611,36 @@ def _case_insensitive_file_input(info_inputfile, keys):
     return CaseInsensitiveDict(info_inputfile)
 
 
+def rpa_solve_workers():
+    """Worker threads of the frequency-chunked RPA channel solve (an upper
+    bound: ``_solve_rpa`` also uses at most ``nmat // 4`` and runs the pool
+    only for ``ndx >= 16`` and ``nmat * nvol * ndx**2 >= 10**6``).
+
+    ``HWAVE_RPA_THREADS`` unset, empty or 0: ``min(cpu_count, 4)`` (the solve
+    streams a few GB per call and stops scaling at about four threads on a
+    desktop CPU; issue #391), serial with one warning when threadpoolctl is
+    missing. 1 or below: serial. Larger: that many, capped below the OpenBLAS
+    thread limit (:func:`hwave.solver.threaded.max_workers`) with one
+    warning. A value that is not an integer is refused (``ValueError``).
+    """
+    raw = os.environ.get("HWAVE_RPA_THREADS", "").strip()
+    try:
+        n_workers = int(raw) if raw else 0
+    except ValueError:
+        raise ValueError("HWAVE_RPA_THREADS must be an integer (0 or unset: automatic, "
+                         "1: serial); got {!r}".format(raw)) from None
+    if n_workers == 0:
+        n_workers = min(os.cpu_count() or 1, 4)
+        if n_workers > 1 and not _threaded.available():
+            _threaded.warn_unavailable(n_workers)
+            return 1
+        return _threaded.cap_workers(n_workers, warn=False)
+    if n_workers > 1:
+        # an explicit request: one warning when it cannot be honoured
+        return _threaded._effective_workers(n_workers)
+    return 1
+
+
 class RPA:
     """
     RPA calculation
@@ -2000,7 +2048,10 @@ class RPA:
         # warn-and-fall-back behavior. Inherited by the FLEX solver (subclass).
         self.gpu_required = _bk.as_bool(self.param_mod.get("gpu_required",
                                                            False))
-        self.fft_workers = int(self.param_mod.get("fft_workers", 1))
+        # checked here, before any computation (issue #391): 0 is serial like
+        # 1, -k follows scipy.fft, a value below -cpu_count is refused
+        self.fft_workers = _threaded.validate_fft_workers(
+            self.param_mod.get("fft_workers", 1))
 
         # exclusive options: mu and Ncond/filling
         have_mu = "mu" in self.param_mod.keys()
@@ -2211,7 +2262,11 @@ class RPA:
                                       "longitudinal_bond_freq_batch",
                                       "longitudinal_bond_half_grid",
                                       "longitudinal_bond_store",
-                                      "flex_second_order")
+                                      "flex_second_order",
+                                      "flex_pair_space",
+                                      "flex_hf_double_counting",
+                                      "flex_hf_density_tol",
+                                      "flex_guard_policy")
                           if k in self.param_mod]
             if _flex_only:
                 logger.warning(
@@ -3685,6 +3740,16 @@ class RPA:
             logger.error("read_chi0q failed: {}".format(e))
             sys.exit(1)
 
+        # a compact pair-space chi0q of general FLEX (#394) holds the same-site
+        # pair block only, never the full orbital legs this solver contracts
+        if "chi_orbital_layout" in data.files and \
+                str(data["chi_orbital_layout"]) == "pairs":
+            raise ValueError(
+                "chi0q_init file '{}' is a compact pair-space archive "
+                "(chi_orbital_layout = 'pairs'), which RPA cannot read; write the "
+                "full susceptibilities with [file.output] chi_full = true in the "
+                "FLEX run that produced it".format(file_name))
+
         # Stage 3 (design ir-matsubara-stage3.md Sec. 4): chi0q_init assumes
         # a uniform frequency grid; sparse-node files must not fall through
         # to the positional metadata handling below. (Outside the try block
@@ -4079,6 +4144,23 @@ class RPA:
 
         return green_sub
 
+    def _refuse_complex_hf_coefficients(self, route):
+        """``ValueError`` on a complex CoulombInter, Hund, Ising, Exchange,
+        PairLift or aggregate Coulomb coefficient before the Hartree-Fock
+        kernel runs on the tables (issue #378): the kernel keeps the complex
+        value and builds a potential that is not Hermitian. ``route`` names
+        the input that brings the kernel in (it prefixes the message). The
+        declarations are checked as read (before the sublattice fold). The
+        spin-orbital entry refuses the same coefficients at construction."""
+        from .declarations import (REAL_COEFFICIENT_TYPES_WITH_AGGREGATE,
+                                   complex_coefficient_message, find_complex_coefficient)
+        has_sub = getattr(self.lattice, "has_sublattice", False)
+        source = self.ham_info.param_ham_orig if has_sub else self.ham_info.param_ham
+        found = find_complex_coefficient(source, REAL_COEFFICIENT_TYPES_WITH_AGGREGATE)
+        if found is not None:
+            raise ValueError("{}: {}".format(route, complex_coefficient_message(
+                found, type(self).__name__, getattr(source, "source_files", None))))
+
     def _calc_trans_mod_copy(self, g0):
         """The ``green_init`` band (:meth:`_calc_trans_mod`); kept under its
         historical name for the HF-on seed path of the FLEX solver (#181
@@ -4136,6 +4218,7 @@ class RPA:
         # (An aggregate Coulomb together with CoulombIntra/CoulombInter, which
         # the table builder refuses, never reaches here: Interaction exits on
         # it at construction.)
+        self._refuse_complex_hf_coefficients("green_init (T + Hartree + Fock band)")
         tables = hartree_fock.build_interaction_tables(
             self.ham_info.param_ham, norb, (nx, ny, nz))
         if not getattr(self, "_green_init_fock_reported", False):
@@ -4512,7 +4595,7 @@ class RPA:
         return green, green_tail
 
     @do_profile
-    def _calc_chi0q(self, green_kw, green0_tail, beta, static_only=False):
+    def _calc_chi0q(self, green_kw, green0_tail, beta, static_only=False, pairs=None):
         """Calculate the bare susceptibility chi0q.
 
         Parameters
@@ -4535,6 +4618,11 @@ class RPA:
             ``bubble.dense_bubble_static`` (memory ``O(nvol * nd**4)``
             instead of ``O(nmat * nvol * nd**4)``). Used by hwave_sc's static
             ``chi0q_mode = "calc"`` (issue #272). Default false.
+        pairs : array_like of shape (n, 2), or None, optional
+            General scheme only: compute only the ``pairs x pairs`` block of
+            the bubble (``bubble.dense_bubble``'s ``pairs``), shape
+            ``(nblock, nmat, nvol, n, n)``. Used by the general FLEX on its
+            same-site pair space (#394). Default None (all pairs).
 
         Returns
         -------
@@ -4609,6 +4697,12 @@ class RPA:
         # (mirroring the legacy _tail_on predicate) handles it.
         kernel = (bubble.dense_bubble_static if static_only
                   else bubble.dense_bubble)
+        if pairs is not None:
+            return kernel(
+                green_kw, green0_tail, beta,
+                spatial_shape=(nx, ny, nz),
+                scheme="reduced" if self.enable_reduced else "general",
+                workers=workers, pairs=pairs)
         return kernel(
             green_kw, green0_tail, beta,
             spatial_shape=(nx, ny, nz),
@@ -5310,24 +5404,29 @@ class RPA:
         # in other Python threads is single-threaded meanwhile. A BLAS that
         # threadpoolctl cannot see (Apple Accelerate) is left as it is: it is
         # thread-safe, and the crash came from OpenBLAS, which it does see.
-        # Users can force threading via HWAVE_RPA_THREADS env var.
-        import os as _os
-        n_workers = int(_os.environ.get("HWAVE_RPA_THREADS", "0"))
-        if n_workers == 0:
-            import multiprocessing
-            n_workers = min(multiprocessing.cpu_count(), 4)
-            if not _threaded.available():
-                n_workers = 1
-        elif n_workers > 1:
-            # an explicit request: one warning when it cannot be honoured
-            n_workers = _threaded._effective_workers(n_workers)
+        # Users can set the worker count via the HWAVE_RPA_THREADS env var.
+        # at least four frequencies per worker: a larger request is clamped
+        # to nmat // 4 (the chunking leaves every matrix's arithmetic as it is,
+        # so any worker count gives the serial result bit for bit)
+        n_workers = min(rpa_solve_workers(), max(1, nmat // 4))
         # Heuristic: only parallelize for large multi-orbital problems
         # where ndx >= 16 (8+ orbitals spinful) and enough frequency points.
         # For small ndx, batched LAPACK is faster than thread pool overhead.
         # cuSOLVER's batched solve already saturates the GPU, so the CPU
         # thread-pool path is numpy-only.
-        use_parallel = (xp is np and n_workers > 1 and nmat >= 4 * n_workers
+        use_parallel = (xp is np and n_workers > 1
                         and ndx >= 16 and nmat * nvol * ndx * ndx >= 1000000)
+
+        # The serial branch runs numpy's stacked solve with the BLAS pinned to
+        # one thread as well (issue #391): a multithreaded OpenBLAS makes the
+        # many tiny LAPACK calls several times slower (5.0 s against 1.4 s per
+        # call measured at nmat 256, nvol 1024, ndx 16 on a 10-core CPU; 41 s
+        # reported on an 8-core one), and pinned, the serial result equals the
+        # thread pool's bit for bit. The device path is left alone.
+        def serial_blas():
+            if xp is np:
+                return _threaded.single_blas_thread()
+            return contextlib.nullcontext()
 
         if blocks is not None and len(blocks) > 1:
             logger.info("_solve_rpa: block-diagonal structure detected, "
@@ -5345,16 +5444,18 @@ class RPA:
                     sol[:, :, ix[0], ix[1]] = self._solve_rpa_parallel(
                         chi0q_blk, ham_blk, nb, n_workers)
                 else:
-                    mat_blk = (xp.eye(nb, dtype=np.complex128)
-                               + (chi0q_blk @ ham_blk[np.newaxis, :, :, :]))
-                    sol[:, :, ix[0], ix[1]] = xp.linalg.solve(mat_blk, chi0q_blk)
+                    with serial_blas():
+                        mat_blk = (xp.eye(nb, dtype=np.complex128)
+                                   + (chi0q_blk @ ham_blk[np.newaxis, :, :, :]))
+                        sol[:, :, ix[0], ix[1]] = xp.linalg.solve(mat_blk, chi0q_blk)
         else:
             if use_parallel:
                 sol = self._solve_rpa_parallel(chi0q_2d, ham_2d, ndx, n_workers)
             else:
-                mat = (xp.eye(ndx, dtype=np.complex128)
-                       + (chi0q_2d @ ham_2d[np.newaxis, :, :, :]))
-                sol = xp.linalg.solve(mat, chi0q_2d)
+                with serial_blas():
+                    mat = (xp.eye(ndx, dtype=np.complex128)
+                           + (chi0q_2d @ ham_2d[np.newaxis, :, :, :]))
+                    sol = xp.linalg.solve(mat, chi0q_2d)
 
         return sol.reshape(chi_shape)
 
@@ -5754,10 +5855,10 @@ class RPA:
         if getattr(self.lattice, "has_sublattice", False):
             raise ValueError(
                 "[mode.param] transverse_bond_channels=true is not "
-                "supported with a sublattice (SubShape < CellShape): the "
+                "supported with a sublattice (SubShape other than [1, 1, 1]): the "
                 "bond-resolved transverse channel does not yet implement "
                 "the sublattice folding map for its off-site channels. "
-                "Run without a sublattice (SubShape == CellShape) or set "
+                "Run with SubShape = [1, 1, 1] (as many entries as CellShape) or set "
                 "transverse_bond_channels=false.")
 
         has_sub = getattr(self.lattice, "has_sublattice", False)
@@ -6162,9 +6263,9 @@ class RPA:
                 "function directly. Recompute chi0q internally.")
         if getattr(self.lattice, "has_sublattice", False):
             raise ValueError(
-                g + " is not supported with a sublattice (SubShape < "
-                "CellShape): the bond channels carry no folding map. Run "
-                "with SubShape == CellShape.")
+                g + " is not supported with a sublattice (SubShape other than "
+                "[1, 1, 1]): the bond channels carry no folding map. Run "
+                "with SubShape = [1, 1, 1] (as many entries as CellShape).")
         if int(self.nmat) % 2 != 0:
             raise ValueError(
                 g + " requires an even Nmat (the static bubble reads the "
@@ -6213,8 +6314,8 @@ class RPA:
         ``ND = B * norb**2``): ``peak_solve = 1.25 * (5 + K_solve + t) *
         U`` (``K_solve = 2`` LU allowance, ``t = 1`` when a device backend
         mirrors the vertex; ``gpu_active`` is the state ``solve()`` resolved, falling back to the requested ``use_gpu``), ``bubble_bytes = 1.25 * max(prep, pair)`` with
-        the same preparation/pair-loop formulas as the transverse
-        preflight (single-block Green tensor), ``peak = max(bubble_bytes,
+        two q-resolved arrays and the single-block static workspace in the
+        pair loop (#314), ``peak = max(bubble_bytes,
         peak_solve)`` against ``longitudinal_bond_memory_cap_gb`` in
         BINARY GiB; a warning when the two dense solves exceed about
         ``2 * nvol * ND**3 = 1e12`` operations. Returns the estimate
@@ -6236,8 +6337,7 @@ class RPA:
         t = 1 if gpu_active else 0
         peak_solve = 1.25 * (5 + K_solve + t) * U
         prep_bytes = itemsize * nvol * (ND ** 2 + 4 * P * (nmat + 2))
-        pair_bytes = itemsize * nvol * (
-            2 * ND ** 2 + 3 * nmat * P ** 2 + 2 * nmat * P + 8 * P)
+        pair_bytes = 2 * U + bubble.static_bond_workspace_bytes(nmat, nvol, P)
         bubble_bytes = 1.25 * max(prep_bytes, pair_bytes)
         peak = max(bubble_bytes, peak_solve)
         cap_bytes = float(self.longitudinal_bond_memory_cap_gb) * 1024 ** 3

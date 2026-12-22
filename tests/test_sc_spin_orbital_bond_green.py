@@ -242,7 +242,7 @@ class TestBorrowedConfig(unittest.TestCase):
 class TestBorrowedGreen(unittest.TestCase):
     """The Green function of a static spin-orbital bond run read from the
     green.npz of the spin-orbital bond FLEX run at its state point: the
-    carrier holds the file's G (no copy, no tail), the record holds the
+    carrier holds the full G and the bubble inputs, the record holds the
     file's digest, mu and state."""
 
     def _run(self, name):
@@ -267,22 +267,21 @@ class TestBorrowedGreen(unittest.TestCase):
         self.assertEqual(g.fp_green, str(m["fp_green"]))
         self.assertIsNone(g.fp_green_source)
         self.assertEqual(g.leak, 0.0)
-        self.assertEqual(c.coeff_tail_applied, 0.0)
+        self.assertEqual(c.coeff_tail_applied, 1.0)
         self.assertEqual(c.coeff_tail_requested, 1.0)
-        self.assertIsNone(c.green0_tail)
+        self.assertIsNotNone(c.green0_tail)
         self.assertFalse(c.full_sc.flags.writeable)
         self.assertFalse(c.deflated_kw.flags.writeable)
-        self.assertTrue(np.array_equal(c.deflated_kw, m["green"]))
+        np.testing.assert_array_equal(c.full_sc, _sc_layout(m["green"][0], X.ZEEMAN_SZ_ALL.shape))
         self.assertEqual(g.mu, float(m["state_mu"]))
         with np.load(path) as z:
             self.assertEqual(g.state, fingerprint._file_state(z))
         self.assertIsNone(g.eigenvalues)
         self.assertIs(g.conserving, True)
         self.assertIs(g.scf_converged, True)
-        self.assertIs(c.deflated_kw, borrowed.used)
+        np.testing.assert_array_equal(borrowed.used, m["green"])
         self.assertFalse(borrowed.projected)
         self.assertEqual(_warnings(rec), [])
-        self.assertEqual(_count(rec, sc_bond._SO_BOND_TAIL_DEFAULT_INFO), 1)
         self.assertEqual(_count(rec, sc_bond._SO_BOND_GREEN_ACCEPTED_INFO, path, _LABEL,
                                 "0.000e+00", "no"), 1)
 
@@ -292,7 +291,8 @@ class TestBorrowedGreen(unittest.TestCase):
         self.assertIsNone(borrowed.leak)
         self.assertIs(g.conserving, False)
         self.assertEqual(g.fp_green, str(_members(path)["fp_green"]))
-        self.assertIs(g.carrier.deflated_kw, borrowed.used)
+        np.testing.assert_array_equal(g.carrier.full_sc,
+                                      _sc_layout(borrowed.used[0], F.SOC_ALL_TYPES.shape))
         self.assertEqual(_warnings(rec), [])
         self.assertEqual(_count(rec, sc_bond._SO_BOND_GREEN_ACCEPTED_INFO, path, _LABEL,
                                 "not checked (the input does not conserve S_z)", "no"), 1)
@@ -600,41 +600,88 @@ class TestBorrowedRefusals(unittest.TestCase):
 
 # ------------------------------------------------------------ tail policy
 class TestTailPolicy(unittest.TestCase):
-    """No tail is applied to a Green function read from a file; the
-    default bond_coeff_tail is noted at INFO, a configured non-zero one is
-    a WARNING."""
+    """Only the bubble sees the split. The pair propagator always gets
+    the complete Green function of the file (#362)."""
 
     def test_tail_policy(self):
-        self.assertEqual(sc_bond._SO_BOND_TAIL_NOT_APPLIED,
-                         "[eliashberg] bond_coeff_tail = %r is not applied with bond_green = "
-                         "'%s': the tail correction is implemented for the band Green function "
-                         "only (bond_coeff_tail_applied = 0), so the bond bubble carries the "
-                         "Matsubara truncation error, which decreases only about as 1/Nmat; "
-                         "check the eigenvalue against Nmat.")
-        self.assertEqual(sc_bond._SO_BOND_TAIL_DEFAULT_INFO,
-                         "[eliashberg] bond_coeff_tail: the default 1.0 applies to the band "
-                         "Green function only; the Green function read from bond_green is "
-                         "used without a tail correction.")
         path = _GREENS["ZEEMAN_SZ_ALL"]
-        rows = ((None, 1, None), (0.5, 0, "0.5"), (1.0, 0, "1.0"), (0.0, 0, None))
-        for value, default_info, shown in rows:
+        green = _members(path)["green"]
+        for value in (None, 0.0, 0.5, 1.0):
             with self.subTest(bond_coeff_tail=value):
                 eli = None if value is None else {"Bond_Coeff_Tail": value}
                 p = _consumer(X.ZEEMAN_SZ_ALL, eliashberg=eli)
                 with _records() as rec:
-                    g = _borrow(p, path)
-                self.assertEqual(g.carrier.coeff_tail_applied, 0.0)
-                self.assertEqual(_count(rec, sc_bond._SO_BOND_TAIL_DEFAULT_INFO), default_info)
-                tail = [w for w in _warnings(rec) if "bond_coeff_tail" in w]
-                if shown is None:
-                    self.assertEqual(tail, [])
+                    c = _borrow(p, path).carrier
+                coeff = 1.0 if value is None else value
+                self.assertEqual(c.coeff_tail_requested, coeff)
+                self.assertEqual(c.coeff_tail_applied, coeff)
+                self.assertEqual(_warnings(rec), [])
+                full = _sc_layout(green[0], p.shape)
+                np.testing.assert_array_equal(c.full_sc, full)
+                deflated, tail = T._test_side_split(full, coeff, p.beta)
+                np.testing.assert_allclose(c.deflated_kw, deflated, rtol=1e-13, atol=1e-15)
+                if coeff:
+                    np.testing.assert_array_equal(c.green0_tail, tail)
+                    self.assertFalse(c.green0_tail.flags.writeable)
                 else:
-                    self.assertEqual(tail, [
-                        "[eliashberg] bond_coeff_tail = {} is not applied with bond_green = "
-                        "'{}': the tail correction is implemented for the band Green "
-                        "function only (bond_coeff_tail_applied = 0), so the bond bubble "
-                        "carries the Matsubara truncation error, which decreases only about "
-                        "as 1/Nmat; check the eigenvalue against Nmat.".format(shown, path)])
+                    self.assertIsNone(c.green0_tail)
+                    self.assertIs(sc_bond._so_borrowed_bubble_inputs(green, p.beta, 0)[0],
+                                  green)
+
+    def test_two_pole_bubble_convergence(self):
+        """A dressed scalar G with two poles and total spectral weight 1.
+        The exact -sum G^2 / beta follows from the Fermi function and its
+        divided difference. No FFT or band reference enters the oracle."""
+        from types import SimpleNamespace
+        from hwave.solver import bubble
+        beta = 3.0
+        e = np.array([-0.7, 1.2])
+        w = np.array([0.6, 0.4])
+        f = 1 / (1 + np.exp(beta * e))
+        exact = (beta * np.sum(w**2 * f * (1 - f))
+                 + 2 * w[0] * w[1] * (f[0] - f[1]) / (e[1] - e[0]))
+        bonds = SimpleNamespace(n_channels=1, delta_r=((0, 0, 0),))
+        errors = {0: [], 1: []}
+        for n in (32, 64, 128):
+            iw = 1j * (2 * np.arange(n) + 1 - n) * np.pi / beta
+            g = np.sum(w / (iw[:, None] - e), axis=1)
+            full = g[None, :, None, None, None] * np.eye(2)
+            for coeff in errors:
+                pair = sc_bond._so_borrowed_bubble_inputs(full, beta, coeff)
+                chi = bubble.bond_bubble_static(*pair, beta, bonds, spatial_shape=(1, 1, 1))
+                errors[coeff].append(abs(chi[0, 0, 0] - exact))
+        for coeff, order in ((0, 1), (1, 2)):
+            err = np.array(errors[coeff])
+            np.testing.assert_allclose(np.log2(err[:-1] / err[1:]), order, atol=0.03)
+        self.assertLess(errors[1][-1], errors[0][-1] / 50)
+
+    def test_lambda_convergence_at_fixed_flex_state(self):
+        """Isolate the consumer's truncation error with symmetric windows
+        of one validated SOC Green. Solving FLEX again at each Nmat would
+        change the self-energy and chemical potential as well."""
+        fx = F.SOC_ALL_TYPES
+        source = _borrow(_base(fx.name), _GREENS[fx.name])
+        full = source.carrier.full_sc
+        values = {"band": [], "off": [], "on": []}
+
+        def leading(p, green):
+            static = T._operator(p, green, T._admit(p))
+            reduced = static.basis.reduce(static.operator)
+            return np.linalg.eigvals(reduced @ np.eye(static.basis.dim)).real.max()
+
+        for n in (8, 16, 32):
+            p = _consumer(fx, param={"Nmat": n})
+            values["band"].append(leading(p, T._green_of(p)))
+            start = (full.shape[-1] - n) // 2
+            window = full[..., start:start + n]
+            kw = sc_bond._green_sc_to_canonical(window)
+            for key, coeff in (("off", 0.0), ("on", 1.0)):
+                g, tail = sc_bond._so_borrowed_bubble_inputs(kw, p.beta, coeff)
+                carrier = sc_bond._BondGreen(window, g, tail, coeff, coeff, "external_npz")
+                values[key].append(leading(p, source._replace(carrier=carrier)))
+        for key, order in (("off", 1), ("on", 2), ("band", 2)):
+            d1, d2 = np.abs(np.diff(values[key]))
+            self.assertAlmostEqual(np.log2(d1 / d2), order, delta=0.2, msg=key)
 
 
 # ------------------------------------------------------------ S_z leakage (C1b-PG)
@@ -733,7 +780,7 @@ def _projected_gate(p, path, *, layout, ref, seen):
         check("fp_green_source == re-stamped digest", g.fp_green_source == fp_file,
               str(g.fp_green_source))
         n = p.norb_phys
-        kw = g.carrier.deflated_kw
+        kw = sc_bond._green_sc_to_canonical(g.carrier.full_sc)
         check("off-sector of the used G exactly zero",
               not np.any(kw[..., :n, n:]) and not np.any(kw[..., n:, :n]))
         check("digest of the used G == clean digest",
@@ -802,7 +849,8 @@ def _conserving_rule_gate(p, path):
         check("leak not measured", g.leak is None, repr(g.leak))
         check("fp_green == the file's", g.fp_green == str(m["fp_green"]), str(g.fp_green))
         check("no fp_green_source", g.fp_green_source is None, repr(g.fp_green_source))
-        check("G used as stored", np.array_equal(g.carrier.deflated_kw, m["green"]))
+        check("G used as stored", np.array_equal(g.carrier.full_sc,
+                                                 _sc_layout(m["green"][0], p.shape)))
         check("no WARNING", _warning_records(rec) == [], repr(_warning_records(rec)))
         check("accepted INFO", _count(rec, sc_bond._SO_BOND_GREEN_ACCEPTED_INFO, path, _LABEL,
                                       sc_bond._SO_BOND_GREEN_LEAK_UNCHECKED, "no") == 1)
@@ -963,15 +1011,15 @@ def _sc_layout(G, shape):
 
 def _file_kernel(name, p):
     """The reference kernel of the module green of ``name``: the validated
-    array functions on the file's G (reshaped here), with no tail (a file
-    carries none) and the run's ``g2_tail``. Built before any patch; one per
-    producer (the reference kernel is always dense)."""
-    if name not in _KERNELS:
+    array functions on the file's full G with the test-side split for
+    the bubble. The reference kernel is always dense."""
+    key = (name, p.cfg.coeff_tail, p.cfg.g2_tail)
+    if key not in _KERNELS:
         G = _sc_layout(_members(_GREENS[name])["green"][0], p.shape)
-        v_bare, v_fluct, geom = _reference_vertex(p, G, coeff_tail=0.0)
-        _KERNELS[name] = _reference_kernel_of(p, v_bare + v_fluct, G, geom,
-                                              g2_tail=p.cfg.g2_tail)
-    return _KERNELS[name]
+        v_bare, v_fluct, geom = _reference_vertex(p, G, coeff_tail=p.cfg.coeff_tail)
+        _KERNELS[key] = _reference_kernel_of(p, v_bare + v_fluct, G, geom,
+                                            g2_tail=p.cfg.g2_tail)
+    return _KERNELS[key]
 
 
 def _content_gate(p, path, *, K, layout, seen):
@@ -1042,6 +1090,13 @@ class TestBorrowedContent(unittest.TestCase):
 
     def _row(self, name, eli):
         return _consumer(_PRODUCERS[name], eliashberg=eli)
+
+    def test_tail_disabled(self):
+        for name, layout, eli in _CONTENT_ROWS:
+            with self.subTest(producer=name, layout=layout):
+                p = self._row(name, dict(eli or {}, bond_coeff_tail=0.0))
+                self.assertEqual(_content_gate(p, _GREENS[name], K=_file_kernel(name, p),
+                                               layout=layout, seen={}), [])
 
     def test_content(self):
         for name, layout, eli in _CONTENT_ROWS:
@@ -1403,7 +1458,7 @@ class TestBorrowedEntry(unittest.TestCase):
         for k in T._BOND_DAT_KEYS + extra:
             self.assertIn(k, keys)
         self.assertEqual(keys["bond_green"], path)
-        self.assertEqual(keys["bond_coeff_tail_applied"], "0.0")
+        self.assertEqual(keys["bond_coeff_tail_applied"], "1.0")
         self.assertEqual(keys["bond_green_leak"], "0.000e+00")
         self.assertEqual(keys["bond_green_scf_converged"], "true")
         self.assertEqual(keys["bond_coeff_tail"], "1.0")
@@ -1425,6 +1480,16 @@ class TestBorrowedEntry(unittest.TestCase):
         accepted = _ACCEPTED_INFO % (path, _LABEL, "0.000e+00", "no")
         self.assertEqual(infos.count(accepted), 1)
         self.assertLess(infos.index(accepted), infos.index(_LADDER_BORROWED % path))
+
+    def test_explicit_tail_coefficient_recorded(self):
+        path = _GREENS["ZEEMAN_SZ_ALL"]
+        for value in (0.0, 0.5):
+            with self.subTest(coeff=value):
+                r = F.run_case(X.ZEEMAN_SZ_ALL, fresh=True,
+                               eliashberg={"bond_green": path, "bond_coeff_tail": value})
+                keys = T._dat_keys(r.eigenvalue_dat)
+                self.assertEqual(keys["bond_coeff_tail_applied"], str(value))
+                self.assertEqual(keys["bond_coeff_tail_source"], "config")
 
     def test_non_conserving_entry(self):
         path = _copy(self, "SOC_ALL_TYPES")

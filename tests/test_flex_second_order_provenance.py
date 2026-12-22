@@ -76,8 +76,9 @@ class TestProvenance(unittest.TestCase):
             s, r = _build({"Nmat": 8}, calc_scheme="reduced")
             _solve_save(s, r, out, dict(self._REQUEST))
             written = sorted(os.listdir(out))
-            self.assertEqual(written, sorted(self._ALL))      # anti-vacuity: all present
-            for f in written:
+            # anti-vacuity: all present (and the convergence status file)
+            self.assertEqual(written, sorted(self._ALL + ("scf_status.dat",)))
+            for f in self._ALL:
                 z = np.load(os.path.join(out, f))
                 self.assertNotIn("flex_second_order", z.files, f)
                 self.assertNotIn("flex_second_order_schema", z.files, f)

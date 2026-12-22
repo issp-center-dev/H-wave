@@ -491,6 +491,25 @@ def _nn_x_bond_set(norb):
 
 class TestPreflightMemoryBudget(_ApproxTestCase):
 
+    def test_single_site_static_weight_workspace(self):
+        """For one orbital on one site, building the weights dominates (#314)."""
+        from types import SimpleNamespace
+        from hwave.solver import bubble
+
+        nt = 65536
+        g = np.ones((1, nt, 1, 1, 1), dtype=np.complex128)
+        view = SimpleNamespace(n_channels=1, delta_r=[(0, 0, 0)])
+
+        def run():
+            return bubble.bond_bubble_static(g, None, 2.0, view, spatial_shape=(1, 1, 1))
+
+        run()
+        peak = _measure_peak_bytes(run)
+        if peak is None:
+            self.skipTest("tracemalloc does not track numpy array data here")
+        estimate = sc_bond._bond_memory_estimate(1, view, 1, 1, 1, nt, tail_on=False)
+        self.assertLessEqual(peak, estimate["bubble_bytes"] + estimate["chi_bar_bytes"])
+
     def test_preflight_bubble_budget_covers_the_measured_bond_bubble_peak(self):
         """The preflight must not UNDERCOUNT the bond bubble's real high-water
         mark: a run it estimates to fit under ``bond_memory_cap_gb`` would then

@@ -1,7 +1,9 @@
 """Low-level access to H-wave files for the readers of :mod:`hwave.results`.
 
-* :func:`open_npz`, :func:`member_shapes`, :func:`scalar_members`: ``.npz``
-  archives, without pickles; the last two never load an array member.
+* :func:`open_npz`, :func:`member_shapes`, :func:`member_headers`,
+  :func:`scalar_members`, :func:`bounded_scalars`: ``.npz`` archives, without
+  pickles; the last four never load an array member, and
+  :func:`bounded_scalars` reads the 0-d members within fixed size bounds.
 * :func:`read_key_value_text`: the ``key = value`` text of ``energy.dat`` and
   ``scf_status.dat``.
 * :func:`read_geometry`: the UHFk Geometry file.
@@ -9,6 +11,10 @@
   outputs.
 * :func:`input_file_path`: where the solver read an input file of
   ``[file.input.interaction]`` from.
+* :func:`file_input_value`: an RPA/FLEX ``[file.input]`` key that the
+  solvers match in any case (``trans_mod``, ``green_init``, ``chi0q_init``).
+* :func:`solver_check`: run a validator of the solver and turn its refusal
+  into an UnsupportedLayoutError.
 
 Legacy table (``check_markers``), one row per marker:
 
@@ -28,6 +34,7 @@ Legacy table (``check_markers``), one row per marker:
 """
 import contextlib
 import dataclasses
+import io
 import os
 import zipfile
 from collections.abc import Mapping
@@ -38,12 +45,15 @@ import numpy as np
 from hwave.results._frozen import _freeze
 from hwave.results.errors import MissingOutputError, UnsupportedLayoutError
 
-__all__ = ["open_npz", "npz_member", "member_shapes", "scalar_members", "read_key_value_text",
+__all__ = ["open_npz", "npz_member", "member_shapes", "member_headers", "scalar_members",
+           "bounded_scalars", "read_key_value_text",
            "Geometry", "read_geometry", "MARKER_KINDS", "check_markers",
-           "input_file_path"]
+           "input_file_path", "file_input_value", "solver_check"]
 
-#: the sign convention UHFk writes (uhfk.py:1872, 1969-1975)
-MOMENTUM_CONVENTION = "e_plus_ikR"
+#: the momentum sign convention of the k/q-space outputs: the solver's own
+#: constant (rpa.py ``MOMENTUM_CONVENTION``); UHFk writes the same value
+#: (uhfk.py:1572, 1672-1675)
+from hwave.solver.rpa import MOMENTUM_CONVENTION  # noqa: E402
 #: the fold convention of the deflated ``green`` member since PR #35
 GREEN_CONVENTION = "green_slot_first"
 
@@ -68,7 +78,7 @@ def open_npz(path):
         raise _missing(path)
     try:
         data = np.load(path, allow_pickle=False)
-    except (OSError, ValueError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile) as exc:   # EOF: empty
         raise UnsupportedLayoutError("{} is not a readable .npz archive: {}"
                                      .format(path, exc), path=path) from None
     if not isinstance(data, np.lib.npyio.NpzFile):
@@ -138,9 +148,14 @@ def _members(path):
         raise _missing(path)
     try:
         zf = zipfile.ZipFile(path)
-    except (OSError, zipfile.BadZipFile) as exc:
-        raise UnsupportedLayoutError("{} is not a readable .npz archive: {}"
-                                     .format(path, exc), path=path) from None
+    except Exception as exc:
+        # a damaged central directory raises more than BadZipFile: also
+        # NotImplementedError (an unknown zip version), UnicodeDecodeError (a
+        # member name flagged UTF-8 that is not), ValueError, ...; an OSError
+        # (permission, a file removed meanwhile) is reported the same way
+        raise UnsupportedLayoutError("{} is not a readable .npz archive: {}: {}"
+                                     .format(path, type(exc).__name__, exc),
+                                     path=path, meta={"cause": type(exc).__name__}) from None
     try:
         names = {}
         for entry in zf.namelist():
@@ -171,6 +186,88 @@ def member_shapes(path):
             except Exception as exc:          # malformed header, bad zip entry
                 raise _bad_member(path, name, exc) from None
     return shapes
+
+
+def member_headers(path):
+    """``{member: (shape, dtype)}`` of the ``.npz`` archive ``path``, read
+    from the ``.npy`` headers only
+    (:func:`hwave.solver.npy_header.read_npy_header`); no array data is read.
+    Zip entries that are not ``.npy`` members are skipped. Raises
+    MissingOutputError for a missing file and UnsupportedLayoutError for an
+    archive or a header that cannot be read, as :func:`member_shapes`."""
+    from hwave.solver.npy_header import read_npy_header
+    headers = {}
+    with _members(path) as (zf, names):
+        for name, entry in names.items():
+            try:
+                with zf.open(entry) as fh:
+                    header = read_npy_header(fh)
+                headers[name] = (tuple(header.shape), header.dtype)
+            except Exception as exc:          # malformed header, bad zip entry
+                raise _bad_member(path, name, exc) from None
+    return headers
+
+
+#: the dtype kinds whose 0-d members :func:`bounded_scalars` reads: bool,
+#: signed and unsigned integers, real and complex floats, unicode and bytes
+_SCALAR_KINDS = "biufcUS"
+
+
+def _scalar_refusal(dtype, max_itemsize):
+    """Why the 0-d member of ``dtype`` is not read, or None."""
+    if (dtype.kind not in _SCALAR_KINDS or dtype.fields is not None
+            or dtype.subdtype is not None):
+        try:
+            descr = np.lib.format.dtype_to_descr(dtype)
+        except Exception:                     # pragma: no cover - defensive
+            descr = dtype.str
+        return "dtype {} not read".format(descr)
+    if dtype.itemsize > max_itemsize:
+        return "itemsize {} > {}".format(dtype.itemsize, max_itemsize)
+    return None
+
+
+def bounded_scalars(path, *, max_itemsize=4096, max_bytes=65536):
+    """``(values, omitted)`` of the 0-d members of the ``.npz`` archive
+    ``path``, read within fixed bounds.
+
+    Only members whose ``.npy`` header has shape ``()`` are considered. A
+    member is read only when its dtype is a plain bool, integer, float,
+    complex, unicode or bytes dtype (no fields, no subarray) of at most
+    ``max_itemsize`` bytes; its zip stream is then read with at most
+    ``max_bytes + 1`` bytes (whatever the zip entry claims) and parsed from
+    memory with ``numpy.lib.format.read_array`` (no pickles). ``values`` maps
+    each member read to a Python scalar, as :func:`scalar_members` gives it.
+    ``omitted`` maps each 0-d member not read to the reason: ``"dtype <descr>
+    not read"``, ``"itemsize <n> > <max_itemsize>"`` or ``"more than
+    <max_bytes> bytes"``. The two are disjoint.
+
+    Raises MissingOutputError for a missing file and UnsupportedLayoutError
+    for an archive, an entry or a header that cannot be read (also a member
+    stream that ends inside its header or data)."""
+    from hwave.solver.npy_header import read_npy_header
+    values, omitted = {}, {}
+    with _members(path) as (zf, names):
+        for name, entry in names.items():
+            try:
+                with zf.open(entry) as fh:
+                    header = read_npy_header(fh)
+                if tuple(header.shape) != ():
+                    continue
+                reason = _scalar_refusal(header.dtype, max_itemsize)
+                if reason is None:
+                    with zf.open(entry) as fh:
+                        raw = fh.read(max_bytes + 1)
+                    if len(raw) > max_bytes:
+                        reason = "more than {} bytes".format(max_bytes)
+                if reason is not None:
+                    omitted[name] = reason
+                    continue
+                arr = np.lib.format.read_array(io.BytesIO(raw), allow_pickle=False)
+                values[name] = _python_scalar(arr)
+            except Exception as exc:          # bad header, bad entry, truncated
+                raise _bad_member(path, name, exc) from None
+    return values, omitted
 
 
 def _python_scalar(arr):
@@ -431,30 +528,37 @@ def _exact(mapping, key, default=None):
     return default
 
 
-def input_file_path(run, key, *, must_exist=True):
+def input_file_path(run, key, *, must_exist=True, reader=None):
     """The path of the input file ``[file.input.interaction] key`` of ``run``
     (a :class:`hwave.results.Run`), resolved as the solver resolves it, from
     ``run.root``:
 
-    * ``key`` is matched case-insensitively, as both solvers do
-      (qlms.py:146-149 for UHFr; read_input_k.py:93-118 for UHFk);
+    * ``key`` is matched case-insensitively, as every solver does
+      (qlms.py:146-149 for UHFr; read_input_k.py:93-118 for UHFk, RPA and
+      FLEX);
     * UHFr joins the name to ``[file.input] path_to_input``, a key the solver
       reads with its exact case (qlms.py:108, 149);
-    * UHFk joins it to ``[file.input.interaction] path_to_input``, matched
-      case-insensitively (read_input_k.py:94);
+    * UHFk, RPA and FLEX, which read the interaction files with the same
+      reader (qlms.py:195-221), join it to ``[file.input.interaction]
+      path_to_input``, matched case-insensitively (read_input_k.py:94);
     * both default to ``""``; an absolute name is used as is.
 
     The ``[file]``, ``[file.input]`` and ``[file.input.interaction]`` tables
     are found with their exact case, as qlms.run does.
 
+    ``reader="hwave_sc"`` resolves the file as hwave_sc does, for any
+    ``[mode] mode`` (hwave_sc never reads it): with the rules of UHFk, RPA
+    and FLEX (eliashberg/io.py, ``QLMSkInput``).
+
     Raises MissingOutputError when the key is not configured, or when
     ``must_exist`` is true and the file does not exist;
     UnsupportedLayoutError for a name that is not a string, or for a mode
-    other than UHFr and UHFk."""
-    if run.mode not in ("UHFr", "UHFk"):
-        raise UnsupportedLayoutError(
-            "input files of mode {!r} are not resolved by this version of "
-            "hwave.results".format(run.mode), path=run.input_path)
+    other than UHFr, UHFk, RPA and FLEX (without ``reader``)."""
+    from hwave.results.run import require_mode
+    if reader not in (None, "hwave_sc"):
+        raise ValueError("reader must be None or 'hwave_sc', got {!r}".format(reader))
+    if reader is None:
+        require_mode(run, ("UHFr", "UHFk", "RPA", "FLEX"))
     tables = []
     table = run.config
     for where, name in (("[file]", "file"), ("[file.input]", "input"),
@@ -473,7 +577,7 @@ def input_file_path(run, key, *, must_exist=True):
             path=run.input_path,
             hint="configure it in [file.input.interaction] of the input file")
     name = names[lookup]
-    if run.mode == "UHFr":
+    if run.mode == "UHFr" and reader is None:
         directory = _exact(info_input, "path_to_input", "")
     else:
         directory = names.get("path_to_input", "")
@@ -493,3 +597,54 @@ def input_file_path(run, key, *, must_exist=True):
             hint="if H-wave was started from another directory, pass "
                  "base_dir=<that directory>")
     return path
+
+
+#: the ``[file.input]`` keys that RPA and FLEX match in any case
+#: (rpa.py ``_case_insensitive_file_input``, used by ``RPA.read_init`` and
+#: ``FLEX.read_init``)
+CASE_INSENSITIVE_FILE_INPUT = ("trans_mod", "green_init", "chi0q_init")
+
+
+def file_input_value(run, key):
+    """``[file.input] key`` of ``run`` for one of
+    :data:`CASE_INSENSITIVE_FILE_INPUT`, matched in any case as RPA and FLEX
+    match it; ``None`` when absent. Two spellings of the key raise
+    UnsupportedLayoutError, as the solvers refuse them."""
+    if key not in CASE_INSENSITIVE_FILE_INPUT:
+        raise ValueError("{!r} is not a case-insensitive [file.input] key; expected "
+                         "one of {}".format(key, ", ".join(CASE_INSENSITIVE_FILE_INPUT)))
+    info_input = _exact(_exact(run.config, "file", {}), "input", {})
+    if not isinstance(info_input, Mapping):
+        raise UnsupportedLayoutError("[file.input] is not a table in {}".format(
+            run.input_path), path=run.input_path)
+    spellings = [k for k in info_input if str(k).lower() == key]
+    if len(spellings) > 1:
+        raise UnsupportedLayoutError(
+            "[file.input] {} is given more than once with different spellings ({}) in "
+            "{}; H-wave matches this key in any case and refuses such an input"
+            .format(key, ", ".join(repr(k) for k in spellings), run.input_path),
+            path=run.input_path, hint="keep one spelling")
+    return info_input[spellings[0]] if spellings else None
+
+
+def solver_check(fn, *args, path, check=None, hint=None, **kwargs):
+    """``fn(*args, **kwargs)``, a validator of the H-wave solvers (such as
+    ``fingerprint.validate_structure`` or ``rpa.validate_momentum_convention``)
+    run on the file ``path``. Its refusal (``SOArchiveError`` or any other
+    ValueError) becomes an UnsupportedLayoutError with the original message,
+    ``meta["check"]`` (the ``check`` attribute of the solver's error when it
+    has one, else ``check``, else the validator's name) and a hint naming the
+    file. ``hint`` replaces that hint: a string, or a function of the
+    solver's error returning ``(check, hint)``."""
+    try:
+        return fn(*args, **kwargs)
+    except ValueError as exc:   # SOArchiveError is a ValueError
+        name = getattr(exc, "check", None) or check or getattr(fn, "__name__", "check")
+        text = "regenerate {} with the current H-wave".format(Path(path).name)
+        if callable(hint):
+            name, text = hint(exc)
+        elif hint is not None:
+            text = hint
+        raise UnsupportedLayoutError(
+            str(exc), path=path, hint=text,
+            meta={"check": name, "validator": getattr(fn, "__name__", repr(fn))}) from None

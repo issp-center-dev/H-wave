@@ -288,9 +288,9 @@ def test_dynamic_native_memory_guard_uses_node_count(tmp_path, monkeypatch):
     captured = {}
     real = ed.check_memory
 
-    def spy(norb, Nk, nmat, mem_limit_gb=None):
+    def spy(norb, Nk, nmat, mem_limit_gb=None, **kw):
         captured["nmat"] = nmat
-        return real(norb, Nk, nmat, mem_limit_gb)
+        return real(norb, Nk, nmat, mem_limit_gb, **kw)
 
     monkeypatch.setattr(ed, "check_memory", spy)
     ed.solve_dynamic(_dyn_input(out, extra={"ir_wmax": 12.0}))

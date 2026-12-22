@@ -81,22 +81,35 @@ def _extern_range_sentence(norb_phys):
             "per spin comes from \u03c3^z).".format(n=norb_phys, n2=2 * norb_phys))
 
 
-def _extern_index_error(file_name, index_1based, norb_phys):
+def _extern_normal_sentence(norb_phys):
+    return ("Extern uses physical orbital indices 1..{n} (the Geometry norb) "
+            "in every mode; remove or correct the rows and the header "
+            "orbital count.".format(n=norb_phys))
+
+
+def _extern_index_error(file_name, index_1based, norb_phys, spin_orbital=True):
+    rest = (_extern_range_sentence(norb_phys) if spin_orbital
+            else _extern_normal_sentence(norb_phys))
     return ValueError(
         "Extern file '{f}': orbital index {i} is outside 1..{n}. {rest}".format(
-            f=file_name, i=index_1based, n=norb_phys,
-            rest=_extern_range_sentence(norb_phys)))
+            f=file_name, i=index_1based, n=norb_phys, rest=rest))
 
 
-def _extern_header_error(file_name, declared_norb, norb_phys):
+def _extern_header_error(file_name, declared_norb, norb_phys, spin_orbital=True):
+    rest = (_extern_range_sentence(norb_phys) if spin_orbital
+            else _extern_normal_sentence(norb_phys))
     return ValueError(
         "Extern file '{f}': its header declares {d} orbitals, but norb_phys = "
         "{n}. {rest}".format(f=file_name, d=declared_norb, n=norb_phys,
-                             rest=_extern_range_sentence(norb_phys)))
+                             rest=rest))
 
 
-def check_extern_indices(table, norb_phys, file_name, declared_norb=None):
-    """Refuse a spin-orbital ``Extern`` table outside the physical orbitals.
+def check_extern_indices(table, norb_phys, file_name, declared_norb=None,
+                         spin_orbital=True):
+    """Refuse a ``Extern`` table outside the physical orbitals.
+
+    ``spin_orbital`` only selects the wording of the message (the check is
+    the same with and without ``enable_spin_orbital``, #303).
 
     In spin-orbital mode the Extern operator is
     ``H = sum H_ab(R) sigma^z_{ss'} c+_{a s} c_{b s'}``: the file is written
@@ -127,11 +140,13 @@ def check_extern_indices(table, norb_phys, file_name, declared_norb=None):
         index (1-based), and both index ranges.
     """
     if declared_norb is not None and int(declared_norb) != norb_phys:
-        raise _extern_header_error(file_name, int(declared_norb), norb_phys)
+        raise _extern_header_error(file_name, int(declared_norb), norb_phys,
+                                   spin_orbital)
     for (_irvec, orbvec), _v in table.items():
         for i in orbvec:
             if not 0 <= i < norb_phys:
-                raise _extern_index_error(file_name, i + 1, norb_phys)
+                raise _extern_index_error(file_name, i + 1, norb_phys,
+                                         spin_orbital)
 
 
 def validate_coeff_extern(raw):

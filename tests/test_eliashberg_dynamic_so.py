@@ -49,10 +49,11 @@ from hwave.solver.eliashberg import bond as sc_bond
 from hwave.solver.eliashberg import so_solve as sc_so
 from hwave.solver.eliashberg import io as sc_io
 from hwave.solver.eliashberg import eigen as sc_eigen
-from hwave.solver import backend, bubble, so_pairing
+from hwave.solver import bubble, so_pairing
 from hwave.solver.eliashberg import dynamic as dyn
 from hwave.solver.eliashberg import dynamic_so as dso
 from hwave.solver.so_pairing import so_pairing_vertex, so_pairing_vertex_parts
+from tests.gpu_requirement import skip_unless_gpu
 from tests.heavy_tests import heavy
 import tests.test_sc_spin_orbital as S
 import tests.test_so_pairing_ed as E
@@ -648,6 +649,33 @@ class TestLMRetry(_FlexFixture):
         lr = eigs(red, k=6, which="LR", return_eigenvectors=False, tol=1e-12)
         self._check(cap, out, float(lr.real.max()))
 
+    def test_seeded_run_reports_the_same_positive_leader(self):
+        """Issue #392: a seeded run (seed_eigenvector) gets the same
+        largest-real re-solve; the seed is only the ARPACK start vector and
+        does not select the eigenvalue. The seed is a negative which='LM'
+        eigenvector of this model, so ordering by its overlap would report a
+        negative leader."""
+        out = self._out("lm32ref")
+        ref = self._run32(out)
+        from scipy.sparse.linalg import eigs
+        red = ref["basis"].reduce(ref["A"])
+        lm_vals, lm_vecs = eigs(red, k=4, which="LM", tol=1e-12)
+        self.assertTrue(np.all(lm_vals.real < 0))
+        seed_gap = ref["basis"].to_full(lm_vecs[:, 0]).reshape(ref["basis"].shape)
+        z = dict(np.load(os.path.join(out, "gap_dynamic.npz")))
+        z["gap"] = seed_gap
+        seed_dir = self._out("lm32seed")
+        os.makedirs(seed_dir, exist_ok=True)
+        seed = os.path.join(seed_dir, "seed.npz")
+        np.savez(seed, **z)
+        out2 = self._out("lm32seeded")
+        inp = S._input(self.d, self.files, True,
+                       _dyn_eli(chi0q_mode="calc", num_eigenvalues=4,
+                                seed_eigenvector=seed),
+                       nmat=self.NMAT, out=out2)
+        cap = _run(inp)
+        self._check(cap, out2, ref["lam"])
+
     def test_retry_at_num_eigenvalues_dim_minus_one(self):
         """At num_eigenvalues = dim - 1 the dense branch used to keep only the
         dim - 1 largest-magnitude eigenpairs: spectrum [-10, -9, -8, +1]
@@ -769,9 +797,8 @@ class TestOutputs(_FlexFixture):
     def test_seed_continuation(self):
         """A spin-orbital gap_dynamic.npz seeds a spin-orbital run (the
         leading eigenpair is kept); it is refused by a non-spin-orbital run."""
-        # largest real part in both runs: a seeded run is never re-solved
-        # (as on the non-spin-orbital path), so an unshifted which='LM' set
-        # need not contain the seeded state here
+        # largest real part in both runs up front (a seeded run would get the
+        # same automatic re-solve otherwise, issue #392)
         out1 = self._out("s1")
         cap1 = _run(self._flex_input(out1, spectral_shift="auto"))
         seed = os.path.join(out1, "gap_dynamic.npz")
@@ -783,6 +810,58 @@ class TestOutputs(_FlexFixture):
             dyn._load_seed_gap({"seed_eigenvector": seed},
                                (S.ND, S.ND) + tuple(S.CELL) + (_NMAT_E2E,), False,
                                None, _NMAT_E2E)
+
+    def test_seed_role_is_logged(self):
+        """The spin-orbital dynamic solver says at INFO what a
+        seed_eigenvector does: only the ARPACK start vector (arnoldi),
+        ignored on the dense branch, ignored by the power iteration. No such
+        line without a seed."""
+        import logging
+        out1 = self._out("lg1")
+        cap1 = _run(self._flex_input(out1))
+        seed = os.path.join(out1, "gap_dynamic.npz")
+        dim = int(cap1["basis"].dim)
+        cases = (
+            ({"num_eigenvalues": 8}, "only as the ARPACK start vector"),
+            ({"num_eigenvalues": dim - 1}, "ignored on the dense branch"),
+            ({"solver_mode": "iteration"}, "ignores seed_eigenvector"))
+        for i, (kw, needle) in enumerate(cases):
+            for seeded in (True, False):
+                with self.subTest(needle=needle, seeded=seeded):
+                    extra = dict(kw, seed_eigenvector=seed) if seeded else kw
+                    with self.assertLogs("qlms.eliashberg_dynamic_so",
+                                         level=logging.INFO) as cm:
+                        sc.calc_eliashberg(self._flex_input(
+                            self._out("lg%d%d" % (i, seeded)), **extra))
+                    hit = any(needle in m for m in cm.output)
+                    self.assertIs(hit, seeded)
+
+    def test_seeded_run_without_retry_keeps_a_plain_label(self):
+        """Issue #392: a seeded run that needs no largest-real re-solve
+        writes the plain label -- "LM" unshifted, "LR" with a spectral_shift
+        -- with no "_seed_overlap" suffix, in eigenvalue.dat and
+        gap_dynamic.npz, and the unseeded run's value."""
+        # num_eigenvalues = 8: the which='LM' set of this fixture then holds
+        # the largest real part (at the default 6 it is re-solved, LR_retry)
+        K = 8
+        out1 = self._out("p1")
+        cap1 = _run(self._flex_input(out1, num_eigenvalues=K))
+        seed = os.path.join(out1, "gap_dynamic.npz")
+        with np.load(seed) as z:
+            self.assertEqual(str(z["eigenvalue_selection"]), "LM")
+        for shift, label in ((None, "LM"), ("auto", "LR")):
+            with self.subTest(spectral_shift=shift):
+                kw = {} if shift is None else {"spectral_shift": shift}
+                out = self._out("p2" + label)
+                cap = _run(self._flex_input(out, seed_eigenvector=seed,
+                                            num_eigenvalues=K, **kw))
+                txt = open(os.path.join(out, "eigenvalue.dat")).read()
+                self.assertIn("# eigenvalue_selection: {}\n".format(label), txt)
+                self.assertNotIn("_seed_overlap", txt)
+                with np.load(os.path.join(out, "gap_dynamic.npz")) as z:
+                    self.assertEqual(str(z["eigenvalue_selection"]), label)
+                self.assertAlmostEqual(cap["lam"], cap1["lam"],
+                                       delta=1e-8 * max(1.0, abs(cap1["lam"])))
 
     def test_seed_without_index_convention_is_refused(self):
         """A marked seed without the index_convention tag (an interleaved gap
@@ -1003,14 +1082,16 @@ class TestMemoryEstimate(unittest.TestCase):
         self.assertGreaterEqual(
             dso.estimate_memory_bytes(nd, Nk, nmat, "eigenvalue", 10, "flex"),
             2 * T_ + 16 * 25 * (n // 2))
-        # larger than the non-spin-orbital dynamic estimate at the same nd
-        self.assertGreater(need, dyn.estimate_memory_bytes(nd, Nk, nmat))
+        # at the same tensor size, below the on-site (non-spin-orbital)
+        # estimate: this path transforms the vertex slab by slab, the on-site
+        # one holds three full transform buffers (issue #393)
+        self.assertLess(need, dyn.estimate_memory_bytes(nd, Nk, nmat))
         with self.assertRaises(MemoryError):
             dso.check_memory(need, 1.0)
         dso.check_memory(need, 0)
 
 
-@unittest.skipUnless(backend.gpu_available(), "needs CuPy with a CUDA device")
+@skip_unless_gpu(reason="needs CuPy with a CUDA device")
 class TestGPU(unittest.TestCase):
     """The device operator equals the host one (matvec to 1e-12, leading
     eigenvalue), on the complex-SOC chain."""

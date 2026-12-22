@@ -17,7 +17,11 @@ physical orbital, except :data:`SU2_MIXED_6` (a 6x1x1 chain, two orbitals):
   invariant on mixed bonds; :data:`CHAIN_TRANSFER` -- the chain hopping of
   ``tests/test_sc_bond_pairing_oracle.py`` (one and two orbitals);
 * :data:`SU2_MIXED_6` -- the entry fixture of both: the two-orbital chain
-  (spin independent) with the :data:`SU2_MIXED` interaction.
+  (spin independent) with the :data:`SU2_MIXED` interaction;
+* :data:`BENCH_2ORB_PACKED` / :data:`BENCH_2ORB_DENSE` -- the large cases of
+  the device-memory rows and of the benchmark: two physical orbitals on a
+  16x16x1 mesh, B = 5 (S_z conserved / with spin-flip SOC);
+  :func:`bench_small` gives the 8x8x1 small cases of the benchmark.
 
 :func:`write_flex_case` writes the files of a fixture and returns the
 ``input_dict`` of a FLEX run at a fixed chemical potential (``so = False``
@@ -49,7 +53,8 @@ __all__ = ["V_CPH", "ZEEMAN_SZ_ALL", "SOC_ALL_TYPES_CPH", "ZEEMAN_EXTERN_ONSITE"
            "write_flex_case", "build_solver", "run_inputs", "RunResult", "run_input",
            "run_flex",
            "one_map", "converge",
-           "CONVERGE_PARAM", "write_sc_green"]
+           "CONVERGE_PARAM", "write_sc_green",
+           "BENCH_2ORB_PACKED", "BENCH_2ORB_DENSE", "bench_small"]
 
 
 def _nn_c(v):
@@ -166,6 +171,55 @@ def interaction_tables(fixture):
     ``{type: {((Rx, Ry, Rz), (a, b)): v}}`` (physical orbitals, 0-based)."""
     return {t: {(tuple(R), tuple(ab)): v for R, ab, v in rows}
             for t, rows in fixture.interactions}
+
+
+def _nn_ab(a, b, v):
+    """Nearest-neighbour rows ``(a, b) = v`` on +x and +y with their partners
+    ``(b, a) = conj(v)`` on -x and -y (physical orbitals, Hermitian-closed)."""
+    c = complex(v).conjugate() if isinstance(v, complex) else v
+    return (((1, 0, 0), (a, b), v), ((-1, 0, 0), (b, a), c),
+            ((0, 1, 0), (a, b), v), ((0, -1, 0), (b, a), c))
+
+
+#: the band of the benchmark fixtures (norb_phys = 2): t1 = -1, t2 = 0.25 on
+#: orbital 0 (``hopping``) and, spin diagonal in the interleaved index, a
+#: narrower orbital 1 (t1 = -0.8, on-site +0.3) with an inter-orbital
+#: nearest-neighbour hybridization 0.2
+_BENCH_TRANSFER = tuple(
+    [((0, 0, 0), (2 + s, 2 + s), 0.3) for s in (0, 1)]
+    + [(R, (2 + s, 2 + s), -0.8) for s in (0, 1)
+       for R in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))]
+    + [(R, (2 * a + s, 2 * b + s), 0.2) for s in (0, 1)
+       for R in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0)) for a, b in ((0, 1), (1, 0))])
+
+#: S_z-conserving interactions of the benchmark fixtures on the bonds 0, +-x,
+#: +-y (B = 5), intra- and inter-orbital, a complex PairHop included
+_BENCH_INTERACTIONS = (
+    ("CoulombIntra", (((0, 0, 0), (0, 0), 0.83), ((0, 0, 0), (1, 1), 0.7))),
+    ("CoulombInter", _nn(0.37) + _nn_ab(0, 1, 0.21)),
+    ("Hund", _nn_ab(0, 1, 0.26)),
+    ("Ising", _nn(0.11)),
+    ("Exchange", _nn_ab(0, 1, 0.15)),
+    ("PairHop", _nn_c(V_CPH)),
+)
+
+#: the benchmark / device-memory fixture of the S_z-packed layout: two
+#: physical orbitals (nd = 4) on a 16x16x1 mesh, B = 5 bond channels,
+#: spin-diagonal band, S_z-conserving interactions
+BENCH_2ORB_PACKED = F.EntryFixture("BENCH_2ORB_PACKED", (16, 16, 1), 2, F._HOPPING,
+                                   _BENCH_TRANSFER, (), 0.0, _BENCH_INTERACTIONS, 0.4)
+#: the same with the nearest-neighbour spin-flip SOC of ``SOC_ALL_TYPES`` on
+#: orbital 0 (the dense layout)
+BENCH_2ORB_DENSE = BENCH_2ORB_PACKED._replace(name="BENCH_2ORB_DENSE",
+                                              transfer=_BENCH_TRANSFER + F._SOC)
+
+
+def bench_small(layout):
+    """The small benchmark fixture of ``layout`` (``"packed"`` or
+    ``"dense"``): :data:`ZEEMAN_SZ_ALL` / ``SOC_ALL_TYPES`` on an 8x8x1
+    mesh."""
+    base = {"packed": ZEEMAN_SZ_ALL, "dense": F.SOC_ALL_TYPES}[layout]
+    return base._replace(name=base.name + "_8X8", shape=(8, 8, 1))
 
 
 #: the Matsubara count and the temperature of :func:`write_flex_case`

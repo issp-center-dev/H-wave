@@ -23,6 +23,7 @@ from hwave.solver.eliashberg.vertex import (
     _declarations_partner_closed,
     _compute_vertices,
     _build_vertex_sc_matrices,
+    _build_sc_matrices_all_q,
     _reject_reduced_flex_unsupported,
     _warn_reduced_flex_missing_components,
     _compute_vertices_flex)
@@ -41,6 +42,7 @@ from hwave.solver.eliashberg.config import (
     _coerce_run_beta,
     _coerce_g2_tail,
     _resolve_spin_orbital_flag,
+    canonicalize_shape_keys,
     _warn_if_g2_tail_outside_asymptotic_regime,
     _warn_if_g2_indefinite,
     _resolve_init_gap)
@@ -66,6 +68,8 @@ from hwave.solver.eliashberg.eigen import (
 from hwave.solver.eliashberg.io import (
     _refuse_so_green_file,
     _preflight_refuse_so_archives,
+    _archive_pair_space,
+    _require_vertex_in_pair_space,
     _load_chi0q,
     _calc_chi0q_internal,
     _chi0q_tensor_scheme,
@@ -258,6 +262,7 @@ class EliashbergRun:
     n_iter: Any = None
     iteration_spectral_shift: Any = None
     eigen_spectral_shift: Any = None
+    pair_space: Any = None
     iteration_info: Any = None
     so_basis: Any = None
     A_so: Any = None
@@ -269,6 +274,8 @@ class EliashbergRun:
     analysis_note: Any = None
     sector_eigenvalues: Any = None
     channel_found_flag: Any = None
+    #: the static RPA pole report of the FLEX archives (issue #397)
+    pole: Any = None
 
 
 def _read_mode_params(input_dict, spin_orbital_mode):
@@ -502,6 +509,10 @@ def _check_bond_and_archives(run):
     if not run.spin_orbital_mode and not run.use_bond_channels:
         # a spin-orbital archive is refused before any heavy work (#271)
         _preflight_refuse_so_archives(run.input_dict, run.chi0q_mode)
+        # a compact pair-space archive (#394) brings the site labels that
+        # split the locality of the interaction
+        run.input_dict, run.pair_space = _archive_pair_space(
+            run.input_dict, run.chi0q_mode, run.norb)
 
 
 def _prepare_band(run):
@@ -629,6 +640,11 @@ def _vertex_spin_orbital(run):
             run.epsilon_k, run.beta)
         gam = _so_rpa_vertex(run.input_dict, so_context=run.so_run.context)
         _check_so_flex_vertex(gam, chi_so, chi0_so, chi_path)
+        # issue #397: the static RPA pole of the FLEX run's final iterate
+        from hwave.solver.eliashberg.dynamic_so import _check_static_pole
+        run.pole = _check_static_pole(
+            chi0_so, gam, (run.Nx, run.Ny, run.Nz), "flex", archive=chi_path,
+            where="hwave_sc static spin-orbital (chi0q_mode = flex)")
         del chi0_so
         run.Vs_q = _so_static_vertex_from_chi(gam, chi_so, run.norb, (run.Nx, run.Ny, run.Nz))
         del chi_so, gam
@@ -716,10 +732,20 @@ def _vertex_flex(run):
     # each built its own full-grid pair).
     sc_mats = _build_vertex_sc_matrices(chi_convention, run.inter_k,
                                         run.norb, run.Nx, run.Ny, run.Nz)
+    _require_vertex_in_pair_space(sc_mats, run.pair_space,
+                                  "hwave_sc static (chi0q_mode = flex)")
     _warn_reduced_flex_missing_components(
         run.inter_k, run.norb, run.Nx, run.Ny, run.Nz, chi_convention,
         sc_matrices=(sc_mats if str(chi_convention).lower() == "kuroki"
                      else None))
+    # issue #397: the static RPA pole of the FLEX archives (their recorded
+    # keys preferred)
+    from hwave.solver.eliashberg.dynamic import check_archive_pole
+    from hwave.solver.eliashberg.io import _resolve_flex_paths
+    run.pole = check_archive_pole(
+        {"spin": chis, "charge": chic}, sc_mats, (run.Nx, run.Ny, run.Nz),
+        "hwave_sc static (chi0q_mode = flex, FLEX archives)",
+        archive_paths=_resolve_flex_paths(run.input_dict)[:2])
     run.Vs_q = _compute_vertices_flex(chis, chic, run.inter_k, run.norb, run.Nx, run.Ny, run.Nz,
                                   pairing_type=run.pairing_type,
                                   convention=chi_convention,
@@ -864,6 +890,12 @@ def _vertex_rpa(run):
         run.band = None
         run.static_index = 0
     else:
+        if run.pair_space is not None:
+            # a compact pair-space chi0q (#394): the vertex must stay on its
+            # pairs (checked before the archive is read)
+            _require_vertex_in_pair_space(
+                _build_sc_matrices_all_q(run.inter_k, run.norb, run.Nx, run.Ny, run.Nz),
+                run.pair_space, "hwave_sc static (chi0q_mode = load)")
         run.chi0q_raw, run.static_index = _load_chi0q(run.input_dict, norb=run.norb)
 
     # Step 8: Convert chi0q format; the frequency axis is last in the
@@ -1084,6 +1116,7 @@ def _eigenvalue_leg(run):
                 sigma_shift=run.eli_param.get("sigma_shift"),
                 spectral_shift=run.eigen_spectral_shift)
         else:
+            analysis_info = {}
             run.eigenvalues_eig, run.eigenvectors_eig = _solve_eigenvalue(
                 run.Vs_q, run.G2, run.norb, run.Nx, run.Ny, run.Nz,
                 num_eigenvalues=run.num_eigenvalues,
@@ -1091,6 +1124,7 @@ def _eigenvalue_leg(run):
                 sigma_shift=run.eli_param.get("sigma_shift"),
                 spectral_shift=run.eigen_spectral_shift,
                 operator=run.kernel_operator,
+                info_out=analysis_info,
             )
         # The kernel preserves parity; promote the eigenpairs whose gap has the
         # requested channel parity (singlet even / triplet odd). On the
@@ -1111,7 +1145,8 @@ def _eigenvalue_leg(run):
                 _channel_eigenpairs(run.eigenvalues_eig, run.eigenvectors_eig,
                                     op_static, (run.norb, run.norb, run.Nx, run.Ny, run.Nz),
                                     run.parity_channel, run.num_eigenvalues,
-                                    spectral_shift=run.eigen_spectral_shift)
+                                    spectral_shift=run.eigen_spectral_shift,
+                                    selection=analysis_info.get("selection"))
             run.channel_found_flag = bool(channel_found
                                       and run.analysis_note is not None)
             if not channel_found:
@@ -1316,8 +1351,13 @@ def _write_results(run):
             run.eigenvectors_eig,
             run.eigenvalue_match, run.kx_array, run.ky_array, run.kz_array,
             sz_residual=run.so_sz_residual, provenance_members=run.so_members,
-            eigen_converged=eigen_converged)
+            eigen_converged=eigen_converged, pole_report=run.pole)
         run.bond_provenance, so_weights, so_gap_comments = so_out
+    elif run.pole is not None and run.pole.past:
+        # issue #397: eigenvalue.dat only (gap.dat of this path has one
+        # column header and no comment lines)
+        run.bond_provenance = dict(run.bond_provenance or {})
+        run.bond_provenance.update(run.pole.text_members())
 
     _save_results(
         run.output_dir, run.sigma_result, run.eigenvalue_iter, run.eigenvalues_eig,
@@ -1620,6 +1660,24 @@ def _solve_so_bond_static(input_dict, *, so_run, cfg, epsilon_k, eli_param, norb
 
 
 
+def _canonicalize_interaction_table(input_dict):
+    """``input_dict`` with its ``[file.input.interaction]`` keys in their
+    canonical spelling (they are case-insensitive), so that every reader of
+    the table below sees one spelling. The ``input_dict -> file -> input``
+    spine is shallow-copied: the caller's dictionaries are not rewritten.
+    Two keys that differ only in case raise ValueError."""
+    from hwave.qlmsio.keys import canonicalize_interaction_keys
+    fin = (input_dict.get("file") or {}).get("input")
+    if not (isinstance(fin, dict) and "interaction" in fin):
+        return input_dict
+    fin = dict(fin)
+    fin["interaction"] = canonicalize_interaction_keys(fin["interaction"])
+    out = dict(input_dict)
+    out["file"] = dict(input_dict["file"])
+    out["file"]["input"] = fin
+    return out
+
+
 def calc_eliashberg(input_dict):
     """Main calculation orchestration for linearized Eliashberg equation.
 
@@ -1650,6 +1708,8 @@ def calc_eliashberg(input_dict):
     # spin-orbital gap equation; every combination it does not support is
     # refused here, before any file is read (check_so_config), and after the
     # interaction files are read (check_so_supported, _read_model).
+    input_dict = canonicalize_shape_keys(
+        _canonicalize_interaction_table(input_dict))
     spin_orbital_mode = _resolve_spin_orbital_flag(input_dict)
     if spin_orbital_mode:
         from hwave.solver import so_pairing

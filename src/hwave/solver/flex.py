@@ -17,9 +17,11 @@ from typing import Optional
 
 import contextlib
 import os
+import weakref
 import numpy as np
 from requests.structures import CaseInsensitiveDict
-from .base import ParamDict
+from .base import (ParamDict, check_scf_status_path, npz_path,
+                   scf_status_file_name, write_scf_status)
 
 try:
     from .perf import do_profile
@@ -49,6 +51,102 @@ from .spin_orbital import spinful_label as _spinful_label
 from .spin_orbital import spinful_one_body as _spinful_one_body
 from .spin_orbital import spinful_term as _spinful_term
 from . import flex_diagnostics as _diag
+from . import threaded as _threaded
+
+
+#: every FLEX solver that is still referenced somewhere in this process (a
+#: weak set: it never keeps one alive). ``resident_solver_bytes`` reads it to
+#: report how much host memory FLEX still holds when a pairing step starts
+#: (issue #393).
+_LIVE_SOLVERS = weakref.WeakSet()
+
+
+def _host_array_bytes(obj, seen, depth):
+    """Host bytes of the numpy arrays reachable from ``obj`` through plain
+    containers and hwave objects, each buffer counted once (``seen`` holds
+    the ids of the owning arrays already counted)."""
+    if isinstance(obj, np.ndarray):
+        owner = obj
+        while isinstance(owner.base, np.ndarray):
+            owner = owner.base
+        if id(owner) in seen:
+            return 0
+        seen.add(id(owner))
+        return int(owner.nbytes)
+    if depth <= 0:
+        return 0
+    if isinstance(obj, dict):
+        items = list(obj.values())
+    elif isinstance(obj, (list, tuple, set, frozenset)):
+        items = list(obj)
+    elif type(obj).__module__.startswith("hwave.") and hasattr(obj, "__dict__"):
+        if id(obj) in seen:
+            return 0
+        seen.add(id(obj))
+        items = list(vars(obj).values())
+    else:
+        return 0
+    return sum(_host_array_bytes(x, seen, depth - 1) for x in items)
+
+
+def resident_solver_bytes():
+    """Host bytes of the numpy arrays held by the FLEX solvers that are still
+    referenced in this process (0 when none is). A measurement of what is
+    alive now, not an estimate: ``hwave_tsweep`` drops its solver before the
+    Eliashberg step of a rung, so this is 0 there (issue #393)."""
+    seen = set()
+    total = 0
+    for solver in list(_LIVE_SOLVERS):
+        seen.add(id(solver))
+        total += sum(_host_array_bytes(v, seen, 4) for v in list(vars(solver).values()))
+    return total
+
+
+def _all_finite(arr):
+    """Whether every entry of ``arr`` is finite, evaluated on the array's own
+    module with ONE explicit device -> host copy of the flag (on numpy this
+    is ``np.all(np.isfinite(arr))``)."""
+    xp = _bk.array_module_of(arr)
+    return bool(_bk.to_host(xp.all(xp.isfinite(arr))))
+
+
+def _mu_closure_error(n_target, n_density, search_delta, what, label):
+    """The density-closure check of the Hartree-Fock FLEX: ``None`` when the
+    equal-time density ``n_density`` closes on ``n_target``, otherwise the
+    refusal message (``what`` names the search, ``label`` the count).
+
+    ``search_delta`` is N(mu) - n_target of the chemical-potential search's
+    own particle number at the mu it returned. The density and that number
+    are one evaluator, so the density must reproduce the search's signed
+    residual to ``1e-10 * max(1, |n_target|)``; a search residual that is
+    not finite or above ``1e-6 * max(1, |n_target|)`` is a search that did
+    not close and is refused. The residual itself is what the mu resolution
+    leaves: an intermediate iterate with a near-pole of G at a Matsubara
+    frequency (issue #400) had dN/dmu ~ 3e6 at the root, where a one-ulp
+    step of mu moves N by ~3e-9 and the search left 7.0e-9."""
+    scale = max(1.0, abs(n_target))
+    if not (np.isfinite(search_delta) and abs(search_delta) <= 1e-6 * scale):
+        return ("flex_hartree_fock: the {} did not close on {} = {:.12g} (its "
+                "particle number misses it by {:.3e} > {:.3e})".format(
+                    what, label, n_target, search_delta, 1e-6 * scale))
+    mismatch = abs((n_density - n_target) - search_delta)
+    if mismatch > 1e-10 * scale:
+        return ("flex_hartree_fock: the {} closed on {} = {:.12g} but the equal-time "
+                "density gives {:.12g} (residual {:.3e} > tolerance {:.3e}; the "
+                "search's own particle number misses it by {:.3e})".format(
+                    what, label, n_target, n_density, mismatch, 1e-10 * scale,
+                    search_delta))
+    return None
+
+
+def _small_matrix_blas(xp):
+    """The BLAS region of a stack of tiny matrices on the host: one BLAS
+    thread (``threaded.single_blas_thread``), since a multithreaded OpenBLAS
+    makes the per-matrix LAPACK calls several times slower (issue #391); a
+    no-op on the device path."""
+    if xp is np:
+        return _threaded.single_blas_thread()
+    return contextlib.nullcontext()
 
 
 def _eigvals_small(M):
@@ -223,6 +321,42 @@ def _scheme_stamp(solver):
     return stamp
 
 
+#: the version of the compact pair-space layout of the chi archives (#394)
+PAIR_SPACE_VERSION = 1
+
+
+def _pair_space_members(ps):
+    """The members that mark a chi archive as the pair-space block (#394):
+    the array of such an archive is ``(nmat, nvol, |P|, |P|)``, row ``i``
+    and column ``j`` being the orbital pairs ``pair_index[i]`` and
+    ``pair_index[j]`` of the ``acbd`` layout (the row pair is the first two
+    orbital legs, the column pair the last two). ``pair_site_labels`` are the
+    site labels of the (folded) orbitals that define the pair space. The
+    four-axis shape makes a reader of the six-axis ``acbd`` layout fail on
+    the shape instead of misreading the block."""
+    return {"chi_orbital_layout": "pairs",
+            "pair_index": np.asarray(ps.pairs, dtype=np.int64),
+            "pair_site_labels": np.asarray(ps.site_labels, dtype=np.int64),
+            "norb": np.int64(ps.norb),
+            "pair_space_version": np.int64(PAIR_SPACE_VERSION)}
+
+
+def _chi_full_flag(info_outputfile):
+    """``[file.output] chi_full`` (case-insensitive key; default false): write
+    the full ``acbd`` chi layout of a run on the same-site pair space
+    (#394). Two spellings of the key, or a value that is not a boolean, are
+    refused."""
+    if not info_outputfile:
+        return False
+    hits = [k for k in info_outputfile if str(k).lower() == "chi_full"]
+    if len(hits) > 1:
+        raise ValueError("[file.output] chi_full is given more than once ({})"
+                         .format(", ".join(map(str, hits))))
+    if not hits:
+        return False
+    return _bk.strict_bool(info_outputfile[hits[0]], "[file.output] chi_full")
+
+
 def _pair_transpose_into(out, v, no):
     """``out[..., (m mu), (n nu)] = v[..., (mu m), (nu n)]``: ``v`` ``(...,
     no^2, no^2)`` with the orbitals of BOTH pairs swapped, written into the
@@ -268,7 +402,7 @@ class FLEX(RPA):
         Logging configuration.
     info_mode : dict
         Calculation mode parameters. FLEX-specific parameters include:
-        - IterationMax: Maximum SCF iterations (default: 100)
+        - IterationMax: Maximum SCF iterations, an integer >= 0 (default: 100)
         - Mix: Mixing parameter for self-energy update (default: 0.2)
         - EPS: Convergence criterion exponent (default: 6, i.e., 1e-6)
     """
@@ -276,6 +410,7 @@ class FLEX(RPA):
     @do_profile
     def __init__(self, param_ham, info_log, info_mode, eliashberg_param=None):
         logger.debug(">>> FLEX.__init__")
+        _LIVE_SOLVERS.add(self)
 
         # Phase B (#181): the raw Phase B keys are parsed BEFORE the RPA
         # base runs (refusal precedence steps 1-3 of the spec), because the
@@ -289,6 +424,7 @@ class FLEX(RPA):
         # FLEX-specific parameters
         self._init_flex_param()
         self._install_phase_b_keys()
+        self._init_pair_space()
         self._install_pairing_controls(eliashberg_param)
 
     # ------------------------------------------------------------------
@@ -312,6 +448,16 @@ class FLEX(RPA):
     #: the admission of the spin-orbital bond FLEX (flex_so_bond.SOBondFlexAdmission);
     #: set by _phase_b_preflight
     _so_admission = None
+    #: gpu = true (#270): the prepared admission (flex_so_bond.SOBondFlexSetup),
+    #: the authoritative admission once the backend is known
+    #: (flex_so_bond.SOBondBackendAdmission) and the run members of a run
+    #: that computes on the device (empty otherwise); set by the solve
+    _so_setup = None
+    _so_backend = None
+    _so_run_members = None
+    #: the diagnostics of the last device map (flex_so_bond.SOBondMapDiagnostics;
+    #: None on the host); reset per solve
+    _so_map_diag = None
     #: the longitudinal_bond_output_layout request of the spin-orbital bond
     #: archive (None: unset); set by _install_phase_b_keys
     _so_output_layout = None
@@ -323,9 +469,21 @@ class FLEX(RPA):
     _so_fp_green_map = None
     _so_state_map = None
     _so_dyson_where = None
+    #: True only after a solve of THIS object completed: cleared at solve()
+    #: entry and set at its successful ends. The class default keeps objects
+    #: built with __new__ (no solve) and failed solves from writing the
+    #: convergence status file
+    _scf_record_valid = False
+    #: plain FLEX: |dSigma|/|Sigma| of the last step (NaN before any step)
+    scf_residual = float("nan")
     #: the subject of every refusal / notice of the spin-orbital bond FLEX
     _SO_BOND_HEAD = ("[mode] enable_spin_orbital = true with [mode.param] "
                      "longitudinal_bond_channels = true (FLEX)")
+    #: the INFO of longitudinal_bond_guard_exact on a spin-orbital bond run
+    #: that computes on the host (the key acts on the device dressing only)
+    _SO_GUARD_EXACT_INFO = _SO_BOND_HEAD + (
+        ": longitudinal_bond_guard_exact has no effect (the spin-orbital dressing decomposes "
+        "every block exactly).")
     _SO_BOND_LAYOUT_IGNORED = (
         "[mode.param] so_bond_layout is used only with enable_spin_orbital = true and "
         "longitudinal_bond_channels = true; ignored.")
@@ -434,6 +592,28 @@ class FLEX(RPA):
         return float(v)
 
     @staticmethod
+    def _parse_hf_double_counting(param, hf_on):
+        """``flex_hf_double_counting``: the double-counting scheme of the
+        Hartree-Fock term. A real scheme subtracts a reference that the
+        Hartree-Fock term alone defines, so it needs ``flex_hartree_fock``;
+        ``"none"`` (the default) is accepted either way."""
+        from hwave.solver import hf_double_counting as dcmod
+        if "flex_hf_double_counting" not in param:
+            return "none"
+        v = param["flex_hf_double_counting"]
+        if not isinstance(v, str) or v.strip().lower() not in dcmod.SCHEMES:
+            raise ValueError(
+                "[mode.param] flex_hf_double_counting must be one of {} "
+                "(case-insensitive), got {!r}".format(", ".join(dcmod.SCHEMES), v))
+        v = v.strip().lower()
+        if v != "none" and not hf_on:
+            raise ValueError(
+                "[mode.param] flex_hf_double_counting = {!r} corrects the "
+                "Hartree-Fock term: set flex_hartree_fock = true, or "
+                "flex_hf_double_counting = \"none\"".format(v))
+        return v
+
+    @staticmethod
     def _parse_guard_policy(param, active):
         """``flex_guard_policy`` (issue #199): ``"refuse"`` (the default) or
         ``"warn"``. Meaningful only while Phase B is active; otherwise a set
@@ -463,7 +643,7 @@ class FLEX(RPA):
         one warning."""
         import numbers
         param = ParamDict(info_mode.get("param", {}) or {})
-        out = {}
+        out = {"phase_b_ir": False}
         # step 1: types of the switches
         for key in FLEX._PHASE_B_SWITCHES:
             v = param.get(key, False)
@@ -479,6 +659,7 @@ class FLEX(RPA):
         # three attributes always exist with the documented defaults
         out["flex_hf_density_tol"] = FLEX._parse_guard_density_tol(param, hf_on)
         out["flex_guard_policy"] = FLEX._parse_guard_policy(param, active)
+        out["flex_hf_double_counting"] = FLEX._parse_hf_double_counting(param, hf_on)
         out["longitudinal_bond_cond_tol"] = FLEX._GUARD_BOND_COND_TOL
         # the in-process pairing selector is validated on EVERY path (the value
         # domain first, then the gate coupling), so that a stale or misspelled
@@ -503,6 +684,11 @@ class FLEX(RPA):
         out["so_output_layout"] = None
         if "so_bond_layout" in param and not so_gate:
             logger.warning(FLEX._SO_BOND_LAYOUT_IGNORED)
+        # validated on EVERY path (#381)
+        itmax = param.get("IterationMax", 100)
+        if isinstance(itmax, bool) or not isinstance(itmax, numbers.Integral) or int(itmax) < 0:
+            raise ValueError(
+                "[mode.param] IterationMax must be an integer >= 0, got {!r}".format(itmax))
         if not active:
             if stale:
                 logger.warning(
@@ -526,11 +712,6 @@ class FLEX(RPA):
                 "[mode.param] Nmat must be a positive even integer when flex_hartree_fock or "
                 "longitudinal_bond_channels is true (the static Matsubara slice is read at "
                 "Nmat//2), got {!r}".format(nmat))
-        itmax = param.get("IterationMax", 100)
-        if isinstance(itmax, bool) or not isinstance(itmax, numbers.Integral) or int(itmax) < 0:
-            raise ValueError(
-                "[mode.param] IterationMax must be an integer >= 0 when flex_hartree_fock or "
-                "longitudinal_bond_channels is true, got {!r}".format(itmax))
         if out["longitudinal_bond_pairing"] != "none" and int(itmax) < 1:
             # the pairing kernel is built from the LAST map's chibar; with no
             # map there is none (spec 7)
@@ -547,16 +728,18 @@ class FLEX(RPA):
                 "flex_hartree_fock / longitudinal_bond_channels require calc_scheme='general' "
                 "(or 'auto' resolving to it), got {!r}".format(scheme))
         basis = str(param.get("matsubara_basis", "uniform")).lower()
-        if basis != "uniform":
+        if basis not in ("uniform", "ir"):
             raise ValueError(
-                "[mode.param] matsubara_basis='{}' is not supported with flex_hartree_fock / "
-                "longitudinal_bond_channels (uniform Matsubara grid only; the IR fit of bond "
-                "susceptibilities is ill-conditioned)".format(basis))
-        sub = param.get("SubShape", None)
-        if sub is not None and tuple(int(x) for x in sub) != (1, 1, 1):
+                "[mode.param] matsubara_basis must be 'uniform' or 'ir', got '{}'".format(basis))
+        sub = FLEX._folding_subshape(param)
+        if basis == "ir":
+            FLEX._check_phase_b_ir_scope(info_mode, param, gate_on, sub)
+        out["phase_b_ir"] = basis == "ir"
+        if sub is not None:
             raise ValueError(
                 "[mode.param] a sublattice (SubShape={}) is not supported with flex_hartree_fock / "
-                "longitudinal_bond_channels; run with SubShape=[1,1,1]".format(list(sub)))
+                "longitudinal_bond_channels; run with SubShape = [1, 1, 1] (as many entries "
+                "as CellShape)".format(sub))
         # step 3: gate-HF coupling
         if gate_on and not hf_on:
             raise ValueError(
@@ -671,9 +854,7 @@ class FLEX(RPA):
                 "memory) or \"device\" (always in device memory; refused when it does not fit "
                 "or when the GPU backend is not active), got {!r}".format(bs))
         out["longitudinal_bond_store"] = bs.strip().lower()
-        # the spin-orbital bond FLEX refuses the device store itself (host
-        # only), so its refusal is the one shown, not "needs gpu = true"
-        if (out["longitudinal_bond_store"] == "device" and not so_gate
+        if (out["longitudinal_bond_store"] == "device"
                 and not _bk.as_bool(param.get("gpu", False))):
             raise ValueError(
                 "[mode.param] longitudinal_bond_store = \"device\" needs gpu = true (the bond "
@@ -692,6 +873,52 @@ class FLEX(RPA):
         if so_gate:
             FLEX._parse_so_bond_keys(param, out)
         return out
+
+    #: the head of every refusal of the Hartree-Fock FLEX on the IR basis
+    _PHASE_B_IR_HEAD = ("[mode.param] matsubara_basis = 'ir' with flex_hartree_fock = true "
+                        "runs the spin-free general FLEX without the bond "
+                        "channels only")
+
+    @staticmethod
+    def _folding_subshape(param):
+        """The sublattice of the raw ``[mode.param]`` table as a string for
+        the refusals, or None when the lattice is not folded. An omitted
+        ``SubShape`` is resolved as ``Lattice`` resolves it, to ``CellShape``
+        (issue #427). It only tells a folded shape from an unfolded one;
+        whether the shape is valid is checked by ``Lattice``."""
+        written = "SubShape" in param
+        sub = param.get("SubShape" if written else "CellShape", None)
+        sub = list(sub) if isinstance(sub, (list, tuple)) else [sub]
+        if all(n is None or n == 1 for n in sub):
+            return None
+        return str(sub) if written else "{}, the default CellShape: the key is omitted".format(sub)
+
+    @staticmethod
+    def _check_phase_b_ir_scope(info_mode, param, gate_on, sub):
+        """The scope of the Hartree-Fock FLEX on the IR basis (issue #400),
+        on the raw ``[mode]`` table: the bond gate, spin-orbital mode, a
+        sublattice and the GPU backend are refused, each by name. A
+        spin-resolved Transfer is refused in :meth:`_install_phase_b_keys`
+        and a spin-free Extern in :meth:`_phase_b_preflight` (both need the
+        interaction input)."""
+        H = FLEX._PHASE_B_IR_HEAD
+        if gate_on:
+            raise ValueError(
+                H + "; it does not support longitudinal_bond_channels = true (the IR fit of "
+                "the bond susceptibilities is ill-conditioned). Use matsubara_basis = "
+                "'uniform' for the bond-resolved FLEX.")
+        if FLEX._so_flag(info_mode):
+            raise ValueError(
+                H + "; it does not support [mode] enable_spin_orbital = true. Use "
+                "matsubara_basis = 'uniform' for the spin-orbital FLEX.")
+        if sub is not None:
+            raise ValueError(
+                H + "; it does not support a sublattice (SubShape={}). Run with "
+                "SubShape = [1, 1, 1] (as many entries as CellShape).".format(sub))
+        if _bk.as_bool(param.get("gpu", False)):
+            raise ValueError(
+                H + "; it does not run on the GPU backend in this version (gpu = true). "
+                "Remove gpu or set it to false.")
 
     def _bond_memory_cap_parsed_elsewhere(self):
         """The spin-orbital bond FLEX keeps the raw memory cap (validated by
@@ -727,19 +954,17 @@ class FLEX(RPA):
             raise ValueError(
                 H + " does not run the in-process pairing in this version (it arrives in a "
                 "later version); remove longitudinal_bond_pairing.")
-        if out["longitudinal_bond_store"] == "device":
-            raise ValueError(
-                H + " runs on the host only in this version (the device store arrives in a "
-                "later version); set longitudinal_bond_store = \"host\" or \"auto\", or "
-                "remove it.")
         if out["longitudinal_bond_guard_freqs"] == "static":
             raise ValueError(
-                H + " guards every bosonic frequency (the spin-orbital dressing decomposes "
-                "every block exactly); remove longitudinal_bond_guard_freqs or set it to "
-                "\"all\".")
-        if "longitudinal_bond_guard_exact" in param:
-            logger.info(H + ": longitudinal_bond_guard_exact has no effect (the spin-orbital "
-                        "dressing decomposes every block exactly).")
+                H + " guards every bosonic frequency (exactly on the host, with the "
+                "conditioning interval on the device); remove longitudinal_bond_guard_freqs or "
+                "set it to \"all\".")
+        # longitudinal_bond_guard_exact acts on the device only: said here
+        # without gpu = true; with it, at the solve entry when the run
+        # computes on the host (FLEX._so_bond_backend_admission)
+        out["so_guard_exact_set"] = "longitudinal_bond_guard_exact" in param
+        if out["so_guard_exact_set"] and not _bk.as_bool(param.get("gpu", False)):
+            logger.info(FLEX._SO_GUARD_EXACT_INFO)
         if "so_bond_layout" in param:
             v = param["so_bond_layout"]
             if isinstance(v, str) and v.strip().lower() in so_bond.LAYOUT_KEY_VALUES:
@@ -772,6 +997,9 @@ class FLEX(RPA):
         self.flex_hf_density_tol = raw["flex_hf_density_tol"]
         self.longitudinal_bond_cond_tol = raw["longitudinal_bond_cond_tol"]
         self.flex_guard_policy = raw["flex_guard_policy"]
+        #: the Hartree-Fock double-counting scheme ("none" or a scheme of
+        #: hf_double_counting.SCHEMES), set on every FLEX instance
+        self.flex_hf_double_counting = raw["flex_hf_double_counting"]
         #: transient guard violations tolerated under flex_guard_policy =
         #: "warn" in THIS run (reset at solve entry)
         self.flex_guard_violations = 0
@@ -782,6 +1010,14 @@ class FLEX(RPA):
                 "calc_scheme='general'; calc_scheme='auto' resolved to {!r} for this "
                 "interaction set -- set calc_scheme = \"general\" explicitly".format(
                     self.calc_scheme))
+        #: True when the Phase B loop runs on the IR basis (issue #400)
+        self._phase_b_ir = bool(self._phase_b_active and raw.get("phase_b_ir", False))
+        if self._phase_b_ir and self._so_spinful:
+            # a spin-resolved (9-column) Transfer takes the spinful route
+            # without enable_spin_orbital (#323); the pre-parser cannot see it
+            raise ValueError(
+                FLEX._PHASE_B_IR_HEAD + "; it does not support {}. Use matsubara_basis = "
+                "'uniform' for the spinful FLEX.".format(_spinful_term(self.ham_info)))
         if self._phase_b_active:
             logger.info("    flex_hartree_fock = {}".format(self.flex_hartree_fock))
             logger.info("    longitudinal_bond_channels (FLEX) = {}".format(
@@ -881,7 +1117,10 @@ class FLEX(RPA):
             delta_h = h_mod[:, 0, :, 0, :] - h0_bare
         # step 5: seed file semantics
         static = np.zeros((nb, 1, nvol, norb, norb), dtype=np.complex128)
-        fluct = np.zeros(tuple(expected_shape), dtype=np.complex128)
+        # the fluctuation seed of a split archive, else zero: on the IR basis
+        # (#400) the zero is allocated on the nodes by _phase_b_ir_fluct_seed,
+        # never on the uniform (nb, Nmat, nvol, n, n) grid
+        fluct = None
         if env is not None:
             if env.marker == "split":
                 if delta_h is not None:
@@ -890,7 +1129,18 @@ class FLEX(RPA):
                         "(trans_mod/green_init) is also given; remove trans_mod/green_init "
                         "when resuming from a Phase B sigma archive, or fold the mean field "
                         "into the archive's sigma_static with hwave_sigma_split".format(env.file_name))
-                static, fluct = flex_hf.validate_split_seed(env, expected_shape)
+                ir_meta = getattr(env, "ir_meta", None)
+                seed_shape = tuple(expected_shape)
+                if ir_meta is not None:
+                    # an IR-native split archive (#400): sigma_fluct on the
+                    # writer's fermionic nodes; read_init admitted it only on
+                    # an IR run, which regrids it onto its own nodes
+                    # (_phase_b_ir_fluct_seed)
+                    seed_shape = (nb, int(np.asarray(ir_meta["freq_n"]).size), nvol,
+                                  norb, norb)
+                static, fluct = flex_hf.validate_split_seed(env, seed_shape)
+                self._phase_b_seed_source = ("ir_native", ir_meta) if ir_meta is not None \
+                    else ("uniform", None)
                 if getattr(self, "longitudinal_bond_half_grid", False):
                     # issue #223: the half grid rebuilds nu < 0 from
                     # chibar(-i nu) = chibar(i nu)^dagger, which needs
@@ -904,7 +1154,9 @@ class FLEX(RPA):
                             "relative deviation is {:.3e} (tolerance {:.0e}); use a seed from a "
                             "converged run or set longitudinal_bond_half_grid = false.".format(
                                 env.file_name, dev, FLEX._HALF_GRID_SEED_TOL))
-                diag = flex_hf.split_tail_diagnostic(fluct, nmat)
+                # (the outer-window diagnostic reads a uniform grid)
+                diag = (flex_hf.split_tail_diagnostic(fluct, nmat) if ir_meta is None
+                        else None)
                 if diag is not None and diag[0] > 0.1 and diag[1] > 1e-8:
                     logger.warning(
                         "sigma_init '{}': sigma_fluct carries a frequency-independent "
@@ -921,6 +1173,8 @@ class FLEX(RPA):
                     "or --uhfk-trans-mod ...)".format(env.file_name, env.marker, env.file_name))
         elif delta_h is not None:
             static[:, 0] = delta_h[None]
+        if fluct is None and not getattr(self, "_phase_b_ir", False):
+            fluct = np.zeros(tuple(expected_shape), dtype=np.complex128)
         # checkpoint 4b: the assembled static seed
         if not np.all(np.isfinite(static)):
             raise _hf.NonFiniteError("the assembled static self-energy seed is not finite")
@@ -947,9 +1201,9 @@ class FLEX(RPA):
         "local"``). Without the bond channels it takes on-site interactions
         only (checked in :meth:`_validate_phase_b_interactions`); with
         ``longitudinal_bond_channels = true`` it is the spin-orbital
-        bond-resolved FLEX of #270 (``self._so_bond``, host only: a GPU
-        request is ignored with a WARNING, ``gpu_required`` refused),
-        admitted by :meth:`_phase_b_preflight`. The bond-resolved FLEX is
+        bond-resolved FLEX of #270 (``self._so_bond``), admitted by
+        :meth:`_phase_b_preflight` (with ``gpu = true``: once the backend is
+        known, :meth:`_so_bond_backend_admission`). The bond-resolved FLEX is
         built from the spin-orbital entry context, so a spin-resolved
         Transfer is refused with the bond channels."""
         g = "{} (FLEX)".format(_spinful_label(self.ham_info))
@@ -972,16 +1226,8 @@ class FLEX(RPA):
                     g + " does not support longitudinal_bond_channels (the bond-resolved "
                     "spinful FLEX is available with [mode] enable_spin_orbital = true "
                     "only).")
-            # the spin-orbital bond FLEX (#270): host only in this version
+            # the spin-orbital bond FLEX (#270)
             H = FLEX._SO_BOND_HEAD
-            if self.gpu_required:
-                raise ValueError(
-                    H + " runs on the host only in this version (the device path arrives in "
-                    "a later version); remove gpu_required or set it to false.")
-            if self.use_gpu:
-                logger.warning(H + " runs on the host only in this version; gpu = true is "
-                               "ignored for this run.")
-                self.use_gpu = False
             if raw["flex_guard_policy"] == "warn":
                 logger.warning(
                     H + ": flex_guard_policy = \"warn\" relaxes the density guard only; the "
@@ -991,9 +1237,133 @@ class FLEX(RPA):
         self._so_spinful = True
         self._keep_spinful = True
 
+    #: the same-site pair space of the general scheme (#394); None means all
+    #: norb**2 pairs. Final after :meth:`_resolve_pair_space`.
+    _pair_space = None
+    #: the second-order factor pack restricted to the pair space (#394)
+    _pair_factors = None
+    #: the pair transpose of the pair space as a flat (n*n,) permutation
+    _pair_tperm = None
+    #: the index arrays of :meth:`_sigma_contract_pairs`, on the array module
+    #: of the solve; see :meth:`_pair_sigma_blocks`. Solve-scoped.
+    _pair_sigma_index = None
+    #: ``[file.output] chi_full`` (#394): rebuild and write the full chi
+    #: layout after a restricted solve. Read from the ``[file.output]``
+    #: mapping by :meth:`check_output_paths`, which ``hwave.qlms.run`` calls
+    #: before the solve.
+    chi_full = False
+    #: the in-memory contract of the chi results (#394). None: the chi
+    #: results (``green_info["chi0q"]``, ``["chiq_s"]``, ``["chiq_c"]``, and
+    #: ``self.chi_s`` / ``self.chi_c``) have the full orbital-pair layout.
+    #: A :class:`~hwave.solver.pair_space.PairSpace`: they are the compact
+    #: ``(nmat, nvol, |P|, |P|)`` blocks on its pairs (a restricted solve
+    #: without ``chi_full``); nothing outside ``P x P`` is held, and nothing
+    #: is zero-padded. Set by every solve.
+    chi_pair_space = None
+
+    def _init_pair_space(self):
+        """``self._pair_space`` from ``flex_pair_space``: the same-site pairs
+        of the general scheme, or None (spin-orbital, bond gate, reduced
+        scheme, ``"full"``, or when every pair is on one site). Runs after
+        the Phase B keys are installed because the bond gate is read there.
+        Each solve settles it in :meth:`_resolve_pair_space`."""
+        self._pair_space = None
+        if (self.flex_pair_space == "full" or self._so_spinful
+                or getattr(self, "enable_spin_orbital", False)
+                or getattr(self, "longitudinal_bond_channels", False)
+                or self.calc_scheme == "reduced"):
+            return
+        from hwave.solver.pair_space import build_pair_space
+        ps = build_pair_space(self.ham_info, self.lattice, self.norb)
+        if not ps.is_full:
+            self._pair_space = ps
+
+    def _resolve_pair_space(self):
+        """Settle the pair space of this solve (#394): build the full S/C
+        matrices, check that they and the second-order factors live in
+        ``P x P`` and cache their restrictions. When some entry reaches a
+        pair outside ``P`` the solve falls back to all ``norb**2`` pairs with
+        a WARNING; nothing is ever truncated. A no-op when no restriction
+        applies, so that path is exactly the full one."""
+        ps = self._pair_space
+        if ps is None:
+            return
+        from hwave.solver import pair_space as _psm
+        from hwave.solver import second_order as _so
+        cache = self._myo_sc_cache
+        if cache is not None and cache[0].shape[-1] == ps.n:
+            return                      # already resolved in this solve
+        Us, Uc = cache if cache is not None else self._build_myo_sc_cache()
+        factors = self._second_order_factors
+        fp = None
+        ok = bool(_psm.support_within(Us, ps)) and bool(_psm.support_within(Uc, ps))
+        if ok and factors is not None:
+            fp = _so.restrict_factors(factors, ps)
+            ok = fp is not None
+        if not ok:
+            logger.warning(
+                "general FLEX: the interaction reaches pairs outside the same-site set; "
+                "solving on all {} orbital pairs instead of {}".format(ps.norb ** 2, ps.n))
+            self._pair_space = None
+            self._pair_factors = None
+            self._pair_tperm = None
+            return
+        self._myo_sc_cache = (np.ascontiguousarray(_psm.restrict(Us, ps)),
+                              np.ascontiguousarray(_psm.restrict(Uc, ps)))
+        self._pair_factors = fp
+        t = _psm.pair_transpose_index(ps)
+        self._pair_tperm = (t[:, None] * ps.n + t[None, :]).reshape(-1)
+        logger.info("general FLEX: pair space restricted to {} of {} pairs (same-site)"
+                    .format(ps.n, ps.norb ** 2))
+
+    def _chi0_pairs(self):
+        """The ``pairs=`` argument of the general bubble: the pair rows of
+        the pair space, or None (all pairs)."""
+        if self._pair_space is None or not self._flex_general:
+            return None
+        return self._pair_space.pairs
+
+    def _active_second_order_factors(self):
+        """The host factor pack the general solve uses: the restricted one
+        on the pair space, the full one otherwise."""
+        if self._pair_space is not None and self._pair_factors is not None:
+            return self._pair_factors
+        return self._second_order_factors
+
+    def _rebuild_full_chi(self, green_scf, green0_tail, beta, chi0_p, chi_s_p, chi_c_p):
+        """The full-layout ``(chi0q, chi_s, chi_c)`` of a restricted solve
+        (#394), from the full bubble of the Green function the last
+        restricted bubble was built from and the channel solutions on ``P``
+        (:func:`hwave.solver.pair_space.rebuild_full_chi`; spin ``H = -Us``,
+        charge ``H = +Uc``, as in :meth:`_solve_channels_general`). The
+        ``P x P`` blocks are those of the restricted solve. Runs only under
+        ``[file.output] chi_full``; otherwise the full bubble is never
+        computed."""
+        from hwave.solver import pair_space as _psm
+        ps = self._pair_space
+        if self.use_ir:
+            chi0 = self._calc_chi0q_general_ir(green_scf, beta)
+        else:
+            chi0 = self._calc_chi0q(green_scf, green0_tail, beta)
+        assert chi0.shape[0] == 1
+        chi0 = chi0[0]
+        xp = _bk.array_module_of(chi0)
+        Us, Uc = self._myo_sc_cache
+        chi_s = _psm.rebuild_full_chi(chi0, chi_s_p, xp.asarray(Us), ps, -1.0)
+        chi_c = _psm.rebuild_full_chi(chi0, chi_c_p, xp.asarray(Uc), ps, +1.0)
+        n2 = ps.norb * ps.norb
+        flat = xp.asarray(ps.flat)
+        c0 = chi0.reshape(chi0.shape[0], chi0.shape[1], n2, n2)
+        c0[:, :, flat[:, None], flat[None, :]] = chi0_p
+        return c0.reshape(chi0.shape), chi_s, chi_c
+
     def _init_flex_param(self):
         """Initialize FLEX-specific parameters."""
         logger.debug(">>> FLEX._init_flex_param")
+
+        from hwave.solver.pair_space import resolve_mode as _pair_space_mode
+        self.flex_pair_space = _pair_space_mode(
+            self.param_mod.get("flex_pair_space", "auto"))
 
         # #167: FLEX has no transverse channel, so ring+ladder is invalid
         # for every scheme that reaches FLEX's own logic -- rejected here as
@@ -1198,6 +1568,40 @@ class FLEX(RPA):
         logger.info("    calc_scheme     = {} ({})".format(
             self.calc_scheme, self._scheme_resolution))
 
+    def _fft_workers_text(self):
+        """``fft_workers`` for the log, resolved by the rule the solver uses
+        (:func:`hwave.solver.threaded.resolve_scipy_workers`, SciPy's: ``-k``
+        is ``cpu_count + 1 - k``); ``0`` is shown as serial."""
+        from hwave.solver.threaded import resolve_scipy_workers
+        fw = int(self.fft_workers)          # validated when the config was read
+        if fw >= 1:
+            return str(fw)
+        if fw == 0:
+            return "0 (serial)"
+        return "{} (from {})".format(resolve_scipy_workers(fw), fw)
+
+    def _log_cpu_threads(self, gpu_active):
+        """One INFO line with the CPU thread settings of the run, which are
+        easy to miss on a large job (issue #391): ``fft_workers`` resolved as
+        scipy.fft resolves it and the configured upper bound of the RPA solve
+        pool (``HWAVE_RPA_THREADS``). On the GPU the RPA pool is unused; the
+        bond channels still run their exact conditioning decompositions on
+        the host with ``fft_workers`` threads."""
+        if gpu_active:
+            if getattr(self, "longitudinal_bond_channels", False):
+                logger.info("    CPU threads: HWAVE_RPA_THREADS is unused (the solve runs "
+                            "on the GPU); fft_workers = {} sets the threads of the "
+                            "host-side bond conditioning guard".format(
+                                self._fft_workers_text()))
+            else:
+                logger.info("    CPU threads: fft_workers and HWAVE_RPA_THREADS are unused "
+                            "(the solve runs on the GPU)")
+            return
+        from hwave.solver.rpa import rpa_solve_workers
+        logger.info("    CPU threads: fft_workers = {}, RPA solve pool: up to {} workers "
+                    "(used when ndx >= 16 and nmat*nvol*ndx^2 >= 10^6)".format(
+                        self._fft_workers_text(), rpa_solve_workers()))
+
     def _resolve_flex_auto_scheme(self):
         """Constructor-time FLEX auto resolution (#167): general iff any
         declared type has flex_forcing.
@@ -1351,8 +1755,14 @@ class FLEX(RPA):
                     "sigma_init file '{}' carries an unknown sigma_convention {!r} "
                     "(accepted: \"split\", \"total\", or no marker)".format(file_name, env.marker))
             if env.marker == "split" and not getattr(self, "_phase_b_active", False):
-                logger.info("sigma_init '{}' is a split archive; without flex_hartree_fock "
-                            "its total sigma is used as the one seed".format(file_name))
+                if getattr(self, "use_ir", False):
+                    logger.info("sigma_init '{}' is a split archive; without flex_hartree_fock "
+                                "its total sigma seeds the run: on the IR basis sigma_static "
+                                "is carried as is and only sigma_fluct is refitted onto the "
+                                "nodes".format(file_name))
+                else:
+                    logger.info("sigma_init '{}' is a split archive; without flex_hartree_fock "
+                                "its total sigma is used as the one seed".format(file_name))
             if str(getattr(self, "calc_scheme", "")).lower() == "general":
                 # The provenance pair is refused when this version cannot
                 # interpret it: a member that is not ONE canonical value (the
@@ -1490,6 +1900,8 @@ class FLEX(RPA):
         # _inflate_chi0q_and_ham_general is emitted once per solve, not
         # once per object.
         self._myo_sc_cache = None
+        # the layout of this solve's chi results (#394), set at its end
+        self.chi_pair_space = None
         # The device mirror of the second-order factors is solve-scoped too:
         # _solve_impl builds it on the GPU path only, and it is dropped here
         # on normal completion AND after an exception, so a reused or
@@ -1500,6 +1912,10 @@ class FLEX(RPA):
         # (tests/test_flex_analytical.py::TestSolveHostRestoreIsSingleSourced)
         # and _second_order_device is FLEX-only state. The host pack
         # (_second_order_factors) is untouched and stays authoritative.
+        # The convergence record is solve-scoped: set again only when this
+        # solve completes, so a failed solve writes no status file
+        self._scf_record_valid = False
+        self._onsite_pole = None
         try:
             if getattr(self, "_phase_b_active", False):
                 self._path_to_output = path_to_output
@@ -1515,9 +1931,11 @@ class FLEX(RPA):
             return self._solve_restoring_host_attrs(green_info, path_to_output)
         finally:
             self._second_order_device = None
+            self._pair_sigma_index = None
             # the log-only iteration record is solve-scoped (issue #282)
             self._scf_monitor = None
             self._stoner_last = None
+            self._stoner_inputs = None
             # the spin-orbital vertex is solve-scoped too (it may be a device
             # array of Nvol (2 norb)^4 entries)
             self._so_vertex = None
@@ -1550,6 +1968,9 @@ class FLEX(RPA):
         self.sigma_hermitian_removed_max = 0.0
         self.sigma_seed_hermitian_deviation = None
         self.sigma_final_hermitian_deviation = None
+        # the causality check of the final self-energy (issue #433); None
+        # until a map has run
+        self.sigma_max_im_eigenvalue = None
 
         beta = 1.0 / self.T
         nvol = self.lattice.nvol
@@ -1611,6 +2032,10 @@ class FLEX(RPA):
 
         self.mu = mu
 
+        # the pair space of the general scheme (#394): settled before any
+        # array moves to the device and before the first bubble
+        self._resolve_pair_space()
+
         # GPU (CuPy) execution: resolve the backend once, then move the SCF
         # loop's working arrays to the device. The eigendecomposition of H0 and
         # the initial mu search above stay on the host; from here on every
@@ -1624,6 +2049,15 @@ class FLEX(RPA):
         # the backend this solve actually runs on, for the bond provenance
         # members (the output block has no gpu_active of its own)
         self._bond_xp_name = "cupy" if gpu_active else "numpy"
+        if self._so_bond and self.use_gpu:
+            # the spin-orbital bond FLEX (#270): the one authoritative
+            # admission, before any array of the solve moves to the device;
+            # it may choose the host (then the solve runs on numpy)
+            xp = self._so_bond_backend_admission(xp)
+            if xp is np:
+                gpu_active = False
+                self._bond_xp_name = "numpy"
+        self._log_cpu_threads(gpu_active)
         if gpu_active:
             logger.info("FLEX: GPU backend active (CuPy); moving H0 "
                         "eigenpairs and interaction to the device.")
@@ -1637,7 +2071,10 @@ class FLEX(RPA):
             nfreq_f = self._ir_axF.n_freq if self.use_ir else nmat
             nfreq_b = self._ir_axB.n_freq if self.use_ir else nmat
             green_elems = nblk0 * nfreq_f * nvol * nd0**2
-            if self._flex_general:
+            if self._flex_general and self._pair_space is not None:
+                # the same-site pair space (#394): (n x n) per (freq, q)
+                vertex_elems = nfreq_b * nvol * self._pair_space.n**2
+            elif self._flex_general:
                 vertex_elems = nfreq_b * nvol * nd0**4
             else:
                 inflated_nd = (
@@ -1645,8 +2082,11 @@ class FLEX(RPA):
                 )
                 vertex_elems = nfreq_b * nvol * inflated_nd**2
             resident_bytes = max(green_elems, vertex_elems) * 16
-            _bk.warn_if_device_memory_short(
-                5 * resident_bytes, logger, label="the FLEX SCF loop")
+            if not self._so_bond:
+                # the spin-orbital bond FLEX admitted its own device rows
+                # against the device reading (_so_bond_backend_admission)
+                _bk.warn_if_device_memory_short(
+                    5 * resident_bytes, logger, label="the FLEX SCF loop")
             self.H0_eigenvalue = xp.asarray(self.H0_eigenvalue)
             self.H0_eigenvector = xp.asarray(self.H0_eigenvector)
             # Per-solve device mirror of the second-order factors (spec
@@ -1656,7 +2096,8 @@ class FLEX(RPA):
             # for why it is not in the shared _solve_restoring_host_attrs).
             if self._second_order_factors is not None:
                 from hwave.solver.second_order import SecondOrderFactors
-                f = self._second_order_factors
+                # the pack of this solve: restricted on the pair space (#394)
+                f = self._active_second_order_factors()
                 self._second_order_device = SecondOrderFactors(
                     norb=f.norb, nd=f.nd, nvol=f.nvol, triples=f.triples,
                     A_on=tuple(xp.asarray(a) for a in f.A_on),
@@ -1664,7 +2105,8 @@ class FLEX(RPA):
                     vpair=None if f.vpair is None else xp.asarray(f.vpair),
                     nbytes=f.nbytes, off_triples=f.off_triples,
                     A_off=None if f.A_off is None else tuple(xp.asarray(a) for a in f.A_off),
-                    B_off=None if f.B_off is None else tuple(xp.asarray(b) for b in f.B_off))
+                    B_off=None if f.B_off is None else tuple(xp.asarray(b) for b in f.B_off),
+                    pair_flat=f.pair_flat)
 
         # Step 2: Compute bare Green's function G0(k, iwn)
         if self.use_ir:
@@ -1732,9 +2174,8 @@ class FLEX(RPA):
                         "the file is inconsistent or from a different "
                         "k-mesh. Regenerate sigma_init at this CellShape."
                         .format(sigma_init.shape, expected_native))
-                seed = self._ir_sigma_init_native(
-                    np.array(sigma_init, dtype=np.complex128, copy=True),
-                    seed_ir_meta, beta)
+                seed = self._ir_native_total_seed(
+                    sigma_init, green_info.get("sigma_init_envelope"), seed_ir_meta, beta)
             else:
                 if sigma_init.shape != expected_uniform:
                     raise ValueError(
@@ -1743,9 +2184,11 @@ class FLEX(RPA):
                         "the same k-mesh and Matsubara grid. Regenerate "
                         "sigma_init at this Nmat/CellShape.".format(
                             sigma_init.shape, expected_uniform))
-                seed = np.array(sigma_init, dtype=np.complex128, copy=True)
                 if self.use_ir:
-                    seed = self._ir_sigma_init(seed)
+                    seed = self._ir_uniform_total_seed(
+                        sigma_init, green_info.get("sigma_init_envelope"))
+                else:
+                    seed = np.array(sigma_init, dtype=np.complex128, copy=True)
             # xp.asarray moves the (host-loaded) seed to the device under GPU
             # execution; on numpy it is a plain cast.
             if seed is None:
@@ -1768,6 +2211,10 @@ class FLEX(RPA):
         diff = float("inf")
         converged = False
         n_iter_done = 0
+        # the convergence record of this solve (the status file)
+        self.scf_converged = False
+        self.scf_iterations = 0
+        self.scf_residual = float("nan")
         mixer = (_AndersonMixer(self.mix, self.anderson_depth)
                  if self.mixing_scheme == "anderson" else None)
         # log-only record of the iteration (issue #282): Stoner factor lines
@@ -1775,6 +2222,9 @@ class FLEX(RPA):
         self._scf_monitor = _diag.ScfMonitor(logger)
         for iteration in range(self.max_iter):
             logger.info("FLEX iteration {}/{}".format(iteration + 1, self.max_iter))
+            # set again by this iteration's Stoner factors: a stale bubble
+            # must not stand for the final iterate (issue #397)
+            self._stoner_inputs = None
 
             # Re-solve mu so the DRESSED G reproduces the target particle
             # number: as Sigma grows the frozen non-interacting mu no longer
@@ -1802,11 +2252,13 @@ class FLEX(RPA):
             # density-density shortcut; general needs the full rank-6 bubble.
             if self.use_ir:
                 if self._flex_general:
-                    chi0q_raw = self._calc_chi0q_general_ir(green_scf, beta)
+                    chi0q_raw = self._calc_chi0q_general_ir(
+                        green_scf, beta, pairs=self._chi0_pairs())
                 else:
                     chi0q_raw = self._calc_chi0q_ir(green_scf, beta)
             else:
-                chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta)
+                chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta,
+                                             pairs=self._chi0_pairs())
 
             # Remove spin block dimension
             if self.spin_mode in ["spin-free", "spinful"]:
@@ -1849,6 +2301,7 @@ class FLEX(RPA):
                 last=diff < self.eps or iteration + 1 == self.max_iter)
 
             n_iter_done = iteration + 1
+            self.scf_residual = float(diff)
             if mixer is not None:
                 sigma = mixer.step(sigma, sigma_new)
             else:
@@ -1869,6 +2322,10 @@ class FLEX(RPA):
 
         if self.max_iter > 0:
             self._log_sigma_projection_summary(sigma)
+            # before the IR densification: on the sampling nodes
+            self._check_final_causality(sigma)
+            # the static RPA pole of the final iterate (issue #397)
+            self._check_final_onsite_pole()
 
         # SCF outcome, for programmatic consumers (sweeps, tests, mixer
         # comparisons)
@@ -1882,7 +2339,8 @@ class FLEX(RPA):
                 self.H0_eigenvalue = _bk.to_host(self.H0_eigenvalue)
                 self.H0_eigenvector = _bk.to_host(self.H0_eigenvector)
             logger.warning("FLEX IterationMax=0: no SCF step performed; "
-                           "no results stored.")
+                           "no result other than the convergence status is written.")
+            self._scf_record_valid = True
             return
 
         # Final-output consistency: during the loop green_kw was built from the
@@ -1916,6 +2374,23 @@ class FLEX(RPA):
         # frequency axis is densified back onto the run's uniform Nmat grid
         # so the output files keep their exact format (design OQ-1) and the
         # Stage-1 dynamic Eliashberg loader works unchanged.
+        compact = self._chi0_pairs() is not None and not self.chi_full
+        if self._chi0_pairs() is not None and self.chi_full:
+            # the restricted solve (#394) under chi_full: the P blocks are
+            # kept (on the output frequency axis) and the full layout is
+            # rebuilt exactly from the full bubble of the last iterate's
+            # Green function. Without chi_full the results stay the P blocks
+            # (chi_pair_space below) and no full bubble is computed.
+            chi0q_p, chi_s_p, chi_c_p = chi0q_out, chi_s, chi_c
+            chi0q_out, chi_s, chi_c = self._rebuild_full_chi(
+                green_scf, green0_tail, beta, chi0q_p, chi_s_p, chi_c_p)
+            if self.use_ir and self.write_densified:
+                chi0q_p, chi_s_p, chi_c_p = (self._ir_densify_chi(x, self._ir_axB)
+                                             for x in (chi0q_p, chi_s_p, chi_c_p))
+            self._chi0q_p = _bk.to_host(chi0q_p)
+            self._chi_s = _bk.to_host(chi_s_p)
+            self._chi_c = _bk.to_host(chi_c_p)
+            del chi0q_p, chi_s_p, chi_c_p
         if self.use_ir and self.write_densified:
             axF, axB = self._ir_axF, self._ir_axB
             sigma = self._ir_densify(sigma, axF, 1)
@@ -1936,6 +2411,9 @@ class FLEX(RPA):
         self.green_kw = green_kw
         self.chi_s = chi_s
         self.chi_c = chi_c
+        if compact:
+            self.chi_pair_space = self._pair_space
+            self._chi0q_p, self._chi_s, self._chi_c = chi0q_out, chi_s, chi_c
 
         # Store in green_info for output
         green_info["chi0q"] = chi0q_out
@@ -1945,6 +2423,7 @@ class FLEX(RPA):
         green_info["green"] = green_kw
         green_info["physics"] = physics
 
+        self._scf_record_valid = True
         logger.info("End FLEX calculations")
 
     # ------------------------------------------------------------------
@@ -1959,6 +2438,9 @@ class FLEX(RPA):
     # ------------------------------------------------------------------
     _iteration_hook = None      # test-only callback (spec G0)
     _phase_tracer = None        # test-only per-phase context factory (spec 3.6)
+    _hf_dc = None               # hf_double_counting.DoubleCounting of the solve, or None
+    _phase_b_seed_given = False  # a split sigma_init or a mean field seeds the solve
+    _phase_b_seed_dc = None     # the double-counting record of that sigma_init, or None
     _info_outputfile = None     # [file.output] mapping stored by validate_output_paths
     _path_to_output = None
 
@@ -1994,15 +2476,29 @@ class FLEX(RPA):
                      "_bond_xp_name", "_bond_mirror_guarded", "_bond_store_resident",
                      "_bond_est_host_store", "_bond_transfer_estimate",
                      "_bond_guard_exact_total", "_bond_guard_exact_max", "_bond_guard_blocks",
-                     "_bond_pole", "_bond_pole_final", "_phase_b_seed", "_hf_tables"):
+                     "_bond_pole", "_bond_pole_final", "_phase_b_seed", "_phase_b_seed_source",
+                     "_hf_tables"):
             if hasattr(self, attr):
                 delattr(self, attr)
+        # the on-site pole check of the final iterate (issue #397; class
+        # defaults None)
+        self._onsite_pole = None
+        self._stoner_inputs = None
+        # the double-counting reference of the last solve and of its seed
+        # (class defaults)
+        self._hf_dc = None
+        self._phase_b_seed_given = False
+        self._phase_b_seed_dc = None
         # the spin-orbital bond admission and its per-solve state (class
         # defaults None)
         self._so_admission = None
+        self._so_setup = None
+        self._so_backend = None
+        self._so_run_members = {}
         self._so_fp_green_map = None
         self._so_state_map = None
         self._so_dyson_where = None
+        self._so_map_diag = None
         self.scf_converged = False
         self.scf_iterations = 0
         self.scf_sigma_residual = float("nan")
@@ -2048,8 +2544,23 @@ class FLEX(RPA):
         return {"flex_second_order": np.array(self.flex_second_order, dtype="<U8"),
                 "flex_second_order_schema": np.int64(1)}
 
+    def _phase_b_equal_time_density(self, green_kw, heff, mu, beta, shape, *, sym_tol):
+        """The equal-time density of the Hartree-Fock FLEX: on the uniform
+        grid :func:`~hwave.solver.hartree_fock.equal_time_density`, on the
+        IR nodes (#400) :func:`~hwave.solver.hartree_fock.equal_time_density_ir`
+        (whose particle number the IR chemical-potential search uses, see
+        :meth:`_number_from_eigs_ir_ref`)."""
+        from hwave.solver import hartree_fock as _hf
+        if getattr(self, "_phase_b_ir", False):
+            return _hf.equal_time_density_ir(_bk.to_host(green_kw), self._ir_axF, heff, mu,
+                                             beta, shape, sym_tol=sym_tol)
+        return _hf.equal_time_density(_bk.to_host(green_kw), heff, mu, beta, shape,
+                                      sym_tol=sym_tol)
+
     def _phase_b_density_and_hf(self, green_kw, static, mu, beta, Ncond_target, iteration=None):
-        """rho, the density-closure check and Sigma_HF for one map.
+        """rho, the density-closure check and Sigma_HF for one map; with
+        ``flex_hf_double_counting`` on, Sigma_HF is returned with the
+        reference Sigma_HF[rho0] already subtracted.
 
         The Hermitian symmetry of the equal-time density is refused at
         ``flex_hf_density_tol`` under ``flex_guard_policy = "refuse"``; under
@@ -2058,12 +2569,12 @@ class FLEX(RPA):
         before the projected density is used anyway (GitHub issue #199).
         The density-closure check against the target is NOT part of the
         policy: an unclosed chemical-potential search still ends the run."""
-        from hwave.solver import flex_hf, hartree_fock as _hf
+        from hwave.solver import hartree_fock as _hf
         shape = tuple(int(x) for x in self.lattice.shape)
         heff = _hf.heff_eigenpairs(np.asarray(self.H0_k)[0], np.asarray(static)[0, 0])
         warn = self.flex_guard_policy == "warn"
-        dens = _hf.equal_time_density(_bk.to_host(green_kw), heff, mu, beta, shape,
-                                      sym_tol=None if warn else self.flex_hf_density_tol)
+        dens = self._phase_b_equal_time_density(
+            green_kw, heff, mu, beta, shape, sym_tol=None if warn else self.flex_hf_density_tol)
         if warn and dens.hermitian_deviation > self.flex_hf_density_tol:
             logger.warning(
                 "FLEX iteration %s: the equal-time density violates rho_ab(r) = "
@@ -2074,21 +2585,59 @@ class FLEX(RPA):
         if self.calc_mu:
             # spin-free: one spin's count against N/2; spin-orbital: the trace
             # runs over both spins, so the total against N
-            dev = abs(dens.n_per_spin - Ncond_target)
-            if dev > 1e-10 * max(1.0, abs(Ncond_target)):
-                raise ValueError(
-                    "flex_hartree_fock: the chemical potential search closed on "
-                    "{} = {:.12g} but the equal-time density gives {:.12g} "
-                    "(residual {:.3e} > tolerance {:.3e})".format(
-                        "N" if self._so_spinful else "N/2",
-                        Ncond_target, dens.n_per_spin, dev,
-                        1e-10 * max(1.0, abs(Ncond_target))))
+            err = _mu_closure_error(Ncond_target, dens.n_per_spin, self._mu_search_delta,
+                                    "chemical potential search",
+                                    "N" if self._so_spinful else "N/2")
+            if err is not None:
+                raise ValueError(err)
+        sigma_hf = self._phase_b_hf_map(dens.rho_r, shape)[None, None]
+        if self._hf_dc is not None:
+            sigma_hf = sigma_hf - self._hf_dc.sigma
+        return dens, sigma_hf, heff
+
+    def _phase_b_rereference_seed(self, static):
+        """The static part of the seed measured from this run's
+        double-counting reference: ``static + old - new``, with ``old`` the
+        reference recorded in the ``sigma_init`` file and ``new`` this run's
+        (zero where there is none; a mean field has no record). A run without
+        a seed keeps its zero. ``static`` is not modified; it is returned as
+        it is when the two references are equal."""
+        old, new = self._phase_b_seed_dc, self._hf_dc
+        if not self._phase_b_seed_given or (old is None and new is None):
+            return static
+        shift = (0.0 if old is None else old.sigma) - (0.0 if new is None else new.sigma)
+        if not np.any(shift):
+            return static
+        logger.info("seed: static part re-referenced from double counting '%s' to '%s'",
+                    "none" if old is None else old.scheme,
+                    "none" if new is None else new.scheme)
+        return static + shift
+
+    def _phase_b_hf_map(self, rho_r, shape):
+        """``Sigma_HF(k)`` ``(nvol, n, n)`` of the real-space density
+        ``rho_r`` (one spin, or the full spin-orbital density)."""
+        from hwave.solver import flex_hf
         if self._so_spinful:
-            sigma_hf = flex_hf.hf_map_spin_orbital(dens.rho_r, self._hf_tables, shape,
-                                                   self.norb)
-        else:
-            sigma_hf = flex_hf.hf_map(dens.rho_r, self._hf_tables, shape, self.norb)
-        return dens, sigma_hf[None, None], heff
+            return flex_hf.hf_map_spin_orbital(rho_r, self._hf_tables, shape, self.norb)
+        return flex_hf.hf_map(rho_r, self._hf_tables, shape, self.norb)
+
+    def _phase_b_double_counting(self, Ncond_target, shape):
+        """The double-counting reference of this solve
+        (``flex_hf_double_counting``), ``None`` for ``"none"``:
+        ``Sigma_HF[rho0]`` of the T = 0 density of the bare band ``H0_k``, at
+        the run's own electron count, or at the configured chemical potential
+        when ``calc_mu`` is false."""
+        from hwave.solver import hf_double_counting
+        dc = hf_double_counting.build(
+            self.flex_hf_double_counting, np.asarray(self.H0_k)[0], shape,
+            lambda rho_r: self._phase_b_hf_map(rho_r, shape),
+            n_target=Ncond_target if self.calc_mu else None,
+            mu=None if self.calc_mu else self.mu_value)
+        if dc is not None:
+            logger.info("flex_hf_double_counting = %s: T = 0 reference mu0 = %.10g, "
+                        "N0 = %.10g, max|Sigma_HF[rho0]| = %.6g",
+                        dc.scheme, dc.mu0, dc.n0, float(np.max(np.abs(dc.sigma))))
+        return dc
 
     def _phase_b_preflight(self, green_info):
         """Refusal precedence steps 4-7 (spec 4.1): the copied mean-field
@@ -2104,13 +2653,23 @@ class FLEX(RPA):
         # the spin-orbital band adds Extern itself (_calc_epsilon_k,
         # sigma^z H_ab(k), issue #88); only the spin-free Phase B refuses it
         if self.ham_info.ham_extern_q is not None and not self._so_spinful:
+            if getattr(self, "_phase_b_ir", False):
+                raise ValueError(
+                    FLEX._PHASE_B_IR_HEAD + "; it does not support an external field "
+                    "(Extern, a spin-diagonal H0), as flex_hartree_fock = true does not on "
+                    "any Matsubara basis.")
             raise ValueError("flex_hartree_fock=true does not support an external field "
                              "(spin-diagonal H0)")
         if self._so_spinful:
             self._phase_b_seed = self._spin_orbital_seed(green_info, expected)
         else:
             self._phase_b_seed = self._assemble_static_seed(green_info, expected)
+            env = green_info.get("sigma_init_envelope")
+            self._phase_b_seed_given = (env is not None or "trans_mod" in green_info
+                                        or "green_init" in green_info)
+            self._phase_b_seed_dc = None if env is None else env.hf_dc
         split = self._validate_phase_b_interactions()
+        self._refuse_complex_hf_coefficients("flex_hartree_fock = true")
         self._hf_tables = flex_hf.build_flex_hf_tables(self.ham_info.param_ham, norb, shape)
         if self._so_bond:
             self._so_admission = self._so_bond_preflight(split)
@@ -2142,7 +2701,13 @@ class FLEX(RPA):
         """The admission of the spin-orbital bond FLEX (#270): its notices
         and :func:`hwave.solver.flex_so_bond.admit_so_bond_flex` (the one
         memory authority of the run; the non-spin-orbital estimate is not
-        made). Returns the :class:`~hwave.solver.flex_so_bond.SOBondFlexAdmission`."""
+        made). Returns the :class:`~hwave.solver.flex_so_bond.SOBondFlexAdmission`.
+
+        With ``gpu = true`` the admission waits for the backend: only
+        :func:`hwave.solver.flex_so_bond.prepare_so_bond_flex` runs here (kept
+        as ``self._so_setup``; nothing is refused on the plan rows) and
+        ``None`` is returned; :meth:`_so_bond_backend_admission` makes the
+        admission once the backend is known."""
         from hwave.solver import flex_so_bond
         logger.info("longitudinal_bond_channels with enable_spin_orbital: bond channels of "
                     "the single spinful channel; 'longitudinal' is historical")
@@ -2153,7 +2718,7 @@ class FLEX(RPA):
         transfer, extern = self._so_band_tables()[:2]
         n_types = sum(1 for t in (getattr(self._hf_tables, "inter_table", {}) or {}).values()
                       if t is not None)
-        adm = flex_so_bond.admit_so_bond_flex(
+        kw = dict(
             compiled=self.ham_info.so_context.compiled, transfer=transfer, extern=extern,
             cell=np.asarray(self.ham_info.param_ham["Geometry"]["rvec"]),
             shape=tuple(int(x) for x in self.lattice.shape), nmat=self.nmat,
@@ -2163,9 +2728,99 @@ class FLEX(RPA):
             mixing=self.mixing_scheme, n_types=n_types, log=logger,
             output_full=self.longitudinal_bond_output_full,
             output_layout=self._so_output_layout, max_iter=self.max_iter)
+        if self.use_gpu:
+            self._so_setup = flex_so_bond.prepare_so_bond_flex(**kw)
+            logger.info(flex_so_bond.T_PROVISIONAL)
+            adm = None
+        else:
+            adm = flex_so_bond.admit_so_bond_flex(**kw)
         logger.info("bond store: W is written over chibar in place (no later reader of "
                     "chibar; chibar_w archive: none)")
         return adm
+
+    def _so_bond_backend_admission(self, xp):
+        """The authoritative admission of a spin-orbital bond FLEX run with
+        ``gpu = true`` (#270), right after the backend is resolved and before
+        any array of the solve moves to the device:
+        :func:`hwave.solver.flex_so_bond.admit_so_bond_flex_backend` on the
+        prepared setup. ``xp`` is the backend's module.
+
+        * numpy (the GPU request fell back): today's host admission;
+          ``longitudinal_bond_store = "device"`` is refused first;
+        * CuPy: the cupy pool's free blocks are handed back to the driver,
+          the device memory is read once (kept as the admission's snapshot)
+          and the placement and batch are chosen against it.
+
+        Sets ``self._so_backend`` and ``self._so_admission``. Returns the
+        module the solve computes on: numpy when the admission chose the
+        host (the caller then switches the backend before any transfer).
+        A run that computes on the host says that
+        ``longitudinal_bond_guard_exact`` has no effect when it was set."""
+        from hwave.solver import flex_so_bond
+        setup = self._so_setup
+        request = self.longitudinal_bond_store
+        # the guard always runs on the device here; device_guard=False (the
+        # exact gather of every guarded block on the host, guard_method
+        # "svd") is an internal option of admit_so_bond_flex_backend and the
+        # map, kept for tests and not reachable from an input
+        kw = dict(store_request=request, freq_batch=self.longitudinal_bond_freq_batch,
+                  device_guard=True, log=logger, gpu_required=bool(self.gpu_required))
+        if xp is np:
+            if request == "device":
+                raise ValueError(flex_so_bond.T_STORE_DEVICE_NUMPY)
+            backend = flex_so_bond.admit_so_bond_flex_backend(
+                setup, compute="host", device_available=None, **kw)
+        else:
+            _bk.free_device_pool()
+            backend = flex_so_bond.admit_so_bond_flex_backend(
+                setup, compute="device", device_available=_bk.device_available_bytes(), **kw)
+        self._so_backend = backend
+        self._so_admission = backend.admission
+        if backend.compute == "host":
+            if self._phase_b_raw.get("so_guard_exact_set", False):
+                logger.info(FLEX._SO_GUARD_EXACT_INFO)
+            return np
+        return xp
+
+    def _so_bond_open_store(self, xp):
+        """The bond store of a spin-orbital bond run that computes on the
+        device (#270): ``so_bond.open_store`` of the admitting plan on the
+        compute module ``xp`` (its staged host copies threaded).
+
+        An out-of-memory error while a DEVICE store is allocated happens
+        before any arithmetic. Under ``longitudinal_bond_store = "device"``
+        it is logged and re-raised. Under ``"auto"``, in this order: (1) the
+        store has rolled back its partial slots; (2) the cupy pool's free
+        blocks go back to the driver; (3)
+        :func:`hwave.solver.flex_so_bond.readmit_host_store_after_oom`
+        rebuilds the host-store plan against the admission's device snapshot
+        and checks that the device has room now (refusing otherwise); (4)
+        the host store is allocated; (5) a WARNING says so. The run then
+        uses the new admission (its plan and batch)."""
+        from hwave.solver import flex_so_bond, so_bond
+        backend = self._so_backend
+        adm = backend.admission
+        try:
+            return so_bond.open_store(adm.plan, adm.sector_map, xp=xp, copy_workers=None)
+        except _bk.oom_error_types() as exc:
+            if backend.placement != "device":
+                raise
+            if self.longitudinal_bond_store == "device":
+                logger.error("longitudinal_bond_store = \"device\": allocating the "
+                             "spin-orbital bond store on the device failed (device pool used "
+                             "%.3f GiB): %s; use longitudinal_bond_store = \"auto\" (the host "
+                             "store when the device store cannot be allocated) or \"host\".",
+                             _bk.device_pool_used_bytes() / 2.0 ** 30, exc)
+                raise
+            _bk.free_device_pool()
+            new = flex_so_bond.readmit_host_store_after_oom(backend, self._so_setup, log=logger,
+                                                            exc=exc)
+            store = so_bond.open_store(new.admission.plan, new.admission.sector_map, xp=np,
+                                       copy_workers=None)
+            self._so_backend = new
+            self._so_admission = new.admission
+            logger.warning(flex_so_bond.T_OOM_FALLBACK.format(exc=exc))
+            return store
 
     def _validate_phase_b_interactions(self):
         """Interaction admissibility shared by flex_hartree_fock and the
@@ -2686,15 +3341,26 @@ class FLEX(RPA):
         from hwave.solver import flex_bond, hartree_fock as _hf
         from hwave.solver.flex_mixing import (SplitState, StackedAndersonMixer,
                                               linear_mix_pair, residuals, PassCounter)
+        # the loop on the fermionic IR nodes (#400): the fluctuation part
+        # and the Green function live on the nodes, the static part is
+        # frequency-independent
+        ir = bool(getattr(self, "_phase_b_ir", False))
         nvol, nmat, norb = self.lattice.nvol, self.nmat, self.norb
         nd = norb * norb
         shape = tuple(int(x) for x in self.lattice.shape)
         # the density trace counts one spin (spin-free) or both (spin-orbital)
         nspin_count = 1.0 if self._so_spinful else 2.0
+        self._hf_dc = self._phase_b_double_counting(Ncond_target, shape)
         static0, fluct0 = self._phase_b_seed
+        static0 = self._phase_b_rereference_seed(static0)
+        if ir:
+            # the fluctuation seed moves onto this run's nodes; the static
+            # seed is frequency independent and is carried as is
+            fluct0 = self._phase_b_ir_fluct_seed(fluct0, beta)
         state = SplitState(static=np.array(static0, copy=True), fluct=np.array(fluct0, copy=True))
         del static0, fluct0
         del self._phase_b_seed            # the working state owns the seed from here on (spec 3.6)
+        self._phase_b_seed_given, self._phase_b_seed_dc = False, None
         if np.any(state.static != 0) or np.any(state.fluct != 0):
             logger.info("FLEX: warm-starting the Phase B loop from the seed")
             state = self._project_sigma_seed(state)
@@ -2725,6 +3391,7 @@ class FLEX(RPA):
         converged = False
         n_iter_done = 0
         chi0q_out = chi_s = chi_c = None
+        last_green_scf = None        # the restricted bubble's G of the last map (#394)
         # the conditioning guard's exact-decomposition counts (issue #197):
         # summed and maxed over every map of the whole run
         self._bond_guard_exact_total = 0
@@ -2740,10 +3407,33 @@ class FLEX(RPA):
             # the block store and the vertex context below are not yet
             # allocated. A no-op on the numpy backend.
             self._bond_device_admission(xp)
+        # the spin-orbital bond FLEX on the device (#270): the device context
+        # of Gamma_B and the tail (None on the host)
+        so_ctx = None
         with contextlib.ExitStack() as stack:
             store = dev = None
             gamma_b = chi_bufs = None
-            if so_gate:
+            if so_gate and xp is not np:
+                # the store of the admitting plan (its out-of-memory fallback
+                # may rebuild the admission), then the device context of
+                # Gamma_B and the tail; the context is released AFTER the
+                # store (its release drops the device index arrays the store
+                # shares), so its release is registered first
+                from hwave.solver import flex_so_bond, so_bond
+                ctx_box = []
+                stack.callback(lambda: ctx_box and ctx_box[0].release())
+                store = stack.enter_context(self._so_bond_open_store(xp))
+                adm = self._so_admission
+                so_ctx = flex_so_bond.SOBondDeviceContext(
+                    xp, so_bond.so_bond_vertex(self.ham_info.so_context.compiled, adm.topo,
+                                               shape, plan=adm.plan),
+                    green0_tail=self.green0_tail)
+                ctx_box.append(so_ctx)
+                P = adm.plan.nd * adm.plan.nd
+                chi_bufs = (np.empty((nmat, nvol, P, P), dtype=np.complex128),
+                            np.empty((nmat, nvol, P, P), dtype=np.complex128))
+                self._so_device_run_start(xp)
+            elif so_gate:
                 # the store of the admitting plan (released with this scope),
                 # the vertex Gamma_B (a local of this method, not an
                 # attribute: dropped when the method returns) and the two
@@ -2793,6 +3483,7 @@ class FLEX(RPA):
                 chi0q_out = chi_s = chi_c = None
                 self._bond_last = None
                 self._stoner_last = None
+                self._stoner_inputs = None
                 if so_gate:
                     self._so_dyson_where = "iteration {}".format(iteration + 1)
                 with self._traced("green_mu"):
@@ -2805,7 +3496,7 @@ class FLEX(RPA):
                                                  .format(iteration + 1))
                     green_kw = self._calc_dressed_green(beta, mu, sigma)
                     del sigma
-                    if not np.all(np.isfinite(green_kw)):
+                    if not _all_finite(green_kw):
                         raise _hf.NonFiniteError("non-finite Green function at iteration {}"
                                                  .format(iteration + 1))
                 with self._traced("density_hf"):
@@ -2820,7 +3511,14 @@ class FLEX(RPA):
                     map_density = float(dens.n_per_spin)
                     del dens
                 green_scf = green_kw - green_tail_w if green_tail_w is not None else green_kw
-                if so_gate:
+                if so_gate and so_ctx is not None:
+                    chi0q_out, chi_s, sigma_fluct = self._phase_b_so_bond_map(
+                        store, so_ctx, green_kw, green_scf, beta,
+                        chi0_out=chi_bufs[0], chi_out=chi_bufs[1],
+                        guard_exact=self._bond_guard_exact_for_map(
+                            iteration + 1, counter.count, counter.needed))
+                    chi_c = None
+                elif so_gate:
                     chi0q_out, chi_s, sigma_fluct = self._phase_b_so_bond_map(
                         store, gamma_b, green_kw, green_scf, beta,
                         chi0_out=chi_bufs[0], chi_out=chi_bufs[1])
@@ -2831,7 +3529,16 @@ class FLEX(RPA):
                         guard_exact=self._bond_guard_exact_for_map(
                             iteration + 1, counter.count, counter.needed))
                 else:
-                    chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta)
+                    if ir:
+                        chi0q_raw = self._calc_chi0q_general_ir(green_scf, beta,
+                                                                pairs=self._chi0_pairs())
+                    else:
+                        chi0q_raw = self._calc_chi0q(green_scf, green0_tail, beta,
+                                                     pairs=self._chi0_pairs())
+                    if self._chi0_pairs() is not None and self.chi_full:
+                        # the full chi of the last map is rebuilt from it
+                        # under chi_full (#394)
+                        last_green_scf = green_scf
                     assert chi0q_raw.shape[0] == 1
                     chi0q_raw = chi0q_raw[0]
                     if self._so_spinful:
@@ -2840,7 +3547,11 @@ class FLEX(RPA):
                     else:
                         chi0q_out, v_eff, chi_s, chi_c = \
                             self._flex_compute_veff_general(chi0q_raw, ham_orig)
-                    sigma_fluct = self._calc_self_energy_general(green_kw, v_eff, beta)
+                    if ir:
+                        sigma_fluct = self._calc_self_energy_general_ir(green_kw, v_eff, beta)
+                        self._ir_coeff_decay_check(sigma_fluct, label="sigma_fluct")
+                    else:
+                        sigma_fluct = self._calc_self_energy_general(green_kw, v_eff, beta)
                     del v_eff
                 del green_scf
                 new_state = SplitState(static=_bk.to_host(sigma_hf),
@@ -2852,9 +3563,11 @@ class FLEX(RPA):
                             name, iteration + 1))
                 with self._traced("convergence"):
                     g_new = self._calc_dressed_green(beta, mu, xp.asarray(new_state.total()))
-                    if not np.all(np.isfinite(g_new)):
+                    if not _all_finite(g_new):
                         raise _hf.NonFiniteError("non-finite Green function of the new "
                                                  "self-energy at iteration {}".format(iteration + 1))
+                    # on the IR basis the nodes are weighted evenly, so EPS
+                    # does not mean what it means on the uniform grid
                     res_sigma, res_g, res_comp = residuals(state, new_state, _bk.to_host(green_kw),
                                                            _bk.to_host(g_new))
                     del g_new
@@ -2862,8 +3575,10 @@ class FLEX(RPA):
                         # chi0q / chiq of this map carry the digest of the
                         # Green function the map was built from, and the
                         # state point (mu, density) of that Green function
+                        # (a device Green function is streamed block by
+                        # block, never copied whole to the host)
                         self._so_fp_green_map = fingerprint.green_digest(
-                            _bk.to_host(green_kw), fingerprint.GREEN_LAYOUT)
+                            green_kw, fingerprint.GREEN_LAYOUT)
                         _nv = self.lattice.cellvol    # ORIGINAL cells
                         self._so_state_map = fingerprint.so_state(
                             beta=beta, nmat=self.nmat, mu=mu,
@@ -2895,7 +3610,15 @@ class FLEX(RPA):
                 # an approach to an instability is visible before it refuses
                 guards = "  guards: density hermitian {:.3e} (tol {:.1e})".format(
                     dens_hermitian, self.flex_hf_density_tol)
-                if so_gate:
+                if so_gate and so_ctx is not None:
+                    res = self._bond_last
+                    guards += "  bond cond_min spinful {} (tol {:.1e})".format(
+                        self._format_bond_cond(res.cond_min, self._so_map_diag.cond_bracket),
+                        self.longitudinal_bond_cond_tol)
+                    if self._so_admission.layout == "sz_packed":
+                        guards += " (S_z sector of sigma_min: {}; of sigma_max: {})".format(
+                            res.sigma_min_sector, res.sigma_max_sector)
+                elif so_gate:
                     res = self._bond_last
                     guards += "  bond cond_min spinful {:.3e} (tol {:.1e})".format(
                         res.cond_min, self.longitudinal_bond_cond_tol)
@@ -2952,6 +3675,9 @@ class FLEX(RPA):
                                    self.max_iter, self.scf_sigma_residual, self.scf_green_residual,
                                    self.scf_component_residual, self.eps))
             self._log_sigma_projection_summary(state)
+            if self.max_iter > 0:
+                # the static part is Hermitian and drops out
+                self._check_final_causality(state.fluct)
             self.scf_converged = converged
             self.scf_iterations = n_iter_done
             with self._traced("post_scf"):
@@ -2965,13 +3691,13 @@ class FLEX(RPA):
                 if not np.isfinite(mu):
                     raise _hf.NonFiniteError("non-finite final-state chemical potential")
                 green_kw = self._calc_dressed_green(beta, mu, sigma)
-                if not np.all(np.isfinite(green_kw)):
+                if not _all_finite(green_kw):
                     raise _hf.NonFiniteError("non-finite final-state Green function")
                 # the FINAL state is refused at flex_hf_density_tol whatever the
                 # policy is: flex_guard_policy tolerates a transient excursion of
                 # the self-consistency, not a result that violates the symmetry
-                dens = _hf.equal_time_density(_bk.to_host(green_kw), heff, mu, beta, shape,
-                                              sym_tol=self.flex_hf_density_tol)
+                dens = self._phase_b_equal_time_density(green_kw, heff, mu, beta, shape,
+                                                        sym_tol=self.flex_hf_density_tol)
                 if so_gate:
                     # the spin-orbital dressing guard refused inside the map
                     self._check_final_bond_pole(
@@ -2980,18 +3706,27 @@ class FLEX(RPA):
                 elif gate:
                     self._refuse_final_bond_guard()
                     self._check_final_bond_pole()
+                elif self.max_iter > 0:
+                    # the on-site maps: the final iterate's static RPA pole
+                    # (issue #397)
+                    self._check_final_onsite_pole()
                 if self.calc_mu:
                     # NOT named `dev`: that name holds the solve-scoped bond
                     # device context here, which the pairing hook below needs
+                    dens_label = "N" if self._so_spinful else "N/2"
+                    dens_err = _mu_closure_error(Ncond_target, dens.n_per_spin,
+                                                 self._mu_search_delta,
+                                                 "final-state chemical potential search",
+                                                 dens_label)
+                    if dens_err is not None:
+                        raise ValueError(dens_err)
                     dens_dev = abs(dens.n_per_spin - Ncond_target)
                     if dens_dev > 1e-10 * max(1.0, abs(Ncond_target)):
-                        raise ValueError(
-                            "flex_hartree_fock: the final-state chemical potential search closed "
-                            "on {} = {:.12g} but the equal-time density gives {:.12g} (residual "
-                            "{:.3e} > tolerance {:.3e})".format(
-                                "N" if self._so_spinful else "N/2",
-                                Ncond_target, dens.n_per_spin, dens_dev,
-                                1e-10 * max(1.0, abs(Ncond_target))))
+                        logger.warning(
+                            "flex_hartree_fock: the final-state density misses %s = %.12g by "
+                            "%.3e, above 1e-10 relative: N(mu) is steep at the root (the "
+                            "chemical potential search itself left %.3e)",
+                            dens_label, Ncond_target, dens_dev, self._mu_search_delta)
                 self.hf_density_error_state = abs(
                     nspin_count * dens.n_per_spin - getattr(self, "Ncond", float("nan"))) / nvol
                 physics = {"NCond": float(nspin_count * dens.n_per_spin), "Sz": 0.0,
@@ -3028,6 +3763,20 @@ class FLEX(RPA):
                     green_info["chi0q"] = _bk.to_host(chi0q_out)
                     green_info["chiq"] = _bk.to_host(chi_s)
                 elif self.max_iter > 0:
+                    if self._chi0_pairs() is not None:
+                        # the restricted solve (#394): keep the P blocks;
+                        # under chi_full publish the full layout, rebuilt
+                        # exactly, otherwise publish the P blocks
+                        self._chi0q_p = _bk.to_host(chi0q_out)
+                        self._chi_s = _bk.to_host(chi_s)
+                        self._chi_c = _bk.to_host(chi_c)
+                        if self.chi_full:
+                            chi0q_out, chi_s, chi_c = self._rebuild_full_chi(
+                                last_green_scf, green0_tail, beta, chi0q_out, chi_s, chi_c)
+                            last_green_scf = None
+                        else:
+                            chi0q_out, chi_s, chi_c = self._chi0q_p, self._chi_s, self._chi_c
+                            self.chi_pair_space = self._pair_space
                     self.chi_s = _bk.to_host(chi_s)
                     self.chi_c = _bk.to_host(chi_c)
                     green_info["chi0q"] = _bk.to_host(chi0q_out)
@@ -3052,9 +3801,76 @@ class FLEX(RPA):
                 # vertex are alive in this scope); no W, no self-energy
                 green_scf = green_kw - green_tail_w if green_tail_w is not None else green_kw
                 green_info["so_bond_archive"] = self._so_bond_archive_pass(
-                    store, gamma_b, green_scf, beta)
+                    store, gamma_b if so_ctx is None else so_ctx, green_scf, beta)
                 del green_scf
+        if ir and self.write_densified:
+            self._phase_b_ir_densify_outputs(green_info)
+        self._scf_record_valid = True
         logger.info("End FLEX calculations")
+
+    def _phase_b_ir_densify_outputs(self, green_info):
+        """The uniform-grid outputs of the Hartree-Fock FLEX on the IR basis
+        (#400, ``write_densified = true``), as the plain IR path writes
+        them: ``sigma_fluct``, the Green function and the susceptibilities
+        are evaluated on the run's uniform Nmat grid; ``sigma_static`` is
+        frequency independent and is written as it is, and ``sigma`` is
+        ``sigma_static + sigma_fluct`` on that grid (densifying the total
+        would fit the constant into the IR basis, which does not contain
+        it). Only ``green_info`` changes: the solver keeps the
+        node-resolved state (``sigma_static``, ``sigma_fluct``, ``sigma``,
+        ``green_kw``, ``chi_s``, ``chi_c``, and on the same-site pair space
+        -- with or without ``[file.output] chi_full`` -- the restricted
+        ``_chi0q_p``, ``_chi_s``, ``_chi_c``).
+
+        This differs from the plain IR FLEX, which replaces ``self.sigma``,
+        ``self.green_kw`` and ``self.chi_*`` by their densified values: on
+        the Hartree-Fock run the node values stay on the solver, as the
+        equal-time density and a restart from the solved state need them."""
+        axF, axB = self._ir_axF, self._ir_axB
+        static = np.array(self.sigma_static, copy=True)
+        fluct = self._ir_densify(self.sigma_fluct, axF, 1)
+        green_info["sigma_static"] = static
+        green_info["sigma_fluct"] = fluct
+        green_info["sigma"] = static + fluct
+        green_info["green"] = self._ir_densify(self.green_kw, axF, 1)
+        for key in ("chi0q", "chiq_s", "chiq_c"):
+            if green_info.get(key) is not None:
+                green_info[key] = self._ir_densify_chi(green_info[key], axB)
+
+    def _phase_b_ir_fluct_seed(self, fluct, beta):
+        """The fluctuation seed of the Hartree-Fock FLEX on this run's
+        fermionic IR nodes (#400). Only ``sigma_fluct`` is regridded; the
+        caller carries ``sigma_static`` unchanged, so a frequency-independent
+        part is never fitted into the IR basis (which does not contain it).
+
+        * an IR-native split seed: its nodes are used as they are when they
+          are this run's nodes; otherwise ``sigma_fluct`` is fitted in the
+          writer's basis and evaluated at this run's nodes
+          (:meth:`_ir_sigma_init_native`);
+        * a uniform split seed: ``sigma_fluct`` is fitted from the uniform
+          grid (:meth:`_ir_sigma_init`);
+        * no split seed (no seed, or a mean field; ``fluct`` is None):
+          zero on the nodes.
+
+        A fit beyond the residual tolerance follows ``sigma_init_on_error``;
+        under ``"zero"`` the fluctuation part starts from zero while the
+        static part of the seed is kept."""
+        source = getattr(self, "_phase_b_seed_source", None)
+        if source is None:
+            if fluct is not None and np.any(fluct):
+                raise RuntimeError("IR Hartree-Fock FLEX: a fluctuation seed without a "
+                                   "split sigma_init")
+            n = self.norb
+            return self._ir_node_zeros((1, self.lattice.nvol, n, n))
+        kind, meta = source
+        if kind == "ir_native":
+            out = self._ir_sigma_init_native(np.array(fluct, dtype=np.complex128, copy=True),
+                                             meta, beta)
+        else:
+            out = self._ir_sigma_init(np.array(fluct, dtype=np.complex128, copy=True))
+        if out is None:
+            return self._ir_node_zeros(fluct.shape[:1] + fluct.shape[2:], zero_policy=True)
+        return np.array(out, dtype=np.complex128, copy=True)
 
     def _bond_allocate_store(self, xp):
         """The bond block store of this solve, on the residency the device
@@ -3354,8 +4170,32 @@ class FLEX(RPA):
         " (remedy: lower [mode.param] longitudinal_bond_cond_tol, a finite number in (0, 1), "
         "default 1.0e-3; the dressing guard is not relaxed by flex_guard_policy)")
 
+    def _so_device_run_start(self, xp):
+        """The run members of a spin-orbital bond run that computes on the
+        device (#270), and their INFO line (:data:`flex_so_bond.T_RUN`):
+        ``longitudinal_bond_device`` (``"cupy"``),
+        ``longitudinal_bond_guard_method`` (the method the dressing resolves
+        on ``xp`` for complex128, ``"svd"`` when the guard runs on the host),
+        ``longitudinal_bond_guard_exact`` (the setting),
+        ``longitudinal_bond_nb`` and ``longitudinal_bond_store_resident``
+        (``"device"`` or ``"host"``), as 0-d arrays. Called once the store
+        is open (an out-of-memory fallback may have changed the batch and
+        the placement)."""
+        from hwave.solver import bond_channels, flex_so_bond, so_bond_archive
+        backend = self._so_backend
+        method = (bond_channels._resolve_guard_method("auto", xp, np.complex128)
+                  if backend.device_guard else "svd")
+        nb = int(backend.admission.plan.nb)
+        # in the order of so_bond_archive.RUN_MEMBERS (the writer's key set)
+        self._so_run_members = dict(zip(so_bond_archive.RUN_MEMBERS, (
+            np.str_("cupy"), np.str_(method), np.str_(self.longitudinal_bond_guard_exact),
+            np.int64(nb), np.str_(backend.placement))))
+        logger.info(flex_so_bond.T_RUN.format(method=method,
+                                              exact=self.longitudinal_bond_guard_exact,
+                                              nb=nb, store=backend.placement))
+
     def _phase_b_so_bond_map(self, store, gamma_b, green_kw, green_scf, beta, *,
-                             chi0_out=None, chi_out=None):
+                             chi0_out=None, chi_out=None, guard_exact="always"):
         """One spin-orbital bond map (#270):
         :func:`hwave.solver.flex_so_bond.so_bond_flex_map` on the admitting
         plan. Returns ``(chi0q, chiq, sigma_fluct)``: the channel-0 blocks of
@@ -3367,16 +4207,36 @@ class FLEX(RPA):
         The map's static RPA pole indicator is this map's Stoner entry
         (``_stoner_last``); the map itself is ``_bond_last``. A refusal of
         the dressing guard keeps its type and attributes and gains the
-        ``longitudinal_bond_cond_tol`` remedy."""
+        ``longitudinal_bond_cond_tol`` remedy.
+
+        On the device ``gamma_b`` is the solve's
+        :class:`~hwave.solver.flex_so_bond.SOBondDeviceContext` (Gamma_B
+        and the tail on the device, the host vertex for the pole
+        indicator): the map runs on its module with ``guard_exact`` (the
+        mode of :meth:`_bond_guard_exact_for_map`) and the admission's
+        guard method; its diagnostics are ``_so_map_diag``."""
         from hwave.solver import bond_channels, flex_so_bond
         adm = self._so_admission
         nd = adm.plan.nd
         try:
-            res = flex_so_bond.so_bond_flex_map(
-                store, gamma_b, green_kw, green_scf, self.green0_tail, beta, adm.geom,
-                plan=adm.plan, cond_tol=self.longitudinal_bond_cond_tol,
-                workers=getattr(self, "fft_workers", 1), trace=self._traced,
-                chi0_out=chi0_out, chi_out=chi_out)
+            if isinstance(gamma_b, flex_so_bond.SOBondDeviceContext):
+                ctx = gamma_b
+                diag = flex_so_bond.SOBondMapDiagnostics()
+                res = flex_so_bond.so_bond_flex_map(
+                    store, ctx.gamma_b, green_kw, green_scf, ctx.green0_tail, beta, adm.geom,
+                    plan=adm.plan, cond_tol=self.longitudinal_bond_cond_tol,
+                    workers=getattr(self, "fft_workers", 1), trace=self._traced,
+                    chi0_out=chi0_out, chi_out=chi_out, xp=ctx.xp,
+                    gamma_b_host=ctx.gamma_b_host, guard_exact=guard_exact,
+                    diagnostics=diag,
+                    guard_method="auto" if self._so_backend.device_guard else "svd")
+                self._so_map_diag = diag
+            else:
+                res = flex_so_bond.so_bond_flex_map(
+                    store, gamma_b, green_kw, green_scf, self.green0_tail, beta, adm.geom,
+                    plan=adm.plan, cond_tol=self.longitudinal_bond_cond_tol,
+                    workers=getattr(self, "fft_workers", 1), trace=self._traced,
+                    chi0_out=chi0_out, chi_out=chi_out)
         except bond_channels.BondConditioningError as exc:
             exc.args = (str(exc) + FLEX._SO_BOND_COND_REMEDY,) + exc.args[1:]
             raise
@@ -3402,14 +4262,29 @@ class FLEX(RPA):
         dressing guard gains the ``longitudinal_bond_cond_tol`` remedy and
         the note that the archive's pass refused. Returns the
         :class:`~hwave.solver.so_bond_archive.SOBondArchivePayload` (the
-        detached slot, the vertex and the pole members)."""
+        detached slot, the vertex and the pole members).
+
+        On the device ``gamma_b`` is the solve's
+        :class:`~hwave.solver.flex_so_bond.SOBondDeviceContext`: the pass
+        runs on its module and the payload comes to the host through
+        :func:`hwave.solver.flex_so_bond.host_archive_payload` (phase
+        ``archive_transfer``), which checks that every block the writer gets
+        is a host complex128 C-contiguous array."""
         from hwave.solver import bond_channels, flex_so_bond, so_bond_archive
         adm = self._so_admission
         logger.info(so_bond_archive.T_PASS)
+        ctx = gamma_b if isinstance(gamma_b, flex_so_bond.SOBondDeviceContext) else None
         try:
-            res = flex_so_bond.so_bond_archive_pass(
-                store, gamma_b, green_scf, self.green0_tail, beta, adm.geom, plan=adm.plan,
-                cond_tol=self.longitudinal_bond_cond_tol, trace=self._traced)
+            if ctx is not None:
+                res = flex_so_bond.so_bond_archive_pass(
+                    store, ctx.gamma_b, green_scf, ctx.green0_tail, beta, adm.geom,
+                    plan=adm.plan, cond_tol=self.longitudinal_bond_cond_tol, trace=self._traced,
+                    xp=ctx.xp, gamma_b_host=ctx.gamma_b_host,
+                    guard_method="auto" if self._so_backend.device_guard else "svd")
+            else:
+                res = flex_so_bond.so_bond_archive_pass(
+                    store, gamma_b, green_scf, self.green0_tail, beta, adm.geom, plan=adm.plan,
+                    cond_tol=self.longitudinal_bond_cond_tol, trace=self._traced)
         except bond_channels.BondConditioningError as exc:
             exc.args = ((str(exc) + FLEX._SO_BOND_COND_REMEDY
                          + so_bond_archive.T_PASS_REFUSAL_NOTE),) + exc.args[1:]
@@ -3420,6 +4295,11 @@ class FLEX(RPA):
         report = bond_channels.check_rpa_pole(
             {"spinful": res.pole[0]}, where=FLEX._SO_ARCHIVE_POLE_WHERE,
             consequence=FLEX._SO_ARCHIVE_POLE_CONSEQUENCE, log=logger, info=True)
+        if ctx is not None:
+            with self._traced("archive_transfer"):
+                return flex_so_bond.host_archive_payload(store.detach("chibar"),
+                                                         ctx.gamma_b_host,
+                                                         report.npz_members(), store=store)
         return so_bond_archive.SOBondArchivePayload(store.detach("chibar"), gamma_b,
                                                     report.npz_members())
 
@@ -3607,7 +4487,7 @@ class FLEX(RPA):
             spatial_shape=(nx, ny, nz), scheme="reduced", workers=workers)
 
     @do_profile
-    def _calc_chi0q_general_ir(self, green_kw, beta):
+    def _calc_chi0q_general_ir(self, green_kw, beta, pairs=None):
         # General (full-vertex/MYO) counterpart of `_calc_chi0q_ir`; called
         # only on the general path (mirrors that method's `enable_reduced`
         # guard, which is why this one has no analogous check).
@@ -3620,6 +4500,12 @@ class FLEX(RPA):
         """
         nx, ny, nz = self.lattice.shape
         workers = getattr(self, "fft_workers", 1)
+        if pairs is not None:
+            # the pairs x pairs block only (the same-site pair space, #394)
+            return bubble.ir_bubble(
+                green_kw, self._ir_axF, self._ir_axB,
+                spatial_shape=(nx, ny, nz), scheme="general", workers=workers,
+                pairs=pairs)
         return bubble.ir_bubble(
             green_kw, self._ir_axF, self._ir_axB,
             spatial_shape=(nx, ny, nz), scheme="general", workers=workers)
@@ -3738,6 +4624,36 @@ class FLEX(RPA):
         dg = _bk.to_host((-1.0 / denom ** 2).sum(axis=(0, 2, 3)))
         n = -float(np.real(axF.fit_from_freq(g) @ axF.u_beta_minus))
         dn = -float(np.real(axF.fit_from_freq(dg) @ axF.u_beta_minus))
+        return n, dn
+
+    def _number_from_eigs_ir_ref(self, lam, ew, mu, beta):
+        """N(mu) and dN/dmu on the IR path with the analytic reference
+        ``ew`` (the Hartree-Fock FLEX: the eigenvalues of Heff = H0 +
+        sigma_static), the particle number of
+        :func:`hwave.solver.hartree_fock.equal_time_density_ir`::
+
+            N(mu) = sum_j f(e_j - mu)
+                    - [ sum_k Tr G(k, tau) - Tr G_ref(k, tau) ]_{tau = beta^-}
+            Tr G = sum_j 1/(lam_j + mu),  Tr G_ref = sum_j 1/(i w + mu - e_j)
+
+        with the difference fitted on the fermionic nodes. The density
+        routine fits the same difference element by element; the fit is
+        linear, so its traced density and this number are one evaluator
+        (equal to round-off), which the fixed-filling check of the loop
+        relies on. The derivative passes through the same fit."""
+        axF = self._ir_axF
+        T = 1.0 / beta
+        xp = _bk.array_module_of(lam)
+        iomega = xp.asarray(axF.freq_n) * (np.pi / beta)
+        f = _masked_fermi(T, mu, ew)
+        denomG = lam + mu                                        # (nb, nw, nvol, nd)
+        denomR = ((1j * iomega)[np.newaxis, :, np.newaxis, np.newaxis]
+                  + (mu - ew)[:, np.newaxis, :, :])
+        d = _bk.to_host((1.0 / denomG - 1.0 / denomR).sum(axis=(0, 2, 3)))
+        dd = _bk.to_host((-1.0 / denomG ** 2 + 1.0 / denomR ** 2).sum(axis=(0, 2, 3)))
+        n = float(_bk.to_host(f.sum())) - float(np.real(axF.fit_from_freq(d) @ axF.u_beta_minus))
+        dref = float(_bk.to_host(((1.0 / T) * f * (1.0 - f)).sum()))
+        dn = dref - float(np.real(axF.fit_from_freq(dd) @ axF.u_beta_minus))
         return n, dn
 
     @do_profile
@@ -3915,6 +4831,62 @@ class FLEX(RPA):
         out = ax_file.eval_to_freq_points(coeffs, axF.freq_n)
         return np.ascontiguousarray(np.moveaxis(out, -1, 1))
 
+    def _ir_native_total_seed(self, sigma_init, env, meta, beta):
+        """The seed of a FLEX run without ``flex_hartree_fock`` from an
+        IR-native ``sigma_init`` (its total self-energy). On the writer's
+        nodes the total passes through. On other nodes, a split archive (a
+        Hartree-Fock FLEX run, #400) has only its ``sigma_fluct`` refitted
+        and its frequency-independent ``sigma_static`` added back, as the
+        Hartree-Fock FLEX restart does: the IR basis does not contain a
+        constant, and a fit of the total would interpolate it exactly on the
+        writer's nodes and miss it on the new ones. Returns None to request
+        the zero start (residual policy)."""
+        if (env is None or getattr(env, "marker", None) != "split"
+                or np.array_equal(np.asarray(meta["freq_n"], dtype=np.int64),
+                                  self._ir_axF.freq_n)):
+            return self._ir_sigma_init_native(
+                np.array(sigma_init, dtype=np.complex128, copy=True), meta, beta)
+        from hwave.solver import flex_hf
+        static, fluct = flex_hf.validate_split_seed(env, tuple(np.shape(sigma_init)))
+        return self._ir_split_total(static, self._ir_sigma_init_native(fluct, meta, beta))
+
+    def _ir_uniform_total_seed(self, sigma_init, env):
+        """The seed of a FLEX run without ``flex_hartree_fock`` on the IR
+        basis from a uniform-grid ``sigma_init``. A total archive is fitted
+        from the uniform grid (:meth:`_ir_sigma_init`); a split archive has
+        only its ``sigma_fluct`` fitted and its frequency-independent
+        ``sigma_static`` added back (#400): the IR basis does not contain a
+        constant. Returns None to request the zero start (residual policy)."""
+        if env is None or getattr(env, "marker", None) != "split":
+            return self._ir_sigma_init(np.array(sigma_init, dtype=np.complex128, copy=True))
+        from hwave.solver import flex_hf
+        static, fluct = flex_hf.validate_split_seed(env, tuple(np.shape(sigma_init)))
+        return self._ir_split_total(static, self._ir_sigma_init(fluct))
+
+    #: the warning of a split seed whose fluctuation fit is refused under
+    #: sigma_init_on_error = "zero"
+    _SPLIT_SEED_ZERO_FLUCT = ("sigma_init: the fluctuation part starts from zero on the IR "
+                              "nodes; the static part (sigma_static) of the split seed is kept")
+
+    def _ir_split_total(self, static, fluct):
+        """``sigma_static + sigma_fluct`` on this run's nodes; ``fluct`` None
+        (its fit refused under ``sigma_init_on_error = "zero"``) keeps
+        ``sigma_static`` on every node, as the Hartree-Fock FLEX does."""
+        if fluct is None:
+            fluct = self._ir_node_zeros(static.shape[:1] + static.shape[2:], zero_policy=True)
+        return np.ascontiguousarray(static + fluct)
+
+    def _ir_node_zeros(self, shape, zero_policy=False):
+        """A zero self-energy ``(nb, n_nodes, nvol, n, n)`` on this run's
+        fermionic IR nodes, from ``shape = (nb, nvol, n, n)``. With
+        ``zero_policy`` it is the fallback of a split seed whose fluctuation
+        fit was refused under ``sigma_init_on_error = "zero"``, which is
+        logged (the static part of the seed is kept by the caller)."""
+        if zero_policy:
+            logger.warning(self._SPLIT_SEED_ZERO_FLUCT)
+        nb, rest = int(shape[0]), tuple(int(x) for x in shape[1:])
+        return np.zeros((nb, self._ir_axF.n_freq) + rest, dtype=np.complex128)
+
     @do_profile
     def _calc_dressed_green(self, beta, mu, sigma):
         """Compute dressed Green's function G(k, iwn) = [G0^{-1} - Sigma]^{-1}.
@@ -3944,48 +4916,56 @@ class FLEX(RPA):
         # Matsubara frequencies of the working axis (uniform or IR nodes)
         iomega = self._freq_omegas(beta, xp)
 
-        # Reconstruct H0 in orbital basis from eigendecomposition
-        # H0 = ev @ diag(ew) @ ev†, using matmul for BLAS efficiency
-        H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :], xp.conj(ev).swapaxes(-2, -1))
+        # the stacked (nd x nd) products and inversions below run with one
+        # BLAS thread on the host (about 3x faster than a 10-thread OpenBLAS
+        # at nvol 1024, Nmat 256, nd 4; issue #391)
+        with _small_matrix_blas(xp):
+            # Reconstruct H0 in orbital basis from eigendecomposition
+            # H0 = ev @ diag(ew) @ ev†, using matmul for BLAS efficiency
+            H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :], xp.conj(ev).swapaxes(-2, -1))
 
-        # G^{-1}(k, iwn) = (iwn + mu) * I - H0(k) - Sigma(k, iwn)
-        eye = xp.eye(nd, dtype=np.complex128)
+            # G^{-1}(k, iwn) = (iwn + mu) * I - H0(k) - Sigma(k, iwn)
+            eye = xp.eye(nd, dtype=np.complex128)
 
-        # Vectorized construction of G^{-1} for all frequencies
-        # iomega shape: (nmat,) -> broadcast to (1, nmat, 1, 1, 1)
-        iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
-        # H0_k shape: (nblock, nvol, nd, nd) -> (nblock, 1, nvol, nd, nd)
-        H0_exp = H0_k[:, np.newaxis, :, :, :]
+            # Vectorized construction of G^{-1} for all frequencies
+            # iomega shape: (nmat,) -> broadcast to (1, nmat, 1, 1, 1)
+            iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
+            # H0_k shape: (nblock, nvol, nd, nd) -> (nblock, 1, nvol, nd, nd)
+            H0_exp = H0_k[:, np.newaxis, :, :, :]
 
-        green_inv = (iw + mu) * eye - H0_exp - sigma
+            green_inv = (iw + mu) * eye - H0_exp - sigma
 
-        # G(k, iwn) = [G^{-1}]^{-1}
-        adm = self._so_admission
-        if adm is not None and adm.sector_dyson:
-            # the spin-orbital bond FLEX on an S_z-conserving input (#270):
-            # the two S_z sectors are inverted separately, so G has exact
-            # zeros between them (the S_z-packed store refuses anything else)
-            green = self._so_sector_inverse(green_inv)
-        else:
-            green = xp.linalg.inv(green_inv)
+            # G(k, iwn) = [G^{-1}]^{-1}
+            adm = self._so_admission
+            if adm is not None and adm.sector_dyson:
+                # the spin-orbital bond FLEX on an S_z-conserving input (#270):
+                # the two S_z sectors are inverted separately, so G has exact
+                # zeros between them (the S_z-packed store refuses anything else)
+                green = self._so_sector_inverse(green_inv)
+            else:
+                green = xp.linalg.inv(green_inv)
 
         return green
 
     def _so_sector_inverse(self, green_inv):
         """:func:`hwave.solver.so_bond.inverse_per_sector` of ``green_inv``
-        (spin-block modes, ``norb`` physical orbitals). An S_z-off-sector
-        entry is an internal inconsistency on an admitted S_z-conserving run
-        (``ValueError`` naming ``_so_dyson_where`` and the leak)."""
+        (spin-block modes, ``norb`` physical orbitals), on the array module
+        of ``green_inv``. An S_z-off-sector entry is an internal
+        inconsistency on an admitted S_z-conserving run (``ValueError``
+        naming ``_so_dyson_where`` and the leak)."""
         from hwave.solver import so_bond
         n = self.norb
-        A = np.asarray(green_inv)
-        off = max(float(np.max(np.abs(A[..., :n, n:]))), float(np.max(np.abs(A[..., n:, :n]))))
+        xp = _bk.array_module_of(green_inv)
+        A = np.asarray(green_inv) if xp is np else green_inv
+        # explicit device -> host scalar copies (identity on numpy)
+        off = max(float(_bk.to_host(xp.max(xp.abs(A[..., :n, n:])))),
+                  float(_bk.to_host(xp.max(xp.abs(A[..., n:, :n])))))
         if off != 0.0:
             raise ValueError(
                 "spin-orbital bond FLEX: the Green function inverse has an S_z-off-sector entry "
                 "at {} (leak {:.3e}) although the input conserves S_z; this is an internal "
                 "inconsistency, please report it".format(
-                    self._so_dyson_where, off / float(np.max(np.abs(A)))))
+                    self._so_dyson_where, off / float(_bk.to_host(xp.max(xp.abs(A))))))
         return so_bond.inverse_per_sector(A, n)
 
     @do_profile
@@ -4194,19 +5174,21 @@ class FLEX(RPA):
         nblock, nvol, nd = ew.shape
 
         iomega = self._freq_omegas(beta, xp)
-        H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :],
-                         xp.conj(ev).swapaxes(-2, -1))       # (nb, nvol, nd, nd)
-        eye = xp.eye(nd, dtype=np.complex128)
-        iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
-        M = iw * eye - H0_k[:, np.newaxis, :, :, :] - sigma  # (nb,nmat,nvol,nd,nd)
+        # stacked tiny matrices: one BLAS thread on the host (issue #391)
+        with _small_matrix_blas(xp):
+            H0_k = xp.matmul(ev * ew[:, :, np.newaxis, :],
+                             xp.conj(ev).swapaxes(-2, -1))   # (nb, nvol, nd, nd)
+            eye = xp.eye(nd, dtype=np.complex128)
+            iw = 1j * iomega[np.newaxis, :, np.newaxis, np.newaxis, np.newaxis]
+            M = iw * eye - H0_k[:, np.newaxis, :, :, :] - sigma  # (nb,nmat,nvol,nd,nd)
 
-        # M is non-Hermitian, but for nd <= 2 the eigenvalues have a closed
-        # form evaluated on M's own backend (_eigvals_small), so the mu search
-        # stays on the GPU end-to-end. Only nd >= 3 needs LAPACK geev, which
-        # CuPy does not provide -- that case runs on the host, and ew is
-        # returned on the matching backend so _number_from_eigs never mixes
-        # host and device arrays.
-        lam = _eigvals_small(M)                               # (nb,nmat,nvol,nd)
+            # M is non-Hermitian, but for nd <= 2 the eigenvalues have a closed
+            # form evaluated on M's own backend (_eigvals_small), so the mu search
+            # stays on the GPU end-to-end. Only nd >= 3 needs LAPACK geev, which
+            # CuPy does not provide -- that case runs on the host, and ew is
+            # returned on the matching backend so _number_from_eigs never mixes
+            # host and device arrays.
+            lam = _eigvals_small(M)                           # (nb,nmat,nvol,nd)
         if _bk.array_module_of(lam) is np:
             return lam, _bk.to_host(ew)
         return lam, ew
@@ -4324,6 +5306,10 @@ class FLEX(RPA):
         # one -- a non-finite sigma (geev raises LinAlgError on it for
         # nd >= 3) and a target no filling can reach -- with the classified
         # RuntimeError. Both checks only read; they change no number.
+        # N(mu) - Ncond at the returned mu, for the closure checks of the
+        # Hartree-Fock FLEX (_mu_closure_error); an exact endpoint root
+        # (f == 0.0) keeps 0
+        self._mu_search_delta = 0.0
         nstate = int(np.size(ew_ref if ew_ref is not None else self.H0_eigenvalue))
         sigma_finite = bool(_bk.array_module_of(sigma).isfinite(sigma).all())
         if not sigma_finite or Ncond < 0.0 or Ncond > nstate:
@@ -4346,7 +5332,13 @@ class FLEX(RPA):
 
         def _delta_n(mu, with_deriv=False):
             if self._ir_axF is not None:
-                n, dn = self._number_from_eigs_ir(lam, mu)
+                if ew_ref is not None:
+                    # the Hartree-Fock FLEX on the IR nodes (#400): the
+                    # number of its equal-time density, with Heff's Fermi
+                    # count as the analytic reference
+                    n, dn = self._number_from_eigs_ir_ref(lam, ew, mu, beta)
+                else:
+                    n, dn = self._number_from_eigs_ir(lam, mu)
                 if with_deriv:
                     return n - Ncond, dn
                 return n - Ncond
@@ -4491,6 +5483,11 @@ class FLEX(RPA):
             else:
                 hi = mu
 
+        # the loop stops before evaluating the returned mu: the closure
+        # checks compare the density with this signed residual (issue #400)
+        f_root, _ = _eval(mu)
+        self._mu_search_delta = float(f_root)
+
         if fallback is not None:
             # the fallback root must be a real root inside its sub-interval
             # (classified like any other failure of the search; an error
@@ -4509,7 +5506,111 @@ class FLEX(RPA):
         return mu
 
     _scf_monitor = None      # per-solve ScfMonitor (issue #282)
+    _mu_search_delta = 0.0   # N(mu) - Ncond of the last mu search's root (#400)
     _stoner_last = None      # Stoner factors of the latest bubble (issue #282)
+    _stoner_inputs = None    # (static bubble, channels, shape) of that bubble
+    _onsite_pole = None      # RpaPoleReport of the final on-site iterate (#397)
+
+    #: what a final on-site FLEX state past the static RPA pole means (#397)
+    _ONSITE_POLE_CONSEQUENCE = (
+        "The final FLEX state (its effective interaction and self-energy) is built on that "
+        "susceptibility, and so is every pairing eigenvalue a hwave_sc run computes from "
+        "these outputs; they describe no physical state and are still reported (the "
+        "convergence status keeps its meaning of numerical self-consistency).")
+
+    def _check_final_onsite_pole(self):
+        """WARN when the FINAL iterate of an on-site FLEX run is past the
+        static RPA pole of a channel (issue #397) and keep the report for
+        the chiq archives (``_onsite_pole``, an
+        :class:`~hwave.solver.bond_channels.RpaPoleReport` or ``None``).
+
+        The indicator is that of the last bubble (the one the archived chiq
+        is dressed from), with the rules of
+        :func:`~hwave.solver.bond_channels.stoner_pole_indicator`; an
+        earlier iteration past the pole that recovers is not reported. Its
+        value was logged on the final iteration's Stoner line. Never refuses
+        and changes no number."""
+        from hwave.solver import bond_channels as _bc
+        self._onsite_pole = None
+        inputs = self._stoner_inputs
+        if inputs is None:
+            # the Stoner factors of the final iterate could not be computed
+            # (logged at DEBUG): say so instead of staying silent
+            names = ("spinful",) if getattr(self, "_so_spinful", False) else ("spin", "charge")
+            self._onsite_pole = _bc.check_rpa_pole(
+                {ch: _bc.POLE_UNAVAILABLE for ch in names}, where="FLEX (final iterate)",
+                consequence=self._ONSITE_POLE_CONSEQUENCE, log=logger, info=False,
+                continues=_bc.ONSITE_CONTINUES)
+            return
+        c, channels, shape, exact = inputs
+        if not exact:
+            # an IR boson axis without the i nu = 0 node: the value at the
+            # nearest node is not the static indicator (it can only be lower)
+            logger.warning("FLEX (final iterate): the IR bosonic axis has no i nu = 0 node, "
+                           "so the static RPA pole is not checked and no pole provenance is "
+                           "written; the Stoner line shows the value at the nearest node.")
+            return
+        indicators = {}
+        for name, w in channels:
+            try:
+                indicators[name] = self._pad_pole_entry(_bc.stoner_pole_indicator(c, w, shape))
+            except Exception as exc:     # a diagnostic must never end a run
+                logger.debug("RPA pole indicator not computed: %s", exc)
+                indicators[name] = _bc.POLE_UNAVAILABLE
+        self._onsite_pole = _bc.check_rpa_pole(
+            indicators, where="FLEX (final iterate)",
+            consequence=self._ONSITE_POLE_CONSEQUENCE, log=logger, info=False,
+            continues=_bc.ONSITE_CONTINUES)
+
+    @property
+    def rpa_past_pole(self):
+        """Whether the final state of the last solve is past the static RPA
+        pole of a channel: the final on-site iterate (issue #397) or the
+        final bond map (issue #345)."""
+        for pole in (self._onsite_pole, getattr(self, "_bond_pole", None)):
+            if pole is not None and pole.past:
+                return True
+        return False
+
+    @property
+    def rpa_pole_status(self):
+        """The static RPA pole check of the final state of the last solve:
+        ``True`` past the pole (:attr:`rpa_past_pole`), ``False`` when the
+        check ran and every channel it covers has a finite indicator below
+        the pole, ``None`` when it did not run (``IterationMax = 0``, an IR
+        bosonic axis without the ``i nu = 0`` node, a final bond map
+        without indicators) or some channel's indicator could not be
+        computed (that channel could be past the pole)."""
+        if self.rpa_past_pole:
+            return True
+        reports = [pole for pole in (self._onsite_pole, getattr(self, "_bond_pole", None))
+                   if pole is not None]
+        if not reports:
+            return None
+        for pole in reports:
+            if not pole.indicators:
+                return None
+            for entry in pole.indicators.values():
+                lam = entry[0]
+                if lam is None or not np.isfinite(lam):
+                    return None
+        return False
+
+    def _pad_pole_entry(self, entry):
+        """``(lambda, q, max_re)`` of the full pair space from the one of
+        the same-site pair space P (issue #394). The vertex vanishes outside
+        P x P, so the spectrum of ``-chi0 W`` on the full space is the P
+        block's plus exact zeros: both values are raised to 0.0 when
+        negative (q stays that of the P-block maximum, which is the full
+        one whenever the value is above 0). Not finite entries and the full
+        space itself are returned unchanged."""
+        ps = getattr(self, "_pair_space", None)
+        if ps is None or ps.is_full:
+            return entry
+        lam, q, max_re = entry
+        if q is None or not np.isfinite(lam):
+            return entry
+        return (max(lam, 0.0), q, max(max_re, 0.0) if np.isfinite(max_re) else max_re)
 
     def _stoner_factors(self, chi0q, channels):
         """``{name: (lambda, q, max_re)}`` with ``lambda = max_q`` of the
@@ -4523,7 +5624,10 @@ class FLEX(RPA):
             tag = "" if exact else " (i nu nearest 0)"
             shape = tuple(int(x) for x in self.lattice.shape)
             c = _diag.static_slice(chi0q, il)       # one host copy per call
-            return {name + tag: _diag.static_instability(c, w, shape)
+            # the inputs of the latest bubble, for the static RPA pole check
+            # of the final iterate (issue #397; replaced on every iteration)
+            self._stoner_inputs = (c, tuple(channels), shape, exact)
+            return {name + tag: self._pad_pole_entry(_diag.static_instability(c, w, shape))
                     for name, w in channels}
         except Exception as exc:     # a log value must never end a run
             logger.debug("Stoner factor not computed: %s", exc)
@@ -4615,12 +5719,16 @@ class FLEX(RPA):
             reduced path; this is also the layout used internally for the S/C
             math.
         """
+        # On the same-site pair space (#394) chi0q_raw is the (nmat, nvol, n, n)
+        # P block and Us / Uc / the factors are restricted to it: chi_s,
+        # chi_c and V_eff are then P blocks too (exact, as every vertex
+        # vanishes outside P x P; see _resolve_pair_space).
         chi0q, Us, Uc = self._inflate_chi0q_and_ham_general(chi0q_raw, ham_orig)
         # the vertices _solve_channels_general hands to _solve_rpa
         self._stoner_last = self._stoner_factors(
             chi0q, (("spin", -Us), ("charge", Uc)))
         chi_s, chi_c = self._solve_channels_general(chi0q, Us, Uc)
-        factors = self._second_order_device or self._second_order_factors
+        factors = self._second_order_device or self._active_second_order_factors()
         v_eff = self._calc_veff_general(chi0q, chi_s, chi_c, Us, Uc, factors=factors)
         # chi0q / chi_s / chi_c are already in the native RPA [a,c,b,d]
         # orbital-pair convention (see _inflate_chi0q_and_ham_general), which is
@@ -4820,6 +5928,191 @@ class FLEX(RPA):
         return chi0q, ham
 
     @do_profile
+    def _build_myo_sc_cache(self):
+        """Build, cache and return the full ``(Us, Uc)`` S/C matrices of the
+        general path, ``(nvol, norb^2, norb^2)`` host arrays (see
+        :meth:`_inflate_chi0q_and_ham_general`). The refusals and the
+        once-per-solve warnings about the interaction are raised here."""
+        from hwave.solver.offsite import (
+            _OFFSITE_DENSITY_TYPES, sc_matrices_from_split,
+            split_locality)
+
+        # PairLift does not contribute to the particle-hole spin/charge
+        # (S/C) vertex: its contribution is S=C=0 (verified against the full
+        # 4-index RPA; cf. the same treatment in hwave.sc), so the MYO S/C
+        # builder correctly omits it. It is therefore physically inert here,
+        # but warn so a configured PairLift term is not silently ignored --
+        # matching the Eliashberg-path wording.
+        if "PairLift" in self.ham_info.param_ham:
+            if getattr(self, "flex_hartree_fock", False):
+                logger.warning(
+                    "PairLift is configured but does not contribute to the S/C "
+                    "pairing vertex (S=C=0); it enters only the Hartree-Fock term, "
+                    "where it vanishes on the paramagnetic density.")
+            else:
+                logger.warning(
+                    "PairLift is configured but does not contribute to the S/C "
+                    "pairing vertex (S=C=0); it is ignored in the general FLEX "
+                    "calculation.")
+
+        # OFF-SITE entries (#181, Tier 1). The interaction is split by
+        # PRE-fold locality and the two parts reach the S/C matrices
+        # differently (hwave.solver._sc_matrices_myo
+        # .build_sc_matrices_locality_split):
+        #
+        #   * on-site (R == 0) entries go through the full adjudicated
+        #     Kanamori slot map, as always;
+        #   * off-site CoulombInter / Hund / Ising enter the density
+        #     (aa,bb) slots ONLY, a == b included, as the Hartree vertex
+        #     V_ab(q). That is exactly q-representable and it is what the
+        #     RPA ring carries for them: FLEX at one iteration is MEASURED
+        #     element-complete equal to the ring for every such class
+        #     (max|diff| ~1e-15 .. 1e-13 on the test fixtures, chiq of
+        #     order 1e-1 .. 1; the tests enforce atol 1e-12, the four
+        #     registry cells 1e-14; tests/test_flex_offsite_general.py),
+        #     including under sublattice folding, where locality judged
+        #     on the folded table would have put a folded bond's Fock
+        #     crossing into the intra-supercell cross slot (1.3e-1
+        #     against the ring, and an answer that depended on SubShape).
+        #     Before the split the shared builder wrote off-site content
+        #     into the cross (ab,ab) slots -- whose particle-hole pair is
+        #     NON-local for R != 0 -- and its on-site `l1 != l3` gate
+        #     deleted the same-orbital off-site Hund/Ising outright
+        #     (2.4e-2 .. 4.6e-1 against the ring).
+        #     The exchange (Fock) crossing of an off-site term is NOT
+        #     representable by a q-only matrix and is absent here, as it
+        #     is in the ring; the solver warns once per solve (bond-
+        #     resolved treatment: #181 Tier 3).
+        #
+        # Still rejected, each for its own reason:
+        #
+        #   * off-site Exchange -- ADJUDICATED by exact diagonalization
+        #     (#181 Tier 2, tests/test_offsite_exchange_ed_longitudinal
+        #     .py): no q-representable longitudinal S/C content at all
+        #     (density slots 1e-3 against the controls' 2.0 / 1.0; a
+        #     purely imaginary J gives a numerically vanishing (< 1e-6)
+        #     longitudinal response), its longitudinal remainder is the
+        #     same non-local pair a density bond's Fock crossing is
+        #     (Tier 3), and its physics is transverse (spin-flip
+        #     response 40x larger). Accepting it would run a term with
+        #     no effect; the user decided (2026-09-03) to keep the
+        #     rejection rather than the PairLift-style inert-and-warn.
+        #   * off-site PairHop -- no local-bilinear particle-hole
+        #     regrouping exists at all (the ring drops it, #157).
+        #   * any other off-site type -- fail closed. (CoulombIntra is
+        #     on-site same-orbital by definition; the reader refuses an
+        #     off-site row under that key, #93, so it is unreachable
+        #     from file input.)
+        #   * off-site PairLift -- accepted and inert: it has no
+        #     particle-hole S/C content (vertex_table), so it is left out
+        #     of the off-site part rather than rejected.
+        # The pre-fold locality split lives in hwave.solver.offsite
+        # (one owner, shared with the RPA bond-resolved gate; #181
+        # Tier 3). It is declaration-based -- every declared off-site
+        # entry of every type comes back -- and THIS path applies the
+        # FLEX policy: off-site PairLift is inert (skipped, not
+        # listed), Exchange/PairHop are rejected, and only the density
+        # types reach the S/C builder (as their Hartree vertex).
+        split = split_locality(self.ham_info, self.lattice,
+                               site=getattr(self.ham_info, "orbital_site", None))
+        has_fold = split.has_fold
+        rejected_reason = {
+            "Exchange": (
+                "exact diagonalization finds NO q-representable "
+                "longitudinal spin/charge content for an off-site "
+                "Exchange term (GitHub issue #181, Tier 2; "
+                "tests/test_offsite_exchange_ed_longitudinal.py) -- "
+                "its physics is transverse (the local regrouping "
+                "-J S+_i S-_j is a spin-flip object, outside this "
+                "spin-free longitudinal solve; the RPA solver can "
+                "represent it only through its experimental "
+                "bond-resolved transverse channel, "
+                "calc_type='ring+ladder' with "
+                "transverse_bond_channels=true -- the plain "
+                "transverse channel rejects it too), and what "
+                "remains in the longitudinal channel is a non-local "
+                "pair (bond-resolved, Tier 3); accepting it would "
+                "give a term with no effect"),
+            "PairHop": (
+                "no local-bilinear particle-hole regrouping exists "
+                "for an inter-site pair hopping (the RPA solver drops "
+                "it, GitHub issue #157); it needs a bond-resolved "
+                "vertex (GitHub issue #181, Tier 3)"),
+        }
+        for itype in split.offsite_types:
+            if itype == "PairLift":
+                continue
+            if itype not in _OFFSITE_DENSITY_TYPES:
+                # name the DECLARED (pre-fold) displacement
+                (irvec, orbvec) = next(iter(split.offsite_prefold_tbl[itype]))
+                reason = rejected_reason.get(
+                    itype,
+                    "no q-representable off-site vertex exists "
+                    "for this type in the pair-space spin/charge "
+                    "matrices")
+                if tuple(int(x) for x in irvec) == (0, 0, 0):
+                    reason += ("; this R = 0 row joins orbitals of different "
+                               "sites ([mode.param] orbital_site), so it is "
+                               "treated as an off-site entry")
+                # No auto->reduced remediation hint here: the
+                # reduced scheme rejects Exchange and PairHop as
+                # well (no density-density content), so the hint
+                # would send the user to a second error.
+                raise ValueError(
+                    "FLEX calc_scheme='general' does not support "
+                    "an off-site '{}' entry (irvec={}, orbvec={} "
+                    "-- the declared displacement and the "
+                    "zero-based orbital pair, i.e. the file's "
+                    "orbital indices minus one{}): {}. Remove the "
+                    "off-site '{}' entries from the input to run "
+                    "FLEX; off-site CoulombInter, Hund and Ising "
+                    "are supported (as their Hartree "
+                    "vertex).".format(
+                        itype, tuple(irvec), tuple(orbvec),
+                        ", before sublattice folding"
+                        if has_fold else "", reason, itype))
+        # (Reader-bypassing internal tables only: file input
+        # rejects one-sided declarations since #93.)
+        # One-sided TABLES are fine: BOTH solvers reduce a
+        # declaration to its reversal-symmetric part (the physical
+        # coefficient of n_a(i) n_a(i+R), even in R by the site
+        # sum) -- the S/C builders since #114, and the ring's
+        # _make_ham_inter since the same reading was given to
+        # rpa.py. Measured: one-sided v and v/2 at both ends give
+        # bit-identical chiq in both solvers.
+        offsite_used = [t for t in split.offsite_types
+                        if t in _OFFSITE_DENSITY_TYPES]
+
+        if offsite_used:
+            _msg = ("FLEX calc_scheme='general' (flex_second_order = local): the direct "
+                    "skeleton and every local mixed term of the off-site entries of {} are "
+                    "exact at second order; their exchange skeleton is included only with "
+                    "longitudinal_bond_channels = true.")
+            if getattr(self, "flex_hartree_fock", False):
+                _msg += (" Their first-order exchange is carried by the "
+                         "Hartree-Fock self-energy.")
+            logger.warning(_msg.format(", ".join(sorted(offsite_used))))
+
+        no = self.norb
+        nx, ny, nz = self.lattice.shape
+
+        # S/C matrices, (nx, ny, nz, norb^2, norb^2): whole table =
+        # the reader's folded table normalised (bit-identical
+        # summation order for the old class), the two folded parts
+        # feed only their own slot roles, and the off-site part is
+        # filtered to the density types. Grid contract: see
+        # offsite.sc_matrices_from_split.
+        Us, Uc = sc_matrices_from_split(
+            split, _OFFSITE_DENSITY_TYPES, no, nx, ny, nz)
+
+        # Reshape to (nvol, norb^2, norb^2) for the downstream channel solver.
+        nvol = self.lattice.nvol
+        Us = Us.reshape(nvol, no * no, no * no)
+        Uc = Uc.reshape(nvol, no * no, no * no)
+
+        self._myo_sc_cache = (Us, Uc)
+        return self._myo_sc_cache
+
     def _inflate_chi0q_and_ham_general(self, chi0q_raw, ham_orig):
         """Pass chi0q through; build the full MYO S/C interaction matrices.
 
@@ -4916,7 +6209,10 @@ class FLEX(RPA):
         # ground truth independent of this codebase: the O(U^2) self-energy of a
         # 3-orbital exactly-diagonalized model (tests/test_flex_sopt_index_order.py).
         chi0q = chi0q_raw
-        assert chi0q.ndim == 6
+        # rank 6 on all pairs; rank 4 (nmat, nvol, n, n) on the same-site
+        # pair space (#394), whose S/C matrices the cache then holds
+        assert chi0q.ndim == 6 or (chi0q.ndim == 4 and self._pair_space is not None
+                                   and chi0q.shape[-1] == self._pair_space.n)
 
         # The MYO S/C matrices depend only on the interaction (q-resolved for
         # off-site entries, constant over q for on-site Kanamori), never on the
@@ -4925,186 +6221,8 @@ class FLEX(RPA):
         # iteration).
         cache = getattr(self, "_myo_sc_cache", None)
         if cache is None:
-            from hwave.solver.offsite import (
-                _OFFSITE_DENSITY_TYPES, sc_matrices_from_split,
-                split_locality)
-
-            # PairLift does not contribute to the particle-hole spin/charge
-            # (S/C) vertex: its contribution is S=C=0 (verified against the full
-            # 4-index RPA; cf. the same treatment in hwave.sc), so the MYO S/C
-            # builder correctly omits it. It is therefore physically inert here,
-            # but warn so a configured PairLift term is not silently ignored --
-            # matching the Eliashberg-path wording.
-            if "PairLift" in self.ham_info.param_ham:
-                if getattr(self, "flex_hartree_fock", False):
-                    logger.warning(
-                        "PairLift is configured but does not contribute to the S/C "
-                        "pairing vertex (S=C=0); it enters only the Hartree-Fock term, "
-                        "where it vanishes on the paramagnetic density.")
-                else:
-                    logger.warning(
-                        "PairLift is configured but does not contribute to the S/C "
-                        "pairing vertex (S=C=0); it is ignored in the general FLEX "
-                        "calculation.")
-
-            # OFF-SITE entries (#181, Tier 1). The interaction is split by
-            # PRE-fold locality and the two parts reach the S/C matrices
-            # differently (hwave.solver._sc_matrices_myo
-            # .build_sc_matrices_locality_split):
-            #
-            #   * on-site (R == 0) entries go through the full adjudicated
-            #     Kanamori slot map, as always;
-            #   * off-site CoulombInter / Hund / Ising enter the density
-            #     (aa,bb) slots ONLY, a == b included, as the Hartree vertex
-            #     V_ab(q). That is exactly q-representable and it is what the
-            #     RPA ring carries for them: FLEX at one iteration is MEASURED
-            #     element-complete equal to the ring for every such class
-            #     (max|diff| ~1e-15 .. 1e-13 on the test fixtures, chiq of
-            #     order 1e-1 .. 1; the tests enforce atol 1e-12, the four
-            #     registry cells 1e-14; tests/test_flex_offsite_general.py),
-            #     including under sublattice folding, where locality judged
-            #     on the folded table would have put a folded bond's Fock
-            #     crossing into the intra-supercell cross slot (1.3e-1
-            #     against the ring, and an answer that depended on SubShape).
-            #     Before the split the shared builder wrote off-site content
-            #     into the cross (ab,ab) slots -- whose particle-hole pair is
-            #     NON-local for R != 0 -- and its on-site `l1 != l3` gate
-            #     deleted the same-orbital off-site Hund/Ising outright
-            #     (2.4e-2 .. 4.6e-1 against the ring).
-            #     The exchange (Fock) crossing of an off-site term is NOT
-            #     representable by a q-only matrix and is absent here, as it
-            #     is in the ring; the solver warns once per solve (bond-
-            #     resolved treatment: #181 Tier 3).
-            #
-            # Still rejected, each for its own reason:
-            #
-            #   * off-site Exchange -- ADJUDICATED by exact diagonalization
-            #     (#181 Tier 2, tests/test_offsite_exchange_ed_longitudinal
-            #     .py): no q-representable longitudinal S/C content at all
-            #     (density slots 1e-3 against the controls' 2.0 / 1.0; a
-            #     purely imaginary J gives a numerically vanishing (< 1e-6)
-            #     longitudinal response), its longitudinal remainder is the
-            #     same non-local pair a density bond's Fock crossing is
-            #     (Tier 3), and its physics is transverse (spin-flip
-            #     response 40x larger). Accepting it would run a term with
-            #     no effect; the user decided (2026-09-03) to keep the
-            #     rejection rather than the PairLift-style inert-and-warn.
-            #   * off-site PairHop -- no local-bilinear particle-hole
-            #     regrouping exists at all (the ring drops it, #157).
-            #   * any other off-site type -- fail closed. (CoulombIntra is
-            #     on-site same-orbital by definition; the reader refuses an
-            #     off-site row under that key, #93, so it is unreachable
-            #     from file input.)
-            #   * off-site PairLift -- accepted and inert: it has no
-            #     particle-hole S/C content (vertex_table), so it is left out
-            #     of the off-site part rather than rejected.
-            # The pre-fold locality split lives in hwave.solver.offsite
-            # (one owner, shared with the RPA bond-resolved gate; #181
-            # Tier 3). It is declaration-based -- every declared off-site
-            # entry of every type comes back -- and THIS path applies the
-            # FLEX policy: off-site PairLift is inert (skipped, not
-            # listed), Exchange/PairHop are rejected, and only the density
-            # types reach the S/C builder (as their Hartree vertex).
-            split = split_locality(self.ham_info, self.lattice,
-                                   site=getattr(self.ham_info, "orbital_site", None))
-            has_fold = split.has_fold
-            rejected_reason = {
-                "Exchange": (
-                    "exact diagonalization finds NO q-representable "
-                    "longitudinal spin/charge content for an off-site "
-                    "Exchange term (GitHub issue #181, Tier 2; "
-                    "tests/test_offsite_exchange_ed_longitudinal.py) -- "
-                    "its physics is transverse (the local regrouping "
-                    "-J S+_i S-_j is a spin-flip object, outside this "
-                    "spin-free longitudinal solve; the RPA solver can "
-                    "represent it only through its experimental "
-                    "bond-resolved transverse channel, "
-                    "calc_type='ring+ladder' with "
-                    "transverse_bond_channels=true -- the plain "
-                    "transverse channel rejects it too), and what "
-                    "remains in the longitudinal channel is a non-local "
-                    "pair (bond-resolved, Tier 3); accepting it would "
-                    "give a term with no effect"),
-                "PairHop": (
-                    "no local-bilinear particle-hole regrouping exists "
-                    "for an inter-site pair hopping (the RPA solver drops "
-                    "it, GitHub issue #157); it needs a bond-resolved "
-                    "vertex (GitHub issue #181, Tier 3)"),
-            }
-            for itype in split.offsite_types:
-                if itype == "PairLift":
-                    continue
-                if itype not in _OFFSITE_DENSITY_TYPES:
-                    # name the DECLARED (pre-fold) displacement
-                    (irvec, orbvec) = next(iter(split.offsite_prefold_tbl[itype]))
-                    reason = rejected_reason.get(
-                        itype,
-                        "no q-representable off-site vertex exists "
-                        "for this type in the pair-space spin/charge "
-                        "matrices")
-                    if tuple(int(x) for x in irvec) == (0, 0, 0):
-                        reason += ("; this R = 0 row joins orbitals of different "
-                                   "sites ([mode.param] orbital_site), so it is "
-                                   "treated as an off-site entry")
-                    # No auto->reduced remediation hint here: the
-                    # reduced scheme rejects Exchange and PairHop as
-                    # well (no density-density content), so the hint
-                    # would send the user to a second error.
-                    raise ValueError(
-                        "FLEX calc_scheme='general' does not support "
-                        "an off-site '{}' entry (irvec={}, orbvec={} "
-                        "-- the declared displacement and the "
-                        "zero-based orbital pair, i.e. the file's "
-                        "orbital indices minus one{}): {}. Remove the "
-                        "off-site '{}' entries from the input to run "
-                        "FLEX; off-site CoulombInter, Hund and Ising "
-                        "are supported (as their Hartree "
-                        "vertex).".format(
-                            itype, tuple(irvec), tuple(orbvec),
-                            ", before sublattice folding"
-                            if has_fold else "", reason, itype))
-            # (Reader-bypassing internal tables only: file input
-            # rejects one-sided declarations since #93.)
-            # One-sided TABLES are fine: BOTH solvers reduce a
-            # declaration to its reversal-symmetric part (the physical
-            # coefficient of n_a(i) n_a(i+R), even in R by the site
-            # sum) -- the S/C builders since #114, and the ring's
-            # _make_ham_inter since the same reading was given to
-            # rpa.py. Measured: one-sided v and v/2 at both ends give
-            # bit-identical chiq in both solvers.
-            offsite_used = [t for t in split.offsite_types
-                            if t in _OFFSITE_DENSITY_TYPES]
-
-            if offsite_used:
-                _msg = ("FLEX calc_scheme='general' (flex_second_order = local): the direct "
-                        "skeleton and every local mixed term of the off-site entries of {} are "
-                        "exact at second order; their exchange skeleton is included only with "
-                        "longitudinal_bond_channels = true.")
-                if getattr(self, "flex_hartree_fock", False):
-                    _msg += (" Their first-order exchange is carried by the "
-                             "Hartree-Fock self-energy.")
-                logger.warning(_msg.format(", ".join(sorted(offsite_used))))
-
-            no = self.norb
-            nx, ny, nz = self.lattice.shape
-
-            # S/C matrices, (nx, ny, nz, norb^2, norb^2): whole table =
-            # the reader's folded table normalised (bit-identical
-            # summation order for the old class), the two folded parts
-            # feed only their own slot roles, and the off-site part is
-            # filtered to the density types. Grid contract: see
-            # offsite.sc_matrices_from_split.
-            Us, Uc = sc_matrices_from_split(
-                split, _OFFSITE_DENSITY_TYPES, no, nx, ny, nz)
-
-            # Reshape to (nvol, norb^2, norb^2) for the downstream channel solver.
-            nvol = self.lattice.nvol
-            Us = Us.reshape(nvol, no * no, no * no)
-            Uc = Uc.reshape(nvol, no * no, no * no)
-
-            self._myo_sc_cache = (Us, Uc)
-        else:
-            Us, Uc = cache
+            cache = self._build_myo_sc_cache()
+        Us, Uc = cache
 
         # The S/C matrices are built (and cached) on the host; mirror them to
         # chi0q's backend so the downstream channel solve stays on one device.
@@ -5348,6 +6466,12 @@ class FLEX(RPA):
             (:func:`hwave.solver.second_order.build_factors`), host- or
             device-backed. Required; ``None`` is refused.
 
+        On the same-site pair space (#394) the four inputs are pair
+        matrices ``(nmat, nvol, n, n)`` / ``(nvol, n, n)`` in the order of
+        :attr:`_pair_space`, the factors are the restricted pack, and the
+        pair transpose is the permutation :attr:`_pair_tperm`; ``V_eff`` is
+        then ``(nmat, nvol, n, n)`` (exact: it vanishes outside ``P x P``).
+
         Returns
         -------
         ndarray
@@ -5365,10 +6489,11 @@ class FLEX(RPA):
         ``matmul(..., out=)`` rather than an expression temporary -- and then
         LENT to :func:`~hwave.solver.second_order.accumulate_batch` through
         its ``work`` argument, so the kernel allocates nothing of the batch
-        shape either (its own contract: the density-slot gathers and scatters
-        are strided views, and the only per-call allocation left is the
-        boolean mask of its finiteness checkpoint, a sixteenth of one batch
-        array, plus constant array-module buffering). That is the
+        shape either (its own contract: the density-slot gathers use index
+        arrays, so they are copies, but only of the density rows or columns,
+        at most ``1/norb`` of one batch array; the scatters write in place;
+        and the boolean mask of its finiteness checkpoint is a sixteenth of
+        one batch array, plus constant array-module buffering). That is the
         ``T_bytes = 2 nb nvol ndx^2 * 16`` budget of spec 2.5.
         """
         logger.debug(">>> FLEX._calc_veff_general")
@@ -5378,8 +6503,20 @@ class FLEX(RPA):
             raise ValueError('flex_second_order = "local" needs the compiled factors')
         xp = _bk.array_module_of(chi0q)
         nmat, nvol = chi0q.shape[0], chi0q.shape[1]
-        no = chi0q.shape[2]
-        ndx = chi0q.shape[2] * chi0q.shape[3]
+        tperm = None
+        if chi0q.ndim == 4:
+            # the same-site pair space (#394): (nmat, nvol, n, n) pair
+            # matrices in the order of the pair space; the pair transpose is
+            # a permutation of it
+            no = None
+            ndx = chi0q.shape[-1]
+            tperm = xp.asarray(self._pair_tperm)
+            if tperm.shape != (ndx * ndx,):
+                raise ValueError("pair-space V_eff: the bubble has {} pairs but the pair "
+                                 "space {}".format(ndx, int(round(tperm.size ** 0.5))))
+        else:
+            no = chi0q.shape[2]
+            ndx = chi0q.shape[2] * chi0q.shape[3]
         # Flatten the four orbital legs to (row, col) matrices: row
         # (l1 * norb + l2), column (l3 * norb + l4) -- the pair convention
         # accumulate_batch reads its chibar in (pinned by
@@ -5409,7 +6546,11 @@ class FLEX(RPA):
                 T1[:n] *= w
                 # into the kernel's pair orientation (issue #251): the
                 # transpose is copied into T2, which is free again here
-                _pair_transpose_into(T2[:n], T1[:n], no)
+                if tperm is None:
+                    _pair_transpose_into(T2[:n], T1[:n], no)
+                else:
+                    xp.take(T1[:n].reshape(n, nvol, ndx * ndx), tperm, axis=-1,
+                            out=T2[:n].reshape(n, nvol, ndx * ndx))
                 out += T2[:n]
             # the exact local second order, added in place into the view.
             # The kernel borrows the SAME two buffers (sliced to this
@@ -5559,13 +6700,83 @@ class FLEX(RPA):
         -------
         ndarray, shape (nblock, nfreq, nvol, norb, norb)
             Self-energy in (r, tau), last two axes (m, n).
+
+        A ``v_rt`` on the same-site pair space (``(nfreq, nvol, n, n)``,
+        #394) is contracted by :meth:`_sigma_contract_pairs`.
         """
         xp = _bk.array_module_of(green_rt)
         nfreq, nvol = v_rt.shape[0], v_rt.shape[1]
         no = green_rt.shape[-1]
+        if v_rt.shape[-1] != no * no:
+            # V on the same-site pair space (#394)
+            return self._sigma_contract_pairs(v_rt, green_rt)
         v6 = v_rt.reshape(nfreq, nvol, no, no, no, no)   # (f, r, mu, m, nu, n)
         # Sigma[g,f,r,m,n] = sum_{mu,nu} v6[f,r,mu,m,nu,n] * green_rt[g,f,r,mu,nu]
         return xp.einsum('frumvn,gfruv->gfrmn', v6, green_rt)
+
+    def _sigma_contract_pairs(self, v_rt, green_rt):
+        r""":meth:`_sigma_orbital_contract` with ``V`` on the pair space
+        ``P`` (#394): ``v_rt`` is ``(nfreq, nvol, n, n)``, row ``i`` the pair
+        ``(mu_i, m_i) = P[i]`` and column ``j`` the pair ``(nu_j, n_j) =
+        P[j]`` of the kernel orientation. Every pair outside ``P`` carries
+        ``V = 0``, so the full sum reduces to::
+
+            Sigma_{mn} = sum_{i: m_i = m} sum_{j: n_j = n}
+                         V_{ij} G_{mu_i nu_j}
+
+        computed for each pair of sites as a matrix-vector product, row
+        ``(m, n)`` and column ``(mu, nu)``, which touches every element of
+        ``V`` once (:func:`hwave.solver.pair_space.self_energy_blocks`). The
+        frequency (first) axis of ``V`` is cut into at most
+        ``_SIGMA_PAIR_PIECES`` pieces of about ``_SIGMA_PAIR_PIECE_BYTES``
+        or more, which bounds the gathered copy of a large ``V``."""
+        xp = _bk.array_module_of(green_rt)
+        ps = self._pair_space
+        no = green_rt.shape[-1]
+        if ps is None or v_rt.shape[-1] != ps.n or ps.norb != no:
+            raise ValueError("pair-space self-energy: V has {} pairs, the pair space {}"
+                             .format(v_rt.shape[-1], None if ps is None else ps.n))
+        blocks = self._pair_sigma_blocks(xp)
+        nblock, nfreq, nvol = green_rt.shape[:3]
+        v_flat = v_rt.reshape(nfreq, nvol, ps.n * ps.n)
+        g_flat = green_rt.reshape(nblock, nfreq, nvol, no * no)
+        sigma = xp.zeros((nblock, nfreq, nvol, no * no), dtype=np.complex128)
+        pieces = min(self._SIGMA_PAIR_PIECES,
+                     max(1, v_rt.size * 16 // self._SIGMA_PAIR_PIECE_BYTES))
+        step = max(1, -(-nfreq // pieces))
+        for start in range(0, nfreq, step):
+            sl = slice(start, start + step)
+            for orb, elem in blocks:
+                if orb.shape[-1] == 1:
+                    # one-orbital sites: a product for each pair of sites
+                    o = orb[..., 0]
+                    sigma[:, sl][..., o] = (v_flat[sl].take(elem[..., 0, 0], axis=2)
+                                            * g_flat[:, sl].take(o, axis=3))
+                    continue
+                # (f, r, s, t, mn, uv) @ (f, r, s, t, uv, g)
+                x = xp.matmul(v_flat[sl].take(elem, axis=2),
+                              xp.moveaxis(g_flat[:, sl].take(orb, axis=3), 0, -1))
+                sigma[:, sl][..., orb] = xp.moveaxis(x, -1, 0)
+        return sigma.reshape(nblock, nfreq, nvol, no, no)
+
+    #: the largest number of pieces of the frequency axis of ``V`` in
+    #: :meth:`_sigma_contract_pairs`, and the size below which ``V`` is not cut
+    #: further (many small pieces are slow on a device)
+    _SIGMA_PAIR_PIECES = 16
+    _SIGMA_PAIR_PIECE_BYTES = 2 ** 24
+
+    def _pair_sigma_blocks(self, xp):
+        """:func:`hwave.solver.pair_space.self_energy_blocks` of the pair
+        space as ``xp`` arrays, built and moved to the device once per
+        solve."""
+        cached = self._pair_sigma_index
+        if (cached is None or cached[0] is not self._pair_space
+                or cached[1] != xp.__name__):
+            from hwave.solver.pair_space import self_energy_blocks
+            blocks = [(xp.asarray(orb), xp.asarray(elem))
+                      for orb, elem in self_energy_blocks(self._pair_space)]
+            cached = self._pair_sigma_index = (self._pair_space, xp.__name__, blocks)
+        return cached[2]
 
     @do_profile
     def _calc_self_energy_general(self, green_kw, v_eff, beta):
@@ -5668,8 +6879,51 @@ class FLEX(RPA):
     SIGMA_UNPROJECTED_WARN = 1.0e-6
     _BROKEN_BRANCH_NOTE = (
         "a run without flex_sigma_hermitian_projection past the bare Stoner instability can "
-        "converge, with no other signal, to a symmetry-broken, non-causal fixed point that is "
+        "converge to a symmetry-broken, non-causal fixed point that is "
         "not the self-energy of this Hermitian problem")
+
+    # The final self-energy is reported as non-causal when the largest
+    # eigenvalue of (Sigma - Sigma^dag)/2i at w_n > 0 exceeds this fraction
+    # of max|Sigma| (issue #433). Causal solutions have a negative value,
+    # which tends to 0 with the frequency cutoff, the interaction and the
+    # weight of the least correlated orbital; a direction without any
+    # self-energy gives rounding, about 1e-15 relative; the anti-Hermitian
+    # rounding removed in one SCF update was at most 7e-9 (Nmat up to 16384).
+    # The non-causal self-energies seen have 2e-3 to 1.
+    SIGMA_CAUSALITY_RTOL = 1.0e-8
+
+    def _check_final_causality(self, sigma):
+        """End-of-solve diagnostic (issue #433): record the largest
+        eigenvalue of ``(Sigma - Sigma^dag) / 2i`` at ``w_n > 0`` in
+        ``self.sigma_max_im_eigenvalue`` and warn when it is positive beyond
+        rounding. Like every diagnostic it must not fail a solve: a failure
+        is logged and recorded as NaN."""
+        from hwave.solver import flex_mixing as _fm
+        try:
+            with _small_matrix_blas(_bk.array_module_of(sigma)):
+                value, scale = _fm.max_im_eigenvalue(sigma)
+        except Exception as exc:          # diagnostics only
+            logger.warning("FLEX: the causality check of the final self-energy was "
+                           "skipped (%s: %s)", type(exc).__name__, exc)
+            self.sigma_max_im_eigenvalue = float("nan")
+            return
+        self.sigma_max_im_eigenvalue = value
+        if not np.isfinite(value):
+            self.sigma_max_im_eigenvalue = float("nan")
+            logger.warning("FLEX: the final self-energy is not finite; its causality could not "
+                           "be checked")
+        elif value > self.SIGMA_CAUSALITY_RTOL * scale:
+            logger.warning(
+                "FLEX: the final self-energy is not causal: the largest eigenvalue of "
+                "(Sigma - Sigma^dag)/2i at positive Matsubara frequencies is {:.3e} (max|Sigma| = "
+                "{:.3e}), and it must not be positive. This is not a physical solution, whatever "
+                "the residual is. Start from the self-energy of a causal run at a higher "
+                "temperature (sigma_init) and lower the temperature in steps{}.".format(
+                    value, scale, "; mixing_scheme = \"linear\" may also avoid it"
+                    if self.mixing_scheme == "anderson" else ""))
+        else:
+            logger.info("FLEX: largest eigenvalue of (Sigma - Sigma^dag)/2i at positive "
+                        "Matsubara frequencies {:.3e} (causal)".format(value))
 
     @staticmethod
     def _sigma_deviation(sigma):
@@ -5795,7 +7049,7 @@ class FLEX(RPA):
         "spin-orbital bond FLEX: chi0q and chiq are the channel-0 blocks of chibar_B and chi_B "
         "of the last SCF iteration; the bond archive holds chi_B of the final Green function.")
 
-    def _save_so_bond_archive(self, paths, green_members, payload, so_prov):
+    def _save_so_bond_archive(self, paths, green_members, payload, so_prov, run_members=None):
         """Write green.npz and the spin-orbital bond archive as one companion
         pair (#270): green.npz goes to a temporary name next to its target,
         the archive writer
@@ -5804,7 +7058,9 @@ class FLEX(RPA):
         then renames the index over ``paths["longitudinal_bond"]``. The
         temporary green file is removed here whatever happens (a failed
         removal is one WARNING and never hides the original exception).
-        ``paths`` is the mapping the output paths were validated with."""
+        ``paths`` is the mapping the output paths were validated with;
+        ``run_members`` the run members of a run that computed on the device
+        (``None`` on the host)."""
         from hwave.solver import so_bond_archive
         from hwave.solver.eliashberg.bond_io import _tmp_name
         adm = self._so_admission
@@ -5836,7 +7092,7 @@ class FLEX(RPA):
                     green_file=os.path.relpath(green_path, os.path.dirname(path)),
                     momentum=momentum, scf_converged=bool(self.scf_converged),
                     extra_members=payload.pole_members, commit_companion=commit_companion,
-                    log=logger)
+                    log=logger, run_members=run_members)
         finally:
             try:
                 os.remove(green_tmp)
@@ -5848,6 +7104,104 @@ class FLEX(RPA):
         logger.info("save_results: save green in file {}".format(green_path))
         logger.info("save_results: save the spin-orbital bond archive in file {} (layout {})"
                     .format(path, adm.archive.layout))
+
+    #: the pairing outputs of longitudinal_bond_pairing (written by
+    #: eliashberg.bond_io under their flex_bond._DEFAULT_FILES names)
+    _PAIRING_OUTPUTS = ("eliashberg_bond_singlet", "eliashberg_bond_triplet",
+                        "eigenvalue_bond_singlet", "eigenvalue_bond_triplet",
+                        "gap_bond_singlet", "gap_bond_triplet")
+
+    def _output_artifacts(self, info_outputfile):
+        """``[(label, path)]`` of every file a FLEX run can write, made from
+        ``info_outputfile`` and the default names only (no solver state, so
+        it serves objects built with ``__new__`` and every configuration):
+        energy; chi0q, chiq, sigma and green (``.npz`` appended as numpy
+        does); chiq_s and chiq_c (written under their default names when not
+        configured); the bond archive and its two sidecar ``.npy`` files; the
+        six pairing files. A value that is not a string is taken as
+        ``str(value)`` (``None`` is skipped), as the writers do. The
+        temporary files of the spin-orbital bond archive and of the pairing
+        outputs have random names and are not listed."""
+        from hwave.solver import flex_bond
+        path_to_output = info_outputfile.get("path_to_output", "output")
+        artifacts = []
+
+        def add(label, name, npz):
+            # a non-string name is written under str(name), as
+            # flex_bond.resolve_output_paths and the pairing writer do
+            if name is None:
+                return None
+            path = os.path.join(str(path_to_output), str(name))
+            if npz:
+                path = npz_path(path)
+            artifacts.append(("[file.output] {}".format(label), path))
+            return path
+
+        if "energy" in info_outputfile:
+            add("energy", info_outputfile["energy"], False)
+        for key in ("chi0q", "chiq", "sigma", "green"):
+            if key in info_outputfile:
+                add(key, info_outputfile[key], True)
+        for key in ("chiq_s", "chiq_c"):
+            add(key, info_outputfile.get(key, key), True)
+        bond = add("longitudinal_bond",
+                   info_outputfile.get("longitudinal_bond",
+                                       flex_bond._DEFAULT_FILES["longitudinal_bond"]), True)
+        if bond is not None:
+            # the sidecar layout: <stem>_chi_s_w.npy / <stem>_chi_c_w.npy
+            # next to the archive (see save_results)
+            base = os.path.basename(bond)
+            stem = base[:-4] if base.endswith(".npz") else base
+            for member in ("chi_s_w", "chi_c_w"):
+                artifacts.append(("[file.output] longitudinal_bond ({})".format(member),
+                                  os.path.join(os.path.dirname(bond),
+                                               "{}_{}.npy".format(stem, member))))
+        for key in FLEX._PAIRING_OUTPUTS:
+            add(key, info_outputfile.get(key, flex_bond._DEFAULT_FILES[key]),
+                key in flex_bond._NPZ_ARTIFACTS)
+        return artifacts
+
+    def check_output_paths(self, info_outputfile, print_check=None):
+        """Raise ValueError when ``[file.output] scf_status`` is not a string
+        or names the same file as another output of the run. FLEX writes no
+        ``print_check`` file: the argument is accepted and ignored. Also
+        reads ``[file.output] chi_full`` (#394) into :attr:`chi_full`; a
+        value that is not a boolean is refused here, before any work."""
+        check_scf_status_path(info_outputfile, self._output_artifacts(info_outputfile))
+        self.chi_full = _chi_full_flag(info_outputfile)
+
+    def _plain_zero_steps(self):
+        """Whether the last solve of this object completed with zero steps
+        and without ``flex_hartree_fock`` and ``longitudinal_bond_channels``:
+        such a run has no result other than the status file."""
+        return (bool(self._scf_record_valid)
+                and not bool(getattr(self, "_phase_b_active", False))
+                and int(self.scf_iterations) == 0)
+
+    def _save_scf_status(self, info_outputfile):
+        """Write the convergence status file of the last solve of this
+        object. Nothing is written when no solve of this object completed."""
+        if not self._scf_record_valid:
+            return
+        from hwave.results.status import (FLEX_PLAIN_RESIDUAL_DEFINITION,
+                                          FLEX_RESIDUAL_DEFINITION)
+        phase_b = bool(getattr(self, "_phase_b_active", False))
+        if phase_b:
+            parts = (self.scf_sigma_residual, self.scf_green_residual,
+                     self.scf_component_residual)
+            parts = [float(r) for r in parts]
+            # the largest of the three, or NaN when any of them is not finite
+            residual = (max(parts) if all(np.isfinite(r) for r in parts)
+                        else float("nan"))
+            definition = FLEX_RESIDUAL_DEFINITION
+        else:
+            residual = self.scf_residual
+            definition = FLEX_PLAIN_RESIDUAL_DEFINITION
+        write_scf_status(
+            info_outputfile, solver_name="FLEX", converged=self.scf_converged,
+            residual=residual, eps=float(self.eps), iterations=self.scf_iterations,
+            iteration_max=self.max_iter, residual_definition=definition,
+            sigma_max_im_eigenvalue=self.sigma_max_im_eigenvalue, log=logger)
 
     @do_profile
     def save_results(self, info_outputfile, green_info):
@@ -5861,6 +7215,8 @@ class FLEX(RPA):
             Calculation results.
         """
         logger.info("Save FLEX results")
+        # the [file.output] scf_status name: refused before anything is written
+        self.check_output_paths(info_outputfile)
         path_to_output = info_outputfile["path_to_output"]
         # #88: the fingerprint and state members of a spin-orbital run, built
         # ONCE and merged into chiq, green, sigma and chi0q; the Green digest
@@ -5911,13 +7267,45 @@ class FLEX(RPA):
             else:
                 so_prov = self._so_provenance("flex_so_onsite", "hwave FLEX (spin-orbital)")
                 so_prov_map = so_prov
+            if self._hf_dc is not None:
+                # every archive of the run says from which reference its
+                # static self-energy was measured
+                from hwave.solver import hf_double_counting
+                dc_members = dict(hf_double_counting.record_members(self._hf_dc),
+                                  fp_hf_dc=np.str_(self._hf_dc.digest()))
+                for members in (so_prov, so_prov_map):
+                    if members:
+                        members.update(dc_members)
         # the spin-orbital bond archive (#270): written when the run admitted
         # one AND its final susceptibility pass left the payload; the one
         # predicate of the green commit and of the archive write. The payload
         # leaves green_info before any write, so a failed write cannot leak it
         so_payload = green_info.pop("so_bond_archive", None)
+        # the run members of a spin-orbital bond run that computed on the
+        # device (#270); empty on every other run, whose outputs keep their
+        # member sets
+        so_run = dict(getattr(self, "_so_run_members", None) or {}) if so_adm is not None \
+            else {}
         so_archive = (so_adm is not None and so_adm.archive is not None
                       and so_payload is not None)
+        # the compact pair-space layout of the chi results (#394): set by a
+        # restricted solve without chi_full (see chi_pair_space)
+        chi_ps = getattr(self, "chi_pair_space", None)
+        pair_meta = _pair_space_members(chi_ps) if chi_ps is not None else {}
+        if chi_ps is not None:
+            for key in ("chi0q", "chiq_s", "chiq_c"):
+                arr = green_info.get(key)
+                if arr is not None and (np.ndim(arr) != 4
+                                        or tuple(np.shape(arr)[-2:]) != (chi_ps.n, chi_ps.n)):
+                    raise ValueError(
+                        "save_results: green_info[{!r}] of shape {} is not the pair-space "
+                        "block of {} pairs this solve produced".format(
+                            key, np.shape(arr), chi_ps.n))
+            if getattr(self, "chi_full", False):
+                logger.warning(
+                    "save_results: [file.output] chi_full was not known when the solve ran "
+                    "(hwave.qlms.run reads it before the solve, through check_output_paths); "
+                    "the chi archives are written in the compact pair-space layout")
         if (so_adm is not None and self.max_iter > 0
                 and ("chi0q" in info_outputfile or "chiq" in info_outputfile)):
             logger.info(FLEX._SO_OUTPUT_INFO_ARCHIVE if so_archive
@@ -5946,6 +7334,19 @@ class FLEX(RPA):
                     logger.info("save_results: no map was executed (IterationMax=0); the "
                                 "last-map archives chi0q, chiq_s, chiq_c, chiq and the bond "
                                 "archive are omitted.")
+
+        # the convergence status of a plain run of zero steps, its only
+        # result: after every refusal above, so a refused save leaves no file
+        # behind. Every other run writes it after its last output (below)
+        if self._plain_zero_steps():
+            self._save_scf_status(info_outputfile)
+            if scf_status_file_name(info_outputfile) != "":
+                logger.info("save_results: no SCF step was performed; only the "
+                            "convergence status is written.")
+            else:
+                logger.info("save_results: no SCF step was performed; nothing is "
+                            "written ([file.output] scf_status is disabled).")
+            return
 
         self._init_wavevec()
 
@@ -6045,7 +7446,9 @@ class FLEX(RPA):
                      # flex mode -- index_convention alone is on every file.
                      # A spin-resolved Transfer writes spin_resolved (#323)
                      **chi_mark,
-                     **so_prov_map)
+                     **so_prov_map,
+                     **so_run,
+                     **pair_meta)
             logger.info("save_results: save chi0q in file {}".format(file_name))
 
         # Save susceptibilities (spin and charge channels separately for
@@ -6092,8 +7495,16 @@ class FLEX(RPA):
             # be false machine-readable metadata. The reader accepts
             # marker-less "kuroki" files; only "myo" requires the marker.
             common_meta["chi_orbital_layout"] = "acbd"
+            # the compact pair-space block (#394) replaces the layout value
+            # and adds the pair list
+            common_meta.update(pair_meta)
         if getattr(self, "_phase_b_active", False):
             common_meta.update(self._provenance_block("last_map"))
+        if self._onsite_pole is not None:
+            # issue #397: the final on-site iterate past the static RPA pole,
+            # on the chiq archives only and only then, so a stable run's
+            # outputs are unchanged
+            common_meta.update(self._onsite_pole.npz_members())
 
         _bond_into_chiq_s = {}
         if _bond_static:
@@ -6134,6 +7545,7 @@ class FLEX(RPA):
                 # the marker of this spinful run (see chi0q above)
                 save_dict.update(chi_mark)
                 save_dict.update(so_prov_map)
+                save_dict.update(so_run)
             np.savez(file_name, **save_dict)
             logger.info("save_results: save chiq in file {}".format(file_name))
 
@@ -6151,10 +7563,13 @@ class FLEX(RPA):
                                    sigma_static=green_info.get("sigma_static"),
                                    sigma_fluct=green_info.get("sigma_fluct"),
                                    **self._provenance_block("final_state"))
+                from hwave.solver import hf_double_counting
+                sigma_extra.update(hf_double_counting.record_members(self._hf_dc))
             if self._so_spinful:
                 sigma_extra["index_convention"] = spin_orbital.INDEX_CONVENTION
                 sigma_extra.update(so_mark)
                 sigma_extra.update(so_prov)
+                sigma_extra.update(so_run)
             np.savez(file_name,
                      sigma=green_info.get("sigma"),
                      **sigma_extra,
@@ -6190,6 +7605,7 @@ class FLEX(RPA):
                 green_extra["green_layout"] = fingerprint.GREEN_LAYOUT
                 green_extra.update(so_mark)
                 green_extra.update(so_prov)
+                green_extra.update(so_run)
             green_members = dict(
                 green=green_info.get("green"),
                 wavevector_unit=self.kvec,
@@ -6209,7 +7625,8 @@ class FLEX(RPA):
                 **self._second_order_members())
             if so_archive:
                 # written with the archive, as its companion
-                self._save_so_bond_archive(_paths, green_members, so_payload, so_prov)
+                self._save_so_bond_archive(_paths, green_members, so_payload, so_prov,
+                                           run_members=so_run or None)
             elif so_adm is not None:
                 # the spin-orbital bond run writes to the validated path
                 np.savez(_paths["green"], **green_members)
@@ -6298,3 +7715,8 @@ class FLEX(RPA):
             from hwave.solver.eliashberg import bond_io as eliashberg_bond_io
             eliashberg_bond_io.write_pairing_outputs(self, info_outputfile, green_info,
                                                      path_to_output)
+
+        # the convergence status: LAST, after every output above, so a save
+        # that fails part-way leaves no status file claiming a completed run
+        # next to missing or stale outputs
+        self._save_scf_status(info_outputfile)

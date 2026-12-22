@@ -23,6 +23,7 @@ Each path has a pair of cheap fixtures straddling the pole. The checks:
   so it is exactly the case the guard does not see.
 """
 import contextlib
+import copy
 import logging
 import os
 import shutil
@@ -579,11 +580,13 @@ class _FlexCase:
         with contextlib.ExitStack() as st:
             st.enter_context(_modes(stub, failing))
             self.flex_records = st.enter_context(_captured())
-            qlms.run(input_dict=_flex_input(d, self.flex, itmax, extra=extra))
+            self.run_result = qlms.run(input_dict=_flex_input(d, self.flex, itmax,
+                                                              extra=extra))
         with contextlib.ExitStack() as st:
             st.enter_context(_modes(stub, failing))
             self.sc_records = st.enter_context(_captured())
-            self.sc_value = sc.calc_eliashberg(_sc_dynamic_input(d, self.flex, self.sc))
+            self.sc_input = _sc_dynamic_input(d, self.flex, self.sc)
+            self.sc_value = sc.calc_eliashberg(self.sc_input)
         self.arch = _npz(os.path.join(self.flex, "longitudinal_bond.npz"))
         self.chiq_s = _npz(os.path.join(self.flex, "chiq_s.npz"))
         self.pair = _npz(os.path.join(self.flex, "eliashberg_bond_singlet.npz"))
@@ -623,6 +626,28 @@ _PREFIX = "longitudinal_bond_"
 
 
 class TestFlexBond(unittest.TestCase):
+
+    def test_run_result_and_readers(self):
+        """``qlms.run`` reports a bond run past the pole (issue #397), and the
+        hwave.results pairing readers expose the dynamic run's keys, the gap
+        archive and the eigenvalue file agreeing."""
+        from hwave.results import read_pairing_eigenvalues, read_pairing_gap
+        from tests.test_flex_onsite_rpa_pole import _write_toml
+        for name, above in (("spin_above", True), ("charge_below", False)):
+            with self.subTest(name):
+                case = _flex_case(name, *_FLEX_FIXTURES[name][0])
+                # present on a checked run: True past the pole, False below
+                self.assertIs(case.run_result.get("rpa_past_pole"), above)
+                toml = os.path.join(case.tmp, "sc.toml")
+                inp = copy.deepcopy(case.sc_input)
+                inp["mode"]["mode"] = "SC"
+                _write_toml(toml, inp)
+                ev, gap = read_pairing_eigenvalues(toml), read_pairing_gap(toml)
+                for meta in (ev.meta, gap.meta):
+                    self.assertEqual(meta.get("rpa_past_pole", False), above)
+                if above:
+                    self.assertEqual(tuple(gap.meta["rpa_pole"]["spin"]["q"]),
+                                     (0.5, 0.5, 0.0))
 
     def _cases(self, name):
         args, channel, value = _FLEX_FIXTURES[name]

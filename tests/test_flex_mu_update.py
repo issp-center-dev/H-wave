@@ -20,6 +20,7 @@ These tests pin:
 import os
 import unittest
 import numpy as np
+from tests.gpu_requirement import gpu_or_skip
 
 
 def _make_solver(fixing, Lx=8, Ly=8, Nmat=128, T=1.0, U=3.0,
@@ -479,12 +480,7 @@ class TestEigvalsSmall(unittest.TestCase):
 def test_mu_search_gpu_matches_cpu():
     """On a CUDA device the whole dressed mu search (closed-form eigenvalues
     + device-resident N(mu) evaluations) must reproduce the CPU mu."""
-    import pytest
-    cupy = pytest.importorskip("cupy")
-    try:
-        cupy.zeros(1)
-    except Exception:
-        pytest.skip("cupy installed but no usable CUDA device")
+    cupy = gpu_or_skip()
 
     solver, _ = _make_solver({'Ncond': 0.8}, Lx=4, Ly=4, Nmat=32)
     nvol = solver.lattice.nvol

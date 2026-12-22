@@ -52,8 +52,9 @@ The file contains several arrays bound to the following keys:
   longitudinal_bond_channels = true``): the layout of the solve,
   ``"dense"`` or ``"sz_packed"`` (a 0-d string). The arrays have the dense
   on-site shape in both cases, and the spin-orbital readers refuse a file
-  of that path without it (see :ref:`flex_so_bond_tutorial`). Other runs
-  do not write the key.
+  of that path without it (see :ref:`flex_so_bond_tutorial`). The non-bond
+  ``hwave_sc`` loaders (``chi0q_mode = "load"`` and ``"flex"``) refuse an
+  archive that carries it. Other runs do not write the key.
 
 When the sublattice is considered, the indices of the wave numbers and the orbitals are
 regarded as those of the sublattice.
@@ -103,6 +104,73 @@ that compare the member list of an archive strictly (the ``files``
 attribute of the object returned by ``numpy.load``) must allow the two
 additional names.
 
+**The static RPA pole of an on-site FLEX run.** When the final iterate of a
+FLEX run without bond channels is past the static RPA pole, and only then,
+its dressed-susceptibility archives (``chiq_s.npz``, ``chiq_c.npz`` and the
+combined ``chiq.npz``; a spin-orbital run writes ``chiq.npz`` only with
+``[file.output] chiq``) also carry ``rpa_past_pole`` (0-d ``bool`` True),
+``rpa_pole_indicator_<channel>`` (0-d ``float64``) and
+``rpa_pole_q_<channel>`` (``float64`` ``(3,)``), with ``<channel>`` ``spin``
+and ``charge``, or ``spinful``. ``chi0q.npz``, ``green.npz`` and
+``sigma.npz`` never carry them. See :ref:`bond_rpa_pole`.
+
+.. _rpa_chiq_pair_space:
+
+Compact pair-space layout (general FLEX)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A general-scheme FLEX run that solves on the same-site pair space
+(``[mode.param] flex_pair_space``, see :ref:`flex_pair_space`) writes
+``chi0q.npz``, ``chiq_s.npz``, ``chiq_c.npz`` and the combined ``chiq.npz``
+in a compact layout, unless ``[file.output] chi_full = true``.
+
+.. warning::
+
+   Multi-site and folded general FLEX runs write these 4-axis compact
+   archives by default. A script that tells the general layout from the
+   reduced one by ``ndim == 6`` does **not** fail on them (both are 4-axis)
+   but silently sums the wrong elements: test ``chi_orbital_layout ==
+   "pairs"`` instead. Remedies: ``[file.output] chi_full = true`` (it only
+   changes the files written, not the FLEX run), ``hwave.results``
+   (``read_spin_charge``), or the density-block extraction from
+   ``pair_index`` shown in :ref:`flex_pair_space`. For folded runs read
+   into ``hwave_sc``, a full archive without ``orbital_site`` is treated
+   differently from a compact one (:ref:`sc_pair_space_archives`).
+
+The arrays
+``chi0q``, ``chiq_s`` and ``chiq_c`` then hold only the block of the
+same-site pairs :math:`P`, shape ``(nmat, nvol, n, n)`` with
+:math:`n = |P|`, in place of ``(nmat, nvol, norb, norb, norb, norb)``. The
+archive carries these members:
+
+- ``chi_orbital_layout``: ``"pairs"`` (in place of ``"acbd"``).
+- ``pair_index``: ``int64`` array ``(n, 2)``. Row ``i`` is the orbital pair
+  ``(a, a')`` of row and column ``i`` of the block, in ascending order of
+  ``a * norb + a'``: element ``[l, q, i, j]`` is the element
+  ``[l, q, a, a', b, b']`` of the full layout with
+  ``(a, a') = pair_index[i]`` and ``(b, b') = pair_index[j]``.
+- ``pair_site_labels``: ``int64`` array ``(norb,)``, the site label of each
+  (folded) orbital that defined :math:`P`; :math:`P` is every pair of
+  orbitals with equal labels. For a folded run the label of the folded
+  orbital ``r * norb_orig + a`` is ``r * nsite + orbital_site[a]``, with
+  ``nsite = max(orbital_site) + 1`` (``nsite = 1`` and label ``r`` when
+  the key is absent).
+- ``norb``: ``int64`` scalar, the number of (folded) orbitals.
+- ``pair_space_version``: ``int64`` scalar, currently ``1``.
+
+For an IR-native archive (``matsubara_basis = "ir"`` with
+``write_densified = false``) the leading axis is the number of bosonic IR
+nodes, as for the full layout.
+
+All other members (frequencies, wave vectors, ``chi_convention``, the
+provenance fields and, past the pole, the ``rpa_pole_*`` fields) are
+unchanged. The susceptibility outside :math:`P \times P` is not zero; it is
+not computed, so the block must not be padded with zeros. ``[file.output]
+chi_full = true`` writes the full layout instead. ``hwave_sc`` and
+``hwave.results`` read both layouts; the RPA solver refuses a compact
+``chi0q_init``. Earlier H-wave versions stop on the unknown layout or on the
+array shape.
+
 
 Data format of chi0q
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -113,7 +181,7 @@ Data format of ``chi0q`` relies on the presence of spin-orbital interaction and 
 
   If ``enable_spin_orbital`` parameter is set to ``false``, or even if it is set to ``true`` when :math:`T_{\tilde\alpha\tilde\beta}(k)` is diagonal and symmetric with respect to spin degree of freedom, while the external field is not present, the spin-independent irreducible susceptibility matrix is exported. 
   
-  - When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)`` whose indices are given as follows:
+  - When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)`` (the full layout) whose indices are given as follows. A general FLEX run on the same-site pair space writes the compact ``ndarray(l,q,i,j)`` with ``chi_orbital_layout = "pairs"`` instead, unless ``chi_full = true`` (see :ref:`rpa_chiq_pair_space`):
 
     - ``l``: label of Matsubara frequency. The map from the label to the index is provided by the aforementioned array ``freq_index``.
 
@@ -145,7 +213,7 @@ Data format of chiq
 
 Data format of ``chiq`` takes the following form depending on the value of ``calc_scheme`` parameter:
 
-- When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)``, where ``a``, ``ap``, ``b``, and ``bp`` correspond to the generalized orbital indices including spin degree of freedom denoted by :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, and :math:`\tilde\beta^\prime`, respectively.
+- When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)``, where ``a``, ``ap``, ``b``, and ``bp`` correspond to the generalized orbital indices including spin degree of freedom denoted by :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, and :math:`\tilde\beta^\prime`, respectively. This is the full layout (``chi_orbital_layout = "acbd"`` in FLEX archives); a general FLEX run on the same-site pair space writes the compact ``ndarray(l,q,i,j)`` with ``chi_orbital_layout = "pairs"`` instead, unless ``chi_full = true`` (see :ref:`rpa_chiq_pair_space`).
 
 - When ``calc_scheme = reduced``, the array format takes the form of ``ndarray(l,q,a,b)``, where ``a`` and ``b`` correspond to the generalized orbital indices :math:`\tilde\alpha` and :math:`\tilde\beta`, respectively.
 
@@ -334,7 +402,11 @@ always stored in the index. ``green_file`` names the companion ``green.npz``
 relative to the index's directory, and the archive's ``fp_green`` equals
 that file's. There is no ``chi_s_w``, ``chi_c_w``, ``S_bond`` or
 ``C_bond``, and the non-spin-orbital bond consumers refuse the archive.
-The full member list, the layout rule, moving and re-running, and the
+A run that computed on the device (``gpu = true``) also writes the
+``longitudinal_bond_device``, ``longitudinal_bond_guard_method``,
+``longitudinal_bond_guard_exact``, ``longitudinal_bond_nb`` and
+``longitudinal_bond_store_resident`` run members (absent on host runs; see
+:ref:`flex_so_bond_gpu`). The full member list, the layout rule, moving and re-running, and the
 behaviour on a failed write are in :ref:`flex_so_bond_archive`.
 
 
@@ -370,9 +442,12 @@ the selection criterion that produced the reported leading eigenvalue
 sector, the num_eigenvalues-independent criterion; ``"LM"`` = plain ``arnoldi``
 largest magnitude; ``"LR"`` = user ``spectral_shift`` largest real part;
 ``"LR_retry"`` = the automatic largest-real re-solve when an unprojected
-``"LM"`` set held no positive channel eigenvalue; ``"dense-LR"`` = the
-tiny-operator dense largest-real path; ``"shift-invert"``; or
-``"iteration"``); see
+``"LM"`` set held no positive channel eigenvalue, or its channel leader's
+real part was below the set's smallest magnitude (so the channel's largest
+real part was not certified); ``"dense-LR"`` = the
+tiny-operator dense largest-real path; ``"shift-invert"``;
+``"iteration"``; or ``"not-converged"`` = no certified leader, the value is
+``NaN``); see
 :ref:`Pairing channels of the dynamic solver <sc_dynamic_channels>`):
 ``bond_channels``
 (``true``), ``bond_delta_r`` / ``bond_reverse`` (the archive's bond
@@ -398,13 +473,26 @@ files also carry ``rpa_past_pole``, ``rpa_pole_indicator_spin`` /
 ``_charge`` and ``rpa_pole_q_spin`` / ``_charge`` (npz keys, and
 ``# key=value`` header lines of ``eigenvalue.dat``), recovered from the
 archived dressed susceptibilities; see :ref:`bond_rpa_pole`.
+The on-site dynamic run (no ``bond_channels``, ``chi0q_mode = "flex"``)
+writes the same keys into the same two files past the pole: the values its
+FLEX archives ``chiq_s`` / ``chiq_c`` record, or, for an archive written
+before the check, recovered from the archived dressed susceptibilities. The
+spin-orbital dynamic run writes ``rpa_*_spinful`` (``# key = value`` lines
+in ``eigenvalue.dat``).
 
 Every dynamic-solver ``eigenvalue.dat`` -- the on-site one included -- also
 carries one ``# gap_sector_weights even_k_even_w=... odd_k_even_w=...
 even_k_odd_w=... odd_k_odd_w=...`` header line (six decimals), the same four
 numbers as the ``gap_sector_weights`` npz key, followed by
 ``# sector_selection=<channel|combined_parity|none>`` and
-``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration>``.
+``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged>``.
+A seeded shift-invert run (``seed_eigenvector`` with ``eigenvalue_method =
+"shift-invert-*"``), where the seed selects the reported eigenpair by its
+overlap, also writes a note as a comment line of ``eigenvalue.dat`` and,
+with the same text, in the npz key ``eigenvalue_seed_branch``: the value is
+the seed-tracked branch, not necessarily the largest real part (see
+:ref:`sc_seed_eigenvector`). Both are written only when a finite
+channel-matched leader is reported, and never by other runs.
 The
 ``match`` column of
 the per-eigenvalue table is named after that same sector:
