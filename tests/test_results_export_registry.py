@@ -1090,11 +1090,29 @@ class TestFlexExtract(unittest.TestCase):
         with mock.patch.object(reg, "read_flex_sigma", return_value=odd), \
                 self.assertRaises(RuntimeError):
             _extract("flex_sigma", self.so)
+        # a run without a double-counting correction exports neither its
+        # scheme nor its array
+        out = _extract("flex_sigma", self.so)
+        self.assertNotIn("hf_double_counting", out.fields)
+        self.assertNotIn("flex_sigma__sigma_hf_dc", _by_name(out))
         # the spin-orbital FLEX chiq is an entry
         out = _extract("chiq", self.so)
         self.assertEqual(out.fields["producer"], "FLEX")
         self.assertEqual(_spec(out, "chiq__values").dims,
                          ("freq", "q", "o1", "o2", "o3", "o4"))
+
+    def test_flex_sigma_double_counting(self):
+        for name in ("flex_hf_dc", "so_flex_dc"):
+            with self.subTest(fixture=name):
+                run = open_run(fixture(name))
+                out = _extract("flex_sigma", run)
+                self.assertEqual(out.fields["hf_double_counting"], "fll_noninteracting")
+                static = _spec(out, "flex_sigma__sigma_static")
+                dc = _spec(out, "flex_sigma__sigma_hf_dc")
+                self.assertEqual((dc.dims, dc.units), (static.dims, "energy"))
+                with np.load(run.outputs["sigma"]) as raw:
+                    self.assertTrue(np.array_equal(
+                        _array(out, "flex_sigma__sigma_hf_dc"), raw["sigma_hf_dc"]))
 
 
 class TestBondArchiveExtract(unittest.TestCase):

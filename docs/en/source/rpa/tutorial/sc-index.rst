@@ -1977,6 +1977,7 @@ Example
     [mode.param]
       T         = 0.02
       CellShape = [32, 32, 1]
+      SubShape  = [1, 1, 1]
       Nmat      = 512
       filling   = 0.75
 
@@ -3190,6 +3191,17 @@ spin-orbital bond archive (``longitudinal_bond.npz``,
 - the copies ``prov_*`` of the band and interaction input, and the realized
   state ``state_*``.
 
+The archives of a FLEX run with ``flex_hf_double_counting`` other than
+``"none"`` also carry the double-counting correction,
+``hf_double_counting``, ``sigma_hf_dc``, ``hf_dc_mu0`` and ``hf_dc_n0``
+(:ref:`flex_hf_double_counting_tutorial`), and its digest ``fp_hf_dc``. The
+gap archives do not. When an archive has any of these five members,
+``hwave_sc`` checks that all five are present and that ``fp_hf_dc`` is the
+digest of the scheme and the matrix;
+``hf_dc_mu0`` and ``hf_dc_n0`` are not covered by the digest. ``hwave_sc``
+does not compare ``flex_hf_double_counting`` with anything in its own input:
+after changing the key, rerun FLEX before ``hwave_sc``.
+
 The gap archive of a bond-resolved run (``producer_stage =
 "sc_so_bond_static"``, :ref:`sc_so_bond_static`) records ``fp_capability =
 "so_bond"`` and, as ``fp_resolved_topology``, the digest of its resolved
@@ -3258,7 +3270,9 @@ The check then runs in two steps.
      order; a string of any width) and shape; the digests are 64 lowercase
      hexadecimal characters; ``fp_capability`` and
      ``fp_resolved_topology`` agree with the stage; the duplicated fields
-     agree (``beta`` = ``state_beta``, ``nmat`` = ``state_nmat``); and the
+     agree (``beta`` = ``state_beta``, ``nmat`` = ``state_nmat``); the
+     members of a double-counting correction are present all together or not
+     at all, and ``fp_hf_dc`` matches the scheme and the matrix; and the
      recorded density residual is consistent and at most
      :math:`10^{-8}\max(1, |t|)` electrons per cell (:math:`t` the target).
    - *Payload members and markers.* The payload of the kind is present
@@ -4207,6 +4221,7 @@ True``; see the table below).
      T = 0.05
      filling = 0.4                 # filling mode: do not set mu
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -4238,6 +4253,7 @@ then ``hwave_sc`` with the same state point and the same input files
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512                    # the FLEX run's Nmat
    [file.input]
      path_to_input = "."

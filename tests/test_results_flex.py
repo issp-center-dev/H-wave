@@ -584,6 +584,80 @@ class TestSigma(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedLayoutError, "beta"):
             read_flex_sigma(copy)
 
+    def test_read_flex_sigma_exposes_dc_record(self):
+        for name in ("flex_hf_dc", "so_flex_dc"):
+            with self.subTest(fixture=name):
+                toml = fixture(name)
+                fs = read_flex_sigma(toml)
+                self.assertEqual(fs.hf_double_counting, "fll_noninteracting")
+                self.assertEqual(fs.spin_orbital, name == "so_flex_dc")
+                self.assertEqual(fs.sigma_hf_dc.shape, fs.sigma_static.shape)
+                self.assertTrue(np.array_equal(
+                    fs.sigma_hf_dc, load_member(output(toml, "sigma.npz"),
+                                                "sigma_hf_dc")))
+                self.assertGreater(np.max(np.abs(fs.sigma_hf_dc)), 0.1)
+                assert_deep_frozen(fs)
+
+    def test_old_split_file_has_no_dc_record(self):
+        for name in ("flex_bond", "flex_hf_ir", "so_flex", "flex_2orb_reduced"):
+            with self.subTest(fixture=name):
+                fs = read_flex_sigma(fixture(name))
+                self.assertIsNone(fs.hf_double_counting)
+                self.assertIsNone(fs.sigma_hf_dc)
+
+    def test_dc_record_shape_follows_sigma_static(self):
+        # a sigma_static stored without a frequency axis
+        toml = copy_fixture("flex_hf_dc")
+        path = output(toml, "sigma.npz")
+        static, dc = load_member(path, "sigma_static"), load_member(path, "sigma_hf_dc")
+        rewrite_npz(path, sigma_static=static[:, 0], sigma_hf_dc=dc[:, 0])
+        self.assertTrue(np.array_equal(read_flex_sigma(toml).sigma_hf_dc, dc[:, 0]))
+        rewrite_npz(path, sigma_hf_dc=dc)
+        with self.assertRaisesRegex(UnsupportedLayoutError, "sigma_hf_dc.*shape"):
+            read_flex_sigma(toml)
+
+    def test_malformed_dc_record_refused(self):
+        shape = load_member(output(fixture("flex_hf_dc"), "sigma.npz"),
+                            "sigma_hf_dc").shape
+        cases = {
+            "unknown scheme": (dict(hf_double_counting=np.str_("other")), (),
+                               "hf_double_counting.*unknown scheme"),
+            "nan": (dict(sigma_hf_dc=np.full(shape, np.nan)), (),
+                    "sigma_hf_dc.*non-finite"),
+            "no matrix": ({}, ("sigma_hf_dc",), "sigma_hf_dc.*missing"),
+            "no scheme": ({}, ("hf_double_counting",), "hf_double_counting.*missing"),
+            "no mu0": ({}, ("hf_dc_mu0",), "hf_dc_mu0.*missing"),
+            "no n0": ({}, ("hf_dc_n0",), "hf_dc_n0.*missing"),
+            "nan mu0": (dict(hf_dc_mu0=np.float64("nan")), (), "hf_dc_mu0.*non-finite"),
+            "length-1 n0": (dict(hf_dc_n0=np.ones(1)), (), "hf_dc_n0.*not a real scalar"),
+            "none with mu0": (dict(hf_double_counting=np.str_("none")),
+                              ("sigma_hf_dc", "hf_dc_n0"), "together with hf_dc_mu0"),
+            "undecodable scheme": (dict(hf_double_counting=np.bytes_(b"fll\xff")), (),
+                                   "hf_double_counting.*not ASCII"),
+        }
+        for label, (changes, drop, regex) in cases.items():
+            with self.subTest(case=label):
+                toml = copy_fixture("flex_hf_dc")
+                path = output(toml, "sigma.npz")
+                rewrite_npz(path, drop=drop, **changes)
+                with self.assertRaisesRegex(UnsupportedLayoutError, regex) as cm:
+                    read_flex_sigma(toml)
+                self.assertEqual(str(cm.exception).count(str(path)), 1)
+
+    def test_dc_record_byte_string_scheme(self):
+        toml = copy_fixture("flex_hf_dc")
+        rewrite_npz(output(toml, "sigma.npz"),
+                    hf_double_counting=np.bytes_(b"fll_noninteracting"))
+        self.assertEqual(read_flex_sigma(toml).hf_double_counting, "fll_noninteracting")
+
+    def test_dc_record_without_sigma_static_refused(self):
+        toml = copy_fixture("flex_hf_dc")
+        rewrite_npz(output(toml, "sigma.npz"),
+                    drop=("sigma_static", "sigma_fluct", "sigma_convention"))
+        with self.assertRaisesRegex(UnsupportedLayoutError,
+                                    "without the sigma_static it belongs to"):
+            read_flex_sigma(toml)
+
     def test_so_band_mismatch_public(self):
         toml = copy_fixture("so_flex")
         rewrite_npz(output(toml, "sigma.npz"), fp_band=np.array("0" * 64))

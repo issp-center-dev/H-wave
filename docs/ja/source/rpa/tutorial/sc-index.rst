@@ -1811,6 +1811,7 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
     [mode.param]
       T         = 0.02
       CellShape = [32, 32, 1]
+      SubShape  = [1, 1, 1]
       Nmat      = 512
       filling   = 0.75
 
@@ -2959,6 +2960,16 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
   ``fp_resolved_topology``\ （リテラル\ ``"none:onsite"``\ ）;
 - バンドと相互作用の入力の写し\ ``prov_*``\ と、実現した状態\ ``state_*``\ 。
 
+``flex_hf_double_counting``\ が\ ``"none"``\ 以外の FLEX 計算のアーカイブは、二重計数補正
+``hf_double_counting``\ 、\ ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``
+（\ :ref:`flex_hf_double_counting_tutorial`\ ）とそのダイジェスト\ ``fp_hf_dc``\ も
+持ちます。ギャップのアーカイブは持ちません。\ ``hwave_sc``\ は、この5つのメンバーが
+一つでもあれば、すべてそろっていることと、\ ``fp_hf_dc``\ が方式と行列のダイジェストに
+一致することを検査します。
+``hf_dc_mu0``\ と\ ``hf_dc_n0``\ はダイジェストの対象外です。\ ``hwave_sc``\ は
+``flex_hf_double_counting``\ を自分の入力と比べません。このキーを変えたときは、
+``hwave_sc``\ の前に FLEX を実行し直してください。
+
 ボンド分解した計算（\ :ref:`sc_so_bond_static`\ ）のギャップのアーカイブ
 （\ ``producer_stage = "sc_so_bond_static"``\ ）は\ ``fp_capability = "so_bond"``\ と、
 ``fp_resolved_topology``\ として分解したボンドチャネルのダイジェストを記録し、
@@ -3024,7 +3035,9 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
      存在すること、ダイジェストが 64 文字の小文字 16 進数であること、
      ``fp_capability``\ と\ ``fp_resolved_topology``\ が段階と一致すること、重複する
      フィールドが一致すること（\ ``beta`` = ``state_beta``\ 、\ ``nmat`` =
-     ``state_nmat``\ ）、記録された密度の残差が整合し、1セルあたり
+     ``state_nmat``\ ）、二重計数補正のメンバーは、すべて揃っているか、一つも含まれないかの
+     どちらかであり、\ ``fp_hf_dc``\ が方式と行列に一致すること、記録された密度の残差が
+     整合し、1セルあたり
      :math:`10^{-8}\max(1, |t|)`\ 電子以下であること（\ :math:`t`\ は目標値）。
    - *本体のメンバーとマーカー。*\ その種類の本体（下の表）が、マーカー
      ``index_convention``\ と\ ``spin_orbital = True``\ とともに存在すること。
@@ -3903,6 +3916,7 @@ FLEX の Green 関数（\ ``bond_green``\ ）
      T = 0.05
      filling = 0.4                 # filling mode: do not set mu
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512
      mixing_scheme = "anderson"
      anderson_depth = 8
@@ -3934,6 +3948,7 @@ FLEX の Green 関数（\ ``bond_green``\ ）
      T = 0.05
      filling = 0.4
      CellShape = [16, 16, 1]
+     SubShape = [1, 1, 1]
      Nmat = 512                    # the FLEX run's Nmat
    [file.input]
      path_to_input = "."

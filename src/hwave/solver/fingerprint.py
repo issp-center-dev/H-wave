@@ -545,8 +545,11 @@ SO_BOND_MEMBERS = ("delta_r", "reverse", "slot_convention", "max_shells")
 #: function a producer read from a file when what it consumed is derived
 #: from it (a projected borrowed G). ``fp_green`` records the CONSUMED Green
 #: function; ``fp_green_source`` records the file's original. It is never a
-#: compatibility key
-OPTIONAL_MEMBERS = ("fp_green_source",)
+#: compatibility key. ``fp_hf_dc``, the digest of the double-counting record
+#: (:mod:`hwave.solver.hf_double_counting`) of a Hartree-Fock FLEX run; it and
+#: the record are in an archive together or not at all. Not a compatibility
+#: key either
+OPTIONAL_MEMBERS = ("fp_green_source", "fp_hf_dc")
 
 #: The provenance schema: member -> (dtype, shape rule).
 #: "str" is any unicode width; numeric dtypes match in either byte order. A
@@ -577,7 +580,7 @@ PROVENANCE_SCHEMA = {
     "prov_rec_cells": ("int64", ("n_rec", 4, 3)),
     "prov_rec_v": ("complex128", ("n_rec",)),
     "prov_topology": ("int64", ("n_topology", 3)),
-    "fp_green_source": ("str", ()),
+    "fp_green_source": ("str", ()), "fp_hf_dc": ("str", ()),
     "delta_r": ("int64", ("n_bond", 3)),
     "reverse": ("int64", ("n_bond",)),
     "slot_convention": ("str", ()),
@@ -587,7 +590,7 @@ PROVENANCE_SCHEMA = {
 
 def required_members(kind: str, stage: str) -> frozenset:
     """The provenance members a ``kind`` archive written by ``stage`` must
-    carry (``fp_green_source`` is optional and not listed)."""
+    carry (the :data:`OPTIONAL_MEMBERS` are not listed)."""
     if kind not in KIND_STAGES:
         raise ValueError("unknown artifact kind {!r}".format(kind))
     if stage not in KIND_STAGES[kind]:
@@ -747,7 +750,7 @@ def so_provenance_members(*, producer_stage, producer_label, transfer, extern,
         m["fp_resolved_topology"] = np.str_(ONSITE_RESOLVED_SENTINEL)
     if fp_green_source is not None:
         m["fp_green_source"] = np.str_(fp_green_source)
-        order = order + OPTIONAL_MEMBERS
+        order = order + ("fp_green_source",)
     if set(m) != set(order):  # pragma: no cover - schema drift guard
         raise RuntimeError("spin-orbital provenance members drifted from the schema")
     return {k: m[k] for k in order}
@@ -1469,6 +1472,33 @@ def check_state_relations(data, path, label, *, members=STATE_RELATIONS) -> None
                           norb_phys)
 
 
+def _check_dc_record(data, names, path, digest, shape, malformed):
+    """The double-counting record of the archive against ``digest``, its
+    ``fp_hf_dc`` (``None`` when absent); ``shape`` is the shape of its matrix
+    on the archive's own mesh and orbitals."""
+    from . import hf_double_counting as _dc
+    if digest is None:
+        for k in _dc.RECORD_MEMBERS:
+            if k in names:
+                malformed("member {} without fp_hf_dc".format(k), "present", "absent")
+        return
+    if not _is_hex64(digest):
+        malformed("fp_hf_dc is not a 64-character lowercase hex digest", repr(digest),
+                  "64 hex characters")
+    for k in _dc.RECORD_MEMBERS:
+        if k not in names:
+            malformed("fp_hf_dc without member {} of its double-counting record".format(k),
+                      "absent", "present")
+    try:
+        record = _dc.read_record(data, path, shape)
+    except ValueError as exc:
+        malformed("the record of fp_hf_dc cannot be read", " ".join(str(exc).split()),
+                  "a complete double-counting record")
+    if record.digest() != digest:
+        malformed("fp_hf_dc does not match the double-counting record", repr(digest),
+                  repr(record.digest()))
+
+
 def _validate(data, path, kind, archive, label, expected_producer, sidecar_dir=None,
               sources_out=None):
     """:func:`validate_structure` with the producer named ``label`` (the
@@ -1593,9 +1623,14 @@ def _validate(data, path, kind, archive, label, expected_producer, sidecar_dir=N
     check_state_relations(data, path, label)
     norb_phys = int(m["prov_norb_phys"][()])
 
+    nd = 2 * norb_phys
+
+    # the double-counting record (a Hartree-Fock run has no sublattice)
+    _check_dc_record(data, names, path, text("fp_hf_dc") if "fp_hf_dc" in m else None,
+                     (1, 1, int(np.prod(m["prov_cell_shape"])), nd, nd), malformed)
+
     # the layout members: block_layout of a bond-resolved stage, read first;
     # the reserved sz_sector_ names
-    nd = 2 * norb_phys
     n_bonds = int(m["delta_r"].shape[0]) if is_bond else None
     layout = check_layout_members(data, names, kind=kind, stage=stage, B=n_bonds, nd=nd,
                                   malformed=malformed, path=path, label=label)
@@ -1671,6 +1706,9 @@ def validate_structure(data, path: str, *, kind: str, archive=None,
       hex, the capability and resolved topology agree with the stage, the
       recorded state is consistent and the duplicated fields (``beta``,
       ``nmat``, ``norb_phys``, ``index_convention``) agree with it;
+    * ``fp_hf_dc`` and the double-counting record of a Hartree-Fock FLEX run
+      are both absent, or the record is complete, has the shape of the
+      archive's mesh and orbitals, and has that digest;
     * the layout members (:func:`check_layout_members`): a bond-resolved
       stage records ``block_layout`` (``"dense"`` or ``"sz_packed"``), a
       gap carries no member with the reserved prefix ``sz_sector_``, and an

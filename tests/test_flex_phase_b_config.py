@@ -296,6 +296,12 @@ class TestPhaseBConfig(unittest.TestCase):
             _build({"flex_pair_space": "full"}, mode="RPA")
         self.assertTrue(any("FLEX-only" in m and "flex_pair_space" in m for m in cm.output))
 
+    def test_flex_hf_double_counting_is_ignored_with_a_warning_in_rpa(self):
+        with self.assertLogs("hwave.solver.rpa", level="WARNING") as cm:
+            _build({"flex_hf_double_counting": "fll_noninteracting"}, mode="RPA")
+        self.assertTrue(any("FLEX-only" in m and "flex_hf_double_counting" in m
+                            for m in cm.output))
+
     def test_no_new_warning_for_legacy_inputs(self):
         logger = logging.getLogger("hwave.solver.flex")
         records = []

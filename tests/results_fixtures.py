@@ -128,6 +128,8 @@ Fixtures (each later task adds the ones it uses):
   ``green`` and ``chi0q``.
 * ``flex_hf_ir_native``: the same with ``write_densified = false`` (the
   files hold the IR nodes).
+* ``flex_hf_dc``: ``flex_hf_ir`` with ``flex_hf_double_counting =
+  "fll_noninteracting"``.
 * ``flex_so_bond``: the spin-orbital bond FLEX run of
   ``tests.so_bond_flex_fixtures.write_flex_case`` (``ZEEMAN_SZ_ALL``,
   ``longitudinal_bond_output_full = true``, IterationMax 1, so not
@@ -159,6 +161,8 @@ Fixtures (each later task adds the ones it uses):
 * ``so_flex``: the same model as a FLEX run with ``flex_hartree_fock``
   (IterationMax 200, EPS 8, Mix 0.5; ``green``, ``sigma``, ``energy``),
   then hwave_sc (static, ``chi0q_mode = "flex"``).
+* ``so_flex_dc``: ``so_flex`` with ``flex_hf_double_counting =
+  "fll_noninteracting"``.
 * ``so_flex_dynamic``: a copy of the ``so_flex`` tree with
   ``input_dynamic.toml``: the dynamic hwave_sc solve (``frequency =
   "dynamic"``, ``chi0q_mode = "flex"``, ``solver_mode = "eigenvalue"``),
@@ -927,7 +931,7 @@ def _build_flex_bond_five_steps(dest):
     return toml
 
 
-def _build_flex_hf_ir(dest, densified=True):
+def _build_flex_hf_ir(dest, densified=True, **param_extra):
     _copy_inputs(REPO / "tests" / "rpa" / "input_2orb", dest)
     param = {"T": 0.5, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1], "Nmat": 32,
              "filling": 0.5, "IterationMax": 60, "Mix": 0.5, "EPS": 10,
@@ -935,6 +939,7 @@ def _build_flex_hf_ir(dest, densified=True):
              "matsubara_basis": "ir", "ir_wmax": 10.0}
     if not densified:
         param["write_densified"] = False
+    param.update(param_extra)
     config = {
         "log": {"print_level": 0},
         "mode": {"mode": "FLEX", "calc_scheme": "general", "param": param},
@@ -952,6 +957,10 @@ def _build_flex_hf_ir(dest, densified=True):
 
 def _build_flex_hf_ir_native(dest):
     return _build_flex_hf_ir(dest, densified=False)
+
+
+def _build_flex_hf_dc(dest):
+    return _build_flex_hf_ir(dest, flex_hf_double_counting="fll_noninteracting")
 
 
 def _build_sc_static(dest):
@@ -1074,10 +1083,10 @@ def _build_so_rpa(dest):
     return toml
 
 
-def _build_so_flex(dest):
+def _build_so_flex(dest, **param_extra):
     config = _so_config(dest, "FLEX")
     config["mode"]["param"].update(flex_hartree_fock=True, IterationMax=200,
-                                   EPS=8, Mix=0.5)
+                                   EPS=8, Mix=0.5, **param_extra)
     config["file"]["output"].update(green="green", sigma="sigma",
                                     energy="energy.dat")
     config["eliashberg"] = {"chi0q_mode": "flex"}
@@ -1086,6 +1095,10 @@ def _build_so_flex(dest):
     _run(toml)
     _run_sc(toml)
     return toml
+
+
+def _build_so_flex_dc(dest):
+    return _build_so_flex(dest, flex_hf_double_counting="fll_noninteracting")
 
 
 def _build_flex_spin9(dest):
@@ -1268,12 +1281,14 @@ _BUILDERS = {
     "flex_bond_five_steps": _build_flex_bond_five_steps,
     "flex_hf_ir": _build_flex_hf_ir,
     "flex_hf_ir_native": _build_flex_hf_ir_native,
+    "flex_hf_dc": _build_flex_hf_dc,
     "flex_so_bond_sidecar": _build_flex_so_bond_sidecar,
     "sc_static": _build_sc_static,
     "sc_1orb_dwave": _build_sc_1orb_dwave,
     "sc_static_triplet": _build_sc_static_triplet,
     "so_rpa": _build_so_rpa,
     "so_flex": _build_so_flex,
+    "so_flex_dc": _build_so_flex_dc,
     "flex_spin9": _build_flex_spin9,
     "so_flex_dynamic": _build_so_flex_dynamic,
     "sc_static_not_converged": _build_sc_static_not_converged,

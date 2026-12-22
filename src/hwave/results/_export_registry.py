@@ -869,10 +869,15 @@ def _extract_flex_sigma(run, options):
     if sigma.sigma_static is not None:
         rows.add("sigma_static", sigma.sigma_static,
                  dims=_static_dims(sigma.sigma_static, sigma.sigma))
+    if sigma.sigma_hf_dc is not None:
+        rows.add("sigma_hf_dc", sigma.sigma_hf_dc,
+                 dims=_static_dims(sigma.sigma_hf_dc, sigma.sigma))
     fields, notes = _axes_rows(rows, sigma.freq, sigma.q)
     fields.update(convention=sigma.convention, cell_shape=sigma.cell_shape,
                   spin_orbital=sigma.spin_orbital,
                   index_convention=sigma.index_convention)
+    if sigma.hf_double_counting is not None:
+        fields["hf_double_counting"] = sigma.hf_double_counting
     sources = [sigma.source]
     if sigma.meta.get("green") is not None:
         sources.append(Path(sigma.meta["green"]))
@@ -1200,7 +1205,11 @@ REGISTRY = (
             _a("sigma_static", ["block", "freq_static", "q", "o1", "o2"], "energy",
                optional=True,
                description="the static part of the self-energy (dims by its stored "
-                           "shape)")) + _freq() + _QGRID,
+                           "shape)"),
+            _a("sigma_hf_dc", ["block", "freq_static", "q", "o1", "o2"], "energy",
+               optional=True,
+               description="the double-counting self-energy subtracted from the "
+                           "Hartree-Fock term to form sigma_static (its dims)")) + _freq() + _QGRID,
            _FREQ_UNITS, extract=_extract_flex_sigma),
     _entry("bond_archive", "read_bond_archive_summary", ("FLEX",), ["longitudinal_bond"],
            (_a("delta_r", ["channel", "basis"], "lattice_vectors",
