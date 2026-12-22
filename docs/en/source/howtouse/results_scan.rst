@@ -432,7 +432,8 @@ them in ``order_options``, a dict with the keys of
      - ``site_of_orbital``, ``site_positions``, ``order_floor``
      - every order column: ``site_of_orbital`` groups the orbitals of a
        cell position into sites (default: one site per orbital),
-       ``site_positions`` replaces the Geometry centres of the sites
+       ``site_positions`` replaces the Geometry centres of the sites;
+       ``order_floor`` is optional (``m_ordering_q``, ``charge_order_q``)
    * - FLEX
      - ``site_of_orbital``
      - ``m_uniform`` of a run with several orbitals per cell (without it,
@@ -468,8 +469,9 @@ run that did not converge. Give ``order_floor`` (a number ≥ 0, used exactly
 as given) to look for smaller moments, e.g.
 ``order_options={"order_floor": 1e-6}``. A lower value only changes what is
 reported, not the accuracy of the run: raise ``EPS`` to make a small moment
-reliable. No ``order_floor`` info is given then. The amplitudes themselves
-(``m_staggered``, ``charge_order``, ...) do not depend on the floor. The readers
+reliable. A run with a given ``order_floor`` gets no ``order_floor`` info. The
+amplitudes themselves (``m_staggered``, ``charge_order``, ...) do not depend on
+the floor. The readers
 ``read_uhfr_order_parameters`` and ``read_uhfk_order_parameters`` take the
 same ``order_floor`` argument and record the floor in
 ``meta["order_floor"]`` and ``meta["order_floor_source"]``.
@@ -604,8 +606,8 @@ The kinds (``hr.PROBLEM_KINDS``), with what happens to the cell:
        limit)
      - The floor derived from the residual left out an ordering vector
        (``m_ordering_q``, ``charge_order_q``) of an amplitude above 1/20 of
-       the floor and above :math:`10^{-10}` (smaller ones are left out
-       without an info); or the floor is at its upper limit
+       the floor and above :math:`10^{-10}` (at or below either, it is left
+       out without an info); or the floor is at its upper limit
        :math:`10^{-3}`, and the vector shown can be noise when its amplitude
        is not much larger (see `Limitations`_).
 
@@ -746,9 +748,10 @@ Limitations
   depend on the floor, and lower the SCF threshold (raise ``EPS``) when
   they are small.
 
-  An ``order_floor`` info in ``table.problems`` marks a vector that is shown
-  while the floor is at its upper limit, and a vector that was left out
-  although its amplitude is above 1/20 of the floor; at the upper limit, an
+  For a floor derived from the residual, an ``order_floor`` info in
+  ``table.problems`` marks a vector that is shown while the floor is at its
+  upper limit, and a vector that was left out although its amplitude is above
+  1/20 of the floor and above :math:`10^{-10}`; at the upper limit, an
   amplitude up to :math:`5\times10^{-5}` is left out without an info. The
   HTML view of the table does not show infos. The readers give no notice at
   all: look at ``meta["order_floor"]`` and ``meta["order_floor_source"]``.
