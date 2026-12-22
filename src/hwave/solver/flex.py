@@ -401,7 +401,7 @@ class FLEX(RPA):
         Logging configuration.
     info_mode : dict
         Calculation mode parameters. FLEX-specific parameters include:
-        - IterationMax: Maximum SCF iterations (default: 100)
+        - IterationMax: Maximum SCF iterations, an integer >= 0 (default: 100)
         - Mix: Mixing parameter for self-energy update (default: 0.2)
         - EPS: Convergence criterion exponent (default: 6, i.e., 1e-6)
     """
@@ -683,6 +683,11 @@ class FLEX(RPA):
         out["so_output_layout"] = None
         if "so_bond_layout" in param and not so_gate:
             logger.warning(FLEX._SO_BOND_LAYOUT_IGNORED)
+        # validated on EVERY path (#381)
+        itmax = param.get("IterationMax", 100)
+        if isinstance(itmax, bool) or not isinstance(itmax, numbers.Integral) or int(itmax) < 0:
+            raise ValueError(
+                "[mode.param] IterationMax must be an integer >= 0, got {!r}".format(itmax))
         if not active:
             if stale:
                 logger.warning(
@@ -706,11 +711,6 @@ class FLEX(RPA):
                 "[mode.param] Nmat must be a positive even integer when flex_hartree_fock or "
                 "longitudinal_bond_channels is true (the static Matsubara slice is read at "
                 "Nmat//2), got {!r}".format(nmat))
-        itmax = param.get("IterationMax", 100)
-        if isinstance(itmax, bool) or not isinstance(itmax, numbers.Integral) or int(itmax) < 0:
-            raise ValueError(
-                "[mode.param] IterationMax must be an integer >= 0 when flex_hartree_fock or "
-                "longitudinal_bond_channels is true, got {!r}".format(itmax))
         if out["longitudinal_bond_pairing"] != "none" and int(itmax) < 1:
             # the pairing kernel is built from the LAST map's chibar; with no
             # map there is none (spec 7)

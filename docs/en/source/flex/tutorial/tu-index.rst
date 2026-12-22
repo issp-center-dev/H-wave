@@ -3944,7 +3944,9 @@ The FLEX solver accepts the following parameters in the
    * - ``IterationMax``
      - int
      - 100
-     - Maximum number of SCF iterations.
+     - Maximum number of SCF iterations, an integer >= 0. Any other value
+       (a negative number, a float such as ``1e3``, a string, a boolean) is
+       refused. ``0`` performs no iteration.
    * - ``Mix``
      - float
      - 0.2

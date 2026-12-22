@@ -479,49 +479,21 @@ def _flex_switches(run):
 
 def _flex_steps(run):
     """``(steps, shown, active)`` of a FLEX run: the SCF steps
-    ``[mode.param] IterationMax`` allows, coerced as the solver coerces it,
-    the value as written in the input, and whether ``flex_hartree_fock`` or
-    ``longitudinal_bond_channels`` is on.
-
-    With either switch, the solver requires an integer >= 0 that is not a
-    boolean (flex.py ``_parse_phase_b_keys``). Without them it takes
-    ``int(IterationMax)`` (flex.py ``_init_flex_param``), so ``false`` and
-    ``0.5`` give 0 steps, and a string is converted with ``int()`` as
-    well (``"2"`` runs 2 steps; FLEX does not run the UHF range check). A
-    negative number is refused here (the solver stops in its first step
-    without an output), and so is a string ``int()`` does not convert (the
-    solver stops before it writes any output). Raises
-    UnsupportedLayoutError for a value refused."""
+    ``[mode.param] IterationMax`` allows, the value as written in the input,
+    and whether ``flex_hartree_fock`` or ``longitudinal_bond_channels`` is
+    on. The solver requires an integer >= 0 that is not a boolean (flex.py
+    ``_parse_phase_b_keys``); any other value raises
+    UnsupportedLayoutError."""
     active = _flex_switches(run)
     value = run.param("IterationMax")
     shown = _shown_iteration_max(value)
-
-    def refuse(rule):
-        return UnsupportedLayoutError(
-            "[mode.param] IterationMax = {} in {}: {}".format(
-                shown, run.input_path, rule), path=run.input_path)
-
-    if active:
-        if isinstance(value, bool) or not isinstance(value, numbers.Integral) \
-                or value < 0:
-            raise refuse("FLEX with flex_hartree_fock or longitudinal_bond_channels "
-                         "requires an integer >= 0, so no output is from this "
-                         "configuration")
-        return int(value), shown, active
-    if isinstance(value, bool) or (isinstance(value, numbers.Real)
-                                   and math.isfinite(value) and value >= 0):
-        return int(value), shown, active
-    if isinstance(value, str):
-        try:
-            steps = int(value)
-        except ValueError:
-            raise refuse("the solver converts IterationMax with int(), which refuses "
-                         "this text, so no output is from this configuration") from None
-        if steps >= 0:
-            return steps, shown, active
-    raise refuse("not a number of SCF steps >= 0 (a negative value stops FLEX "
-                 "before it writes any output), so no output is from this "
-                 "configuration")
+    if isinstance(value, bool) or not isinstance(value, numbers.Integral) or value < 0:
+        raise UnsupportedLayoutError(
+            "[mode.param] IterationMax = {} in {}: FLEX requires an integer >= 0".format(
+                shown, run.input_path), path=run.input_path,
+            hint="earlier versions of FLEX converted some other values with int(); "
+                 "to read the outputs of such a run, write the integer in the input")
+    return int(value), shown, active
 
 
 def _shown_iteration_max(value):

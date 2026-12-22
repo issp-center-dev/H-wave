@@ -101,7 +101,7 @@ RPAソルバーは自己無撞着ではないため、このファイルを出�
    **説明 :**
    通常の計算では空です。それ以外では次のいずれかです。
 
-   - ``no SCF step performed``\ : \ ``IterationMax``\ がステップ数0を与える場合 (後述)。
+   - ``no SCF step performed``\ : \ ``IterationMax = 0``\ の場合 (後述)。
    - ``residual not finite after step <n>``\ : 最後に完了したステップ\ ``<n>``\ の残差がNaNまたは無限大だった場合。このとき\ ``residual``\ は\ ``nan``\ 、\ ``converged``\ は\ ``false``\ です。
 
 残差と収束の判定規則
@@ -140,8 +140,7 @@ IR 基底（\ ``matsubara_basis = "ir"``\ ）では3つの残差を\ ``Nmat``\ �
 SCFステップを行わない場合
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-``IterationMax``\ がステップ数0を与える場合は、ステータスファイルが出力されます (\ ``iterations = 0``\ 、\ ``converged = false``\ 、\ ``residual = nan``\ 、注記\ ``no SCF step performed``\ )。
-通常の計算では\ ``0``\ 、\ ``"0"``\ 、\ ``0.5``\ 、\ ``false``\ がステップ数0を与えます。\ ``flex_hartree_fock``\ または\ ``longitudinal_bond_channels``\ を使う計算では整数が必要なため、\ ``0``\ のみです。
+``IterationMax = 0``\ の場合は、ステータスファイルが出力されます (\ ``iterations = 0``\ 、\ ``converged = false``\ 、\ ``residual = nan``\ 、注記\ ``no SCF step performed``\ )。
 それ以外に何が出力されるかは計算の種類によります。
 
 -  通常の計算では\ ``scf_status.dat``\ **のみ**\ が出力されます。\ ``energy``\ 、\ ``green``\ 、\ ``sigma``\ 、感受率などの他の出力は行われません。
@@ -150,7 +149,9 @@ SCFステップを行わない場合
 -  ``flex_hartree_fock``\ または\ ``longitudinal_bond_channels``\ を使う計算では、従来どおり開始状態の\ ``energy``\ 、\ ``green``\ 、\ ``sigma``\ も出力されます。
    最後の写像の出力 (\ ``chi0q``\ 、\ ``chiq_s``\ 、\ ``chiq_c``\ 、\ ``chiq``\ とボンドアーカイブ) は、それを作るステップがないため出力されません。
 
-負の\ ``IterationMax``\ はここでは扱いません。これはソルバーのエラーのままです (issue #381)。
+すべてのFLEX計算で、\ ``IterationMax``\ は0以上の整数でなければなりません。負の数、浮動小数点数 (\ ``0.5``\ のほか\ ``100.0``\ や\ ``1e3``\ も含む)、文字列 (\ ``"0"``\ )、真偽値を指定すると、計算を始める前にエラーで停止し、何も出力されません。
+以前のバージョンがこれを確認していたのは\ ``flex_hartree_fock``\ または\ ``longitudinal_bond_channels``\ を使う計算だけで、通常の計算では値を整数に変換していました (issue #381)。
+``hwave.results``\ のリーダーも同じ規則に従います。そのような以前の計算の出力を読むには、入力ファイルに整数を書いてください。
 
 計算が失敗した後に残る古いファイル
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
