@@ -257,7 +257,7 @@ H-wave 2.0.0 以前は Takimoto-Hotta-Ueda の式
   :math:`[\Sigma(i\omega_n) - \Sigma(i\omega_n)^\dagger]/2i`\ が正の固有値を持つ
   自己エネルギーに収束することがあります。これは物理的な解ではありません。
   そのとき計算は WARNING ``FLEX: the final self-energy is not causal``\ を出力し、
-  ``scf_status.dat``\ の\ ``sigma_max_im_eigenvalue``\ は正になります（対処法も含めて
+  ``scf_status.dat``\ の\ ``sigma_max_im_eigenvalue``\ は丸め誤差を超えて正になります（対処法も含めて
   :ref:`flex_causality`\ を参照）。
 - **Anderson 混合の結果は線形混合で計算し直して確認する。** 1軌道
   Hubbard モデルの :math:`U = 8t`\ では、Anderson 混合が非物理的な

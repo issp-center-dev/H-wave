@@ -348,7 +348,8 @@ class _KanamoriCase(unittest.TestCase):
         solver.run_log = [r.getMessage() for r in cm.records]
         # a run cut after one or two iterations reports its state
         if solver.max_iter <= 2:
-            known = tuple(known) + ("FLEX did not converge", "past its pole")
+            known = tuple(known) + ("FLEX did not converge", "past its pole",
+                                    "self-energy is not causal")
         for r in cm.records:
             if r.levelno >= logging.WARNING and not any(
                     m in r.getMessage() for m in known):

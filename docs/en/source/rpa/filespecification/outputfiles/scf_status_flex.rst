@@ -245,7 +245,8 @@ Invariants
    consecutive steps are needed).
 
 -  If ``iterations = 0``, then ``converged = false`` and ``residual = nan``,
-   and the line ``sigma_max_im_eigenvalue`` is absent.
+   and the line ``sigma_max_im_eigenvalue`` is absent. Otherwise its value,
+   if the line is present, is finite or ``nan``, never infinite.
 
 Runs without any SCF step
 ^^^^^^^^^^^^^^^^^^^^^^^^^

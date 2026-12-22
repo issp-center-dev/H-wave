@@ -275,8 +275,8 @@ this subsection belongs to the ``[mode.param]`` table:
   :math:`[\Sigma(i\omega_n) - \Sigma(i\omega_n)^\dagger]/2i` at
   :math:`\omega_n > 0`, which is not a physical solution. The run then logs
   a WARNING ``FLEX: the final self-energy is not causal``, and
-  ``sigma_max_im_eigenvalue`` in ``scf_status.dat`` is positive (see
-  :ref:`flex_causality`, also for the remedies).
+  ``sigma_max_im_eigenvalue`` in ``scf_status.dat`` is positive beyond
+  rounding (see :ref:`flex_causality`, also for the remedies).
 - **Cross-check an Anderson-mixing result by a linear recomputation.**
   Anderson mixing has been observed to land on an unphysical fixed
   point -- one whose pairing eigenvalue saturates instead of growing --

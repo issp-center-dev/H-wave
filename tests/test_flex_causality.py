@@ -246,6 +246,12 @@ class TestEveryLoop(_TmpDir):
             self.assertEqual(len(out), 1)
             self.assertIn("not finite", out[0])
             self.assertEqual(_not_causal(out), [])
+        # an overflow of the eigenvalue alone; the status file never has inf
+        with mock.patch.object(fm, "max_im_eigenvalue", lambda s: (np.inf, 1.0)), \
+                self._warnings() as out:
+            s._check_final_causality(sigma)
+        self.assertTrue(np.isnan(s.sigma_max_im_eigenvalue))
+        self.assertIn("not finite", out[0])
 
 
 class TestEndToEnd(_TmpDir):

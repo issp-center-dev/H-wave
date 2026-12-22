@@ -203,7 +203,8 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
 
     ``converged`` is numerical self-consistency only: a converged FLEX run
     can end on a non-causal, unphysical solution
-    (``meta["sigma_max_im_eigenvalue"] > 0``) or past the static RPA pole.
+    (``meta["sigma_max_im_eigenvalue"]`` positive beyond rounding; NaN when
+    it could not be evaluated) or past the static RPA pole.
     The latter is reported in ``meta`` of
     :func:`~hwave.results.read_spin_charge` / :func:`~hwave.results.read_chiq`
     (on-site FLEX) and of the pairing readers (``rpa_past_pole``), not

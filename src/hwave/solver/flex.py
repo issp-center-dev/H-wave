@@ -6866,6 +6866,7 @@ class FLEX(RPA):
             return
         self.sigma_max_im_eigenvalue = value
         if not np.isfinite(value):
+            self.sigma_max_im_eigenvalue = float("nan")
             logger.warning("FLEX: the final self-energy is not finite; its causality could not "
                            "be checked")
         elif value > self.SIGMA_CAUSALITY_RTOL * scale:
