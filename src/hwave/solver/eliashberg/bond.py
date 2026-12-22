@@ -65,14 +65,9 @@ def _bond_memory_estimate(norb, bond_set, Nx, Ny, Nz, nmat, tail_on):
         constant). ``bond_bubble_static``'s output ``chi_bar`` is the first of
         these, so it is NOT counted again in ``bubble_bytes``.
     ``bubble_bytes``
-        ``bond_bubble``'s simultaneous working set at its high-water mark, the
-        Green carrier excluded (that is ``carrier_bytes``):
-        ``BOND_BUBBLE_N4_BUFFERS`` ``norb**4``-sized plus
-        ``BOND_BUBBLE_N2_BUFFERS`` ``norb**2``-sized frequency-grid buffers.
-        The buffer-by-buffer list, and the ``del``/in-place discipline in
-        ``bond_bubble`` that holds the real peak down to it, are documented
-        beside those two constants in ``hwave.solver.bond_channels``; they are
-        imported from there so the two sides cannot silently desync.
+        The static longitudinal workspace (Green-function stacks and
+        single-slice orbital-pair blocks), excluding input and output.
+        See ``bubble.static_bond_workspace_bytes`` for the buffer counts.
     ``carrier_bytes``
         The Green carrier's (:class:`_BondGreen`) contribution, replacing
         the pre-tail-correction ``green_bytes`` (one bare ``green_kw``
@@ -146,8 +141,7 @@ def _bond_memory_estimate(norb, bond_set, Nx, Ny, Nz, nmat, tail_on):
 
     chi_bar_bytes = Nq * ND * ND * itemsize
     q_bytes = _BOND_N_Q_ARRAYS * chi_bar_bytes
-    bubble_bytes = (bond_channels.BOND_BUBBLE_N4_BUFFERS * norb ** 4
-                    + bond_channels.BOND_BUBBLE_N2_BUFFERS * norb ** 2) * unit
+    bubble_bytes = bubble.static_bond_workspace_bytes(int(nmat), Nq, nd)
     carrier_bytes = (4 if tail_on else 2) * (norb ** 2) * unit
     return {"nd": nd, "B": B, "ND": ND, "Nq": Nq,
             "chi_bar_bytes": chi_bar_bytes,

@@ -4635,14 +4635,13 @@ The run is admitted once, from an estimate made before the Green function
 or any bond array is built; an admitted run is not refused later. The
 estimate is :math:`1.25\times` the largest phase total (the arrays resident
 for the whole run plus those of one phase). With :math:`P = (2N)^2`,
-:math:`N_k` k points and ``ND = B P``, the rows, the largest first for
-realistic sizes, are:
+:math:`N_k` k points and ``ND = B P``, the estimate includes the following rows.
 
-- the bubble's per-shift workspace, ``16 N_k (3 Nmat P^2 + 3 Nmat P + 8 P)``
-  bytes, in the pairing phase: about 12.8 GiB for :math:`N = 2`, a
-  :math:`32 \times 32` grid and ``Nmat = 1024``. It grows linearly with
-  ``Nmat`` and with :math:`N_k`, and does not depend on :math:`B` or on
-  the layout;
+- The static bubble needs ``16 N_k (5 Nmat P + 4 P^2 + 8 P)`` bytes per
+  shift in the pairing phase, about 1.27 GiB for :math:`N = 2`, a
+  :math:`32 \times 32` grid and ``Nmat = 1024``. It sums over imaginary
+  time before the spatial FFT, so only the Green function buffers grow
+  with ``Nmat``. The workspace is independent of :math:`B` and the layout.
 - the Green function, ``G = 16 Nmat N_k P`` bytes: ``4 G`` while it is
   built, then ``3 G`` resident to the end of the solve (0.25 GiB per ``G``
   in the same example);
@@ -4667,10 +4666,10 @@ realistic sizes, are:
   :math:`N_k\,ND^2`) and the gap and matvec work arrays, independent of
   ``Nmat``.
 
-For the example above with :math:`B = 9` the estimated peak is about 22 GiB
-dense and 19 GiB packed; ``Nmat = 256`` brings it to about 9.4 GiB dense.
-``Nmat`` and the k grid therefore dominate. The remedies, in order: reduce
-``Nmat``, reduce the k grid, or raise ``bond_memory_cap_gb``.
+For the example above with :math:`B = 9` the estimated peak is about 7.7 GiB
+dense and 4.7 GiB packed. Reducing ``Nmat`` to 256 brings the dense estimate
+to about 5.8 GiB. A smaller k grid also reduces the vertex and dressing
+arrays, whose sizes stay fixed when only ``Nmat`` changes.
 ``bond_max_shells`` lowers :math:`B` only by the shells whose coupling is
 zero (a cutoff that drops a nonzero shell is refused), so it helps only for
 declared-zero shells.
@@ -4704,7 +4703,7 @@ spin-orbital bond path is disabled``.
 **The refusal.** An estimate above the cap is refused before the Green
 function and :math:`\Gamma_B` are built::
 
-   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys⁴ (the bubble's per-shift workspace) and Nmat · nvol · norb_phys² (the Green function); independent of Nmat, as nvol · B² · norb_phys⁴ (the vertex arrays and the kernel workspace); the eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
+   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys² for the Green function and its transforms. The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent of Nmat. The eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
    rows (phase  name  bytes):
      ...
    admitted cases (machine | path | admitted):

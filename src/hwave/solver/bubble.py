@@ -47,28 +47,27 @@ from .kgrid import reverse_fft_axes
 
 _SCHEMES = ("reduced", "general")
 
-# Per-pair working-set buffer counts for the streaming bond assembly (spec:
-# "Memory contract"). This module owns the canonical definition;
-# ``bond_channels.py`` re-exports these names (unified-bubble-kernel series,
-# Task 8) rather than keeping its own copy, so the two cannot silently
-# desync.
-#
-# N4_BUFFERS = 3, matching the legacy ``bond_bubble``'s count: the
-# ``contract_general``-then-reshape copy in :func:`_bond_pair_full_block`
-# only ever holds 2 N4-sized buffers at once (below ``tau_to_boson``'s
-# internal peak of 3, so it is not the binding constraint). The REAL risk
-# to this budget is generator retention across ``yield``:
-# :func:`_iter_bond_channel_pairs` is a generator, and a generator's local
-# variables -- including ``block``, the value it just yielded -- stay bound
-# in its suspended frame until it is explicitly cleared, REGARDLESS of
-# whether the consumer drops its own reference (``_assemble_bond_static``'s
-# ``del block`` only releases the CONSUMER's reference). Without an
-# explicit ``del`` on the generator's side, the previous pair's block stays
-# alive while the next pair's is being built, adding a 4th simultaneous
-# N4-sized array. :func:`_iter_bond_channel_pairs` clears its own
-# reference immediately after each ``yield`` to close this.
+# Full-frequency pair blocks (dynamic longitudinal and transverse).
+# Drop the generator's reference between shifts so the previous block does
+# not overlap the three buffers in tau_to_boson.
 BOND_BUBBLE_N4_BUFFERS = 3
 BOND_BUBBLE_N2_BUFFERS = 3
+
+
+def static_bond_workspace_bytes(nmat, nvol, P):
+    """Static longitudinal bubble workspace excluding the input and output.
+
+    P = nd**2. Allow five Green-sized buffers (transforms and packing,
+    including weights and the shifted copy), four single-slice pair blocks
+    (accumulator and endpoint products, or spatial FFT), and eight orbital
+    matrices for the endpoint data and shifts per site. Only the Green
+    buffers carry a time axis (#314).
+    """
+    # Forming the central-row weights can instead dominate for a single
+    # orbital on a single site: two Green stacks plus the sign, indices,
+    # phase, inverse-DFT kernel and product vectors (at complex128 size).
+    per_time = max(5 * nvol * P, 2 * nvol * P + 5)
+    return 16 * (nmat * per_time + nvol * (4 * P * P + 8 * P))
 
 
 def contract_reduced(g_fwd, g_rev):
@@ -957,18 +956,9 @@ def ir_bubble(green_kw, ax_fermi, ax_bose, *, spatial_shape, scheme,
 # bond-enlarged bubble  --  streaming (m, m') channel-pair assembly
 # ===========================================================================
 #
-# Transcribes ``bond_channels.bond_bubble`` (bond_channels.py:1171-1315)
-# onto the shared ``_prepare_dense``/``contract_general`` primitives: the
-# roll-by-``Delta r_m - Delta r_m'`` of the reversed Green function, the
-# general orbital contraction, and the reshape into the ``(npair, npair)``
-# pair block, one channel pair at a time so the per-pair working set stays
-# O(nmat * nvol * p**4) rather than O(nmat * nvol * ND**2) (spec: "The bond
-# assembly"). The STATIC entry point (``bond_bubble_static``, Omega=0 only)
-# and the DYNAMIC entry point (``_iter_bond_dynamic``, every bosonic
-# Matsubara frequency) share this ONE per-pair pipeline
-# (``_bond_pair_full_block`` via ``_iter_bond_channel_pairs``) -- static
-# reads only the Omega=0 slice of each pair's full block, keeping its
-# zero-materialization property at the ND**2 scale.
+# All paths share the dense preparation, shift grouping and equal-time
+# correction. The longitudinal static path sums over time before the spatial
+# FFT. The dynamic and transverse paths use the full per-shift transform.
 
 
 def _roll_spatial(arr, axis, spatial_shape, shift):
@@ -1019,6 +1009,15 @@ def _read_only(block):
     return block
 
 
+def _bond_endpoint(tail_pack, spatial_shape, shift):
+    """Mean of the two equal-time branches, shifting both reversed terms."""
+    fwd0_p, rev0_p, jump_f, jump_r_rev = tail_pack
+    rev0 = _roll_spatial(rev0_p, 0, spatial_shape, shift)
+    jump_r = _roll_spatial(jump_r_rev, 0, spatial_shape, shift)
+    return 0.5 * (contract_general(fwd0_p, rev0 + jump_r)
+                  + contract_general(fwd0_p + jump_f, rev0))
+
+
 def _bond_pair_full_block(green_fwd_sgn, green_rev, tail_pack, beta,
                           spatial_shape, workers, shift):
     """Compute the FULL-frequency bond bubble block for ONE ``(m, m')``
@@ -1027,11 +1026,7 @@ def _bond_pair_full_block(green_fwd_sgn, green_rev, tail_pack, beta,
     here, including the returned one, is a fresh allocation from an
     elementwise/FFT op, so no caller-side copy is needed).
 
-    This is the ONE private per-pair pipeline shared by
-    :func:`_assemble_bond_static` (which reads only the ``Omega=0`` slice,
-    keeping its zero-materialization property at the ``ND**2`` scale) and
-    :func:`_iter_bond_dynamic` (which yields the full block) -- spec:
-    "static and dynamic share ONE private per-pair helper".
+    Used by the dynamic longitudinal and static transverse paths.
 
     Roll the reversed Green (and, when the tail correction is active, the
     reversed branch's equal-time jump term -- SAME shift, spec: "endpoint
@@ -1061,14 +1056,7 @@ def _bond_pair_full_block(green_fwd_sgn, green_rev, tail_pack, beta,
     del green_rev_shifted
 
     if tail_pack is not None:
-        fwd0_p, rev0_p, jump_f, jump_r_rev = tail_pack
-        rev0_p_shifted = _roll_spatial(rev0_p, 0, spatial_shape, shift)
-        jump_r_rev_shifted = _roll_spatial(
-            jump_r_rev, 0, spatial_shape, shift)
-        chi0_rt[0] = 0.5 * (
-            contract_general(fwd0_p, rev0_p_shifted + jump_r_rev_shifted)
-            + contract_general(fwd0_p + jump_f, rev0_p_shifted))
-        del rev0_p_shifted, jump_r_rev_shifted
+        chi0_rt[0] = _bond_endpoint(tail_pack, spatial_shape, shift)
 
     # reshape to the pair block: contract_general's trailing axis order is
     # already (a, c, b, d) -- row = (a, c), col = (b, d) (spec's
@@ -1117,7 +1105,7 @@ def _iter_bond_channel_pairs(prepped, bond_set_validated, beta,
     # prepped's own reference (a bare `del green_rt` would leave
     # prepped.green_rt holding the underlying buffer alive) -- this
     # generator is the sole consumer of a freshly built _DensePrepared
-    # instance per bond_bubble_static/_iter_bond_dynamic call, so clearing
+    # instance per _iter_bond_dynamic call, so clearing
     # the attribute here cannot affect any other caller.
     del green_rt
     prepped.green_rt = None
@@ -1147,27 +1135,58 @@ def _iter_bond_channel_pairs(prepped, bond_set_validated, beta,
 
 def _assemble_bond_static(prepped, beta, bond_set_validated, spatial_shape,
                           workers):
-    """Stream the bond-enlarged static bubble
-    ``chi_bar(q; Delta r_m, Delta r_m')`` one ``(m, m')`` channel pair at a
-    time, reading only the ``Omega=0`` slice (bosonic Matsubara index
-    ``nmat // 2``) of each pair's full block from
-    :func:`_iter_bond_channel_pairs` -- this keeps the working set at
-    O(per-pair general bubble) rather than O(nmat * ND**2) (spec: "The
-    bond assembly"). ``bond_set_validated`` is the already-validated
-    ``(n_channels, delta_r)`` pair (see :func:`_iter_bond_channel_pairs`)."""
+    """Accumulate just the central bosonic row, once per shift (#314).
+
+    The weighted sum over tau commutes with the spatial FFT. Per site it
+    is a matrix product (ab,tau) @ (tau,dc), with no conjugation. This
+    avoids a (nmat,nvol,nd**2,nd**2) outer product and both transforms of
+    the unwanted frequencies. As in _assemble_static, changing the order
+    of the sums can change the last few bits.
+    """
     xp = _bk.array_module_of(prepped.green_rt)
     _, nmat, nvol, nd, _ = prepped.green_rt.shape
     npair = nd * nd
-    n_channels, _ = bond_set_validated
+    n_channels, delta_r = bond_set_validated
     nD = npair * n_channels
-    static_index = nmat // 2
+    weights = _ms.tau_to_boson_row_weights(nmat, nmat // 2, xp) * prepped.sgn
 
-    chi_bar = xp.zeros((nvol, nD, nD), dtype=xp.complex128)
+    # A corrected endpoint replaces the tau=0 term.
+    start = int(prepped.tail_on)
+    tail_pack = None
+    if prepped.tail_on:
+        tail_pack = (prepped.fwd0_p[0], prepped.rev0_p[0],
+                     prepped.jump_f[0], prepped.jump_r_rev[0])
 
-    for (m, mp), block in _iter_bond_channel_pairs(
-            prepped, bond_set_validated, beta, spatial_shape, workers):
-        chi_bar[:, m * npair:(m + 1) * npair,
-                mp * npair:(mp + 1) * npair] = block[static_index]
+    # Pack the small matrices once. Release each original stack as soon
+    # as its packed copy has been made, before allocating the result.
+    nt = nmat - start
+    fwd = xp.empty((nvol, npair, nt), dtype=xp.complex128)
+    forward = prepped.green_rt[0, start:].reshape(nt, nvol, npair)
+    xp.multiply(forward.transpose(1, 2, 0), weights[start:], out=fwd)
+    del forward
+    prepped.green_rt = None
+    rev = xp.ascontiguousarray(
+        prepped.green_rev[0, start:].reshape(nt, nvol, npair).transpose(1, 0, 2))
+    prepped.green_rev = None
+
+    chi_bar = xp.empty((nvol, nD, nD), dtype=xp.complex128)
+    for shift, pairs in _pairs_by_shift(delta_r, delta_r):
+        shifted = _roll_spatial(rev, 0, spatial_shape, shift)
+        product = fwd @ shifted
+        del shifted
+        # (r, a, b, d, c) -> (r, a, c, b, d), as in contract_general.
+        acc = product.reshape(nvol, nd, nd, nd, nd).transpose(0, 1, 4, 2, 3)
+        del product
+        if tail_pack is not None:
+            acc += weights[0] * _bond_endpoint(tail_pack, spatial_shape, shift)
+        block = _bk.spatial_fftn(acc.reshape(spatial_shape + (npair, npair)),
+                                 axes=(0, 1, 2), workers=workers)
+        del acc
+        block = block.reshape(nvol, npair, npair)
+        block *= -1.0 / beta
+        for m, mp in pairs:
+            chi_bar[:, m * npair:(m + 1) * npair,
+                    mp * npair:(mp + 1) * npair] = block
         del block
 
     return chi_bar
@@ -1237,6 +1256,10 @@ def bond_bubble_static(green_kw, green0_tail, beta, bond_set, *,
                        spatial_shape, workers=None):
     """Bond-enlarged static (``Omega=0``) particle-hole bubble
     ``chi_bar(q; Delta r_m, Delta r_m')``.
+
+    Only the Green functions carry the full time axis. The weighted time
+    sum precedes the spatial FFT, giving the central slice of the dynamic
+    bubble to floating-point round-off.
 
     Parameters
     ----------

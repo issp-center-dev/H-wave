@@ -389,15 +389,15 @@ class TestMeshAndPlan(unittest.TestCase):
         p = plan_so_bond(nmat=8, nvol=4, B=1, nd=2, consumers=("vertex", "chi_static"), caps=NOCAP)
         rows = dict((n, b) for _, n, b in p.rows)
         self.assertEqual(rows["gamma_b"], 16 * 4 * 16)
-        # 16 nvol (3 nmat P^2 + 3 nmat P + 8 P), P = nd^2 = 4
-        self.assertEqual(rows["bubble_pair_block"], 16 * 4 * (3 * 8 * 16 + 3 * 8 * 4 + 8 * 4))
+        # 16 nvol (5 nmat P + 4 P^2 + 8 P), P = nd^2 = 4
+        self.assertEqual(rows["bubble_pair_block"], 16 * 4 * (5 * 8 * 4 + 4 * 16 + 8 * 4))
         self.assertEqual(p.nb, 8)
         self.assertEqual((p.nslices, p.ND, p.layout, p.placement), (8, 4, "dense", "host"))
         self.assertIsInstance(p.rows, tuple)
         self.assertIsInstance(p.aliases, tuple)
         self.assertIsInstance(p.slots, tuple)
         resident = 16 * 4 * 16
-        chi_static = 16 * 4 * 16 * 3 + 32768 + 7 * 16 * 4 * 16
+        chi_static = 16 * 4 * 16 * 3 + 16384 + 7 * 16 * 4 * 16
         self.assertEqual(p.peak_host, 1.25 * (resident + chi_static))
         self.assertEqual(plan_so_bond(nmat=40, nvol=4, B=1, nd=2, consumers=("vertex",),
                                       caps=NOCAP).nb, 16)
@@ -409,7 +409,7 @@ class TestMeshAndPlan(unittest.TestCase):
         """B = 3, nd = 4 (ND = 48), nvol = 8, nmat = 8, pairing only."""
         p = plan_so_bond(nmat=8, nvol=8, B=3, nd=4, consumers=("pairing_static",), caps=NOCAP)
         full = 16 * 8 * 48 * 48                         # 294912: one (nvol, ND, ND) array
-        pair_block = 16 * 8 * (3 * 8 * 256 + 3 * 8 * 16 + 8 * 16)    # 851968, P = nd^2 = 16
+        pair_block = 16 * 8 * (5 * 8 * 16 + 4 * 256 + 8 * 16)    # 229376, P = nd^2 = 16
         dress = 7 * 16 * 1 * 8 * 48 * 48                # 2064384 (dress_capacity = 1)
         workspace = 2 * 16 * 48 * 48                    # 73728
         pairing_rows = {"chibar_static": full, "bubble_static_temp": full,
@@ -417,11 +417,23 @@ class TestMeshAndPlan(unittest.TestCase):
                         "dress_batch": dress, "v_bare": full, "v_fluct": full,
                         "pairing_q_workspace": workspace}
         self.assertEqual({n: b for ph, n, b in p.rows if ph == "pairing_static"}, pairing_rows)
-        self.assertEqual(sum(pairing_rows.values()), 4464640)
-        # the pairing phase (4464640) exceeds the static-susceptibility one (3801088);
+        self.assertEqual(sum(pairing_rows.values()), 3842048)
+        # the pairing phase (3842048) exceeds the static-susceptibility one (3178496);
         # the resident row is gamma_b = full
-        self.assertEqual(p.peak_host, 1.25 * (full + 4464640))
-        self.assertEqual(p.peak_host, 5949440.0)
+        self.assertEqual(p.peak_host, 1.25 * (full + 3842048))
+        self.assertEqual(p.peak_host, 5171200.0)
+
+    def test_static_and_dynamic_workspace_in_one_plan(self):
+        """Only the all-frequency bubble needs a P x P matrix at every frequency."""
+        nvol, nd, nmat = 256, 4, 256
+        P = nd * nd
+        plan = plan_so_bond(nmat=nmat, nvol=nvol, B=5, nd=nd,
+                            consumers=("pairing_static", "chi_dynamic"), caps=NOCAP)
+        blocks = {ph: b for ph, name, b in plan.rows if name == "bubble_pair_block"}
+        static = 16 * nvol * (5 * nmat * P + 4 * P ** 2 + 8 * P)
+        dynamic = 16 * nvol * (3 * nmat * P ** 2 + 3 * nmat * P + 8 * P)
+        self.assertEqual(blocks, {"chi_static": static, "pairing_static": static,
+                                  "chi_dynamic": dynamic})
 
     def test_static_chain_peak_within_plan(self):
         """The traced peak of the static chain (vertex, static bubble,
