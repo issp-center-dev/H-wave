@@ -2242,6 +2242,7 @@ class FLEX(RPA):
         # and the context of a failed chemical-potential search
         self._scf_monitor = _diag.ScfMonitor(logger)
         self._stoner_scale, self.scf_capped_iterations = 1.0, 0
+        self._stoner_cap_settled = False
         for iteration in range(self.max_iter):
             logger.info("FLEX iteration {}/{}".format(iteration + 1, self.max_iter))
             # set again by this iteration's Stoner factors: a stale bubble
@@ -2352,8 +2353,9 @@ class FLEX(RPA):
             self._check_final_causality(sigma)
             # the static RPA pole of the final iterate (issue #397)
             self._check_final_onsite_pole()
-            self._log_stoner_cap_summary(n_iter_done)
+            self._log_stoner_cap_summary(n_iter_done, converged)
             if self._stoner_scale != 1.0:
+                chi_s = chi_c = None
                 chi_s, chi_c = self._full_interaction_chi(chi0q_out)
 
         # SCF outcome, for programmatic consumers (sweeps, tests, mixer
@@ -3418,6 +3420,7 @@ class FLEX(RPA):
                 "eig[-chibar C] (charge) (q, i nu = 0)")
             self._scf_monitor.context_label = "RPA pole indicator (final map)"
         self._stoner_scale, self.scf_capped_iterations = 1.0, 0
+        self._stoner_cap_settled = False
         converged = False
         n_iter_done = 0
         chi0q_out = chi_s = chi_c = None
@@ -3751,8 +3754,9 @@ class FLEX(RPA):
                     # the on-site maps: the final iterate's static RPA pole
                     # (issue #397)
                     self._check_final_onsite_pole()
-                    self._log_stoner_cap_summary(n_iter_done)
+                    self._log_stoner_cap_summary(n_iter_done, converged)
                     if self._stoner_scale != 1.0:
+                        chi_s = chi_c = None
                         chis = self._full_interaction_chi(chi0q_out)
                         chi_s, chi_c = chis if len(chis) == 2 else (chis[0], None)
                         del chis
@@ -5577,6 +5581,11 @@ class FLEX(RPA):
         "susceptibility, and so is every pairing eigenvalue a hwave_sc run computes from "
         "these outputs; they describe no physical state and are still reported (the "
         "convergence status keeps its meaning of numerical self-consistency).")
+    #: the same for a run that ends on a scaled interaction (#428)
+    _SCALED_POLE_CONSEQUENCE = (
+        "The final self-energy was computed on the interaction scaled by flex_stoner_cap, not "
+        "on that susceptibility; neither it nor a pairing eigenvalue computed from these "
+        "outputs describes a physical state. All outputs are still written.")
 
     def _check_final_onsite_pole(self):
         """WARN when the FINAL iterate of an on-site FLEX run is past the
@@ -5619,7 +5628,8 @@ class FLEX(RPA):
                 indicators[name] = _bc.POLE_UNAVAILABLE
         self._onsite_pole = _bc.check_rpa_pole(
             indicators, where="FLEX (final iterate)",
-            consequence=self._ONSITE_POLE_CONSEQUENCE, log=logger, info=False,
+            consequence=(self._ONSITE_POLE_CONSEQUENCE if self._stoner_scale == 1.0
+                         else self._SCALED_POLE_CONSEQUENCE), log=logger, info=False,
             continues=_bc.ONSITE_CONTINUES)
 
     @property
@@ -5675,6 +5685,7 @@ class FLEX(RPA):
     _stoner_scale = 1.0        # the ladder scaling of the last map (#428)
     #: how many maps of the last solve ran on a scaled interaction (#428)
     scf_capped_iterations = 0
+    _stoner_cap_settled = False  # the last run stopped on a scaled map
 
     def _update_stoner_scale(self):
         """The factor that multiplies the interaction in the RPA ladders of
@@ -5701,25 +5712,37 @@ class FLEX(RPA):
                         "ladders scaled by {:.4g}".format(lam, self._stoner_scale))
         return self._stoner_scale
 
+    #: what to do about a run that flex_stoner_cap keeps from converging
+    _STONER_CAP_ADVICE = (
+        "Either flex_stoner_cap = %g is too low (the Stoner factor of the solution lies above "
+        "it or close to it), and a value closer to 1 may reach the solution, or there is no "
+        "solution below the RPA pole at these parameters.")
+
     def _warn_stoner_cap_settled(self, iteration):
+        self._stoner_cap_settled = True
         logger.warning(
             "FLEX iteration %d: the self-energy settled while flex_stoner_cap was still "
-            "scaling the interaction (factor %.4g). This is not a solution of the model; the "
-            "run stops and is reported as not converged. Either the Stoner factor of the "
-            "solution lies above flex_stoner_cap = %g, and a value closer to 1 reaches it, or "
-            "there is no solution below the RPA pole at these parameters.",
+            "scaling the interaction (multiplied by %.4g). This is not a solution of the "
+            "model; the run stops and is reported as not converged. " + self._STONER_CAP_ADVICE,
             iteration, self._stoner_scale, self.flex_stoner_cap)
 
-    def _log_stoner_cap_summary(self, n_iter):
+    def _log_stoner_cap_summary(self, n_iter, converged):
         if self.flex_stoner_cap is None:
             return
         logger.info("flex_stoner_cap: the interaction was scaled in {} of {} iterations".format(
             self.scf_capped_iterations, n_iter))
+        if not (converged or self._stoner_cap_settled) and 2 * self.scf_capped_iterations > n_iter:
+            # e.g. iterates that keep crossing the pole
+            logger.warning(
+                "flex_stoner_cap: the run did not converge and the interaction was scaled in "
+                "%d of its %d iterations. " + self._STONER_CAP_ADVICE,
+                self.scf_capped_iterations, n_iter, self.flex_stoner_cap)
         if self._stoner_scale != 1.0:
             logger.warning(
-                "flex_stoner_cap: the last iteration still ran on a scaled interaction (factor "
-                "%.4g); the self-energy and the Green function are not those of the model. The "
-                "susceptibilities are written for the full interaction.", self._stoner_scale)
+                "flex_stoner_cap: the last iteration still ran on a scaled interaction "
+                "(multiplied by %.4g); the self-energy and the Green function are not those of "
+                "the model. The susceptibilities are written for the full interaction.",
+                self._stoner_scale)
 
     def _full_interaction_chi(self, chi0q):
         """The RPA susceptibilities of the last bubble with the unscaled

@@ -285,7 +285,9 @@ low-frequency structure at the target temperature (a good rule of thumb is
 mixing (``mixing_scheme = "anderson"``) together with a modest ``Mix`` and a
 warm start typically reaches self-consistency in far fewer iterations than
 plain linear mixing at low :math:`T`, so raise ``IterationMax`` only after
-trying it. A converged solution can still be non-causal and therefore not
+trying it. If the log shows a Stoner factor of 1 or larger in the first
+iterations, ``flex_stoner_cap = 0.98`` often shortens the run. A converged
+solution can still be non-causal and therefore not
 physical; check for the WARNING described in :ref:`flex_causality`.
 See :ref:`flex_params` for the full parameter table
 (``IterationMax``, ``Mix``, ``EPS``, ``mixing_scheme``, ``anderson_depth``).

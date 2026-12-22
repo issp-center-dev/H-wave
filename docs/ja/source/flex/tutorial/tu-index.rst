@@ -3709,9 +3709,9 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
    * - ``flex_stoner_cap``
      - float
      - (指定なし)
-     - 0 と 1 の間の値。反復の Stoner 因子\ :math:`\lambda`\ が 1 以上の間だけ、
+     - 0 より大きく 1 より小さい値。反復の Stoner 因子\ :math:`\lambda`\ が 1 以上の間だけ、
        RPA の梯子に入る相互作用に\ ``flex_stoner_cap``\ :math:`/\lambda`\ を掛けます。
-       収束の判定は元の相互作用に戻ってから行います。最初の反復が RPA の極を超える計算の
+       元の相互作用での反復だけを収束とみなします。最初の反復が RPA の極を超える計算の
        収束を速め、因果的な解に至りやすくします。最初は\ ``0.98``\ を勧めます。
        ``longitudinal_bond_channels``\ とは併用できません。
    * - ``flex_sigma_hermitian_projection``

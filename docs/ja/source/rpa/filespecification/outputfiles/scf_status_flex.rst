@@ -134,6 +134,10 @@ RPAソルバーは自己無撞着ではないため、このファイルを出�
 ファイルの\ ``residual``\ はこの3つのうち最大のもので、いずれかが有限でない場合は\ ``nan``\ です。
 3つの残差がすべて\ ``eps``\ 未満となるステップが\ **3回連続**\ したときに初めて収束となります。
 ステータスファイルに記録されるのは結果 (\ ``converged``\ ) であってこの回数ではないため、\ ``IterationMax``\ で停止した計算が\ ``residual < eps``\ でも\ ``converged = false``\ となることがあります。これは正しい出力であり、ファイルの不整合ではありません。
+
+**flex_stoner_cap を指定した計算**: どちらの種類の計算でも、相互作用を弱めたステップは収束とみなしません。
+弱めたまま自己エネルギーが変化しなくなった計算はそこで停止し、\ ``residual < eps``\ でも\ ``converged = false``\ となります。\ ``iterations``\ は\ ``iteration_max``\ より小さく、\ ``note``\ は空のままです。理由はログの WARNING に出力されます。
+
 IR 基底（\ ``matsubara_basis = "ir"``\ ）では3つの残差を\ ``Nmat``\ 個の一様な振動数ではなくスパースな IR ノード（各ノードは等しい重み）の上で測るため、同じ\ ``eps``\ でも一様グリッドとは基準が異なります。
 
 .. _flex_causality:
@@ -171,7 +175,7 @@ IR基底では、この値は\ ``sigma.npz``\ の一様グリッドではなく�
 
 -  ``iterations``\ > 0 のとき、\ ``residual``\ は有限の非負の値か、または注記\ ``residual not finite after step <n>``\ を伴う\ ``nan``\ です。
 
--  ``converged = true``\ のとき、\ ``iterations``\ > 0 かつ\ ``residual``\ < ``eps``\ です。\ ``flex_hartree_fock``\ または\ ``longitudinal_bond_channels``\ を使う計算では、逆は成り立ちません (3回連続が必要なため)。
+-  ``converged = true``\ のとき、\ ``iterations``\ > 0 かつ\ ``residual``\ < ``eps``\ です。\ ``flex_hartree_fock``\ または\ ``longitudinal_bond_channels``\ を使う計算では、逆は成り立ちません (3回連続が必要なため)。\ ``flex_stoner_cap``\ を指定した計算でも、逆は成り立ちません。
 
 -  ``iterations = 0``\ のとき、\ ``converged = false``\ かつ\ ``residual = nan``\ であり、\ ``sigma_max_im_eigenvalue``\ の行はありません。それ以外でこの行がある場合、値は有限か\ ``nan``\ で、無限大にはなりません。
 

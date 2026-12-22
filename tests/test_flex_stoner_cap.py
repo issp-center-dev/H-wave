@@ -26,6 +26,7 @@ from hwave.solver.flex import FLEX
 from tests import test_flex_spin_orbital as so
 from tests.gpu_requirement import requires_cuda
 from tests.test_flex_sigma_hermitian import _dimer_solver, _write_dimer
+from tests.test_uhf_scf_status import read_status
 
 try:
     import sparse_ir  # noqa: F401
@@ -79,6 +80,7 @@ class _Base(unittest.TestCase):
             out = real(chi0q, channels)
             seen.append(max(e[0] for e in out.values()))
             self.last = chi0q, tuple(channels)
+            self.factors = [e[0] for e in out.values()]
             return out
 
         with mock.patch.object(s, "_stoner_factors", spy):
@@ -108,7 +110,8 @@ class TestParameter(_Base):
 class TestScaledMap(_Base):
 
     def test_factor_is_the_cap(self):
-        for name, extra in dict(_PATHS, inter=dict(_HF, V=0.4)).items():
+        charge = dict(_HF, U=0.5, V=4.0)
+        for name, extra in dict(_PATHS, inter=dict(_HF, V=0.4), charge=charge).items():
             for cap in (0.6, 0.98):
                 with self.subTest(name, cap=cap):
                     s, gi = self._dimer(IterationMax=1, flex_stoner_cap=cap, **extra)
@@ -117,6 +120,9 @@ class TestScaledMap(_Base):
                     self.assertAlmostEqual(s._stoner_scale, cap / lam, places=12)
                     self.assertEqual(s.scf_capped_iterations, 1)
                     chi0q, channels = self.last
+                    if name == "charge":
+                        spin, chg = self.factors
+                        self.assertGreater(chg, 1.0 + max(spin, 0.0))
                     scaled = [(n, w * s._stoner_scale) for n, w in channels]
                     got = max(e[0] for e in s._stoner_factors(chi0q, scaled).values())
                     self.assertAlmostEqual(got, cap, places=10)
@@ -190,6 +196,17 @@ class TestScaledMap(_Base):
         for i in (0, so.NP):
             np.testing.assert_allclose(b[..., i:i + so.NP, i:i + so.NP], a, rtol=0, atol=1e-10)
 
+    def test_threshold(self):
+        s = self._dimer(flex_stoner_cap=0.9)[0]
+        below = np.nextafter(1.0, 0.0)
+        for lams, want in (((1.0, 0.2), 0.9), ((0.2, 1.0), 0.9), ((0.2, 2.0), 0.45),
+                           ((below, below), 1.0), ((np.nan, 2.0), 0.45), ((np.nan,) * 2, 1.0)):
+            with self.subTest(lams):
+                s._stoner_last = {n: (v, 0, v) for n, v in zip(("spin", "charge"), lams)}
+                with self._messages():
+                    self.assertEqual(s._update_stoner_scale(), want)
+                self.assertEqual(s._stoner_scale, want)
+
     def test_factor_not_available(self):
         s, gi = self._dimer(IterationMax=1, flex_stoner_cap=0.9)
         with mock.patch.object(s, "_stoner_factors", lambda *a: None), \
@@ -217,17 +234,18 @@ class TestLoop(_Base):
                 np.testing.assert_allclose(b.sigma, a.sigma, rtol=0, atol=1e-13)
 
     def test_same_solution(self):
-        """At U = 4, T = 0.3 the loop without the option reaches the causal
-        solution as well."""
+        """At U = 3, T = 0.3 the loop without the option reaches the causal
+        solution as well. (At U = 4 its iteration count, and whether it
+        converges at all, depend on rounding.)"""
         sigma = {}
         for name, extra in _PATHS.items():
             with self.subTest(name):
-                a, ga = self._dimer(**extra)
-                b, gb = self._dimer(flex_stoner_cap=0.95, **extra)
+                a, ga = self._dimer(U=3.0, **extra)
+                b, gb = self._dimer(U=3.0, flex_stoner_cap=0.95, **extra)
                 a.solve(ga, self.d)
                 lam = self._solve(b, gb)
                 self.assertTrue(a.scf_converged and b.scf_converged)
-                self.assertGreater(lam[0], 1.2)
+                self.assertGreater(lam[0], 1.05)
                 self.assertGreaterEqual(b.scf_capped_iterations, 1)
                 self.assertEqual(b._stoner_scale, 1.0)        # the last map
                 self.assertLess(b.sigma_max_im_eigenvalue, 0.0)
@@ -238,8 +256,8 @@ class TestLoop(_Base):
 
     @unittest.skipUnless(_HAVE_SPARSE_IR, "needs sparse_ir")
     def test_ir(self):
-        a, ga = self._dimer(**dict(_IR, mixing_scheme="linear", IterationMax=1000))
-        b, gb = self._dimer(flex_stoner_cap=0.95, **_IR)
+        a, ga = self._dimer(U=3.0, **_IR)
+        b, gb = self._dimer(U=3.0, flex_stoner_cap=0.95, **_IR)
         a.solve(ga, self.d)
         b.solve(gb, self.d)
         self.assertTrue(a.scf_converged and b.scf_converged)
@@ -271,9 +289,50 @@ class TestLoop(_Base):
                 self.assertGreaterEqual(lam[-1], 1.0)
                 settled = [m for m in out if "settled while flex_stoner_cap" in m]
                 self.assertEqual(len(settled), 1)
-                self.assertIn("closer to 1", settled[0])
+                self.assertEqual([m for m in out if "closer to 1" in m], settled)
                 self.assertTrue(any("did not converge after {} iterations".format(
                     s.scf_iterations) in m for m in out))
+
+    def test_status_file_of_a_settled_run(self):
+        for name, extra in _PATHS.items():
+            with self.subTest(name):
+                s, gi = self._dimer(flex_stoner_cap=0.4, **extra)
+                s.solve(gi, self.d)
+                s.save_results({"path_to_output": self.d}, gi)
+                st, _ = read_status(os.path.join(self.d, "scf_status.dat"))
+                self.assertEqual((st["converged"], st["note"]), ("false", ""))
+                self.assertLess(float(st["residual"]), float(st["eps"]))
+                self.assertLess(int(st["iterations"]), int(st["iteration_max"]))
+
+    def test_advice_when_the_iterates_keep_crossing_the_pole(self):
+        """The last map may be unscaled: the run then neither converges nor
+        settles on a scaled map."""
+        for name, extra in _PATHS.items():
+            for scales, advised in (((0.5, 0.5, 1.0), True), ((0.5, 1.0, 1.0), False)):
+                with self.subTest(name, scales=scales):
+                    left = iter(scales)
+
+                    def scripted(this):
+                        this._stoner_scale = next(left)
+                        this.scf_capped_iterations += this._stoner_scale != 1.0
+                        return this._stoner_scale
+
+                    s, gi = self._dimer(IterationMax=3, flex_stoner_cap=0.9, **extra)
+                    with mock.patch.object(FLEX, "_update_stoner_scale", scripted), \
+                            self._messages() as out:
+                        s.solve(gi, self.d)
+                    self.assertFalse(s.scf_converged)
+                    self.assertEqual(sum("closer to 1" in m for m in out), int(advised))
+
+    def test_pole_warning_of_a_scaled_run(self):
+        for cap, text in ((0.9, "scaled by flex_stoner_cap"), (None, "is built on that")):
+            with self.subTest(cap):
+                extra = {} if cap is None else {"flex_stoner_cap": cap}
+                s, gi = self._dimer(IterationMax=1, **extra)
+                with self._messages() as out:
+                    s.solve(gi, self.d)
+                self.assertTrue(s.rpa_past_pole)
+                self.assertEqual(sum(text in m for m in out), 1)
 
     def test_last_map_scaled_writes_the_full_susceptibility(self):
         for name, extra in _PATHS.items():
@@ -332,20 +391,24 @@ class TestLoop(_Base):
         self.assertEqual(s.scf_iterations, 5)
 
     def test_second_solve_starts_fresh(self):
-        s, gi = self._dimer(IterationMax=1, flex_stoner_cap=0.9)
-        s.solve(gi, self.d)
-        self.assertEqual(s.scf_capped_iterations, 1)
-        s.max_iter = 0
-        s.solve(gi, self.d)
-        self.assertEqual((s._stoner_scale, s.scf_capped_iterations), (1.0, 0))
+        for name, extra in _PATHS.items():
+            with self.subTest(name):
+                s, gi = self._dimer(IterationMax=1, flex_stoner_cap=0.9, **extra)
+                s.solve(gi, self.d)
+                self.assertEqual(s.scf_capped_iterations, 1)
+                s.max_iter = 0
+                s.solve(gi, self.d)
+                self.assertEqual((s._stoner_scale, s.scf_capped_iterations), (1.0, 0))
 
 
 @requires_cuda
 class TestDevice(_Base):
     def test_device_equals_host(self):
         for name, extra in _PATHS.items():
-            with self.subTest(name):
-                self._compare(lambda gpu: self._dimer(gpu=gpu, flex_stoner_cap=0.95, **extra))
+            for one in ({}, {"IterationMax": 1}):       # 1: the last map is scaled
+                with self.subTest(name, **one):
+                    self._compare(lambda gpu: self._dimer(gpu=gpu, flex_stoner_cap=0.95,
+                                                          **dict(extra, **one)))
         for n_map, cap in ((None, 0.95), (1, 0.9)):
             with self.subTest("spin-orbital", n_map=n_map):
                 extra = {} if n_map is None else {"IterationMax": n_map}

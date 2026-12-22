@@ -3989,9 +3989,9 @@ The FLEX solver accepts the following parameters in the
    * - ``flex_stoner_cap``
      - float
      - (not set)
-     - Between 0 and 1. While the Stoner factor :math:`\lambda` of an
+     - Strictly between 0 and 1. While the Stoner factor :math:`\lambda` of an
        iteration is 1 or larger, scales the interaction in the RPA ladders by
-       ``flex_stoner_cap`` :math:`/\lambda`; convergence is accepted only with
+       ``flex_stoner_cap``\ :math:`/\lambda`; convergence is accepted only with
        the full interaction. Speeds up runs whose first iterations pass the
        RPA pole and helps them reach the causal solution. ``0.98`` is a good
        first choice. Not supported with ``longitudinal_bond_channels``.

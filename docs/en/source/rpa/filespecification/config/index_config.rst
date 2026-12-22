@@ -1251,14 +1251,14 @@ that has no effect under the current settings.
   **Description :**
   Weakens the interaction while an iterate is past the RPA pole. The first
   iterations of a run from :math:`\Sigma = 0` can have a Stoner factor
-  :math:`\lambda` (the largest eigenvalue of
+  :math:`\lambda` (the largest real eigenvalue of
   :math:`-\chi_0(\mathbf{q}, 0) W(\mathbf{q})` over :math:`\mathbf{q}` and
   the channels) above 1 although the solution lies below. The ladders then
   have the wrong sign near the pole, and the loop can need many iterations or
   end on another, non-causal solution (see :ref:`flex_causality`). With this
   option, every iteration with :math:`\lambda \ge 1` multiplies the
   interaction in the RPA ladders of all channels by
-  ``flex_stoner_cap`` :math:`/\lambda`. The second-order term and the
+  ``flex_stoner_cap``\ :math:`/\lambda`. The second-order term and the
   Hartree-Fock term keep the full interaction. An iteration with
   :math:`\lambda < 1` is not changed, also when :math:`\lambda` exceeds the
   value given here, so a run that never reaches 1 gives the same result as
@@ -1266,12 +1266,19 @@ that has no effect under the current settings.
 
   ``0.98`` is a good first choice, together with
   ``mixing_scheme = "anderson"``. The run counts as converged only when the
-  last iteration used the full interaction. If the self-energy settles while
-  the interaction is still scaled, the run stops with a WARNING and
-  ``converged = false``. Either the Stoner factor of the solution lies above
-  the value given here, and a value closer to 1 reaches it, or there is no
-  solution below the pole. The susceptibilities are written for the full
-  interaction in every case.
+  convergence criterion is met with the full interaction (with
+  ``flex_hartree_fock = true``, in all three consecutive steps). If the
+  self-energy settles while the interaction is still scaled, the run stops
+  with a WARNING and ``converged = false``. The iterations can also keep
+  switching between the scaled and the full interaction until
+  ``IterationMax``. In both cases the value is too low (the Stoner factor of
+  the solution lies above it or close to it), and one closer to 1 may reach
+  the solution, or there is no solution below the pole.
+
+  When the last iteration of a run was still scaled, ``sigma`` and ``green``
+  belong to the scaled interaction, not to the model, and should not be used
+  as results. The susceptibilities are always written for the full
+  interaction.
 
   Not supported with ``longitudinal_bond_channels = true``.
 

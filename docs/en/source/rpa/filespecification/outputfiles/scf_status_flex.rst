@@ -178,6 +178,13 @@ steps** in which all three residuals are below ``eps``. The status file
 records the outcome (``converged``), not this count, so a run that stops at
 ``IterationMax`` with ``residual < eps`` can still be ``converged = false``:
 this is valid, and the file is not inconsistent.
+
+**With** ``flex_stoner_cap``, a step on a scaled interaction does not count as
+converged in either kind of run. A run whose self-energy settles on one stops
+there, with ``residual < eps``, ``converged = false``, fewer than
+``iteration_max`` iterations and an empty ``note``; the log has a WARNING with
+the reason.
+
 On the IR basis (``matsubara_basis = "ir"``) the three residuals are taken
 over the sparse IR nodes, which count evenly, instead of the ``Nmat``
 uniform frequencies, so the same ``eps`` is not the same criterion as on
@@ -245,7 +252,7 @@ Invariants
 -  If ``converged = true``, then ``iterations`` > 0 and ``residual`` <
    ``eps``. The converse does not hold for the runs with
    ``flex_hartree_fock`` or ``longitudinal_bond_channels`` (three
-   consecutive steps are needed).
+   consecutive steps are needed), nor for the runs with ``flex_stoner_cap``.
 
 -  If ``iterations = 0``, then ``converged = false`` and ``residual = nan``,
    and the line ``sigma_max_im_eigenvalue`` is absent. Otherwise its value,
