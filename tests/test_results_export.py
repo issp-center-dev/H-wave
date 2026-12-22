@@ -8,6 +8,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1863,6 +1864,27 @@ class TestExportRuns(_ExportCase):
                 self.assertIn({"kind": "output_key", "name": "chiq",
                                "reason": reg._NOT_EXPORTED[("FLEX", "chiq")]},
                               meta["not_exported"])
+
+    def test_refused_iteration_max_does_not_stop_the_export(self):
+        # an IterationMax the solver refuses, without a status file: the
+        # reader refuses the run, and planning the export must not raise
+        for index, value in enumerate(("-1", "0.5", '"0"')):
+            with self.subTest(value=value):
+                toml = copy_fixture("flex_1orb_zero_steps")
+                text, count = re.subn(r"(?m)^(\s*IterationMax\s*=).*$",
+                                      lambda m: m.group(1) + " " + value,
+                                      toml.read_text())
+                self.assertEqual(count, 1)
+                toml.write_text(text)
+                run = open_run(toml)
+                run.outputs["scf_status"].unlink()
+                with self.assertRaisesRegex(UnsupportedLayoutError, "integer >= 0"):
+                    hr.read_scf_status(run)
+                dest = self.tmp / "out{}".format(index)
+                _, meta, _ = self.export(toml, dest, include=["scf_status"])
+                self.assertNotIn("scf_status", meta["entries"])
+                self.assertIn("integer >= 0", json.dumps(meta["skipped"]))
+                self.assertNotIn("chiq", [r["name"] for r in meta["not_exported"]])
 
     def test_scf_status_payload_values_not_paths(self):
         # only the keys of payload_kind, map_iteration and hf_density_error

@@ -270,8 +270,8 @@ class TestPlain(_Base):
                 inp = _plain_input(out)
                 del inp["mode"]["param"]["IterationMax"]
                 inp["mode"]["param"][key] = 0
-                for key in ("chi0q", "green", "sigma"):
-                    self.assertIn(key, inp["file"]["output"])
+                for name in ("chi0q", "green", "sigma"):
+                    self.assertIn(name, inp["file"]["output"])
                 with self.assertLogs(_LOGGER, level="WARNING") as logs:
                     ret = self._run(inp)
                 self.assertEqual(ret, {"scf_converged": False, "scf_iterations": 0})

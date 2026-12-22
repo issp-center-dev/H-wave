@@ -207,7 +207,9 @@ converted the value to an integer (issue #381). ``hwave.results.read_scf_status`
 refuses an input with such a value. The other FLEX readers of the package
 refuse it when there is no status file; with a status file they emit a
 warning and read the files. To read the outputs of such an earlier run,
-change ``IterationMax`` in the input file to the integer.
+change ``IterationMax`` in the input file to the integer. A partly
+finished ``hwave_tsweep`` whose input has such a value cannot be resumed;
+start it again in a new ``output_dir``.
 
 Stale files after a failed run
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

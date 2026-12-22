@@ -250,7 +250,8 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     itself, else ``10**-int(EPS)``). Without any record: ``"unknown"``, or
     ``"not_run"`` when no configured output exists. A run without
     ``flex_hartree_fock`` and ``longitudinal_bond_channels`` and with
-    ``IterationMax = 0`` is ``"not_converged"`` with ``iterations = 0``, whatever files are present (they are not this run's).
+    ``IterationMax = 0`` is ``"not_converged"`` with ``iterations = 0``,
+    whatever files are present (they are not this run's).
 
     Raises UnsupportedLayoutError for an unreadable status or ``print_check``
     file, for an RPA run (RPA is not self-consistent), for a mode no solver
