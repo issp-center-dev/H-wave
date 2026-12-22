@@ -920,6 +920,8 @@ def _op_json(op) -> dict:
         "charge_ordering_vector": _qs(op.charge_ordering_vector),
         "charge_order_amplitude": None if op.charge_order_amplitude is None
         else float(op.charge_order_amplitude),
+        "order_floor": float(op.meta["order_floor"]),
+        "order_floor_source": op.meta["order_floor_source"],
         "staggered": None if op.staggered is None else [_c(z) for z in op.staggered],
         "staggered_norm": None if op.staggered_norm is None else float(op.staggered_norm),
         "cell_shape": None if op.cell_shape is None else list(op.cell_shape),

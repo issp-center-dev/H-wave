@@ -289,7 +289,8 @@ need ``point_group=`` (see `Point-group columns`_).
      - q
      - UHFr, UHFk
      - The :math:`Q` of the magnetic cell (:math:`Q = 0` included) with
-       the largest :math:`|M(Q)|`. Range :math:`(-1/2, 1/2]`.
+       the largest :math:`|M(Q)|`; None up to the order floor (see
+       `Order options`_). Range :math:`(-1/2, 1/2]`.
    * - ``mean_local_moment``
      - float
      - UHFr, UHFk
@@ -302,7 +303,8 @@ need ``point_group=`` (see `Point-group columns`_).
    * - ``charge_order_q``
      - q
      - UHFr, UHFk
-     - The :math:`Q \ne 0` of ``charge_order``. Range :math:`(-1/2, 1/2]`.
+     - The :math:`Q \ne 0` of ``charge_order``; None up to the order floor
+       (see `Order options`_). Range :math:`(-1/2, 1/2]`.
    * - ``lambda``
      - float
      - any mode with an ``[eliashberg]`` table
@@ -593,6 +595,14 @@ The kinds (``hr.PROBLEM_KINDS``), with what happens to the cell:
      - kept
      - The spin-up and spin-down blocks of χ differ; the values are those
        of the spin-up row.
+   * - ``order_floor``
+     - info
+     - missing, or kept at the upper limit
+     - The floor derived from the residual left out an ordering vector
+       (``m_ordering_q``, ``charge_order_q``) of an amplitude above
+       1/20 of the floor (smaller ones are left out without an info); or the floor is at its upper limit
+       :math:`10^{-3}`, and the vector shown can be noise when its amplitude
+       is not much larger (see `Limitations`_).
 
 The values next to a warning are kept. A warning says how to read a value;
 it does not hide it.
@@ -720,8 +730,12 @@ Limitations
   order are not zero but as large as the accuracy of the run, so
   ``m_ordering_q`` and ``charge_order_q`` are None up to a floor (see
   `Order options`_). A real moment below the floor has no ordering vector
-  either, and close to a magnetic instability, where the SCF converges
-  slowly, the remaining amplitude can exceed the floor. Read the ordering
+  either. The remaining amplitude can exceed the floor in two cases: close
+  to a magnetic instability, where the SCF converges slowly, and, also far
+  from one, when the floor is at its upper limit :math:`10^{-3}`, as on a
+  large lattice with a loose threshold (a paramagnetic 16 × 16 lattice with
+  ``EPS = 6`` can keep :math:`1.5\times10^{-3}`). An ``order_floor`` info
+  marks the rows at the upper limit. Read the ordering
   vectors together with ``m_staggered``, ``mean_local_moment`` and
   ``charge_order``, which do not depend on the floor, and lower the SCF
   threshold (raise ``EPS``) when they are small.

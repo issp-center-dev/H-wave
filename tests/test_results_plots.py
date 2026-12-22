@@ -836,6 +836,20 @@ class TestOrder(PlotCase):
                 self.assertEqual(len(_of_type(ax, "Quiver")), arrows)
                 self.assertTrue(_texts(ax)[0].startswith(text), _texts(ax))
 
+    def test_order_floor_is_per_site(self):
+        """The largest spin is compared with the floor, not the sum over the
+        sites."""
+        n = 8
+        positions = [(i, 0, 0) for i in range(n)]
+        for m, arrows in ((6e-6, 0), (1.1e-5, 1)):
+            rho = np.array([np.diag([0.5 + s, 0.5 - s])
+                            for s in m * (-1.0) ** np.arange(n)])
+            op = hr.order_parameters_from_density(
+                rho, site_positions=positions, order_floor=1e-5)
+            with self.subTest(m=m), _no_pyplot():
+                ax = hr.plot_order(op).axes[0]
+                self.assertEqual(len(_of_type(ax, "Quiver")), arrows)
+
     def test_order_needs_positions(self):
         op = read_uhfr_order_parameters(fixture("uhfr_u8"))
         self.assertIsNone(op.site_positions)

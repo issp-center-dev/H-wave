@@ -73,7 +73,7 @@ class TestScanTableType(unittest.TestCase):
         self.assertEqual(PROBLEM_KINDS, (
             "needs_option", "needs_input", "missing_output", "error",
             "not_converged", "instability", "legacy", "su2_broken", "no_q_in_cell",
-            "multi_valued", "unavailable"))
+            "multi_valued", "unavailable", "order_floor"))
 
     def test_check_value_types(self):
         for args in (("int", True), ("float", True), ("q", (1, 2)),

@@ -12,7 +12,7 @@ from hwave.results import (
     order_parameters_from_density, read_uhfk_order_parameters,
     read_uhfr_order_parameters)
 from hwave.results.order import (
-    ORDER_FLOOR, ORDER_FLOOR_MAX, ORDER_FLOOR_SAFETY)
+    ORDER_FLOOR, ORDER_FLOOR_MAX, ORDER_FLOOR_SAFETY, order_floor_from_residual)
 from tests.results_fixtures import copy_fixture, fixture
 
 HALF, ZERO = Fraction(1, 2), Fraction(0)
@@ -94,9 +94,26 @@ class TestDensityFloor(unittest.TestCase):
         self.assertAlmostEqual(op.charge_order_amplitude, 1e-4, delta=1e-15)
 
     def test_bad_values(self):
-        for bad in (-1e-3, float("nan"), float("inf"), True, "1e-3", 1j, [1e-3]):
+        for bad in (-1e-3, float("nan"), float("inf"), True, "1e-3", 1j, [1e-3],
+                    10 ** 400):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "order_floor"):
                 cell_order(0.1, order_floor=bad)
+
+
+class TestFloorFormula(unittest.TestCase):
+
+    def test_values(self):
+        """The documented numbers: B = 1e-7 * 800 / 2 * sqrt(2 * 2 / 16)."""
+        def floor(residual):
+            return order_floor_from_residual(residual, g_size=800, n_site=16,
+                                             orbitals_per_site=2)
+        value, source = floor(1e-7)
+        self.assertAlmostEqual(value / 4e-4, 1.0, delta=1e-12)      # 20 B
+        self.assertEqual(source, "residual")
+        self.assertEqual(floor(1e-6), (1e-3, "residual (at the upper limit)"))
+        self.assertEqual(floor(1e-15), (1e-10, "residual (at the lower limit)"))
+        for unknown in (None, float("nan"), float("inf")):
+            self.assertEqual(floor(unknown)[0], 1e-10)
 
 
 class TestUHFkFloor(unittest.TestCase):
@@ -138,6 +155,9 @@ class TestUHFkFloor(unittest.TestCase):
         self.assertEqual(op.meta["order_floor"], ORDER_FLOOR_MAX)
         self.assertEqual(op.meta["order_floor_source"], "residual (at the upper limit)")
         self.assertEqual(op.spin_ordering_vector, Q_AF)
+        for m, q in ((1.1e-3, Q_AF), (0.9e-3, None)):
+            set_uhfk_moment(toml, m)
+            self.assertEqual(read_uhfk_order_parameters(toml).spin_ordering_vector, q)
 
     def test_absolute_lower_limit(self):
         op = read_uhfk_order_parameters(fixture("uhfk_u8"))      # residual 1e-15
@@ -224,6 +244,27 @@ class TestScanFloor(unittest.TestCase):
                         order_options=dict(CHAIN, order_floor=0.6))
         self.assertIsNone(table.row(0)["m_ordering_q"])
         self.assertGreater(table.row(0)["m_staggered"], 0.4)
+
+    def test_notes(self):
+        """The floor from the residual is reported when it leaves out a
+        vector, and when it is at its upper limit; a given one is not."""
+        toml = copy_fixture("uhfk_cdw")
+        names = ["m_ordering_q", "charge_order_q"]
+
+        def notes(**kwargs):
+            table = hr.scan([toml], observables=names, **kwargs)
+            return [(p.severity, p.columns, p.message[:18]) for p in table.problems
+                    if p.kind == "order_floor"]
+        for m in (5e-11, 5e-10, 5e-7):      # noise: less than one step
+            set_uhfk_moment(toml, m)
+            self.assertEqual(notes(), [])
+        set_uhfk_moment(toml, 5e-6)
+        self.assertEqual(notes(), [("info", ("m_ordering_q",), "no ordering vector")])
+        self.assertEqual(notes(order_options={"order_floor": 1e-3}), [])
+        set_uhfk_moment(toml, 0.01)
+        self.assertEqual(notes(), [])
+        edit_status(toml, converged="false", residual="0.5", iterations="1000")
+        self.assertEqual(notes()[0], ("info", ("m_ordering_q",), "the accuracy of th"))
 
 
 if __name__ == "__main__":

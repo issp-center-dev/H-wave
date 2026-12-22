@@ -36,6 +36,7 @@ from hwave.results._frozen import _freeze, _read_only
 from hwave.results import _io
 from hwave.results.axes import config_lattice
 from hwave.results.chi import chi_peak, read_spin_charge
+from hwave.results.order import ORDER_FLOOR, ORDER_FLOOR_SAFETY
 from hwave.results.pairing import read_pairing_eigenvalues
 from hwave.results.status import read_scf_status
 from hwave.results.symmetry import (
@@ -61,7 +62,7 @@ COLUMN_TYPES = ("str", "int", "float", "bool", "q", "object")
 #: the kinds of a :class:`Problem`
 PROBLEM_KINDS = ("needs_option", "needs_input", "missing_output", "error",
                  "not_converged", "instability", "legacy", "su2_broken",
-                 "no_q_in_cell", "multi_valued", "unavailable")
+                 "no_q_in_cell", "multi_valued", "unavailable", "order_floor")
 
 #: the severities of a :class:`Problem`
 SEVERITIES = ("error", "warning", "info")
@@ -1262,9 +1263,36 @@ def _read_m_staggered(row):
             order.meta.get("staggered_unavailable", "not computed")), None),))
 
 
+def _ordering_cell(row, column, order, vector, amplitude):
+    """The cell of an ordering ``vector`` of the largest ``amplitude``, with
+    an info when the floor derived from the residual of the run leaves the
+    vector out, or when the vector is kept although that floor is at its
+    upper limit. Amplitudes that the last step alone can change are left out
+    without an info: they are noise, and their size depends on the
+    platform."""
+    floor, source = order.meta["order_floor"], order.meta["order_floor_source"]
+    if source.startswith("residual"):
+        if vector is None and amplitude > max(
+                floor / ORDER_FLOOR_SAFETY, ORDER_FLOOR):
+            row.note_once("order_floor_" + column, "order_floor", "info",
+                          "no ordering vector: the largest amplitude {:.3g} is within "
+                          "the accuracy of the run (order floor {:.3g}, from its "
+                          "residual)".format(amplitude, floor), (column,))
+        elif vector is not None and source.endswith("upper limit)"):
+            row.note_once("order_floor_limit_" + column, "order_floor", "info",
+                          "the accuracy of the run, estimated from its residual, is "
+                          "worse than the highest order floor {:g}: the ordering "
+                          "vector of an amplitude not much larger can be noise "
+                          "(raise EPS)".format(floor), (column,))
+    return _Cell(_q_value(vector))
+
+
 def _read_m_ordering_q(row):
     order = _with_q(row)
-    return _Cell(None if order is None else _q_value(order.spin_ordering_vector))
+    if order is None:
+        return _Cell()
+    return _ordering_cell(row, "m_ordering_q", order, order.spin_ordering_vector,
+                          float(np.max(order.spin_amplitude)))
 
 
 def _with_charge_q(row):
@@ -1287,7 +1315,10 @@ def _read_charge_order(row):
 
 def _read_charge_order_q(row):
     order = _with_charge_q(row)
-    return _Cell(None if order is None else _q_value(order.charge_ordering_vector))
+    if order is None:
+        return _Cell()
+    return _ordering_cell(row, "charge_order_q", order, order.charge_ordering_vector,
+                          order.charge_order_amplitude)
 
 
 def _flex_sites(row):

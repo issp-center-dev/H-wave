@@ -105,13 +105,16 @@ paramagnetic square lattices and chains (T = 0.5, up to 32 x 32 sites and
 64 sites, EPS = 6 and 8, random starts), the remaining ``|M(Q)|`` is 1 to 3
 times ``B`` away from the magnetic instability and up to 15 times ``B``
 just below it (U = 3 on the square lattice); in charge-ordered runs it is
-below 1e-3 ``B``. Closer to an instability it can exceed the floor.
+below 1e-3 ``B``. Closer to an instability it can exceed the floor. The last
+step meant here is the difference before the mixing.
 
 The upper limit 1e-3 (``ORDER_FLOOR_MAX``) keeps a run that is not converged
 (a large residual), or a large lattice with a loose threshold, from hiding a
 large moment: whatever the residual, an amplitude above 1e-3 has an ordering
 vector. In such a run a moment below 1e-3 has none unless ``order_floor`` is
-given.
+given, and what remains of the start can exceed 1e-3 and have a vector,
+also far from an instability (paramagnetic square lattice, U = 2, 16 x 16
+sites, EPS = 6: ``|M(Q)|`` = 1.5e-3). A larger ``EPS`` lowers both.
 
 Other relations
 ---------------
@@ -353,11 +356,14 @@ def _q_set(cell_shape):
 
 
 def _order_floor_value(value):
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real) \
-            or not math.isfinite(float(value)) or value < 0:
-        raise ValueError("order_floor must be a finite real number >= 0, got {!r}"
-                         .format(value))
-    return float(value)
+    try:
+        if isinstance(value, numbers.Real) and not isinstance(value, (bool, np.bool_)) \
+                and math.isfinite(value) and value >= 0:
+            return float(value)
+    except OverflowError:       # an int beyond the range of float
+        pass
+    raise ValueError("order_floor must be a finite real number >= 0, got {!r}"
+                     .format(value))
 
 
 def order_floor_from_residual(residual, *, g_size, n_site, orbitals_per_site):
