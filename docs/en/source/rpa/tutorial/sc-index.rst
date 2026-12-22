@@ -779,11 +779,14 @@ contract.
   limits the count, so the leader's state appears again when the global set
   contains it. When the sector solve fails, no row is prepended.
 
-  When the
-  kernel does not commute with parity, the sector cannot be solved on its
-  own: the leader is the computed eigenpair that is dominantly of the
-  requested parity, or ``NaN`` with ``eigen_converged = false`` if there is
-  none -- never an opposite-parity value. The dynamic solvers select within
+  When the kernel does not commute with parity, the sector cannot be
+  solved on its own. The static solver looks for the leading eigenpair
+  with predominantly the requested parity. For a largest-magnitude
+  Arnoldi set, it retries by largest real part if no eigenpair matches
+  or if the best match's real part is below the smallest magnitude in
+  the set. The retry replaces the table. If the final set has no match,
+  the result is ``NaN`` with ``eigen_converged = false``.
+  The dynamic solvers select within
   the channel as described in :ref:`sc_dynamic_channels` (an eigenvalue
   run whose computed eigenpairs include none of the channel reports
   ``NaN``), and the
