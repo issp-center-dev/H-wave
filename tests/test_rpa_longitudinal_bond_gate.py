@@ -11,7 +11,7 @@ import numpy as np
 
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as rpa_mod
-from tests.isolated_trace import run_isolated
+from tests.isolated_trace import run_isolated, start_tracing
 
 _IN = "tests/rpa/input_2orb"
 
@@ -866,7 +866,7 @@ def _traced_bond_pipeline(out_dir):
                                     s.norb, nx, ny, nz)
     S0 = S0.reshape(nvol, nd, nd)
     C0 = C0.reshape(nvol, nd, nd)
-    tracemalloc.start()
+    start_tracing()
     try:
         res = s._run_longitudinal_bond_pipeline(s.green0, s.green0_tail, 0.5, topo, S0, C0)
         _, peak = tracemalloc.get_traced_memory()
