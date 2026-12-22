@@ -3396,7 +3396,9 @@ H-wave と Matplotlib をインストールした環境で実行してくださ�
 スピンに依存しない FLEX の例では、図とピーク値に
 :func:`~hwave.results.read_spin_charge` のボソン周波数ゼロの値を使います。
 general 形式のスピン感受率は :math:`\sum_{a,b}\chi^s_{aa,bb}` で、
-:math:`a\ne b` の項も含めます。reduced 形式では、上向きスピンのブロックの
+:math:`a\ne b` の項も含めます。general のコンパクト形式では、読み込み時に
+``pair_index`` から密度対 ``(a, a)`` と ``(b, b)`` の位置を求め、同じ和を計算します。
+reduced 形式では、上向きスピンのブロックの
 全要素を足します。下向きスピンのブロックは同じ内容なので加えません。
 電荷感受率にも同じ規約を用います。
 
@@ -4208,11 +4210,10 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
    - ``[file.output] chi_full = true``\ とすれば6軸のファイルを書き出し続けます。
      変わるのは書き出すファイルだけで、FLEX の計算そのもの（自己エネルギー、
      グリーン関数、出力されるすべての結果）は同じです。
-   - または\ ``hwave.results.read_spin_charge``\ で読みます。どのレイアウトも
-     扱えます。
-   - または下のように\ ``pair_index``\ を使って密度ブロック
-     :math:`\chi_{(a,a),(b,b)}`\ を取り出します（サンプルスクリプト
-     ``plot_results.py``\ もこうしています）。
+   - またはサンプルスクリプト ``plot_results.py`` と同様に
+     ``hwave.results.read_spin_charge`` で読みます。どのレイアウトも扱えます。
+   - アーカイブを直接扱う場合は、下のように ``pair_index`` を使って密度ブロック
+     :math:`\chi_{(a,a),(b,b)}` を取り出します。
 
    .. code-block:: python
 

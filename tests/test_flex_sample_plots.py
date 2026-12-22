@@ -11,7 +11,8 @@ from unittest import mock
 import numpy as np
 
 from tests.results_extras import need
-from tests.results_fixtures import _copy_inputs, _run, fixture
+from tests.results_fixtures import _copy_inputs, _load_toml, _run, _write_toml, fixture
+from tests.test_flex_pair_space import _write_two_site
 
 
 SAMPLE = Path(__file__).resolve().parents[1] / "docs/en/source/flex/sample"
@@ -21,6 +22,9 @@ def _static(toml, key, norb):
     """Sum ordered density pairs in one spin block, including a != b."""
     with np.load(toml.parent / "output" / (key + ".npz")) as data:
         chi = data[key]
+        if "pair_index" in data:
+            density = [i for i, (a, b) in enumerate(data["pair_index"]) if a == b]
+            return sum(chi[len(chi) // 2, :, i, j].real for i in density for j in density)
     zero = chi[len(chi) // 2]
     return sum((zero[:, a, b] if chi.ndim == 4 else zero[:, a, a, b, b]).real
                for a in range(norb) for b in range(norb))
@@ -61,6 +65,21 @@ class TestFlexSamplePlots(unittest.TestCase):
                     _copy_inputs(SAMPLE / name, dest)
                     _run(dest / "input.toml")
                     self._check(SAMPLE / "plot_results.py", dest / "input.toml", norb)
+
+    def test_compact_general(self):
+        need(self, "plot")
+        with tempfile.TemporaryDirectory() as tmp:
+            config = _load_toml(SAMPLE / "2orb/input.toml")
+            config["mode"]["calc_scheme"] = "general"
+            config["mode"]["param"].update(orbital_site=[0, 0, 1, 1], CellShape=[4, 2, 1],
+                                           Nmat=32, IterationMax=4)
+            config["file"]["input"]["interaction"].update(_write_two_site(tmp))
+            toml = Path(tmp) / "input.toml"
+            _write_toml(toml, config)
+            _run(toml)
+            with np.load(toml.parent / "output/chiq_s.npz") as data:
+                self.assertEqual(data["pair_index"].shape, (8, 2))
+            self._check(SAMPLE / "plot_results.py", toml, 4)
 
     def test_iron_both_layouts(self):
         need(self, "plot")
