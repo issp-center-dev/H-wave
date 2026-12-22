@@ -203,9 +203,11 @@ number, a float (``0.5``, and also ``100.0`` or ``1e3``), a string (``"0"``)
 or a boolean stops the run with an error before any calculation, and
 nothing is written. Earlier versions checked this only with
 ``flex_hartree_fock`` or ``longitudinal_bond_channels``; a plain run
-converted the value to an integer (issue #381). The readers of
-``hwave.results`` follow the same rule: to read the outputs of such an
-earlier run, write the integer in the input file.
+converted the value to an integer (issue #381). ``hwave.results.read_scf_status``
+refuses an input with such a value. The other FLEX readers of the package
+refuse it when there is no status file; with a status file they emit a
+warning and read the files. To read the outputs of such an earlier run,
+change ``IterationMax`` in the input file to the integer.
 
 Stale files after a failed run
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
