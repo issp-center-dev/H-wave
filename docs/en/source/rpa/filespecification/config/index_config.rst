@@ -191,6 +191,14 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies the shape of the sublattice Bx, By, Bz.
   The key is case-insensitive in ``hwave_sc`` and ``hwave_tsweep`` (``SUBSHAPE`` is read as ``SubShape``); giving it more than once with different capitalization is an error.
+  When the key is omitted, the whole lattice is one supercell: it has Lx Ly Lz
+  times the orbitals of the unit cell and a single k point, and the
+  susceptibilities are written at that point only. Time and memory grow
+  steeply with the number of orbitals (a 16x16 one-orbital lattice becomes a
+  256-orbital problem), so set ``SubShape = [1, 1, 1]`` unless a supercell is
+  intended. RPA and FLEX log a WARNING when the omitted key folds the lattice;
+  FLEX with ``flex_hartree_fock = true`` refuses a sublattice, the omitted key
+  included.
   In general FLEX (without ``enable_spin_orbital`` and bond channels) each
   fold copy of an orbital is a site of its own, so a folded run solves on
   the same-site pair space and writes compact susceptibility archives by

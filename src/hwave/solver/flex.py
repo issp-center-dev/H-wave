@@ -730,14 +730,14 @@ class FLEX(RPA):
         if basis not in ("uniform", "ir"):
             raise ValueError(
                 "[mode.param] matsubara_basis must be 'uniform' or 'ir', got '{}'".format(basis))
-        sub = param.get("SubShape", None)
+        sub = FLEX._folding_subshape(param)
         if basis == "ir":
             FLEX._check_phase_b_ir_scope(info_mode, param, gate_on, sub)
         out["phase_b_ir"] = basis == "ir"
-        if sub is not None and tuple(int(x) for x in sub) != (1, 1, 1):
+        if sub is not None:
             raise ValueError(
                 "[mode.param] a sublattice (SubShape={}) is not supported with flex_hartree_fock / "
-                "longitudinal_bond_channels; run with SubShape=[1,1,1]".format(list(sub)))
+                "longitudinal_bond_channels; run with SubShape = [1, 1, 1]".format(sub))
         # step 3: gate-HF coupling
         if gate_on and not hf_on:
             raise ValueError(
@@ -878,6 +878,19 @@ class FLEX(RPA):
                         "channels only")
 
     @staticmethod
+    def _folding_subshape(param):
+        """The sublattice of the raw ``[mode.param]`` table as a string for
+        the refusals, or None when the lattice is not folded. An omitted
+        ``SubShape`` is resolved as ``Lattice`` resolves it, to ``CellShape``
+        (issue #427). A shape ``Lattice`` refuses is left to it."""
+        written = "SubShape" in param
+        sub = param.get("SubShape" if written else "CellShape", None)
+        sub = list(sub) if isinstance(sub, (list, tuple)) else [sub]
+        if all(n is None or n == 1 for n in sub):
+            return None
+        return str(sub) if written else "{}, the default CellShape: the key is omitted".format(sub)
+
+    @staticmethod
     def _check_phase_b_ir_scope(info_mode, param, gate_on, sub):
         """The scope of the Hartree-Fock FLEX on the IR basis (issue #400),
         on the raw ``[mode]`` table: the bond gate, spin-orbital mode, a
@@ -895,10 +908,10 @@ class FLEX(RPA):
             raise ValueError(
                 H + "; it does not support [mode] enable_spin_orbital = true. Use "
                 "matsubara_basis = 'uniform' for the spin-orbital FLEX.")
-        if sub is not None and tuple(int(x) for x in sub) != (1, 1, 1):
+        if sub is not None:
             raise ValueError(
                 H + "; it does not support a sublattice (SubShape={}). Run with "
-                "SubShape = [1, 1, 1].".format(list(sub)))
+                "SubShape = [1, 1, 1].".format(sub))
         if _bk.as_bool(param.get("gpu", False)):
             raise ValueError(
                 H + "; it does not run on the GPU backend in this version (gpu = true). "

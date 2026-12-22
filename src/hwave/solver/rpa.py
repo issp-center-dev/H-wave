@@ -708,6 +708,17 @@ class Lattice:
 
         self.has_sublattice = (self.subvol > 1)
 
+        if self.has_sublattice and "SubShape" not in params:
+            # the default is kept (issue #427), its cost is announced before
+            # the folded tables are built, which may exhaust the memory
+            logger.warning(
+                "[mode.param] SubShape is not set and defaults to CellShape = %s: the whole "
+                "lattice is one supercell with %d times the orbitals of the unit cell and 1 k "
+                "point, and susceptibilities are written at q = 0 of that supercell only. Time "
+                "and memory grow steeply with the number of orbitals. Set SubShape = [1, 1, 1] "
+                "to use the %d k points of the unit cell.",
+                list(self.cellshape), self.subvol, self.cellvol)
+
         # check consistency
         # XXX use reciprocal lattice
         if not all([ self.cellshape[i] % self.subshape[i] == 0 for i in range(3) ]):
@@ -2307,7 +2318,9 @@ class RPA:
                                       "longitudinal_bond_store",
                                       "flex_second_order",
                                       "flex_pair_space",
-                                      "flex_hf_double_counting")
+                                      "flex_hf_double_counting",
+                                      "flex_hf_density_tol",
+                                      "flex_guard_policy")
                           if k in self.param_mod]
             if _flex_only:
                 logger.warning(
