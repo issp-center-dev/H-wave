@@ -17,6 +17,8 @@ For UHFr and UHFk, :func:`read_scf_status` reads, in this order:
 3. Otherwise the presence of the output files.
 
 FLEX writes the same status file (flex.py ``FLEX._save_scf_status``), with
+the additional key ``sigma_max_im_eigenvalue`` (:data:`OPTIONAL_KEYS`) after
+at least one step, and with
 ``residual_definition`` :data:`FLEX_PLAIN_RESIDUAL_DEFINITION` for a run
 without ``flex_hartree_fock`` and ``longitudinal_bond_channels`` and
 :data:`FLEX_RESIDUAL_DEFINITION` for a run with either. It is read first and
@@ -61,6 +63,9 @@ FORMAT_VERSION = 1
 #: the keys of format version 1, in the order they are written (base.py:564-574)
 KEYS = ("format_version", "solver", "converged", "residual", "eps", "iterations",
         "iteration_max", "residual_definition", "note")
+#: additional keys of a FLEX file after at least one step, written last;
+#: absent from the files of older versions
+OPTIONAL_KEYS = ("sigma_max_im_eigenvalue",)
 
 #: ``residual_definition`` per solver (uhfk.py:1792-1793, uhfr.py:1267-1268):
 #: ``2 * ||G_new - G_prev||_F / G.size`` over the whole Green function
@@ -159,7 +164,12 @@ class ScfStatus:
         From a status file: ``format_version``, ``solver`` and
         ``note_kind`` (``""``, ``"no_step"``, ``"residual_not_finite"`` with
         ``nonfinite_step``, or ``"iteration_max_negative"`` with
-        ``iteration_max_requested``). From ``print_check``:
+        ``iteration_max_requested``); for a FLEX run with at least one step
+        also ``sigma_max_im_eigenvalue``, the largest eigenvalue of
+        ``(Sigma - Sigma^dag) / 2i`` over the positive Matsubara frequencies
+        of the final self-energy, not positive (beyond rounding) for a
+        causal, physical solution; NaN when the solver could not evaluate
+        it, absent from files of older versions. From ``print_check``:
         ``residual_digits`` (8), ``incomplete_line`` (a cut last line),
         ``iteration_max_requested`` (a negative IterationMax, reported as 0)
         and, for ``"failed"``, ``scf_verdict``.
@@ -192,7 +202,10 @@ def read_scf_status(run_or_toml, *, base_dir=None) -> ScfStatus:
     path of its input TOML file); see the module text for the sources.
 
     ``converged`` is numerical self-consistency only: a converged FLEX run
-    can end past the static RPA pole. That is reported in ``meta`` of
+    can end on a non-causal, unphysical solution
+    (``meta["sigma_max_im_eigenvalue"]`` positive beyond rounding; NaN when
+    it could not be evaluated) or past the static RPA pole.
+    The latter is reported in ``meta`` of
     :func:`~hwave.results.read_spin_charge` / :func:`~hwave.results.read_chiq`
     (on-site FLEX) and of the pairing readers (``rpa_past_pole``), not
     here.
@@ -622,7 +635,7 @@ def _from_status_file(run, path, *, strict=True, solver=None, definitions=None):
             .format(path, "format_version", table["format_version"], FORMAT_VERSION),
             path=path, hint="update hwave.results")
     for key in table:
-        if key not in KEYS:
+        if key not in KEYS + OPTIONAL_KEYS:
             raise bad(key, "unknown key in format version {}".format(FORMAT_VERSION))
     for key in KEYS:
         if key not in table:
@@ -701,6 +714,16 @@ def _from_status_file(run, path, *, strict=True, solver=None, definitions=None):
         raise bad("note", "{!r} is not a note of format version {}".format(
             note, FORMAT_VERSION))
     kind = meta["note_kind"]
+    for key in OPTIONAL_KEYS:
+        if key not in table:
+            continue
+        if solver != "FLEX":
+            raise bad(key, "{} does not write this key".format(solver))
+        if iterations == 0:
+            raise bad(key, "present, but no SCF step was performed")
+        meta[key] = number(key)
+        if math.isinf(meta[key]):
+            raise bad(key, "{!r} is neither finite nor nan".format(table[key]))
 
     if iterations == 0:
         if converged:

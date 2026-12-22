@@ -270,6 +270,13 @@ this subsection belongs to the ``[mode.param]`` table:
   slightly higher temperature (``[file.input] sigma_init``). A cold
   start at the lowest temperature of a sweep can fail where the
   descending ladder converges.
+- **Check that the solution is causal.** The loop can converge to a
+  self-energy with a positive eigenvalue of
+  :math:`[\Sigma(i\omega_n) - \Sigma(i\omega_n)^\dagger]/2i` at
+  :math:`\omega_n > 0`, which is not a physical solution. The run then logs
+  a WARNING ``FLEX: the final self-energy is not causal``, and
+  ``sigma_max_im_eigenvalue`` in ``scf_status.dat`` is positive beyond
+  rounding (see :ref:`flex_causality`, also for the remedies).
 - **Cross-check an Anderson-mixing result by a linear recomputation.**
   Anderson mixing has been observed to land on an unphysical fixed
   point -- one whose pairing eigenvalue saturates instead of growing --
@@ -459,7 +466,8 @@ converge):
   ``Sz``, and the converged ``ChemicalPotential`` :math:`\mu`.
 - ``scf_status.dat``: Convergence status of the SCF loop (whether it
   converged, the last residual, ``eps``, the number of steps), also when
-  not converged; see :ref:`subsec:scf_status_flex.dat`.
+  not converged, and whether the final self-energy is causal
+  (:ref:`flex_causality`); see :ref:`subsec:scf_status_flex.dat`.
 
 .. note::
 
@@ -1105,7 +1113,7 @@ archive written without the projection (``flex_sigma_hermitian_projection
 = false``, or by a version without it) after a cold start past the bare
 Stoner instability may carry a slowly decaying remnant (about
 :math:`10^{-5}` was observed), which the symmetrization removes -- or the
-run may have CONVERGED, with no other signal, to a symmetry-broken,
+run may have CONVERGED to a symmetry-broken,
 non-causal branch (relative deviation :math:`\sim 0.3`, Stoner factor above
 1, :math:`\mathrm{Im}\,\Sigma(i\omega_n>0)` with a positive eigenvalue),
 which is not the self-energy of the Hermitian problem at all. A deviation
@@ -3969,7 +3977,9 @@ The FLEX solver accepts the following parameters in the
        iterate/residual history), which reaches the same fixed point in far
        fewer iterations (e.g. 78 -> 13 on the 8x8 Hubbard benchmark at
        :math:`U=3.5`, ``Mix=0.2``). Falls back to a plain linear step
-       automatically if the history becomes degenerate.
+       automatically if the history becomes degenerate. With either scheme
+       the loop can converge to a non-causal, unphysical solution; the run
+       then logs a WARNING (see :ref:`flex_causality`).
    * - ``anderson_depth``
      - int
      - 5
@@ -3990,8 +4000,7 @@ The FLEX solver accepts the following parameters in the
        a symmetric run changes only at rounding level. Without the
        projection, a cold start past the bare Stoner instability amplifies
        the rounding-level asymmetry along with the transient; the run may
-       then keep a slowly decaying remnant, or CONVERGE without any other
-       signal to a symmetry-broken, non-causal branch that is not the
+       then keep a slowly decaying remnant, or CONVERGE to a symmetry-broken, non-causal branch that is not the
        self-energy of the Hermitian problem. Such an archive is also refused
        by the density check of a ``flex_hartree_fock = true`` run that uses
        it as ``sigma_init``. Applies on the uniform grid and on the IR
