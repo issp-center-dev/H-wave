@@ -1152,8 +1152,10 @@ the uniform-grid run accepts without the bond channels is accepted
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> and hence the uniform grid. The
 following are refused at start-up, each with its own message:
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>, a
-<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> other than <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>, a spin-free
-<code class="docutils literal notranslate"><span class="pre">Extern</span></code> field, and a spin-resolved (9-column) <code class="docutils literal notranslate"><span class="pre">Transfer</span></code>. A UHFk mean
+sublattice (a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> with an entry larger than 1; an omitted
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> is equal to <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, so give <code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">=</span> <span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>, with
+as many entries as <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>), <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>, a spin-free <code class="docutils literal notranslate"><span class="pre">Extern</span></code>
+field, and a spin-resolved (9-column) <code class="docutils literal notranslate"><span class="pre">Transfer</span></code>. A UHFk mean
 field (<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> / <code class="docutils literal notranslate"><span class="pre">green_init</span></code>) is accepted as the initial static
 self-energy, as on the uniform grid.</p>
 <ul>

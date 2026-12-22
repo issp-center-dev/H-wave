@@ -234,6 +234,14 @@ Integer array (default value is <code class="docutils literal notranslate"><span
 <p><strong>Description :</strong>
 This parameter specifies the shape of the sublattice Bx, By, Bz.
 The key is case-insensitive in <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> and <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> (<code class="docutils literal notranslate"><span class="pre">SUBSHAPE</span></code> is read as <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>); giving it more than once with different capitalization is an error.
+When the key is omitted, the whole lattice is one supercell: it has Lx Ly Lz
+times the orbitals of the unit cell and a single k point, and the
+susceptibilities are written at that point only. Time and memory grow
+steeply with the number of orbitals (a 16x16 one-orbital lattice becomes a
+256-orbital problem), so set <code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">=</span> <span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code> unless a supercell is
+intended. RPA and FLEX log a WARNING when the omitted key folds the lattice;
+FLEX with <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> refuses a sublattice, the omitted key
+included.
 In general FLEX (without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> and bond channels) each
 fold copy of an orbital is a site of its own, so a folded run solves on
 the same-site pair space and writes compact susceptibility archives by
@@ -765,7 +773,10 @@ and off-site) to the FLEX self-energy, <span class="math notranslate nohighlight
 + \Sigma_{\rm fluct}\)</span>, recomputed from the dressed Green function every
 iteration (see <a class="reference internal" href="../../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)</span></a>). Requires <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span>
 <span class="pre">&quot;general&quot;</span></code> on a spin-free system (or, with <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span>
-<span class="pre">true</span></code>, the spin-orbital FLEX described under that key), no sublattice,
+<span class="pre">true</span></code>, the spin-orbital FLEX described under that key), no sublattice
+(<code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">=</span> <span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>, with as many entries as <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>; an
+omitted <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> is equal to <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, hence a sublattice when
+<code class="docutils literal notranslate"><span class="pre">CellShape</span></code> has an entry larger than 1),
 no external field (accepted in spin-orbital mode) and an even <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>.
 <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> is accepted for the spin-free run without
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>, on the CPU only (<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>,

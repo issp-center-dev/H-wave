@@ -205,6 +205,12 @@ Eliashberg 方程式を、ひとつの<span class="math notranslate nohighlight"
 <li><p><code class="docutils literal notranslate"><span class="pre">SubShape</span></code></p>
 <p><strong>形式 :</strong> int array型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">[</span></code> Lx, Ly, Lz <code class="docutils literal notranslate"><span class="pre">]</span></code>)</p>
 <p><strong>説明 :</strong> 副格子の形状 Bx, By, Bz を指定します。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>ではこのキーの大文字・小文字を区別しません（<code class="docutils literal notranslate"><span class="pre">SUBSHAPE</span></code>は<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>として読まれます）。大文字・小文字の異なる表記で複数回指定するとエラーになります。
+このキーを省略すると格子全体が1つの超格子になり、軌道の数は単位胞の Lx Ly Lz 倍、
+k 点は1つで、感受率もその1点だけが出力されます。計算時間とメモリは軌道の数とともに
+急激に増える（1軌道の 16x16 格子は 256 軌道の問題になる）ので、超格子を意図しない限り
+<code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">=</span> <span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>を指定してください。省略によって格子が畳み込まれると、
+RPA と FLEX は WARNING を出力します。<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>の FLEX は、
+省略した場合も含めて副格子を拒否します。
 general FLEX（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>とボンドチャネルなし）では各軌道の
 コピーがそれぞれ独立したサイトなので、畳み込んだ計算はデフォルトで同一サイトの
 ペア空間で解き、コンパクトな感受率のアーカイブを書き出します（下の
@@ -666,7 +672,9 @@ Eliashberg 方程式を解きます（下記の<code class="docutils literal not
 （<span class="math notranslate nohighlight">\(\Sigma = \Sigma_{\rm HF} + \Sigma_{\rm fluct}\)</span>。毎反復
 ドレスドグリーン関数から再計算。<a class="reference internal" href="../../../algorithm/rpa.html#flex-bond-hf"><span class="std std-ref">Hartree-Fock 繰り込み付きボンド分解 FLEX（実験的機能）</span></a>を参照）。
 スピンフリー系での<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span>
-<span class="pre">true</span></code>の場合は、そのキーの項で説明するスピン軌道 FLEX）、副格子なし、
+<span class="pre">true</span></code>の場合は、そのキーの項で説明するスピン軌道 FLEX）、副格子なし
+（<code class="docutils literal notranslate"><span class="pre">SubShape</span> <span class="pre">=</span> <span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">1]</span></code>。成分の個数は<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と同じ。省略した<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>は
+<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と等しいので、<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>に 1 より大きい成分があれば副格子になる）、
 外場なし（スピン軌道モードでは受け付けます）、偶数の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>が必要です。
 <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>は<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使わないスピンフリーの
 計算で CPU に限り受け付けます（このとき<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>、
