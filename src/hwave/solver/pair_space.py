@@ -172,7 +172,7 @@ def self_energy_blocks(ps):
         orb = np.array([s for s in sites if len(s) == size], dtype=np.int64)   # (S, a)
         # pos[s, m, u]: the position of the pair (u, m) in P
         flat = orb[:, None, :] * norb + orb[:, :, None]
-        pos = np.searchsorted(ps.flat, flat)
+        pos = np.searchsorted(ps.flat, flat).astype(np.int64)
         if not np.array_equal(ps.flat[np.minimum(pos, ps.n - 1)], flat):
             raise ValueError("the pair space is not the set of all same-site pairs")
         classes.append((orb, pos))

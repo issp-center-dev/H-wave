@@ -413,10 +413,12 @@ def _sigma_reference(v_rt, green_rt, ps):
     return np.matmul(np.matmul(E.T, x), E)
 
 
-def _contractor(ps):
+def _contractor(ps, piece_bytes=None):
     from hwave.solver.flex import FLEX
     solver = object.__new__(FLEX)
     solver._pair_space = ps
+    if piece_bytes is not None:
+        solver._SIGMA_PAIR_PIECE_BYTES = piece_bytes
     return solver._sigma_contract_pairs
 
 
@@ -439,16 +441,18 @@ _SITE_LABELS = {
 }
 
 
+@pytest.mark.parametrize("piece_bytes", [None, 1])
 @pytest.mark.parametrize("hermitian", [False, True])
-@pytest.mark.parametrize("nblock, nfreq", [(1, 5), (2, 37)])
+@pytest.mark.parametrize("nblock, nfreq", [(1, 1), (1, 5), (2, 37)])
 @pytest.mark.parametrize("labels", list(_SITE_LABELS.values()), ids=list(_SITE_LABELS))
-def test_sigma_contraction_matches_reference(labels, nblock, nfreq, hermitian):
+def test_sigma_contraction_matches_reference(labels, nblock, nfreq, hermitian,
+                                              piece_bytes):
     from hwave.solver.pair_space import from_site_labels
     ps = from_site_labels(labels)
     v, g = _random_vg(ps, nblock=nblock, nfreq=nfreq, hermitian=hermitian)
     v0, g0 = v.copy(), g.copy()
     ref = _sigma_reference(v, g, ps)
-    got = _contractor(ps)(v, g)
+    got = _contractor(ps, piece_bytes)(v, g)
     assert got.shape == ref.shape and got.dtype == ref.dtype
     np.testing.assert_allclose(got, ref, rtol=0, atol=1e-13 * np.abs(ref).max())
     # the inputs are left alone
@@ -479,10 +483,38 @@ def test_sigma_blocks_need_every_same_site_pair():
             self_energy_blocks(PairSpace(3, pairs, flat, ps.site_labels))
 
 
+def test_sigma_blocks_follow_the_pair_space():
+    """The index arrays of one pair space are not used for another one of
+    the same size."""
+    from hwave.solver.flex import FLEX
+    from hwave.solver.pair_space import from_site_labels
+    solver = object.__new__(FLEX)
+    for labels in ([0, 0, 1, 1], [0, 1, 0, 1]):
+        ps = solver._pair_space = from_site_labels(labels)
+        v, g = _random_vg(ps)
+        np.testing.assert_allclose(solver._sigma_contract_pairs(v, g),
+                                   _sigma_reference(v, g, ps), rtol=1e-12)
+
+
+@pytest.mark.parametrize("labels", list(_SITE_LABELS.values()), ids=list(_SITE_LABELS))
+@pytest.mark.parametrize("piece_bytes", [None, 1])
+def test_sigma_contraction_on_a_gpu(labels, piece_bytes):
+    from hwave.solver.pair_space import from_site_labels
+    from tests.gpu_requirement import gpu_or_skip
+    cupy = gpu_or_skip()
+    ps = from_site_labels(labels)
+    v, g = _random_vg(ps, nblock=2, nfreq=37)
+    ref = _sigma_reference(v, g, ps)
+    out = _contractor(ps, piece_bytes)(cupy.asarray(v), cupy.asarray(g))
+    assert isinstance(out, cupy.ndarray)
+    np.testing.assert_allclose(cupy.asnumpy(out), ref, rtol=0,
+                               atol=1e-13 * np.abs(ref).max())
+
+
 def test_sigma_contraction_stays_on_the_device():
     """No array goes back to the host, and the index arrays go to the device
     once (on the CPU stand-in for the device)."""
-    from hwave.solver.pair_space import from_site_labels
+    from hwave.solver.pair_space import from_site_labels, self_energy_blocks
     from tests.fake_device import fake_cupy, is_device
     ps = from_site_labels(_SITE_LABELS["unequal_interleaved"])
     v, g = _random_vg(ps, nblock=2)
@@ -494,7 +526,8 @@ def test_sigma_contraction_stays_on_the_device():
         cp.reset()
         out = contract(vd, gd)
         assert is_device(out)
-        assert cp.transfers and {t[0] for t in cp.transfers} == {"h2d"}
+        assert {t[0] for t in cp.transfers} == {"h2d"}
+        assert len(cp.transfers) == 2 * len(self_energy_blocks(ps))
         cp.reset()
         again = contract(vd, gd)
         assert cp.transfers == []
@@ -504,12 +537,13 @@ def test_sigma_contraction_stays_on_the_device():
 
 @pytest.mark.parametrize("labels", [[0, 0, 1, 1], [0, 1, 0, 1], [0, 1, 2, 3, 4, 5, 6, 7]])
 def test_sigma_contraction_peak_memory(labels):
-    """The working memory stays below that of the dense form."""
+    """The working memory of a ``V`` cut into pieces stays below that of
+    the dense form."""
     import tracemalloc
     from hwave.solver.pair_space import from_site_labels
     ps = from_site_labels(labels)
     v, g = _random_vg(ps, nfreq=64, nvol=32)
-    contract = _contractor(ps)
+    contract = _contractor(ps, piece_bytes=1)
     peak = []
     for fn in (lambda: _sigma_reference(v, g, ps), lambda: contract(v, g)):
         tracemalloc.start()

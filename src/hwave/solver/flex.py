@@ -6717,8 +6717,9 @@ class FLEX(RPA):
         computed for each pair of sites as a matrix-vector product, row
         ``(m, n)`` and column ``(mu, nu)``, which touches every element of
         ``V`` once (:func:`hwave.solver.pair_space.self_energy_blocks`). The
-        first axis is cut into pieces so that the gathered copy of ``V``
-        stays a small part of ``V``."""
+        frequency (first) axis of ``V`` is cut into at most
+        ``_SIGMA_PAIR_PIECES`` pieces of about ``_SIGMA_PAIR_PIECE_BYTES``
+        or more, which bounds the gathered copy of a large ``V``."""
         xp = _bk.array_module_of(green_rt)
         ps = self._pair_space
         no = green_rt.shape[-1]
@@ -6730,18 +6731,29 @@ class FLEX(RPA):
         v_flat = v_rt.reshape(nfreq, nvol, ps.n * ps.n)
         g_flat = green_rt.reshape(nblock, nfreq, nvol, no * no)
         sigma = xp.zeros((nblock, nfreq, nvol, no * no), dtype=np.complex128)
-        step = max(1, -(-nfreq // self._SIGMA_PAIR_PIECES))
+        pieces = min(self._SIGMA_PAIR_PIECES,
+                     max(1, v_rt.size * 16 // self._SIGMA_PAIR_PIECE_BYTES))
+        step = max(1, -(-nfreq // pieces))
         for start in range(0, nfreq, step):
             sl = slice(start, start + step)
             for orb, elem in blocks:
+                if orb.shape[-1] == 1:
+                    # one-orbital sites: a product for each pair of sites
+                    o = orb[..., 0]
+                    sigma[:, sl][..., o] = (v_flat[sl].take(elem[..., 0, 0], axis=2)
+                                            * g_flat[:, sl].take(o, axis=3))
+                    continue
                 # (f, r, s, t, mn, uv) @ (f, r, s, t, uv, g)
                 x = xp.matmul(v_flat[sl].take(elem, axis=2),
                               xp.moveaxis(g_flat[:, sl].take(orb, axis=3), 0, -1))
                 sigma[:, sl][..., orb] = xp.moveaxis(x, -1, 0)
         return sigma.reshape(nblock, nfreq, nvol, no, no)
 
-    #: the number of pieces of the first axis in :meth:`_sigma_contract_pairs`
+    #: the largest number of pieces of the frequency axis of ``V`` in
+    #: :meth:`_sigma_contract_pairs`, and the size below which ``V`` is not cut
+    #: further (many small pieces are slow on a device)
     _SIGMA_PAIR_PIECES = 16
+    _SIGMA_PAIR_PIECE_BYTES = 2 ** 24
 
     def _pair_sigma_blocks(self, xp):
         """:func:`hwave.solver.pair_space.self_energy_blocks` of the pair
