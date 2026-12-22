@@ -3986,6 +3986,16 @@ The FLEX solver accepts the following parameters in the
      - History depth :math:`m` of the Anderson acceleration. Memory grows by
        :math:`2m` sigma-sized arrays (kept on the device under GPU
        execution).
+   * - ``flex_stoner_cap``
+     - float
+     - (not set)
+     - Strictly between 0 and 1. While the Stoner factor :math:`\lambda` of an
+       iteration is 1 or larger, scales the interaction in the RPA ladders by
+       ``flex_stoner_cap``\ :math:`/\lambda`; convergence is accepted only with
+       the full interaction. Speeds up runs whose first iterations pass the
+       RPA pole and helps them reach the causal solution. ``0.98`` is a good
+       first choice. Not supported with ``longitudinal_bond_channels``. See
+       :ref:`Ch:Config_rpa` for runs that do not converge with it.
    * - ``flex_sigma_hermitian_projection``
      - bool
      - true

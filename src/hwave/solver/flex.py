@@ -1511,6 +1511,10 @@ class FLEX(RPA):
         self.flex_sigma_hermitian_projection = _bk.strict_bool(
             self.param_mod.get("flex_sigma_hermitian_projection", True),
             "[mode.param] flex_sigma_hermitian_projection")
+        # issue #428: the Stoner factor imposed on the ladders of a map whose
+        # own factor is >= 1 (None: off)
+        self.flex_stoner_cap = self._parse_stoner_cap(
+            self.param_mod.get("flex_stoner_cap"))
 
         # Matsubara-axis representation (design: docs/design/ir-matsubara.md,
         # Stage 2): the default uniform grid, or the sparse-ir intermediate
@@ -1561,11 +1565,29 @@ class FLEX(RPA):
             # logged when on (the default) only: a run with the projection
             # switched off logs exactly what it did before issue #281
             logger.info("    sigma Hermitian projection = on")
+        if self.flex_stoner_cap is not None:
+            logger.info("    flex_stoner_cap = {}".format(self.flex_stoner_cap))
         # The inherited _show_params ran before FLEX resolved 'auto', so it
         # printed the deferred marker; restate the settled value and the
         # token that produced it (#167).
         logger.info("    calc_scheme     = {} ({})".format(
             self.calc_scheme, self._scheme_resolution))
+
+    def _parse_stoner_cap(self, value):
+        """``[mode.param] flex_stoner_cap`` (issue #428): None (off, the
+        default) or a number strictly between 0 and 1. Refused with the bond
+        channels, whose ladders the scaling does not reach."""
+        if value is None:
+            return None
+        if (isinstance(value, (bool, np.bool_))
+                or not isinstance(value, (int, float, np.integer, np.floating))
+                or not 0.0 < float(value) < 1.0):
+            raise ValueError("[mode.param] flex_stoner_cap must be a number strictly "
+                             "between 0 and 1, got {!r}".format(value))
+        if getattr(self, "longitudinal_bond_channels", False):
+            raise ValueError("[mode.param] flex_stoner_cap is not supported with "
+                             "longitudinal_bond_channels = true")
+        return float(value)
 
     def _fft_workers_text(self):
         """``fft_workers`` for the log, resolved by the rule the solver uses
@@ -2219,6 +2241,8 @@ class FLEX(RPA):
         # log-only record of the iteration (issue #282): Stoner factor lines
         # and the context of a failed chemical-potential search
         self._scf_monitor = _diag.ScfMonitor(logger)
+        self._stoner_scale, self.scf_capped_iterations = 1.0, 0
+        self._stoner_cap_settled, self._maps_since_scaled = False, None
         for iteration in range(self.max_iter):
             logger.info("FLEX iteration {}/{}".format(iteration + 1, self.max_iter))
             # set again by this iteration's Stoner factors: a stale bubble
@@ -2309,6 +2333,10 @@ class FLEX(RPA):
                 sigma = self._project_sigma_update(sigma, iteration + 1)
 
             if diff < self.eps:
+                if self._stoner_scale != 1.0:
+                    # a fixed point of the scaled interaction, not of the model
+                    self._warn_stoner_cap_settled(iteration + 1)
+                    break
                 logger.info("FLEX converged after {} iterations".format(
                     iteration + 1))
                 converged = True
@@ -2317,7 +2345,7 @@ class FLEX(RPA):
         if not converged:
             logger.warning("FLEX did not converge after {} iterations "
                            "(diff={:.3e}, eps={:.3e})".format(
-                               self.max_iter, diff, self.eps))
+                               n_iter_done, diff, self.eps))
 
         if self.max_iter > 0:
             self._log_sigma_projection_summary(sigma)
@@ -2325,6 +2353,10 @@ class FLEX(RPA):
             self._check_final_causality(sigma)
             # the static RPA pole of the final iterate (issue #397)
             self._check_final_onsite_pole()
+            self._log_stoner_cap_summary(n_iter_done, converged)
+            if self._stoner_scale != 1.0:
+                chi_s = chi_c = None
+                chi_s, chi_c = self._full_interaction_chi(chi0q_out)
 
         # SCF outcome, for programmatic consumers (sweeps, tests, mixer
         # comparisons)
@@ -3387,6 +3419,8 @@ class FLEX(RPA):
                 "RPA pole indicator (final map) max_q eig[chibar S] (spin) / "
                 "eig[-chibar C] (charge) (q, i nu = 0)")
             self._scf_monitor.context_label = "RPA pole indicator (final map)"
+        self._stoner_scale, self.scf_capped_iterations = 1.0, 0
+        self._stoner_cap_settled, self._maps_since_scaled = False, None
         converged = False
         n_iter_done = 0
         chi0q_out = chi_s = chi_c = None
@@ -3475,6 +3509,7 @@ class FLEX(RPA):
                                  _bk.device_pool_used_bytes() / flex_bond._GIB, exc)
                     raise
             heff = _hf.heff_eigenpairs(np.asarray(self.H0_k)[0], state.static[0, 0])
+            capped_prev = False
             for iteration in range(self.max_iter):
                 logger.info("FLEX iteration {}/{}".format(iteration + 1, self.max_iter))
                 # the previous map's collapses and static slices are released
@@ -3588,6 +3623,12 @@ class FLEX(RPA):
                 n_iter_done = iteration + 1
                 self.scf_sigma_residual, self.scf_green_residual, self.scf_component_residual = \
                     res_sigma, res_g, res_comp
+                capped = self._stoner_scale != 1.0
+                if capped != capped_prev:
+                    # the passes must all belong to the same interaction
+                    # (issue #428)
+                    counter.count = 0
+                capped_prev = capped
                 done, count = counter.update(res_sigma, res_g, res_comp)
                 logger.info("  residuals: sigma {:.3e}  green {:.3e}  component {:.3e}  [pass {}/3]"
                             .format(res_sigma, res_g, res_comp, count))
@@ -3664,6 +3705,10 @@ class FLEX(RPA):
                     # map is still refused rather than silently repaired
                     state = self._project_sigma_update(state, iteration + 1)
                 heff = _hf.heff_eigenpairs(np.asarray(self.H0_k)[0], state.static[0, 0])
+                if done and capped:
+                    # a fixed point of the scaled interaction, not of the model
+                    self._warn_stoner_cap_settled(iteration + 1)
+                    break
                 if done:
                     logger.info("FLEX converged after {} iterations".format(iteration + 1))
                     converged = True
@@ -3671,7 +3716,7 @@ class FLEX(RPA):
             if not converged:
                 logger.warning("FLEX did not converge after {} iterations (residuals sigma={:.3e}, "
                                "green={:.3e}, component={:.3e}, eps={:.3e})".format(
-                                   self.max_iter, self.scf_sigma_residual, self.scf_green_residual,
+                                   n_iter_done, self.scf_sigma_residual, self.scf_green_residual,
                                    self.scf_component_residual, self.eps))
             self._log_sigma_projection_summary(state)
             if self.max_iter > 0:
@@ -3709,6 +3754,12 @@ class FLEX(RPA):
                     # the on-site maps: the final iterate's static RPA pole
                     # (issue #397)
                     self._check_final_onsite_pole()
+                    self._log_stoner_cap_summary(n_iter_done, converged)
+                    if self._stoner_scale != 1.0:
+                        chi_s = chi_c = None
+                        chis = self._full_interaction_chi(chi0q_out)
+                        chi_s, chi_c = chis if len(chis) == 2 else (chis[0], None)
+                        del chis
                 if self.calc_mu:
                     # NOT named `dev`: that name holds the solve-scoped bond
                     # device context here, which the pairing hook below needs
@@ -5530,6 +5581,11 @@ class FLEX(RPA):
         "susceptibility, and so is every pairing eigenvalue a hwave_sc run computes from "
         "these outputs; they describe no physical state and are still reported (the "
         "convergence status keeps its meaning of numerical self-consistency).")
+    #: the same for a run that ends on a scaled interaction (#428)
+    _SCALED_POLE_CONSEQUENCE = (
+        "The final self-energy was computed on the interaction scaled by flex_stoner_cap, not "
+        "on that susceptibility; neither it nor a pairing eigenvalue computed from these "
+        "outputs describes a physical state. All outputs are still written.")
 
     def _check_final_onsite_pole(self):
         """WARN when the FINAL iterate of an on-site FLEX run is past the
@@ -5572,7 +5628,8 @@ class FLEX(RPA):
                 indicators[name] = _bc.POLE_UNAVAILABLE
         self._onsite_pole = _bc.check_rpa_pole(
             indicators, where="FLEX (final iterate)",
-            consequence=self._ONSITE_POLE_CONSEQUENCE, log=logger, info=False,
+            consequence=(self._ONSITE_POLE_CONSEQUENCE if self._stoner_scale == 1.0
+                         else self._SCALED_POLE_CONSEQUENCE), log=logger, info=False,
             continues=_bc.ONSITE_CONTINUES)
 
     @property
@@ -5624,6 +5681,84 @@ class FLEX(RPA):
         if q is None or not np.isfinite(lam):
             return entry
         return (max(lam, 0.0), q, max(max_re, 0.0) if np.isfinite(max_re) else max_re)
+
+    _stoner_scale = 1.0        # the ladder scaling of the last map (#428)
+    #: how many maps of the last solve ran on a scaled interaction (#428)
+    scf_capped_iterations = 0
+    _stoner_cap_settled = False  # the last run stopped on a scaled map
+    _maps_since_scaled = None    # maps after the last scaled one; None: none was scaled
+
+    def _update_stoner_scale(self):
+        """The factor that multiplies the interaction in the RPA ladders of
+        this map (issue #428), from its Stoner factors ``_stoner_last``.
+
+        1.0 unless ``flex_stoner_cap`` is set and the largest Stoner factor
+        of the channels is >= 1. Then it is ``flex_stoner_cap / factor``,
+        which brings that factor to the cap: the eigenvalues of ``chi0 W``
+        are linear in ``W``. All channels share it, so their ladders remain
+        those of one interaction."""
+        self._stoner_scale = 1.0
+        if self.flex_stoner_cap is None:
+            return 1.0
+        if self._maps_since_scaled is not None:
+            self._maps_since_scaled += 1
+        lams = [e[0] for e in (self._stoner_last or {}).values() if np.isfinite(e[0])]
+        if not lams:
+            logger.warning("flex_stoner_cap: the Stoner factor of this iteration could not "
+                           "be computed; its interaction is not scaled.")
+            return 1.0
+        lam = max(lams)
+        if lam >= 1.0:
+            self._stoner_scale = self.flex_stoner_cap / lam
+            self.scf_capped_iterations += 1
+            self._maps_since_scaled = 0
+            logger.info("  flex_stoner_cap: Stoner factor {:.4g} >= 1, interaction of the "
+                        "ladders scaled by {:.4g}".format(lam, self._stoner_scale))
+        return self._stoner_scale
+
+    #: a run that ends within this many maps of a scaled one still crosses the pole
+    _STONER_CAP_RECENT = 10
+
+    def _warn_stoner_cap_settled(self, iteration):
+        self._stoner_cap_settled = True
+        logger.warning(
+            "FLEX iteration %d: the self-energy settled while flex_stoner_cap was still "
+            "scaling the interaction (multiplied by %.4g). This is not a solution of the "
+            "model; the run stops and is reported as not converged. "
+            "Either flex_stoner_cap = %g is too low (the Stoner factor of the solution lies "
+            "above it or close to it), and a value closer to 1 may reach the solution, or "
+            "there is no solution below the RPA pole at these parameters.",
+            iteration, self._stoner_scale, self.flex_stoner_cap)
+
+    def _log_stoner_cap_summary(self, n_iter, converged):
+        if self.flex_stoner_cap is None:
+            return
+        logger.info("flex_stoner_cap: the interaction was scaled in {} of {} iterations".format(
+            self.scf_capped_iterations, n_iter))
+        recent = (self._maps_since_scaled is not None
+                  and self._maps_since_scaled < self._STONER_CAP_RECENT)
+        if recent and not (converged or self._stoner_cap_settled):
+            logger.warning(
+                "flex_stoner_cap: the run did not converge, and its iterates were still "
+                "crossing the RPA pole near the end (interaction scaled in %d of %d "
+                "iterations). A larger IterationMax, a smaller Mix, mixing_scheme = "
+                "\"anderson\" or a flex_stoner_cap closer to 1 than %g may reach the solution; "
+                "there may also be no solution below the pole at these parameters.",
+                self.scf_capped_iterations, n_iter, self.flex_stoner_cap)
+        if self._stoner_scale != 1.0:
+            logger.warning(
+                "flex_stoner_cap: the last iteration still ran on a scaled interaction "
+                "(multiplied by %.4g); the self-energy and the Green function are not those of "
+                "the model. The susceptibilities are written for the full interaction.",
+                self._stoner_scale)
+
+    def _full_interaction_chi(self, chi0q):
+        """The RPA susceptibilities of the last bubble with the unscaled
+        vertices, one per channel: a run that ends on a scaled map still
+        writes chi = [1 + chi0 W]^-1 chi0 of the declared interaction, the
+        one the pole check of the archive refers to."""
+        xp = _bk.array_module_of(chi0q)
+        return [self._solve_rpa(chi0q, xp.asarray(w)) for _, w in self._stoner_inputs[1]]
 
     def _stoner_factors(self, chi0q, channels):
         """``{name: (lambda, q, max_re)}`` with ``lambda = max_q`` of the
@@ -5684,6 +5819,13 @@ class FLEX(RPA):
 
         self._stoner_last = self._stoner_factors(
             chi0q, (("spin", ham_s), ("charge", ham_c)))
+        chi0_sub = chi0q
+        scale = self._update_stoner_scale()
+        if scale != 1.0:
+            ham, ham_s, ham_c = ham * scale, ham_s * scale, ham_c * scale
+            # keep the second order W chi0 W of the full interaction, as the
+            # general scheme does
+            chi0_sub = chi0q * (2.0 - 1.0 / scale ** 2)
 
         # Solve RPA for spin channel: chi_s = [1 - chi0*V_s]^{-1} chi0
         chi_s = self._solve_rpa(chi0q, ham_s)
@@ -5692,7 +5834,7 @@ class FLEX(RPA):
         chi_c = self._solve_rpa(chi0q, ham_c)
 
         # Compute V_eff
-        v_eff = self._calc_veff(chi0q, chi_s, chi_c, ham)
+        v_eff = self._calc_veff(chi0_sub, chi_s, chi_c, ham)
 
         return chi0q, v_eff, chi_s, chi_c
 
@@ -5740,6 +5882,11 @@ class FLEX(RPA):
         # the vertices _solve_channels_general hands to _solve_rpa
         self._stoner_last = self._stoner_factors(
             chi0q, (("spin", -Us), ("charge", Uc)))
+        scale = self._update_stoner_scale()
+        if scale != 1.0:
+            # the ring starts at third order; W2 below keeps the full
+            # interaction
+            Us, Uc = Us * scale, Uc * scale
         chi_s, chi_c = self._solve_channels_general(chi0q, Us, Uc)
         factors = self._second_order_device or self._active_second_order_factors()
         v_eff = self._calc_veff_general(chi0q, chi_s, chi_c, Us, Uc, factors=factors)
@@ -5828,6 +5975,13 @@ class FLEX(RPA):
         xp = _bk.array_module_of(chi0q_raw)
         gam = self._spinful_vertex(xp)
         self._stoner_last = self._stoner_factors(chi0q_raw, (("spinful", gam),))
+        half = 0.5
+        scale = self._update_stoner_scale()
+        if scale != 1.0:
+            gam = gam * scale
+            # Gamma (chi - half chi0) Gamma keeps the exact second order
+            # 1/2 Gamma chi0 Gamma of the full interaction
+            half = 1.0 - 0.5 / scale ** 2
         chi = self._solve_rpa(chi0q_raw, gam)
         nmat, nvol = chi0q_raw.shape[0], chi0q_raw.shape[1]
         ndx = gam.shape[-1]
@@ -5839,7 +5993,7 @@ class FLEX(RPA):
         # are about 10x slower with OpenBLAS, so form chi - chi0/2 in one
         # C-ordered buffer
         delta = xp.empty(chi_2d.shape, dtype=chi_2d.dtype)
-        xp.multiply(chi0_2d, 0.5, out=delta)
+        xp.multiply(chi0_2d, half, out=delta)
         xp.subtract(chi_2d, delta, out=delta)
         ring = gB @ delta @ gB
         del delta
