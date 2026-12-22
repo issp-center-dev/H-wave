@@ -1188,7 +1188,9 @@ which reaches the same fixed point in far fewer iterations. Anderson
 acceleration is less sensitive to step-size instability than linear
 mixing, so a somewhat larger <code class="docutils literal notranslate"><span class="pre">Mix</span></code> (e.g. 0.3–0.5) can reduce the
 iteration count further. Falls back to a plain linear step automatically
-if the history becomes degenerate.</p>
+if the history becomes degenerate. With either scheme the loop can
+converge to a non-causal, unphysical solution; the run then logs a WARNING
+(see <a class="reference internal" href="../outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">Causality of the final self-energy</span></a>).</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">anderson_depth</span></code></p>
 <p><strong>Type :</strong>
@@ -1211,7 +1213,7 @@ relation holds exactly for the self-energy of a Hermitian problem and the
 FLEX map preserves it, so a run that is already symmetric changes only at
 rounding level. Without it, a cold start past the bare Stoner instability
 can leave a slowly decaying asymmetric remnant in <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>, or
-converge, with no other signal, to a symmetry-broken, non-causal branch
+converge to a symmetry-broken, non-causal branch
 that is not the self-energy of the Hermitian problem; a
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> run refuses such an archive as
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>. <code class="docutils literal notranslate"><span class="pre">false</span></code> restores the unprojected update, and the run

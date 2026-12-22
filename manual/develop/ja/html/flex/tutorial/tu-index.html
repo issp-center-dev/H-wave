@@ -256,6 +256,12 @@ Phys. Rev. B <strong>69</strong>, 104504 (2004); cond-mat/0309575.</p>
 各計算は1つ前のわずかに高い温度で収束した自己エネルギーから開始
 します（<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">sigma_init</span></code>）。掃引の最低温度からいきなり
 計算すると、降順のはしごなら収束する点でも失敗することがあります。</p></li>
+<li><p><strong>解が因果的であることを確認する。</strong> ループは、<span class="math notranslate nohighlight">\(\omega_n &gt; 0\)</span>で
+<span class="math notranslate nohighlight">\([\Sigma(i\omega_n) - \Sigma(i\omega_n)^\dagger]/2i\)</span>が正の固有値を持つ
+自己エネルギーに収束することがあります。これは物理的な解ではありません。
+そのとき計算は WARNING <code class="docutils literal notranslate"><span class="pre">FLEX:</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">self-energy</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">causal</span></code>を出力し、
+<code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>の<code class="docutils literal notranslate"><span class="pre">sigma_max_im_eigenvalue</span></code>は丸め誤差を超えて正になります（対処法も含めて
+<a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">最終的な自己エネルギーの因果性</span></a>を参照）。</p></li>
 <li><p><strong>Anderson 混合の結果は線形混合で計算し直して確認する。</strong> 1軌道
 Hubbard モデルの <span class="math notranslate nohighlight">\(U = 8t\)</span>では、Anderson 混合が非物理的な
 不動点（対形成固有値が増大せず飽和する解）に落ち着く例が観測されて
@@ -463,7 +469,8 @@ FLEX converged after 64 iterations
 <li><p><code class="docutils literal notranslate"><span class="pre">energy.dat</span></code>: 粒子数<code class="docutils literal notranslate"><span class="pre">NCond</span></code>、スピン<code class="docutils literal notranslate"><span class="pre">Sz</span></code>、収束した化学ポテンシャル
 <code class="docutils literal notranslate"><span class="pre">ChemicalPotential</span></code> <span class="math notranslate nohighlight">\(\mu\)</span>を記載したテキストファイル。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>: SCFループの収束状態（収束したか、最後の残差、<code class="docutils literal notranslate"><span class="pre">eps</span></code>、
-ステップ数）。収束しなかった場合にも出力されます。
+ステップ数）と、最終的な自己エネルギーが因果的かどうか（<a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">最終的な自己エネルギーの因果性</span></a>）。
+収束しなかった場合にも出力されます。
 <a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>を参照。</p></li>
 </ul>
 <div class="admonition note">
@@ -981,7 +988,7 @@ hwave_sigma_split total.npz seed.npz --uhfk-trans-mod trans_mod.npz --bare-trans
 射影なし（<code class="docutils literal notranslate"><span class="pre">flex_sigma_hermitian_projection</span> <span class="pre">=</span> <span class="pre">false</span></code>、または射影のないバージョン）で
 裸の Stoner 不安定性を超えたコールドスタートから書き出したアーカイブには、ゆっくり減衰する
 残差（<span class="math notranslate nohighlight">\(10^{-5}\)</span>程度が観測されています）が残ることがあり、対称化でこれを除去します。
-しかし計算が、他に何の兆候もなく、対称性の破れた非因果的な解（相対偏差<span class="math notranslate nohighlight">\(\sim 0.3\)</span>、
+しかし計算が、対称性の破れた非因果的な解（相対偏差<span class="math notranslate nohighlight">\(\sim 0.3\)</span>、
 Stoner 因子が 1 を超え、<span class="math notranslate nohighlight">\(\mathrm{Im}\,\Sigma(i\omega_n&gt;0)\)</span>が正の固有値を持つ）に
 <strong>収束</strong> してしまっている場合もあり、これはエルミートな問題の自己エネルギーではありません。
 そのため偏差が<code class="docutils literal notranslate"><span class="pre">--asymmetry-tol</span></code>（デフォルト<span class="math notranslate nohighlight">\(10^{-3}\)</span>）を超える場合は拒否します。
@@ -3786,7 +3793,9 @@ FLEX を実行し直してください。</p>
 <code class="docutils literal notranslate"><span class="pre">&quot;anderson&quot;</span></code>は直近の反復・残差履歴に基づく Anderson 加速
 （Pulay/DIIS型の外挿）で、同じ固定点により少ない反復数で到達します
 （例: <span class="math notranslate nohighlight">\(U=3.5\)</span>, <code class="docutils literal notranslate"><span class="pre">Mix=0.2</span></code>の8×8 Hubbardで78→13反復）。
-履歴が退化した場合は自動的に線形ステップへフォールバックします。</p></td>
+履歴が退化した場合は自動的に線形ステップへフォールバックします。
+どちらの方法でも、非因果的で物理的でない解に収束することがあり、その場合は
+WARNING を出力します（<a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">最終的な自己エネルギーの因果性</span></a>を参照）。</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">anderson_depth</span></code></p></td>
 <td><p>int</p></td>
@@ -3805,7 +3814,7 @@ FLEX を実行し直してください。</p>
 これを保つため、対称な計算は丸め誤差の範囲でしか変わりません。射影がないと、
 裸の Stoner 不安定性を超えたコールドスタートでは丸め誤差程度の非対称成分が
 過渡的な発散とともに増幅されます。計算はゆっくり減衰する残差を残すか、
-他に何の兆候もなく、対称性の破れた非因果的な解（エルミートな問題の
+対称性の破れた非因果的な解（エルミートな問題の
 自己エネルギーではない）に収束することがあります。そのようなアーカイブは
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>に使う<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>の計算の密度チェックでも
 拒否されます。一様格子と IR ノードの両方、すべてのスキームで適用されます。

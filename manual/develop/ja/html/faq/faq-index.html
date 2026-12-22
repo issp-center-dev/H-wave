@@ -284,7 +284,9 @@ Maki-Thompson 頂点補正を含みません。また Mott 絶縁体状態を記
 Anderson 混合（<code class="docutils literal notranslate"><span class="pre">mixing_scheme</span> <span class="pre">=</span> <span class="pre">&quot;anderson&quot;</span></code>）は、控えめな <code class="docutils literal notranslate"><span class="pre">Mix</span></code>と
 ウォームスタートを組み合わせると、低温での自己無撞着計算を通常の線形混合
 よりずっと少ない反復回数で収束させられることが多いので、<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>を
-増やすのはまずこちらを試してからにしてください。<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>・
+増やすのはまずこちらを試してからにしてください。収束した解が非因果的で
+物理的でないこともあるため、<a class="reference internal" href="../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">最終的な自己エネルギーの因果性</span></a>にある WARNING が
+出ていないことも確認してください。<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>・
 <code class="docutils literal notranslate"><span class="pre">Mix</span></code>・<code class="docutils literal notranslate"><span class="pre">EPS</span></code>・<code class="docutils literal notranslate"><span class="pre">mixing_scheme</span></code>・<code class="docutils literal notranslate"><span class="pre">anderson_depth</span></code>の全パラメータ
 表は <a class="reference internal" href="../flex/tutorial/tu-index.html#flex-params"><span class="std std-ref">FLEX固有のパラメータ</span></a>を参照してください。</p>
 </section>

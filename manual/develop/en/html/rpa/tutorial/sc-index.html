@@ -4672,14 +4672,13 @@ attribution in <code class="docutils literal notranslate"><span class="pre">eige
 or any bond array is built; an admitted run is not refused later. The
 estimate is <span class="math notranslate nohighlight">\(1.25\times\)</span> the largest phase total (the arrays resident
 for the whole run plus those of one phase). With <span class="math notranslate nohighlight">\(P = (2N)^2\)</span>,
-<span class="math notranslate nohighlight">\(N_k\)</span> k points and <code class="docutils literal notranslate"><span class="pre">ND</span> <span class="pre">=</span> <span class="pre">B</span> <span class="pre">P</span></code>, the rows, the largest first for
-realistic sizes, are:</p>
+<span class="math notranslate nohighlight">\(N_k\)</span> k points and <code class="docutils literal notranslate"><span class="pre">ND</span> <span class="pre">=</span> <span class="pre">B</span> <span class="pre">P</span></code>, the estimate includes the following rows.</p>
 <ul class="simple">
-<li><p>the bubble’s per-shift workspace, <code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">N_k</span> <span class="pre">(3</span> <span class="pre">Nmat</span> <span class="pre">P^2</span> <span class="pre">+</span> <span class="pre">3</span> <span class="pre">Nmat</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">P)</span></code>
-bytes, in the pairing phase: about 12.8 GiB for <span class="math notranslate nohighlight">\(N = 2\)</span>, a
-<span class="math notranslate nohighlight">\(32 \times 32\)</span> grid and <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>. It grows linearly with
-<code class="docutils literal notranslate"><span class="pre">Nmat</span></code> and with <span class="math notranslate nohighlight">\(N_k\)</span>, and does not depend on <span class="math notranslate nohighlight">\(B\)</span> or on
-the layout;</p></li>
+<li><p>The static bubble needs <code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">N_k</span> <span class="pre">(5</span> <span class="pre">Nmat</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">P^2</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">P)</span></code> bytes per
+shift in the pairing phase, about 1.27 GiB for <span class="math notranslate nohighlight">\(N = 2\)</span>, a
+<span class="math notranslate nohighlight">\(32 \times 32\)</span> grid and <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>. It sums over imaginary
+time before the spatial FFT, so only the Green function buffers grow
+with <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>. The workspace is independent of <span class="math notranslate nohighlight">\(B\)</span> and the layout.</p></li>
 <li><p>the Green function, <code class="docutils literal notranslate"><span class="pre">G</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">N_k</span> <span class="pre">P</span></code> bytes: <code class="docutils literal notranslate"><span class="pre">4</span> <span class="pre">G</span></code> while it is
 built, then <code class="docutils literal notranslate"><span class="pre">3</span> <span class="pre">G</span></code> resident to the end of the solve (0.25 GiB per <code class="docutils literal notranslate"><span class="pre">G</span></code>
 in the same example);</p></li>
@@ -4704,10 +4703,10 @@ small <code class="docutils literal notranslate"><span class="pre">Nmat</span></
 <span class="math notranslate nohighlight">\(N_k\,ND^2\)</span>) and the gap and matvec work arrays, independent of
 <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>.</p></li>
 </ul>
-<p>For the example above with <span class="math notranslate nohighlight">\(B = 9\)</span> the estimated peak is about 22 GiB
-dense and 19 GiB packed; <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code> brings it to about 9.4 GiB dense.
-<code class="docutils literal notranslate"><span class="pre">Nmat</span></code> and the k grid therefore dominate. The remedies, in order: reduce
-<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, reduce the k grid, or raise <code class="docutils literal notranslate"><span class="pre">bond_memory_cap_gb</span></code>.
+<p>For the example above with <span class="math notranslate nohighlight">\(B = 9\)</span> the estimated peak is about 7.7 GiB
+dense and 4.7 GiB packed. Reducing <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> to 256 brings the dense estimate
+to about 5.8 GiB. A smaller k grid also reduces the vertex and dressing
+arrays, whose sizes stay fixed when only <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> changes.
 <code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code> lowers <span class="math notranslate nohighlight">\(B\)</span> only by the shells whose coupling is
 zero (a cutoff that drops a nonzero shell is refused), so it helps only for
 declared-zero shells.</p>
@@ -4738,7 +4737,7 @@ continues. <code class="docutils literal notranslate"><span class="pre">bond_mem
 <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">path</span> <span class="pre">is</span> <span class="pre">disabled</span></code>.</p>
 <p><strong>The refusal.</strong> An estimate above the cap is refused before the Green
 function and <span class="math notranslate nohighlight">\(\Gamma_B\)</span> are built:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond Eliashberg needs an estimated peak of &lt;peak&gt; GiB in phase &lt;phase&gt; (B = &lt;B&gt; channels, ND = B·(2·norb_phys)² = &lt;ND&gt;, nvol = &lt;nvol&gt;, Nmat = &lt;nmat&gt;; largest row in that phase: &lt;row&gt; = &lt;bytes&gt; GiB) but the cap is &lt;cap&gt; GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys⁴ (the bubble's per-shift workspace) and Nmat · nvol · norb_phys² (the Green function); independent of Nmat, as nvol · B² · norb_phys⁴ (the vertex arrays and the kernel workspace); the eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim &lt;= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond Eliashberg needs an estimated peak of &lt;peak&gt; GiB in phase &lt;phase&gt; (B = &lt;B&gt; channels, ND = B·(2·norb_phys)² = &lt;ND&gt;, nvol = &lt;nvol&gt;, Nmat = &lt;nmat&gt;; largest row in that phase: &lt;row&gt; = &lt;bytes&gt; GiB) but the cap is &lt;cap&gt; GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys² for the Green function and its transforms. The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent of Nmat. The eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim &lt;= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
 rows (phase  name  bytes):
   ...
 admitted cases (machine | path | admitted):

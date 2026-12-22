@@ -39,7 +39,9 @@
 <p>The convergence status of the self-consistent (SCF) loop of a FLEX run:
 whether it converged, the last residual, the convergence threshold and the
 number of steps. It is the same file, in the same format (version 1), as
-the one written by the UHF solvers (see <a class="reference internal" href="../../../uhfk/filespecification/outputfiles_uhfk/scf_status_uhfk.html#subsec-scf-status-uhfk-dat"><span class="std std-ref">scf_status</span></a>).
+the one written by the UHF solvers (see <a class="reference internal" href="../../../uhfk/filespecification/outputfiles_uhfk/scf_status_uhfk.html#subsec-scf-status-uhfk-dat"><span class="std std-ref">scf_status</span></a>),
+with one additional line, <code class="docutils literal notranslate"><span class="pre">sigma_max_im_eigenvalue</span></code>, that tells whether
+the final self-energy is causal.
 The file is written by default as <code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code> in the output
 directory, after every other result file of the run, and also when the
 loop did not converge. A save that fails part-way (for example a full disk)
@@ -47,8 +49,9 @@ therefore leaves no new status file. Its name is set by the keyword <code class=
 <code class="docutils literal notranslate"><span class="pre">file.output</span></code> section; <code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code> disables it. The RPA solver is
 not self-consistent and does not write this file.</p>
 <p>An example of the file is shown as follows (the FLEX tutorial
-<code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/FLEX/1orb</span></code>; the last digits of <code class="docutils literal notranslate"><span class="pre">residual</span></code> can
-differ between platforms and NumPy versions).</p>
+<code class="docutils literal notranslate"><span class="pre">docs/tutorial/Hubbard/FLEX/1orb</span></code>; the last digits of <code class="docutils literal notranslate"><span class="pre">residual</span></code> and
+<code class="docutils literal notranslate"><span class="pre">sigma_max_im_eigenvalue</span></code> can differ between platforms and NumPy
+versions).</p>
 <div class="highlight-none notranslate"><div class="highlight"><pre><span></span>format_version = 1
 solver = FLEX
 converged = true
@@ -58,6 +61,7 @@ iterations = 64
 iteration_max = 100
 residual_definition = relative_frobenius:flex_sigma
 note =
+sigma_max_im_eigenvalue = -0.05508510078822832
 </pre></div>
 </div>
 <section id="file-format">
@@ -76,6 +80,9 @@ space and the newline (for example <code class="docutils literal notranslate"><s
 <li><p><code class="docutils literal notranslate"><span class="pre">iteration_max</span> <span class="pre">=</span> <span class="pre">[iteration_max]</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">residual_definition</span> <span class="pre">=</span> <span class="pre">[residual_definition]</span></code></p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">note</span> <span class="pre">=</span> <span class="pre">[note]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sigma_max_im_eigenvalue</span> <span class="pre">=</span> <span class="pre">[sigma_max_im_eigenvalue]</span></code> (absent when no
+SCF step was performed, and in the files of versions that did not write
+it)</p></li>
 </ul>
 </section>
 <section id="parameters">
@@ -136,6 +143,16 @@ completed step <code class="docutils literal notranslate"><span class="pre">&lt;
 <code class="docutils literal notranslate"><span class="pre">nan</span></code> and <code class="docutils literal notranslate"><span class="pre">converged</span></code> is <code class="docutils literal notranslate"><span class="pre">false</span></code>.</p></li>
 </ul>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[sigma_max_im_eigenvalue]</span></code></p>
+<p><strong>Type :</strong>
+Float (Python <code class="docutils literal notranslate"><span class="pre">repr</span></code> of the value, full precision), or <code class="docutils literal notranslate"><span class="pre">nan</span></code></p>
+<p><strong>Description :</strong>
+The largest eigenvalue of
+<span class="math notranslate nohighlight">\([\Sigma(\mathbf{k}, i\omega_n) - \Sigma(\mathbf{k}, i\omega_n)^\dagger]/2i\)</span>
+over the spin blocks, <span class="math notranslate nohighlight">\(\mathbf{k}\)</span> and the positive Matsubara
+frequencies of the final self-energy, in the energy unit of the input.
+<code class="docutils literal notranslate"><span class="pre">nan</span></code> when it could not be evaluated. See <a class="reference internal" href="#flex-causality"><span class="std std-ref">Causality of the final self-energy</span></a>.</p>
+</li>
 </ul>
 </section>
 <section id="the-residual-and-the-convergence-rule">
@@ -167,6 +184,45 @@ over the sparse IR nodes, which count evenly, instead of the <code class="docuti
 uniform frequencies, so the same <code class="docutils literal notranslate"><span class="pre">eps</span></code> is not the same criterion as on
 the uniform grid.</p>
 </section>
+<section id="causality-of-the-final-self-energy">
+<span id="flex-causality"></span><h2>Causality of the final self-energy<a class="headerlink" href="#causality-of-the-final-self-energy" title="Link to this heading">¶</a></h2>
+<p>The self-energy of a physical solution is causal: no eigenvalue of
+<span class="math notranslate nohighlight">\([\Sigma(\mathbf{k}, i\omega_n) - \Sigma(\mathbf{k}, i\omega_n)^\dagger]/2i\)</span>
+is positive at <span class="math notranslate nohighlight">\(\omega_n &gt; 0\)</span>. The FLEX equations also have
+self-consistent solutions that violate this condition, and the loop can
+converge to one of them; <code class="docutils literal notranslate"><span class="pre">converged</span></code> and <code class="docutils literal notranslate"><span class="pre">residual</span></code> do not show it.
+Every run with at least one SCF step, converged or not, therefore writes the
+largest of these eigenvalues as <code class="docutils literal notranslate"><span class="pre">sigma_max_im_eigenvalue</span></code>:</p>
+<ul class="simple">
+<li><p><strong>Negative or zero</strong>: causal. The value is close to zero in many correct
+runs, because the maximum is usually reached near the largest frequency of
+the grid, where the self-energy is small; it does not measure how good the
+solution is.</p></li>
+<li><p><strong>Positive (beyond rounding)</strong>: the solution is not causal and therefore not physical. The
+run logs one WARNING when the value exceeds <span class="math notranslate nohighlight">\(10^{-8}\)</span> of the
+largest <span class="math notranslate nohighlight">\(|\Sigma|\)</span> at the positive frequencies (with
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>, of its frequency-dependent part); a smaller positive
+value is rounding. No result is changed and all files are written, but
+they should not be used. A run that stopped before convergence can also
+be in a transient that later iterations leave.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">nan</span></code>: the value could not be evaluated, or the self-energy is not
+finite. The run logs a WARNING.</p></li>
+</ul>
+<p>To reach the causal solution, start from the causal solution at a higher
+temperature (<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>) and lower the temperature in steps, checking the
+value at every step. If the run used <code class="docutils literal notranslate"><span class="pre">mixing_scheme</span> <span class="pre">=</span> <span class="pre">&quot;anderson&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;linear&quot;</span></code> may also avoid the non-causal solution, but it is no guarantee:
+from <span class="math notranslate nohighlight">\(\Sigma = 0\)</span> at strong coupling and low temperature linear mixing
+can end on one as well. Which solution such a start reaches depends on
+<code class="docutils literal notranslate"><span class="pre">Mix</span></code> irregularly; a smaller <code class="docutils literal notranslate"><span class="pre">Mix</span></code> is not safer. With few Matsubara
+frequencies, a <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code> other than <code class="docutils literal notranslate"><span class="pre">0.0</span></code> (the default) or <code class="docutils literal notranslate"><span class="pre">1.0</span></code> can
+make the solution itself non-causal; the remedy is then one of these two
+values.</p>
+<p>On the IR basis the value is taken on the sampling nodes, where the
+self-energy is computed, and not on the uniform grid of <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>. The
+static (Hartree-Fock) part of the self-energy is Hermitian and does not
+contribute.</p>
+</section>
 <section id="invariants">
 <h2>Invariants<a class="headerlink" href="#invariants" title="Link to this heading">¶</a></h2>
 <ul class="simple">
@@ -178,7 +234,9 @@ the uniform grid.</p>
 <code class="docutils literal notranslate"><span class="pre">eps</span></code>. The converse does not hold for the runs with
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code> (three
 consecutive steps are needed).</p></li>
-<li><p>If <code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">0</span></code>, then <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">nan</span></code>.</p></li>
+<li><p>If <code class="docutils literal notranslate"><span class="pre">iterations</span> <span class="pre">=</span> <span class="pre">0</span></code>, then <code class="docutils literal notranslate"><span class="pre">converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">residual</span> <span class="pre">=</span> <span class="pre">nan</span></code>,
+and the line <code class="docutils literal notranslate"><span class="pre">sigma_max_im_eigenvalue</span></code> is absent. Otherwise its value,
+if the line is present, is finite or <code class="docutils literal notranslate"><span class="pre">nan</span></code>, never infinite.</p></li>
 </ul>
 </section>
 <section id="runs-without-any-scf-step">
@@ -242,6 +300,9 @@ read the run’s files.</p>
 </section>
 <section id="how-the-file-is-read">
 <h2>How the file is read<a class="headerlink" href="#how-the-file-is-read" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">hwave.results.read_scf_status</span></code> returns the causality value as
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;sigma_max_im_eigenvalue&quot;]</span></code>; the key is missing for a file without
+that line, which is read as before.</p>
 <p><code class="docutils literal notranslate"><span class="pre">hwave.results.read_scf_status</span></code> uses the status file as the source of a
 FLEX run (<code class="docutils literal notranslate"><span class="pre">source_kind</span> <span class="pre">=</span> <span class="pre">&quot;scf_status&quot;</span></code>). Outputs written before FLEX wrote
 the file, and runs with <code class="docutils literal notranslate"><span class="pre">scf_status</span> <span class="pre">=</span> <span class="pre">&quot;&quot;</span></code>, are read as before: a run with

@@ -235,7 +235,9 @@ shift-invert の方法を使った動的な計算はシードで追跡したブ�
 異なるステータスファイルを拒否し、<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code>または
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>を使う計算ではアーカイブと食い違うものも拒否します。
 <code class="docutils literal notranslate"><span class="pre">T</span></code>、<code class="docutils literal notranslate"><span class="pre">U</span></code>、フィリングの変更は検出せず、通常の計算には照合できるアーカイブが
-ありません。</p></li>
+ありません。収束した解が非因果的で物理的でないこともあり、そのときは
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;sigma_max_im_eigenvalue&quot;]</span></code>が丸め誤差を超えて正になります（<a class="reference internal" href="../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">最終的な自己エネルギーの因果性</span></a>を参照）。
+評価できなかった場合は NaN で、ファイルに記録がない場合このキーはありません。</p></li>
 <li><p><strong>静的 RPA 極を越えた場合。</strong> 収束したという状態は、その状態が安定であることを
 意味しません。最終反復が静的 RPA 極を越えたサイト上の FLEX 計算と、極のチェックを
 持つ<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算は出力に印を付け（<a class="reference internal" href="../flex/tutorial/tu-index.html#bond-rpa-pole"><span class="std std-ref">静的 RPA 極（ボンド経路とサイト上の経路）</span></a>）、そのとき読み込み

@@ -273,6 +273,13 @@ and start each run from the converged self-energy of the previous,
 slightly higher temperature (<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">sigma_init</span></code>). A cold
 start at the lowest temperature of a sweep can fail where the
 descending ladder converges.</p></li>
+<li><p><strong>Check that the solution is causal.</strong> The loop can converge to a
+self-energy with a positive eigenvalue of
+<span class="math notranslate nohighlight">\([\Sigma(i\omega_n) - \Sigma(i\omega_n)^\dagger]/2i\)</span> at
+<span class="math notranslate nohighlight">\(\omega_n &gt; 0\)</span>, which is not a physical solution. The run then logs
+a WARNING <code class="docutils literal notranslate"><span class="pre">FLEX:</span> <span class="pre">the</span> <span class="pre">final</span> <span class="pre">self-energy</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">causal</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">sigma_max_im_eigenvalue</span></code> in <code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code> is positive beyond
+rounding (see <a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">Causality of the final self-energy</span></a>, also for the remedies).</p></li>
 <li><p><strong>Cross-check an Anderson-mixing result by a linear recomputation.</strong>
 Anderson mixing has been observed to land on an unphysical fixed
 point – one whose pairing eigenvalue saturates instead of growing –
@@ -492,7 +499,8 @@ double-counting correction also the four members of
 <code class="docutils literal notranslate"><span class="pre">Sz</span></code>, and the converged <code class="docutils literal notranslate"><span class="pre">ChemicalPotential</span></code> <span class="math notranslate nohighlight">\(\mu\)</span>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">scf_status.dat</span></code>: Convergence status of the SCF loop (whether it
 converged, the last residual, <code class="docutils literal notranslate"><span class="pre">eps</span></code>, the number of steps), also when
-not converged; see <a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>.</p></li>
+not converged, and whether the final self-energy is causal
+(<a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">Causality of the final self-energy</span></a>); see <a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#subsec-scf-status-flex-dat"><span class="std std-ref">scf_status (FLEX)</span></a>.</p></li>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -1100,7 +1108,7 @@ archive written without the projection (<code class="docutils literal notranslat
 <span class="pre">=</span> <span class="pre">false</span></code>, or by a version without it) after a cold start past the bare
 Stoner instability may carry a slowly decaying remnant (about
 <span class="math notranslate nohighlight">\(10^{-5}\)</span> was observed), which the symmetrization removes – or the
-run may have CONVERGED, with no other signal, to a symmetry-broken,
+run may have CONVERGED to a symmetry-broken,
 non-causal branch (relative deviation <span class="math notranslate nohighlight">\(\sim 0.3\)</span>, Stoner factor above
 1, <span class="math notranslate nohighlight">\(\mathrm{Im}\,\Sigma(i\omega_n&gt;0)\)</span> with a positive eigenvalue),
 which is not the self-energy of the Hermitian problem at all. A deviation
@@ -4076,7 +4084,9 @@ acceleration (Pulay/DIIS-type extrapolation over a short
 iterate/residual history), which reaches the same fixed point in far
 fewer iterations (e.g. 78 -&gt; 13 on the 8x8 Hubbard benchmark at
 <span class="math notranslate nohighlight">\(U=3.5\)</span>, <code class="docutils literal notranslate"><span class="pre">Mix=0.2</span></code>). Falls back to a plain linear step
-automatically if the history becomes degenerate.</p></td>
+automatically if the history becomes degenerate. With either scheme
+the loop can converge to a non-causal, unphysical solution; the run
+then logs a WARNING (see <a class="reference internal" href="../../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">Causality of the final self-energy</span></a>).</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">anderson_depth</span></code></p></td>
 <td><p>int</p></td>
@@ -4099,8 +4109,7 @@ self-energy of a Hermitian problem, and the FLEX map preserves it, so
 a symmetric run changes only at rounding level. Without the
 projection, a cold start past the bare Stoner instability amplifies
 the rounding-level asymmetry along with the transient; the run may
-then keep a slowly decaying remnant, or CONVERGE without any other
-signal to a symmetry-broken, non-causal branch that is not the
+then keep a slowly decaying remnant, or CONVERGE to a symmetry-broken, non-causal branch that is not the
 self-energy of the Hermitian problem. Such an archive is also refused
 by the density check of a <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> run that uses
 it as <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>. Applies on the uniform grid and on the IR

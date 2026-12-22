@@ -245,7 +245,11 @@ refuses a status file whose <code class="docutils literal notranslate"><span cla
 or <code class="docutils literal notranslate"><span class="pre">iteration_max</span></code> differs from the input, and, with
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span></code> or <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span></code>, one that
 disagrees with the archives; it does not detect a changed <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">U</span></code>
-or filling, and a plain run has no archive to compare with.</p></li>
+or filling, and a plain run has no archive to compare with. A converged
+solution can be non-causal, which is not physical: then
+<code class="docutils literal notranslate"><span class="pre">meta[&quot;sigma_max_im_eigenvalue&quot;]</span></code> is positive beyond rounding (see
+<a class="reference internal" href="../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">Causality of the final self-energy</span></a>). It is NaN when it could not be evaluated, and the
+key is absent when the file does not record it.</p></li>
 <li><p><strong>Past the static RPA pole.</strong> A converged status does not say that the
 state is stable. An on-site FLEX run whose final iterate is past the
 static RPA pole, and a <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run that has the pole check, mark

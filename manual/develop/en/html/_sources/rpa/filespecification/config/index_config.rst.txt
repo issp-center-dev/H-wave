@@ -1230,7 +1230,9 @@ that has no effect under the current settings.
   acceleration is less sensitive to step-size instability than linear
   mixing, so a somewhat larger ``Mix`` (e.g. 0.3--0.5) can reduce the
   iteration count further. Falls back to a plain linear step automatically
-  if the history becomes degenerate.
+  if the history becomes degenerate. With either scheme the loop can
+  converge to a non-causal, unphysical solution; the run then logs a WARNING
+  (see :ref:`flex_causality`).
 
 - ``anderson_depth``
 
@@ -1257,7 +1259,7 @@ that has no effect under the current settings.
   FLEX map preserves it, so a run that is already symmetric changes only at
   rounding level. Without it, a cold start past the bare Stoner instability
   can leave a slowly decaying asymmetric remnant in ``sigma.npz``, or
-  converge, with no other signal, to a symmetry-broken, non-causal branch
+  converge to a symmetry-broken, non-causal branch
   that is not the self-energy of the Hermitian problem; a
   ``flex_hartree_fock = true`` run refuses such an archive as
   ``sigma_init``. ``false`` restores the unprojected update, and the run

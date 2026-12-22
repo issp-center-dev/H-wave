@@ -4334,13 +4334,14 @@ Arnoldi 法の選択を偏らせるには<code class="docutils literal notransla
 <p>計算は、Green 関数やボンドの配列を作る前の見積もりで一度だけ受け入れの判定をします。
 受け入れた計算が後で拒否されることはありません。見積もりは、段階ごとの合計（計算の
 間ずっと保持する配列と、その段階の配列の和）の最大値の<span class="math notranslate nohighlight">\(1.25\)</span>倍です。
-<span class="math notranslate nohighlight">\(P = (2N)^2\)</span>、k 点の数<span class="math notranslate nohighlight">\(N_k\)</span>、<code class="docutils literal notranslate"><span class="pre">ND</span> <span class="pre">=</span> <span class="pre">B</span> <span class="pre">P</span></code>として、現実的な大きさで
-大きいものから順に次の行があります。</p>
+<span class="math notranslate nohighlight">\(P = (2N)^2\)</span>、k 点の数<span class="math notranslate nohighlight">\(N_k\)</span>、<code class="docutils literal notranslate"><span class="pre">ND</span> <span class="pre">=</span> <span class="pre">B</span> <span class="pre">P</span></code>として、見積もりには
+次の行が含まれます。</p>
 <ul class="simple">
-<li><p>バブルのシフトごとの作業領域<code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">N_k</span> <span class="pre">(3</span> <span class="pre">Nmat</span> <span class="pre">P^2</span> <span class="pre">+</span> <span class="pre">3</span> <span class="pre">Nmat</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">P)</span></code>バイト
+<li><p>静的バブルのシフトごとの作業領域<code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">N_k</span> <span class="pre">(5</span> <span class="pre">Nmat</span> <span class="pre">P</span> <span class="pre">+</span> <span class="pre">4</span> <span class="pre">P^2</span> <span class="pre">+</span> <span class="pre">8</span> <span class="pre">P)</span></code>バイト
 （対形成の段階）。<span class="math notranslate nohighlight">\(N = 2\)</span>、<span class="math notranslate nohighlight">\(32 \times 32\)</span>の格子、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>で
-約 12.8 GiB です。<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>と<span class="math notranslate nohighlight">\(N_k\)</span>に比例し、<span class="math notranslate nohighlight">\(B\)</span>やレイアウトには
-依存しません;</p></li>
+約 1.27 GiB です。空間 FFT の前に虚時間について和を取るため、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>とともに
+増えるのは Green 関数のバッファだけです。作業領域は<span class="math notranslate nohighlight">\(B\)</span>やレイアウトには
+依存しません。</p></li>
 <li><p>Green 関数<code class="docutils literal notranslate"><span class="pre">G</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">N_k</span> <span class="pre">P</span></code>バイト。作る間は<code class="docutils literal notranslate"><span class="pre">4</span> <span class="pre">G</span></code>、その後は求解の終わりまで
 <code class="docutils literal notranslate"><span class="pre">3</span> <span class="pre">G</span></code>を保持します（同じ例で<code class="docutils literal notranslate"><span class="pre">G</span></code>あたり 0.25 GiB）;</p></li>
 <li><p><span class="math notranslate nohighlight">\((N_k, ND, ND)\)</span>の配列（<span class="math notranslate nohighlight">\(\Gamma_B\)</span>は常駐。対形成の段階では
@@ -4359,10 +4360,10 @@ dense な代替計算（<code class="docutils literal notranslate"><span class="
 <li><p>カーネルの作業領域: 持ち上げたバーテックスのブロック（<span class="math notranslate nohighlight">\(N_k\,ND^2\)</span>に比例）と
 ギャップおよび matvec の作業配列で、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>には依存しません。</p></li>
 </ul>
-<p>上の例で<span class="math notranslate nohighlight">\(B = 9\)</span>とすると、見積もりのピークは dense で約 22 GiB、packed で
-19 GiB です。<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>では dense で約 9.4 GiB になります。したがって<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>と
-k 格子が支配的です。対処は次の順です: <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を減らす、k 格子を小さくする、
-<code class="docutils literal notranslate"><span class="pre">bond_memory_cap_gb</span></code>を上げる。<code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>で<span class="math notranslate nohighlight">\(B\)</span>を減らせるのは
+<p>上の例で<span class="math notranslate nohighlight">\(B = 9\)</span>とすると、見積もりのピークは dense で約 7.7 GiB、packed で
+約 4.7 GiB です。<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>では dense で約 5.8 GiB になります。k 格子を小さくすると、
+<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>だけを変えても大きさが変わらないバーテックスや繰り込み用の配列も小さくなります。
+<code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>で<span class="math notranslate nohighlight">\(B\)</span>を減らせるのは
 結合がゼロのシェルだけなので（非ゼロのシェルを落とすカットオフは拒否されます）、
 効果があるのは結合ゼロで宣言されたシェルに限られます。</p>
 <p><strong>上限。</strong><code class="docutils literal notranslate"><span class="pre">bond_memory_cap_gb</span></code>の指定がなければ、利用可能なホストメモリの
@@ -4390,7 +4391,7 @@ cgroup が見えるすべてのマウントについての最小値をとりま�
 <span class="pre">the</span> <span class="pre">spin-orbital</span> <span class="pre">bond</span> <span class="pre">path</span> <span class="pre">is</span> <span class="pre">disabled</span></code>を出して検査を無効にします。</p>
 <p><strong>拒否。</strong>上限を超える見積もりは、Green 関数と<span class="math notranslate nohighlight">\(\Gamma_B\)</span>を作る前に
 拒否されます:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond Eliashberg needs an estimated peak of &lt;peak&gt; GiB in phase &lt;phase&gt; (B = &lt;B&gt; channels, ND = B·(2·norb_phys)² = &lt;ND&gt;, nvol = &lt;nvol&gt;, Nmat = &lt;nmat&gt;; largest row in that phase: &lt;row&gt; = &lt;bytes&gt; GiB) but the cap is &lt;cap&gt; GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys⁴ (the bubble's per-shift workspace) and Nmat · nvol · norb_phys² (the Green function); independent of Nmat, as nvol · B² · norb_phys⁴ (the vertex arrays and the kernel workspace); the eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim &lt;= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>spin-orbital bond Eliashberg needs an estimated peak of &lt;peak&gt; GiB in phase &lt;phase&gt; (B = &lt;B&gt; channels, ND = B·(2·norb_phys)² = &lt;ND&gt;, nvol = &lt;nvol&gt;, Nmat = &lt;nmat&gt;; largest row in that phase: &lt;row&gt; = &lt;bytes&gt; GiB) but the cap is &lt;cap&gt; GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys² for the Green function and its transforms. The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent of Nmat. The eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim &lt;= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
 rows (phase  name  bytes):
   ...
 admitted cases (machine | path | admitted):

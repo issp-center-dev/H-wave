@@ -287,7 +287,9 @@ low-frequency structure at the target temperature (a good rule of thumb is
 mixing (<code class="docutils literal notranslate"><span class="pre">mixing_scheme</span> <span class="pre">=</span> <span class="pre">&quot;anderson&quot;</span></code>) together with a modest <code class="docutils literal notranslate"><span class="pre">Mix</span></code> and a
 warm start typically reaches self-consistency in far fewer iterations than
 plain linear mixing at low <span class="math notranslate nohighlight">\(T\)</span>, so raise <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> only after
-trying it. See <a class="reference internal" href="../flex/tutorial/tu-index.html#flex-params"><span class="std std-ref">FLEX-specific parameters</span></a> for the full parameter table
+trying it. A converged solution can still be non-causal and therefore not
+physical; check for the WARNING described in <a class="reference internal" href="../rpa/filespecification/outputfiles/scf_status_flex.html#flex-causality"><span class="std std-ref">Causality of the final self-energy</span></a>.
+See <a class="reference internal" href="../flex/tutorial/tu-index.html#flex-params"><span class="std std-ref">FLEX-specific parameters</span></a> for the full parameter table
 (<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>, <code class="docutils literal notranslate"><span class="pre">Mix</span></code>, <code class="docutils literal notranslate"><span class="pre">EPS</span></code>, <code class="docutils literal notranslate"><span class="pre">mixing_scheme</span></code>, <code class="docutils literal notranslate"><span class="pre">anderson_depth</span></code>).</p>
 </section>
 <section id="calc-scheme-auto-promotes-hybridised-flex-runs-to-general">
