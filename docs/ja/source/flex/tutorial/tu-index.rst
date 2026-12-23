@@ -3391,6 +3391,17 @@ green"``\ が記録されます（収束した計算では代わりに\ ``state 
 プロット
 ----------------------------
 
+H-wave と Matplotlib をインストールした環境で実行してください。
+サンプルの入力で ``chiq_s.npz`` と ``chiq_c.npz`` の両方が出力されます。
+スピンに依存しない FLEX の例では、図とピーク値に
+:func:`~hwave.results.read_spin_charge` のボソン周波数ゼロの値を使います。
+general 形式のスピン感受率は :math:`\sum_{a,b}\chi^s_{aa,bb}` で、
+:math:`a\ne b` の項も含めます。general のコンパクト形式では、読み込み時に
+``pair_index`` から密度対 ``(a, a)`` と ``(b, b)`` の位置を求め、同じ和を計算します。
+reduced 形式では、上向きスピンのブロックの
+全要素を足します。下向きスピンのブロックは同じ内容なので加えません。
+電荷感受率にも同じ規約を用います。
+
 上記の図は以下のプロットスクリプトで再現できます:
 
 .. code-block:: bash
@@ -3706,6 +3717,15 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
      - 5
      - Anderson 加速の履歴の深さ\ :math:`m`\ 。メモリは\ :math:`\Sigma`\ サイズの
        配列\ :math:`2m`\ 本分増加します（GPU実行時はデバイス上に保持）。
+   * - ``flex_stoner_cap``
+     - float
+     - (指定なし)
+     - 0 より大きく 1 より小さい値。反復の Stoner 因子\ :math:`\lambda`\ が 1 以上の間だけ、
+       RPA の梯子に入る相互作用に\ ``flex_stoner_cap``\ :math:`/\lambda`\ を掛けます。
+       元の相互作用での反復だけを収束とみなします。最初の反復が RPA の極を超える計算の
+       収束を速め、因果的な解に至りやすくします。最初は\ ``0.98``\ を勧めます。
+       ``longitudinal_bond_channels``\ とは併用できません。収束しない場合の対処は
+       :ref:`Ch:Config_rpa`\ を参照してください。
    * - ``flex_sigma_hermitian_projection``
      - bool
      - true
@@ -4199,11 +4219,10 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
    - ``[file.output] chi_full = true``\ とすれば6軸のファイルを書き出し続けます。
      変わるのは書き出すファイルだけで、FLEX の計算そのもの（自己エネルギー、
      グリーン関数、出力されるすべての結果）は同じです。
-   - または\ ``hwave.results.read_spin_charge``\ で読みます。どのレイアウトも
-     扱えます。
-   - または下のように\ ``pair_index``\ を使って密度ブロック
-     :math:`\chi_{(a,a),(b,b)}`\ を取り出します（サンプルスクリプト
-     ``plot_results.py``\ もこうしています）。
+   - またはサンプルスクリプト ``plot_results.py`` と同様に
+     ``hwave.results.read_spin_charge`` で読みます。どのレイアウトも扱えます。
+   - アーカイブを直接扱う場合は、下のように ``pair_index`` を使って密度ブロック
+     :math:`\chi_{(a,a),(b,b)}` を取り出します。
 
    .. code-block:: python
 

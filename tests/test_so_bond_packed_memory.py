@@ -8,6 +8,8 @@ is meant to bound it:
   ``so_bond_dress``, ``so_bond_pairing_vertex_parts``) in both layouts against
   the plan of the consumer ``pairing_static`` (``plan.peak_host / 1.25`` is
   the largest phase sum of the rows);
+* ``so_bond_dress`` alone with the default and interval guards against
+  the ``dress_batch`` row, before the plan's padding;
 * the packed store of a ``chi_dynamic`` plan against its ``chibar`` row;
 * the sector eigen solve (``hwave.sc._so_solve_sectors``) against
   ``so_bond.estimate_sector_solver_bytes`` (plus the kernel's
@@ -90,14 +92,14 @@ class _Chain:
         self.sm = sz_sector_map(self.topo, fx.nd)
         self.green = canonical_green(fx, NMAT)[None].copy()
 
-    def plan(self, layout, consumers):
+    def plan(self, layout, consumers, *, static_svd_only=False):
         return plan_so_bond(nmat=NMAT, nvol=self.fx.nvol, B=self.geom.B, nd=self.fx.nd,
                             consumers=consumers, caps=NOCAP, layout=layout,
+                            static_svd_only=static_svd_only,
                             layout_reason=self.reason if layout == "sz_packed" else None)
 
-    def run(self, layout, plan):
-        """Vertex, static bubble, dressing (a batch of one) and the two
-        parts, every intermediate kept alive to the end."""
+    def dress_inputs(self, layout, plan):
+        """Vertex, static bubble and its one-frequency batch view."""
         fx, shape = self.fx, self.fx.spatial_shape
         gamma = so_bond_vertex(self.compiled, self.topo, shape, plan=plan)
         if layout == "dense":
@@ -107,11 +109,20 @@ class _Chain:
         so_bond_bubble(self.green, None, fx.beta, self.topo, shape, plan=plan, freq="static",
                        sink=chibar)
         if layout == "dense":
-            chi = so_bond_dress(chibar[None], gamma, plan=plan, l0=NMAT // 2,
-                                spatial_shape=shape)[0]
+            batch = chibar[None]
         else:
             batch = PackedArrays(self.sm, tuple(b[None] for b in chibar.blocks))
-            chi = so_bond_dress(batch, gamma, plan=plan, l0=NMAT // 2, spatial_shape=shape)
+        return gamma, chibar, batch
+
+    def run(self, layout, plan):
+        """Vertex, static bubble, dressing (a batch of one) and the two
+        parts, every intermediate kept alive to the end."""
+        gamma, chibar, batch = self.dress_inputs(layout, plan)
+        chi = so_bond_dress(batch, gamma, plan=plan, l0=NMAT // 2,
+                            spatial_shape=self.fx.spatial_shape)
+        if layout == "dense":
+            chi = chi[0]
+        else:
             chi = PackedArrays(self.sm, tuple(b[0] for b in chi.blocks))
         parts = so_bond_pairing_vertex_parts(gamma, chi, self.geom, plan=plan)
         return gamma, chibar, chi, parts
@@ -146,6 +157,63 @@ class TestStaticChainMemory(unittest.TestCase):
 
     def test_packed_below_dense(self):
         self.assertLess(self.peaks["sz_packed"], self.peaks["dense"])
+
+
+class TestDressingMemory(unittest.TestCase):
+    """Charge only the dressing and its returned array to dress_batch (#315).
+
+    The default plan admits both guards. The interval guard forms an inverse
+    and residual, so measuring only the default host SVD misses its peak.
+    """
+
+    def test_dress_batch(self):
+        chain = _Chain()  # two orbitals, ND = 80, 15 momenta
+        for layout in ("dense", "sz_packed"):
+            general = chain.plan(layout, ("chi_static",))
+            svd = chain.plan(layout, ("chi_static",), static_svd_only=True)
+            self.assertLess(svd.peak_host, general.peak_host)
+            gamma, _, batch = chain.dress_inputs(layout, general)
+            results = {}
+            for method in ("auto", "interval"):
+                plan = svd if method == "auto" else general
+                row = next(b for phase, name, b in plan.rows
+                           if (phase, name) == ("chi_static", "dress_batch"))
+                stats = {}
+                results[method], peak = _trace(lambda: so_bond_dress(
+                    batch, gamma, plan=plan, l0=NMAT // 2,
+                    spatial_shape=chain.fx.spatial_shape,
+                    guard_method=method, stats=stats))
+                with self.subTest(layout=layout, guard=method):
+                    self.assertEqual(stats["guard_blocks"], chain.fx.nvol)
+                    _log_ratio("dressing, {} {}".format(layout, method), peak, row)
+                    self.assertLessEqual(peak, row)
+            a, b = results["auto"], results["interval"]
+            if layout == "dense":
+                np.testing.assert_allclose(a, b, rtol=1e-12, atol=1e-12)
+            else:
+                for x, y in zip(a.blocks, b.blocks):
+                    np.testing.assert_allclose(x, y, rtol=1e-12, atol=1e-12)
+            with self.assertRaisesRegex(ValueError, "static_svd_only"):
+                so_bond_dress(batch, gamma, plan=svd, l0=NMAT // 2,
+                              spatial_shape=chain.fx.spatial_shape, guard_method="interval")
+
+    def test_static_svd_cap(self):
+        kw = dict(nmat=4, nvol=256, B=5, nd=4, consumers=("pairing_static",))
+        plan = plan_so_bond(**kw, caps=NOCAP, static_svd_only=True)
+        self.assertEqual(plan.peak_host, 1.25 * plan.phase_total(plan.peak_phase))
+        cap = SOBondCaps(plan.peak_host, plan.peak_host / 2**30, None)
+        plan_so_bond(**kw, caps=cap, static_svd_only=True)
+        with self.assertRaisesRegex(ValueError, "cap"):
+            plan_so_bond(**kw, caps=cap)
+        with self.assertRaisesRegex(ValueError, "cap"):
+            plan_so_bond(**kw, caps=cap._replace(host_bytes=cap.host_bytes - 1),
+                         static_svd_only=True)
+        with self.assertRaisesRegex(ValueError, "static_svd_only"):
+            plan_so_bond(**kw, caps=NOCAP, static_svd_only="false")
+        for consumer in ("flex_scf", "chi_dynamic"):
+            with self.assertRaisesRegex(ValueError, "static_svd_only"):
+                plan_so_bond(**dict(kw, consumers=(consumer,)), caps=NOCAP,
+                             static_svd_only=True)
 
 
 class TestStoreRow(unittest.TestCase):

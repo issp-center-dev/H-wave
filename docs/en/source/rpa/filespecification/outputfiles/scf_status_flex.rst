@@ -178,6 +178,16 @@ steps** in which all three residuals are below ``eps``. The status file
 records the outcome (``converged``), not this count, so a run that stops at
 ``IterationMax`` with ``residual < eps`` can still be ``converged = false``:
 this is valid, and the file is not inconsistent.
+
+**With** ``flex_stoner_cap``, a step on a scaled interaction does not count as
+converged in either kind of run. A run whose self-energy settles on one stops
+there, with ``residual < eps``, ``converged = false``, usually fewer than
+``iteration_max`` iterations and an empty ``note``; the log has a WARNING with
+the reason. None of its results should be used (``sigma`` and
+``green`` belong to the scaled interaction, and the susceptibilities are past
+the RPA pole), so test ``converged``, not ``residual``; see ``flex_stoner_cap`` in
+:ref:`Ch:Config_rpa` for what to try next.
+
 On the IR basis (``matsubara_basis = "ir"``) the three residuals are taken
 over the sparse IR nodes, which count evenly, instead of the ``Nmat``
 uniform frequencies, so the same ``eps`` is not the same criterion as on
@@ -223,6 +233,10 @@ frequencies, a ``coeff_tail`` other than ``0.0`` (the default) or ``1.0`` can
 make the solution itself non-causal; the remedy is then one of these two
 values.
 
+If the first iterations pass the RPA pole (a Stoner factor of 1 or larger in
+the log), ``flex_stoner_cap = 0.98`` keeps them below it and usually leads directly
+to the causal solution; it is no guarantee either.
+
 On the IR basis the value is taken on the sampling nodes, where the
 self-energy is computed, and not on the uniform grid of ``sigma.npz``. The
 static (Hartree-Fock) part of the self-energy is Hermitian and does not
@@ -241,7 +255,7 @@ Invariants
 -  If ``converged = true``, then ``iterations`` > 0 and ``residual`` <
    ``eps``. The converse does not hold for the runs with
    ``flex_hartree_fock`` or ``longitudinal_bond_channels`` (three
-   consecutive steps are needed).
+   consecutive steps are needed), nor for the runs with ``flex_stoner_cap``.
 
 -  If ``iterations = 0``, then ``converged = false`` and ``residual = nan``,
    and the line ``sigma_max_im_eigenvalue`` is absent. Otherwise its value,

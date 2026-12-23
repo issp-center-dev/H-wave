@@ -1627,15 +1627,16 @@ def shell_rows(compiled, topo, cell):
 #: layout: (layout, title, rows of (host memory in GiB, cases)), a case
 #: (norb_phys, B, L, Nmat, estimated peak in GiB) on an L x L grid: the
 #: largest power-of-two Nmat whose estimated peak (static_so_bond_rows and
-#: plan_so_bond, solver_mode "eigenvalue", num_eigenvalues 10, max_iter 1000,
-#: spectral_shift unset) fits the default cap, 0.8 x the host memory
+#: plan_so_bond with static_svd_only, solver_mode "eigenvalue",
+#: num_eigenvalues 10, max_iter 1000, spectral_shift unset) fits the default
+#: cap, 0.8 x the host memory
 _ENVELOPE = (
     ("sz_packed", "S_z-packed layout (S_z-conserving input: Zeeman, no SOC, no PairLift)", (
-        (64, ((1, 9, 64, 16384, 40.6), (2, 9, 32, 16384, 42.2), (2, 5, 64, 4096, 42.8))),
-        (256, ((1, 9, 64, 65536, 160.6), (2, 9, 32, 65536, 162.2), (2, 5, 64, 16384, 162.8))))),
+        (64, ((1, 9, 64, 16384, 40.4), (2, 9, 32, 16384, 41.8), (2, 5, 64, 4096, 42.2))),
+        (256, ((1, 9, 64, 65536, 160.4), (2, 9, 32, 65536, 161.8), (2, 5, 64, 16384, 162.2))))),
     ("dense", "dense layout (S_z broken by SOC or PairLift)", (
-        (64, ((1, 9, 64, 16384, 41.3), (2, 9, 32, 16384, 45.2), (2, 5, 64, 4096, 46.4))),
-        (256, ((1, 9, 64, 65536, 161.3), (2, 9, 32, 65536, 165.2), (2, 5, 64, 16384, 166.4))))),
+        (64, ((1, 9, 64, 16384, 41.0), (2, 9, 32, 16384, 44.0), (2, 5, 64, 4096, 45.0))),
+        (256, ((1, 9, 64, 65536, 161.0), (2, 9, 32, 65536, 164.0), (2, 5, 64, 16384, 165.0))))),
 )
 _ENVELOPE_PATH = "hwave_sc static, CPU"
 _ENVELOPE_NOTE = ("  (the largest power-of-two Nmat whose estimated peak fits the default cap, "
@@ -1732,6 +1733,8 @@ class SOBondPlan:
         The largest batch the dressing (and the W conversion) may take: 1
         when the closed consumer set has neither ``chi_dynamic`` nor
         ``flex_scf``, ``nb`` otherwise.
+    static_svd_only : bool
+        Whether dressing is restricted to the static NumPy SVD path.
     consumers : tuple of str
         The transitively closed consumer set, canonical order.
     placement, layout, layout_reason, kernel_residency : str
@@ -1804,6 +1807,7 @@ class SOBondPlan:
     compute: str = "host"
     device_rows: tuple = ()
     peak_device_phase: str = ""
+    static_svd_only: bool = False
 
     def phase_total(self, phase):
         """The bytes alive in ``phase`` without the 1.25 margin: the resident
@@ -1990,8 +1994,25 @@ def _pair_block_bytes(nmat, nvol, P):
                             + bubble.BOND_BUBBLE_N2_BUFFERS * nmat * P + 8 * P)
 
 
+def _static_svd_bytes(nvol, ND, S):
+    """Host dressing of a single frequency, with the SVD guard (#315).
+
+    Charge four batches: denominator, result, a solve temporary (packed
+    solves copy into the result sector by sector) and a spare for copies.
+    Allow four individual dense matrices for the per-block linear algebra,
+    the singular values and score vectors (complex entry sizes), and
+    256 KiB for NumPy iterator buffers and Python overhead. Retain the
+    original seven batches where that estimate is smaller. The caller's
+    1.25 margin still applies. The interval guard forms an inverse and
+    residual and cannot use this estimate.
+    """
+    full = _ENTRY * nvol * S
+    work = _ENTRY * (4 * ND**2 + nvol * (ND + 8)) + 256 * 1024
+    return min(7 * full, 4 * full + work)
+
+
 def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layout="dense",
-               vertex_batch=False, w_in_place=True):
+               vertex_batch=False, w_in_place=True, static_svd_only=False):
     """The row table: ``(phase, name, bytes)``, one entry per logical
     allocation, ``"resident"`` first, then each closed consumer's phase.
 
@@ -2006,6 +2027,8 @@ def _plan_rows(consumers, *, nmat, nvol, nd, ND, dress_capacity, keep_chi, layou
     pair_block = _pair_block_bytes(nmat, nvol, P)
     static_pair_block = bubble.static_bond_workspace_bytes(nmat, nvol, P)
     dress = 7 * _ENTRY * dress_capacity * nvol * S
+    if static_svd_only:
+        dress = _static_svd_bytes(nvol, ND, S)
     rows = [("resident", "gamma_b", full)]
     if "chi_static" in consumers:
         rows += [("chi_static", "chibar_static", full),
@@ -2205,7 +2228,7 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
                  shell_rows=(), max_shells_key=None, envelope="", extra_rows=(),
                  w_in_place=None, resident_rows=(), remedy_note=None, archive_remedy=None,
                  log_summary=True, compute="host", device_resident_rows=(),
-                 device_extra_rows=(), device_guard=True):
+                 device_extra_rows=(), device_guard=True, static_svd_only=False):
     """The admission plan of the spin-orbital bond helpers.
 
     Parameters
@@ -2302,6 +2325,10 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         ``guard_exact_gather``). ``False``: the guard's exact gather runs
         on the host; the host keeps ``guard_exact_gather`` and the device
         ``guard_workspace`` rows are 0.
+    static_svd_only : bool
+        Restrict :func:`so_bond_dress` to the NumPy SVD path for a static
+        plan, allowing the smaller dressing row of :func:`_static_svd_bytes`.
+        The default admits the interval guard as well.
 
     Device compute charges the host exactly for the host residency of the
     run in its placement: the host plan's rows without the arrays the run
@@ -2332,7 +2359,8 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     output and its temporary, ``chi_static``; ``chi_dynamic``: the store
     slot ``chibar = 16 nmat nvol ND^2`` (and ``chi`` with ``keep_chi``);
     ``dress_batch = 7 * 16 dress_capacity nvol ND^2`` in every phase that
-    dresses; ``pairing_static``: the static bubble output and its temporary,
+    dresses (with ``static_svd_only``, at most this much);
+    ``pairing_static``: the static bubble output and its temporary,
     the pair block, ``chi_static``, the dressing, ``v_bare``, ``v_fluct``
     (``16 nvol ND^2`` each) and ``pairing_q_workspace = 2 * 16 ND^2``;
     ``flex_scf``: the resident store slot ``chibar = 16 nmat nvol ND^2``
@@ -2428,6 +2456,10 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         raise ValueError("plan_so_bond: w_in_place must be None, True or False, got {!r}"
                          .format(w_in_place))
     flex = "flex_scf" in closed
+    if not isinstance(static_svd_only, (bool, np.bool_)):
+        raise ValueError("plan_so_bond: static_svd_only must be a bool")
+    if static_svd_only and (flex or "chi_dynamic" in closed or "chi_static" not in closed):
+        raise ValueError("plan_so_bond: static_svd_only requires a static dressing plan")
     if flex and "chi_dynamic" in closed:
         raise ValueError("plan_so_bond: the consumer flex_scf cannot be combined with "
                          "chi_dynamic (both own the store slot chibar)")
@@ -2454,7 +2486,8 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     keep_chi, write_chibar = bool(keep_chi), bool(write_chibar)
     rows = _plan_rows(closed, nmat=nmat, nvol=nvol, nd=nd, ND=ND,
                       dress_capacity=dress_capacity, keep_chi=keep_chi, layout=layout,
-                      vertex_batch=vertex_batch, w_in_place=w_in_place)
+                      vertex_batch=vertex_batch, w_in_place=w_in_place,
+                      static_svd_only=static_svd_only)
     S = _layout_entries(layout, B, nd)
     if on_device:
         rows = _device_host_rows(rows, nmat=nmat, nvol=nvol, S=S,
@@ -2568,7 +2601,7 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
         peak_device=peak_device, cap_host=None if cap is None else float(cap),
         cap_host_raw=caps.host_raw, cap_device=caps.device_bytes, reason=reason,
         peak_phase=phase, compute=compute, device_rows=device_rows,
-        peak_device_phase=device_phase)
+        peak_device_phase=device_phase, static_svd_only=bool(static_svd_only))
 
 
 def _resident_rows(resident_rows, others, *, device=False):
@@ -4627,7 +4660,10 @@ def so_bond_dress(X, gamma_b, *, plan, l0, spatial_shape, cond_tol=bond_channels
     q`` on the full grid (``dress_batch``), packed ``(l - l0) * nvol + q``
     within the batch. ``stats`` (a dict, optional) accumulates
     ``guard_exact_blocks`` and ``guard_blocks`` as ``dress_batch`` does.
-    With the defaults on numpy the host computation is unchanged.
+    A ``static_svd_only`` plan requires NumPy and the SVD method (including
+    ``"auto"`` resolving to ``"svd"``). As usual, ``cond_tol=None`` skips
+    the conditioning check. With the defaults on numpy the host
+    computation is unchanged.
 
     ``diagnostics`` (a dict, optional) receives ``cond_min``, the guard
     score (``None`` without a guard; a ``GuardBracket`` when the interval
@@ -4669,6 +4705,10 @@ def _dress_impl(X, gamma_b, *, plan, l0, spatial_shape, cond_tol, diagnostics,
                          "arrays")
     xp = X.xp if layout == "sz_packed" else _bk.array_module_of(X)
     xp_g = gamma_b.xp if layout == "sz_packed" else _bk.array_module_of(gamma_b)
+    if plan.static_svd_only and (
+            xp is not np or xp_g is not np or
+            bond_channels._resolve_guard_method(guard_method, xp, np.complex128) != "svd"):
+        raise ValueError("so_bond_dress: static_svd_only requires the NumPy SVD guard")
     if xp_g is not xp:
         raise ValueError("so_bond_dress: gamma_b is on the array module {}, X on {}".format(
             _module_name(xp_g), _module_name(xp)))

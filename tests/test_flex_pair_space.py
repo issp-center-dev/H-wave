@@ -646,6 +646,7 @@ class TestPoleIndicatorOnPairSpace:
         c = (scale * np.eye(n)[None]).astype(complex)
         w = np.broadcast_to(np.eye(n), (nvol, n, n))
         fake._stoner_inputs = (c, (("spin", w),), (4, 1, 1), True)
+        fake._stoner_scale = 1.0
         FLEX._check_final_onsite_pole(fake)
         assert fake._onsite_pole.indicators["spin"][0] == 0.0
         assert not fake._onsite_pole.past

@@ -12,16 +12,18 @@ import numpy as np
 from scipy import optimize
 
 from hwave.solver.rpa import RPA
-from hwave.solver.rpa import _masked_fermi_delta_n, _polish_mu_root
+from hwave.solver.hartree_fock import (
+    masked_fermi_delta_n as _masked_fermi_delta_n,
+    polish_mu_root as _polish_mu_root)
 
 
 def _masked_fermi_count(w, T, mu, ene_cutoff):
     """Reference reimplementation of _find_mu's counter for asserting
     residuals (same masked arithmetic, independent code)."""
     x = (np.asarray(w).ravel() - mu) / T
-    mask = x < ene_cutoff
-    x1 = np.where(mask, x, 0.0)
-    f = np.where(mask, 1.0 / (1.0 + np.exp(x1)), 0.0)
+    beyond = x > ene_cutoff
+    x1 = np.where(beyond, 0.0, x)
+    f = np.where(beyond, 0.0, 1.0 / (1.0 + np.exp(x1)))
     return float(np.sum(f))
 
 

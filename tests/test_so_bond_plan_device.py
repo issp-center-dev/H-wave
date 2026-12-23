@@ -35,8 +35,9 @@ from tests import test_so_bond_plan_flex as PF
 E = 16
 NOCAP = SOBondCaps(None, None, None)
 _PACKED = "so bond layout: sz_packed (S_z conserved)"
-#: sha256 over the 446 host cases of caa18cd7 with the static update of #314.
-_HOST_TOTAL = "e623acaee0759d02e231720372130f59dd82d1db1c3776be64d8e3ae86d732f1"
+#: sha256 over the 446 host cases of caa18cd7 with the static update of #314 and
+#: the refusal text of the smaller static dressing row (four work arrays).
+_HOST_TOTAL = "5f1fb659a6c2898c57814004255150a79e95713e235aa775c1e63dbcf31552ba"
 #: the (nmat, nvol, B, nd, nb, layout) of the row-formula cases
 _CASES = ((8, 16, 3, 2, 4, "dense"), (8, 16, 3, 2, 4, "sz_packed"),
           (32, 64, 5, 4, 8, "sz_packed"), (32, 64, 5, 4, 1, "sz_packed"),

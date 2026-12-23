@@ -1,3 +1,8 @@
+"""Plot the one-orbital RPA sample on its 32 x 32 mesh with Nmat = 1024.
+
+The indices 0 and 1 below label up and down spin of the same orbital.
+"""
+
 import os, sys
 import numpy as np
 import itertools

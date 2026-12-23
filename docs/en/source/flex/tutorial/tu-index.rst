@@ -3646,6 +3646,17 @@ Results
 Plotting
 ----------------------------
 
+Run the scripts with H-wave and Matplotlib installed. The sample
+inputs write both channel files, ``chiq_s.npz`` and ``chiq_c.npz``.
+For the spin-free FLEX examples, the plots and peak values use
+:func:`~hwave.results.read_spin_charge` at zero bosonic frequency.
+In the general layout the scalar spin response is
+:math:`\sum_{a,b}\chi^s_{aa,bb}`, including terms with :math:`a\ne b`.
+For compact general archives, the reader locates the density pairs
+``(a, a)`` and ``(b, b)`` using ``pair_index`` and computes the same sum.
+In the reduced layout, sum the entire up-up block only. The down-down
+block is an identical copy. The same convention applies to charge.
+
 The figures above can be reproduced using the plotting script:
 
 .. code-block:: bash
@@ -3986,6 +3997,16 @@ The FLEX solver accepts the following parameters in the
      - History depth :math:`m` of the Anderson acceleration. Memory grows by
        :math:`2m` sigma-sized arrays (kept on the device under GPU
        execution).
+   * - ``flex_stoner_cap``
+     - float
+     - (not set)
+     - Strictly between 0 and 1. While the Stoner factor :math:`\lambda` of an
+       iteration is 1 or larger, scales the interaction in the RPA ladders by
+       ``flex_stoner_cap``\ :math:`/\lambda`; convergence is accepted only with
+       the full interaction. Speeds up runs whose first iterations pass the
+       RPA pole and helps them reach the causal solution. ``0.98`` is a good
+       first choice. Not supported with ``longitudinal_bond_channels``. See
+       :ref:`Ch:Config_rpa` for runs that do not converge with it.
    * - ``flex_sigma_hermitian_projection``
      - bool
      - true
@@ -4507,11 +4528,10 @@ closes on the set :math:`P` of same-site pairs, and FLEX solves on
    - set ``[file.output] chi_full = true`` to keep writing the 6-axis
      files. It changes only the files written: the FLEX run itself (its
      self-energy, Green function and every printed result) is the same;
-   - or read the archives with ``hwave.results.read_spin_charge``, which
-     handles every layout;
-   - or extract the density block :math:`\chi_{(a,a),(b,b)}` with
-     ``pair_index``, as below (the sample scripts ``plot_results.py`` do
-     this).
+   - or use ``hwave.results.read_spin_charge``, as the sample scripts
+     ``plot_results.py`` do. This reader handles every layout.
+   - To work directly with the archive, extract the density block
+     :math:`\chi_{(a,a),(b,b)}` with ``pair_index`` as below.
 
    .. code-block:: python
 
