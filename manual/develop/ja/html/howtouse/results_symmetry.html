@@ -378,9 +378,9 @@ E1）の重みです。 <span class="math notranslate nohighlight">\(N_z &gt; 1\
 <span class="math notranslate nohighlight">\(\sin k_z\)</span> は A1 で奇（三重項として整合）です。一重項・三重項以外のペアリングの型と、
 <code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> が <code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code> でない動的なギャップでは None で、
 <code class="docutils literal notranslate"><span class="pre">meta[&quot;parity_note&quot;]</span></code> が付きます。</p></li>
-<li><p><strong>収束。</strong> <code class="docutils literal notranslate"><span class="pre">converged</span></code> はギャップのものです。収束していないギャップは固有ベクトル
-ではありません（べき乗反復の最後の反復、または動的な固有値ソルバーで保証された
-チャネルの主固有値が無い場合のベクトル）。その注記が <code class="docutils literal notranslate"><span class="pre">meta[&quot;notes&quot;]</span></code> にあります。</p></li>
+<li><p><strong>収束。</strong> <code class="docutils literal notranslate"><span class="pre">converged</span></code> はギャップのものです。収束していないギャップはチャネルの
+固有ベクトルではありません（べき乗反復の最後の反復、または動的ソルバーで
+チャネルに属すると確認できなかった状態）。その注記が <code class="docutils literal notranslate"><span class="pre">meta[&quot;notes&quot;]</span></code> にあります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sources</span></code> はギャップのファイル、続いて Geometry ファイルを挙げます。</p></li>
 </ul>
 </section>

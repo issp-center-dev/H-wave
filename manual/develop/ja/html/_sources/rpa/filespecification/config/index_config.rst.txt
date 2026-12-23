@@ -1247,7 +1247,10 @@ TOML形式
 支配的固有値を持ち、シフトなしのべき乗反復を破綻させるため）。収束しない
 べき乗反復（\ ``solver_mode = "iteration"``\ 、オプトイン）は\ ``eigen_converged = false``\ と
 固有値\ ``NaN``\ を記録します（Eliashberg チュートリアルの「固有値ソルバーの
-収束」節を参照）。その場合も FLEX の実行自体は正常に終了します。
+収束」節を参照）。べき乗反復が指定チャネルの外の状態に収束した場合、固有値の
+求解が失敗した場合、計算した\ ``num_eigenvalues``\ 個の状態のどれもチャネルに
+属さない場合（\ ``sector_selection = none``\ 。\ ``num_eigenvalues``\ を増やして
+ください）も同じ記録になります。いずれの場合も FLEX の実行自体は正常に終了します。
 ``eigenvalue_bond_<type>.dat``\ ではこの行は\ ``# eigen_converged=<true|false>``
 （空白なし。静的な\ ``eigenvalue.dat``\ は\ ``# eigen_converged = ...``\ ）と書かれる
 ので、空白に寛容な方法で判定してください。\ ``pairing_type``

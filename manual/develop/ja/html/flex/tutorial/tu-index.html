@@ -698,7 +698,7 @@ spinful チャネルは<span class="math notranslate nohighlight">\(\mathrm{eig}
 </div>
 </li>
 <li><p><strong>拒否はせず、数値も変わりません。</strong> ペアリング固有値<span class="math notranslate nohighlight">\(\lambda\)</span>はそのまま報告され、
-<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>は固有値ソルバの収束という意味を保ち、<code class="docutils literal notranslate"><span class="pre">flex_guard_policy</span></code>は関与しません。
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>はチャネルの固有値が求まったかどうかだけを示し、<code class="docutils literal notranslate"><span class="pre">flex_guard_policy</span></code>は関与しません。
 あるチャネルの指標が計算できない場合（入力が有限でない、固有値計算の失敗、またはアーカイブで
 逆変換の特異点<span class="math notranslate nohighlight">\(\mu = -1\)</span>にある固有値）は、WARNING がそのことを述べます
 （<code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">could</span> <span class="pre">not</span> <span class="pre">be</span> <span class="pre">computed</span> <span class="pre">...</span></code>）。単独の WARNING として、または別のチャネルが極を
@@ -3301,10 +3301,12 @@ IR の結果をそのまま信頼する前に、自分のモデルの<code class
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged=true</span></code>行（<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>キー）も確認してください（ここでは
 空白なしで書かれ、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の静的な<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>では空白ありで書かれる
 ので、空白に寛容な方法で比較してください）。
-<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>で収束しないべき乗反復は、固有値の代わりに
+<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>で収束しないべき乗反復や、チャネル外の状態に収束したべき乗反復は、固有値の代わりに
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>と<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>を書き出します。実行内ペアリングの既定
-<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code>が<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告するのは、密行列フォールバックには
-大きすぎる演算子で実部最大の求解に失敗したときだけです。
+<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code>が<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告するのは次の 2 つの場合です。
+密行列フォールバックには大きすぎる演算子で実部最大の求解に失敗したときと、計算した
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>個の状態のどれもチャネルに属さないとき（<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span>
+<span class="pre">&quot;none&quot;</span></code>。<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を増やしてください。<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照）です。
 以前の版で当時の実行内既定（<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>）を使い、ログに
 <code class="docutils literal notranslate"><span class="pre">Failed</span> <span class="pre">to</span> <span class="pre">converge</span></code>が出ていた結果は、斥力的オンサイトモードの符号なし2周期値
 <span class="math notranslate nohighlight">\(|\lambda_-|(1-\alpha)/(1+\alpha)\)</span>を報告しているため、再計算してください。</p>

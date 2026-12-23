@@ -771,8 +771,8 @@ temperature:</p>
 </div>
 </li>
 <li><p><strong>Nothing is refused and no number changes.</strong> The pairing eigenvalue
-<span class="math notranslate nohighlight">\(\lambda\)</span> is still reported, <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> keeps its meaning
-of eigen-solver convergence, and <code class="docutils literal notranslate"><span class="pre">flex_guard_policy</span></code> is not involved.
+<span class="math notranslate nohighlight">\(\lambda\)</span> is still reported, <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> still says only
+whether an eigenvalue of the channel was determined, and <code class="docutils literal notranslate"><span class="pre">flex_guard_policy</span></code> is not involved.
 Should the indicator of a channel not be computable (a non-finite input,
 a failed eigenvalue solve, or, for an archive, an eigenvalue at the
 inversion’s singular point <span class="math notranslate nohighlight">\(\mu = -1\)</span>), the WARNING says so
@@ -3564,11 +3564,14 @@ header line (or the <code class="docutils literal notranslate"><span class="pre"
 number – and the <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged=true</span></code> line (<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> key;
 written without spaces here, with spaces in the static <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> of
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, so compare it whitespace-tolerantly):
-with <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> a power iteration that does not converge
-writes <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> instead of an eigenvalue. The
-in-process default <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code> reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> only when
+with <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> a power iteration that does not converge,
+or that converges to a state outside the channel, writes <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> instead of an eigenvalue. The
+in-process default <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code> reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> in two cases:
 its largest-real-part solve fails on an operator too large for the dense
-fallback. Results of earlier versions that used the in-process default
+fallback, or none of the <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> computed states belongs to the
+channel (<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>; raise <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>, see
+<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>). Results of earlier versions that used the in-process default
 then (<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>) and logged <code class="docutils literal notranslate"><span class="pre">Failed</span> <span class="pre">to</span> <span class="pre">converge</span></code> reported the
 unsigned two-cycle value <span class="math notranslate nohighlight">\(|\lambda_-|(1-\alpha)/(1+\alpha)\)</span> of the
 repulsive on-site mode and should be recomputed.</p>

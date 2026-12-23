@@ -1454,8 +1454,11 @@ singlet kernel of a repulsive model has a negative dominant eigenvalue,
 which defeats an unshifted power iteration). A power iteration
 (<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>, opt-in) that does not converge records
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">NaN</span></code> for the eigenvalue (see the
-Eliashberg tutorial’s “Eigen-solver convergence” section); the FLEX run
-itself still exits normally. In <code class="docutils literal notranslate"><span class="pre">eigenvalue_bond_&lt;type&gt;.dat</span></code> the line is
+Eliashberg tutorial’s “Eigen-solver convergence” section). The same is
+recorded when it converges to a state outside the requested channel, when an
+eigenvalue solve fails, and when none of the <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> computed
+states belongs to the channel (<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">none</span></code>; increase
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>). The FLEX run itself still exits normally. In <code class="docutils literal notranslate"><span class="pre">eigenvalue_bond_&lt;type&gt;.dat</span></code> the line is
 written <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged=&lt;true|false&gt;</span></code> (no spaces; the static
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> uses <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">...</span></code>), so test it
 whitespace-tolerantly.

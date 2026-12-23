@@ -430,7 +430,8 @@ override the names of <code class="docutils literal notranslate"><span class="pr
 the returned gap’s four momentum/frequency parity-sector weights, their names,
 the sector the run selected in (<code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;combined_parity&quot;</span></code> or
 <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>: the sector the power iteration projected onto, or on the
-eigenvalue solver modes the stage the eigenpair reordering matched with), and
+eigenvalue solver modes <code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code> when a computed state belongs to the
+channel and <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> when none does), and
 the selection criterion that produced the reported leading eigenvalue
 (<code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code> = a symmetry-valid solve restricted to a conserved channel
 sector, the num_eigenvalues-independent criterion; <code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> = plain <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>
@@ -486,12 +487,10 @@ with the same text, in the npz key <code class="docutils literal notranslate"><s
 the seed-tracked branch, not necessarily the largest real part (see
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>). Both are written only when a finite
 channel-matched leader is reported, and never by other runs.
-The
-<code class="docutils literal notranslate"><span class="pre">match</span></code> column of
-the per-eigenvalue table is named after that same sector:
-<code class="docutils literal notranslate"><span class="pre">match(1=channel</span> <span class="pre">even-frequency</span> <span class="pre">sector)</span></code> or
-<code class="docutils literal notranslate"><span class="pre">match(1=combined-parity</span> <span class="pre">sector;</span> <span class="pre">no</span> <span class="pre">even-frequency</span> <span class="pre">eigenpair)</span></code>. When
-<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> is <code class="docutils literal notranslate"><span class="pre">none</span></code> (no eigenpair lay in either sector) the
+The <code class="docutils literal notranslate"><span class="pre">match(1=channel</span> <span class="pre">even-frequency</span> <span class="pre">sector)</span></code> column marks each pair
+with more than half of its total weight in the requested even-frequency
+channel with <code class="docutils literal notranslate"><span class="pre">1</span></code> (see <a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>).
+When no pair qualifies (<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> is <code class="docutils literal notranslate"><span class="pre">none</span></code>) the
 column keeps the historical label <code class="docutils literal notranslate"><span class="pre">match(1=channel-parity)</span></code> and every entry
 is <code class="docutils literal notranslate"><span class="pre">0</span></code>.</p>
 <p><strong>In-process entry</strong> (<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>). For
@@ -513,10 +512,12 @@ it did not: the pairing step still runs on a non-converged FLEX solve
 (the cost is sunk), and this label, together with
 <code class="docutils literal notranslate"><span class="pre">scf_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>, marks the result as a diagnostic of the SCF
 trajectory rather than a self-consistent pairing eigenvalue. Like every
-dynamic gap archive it also carries <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>: <code class="docutils literal notranslate"><span class="pre">False</span></code> when a
-power iteration (<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>) did not converge – the
-<code class="docutils literal notranslate"><span class="pre">eigenvalue</span></code> is then <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and <code class="docutils literal notranslate"><span class="pre">gap</span></code> is the last iterate, not an
-eigenvector.</p></li>
+dynamic gap archive it also carries <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>: <code class="docutils literal notranslate"><span class="pre">False</span></code> when no
+eigenvalue of the channel was determined, and <code class="docutils literal notranslate"><span class="pre">eigenvalue</span></code> is then <code class="docutils literal notranslate"><span class="pre">NaN</span></code>.
+Either the solve failed (for a power iteration, <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
+<span class="pre">&quot;iteration&quot;</span></code>, that did not converge, <code class="docutils literal notranslate"><span class="pre">gap</span></code> is the last iterate, not an
+eigenvector), or no computed state belongs to the channel (see
+<a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">gap_bond_&lt;type&gt;.dat</span></code> is the same single-frequency text slice as
 <code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_bond_&lt;type&gt;.dat</span></code> is the same format as <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>,

@@ -143,11 +143,13 @@ reported result is the leading eigenpair of the requested channel <em>parity</em
 seeded, and the eigenvalue analysis also reports opposite-parity solutions
 that are mathematically valid but unphysical for that channel. The trailing
 <code class="docutils literal notranslate"><span class="pre">match</span></code> column of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> is a dominance test, not an exact
-one: it is <code class="docutils literal notranslate"><span class="pre">1</span></code> when projecting the eigenvector onto the requested
-channel-parity sector retains at least 90% of its norm (physical), and <code class="docutils literal notranslate"><span class="pre">0</span></code>
-otherwise (spurious). If no computed eigenpair reaches that threshold, the
-solver warns and falls back to reporting the unmatched leading eigenpair –
-in that case also try increasing <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> or double-check
+one. In the static solver it is <code class="docutils literal notranslate"><span class="pre">1</span></code> when projecting the eigenvector onto
+the requested channel-parity sector retains at least 90% of its norm
+(physical), and <code class="docutils literal notranslate"><span class="pre">0</span></code> otherwise (spurious). In the dynamic solver it is <code class="docutils literal notranslate"><span class="pre">1</span></code>
+when more than half of the squared norm is in the channel’s even-frequency
+sector (see <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>). If no computed eigenpair passes the
+test, the solver warns and reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>;
+in that case try increasing <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> or double-check
 <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>. Inspect the reported gap function itself (<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code> /
 the figures in the tutorial) to identify which symmetry was actually
 obtained. See <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-eigenvalue-dat"><span class="std std-ref">eigenvalue.dat</span></a> for the file format and the parity
@@ -164,10 +166,10 @@ cold-started or under-converged FLEX self-energy at that rung rather than a
 warm-started, converged one (check the <code class="docutils literal notranslate"><span class="pre">flex_converged</span></code> column in the
 <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> summary, <a class="reference internal" href="../flex/tutorial/tu-index.html#flex-sigma-init"><span class="std std-ref">Warm-starting the SCF loop (sigma_init)</span></a>); a branch switch at an
 exceptional point, where the “leading” eigenpair silently changes symmetry
-between rungs (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>); a switch of the
-<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> column of the summary from <code class="docutils literal notranslate"><span class="pre">channel</span></code> to
-<code class="docutils literal notranslate"><span class="pre">combined_parity</span></code>, where the reported value is only a combined-parity
-match (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>); a rung past the static RPA pole, whose
+between rungs (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>); in summaries written by earlier
+versions, a switch of the <code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> column from <code class="docutils literal notranslate"><span class="pre">channel</span></code> to
+<code class="docutils literal notranslate"><span class="pre">combined_parity</span></code>, where the reported value may belong to an odd-frequency
+state (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>); a rung past the static RPA pole, whose
 <span class="math notranslate nohighlight">\(\lambda\)</span> describes no stable state (<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span> <span class="pre">=</span> <span class="pre">1</span></code> in the
 summary, <a class="reference internal" href="../flex/tutorial/tu-index.html#flex-onsite-rpa-pole"><span class="std std-ref">the final iterate past the pole</span></a>); and, on the IR path, an
 under-resolved <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> or FLEX <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-ir-en"><span class="std std-ref">IR-basis (sparse-ir) compression of the Matsubara axis</span></a>). Step

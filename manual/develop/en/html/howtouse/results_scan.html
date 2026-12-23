@@ -364,7 +364,8 @@ magnetic cell.</p></td>
 (<code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues(run).leading</span></code>): the largest real part
 in the configured sector. Defined by a top-level <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
 table (exact case) in any mode. NaN, with a <code class="docutils literal notranslate"><span class="pre">not_converged</span></code>
-warning, when the eigen-solver did not converge. A legacy file that
+warning, when the eigen-solver did not converge or no computed state
+belongs to the channel. A legacy file that
 records no convergence flag gives its value with no warning (only
 the <code class="docutils literal notranslate"><span class="pre">legacy</span></code> info).</p></td>
 </tr>
@@ -627,7 +628,8 @@ is None and <code class="docutils literal notranslate"><span class="pre">columns
 <td><p>warning</p></td>
 <td><p>kept</p></td>
 <td><p>The SCF of the row did not converge (see below). Also the
-eigen-solver of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> did not converge (<code class="docutils literal notranslate"><span class="pre">lambda</span></code> is NaN),
+eigen-solver of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> did not converge or found no state of
+the channel (<code class="docutils literal notranslate"><span class="pre">lambda</span></code> is NaN),
 and, as an info, the last SCF residual was not finite
 (<code class="docutils literal notranslate"><span class="pre">scf_residual</span></code> is NaN).</p></td>
 </tr>

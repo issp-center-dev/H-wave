@@ -347,7 +347,8 @@ None を返してください。</p></li>
 <td><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> の最大固有値（ <code class="docutils literal notranslate"><span class="pre">read_pairing_eigenvalues(run).leading</span></code>）。
 設定したセクターで実部が最大のものです。モードによらず、最上位の
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> テーブル（大文字小文字を区別）があれば定義されます。
-固有値ソルバーが収束しなかった場合は NaN で、 <code class="docutils literal notranslate"><span class="pre">not_converged</span></code> の警告が
+固有値ソルバーが収束しなかった場合や、計算した状態のどれもチャネルに
+属さない場合は NaN で、 <code class="docutils literal notranslate"><span class="pre">not_converged</span></code> の警告が
 付きます。収束のフラグを記録していない古い形式のファイルでは、値は警告
 なしで返ります（ <code class="docutils literal notranslate"><span class="pre">legacy</span></code> の情報だけが付きます）。</p></td>
 </tr>
@@ -600,7 +601,8 @@ None）です。 <code class="docutils literal notranslate"><span class="pre">co
 <td><p>warning</p></td>
 <td><p>保持</p></td>
 <td><p>その行の SCF が収束しなかった（後述）。また <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> の固有値
-ソルバーが収束しなかった（ <code class="docutils literal notranslate"><span class="pre">lambda</span></code> は NaN）。info として: 最後の SCF の
+ソルバーが収束しなかった、またはチャネルの状態が得られなかった
+（ <code class="docutils literal notranslate"><span class="pre">lambda</span></code> は NaN）。info として: 最後の SCF の
 残差が有限でなかった（ <code class="docutils literal notranslate"><span class="pre">scf_residual</span></code> は NaN）。</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">instability</span></code></p></td>

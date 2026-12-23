@@ -356,8 +356,8 @@ shift and only slows the run (about twice as many steps at
 <code class="docutils literal notranslate"><span class="pre">alpha</span> <span class="pre">=</span> <span class="pre">0.5</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">convergence_tol</span></code>: Convergence criterion on the gap function.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>: Number of eigenvalues to compute in eigenvalue mode.
-It controls only how many eigenvalues are listed, not which one is
-reported as leading. On the dynamic path, when the kernel conserves the
+Except for the last case below, it controls only how many eigenvalues are
+listed, not which one is reported as leading. On the dynamic path, when the kernel conserves the
 channel’s even-frequency sector, the leading eigenvalue is taken from a
 symmetry-valid solve restricted to that sector (see <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>
 below). On the static non-spin-orbital path, when the kernel commutes with
@@ -367,7 +367,9 @@ eigenpairs, which follow parity-reordered (channel parity first) and not
 merged – normally <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> of them, fewer when the operator
 dimension limits the count (at most the dimension minus 2), so the leader’s
 state may appear twice. In both cases the leading largest-real
-eigenvalue does not depend on <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>.</p></li>
+eigenvalue does not depend on <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>. When the kernel does
+not conserve the sector, the leader is chosen among the computed states, so
+too small a value can leave no state of the channel (<code class="docutils literal notranslate"><span class="pre">NaN</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code> (default), <code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>, or
 <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-gmres&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-bicgstab&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-lgmres&quot;</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code>: absolute tolerance, in energy units, of the
@@ -880,7 +882,8 @@ in-process <code class="docutils literal notranslate"><span class="pre">eigenval
 <li><p>the in-process FLEX pairing step: <code class="docutils literal notranslate"><span class="pre">pairing_&lt;type&gt;_eigen_converged</span></code>
 next to <code class="docutils literal notranslate"><span class="pre">pairing_&lt;type&gt;_eigenvalue</span></code>.</p></li>
 </ul>
-<p>A converged run records <code class="docutils literal notranslate"><span class="pre">true</span></code> in the same places. Because the static
+<p>A run that determined an eigenvalue of the channel records <code class="docutils literal notranslate"><span class="pre">true</span></code> in the
+same places. Because the static
 and dynamic text files differ in spacing, test the line with a
 whitespace-tolerant check: take the text after <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>, strip
 <code class="docutils literal notranslate"><span class="pre">=</span></code> and blanks, and compare with <code class="docutils literal notranslate"><span class="pre">true</span></code>/<code class="docutils literal notranslate"><span class="pre">false</span></code>.</p>
@@ -888,7 +891,7 @@ whitespace-tolerant check: take the text after <code class="docutils literal not
 <li><p><strong>What the WARNING and the written gap mean.</strong> The WARNING states why no
 value was reported, and a comment line in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> repeats it.
 The gap written with a <code class="docutils literal notranslate"><span class="pre">NaN</span></code> is the last iterate and <strong>not an
-eigenvector</strong>. When <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> ran out while the iterate was still
+eigenvector</strong> of the requested channel. When <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> ran out while the iterate was still
 converging, the WARNING gives the estimated number of steps needed (from
 the observed convergence rate); when it was not converging at all, it says
 so – a leading eigenvalue that is itself complex (a complex-conjugate
@@ -915,6 +918,10 @@ slower iteration when the leading eigenvalue is close to the next one
 compared with <span class="math notranslate nohighlight">\(\rho\)</span> (roughly
 <span class="math notranslate nohighlight">\((\lambda_1+\sigma)/(\lambda_1-\lambda_2)\,\ln(1/\mathrm{tol})\)</span> steps;
 <code class="docutils literal notranslate"><span class="pre">alpha</span></code> is not applied on top of a shift).</p>
+<p>In the dynamic solver a converged iteration also has to end in a state of the
+requested channel. When it converges to a state without more than half of its
+weight in the channel, the value is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>
+(see <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>).</p>
 <p><strong>What the power iteration guarantees.</strong> A value it reports with
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">true</span></code> is the largest real part of the kernel <em>within
 the symmetry sector of its initial gap</em>, to the stated tolerance – except
@@ -931,8 +938,8 @@ seeds a wrong value is rare and limited to a nearly degenerate pair or a
 slowly growing component – for example the second member of a nearly
 degenerate pair, within about <code class="docutils literal notranslate"><span class="pre">10</span> <span class="pre">*</span> <span class="pre">convergence_tol</span></code> of the leader.
 Whenever the iteration cannot certify its value by the rules above (exact
-eigenvector seed, no convergence by <code class="docutils literal notranslate"><span class="pre">max_iter</span></code>, failed residual check), it
-reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code>.</p>
+eigenvector seed, no convergence by <code class="docutils literal notranslate"><span class="pre">max_iter</span></code>, failed residual check, or in
+the dynamic solver a state outside the channel), it reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code>.</p>
 <p><strong>Iteration or eigenvalue solver?</strong> Use <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code> (the
 default) for production values of <span class="math notranslate nohighlight">\(\lambda\)</span> and for <span class="math notranslate nohighlight">\(T_c\)</span> scans
 (<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> requires it). It searches the whole spectrum. The power
@@ -1072,9 +1079,7 @@ eigenpair passed the requested channel match (<code class="docutils literal notr
 <span class="pre">&quot;none&quot;</span></code>). Such a run now reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>
 and <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;not-converged&quot;</span></code> (seeded or not), and
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> exits with status <code class="docutils literal notranslate"><span class="pre">3</span></code>. Increase
-<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>, or check that the kernel conserves the channel’s
-parity – more eigenvalues do not help a parity-mixing kernel (see
-<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>).</p>
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> or check <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code> (see <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>).</p>
 <p><strong>Seeded dynamic runs (issue #392).</strong> With <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span>
 <span class="pre">&quot;arnoldi&quot;</span></code> (the default) a <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> is now only the ARPACK
 start vector: the reported eigenvalue is always the largest real part,
@@ -1086,12 +1091,12 @@ positive channel eigenvalue existed. <strong>Rerun</strong> dynamic <code class=
 ladders computed before this fix, standalone seeded <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> dynamic
 runs made without a <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>, and unprojected dynamic runs
 labelled <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;LM&quot;</span></code> (seeded or not: the per-channel
-bound below can change their value). <code class="docutils literal notranslate"><span class="pre">--resume</span></code> is now
-refused for every sweep directory written before the fix (manifest
-version 3), FLEX-only and static sweeps included: start a fresh
-<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>, or drop <code class="docutils literal notranslate"><span class="pre">--resume</span></code> and set <code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span>
-<span class="pre">false</span></code>. To track one branch by its
-overlap with the seed, use a shift-invert method (see
+bound below can change their value). For sweeps that solve the dynamic
+Eliashberg equation (in-process pairing included) with manifests older
+than version 5, start in a fresh <code class="docutils literal notranslate"><span class="pre">output_dir</span></code> without
+<code class="docutils literal notranslate"><span class="pre">--resume</span></code> and with <code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">false</span></code>. Other
+static and FLEX-only sweeps older than version 4 cannot be resumed either.
+To track one branch by its overlap with the seed, use a shift-invert method (see
 <a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>). A seeded shift-invert run without a channel
 eigenpair now reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> as well. The spin-orbital dynamic solver’s
 <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code> no longer carries the <code class="docutils literal notranslate"><span class="pre">_seed_overlap</span></code> suffix.
@@ -1371,9 +1376,11 @@ mode writes:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">frequency</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue</span></code>: the leading <span class="math notranslate nohighlight">\(\lambda\)</span> (<code class="docutils literal notranslate"><span class="pre">NaN</span></code> when
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> is false).</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>: <code class="docutils literal notranslate"><span class="pre">True</span></code> when the eigen-solver converged; <code class="docutils literal notranslate"><span class="pre">False</span></code>
-when a power iteration did not (the eigenvalue is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and <code class="docutils literal notranslate"><span class="pre">gap</span></code> is
-the last iterate, not an eigenvector). See <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>: <code class="docutils literal notranslate"><span class="pre">True</span></code> when an eigenvalue of the channel was
+determined; <code class="docutils literal notranslate"><span class="pre">False</span></code> (the eigenvalue is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and <code class="docutils literal notranslate"><span class="pre">gap</span></code> is not an
+eigenvector of the channel) when the solve failed or no computed state
+belongs to the channel. See <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a> and
+<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">axis_order</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;(orb1,</span> <span class="pre">orb2,</span> <span class="pre">kx,</span> <span class="pre">ky,</span> <span class="pre">kz,</span> <span class="pre">iomega)&quot;</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">normalization</span></code>: the gauge convention – the gap is L2-normalized over
 all components and its largest-magnitude component is rotated
@@ -1388,10 +1395,9 @@ order: <code class="docutils literal notranslate"><span class="pre">&quot;even_k
 <code class="docutils literal notranslate"><span class="pre">&quot;odd_k_odd_w&quot;</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>: the sector this run selected in – <code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">&quot;combined_parity&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>. On the power-iteration path it is
-the sector the iterates were projected onto; on the eigenvalue solver
-modes it is the stage the eigenpair reordering matched with (the
-channel by construction for a projected solve, <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>),
-and therefore what the <code class="docutils literal notranslate"><span class="pre">match</span></code> column of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> means. See the same subsection.</p></li>
+the sector the iterates were projected onto. In eigenvalue solves it is
+<code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code> for a match and <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code> if no pair qualifies.
+See <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>: which selection criterion produced the reported
 leading eigenvalue – <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code> (a symmetry-valid solve restricted
 to a conserved channel sector, the num_eigenvalues-independent criterion),
@@ -1405,7 +1411,8 @@ path), <code class="docutils literal notranslate"><span class="pre">&quot;shift-
 <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> (no certified leader: a failed solve, or no
 computed eigenpair of the channel; the value is <code class="docutils literal notranslate"><span class="pre">NaN</span></code>). Also
 written as the <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code> header line of
-<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. A power iteration that converged to a state outside
+the channel is recorded as <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> too.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_seed_branch</span></code> (only in a seeded shift-invert run): a note
 that the reported eigenpair is the seed-tracked branch, not necessarily
 the largest real part; <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> carries the same note as a
@@ -1441,18 +1448,14 @@ requested pairing channel</strong>, not merely the algebraically largest eigenva
 Fermion antisymmetry fixes the combined parity of the gap under
 <span class="math notranslate nohighlight">\(\phi_{\alpha\beta}(\mathbf{k}, i\omega_n) \to
 \phi_{\beta\alpha}(-\mathbf{k}, -i\omega_n)\)</span>: even for <code class="docutils literal notranslate"><span class="pre">singlet</span></code> and odd for
-<code class="docutils literal notranslate"><span class="pre">triplet</span></code>. Within that constraint the solver selects the conventional
-<strong>even-frequency</strong> sector of the requested channel, as described in the next
-subsection. The Arnoldi eigenpairs are reordered so that the channel mode
-leads, and the per-eigenvalue table in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> carries a trailing
-<code class="docutils literal notranslate"><span class="pre">match</span></code> column like the static output (<code class="docutils literal notranslate"><span class="pre">1</span></code> in the matched sector, <code class="docutils literal notranslate"><span class="pre">0</span></code>
-outside it). That column is <strong>named after the sector that matched</strong> –
-<code class="docutils literal notranslate"><span class="pre">match(1=channel</span> <span class="pre">even-frequency</span> <span class="pre">sector)</span></code>, or
-<code class="docutils literal notranslate"><span class="pre">match(1=combined-parity</span> <span class="pre">sector;</span> <span class="pre">no</span> <span class="pre">even-frequency</span> <span class="pre">eigenpair)</span></code> when the
-fallback stage was used – so a <code class="docutils literal notranslate"><span class="pre">1</span></code> never has to be guessed at. If none of
-the <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> computed eigenpairs lies in either sector, the solver
-warns and reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> (see below);
-increase <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> or check <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code> in that case. The power-iteration path (<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
+<code class="docutils literal notranslate"><span class="pre">triplet</span></code>. The eigenvalue solver counts a state as a channel match only
+when <strong>more than half</strong> of its total gap weight lies in the requested
+even-frequency sector. The <code class="docutils literal notranslate"><span class="pre">match</span></code> column in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> marks
+each qualifying pair with <code class="docutils literal notranslate"><span class="pre">1</span></code>.
+If none of the <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> computed eigenpairs qualifies, the solver
+warns and reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> (see below).
+Increase <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> or check <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code> in that case.
+The power-iteration path (<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
 <span class="pre">&quot;iteration&quot;</span></code>) likewise projects every iterate onto the channel sector when the
 kernel preserves it, onto the wider combined-parity sector when it preserves
 only that, and not at all when it preserves neither (each fallback is warned
@@ -1461,8 +1464,8 @@ about). Both paths record what they used as <code class="docutils literal notran
 <section id="pairing-channels-of-the-dynamic-solver">
 <span id="sc-dynamic-channels"></span><h3>Pairing channels of the dynamic solver<a class="headerlink" href="#pairing-channels-of-the-dynamic-solver" title="Link to this heading">¶</a></h3>
 <p>The combined parity above is only the antisymmetry <em>constraint</em>; each of its
-two eigenspaces still contains two frequency parities. The channels the solver
-reports are the conventional <strong>even-frequency</strong> ones:</p>
+two eigenspaces still contains two frequency parities. The solver targets
+the conventional <strong>even-frequency</strong> channels.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">singlet</span></code>: even in <span class="math notranslate nohighlight">\(\mathbf{k}\)</span>, even in frequency;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">triplet</span></code>: odd in <span class="math notranslate nohighlight">\(\mathbf{k}\)</span>, even in frequency.</p></li>
@@ -1488,44 +1491,53 @@ are annihilated by both channel projectors.</p>
 <p>in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> (and in the bond entries’ <code class="docutils literal notranslate"><span class="pre">eigenvalue_bond_&lt;type&gt;.dat</span></code>).
 The solver logs the channel’s own weight at <code class="docutils literal notranslate"><span class="pre">INFO</span></code> and warns when it falls
 below <code class="docutils literal notranslate"><span class="pre">0.999</span></code> – the returned gap is then not a pure even-frequency state of
-the requested channel, and the weights say what it is instead.</p>
+the requested channel. Use the full-precision npz weights for components
+rounded in the text header. Even a weight just above one half
+qualifies, so a reported eigenvalue does not imply a pure state.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><strong>The channel projection is applied only where the kernel conserves the
-frequency parity</strong> – any single-orbital model, and multi-orbital models
-with the corresponding lattice and orbital symmetry. A general multi-orbital
-kernel conserves only the product of the two parities (the antisymmetry
-constraint), and projecting the power iteration onto the narrower
-even-frequency sector would then turn the eigenproblem into a restriction of
+frequency parity.</strong> Check the kernel symmetry even in a single-orbital
+model, where a complex hopping can mix the frequency sectors. If only
+the product of the two parities is conserved, projecting the iteration onto the
+narrower even-frequency sector would turn the eigenproblem into a restriction of
 itself, whose leading value is not an eigenvalue of the kernel. In that case
 the iteration projects onto the combined-parity sector instead, with a
-warning, so the reported <span class="math notranslate nohighlight">\(\lambda\)</span> is always a genuine eigenvalue and
+warning, so a reported <span class="math notranslate nohighlight">\(\lambda\)</span> is always a genuine eigenvalue and
 the sector weights show the composition of the gap that produced it. Which
 case applied is recorded per run as <code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>
 (<code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;combined_parity&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>) – an npz key and the
-<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection=...</span></code> header line of the eigenvalue file. On the
-eigenvalue solver family, when the kernel conserves the channel’s
-even-frequency sector the leading eigenpair comes from a solve restricted to
-that sector (<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;channel&quot;</span></code>, issue #202); otherwise the
-computed eigenpairs are ordered, preferring the channel’s even-frequency
-sector and falling back to its combined-parity sector only if no eigenpair
-lies in it. For the eigenvalue solver, <code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> records the
-stage that matched, which also labels the <code class="docutils literal notranslate"><span class="pre">match</span></code> column of
-<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. When no computed eigenpair passed the requested channel
-match, even-frequency or combined-parity (<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>),
-either all retained eigenpairs are of the other channel or the kernel
-mixes parity, and no channel-certified leader exists: the run reports
-<code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span>
-<span class="pre">&quot;not-converged&quot;</span></code> (whatever criterion the solve used; exit status <code class="docutils literal notranslate"><span class="pre">3</span></code>)
-and a WARNING naming the cause. Increase <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>, or check that the
-kernel conserves the channel’s parity (more eigenvalues do not help a
-parity-mixing kernel). A seeded run, <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> or shift-invert, is
-treated the same way: an uncertified value is never recorded as
-converged.</p>
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection=...</span></code> header line of the eigenvalue file.
+When the kernel conserves the channel’s even-frequency sector, <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>
+solves in that sector (<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;channel&quot;</span></code>, issue #202).</p>
+<p><strong>Channel eigenvalue (issue #404).</strong> For <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> the channel
+eigenvalue is the largest real part among states whose channel weight
+is strictly greater than 1/2. The weight is the squared norm of the
+channel projection divided by the squared norm of the whole gap.
+The channel sector is <code class="docutils literal notranslate"><span class="pre">even_k_even_w</span></code> for singlet and
+<code class="docutils literal notranslate"><span class="pre">odd_k_even_w</span></code> for triplet.
+A tie within roundoff fails. IR runs use the same uniform grid as the
+archived weights. A large odd-frequency partner with a tiny
+even-frequency component cannot lead the channel. This rule applies
+whether or not the kernel conserves the channel. Seeded shift-invert
+tracks a branch among matches (see <a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>).
+Power iteration still uses the projection described above, and its
+converged gap must fulfill the same condition. In the combined-parity
+sector it can converge to an odd-frequency state. The channel’s leader is
+then a smaller eigenvalue that the iteration cannot reach, so the solver
+warns and reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code>, <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;not-converged&quot;</span></code>. Use
+<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code> in that case.</p>
+<p>If no pair qualifies (<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>), seeded and unseeded
+runs warn and report <code class="docutils literal notranslate"><span class="pre">NaN</span></code>, <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;not-converged&quot;</span></code> (exit status <code class="docutils literal notranslate"><span class="pre">3</span></code>).
+This can occur with a short list, for example <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span> <span class="pre">=</span> <span class="pre">4</span></code>
+in the IR basis. Increase <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> and check <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>.
+A missing result does not establish the absence of pairing.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><strong>Leading eigenvalue independent of</strong> <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>. The plain
+<p><strong>How</strong> <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> <strong>affects the search.</strong> The plain
 <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> method asks ARPACK for the eigenvalues of largest <em>magnitude</em>
 (<code class="docutils literal notranslate"><span class="pre">which='LM'</span></code>), so a small positive (attractive) channel eigenvalue can be
 absent from a short list dominated by larger-real opposite-sector or repulsive
@@ -1557,22 +1569,21 @@ criterion was used is recorded as <code class="docutils literal notranslate"><sp
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>) – both as an npz key and as the
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code> header line of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. Setting
 <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> up front avoids the extra solve on the
-unprojected path. The reference
-for the leading positive eigenvalue is <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> (the
-self-consistent power iteration, with <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> when the
-kernel is repulsive-dominant): it converges to the mode of largest real part
-directly and does not depend on <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> at all.</p>
+unprojected path. Power iteration does not use <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>.
+When it projects onto a wider sector or not at all, it reports an
+eigenvalue only if the converged state has more than half of its weight
+in the channel, and <code class="docutils literal notranslate"><span class="pre">NaN</span></code> otherwise. Inspect the weights to see how
+pure that state is.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p><strong>Changed in this version.</strong> Earlier versions selected the eigenpair by the
-combined parity alone. A reported <code class="docutils literal notranslate"><span class="pre">triplet</span></code> could therefore be an
-odd-frequency (even <span class="math notranslate nohighlight">\(\mathbf{k}\)</span>, odd frequency) state, and – more
-rarely – a reported <code class="docutils literal notranslate"><span class="pre">singlet</span></code> an odd <span class="math notranslate nohighlight">\(\mathbf{k}\)</span>/odd-frequency
-one, since both carry the right combined parity. Triplet results of the
-dynamic solver obtained before this version should be recomputed; singlet
-runs whose gap already sits in the (even <span class="math notranslate nohighlight">\(\mathbf{k}\)</span>, even frequency)
-sector are numerically unchanged.</p>
+<p><strong>Recompute earlier dynamic triplet results.</strong> Versions that selected
+by combined parity alone could report an odd-frequency state with
+even momentum as <code class="docutils literal notranslate"><span class="pre">triplet</span></code>. More rarely, they could report an
+odd-momentum, odd-frequency state as <code class="docutils literal notranslate"><span class="pre">singlet</span></code>. Rerun earlier
+unprojected dynamic eigenvalue calculations in both channels (issue
+#404), and earlier dynamic power iterations whose <code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> is
+<code class="docutils literal notranslate"><span class="pre">combined_parity</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code>. Changing the listing length could change which sector led.</p>
 </div>
 </section>
 <section id="channel-decomposition-diagnostic">
@@ -1810,12 +1821,14 @@ ladder and a fingerprint of the shape/physics configuration
 (<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>/<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>/<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>/<code class="docutils literal notranslate"><span class="pre">filling</span></code>/<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>/interaction
 files/<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> frequency/pairing). Resuming against a different
 ladder or configuration <strong>fails fast</strong> rather than mixing incompatible
-results; a manifest whose schema version predates the current one (bumped
-by the #86 tail-correction, #133 Fourier-sign and #392 seed changes) is
-likewise refused, with a message naming the change – every older sweep,
-FLEX-only and static ones included. Start a fresh <code class="docutils literal notranslate"><span class="pre">output_dir</span></code>, or drop
-<code class="docutils literal notranslate"><span class="pre">--resume</span></code> <strong>and</strong> set <code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">false</span></code> to rerun the
-ladder in place. The summary is written atomically after every rung and the
+results. Sweeps that solve the dynamic Eliashberg equation require manifest
+version <strong>5</strong> for the channel selection change (#404). These are the
+sweeps with <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code> and <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>, and those whose FLEX step runs the
+in-process pairing (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code>). Other static and
+FLEX-only sweeps still use and resume version <strong>4</strong>. If the version is incompatible,
+start in a fresh <code class="docutils literal notranslate"><span class="pre">output_dir</span></code> without <code class="docutils literal notranslate"><span class="pre">--resume</span></code> and with
+<code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">false</span></code>.
+The summary is written atomically after every rung and the
 manifest when the sweep is established,
 so an interruption can never leave a truncated checkpoint. Without
 resume (neither <code class="docutils literal notranslate"><span class="pre">--resume</span></code> nor <code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">true</span></code>) a rerun
@@ -1835,7 +1848,7 @@ one rung’s result into the <em>next</em> rung’s seed within a single run;
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span># idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole
 # ... (comment lines describing the last four columns)
 0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0  0
-1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0  1
+1 0.015  ok    none 0.902000 0.000000 1 1 22 channel         LR 0  1
 2 0.01   error flex nan      nan      -1 0 -1 -               -  -1 -1
 ...
 </pre></div>
@@ -1855,8 +1868,8 @@ failed (<code class="docutils literal notranslate"><span class="pre">flex</span>
 <p>Missing floats (<code class="docutils literal notranslate"><span class="pre">Re_lambda</span></code>/<code class="docutils literal notranslate"><span class="pre">Im_lambda</span></code> when Eliashberg did not run or
 failed) print as <code class="docutils literal notranslate"><span class="pre">nan</span></code>; missing integer fields (<code class="docutils literal notranslate"><span class="pre">parity_match</span></code>,
 <code class="docutils literal notranslate"><span class="pre">flex_converged</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_iter</span></code>, <code class="docutils literal notranslate"><span class="pre">seed_branch</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>) print as <code class="docutils literal notranslate"><span class="pre">-1</span></code>. <code class="docutils literal notranslate"><span class="pre">error_stage</span></code> is
-<code class="docutils literal notranslate"><span class="pre">none</span></code> unless <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">error</span></code>. <code class="docutils literal notranslate"><span class="pre">parity_match</span></code> checks only the
-channel’s parity (the <code class="docutils literal notranslate"><span class="pre">match</span></code> column of the rung’s <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>); it
+<code class="docutils literal notranslate"><span class="pre">none</span></code> unless <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">error</span></code>. <code class="docutils literal notranslate"><span class="pre">parity_match</span></code> records the leader’s
+<code class="docutils literal notranslate"><span class="pre">match</span></code> flag from the rung’s <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. It
 does not show whether the leader stayed on the same branch as the previous
 rung (see <a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a> for how to check that).</p>
 <p>Columns 10-12 are copied from the header of the rung’s
@@ -1864,11 +1877,9 @@ rung (see <a class="reference internal" href="#sc-seed-eigenvector"><span class=
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> – the sector in which the parity match was found
 (the dynamic file’s <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection</span></code> line): <code class="docutils literal notranslate"><span class="pre">channel</span></code> (the
-requested even-frequency sector), <code class="docutils literal notranslate"><span class="pre">combined_parity</span></code> (no candidate passed
-the even-frequency test, so the match is only the combined parity), or
-<code class="docutils literal notranslate"><span class="pre">none</span></code>. <code class="docutils literal notranslate"><span class="pre">parity_match</span> <span class="pre">=</span> <span class="pre">1</span></code> together with
-<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">combined_parity</span></code> therefore means the fallback, not a
-channel match.</p></li>
+requested even-frequency sector), <code class="docutils literal notranslate"><span class="pre">combined_parity</span></code> (only in a listing
+written by an earlier version), or <code class="docutils literal notranslate"><span class="pre">none</span></code>. Require <code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">channel</span></code> as well as
+<code class="docutils literal notranslate"><span class="pre">parity_match</span> <span class="pre">=</span> <span class="pre">1</span></code> to select the even-frequency channel.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code> – the criterion that produced the reported value
 (the <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection</span></code> line, e.g. <code class="docutils literal notranslate"><span class="pre">LR_projected</span></code>, <code class="docutils literal notranslate"><span class="pre">LM</span></code>,
 <code class="docutils literal notranslate"><span class="pre">LR</span></code>, <code class="docutils literal notranslate"><span class="pre">LR_retry</span></code>, <code class="docutils literal notranslate"><span class="pre">shift-invert</span></code>; the full list is under
@@ -1923,7 +1934,7 @@ every such line of the file is the same; the schema is decided once for
 the whole file. In a summary without such a line, with conflicting ones, or
 naming the flag in another column, a 13th column is a downstream field and
 is ignored (<code class="docutils literal notranslate"><span class="pre">-1</span></code>, which <code class="docutils literal notranslate"><span class="pre">--resume</span></code> back-fills). A summary written before these columns existed is still read
-by <code class="docutils literal notranslate"><span class="pre">--resume</span></code> (under the current manifest version 4); the selection of
+by <code class="docutils literal notranslate"><span class="pre">--resume</span></code> if its manifest is compatible. The selection of
 each reused rung is then taken from that rung’s <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>, or is
 <code class="docutils literal notranslate"><span class="pre">-</span> <span class="pre">-</span> <span class="pre">-1</span></code> in a FLEX-only sweep, and <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code> as described above.</p>
 <p><strong>Selecting rungs for a</strong> <span class="math notranslate nohighlight">\(T_c\)</span> <strong>or phase-boundary analysis.</strong> Use
@@ -2163,7 +2174,9 @@ tensors on the IR nodes only. Two stages scale with the configured <code class="
 <span class="math notranslate nohighlight">\(N_c\)</span> (the output grid) rather than the nodes: the fit of a
 <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> (<code class="docutils literal notranslate"><span class="pre">seed</span></code>, <span class="math notranslate nohighlight">\(2.25\, T_2(N_c)\)</span>) and the densified
 output gap with its gauge-fixed copy and four sector reflections
-(<code class="docutils literal notranslate"><span class="pre">output</span></code>, <span class="math notranslate nohighlight">\(6\, T_2(N_c)\)</span>). The IR axes also keep the fit and
+(<code class="docutils literal notranslate"><span class="pre">output</span></code>, <span class="math notranslate nohighlight">\(6\, T_2(N_c)\)</span>). The <code class="docutils literal notranslate"><span class="pre">output</span></code> stage also counts the
+<span class="math notranslate nohighlight">\(k\)</span> eigenvectors on the IR nodes twice, as returned and as reordered
+(none for the power iteration). The IR axes also keep the fit and
 evaluation matrices of the uniform grid for the rest of the solve, complex
 and of size <span class="math notranslate nohighlight">\(N_c \times L\)</span>: with uniform archives the bosonic pairs
 (<span class="math notranslate nohighlight">\(16\, N_c (4 L_B + 1)\)</span> bytes) and the fermionic pair

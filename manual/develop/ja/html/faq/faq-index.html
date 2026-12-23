@@ -140,10 +140,13 @@ SCF の不動点が<span class="math notranslate nohighlight">\(\Sigma = 0\)</sp
 属する主要固有対であって、シードした対称性そのものとは限りません。また
 固有値解析には、その意味では物理的でない反対パリティの解も含まれます。
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の末尾にある <code class="docutils literal notranslate"><span class="pre">match</span></code>列は厳密な判定ではなく優勢さの
-判定です。固有ベクトルを要求したチャネルパリティの成分に射影したときに
-ノルムの 90% 以上が残る場合に <code class="docutils literal notranslate"><span class="pre">1</span></code>（物理的）、そうでない場合に <code class="docutils literal notranslate"><span class="pre">0</span></code>（擬似的）になります。この基準を満たす固有対が1つも計算されなかった場合、
-ソルバは警告を出したうえで、一致しなかった最大固有対をそのまま報告に
-フォールバックします。その場合は <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を増やすか
+判定です。静的ソルバでは、固有ベクトルを要求したチャネルパリティの成分に
+射影したときにノルムの 90% 以上が残る場合に <code class="docutils literal notranslate"><span class="pre">1</span></code>（物理的）、そうでない場合に
+<code class="docutils literal notranslate"><span class="pre">0</span></code>（擬似的）になります。動的ソルバでは、ノルムの2乗の半分より多くが
+チャネルの偶振動数セクターにある場合に <code class="docutils literal notranslate"><span class="pre">1</span></code>になります
+（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照）。この基準を満たす固有対が1つも
+計算されなかった場合、ソルバは警告を出し、<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>として
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告します。その場合は <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を増やすか
 <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>を確認してください。実際にどの対称性が得られたかは、
 報告されたギャップ関数そのもの（<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>やチュートリアルの図）を確認して
 判断してください。ファイル形式と、反対パリティの解がそもそも現れる理由に
@@ -160,8 +163,9 @@ SCF の不動点が<span class="math notranslate nohighlight">\(\Sigma = 0\)</sp
 ものではなく、コールドスタートまたは FLEX の自己エネルギーが十分収束して
 いない段である可能性（<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>サマリーの <code class="docutils literal notranslate"><span class="pre">flex_converged</span></code>列
 を確認、<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-sigma-init"><span class="std std-ref">SCFループのウォームスタート（sigma_init）</span></a>）、「主要」固有対が段の間で対称性を
-静かに変えてしまう例外点でのブランチの切り替わり（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>）、サマリーの<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>列が<code class="docutils literal notranslate"><span class="pre">channel</span></code>から<code class="docutils literal notranslate"><span class="pre">combined_parity</span></code>に
-変わり、報告値が結合パリティだけの一致になっている場合（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>）、
+静かに変えてしまう例外点でのブランチの切り替わり（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>）、以前の版が書いたサマリーで<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>列が<code class="docutils literal notranslate"><span class="pre">channel</span></code>から
+<code class="docutils literal notranslate"><span class="pre">combined_parity</span></code>に変わり、報告値が奇振動数の状態のものである可能性がある場合
+（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>）、
 静的 RPA 極を越えていて<span class="math notranslate nohighlight">\(\lambda\)</span>が安定な状態を表さない段（サマリーの
 <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span> <span class="pre">=</span> <span class="pre">1</span></code>、<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-onsite-rpa-pole"><span class="std std-ref">静的 RPA 極を越えた最終反復</span></a>）、そして IR 経路を使っている場合は <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>や FLEX <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>の
 分解能不足（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-ir"><span class="std std-ref">IR基底（sparse-ir）による松原軸の圧縮</span></a>）です。温度ラダー全体

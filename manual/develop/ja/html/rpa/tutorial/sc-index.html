@@ -346,7 +346,7 @@ Fock 項をもつ相互作用があると<code class="docutils literal notransla
 （<code class="docutils literal notranslate"><span class="pre">alpha</span> <span class="pre">=</span> <span class="pre">0.5</span></code>でおよそ 2 倍のステップ数）。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">convergence_tol</span></code>: ギャップ関数の収束条件。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>: 固有値モードで計算する固有値の数。
-これは列挙される固有値の個数を決めるだけで、どれが主固有値として報告されるかは
+下記の最後の場合を除き、これは列挙される固有値の個数を決めるだけで、どれが主固有値として報告されるかは
 決めません。動的経路では、カーネルがチャネルの偶振動数セクターを保存する場合、
 主固有値はそのセクターに制限した対称性整合な解（下記の<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>を
 参照）から取られます。静的な非スピン軌道経路では、カーネルがパリティと可換な
@@ -355,7 +355,9 @@ Fock 項をもつ相互作用があると<code class="docutils literal notransla
 （チャネルのパリティが先）に並べ替えられ、統合されずに続きます。その数は通常
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>個で、演算子の次元で制限される場合（次元 − 2 まで）はそれより
 少なくなります。主固有値の状態は 2 回現れることがあります。いずれの
-場合も実部最大の主固有値は<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>に依存しません。</p></li>
+場合も実部最大の主固有値は<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>に依存しません。カーネルが
+セクターを保存しない場合は、計算した状態の中から主固有値を選ぶので、値が
+小さすぎるとチャネルの状態が1つも含まれず<code class="docutils literal notranslate"><span class="pre">NaN</span></code>になることがあります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>（デフォルト）、<code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>、
 <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-gmres&quot;</span></code> / <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-bicgstab&quot;</span></code> /
 <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert-lgmres&quot;</span></code>。</p></li>
@@ -825,14 +827,14 @@ power iteration cannot search its symmetry sector」を報告します。
 <li><p>FLEX 実行内のペアリング: <code class="docutils literal notranslate"><span class="pre">pairing_&lt;type&gt;_eigenvalue</span></code>と並ぶ
 <code class="docutils literal notranslate"><span class="pre">pairing_&lt;type&gt;_eigen_converged</span></code></p></li>
 </ul>
-<p>収束した実行は同じ場所に<code class="docutils literal notranslate"><span class="pre">true</span></code>を記録します。静的と動的のテキストファイルで
+<p>チャネルの固有値が求まった実行は同じ場所に<code class="docutils literal notranslate"><span class="pre">true</span></code>を記録します。静的と動的のテキストファイルで
 空白の有無が異なるため、この行は空白に寛容な方法で判定してください
 （<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>の後の文字列から<code class="docutils literal notranslate"><span class="pre">=</span></code>と空白を取り除き、
 <code class="docutils literal notranslate"><span class="pre">true</span></code>/<code class="docutils literal notranslate"><span class="pre">false</span></code>と比較する）。</p>
 </li>
 <li><p><strong>WARNING と書き出されるギャップの意味。</strong> WARNING は値を報告しなかった理由を
 示し、<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>のコメント行にも書かれます。<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と一緒に書かれる
-ギャップは最後の反復ベクトルであり、 <strong>固有ベクトルではありません</strong> 。反復が
+ギャップは最後の反復ベクトルであり、指定チャネルの <strong>固有ベクトルではありません</strong> 。反復が
 まだ収束途中で<code class="docutils literal notranslate"><span class="pre">max_iter</span></code>を使い切った場合、WARNING は観測された収束率から
 必要なステップ数の見積もりを示します。まったく収束していない場合はその旨を示し
 ます。主固有値そのものが複素数（複素共役対）の場合、べき乗反復は決してそこへ到達
@@ -855,6 +857,9 @@ power iteration cannot search its symmetry sector」を報告します。
 遅くなります（およそ
 <span class="math notranslate nohighlight">\((\lambda_1+\sigma)/(\lambda_1-\lambda_2)\,\ln(1/\mathrm{tol})\)</span>ステップ。
 シフトの上に<code class="docutils literal notranslate"><span class="pre">alpha</span></code>の混合は適用されません）。</p>
+<p>動的ソルバーでは、収束した反復がさらに指定チャネルの状態に達している必要があります。
+重みの半分より多くがチャネルにある状態でなければ、値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>、
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>になります（<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照）。</p>
 <p><strong>べき乗反復が保証すること。</strong> <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">true</span></code>で報告された値は、
 <em>初期ギャップの対称性セクター内で</em> のカーネルの実部最大の固有値であり、所定の
 許容誤差の範囲で正しい値です。ただし、実部がより大きいモードの成分が初期値に
@@ -868,7 +873,7 @@ power iteration cannot search its symmetry sector」を報告します。
 成分の場合に限られます（例えば、ほぼ縮退した対のもう一方で、主固有値から
 <code class="docutils literal notranslate"><span class="pre">convergence_tol</span></code>の約10倍以内）。上記の規則で値を保証できない
 場合（厳密な固有ベクトルの初期値、<code class="docutils literal notranslate"><span class="pre">max_iter</span></code>までに収束しない、残差の検査に
-不合格）には<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告します。</p>
+不合格、動的ソルバーではチャネルの外の状態への収束）には<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告します。</p>
 <p><strong>反復法か固有値ソルバーか。</strong> <span class="math notranslate nohighlight">\(\lambda\)</span>の本番値や<span class="math notranslate nohighlight">\(T_c\)</span>の
 スキャンには既定の<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code>を使ってください（<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は
 これを要求します）。こちらはスペクトル全体を探索します。べき乗反復は
@@ -986,9 +991,8 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 動的固有値ソルバーがチャネルの固有値ではない値を主固有値として報告することが
 ありました。このような実行は（シードの有無によらず）<code class="docutils literal notranslate"><span class="pre">NaN</span></code>・
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>・<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;not-converged&quot;</span></code>を報告し、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は終了ステータス<code class="docutils literal notranslate"><span class="pre">3</span></code>で
-終了するようになりました。<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を増やすか、カーネルがチャネルの
-パリティを保存しているか確認してください。パリティを混ぜるカーネルでは固有値を
-増やしても解決しません（<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照）。</p>
+終了するようになりました。<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を増やすか<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>を
+確認してください（<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照）。</p>
 <p><strong>シード付きの動的実行（issue #392）。</strong> <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>
 （既定）では、<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>は ARPACK の開始ベクトルにすぎなくなり、
 報告する固有値はシードなしの実行とまったく同じく常に実部最大です。以前の版では
@@ -999,10 +1003,11 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 <strong>計算し直してください</strong>。<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>を指定せずに行った単独の
 シード付き<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>の動的計算と、<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;LM&quot;</span></code>の非射影の
 動的計算（シードの有無によらず。下のチャネルごとの評価で値が変わりうるため）も
-同様です。修正前に書かれた掃引のディレクトリ
-（マニフェストの版 3）はすべて、FLEX のみの掃引や静的な掃引も含めて<code class="docutils literal notranslate"><span class="pre">--resume</span></code>が
-拒否されます。新しい<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で始めるか、<code class="docutils literal notranslate"><span class="pre">--resume</span></code>を外し、かつ
-<code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">false</span></code>にしてください。シードとの重なりで1つのブランチを
+同様です。動的 Eliashberg 方程式を解く掃引（インプロセスの対形成を含む）で
+マニフェストの版が 5 より古いものは、新しい<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で
+<code class="docutils literal notranslate"><span class="pre">--resume</span></code>を付けず、<code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">false</span></code>として始めてください。
+それ以外の静的掃引と FLEX のみの掃引も、版 4 より古いものは再開できません。
+シードとの重なりで1つのブランチを
 追跡するには shift-invert の方法を使ってください（<a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>）。
 チャネルの固有対が無いシード付きの shift-invert 実行も<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告するように
 なりました。スピン軌道の動的ソルバーの<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>には
@@ -1264,9 +1269,9 @@ H-wave が書き出すファイルは常に整合したタグを持つため、�
 <li><p><code class="docutils literal notranslate"><span class="pre">frequency</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;dynamic&quot;</span></code>。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue</span></code>: 最大固有値<span class="math notranslate nohighlight">\(\lambda\)</span>（<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>が偽のときは
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>）。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>: 固有値ソルバーが収束したとき<code class="docutils literal notranslate"><span class="pre">True</span></code>、べき乗反復が収束
-しなかったとき<code class="docutils literal notranslate"><span class="pre">False</span></code>（固有値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>、<code class="docutils literal notranslate"><span class="pre">gap</span></code>は最後の反復ベクトルで
-固有ベクトルではありません）。<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>を参照。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>: チャネルの固有値が求まったとき<code class="docutils literal notranslate"><span class="pre">True</span></code>。求解が失敗した
+とき、または計算した状態のどれもチャネルに属さないとき<code class="docutils literal notranslate"><span class="pre">False</span></code>（固有値は
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>、<code class="docutils literal notranslate"><span class="pre">gap</span></code>はチャネルの固有ベクトルではありません）。<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>と<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">axis_order</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;(orb1,</span> <span class="pre">orb2,</span> <span class="pre">kx,</span> <span class="pre">ky,</span> <span class="pre">kz,</span> <span class="pre">iomega)&quot;</span></code>。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">normalization</span></code>: ゲージ規約 -- ギャップは全成分について L2 規格化され、
 最大絶対値の成分が実正になるよう回転されます。これにより保存されるギャップは
@@ -1279,9 +1284,9 @@ H-wave が書き出すファイルは常に整合したタグを持つため、�
 <code class="docutils literal notranslate"><span class="pre">&quot;odd_k_odd_w&quot;</span></code>。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>: その実行が選んだセクター。<code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code>・
 <code class="docutils literal notranslate"><span class="pre">&quot;combined_parity&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>のいずれかです。べき乗反復の経路では
-反復ベクトルを射影したセクターを、固有値ソルバーモードでは固有対の並べ替えが
-一致した段階（射影した求解、<code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>では構成上チャネル）を表し、
-後者は<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の<code class="docutils literal notranslate"><span class="pre">match</span></code>列の意味そのものです。同じ節を参照してください。</p></li>
+反復ベクトルを射影したセクターを表します。固有値計算では条件を満たす
+固有対があれば<code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code>、なければ<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>です。
+詳しくは<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照してください。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>: 報告される主固有値を生んだ選択基準。
 <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>（保存されたチャネルセクターに制限した対称性整合な解。
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>非依存の基準）・<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>（素の<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>、絶対値
@@ -1291,7 +1296,8 @@ H-wave が書き出すファイルは常に整合したタグを持つため、�
 絶対値の最小値を下回った）ときの、実部最大を求める自動再求解）・<code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code>（微小演算子の稠密な
 実部最大解）・<code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>（べき乗反復）・
 <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>（保証された主固有値が無い。求解の失敗、またはチャネルの
-固有対が計算されなかった場合で、値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>）のいずれかです。<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>には<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code>ヘッダー行と
+固有対が計算されなかった場合で、値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>）のいずれかです。べき乗反復が
+チャネル外の状態に収束した場合も<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>です。<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>には<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code>ヘッダー行と
 しても書き出されます。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_seed_branch</span></code>（シード付きの shift-invert 実行のみ）: 報告した固有対が
 シードで追跡したブランチであり、実部最大とは限らないことを示す注記です。
@@ -1324,16 +1330,10 @@ H-wave が書き出すファイルは常に整合したタグを持つため、�
 <strong>指定したペアリングチャネルの</strong> 先頭固有対を報告します。フェルミオンの反対称性により、
 ギャップの結合パリティ <span class="math notranslate nohighlight">\(\phi_{\alpha\beta}(\mathbf{k}, i\omega_n) \to
 \phi_{\beta\alpha}(-\mathbf{k}, -i\omega_n)\)</span> が決まります（<code class="docutils literal notranslate"><span class="pre">singlet</span></code>では偶、
-<code class="docutils literal notranslate"><span class="pre">triplet</span></code>では奇）。ソルバーはその制約の中で、次節で述べる従来型の
-<strong>偶振動数</strong> セクターを選び出します。Arnoldi
-の固有対はチャネルのモードが先頭に来るよう並べ替えられ、
-<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の固有値表には静的出力と同様の末尾列<code class="docutils literal notranslate"><span class="pre">match</span></code>が
-付きます（一致したセクターで<code class="docutils literal notranslate"><span class="pre">1</span></code>、セクター外で<code class="docutils literal notranslate"><span class="pre">0</span></code>）。この列は
-<strong>一致したセクターの名前</strong> を持ちます。すなわち
-<code class="docutils literal notranslate"><span class="pre">match(1=channel</span> <span class="pre">even-frequency</span> <span class="pre">sector)</span></code>、フォールバック段階が使われた
-場合は<code class="docutils literal notranslate"><span class="pre">match(1=combined-parity</span> <span class="pre">sector;</span> <span class="pre">no</span> <span class="pre">even-frequency</span> <span class="pre">eigenpair)</span></code>で、
-<code class="docutils literal notranslate"><span class="pre">1</span></code>の意味を推測する必要はありません。計算した<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>個の
-固有対のいずれもどちらのセクターにも無い
+<code class="docutils literal notranslate"><span class="pre">triplet</span></code>では奇）。固有値計算では、指定チャネルの <strong>偶振動数</strong> セクターの重みが
+全体の半分を超える場合に限り、そのチャネルに属すると判定します。
+<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の<code class="docutils literal notranslate"><span class="pre">match</span></code>列では、条件を満たす固有対に<code class="docutils literal notranslate"><span class="pre">1</span></code>が付きます。
+計算した<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>個の固有対がどれも条件を満たさない
 場合は、警告を出して<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>を報告します（下記）。
 その際は
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を増やすか<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>を確認してください。べき乗反復
@@ -1346,8 +1346,8 @@ H-wave が書き出すファイルは常に整合したタグを持つため、�
 <section id="sc-dynamic-channels">
 <span id="id27"></span><h3>動的ソルバーのペアリングチャネル<a class="headerlink" href="#sc-dynamic-channels" title="Link to this heading">¶</a></h3>
 <p>上記の結合パリティは反対称性の <em>制約</em> にすぎず、その 2 つの固有空間はそれぞれ
-さらに 2 つの振動数パリティを含みます。ソルバーが報告するチャネルは、従来型の
-<strong>偶振動数</strong> セクターです。</p>
+さらに 2 つの振動数パリティを含みます。ソルバーが対象とするのは、従来型の
+<strong>偶振動数</strong> チャネルです。</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">singlet</span></code>: <span class="math notranslate nohighlight">\(\mathbf{k}\)</span>について偶、振動数について偶。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">triplet</span></code>: <span class="math notranslate nohighlight">\(\mathbf{k}\)</span>について奇、振動数について偶。</p></li>
@@ -1374,39 +1374,47 @@ bond エントリの<code class="docutils literal notranslate"><span class="pre"
 </div>
 <p>ソルバーは当該チャネルの重みを<code class="docutils literal notranslate"><span class="pre">INFO</span></code>でログ出力し、<code class="docutils literal notranslate"><span class="pre">0.999</span></code>を下回る場合は
 警告します。その場合、返されたギャップは指定チャネルの純粋な偶振動数状態では
-なく、重みがその内訳を示します。</p>
+ありません。テキストのヘッダーで丸められる成分は npz の重みで確認してください。
+重みが半分をわずかに超える混合状態も条件を満たすので、固有値が報告されていても
+純粋な状態とは限りません。</p>
 <div class="admonition note">
 <p class="admonition-title">注釈</p>
-<p><strong>チャネルへの射影は、カーネルが振動数パリティを保存する場合にのみ適用されます</strong>
-（単一軌道模型は常に、多軌道模型では対応する格子・軌道対称性がある場合）。一般の
-多軌道カーネルは 2 つのパリティの積（反対称性の制約）のみを保存します。その場合に
+<p><strong>チャネルへの射影は、カーネルが振動数パリティを保存する場合にのみ適用されます。</strong>
+単一軌道模型でも、複素ホッピングにより偶振動数と奇振動数が混合し得ます。
+2 つのパリティの積（反対称性の制約）のみが保存されている場合に
 より狭い偶振動数セクターへ射影すると、固有値問題がそれ自身の <em>制限</em> になり、得られる
 値はカーネルの固有値ではなくなります。そこで、そのような場合には反復ベクトルを
 結合パリティセクターへ射影し（警告を出します）、報告される <span class="math notranslate nohighlight">\(\lambda\)</span>は
 常にカーネル本来の固有値となります。ギャップの内訳はセクター重みが示します。
 どちらの場合であったかは、<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>（<code class="docutils literal notranslate"><span class="pre">&quot;channel&quot;</span></code>・
 <code class="docutils literal notranslate"><span class="pre">&quot;combined_parity&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>）として npz のキーおよび固有値ファイルの
-<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection=...</span></code>ヘッダー行に記録されます。固有値ソルバー系では、
-カーネルがチャネルの偶振動数セクターを保存する場合、主固有対はそのセクターに
-制限した解から得られます（<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;channel&quot;</span></code>、issue #202）。
-保存しない場合は計算された固有対を並べ替え、チャネルの偶振動数セクターを優先し、
-そこに固有対が無い場合にのみ結合パリティセクターへフォールバックします。この
-場合、固有値ソルバーの<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>は一致した段階を記録し、それが
-<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の<code class="docutils literal notranslate"><span class="pre">match</span></code>列の見出しにもなります。計算された固有対が
-どれも要求したチャネルの判定（偶振動数または結合パリティ）を通らない場合
-（<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>）、保持した固有対がすべて他方のチャネルのものか、
-カーネルがパリティを混ぜているかのどちらかで、チャネルについて保証された主固有値は
-ありません。その実行は（求解がどの基準を使ったかによらず）<code class="docutils literal notranslate"><span class="pre">NaN</span></code>・
-<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>・<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;not-converged&quot;</span></code>（終了
-ステータス<code class="docutils literal notranslate"><span class="pre">3</span></code>）を報告し、原因を示す WARNING を出します。<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を
-増やすか、カーネルがチャネルのパリティを保存しているか確認してください（パリティを
-混ぜるカーネルでは固有値を増やしても解決しません）。シード付きの実行も
-（<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>でも shift-invert でも）同じ扱いで、保証のない値を収束扱いで
-記録することはありません。</p>
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection=...</span></code>ヘッダー行に記録されます。
+カーネルがチャネルの偶振動数セクターを保存する場合、<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>はそのセクターに
+制限して解きます（<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;channel&quot;</span></code>、issue #202）。</p>
+<p><strong>チャネルの固有値（issue #404）。</strong> <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>では、指定チャネルの重みが
+1/2 を超える状態のうち、固有値の実部が最大のものを選びます。重みはチャネルへの
+射影のノルムの二乗をギャップ全体のノルムの二乗で割った値です。一重項では
+<code class="docutils literal notranslate"><span class="pre">even_k_even_w</span></code>、三重項では<code class="docutils literal notranslate"><span class="pre">odd_k_even_w</span></code>を用います。丸め誤差の範囲で
+半分の場合や、偶振動数成分が微小な奇振動数優勢の状態は対象外です。
+IR 基底でも、出力と同じ等間隔の格子で重みを評価します。
+射影の有無にかかわらずこの条件を適用します。シード付き shift-invert では
+条件を満たす状態の中からブランチを追跡します（<a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>）。
+べき乗反復での射影は従来どおりで、収束したギャップにも同じ条件を課します。
+結合パリティセクターでは奇振動数の状態に収束することがあります。その場合、
+チャネルの主固有値はそれより小さく、反復では到達できないので、警告を出して
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>・<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>・
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;not-converged&quot;</span></code>を報告します。このときは
+<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code>を使ってください。</p>
+<p>条件を満たす固有対がなければ（<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>）、シードの有無に
+よらず警告を出し、<code class="docutils literal notranslate"><span class="pre">NaN</span></code>・<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>・
+<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;not-converged&quot;</span></code>（終了ステータス<code class="docutils literal notranslate"><span class="pre">3</span></code>）を報告します。
+例えば IR 基底で<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span> <span class="pre">=</span> <span class="pre">4</span></code>のようにリストが短いときに起こり得ます。
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を増やすか<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>を確認してください。
+値が得られないことは、ペアリングが存在しないことを意味しません。</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">注釈</p>
-<p><strong>主固有値は</strong> <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> <strong>に依存しません。</strong> 素の<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>
+<p><strong>固有値探索に対する</strong> <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> <strong>の影響。</strong> 素の<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>
 は ARPACK に <em>絶対値</em> 最大の固有値（<code class="docutils literal notranslate"><span class="pre">which='LM'</span></code>）を要求するため、より
 大きな実部をもつ逆セクターや斥力的なモードに埋もれて、小さな正（引力的）の
 チャネル固有値が短いリストから欠落することがあり、その場合に報告される主固有値は
@@ -1433,20 +1441,20 @@ Tc 固有値として<code class="docutils literal notranslate"><span class="pre
 （保証された主固有値が無く、値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>））。npz のキーとしても、
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code>ヘッダー行としても
 書き出されます。あらかじめ<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>を指定しておけば非射影
-経路での追加の求解は生じません。主となる正の固有値の基準は<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>
-（自己無撞着なべき乗反復。斥力優勢のときは<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>を
-併用）です。これは実部最大のモードに直接収束し、<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>には
-まったく依存しません。</p>
+経路での追加の求解は生じません。べき乗反復では<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を使いません。
+より広いセクターへ射影した場合や射影しない場合は、収束した状態の重みの半分より
+多くがチャネルにあるときだけ固有値を報告し、それ以外は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>とします。
+その状態がどの程度純粋かは重みで確認してください。</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">警告</p>
-<p><strong>本バージョンでの変更点。</strong> 以前のバージョンは結合パリティのみで固有対を
-選んでいました。そのため報告された<code class="docutils literal notranslate"><span class="pre">triplet</span></code>が奇振動数（<span class="math notranslate nohighlight">\(\mathbf{k}\)</span>
-偶・振動数奇）の状態であることがあり、まれには報告された<code class="docutils literal notranslate"><span class="pre">singlet</span></code>が
-<span class="math notranslate nohighlight">\(\mathbf{k}\)</span>奇・振動数奇の状態であることもありました。いずれも結合
-パリティは正しいためです。本バージョンより前に動的ソルバーで得た三重項の結果は
-再計算してください。ギャップが既に（<span class="math notranslate nohighlight">\(\mathbf{k}\)</span>偶・振動数偶）
-セクターにある一重項の計算は、数値的に変わりません。</p>
+<p><strong>以前の版で動的ソルバーを用いて得た三重項の結果は再計算してください。</strong>
+結合パリティのみで判定していた版では、運動量が偶で奇振動数の状態が
+<code class="docutils literal notranslate"><span class="pre">triplet</span></code>として報告されることがありました。まれに運動量が奇で奇振動数の
+状態が<code class="docutils literal notranslate"><span class="pre">singlet</span></code>として報告されることもありました。以前の非射影の動的固有値
+計算では、リストの長さで先頭のセクターが変わり得たため、一重項と三重項の
+両方について再計算してください（issue #404）。<code class="docutils literal notranslate"><span class="pre">sector_selection</span></code>が
+<code class="docutils literal notranslate"><span class="pre">combined_parity</span></code>または<code class="docutils literal notranslate"><span class="pre">none</span></code>の以前の動的なべき乗反復も同様です。</p>
 </div>
 </section>
 <section id="sc-channel-decomposition">
@@ -1656,11 +1664,13 @@ resume 付きで掃引を再実行すると、<code class="docutils literal notr
 形状・物理設定=<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>/<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>/<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>/<code class="docutils literal notranslate"><span class="pre">filling</span></code>/<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>/相互作用
 ファイル/<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> frequency・pairing のフィンガープリントを記録）で保護されます。
 異なるラダーや設定に対して resume すると、非互換な結果を混ぜずに <strong>即時停止</strong> します。
-スキーマ版が現行より古いマニフェスト（#86 の tail 補正、#133 のフーリエ
-符号整列、#392 のシードの変更でバンプ済み）も同様に、原因となった変更を示して
-拒否されます（FLEX のみの掃引や静的な掃引も含め、古い掃引はすべて）。新しい
-<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で始めるか、<code class="docutils literal notranslate"><span class="pre">--resume</span></code>を外し<strong>かつ</strong><code class="docutils literal notranslate"><span class="pre">[continuation]</span>
-<span class="pre">resume</span> <span class="pre">=</span> <span class="pre">false</span></code>にして、その場でラダーを計算し直してください。サマリーは各段の後に、
+チャネル選択の変更（#404）により、動的 Eliashberg 方程式を解く掃引ではマニフェストの
+<strong>版 5</strong> が必要です。<code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>かつ<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>の掃引と、FLEX の段で
+インプロセスの対形成（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code>）を行う掃引が該当します。
+それ以外の静的掃引および FLEX のみの掃引は引き続き <strong>版 4</strong> を使い、
+版 4 から再開できます。版が合わない場合は新しい<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で
+<code class="docutils literal notranslate"><span class="pre">--resume</span></code>を付けず、<code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">false</span></code>として始めてください。
+サマリーは各段の後に、
 マニフェストはスイープ確立時にアトミックに書かれるため、中断でチェックポイントが
 途中で切れることはありません。resume 無し（<code class="docutils literal notranslate"><span class="pre">--resume</span></code>も<code class="docutils literal notranslate"><span class="pre">[continuation]</span>
 <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">true</span></code>も指定しない）での再実行は新規実行として既存の掃引を
@@ -1678,7 +1688,7 @@ resume 付きで掃引を再実行すると、<code class="docutils literal notr
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span># idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole
 # ... (最後の4列を説明するコメント行)
 0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0  0
-1 0.015  ok    none 0.902000 0.000000 1 1 22 combined_parity LR 0  1
+1 0.015  ok    none 0.902000 0.000000 1 1 22 channel         LR 0  1
 2 0.01   error flex nan      nan      -1 0 -1 -               -  -1 -1
 ...
 </pre></div>
@@ -1699,17 +1709,16 @@ resume 付きで掃引を再実行すると、<code class="docutils literal notr
 <code class="docutils literal notranslate"><span class="pre">Re_lambda</span></code>/<code class="docutils literal notranslate"><span class="pre">Im_lambda</span></code>）は<code class="docutils literal notranslate"><span class="pre">nan</span></code>と表示され、整数フィールドが欠けている場合
 （<code class="docutils literal notranslate"><span class="pre">parity_match</span></code>、<code class="docutils literal notranslate"><span class="pre">flex_converged</span></code>、<code class="docutils literal notranslate"><span class="pre">flex_iter</span></code>、<code class="docutils literal notranslate"><span class="pre">seed_branch</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>）は<code class="docutils literal notranslate"><span class="pre">-1</span></code>と表示されます。
 <code class="docutils literal notranslate"><span class="pre">error_stage</span></code>は<code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">error</span></code>でない限り<code class="docutils literal notranslate"><span class="pre">none</span></code>です。
-<code class="docutils literal notranslate"><span class="pre">parity_match</span></code>が調べるのはチャネルのパリティ（その段の<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の
-<code class="docutils literal notranslate"><span class="pre">match</span></code>列）だけで、主固有値が直前の段と同じブランチに留まったかどうかは示しません
+<code class="docutils literal notranslate"><span class="pre">parity_match</span></code>はその段の<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の主固有対の<code class="docutils literal notranslate"><span class="pre">match</span></code>の値です。
+主固有値が直前の段と同じブランチに留まったかどうかは示しません
 （その確かめ方は<a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>を参照）。</p>
 <p>10〜12列は、その段の<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>のヘッダーから写したものです:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">sector_selection</span></code> -- パリティの一致を判定したセクター（動的計算のファイルの
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">sector_selection</span></code>行）。<code class="docutils literal notranslate"><span class="pre">channel</span></code>（指定した偶振動数のセクター）、
-<code class="docutils literal notranslate"><span class="pre">combined_parity</span></code>（偶振動数の判定を通る候補がなく、結合パリティだけで
-一致とした場合）、または<code class="docutils literal notranslate"><span class="pre">none</span></code>です。したがって<code class="docutils literal notranslate"><span class="pre">parity_match</span> <span class="pre">=</span> <span class="pre">1</span></code>で
-<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">combined_parity</span></code>の行は、チャネルとの一致ではなく
-この代替の選択を表します。</p></li>
+<code class="docutils literal notranslate"><span class="pre">combined_parity</span></code>（旧版の出力のみ）、
+または<code class="docutils literal notranslate"><span class="pre">none</span></code>です。偶振動数チャネルを選ぶには
+<code class="docutils literal notranslate"><span class="pre">parity_match</span> <span class="pre">=</span> <span class="pre">1</span></code>と<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">channel</span></code>の両方を要求してください。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code> -- 出力した固有値を選んだ基準（<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection</span></code>行。例: <code class="docutils literal notranslate"><span class="pre">LR_projected</span></code>、<code class="docutils literal notranslate"><span class="pre">LM</span></code>、<code class="docutils literal notranslate"><span class="pre">LR</span></code>、<code class="docutils literal notranslate"><span class="pre">LR_retry</span></code>、<code class="docutils literal notranslate"><span class="pre">shift-invert</span></code>。
 全体の一覧は<a class="reference internal" href="#sc-dynamic-frequency"><span class="std std-ref">動的（振動数依存）Eliashberg方程式</span></a>の出力の<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>を参照）。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">seed_branch</span></code> -- シード付きの shift-invert 実行で、報告した値がシードで追跡した
@@ -1755,7 +1764,7 @@ FLEX 計算が失敗した段、またはこの列ができる前に書かれた
 すべて同じときだけです。この形式はファイル全体で一度だけ決めます。列名の行がない
 サマリー、食い違う列名の行があるサマリー、別の列にその名前を挙げるサマリーでは、
 13列目は後段で加えた列とみなして読み飛ばします（<code class="docutils literal notranslate"><span class="pre">-1</span></code>になり、<code class="docutils literal notranslate"><span class="pre">--resume</span></code>で補います）。これらの列ができる前に書かれたサマリーも
-（現行のマニフェストの版 4 のもとで）<code class="docutils literal notranslate"><span class="pre">--resume</span></code>で読み込め、再利用する段の選択は
+マニフェストに互換性があれば<code class="docutils literal notranslate"><span class="pre">--resume</span></code>で読み込め、再利用する段の選択は
 その段の<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>から補います。FLEX のみの掃引では<code class="docutils literal notranslate"><span class="pre">-</span> <span class="pre">-</span> <span class="pre">-1</span></code>になります。
 <code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>は上に述べたとおりです。</p>
 <p><strong>転移温度や相境界の解析に使う段の選び方。</strong> <code class="docutils literal notranslate"><span class="pre">status</span> <span class="pre">=</span> <span class="pre">ok</span></code>、<code class="docutils literal notranslate"><span class="pre">parity_match</span> <span class="pre">=</span> <span class="pre">1</span></code>、
@@ -1981,6 +1990,8 @@ N_{\mathrm{mat}}\)</span>。<span class="math notranslate nohighlight">\(d\)</sp
 （<span class="math notranslate nohighlight">\(N_c\)</span>、出力の格子）に比例します。<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>のフィット（<code class="docutils literal notranslate"><span class="pre">seed</span></code>、
 <span class="math notranslate nohighlight">\(2.25\, T_2(N_c)\)</span>）と、一様格子に戻した出力ギャップとそのゲージを固定した
 コピー、4 つのセクターの反転（<code class="docutils literal notranslate"><span class="pre">output</span></code>、<span class="math notranslate nohighlight">\(6\, T_2(N_c)\)</span>）です。
+<code class="docutils literal notranslate"><span class="pre">output</span></code>の段階では、IR の節点上の固有ベクトル<span class="math notranslate nohighlight">\(k\)</span>本も、求解が返したものと
+並べ替えたものの 2 組分を数えます（べき乗反復では 0 本）。
 IR の軸は一様格子のフィットと評価の行列（複素数、大きさ<span class="math notranslate nohighlight">\(N_c \times L\)</span>）を
 計算の終わりまで保持します。一様格子のアーカイブではボソンの組
 （<span class="math notranslate nohighlight">\(16\, N_c (4 L_B + 1)\)</span>バイト）とフェルミオンの組

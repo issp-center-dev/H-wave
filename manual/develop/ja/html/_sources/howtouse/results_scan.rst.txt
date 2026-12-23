@@ -294,7 +294,8 @@ scan の後で ``table.types`` を確認してください。 ``params=[("U", "f
      - ``hwave_sc`` の最大固有値（ ``read_pairing_eigenvalues(run).leading``\ ）。
        設定したセクターで実部が最大のものです。モードによらず、最上位の
        ``[eliashberg]`` テーブル（大文字小文字を区別）があれば定義されます。
-       固有値ソルバーが収束しなかった場合は NaN で、 ``not_converged`` の警告が
+       固有値ソルバーが収束しなかった場合や、計算した状態のどれもチャネルに
+       属さない場合は NaN で、 ``not_converged`` の警告が
        付きます。収束のフラグを記録していない古い形式のファイルでは、値は警告
        なしで返ります（ ``legacy`` の情報だけが付きます）。
    * - ``chi_s_max``, ``chi_c_max``
@@ -531,7 +532,8 @@ None）です。 ``columns`` は、その問題が影響する要求された列
      - warning
      - 保持
      - その行の SCF が収束しなかった（後述）。また ``hwave_sc`` の固有値
-       ソルバーが収束しなかった（ ``lambda`` は NaN）。info として: 最後の SCF の
+       ソルバーが収束しなかった、またはチャネルの状態が得られなかった
+       （ ``lambda`` は NaN）。info として: 最後の SCF の
        残差が有限でなかった（ ``scf_residual`` は NaN）。
    * - ``instability``
      - warning

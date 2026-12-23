@@ -1168,7 +1168,10 @@ IR 基底にフィットさせた際の、成分ごとの相対残差の拒否�
 支配的固有値を持ち、シフトなしのべき乗反復を破綻させるため）。収束しない
 べき乗反復（<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>、オプトイン）は<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>と
 固有値<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を記録します（Eliashberg チュートリアルの「固有値ソルバーの
-収束」節を参照）。その場合も FLEX の実行自体は正常に終了します。
+収束」節を参照）。べき乗反復が指定チャネルの外の状態に収束した場合、固有値の
+求解が失敗した場合、計算した<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>個の状態のどれもチャネルに
+属さない場合（<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">none</span></code>。<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>を増やして
+ください）も同じ記録になります。いずれの場合も FLEX の実行自体は正常に終了します。
 <code class="docutils literal notranslate"><span class="pre">eigenvalue_bond_&lt;type&gt;.dat</span></code>ではこの行は<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged=&lt;true|false&gt;</span></code>
 （空白なし。静的な<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>は<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">...</span></code>）と書かれる
 ので、空白に寛容な方法で判定してください。<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>
