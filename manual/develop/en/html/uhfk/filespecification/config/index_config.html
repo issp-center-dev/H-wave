@@ -225,7 +225,7 @@ This parameter specifies the seed of the random number generator.</p>
 <p><strong>Type :</strong>
 Float (default value is 100.0)</p>
 <p><strong>Description :</strong>
-This parameter specifies the cutoff to avoid overflow in the calculations of the Fermi distribution function.</p>
+This parameter specifies the cutoff to avoid overflow in the calculations of the Fermi distribution function: the weight of an energy with <span class="math notranslate nohighlight">\((\epsilon - \mu)/T\)</span> larger than the cutoff is zero. <strong>Release note:</strong> an energy exactly at the cutoff, <span class="math notranslate nohighlight">\((\epsilon - \mu)/T =\)</span> <code class="docutils literal notranslate"><span class="pre">ene_cutoff</span></code>, is evaluated (its weight is <span class="math notranslate nohighlight">\(1/(1 + e^{c})\)</span> for the cutoff <span class="math notranslate nohighlight">\(c\)</span>, <span class="math notranslate nohighlight">\(3.7 \times 10^{-44}\)</span> for the default); earlier releases set it to zero. An energy that is not a number (NaN) gives a NaN weight; earlier releases counted it as an empty level, so that the chemical potential was computed without it. The chemical potential search now stops with an error in that case.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">strict_hermite</span></code></p>
 <p><strong>Type :</strong>
