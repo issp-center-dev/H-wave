@@ -215,14 +215,35 @@ def gap_sector_weights(gap_w):
     return out
 
 
-def _is_parity_dynamic(gap_w, pairing_type, tol=0.9):
-    """True when ``gap_w`` retains at least ``tol`` of its norm under the
-    channel's even-frequency sector projection (mirrors ``eliashberg.eigen._is_gap_parity``)."""
+def _is_parity_dynamic(gap_w, pairing_type):
+    """Require a strict majority of the squared norm in the channel (#404).
+
+    Compare to the entire gap, including the opposite combined parity.
+    Neither parity_leakage_tol nor the other eigenpairs enter this test.
+    """
     proj = _project_parity_dynamic(gap_w, pairing_type)
-    n = np.linalg.norm(gap_w)
-    if n == 0:
-        return False
-    return np.linalg.norm(proj) / n >= tol
+    # A mathematically tied eigenvector can land a few ulps above half
+    # after diagonalization. Do not certify a majority within roundoff.
+    total = np.vdot(gap_w, gap_w).real
+    return np.vdot(proj, proj).real > (0.5 + 8 * np.finfo(float).eps) * total
+
+
+def _foreign_channel_weight(vec, gap_shape, pairing_type, ir_axis=None,
+                            nmat=None):
+    """Weight of ``vec`` in the channel's even-frequency sector when ``vec``
+    does not belong to the channel (`_is_parity_dynamic`), otherwise None.
+
+    An IR vector (``ir_axis``) is judged on the uniform ``nmat`` grid of the
+    archived gap. That dense copy is local here, so that it is gone before
+    the output stage allocates its own.
+    """
+    gap = np.asarray(vec).reshape(gap_shape)
+    if ir_axis is not None:
+        gap = ir_axis.eval_to_uniform(ir_axis.fit_from_freq(gap), nmat)
+    if _is_parity_dynamic(gap, pairing_type):
+        return None
+    return gap_sector_weights(gap)["even_k_even_w" if pairing_type == "singlet"
+                                   else "odd_k_even_w"]
 
 
 #: the combined-parity sign of each channel (the antisymmetry constraint)
@@ -250,17 +271,6 @@ def _project_combined_parity_dynamic(gap_w, pairing_type_or_sign):
     else:
         sign = float(pairing_type_or_sign)
     return 0.5 * (gap_w + sign * _reverse_kw_and_orbital(gap_w))
-
-
-def _is_combined_parity_dynamic(gap_w, pairing_type, tol=0.9):
-    """True when ``gap_w`` retains at least ``tol`` of its norm under the
-    channel's COMBINED-parity projection -- the fallback classification used
-    when no eigenpair lies in the channel's even-frequency sector."""
-    proj = _project_combined_parity_dynamic(gap_w, pairing_type)
-    n = np.linalg.norm(gap_w)
-    if n == 0:
-        return False
-    return np.linalg.norm(proj) / n >= tol
 
 
 def _parity_leakage(A, gap_shape, pairing_type, n_probe=None, seed=0):
@@ -381,68 +391,30 @@ def _project_seed_combined_dynamic(phi0, pairing_type):
     return proj
 
 
-def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type):
-    """Promote eigenpairs whose gap lies in the channel's even-frequency sector.
+def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
+                                           *, ir_axis=None, nmat=None):
+    """Put channel-dominated eigenpairs first, preserving solver order.
 
-    Mirrors ``eliashberg.eigen._reorder_eigenpairs_by_parity`` for the frequency-resolved
-    gap so the reported leading dynamic eigenpair is the physical solution for
-    the requested channel, not ARPACK's raw largest-|lambda| (which can be an
-    opposite-parity mode).
-
-    Parameters
-    ----------
-    vals : ndarray
-        Eigenvalues, shape ``(k,)``, already ordered by descending real part.
-    vecs : ndarray
-        Eigenvectors as columns, shape ``(vec_size, k)``.
-    gap_shape : tuple
-        ``(norb, norb, Nx, Ny, Nz, nmat)`` to reshape each column.
-    pairing_type : str
-        "singlet" or "triplet".
-
-    Matching runs in two stages. First the channel's even-frequency sector.
-    Only if NO eigenpair lies in it -- which is what happens when the kernel
-    does not conserve the frequency parity, so its eigenvectors are
-    even/odd-frequency mixtures of definite combined parity -- the channel's
-    COMBINED-parity sector is tried instead, with a warning. The returned
-    ``match`` array belongs to whichever stage was used.
-
-    Returns
-    -------
-    vals, vecs, match, selection
-        Reordered with the matching eigenpairs first (order preserved within
-        each group), the reordered boolean match array, and the stage that
-        produced it: ``"channel"``, ``"combined_parity"``, or ``"none"`` when
-        neither matched anything (``match`` is then all False). The caller must
-        carry ``selection`` into the outputs: the same column of ones means a
-        different thing in each case.
+    The first match in a largest-real listing is the channel leader. A
+    short listing with no match cannot certify one, even if some states
+    have the right combined parity (issue #404).
     """
-    def _flag(test):
-        return np.array([test(vecs[:, i].reshape(gap_shape), pairing_type)
-                         for i in range(vecs.shape[1])])
+    def matches(i):
+        gap = vecs[:, i].reshape(gap_shape)
+        if ir_axis is not None:
+            # The sampled IR nodes are nonuniform. Classify on the same
+            # grid as the archived gap_sector_weights, one state at a time.
+            gap = ir_axis.eval_to_uniform(ir_axis.fit_from_freq(gap), nmat)
+        return _is_parity_dynamic(gap, pairing_type)
 
-    selection = "channel"
-    match = _flag(_is_parity_dynamic)
+    match = np.array([matches(i) for i in range(len(vals))], dtype=bool)
     if not np.any(match):
-        fallback = _flag(_is_combined_parity_dynamic)
-        if np.any(fallback):
-            selection = "combined_parity"
-            logger.warning(
-                "No dynamic eigenpair lies in the '%s' even-frequency sector; "
-                "the frequency parity is not a symmetry of this kernel, so the "
-                "eigenpairs of the channel's combined-parity sector are "
-                "promoted instead. See gap_sector_weights for the composition "
-                "of the reported gap.", pairing_type)
-            match = fallback
-        else:
-            selection = "none"
-            logger.warning(
-                "No dynamic eigenpair passed the requested '%s' channel match "
-                "(even-frequency or combined parity); the first computed "
-                "eigenpair is not certified for the channel. Increase "
-                "num_eigenvalues or check pairing_type.", pairing_type)
-    idx = np.concatenate([np.where(match)[0], np.where(~match)[0]])
-    return vals[idx], vecs[:, idx], match[idx], selection
+        logger.warning(
+            "No dynamic eigenpair passed the requested '%s' channel match. "
+            "Increase num_eigenvalues or check pairing_type.", pairing_type)
+        return vals, vecs, match, "none"
+    idx = np.concatenate([np.flatnonzero(match), np.flatnonzero(~match)])
+    return vals[idx], vecs[:, idx], match[idx], "channel"
 
 
 def _channel_projection_is_valid(channel_leakage, parity_leakage_tol):
@@ -777,6 +749,15 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
     return vecs
 
 
+def _listed_eigenvectors(n, eli_param):
+    """Eigenvectors an eigenvalue solve on dimension ``n`` returns (0 for the
+    power iteration)."""
+    from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
+    if eli_param.get("solver_mode", DEFAULT_SOLVER_MODE) == "iteration":
+        return 0
+    return max(1, min(int(eli_param.get("num_eigenvalues", 10)), max(n, 3) - 2))
+
+
 def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
                           ir_nodes=None, config_nmat=None, ir_file_nodes=None,
                           compact=False):
@@ -824,7 +805,10 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
       - ``output``: the gap densified to the ``c`` uniform frequencies, its
         gauge-fixed copy and the four sector reflections of
         :func:`gap_sector_weights`, ``6 g(c)``, next to the vertex in
-        (r, tau), G2 and two node gaps;
+        (r, tau), G2 and two node gaps, plus the ``2 k`` node vectors
+        (``k = num_eigenvalues``) of an eigenvalue solve, as returned and
+        reordered. The same formula covers the reordering, which densifies
+        one eigenvector at a time while only the ``k`` returned ones exist;
       - the uniform-grid matrices the axes cache (``ir_nodes`` may carry the
         basis sizes ``L_B, L_F`` as its 4th and 5th entries): bosonic
         ``16 c (4 L_B + 1)`` and fermionic ``32 c L_F``, plus ``4.5 x 16 c
@@ -907,14 +891,17 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
             late = mat_F if seed else 0
         # the IR kernel runs on n_tau points: its workspace in n_F vectors
         W = int(np.ceil(_KERNEL_WORK_VECS * nt / max(nF, 1))) + 2
-        E = eigen_work_vectors(nd2 * Nk * nF, eli_param, ir_work=W)
+        n_ir = nd2 * Nk * nF
+        E = eigen_work_vectors(n_ir, eli_param, ir_work=W)
+        listed = 2 * _listed_eigenvectors(n_ir, eli_param)
         stages.update({
             "vertex": 3 * T(nB) + g(nF) + resident,
             "pair bubble": T(nB) + T(nF) + 2 * g(nF) + resident,
             "transform": 2 * T(nB) + T(nF) + 3 * T(nt) + g(nF) + resident + late,
             "eigen solve": (T(nt) + T(nF) + g(nF) * (1 + seed + E) + resident
                             + late),
-            "output": T(nt) + T(nF) + 2 * g(nF) + out_extra + resident,
+            "output": (T(nt) + T(nF) + g(nF) * (2 + listed) + out_extra
+                       + resident),
         })
         if seed:
             stages["seed"] = (T(nB) + T(nF) + g(nF) + int(2.25 * g(c))
@@ -2374,7 +2361,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     ``"combined_parity"`` (the wider antisymmetry sector, used when the kernel
     does not conserve the frequency parity) or ``"none"``. On the iteration
     path it is the sector the iterates were projected onto; on the eigenvalue
-    solver family it is the stage ``_reorder_eigenpairs_by_parity_dynamic``
+    solver family it is the class ``_reorder_eigenpairs_by_parity_dynamic``
     matched with (the channel by construction for ``"LR_projected"``) -- and
     therefore what the ``match`` column of ``eigenvalue.dat`` means.
 
@@ -2382,16 +2369,21 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     (bool), ``seed_tracked_branch`` (bool: a seeded shift-invert run whose
     seed selected the reported eigenpair, see ``SEED_BRANCH_NOTE``),
     ``n_iter``, ``two_cycle`` and the resolved ``spectral_shift`` of
-    the power iteration (``None`` for the eigenvalue solver family). The
+    the power iteration (``None`` for the eigenvalue solver family), and
+    ``no_channel_state`` (bool: the solve worked, but no state it computed
+    belongs to the channel, unlike a failed solve). The
     return arity is unchanged on purpose. ``eigen_converged`` is False in
-    three cases, all with ``lam`` = NaN: a power iteration
+    four cases, all with ``lam`` = NaN: a power iteration
     (``solver_mode = "iteration"``) that did not converge -- by the
     iteration cap, a detected sign-alternating two-cycle (a negative
     dominant eigenvalue) or a failed Rayleigh check -- with ``gap_w`` its
-    last iterate; a failed eigenvalue solve (``eigenvalue_selection =
+    last iterate; a power iteration that converged to a state without more
+    than half of its weight in the channel (``eigenvalue_selection =
+    "not-converged"``), which says nothing about the channel's leader; a
+    failed eigenvalue solve (``eigenvalue_selection =
     "not-converged"``), with a placeholder ``gap_w``; and an eigenvalue
     run (any method, seeded or not) in which no computed eigenpair passed
-    the requested channel's (even-frequency or combined-parity) match
+    the requested even-frequency channel match
     (``sector_selection = "none"``, ``eigenvalue_selection =
     "not-converged"``), with ``gap_w`` a computed eigenvector not certified
     for the channel. None of these ``gap_w`` is the channel's eigenvector.
@@ -2464,8 +2456,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     # meaning change must be labelled in the output, not just logged.
     eigenvalue_note = None
     # The sector this run selected in: the one the power iteration projected
-    # its iterates onto, or -- on the eigenvalue solver family -- the stage
-    # the eigenpair reordering matched with.
+    # its iterates onto, or -- on the eigenvalue solver family -- "channel"
+    # when a computed eigenpair belongs to the channel.
     sector_selection = "none"
     # Which selection criterion produced the reported leading eigenvalue, for
     # the outputs (issue #202): "LR_projected" (projected solve on a conserved
@@ -2478,6 +2470,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     # only the power iteration can end without one (see info_out)
     eigen_converged = True
     iter_record = {}
+    # weight of a converged iterate that does not belong to the channel
+    iter_foreign_weight = None
     # True when the seed selected the reported eigenpair (shift-invert only)
     seed_tracked_branch = False
     if seed_vec is not None and solver_mode == "iteration":
@@ -2517,8 +2511,10 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             sector_selection = "combined_parity"
             logger.warning(
                 "frequency parity is not a symmetry of the kernel (channel "
-                "leakage %.2e); the '%s' eigenvalue is the leading one of the "
-                "combined-parity sector; see gap_sector_weights",
+                "leakage %.2e); the power iteration for the '%s' channel runs "
+                "in the combined-parity sector, and its result is reported "
+                "only if more than half of its weight is in the channel; see "
+                "gap_sector_weights",
                 channel_leakage, pairing_type)
 
             def project_fn(flat):
@@ -2563,6 +2559,26 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 "iteration", iteration_spectral_shift,
                 eigen_converged, info.get("n_iter"), info,
                 kernel_label="dynamic kernel")
+        if eigen_converged:
+            # The iteration converges to the leading state of the sector it
+            # iterates in. That state is the channel's leader only if it
+            # belongs to the channel (always so in the channel's own sector);
+            # otherwise the leader is a smaller eigenvalue the iteration
+            # cannot see (issue #404).
+            iter_foreign_weight = _foreign_channel_weight(
+                sigma_flat, gap_shape, pairing_type,
+                ir_axis=axF if use_ir else None, nmat=nmat)
+            if iter_foreign_weight is not None:
+                eigen_converged = False
+                eigenvalue_selection = "not-converged"
+                eigenvalue_note = (
+                    "eigenvalue: the power iteration converged to Re(lambda) "
+                    "= {:.6g}, a state with weight {:.4g} in the '{}' "
+                    "channel's even-frequency sector (a state of the channel "
+                    "has more than 1/2); the channel's eigenvalue was not "
+                    "determined (NaN below); use solver_mode='eigenvalue'"
+                    .format(float(np.real(eigenvalue)), iter_foreign_weight,
+                            pairing_type))
     else:
         # "eigenvalue" / "both": use the ARPACK/shift-invert eigen family.
         # Note: "both" degrades to eigenvalue-only here (the static path also
@@ -2604,12 +2620,13 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 "reported eigenpair is the returned one that overlaps the "
                 "seed most (the seed-tracked branch), not necessarily the "
                 "largest real part.", logger_label, eigenvalue_method)
+        # The probe decides whether a projected solve is valid. The
+        # weight threshold on unprojected eigenpairs is independent.
         channel_valid = False
         if eigenvalue_method == "arnoldi":
             A_probe, _ = make_operator()
-            channel_leak = _channel_leakage(A_probe, gap_shape, pairing_type)
             channel_valid = _channel_projection_is_valid(
-                channel_leak, parity_leakage_tol)
+                _channel_leakage(A_probe, gap_shape, pairing_type), parity_leakage_tol)
 
         if channel_valid:
             # Projected solve: the kernel on the channel sector's own
@@ -2672,12 +2689,13 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             vecs_all = info.get("eigenvectors")
             # Promote the eigenpair in the channel's sector so the reported
             # leading lambda is the physical singlet/triplet solution, not
-            # ARPACK's raw largest-|lambda|. The stage that matched labels the
+            # ARPACK's raw largest-|lambda|. The leader's class labels the
             # match column of eigenvalue.dat, so it travels with the outputs.
             if eigenvalues_all is not None and vecs_all is not None:
                 eigenvalues_all, vecs_all, eigenvalue_match, sector_selection = \
                     _reorder_eigenpairs_by_parity_dynamic(
-                        eigenvalues_all, vecs_all, gap_shape, pairing_type)
+                        eigenvalues_all, vecs_all, gap_shape, pairing_type,
+                        ir_axis=axF if use_ir else None, nmat=nmat)
                 eigenvalue = eigenvalues_all[0]
                 sigma_flat = vecs_all[:, 0]
             # The criterion _solve_leading actually used (issue #202 review:
@@ -2733,14 +2751,23 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                             "to avoid the extra solve",
                             logger_label, num_eigenvalues, pairing_type,
                             leading_re, m_min)
+                    elif no_match:
+                        logger.warning(
+                            "%s: arnoldi (which='LM', num_eigenvalues=%d) "
+                            "returned no eigenpair that belongs to the '%s' "
+                            "channel; re-solving with spectral_shift = "
+                            "\"auto\" (largest real part) -- set [eliashberg] "
+                            "spectral_shift = \"auto\" or raise "
+                            "num_eigenvalues to avoid the extra solve",
+                            logger_label, num_eigenvalues, pairing_type)
                     else:
                         logger.warning(
                             "%s: arnoldi (which='LM', num_eigenvalues=%d) "
                             "returned no positive '%s' eigenvalue (leading "
                             "Re(lambda) = %.4g); re-solving with spectral_shift "
                             "= \"auto\" (largest real part) -- set [eliashberg] "
-                            "spectral_shift = \"auto\" or use solver_mode = "
-                            "\"iteration\" to avoid the extra solve",
+                            "spectral_shift = \"auto\" to avoid the extra "
+                            "solve",
                             logger_label, num_eigenvalues, pairing_type,
                             leading_re)
                     # the first solve's eigenvectors (ARPACK's and their
@@ -2759,8 +2786,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                         eigenvalues_all, vecs_all, eigenvalue_match, \
                             sector_selection = \
                             _reorder_eigenpairs_by_parity_dynamic(
-                                eigenvalues_all, vecs_all, gap_shape,
-                                pairing_type)
+                                eigenvalues_all, vecs_all, gap_shape, pairing_type,
+                                ir_axis=axF if use_ir else None, nmat=nmat)
                         eigenvalue = eigenvalues_all[0]
                         sigma_flat = vecs_all[:, 0]
                     # No further bound is needed: the re-solve returns the
@@ -2792,6 +2819,14 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                                 "solve with spectral_shift='auto' (largest real "
                                 "part)".format(num_eigenvalues, pairing_type,
                                                leading_re, m_min))
+                        elif no_match:
+                            retry_note = (
+                                "eigenvalue selection: which='LM' with "
+                                "num_eigenvalues={} returned no eigenpair that "
+                                "belongs to the '{}' channel; the values below "
+                                "come from a second solve with "
+                                "spectral_shift='auto' (largest real "
+                                "part)".format(num_eigenvalues, pairing_type))
                         else:
                             retry_note = (
                                 "eigenvalue selection: which='LM' with "
@@ -2808,25 +2843,18 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     no_channel_pair = False
     if (solver_mode != "iteration" and sector_selection == "none"
             and np.isfinite(float(np.real(eigenvalue)))):
-        # No computed eigenpair passed the channel's (even-frequency or
-        # combined-parity) match: either every retained eigenpair is of
-        # the other channel, or the kernel mixes parity. No
-        # channel-certified leader exists (as on the static path with a
-        # non-commuting kernel). This holds for a seeded shift-invert run
-        # too (issue #392 review): an uncertified value is never recorded
-        # as converged.
+        # This includes a listing with only an odd-frequency partner of
+        # the requested combined sign. It cannot certify a leader, even
+        # for seeded shift-invert (#392, #404).
         no_channel_pair = True
         eigenvalue = complex(np.nan, np.nan)
         eigen_converged = False
         logger.warning(
             "%s: no computed eigenpair passed the '%s' channel match "
-            "(even-frequency or combined parity) -- either all retained "
-            "eigenpairs are of the other channel, or the kernel mixes "
-            "parity -- so no channel-certified leading eigenvalue is "
-            "reported (NaN, eigen_converged = false). Increase "
-            "num_eigenvalues%s, or check that the kernel conserves the "
-            "channel's parity (more eigenvalues do not help a "
-            "parity-mixing kernel).",
+            "(more than half the weight in the channel). No "
+            "channel-certified leading eigenvalue is reported "
+            "(NaN, eigen_converged = false). Increase num_eigenvalues%s "
+            "or check the kernel's symmetries.",
             logger_label, pairing_type,
             " or move sigma_shift near the channel's eigenvalue"
             if str(eigenvalue_method).startswith("shift-invert") else "")
@@ -2857,6 +2885,15 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             "part; the leading eigenvalue is reported as NaN with "
             "eigen_converged = false and the gap is NOT its eigenvector.",
             logger_label)
+    elif iter_foreign_weight is not None:
+        logger.warning(
+            "%s: the power iteration converged to Re(lambda) = %.6g, whose gap "
+            "has weight %.4g in the '%s' channel's even-frequency sector (a "
+            "state of the channel has more than 1/2), so it is not the "
+            "channel's eigenvalue; NaN is reported with eigen_converged = "
+            "false. Use solver_mode = \"eigenvalue\".",
+            logger_label, lam, iter_foreign_weight, pairing_type)
+        lam = float("nan")
     elif not eigen_converged:
         lam = float("nan")
         logger.warning(
@@ -2873,6 +2910,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     if info_out is not None:
         info_out.update({"eigen_converged": bool(eigen_converged),
                          "seed_tracked_branch": bool(seed_tracked_branch),
+                         "no_channel_state": bool(
+                             no_channel_pair or iter_foreign_weight is not None),
                          "n_iter": iter_record.get("n_iter"),
                          "two_cycle": bool(iter_record.get("two_cycle", False)),
                          "spectral_shift": iter_record.get("spectral_shift")})
@@ -2889,21 +2928,18 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # provenance (design Sec. 3.2).
         gap_w = _fix_gauge(axF.eval_to_uniform(
             axF.fit_from_freq(gap_w), nmat))
-    # Sector composition of what is actually returned: the solver only ever
-    # SELECTS the channel's even-frequency sector (projected iteration) or
-    # PREFERS it (eigenvalue reordering), so an impure result must be visible.
     sector_weights = gap_sector_weights(gap_w)
     channel_label = ("even_k_even_w" if pairing_type == "singlet"
                      else "odd_k_even_w")
     channel_weight = sector_weights[channel_label]
-    logger.info("leading '%s' gap: %s weight %.6f",
+    logger.info("leading '%s' gap: %s weight %.6g",
                 pairing_type, channel_label, channel_weight)
     if channel_weight < 0.999:
         logger.warning(
             "the returned gap is not a pure %s even-frequency state: %s weight "
-            "%.6f (sector weights %s)", pairing_type, channel_label,
+            "%.6g (sector weights %s)", pairing_type, channel_label,
             channel_weight,
-            "  ".join("{}={:.6f}".format(k, sector_weights[k])
+            "  ".join("{}={:.6g}".format(k, sector_weights[k])
                       for k in _SECTOR_LABELS))
     return (lam, gap_w, eigenvalues_all, eigenvalue_match, eigenvalue_note,
             None if leakage is None else float(leakage), sector_weights,
@@ -2940,10 +2976,8 @@ def write_eigenvalue_file(path, lam, eigenvalues_all, eigenvalue_match, note,
     ``# eigenvalue_selection: <LR_projected|LM|LR|LR_retry|dense-LR|shift-invert|iteration|not-converged>``
     after that.
 
-    ``selection`` also NAMES the per-eigenvalue ``match`` column, which means a
-    different thing in each case: an even-frequency channel match, or only a
-    combined-parity one because no even-frequency eigenpair existed. Callers
-    that pass nothing keep the historical, unqualified label.
+    The match column indicates channel weight above one half. The writer
+    also accepts historical combined-parity listings.
 
     ``eigen_converged`` (bool), when not ``None``, adds
     ``# eigen_converged=<true|false>`` right after the fixed first header

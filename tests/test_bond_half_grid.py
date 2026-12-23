@@ -1823,6 +1823,20 @@ def _blockwise_rel(a, b, nd, ref=None):
     return worst
 
 
+def _assert_channel_eigenvalue(test, full, half, key):
+    """A short listing may leave the requested channel uncertified on both grids."""
+    flag = key.removesuffix("eigenvalue") + "eigen_converged"
+    test.assertEqual(full[flag], half[flag], key)
+    if full[flag]:
+        test.assertTrue(np.isfinite(full[key]) and np.isfinite(half[key]), key)
+        test.assertLessEqual(abs(full[key] - half[key]), _EIG_TOL * max(1e-300, abs(full[key])), key)
+    else:
+        test.assertTrue(np.isnan(full[key]) and np.isnan(half[key]), key)
+        meta = key.removesuffix("eigenvalue") + "meta"
+        for result in (full, half):
+            test.assertEqual(result[meta]["sector_selection"], "none", key)
+
+
 class _PairingOracle(unittest.TestCase):
 
     def _assert_pairing(self, case, extra, eli, n_kernels):
@@ -1844,7 +1858,7 @@ class _PairingOracle(unittest.TestCase):
         etas = [k for k in gf if k.startswith("pairing_") and k.endswith("_eigenvalue")]
         self.assertEqual(len(etas), n_kernels)
         for k in etas:
-            self.assertLessEqual(abs(gf[k] - gh[k]), _EIG_TOL * max(1e-300, abs(gf[k])), k)
+            _assert_channel_eigenvalue(self, gf, gh, k)
         # the pairing kept the two store slots, now of half length
         self.assertFalse(sh._bond_w_in_place())
         self.assertEqual(sh._bond_est["persistent_rows"]["chibar_W"], 2 * sh._bond_est["U_store"])
@@ -2027,8 +2041,52 @@ class TestPairingRedressRefusal(unittest.TestCase):
                     if not refused:
                         for eta in ("singlet", "triplet"):
                             k = "pairing_{}_eigenvalue".format(eta)
-                            self.assertLessEqual(abs(out[True][k] - out[False][k]),
-                                                 _EIG_TOL * abs(out[False][k]))
+                            _assert_channel_eigenvalue(self, out[False], out[True], k)
+
+
+class TestPairingNanReason(unittest.TestCase):
+    """The warning on a NaN eigenvalue tells a failed solve from a solve none
+    of whose states belongs to the channel."""
+
+    def _messages(self, **eli):
+        with self.assertLogs("qlms", "WARNING") as logs:
+            _s, g, _f = _run("complex_t", {"longitudinal_bond_pairing": "singlet"},
+                             half=False, save=False, eli=dict(_ELI_UNIFORM, **eli))
+        self.assertTrue(np.isnan(g["pairing_singlet_eigenvalue"]))
+        self.assertFalse(g["pairing_singlet_eigen_converged"])
+        return [m for m in logs.output if "recorded as NaN" in m]
+
+    def test_no_channel_state(self):
+        msgs = self._messages()
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertIn("no computed state belongs to the channel", msgs[0])
+        self.assertIn("num_eigenvalues", msgs[0])
+
+    def test_failed_solve(self):
+        from hwave.solver.eliashberg import eigen
+
+        def failed(make_operator, vec_size, *args, **kwargs):
+            # NaN values with placeholder vectors, as a real failure returns
+            vecs = np.random.default_rng(0).normal(size=(vec_size, 4)) + 0j
+            nan = complex(np.nan, np.nan)
+            return nan, vecs[:, 0], {"selection": "not-converged",
+                                     "eigenvalues": np.full(4, nan),
+                                     "eigenvectors": vecs}
+
+        with mock.patch.object(eigen, "_solve_leading", failed):
+            msgs = self._messages()
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertIn("did not converge", msgs[0])
+
+    def test_iteration_outside_the_channel(self):
+        msgs = self._messages(solver_mode="iteration", max_iter=20000)
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertIn("no computed state belongs to the channel", msgs[0])
+
+    def test_iteration_not_converged(self):
+        msgs = self._messages(solver_mode="iteration", max_iter=2)
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertIn("did not converge", msgs[0])
 
 
 class TestPairingOracleUniform(_PairingOracle):

@@ -31,7 +31,12 @@ MANIFEST_NAME = "tsweep_manifest.json"
 # arnoldi start vector (it used to select the reported eigenpair and skip the
 # largest-real re-solve), so a version-3 seeded rung may hold a value the
 # current code does not report; resuming one would mix the two in one ladder.
-_MANIFEST_VERSION = 4
+# Version 5: issue #404 changed which dynamic eigenpair is eligible when
+# the even-frequency channel is not conserved. An older rung may report
+# a combined-parity leader selected solely because of a short listing. This
+# holds for every sweep that runs a dynamic solve, in-process pairing included.
+_MANIFEST_VERSION = 5
+_NON_DYNAMIC_MANIFEST_VERSION = 4
 
 # Why each older manifest version cannot be resumed, for the refusal message.
 _MANIFEST_VERSION_CHANGES = {
@@ -40,6 +45,7 @@ _MANIFEST_VERSION_CHANGES = {
     3: "the seed_eigenvector fix of the dynamic Eliashberg solver (issue "
        "#392: a seeded arnoldi rung now reports the largest real part; the "
        "seed is only the start vector)",
+    4: "the dynamic Eliashberg combined-parity selection fix (issue #404)",
 }
 
 
@@ -76,6 +82,16 @@ def build_ladder(cont):
 
 def eliashberg_frequency(base):
     return str(base.get("eliashberg", {}).get("frequency", "static"))
+
+
+def in_process_pairing(base):
+    """Whether the FLEX step of a rung also solves the dynamic Eliashberg
+    equation ([mode.param] longitudinal_bond_pairing), which it does whatever
+    [continuation] run_eliashberg and [eliashberg] frequency say."""
+    from requests.structures import CaseInsensitiveDict
+    param = CaseInsensitiveDict(base.get("mode", {}).get("param", {}))
+    value = param.get("longitudinal_bond_pairing", "none")
+    return str(value).strip().lower() != "none"
 
 
 def resolve_sigma_name(base):
@@ -245,8 +261,8 @@ def parse_leading_eig(path):
     them) and its static RPA pole flag ``rpa_past_pole`` (1 for a
     ``# rpa_past_pole`` line set to ``true``, 0 for ``false``, -1 when the
     header has no such line). A ``match`` of 1 with
-    ``sector_selection = combined_parity`` is the combined-parity fallback,
-    not an even-frequency channel match.
+    ``sector_selection = combined_parity`` identifies the wider sector.
+    An even-frequency channel match requires ``sector_selection = channel``.
 
     Raises ``ValueError`` when the file records ``eigen_converged = false`` or
     the leading eigenpair is not finite: such a rung has no eigenvalue, and
@@ -291,7 +307,10 @@ def parse_leading_eig(path):
             flag = s.split("eigen_converged", 1)[1].strip(" =").split()
             if flag and flag[0].lower() == "false":
                 raise ValueError("%s records eigen_converged = false: the "
-                                 "eigen-solver did not converge" % path)
+                                 "eigen-solver did not converge or no "
+                                 "computed state belongs to the channel (in "
+                                 "that case increase num_eigenvalues)"
+                                 % path)
         if not s or s.startswith("#"):
             continue
         cols = s.split()
@@ -330,8 +349,7 @@ _SUMMARY_HEADER = (
     "fixed number of lines.\n"
     "# sector_selection: channel | combined_parity | none from the rung's "
     "eigenvalue file; parity_match = 1 with combined_parity is the "
-    "combined-parity fallback (no even-frequency eigenpair), not a channel "
-    "match.\n"
+    "combined sector of a historical eigenvalue listing.\n"
     "# eigenvalue_selection: the criterion recorded in the eigenvalue file "
     "(LR_projected, LM, LR, LR_retry, shift-invert, ...).\n"
     "# For these two string columns: unknown = the eigenvalue file does not "
@@ -586,9 +604,9 @@ def _manifest_path(out_dir):
     return os.path.join(out_dir, MANIFEST_NAME)
 
 
-def write_manifest(out_dir, ladder, fingerprint):
+def write_manifest(out_dir, ladder, fingerprint, *, version=_MANIFEST_VERSION):
     _atomic_write_text(_manifest_path(out_dir), json.dumps(
-        {"version": _MANIFEST_VERSION, "ladder": list(ladder),
+        {"version": version, "ladder": list(ladder),
          "fingerprint": fingerprint}, indent=2) + "\n")
 
 
@@ -603,7 +621,7 @@ def load_manifest(out_dir):
         return None
 
 
-def _validate_resume(manifest, ladder, fingerprint):
+def _validate_resume(manifest, ladder, fingerprint, *, version=_MANIFEST_VERSION):
     """Fail fast unless the existing sweep matches this run's ladder and
     physics configuration; a silent mix of incompatible rungs is worse than
     a clear refusal."""
@@ -612,24 +630,23 @@ def _validate_resume(manifest, ladder, fingerprint):
             "resume requested but no %s was found in the output directory; "
             "cannot prove existing rungs belong to this sweep. Run without "
             "resume to start fresh." % MANIFEST_NAME)
-    if not isinstance(manifest, dict) or manifest.get("version") != _MANIFEST_VERSION:
+    if not isinstance(manifest, dict) or manifest.get("version") != version:
         found = manifest.get("version") if isinstance(manifest, dict) else None
         why = ""
-        if isinstance(found, int) and 0 < found < _MANIFEST_VERSION:
+        if isinstance(found, int) and 0 < found < version:
             changes = [_MANIFEST_VERSION_CHANGES[v]
-                       for v in range(found, _MANIFEST_VERSION)
+                       for v in range(found, version)
                        if v in _MANIFEST_VERSION_CHANGES]
             if changes:
                 why = (" The manifest version changed with %s, so a sweep "
-                       "written before it (any sweep, FLEX-only and static "
-                       "ones included) is not resumed." %
+                       "written before it is not resumed." %
                        "; and with ".join(changes))
         raise ValueError(
             "resume manifest version mismatch: expected version %d, found %r."
             "%s Start a fresh output_dir, or drop --resume AND set "
             "[continuation] resume = false to rerun the ladder in place (a "
             "fresh run overwrites the existing sweep rung by rung)." %
-            (_MANIFEST_VERSION, found, why))
+            (version, found, why))
     m_ladder = [float(t) for t in manifest.get("ladder", [])]
     # Reject non-finite entries explicitly: NaN comparisons are always False,
     # so a NaN manifest temperature would otherwise slip through the tolerance
@@ -804,8 +821,10 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # leftover [eliashberg] block still says frequency="dynamic". Without the
     # run_eli guard, resume would demand a gap file no rung can produce (so no
     # rung is ever reusable) and normal continuation would cold-start every rung.
-    seed_gap_on = (run_eli and cont.get("seed_gap", True)
-                   and eliashberg_frequency(input_dict) == "dynamic")
+    dynamic = run_eli and eliashberg_frequency(input_dict) == "dynamic"
+    seed_gap_on = dynamic and cont.get("seed_gap", True)
+    version = (_MANIFEST_VERSION if dynamic or in_process_pairing(input_dict)
+               else _NON_DYNAMIC_MANIFEST_VERSION)
     method = str(input_dict.get("eliashberg", {}).get("eigenvalue_method",
                                                       "arnoldi"))
     if seed_gap_on and method.startswith("shift-invert"):
@@ -866,7 +885,7 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # refuse) if it is about to overwrite an existing sweep.
     rows, prev, start_idx = [], None, 0            # prev = seedable prev rung dir or None
     if resume:
-        _validate_resume(load_manifest(out_dir), ladder, fingerprint)
+        _validate_resume(load_manifest(out_dir), ladder, fingerprint, version=version)
         old_by_idx = {r["idx"]: r for r in read_summary_rows(summary_path)}
         rows, prev, start_idx = _resume_scan(
             out_dir, ladder, old_by_idx, run_eli, warm_start, seed_gap_on,
@@ -891,7 +910,7 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
         # new-config manifest beside old-config rows and outputs, which a later
         # resume would incorrectly reuse.
         write_summary(summary_path, rows)
-        write_manifest(out_dir, ladder, fingerprint)
+        write_manifest(out_dir, ladder, fingerprint, version=version)
 
     for idx, T in enumerate(ladder):
         if idx < start_idx:

@@ -1514,8 +1514,31 @@ class TestInProcess(unittest.TestCase):
         return {"path_to_output": tmp, "chiq_s": "chiq_s", "chiq_c": "chiq_c", "green": "green",
                 "sigma": "sigma", "longitudinal_bond": "longitudinal_bond"}
 
+    def test_triplet_requires_dominant_channel(self):
+        """#404: the 0.0610 mode has only 4.3% triplet weight."""
+        values = []
+        for k in (12, 16, 24):
+            s, r = _flex({"longitudinal_bond_pairing": "triplet"})
+            s._install_pairing_controls({"num_eigenvalues": k})
+            gi = r.get_param("green")
+            s.solve(gi, self.tmp)
+            meta = gi["pairing_triplet_meta"]
+            value = gi["pairing_triplet_eigenvalue"]
+            if k == 12:
+                self.assertFalse(gi["pairing_triplet_eigen_converged"])
+                self.assertTrue(np.isnan(value))
+                self.assertEqual(meta["sector_selection"], "none")
+                continue
+            self.assertTrue(gi["pairing_triplet_eigen_converged"])
+            self.assertEqual(meta["sector_selection"], "channel")
+            self.assertAlmostEqual(meta["gap_sector_weights"][1], 0.99768, places=4)
+            self.assertAlmostEqual(value, 0.04039933, places=6)
+            values.append(value)
+        self.assertAlmostEqual(values[0], values[1], places=8)
+
     def test_outputs_written(self):                                # 10.2.6
         s, r = _flex({"longitudinal_bond_pairing": "both", "IterationMax": 3})
+        s._install_pairing_controls({"num_eigenvalues": 24})
         gi = r.get_param("green")
         s.solve(gi, self.tmp)
         for eta in ("singlet", "triplet"):
@@ -1538,20 +1561,10 @@ class TestInProcess(unittest.TestCase):
                                           "even_k_odd_w", "odd_k_odd_w"])
                 w = dict(zip(labels, np.asarray(d["gap_sector_weights"], dtype=float)))
                 self.assertAlmostEqual(sum(w.values()), 1.0, places=9)
-                # the leading eigenvector lies in the combined-parity sector of
-                # the channel (its even-frequency or odd-frequency part), and
-                # the recorded weights say which. The in-process default is
-                # the ARPACK solver (solver_mode = "eigenvalue"), whose
-                # eigenpair matching records the stage it matched with: the
-                # channel's even-frequency sector when such an eigenpair is
-                # found, else the combined-parity sector.
-                own = (("even_k_even_w", "odd_k_odd_w") if eta == "singlet"
-                       else ("odd_k_even_w", "even_k_odd_w"))
-                self.assertGreater(w[own[0]] + w[own[1]], 0.999, (eta, w))
+                own = "even_k_even_w" if eta == "singlet" else "odd_k_even_w"
                 sel = str(d["sector_selection"])
-                self.assertIn(sel, ("channel", "combined_parity"), eta)
-                if sel == "channel":
-                    self.assertGreater(w[own[0]], 0.999, (eta, w))
+                self.assertEqual(sel, "channel", eta)
+                self.assertGreater(w[own], 0.5, (eta, w))
                 self.assertIs(bool(d["eigen_converged"]), True, eta)
                 self.assertTrue(np.isfinite(float(d["eigenvalue"])), eta)
             self.assertIs(gi["pairing_{}_eigen_converged".format(eta)], True)

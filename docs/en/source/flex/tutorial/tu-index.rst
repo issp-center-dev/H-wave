@@ -771,8 +771,8 @@ symmetry-equivalent maxima the lowest flat q index is reported.
      eliashberg bond_channels (static): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.020004 >= 1 at q = (0.5, 0.5, 0). The conditioning guard refuses only within cond_tol of the pole, so the run continues, ...
 
 - **Nothing is refused and no number changes.** The pairing eigenvalue
-  :math:`\lambda` is still reported, ``eigen_converged`` keeps its meaning
-  of eigen-solver convergence, and ``flex_guard_policy`` is not involved.
+  :math:`\lambda` is still reported, ``eigen_converged`` still says only
+  whether an eigenvalue of the channel was determined, and ``flex_guard_policy`` is not involved.
   Should the indicator of a channel not be computable (a non-finite input,
   a failed eigenvalue solve, or, for an archive, an eigenvalue at the
   inversion's singular point :math:`\mu = -1`), the WARNING says so
@@ -3504,11 +3504,14 @@ header line (or the ``scf_converged`` key of the npz) before using the
 number -- and the ``# eigen_converged=true`` line (``eigen_converged`` key;
 written without spaces here, with spaces in the static ``eigenvalue.dat`` of
 ``hwave_sc``, so compare it whitespace-tolerantly):
-with ``solver_mode = "iteration"`` a power iteration that does not converge
-writes ``NaN`` and ``eigen_converged = false`` instead of an eigenvalue. The
-in-process default ``solver_mode = "eigenvalue"`` reports ``NaN`` only when
+with ``solver_mode = "iteration"`` a power iteration that does not converge,
+or that converges to a state outside the channel, writes ``NaN`` and
+``eigen_converged = false`` instead of an eigenvalue. The
+in-process default ``solver_mode = "eigenvalue"`` reports ``NaN`` in two cases:
 its largest-real-part solve fails on an operator too large for the dense
-fallback. Results of earlier versions that used the in-process default
+fallback, or none of the ``num_eigenvalues`` computed states belongs to the
+channel (``sector_selection = "none"``; raise ``num_eigenvalues``, see
+:ref:`sc_dynamic_channels`). Results of earlier versions that used the in-process default
 then (``"iteration"``) and logged ``Failed to converge`` reported the
 unsigned two-cycle value :math:`|\lambda_-|(1-\alpha)/(1+\alpha)` of the
 repulsive on-site mode and should be recomputed.

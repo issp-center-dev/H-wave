@@ -1107,6 +1107,15 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
                 if eigen_converged:
                     logger.info("longitudinal_bond_pairing (%s): leading eigenvalue %.8e (%s)",
                                 eta, float(lam), label_state)
+                elif eig_info["no_channel_state"]:
+                    # the solve itself worked: none of its states is the
+                    # channel's (the FLEX results are valid, as below)
+                    logger.warning(
+                        "longitudinal_bond_pairing (%s): no computed state belongs to the "
+                        "channel; the eigenvalue is recorded as NaN with eigen_converged = "
+                        "false (the FLEX outputs are unaffected). Raise [eliashberg] "
+                        "num_eigenvalues, with solver_mode = \"eigenvalue\" (the in-process "
+                        "default).", eta)
                 else:
                     # the FLEX results are valid and the run's exit status is
                     # not changed; only this channel's eigenvalue is missing

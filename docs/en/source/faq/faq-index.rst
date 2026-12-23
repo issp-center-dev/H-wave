@@ -122,11 +122,13 @@ reported result is the leading eigenpair of the requested channel *parity*
 seeded, and the eigenvalue analysis also reports opposite-parity solutions
 that are mathematically valid but unphysical for that channel. The trailing
 ``match`` column of ``eigenvalue.dat`` is a dominance test, not an exact
-one: it is ``1`` when projecting the eigenvector onto the requested
-channel-parity sector retains at least 90% of its norm (physical), and ``0``
-otherwise (spurious). If no computed eigenpair reaches that threshold, the
-solver warns and falls back to reporting the unmatched leading eigenpair --
-in that case also try increasing ``num_eigenvalues`` or double-check
+one. In the static solver it is ``1`` when projecting the eigenvector onto
+the requested channel-parity sector retains at least 90% of its norm
+(physical), and ``0`` otherwise (spurious). In the dynamic solver it is ``1``
+when more than half of the squared norm is in the channel's even-frequency
+sector (see :ref:`sc_dynamic_channels`). If no computed eigenpair passes the
+test, the solver warns and reports ``NaN`` with ``eigen_converged = false``;
+in that case try increasing ``num_eigenvalues`` or double-check
 ``pairing_type``. Inspect the reported gap function itself (``gap.dat`` /
 the figures in the tutorial) to identify which symmetry was actually
 obtained. See :ref:`sc_eigenvalue_dat` for the file format and the parity
@@ -145,10 +147,10 @@ cold-started or under-converged FLEX self-energy at that rung rather than a
 warm-started, converged one (check the ``flex_converged`` column in the
 ``hwave_tsweep`` summary, :ref:`flex_sigma_init`); a branch switch at an
 exceptional point, where the "leading" eigenpair silently changes symmetry
-between rungs (:ref:`sc_seed_eigenvector`); a switch of the
-``sector_selection`` column of the summary from ``channel`` to
-``combined_parity``, where the reported value is only a combined-parity
-match (:ref:`sc_tsweep`); a rung past the static RPA pole, whose
+between rungs (:ref:`sc_seed_eigenvector`); in summaries written by earlier
+versions, a switch of the ``sector_selection`` column from ``channel`` to
+``combined_parity``, where the reported value may belong to an odd-frequency
+state (:ref:`sc_dynamic_channels`); a rung past the static RPA pole, whose
 :math:`\lambda` describes no stable state (``rpa_past_pole = 1`` in the
 summary, :ref:`the final iterate past the pole <flex_onsite_rpa_pole>`); and, on the IR path, an
 under-resolved ``ir_wmax`` or FLEX ``Nmat`` (:ref:`sc_dynamic_ir_en`). Step

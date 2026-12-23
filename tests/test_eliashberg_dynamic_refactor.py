@@ -13,9 +13,7 @@ archive (``_write_symmetric_flex_fixture``): the eigenvalue solver works on the
 channel's even-frequency sector (``sector_selection = "channel"``,
 ``eigenvalue_selection = "LR_projected"``) and reports the channel leader
 0.585817239, which a dense diagonalization on that sector confirms
-(``TestGoldenFixtures``). They were recorded on the random archive before, where
-no computed eigenpair passes the channel match; such a run now reports NaN
-(``TestGoldenFixtures.test_random_archive_reports_nan``).
+(``TestGoldenFixtures``). The random archive has a mixed, majority-singlet leader.
 
 This module is their regression baseline; the token comparison ignores only the
 newer ``# ...`` header lines."""
@@ -264,19 +262,17 @@ class TestDynamicGolden(unittest.TestCase):
 
 
 class TestGoldenFixtures(unittest.TestCase):
-    """The two archives behind the golden cases. The random one has no
-    channel eigenpair, so its eigenvalue run reports no eigenvalue; the
-    channel-conserving one reports its channel leader, which a dense
-    diagonalization of the kernel on the channel sector confirms."""
+    """Check channel selection with and without exact parity conservation."""
 
-    def test_random_archive_reports_nan(self):
+    def test_random_archive_has_majority_singlet(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         _run(tmp, "eigenvalue", None, fixture="random")
         z = np.load(os.path.join(tmp, "gap_dynamic.npz"))
-        self.assertTrue(np.isnan(float(z["eigenvalue"])))
-        self.assertIs(bool(z["eigen_converged"]), False)
-        self.assertEqual(str(z["sector_selection"]), "none")
+        self.assertTrue(np.isfinite(float(z["eigenvalue"])))
+        self.assertIs(bool(z["eigen_converged"]), True)
+        self.assertEqual(str(z["sector_selection"]), "channel")
+        self.assertAlmostEqual(float(z["gap_sector_weights"][0]), 0.58902056, places=6)
 
     def test_symmetric_archive_leader_is_the_dense_channel_leader(self):
         from unittest import mock

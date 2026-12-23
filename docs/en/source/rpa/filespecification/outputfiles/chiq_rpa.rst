@@ -436,7 +436,8 @@ override the names of ``gap.dat`` and ``eigenvalue.dat``) -- for the single
 the returned gap's four momentum/frequency parity-sector weights, their names,
 the sector the run selected in (``"channel"``, ``"combined_parity"`` or
 ``"none"``: the sector the power iteration projected onto, or on the
-eigenvalue solver modes the stage the eigenpair reordering matched with), and
+eigenvalue solver modes ``"channel"`` when a computed state belongs to the
+channel and ``"none"`` when none does), and
 the selection criterion that produced the reported leading eigenvalue
 (``"LR_projected"`` = a symmetry-valid solve restricted to a conserved channel
 sector, the num_eigenvalues-independent criterion; ``"LM"`` = plain ``arnoldi``
@@ -493,12 +494,10 @@ with the same text, in the npz key ``eigenvalue_seed_branch``: the value is
 the seed-tracked branch, not necessarily the largest real part (see
 :ref:`sc_seed_eigenvector`). Both are written only when a finite
 channel-matched leader is reported, and never by other runs.
-The
-``match`` column of
-the per-eigenvalue table is named after that same sector:
-``match(1=channel even-frequency sector)`` or
-``match(1=combined-parity sector; no even-frequency eigenpair)``. When
-``sector_selection`` is ``none`` (no eigenpair lay in either sector) the
+The ``match(1=channel even-frequency sector)`` column marks each pair
+with more than half of its total weight in the requested even-frequency
+channel with ``1`` (see :ref:`sc_dynamic_channels`).
+When no pair qualifies (``sector_selection`` is ``none``) the
 column keeps the historical label ``match(1=channel-parity)`` and every entry
 is ``0``.
 
@@ -521,10 +520,12 @@ of the pairing step never costs the FLEX results:
   (the cost is sunk), and this label, together with
   ``scf_converged = false``, marks the result as a diagnostic of the SCF
   trajectory rather than a self-consistent pairing eigenvalue. Like every
-  dynamic gap archive it also carries ``eigen_converged``: ``False`` when a
-  power iteration (``solver_mode = "iteration"``) did not converge -- the
-  ``eigenvalue`` is then ``NaN`` and ``gap`` is the last iterate, not an
-  eigenvector.
+  dynamic gap archive it also carries ``eigen_converged``: ``False`` when no
+  eigenvalue of the channel was determined, and ``eigenvalue`` is then ``NaN``.
+  Either the solve failed (for a power iteration, ``solver_mode =
+  "iteration"``, that did not converge, ``gap`` is the last iterate, not an
+  eigenvector), or no computed state belongs to the channel (see
+  :ref:`sc_dynamic_channels`).
 - ``gap_bond_<type>.dat`` is the same single-frequency text slice as
   ``gap.dat``.
 - ``eigenvalue_bond_<type>.dat`` is the same format as ``eigenvalue.dat``,

@@ -418,8 +418,9 @@ longitudinal_bond_pairing``\ 。設定リファレンスを参照）です。
 ギャップの運動量・振動数
 パリティセクター4つの重み、その名前、その実行が選んだセクター
 （``"channel"``\ ・\ ``"combined_parity"``\ ・\ ``"none"``\ 。べき乗反復が
-射影したセクター、固有値ソルバーモードでは固有対の並べ替えが一致した
-段階）、および報告される主固有値を生んだ選択基準
+射影したセクター。固有値ソルバーモードでは、計算した状態にチャネルに属する
+ものがあれば\ ``"channel"``\ 、なければ\ ``"none"``\ ）、
+および報告される主固有値を生んだ選択基準
 （``"LR_projected"``\ ＝保存されたチャネルセクターに制限した対称性整合な解
 （``num_eigenvalues``\ 非依存の基準）、``"LM"``\ ＝素の\ ``arnoldi``\ の絶対値
 最大、``"LR"``\ ＝利用者指定の\ ``spectral_shift``\ による実部最大、
@@ -472,11 +473,10 @@ even_k_odd_w=... odd_k_odd_w=...``\ のヘッダー行（小数6桁）を
 ``eigenvalue_seed_branch``\ にも書かれます。その内容は、値がシードで追跡した
 ブランチであり、実部最大とは限らないことです（\ :ref:`sc_seed_eigenvector`\ ）。
 どちらも、有限のチャネル一致の主固有値を報告したときにだけ書かれ、ほかの実行では
-書かれません。固有値表の\ ``match``\ 列の見出しも同じセクターに従い、
-``match(1=channel even-frequency sector)``\ または
-``match(1=combined-parity sector; no even-frequency eigenpair)``\ と
-なります。``sector_selection``\ が\ ``none``\ の場合（どちらのセクターにも
-固有対がなかった場合）は、列見出しは従来の\ ``match(1=channel-parity)``\ の
+書かれません。固有値表の\ ``match(1=channel even-frequency sector)``\ 列では、
+指定チャネルの偶振動数セクターの重みが全体の半分を超える固有対に
+``1``\ が付きます（\ :ref:`sc_dynamic_channels`\ ）。条件を満たす固有対がない場合
+（\ ``sector_selection``\ が\ ``none``\ ）は、列見出しは従来の\ ``match(1=channel-parity)``\ の
 ままで、値はすべて\ ``0``\ です。
 
 **インプロセスの経路** （``[mode.param]
@@ -502,9 +502,11 @@ longitudinal_bond_pairing``\ ）。リクエストされたチャネル
   ラベルは\ ``scf_converged = false``\ とともに、結果が自己無撞着な
   対形成固有値ではなく SCF の軌跡上の診断値であることを示します。
   すべての動的ギャップアーカイブと同様に\ ``eigen_converged``\ も持ちます。
-  べき乗反復（\ ``solver_mode = "iteration"``\ ）が収束しなかったときは
-  ``False``\ で、このとき\ ``eigenvalue``\ は\ ``NaN``\ 、\ ``gap``\ は最後の反復
-  ベクトルであり固有ベクトルではありません。
+  チャネルの固有値が定まらなかったときは\ ``False``\ で、\ ``eigenvalue``\ は
+  ``NaN``\ です。原因は、求解の失敗（べき乗反復\ ``solver_mode = "iteration"``
+  が収束しなかった場合、\ ``gap``\ は最後の反復ベクトルであり固有ベクトルでは
+  ありません）か、計算した状態のどれもチャネルに属さないこと
+  （\ :ref:`sc_dynamic_channels`\ を参照）のどちらかです。
 - ``gap_bond_<type>.dat``\ は\ ``gap.dat``\ と同じ単一周波数の
   テキストスライスです。
 - ``eigenvalue_bond_<type>.dat``\ は\ ``eigenvalue.dat``\ と同じ
