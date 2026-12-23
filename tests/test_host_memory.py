@@ -842,7 +842,8 @@ class TestCaps(unittest.TestCase):
             return so_bond.plan_so_bond(nmat=nmat, nvol=nvol, B=B, nd=nd,
                                         consumers=("pairing_static",),
                                         caps=SOBondCaps(None, None, None), layout=layout,
-                                        layout_reason=why, extra_rows=rows).peak_host
+                                        layout_reason=why, static_svd_only=True,
+                                        extra_rows=rows).peak_host
 
         self.assertEqual([lay for lay, _, _ in so_bond._ENVELOPE], ["sz_packed", "dense"])
         with self.assertLogs(so_bond.logger, level="INFO"):
@@ -862,8 +863,8 @@ class TestCaps(unittest.TestCase):
             "  S_z-packed layout (S_z-conserving input: Zeeman, no SOC, no PairLift)  <- this run"])
         self.assertEqual(text[2], (
             "    64 GiB host | hwave_sc static, CPU | norb_phys = 1: B = 9, 64², Nmat = 16384 "
-            "(40.6 GiB); norb_phys = 2: B = 9, 32², Nmat = 16384 (42.2 GiB); norb_phys = 2: "
-            "B = 5, 64², Nmat = 4096 (42.8 GiB)"))
+            "(40.4 GiB); norb_phys = 2: B = 9, 32², Nmat = 16384 (41.8 GiB); norb_phys = 2: "
+            "B = 5, 64², Nmat = 4096 (42.2 GiB)"))
         self.assertEqual(text[-1], (
             "  (the largest power-of-two Nmat whose estimated peak fits the default cap, 0.8 x "
             "the host memory, with the default solver settings)"))

@@ -157,7 +157,8 @@ def estimate_cases():
     return out
 
 
-#: Recorded at a92b533d with the static workspace update of #314 (see above).
+#: Recorded at a92b533d with the static workspace update of #314 (see above) and
+#: the refusal text of the smaller static dressing row (four work arrays).
 _PLAN_DIGESTS = (
     'b241fe91c8648923', 'd973d8aee9b0f053', '365611d74795942e', '674f9f0b12ccdfde',
     '1cab385d4c4bcf3e', '5bcd68c8bab3b17c', '1e1f3ee1f127e9dc', 'ad42be0ac3c24fcc',
@@ -197,11 +198,11 @@ _PLAN_DIGESTS = (
     'a5e22ebd377ffdff', '3d3d027606f9e32f', '02ae0ccfe1b71af8', 'a30b6dd0937f6198',
     'fa8ddb361cb4e7a3', '5e974f42f512c76d', 'cea113b47612acce', 'dffbebfe213111ff',
     'ce6d23a5689d7005', '78a69101bfa8f455', '2d6f005d74374b3d', 'f0dd96647e385ec1',
-    '8e2951c40d9293c0', '000b3392ed433099', '6d0a30aca3472400', 'f5304cf87c10be97',
-    '6bb68f43ec4ca841', '4b58e8566d2036b9', 'a2f196cace0fe9df', '4ea9ade8659e26a9',
+    '8e2951c40d9293c0', 'b35e22ff27737ffd', '6d0a30aca3472400', 'f5304cf87c10be97',
+    '6bb68f43ec4ca841', '4b58e8566d2036b9', 'a2f196cace0fe9df', '54121604630b5e76',
     '270068dc232fcbfa', '09eb8e9d1cbbe449', '4f675eb759988a1c', 'ed20b490cb2370aa',
-    '7704ab1c694d6bd1', '1f6810ae35dfd73b', '767922e71f4dbba8', 'c717148c00cc3472',
-    '3f65465ef4e23c7f', '40dfedb23caf6bfe', '4457a832dea051ef', '6629fbbe75220651',
+    '9fce4fec01981271', '1f6810ae35dfd73b', '767922e71f4dbba8', 'c717148c00cc3472',
+    '3f65465ef4e23c7f', 'a4ce0e64ede77e48', '4457a832dea051ef', '6629fbbe75220651',
     '27a835a31b869c2e', '85032f3177811866', '098844c8ba0ae55a', '87dbfe4ddc8a9b34',
     '42d28da39b89bd68', 'd2b455740ab640db', '11427f1eb1d9db9b', '2bc8b982779dfd8c',
     '5ccd9b133f55e260', '7df803a9dff429ca', '3f3d22868b062ac0', '1ed56269fd437062',
@@ -222,8 +223,8 @@ _PLAN_DIGESTS = (
     'a5027e12fe0a8d41', 'a5027e12fe0a8d41', '5511fbce201f3e72', '5511fbce201f3e72',
     'a66e4286532eb7fc', 'a66e4286532eb7fc', 'aacae35f45819a5a', 'aacae35f45819a5a',
     '42d3f071d69a3418', '42d3f071d69a3418', '3d2d6cf8bf981d99', '3d2d6cf8bf981d99',
-    'c5b067203ad49ca8', '08430592d644db16', '7ccd163d84fd91da', '13ab5a0cdb9148dd',
-    '13ab5a0cdb9148dd', 'b93ce1beb91834b6', 'b0ea7ba7b9b8d731', 'b6a1a5ade5bfd704',
+    'c5b067203ad49ca8', '08430592d644db16', 'c97c5c30eb64126b', '13ab5a0cdb9148dd',
+    '13ab5a0cdb9148dd', 'b93ce1beb91834b6', 'b0ea7ba7b9b8d731', 'ba7e9f4b35fb8417',
     'b9b032873c05d988', 'b9b032873c05d988', '16ecf1f1129d9c34', '16ecf1f1129d9c34',
     'ed6404ac9fdc4af2', 'ed6404ac9fdc4af2', '5d558d44e98101b9', '5d558d44e98101b9',
     '7db8905406af5681', '7db8905406af5681', '0b8bfbb78b86bd24', '0b8bfbb78b86bd24',
@@ -266,8 +267,8 @@ _PLAN_DIGESTS = (
     '32aad6ec0e5b60e4', 'b014b26242790014', 'e2b09fc5f9a07aa9', '55eec8c26a5798b8',
     '47bb0cefb690e877', '9845e2f6561e3f33', '549a3a8168e9417a', '52f6608b85fbfa32',
     '6e7b270fd8fda6b6', '72ef2b30d8cfb72f', 'c6c96f30b48011f0', '788bea6b24994c58',
-    '46f6dcd2c699d34a', 'c89bff26081ddc8c', '7f9520e9a95d3374', 'f178fd5247083672',
-    'd948983da22aa809', '0a5056396177b011', '5d46ac612bc46975', 'fccc30c605bbf04c',
+    '8e0e9b9aeca83b62', 'c89bff26081ddc8c', '7f9520e9a95d3374', 'f178fd5247083672',
+    'd948983da22aa809', '30fb2c5b190cbb27', '5d46ac612bc46975', 'fccc30c605bbf04c',
     '836992de318b3c49', '742713bb9728cc21', '7780cdd76d71a169', 'dabd49cd763adaca',
     '7943a86d9712c1d6', '2789f0f5b47c7b92',
 )

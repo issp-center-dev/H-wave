@@ -1627,15 +1627,16 @@ def shell_rows(compiled, topo, cell):
 #: layout: (layout, title, rows of (host memory in GiB, cases)), a case
 #: (norb_phys, B, L, Nmat, estimated peak in GiB) on an L x L grid: the
 #: largest power-of-two Nmat whose estimated peak (static_so_bond_rows and
-#: plan_so_bond, solver_mode "eigenvalue", num_eigenvalues 10, max_iter 1000,
-#: spectral_shift unset) fits the default cap, 0.8 x the host memory
+#: plan_so_bond with static_svd_only, solver_mode "eigenvalue",
+#: num_eigenvalues 10, max_iter 1000, spectral_shift unset) fits the default
+#: cap, 0.8 x the host memory
 _ENVELOPE = (
     ("sz_packed", "S_z-packed layout (S_z-conserving input: Zeeman, no SOC, no PairLift)", (
-        (64, ((1, 9, 64, 16384, 40.6), (2, 9, 32, 16384, 42.2), (2, 5, 64, 4096, 42.8))),
-        (256, ((1, 9, 64, 65536, 160.6), (2, 9, 32, 65536, 162.2), (2, 5, 64, 16384, 162.8))))),
+        (64, ((1, 9, 64, 16384, 40.4), (2, 9, 32, 16384, 41.8), (2, 5, 64, 4096, 42.2))),
+        (256, ((1, 9, 64, 65536, 160.4), (2, 9, 32, 65536, 161.8), (2, 5, 64, 16384, 162.2))))),
     ("dense", "dense layout (S_z broken by SOC or PairLift)", (
-        (64, ((1, 9, 64, 16384, 41.3), (2, 9, 32, 16384, 45.2), (2, 5, 64, 4096, 46.4))),
-        (256, ((1, 9, 64, 65536, 161.3), (2, 9, 32, 65536, 165.2), (2, 5, 64, 16384, 166.4))))),
+        (64, ((1, 9, 64, 16384, 41.0), (2, 9, 32, 16384, 44.0), (2, 5, 64, 4096, 45.0))),
+        (256, ((1, 9, 64, 65536, 161.0), (2, 9, 32, 65536, 164.0), (2, 5, 64, 16384, 165.0))))),
 )
 _ENVELOPE_PATH = "hwave_sc static, CPU"
 _ENVELOPE_NOTE = ("  (the largest power-of-two Nmat whose estimated peak fits the default cap, "
