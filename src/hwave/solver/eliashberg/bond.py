@@ -910,7 +910,7 @@ def _admit_so_bond_static(so_run, *, cfg, cell, nmat, nd, shape, solver_mode,
     nvol = int(np.prod(shape))
     plan = so_bond.plan_so_bond(
         nmat=nmat, nvol=nvol, B=geom.B, nd=nd, consumers=("pairing_static",), caps=caps,
-        layout=layout, layout_reason=reason, cap_key=_SO_BOND_CAP_KEY,
+        layout=layout, layout_reason=reason, cap_key=_SO_BOND_CAP_KEY, static_svd_only=True,
         shell_rows=so_bond.shell_rows(compiled, topo, cell),
         max_shells_key="[eliashberg] bond_max_shells",
         envelope=so_bond.envelope_text(layout),

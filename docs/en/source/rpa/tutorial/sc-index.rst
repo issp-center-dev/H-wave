@@ -4645,13 +4645,16 @@ for the whole run plus those of one phase). With :math:`P = (2N)^2`,
 - the Green function, ``G = 16 Nmat N_k P`` bytes: ``4 G`` while it is
   built, then ``3 G`` resident to the end of the solve (0.25 GiB per ``G``
   in the same example);
-- the :math:`(N_k, ND, ND)` arrays (:math:`\Gamma_B` resident; in the
-  pairing phase :math:`\bar\chi_B`, :math:`\chi_B`, the bare and the
-  fluctuation part of :math:`V`, a dense bubble temporary and a dressing
-  workspace of seven such arrays): ``16 N_k ND^2`` bytes each in the dense
-  layout, :math:`6/16` of that packed, about 0.32 GiB each for
-  :math:`32 \times 32` k points up to ``ND = 144`` (:math:`B = 9`,
-  :math:`N = 2`);
+- the :math:`(N_k, ND, ND)` arrays. Each takes ``16 N_k ND^2`` bytes
+  in the dense layout (about 0.32 GiB for :math:`32 \times 32` k points
+  and ``ND = 144``, with :math:`B = 9` and :math:`N = 2`) and
+  :math:`6/16` of that packed. :math:`\Gamma_B` is resident. The pairing
+  phase includes :math:`\bar\chi_B`, :math:`\chi_B`, the bare and fluctuation
+  parts of :math:`V` and a bubble temporary that is always dense.
+- the static CPU dressing workspace with the SVD guard. The estimate
+  allows four arrays in the selected layout plus space for per-block
+  linear algebra, singular values, score vectors and fixed overhead.
+  It is capped at the size of seven arrays in that layout.
 - the eigensolver: the Arnoldi work arrays, the room for its dense
   fallback with the LAPACK workspace included (operators up to dimension
   2000), and above dimension 2000 a second Arnoldi working set;
@@ -4666,10 +4669,10 @@ for the whole run plus those of one phase). With :math:`P = (2N)^2`,
   :math:`N_k\,ND^2`) and the gap and matvec work arrays, independent of
   ``Nmat``.
 
-For the example above with :math:`B = 9` the estimated peak is about 7.7 GiB
-dense and 4.7 GiB packed. Reducing ``Nmat`` to 256 brings the dense estimate
-to about 5.8 GiB. A smaller k grid also reduces the vertex and dressing
-arrays, whose sizes stay fixed when only ``Nmat`` changes.
+For this example with :math:`B = 9` and ``Nmat = 1024``, the estimated peak
+is about 6.5 GiB dense and 4.3 GiB packed. Reducing ``Nmat`` to 256
+brings the dense estimate to about 4.6 GiB. A smaller k grid also reduces
+the vertex and dressing arrays, whose sizes stay fixed when only ``Nmat`` changes.
 ``bond_max_shells`` lowers :math:`B` only by the shells whose coupling is
 zero (a cutoff that drops a nonzero shell is refused), so it helps only for
 declared-zero shells.
