@@ -771,8 +771,11 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
     the sector cannot be solved on its own; the leader is then the retained
     eigenpair that is dominantly of the requested parity, or NaN if there is
     none. If the actual global selection was LM, the largest-real-part
-    bound must hold for this channel, too. Otherwise replace the listing
-    with the largest-real-part solve before choosing the channel leader.
+    bound must hold for this channel, too. A "subspace" or "shift-invert"
+    set (a block power iteration, eigenvalues nearest a target) bounds no
+    omitted real part, so it never qualifies (#434). Otherwise replace the
+    listing with the largest-real-part solve before choosing the channel
+    leader.
 
     The sector solve uses the user's ``spectral_shift`` (largest real part
     of the shifted sector operator) and otherwise the plain Arnoldi rules; it
@@ -809,14 +812,25 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
         # The global LM bound may have passed on the opposite parity (#405).
         # Every omitted real part is at most min |lambda|. A positive
         # channel match alone is insufficient for a complex eigenvalue.
+        retry_shift = None
         if selection == "LM" and (not matched or _lm_needs_lr(vals, vals_r[0].real)):
             logger.warning(
                 "The largest-magnitude set does not certify the '%s' channel "
                 "leader; re-solving for the largest real parts.", pairing_type)
             # Reuse the known spectral radius instead of probing LM again.
+            retry_shift = _auto_lr_shift(vals)
+        elif selection in ("subspace", "shift-invert"):
+            logger.warning(
+                "The '%s' eigenvalue set cannot certify the '%s' channel "
+                "leader of a kernel that does not commute with parity; "
+                "re-solving with Arnoldi for the largest real parts. The "
+                "listing is replaced.", selection, pairing_type)
+            # Such a set does not give the spectral radius either.
+            retry_shift = "auto"
+        if retry_shift is not None:
             _, _, retry = _solve_leading(
                 lambda: operator, n, "arnoldi", num_eigenvalues=num_eigenvalues,
-                spectral_shift=_auto_lr_shift(vals))
+                spectral_shift=retry_shift)
             retry_vals = retry["eigenvalues"]
             retry_gaps = retry["eigenvectors"].T.reshape((-1,) + shape)
             vals_r, gaps_r = _reorder_eigenpairs_by_parity(

@@ -786,7 +786,12 @@ contract.
   with predominantly the requested parity. For a largest-magnitude
   Arnoldi set, it retries by largest real part if no eigenpair matches
   or if the best match's real part is below the smallest magnitude in
-  the set. The retry replaces the table. If the final set has no match,
+  the set. The sets of ``eigenvalue_method = "subspace"`` and of the
+  shift-invert methods cannot rule out a larger real part among the
+  eigenvalues they leave out, so for these methods the solver always
+  repeats the solve with Arnoldi for the largest real parts. The retry
+  replaces the table (with a WARNING), including the eigenvalues found
+  near ``sigma_shift``. If the final set has no match,
   the result is ``NaN`` with ``eigen_converged = false``.
   The dynamic solvers select within
   the channel as described in :ref:`sc_dynamic_channels` (an eigenvalue

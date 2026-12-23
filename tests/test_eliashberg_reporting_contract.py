@@ -316,6 +316,74 @@ class TestChannelLeaderFromTheSectorSolve(unittest.TestCase):
                 self.assertTrue(np.isnan(lam))
                 self.assertIn("# eigen_converged = false", text)
 
+    UNCERTIFIED_METHODS = ("subspace", "shift-invert-bicgstab",
+                           "shift-invert-gmres", "shift-invert-lgmres")
+
+    def test_non_commuting_other_methods_report_the_channel_leader(self):
+        # Neither a block power iteration nor the eigenvalues nearest a
+        # target bound the real parts left out (#434). Near the target 0.25
+        # the retained singlets hide 0.8.
+        M = self._mixed_parity_spectrum()
+        for method in self.UNCERTIFIED_METHODS:
+            extra = ({"sigma_shift": 0.24} if method.startswith("shift-invert")
+                     else {})
+            with self.subTest(method=method):
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=3,
+                                      eigenvalue_method=method, **extra)
+                self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+                self.assertIn("# eigen_converged = true", text)
+                rows = [s.split() for s in text.splitlines()
+                        if s.strip() and not s.startswith("#") and len(s.split()) == 5]
+                self.assertEqual(len(rows), 3)
+                self.assertAlmostEqual(float(rows[0][1]), 0.8, delta=1e-8)
+                self.assertEqual(rows[0][-1], "1")
+
+    def test_non_commuting_other_methods_without_a_certified_leader(self):
+        from scipy.sparse.linalg import ArpackError
+        hidden = self._mixed_parity_spectrum(odd=(2.0, 1.4, 1.3))
+        M = self._mixed_parity_spectrum()
+        real_eigs = sc_eigen.eigs
+
+        def fail_lr(A, k, which="LM", **kw):
+            if which == "LR":
+                raise ArpackError(-1)
+            return real_eigs(A, k=k, which=which, **kw)
+
+        for method in self.UNCERTIFIED_METHODS:
+            opts = dict(solver_mode="eigenvalue", num_eigenvalues=3,
+                        eigenvalue_method=method)
+            with self.subTest(method=method, case="no match"):
+                lam, text = self._run(hidden, **opts)
+                self.assertTrue(np.isnan(lam))
+                self.assertIn("# eigen_converged = false", text)
+            with mock.patch.object(sc_eigen, "eigs", fail_lr):
+                with self.subTest(method=method, case="dense fallback"):
+                    lam, _ = self._run(M, **opts)
+                    self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+                with self.subTest(method=method, case="failed"), \
+                        mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1):
+                    lam, text = self._run(M, **opts)
+                    self.assertTrue(np.isnan(lam))
+                    self.assertIn("# eigen_converged = false", text)
+
+    def test_commuting_kernel_keeps_the_listing_of_other_methods(self):
+        """The sector solve gives the leader; no whole-kernel re-solve."""
+        M = self._kernel([0.8, 0.3], [2.0])
+        real = sc_eigen._solve_leading
+        for method in self.UNCERTIFIED_METHODS:
+            with self.subTest(method=method), \
+                    mock.patch.object(sc_eigen, "_solve_leading",
+                                      side_effect=real) as solve:
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=3,
+                                      eigenvalue_method=method)
+                self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+                self.assertIn("parity sector", text)
+                full = [c for c in solve.call_args_list
+                        if c.args[1] == M.shape[0] and c.args[2] == "arnoldi"]
+                self.assertEqual(full, [])
+
     def test_non_commuting_kernel_is_not_solved_in_a_sector(self):
         """A kernel that couples the parities does not commute with parity:
         the sector solve is refused by the parity guard; the reported value is
