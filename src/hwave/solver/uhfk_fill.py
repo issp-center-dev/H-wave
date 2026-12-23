@@ -30,6 +30,8 @@ from typing import Optional, Tuple
 
 import numpy as np
 
+from . import hartree_fock
+
 # the messages below were logged by the UHFk methods; they keep its logger
 # so that the run log does not change
 logger = logging.getLogger("qlms").getChild("uhfk")
@@ -173,18 +175,10 @@ def find_dist_group_nonzero_t(ws_list, vs_list, ncond, *, T, ene_cutoff):
     all_ev = np.sort(np.concatenate([w.flatten() for w in ws_list]))
     occupied_number = ncond
 
-    def _fermi(t, mu, ev):
-        w_ = (ev - mu) / t
-        mask_ = w_ < ene_cutoff
-        w1_ = np.where( mask_, w_, 0.0 )
-        v1_ = 1.0 / (1.0 + np.exp(w1_))
-        v_ = np.where( mask_, v1_, 0.0 )
-        return v_
-
     def _calc_delta_n(mu):
         nn = 0.0
         for w, v in zip(ws_list, vs_list):
-            ff = _fermi(T, mu, w)
+            ff = hartree_fock.masked_fermi(T, mu, w, ene_cutoff)
             nn += np.einsum('kal,kl,kal->', np.conjugate(v), ff, v).real
         return nn - occupied_number
 
@@ -202,7 +196,7 @@ def find_dist_group_nonzero_t(ws_list, vs_list, ncond, *, T, ene_cutoff):
         logger.error("find mu: not converged. abort")
         raise MuNotConvergedError("find mu: not converged")
 
-    dists = [_fermi(T, mu, w) for w in ws_list]
+    dists = [hartree_fock.masked_fermi(T, mu, w, ene_cutoff) for w in ws_list]
     return dists, mu
 
 
