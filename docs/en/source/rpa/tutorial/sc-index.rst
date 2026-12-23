@@ -365,7 +365,10 @@ This section controls the Eliashberg solver. Key parameters:
   results computed before the correction existed.
 - ``sigma_shift`` (shift-invert ``eigenvalue_method`` only): the real target
   :math:`\sigma` for the shift-invert eigensolver; eigenvalues near
-  :math:`\sigma` are found first. Ignored (with a warning) for the plain
+  :math:`\sigma` are found first. In a static run they only fill the
+  eigenvalue table: the reported leader is the largest real part of the
+  channel, and for a kernel that does not commute with parity the table is
+  replaced as well (see :ref:`sc_eigen_convergence`). Ignored (with a warning) for the plain
   ``"arnoldi"`` method -- use ``spectral_shift`` there instead.
 - ``spectral_shift`` (used by the Arnoldi eigenvalue solver,
   ``eigenvalue_method = "arnoldi"``; and by the power iteration,
@@ -788,10 +791,11 @@ contract.
   or if the best match's real part is below the smallest magnitude in
   the set. The sets of ``eigenvalue_method = "subspace"`` and of the
   shift-invert methods cannot rule out a larger real part among the
-  eigenvalues they leave out, so for these methods the solver always
-  repeats the solve with Arnoldi for the largest real parts. The retry
-  replaces the table (with a WARNING), including the eigenvalues found
-  near ``sigma_shift``. If the final set has no match,
+  eigenvalues they leave out, so the solver always replaces them with an
+  Arnoldi solve for the largest real parts. Such a retry replaces the
+  whole table, including the eigenvalues found near ``sigma_shift``; a
+  WARNING and an ``# eigenvalue listing: ...`` comment line in
+  ``eigenvalue.dat`` say so. If the final set has no match,
   the result is ``NaN`` with ``eigen_converged = false``.
   The dynamic solvers select within
   the channel as described in :ref:`sc_dynamic_channels` (an eigenvalue
@@ -5097,7 +5101,9 @@ Tips
   a large file.
 - The ``"arnoldi"`` eigenvalue method is fastest for finding
   a few leading eigenvalues. For degenerate eigenvalues,
-  ``"subspace"`` may be more robust.
+  ``"subspace"`` may be more robust, but it only affects the eigenvalue
+  table: the reported leader comes from an Arnoldi solve (see
+  :ref:`sc_eigen_convergence`).
 - Different ``init_gap`` symmetries can be used to target
   specific pairing channels in iteration mode.
   The eigenvalue mode finds all leading symmetries automatically.

@@ -142,7 +142,8 @@ def _save_results(output_dir, sigma, eigenvalue, eigenvalues_eig, kx_array, ky_a
         ``# Iteration eigenvalue``.
     analysis_note : str, optional
         Where the eigenvalue analysis' reported leader comes from (the
-        channel's parity-sector solve), written as ``#`` lines right after
+        channel's parity-sector solve), or which solve replaced the
+        eigenvalue table, written as ``#`` lines right after
         the ``# eigen_converged`` line.
     leading_eigenvalue : complex, optional
         The eigenvalue analysis' reported leader (NaN when none), written as

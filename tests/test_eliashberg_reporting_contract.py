@@ -323,14 +323,20 @@ class TestChannelLeaderFromTheSectorSolve(unittest.TestCase):
         # Neither a block power iteration nor the eigenvalues nearest a
         # target bound the real parts left out (#434). Near the target 0.25
         # the retained singlets hide 0.8.
+        from tests.approx_util import _caplog
         M = self._mixed_parity_spectrum()
+        largest = np.sort(np.linalg.eigvals(M).real)[::-1][:3]
         for method in self.UNCERTIFIED_METHODS:
             extra = ({"sigma_shift": 0.24} if method.startswith("shift-invert")
                      else {})
-            with self.subTest(method=method):
+            with self.subTest(method=method), \
+                    _caplog("WARNING", logger="hwave_sc") as records:
                 lam, text = self._run(M, solver_mode="eigenvalue",
                                       num_eigenvalues=3,
                                       eigenvalue_method=method, **extra)
+                self.assertIn("listing is replaced",
+                              " ".join(r.message for r in records))
+                self.assertIn("# eigenvalue listing: ", text)
                 self.assertAlmostEqual(lam, 0.8, delta=1e-8)
                 self.assertIn("# eigen_converged = true", text)
                 rows = [s.split() for s in text.splitlines()
@@ -338,6 +344,28 @@ class TestChannelLeaderFromTheSectorSolve(unittest.TestCase):
                 self.assertEqual(len(rows), 3)
                 self.assertAlmostEqual(float(rows[0][1]), 0.8, delta=1e-8)
                 self.assertEqual(rows[0][-1], "1")
+                # the whole table holds the largest real parts, not the
+                # eigenvalues of the first solve
+                np.testing.assert_allclose(
+                    sorted((float(r[1]) for r in rows), reverse=True),
+                    largest, atol=1e-7)
+
+    def test_non_commuting_failed_first_solve_is_not_a_match(self):
+        """A failed shift-invert solve: NaN, never described as a leader."""
+        from scipy.sparse.linalg import ArpackError
+        from tests.approx_util import _caplog
+        M = self._mixed_parity_spectrum()
+        with mock.patch.object(sc_eigen, "eigs", side_effect=ArpackError(-1)), \
+                mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1), \
+                _caplog("WARNING", logger="hwave_sc") as records:
+            lam, text = self._run(M, solver_mode="eigenvalue",
+                                  num_eigenvalues=3,
+                                  eigenvalue_method="shift-invert-gmres")
+        msg = " ".join(r.message for r in records)
+        self.assertTrue(np.isnan(lam))
+        self.assertIn("# eigen_converged = false", text)
+        self.assertIn("the eigenvalue solve failed", msg)
+        self.assertNotIn("dominantly of the requested parity", msg)
 
     def test_non_commuting_other_methods_without_a_certified_leader(self):
         from scipy.sparse.linalg import ArpackError
@@ -353,6 +381,9 @@ class TestChannelLeaderFromTheSectorSolve(unittest.TestCase):
         for method in self.UNCERTIFIED_METHODS:
             opts = dict(solver_mode="eigenvalue", num_eigenvalues=3,
                         eigenvalue_method=method)
+            if method.startswith("shift-invert"):
+                # the first solve then holds singlets, but not 0.8
+                opts["sigma_shift"] = 0.24
             with self.subTest(method=method, case="no match"):
                 lam, text = self._run(hidden, **opts)
                 self.assertTrue(np.isnan(lam))

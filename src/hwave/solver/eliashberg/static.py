@@ -1131,8 +1131,9 @@ def _eigenvalue_leg(run):
         # non-spin-orbital path with a parity-commuting kernel the reported
         # leader comes from a solve on the channel's parity sector and is
         # prepended to the table as row 0 (_channel_eigenpairs,
-        # _listing_with_leader); a non-commuting kernel reports the retained
-        # eigenpair of (dominantly) the requested parity, or NaN.
+        # _listing_with_leader); a non-commuting kernel reports the eigenpair
+        # of (dominantly) the requested parity, or NaN, from this set or from
+        # the largest-real-part solve that replaces it.
         if run.spin_orbital_mode:
             run.eigenvalues_eig, run.eigenvectors_eig = _reorder_eigenpairs_by_parity(
                 run.eigenvalues_eig, run.eigenvectors_eig, run.parity_channel)
@@ -1148,10 +1149,10 @@ def _eigenvalue_leg(run):
                                     spectral_shift=run.eigen_spectral_shift,
                                     selection=analysis_info.get("selection"))
             run.channel_found_flag = bool(channel_found
-                                      and run.analysis_note is not None)
+                                      and run.sector_eigenvalues is not None)
             if not channel_found:
                 run.eigen_leg_ok = False
-            elif run.analysis_note is not None:
+            elif run.sector_eigenvalues is not None:
                 # a failed global solve (its NaN sentinel, placeholder
                 # vectors) lists nothing; the sector solve's leader stands
                 listed = np.isfinite(np.asarray(run.eigenvalues_eig))
