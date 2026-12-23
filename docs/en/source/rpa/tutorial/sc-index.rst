@@ -311,8 +311,8 @@ This section controls the Eliashberg solver. Key parameters:
   ``alpha = 0.5``).
 - ``convergence_tol``: Convergence criterion on the gap function.
 - ``num_eigenvalues``: Number of eigenvalues to compute in eigenvalue mode.
-  It controls only how many eigenvalues are listed, not which one is
-  reported as leading. On the dynamic path, when the kernel conserves the
+  Except for the last case below, it controls only how many eigenvalues are
+  listed, not which one is reported as leading. On the dynamic path, when the kernel conserves the
   channel's even-frequency sector, the leading eigenvalue is taken from a
   symmetry-valid solve restricted to that sector (see ``spectral_shift``
   below). On the static non-spin-orbital path, when the kernel commutes with
@@ -835,7 +835,8 @@ contract.
   * the in-process FLEX pairing step: ``pairing_<type>_eigen_converged``
     next to ``pairing_<type>_eigenvalue``.
 
-  A converged run records ``true`` in the same places. Because the static
+  A run that determined an eigenvalue of the channel records ``true`` in the
+  same places. Because the static
   and dynamic text files differ in spacing, test the line with a
   whitespace-tolerant check: take the text after ``eigen_converged``, strip
   ``=`` and blanks, and compare with ``true``/``false``.
@@ -1840,7 +1841,7 @@ Three flags control the run:
   ladder or configuration **fails fast** rather than mixing incompatible
   results. Sweeps that solve the dynamic Eliashberg equation require manifest
   version **5** for the channel selection change (#404). These are the
-  sweeps with ``frequency = "dynamic"`` and those whose FLEX step runs the
+  sweeps with ``run_eliashberg = true`` and ``frequency = "dynamic"``, and those whose FLEX step runs the
   in-process pairing (``longitudinal_bond_pairing``). Other static and
   FLEX-only sweeps still use and resume version **4**. If the version is incompatible,
   start in a fresh ``output_dir`` without ``--resume`` and with

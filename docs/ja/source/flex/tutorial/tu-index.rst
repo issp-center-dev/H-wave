@@ -698,7 +698,7 @@ spinful チャネルは\ :math:`\mathrm{eig}(-\bar\chi \Gamma)`\ （\ ``sz_packe
      eliashberg bond_channels (static): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.020004 >= 1 at q = (0.5, 0.5, 0). The conditioning guard refuses only within cond_tol of the pole, so the run continues, ...
 
 - **拒否はせず、数値も変わりません。** ペアリング固有値\ :math:`\lambda`\ はそのまま報告され、
-  ``eigen_converged``\ は固有値ソルバの収束という意味を保ち、\ ``flex_guard_policy``\ は関与しません。
+  ``eigen_converged``\ はチャネルの固有値が求まったかどうかだけを示し、\ ``flex_guard_policy``\ は関与しません。
   あるチャネルの指標が計算できない場合（入力が有限でない、固有値計算の失敗、またはアーカイブで
   逆変換の特異点\ :math:`\mu = -1`\ にある固有値）は、WARNING がそのことを述べます
   （\ ``... could not be computed ...``\ ）。単独の WARNING として、または別のチャネルが極を

@@ -312,7 +312,8 @@ need ``point_group=`` (see `Point-group columns`_).
        (``read_pairing_eigenvalues(run).leading``): the largest real part
        in the configured sector. Defined by a top-level ``[eliashberg]``
        table (exact case) in any mode. NaN, with a ``not_converged``
-       warning, when the eigen-solver did not converge. A legacy file that
+       warning, when the eigen-solver did not converge or no computed state
+       belongs to the channel. A legacy file that
        records no convergence flag gives its value with no warning (only
        the ``legacy`` info).
    * - ``chi_s_max``, ``chi_c_max``
@@ -559,7 +560,8 @@ The kinds (``hr.PROBLEM_KINDS``), with what happens to the cell:
      - warning
      - kept
      - The SCF of the row did not converge (see below). Also the
-       eigen-solver of ``hwave_sc`` did not converge (``lambda`` is NaN),
+       eigen-solver of ``hwave_sc`` did not converge or found no state of
+       the channel (``lambda`` is NaN),
        and, as an info, the last SCF residual was not finite
        (``scf_residual`` is NaN).
    * - ``instability``

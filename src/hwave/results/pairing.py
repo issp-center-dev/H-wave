@@ -16,7 +16,8 @@ mode``, so any mode is accepted here (also ``"SC"``). Its outputs
 The eigen reporting contract (PR #316): the reported eigenvalue is the
 largest real part of the requested sector (the configured ``pairing_type``;
 the fermion-antisymmetric sector in spin-orbital runs), or NaN when the
-eigen-solver did not converge. Then ``eigen_converged = false`` is written,
+eigen-solver did not converge or, in the dynamic solver, no computed state
+belongs to the channel. Then ``eigen_converged = false`` is written,
 every output is still written, and ``hwave_sc`` exits with status 3
 (eliashberg/static.py ``EXIT_EIGEN_NOT_CONVERGED``). One exception: a
 dynamic run with a ``seed_eigenvector`` and a shift-invert method reports
@@ -646,8 +647,8 @@ def read_pairing_eigenvalues(run_or_toml, *, base_dir=None,
 
     The reported eigenvalue follows the eigen reporting contract (module
     text): the largest real part of the requested sector, or NaN when the
-    eigen-solver did not converge (``eigen_converged = false``; hwave_sc
-    then exits with status 3). A seeded shift-invert dynamic run reports
+    eigen-solver did not converge or no computed state belongs to the
+    channel (``eigen_converged = false``; hwave_sc then exits with status 3). A seeded shift-invert dynamic run reports
     the seed-tracked branch instead (``meta["seed_tracked_branch"]``). ``converged`` comes from the
     ``eigen_converged`` line(s) only; ``iteration_converged`` (``solver_mode
     = "both"``) is read separately and never compared with it.

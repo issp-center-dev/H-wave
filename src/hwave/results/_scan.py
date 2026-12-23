@@ -1410,15 +1410,17 @@ def _legacy_text(notes):
 
 def _read_lambda(row):
     """``read_pairing_eigenvalues(run).leading``: the largest real part of
-    the configured sector, NaN when the eigen-solver did not converge."""
+    the configured sector, NaN when the eigen-solver did not converge or no
+    computed state belongs to the channel."""
     run = row.run
     ev = row.get("eigen", lambda: read_pairing_eigenvalues(run, legacy=row.legacy))
     problems = []
     if ev.converged is False:
         problems.append(_problem_for(
             None, ("lambda",), "not_converged", "warning",
-            "the eigen-solver did not converge ({}: eigen_converged = false): no "
-            "eigenvalue is reported (NaN)".format(ev.source), None))
+            "the eigen-solver did not converge or no computed state belongs to "
+            "the channel ({}: eigen_converged = false): no eigenvalue is "
+            "reported (NaN)".format(ev.source), None))
     notes = ev.meta.get("legacy_notes")
     if notes:
         problems.append(_problem_for(

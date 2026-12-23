@@ -771,8 +771,8 @@ symmetry-equivalent maxima the lowest flat q index is reported.
      eliashberg bond_channels (static): the static RPA denominator is past its pole in the spin channel: max_q eig[chibar S](q, i nu = 0) = 1.020004 >= 1 at q = (0.5, 0.5, 0). The conditioning guard refuses only within cond_tol of the pole, so the run continues, ...
 
 - **Nothing is refused and no number changes.** The pairing eigenvalue
-  :math:`\lambda` is still reported, ``eigen_converged`` keeps its meaning
-  of eigen-solver convergence, and ``flex_guard_policy`` is not involved.
+  :math:`\lambda` is still reported, ``eigen_converged`` still says only
+  whether an eigenvalue of the channel was determined, and ``flex_guard_policy`` is not involved.
   Should the indicator of a channel not be computable (a non-finite input,
   a failed eigenvalue solve, or, for an archive, an eigenvalue at the
   inversion's singular point :math:`\mu = -1`), the WARNING says so
