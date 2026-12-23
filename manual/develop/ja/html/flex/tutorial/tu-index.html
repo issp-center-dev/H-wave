@@ -3490,6 +3490,16 @@ FLEX converged after 59 iterations
 </section>
 <section id="id39">
 <h2><span class="section-number">6.1.5. </span>プロット<a class="headerlink" href="#id39" title="Link to this heading">¶</a></h2>
+<p>H-wave と Matplotlib をインストールした環境で実行してください。
+サンプルの入力で <code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code> と <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code> の両方が出力されます。
+スピンに依存しない FLEX の例では、図とピーク値に
+<code class="xref py py-func docutils literal notranslate"><span class="pre">read_spin_charge()</span></code> のボソン周波数ゼロの値を使います。
+general 形式のスピン感受率は <span class="math notranslate nohighlight">\(\sum_{a,b}\chi^s_{aa,bb}\)</span> で、
+<span class="math notranslate nohighlight">\(a\ne b\)</span> の項も含めます。general のコンパクト形式では、読み込み時に
+<code class="docutils literal notranslate"><span class="pre">pair_index</span></code> から密度対 <code class="docutils literal notranslate"><span class="pre">(a,</span> <span class="pre">a)</span></code> と <code class="docutils literal notranslate"><span class="pre">(b,</span> <span class="pre">b)</span></code> の位置を求め、同じ和を計算します。
+reduced 形式では、上向きスピンのブロックの
+全要素を足します。下向きスピンのブロックは同じ内容なので加えません。
+電荷感受率にも同じ規約を用います。</p>
 <p>上記の図は以下のプロットスクリプトで再現できます:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>docs/ja/source/flex/sample
 $<span class="w"> </span>python<span class="w"> </span>plot_results.py
@@ -4408,11 +4418,10 @@ FLEX converged after 62 iterations
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>とすれば6軸のファイルを書き出し続けます。
 変わるのは書き出すファイルだけで、FLEX の計算そのもの（自己エネルギー、
 グリーン関数、出力されるすべての結果）は同じです。</p></li>
-<li><p>または<code class="docutils literal notranslate"><span class="pre">hwave.results.read_spin_charge</span></code>で読みます。どのレイアウトも
-扱えます。</p></li>
-<li><p>または下のように<code class="docutils literal notranslate"><span class="pre">pair_index</span></code>を使って密度ブロック
-<span class="math notranslate nohighlight">\(\chi_{(a,a),(b,b)}\)</span>を取り出します（サンプルスクリプト
-<code class="docutils literal notranslate"><span class="pre">plot_results.py</span></code>もこうしています）。</p></li>
+<li><p>またはサンプルスクリプト <code class="docutils literal notranslate"><span class="pre">plot_results.py</span></code> と同様に
+<code class="docutils literal notranslate"><span class="pre">hwave.results.read_spin_charge</span></code> で読みます。どのレイアウトも扱えます。</p></li>
+<li><p>アーカイブを直接扱う場合は、下のように <code class="docutils literal notranslate"><span class="pre">pair_index</span></code> を使って密度ブロック
+<span class="math notranslate nohighlight">\(\chi_{(a,a),(b,b)}\)</span> を取り出します。</p></li>
 </ul>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 

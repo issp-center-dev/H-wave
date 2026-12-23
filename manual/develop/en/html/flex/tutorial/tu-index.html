@@ -3756,6 +3756,16 @@ the enhanced correlations from inter-orbital interactions.</span><a class="heade
 </section>
 <section id="plotting">
 <h2><span class="section-number">6.1.5. </span>Plotting<a class="headerlink" href="#plotting" title="Link to this heading">¶</a></h2>
+<p>Run the scripts with H-wave and Matplotlib installed. The sample
+inputs write both channel files, <code class="docutils literal notranslate"><span class="pre">chiq_s.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq_c.npz</span></code>.
+For the spin-free FLEX examples, the plots and peak values use
+<code class="xref py py-func docutils literal notranslate"><span class="pre">read_spin_charge()</span></code> at zero bosonic frequency.
+In the general layout the scalar spin response is
+<span class="math notranslate nohighlight">\(\sum_{a,b}\chi^s_{aa,bb}\)</span>, including terms with <span class="math notranslate nohighlight">\(a\ne b\)</span>.
+For compact general archives, the reader locates the density pairs
+<code class="docutils literal notranslate"><span class="pre">(a,</span> <span class="pre">a)</span></code> and <code class="docutils literal notranslate"><span class="pre">(b,</span> <span class="pre">b)</span></code> using <code class="docutils literal notranslate"><span class="pre">pair_index</span></code> and computes the same sum.
+In the reduced layout, sum the entire up-up block only. The down-down
+block is an identical copy. The same convention applies to charge.</p>
 <p>The figures above can be reproduced using the plotting script:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span><span class="nb">cd</span><span class="w"> </span>docs/en/source/flex/sample
 $<span class="w"> </span>python<span class="w"> </span>plot_results.py
@@ -4729,11 +4739,10 @@ so it silently sums the wrong elements. Test
 <li><p>set <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> to keep writing the 6-axis
 files. It changes only the files written: the FLEX run itself (its
 self-energy, Green function and every printed result) is the same;</p></li>
-<li><p>or read the archives with <code class="docutils literal notranslate"><span class="pre">hwave.results.read_spin_charge</span></code>, which
-handles every layout;</p></li>
-<li><p>or extract the density block <span class="math notranslate nohighlight">\(\chi_{(a,a),(b,b)}\)</span> with
-<code class="docutils literal notranslate"><span class="pre">pair_index</span></code>, as below (the sample scripts <code class="docutils literal notranslate"><span class="pre">plot_results.py</span></code> do
-this).</p></li>
+<li><p>or use <code class="docutils literal notranslate"><span class="pre">hwave.results.read_spin_charge</span></code>, as the sample scripts
+<code class="docutils literal notranslate"><span class="pre">plot_results.py</span></code> do. This reader handles every layout.</p></li>
+<li><p>To work directly with the archive, extract the density block
+<span class="math notranslate nohighlight">\(\chi_{(a,a),(b,b)}\)</span> with <code class="docutils literal notranslate"><span class="pre">pair_index</span></code> as below.</p></li>
 </ul>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
