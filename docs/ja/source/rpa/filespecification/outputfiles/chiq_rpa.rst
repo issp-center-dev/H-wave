@@ -501,9 +501,11 @@ longitudinal_bond_pairing``\ ）。リクエストされたチャネル
   ラベルは\ ``scf_converged = false``\ とともに、結果が自己無撞着な
   対形成固有値ではなく SCF の軌跡上の診断値であることを示します。
   すべての動的ギャップアーカイブと同様に\ ``eigen_converged``\ も持ちます。
-  べき乗反復（\ ``solver_mode = "iteration"``\ ）が収束しなかったときは
-  ``False``\ で、このとき\ ``eigenvalue``\ は\ ``NaN``\ 、\ ``gap``\ は最後の反復
-  ベクトルであり固有ベクトルではありません。
+  チャネルの固有値が定まらなかったときは\ ``False``\ で、\ ``eigenvalue``\ は
+  ``NaN``\ です。原因は、求解の失敗（べき乗反復\ ``solver_mode = "iteration"``
+  が収束しなかった場合、\ ``gap``\ は最後の反復ベクトルであり固有ベクトルでは
+  ありません）か、計算した状態のどれもチャネルに属さないこと
+  （\ :ref:`sc_dynamic_channels`\ を参照）のどちらかです。
 - ``gap_bond_<type>.dat``\ は\ ``gap.dat``\ と同じ単一周波数の
   テキストスライスです。
 - ``eigenvalue_bond_<type>.dat``\ は\ ``eigenvalue.dat``\ と同じ

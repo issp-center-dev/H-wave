@@ -731,6 +731,15 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
     return vecs
 
 
+def _listed_eigenvectors(n, eli_param):
+    """Eigenvectors an eigenvalue solve on dimension ``n`` returns (0 for the
+    power iteration)."""
+    from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
+    if eli_param.get("solver_mode", DEFAULT_SOLVER_MODE) == "iteration":
+        return 0
+    return max(1, min(int(eli_param.get("num_eigenvalues", 10)), max(n, 3) - 2))
+
+
 def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
                           ir_nodes=None, config_nmat=None, ir_file_nodes=None,
                           compact=False):
@@ -778,7 +787,10 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
       - ``output``: the gap densified to the ``c`` uniform frequencies, its
         gauge-fixed copy and the four sector reflections of
         :func:`gap_sector_weights`, ``6 g(c)``, next to the vertex in
-        (r, tau), G2 and two node gaps;
+        (r, tau), G2 and two node gaps, plus the ``2 k`` node vectors
+        (``k = num_eigenvalues``) of an eigenvalue solve, as returned and
+        reordered. The same formula covers the reordering, which densifies
+        one eigenvector at a time while only the ``k`` returned ones exist;
       - the uniform-grid matrices the axes cache (``ir_nodes`` may carry the
         basis sizes ``L_B, L_F`` as its 4th and 5th entries): bosonic
         ``16 c (4 L_B + 1)`` and fermionic ``32 c L_F``, plus ``4.5 x 16 c
@@ -861,14 +873,17 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
             late = mat_F if seed else 0
         # the IR kernel runs on n_tau points: its workspace in n_F vectors
         W = int(np.ceil(_KERNEL_WORK_VECS * nt / max(nF, 1))) + 2
-        E = eigen_work_vectors(nd2 * Nk * nF, eli_param, ir_work=W)
+        n_ir = nd2 * Nk * nF
+        E = eigen_work_vectors(n_ir, eli_param, ir_work=W)
+        listed = 2 * _listed_eigenvectors(n_ir, eli_param)
         stages.update({
             "vertex": 3 * T(nB) + g(nF) + resident,
             "pair bubble": T(nB) + T(nF) + 2 * g(nF) + resident,
             "transform": 2 * T(nB) + T(nF) + 3 * T(nt) + g(nF) + resident + late,
             "eigen solve": (T(nt) + T(nF) + g(nF) * (1 + seed + E) + resident
                             + late),
-            "output": T(nt) + T(nF) + 2 * g(nF) + out_extra + resident,
+            "output": (T(nt) + T(nF) + g(nF) * (2 + listed) + out_extra
+                       + resident),
         })
         if seed:
             stages["seed"] = (T(nB) + T(nF) + g(nF) + int(2.25 * g(c))
@@ -2336,13 +2351,18 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     (bool), ``seed_tracked_branch`` (bool: a seeded shift-invert run whose
     seed selected the reported eigenpair, see ``SEED_BRANCH_NOTE``),
     ``n_iter``, ``two_cycle`` and the resolved ``spectral_shift`` of
-    the power iteration (``None`` for the eigenvalue solver family). The
+    the power iteration (``None`` for the eigenvalue solver family), and
+    ``no_channel_state`` (bool: the solve worked, but no state it computed
+    belongs to the channel, unlike a failed solve). The
     return arity is unchanged on purpose. ``eigen_converged`` is False in
-    three cases, all with ``lam`` = NaN: a power iteration
+    four cases, all with ``lam`` = NaN: a power iteration
     (``solver_mode = "iteration"``) that did not converge -- by the
     iteration cap, a detected sign-alternating two-cycle (a negative
     dominant eigenvalue) or a failed Rayleigh check -- with ``gap_w`` its
-    last iterate; a failed eigenvalue solve (``eigenvalue_selection =
+    last iterate; a power iteration that converged to a state without more
+    than half of its weight in the channel (``eigenvalue_selection =
+    "not-converged"``), which says nothing about the channel's leader; a
+    failed eigenvalue solve (``eigenvalue_selection =
     "not-converged"``), with a placeholder ``gap_w``; and an eigenvalue
     run (any method, seeded or not) in which no computed eigenpair passed
     the requested even-frequency channel match
@@ -2432,6 +2452,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     # only the power iteration can end without one (see info_out)
     eigen_converged = True
     iter_record = {}
+    # weight of a converged iterate that does not belong to the channel
+    iter_foreign_weight = None
     # True when the seed selected the reported eigenpair (shift-invert only)
     seed_tracked_branch = False
     if seed_vec is not None and solver_mode == "iteration":
@@ -2471,8 +2493,10 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             sector_selection = "combined_parity"
             logger.warning(
                 "frequency parity is not a symmetry of the kernel (channel "
-                "leakage %.2e); the '%s' eigenvalue is the leading one of the "
-                "combined-parity sector; see gap_sector_weights",
+                "leakage %.2e); the power iteration for the '%s' channel runs "
+                "in the combined-parity sector, and its result is reported "
+                "only if more than half of its weight is in the channel; see "
+                "gap_sector_weights",
                 channel_leakage, pairing_type)
 
             def project_fn(flat):
@@ -2517,6 +2541,29 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 "iteration", iteration_spectral_shift,
                 eigen_converged, info.get("n_iter"), info,
                 kernel_label="dynamic kernel")
+        if eigen_converged:
+            # The iteration converges to the leading state of the sector it
+            # iterates in. That state is the channel's leader only if it
+            # belongs to the channel (always so in the channel's own sector);
+            # otherwise the leader is a smaller eigenvalue the iteration
+            # cannot see (issue #404).
+            gap_it = np.asarray(sigma_flat).reshape(gap_shape)
+            if use_ir:
+                gap_it = axF.eval_to_uniform(axF.fit_from_freq(gap_it), nmat)
+            if not _is_parity_dynamic(gap_it, pairing_type):
+                iter_foreign_weight = gap_sector_weights(gap_it)[
+                    "even_k_even_w" if pairing_type == "singlet"
+                    else "odd_k_even_w"]
+                eigen_converged = False
+                eigenvalue_selection = "not-converged"
+                eigenvalue_note = (
+                    "eigenvalue: the power iteration converged to Re(lambda) "
+                    "= {:.6g}, a state with weight {:.4g} in the '{}' "
+                    "channel's even-frequency sector (a state of the channel "
+                    "has more than 1/2); the channel's eigenvalue was not "
+                    "determined (NaN below); use solver_mode='eigenvalue'"
+                    .format(float(np.real(eigenvalue)), iter_foreign_weight,
+                            pairing_type))
     else:
         # "eigenvalue" / "both": use the ARPACK/shift-invert eigen family.
         # Note: "both" degrades to eigenvalue-only here (the static path also
@@ -2689,14 +2736,23 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                             "to avoid the extra solve",
                             logger_label, num_eigenvalues, pairing_type,
                             leading_re, m_min)
+                    elif no_match:
+                        logger.warning(
+                            "%s: arnoldi (which='LM', num_eigenvalues=%d) "
+                            "returned no eigenpair that belongs to the '%s' "
+                            "channel; re-solving with spectral_shift = "
+                            "\"auto\" (largest real part) -- set [eliashberg] "
+                            "spectral_shift = \"auto\" or raise "
+                            "num_eigenvalues to avoid the extra solve",
+                            logger_label, num_eigenvalues, pairing_type)
                     else:
                         logger.warning(
                             "%s: arnoldi (which='LM', num_eigenvalues=%d) "
                             "returned no positive '%s' eigenvalue (leading "
                             "Re(lambda) = %.4g); re-solving with spectral_shift "
                             "= \"auto\" (largest real part) -- set [eliashberg] "
-                            "spectral_shift = \"auto\" or use solver_mode = "
-                            "\"iteration\" to avoid the extra solve",
+                            "spectral_shift = \"auto\" to avoid the extra "
+                            "solve",
                             logger_label, num_eigenvalues, pairing_type,
                             leading_re)
                     # the first solve's eigenvectors (ARPACK's and their
@@ -2748,6 +2804,14 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                                 "solve with spectral_shift='auto' (largest real "
                                 "part)".format(num_eigenvalues, pairing_type,
                                                leading_re, m_min))
+                        elif no_match:
+                            retry_note = (
+                                "eigenvalue selection: which='LM' with "
+                                "num_eigenvalues={} returned no eigenpair that "
+                                "belongs to the '{}' channel; the values below "
+                                "come from a second solve with "
+                                "spectral_shift='auto' (largest real "
+                                "part)".format(num_eigenvalues, pairing_type))
                         else:
                             retry_note = (
                                 "eigenvalue selection: which='LM' with "
@@ -2806,6 +2870,15 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             "part; the leading eigenvalue is reported as NaN with "
             "eigen_converged = false and the gap is NOT its eigenvector.",
             logger_label)
+    elif iter_foreign_weight is not None:
+        logger.warning(
+            "%s: the power iteration converged to Re(lambda) = %.6g, whose gap "
+            "has weight %.4g in the '%s' channel's even-frequency sector (a "
+            "state of the channel has more than 1/2), so it is not the "
+            "channel's eigenvalue; NaN is reported with eigen_converged = "
+            "false. Use solver_mode = \"eigenvalue\".",
+            logger_label, lam, iter_foreign_weight, pairing_type)
+        lam = float("nan")
     elif not eigen_converged:
         lam = float("nan")
         logger.warning(
@@ -2822,6 +2895,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     if info_out is not None:
         info_out.update({"eigen_converged": bool(eigen_converged),
                          "seed_tracked_branch": bool(seed_tracked_branch),
+                         "no_channel_state": bool(
+                             no_channel_pair or iter_foreign_weight is not None),
                          "n_iter": iter_record.get("n_iter"),
                          "two_cycle": bool(iter_record.get("two_cycle", False)),
                          "spectral_shift": iter_record.get("spectral_shift")})

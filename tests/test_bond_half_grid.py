@@ -2044,6 +2044,51 @@ class TestPairingRedressRefusal(unittest.TestCase):
                             _assert_channel_eigenvalue(self, out[False], out[True], k)
 
 
+class TestPairingNanReason(unittest.TestCase):
+    """The warning on a NaN eigenvalue tells a failed solve from a solve none
+    of whose states belongs to the channel."""
+
+    def _messages(self, **eli):
+        with self.assertLogs("qlms", "WARNING") as logs:
+            _s, g, _f = _run("complex_t", {"longitudinal_bond_pairing": "singlet"},
+                             half=False, save=False, eli=dict(_ELI_UNIFORM, **eli))
+        self.assertTrue(np.isnan(g["pairing_singlet_eigenvalue"]))
+        self.assertFalse(g["pairing_singlet_eigen_converged"])
+        return [m for m in logs.output if "recorded as NaN" in m]
+
+    def test_no_channel_state(self):
+        msgs = self._messages()
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertIn("no computed state belongs to the channel", msgs[0])
+        self.assertIn("num_eigenvalues", msgs[0])
+
+    def test_failed_solve(self):
+        from hwave.solver.eliashberg import eigen
+
+        def failed(make_operator, vec_size, *args, **kwargs):
+            # NaN values with placeholder vectors, as a real failure returns
+            vecs = np.random.default_rng(0).normal(size=(vec_size, 4)) + 0j
+            nan = complex(np.nan, np.nan)
+            return nan, vecs[:, 0], {"selection": "not-converged",
+                                     "eigenvalues": np.full(4, nan),
+                                     "eigenvectors": vecs}
+
+        with mock.patch.object(eigen, "_solve_leading", failed):
+            msgs = self._messages()
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertIn("did not converge", msgs[0])
+
+    def test_iteration_outside_the_channel(self):
+        msgs = self._messages(solver_mode="iteration", max_iter=20000)
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertIn("no computed state belongs to the channel", msgs[0])
+
+    def test_iteration_not_converged(self):
+        msgs = self._messages(solver_mode="iteration", max_iter=2)
+        self.assertEqual(len(msgs), 1, msgs)
+        self.assertIn("did not converge", msgs[0])
+
+
 class TestPairingOracleUniform(_PairingOracle):
     """The uniform-grid pairing: the kernel rebuilds every vertex block on
     the full grid from the half-grid W slot (``get_pair_full``)."""

@@ -3252,10 +3252,12 @@ green"``\ が記録されます（収束した計算では代わりに\ ``state 
 ``# eigen_converged=true``\ 行（\ ``eigen_converged``\ キー）も確認してください（ここでは
 空白なしで書かれ、\ ``hwave_sc``\ の静的な\ ``eigenvalue.dat``\ では空白ありで書かれる
 ので、空白に寛容な方法で比較してください）。
-``solver_mode = "iteration"``\ で収束しないべき乗反復は、固有値の代わりに
+``solver_mode = "iteration"``\ で収束しないべき乗反復や、チャネル外の状態に収束したべき乗反復は、固有値の代わりに
 ``NaN``\ と\ ``eigen_converged = false``\ を書き出します。実行内ペアリングの既定
-``solver_mode = "eigenvalue"``\ が\ ``NaN``\ を報告するのは、密行列フォールバックには
-大きすぎる演算子で実部最大の求解に失敗したときだけです。
+``solver_mode = "eigenvalue"``\ が\ ``NaN``\ を報告するのは次の 2 つの場合です。
+密行列フォールバックには大きすぎる演算子で実部最大の求解に失敗したときと、計算した
+``num_eigenvalues``\ 個の状態のどれもチャネルに属さないとき（\ ``sector_selection =
+"none"``\ 。\ ``num_eigenvalues``\ を増やしてください。\ :ref:`sc_dynamic_channels`\ を参照）です。
 以前の版で当時の実行内既定（\ ``"iteration"``\ ）を使い、ログに
 ``Failed to converge``\ が出ていた結果は、斥力的オンサイトモードの符号なし2周期値
 :math:`|\lambda_-|(1-\alpha)/(1+\alpha)`\ を報告しているため、再計算してください。

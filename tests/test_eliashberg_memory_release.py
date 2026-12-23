@@ -492,8 +492,11 @@ def test_ir_stage_formulas_pinned_by_hand():
     assert st["compress"] == (3 * T(1024) + g(1024) + int(1.25 * T(1024))
                               + T(15) + mats + build + small)
     assert "refit" not in st and "seed" not in st
+    # the output holds the default 10 listed eigenvectors twice (as returned
+    # and reordered)
+    kept = 2 * 10 * g(14)
     assert st["output"] == (T(14) + T(14) + 2 * g(14) + 6 * g(1024)
-                            + mats + small)
+                            + kept + mats + small)
     assert st["vertex"] == 3 * T(15) + g(14) + mats + small
     nat = ed.dynamic_memory_stages(
         norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,
@@ -506,7 +509,7 @@ def test_ir_stage_formulas_pinned_by_hand():
     pair, build_F = 32 * 4096 * 14, 3 * 16 * 4096 * 14
     # seeded: the pair is already built when the output runs
     assert nat["output"] == (T(14) + T(14) + 2 * g(14) + 6 * g(4096)
-                             + pair + small)
+                             + kept + pair + small)
     assert nat["seed"] == (T(15) + T(14) + g(14) + int(2.25 * g(4096))
                            + pair + build_F + small)
     assert nat["vertex"] == 3 * T(15) + g(14) + small
@@ -524,7 +527,8 @@ def test_ir_stage_formulas_pinned_by_hand():
     assert unseeded["transform"] == 2 * T(15) + T(14) + 3 * T(14) + g(14) + small
     assert unseeded["eigen solve"] == T(14) + T(14) + g(14) * (1 + E) + small
     assert unseeded["output"] == (T(14) + T(14) + 2 * g(14)
-                                  + max(6 * g(4096), build_F) + pair + small)
+                                  + max(6 * g(4096), build_F) + kept + pair
+                                  + small)
     assert ed.estimate_memory_bytes(
         norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,
         ir_file_nodes=(17, 18)) == nat["output"]

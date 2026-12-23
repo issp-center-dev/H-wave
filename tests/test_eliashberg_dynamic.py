@@ -1735,7 +1735,8 @@ def test_iteration_falls_back_to_combined_parity_projection(caplog):
     """A kernel that commutes with the combined parity but mixes the frequency
     parity must not have its eigenproblem restricted to the even-frequency
     sector: the iteration projects onto the combined-parity sector instead,
-    says so, and records ``sector_selection = "combined_parity"``."""
+    says so, and records ``sector_selection = "combined_parity"``. Its leader
+    is reported because the channel dominates it (weight 0.598)."""
     import logging
     from hwave.solver.eliashberg import dynamic as ed
     shape = (1, 1, 4, 4, 1, 8)
@@ -1746,7 +1747,7 @@ def test_iteration_falls_back_to_combined_parity_projection(caplog):
         x = np.asarray(x).ravel()
         cu, cv = np.vdot(u, x), np.vdot(v, x)
         rest = x - cu * u - cv * v
-        return cu * v + cv * u + 0.01 * rest
+        return 0.4 * cu * u + cu * v + cv * u + 0.01 * rest
 
     phi0 = (0.6 * u + 0.8 * v).reshape(shape)
 
@@ -1763,10 +1764,12 @@ def test_iteration_falls_back_to_combined_parity_projection(caplog):
     assert leak is not None and leak < 1e-10       # combined parity IS a symmetry
     assert any("frequency parity is not a symmetry" in r.message
                for r in caplog.records), caplog.text
-    # the eigenvalue is a genuine eigenvalue of the kernel (+1 on u + v),
-    # and the gap is the even/odd-frequency mixture that eigenvector is
-    assert np.isclose(lam, 1.0, atol=1e-6)
-    assert weights["even_k_even_w"] > 0.4
+    # the eigenvalue is a genuine eigenvalue of the kernel (of [[0.4, 1],
+    # [1, 0]] on u, v), and the gap is the even/odd-frequency mixture that
+    # eigenvector is
+    assert np.isclose(lam, 0.2 + np.sqrt(1.04), atol=1e-6)
+    assert np.isclose(weights["even_k_even_w"], lam**2 / (1 + lam**2),
+                      atol=1e-6)
     assert weights["odd_k_odd_w"] > 0.4
 
 
@@ -1926,6 +1929,159 @@ def test_short_odd_dominated_listing_reports_no_channel(tmp_path):
     assert "# sector_selection=none" in text
     assert "# eigen_converged=false" in text
     assert "match(1=channel-parity)" in text
+
+
+@pytest.mark.parametrize("detuning", [0.0, 0.4])
+def test_iteration_reports_no_eigenvalue_of_another_sector(detuning, caplog):
+    """The combined-parity iteration converges to the leader of the WIDER
+    sector. When the odd-frequency part has half of its weight or more, it is
+    not a state of the channel: NaN, not converged (issue #404)."""
+    import logging
+    from hwave.solver.eliashberg import dynamic as ed
+    shape = (1, 1, 4, 4, 1, 8)
+    u = _pure_sector(shape, "even_k_even_w", 71).ravel()
+    v = _pure_sector(shape, "odd_k_odd_w", 72).ravel()
+
+    def matvec(x):
+        x = np.asarray(x).ravel()
+        cu, cv = np.vdot(u, x), np.vdot(v, x)
+        rest = x - cu * u - cv * v
+        return detuning * cv * v + cu * v + cv * u + 0.01 * rest
+
+    info = {}
+    with caplog.at_level(logging.WARNING, logger="qlms.eliashberg_dynamic"):
+        out = ed.run_leading_eigenproblem(
+            matvec, shape,
+            {"solver_mode": "iteration", "max_iter": 500,
+             "convergence_tol": 1e-10, "alpha": 0.5},
+            "singlet", phi0=(0.6 * u + 0.8 * v).reshape(shape), seed_vec=None,
+            use_ir=False, axF=None, nmat=8, info_out=info)
+    assert np.isnan(out[0]) and info["eigen_converged"] is False
+    assert out[7:] == ("combined_parity", "not-converged")
+    assert out[6]["odd_k_odd_w"] > 0.5 - 1e-6
+    # the value the iteration did find is in the note, not in the result
+    lead = 0.5 * detuning + np.sqrt(1 + 0.25 * detuning**2)
+    assert "Re(lambda) = {:.6g}".format(lead) in out[4]
+    assert any("not the channel's eigenvalue" in r.message
+               for r in caplog.records), caplog.text
+
+
+@pytest.fixture(scope="module")
+def nearly_symmetric_flex(tmp_path_factory):
+    """FLEX runs of the one-orbital Hubbard model (8x8, U = 2, T = 0.2, half
+    filling) whose x hop has the imaginary part ``im``: it breaks the k parity
+    of the pairing kernel. Returns ``im -> input_dict`` factories."""
+    from hwave import qlms
+    configs = {}
+    for im in (0.0, 1e-6, 1e-4, 1e-2):
+        d = tmp_path_factory.mktemp("nearly_symmetric")
+        (d / "geom.dat").write_text("1 0 0\n0 1 0\n0 0 1\n1\n0 0 0\n")
+        (d / "u.dat").write_text("U\n1\n1\n 1\n0 0 0 1 1 2.0 0.0\n")
+        hops = ((1, 0, im), (-1, 0, -im), (0, 1, 0.0), (0, -1, 0.0))
+        (d / "transfer.dat").write_text("T\n1\n4\n 1 1 1 1\n" + "".join(
+            "%d %d 0 1 1 -1.0 %.12f\n" % h for h in hops))
+
+        def config(d=str(d), **eli):
+            return {
+                "log": {"log_level": "ERROR"},
+                "mode": {"mode": "FLEX", "param": {
+                    "T": 0.2, "CellShape": [8, 8, 1], "SubShape": [1, 1, 1],
+                    "Nmat": 64, "filling": 0.5, "IterationMax": 200,
+                    "EPS": 8, "Mix": 0.2}},
+                "file": {
+                    "input": {"path_to_input": d, "interaction": {
+                        "path_to_input": d, "Geometry": "geom.dat",
+                        "Transfer": "transfer.dat", "CoulombIntra": "u.dat"}},
+                    "output": {"path_to_output": d + "/out",
+                               "chiq_s": "chiq_s", "chiq_c": "chiq_c",
+                               "green": "green", "sigma": "sigma"}},
+                "eliashberg": dict({"frequency": "dynamic",
+                                    "chi0q_mode": "flex",
+                                    "pairing_type": "triplet"}, **eli)}
+
+        qlms.run(input_dict=config())
+        configs[im] = config
+    return configs
+
+
+def _reported(config, **eli):
+    """Eigenvalue, selections, convergence and triplet weight of one run."""
+    import os
+    from hwave import sc
+    cfg = config(**eli)
+    lam = sc.calc_eliashberg(cfg)
+    with np.load(os.path.join(cfg["file"]["output"]["path_to_output"],
+                              "gap_dynamic.npz")) as f:
+        return (lam, str(f["sector_selection"]),
+                str(f["eigenvalue_selection"]), bool(f["eigen_converged"]),
+                float(f["gap_sector_weights"][1]))
+
+
+def test_triplet_eigenvalue_is_continuous_in_the_symmetry_breaking(
+        nearly_symmetric_flex):
+    """The triplet value 0.01787 of the symmetric model must survive an
+    infinitesimal imaginary hop. Its kernel then no longer conserves the
+    channel, and the odd-frequency state at 0.08939 (triplet weight ~ 0) is
+    in the same combined-parity sector: it was reported instead."""
+    ref = _reported(nearly_symmetric_flex[0.0])
+    assert ref[1:4] == ("channel", "LR_projected", True)
+    assert np.isclose(ref[0], 0.017872, atol=1e-6)
+    for im, atol in ((1e-6, 1e-8), (1e-4, 1e-8)):
+        lam, sector, _sel, converged, weight = _reported(
+            nearly_symmetric_flex[im])
+        assert converged and sector == "channel"
+        assert weight > 0.999999
+        assert np.isclose(lam, ref[0], atol=atol, rtol=0)
+    # a finite breaking moves the value by O(im^2)
+    lam, sector, _sel, converged, weight = _reported(
+        nearly_symmetric_flex[1e-2])
+    assert converged and sector == "channel"
+    assert np.isclose(lam, 0.0178662, atol=1e-6)
+    assert 0.999 < weight < 1.0
+
+
+@pytest.mark.parametrize("im", [1e-6, 1e-2])
+def test_nearly_symmetric_value_does_not_depend_on_the_listing(
+        nearly_symmetric_flex, im):
+    """Whatever num_eigenvalues and spectral_shift are, the run reports the
+    same value or none: a list too short to hold a triplet state is NaN."""
+    ref = _reported(nearly_symmetric_flex[im])[0]
+    for eli in ({"num_eigenvalues": 16}, {"num_eigenvalues": 24},
+                {"num_eigenvalues": 20, "spectral_shift": "auto"}):
+        lam, sector, _sel, converged, _w = _reported(
+            nearly_symmetric_flex[im], **eli)
+        assert converged and sector == "channel", eli
+        assert np.isclose(lam, ref, atol=1e-9, rtol=0), eli
+    for eli in ({"num_eigenvalues": 2}, {"num_eigenvalues": 4},
+                {"num_eigenvalues": 4, "spectral_shift": "auto"}):
+        lam, sector, sel, converged, weight = _reported(
+            nearly_symmetric_flex[im], **eli)
+        assert np.isnan(lam) and not converged, eli
+        assert (sector, sel) == ("none", "not-converged"), eli
+        assert weight < 0.5, eli
+
+
+def test_nearly_symmetric_shift_invert_and_iteration(nearly_symmetric_flex):
+    """Shift-invert near the triplet eigenvalue finds it; the power iteration
+    converges to the odd-frequency leader of the combined-parity sector and
+    says that the triplet eigenvalue was not determined."""
+    ref = _reported(nearly_symmetric_flex[0.0])[0]
+    si = {"eigenvalue_method": "shift-invert-gmres", "sigma_shift": 0.02}
+    it = {"solver_mode": "iteration", "init_gap": "p_x"}
+    for im in (0.0, 1e-6):
+        lam, sector, _sel, converged, _w = _reported(
+            nearly_symmetric_flex[im], **si)
+        assert converged and sector == "channel"
+        assert np.isclose(lam, ref, atol=1e-7, rtol=0)
+    lam, sector, sel, converged, _w = _reported(
+        nearly_symmetric_flex[0.0], **it)
+    assert converged and (sector, sel) == ("channel", "iteration")
+    assert np.isclose(lam, ref, atol=1e-5, rtol=0)
+    lam, sector, sel, converged, weight = _reported(
+        nearly_symmetric_flex[1e-6], **it)
+    assert np.isnan(lam) and not converged
+    assert (sector, sel) == ("combined_parity", "not-converged")
+    assert weight < 1e-6
 
 
 def test_solve_dynamic_eigenvalue_writes_match_column(tmp_path):

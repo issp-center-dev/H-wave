@@ -868,6 +868,11 @@ compared with :math:`\rho` (roughly
 :math:`(\lambda_1+\sigma)/(\lambda_1-\lambda_2)\,\ln(1/\mathrm{tol})` steps;
 ``alpha`` is not applied on top of a shift).
 
+In the dynamic solver a converged iteration also has to end in a state of the
+requested channel. When it converges to a state without more than half of its
+weight in the channel, the value is ``NaN`` with ``eigen_converged = false``
+(see :ref:`sc_dynamic_channels`).
+
 **What the power iteration guarantees.** A value it reports with
 ``eigen_converged = true`` is the largest real part of the kernel *within
 the symmetry sector of its initial gap*, to the stated tolerance -- except
@@ -1358,7 +1363,9 @@ mode writes:
      ``eigen_converged`` is false).
    - ``eigen_converged``: ``True`` when the eigen-solver converged; ``False``
      when a power iteration did not (the eigenvalue is ``NaN`` and ``gap`` is
-     the last iterate, not an eigenvector). See :ref:`sc_eigen_convergence`.
+     the last iterate, not an eigenvector), or when no computed state belongs
+     to the channel. See :ref:`sc_eigen_convergence` and
+     :ref:`sc_dynamic_channels`.
    - ``axis_order``: ``"(orb1, orb2, kx, ky, kz, iomega)"``.
    - ``normalization``: the gauge convention -- the gap is L2-normalized over
      all components and its largest-magnitude component is rotated
@@ -1389,7 +1396,8 @@ mode writes:
      ``"not-converged"`` (no certified leader: a failed solve, or no
      computed eigenpair of the channel; the value is ``NaN``). Also
      written as the ``# eigenvalue_selection: ...`` header line of
-     ``eigenvalue.dat``.
+     ``eigenvalue.dat``. A power iteration that converged to a state outside
+     the channel is recorded as ``"not-converged"`` too.
    - ``eigenvalue_seed_branch`` (only in a seeded shift-invert run): a note
      that the reported eigenpair is the seed-tracked branch, not necessarily
      the largest real part; ``eigenvalue.dat`` carries the same note as a
@@ -1487,7 +1495,7 @@ for the eigenvalue solver, so a match does not imply a pure state.
    narrower even-frequency sector would turn the eigenproblem into a restriction of
    itself, whose leading value is not an eigenvalue of the kernel. In that case
    the iteration projects onto the combined-parity sector instead, with a
-   warning, so the reported :math:`\lambda` is always a genuine eigenvalue and
+   warning, so a reported :math:`\lambda` is always a genuine eigenvalue and
    the sector weights show the composition of the gap that produced it. Which
    case applied is recorded per run as ``sector_selection``
    (``"channel"``, ``"combined_parity"`` or ``"none"``) -- an npz key and the
@@ -1505,7 +1513,13 @@ for the eigenvalue solver, so a match does not imply a pure state.
    even-frequency component cannot lead the channel. This rule applies
    whether or not the kernel conserves the channel. Seeded shift-invert
    tracks a branch among matches (see :ref:`sc_seed_eigenvector`).
-   Power iteration still uses the projection described above.
+   Power iteration still uses the projection described above, and its
+   converged gap must fulfill the same condition. In the combined-parity
+   sector it can converge to an odd-frequency state. The channel's leader is
+   then a smaller eigenvalue that the iteration cannot reach, so the solver
+   warns and reports ``NaN``, ``eigen_converged = false`` and
+   ``eigenvalue_selection = "not-converged"``. Use
+   ``solver_mode = "eigenvalue"`` in that case.
 
    If no pair qualifies (``sector_selection = "none"``), seeded and unseeded
    runs warn and report ``NaN``, ``eigen_converged = false`` and
@@ -2177,7 +2191,9 @@ tensors on the IR nodes only. Two stages scale with the configured ``Nmat``
 :math:`N_c` (the output grid) rather than the nodes: the fit of a
 ``seed_eigenvector`` (``seed``, :math:`2.25\, T_2(N_c)`) and the densified
 output gap with its gauge-fixed copy and four sector reflections
-(``output``, :math:`6\, T_2(N_c)`). The IR axes also keep the fit and
+(``output``, :math:`6\, T_2(N_c)`). The ``output`` stage also counts the
+:math:`k` eigenvectors on the IR nodes twice, as returned and as reordered
+(none for the power iteration). The IR axes also keep the fit and
 evaluation matrices of the uniform grid for the rest of the solve, complex
 and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
 (:math:`16\, N_c (4 L_B + 1)` bytes) and the fermionic pair

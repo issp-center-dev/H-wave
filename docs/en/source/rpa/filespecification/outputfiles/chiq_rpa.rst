@@ -519,10 +519,12 @@ of the pairing step never costs the FLEX results:
   (the cost is sunk), and this label, together with
   ``scf_converged = false``, marks the result as a diagnostic of the SCF
   trajectory rather than a self-consistent pairing eigenvalue. Like every
-  dynamic gap archive it also carries ``eigen_converged``: ``False`` when a
-  power iteration (``solver_mode = "iteration"``) did not converge -- the
-  ``eigenvalue`` is then ``NaN`` and ``gap`` is the last iterate, not an
-  eigenvector.
+  dynamic gap archive it also carries ``eigen_converged``: ``False`` when no
+  eigenvalue of the channel was determined, and ``eigenvalue`` is then ``NaN``.
+  Either the solve failed (for a power iteration, ``solver_mode =
+  "iteration"``, that did not converge, ``gap`` is the last iterate, not an
+  eigenvector), or no computed state belongs to the channel (see
+  :ref:`sc_dynamic_channels`).
 - ``gap_bond_<type>.dat`` is the same single-frequency text slice as
   ``gap.dat``.
 - ``eigenvalue_bond_<type>.dat`` is the same format as ``eigenvalue.dat``,
