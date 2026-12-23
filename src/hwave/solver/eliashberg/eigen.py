@@ -754,7 +754,8 @@ def _auto_lr_shift(vals):
 
 
 def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
-                        num_eigenvalues, spectral_shift=None, selection=None):
+                        num_eigenvalues, spectral_shift=None, selection=None,
+                        method="arnoldi"):
     """The reported leader of the requested pairing channel (static,
     non-spin-orbital).
 
@@ -773,7 +774,8 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
     none. If the actual global selection was LM, the largest-real-part
     bound must hold for this channel, too. A "subspace" or "shift-invert"
     set (a block power iteration, eigenvalues nearest a target) bounds no
-    omitted real part, so it never qualifies (#434). A set that does not
+    omitted real part, so it never qualifies (#434), and neither does the NaN
+    sentinel of a failed shift-invert solve (``method``). A set that does not
     qualify is replaced by a largest-real-part solve before the channel
     leader is chosen.
 
@@ -822,12 +824,14 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
                 "leader; re-solving for the largest real parts.", pairing_type)
             # Reuse the known spectral radius instead of probing LM again.
             retry_shift = _auto_lr_shift(vals)
-        elif selection in ("subspace", "shift-invert"):
+        elif (selection in ("subspace", "shift-invert")
+              or (selection == "not-converged"
+                  and method.startswith("shift-invert"))):
             logger.warning(
                 "The '%s' eigenvalue set cannot certify the '%s' channel "
                 "leader of a kernel that does not commute with parity; "
                 "re-solving with Arnoldi for the largest real parts. The "
-                "listing is replaced.", selection, pairing_type)
+                "listing is replaced.", method, pairing_type)
             # Such a set does not give the spectral radius either.
             retry_shift = "auto"
         if retry_shift is not None:
@@ -843,7 +847,8 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
             note = ("eigenvalue listing: the '{}' set could not certify the "
                     "'{}' channel leader and was replaced by an Arnoldi solve "
                     "for the largest real parts (selection {})".format(
-                        selection, pairing_type, retry.get("selection")))
+                        "LM" if selection == "LM" else method, pairing_type,
+                        retry.get("selection")))
         logger.warning(
             "The Eliashberg kernel does not commute with parity (leakage "
             "%.2e), so the '%s' channel cannot be solved on its own parity "

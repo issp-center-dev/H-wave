@@ -1147,7 +1147,8 @@ def _eigenvalue_leg(run):
                                     op_static, (run.norb, run.norb, run.Nx, run.Ny, run.Nz),
                                     run.parity_channel, run.num_eigenvalues,
                                     spectral_shift=run.eigen_spectral_shift,
-                                    selection=analysis_info.get("selection"))
+                                    selection=analysis_info.get("selection"),
+                                    method=run.eigenvalue_method)
             run.channel_found_flag = bool(channel_found
                                       and run.sector_eigenvalues is not None)
             if not channel_found:

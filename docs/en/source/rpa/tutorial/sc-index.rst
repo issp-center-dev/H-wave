@@ -5101,9 +5101,10 @@ Tips
   a large file.
 - The ``"arnoldi"`` eigenvalue method is fastest for finding
   a few leading eigenvalues. For degenerate eigenvalues,
-  ``"subspace"`` may be more robust, but it only affects the eigenvalue
-  table: the reported leader comes from an Arnoldi solve (see
-  :ref:`sc_eigen_convergence`).
+  ``"subspace"`` may be more robust, but in a static run it only affects
+  the eigenvalue table: the reported leader comes from an Arnoldi solve,
+  and for a kernel that does not commute with parity so does the table
+  (see :ref:`sc_eigen_convergence`).
 - Different ``init_gap`` symmetries can be used to target
   specific pairing channels in iteration mode.
   The eigenvalue mode finds all leading symmetries automatically.

@@ -351,21 +351,44 @@ class TestChannelLeaderFromTheSectorSolve(unittest.TestCase):
                     largest, atol=1e-7)
 
     def test_non_commuting_failed_first_solve_is_not_a_match(self):
-        """A failed shift-invert solve: NaN, never described as a leader."""
+        """Every solve fails: NaN, never described as a leader."""
         from scipy.sparse.linalg import ArpackError
         from tests.approx_util import _caplog
         M = self._mixed_parity_spectrum()
-        with mock.patch.object(sc_eigen, "eigs", side_effect=ArpackError(-1)), \
-                mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1), \
-                _caplog("WARNING", logger="hwave_sc") as records:
-            lam, text = self._run(M, solver_mode="eigenvalue",
-                                  num_eigenvalues=3,
-                                  eigenvalue_method="shift-invert-gmres")
-        msg = " ".join(r.message for r in records)
-        self.assertTrue(np.isnan(lam))
-        self.assertIn("# eigen_converged = false", text)
-        self.assertIn("the eigenvalue solve failed", msg)
-        self.assertNotIn("dominantly of the requested parity", msg)
+        for method in ("arnoldi", "shift-invert-gmres"):
+            with self.subTest(method=method), \
+                    mock.patch.object(sc_eigen, "eigs", side_effect=ArpackError(-1)), \
+                    mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1), \
+                    _caplog("WARNING", logger="hwave_sc") as records:
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=3,
+                                      eigenvalue_method=method)
+                msg = " ".join(r.message for r in records)
+                self.assertTrue(np.isnan(lam))
+                self.assertIn("# eigen_converged = false", text)
+                self.assertIn("the eigenvalue solve failed", msg)
+                self.assertNotIn("dominantly of the requested parity", msg)
+
+    def test_non_commuting_failed_shift_invert_is_replaced(self):
+        """Only the shift-invert solve fails: Arnoldi still gives the leader."""
+        from scipy.sparse.linalg import ArpackError
+        M = self._mixed_parity_spectrum()
+        n = M.shape[0]
+        failures = {
+            "raises": dict(side_effect=ArpackError(-1)),
+            "non-finite": dict(return_value=(np.full(3, np.nan + 0j),
+                                             np.eye(n, 3, dtype=complex)))}
+        for name, failure in failures.items():
+            with self.subTest(failure=name), \
+                    mock.patch.object(sc_eigen, "_eigs_shift_invert", **failure), \
+                    mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1):
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=3,
+                                      eigenvalue_method="shift-invert-gmres")
+                self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+                self.assertIn("# eigen_converged = true", text)
+                self.assertIn("# eigenvalue listing: the 'shift-invert-gmres' set",
+                              text)
 
     def test_non_commuting_other_methods_without_a_certified_leader(self):
         from scipy.sparse.linalg import ArpackError
