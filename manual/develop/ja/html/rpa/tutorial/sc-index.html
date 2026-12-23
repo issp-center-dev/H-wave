@@ -4344,11 +4344,15 @@ Arnoldi 法の選択を偏らせるには<code class="docutils literal notransla
 依存しません。</p></li>
 <li><p>Green 関数<code class="docutils literal notranslate"><span class="pre">G</span> <span class="pre">=</span> <span class="pre">16</span> <span class="pre">Nmat</span> <span class="pre">N_k</span> <span class="pre">P</span></code>バイト。作る間は<code class="docutils literal notranslate"><span class="pre">4</span> <span class="pre">G</span></code>、その後は求解の終わりまで
 <code class="docutils literal notranslate"><span class="pre">3</span> <span class="pre">G</span></code>を保持します（同じ例で<code class="docutils literal notranslate"><span class="pre">G</span></code>あたり 0.25 GiB）;</p></li>
-<li><p><span class="math notranslate nohighlight">\((N_k, ND, ND)\)</span>の配列（<span class="math notranslate nohighlight">\(\Gamma_B\)</span>は常駐。対形成の段階では
-<span class="math notranslate nohighlight">\(\bar\chi_B\)</span>、<span class="math notranslate nohighlight">\(\chi_B\)</span>、<span class="math notranslate nohighlight">\(V\)</span>の裸の部分と揺らぎの部分、dense の
-バブルの一時配列、その7個分の繰り込みの作業領域）: dense ではそれぞれ
-<code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">N_k</span> <span class="pre">ND^2</span></code>バイト、packed ではその<span class="math notranslate nohighlight">\(6/16\)</span>。<span class="math notranslate nohighlight">\(32 \times 32\)</span>の k 点で
-<code class="docutils literal notranslate"><span class="pre">ND</span> <span class="pre">=</span> <span class="pre">144</span></code>（<span class="math notranslate nohighlight">\(B = 9\)</span>、<span class="math notranslate nohighlight">\(N = 2\)</span>）までなら、それぞれ約 0.32 GiB です;</p></li>
+<li><p><span class="math notranslate nohighlight">\((N_k, ND, ND)\)</span>の配列。dense では 1 個あたり<code class="docutils literal notranslate"><span class="pre">16</span> <span class="pre">N_k</span> <span class="pre">ND^2</span></code>バイト
+（<span class="math notranslate nohighlight">\(32 \times 32\)</span>の k 点で<code class="docutils literal notranslate"><span class="pre">ND</span> <span class="pre">=</span> <span class="pre">144</span></code>（<span class="math notranslate nohighlight">\(B = 9\)</span>、<span class="math notranslate nohighlight">\(N = 2\)</span>）
+のとき約 0.32 GiB）、packed ではその<span class="math notranslate nohighlight">\(6/16\)</span>です。<span class="math notranslate nohighlight">\(\Gamma_B\)</span>は常駐します。
+対形成の段階では<span class="math notranslate nohighlight">\(\bar\chi_B\)</span>、<span class="math notranslate nohighlight">\(\chi_B\)</span>、<span class="math notranslate nohighlight">\(V\)</span>の裸の部分と揺らぎの部分、
+および常に dense のバブルの一時配列を使います。</p></li>
+<li><p>静的計算で SVD による条件判定を使う場合の CPU 上の繰り込みの作業領域。
+選択したレイアウトの配列 4 個分に、ブロックごとの線形代数演算、特異値、
+判定用ベクトル、固定のオーバーヘッドに必要な領域を加えます。
+見積もりの上限は同じレイアウトの配列 7 個分です。</p></li>
 <li><p>固有値ソルバー: Arnoldi 法の作業配列、その dense な代替計算の領域（LAPACK の作業領域を
 含む。次元 2000 までの演算子）、次元 2000 を超えると2つ目の Arnoldi の作業領域。
 <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>または指定なしでは、シフトを決めるスペクトル半径の見積もりの
@@ -4360,8 +4364,9 @@ dense な代替計算（<code class="docutils literal notranslate"><span class="
 <li><p>カーネルの作業領域: 持ち上げたバーテックスのブロック（<span class="math notranslate nohighlight">\(N_k\,ND^2\)</span>に比例）と
 ギャップおよび matvec の作業配列で、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>には依存しません。</p></li>
 </ul>
-<p>上の例で<span class="math notranslate nohighlight">\(B = 9\)</span>とすると、見積もりのピークは dense で約 7.7 GiB、packed で
-約 4.7 GiB です。<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>では dense で約 5.8 GiB になります。k 格子を小さくすると、
+<p>上の例で<span class="math notranslate nohighlight">\(B = 9\)</span>、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>とすると、見積もりのピークは
+dense で約 6.5 GiB、packed で約 4.3 GiB です。
+<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>では dense で約 4.6 GiB になります。k 格子を小さくすると、
 <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>だけを変えても大きさが変わらないバーテックスや繰り込み用の配列も小さくなります。
 <code class="docutils literal notranslate"><span class="pre">bond_max_shells</span></code>で<span class="math notranslate nohighlight">\(B\)</span>を減らせるのは
 結合がゼロのシェルだけなので（非ゼロのシェルを落とすカットオフは拒否されます）、
