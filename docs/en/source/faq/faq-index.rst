@@ -122,11 +122,13 @@ reported result is the leading eigenpair of the requested channel *parity*
 seeded, and the eigenvalue analysis also reports opposite-parity solutions
 that are mathematically valid but unphysical for that channel. The trailing
 ``match`` column of ``eigenvalue.dat`` is a dominance test, not an exact
-one: it is ``1`` when projecting the eigenvector onto the requested
-channel-parity sector retains at least 90% of its norm (physical), and ``0``
-otherwise (spurious). If no computed eigenpair reaches that threshold, the
-solver warns and falls back to reporting the unmatched leading eigenpair --
-in that case also try increasing ``num_eigenvalues`` or double-check
+one. In the static solver it is ``1`` when projecting the eigenvector onto
+the requested channel-parity sector retains at least 90% of its norm
+(physical), and ``0`` otherwise (spurious). In the dynamic solver it is ``1``
+when more than half of the squared norm is in the channel's even-frequency
+sector (see :ref:`sc_dynamic_channels`). If no computed eigenpair passes the
+test, the solver warns and reports ``NaN`` with ``eigen_converged = false``;
+in that case try increasing ``num_eigenvalues`` or double-check
 ``pairing_type``. Inspect the reported gap function itself (``gap.dat`` /
 the figures in the tutorial) to identify which symmetry was actually
 obtained. See :ref:`sc_eigenvalue_dat` for the file format and the parity

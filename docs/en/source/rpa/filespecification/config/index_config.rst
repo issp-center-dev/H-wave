@@ -1525,8 +1525,11 @@ singlet kernel of a repulsive model has a negative dominant eigenvalue,
 which defeats an unshifted power iteration). A power iteration
 (``solver_mode = "iteration"``, opt-in) that does not converge records
 ``eigen_converged = false`` and ``NaN`` for the eigenvalue (see the
-Eliashberg tutorial's "Eigen-solver convergence" section); the FLEX run
-itself still exits normally. In ``eigenvalue_bond_<type>.dat`` the line is
+Eliashberg tutorial's "Eigen-solver convergence" section). The same is
+recorded when it converges to a state outside the requested channel, when an
+eigenvalue solve fails, and when none of the ``num_eigenvalues`` computed
+states belongs to the channel (``sector_selection = none``; increase
+``num_eigenvalues``). The FLEX run itself still exits normally. In ``eigenvalue_bond_<type>.dat`` the line is
 written ``# eigen_converged=<true|false>`` (no spaces; the static
 ``eigenvalue.dat`` uses ``# eigen_converged = ...``), so test it
 whitespace-tolerantly.

@@ -1966,6 +1966,63 @@ def test_iteration_reports_no_eigenvalue_of_another_sector(detuning, caplog):
                for r in caplog.records), caplog.text
 
 
+@pytest.mark.parametrize("node_weight, accepted", [(0.9, True), (0.55, False)])
+def test_ir_iteration_is_judged_on_the_output_grid(node_weight, accepted, monkeypatch):
+    """The converged iterate of an IR run is judged on the uniform grid of the
+    archived gap, and that dense copy is freed before the output stage builds
+    its own (the memory estimate counts one of them)."""
+    import weakref
+    from hwave.solver.eliashberg import dynamic as ed
+    shape = (1, 1, 4, 4, 1, 4)
+    kx = 2 * np.pi * np.arange(4) / 4
+    # singlet, even in frequency: inner nodes; odd in frequency: outer nodes
+    u = np.einsum("x,y,w->xyw", np.cos(kx), np.ones(4), [0., 1., 1., 0.]).ravel()
+    v = np.einsum("x,y,w->xyw", np.sin(kx), np.ones(4), [-1., 0., 0., 1.]).ravel()
+    lead = (np.sqrt(node_weight) * u / np.linalg.norm(u)
+            + np.sqrt(1 - node_weight) * v / np.linalg.norm(v))
+    assert ed._is_parity_dynamic(lead.reshape(shape), "singlet")
+    dense, alive = [], []
+
+    def matvec(x):
+        x = np.asarray(x).ravel()
+        return 0.99 * lead * np.vdot(lead, x) + 0.01 * x
+
+    class Axis:
+        def fit_from_freq(self, gap):
+            return gap
+
+        def eval_to_uniform(self, gap, nmat):
+            # the output grid counts the outer nodes twice
+            assert nmat == 6
+            out = gap[..., [0, 0, 1, 2, 3, 3]]
+            dense.append(weakref.ref(out))
+            return out
+
+    real_fix_gauge = ed._fix_gauge
+
+    def fix_gauge(gap):
+        alive.append(sum(r() is not None for r in dense))
+        return real_fix_gauge(gap)
+
+    monkeypatch.setattr(ed, "_fix_gauge", fix_gauge)
+    info = {}
+    out = ed.run_leading_eigenproblem(
+        matvec, shape,
+        {"solver_mode": "iteration", "max_iter": 500,
+         "convergence_tol": 1e-10, "alpha": 0.5},
+        "singlet", phi0=(u + 0.3 * v).reshape(shape), seed_vec=None,
+        use_ir=True, axF=Axis(), nmat=6, info_out=info)
+    assert out[7] == "combined_parity"
+    assert info["eigen_converged"] is accepted
+    assert info["no_channel_state"] is not accepted
+    if accepted:
+        assert out[0] == pytest.approx(1.0, abs=1e-8)
+    else:
+        assert np.isnan(out[0])
+        assert out[6]["even_k_even_w"] == pytest.approx(0.55 / 1.45, abs=1e-6)
+    assert len(dense) == 2 and alive[0] == 0
+
+
 @pytest.fixture(scope="module")
 def nearly_symmetric_flex(tmp_path_factory):
     """FLEX runs of the one-orbital Hubbard model (8x8, U = 2, T = 0.2, half

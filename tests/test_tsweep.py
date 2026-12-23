@@ -730,6 +730,32 @@ def test_version_four_resumes_unaffected_sweeps(monkeypatch, tmp_path, run_eli, 
     assert calls == {"flex": [], "eli": []}
 
 
+@pytest.mark.parametrize("run_eli, frequency", [(True, "static"), (False, "dynamic")])
+@pytest.mark.parametrize("key", ["longitudinal_bond_pairing", "Longitudinal_Bond_Pairing"])
+def test_in_process_pairing_needs_version_five(monkeypatch, tmp_path, run_eli, frequency, key):
+    """The FLEX step of such a sweep solves the dynamic Eliashberg equation
+    itself, so its older rungs may hold a leader of another sector (#404)."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008], run_eli=run_eli)
+    base["eliashberg"]["frequency"] = frequency
+    base["mode"]["param"][key] = "both"
+    ts.run(base, base_dir=str(tmp_path))
+    path = tmp_path / "sweep" / ts.MANIFEST_NAME
+    manifest = json.loads(path.read_text())
+    assert manifest["version"] == 5
+    manifest["version"] = 4
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="manifest version mismatch"):
+        ts.run(base, base_dir=str(tmp_path), resume=True)
+
+
+@pytest.mark.parametrize("value, expected", [("none", False), (" None ", False), ("singlet", True)])
+def test_in_process_pairing_value(value, expected):
+    base = {"mode": {"param": {"longitudinal_bond_pairing": value}}}
+    assert ts.in_process_pairing(base) is expected
+    assert ts.in_process_pairing({}) is False
+
+
 def test_resume_flex_only_with_dynamic_block_is_noop(monkeypatch, tmp_path):
     """A FLEX-only sweep (run_eliashberg=false) that still carries a dynamic
     [eliashberg] block must not demand a gap file: it seeds only sigma, and a

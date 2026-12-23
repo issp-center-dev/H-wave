@@ -33,7 +33,8 @@ MANIFEST_NAME = "tsweep_manifest.json"
 # current code does not report; resuming one would mix the two in one ladder.
 # Version 5: issue #404 changed which dynamic eigenpair is eligible when
 # the even-frequency channel is not conserved. An older rung may report
-# a combined-parity leader selected solely because of a short listing.
+# a combined-parity leader selected solely because of a short listing. This
+# holds for every sweep that runs a dynamic solve, in-process pairing included.
 _MANIFEST_VERSION = 5
 _NON_DYNAMIC_MANIFEST_VERSION = 4
 
@@ -81,6 +82,16 @@ def build_ladder(cont):
 
 def eliashberg_frequency(base):
     return str(base.get("eliashberg", {}).get("frequency", "static"))
+
+
+def in_process_pairing(base):
+    """Whether the FLEX step of a rung also solves the dynamic Eliashberg
+    equation ([mode.param] longitudinal_bond_pairing), which it does whatever
+    [continuation] run_eliashberg and [eliashberg] frequency say."""
+    from requests.structures import CaseInsensitiveDict
+    param = CaseInsensitiveDict(base.get("mode", {}).get("param", {}))
+    value = param.get("longitudinal_bond_pairing", "none")
+    return str(value).strip().lower() != "none"
 
 
 def resolve_sigma_name(base):
@@ -296,7 +307,10 @@ def parse_leading_eig(path):
             flag = s.split("eigen_converged", 1)[1].strip(" =").split()
             if flag and flag[0].lower() == "false":
                 raise ValueError("%s records eigen_converged = false: the "
-                                 "eigen-solver did not converge" % path)
+                                 "eigen-solver did not converge or no "
+                                 "computed state belongs to the channel (in "
+                                 "that case increase num_eigenvalues)"
+                                 % path)
         if not s or s.startswith("#"):
             continue
         cols = s.split()
@@ -809,7 +823,8 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # rung is ever reusable) and normal continuation would cold-start every rung.
     dynamic = run_eli and eliashberg_frequency(input_dict) == "dynamic"
     seed_gap_on = dynamic and cont.get("seed_gap", True)
-    version = _MANIFEST_VERSION if dynamic else _NON_DYNAMIC_MANIFEST_VERSION
+    version = (_MANIFEST_VERSION if dynamic or in_process_pairing(input_dict)
+               else _NON_DYNAMIC_MANIFEST_VERSION)
     method = str(input_dict.get("eliashberg", {}).get("eigenvalue_method",
                                                       "arnoldi"))
     if seed_gap_on and method.startswith("shift-invert"):

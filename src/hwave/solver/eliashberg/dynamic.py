@@ -228,6 +228,24 @@ def _is_parity_dynamic(gap_w, pairing_type):
     return np.vdot(proj, proj).real > (0.5 + 8 * np.finfo(float).eps) * total
 
 
+def _foreign_channel_weight(vec, gap_shape, pairing_type, ir_axis=None,
+                            nmat=None):
+    """Weight of ``vec`` in the channel's even-frequency sector when ``vec``
+    does not belong to the channel (`_is_parity_dynamic`), otherwise None.
+
+    An IR vector (``ir_axis``) is judged on the uniform ``nmat`` grid of the
+    archived gap. That dense copy is local here, so that it is gone before
+    the output stage allocates its own.
+    """
+    gap = np.asarray(vec).reshape(gap_shape)
+    if ir_axis is not None:
+        gap = ir_axis.eval_to_uniform(ir_axis.fit_from_freq(gap), nmat)
+    if _is_parity_dynamic(gap, pairing_type):
+        return None
+    return gap_sector_weights(gap)["even_k_even_w" if pairing_type == "singlet"
+                                   else "odd_k_even_w"]
+
+
 #: the combined-parity sign of each channel (the antisymmetry constraint)
 _CHANNEL_PARITY_SIGN = {"singlet": 1.0, "triplet": -1.0}
 
@@ -2438,8 +2456,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     # meaning change must be labelled in the output, not just logged.
     eigenvalue_note = None
     # The sector this run selected in: the one the power iteration projected
-    # its iterates onto, or -- on the eigenvalue solver family -- the stage
-    # the eigenpair reordering matched with.
+    # its iterates onto, or -- on the eigenvalue solver family -- "channel"
+    # when a computed eigenpair belongs to the channel.
     sector_selection = "none"
     # Which selection criterion produced the reported leading eigenvalue, for
     # the outputs (issue #202): "LR_projected" (projected solve on a conserved
@@ -2547,13 +2565,10 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             # belongs to the channel (always so in the channel's own sector);
             # otherwise the leader is a smaller eigenvalue the iteration
             # cannot see (issue #404).
-            gap_it = np.asarray(sigma_flat).reshape(gap_shape)
-            if use_ir:
-                gap_it = axF.eval_to_uniform(axF.fit_from_freq(gap_it), nmat)
-            if not _is_parity_dynamic(gap_it, pairing_type):
-                iter_foreign_weight = gap_sector_weights(gap_it)[
-                    "even_k_even_w" if pairing_type == "singlet"
-                    else "odd_k_even_w"]
+            iter_foreign_weight = _foreign_channel_weight(
+                sigma_flat, gap_shape, pairing_type,
+                ir_axis=axF if use_ir else None, nmat=nmat)
+            if iter_foreign_weight is not None:
                 eigen_converged = False
                 eigenvalue_selection = "not-converged"
                 eigenvalue_note = (

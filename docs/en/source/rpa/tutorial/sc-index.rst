@@ -322,7 +322,9 @@ This section controls the Eliashberg solver. Key parameters:
   merged -- normally ``num_eigenvalues`` of them, fewer when the operator
   dimension limits the count (at most the dimension minus 2), so the leader's
   state may appear twice. In both cases the leading largest-real
-  eigenvalue does not depend on ``num_eigenvalues``.
+  eigenvalue does not depend on ``num_eigenvalues``. When the kernel does
+  not conserve the sector, the leader is chosen among the computed states, so
+  too small a value can leave no state of the channel (``NaN``).
 - ``eigenvalue_method``: ``"arnoldi"`` (default), ``"subspace"``, or
   ``"shift-invert-gmres"`` / ``"shift-invert-bicgstab"`` / ``"shift-invert-lgmres"``.
 - ``spin_free_tol``: absolute tolerance, in energy units, of the
@@ -840,7 +842,7 @@ contract.
 - **What the WARNING and the written gap mean.** The WARNING states why no
   value was reported, and a comment line in ``eigenvalue.dat`` repeats it.
   The gap written with a ``NaN`` is the last iterate and **not an
-  eigenvector**. When ``max_iter`` ran out while the iterate was still
+  eigenvector** of the requested channel. When ``max_iter`` ran out while the iterate was still
   converging, the WARNING gives the estimated number of steps needed (from
   the observed convergence rate); when it was not converging at all, it says
   so -- a leading eigenvalue that is itself complex (a complex-conjugate
@@ -889,8 +891,8 @@ seeds a wrong value is rare and limited to a nearly degenerate pair or a
 slowly growing component -- for example the second member of a nearly
 degenerate pair, within about ``10 * convergence_tol`` of the leader.
 Whenever the iteration cannot certify its value by the rules above (exact
-eigenvector seed, no convergence by ``max_iter``, failed residual check), it
-reports ``NaN``.
+eigenvector seed, no convergence by ``max_iter``, failed residual check, or in
+the dynamic solver a state outside the channel), it reports ``NaN``.
 
 **Iteration or eigenvalue solver?** Use ``solver_mode = "eigenvalue"`` (the
 default) for production values of :math:`\lambda` and for :math:`T_c` scans
@@ -1055,8 +1057,11 @@ table only for the eigenvalue solver.
    ladders computed before this fix, standalone seeded ``arnoldi`` dynamic
    runs made without a ``spectral_shift``, and unprojected dynamic runs
    labelled ``eigenvalue_selection = "LM"`` (seeded or not: the per-channel
-   bound below can change their value). For dynamic Eliashberg sweeps with
-   manifests older than version 5, start in a fresh ``output_dir`` without ``--resume``.
+   bound below can change their value). For sweeps that solve the dynamic
+   Eliashberg equation (in-process pairing included) with manifests older
+   than version 5, start in a fresh ``output_dir`` without
+   ``--resume`` and with ``[continuation] resume = false``. Other
+   static and FLEX-only sweeps older than version 4 cannot be resumed either.
    To track one branch by its overlap with the seed, use a shift-invert method (see
    :ref:`sc_seed_eigenvector`). A seeded shift-invert run without a channel
    eigenpair now reports ``NaN`` as well. The spin-orbital dynamic solver's
@@ -1361,10 +1366,10 @@ mode writes:
    - ``frequency``: ``"dynamic"``.
    - ``eigenvalue``: the leading :math:`\lambda` (``NaN`` when
      ``eigen_converged`` is false).
-   - ``eigen_converged``: ``True`` when the eigen-solver converged; ``False``
-     when a power iteration did not (the eigenvalue is ``NaN`` and ``gap`` is
-     the last iterate, not an eigenvector), or when no computed state belongs
-     to the channel. See :ref:`sc_eigen_convergence` and
+   - ``eigen_converged``: ``True`` when an eigenvalue of the channel was
+     determined; ``False`` (the eigenvalue is ``NaN`` and ``gap`` is not an
+     eigenvector of the channel) when the solve failed or no computed state
+     belongs to the channel. See :ref:`sc_eigen_convergence` and
      :ref:`sc_dynamic_channels`.
    - ``axis_order``: ``"(orb1, orb2, kx, ky, kz, iomega)"``.
    - ``normalization``: the gauge convention -- the gap is L2-normalized over
@@ -1483,8 +1488,8 @@ in ``eigenvalue.dat`` (and in the bond entries' ``eigenvalue_bond_<type>.dat``).
 The solver logs the channel's own weight at ``INFO`` and warns when it falls
 below ``0.999`` -- the returned gap is then not a pure even-frequency state of
 the requested channel. Use the full-precision npz weights for components
-rounded in the text header. Even a weight just above one half qualifies
-for the eigenvalue solver, so a match does not imply a pure state.
+rounded in the text header. Even a weight just above one half
+qualifies, so a reported eigenvalue does not imply a pure state.
 
 .. note::
 
@@ -1507,7 +1512,8 @@ for the eigenvalue solver, so a match does not imply a pure state.
    eigenvalue is the largest real part among states whose channel weight
    is strictly greater than 1/2. The weight is the squared norm of the
    channel projection divided by the squared norm of the whole gap.
-   Use ``even_k_even_w`` for singlet and ``odd_k_even_w`` for triplet.
+   The channel sector is ``even_k_even_w`` for singlet and
+   ``odd_k_even_w`` for triplet.
    A tie within roundoff fails. IR runs use the same uniform grid as the
    archived weights. A large odd-frequency partner with a tiny
    even-frequency component cannot lead the channel. This rule applies
@@ -1563,8 +1569,10 @@ for the eigenvalue solver, so a match does not imply a pure state.
    ``# eigenvalue_selection: ...`` header line of ``eigenvalue.dat``. Setting
    ``spectral_shift = "auto"`` up front avoids the extra solve on the
    unprojected path. Power iteration does not use ``num_eigenvalues``.
-   When it projects onto a wider sector, inspect the weights before
-   comparing its result with a channel eigenvalue.
+   When it projects onto a wider sector or not at all, it reports an
+   eigenvalue only if the converged state has more than half of its weight
+   in the channel, and ``NaN`` otherwise. Inspect the weights to see how
+   pure that state is.
 
 .. warning::
 
@@ -1573,7 +1581,8 @@ for the eigenvalue solver, so a match does not imply a pure state.
    even momentum as ``triplet``. More rarely, they could report an
    odd-momentum, odd-frequency state as ``singlet``. Rerun earlier
    unprojected dynamic eigenvalue calculations in both channels (issue
-   #404). Changing the listing length could change which sector led.
+   #404), and earlier dynamic power iterations whose ``sector_selection`` is
+   ``combined_parity`` or ``none``. Changing the listing length could change which sector led.
 
 .. _sc_channel_decomposition:
 
@@ -1829,9 +1838,11 @@ Three flags control the run:
   (``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``/interaction
   files/``[eliashberg]`` frequency/pairing). Resuming against a different
   ladder or configuration **fails fast** rather than mixing incompatible
-  results. Only dynamic Eliashberg sweeps require manifest version **5**
-  for the channel selection change (#404). Static and FLEX-only sweeps
-  still use and resume version **4**. If the version is incompatible,
+  results. Sweeps that solve the dynamic Eliashberg equation require manifest
+  version **5** for the channel selection change (#404). These are the
+  sweeps with ``frequency = "dynamic"`` and those whose FLEX step runs the
+  in-process pairing (``longitudinal_bond_pairing``). Other static and
+  FLEX-only sweeps still use and resume version **4**. If the version is incompatible,
   start in a fresh ``output_dir`` without ``--resume`` and with
   ``[continuation] resume = false``.
   The summary is written atomically after every rung and the
@@ -1857,7 +1868,7 @@ Each run writes ``<output_dir>/<summary_file>`` (default
     # idx  T  status  error_stage  Re_lambda  Im_lambda  parity_match  flex_converged  flex_iter  sector_selection  eigenvalue_selection  seed_branch  rpa_past_pole
     # ... (comment lines describing the last four columns)
     0 0.02   ok    none 0.845000 0.000000 1 1 18 channel         LR 0  0
-    1 0.015  ok    none 0.902000 0.000000 1 1 22 channel LR 0  1
+    1 0.015  ok    none 0.902000 0.000000 1 1 22 channel         LR 0  1
     2 0.01   error flex nan      nan      -1 0 -1 -               -  -1 -1
     ...
 
@@ -1886,8 +1897,8 @@ Columns 10-12 are copied from the header of the rung's
 
 - ``sector_selection`` -- the sector in which the parity match was found
   (the dynamic file's ``# sector_selection`` line): ``channel`` (the
-  requested even-frequency sector), ``combined_parity`` (power iteration
-  or a historical listing), or ``none``. Require ``sector_selection = channel`` as well as
+  requested even-frequency sector), ``combined_parity`` (only in a listing
+  written by an earlier version), or ``none``. Require ``sector_selection = channel`` as well as
   ``parity_match = 1`` to select the even-frequency channel.
 - ``eigenvalue_selection`` -- the criterion that produced the reported value
   (the ``# eigenvalue_selection`` line, e.g. ``LR_projected``, ``LM``,

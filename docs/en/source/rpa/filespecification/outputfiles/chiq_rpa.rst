@@ -436,7 +436,8 @@ override the names of ``gap.dat`` and ``eigenvalue.dat``) -- for the single
 the returned gap's four momentum/frequency parity-sector weights, their names,
 the sector the run selected in (``"channel"``, ``"combined_parity"`` or
 ``"none"``: the sector the power iteration projected onto, or on the
-eigenvalue solver modes the class of the leading eigenpair), and
+eigenvalue solver modes ``"channel"`` when a computed state belongs to the
+channel and ``"none"`` when none does), and
 the selection criterion that produced the reported leading eigenvalue
 (``"LR_projected"`` = a symmetry-valid solve restricted to a conserved channel
 sector, the num_eigenvalues-independent criterion; ``"LM"`` = plain ``arnoldi``
