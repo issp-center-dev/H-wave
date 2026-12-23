@@ -787,8 +787,8 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
     Returns ``(vals_r, gaps_r, lead, lead_gap, found, note, sector_vals)``:
     the reordered listing, the leading eigenvalue and gap, whether a channel
     leader was obtained, a one-line description of where it came from, or of
-    the solve that replaced the listing (or None), and the sector solve's eigenvalues (None without a sector
-    solve)."""
+    the solve that replaced the listing (or None), and the sector solve's
+    eigenvalues (None without a sector solve)."""
     from scipy.sparse.linalg import LinearOperator
     A, n = operator
     rng = np.random.default_rng(0)
@@ -818,15 +818,22 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
         # Every omitted real part is at most min |lambda|. A positive
         # channel match alone is insufficient for a complex eigenvalue.
         retry_shift = None
+        first_set = "the '{}' set could not certify the".format(
+            "LM" if selection == "LM" else method)
         if selection == "LM" and (not matched or _lm_needs_lr(vals, vals_r[0].real)):
             logger.warning(
                 "The largest-magnitude set does not certify the '%s' channel "
-                "leader; re-solving for the largest real parts.", pairing_type)
+                "leader; re-solving for the largest real parts. The listing is "
+                "replaced.", pairing_type)
             # Reuse the known spectral radius instead of probing LM again.
             retry_shift = _auto_lr_shift(vals)
-        elif (selection in ("subspace", "shift-invert")
-              or (selection == "not-converged"
-                  and method.startswith("shift-invert"))):
+        elif selection == "not-converged" and method.startswith("shift-invert"):
+            first_set = "the '{}' solve failed and gave no".format(method)
+            logger.warning(
+                "The '%s' solve failed; re-solving with Arnoldi for the "
+                "largest real parts. The listing is replaced.", method)
+            retry_shift = "auto"
+        elif selection in ("subspace", "shift-invert"):
             logger.warning(
                 "The '%s' eigenvalue set cannot certify the '%s' channel "
                 "leader of a kernel that does not commute with parity; "
@@ -844,11 +851,15 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
                 retry_vals, retry_gaps, pairing_type, warn=False)
             matched = bool(len(gaps_r) and np.isfinite(vals_r[0])
                            and _is_gap_parity(gaps_r[0], pairing_type))
-            note = ("eigenvalue listing: the '{}' set could not certify the "
-                    "'{}' channel leader and was replaced by an Arnoldi solve "
-                    "for the largest real parts (selection {})".format(
-                        "LM" if selection == "LM" else method, pairing_type,
-                        retry.get("selection")))
+            retry_selection = retry.get("selection")
+            note = ("eigenvalue listing: {} '{}' channel leader; {} "
+                    "(selection {})".format(
+                        first_set, pairing_type,
+                        "the solve for the largest real parts that replaces "
+                        "it failed"
+                        if retry_selection == "not-converged" else
+                        "replaced by a solve for the largest real parts",
+                        retry_selection))
         logger.warning(
             "The Eliashberg kernel does not commute with parity (leakage "
             "%.2e), so the '%s' channel cannot be solved on its own parity "
