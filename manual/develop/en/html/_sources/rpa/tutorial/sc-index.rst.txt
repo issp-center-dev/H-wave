@@ -365,7 +365,11 @@ This section controls the Eliashberg solver. Key parameters:
   results computed before the correction existed.
 - ``sigma_shift`` (shift-invert ``eigenvalue_method`` only): the real target
   :math:`\sigma` for the shift-invert eigensolver; eigenvalues near
-  :math:`\sigma` are found first. Ignored (with a warning) for the plain
+  :math:`\sigma` are found first. In a static run they only fill the
+  eigenvalue table: the reported leader is the largest real part of the
+  channel, and for a kernel that does not commute with parity the table is
+  replaced as well (see :ref:`sc_eigen_convergence`). Ignored (with a
+  warning) for the plain
   ``"arnoldi"`` method -- use ``spectral_shift`` there instead.
 - ``spectral_shift`` (used by the Arnoldi eigenvalue solver,
   ``eigenvalue_method = "arnoldi"``; and by the power iteration,
@@ -755,7 +759,10 @@ contract.
   placeholder vectors carry no channel parity. On
   the static non-spin-orbital path with a parity-commuting kernel a failed
   global solve only empties the listing: the leader still comes from the
-  parity-sector solve. A seeded shift-invert run (``seed_eigenvector``)
+  parity-sector solve. When that kernel does not commute with parity, a failed
+  shift-invert solve is replaced by an Arnoldi solve for the largest real
+  parts, and ``NaN`` is reported only if that fails too or finds no
+  eigenvector of the channel. A seeded shift-invert run (``seed_eigenvector``)
   reports the seed-tracked branch by design and says so in its outputs (see
   :ref:`sc_seed_eigenvector`); a seeded ``arnoldi`` run reports the largest
   real part like an unseeded one.
@@ -786,7 +793,14 @@ contract.
   with predominantly the requested parity. For a largest-magnitude
   Arnoldi set, it retries by largest real part if no eigenpair matches
   or if the best match's real part is below the smallest magnitude in
-  the set. The retry replaces the table. If the final set has no match,
+  the set. The sets of ``eigenvalue_method = "subspace"`` and of the
+  shift-invert methods cannot rule out a larger real part among the
+  eigenvalues they leave out, so the solver always replaces them with an
+  Arnoldi solve for the largest real parts. Such a retry replaces the
+  whole table, including the eigenvalues found near ``sigma_shift``; a
+  WARNING and an ``# eigenvalue listing: ...`` comment line in
+  ``eigenvalue.dat`` say so. A shift-invert solve that failed is replaced in
+  the same way. If the final set has no match,
   the result is ``NaN`` with ``eigen_converged = false``.
   The dynamic solvers select within
   the channel as described in :ref:`sc_dynamic_channels` (an eigenvalue
@@ -953,7 +967,9 @@ by this version):
 - ``"eigenvalue"`` (the default): ``# Iteration eigenvalue`` (kept for
   compatibility; the value under it is the eigenvalue analysis' leader),
   ``# eigen_converged = ...``, on the static non-spin-orbital path a
-  ``# leading value: ...`` line naming the channel's parity-sector solve,
+  ``# leading value: ...`` line naming the channel's parity-sector solve
+  (for a kernel that does not commute with parity, instead an
+  ``# eigenvalue listing: ...`` line if the table was replaced),
   the value (the leader from the eigenvalue analysis), ``# leading_eigenvalue = <Re> <Im>``, then
   ``# Eigenvalue analysis`` and the spectrum table (row 0 = the leader).
 - ``"iteration"``: ``# Iteration eigenvalue``, ``# eigen_converged = ...``,
@@ -961,7 +977,8 @@ by this version):
   spectrum table.
 - ``"both"``: ``# Iteration eigenvalue``, ``# iteration_converged = ...``,
   the iteration's comment lines and value, then ``# eigen_converged = ...``
-  (the eigenvalue analysis'), the ``# leading value: ...`` line,
+  (the eigenvalue analysis'), the ``# leading value: ...`` or
+  ``# eigenvalue listing: ...`` line as above,
   ``# leading_eigenvalue = <Re> <Im>``, ``# Eigenvalue analysis`` and the
   spectrum table (row 0 = the leader). With bond channels, the
   ``lambda_rayleigh_gap_source`` provenance line says which gap
@@ -5092,7 +5109,10 @@ Tips
   a large file.
 - The ``"arnoldi"`` eigenvalue method is fastest for finding
   a few leading eigenvalues. For degenerate eigenvalues,
-  ``"subspace"`` may be more robust.
+  ``"subspace"`` (static runs without spin-orbital mode only) may be more
+  robust, but it only affects the eigenvalue table: the reported leader comes from an Arnoldi solve,
+  and for a kernel that does not commute with parity so does the table
+  (see :ref:`sc_eigen_convergence`).
 - Different ``init_gap`` symmetries can be used to target
   specific pairing channels in iteration mode.
   The eigenvalue mode finds all leading symmetries automatically.

@@ -395,7 +395,10 @@ Fock 項をもつ相互作用があると<code class="docutils literal notransla
 再現します。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>（shift-invert 系の<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>のみ）: shift-invert
 ソルバの実数ターゲット<span class="math notranslate nohighlight">\(\sigma\)</span>。<span class="math notranslate nohighlight">\(\sigma\)</span>近傍の固有値が先に
-求まります。素の<code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>では無視されます（警告あり）。arnoldi では
+求まります。静的計算では、これらは固有値の表に入るだけで、報告する主固有値は
+チャネル内で実部が最大のものです。カーネルがパリティと可換でない場合は、表も
+置き換わります
+（<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>を参照）。素の<code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>では無視されます（警告あり）。arnoldi では
 代わりに<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>を使ってください。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>（Arnoldi 固有値ソルバー<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>、
 およびべき乗反復<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>/ <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>で使用）: 正の数値、<code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>、または
@@ -761,7 +764,10 @@ ARPACK の求解（最初の絶対値最大の求解、shift-invert の予備求
 仮のベクトルがチャネルのパリティを持たない場合、引き続き<code class="docutils literal notranslate"><span class="pre">NaN</span></code>・
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>を報告します。静的な
 非スピン軌道経路でカーネルがパリティと可換な場合、全体の求解の失敗は一覧を空に
-するだけで、主固有値は引き続きパリティセクターの求解から得られます。シード付きの
+するだけで、主固有値は引き続きパリティセクターの求解から得られます。同じ経路で
+カーネルがパリティと可換でない場合、失敗した shift-invert の求解は Arnoldi 法で実部の
+大きい順に求め直し、それも失敗するかチャネルの固有ベクトルが見つからないときに
+限り<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告します。シード付きの
 shift-invert 実行（<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>）は意図的にシードで追跡したブランチを
 報告し、出力にその旨を記します（<a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>を参照）。シード付きの
 <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>実行はシードなしと同じく実部最大を報告します。</p></li>
@@ -785,7 +791,11 @@ shift-invert 実行（<code class="docutils literal notranslate"><span class="pr
 要求したパリティが支配的な固有対のうち実部が最大のものを探します。
 Arnoldi 法で絶対値の大きい順に求めた集合に該当する固有対がない場合、または
 該当する固有値の最大実部が集合内の最小絶対値を下回る場合は、実部の大きい順に
-求め直し、その結果で表を置き換えます。最終的な集合に該当する固有対がなければ
+求め直します。<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;subspace&quot;</span></code>と shift-invert 系の手法で得た
+集合からは、集合に含まれない固有値の実部がより大きい可能性を排除できないため、
+その集合は必ず Arnoldi 法で実部の大きい順に求め直した結果に置き換えます。
+求め直した場合は、<code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>付近で見つかった固有値も含めて表全体が
+置き換わり、警告と<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>のコメント行<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing:</span> <span class="pre">...</span></code>でその旨を示します。shift-invert の求解が失敗した場合も、同じように置き換えます。最終的な集合に該当する固有対がなければ
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>と<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>を報告します。動的ソルバーは
 <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>のとおりチャネル内で選び（計算された固有対に
 チャネルのものが無い固有値計算は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告します）、スピン軌道ソルバーは反対称
@@ -920,7 +930,9 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code>（既定）: <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Iteration</span> <span class="pre">eigenvalue</span></code>（互換性のために残しており、
 その下の値は固有値解析の主固有値）、<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">...</span></code>、静的な非スピン
-軌道経路ではチャネルのパリティセクターの求解を示す<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code>行、
+軌道経路ではチャネルのパリティセクターの求解を示す<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code>行
+（カーネルがパリティと可換でない場合は、代わりに、表を置き換えたときだけ
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing:</span> <span class="pre">...</span></code>行）、
 値（固有値解析による主固有値）、
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading_eigenvalue</span> <span class="pre">=</span> <span class="pre">&lt;Re&gt;</span> <span class="pre">&lt;Im&gt;</span></code>、<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Eigenvalue</span> <span class="pre">analysis</span></code>とスペクトル表
 （0 行目が主固有値）。</p></li>
@@ -928,7 +940,8 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 説明するコメント行（シフト、収束）、値。スペクトル表はありません。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Iteration</span> <span class="pre">eigenvalue</span></code>、<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">iteration_converged</span> <span class="pre">=</span> <span class="pre">...</span></code>、反復の
 コメント行と値、続いて<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">...</span></code>（固有値解析のもの）、
-<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code>行、<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading_eigenvalue</span> <span class="pre">=</span> <span class="pre">&lt;Re&gt;</span> <span class="pre">&lt;Im&gt;</span></code>、
+上と同じ<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code>または<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing:</span> <span class="pre">...</span></code>行、
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading_eigenvalue</span> <span class="pre">=</span> <span class="pre">&lt;Re&gt;</span> <span class="pre">&lt;Im&gt;</span></code>、
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Eigenvalue</span> <span class="pre">analysis</span></code>とスペクトル表（0 行目が主固有値）。ボンド
 チャネルでは、<code class="docutils literal notranslate"><span class="pre">lambda_rayleigh_gap_source</span></code>の来歴行が<code class="docutils literal notranslate"><span class="pre">lambda_rayleigh</span></code>を
 評価したギャップを示します。</p></li>
@@ -4750,7 +4763,10 @@ CPU、<code class="docutils literal notranslate"><span class="pre">fft_workers</
 <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>を内部計算し、
 大きなファイルの読み込みを回避できます。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>固有値法は少数の主要固有値を求めるのに最速です。
-縮退した固有値がある場合は<code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>がより堅牢です。</p></li>
+縮退した固有値がある場合は<code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code>（スピン軌道モードでない静的計算
+専用）がより堅牢なことがありますが、影響するのは固有値の表だけで、報告する主固有値は Arnoldi 法の求解から
+得ます。カーネルがパリティと可換でない場合は、表も Arnoldi 法の結果になります
+（<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>を参照）。</p></li>
 <li><p>反復法では異なる<code class="docutils literal notranslate"><span class="pre">init_gap</span></code>対称性を使用して、
 特定のペアリングチャネルを狙うことができます。
 固有値法は全ての主要対称性を自動的に見つけます。</p></li>

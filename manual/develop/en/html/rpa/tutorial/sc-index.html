@@ -410,7 +410,11 @@ corrected physics, not a solver defect. <code class="docutils literal notranslat
 results computed before the correction existed.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code> (shift-invert <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code> only): the real target
 <span class="math notranslate nohighlight">\(\sigma\)</span> for the shift-invert eigensolver; eigenvalues near
-<span class="math notranslate nohighlight">\(\sigma\)</span> are found first. Ignored (with a warning) for the plain
+<span class="math notranslate nohighlight">\(\sigma\)</span> are found first. In a static run they only fill the
+eigenvalue table: the reported leader is the largest real part of the
+channel, and for a kernel that does not commute with parity the table is
+replaced as well (see <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>). Ignored (with a
+warning) for the plain
 <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code> method – use <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> there instead.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> (used by the Arnoldi eigenvalue solver,
 <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>; and by the power iteration,
@@ -804,7 +808,10 @@ with <code class="docutils literal notranslate"><span class="pre">eigen_converge
 placeholder vectors carry no channel parity. On
 the static non-spin-orbital path with a parity-commuting kernel a failed
 global solve only empties the listing: the leader still comes from the
-parity-sector solve. A seeded shift-invert run (<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>)
+parity-sector solve. When that kernel does not commute with parity, a failed
+shift-invert solve is replaced by an Arnoldi solve for the largest real
+parts, and <code class="docutils literal notranslate"><span class="pre">NaN</span></code> is reported only if that fails too or finds no
+eigenvector of the channel. A seeded shift-invert run (<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>)
 reports the seed-tracked branch by design and says so in its outputs (see
 <a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">Eigenvector continuation (seed_eigenvector)</span></a>); a seeded <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code> run reports the largest
 real part like an unseeded one.</p></li>
@@ -832,7 +839,14 @@ solved on its own. The static solver looks for the leading eigenpair
 with predominantly the requested parity. For a largest-magnitude
 Arnoldi set, it retries by largest real part if no eigenpair matches
 or if the best match’s real part is below the smallest magnitude in
-the set. The retry replaces the table. If the final set has no match,
+the set. The sets of <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;subspace&quot;</span></code> and of the
+shift-invert methods cannot rule out a larger real part among the
+eigenvalues they leave out, so the solver always replaces them with an
+Arnoldi solve for the largest real parts. Such a retry replaces the
+whole table, including the eigenvalues found near <code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>; a
+WARNING and an <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing:</span> <span class="pre">...</span></code> comment line in
+<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> say so. A shift-invert solve that failed is replaced in
+the same way. If the final set has no match,
 the result is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>.
 The dynamic solvers select within
 the channel as described in <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a> (an eigenvalue
@@ -996,7 +1010,9 @@ by this version):</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code> (the default): <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Iteration</span> <span class="pre">eigenvalue</span></code> (kept for
 compatibility; the value under it is the eigenvalue analysis’ leader),
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">...</span></code>, on the static non-spin-orbital path a
-<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code> line naming the channel’s parity-sector solve,
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code> line naming the channel’s parity-sector solve
+(for a kernel that does not commute with parity, instead an
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing:</span> <span class="pre">...</span></code> line if the table was replaced),
 the value (the leader from the eigenvalue analysis), <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading_eigenvalue</span> <span class="pre">=</span> <span class="pre">&lt;Re&gt;</span> <span class="pre">&lt;Im&gt;</span></code>, then
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Eigenvalue</span> <span class="pre">analysis</span></code> and the spectrum table (row 0 = the leader).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Iteration</span> <span class="pre">eigenvalue</span></code>, <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">...</span></code>,
@@ -1004,7 +1020,8 @@ comment lines describing the value (shift, convergence), the value. No
 spectrum table.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Iteration</span> <span class="pre">eigenvalue</span></code>, <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">iteration_converged</span> <span class="pre">=</span> <span class="pre">...</span></code>,
 the iteration’s comment lines and value, then <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">...</span></code>
-(the eigenvalue analysis’), the <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code> line,
+(the eigenvalue analysis’), the <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading</span> <span class="pre">value:</span> <span class="pre">...</span></code> or
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing:</span> <span class="pre">...</span></code> line as above,
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">leading_eigenvalue</span> <span class="pre">=</span> <span class="pre">&lt;Re&gt;</span> <span class="pre">&lt;Im&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">Eigenvalue</span> <span class="pre">analysis</span></code> and the
 spectrum table (row 0 = the leader). With bond channels, the
 <code class="docutils literal notranslate"><span class="pre">lambda_rayleigh_gap_source</span></code> provenance line says which gap
@@ -5134,7 +5151,10 @@ bubble of the same Green function.</p></li>
 a large file.</p></li>
 <li><p>The <code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code> eigenvalue method is fastest for finding
 a few leading eigenvalues. For degenerate eigenvalues,
-<code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code> may be more robust.</p></li>
+<code class="docutils literal notranslate"><span class="pre">&quot;subspace&quot;</span></code> (static runs without spin-orbital mode only) may be more
+robust, but it only affects the eigenvalue table: the reported leader comes from an Arnoldi solve,
+and for a kernel that does not commute with parity so does the table
+(see <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>).</p></li>
 <li><p>Different <code class="docutils literal notranslate"><span class="pre">init_gap</span></code> symmetries can be used to target
 specific pairing channels in iteration mode.
 The eigenvalue mode finds all leading symmetries automatically.</p></li>
