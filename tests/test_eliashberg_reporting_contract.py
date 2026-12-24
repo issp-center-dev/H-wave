@@ -274,6 +274,9 @@ class TestChannelLeaderFromTheSectorSolve(unittest.TestCase):
                 self.assertEqual(len(rows), count)
                 self.assertAlmostEqual(float(rows[0][1]), expected, delta=1e-8)
                 self.assertEqual(rows[0][-1], "1")
+                note = "# eigenvalue listing: the 'LM' set could not certify"
+                (self.assertIn if "LR" in expected_calls
+                 else self.assertNotIn)(note, text)
 
     def test_non_commuting_explicit_lr_is_not_retried(self):
         # Its real part is below the minimum modulus but this is an LR set.
@@ -315,6 +318,144 @@ class TestChannelLeaderFromTheSectorSolve(unittest.TestCase):
                 lam, text = self._run(M, solver_mode="eigenvalue", num_eigenvalues=3)
                 self.assertTrue(np.isnan(lam))
                 self.assertIn("# eigen_converged = false", text)
+
+    UNCERTIFIED_METHODS = ("subspace", "shift-invert-bicgstab",
+                           "shift-invert-gmres", "shift-invert-lgmres")
+
+    def test_non_commuting_other_methods_report_the_channel_leader(self):
+        # Neither a block power iteration nor the eigenvalues nearest a
+        # target bound the real parts left out (#434). Near the target 0.24
+        # the retained singlets hide 0.8.
+        from tests.approx_util import _caplog
+        M = self._mixed_parity_spectrum()
+        largest = np.sort(np.linalg.eigvals(M).real)[::-1][:3]
+        for method in self.UNCERTIFIED_METHODS:
+            extra = ({"sigma_shift": 0.24} if method.startswith("shift-invert")
+                     else {})
+            with self.subTest(method=method), \
+                    _caplog("WARNING", logger="hwave_sc") as records:
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=3,
+                                      eigenvalue_method=method, **extra)
+                self.assertIn("listing is replaced",
+                              " ".join(r.message for r in records))
+                self.assertIn(
+                    "# eigenvalue listing: the '{}' set could not certify the "
+                    "'singlet' channel leader; replaced by a solve for the "
+                    "largest real parts (selection LR".format(method), text)
+                self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+                self.assertIn("# eigen_converged = true", text)
+                rows = [s.split() for s in text.splitlines()
+                        if s.strip() and not s.startswith("#") and len(s.split()) == 5]
+                self.assertEqual(len(rows), 3)
+                self.assertAlmostEqual(float(rows[0][1]), 0.8, delta=1e-8)
+                self.assertEqual(rows[0][-1], "1")
+                # the whole table holds the largest real parts, not the
+                # eigenvalues of the first solve
+                np.testing.assert_allclose(
+                    sorted((float(r[1]) for r in rows), reverse=True),
+                    largest, atol=1e-7)
+
+    def test_non_commuting_failed_first_solve_is_not_a_match(self):
+        """Every solve fails: NaN, never described as a leader, even with
+        partial vectors of the channel's parity."""
+        from scipy.sparse.linalg import ArpackNoConvergence
+        from tests.approx_util import _caplog
+        M = self._mixed_parity_spectrum()
+        failure = ArpackNoConvergence(
+            "no convergence", np.ones(3),
+            np.array(self._basis("singlet")[:3]).T)
+        for method in ("arnoldi", "shift-invert-gmres"):
+            with self.subTest(method=method), \
+                    mock.patch.object(sc_eigen, "eigs", side_effect=failure), \
+                    mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1), \
+                    _caplog("WARNING", logger="hwave_sc") as records:
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=3,
+                                      eigenvalue_method=method)
+                msg = " ".join(r.message for r in records)
+                self.assertTrue(np.isnan(lam))
+                self.assertIn("# eigen_converged = false", text)
+                self.assertIn("the eigenvalue solve failed", msg)
+                self.assertNotIn("dominantly of the requested parity", msg)
+                # a failed plain Arnoldi solve is not repeated
+                if method == "arnoldi":
+                    self.assertNotIn("# eigenvalue listing:", text)
+                else:
+                    self.assertIn("replaces it failed (selection not-converged)",
+                                  text)
+
+    def test_non_commuting_failed_shift_invert_is_replaced(self):
+        """Only the shift-invert solve fails: Arnoldi still gives the leader."""
+        from scipy.sparse.linalg import ArpackError
+        M = self._mixed_parity_spectrum()
+        n = M.shape[0]
+        failures = {
+            "raises": dict(side_effect=ArpackError(-1)),
+            "non-finite": dict(return_value=(np.full(3, np.nan + 0j),
+                                             np.eye(n, 3, dtype=complex)))}
+        for name, failure in failures.items():
+            with self.subTest(failure=name), \
+                    mock.patch.object(sc_eigen, "_eigs_shift_invert", **failure), \
+                    mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1):
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=3,
+                                      eigenvalue_method="shift-invert-gmres")
+                self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+                self.assertIn("# eigen_converged = true", text)
+                self.assertIn("# eigenvalue listing: the 'shift-invert-gmres' "
+                              "solve failed", text)
+
+    def test_non_commuting_other_methods_without_a_certified_leader(self):
+        from scipy.sparse.linalg import ArpackError
+        hidden = self._mixed_parity_spectrum(odd=(2.0, 1.4, 1.3))
+        M = self._mixed_parity_spectrum()
+        real_eigs = sc_eigen.eigs
+
+        def fail_lr(A, k, which="LM", **kw):
+            if which == "LR":
+                raise ArpackError(-1)
+            return real_eigs(A, k=k, which=which, **kw)
+
+        for method in self.UNCERTIFIED_METHODS:
+            opts = dict(solver_mode="eigenvalue", num_eigenvalues=3,
+                        eigenvalue_method=method)
+            if method.startswith("shift-invert"):
+                # the first solve then holds singlets, but not 0.8
+                opts["sigma_shift"] = 0.24
+            with self.subTest(method=method, case="no match"):
+                lam, text = self._run(hidden, **opts)
+                self.assertTrue(np.isnan(lam))
+                self.assertIn("# eigenvalue listing: ", text)
+                self.assertIn("# eigen_converged = false", text)
+            with mock.patch.object(sc_eigen, "eigs", fail_lr):
+                with self.subTest(method=method, case="dense fallback"):
+                    lam, _ = self._run(M, **opts)
+                    self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+                with self.subTest(method=method, case="failed"), \
+                        mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1):
+                    lam, text = self._run(M, **opts)
+                    self.assertTrue(np.isnan(lam))
+                    self.assertIn("# eigen_converged = false", text)
+                    self.assertIn("replaces it failed (selection not-converged)",
+                                  text)
+
+    def test_commuting_kernel_keeps_the_listing_of_other_methods(self):
+        """The sector solve gives the leader; no whole-kernel re-solve."""
+        M = self._kernel([0.8, 0.3], [2.0])
+        real = sc_eigen._solve_leading
+        for method in self.UNCERTIFIED_METHODS:
+            with self.subTest(method=method), \
+                    mock.patch.object(sc_eigen, "_solve_leading",
+                                      side_effect=real) as solve:
+                lam, text = self._run(M, solver_mode="eigenvalue",
+                                      num_eigenvalues=3,
+                                      eigenvalue_method=method)
+                self.assertAlmostEqual(lam, 0.8, delta=1e-8)
+                self.assertIn("parity sector", text)
+                full = [c for c in solve.call_args_list
+                        if c.args[1] == M.shape[0] and c.args[2] == "arnoldi"]
+                self.assertEqual(full, [])
 
     def test_non_commuting_kernel_is_not_solved_in_a_sector(self):
         """A kernel that couples the parities does not commute with parity:

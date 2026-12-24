@@ -754,7 +754,8 @@ def _auto_lr_shift(vals):
 
 
 def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
-                        num_eigenvalues, spectral_shift=None, selection=None):
+                        num_eigenvalues, spectral_shift=None, selection=None,
+                        method="arnoldi"):
     """The reported leader of the requested pairing channel (static,
     non-spin-orbital).
 
@@ -771,8 +772,12 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
     the sector cannot be solved on its own; the leader is then the retained
     eigenpair that is dominantly of the requested parity, or NaN if there is
     none. If the actual global selection was LM, the largest-real-part
-    bound must hold for this channel, too. Otherwise replace the listing
-    with the largest-real-part solve before choosing the channel leader.
+    bound must hold for this channel, too. A "subspace" or "shift-invert"
+    set (a block power iteration, eigenvalues nearest a target) bounds no
+    omitted real part, so it never qualifies (#434), and neither does the NaN
+    sentinel of a failed shift-invert solve (``method``). A set that does not
+    qualify is replaced by a largest-real-part solve before the channel
+    leader is chosen.
 
     The sector solve uses the user's ``spectral_shift`` (largest real part
     of the shifted sector operator) and otherwise the plain Arnoldi rules; it
@@ -781,9 +786,9 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
 
     Returns ``(vals_r, gaps_r, lead, lead_gap, found, note, sector_vals)``:
     the reordered listing, the leading eigenvalue and gap, whether a channel
-    leader was obtained, a one-line description of where it came from (or
-    None), and the sector solve's eigenvalues (None without a sector
-    solve)."""
+    leader was obtained, a one-line description of where it came from, or of
+    the solve that replaced the listing (or None), and the sector solve's
+    eigenvalues (None without a sector solve)."""
     from scipy.sparse.linalg import LinearOperator
     A, n = operator
     rng = np.random.default_rng(0)
@@ -805,36 +810,71 @@ def _channel_eigenpairs(vals, gaps, operator, shape, pairing_type,
     vals_r, gaps_r = _reorder_eigenpairs_by_parity(vals, gaps, pairing_type,
                                                    warn=False)
     if not commuting:
-        matched = bool(len(gaps_r) and _is_gap_parity(gaps_r[0], pairing_type))
+        # a failed solve is a NaN sentinel with placeholder vectors
+        matched = bool(len(gaps_r) and np.isfinite(vals_r[0])
+                       and _is_gap_parity(gaps_r[0], pairing_type))
+        note = None
         # The global LM bound may have passed on the opposite parity (#405).
         # Every omitted real part is at most min |lambda|. A positive
         # channel match alone is insufficient for a complex eigenvalue.
+        retry_shift = None
+        first_set = "the '{}' set could not certify the".format(
+            "LM" if selection == "LM" else method)
         if selection == "LM" and (not matched or _lm_needs_lr(vals, vals_r[0].real)):
             logger.warning(
                 "The largest-magnitude set does not certify the '%s' channel "
-                "leader; re-solving for the largest real parts.", pairing_type)
+                "leader; re-solving for the largest real parts. The listing is "
+                "replaced.", pairing_type)
             # Reuse the known spectral radius instead of probing LM again.
+            retry_shift = _auto_lr_shift(vals)
+        elif selection == "not-converged" and method.startswith("shift-invert"):
+            first_set = "the '{}' solve failed and gave no".format(method)
+            logger.warning(
+                "The '%s' solve failed; re-solving with Arnoldi for the "
+                "largest real parts. The listing is replaced.", method)
+            retry_shift = "auto"
+        elif selection in ("subspace", "shift-invert"):
+            logger.warning(
+                "The '%s' eigenvalue set cannot certify the '%s' channel "
+                "leader of a kernel that does not commute with parity; "
+                "re-solving with Arnoldi for the largest real parts. The "
+                "listing is replaced.", method, pairing_type)
+            # Such a set does not give the spectral radius either.
+            retry_shift = "auto"
+        if retry_shift is not None:
             _, _, retry = _solve_leading(
                 lambda: operator, n, "arnoldi", num_eigenvalues=num_eigenvalues,
-                spectral_shift=_auto_lr_shift(vals))
+                spectral_shift=retry_shift)
             retry_vals = retry["eigenvalues"]
             retry_gaps = retry["eigenvectors"].T.reshape((-1,) + shape)
             vals_r, gaps_r = _reorder_eigenpairs_by_parity(
                 retry_vals, retry_gaps, pairing_type, warn=False)
             matched = bool(len(gaps_r) and np.isfinite(vals_r[0])
                            and _is_gap_parity(gaps_r[0], pairing_type))
+            retry_selection = retry.get("selection")
+            note = ("eigenvalue listing: {} '{}' channel leader; {} "
+                    "(selection {})".format(
+                        first_set, pairing_type,
+                        "the solve for the largest real parts that replaces "
+                        "it failed"
+                        if retry_selection == "not-converged" else
+                        "replaced by a solve for the largest real parts",
+                        retry_selection))
         logger.warning(
             "The Eliashberg kernel does not commute with parity (leakage "
             "%.2e), so the '%s' channel cannot be solved on its own parity "
             "sector; %s", leakage, pairing_type,
             "the leading value is the computed eigenpair that is dominantly of "
             "the requested parity." if matched else
+            "the eigenvalue solve failed: no eigenvalue is reported (NaN, "
+            "eigen_converged = false)."
+            if len(vals_r) and not np.isfinite(vals_r[0]) else
             "no computed eigenpair has the requested parity: no eigenvalue is "
             "reported (NaN, eigen_converged = false). Increase "
             "num_eigenvalues.")
         if matched:
-            return vals_r, gaps_r, vals_r[0], gaps_r[0], True, None, None
-        return vals_r, gaps_r, nan, None, False, None, None
+            return vals_r, gaps_r, vals_r[0], gaps_r[0], True, note, None
+        return vals_r, gaps_r, nan, None, False, note, None
     to_full, to_reduced, dim = _parity_sector_basis(shape, pairing_type)
     if dim == 0:
         logger.warning("The '%s' parity sector is empty on this grid.",
