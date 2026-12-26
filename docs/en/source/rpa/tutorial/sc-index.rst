@@ -1230,6 +1230,12 @@ How it reads them:
   transforms, both on the uniform grid and in the IR basis. Both
   treatments are exact because the spin and charge interaction matrices
   vanish outside :math:`P \times P`.
+- The dynamic solver uses the same-site pairs only when the archive itself
+  is compact (``chi_orbital_layout = "pairs"``). For an archive in the full
+  or reduced layout (written with ``chi_full = true`` or ``flex_pair_space =
+  "full"``, by a ``calc_scheme = "reduced"`` run, or by an earlier version)
+  it still holds :math:`N_{\mathrm{orb}}^4` elements per momentum and
+  frequency, even if ``orbital_site`` is set.
 - The gap still spans **all** orbital pairs. A vertex element
   :math:`V_{(a,b),(c,d)}` couples the pair amplitude on :math:`(b,c)`
   to the gap on :math:`(a,d)`. Orbitals :math:`a` and :math:`d` may
@@ -2229,6 +2235,10 @@ For compact IR runs, the susceptibility and vertex buffers use
 the fit and refit stages. The two Green functions, seed, solver vectors
 and output still use :math:`N_{\mathrm{orb}}^2` elements per momentum and
 frequency. The log includes the single-frequency buffers in each estimate.
+The ``interaction`` stage precedes the archive load in these runs too. Its
+two full matrices hold :math:`N_{\mathrm{orb}}^4` elements per momentum
+whatever the number of frequency nodes, so with many orbitals and few nodes
+it can be the largest stage.
 
 :math:`E` counts the vectors of the eigen solver, as the largest over the
 paths the settings allow (which one runs is decided inside the solve). With
@@ -2247,7 +2257,9 @@ methods hold :math:`n_{cv} + 13` plus the inner solver's workspace (GMRES 26,
 LGMRES 80, BiCGSTAB 8). When the operator has at most 2000 dimensions, the dense
 fallback of a failed ARPACK solve (:math:`4n` vectors of length :math:`n`, at
 most about 244 MiB) is counted too. Every stage adds the S and C matrices,
-the two static slices of the pole check and 1 MiB.
+the two static slices of the pole check and 1 MiB. For a compact archive
+these matrices and slices hold :math:`|P|^2` elements per momentum, and the
+``interaction`` stage, which counts its own matrices, adds only the 1 MiB.
 
 On the IR basis, uniform archives are fitted first (``compress``:
 :math:`3\,T_4 + T_2` plus the fit's buffers), IR-native archives are refit
@@ -2470,7 +2482,9 @@ Setting ``gpu = true`` in the ``[eliashberg]`` section runs the dynamic-mode
 kernel applications (the eigensolver's matvec) on a GPU. The two large
 invariant tensors (the pair bubble :math:`[GG]` and the pairing vertex) are
 moved to the device once before the iteration starts; each iteration then only
-transfers the gap vector. The result is numerically identical to the CPU run
+transfers the gap vector. For a compact archive
+(:ref:`sc_pair_space_archives`) the pair bubble is kept as two Green functions
+and the vertex holds only the same-site pairs. The result is numerically identical to the CPU run
 (within double-precision round-off).
 
 - Applies to ``frequency = "dynamic"`` only. The static solver is CPU-only, so
@@ -2490,10 +2504,17 @@ transfers the gap vector. The result is numerically identical to the CPU run
   device memory, they log a warning naming the solver and the estimated/free
   amounts (CuPy still raises a hard out-of-memory error on the actual
   allocation).
-- The GPU memory requirement is roughly the two resident tensors,
+- For an archive in the full or reduced layout, the GPU memory requirement is
+  roughly the two resident tensors,
   :math:`2 \times 16\, N_{\mathrm{orb}}^4\, N_k\, N_{\mathrm{mat}}` bytes,
-  plus workspace; if it does not fit, CuPy aborts with an explicit
-  out-of-memory error.
+  plus workspace. For a compact archive the device holds the compact vertex,
+  :math:`U = 16\, |P|^2 N_k N_{\mathrm{mat}}` bytes, and two Green functions of
+  :math:`T_2 = 16\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}` bytes each; with the
+  workspace of the vertex transform and of the kernel, the preflight on the
+  uniform grid estimates :math:`2T_2 + \max(4U,\, 2U + 7T_2)`. With
+  ``matsubara_basis = "ir"`` these arrays are held on the IR nodes instead of
+  the :math:`N_{\mathrm{mat}}` frequencies. If the memory does not suffice,
+  CuPy aborts with an explicit out-of-memory error.
 - Reference point: :math:`N_{\mathrm{orb}}=2`, a :math:`64\times 64` k-mesh,
   and :math:`N_{\mathrm{mat}}=2048` give roughly a 16x per-matvec speedup over
   the CPU path (NVIDIA RTX 6000 Ada, about 5 GB of GPU memory).
