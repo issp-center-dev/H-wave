@@ -272,16 +272,22 @@ class TestRPAGreenInit5DLayout(unittest.TestCase):
             self.output_dir,
             green_init_file=sb5d_path,
         )
-        # Feed the INTERLEAVED 5D green to a non-SO run (no SO remap applied):
-        # this is the wrong convention, so chi0q must differ.
-        s_wrong, g_wrong = _run(
-            {"enable_spin_orbital": False},
-            {"Geometry": "geom_2orb.dat",
-             "Transfer": "transfer_nonso_2orb.dat",
-             "CoulombIntra": "coulombintra_2orb.dat"},
-            self.output_dir,
-            green_init_file=il5d_path,
-        )
+        nonso = ({"enable_spin_orbital": False},
+                 {"Geometry": "geom_2orb.dat",
+                  "Transfer": "transfer_nonso_2orb.dat",
+                  "CoulombIntra": "coulombintra_2orb.dat"},
+                 self.output_dir)
+        # The spin axes of the 5D array show the wrong convention.
+        with self.assertRaisesRegex(ValueError, "spin axes"):
+            _run(*nonso, green_init_file=il5d_path)
+        # Feed the INTERLEAVED green to a non-SO run (no SO remap applied) in
+        # the flattened form, which has no spin axes: chi0q must differ.
+        flat_path = os.path.join(self._tmpdir, "il_flat.npz")
+        with np.load(il5d_path) as data:
+            flat = dict(data)
+        flat["green"] = flat["green"].reshape(CELLVOL, 2 * NORB_PHYS, 2 * NORB_PHYS)
+        np.savez(flat_path, **flat)
+        s_wrong, g_wrong = _run(*nonso, green_init_file=flat_path)
         # The mislabelled green carries spin-mixing entries; since the
         # green_init band includes the Fock term (issue #278) they make the
         # band spinful, so chi0q may not even have the same shape.
