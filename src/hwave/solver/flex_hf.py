@@ -295,6 +295,7 @@ def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
     full = np.asarray(data["trans_mod_sublattice"], dtype=np.complex128)
     if markers:
         sub, so = _fold.read_uhfk_lattice(data, cellshape=cell_shape, label=label)
+        found = [sub]
     else:
         for name, array in (("trans_mod_sublattice", full), ("trans_mod", tab_r)):
             if not np.all(np.isfinite(array)):
@@ -319,7 +320,7 @@ def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
         norb_orig=nd // ns, ns=ns, hamiltonian=True, label=label, log=log,
         remedy="The Hartree-Fock FLEX has no sublattice (UHFk SubShape {}): it can use only "
                "a mean field with the translation symmetry of the original lattice.".format(
-                   list(sub)))
+                   " or ".join(str(list(b)) for b in found)))
     return _so.interleaved_to_spinblock(tab_r, nd // 2) if so else tab_r
 
 

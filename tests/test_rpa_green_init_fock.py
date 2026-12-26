@@ -836,6 +836,9 @@ class TestSublatticeMeanField(unittest.TestCase):
                             text = " ".join(msgs.output)
                             self.assertIn("SubShape = [1, 2, 1], [2, 1, 1]", text)
                             self.assertIn("small asymmetry is dropped", text)
+                            # Neither candidate is advised as the SubShape.
+                            self.assertIn("SubShape of the UHFk run is not known", text)
+                            self.assertNotIn("set [mode.param] SubShape", text)
                             nd = r.nd // 2
                             np.testing.assert_allclose(band, np.broadcast_to(
                                 np.diag([1.3] * nd + [1.0] * nd), band.shape),

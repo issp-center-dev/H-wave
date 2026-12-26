@@ -377,6 +377,8 @@ def find_source_subshapes(primitive, full, *, cellshape, nd, ns, layouts):
                 hamiltonian=h).ravel())]
 
 
+AMBIGUOUS_ADVICE = ("The SubShape of the UHFk run is not known. To keep the asymmetry, regenerate "
+                    "the file with the current UHFk, which records its SubShape.")
 LEGACY_ADVICE = "Write the file again with the current UHFk, which records the lattice settings."
 
 

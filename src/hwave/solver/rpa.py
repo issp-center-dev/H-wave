@@ -3947,12 +3947,16 @@ class RPA:
             matrix = spin_orbital.interleaved_to_spinblock(matrix, norb)
         return matrix
 
-    def _check_primitive_view(self, data, file_name, key, matrix, source):
+    def _check_primitive_view(self, data, file_name, key, matrix, sources):
         """Before changing SubShape, refold onto the source cell to check
-        that the primitive view preserves the full matrix."""
+        that the primitive view preserves the full matrix. If several
+        SubShapes fit, the check already passed for each: any one will do."""
         member = key + "_sublattice"
+        source = sources[0]
         remedy = None
-        if (getattr(self, "flex_hartree_fock", False)
+        if len(sources) > 1:
+            remedy = fold.AMBIGUOUS_ADVICE
+        elif (getattr(self, "flex_hartree_fock", False)
                 or getattr(self, "longitudinal_bond_channels", False)):
             remedy = ("This FLEX has no sublattice (UHFk SubShape {}): it can use only a mean "
                       "field with the translation symmetry of the original lattice.".format(
@@ -4006,7 +4010,7 @@ class RPA:
 
             matrix = self._uhfk_matrix(data, key, 1)
             if sources:
-                self._check_primitive_view(data, file_name, key, matrix, sources[0])
+                self._check_primitive_view(data, file_name, key, matrix, sources)
 
         if self.lattice.has_sublattice:
             # The within-cell offset sits on the first orbital for Green

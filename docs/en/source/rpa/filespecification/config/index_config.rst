@@ -1634,7 +1634,8 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
      array, assuming the current ``CellShape`` and ``enable_spin_orbital``,
      reports it in a warning, and applies the same check of the order. If
      more than one ``SubShape`` fits, RPA lists them all and reads the
-     primitive array. RPA rejects the file in these cases:
+     primitive array, which for ``green`` requires the ``green_convention``
+     marker described below. RPA rejects the file in these cases:
 
      - no ``SubShape`` fits;
      - more than one fits, and the state is not symmetric for all of them
