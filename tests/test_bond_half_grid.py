@@ -1646,8 +1646,8 @@ def _matched_dev(a, b):
 def _conjugate_pair_leading(pf, ph, eig):
     """A leading eigenvalue that is one member of a complex-conjugate pair
     (equal real parts, the kernel's antiunitary symmetry) is not determined
-    by the kernel: which member the eigensolver lists first is decided by
-    round-off, so the half grid may list the partner. Then (and only then:
+    by the kernel. Outside the isolated-pair tie-break (#293), round-off
+    can still put the partner first on the half grid. Then (and only then:
     the half-grid leading must be the CONJUGATE of the full-grid one) the
     eigenvalues are compared as a set, and the gap and its bond projection
     -- the partner's eigenvector, not stored -- are left out."""
@@ -2092,6 +2092,20 @@ class TestPairingNanReason(unittest.TestCase):
 class TestPairingOracleUniform(_PairingOracle):
     """The uniform-grid pairing: the kernel rebuilds every vertex block on
     the full grid from the half-grid W slot (``get_pair_full``)."""
+
+    def test_leading_conjugate_pair_on_both_grids(self):
+        # Issue #293: both partners are present, so the order-free
+        # comparison must not skip the gap or its bond projection.
+        runs = [_run_pairing("U+Hund+V_tail", {"longitudinal_bond_pairing": "triplet"},
+                             half, _ELI_UNIFORM) for half in (False, True)]
+        for (_, gi, files), _ in runs:
+            ev = files["eliashberg_bond_triplet.npz"]["eigenvalues_all"]
+            self.assertGreater(ev[0].imag, 1e-3)
+            self.assertLess(abs(ev[0] - ev[1].conjugate()), _EIG_TOL)
+            np.testing.assert_array_equal(ev, gi["pairing_triplet_eigenvalues"])
+        eig = _compare_pairing(*runs)[3]
+        for key in ("gap", "gap_bond_projection"):
+            self.assertLessEqual(eig["eliashberg_bond_triplet.npz:" + key], _EIG_TOL)
 
     @heavy
     def test_mixing_and_batches(self):

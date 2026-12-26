@@ -1135,9 +1135,8 @@ class TestProjectedSolveFailureContract(unittest.TestCase):
                     self.assertIs(info["eigen_converged"], True)
                     self.assertEqual(out[8], "LR_projected")
                     _in_channel_sector(self, out[1], shape)
-                    if forced:
-                        self.assertIn("the kernel is exactly zero on the "
-                                      "'singlet' channel sector", out[4])
+                    self.assertIn("the kernel is exactly zero on the "
+                                  "'singlet' channel sector", out[4])
 
 
 def _zero_op(n):
@@ -1155,11 +1154,13 @@ def _forced_arpack_error(code):
 
 
 class TestExactlyZeroOperator(unittest.TestCase):
-    """ARPACK error -9 ("starting vector is zero") on an operator that maps
-    three independent random vectors to exactly zero means the operator is
-    zero: every eigenvalue is 0, reported with the selection
-    "null-operator" and finite vectors, at any dimension. Any other error,
-    and -9 on an operator that is not exactly zero, keeps the dense-or-NaN
+    """ARPACK error -9 ("starting vector is zero") or an all-zero
+    largest-magnitude sample, on an operator that maps independent random
+    vectors (and, up to the dense limit, every unit vector) to exactly zero,
+    means the operator is zero: every eigenvalue is 0, reported with the
+    selection "null-operator" and finite vectors, at any dimension. The same
+    check runs before a solve with an explicit shift. Any other error, and
+    -9 on an operator that is not exactly zero, keeps the dense-or-NaN
     contract."""
 
     def test_shared_driver_every_method(self):
@@ -1186,6 +1187,199 @@ class TestExactlyZeroOperator(unittest.TestCase):
                     self.assertTrue(np.all(np.isfinite(vecs)))
                     np.testing.assert_allclose(
                         np.linalg.norm(vecs, axis=0), 1.0, atol=1e-12)
+
+    def test_successful_zero_sample_matches_error_minus_nine(self):
+        """Some ARPACK builds return a zero spectrum without an error (#330)."""
+        n = 40
+
+        def zeros(A, k=6, **kw):
+            return np.zeros(k, complex), np.eye(n, k, dtype=complex)
+
+        for method, shift in (("arnoldi", None), ("arnoldi", "auto"),
+                              ("shift-invert-gmres", None)):
+            for limit in (1, sc_eigen._DENSE_FALLBACK_MAX):
+                def solve():
+                    return sc_eigen._solve_leading(
+                        lambda: (_zero_op(n), n), n, method,
+                        num_eigenvalues=4, spectral_shift=shift)
+
+                with self.subTest(method=method, shift=shift, limit=limit), \
+                        mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", limit):
+                    with _forced_arpack_error(-9):
+                        _, _, ref = solve()
+                    with mock.patch.object(sc_eigen, "eigs", side_effect=zeros) as calls:
+                        value, _, info = solve()
+                    self.assertEqual(calls.call_count, 1)
+                    self.assertEqual(value, 0.)
+                    self.assertEqual(info["selection"], "null-operator")
+                    self.assertTrue(info["null_operator"])
+                    for key in ("lm_solve_failed", "shift_invert_failed",
+                                "lr_retry_failed"):
+                        self.assertNotIn(key, info)
+                        self.assertNotIn(key, ref)
+                    np.testing.assert_array_equal(info["eigenvectors"], ref["eigenvectors"])
+
+    def test_nilpotent_is_not_the_zero_operator(self):
+        """A nonzero matrix can have only zero eigenvalues."""
+        from scipy.sparse.linalg import aslinearoperator
+        M = np.zeros((16, 16), complex)
+        M[0, -1] = 1.
+        pairs = np.zeros(3, complex), np.eye(16, 3, dtype=complex)
+        with mock.patch.object(sc_eigen, "eigs", return_value=pairs):
+            _, _, info = sc_eigen._solve_leading(
+                lambda: (aslinearoperator(M), 16), 16, "arnoldi", num_eigenvalues=3)
+        self.assertEqual(info["selection"], "LM")
+        self.assertFalse(info.get("null_operator", False))
+
+    def test_nonzero_sample_needs_no_null_probes(self):
+        from scipy.sparse.linalg import aslinearoperator
+        M = np.diag(np.linspace(0.1, 0.6, 16)).astype(complex)
+        with mock.patch.object(sc_eigen, "_operator_is_null") as probe:
+            value, _, _ = sc_eigen._solve_leading(
+                lambda: (aslinearoperator(M), 16), 16, "arnoldi", num_eigenvalues=3)
+        self.assertAlmostEqual(value.real, 0.6)
+        probe.assert_not_called()
+
+    def test_smallest_nonzero_entry_is_not_null(self):
+        """One smallest-subnormal entry, whose unscaled random images
+        underflow to zero, is a nonzero operator at any dimension."""
+        from scipy.sparse.linalg import aslinearoperator
+        n = 80
+        M = np.zeros((n, n), complex)
+        M[6, 6] = 5e-324
+        A = aslinearoperator(M)
+        with mock.patch.object(sc_eigen, "_NULL_PROBE_SCALES", (1.,)):
+            self.assertTrue(sc_eigen._operator_is_exactly_zero(A, n))
+        self.assertFalse(sc_eigen._operator_is_exactly_zero(A, n))
+        for limit in (1, sc_eigen._DENSE_FALLBACK_MAX):
+            for method, kw in (("arnoldi", {"spectral_shift": 1.}),
+                               ("shift-invert-gmres", {"sigma_shift": 0.1})):
+                with self.subTest(limit=limit, method=method), \
+                        mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", limit):
+                    _, _, info = sc_eigen._solve_leading(
+                        lambda: (A, n), n, method, num_eigenvalues=3, **kw)
+                    self.assertNotEqual(info["selection"], "null-operator")
+                    self.assertFalse(info.get("null_operator", False))
+
+    def test_null_space_containing_the_random_vectors(self):
+        """Up to the dense limit every column is checked."""
+        from scipy.sparse.linalg import aslinearoperator
+        M = np.zeros((12, 12), complex)
+        M[3, 3] = 0.5
+        with mock.patch.object(sc_eigen, "_operator_is_exactly_zero",
+                               return_value=True):
+            value, _, info = sc_eigen._solve_leading(
+                lambda: (aslinearoperator(M), 12), 12, "arnoldi",
+                num_eigenvalues=3, spectral_shift=1.)
+        self.assertAlmostEqual(value.real, 0.5)
+        self.assertEqual(info["selection"], "LR")
+
+    def test_overflow_in_the_scaled_check_is_still_zero(self):
+        from scipy.sparse.linalg import LinearOperator
+        big = LinearOperator(
+            (8, 8), matvec=lambda v: (np.asarray(v).ravel() * 1e200) * 0.,
+            dtype=complex)
+        self.assertTrue(sc_eigen._operator_is_exactly_zero(big, 8))
+
+    def test_overflow_does_not_hide_an_underflow(self):
+        """The largest scale overflows in every row; a smaller one shows the
+        entry whose unscaled image underflows."""
+        from scipy.sparse.linalg import LinearOperator
+        n = 80
+
+        def operator(factor, last=5e-324):
+            def matvec(v):
+                v = np.asarray(v).ravel()
+                with np.errstate(all="ignore"):
+                    out = (v * factor) * 0.
+                out[6] += last * v[6]
+                return out
+            return LinearOperator((n, n), matvec=matvec, dtype=complex)
+        with mock.patch.object(sc_eigen, "_NULL_PROBE_SCALES", (1.,)):
+            self.assertTrue(sc_eigen._operator_is_exactly_zero(
+                operator(1e200), n))
+        self.assertIs(sc_eigen._operator_is_exactly_zero(
+            operator(1e200), n), False)
+        # at 1e300 every scale overflows: only the columns can decide
+        self.assertIsNone(sc_eigen._operator_is_exactly_zero(
+            operator(1e300), n))
+        self.assertFalse(sc_eigen._operator_is_null(operator(1e300), n))
+        zero = operator(1e300, last=0.)
+        self.assertTrue(sc_eigen._operator_is_null(zero, n))
+        with mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", n - 1):
+            self.assertFalse(sc_eigen._operator_is_null(zero, n))
+
+    def test_dense_fallback_labels_the_zero_operator(self):
+        """An ARPACK error other than -9: the dense matrix shows the zero."""
+        n = 30
+        for method in ("arnoldi", "shift-invert-gmres"):
+            with self.subTest(method=method), _forced_arpack_error(-9999):
+                value, _, info = sc_eigen._solve_leading(
+                    lambda: (_zero_op(n), n), n, method, num_eigenvalues=3)
+            self.assertEqual(value, 0.)
+            self.assertEqual(info["selection"], "null-operator")
+            self.assertTrue(info["null_operator"])
+            for key in ("lm_solve_failed", "shift_invert_failed",
+                        "lr_retry_failed"):
+                self.assertNotIn(key, info)
+
+    def test_dense_branches_label_the_zero_operator(self):
+        """The full-matrix branches use the label of every other dimension."""
+        from scipy.sparse.linalg import aslinearoperator
+        from hwave.solver.eliashberg import so_solve
+        for n in (1, 2, 3):
+            for scale, label in ((0., "null-operator"), (1., "dense-LR")):
+                M = scale * np.eye(n, dtype=complex)
+                A = aslinearoperator(M)
+                if n < 3 or not scale:
+                    with self.subTest(n=n, scale=scale):
+                        value, _, info = sc_eigen._solve_leading(
+                            lambda: (A, n), n, "arnoldi", num_eigenvalues=2)
+                        self.assertEqual(value, scale)
+                        self.assertEqual(info["selection"], label)
+                        self.assertEqual(info.get("null_operator", False), not scale)
+                basis = mock.Mock(dim=n)
+                basis.reduce.return_value = A
+                for shift in (None, 1.):
+                    with self.subTest(so=True, n=n, scale=scale, shift=shift):
+                        info = {}
+                        so_solve._so_solve_eigenvalue(
+                            A, basis, 2, "arnoldi", spectral_shift=shift,
+                            map_back=False, info_out=info)
+                        self.assertEqual(info["selection"], label)
+
+    def test_seed_cannot_track_a_null_placeholder(self):
+        """At k=10 a random placeholder can have majority singlet weight."""
+        from hwave.solver.eliashberg import dynamic as ed
+        shape = (1, 1, 4, 1, 1, 4)
+        seed = np.ones(16, complex) / 4
+        for shift in (None, 0., 0.25):
+            with self.subTest(shift=shift), _forced_arpack_error(-9):
+                info = {}
+                out = ed.run_leading_eigenproblem(
+                    lambda x: np.zeros_like(np.asarray(x).ravel()), shape,
+                    {"solver_mode": "eigenvalue", "num_eigenvalues": 10,
+                     "eigenvalue_method": "shift-invert-gmres", "sigma_shift": shift},
+                    "singlet", phi0=seed.reshape(shape), seed_vec=seed,
+                    use_ir=False, axF=None, nmat=4, info_out=info)
+                self.assertTrue(np.isnan(out[0]))
+                self.assertFalse(info["eigen_converged"])
+                self.assertFalse(info["seed_tracked_branch"])
+                self.assertFalse(out[3].any())
+                self.assertEqual(out[7:], ("none", "not-converged"))
+
+    def test_explicit_shift_checks_original_operator(self):
+        for method, kw in (("arnoldi", {"spectral_shift": 1.}),
+                           ("shift-invert-bicgstab", {"sigma_shift": 0.1}),
+                           ("shift-invert-gmres", {"sigma_shift": 0.})):
+            with self.subTest(method=method), mock.patch.object(sc_eigen, "eigs") as calls:
+                _, _, info = sc_eigen._solve_leading(
+                    lambda: (_zero_op(16), 16), 16, method, **kw)
+                calls.assert_not_called()
+                self.assertEqual(info["selection"], "null-operator")
+        with self.assertRaisesRegex(ValueError, "Unknown linear solver"):
+            sc_eigen._solve_leading(
+                lambda: (_zero_op(16), 16), 16, "shift-invert-typo", sigma_shift=0.)
 
     def test_nonzero_operators_keep_the_failed_solve_contract(self):
         """-9 on a NONZERO operator that annihilates the deterministic ARPACK
@@ -1239,9 +1433,10 @@ class TestExactlyZeroOperator(unittest.TestCase):
         """A one-orbital triplet at a single k-point has no states: the zero
         kernel gives no leading eigenvalue for it."""
         from hwave.solver.eliashberg import dynamic as ed
+        from tests.approx_util import _caplog
         shape = (1, 1, 1, 1, 1, 6)
         for method in ("arnoldi", "shift-invert-gmres"):
-            with self.subTest(method=method):
+            with self.subTest(method=method), _caplog("WARNING") as records:
                 info = {}
                 out = ed.run_leading_eigenproblem(
                     lambda x: np.zeros_like(np.asarray(x).ravel()), shape,
@@ -1252,6 +1447,10 @@ class TestExactlyZeroOperator(unittest.TestCase):
                 self.assertTrue(np.isnan(out[0]))
                 self.assertIs(info["eigen_converged"], False)
                 self.assertEqual(out[8], "not-converged")
+                text = "\n".join(r.message for r in records)
+                self.assertIn("none of them belongs to the 'triplet' channel",
+                              text)
+                self.assertNotIn("Increase num_eigenvalues", text)
 
     def test_seeded_arnoldi_run_reports_what_the_unseeded_one_does(self):
         """Issue #392: on the arnoldi path the seed is only the start vector,
@@ -1282,10 +1481,12 @@ class TestExactlyZeroOperator(unittest.TestCase):
 
     def test_seeded_shift_invert_run_on_a_zero_kernel_is_the_failed_case(self):
         """A seeded shift-invert (continuation) run on a zero kernel: the
-        full-space placeholder vectors carry no channel parity, so it reports
-        NaN with eigen_converged = false, labelled "not-converged", never an
-        uncertified 0 recorded as converged."""
+        full-space vectors are arbitrary placeholders that cannot track the
+        seed's branch, so it reports NaN with eigen_converged = false,
+        labelled "not-converged", never an uncertified 0 recorded as
+        converged."""
         from hwave.solver.eliashberg import dynamic as ed
+        from tests.approx_util import _caplog
         shape = (1, 1, 4, 1, 1, 4)
         phi0 = ed._project_seed_dynamic(np.ones(shape, complex), "singlet")
         seed = phi0.ravel() / np.linalg.norm(phi0)
@@ -1293,7 +1494,7 @@ class TestExactlyZeroOperator(unittest.TestCase):
             with self.subTest(forced=forced), \
                     mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1), \
                     (_forced_arpack_error(-9) if forced
-                     else contextlib.nullcontext()):
+                     else contextlib.nullcontext()), _caplog("WARNING") as records:
                 info = {}
                 out = ed.run_leading_eigenproblem(
                     lambda x: np.zeros_like(np.asarray(x).ravel()), shape,
@@ -1305,6 +1506,10 @@ class TestExactlyZeroOperator(unittest.TestCase):
                 self.assertIs(info["eigen_converged"], False)
                 self.assertEqual(out[7], "none")
                 self.assertEqual(out[8], "not-converged")
+                text = "\n".join(r.message for r in records)
+                self.assertIn("the seed eigenvector has no branch to track",
+                              text)
+                self.assertNotIn("Increase num_eigenvalues", text)
 
     def test_nan_operator_is_a_failed_solve(self):
         """An operator that returns NaN has no eigendecomposition: the NaN
@@ -1395,8 +1600,7 @@ class TestExactlyZeroOperator(unittest.TestCase):
                 vals, gaps = sc_so._so_solve_eigenvalue(
                     _zero_op(n), basis, 4, "arnoldi", info_out=info)
                 self.assertTrue(np.all(np.asarray(vals) == 0.0))
-                if forced:
-                    self.assertEqual(info["selection"], "null-operator")
+                self.assertEqual(info["selection"], "null-operator")
                 for g in gaps:
                     self.assertTrue(np.all(np.isfinite(g)))
                     self.assertGreater(np.linalg.norm(g), 0.0)
