@@ -439,12 +439,12 @@ channel and <code class="docutils literal notranslate"><span class="pre">&quot;n
 the selection criterion that produced the reported leading eigenvalue
 (<code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code> = a symmetry-valid solve restricted to a conserved channel
 sector, the num_eigenvalues-independent criterion; <code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> = plain <code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>
-largest magnitude; <code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code> = user <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> largest real part;
+largest magnitude; <code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code> = shifted Arnoldi, largest real part;
 <code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code> = the automatic largest-real re-solve when an unprojected
 <code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code> set held no positive channel eigenvalue, or its channel leader’s
 real part was below the set’s smallest magnitude (so the channel’s largest
 real part was not certified); <code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code> = the
-tiny-operator dense largest-real path; <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>;
+tiny-operator dense largest-real path; <code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code> = seeded branch;
 <code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>; or <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> = no certified leader, the value is
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>); see
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>):

@@ -416,11 +416,11 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 および報告される主固有値を生んだ選択基準
 （<code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>＝保存されたチャネルセクターに制限した対称性整合な解
 （<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>非依存の基準）、<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>＝素の<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>の絶対値
-最大、<code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code>＝利用者指定の<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>による実部最大、
+最大、<code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code>＝シフト付き Arnoldi 法による実部最大、
 <code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code>＝非射影の<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>集合に正のチャネル固有値が無かったとき、
 またはそのチャネルの主固有値の実部が集合の絶対値の最小値を下回った（チャネルの
 実部最大を保証できなかった）ときの、実部最大を求める自動再求解、<code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code>＝微小演算子の稠密な実部最大解、
-<code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>＝保証された主固有値が無く
+<code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>＝シードで追跡したブランチ、<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>＝保証された主固有値が無く
 値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>）です。
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照）に
 加えて、<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>（<code class="docutils literal notranslate"><span class="pre">true</span></code>）、<code class="docutils literal notranslate"><span class="pre">bond_delta_r</span></code> /

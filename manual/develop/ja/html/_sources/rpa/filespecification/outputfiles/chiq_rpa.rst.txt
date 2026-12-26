@@ -425,11 +425,11 @@ longitudinal_bond_pairing``\ 。設定リファレンスを参照）です。
 および報告される主固有値を生んだ選択基準
 （``"LR_projected"``\ ＝保存されたチャネルセクターに制限した対称性整合な解
 （``num_eigenvalues``\ 非依存の基準）、``"LM"``\ ＝素の\ ``arnoldi``\ の絶対値
-最大、``"LR"``\ ＝利用者指定の\ ``spectral_shift``\ による実部最大、
+最大、``"LR"``\ ＝シフト付き Arnoldi 法による実部最大、
 ``"LR_retry"``\ ＝非射影の\ ``"LM"``\ 集合に正のチャネル固有値が無かったとき、
 またはそのチャネルの主固有値の実部が集合の絶対値の最小値を下回った（チャネルの
 実部最大を保証できなかった）ときの、実部最大を求める自動再求解、``"dense-LR"``\ ＝微小演算子の稠密な実部最大解、
-``"shift-invert"``\ 、``"iteration"``\ 、``"not-converged"``\ ＝保証された主固有値が無く
+``"shift-invert"``\ ＝シードで追跡したブランチ、``"iteration"``\ 、``"not-converged"``\ ＝保証された主固有値が無く
 値は\ ``NaN``\ ）です。
 :ref:`動的ソルバーのペアリングチャネル <sc_dynamic_channels>`\ を参照）に
 加えて、\ ``bond_channels``\ （``true``\ ）、\ ``bond_delta_r`` /

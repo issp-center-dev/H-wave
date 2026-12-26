@@ -394,8 +394,11 @@ Fock 項をもつ相互作用があると<code class="docutils literal notransla
 あり、ソルバーの欠陥ではありません）。<code class="docutils literal notranslate"><span class="pre">false</span></code>は補正導入前の結果を
 再現します。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>（shift-invert 系の<code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span></code>のみ）: shift-invert
-ソルバの実数ターゲット<span class="math notranslate nohighlight">\(\sigma\)</span>。<span class="math notranslate nohighlight">\(\sigma\)</span>近傍の固有値が先に
-求まります。静的計算では、これらは固有値の表に入るだけで、報告する主固有値は
+ソルバの実数ターゲット<span class="math notranslate nohighlight">\(\sigma\)</span>。動的計算では<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>を
+指定したときのみ使います（<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>の<code class="docutils literal notranslate"><span class="pre">seed_gap</span></code>は、直前の
+温度の結果をシードに使える温度でこれを設定します）。シードがない場合は警告を出し、Arnoldi 法で実部最大の
+固有値を求めます（<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照）。静的計算では、
+<span class="math notranslate nohighlight">\(\sigma\)</span>近傍の固有値は表に入るだけで、報告する主固有値は
 チャネル内で実部が最大のものです。カーネルがパリティと可換でない場合は、表も
 置き換わります
 （<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>を参照）。素の<code class="docutils literal notranslate"><span class="pre">&quot;arnoldi&quot;</span></code>では無視されます（警告あり）。arnoldi では
@@ -760,8 +763,9 @@ ARPACK の求解（最初の絶対値最大の求解、shift-invert の予備求
 射影した動的の各ソルバーは次元によらず全ての固有値を 0 として収束扱いで報告し、
 選択基準は<code class="docutils literal notranslate"><span class="pre">&quot;null-operator&quot;</span></code>となります（射影した動的実行では
 <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>のままで、<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing</span></code>の行にその旨を記します）。
-射影しない動的実行（<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>でも shift-invert でも、シードの有無によらず）では、
-仮のベクトルがチャネルのパリティを持たない場合、引き続き<code class="docutils literal notranslate"><span class="pre">NaN</span></code>・
+このようなカーネルで射影しない動的実行（<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>を指定した
+shift-invert の計算や、単一軌道・単一 k 点の triplet のように要求したチャネルに
+状態がない場合）では、仮のベクトルがチャネルのパリティを持たない場合、引き続き<code class="docutils literal notranslate"><span class="pre">NaN</span></code>・
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>を報告します。静的な
 非スピン軌道経路でカーネルがパリティと可換な場合、全体の求解の失敗は一覧を空に
 するだけで、主固有値は引き続きパリティセクターの求解から得られます。同じ経路で
@@ -1017,7 +1021,8 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 シード付き<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>の動的計算と、<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span> <span class="pre">=</span> <span class="pre">&quot;LM&quot;</span></code>の非射影の
 動的計算（シードの有無によらず。下のチャネルごとの評価で値が変わりうるため）も
 同様です。動的 Eliashberg 方程式を解く掃引（インプロセスの対形成を含む）で
-マニフェストの版が 5 より古いものは、新しい<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で
+マニフェストが版 5（動的 shift-invert 固有値計算では版 6、#439）より古い場合は、
+新しい<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で
 <code class="docutils literal notranslate"><span class="pre">--resume</span></code>を付けず、<code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">resume</span> <span class="pre">=</span> <span class="pre">false</span></code>として始めてください。
 それ以外の静的掃引と FLEX のみの掃引も、版 4 より古いものは再開できません。
 シードとの重なりで1つのブランチを
@@ -1315,11 +1320,11 @@ H-wave が書き出すファイルは常に整合したタグを持つため、�
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>: 報告される主固有値を生んだ選択基準。
 <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>（保存されたチャネルセクターに制限した対称性整合な解。
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>非依存の基準）・<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>（素の<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>、絶対値
-最大）・<code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code>（利用者指定の<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>、実部最大）・
+最大）・<code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code>（シフト付き Arnoldi 法、実部最大）・
 <code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code>（非射影の<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>集合に正のチャネル固有値が無かった、
 またはチャネルの実部最大を保証できなかった（チャネルの主固有値の実部が集合の
 絶対値の最小値を下回った）ときの、実部最大を求める自動再求解）・<code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code>（微小演算子の稠密な
-実部最大解）・<code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>（べき乗反復）・
+実部最大解）・<code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>（シードで追跡したブランチ）・<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>（べき乗反復）・
 <code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>（保証された主固有値が無い。求解の失敗、またはチャネルの
 固有対が計算されなかった場合で、値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>）のいずれかです。べき乗反復が
 チャネル外の状態に収束した場合も<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>です。<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>には<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code>ヘッダー行と
@@ -1439,6 +1444,14 @@ IR 基底でも、出力と同じ等間隔の格子で重みを評価します�
 </div>
 <div class="admonition note">
 <p class="admonition-title">注釈</p>
+<p><strong>シードのない動的 shift-invert 計算（issue #439）。</strong> ターゲット付近の固有値が
+十分に収束しても、同じチャネルに実部がより大きい状態が存在し得ます。
+そこで<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>がない場合は、自動シフト付き Arnoldi 法で
+主固有値と一覧の両方を求めます。チャネルが保存される場合はそのセクターで、
+それ以外はカーネル全体で解きます。<code class="docutils literal notranslate"><span class="pre">sigma_shift</span></code>が無視される理由を
+警告と<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の注記で示します。旧版でシードなしの動的
+shift-invert 計算を行った場合は、自動ターゲットの場合も含めて再計算してください。
+特定のブランチを追跡する場合はシードを指定します（<a class="reference internal" href="#sc-seed-eigenvector"><span class="std std-ref">固有ベクトル継続（seed_eigenvector）</span></a>）。</p>
 <p><strong>固有値探索に対する</strong> <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> <strong>の影響。</strong> 素の<code class="docutils literal notranslate"><span class="pre">arnoldi</span></code>
 は ARPACK に <em>絶対値</em> 最大の固有値（<code class="docutils literal notranslate"><span class="pre">which='LM'</span></code>）を要求するため、より
 大きな実部をもつ逆セクターや斥力的なモードに埋もれて、小さな正（引力的）の
@@ -1461,7 +1474,7 @@ Tc 固有値として<code class="docutils literal notranslate"><span class="pre
 絶対値が小さく、したがって実部も小さくなります）に、<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>
 （実部最大）で<strong>一度だけ</strong>解き直します。用いた基準は
 <code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>として記録されます（<code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;LM&quot;</span></code>・
-<code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code>（利用者指定の<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>）・<code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code>（自動再求解）・
+<code class="docutils literal notranslate"><span class="pre">&quot;LR&quot;</span></code>（シフト付き Arnoldi 法）・<code class="docutils literal notranslate"><span class="pre">&quot;LR_retry&quot;</span></code>（自動再求解）・
 <code class="docutils literal notranslate"><span class="pre">&quot;dense-LR&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;shift-invert&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>
 （保証された主固有値が無く、値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>））。npz のキーとしても、
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">...</span></code>ヘッダー行としても
@@ -1690,7 +1703,9 @@ resume 付きで掃引を再実行すると、<code class="docutils literal notr
 ファイル/<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> frequency・pairing のフィンガープリントを記録）で保護されます。
 異なるラダーや設定に対して resume すると、非互換な結果を混ぜずに <strong>即時停止</strong> します。
 チャネル選択の変更（#404）により、動的 Eliashberg 方程式を解く掃引ではマニフェストの
-<strong>版 5</strong> が必要です。<code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>かつ<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>の掃引と、FLEX の段で
+<strong>版 5</strong> が必要です。動的 shift-invert 固有値計算では <strong>版 6</strong> を使います（#439）。
+<code class="docutils literal notranslate"><span class="pre">seed_gap</span> <span class="pre">=</span> <span class="pre">true</span></code>でも最初の段にはシードがありません。
+<code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>かつ<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>の掃引と、FLEX の段で
 インプロセスの対形成（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code>）を行う掃引が該当します。
 それ以外の静的掃引および FLEX のみの掃引は引き続き <strong>版 4</strong> を使い、
 版 4 から再開できます。版が合わない場合は新しい<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で
@@ -2046,11 +2061,18 @@ N_{\mathrm{mat}}\)</span>。<span class="math notranslate nohighlight">\(d\)</sp
 持ちます（最大実部の解き直しは最初の<span class="math notranslate nohighlight">\(k\)</span>本を保持し、<span class="math notranslate nohighlight">\(A(6)\)</span>は
 そのスペクトル半径の予備計算の分です）。例えば<span class="math notranslate nohighlight">\(k = 10\)</span>で 47 本、
 <span class="math notranslate nohighlight">\(k = 2\)</span>で 34 本です（scipy 1.17 より前では 58 本と 48 本）。
-<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>は 13 本、shift-invert の方法は<span class="math notranslate nohighlight">\(n_{cv} + 13\)</span>
-本に内部の線形ソルバーの作業領域（GMRES 26、LGMRES 80、BiCGSTAB 8）を加えた
-本数です。演算子の次元が 2000 以下のときは、ARPACK が失敗
-したときの密行列による代替（長さ<span class="math notranslate nohighlight">\(n\)</span>のベクトル<span class="math notranslate nohighlight">\(4n\)</span>本、最大で
-約 244 MiB）も数えます。どの段階にも S と C の行列、極の確認に使う 2 つの静的
+<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>は 13 本、シードのある shift-invert の計算は
+演算子の適用中に<span class="math notranslate nohighlight">\(n_{cv} + 13\)</span>本と内部の線形ソルバーの作業領域（GMRES 26、
+LGMRES 80、BiCGSTAB 8）を使います。固有ベクトルを取り出す間の<span class="math notranslate nohighlight">\(1 + X\)</span>本や、
+スペクトル半径を求める予備計算の<span class="math notranslate nohighlight">\(1 + A(6)\)</span>本のほうが多いときは、その本数です。シードのない shift-invert の計算は、必要な本数が
+より少ない Arnoldi 法で解きますが、見積もりには大きいほうの本数を使います。ARPACK が
+失敗したときの密行列による代替も数えます。これは約<span class="math notranslate nohighlight">\(4d^2\)</span>要素（最大で約
+244 MiB）を使い、解く演算子の次元<span class="math notranslate nohighlight">\(d\)</span>が 2000 以下のときに動きます。この
+演算子は、カーネル全体（<span class="math notranslate nohighlight">\(d = n\)</span>、<span class="math notranslate nohighlight">\(n\)</span>はギャップのベクトルの長さ）
+か、カーネルがチャネルを保存する場合はチャネルセクターへの射影（<span class="math notranslate nohighlight">\(d \approx
+n/4\)</span>）です。シードのある shift-invert の求解は射影しません。どちらになるかは
+見積もりの時点では分からないので、大きいほうを数えます（<span class="math notranslate nohighlight">\(n \approx 8000\)</span>で
+244 MiB になります）。どの段階にも S と C の行列、極の確認に使う 2 つの静的
 スライス、1 MiB が加わります。コンパクトなアーカイブでは、これらの行列とスライスは
 運動量ごとに<span class="math notranslate nohighlight">\(|P|^2\)</span>要素です。<code class="docutils literal notranslate"><span class="pre">interaction</span></code>の段階は自身の行列を
 すでに数えているので、加わるのは 1 MiB だけです。</p>
@@ -2076,8 +2098,8 @@ iteration。scipy 1.15.3 と numpy 2.2.6、scipy 1.17.1 と numpy 1.26.4 およ�
 見積もりは実測のピークの 1.0 倍から約 1.35 倍の間でした。見積もりが
 大きくなることが分かっている場合が 2 つあります。チャネルの振動数パリティを保存
 するカーネル（例えば 1 軌道）では求解が射影した部分空間で行われ、見積もりが
-ピークの約 2 倍になることがあります。また小さな IR の計算では、密行列による代替の
-項（最大で約 244 MiB）が支配的になります。</p>
+ピークの約 2 倍になることがあります。また小さな計算（<span class="math notranslate nohighlight">\(n\)</span>が 8000 程度まで）では、
+密行列による代替の項（最大で約 244 MiB）が支配的になることがあります。</p>
 <p>4 軌道の模型、<span class="math notranslate nohighlight">\(16 \times 16 \times 4\)</span>の k 点、<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">2048</span></code>では
 <span class="math notranslate nohighlight">\(T_4 = 8\)</span> GiB で、各段階は読み込み 20.52、頂点 24.52、ペアバブル 17.02、
 変換 40.52、固有値の求解 40.02 GiB（既定の arnoldi、<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span> <span class="pre">=</span> <span class="pre">10</span></code>）
