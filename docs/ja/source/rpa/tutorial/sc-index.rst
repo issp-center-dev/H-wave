@@ -718,7 +718,9 @@ Arnoldi固有値解析は複数の固有値を検出します。
   （射影した動的実行では\ ``"LR_projected"``\ のままで、\ ``# eigenvalue listing``\ の行に
   その旨を記します。ボンドチャネルを使わない静的なスピン軌道計算はこの表示を出力しません）。
   べき乗反復（\ ``solver_mode = "iteration"``\ ）は、このようなカーネルでは開始できず、
-  \ ``eigen_converged = false``\ とともに\ ``NaN``\ を報告します。
+  \ ``eigen_converged = false``\ とともに\ ``NaN``\ を報告します。ただし、ボンド
+  チャネルを使う静的なスピン軌道計算で :math:`S_z` セクターごとに反復する場合は、
+  ゼロのセクターを 0・収束として報告します。
   射影しない動的実行では、このようなカーネルに対して\ ``NaN``\ ・
   ``eigen_converged = false``\ ・\ ``"not-converged"``\ を報告します。
   \ ``seed_eigenvector``\ を指定した shift-invert の計算は仮のベクトルではブランチを

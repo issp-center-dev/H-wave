@@ -1287,22 +1287,27 @@ class TestExactlyZeroOperator(unittest.TestCase):
         from scipy.sparse.linalg import LinearOperator
         n = 80
 
-        def operator(factor):
+        def operator(factor, last=5e-324):
             def matvec(v):
                 v = np.asarray(v).ravel()
                 with np.errstate(all="ignore"):
                     out = (v * factor) * 0.
-                out[6] += 5e-324 * v[6]
+                out[6] += last * v[6]
                 return out
             return LinearOperator((n, n), matvec=matvec, dtype=complex)
         with mock.patch.object(sc_eigen, "_NULL_PROBE_SCALES", (1.,)):
             self.assertTrue(sc_eigen._operator_is_exactly_zero(
                 operator(1e200), n))
-        for factor in (1e200, 1e300):
-            # at 1e300 every scale overflows: inconclusive, not zero
-            with self.subTest(factor=factor):
-                self.assertFalse(sc_eigen._operator_is_exactly_zero(
-                    operator(factor), n))
+        self.assertIs(sc_eigen._operator_is_exactly_zero(
+            operator(1e200), n), False)
+        # at 1e300 every scale overflows: only the columns can decide
+        self.assertIsNone(sc_eigen._operator_is_exactly_zero(
+            operator(1e300), n))
+        self.assertFalse(sc_eigen._operator_is_null(operator(1e300), n))
+        zero = operator(1e300, last=0.)
+        self.assertTrue(sc_eigen._operator_is_null(zero, n))
+        with mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", n - 1):
+            self.assertFalse(sc_eigen._operator_is_null(zero, n))
 
     def test_dense_fallback_labels_the_zero_operator(self):
         """An ARPACK error other than -9: the dense matrix shows the zero."""
