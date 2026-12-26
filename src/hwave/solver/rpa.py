@@ -3863,8 +3863,7 @@ class RPA:
         identical array shapes but different orbital and lattice indices.
         """
         member = key + "_sublattice"
-        markers = {"uhfk_cellshape", "uhfk_subshape", "uhfk_spin_orbital"}
-        present = markers.intersection(data.files)
+        present = [k for k in fold.UHFK_LATTICE_MARKERS if k in data.files]
         if member not in data.files:
             if present:
                 raise ValueError("{}: missing UHFk member {}".format(file_name, member))
@@ -3872,7 +3871,7 @@ class RPA:
         if not present:
             if (self.lattice.has_sublattice
                     and data[member].shape[0] == self.lattice.nvol
-                    and self._primitive_of_current_subshape(data, key)):
+                    and self._legacy_member_uses_subshape(data, file_name, key)):
                 logger.warning(
                     "%s: no UHFk lattice metadata. Assuming %s uses the current "
                     "CellShape, SubShape and spin-orbital mode.", file_name, member)
@@ -3883,27 +3882,22 @@ class RPA:
                 "the same SubShape as UHFk.", file_name)
             return None
 
-        if present != markers:
-            raise ValueError("{}: incomplete UHFk lattice metadata".format(file_name))
-        cell = data["uhfk_cellshape"]
-        sub = data["uhfk_subshape"]
-        so = data["uhfk_spin_orbital"]
-        if cell.dtype.kind not in "iu" or not np.array_equal(cell, self.lattice.cellshape):
-            raise ValueError("{}: UHFk CellShape {} does not match {}".format(
-                file_name, cell, self.lattice.cellshape))
-        if so.dtype.kind != "b" or not np.array_equal(so, self.ham_info.enable_spin_orbital):
+        sub, so = fold.read_uhfk_lattice(
+            data, cellshape=self.lattice.cellshape, label=file_name)
+        if so != self.ham_info.enable_spin_orbital:
             raise ValueError("{}: UHFk spin-orbital mode mismatch".format(file_name))
-        if (sub.shape != (3,) or sub.dtype.kind not in "iu"
-                or any(b < 1 or length % int(b)
-                       for length, b in zip(self.lattice.cellshape, sub))):
-            raise ValueError("{}: invalid UHFk SubShape {}".format(file_name, sub))
-        return tuple(int(b) for b in sub)
+        return sub
 
-    def _primitive_of_current_subshape(self, data, key):
-        """Whether the primitive array of a file without lattice metadata is
-        the one UHFk derives from the full array with the current SubShape.
-        A mismatch shows another SubShape of the same volume. Arrays that
-        cannot be compared are left to the shape checks of the reader."""
+    def _legacy_member_uses_subshape(self, data, file_name, key):
+        """Whether the full array of a file without lattice metadata uses the
+        current SubShape.
+
+        UHFk derives the primitive array from the full one, so a primitive
+        array that the current SubShape does not give shows another SubShape
+        of the same volume. If more than one SubShape gives it, the file is
+        refused, unless the state is symmetric for all of them: then they
+        all describe the same matrix. Arrays that cannot be compared are
+        left to the shape checks of the reader."""
         if key not in data.files:
             return True
         full, primitive = data[key + "_sublattice"], data[key]
@@ -3912,13 +3906,58 @@ class RPA:
         if (full.size != self.lattice.nvol * self.nd ** 2
                 or primitive.size != self.lattice.cellvol * (self.nd // self.lattice.subvol) ** 2):
             return True
-        full = full.reshape(self.lattice.nvol, ns, nd, ns, nd)
+        for name, array in ((key + "_sublattice", full), (key, primitive)):
+            self._check_spin_axes(array, name)
+            self._check_finite(array, name)
         # Before #35, "green" was unfolded as a Hamiltonian.
         layouts = (True,) if key == "trans_mod" else (False, True)
-        return any(np.array_equal(primitive.ravel(), fold.unfold_layout(
-            full, cellshape=self.lattice.cellshape, subshape=self.lattice.subshape,
-            norb_orig=nd // self.lattice.subvol, ns=ns, hamiltonian=h).ravel())
-            for h in layouts)
+
+        def matches(subshape, ns=ns):
+            """The layouts in which ``subshape`` gives the primitive array."""
+            nd = self.nd // ns
+            return [h for h in layouts if np.array_equal(primitive.ravel(), fold.unfold_layout(
+                full.reshape(self.lattice.nvol, ns, nd, ns, nd),
+                cellshape=self.lattice.cellshape, subshape=subshape,
+                norb_orig=nd // self.lattice.subvol, ns=ns, hamiltonian=h).ravel())]
+
+        def symmetric(subshape, hamiltonian):
+            norb = nd // self.lattice.subvol
+            return np.array_equal(full.ravel(), fold.fold_layout(
+                primitive.reshape(self.lattice.cellvol, ns, norb, ns, norb),
+                cellshape=self.lattice.cellshape, subshape=subshape,
+                norb_orig=norb, ns=ns, hamiltonian=hamiltonian).ravel())
+
+        current = tuple(int(b) for b in self.lattice.subshape)
+        if not matches(current):
+            # The one-body band has no spin axes to show the other mode.
+            if matches(current, ns=3 - ns):
+                raise ValueError("{}: {}_sublattice does not match the spin-orbital "
+                                 "mode".format(file_name, key))
+            return False
+        candidates = [(b, h) for b in itertools.product(*(
+                          [b for b in range(1, n + 1) if n % b == 0]
+                          for n in self.lattice.cellshape))
+                      if int(np.prod(b)) == self.lattice.subvol
+                      for h in matches(b)]
+        if ({b for b, _ in candidates} != {current}
+                and not all(symmetric(b, h) for b, h in candidates)):
+            raise ValueError(
+                "{}: no UHFk lattice metadata, and {}_sublattice fits more than one "
+                "SubShape: {}. Write the file again with the current UHFk.".format(
+                    file_name, key, sorted({b for b, _ in candidates})))
+        return True
+
+    def _check_spin_axes(self, array, member):
+        """UHFk writes Green functions with explicit spin axes (ns=1 in
+        spin-orbital mode)."""
+        ns = 1 if self.ham_info.enable_spin_orbital else self.ns
+        if array.ndim == 5 and (array.shape[1], array.shape[3]) != (ns, ns):
+            raise ValueError("{} spin axes do not match spin-orbital mode".format(member))
+
+    @staticmethod
+    def _check_finite(array, member):
+        if not np.all(np.isfinite(array)):
+            raise ValueError("{}: the array has non-finite elements".format(member))
 
     def _uhfk_matrix(self, data, member, subvol):
         """Read a real-space UHFk matrix in RPA spin-block order."""
@@ -3932,17 +3971,16 @@ class RPA:
         norb = self.norb_orig * subvol
         nd = self.ns * norb
         so = self.ham_info.enable_spin_orbital
-        # UHFk writes Green functions with explicit spin axes (ns=1 in
-        # spin-orbital mode). Also accept the historical flattened form.
+        # Also accept the historical flattened form of a Green function.
         if member.startswith("green") and matrix.ndim == 5:
+            if member == "green_sublattice":
+                self._check_spin_axes(matrix, member)
             nr, s1, a, s2, b = matrix.shape
-            ns = 1 if so else self.ns
-            if member == "green_sublattice" and (s1, s2) != (ns, ns):
-                raise ValueError("green_sublattice spin axes do not match spin-orbital mode")
             matrix = matrix.reshape(nr, s1 * a, s2 * b)
         if matrix.shape != (nvol, nd, nd):
             raise ValueError("{} array shape {} does not match expected {}".format(
                 member, matrix.shape, (nvol, nd, nd)))
+        self._check_finite(matrix, member)
         if so:
             # For a folded member the interleaved index counts *all*
             # orbitals of the supercell, even for one primitive orbital.

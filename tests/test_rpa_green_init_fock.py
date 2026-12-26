@@ -594,6 +594,100 @@ class TestSublatticeMeanField(unittest.TestCase):
                 self.assertLess(_max_diff(info["trans_mod"],
                                           r._calc_trans_mod(info["green_init"])), TOL)
 
+    def test_legacy_members_of_an_ambiguous_orientation(self):
+        # A potential on the second in-cell site alone is absent from the
+        # primitive array, which then fits both orientations.
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, {}, norb=1)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            path = os.path.join(d, "tm.npz")
+            u.Green = np.zeros((u.nvol, 2, u.norb, 2, u.norb), dtype=complex)
+            u._make_ham()
+            u.ham[...] = 0.0
+
+            def save(second):
+                for s in range(2):
+                    u.ham[:, 2 * s + 1, 2 * s + 1] = second
+                u._save_trans_mod(path)
+                with np.load(path) as data:
+                    marked = dict(data)
+                np.savez(path, **{k: v for k, v in marked.items()
+                                  if not k.startswith("uhfk_")})
+                return marked
+
+            marked = save(0.5)
+            for sub in ((1, 2, 1), (2, 1, 1)):
+                with self.subTest(sub=sub), self.assertRaisesRegex(
+                        ValueError, "more than one SubShape"):
+                    _rpa(fin, SUB_CELL, sub)._read_trans_mod(path)
+            # The metadata settles it.
+            np.savez(path, **marked)
+            band = _rpa(fin, SUB_CELL, (2, 1, 1))._read_trans_mod(path)
+            np.testing.assert_allclose(band, np.broadcast_to(
+                np.diag([0, 0.5, 0, 0.5]), band.shape), rtol=0, atol=TOL)
+            # A symmetric state is the same matrix in both orientations.
+            for s in range(2):
+                u.ham[:, 2 * s, 2 * s] = 0.5
+            save(0.5)
+            for sub in ((1, 2, 1), (2, 1, 1)):
+                with self.subTest(sub=sub), \
+                        self.assertLogs(sol_rpa.logger, level="WARNING"):
+                    band = _rpa(fin, SUB_CELL, sub)._read_trans_mod(path)
+                np.testing.assert_allclose(band, np.broadcast_to(
+                    0.5 * np.eye(4), band.shape), rtol=0, atol=TOL)
+
+    def test_reject_non_finite_members(self):
+        # Each member that is read or compared, with and without metadata.
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            G = _green(SUB_CELL, 2, "mixing")
+            u.Green = u._reshape_green(G.reshape(-1, 2, 2, 2, 2))
+            files = _write_uhfk_files(u, d)
+            for key, name in (("green_init", "green"), ("trans_mod", "trans_mod")):
+                path = os.path.join(d, files[key])
+                with np.load(path) as data:
+                    good = dict(data)
+                for member, target, meta in (
+                        (name + "_sublattice", (2, 1, 1), True),
+                        (name + "_sublattice", (2, 1, 1), False),
+                        (name, (2, 1, 1), False),
+                        (name + "_sublattice", (1, 1, 1), True),
+                        (name, (1, 1, 1), True),
+                        (name, (1, 1, 1), False)):
+                    for bad in (np.nan, np.inf):
+                        old = {k: np.array(v) for k, v in good.items()
+                               if meta or not k.startswith("uhfk_")}
+                        old[member].flat[-1] = bad
+                        np.savez(path, **old)
+                        r = _rpa(fin, SUB_CELL, target)
+                        with self.subTest(member=member, target=target, meta=meta, bad=bad), \
+                                self.assertRaisesRegex(ValueError, "non-finite"):
+                            r._read_uhfk_matrix(path, name)
+                np.savez(path, **good)
+
+    def test_legacy_members_of_the_other_spin_mode(self):
+        with tempfile.TemporaryDirectory() as d_so, tempfile.TemporaryDirectory() as d_no:
+            fins = {True: _model(d_so, {}, so=True), False: _model(d_no, {})}
+            for so, d in ((True, d_so), (False, d_no)):
+                u = _uhfk(fins[so], SUB_CELL, (2, 1, 1), so=so)
+                ns = 1 if so else 2
+                G = _green(u.shape, 4, "mixing")
+                if so:
+                    G = spin_orbital.spinblock_to_interleaved(G, 4)
+                u.Green = G.reshape(u.nvol, ns, u.nd // ns, ns, u.nd // ns)
+                files = _write_uhfk_files(u, d)
+                r = _rpa(fins[not so], SUB_CELL, (2, 1, 1), so=not so)
+                for key, read in (("green_init", r._read_green),
+                                  ("trans_mod", r._read_trans_mod)):
+                    path = os.path.join(d, files[key])
+                    with np.load(path) as data:
+                        old = {k: data[k] for k in data.files if not k.startswith("uhfk_")}
+                    np.savez(path, **old)
+                    with self.subTest(so=so, key=key), \
+                            self.assertRaisesRegex(ValueError, "spin-orbital mode"):
+                        read(path)
+
     def test_primitive_green_needs_the_fold_marker(self):
         # Older files put the within-cell offset on the other orbital.
         with tempfile.TemporaryDirectory() as d:

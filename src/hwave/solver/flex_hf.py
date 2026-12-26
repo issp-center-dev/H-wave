@@ -286,7 +286,7 @@ def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
     """Refuse the original-lattice ``trans_mod`` of a UHFk sublattice run
     that breaks the translation symmetry of the original lattice (#294).
     Returns it in spin-major order."""
-    markers = [k for k in ("uhfk_cellshape", "uhfk_subshape", "uhfk_spin_orbital") if k in data]
+    markers = [k for k in _fold.UHFK_LATTICE_MARKERS if k in data]
     if "trans_mod_sublattice" not in data and not markers:
         return tab_r
     label = "--uhfk-trans-mod {}".format(trans_mod_file)
@@ -294,22 +294,16 @@ def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
         log.warning("%s: no UHFk lattice metadata. Using trans_mod without checking "
                     "translation symmetry.", label)
         return tab_r
-    if len(markers) != 3 or "trans_mod_sublattice" not in data:
+    if "trans_mod_sublattice" not in data:
         raise ValueError("{}: incomplete UHFk lattice metadata".format(label))
-    if tuple(data["uhfk_cellshape"]) != tuple(cell_shape):
-        raise ValueError("{}: UHFk CellShape {} does not match cell_shape {} of the total "
-                         "archive".format(label, data["uhfk_cellshape"], list(cell_shape)))
-    sub = tuple(int(b) for b in np.ravel(data["uhfk_subshape"]))
-    if len(sub) != 3 or any(b < 1 or n % b for n, b in zip(cell_shape, sub)):
-        raise ValueError("{}: invalid UHFk SubShape {}".format(label, sub))
-    full = data["trans_mod_sublattice"]
+    sub, so = _fold.read_uhfk_lattice(data, cellshape=cell_shape, label=label)
+    full = np.asarray(data["trans_mod_sublattice"], dtype=np.complex128)
     subvol = int(np.prod(sub))
     nd = tab_r.shape[-1]
     expected = (tab_r.shape[0] // subvol, nd * subvol, nd * subvol)
     if full.shape != expected:
         raise ValueError("{}: trans_mod_sublattice shape {} does not match expected {}".format(
             label, full.shape, expected))
-    so = bool(data["uhfk_spin_orbital"])
     ns = 1 if so else 2
     _fold.check_primitive_view(
         tab_r, full, cellshape=cell_shape, subshape=sub,

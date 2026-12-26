@@ -218,6 +218,14 @@ class TestSigmaSplitCLI(unittest.TestCase):
         partial = {k: v for k, v in meta.items() if k != "uhfk_subshape"}
         self.assertEqual(run(0.0, "sub_partial.npz", partial), 1)
         self.assertEqual(run(0.0, "sub_shape.npz", dict(meta, uhfk_subshape=(4, 1, 1))), 1)
+        for i, bad in enumerate((
+                dict(uhfk_spin_orbital="False"), dict(uhfk_spin_orbital=[False]),
+                dict(uhfk_subshape=(2.5, 1, 1)), dict(uhfk_subshape=(2.0, 1.0, 1.0)),
+                dict(uhfk_cellshape=4), dict(uhfk_cellshape=(4.0, 4.0, 1.0)))):
+            out = "sub_meta{}.npz".format(i)
+            with self.subTest(bad=bad), self.assertLogs("hwave_sigma_split", level="ERROR"):
+                self.assertEqual(run(0.0, out, dict(meta, **bad)), 1)
+            self.assertFalse(os.path.exists(self._out(out)))
         # Spin-orbital UHFk files interleave orbital and spin.
         g = [a + s * f.norb for a in range(f.norb) for s in range(2)]
         inter = tab[:, g][:, :, g]

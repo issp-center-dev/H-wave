@@ -288,6 +288,31 @@ def fold_layout(green, *, cellshape, subshape, norb_orig, ns,
     return np.ascontiguousarray(out, dtype=np.complex128)
 
 
+#: Members that describe the lattice of a UHFk sublattice file.
+UHFK_LATTICE_MARKERS = ("uhfk_cellshape", "uhfk_subshape", "uhfk_spin_orbital")
+
+
+def read_uhfk_lattice(data, *, cellshape, label):
+    """Read and validate :data:`UHFK_LATTICE_MARKERS` of a UHFk file.
+
+    Returns the SubShape as a tuple of int and the spin-orbital flag. Raises
+    ValueError for a missing or malformed member, a CellShape other than
+    ``cellshape``, or a SubShape that does not divide it.
+    """
+    if any(k not in data for k in UHFK_LATTICE_MARKERS):
+        raise ValueError("{}: incomplete UHFk lattice metadata".format(label))
+    cell, sub, so = (np.asarray(data[k]) for k in UHFK_LATTICE_MARKERS)
+    if cell.dtype.kind not in "iu" or not np.array_equal(cell, cellshape):
+        raise ValueError("{}: UHFk CellShape {} does not match {}".format(
+            label, cell, [int(n) for n in cellshape]))
+    if (sub.shape != (3,) or sub.dtype.kind not in "iu"
+            or any(b < 1 or n % int(b) for n, b in zip(cellshape, sub))):
+        raise ValueError("{}: invalid UHFk SubShape {}".format(label, sub))
+    if so.shape != () or so.dtype.kind != "b":
+        raise ValueError("{}: invalid UHFk spin-orbital flag {!r}".format(label, so))
+    return tuple(int(b) for b in sub), bool(so)
+
+
 #: Largest refolding difference accepted by :func:`check_primitive_view`,
 #: relative to the scale of the full matrix. The sites of a converged
 #: symmetric state still differ by about the SCF tolerance, far below this.

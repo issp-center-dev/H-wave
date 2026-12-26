@@ -1107,7 +1107,8 @@ is reduced to the spin-free block). A ``trans_mod`` from a UHFk run with
 the original lattice by more than :math:`10^{-3}` of the largest matrix
 element in real space (mean on-site energy removed); a smaller asymmetry is
 dropped with a warning. In a file from an older version, which records no
-``uhfk_subshape``, the symmetry is not checked and a warning says so. ``--force`` overwrites an existing output.
+lattice metadata (``uhfk_cellshape``, ``uhfk_subshape`` and
+``uhfk_spin_orbital``), the symmetry is not checked and a warning says so. ``--force`` overwrites an existing output.
 
 The converter first symmetrizes the total self-energy to
 :math:`[\Sigma(\mathbf{k}, i\omega_n) + \Sigma(\mathbf{k}, -i\omega_n)^\dagger]/2`
