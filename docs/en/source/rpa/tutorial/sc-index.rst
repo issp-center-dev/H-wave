@@ -765,7 +765,9 @@ contract.
   ``# eigenvalue listing`` line; a static spin-orbital run without bond
   channels does not print the label). The power iteration
   (``solver_mode = "iteration"``) cannot start on such a kernel and
-  reports ``NaN`` with ``eigen_converged = false``. An unprojected dynamic run
+  reports ``NaN`` with ``eigen_converged = false``; only a static
+  spin-orbital run with bond channels that iterates each :math:`S_z` sector
+  separately reports a zero sector as 0 and converged. An unprojected dynamic run
   on such a kernel reports ``NaN`` with ``eigen_converged = false`` and
   ``"not-converged"``: a shift-invert run with ``seed_eigenvector`` cannot
   track a branch with the arbitrary placeholder vectors, and a requested

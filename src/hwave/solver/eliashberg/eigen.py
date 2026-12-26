@@ -158,8 +158,9 @@ def _null_flag(record):
 def _operator_is_exactly_zero(A, n):
     """True when ``A`` maps _NULL_PROBE_COUNT independent random vectors to
     exactly zero, elementwise, also when they are scaled up
-    (_NULL_PROBE_SCALES). False when every scaled image overflows: the
-    check is then inconclusive."""
+    (_NULL_PROBE_SCALES). None when no image shows a nonzero entry but every
+    scaled one overflows: the check is then inconclusive."""
+    conclusive = True
     rng = np.random.default_rng(_NULL_PROBE_SEED)
     for _ in range(_NULL_PROBE_COUNT):
         x = rng.standard_normal(n) + 1j * rng.standard_normal(n)
@@ -176,15 +177,18 @@ def _operator_is_exactly_zero(A, n):
             # an overflow inside the operator hides those entries: retry
             # with a smaller scale
         else:
-            return False
-    return True
+            conclusive = False
+    return True if conclusive else None
 
 
 def _operator_is_null(A, n):
     """``_operator_is_exactly_zero``, confirmed for ``n`` <=
     _DENSE_FALLBACK_MAX on every column of the matrix (``n`` more
-    applications, for a zero operator only)."""
-    if not _operator_is_exactly_zero(A, n):
+    applications, only when the vectors show no nonzero entry). Those
+    columns also decide an inconclusive check; above that dimension it does
+    not count as zero."""
+    zero = _operator_is_exactly_zero(A, n)
+    if zero is False or (zero is None and n > _DENSE_FALLBACK_MAX):
         return False
     if n <= _DENSE_FALLBACK_MAX:
         e = np.zeros(n, dtype=complex)
