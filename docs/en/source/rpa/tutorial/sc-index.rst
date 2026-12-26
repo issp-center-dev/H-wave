@@ -757,10 +757,11 @@ contract.
   spin-orbital and projected dynamic solvers report every eigenvalue as 0 and
   converged at any dimension, with the selection ``"null-operator"`` (a
   projected dynamic run keeps ``"LR_projected"`` and says so in its
-  ``# eigenvalue listing`` line). A dynamic shift-invert run
-  with ``seed_eigenvector`` on such a kernel is not projected and still reports ``NaN``
-  with ``eigen_converged = false`` and ``"not-converged"`` when its
-  placeholder vectors carry no channel parity. On
+  ``# eigenvalue listing`` line). An unprojected dynamic run
+  on such a kernel (a shift-invert run with ``seed_eigenvector``, or a
+  requested channel with no states, e.g. a one-orbital triplet at a single
+  k-point) still reports ``NaN`` with ``eigen_converged = false`` and
+  ``"not-converged"`` when its placeholder vectors carry no channel parity. On
   the static non-spin-orbital path with a parity-commuting kernel a failed
   global solve only empties the listing: the leader still comes from the
   parity-sector solve. When that kernel does not commute with parity, a failed

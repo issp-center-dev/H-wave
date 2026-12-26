@@ -1235,6 +1235,24 @@ class TestExactlyZeroOperator(unittest.TestCase):
                 self.assertEqual(out[7], "channel")
                 self.assertEqual(out[8], "LR_projected")
 
+    def test_empty_channel_is_not_projected(self):
+        """A one-orbital triplet at a single k-point has no states: the zero
+        kernel gives no leading eigenvalue for it."""
+        from hwave.solver.eliashberg import dynamic as ed
+        shape = (1, 1, 1, 1, 1, 6)
+        for method in ("arnoldi", "shift-invert-gmres"):
+            with self.subTest(method=method):
+                info = {}
+                out = ed.run_leading_eigenproblem(
+                    lambda x: np.zeros_like(np.asarray(x).ravel()), shape,
+                    {"solver_mode": "eigenvalue", "num_eigenvalues": 3,
+                     "eigenvalue_method": method},
+                    "triplet", phi0=np.ones(shape, complex), seed_vec=None,
+                    use_ir=False, axF=None, nmat=6, info_out=info)
+                self.assertTrue(np.isnan(out[0]))
+                self.assertIs(info["eigen_converged"], False)
+                self.assertEqual(out[8], "not-converged")
+
     def test_seeded_arnoldi_run_reports_what_the_unseeded_one_does(self):
         """Issue #392: on the arnoldi path the seed is only the start vector,
         so a seeded run on a zero kernel reports exactly the unseeded result
