@@ -2099,7 +2099,9 @@ Memory note
 The dynamic solver stores several full-frequency tensors (the pairing vertex,
 the pair bubble, and the gap), so its peak memory scales roughly as
 :math:`\mathcal{O}(N_{\mathrm{orb}}^4\, N_k\, N_{\mathrm{mat}})` and grows
-quickly with the orbital count, k-mesh, and number of Matsubara frequencies.
+quickly with the orbital count, k-mesh, and number of Matsubara frequencies
+(for archives in the full or reduced layout; a compact archive needs less,
+see the stage tables in :ref:`sc_dynamic_memory_packing`).
 Before allocating, ``hwave_sc`` estimates the peak requirement and aborts if it
 would exceed the limit; set ``[eliashberg] mem_limit_gb`` to cap it explicitly
 (``0`` disables the guard), otherwise a fraction of the available RAM is used
@@ -2237,8 +2239,9 @@ and output still use :math:`N_{\mathrm{orb}}^2` elements per momentum and
 frequency. The log includes the single-frequency buffers in each estimate.
 The ``interaction`` stage precedes the archive load in these runs too. Its
 two full matrices hold :math:`N_{\mathrm{orb}}^4` elements per momentum
-whatever the number of frequency nodes, so with many orbitals and few nodes
-it can be the largest stage.
+whatever the number of frequency nodes. It can be the largest stage for
+IR-native archives with many orbitals on many sites, few nodes and a
+moderate ``Nmat``.
 
 :math:`E` counts the vectors of the eigen solver, as the largest over the
 paths the settings allow (which one runs is decided inside the solve). With
@@ -2484,8 +2487,8 @@ invariant tensors (the pair bubble :math:`[GG]` and the pairing vertex) are
 moved to the device once before the iteration starts; each iteration then only
 transfers the gap vector. For a compact archive
 (:ref:`sc_pair_space_archives`) the pair bubble is kept as two Green functions
-and the vertex holds only the same-site pairs. The result is numerically identical to the CPU run
-(within double-precision round-off).
+and the vertex holds only the same-site pairs. The result is numerically
+identical to the CPU run (within double-precision round-off).
 
 - Applies to ``frequency = "dynamic"`` only. The static solver is CPU-only, so
   setting ``gpu = true`` with ``frequency = "static"`` (or omitted, which
@@ -2499,8 +2502,8 @@ and the vertex holds only the same-site pairs. The result is numerically identic
   backend exists, the solver raises instead of quietly running on the CPU, so
   a large scheduler job fails fast rather than turning a short GPU run into a
   very long CPU run. The same flag is honored by the FLEX and RPA solvers.
-- Before the large device allocation, the FLEX and RPA GPU paths run an
-  advisory VRAM preflight: if the estimated resident tensors exceed the free
+- Before the large device allocation, the FLEX, RPA and dynamic
+  Eliashberg GPU paths run an advisory VRAM preflight: if the estimated resident tensors exceed the free
   device memory, they log a warning naming the solver and the estimated/free
   amounts (CuPy still raises a hard out-of-memory error on the actual
   allocation).
@@ -2512,8 +2515,9 @@ and the vertex holds only the same-site pairs. The result is numerically identic
   :math:`T_2 = 16\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}` bytes each; with the
   workspace of the vertex transform and of the kernel, the preflight on the
   uniform grid estimates :math:`2T_2 + \max(4U,\, 2U + 7T_2)`. With
-  ``matsubara_basis = "ir"`` these arrays are held on the IR nodes instead of
-  the :math:`N_{\mathrm{mat}}` frequencies. If the memory does not suffice,
+  ``matsubara_basis = "ir"``, for either layout, the arrays are held on the IR
+  frequency and :math:`\tau` nodes instead of the :math:`N_{\mathrm{mat}}`
+  frequencies. If the memory does not suffice,
   CuPy aborts with an explicit out-of-memory error.
 - Reference point: :math:`N_{\mathrm{orb}}=2`, a :math:`64\times 64` k-mesh,
   and :math:`N_{\mathrm{mat}}=2048` give roughly a 16x per-matvec speedup over

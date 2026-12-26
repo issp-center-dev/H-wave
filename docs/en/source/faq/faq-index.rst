@@ -189,7 +189,12 @@ out-of-memory error at large** ``Nmat``\ **. What can I do?**
 The two large resident device tensors (the pair bubble and the pairing
 vertex) scale as :math:`N_{\mathrm{orb}}^4 N_k N_{\mathrm{mat}}`, so GPU
 memory use grows directly with ``Nmat`` (and with the k-mesh size and orbital
-count). Reduce ``Nmat`` or ``CellShape``, or run fewer concurrent solves on
+count). For a compact FLEX archive (:ref:`sc_pair_space_archives`) the vertex
+scales as :math:`|P|^2`, with :math:`|P|` the number of same-site orbital
+pairs, and the bubble is kept as two Green functions
+(:math:`N_{\mathrm{orb}}^2`); if the archive of a multi-site model was written
+with ``chi_full = true``, rerun FLEX without it. Otherwise reduce ``Nmat`` or
+``CellShape``, or run fewer concurrent solves on
 the same device. Before the large allocation, the solver always logs the
 resident tensor size; only when that estimate exceeds the device's free
 memory does it additionally log a warning naming the required and free
