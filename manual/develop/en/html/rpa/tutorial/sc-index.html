@@ -1632,6 +1632,19 @@ When it projects onto a wider sector or not at all, it reports an
 eigenvalue only if the converged state has more than half of its weight
 in the channel, and <code class="docutils literal notranslate"><span class="pre">NaN</span></code> otherwise. Inspect the weights to see how
 pure that state is.</p>
+<p><strong>Leading complex-conjugate pair (issue #293).</strong> In a dynamic singlet
+or triplet solve with <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> of at least 2, the two leading channel matches can form a non-real
+conjugate pair with equal real parts to numerical precision. If both
+are listed and no other listed channel state shares the tie, the solver
+lists the member with positive imaginary part first and writes its gap, so
+the first two rows can differ from real-part order by round-off.
+The scalar result remains the largest real part of the two. A warning and
+a comment in the eigenvalue file identify this convention. If the two agree
+within <span class="math notranslate nohighlight">\(10^{-8}\)</span> but not within <span class="math notranslate nohighlight">\(10^{-12}\)</span>, relative to their modulus, the order is
+kept and the same places say that round-off may decide which member’s gap
+is written. Seeded shift-invert still follows the branch with the largest
+overlap with the seed.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>

@@ -1492,6 +1492,18 @@ Tc 固有値として<code class="docutils literal notranslate"><span class="pre
 より広いセクターへ射影した場合や射影しない場合は、収束した状態の重みの半分より
 多くがチャネルにあるときだけ固有値を報告し、それ以外は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>とします。
 その状態がどの程度純粋かは重みで確認してください。</p>
+<p><strong>主固有値が複素共役対をなす場合（issue #293）。</strong> 動的ソルバーの一重項・三重項
+チャネルを<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>が 2 以上で解くとき、
+チャネル条件を満たす先頭の二つの固有値が丸め誤差の範囲で実部の等しい非実の複素共役対に
+なることがあります。両方が一覧に含まれ、同じ実部をもつチャネル状態が一覧に
+ほかになければ、虚部が正の固有値を先頭に置き、対応するギャップを出力します。
+このため先頭の二行は、丸め誤差の範囲で実部の順と異なることがあります。
+スカラー値として報告するのは、従来どおり両者の実部のうち大きい方です。この規約を
+適用したことは警告と固有値ファイルのコメントに記します。両者が絶対値に対する
+相対差で<span class="math notranslate nohighlight">\(10^{-8}\)</span>以内では一致し<span class="math notranslate nohighlight">\(10^{-12}\)</span>以内では一致しない場合は順序を変えず、
+どちらのギャップを出力するかが丸め誤差で決まりうることを同じ場所に記します。
+シード付きの shift-invert では引き続き
+シードとの重なりが最大のブランチを追跡します。</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">警告</p>
