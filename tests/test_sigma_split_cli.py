@@ -214,6 +214,20 @@ class TestSigmaSplitCLI(unittest.TestCase):
         self.assertIn("SubShape", cm.output[0])
         self.assertFalse(os.path.exists(self._out("sub_bad.npz")))
         self.assertEqual(run(0.0, "sub_cell.npz", dict(meta, uhfk_cellshape=(8, 2, 1))), 1)
+        partial = {k: v for k, v in meta.items() if k != "uhfk_subshape"}
+        self.assertEqual(run(0.0, "sub_partial.npz", partial), 1)
+        self.assertEqual(run(0.0, "sub_shape.npz", dict(meta, uhfk_subshape=(4, 1, 1))), 1)
+        # Spin-orbital UHFk files interleave orbital and spin.
+        g = [a + s * f.norb for a in range(f.norb) for s in range(2)]
+        inter = tab[:, g][:, :, g]
+        so_full = fold.fold_layout(inter.reshape(f.nvol, 1, 2 * f.norb, 1, 2 * f.norb),
+                                   **dict(layout, norb_orig=2 * f.norb, ns=1))
+        np.savez(path, trans_mod=inter, trans_mod_sublattice=so_full.reshape(-1, nd, nd),
+                 **dict(meta, uhfk_spin_orbital=True))
+        self.assertEqual(_run([f.total, self._out("sub_so.npz"), "--uhfk-trans-mod", path,
+                               "--bare-transfer", os.path.join(_IN2, "transfer.dat")]), 0)
+        np.testing.assert_array_equal(np.load(self._out("sub_so.npz"))["sigma_static"],
+                                      np.load(self._out("sub_ok.npz"))["sigma_static"])
         with self.assertLogs("hwave_sigma_split", level="WARNING") as cm:
             self.assertEqual(run(0.0, "sub_old.npz", {}), 0)
         self.assertIn("no UHFk lattice metadata", " ".join(cm.output))

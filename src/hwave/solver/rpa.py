@@ -3856,12 +3856,13 @@ class RPA:
 
         return chi0q
 
-    def _uhfk_source_subshape(self, data, file_name, member):
+    def _uhfk_source_subshape(self, data, file_name, key):
         """Identify the supercell of a UHFk sublattice member (issue #294).
 
         Equal products are not enough: (2, 1, 1) and (1, 2, 1) give
         identical array shapes but different orbital and lattice indices.
         """
+        member = key + "_sublattice"
         markers = {"uhfk_cellshape", "uhfk_subshape", "uhfk_spin_orbital"}
         present = markers.intersection(data.files)
         if member not in data.files:
@@ -3870,7 +3871,8 @@ class RPA:
             return None
         if not present:
             if (self.lattice.has_sublattice
-                    and data[member].shape[0] == self.lattice.nvol):
+                    and data[member].shape[0] == self.lattice.nvol
+                    and self._primitive_of_current_subshape(data, key)):
                 logger.warning(
                     "%s: no UHFk lattice metadata. Assuming %s uses the current "
                     "CellShape, SubShape and spin-orbital mode.", file_name, member)
@@ -3896,6 +3898,27 @@ class RPA:
                        for length, b in zip(self.lattice.cellshape, sub))):
             raise ValueError("{}: invalid UHFk SubShape {}".format(file_name, sub))
         return tuple(int(b) for b in sub)
+
+    def _primitive_of_current_subshape(self, data, key):
+        """Whether the primitive array of a file without lattice metadata is
+        the one UHFk derives from the full array with the current SubShape.
+        A mismatch shows another SubShape of the same volume. Arrays that
+        cannot be compared are left to the shape checks of the reader."""
+        if key not in data.files:
+            return True
+        full, primitive = data[key + "_sublattice"], data[key]
+        ns = 1 if self.ham_info.enable_spin_orbital else self.ns
+        nd = self.nd // ns
+        if (full.size != self.lattice.nvol * self.nd ** 2
+                or primitive.size != self.lattice.cellvol * (self.nd // self.lattice.subvol) ** 2):
+            return True
+        full = full.reshape(self.lattice.nvol, ns, nd, ns, nd)
+        # Before #35, "green" was unfolded as a Hamiltonian.
+        layouts = (True,) if key == "trans_mod" else (False, True)
+        return any(np.array_equal(primitive.ravel(), fold.unfold_layout(
+            full, cellshape=self.lattice.cellshape, subshape=self.lattice.subshape,
+            norb_orig=nd // self.lattice.subvol, ns=ns, hamiltonian=h).ravel())
+            for h in layouts)
 
     def _uhfk_matrix(self, data, member, subvol):
         """Read a real-space UHFk matrix in RPA spin-block order."""
@@ -3954,7 +3977,7 @@ class RPA:
                 check_momentum_marker(data, file_name)
 
             member = key + "_sublattice"
-            source = self._uhfk_source_subshape(data, file_name, member)
+            source = self._uhfk_source_subshape(data, file_name, key)
             direct = source == self.lattice.subshape
 
             # Pre-#35 files deflated "green" onto the wrong orbital slot.

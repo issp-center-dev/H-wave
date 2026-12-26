@@ -484,7 +484,12 @@ class TestSublatticeMeanField(unittest.TestCase):
                 with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
                     r._read_trans_mod(path)
                 self.assertIn("refolding", " ".join(msgs.output))
-            save(0.0, np.nan)
+            for bad in (np.nan, np.inf):
+                save(0.0, bad)
+                with self.assertRaisesRegex(ValueError, "non-finite"):
+                    r._read_trans_mod(path)
+            # A field below the rounding error of a huge shift.
+            save(1e15, 0.5)
             with self.assertRaisesRegex(ValueError, "SubShape"):
                 r._read_trans_mod(path)
             # Round-off is not a warning.
@@ -562,6 +567,45 @@ class TestSublatticeMeanField(unittest.TestCase):
                 r.lattice.nvol, r.nd, r.nd))
             self.assertLess(_max_diff(info["trans_mod"],
                                       r._calc_trans_mod(info["green_init"])), TOL)
+
+    def test_legacy_members_of_another_orientation(self):
+        # (2, 1, 1) and (1, 2, 1) give the same array shapes. The primitive
+        # array shows which one wrote a file without lattice metadata.
+        for so in (False, True):
+            with self.subTest(so=so), tempfile.TemporaryDirectory() as d:
+                fin = _model(d, ALL_TYPES, so=so)
+                u = _uhfk(fin, SUB_CELL, (2, 1, 1), so=so)
+                G = _green(SUB_CELL, 2, "mixing")
+                raw = spin_orbital.spinblock_to_interleaved(G, 2) if so else G
+                ns = 1 if so else 2
+                u.Green = u._reshape_green(raw.reshape(-1, ns, 4 // ns, ns, 4 // ns))
+                files = _write_uhfk_files(u, d)
+                for key in ("green_init", "trans_mod"):
+                    path = os.path.join(d, files[key])
+                    with np.load(path) as data:
+                        old = {k: data[k] for k in data.files if not k.startswith("uhfk_")}
+                    np.savez(path, **old)
+                r = _rpa(fin, SUB_CELL, (1, 2, 1), so=so)
+                with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
+                    info = r.read_init(files)
+                self.assertIn("without checking translation symmetry", " ".join(msgs.output))
+                np.testing.assert_array_equal(info["green_init"], r._reshape_green(G).reshape(
+                    r.lattice.nvol, r.nd, r.nd))
+                self.assertLess(_max_diff(info["trans_mod"],
+                                          r._calc_trans_mod(info["green_init"])), TOL)
+
+    def test_primitive_green_needs_the_fold_marker(self):
+        # Older files put the within-cell offset on the other orbital.
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            u.Green = u._reshape_green(_green(SUB_CELL, 2, "mixing").reshape(-1, 2, 2, 2, 2))
+            path = os.path.join(d, _write_uhfk_files(u, d)["green_init"])
+            with np.load(path) as data:
+                old = {k: data[k] for k in ("green", "green_sublattice", "momentum_convention")}
+            np.savez(path, **old)
+            with self.assertRaises(SystemExit):
+                _rpa(fin, SUB_CELL)._read_green(path)
 
     def test_reject_incompatible_full_member(self):
         with tempfile.TemporaryDirectory() as d:

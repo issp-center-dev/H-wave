@@ -14,6 +14,7 @@ import numpy as np
 
 from . import fold as _fold
 from . import hartree_fock as _hf
+from . import spin_orbital as _so
 
 
 def build_flex_hf_tables(param_ham, norb, shape):
@@ -283,22 +284,37 @@ def _bare_transfer_k(transfer_file, cell_shape, norb):
 
 def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
     """Refuse the original-lattice ``trans_mod`` of a UHFk sublattice run
-    that breaks the translation symmetry of the original lattice (#294)."""
-    if "trans_mod_sublattice" not in data:
-        return
+    that breaks the translation symmetry of the original lattice (#294).
+    Returns it in spin-major order."""
+    markers = [k for k in ("uhfk_cellshape", "uhfk_subshape", "uhfk_spin_orbital") if k in data]
+    if "trans_mod_sublattice" not in data and not markers:
+        return tab_r
     label = "--uhfk-trans-mod {}".format(trans_mod_file)
-    if not all(k in data for k in ("uhfk_cellshape", "uhfk_subshape", "uhfk_spin_orbital")):
+    if not markers:
         log.warning("%s: no UHFk lattice metadata. Using trans_mod without checking "
                     "translation symmetry.", label)
-        return
+        return tab_r
+    if len(markers) != 3 or "trans_mod_sublattice" not in data:
+        raise ValueError("{}: incomplete UHFk lattice metadata".format(label))
     if tuple(data["uhfk_cellshape"]) != tuple(cell_shape):
         raise ValueError("{}: UHFk CellShape {} does not match cell_shape {} of the total "
                          "archive".format(label, data["uhfk_cellshape"], list(cell_shape)))
-    ns = 1 if data["uhfk_spin_orbital"] else 2
+    sub = tuple(int(b) for b in np.ravel(data["uhfk_subshape"]))
+    if len(sub) != 3 or any(b < 1 or n % b for n, b in zip(cell_shape, sub)):
+        raise ValueError("{}: invalid UHFk SubShape {}".format(label, sub))
+    full = data["trans_mod_sublattice"]
+    subvol = int(np.prod(sub))
+    nd = tab_r.shape[-1]
+    expected = (tab_r.shape[0] // subvol, nd * subvol, nd * subvol)
+    if full.shape != expected:
+        raise ValueError("{}: trans_mod_sublattice shape {} does not match expected {}".format(
+            label, full.shape, expected))
+    so = bool(data["uhfk_spin_orbital"])
+    ns = 1 if so else 2
     _fold.check_primitive_view(
-        tab_r, data["trans_mod_sublattice"], cellshape=cell_shape,
-        subshape=tuple(int(b) for b in data["uhfk_subshape"]),
-        norb_orig=tab_r.shape[-1] // ns, ns=ns, hamiltonian=True, label=label, log=log)
+        tab_r, full, cellshape=cell_shape, subshape=sub,
+        norb_orig=nd // ns, ns=ns, hamiltonian=True, label=label, log=log)
+    return _so.interleaved_to_spinblock(tab_r, nd // 2) if so else tab_r
 
 
 def _static_from_uhfk_trans_mod(trans_mod_file, transfer_file, cell_shape, norb, log):
@@ -316,7 +332,7 @@ def _static_from_uhfk_trans_mod(trans_mod_file, transfer_file, cell_shape, norb,
         raise ValueError("--uhfk-trans-mod {}: trans_mod shape {} does not match (nvol, 2 norb, "
                          "2 norb) = {} of the total archive (a sublattice run must be converted "
                          "on its deflated cell)".format(trans_mod_file, tab_r.shape, (nvol, nd, nd)))
-    _check_trans_mod_sublattice(data, tab_r, trans_mod_file, (nx, ny, nz), log)
+    tab_r = _check_trans_mod_sublattice(data, tab_r, trans_mod_file, (nx, ny, nz), log)
     h_mod = (np.fft.ifftn(tab_r.reshape(nx, ny, nz, nd, nd), axes=(0, 1, 2)) * nvol
              ).reshape(nvol, nd, nd)
     h_mod = _spin_reduce(h_mod, norb, "--uhfk-trans-mod")

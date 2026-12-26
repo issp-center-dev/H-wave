@@ -1631,10 +1631,13 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
 
      For older files with a sublattice array but no lattice metadata, RPA
      warns that it cannot verify the settings. Check them before reuse.
-     When the array cannot belong to the current ``SubShape`` (including a
+     When the array does not belong to the current ``SubShape`` (including a
      run without a sublattice), RPA uses the primitive array, which can
-     lose the order. For spin-orbital ``green_init`` on a sublattice, the
-     ``green_convention = "green_slot_first"`` marker is still required.
+     lose the order. The primitive ``green`` of a sublattice run, and any
+     spin-orbital ``green_init`` on a sublattice, need the
+     ``green_convention = "green_slot_first"`` marker. A file without it is
+     rejected, because its within-cell offsets may be on the other orbital;
+     write it again with the current UHFk.
 
 - ``sigma_init``
 

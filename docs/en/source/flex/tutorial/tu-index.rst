@@ -1104,7 +1104,10 @@ archive and the run's bare Transfer input (the archive is Fourier-transformed
 with the solver's convention, the bare transfer is subtracted and the result
 is reduced to the spin-free block). A ``trans_mod`` from a UHFk run with
 ``SubShape`` is refused when the state breaks the translation symmetry of
-the original lattice. ``--force`` overwrites an existing output.
+the original lattice by more than :math:`10^{-3}` of the largest matrix
+element in real space (mean on-site energy removed); a smaller asymmetry is
+dropped with a warning. In a file from an older version, which records no
+``uhfk_subshape``, the symmetry is not checked and a warning says so. ``--force`` overwrites an existing output.
 
 The converter first symmetrizes the total self-energy to
 :math:`[\Sigma(\mathbf{k}, i\omega_n) + \Sigma(\mathbf{k}, -i\omega_n)^\dagger]/2`
