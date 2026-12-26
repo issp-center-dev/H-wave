@@ -517,7 +517,12 @@ def test_ir_stage_formulas_pinned_by_hand():
     # resident through the transform and the eigen solve (once, not twice
     # in the output), but not in the vertex or pair-bubble stages
     W = int(np.ceil(6 * 14 / 14)) + 2
-    E = ed.eigen_work_vectors(norb ** 2 * Nk * 14, {"seed_eigenvector": "s"}, ir_work=W)
+    # n = 3584, above the dense limit; the channel sector is below it, so its
+    # dense fallback is the largest term
+    dims = ed._sector_dimension_bounds(norb, Nk, 14)
+    E = ed.eigen_work_vectors(norb ** 2 * Nk * 14, {"seed_eigenvector": "s"}, ir_work=W,
+                              sector_dims=dims)
+    assert E == -(-4 * dims[1] ** 2 // (norb ** 2 * Nk * 14))
     assert nat["transform"] == 2 * T(15) + T(14) + 3 * T(14) + g(14) + pair + small
     assert nat["eigen solve"] == T(14) + T(14) + g(14) * (1 + 1 + E) + pair + small
     assert nat["pair bubble"] == T(15) + T(14) + 2 * g(14) + small

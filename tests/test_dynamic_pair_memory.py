@@ -64,16 +64,63 @@ def test_short_grid_vertex_counts_single_frequency_products():
 
 def test_eigensolver_dimension_is_the_full_gap(monkeypatch):
     # |P| Nk Nmat = 1024 fits the 2000-dimensional dense fallback.
-    # norb² Nk Nmat = 4096 does not. Only the latter governs ARPACK.
+    # norb² Nk Nmat = 4096 does not. Only the latter governs ARPACK. The
+    # fallback of the channel-projected solve is counted on top.
     monkeypatch.setattr(dynamic, "_PAIR_VERTEX_TILE", 256)
     opts = {"solver_mode": "eigenvalue", "num_eigenvalues": 2}
     stages = dynamic.dynamic_memory_stages(
         8, 8, 8, raw_nd=16, compact=True, keep_compact=True, eli_param=opts)
     v = 16 * 16**2 * 8 * 8
     g = 16 * 8**2 * 8 * 8
-    work = dynamic.eigen_work_vectors(4096, opts)
+    work = dynamic.eigen_work_vectors(
+        4096, opts, sector_dims=dynamic._sector_dimension_bounds(8, 8, 8))
     assert stages["eigen solve"] == (v + 16 * 256 + (3 + work) * g
                                      + 4 * (v // 8) + 2**20)
+
+
+@pytest.mark.parametrize("norb, grid, m", [
+    (1, (8, 8, 1), 64), (1, (5, 1, 1), 6), (2, (4, 3, 2), 4), (3, (2, 2, 2), 2)])
+def test_sector_dimension_bounds_hold(norb, grid, m):
+    lowest, highest = dynamic._sector_dimension_bounds(
+        norb, grid[0] * grid[1] * grid[2], m)
+    for pairing_type in ("singlet", "triplet"):
+        dim = dynamic._channel_sector_basis((norb, norb) + grid + (m,), pairing_type)[2]
+        assert lowest <= dim <= highest
+
+
+@pytest.mark.parametrize("opts, counted", [
+    ({}, True),
+    ({"seed_eigenvector": "s.npz"}, True),
+    ({"eigenvalue_method": "shift-invert-gmres"}, True),
+    ({"eigenvalue_method": "shift-invert-gmres", "seed_eigenvector": "s.npz"}, False),
+    ({"solver_mode": "iteration"}, False)])
+def test_projected_dense_fallback_is_counted(opts, counted):
+    # One orbital, 8 x 8, Nmat = 64: the full operator (4096) is above the
+    # dense limit, the channel sector (1088 singlet) below it. The dense
+    # solve on the sector takes 4 dim**2 / n vectors, not 4 n.
+    n = 4096
+    dim = dynamic._channel_sector_basis((1, 1, 8, 8, 1, 64), "singlet")[2]
+    assert dim == 1088
+    bounds = dynamic._sector_dimension_bounds(1, 64, 64)
+    work = dynamic.eigen_work_vectors(n, opts, sector_dims=bounds)
+    plain = dynamic.eigen_work_vectors(n, opts)
+    assert (work >= 4 * dim**2 / n) is counted
+    assert (work > plain) is counted
+    stages = dynamic.dynamic_memory_stages(1, 64, 64, raw_nd=2, eli_param=opts)
+    seed = 1 if "seed_eigenvector" in opts else 0
+    assert stages["eigen solve"] == 16 * n * (2 + 1 + seed + work) + 64 * 64 + 2**20
+
+
+def test_projected_dense_fallback_stops_at_the_limit(monkeypatch):
+    from hwave.solver.eliashberg import eigen
+    bounds = dynamic._sector_dimension_bounds(1, 64, 64)
+    plain = dynamic.eigen_work_vectors(4096)
+    monkeypatch.setattr(eigen, "_DENSE_FALLBACK_MAX", bounds[0] - 1)
+    assert dynamic.eigen_work_vectors(4096, sector_dims=bounds) == plain
+    # the sector of this grid may or may not fit: count the limit itself
+    monkeypatch.setattr(eigen, "_DENSE_FALLBACK_MAX", bounds[0])
+    assert (dynamic.eigen_work_vectors(4096, sector_dims=bounds)
+            == -(-4 * bounds[0]**2 // 4096))
 
 
 @pytest.mark.parametrize("native", [False, True])

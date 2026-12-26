@@ -1119,12 +1119,18 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
                 else:
                     # the FLEX results are valid and the run's exit status is
                     # not changed; only this channel's eigenvalue is missing
+                    if (ctl.eigenvalue_method.startswith("shift-invert")
+                            and ctl.solver_mode != "iteration"):
+                        # spectral_shift is refused with these methods
+                        advice = ("Raise [eliashberg] num_eigenvalues, or use "
+                                  "eigenvalue_method = \"arnoldi\"")
+                    else:
+                        advice = ("Use [eliashberg] solver_mode = \"eigenvalue\" (the "
+                                  "in-process default) or spectral_shift = \"auto\"")
                     logger.warning(
                         "longitudinal_bond_pairing (%s): the eigen-solver did not converge; "
                         "the eigenvalue is recorded as NaN with eigen_converged = false "
-                        "(the FLEX outputs are unaffected). Use [eliashberg] solver_mode = "
-                        "\"eigenvalue\" (the in-process default) or spectral_shift = \"auto\".",
-                        eta)
+                        "(the FLEX outputs are unaffected). %s.", eta, advice)
             except caught as exc:
                 fail((eta,), "kernel/solver", exc)
             finally:

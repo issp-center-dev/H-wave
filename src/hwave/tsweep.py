@@ -39,6 +39,8 @@ _MANIFEST_VERSION = 5
 _NON_DYNAMIC_MANIFEST_VERSION = 4
 # Version 6 only for dynamic shift-invert eigenvalue runs (#439). Even a
 # seeded sweep starts with an unseeded rung whose gap feeds the next one.
+# The number is taken: the next change of _MANIFEST_VERSION must skip to 7
+# (and raise this one above it), or it would accept these manifests.
 _SHIFT_INVERT_MANIFEST_VERSION = 6
 
 # Why each older manifest version cannot be resumed, for the refusal message.

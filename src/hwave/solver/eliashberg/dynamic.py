@@ -698,7 +698,21 @@ def _arpack_vecs(m, n, work):
     return max(ncv + 5 + work, extract)
 
 
-def eigen_work_vectors(n, eli_param=None, ir_work=None):
+def _sector_dimension_bounds(norb, Nk, m):
+    """``(lowest, highest)`` dimension of the channel's even-frequency sector
+    (``_channel_sector_basis``) over the k grids with ``Nk`` points, for
+    ``m`` symmetric fermionic frequencies (none of them zero).
+
+    The dimension is the trace of the projector, ``(n +- f) / 4`` for the
+    singlet / triplet, with ``f = norb N_0 m`` the entries the momentum and
+    orbital flip leaves in place and ``N_0 <= min(Nk, 8)`` the number of
+    ``k = -k`` points. The guard knows ``Nk`` but not the grid."""
+    n = norb ** 2 * Nk * m
+    f = norb * min(Nk, 8) * m
+    return (n - f) // 4, (n + f + 3) // 4
+
+
+def eigen_work_vectors(n, eli_param=None, ir_work=None, sector_dims=None):
     """Gap vectors the eigen solve of the dynamic driver
     (``run_leading_eigenproblem``) holds besides the vertex and the pair
     bubble, as an upper bound over the paths the settings allow (which path
@@ -722,8 +736,12 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
       and the two vectors of the shifted operator);
 
     plus the dense fallback of a failed ARPACK solve, ``4 n`` vectors, for
-    ``n <= _DENSE_FALLBACK_MAX``. The start gap (and the seed, when set) is
-    counted by the caller.
+    ``n <= _DENSE_FALLBACK_MAX``. The channel-projected solve falls back at
+    its own, about four times smaller dimension ``dim``: with ``sector_dims``
+    (:func:`_sector_dimension_bounds`) ``4 dim**2 / n`` vectors are counted
+    as well when ``dim`` can be ``<= _DENSE_FALLBACK_MAX``. A seeded
+    shift-invert solve is never projected. The start gap (and the seed, when
+    set) is counted by the caller.
     """
     from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
     from hwave.solver.eliashberg.eigen import _DENSE_FALLBACK_MAX
@@ -748,6 +766,13 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
                    2 * k + 2)
     if n <= _DENSE_FALLBACK_MAX:
         vecs = max(vecs, 4 * n)
+    projected = not (method.startswith("shift-invert")
+                     and eli_param.get("seed_eigenvector"))
+    if projected and sector_dims is not None:
+        lowest, highest = sector_dims
+        if lowest <= _DENSE_FALLBACK_MAX:
+            dim = min(highest, _DENSE_FALLBACK_MAX)
+            vecs = max(vecs, -(-4 * dim ** 2 // n))
     return vecs
 
 
@@ -883,7 +908,8 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
     start_vectors = 1 + seed if retained else 1
     if ir_nodes is None:
         m = nmat
-        E = eigen_work_vectors(nd2 * Nk * m, eli_param)
+        E = eigen_work_vectors(nd2 * Nk * m, eli_param,
+                               sector_dims=_sector_dimension_bounds(norb, Nk, m))
         stages.update({
             "vertex": 3 * T(m) + g(m),
             "pair bubble": T(m) + bubble(m) + green_copies * g(m),
@@ -937,7 +963,8 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
         # the IR kernel runs on n_tau points: its workspace in n_F vectors
         W = int(np.ceil(_KERNEL_WORK_VECS * nt / max(nF, 1))) + 2
         n_ir = nd2 * Nk * nF
-        E = eigen_work_vectors(n_ir, eli_param, ir_work=W)
+        E = eigen_work_vectors(n_ir, eli_param, ir_work=W,
+                               sector_dims=_sector_dimension_bounds(norb, Nk, nF))
         listed = 2 * _listed_eigenvectors(n_ir, eli_param)
         stages.update({
             "vertex": 3 * T(nB) + g(nF) + resident,

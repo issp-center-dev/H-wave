@@ -365,7 +365,8 @@ This section controls the Eliashberg solver. Key parameters:
   results computed before the correction existed.
 - ``sigma_shift`` (shift-invert ``eigenvalue_method`` only): the real target
   :math:`\sigma` for the shift-invert eigensolver. In a dynamic run this
-  target applies only with ``seed_eigenvector``. Without a seed the
+  target applies only with ``seed_eigenvector`` (which the ``seed_gap`` of
+  ``hwave_tsweep`` sets on every rung after the first). Without a seed the
   solver warns and uses Arnoldi for the largest real parts (see
   :ref:`sc_dynamic_channels`). In a static run the eigenvalues near
   :math:`\sigma` only fill the
@@ -2272,11 +2273,18 @@ scipy 1.15 and 1.16). Arnoldi (the default) holds at most
 :math:`k + 1 + \max(A(k), A(6))` vectors (the re-solve for the largest real
 part keeps the first :math:`k` vectors; :math:`A(6)` is its spectral-radius
 probe), e.g. 47 for :math:`k = 10` and 34 for :math:`k = 2` (58 and 48 with
-scipy before 1.17); ``solver_mode = "iteration"`` holds 13; the shift-invert
-methods hold :math:`n_{cv} + 13` plus the inner solver's workspace (GMRES 26,
-LGMRES 80, BiCGSTAB 8). When the operator has at most 2000 dimensions, the dense
-fallback of a failed ARPACK solve (:math:`4n` vectors of length :math:`n`, at
-most about 244 MiB) is counted too. Every stage adds the S and C matrices,
+scipy before 1.17); ``solver_mode = "iteration"`` holds 13; a
+shift-invert run with a seed holds :math:`n_{cv} + 13` plus the inner solver's
+workspace (GMRES 26, LGMRES 80, BiCGSTAB 8). Without a seed a shift-invert
+method runs Arnoldi instead, which needs less, and the estimate keeps the
+larger number. The dense fallback of a failed ARPACK solve is counted too: it
+holds :math:`4d^2` elements, at most about 244 MiB, and runs when the
+dimension :math:`d` of the solved operator is at most 2000. That operator is
+the full kernel (:math:`d = n`, the length of a gap vector) or, for a kernel
+that conserves the channel, its projection on the channel sector, with
+:math:`d \approx n/4`; the seeded shift-invert solve is never projected. The
+estimate does not know which one runs and counts the larger
+(for :math:`n \approx 8000` this is the 244 MiB). Every stage adds the S and C matrices,
 the two static slices of the pole check and 1 MiB. For a compact archive
 these matrices and slices hold :math:`|P|^2` elements per momentum, and the
 ``interaction`` stage, which counts its own matrices, adds only the 1 MiB.
@@ -2306,8 +2314,8 @@ and on scipy 1.17.1 with numpy 1.26.4 and 2.4.6, the estimate lies between
 1.0 and about 1.35 times the measured peak. It is known to be higher in two
 cases: a kernel that conserves the channel's frequency parity (e.g. one
 orbital) is solved on the projected sector, where the estimate can be about
-twice the peak; and small IR runs, where the dense-fallback term (at most
-about 244 MiB) dominates.
+twice the peak; and small runs (:math:`n` up to about 8000), where the
+dense-fallback term (at most about 244 MiB) can dominate.
 
 For a 4-orbital model with :math:`16 \times 16 \times 4` k points and
 ``Nmat = 2048``, :math:`T_4 = 8` GiB: the stages are load 20.52, vertex 24.52,
