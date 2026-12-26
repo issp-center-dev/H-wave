@@ -20,6 +20,7 @@ from hwave.solver.ir_axis import is_ir_native, ir_native_meta
 from hwave.solver.so_pairing import _SO_WHAT
 from hwave.solver.eliashberg.vertex import placement_sensitive_types, check_placement_stamp, PLACEMENT_VERSION, _decode_version_stamp
 from hwave.solver.eliashberg.config import _reject_ir_native, _check_spin_block_discarded, _finite_positive_float64, _coerce_run_beta, _resolve_spin_orbital_flag
+from hwave.solver.eliashberg.input_keys import check_interaction_keys
 from hwave.solver.eliashberg.band import _MeanFieldBand, _checked_band, _check_green_init_spin_free, SPIN_FREE_ATOL, _ONE_BODY_FILE_KEYS
 
 logger = logging.getLogger("hwave_sc")
@@ -928,8 +929,8 @@ def _auto_chi0q_tensor_scheme(files):
     1.0.x semantics via ``scheme.CAPABILITIES[...].sc_legacy_forcing``
     (True for CoulombInter/Hund/Ising/Exchange/PairHop/Coulomb; False for
     CoulombIntra/PairLift). Case-insensitive; an unknown key is IGNORED
-    (fail-closed discovery is deliberately NOT adopted here -- recorded
-    follow-up). Pinned by tests/test_sc_auto_scheme_freeze.py."""
+    here (hwave_sc refuses it earlier, ``check_interaction_keys``). Pinned by
+    tests/test_sc_auto_scheme_freeze.py."""
     from hwave.solver.scheme import CAPABILITIES, canonical_name
     for k in (files or {}):
         canon = canonical_name(k)
@@ -1289,7 +1290,13 @@ def _read_interaction_files(input_dict):
         Transfer (hopping) parameters.
     interactions : dict
         Dictionary of interaction parameters keyed by type name.
+
+    Raises
+    ------
+    ValueError
+        For a key no k-space reader knows (``check_interaction_keys``).
     """
+    check_interaction_keys(input_dict["file"]["input"]["interaction"])
     # Case-insensitive on purpose (round-4 review): the FLEX reader stores
     # these keys in a CaseInsensitiveDict, so a run configured with e.g.
     # 'coulombinter' PRODUCES a susceptibility with that interaction while

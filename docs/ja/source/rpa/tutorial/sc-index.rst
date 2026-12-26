@@ -135,13 +135,25 @@ TOML形式のパラメータファイル\ ``input.toml``\ を作成します:
 
 - ``[file.input.interaction]``: 幾何情報、トランスファー積分、
   相互作用パラメータのファイルを指定します。RPAステップと共通です。
+  このテーブルにないキー（大文字・小文字は区別しません）、たとえば\ ``CoulombIntr``\ は、
+  使えるキーの一覧を示すエラーで拒否されます。
 - ``[file.output]``: :math:`\chi_0(\mathbf{q})`\ および
   :math:`\chi(\mathbf{q})`\ の出力先ディレクトリとファイル名。
 
 ``[eliashberg]``\ セクション
 """"""""""""""""""""""""""""""""
 
-Eliashberg方程式ソルバーの設定です。主なパラメータ:
+Eliashberg方程式ソルバーの設定です。\ ``hwave_sc``\ は、\ ``[eliashberg]``\ 、
+``[mode]``\ 、\ ``[mode.param]``\ のキーのうち見つけられないもの（未知の名前、
+セクションの誤り、大文字・小文字の表記の違い）を、
+``Configuration keys to correct for hwave_sc``\ という警告で知らせます。
+スピン軌道モード以外では、\ ``[eliashberg]``\ のキーは大文字・小文字を区別します
+（\ ``g2_tail``\ と\ ``spin_free_tol``\ を除く）。\ ``[mode.param]``\ の\ ``T``\ 、
+``Nmat``\ 、\ ``filling``\ 、\ ``mu``\ 、\ ``coeff_tail``\ は、どのモードでも区別します。
+警告された\ ``[mode.param]``\ のキーは表記を直してください。\ ``chi0q_mode = "calc"``\ では、
+:math:`\chi_0(\mathbf{q})`\ の計算が大文字・小文字を区別しないため、\ ``hwave_sc``\ の
+ほかの部分が見つけられない値を使うことがあります。正しいキーで、選んだモードでは
+効果がないだけのものは表示しません。主なパラメータ:
 
 - ``solver_mode``: ``"eigenvalue"`` (Arnoldi固有値解析。既定 -- この版からの
   ``hwave_sc``\ の既定であり、FLEX 実行内のボンドペアリング

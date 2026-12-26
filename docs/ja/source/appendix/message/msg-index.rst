@@ -399,3 +399,18 @@
   異なる。一致する\ ``Nmat``\ で FLEX 出力を再生成するか、``Nmat``\ を保存値に合わせること。
 
   **モード :** RPA (hwave_sc, dynamic Eliashberg) [error]
+
+- ``[file.input.interaction] unknown key(s):`` *keys*
+
+  **説明 :** テーブルのキーがk空間の入力のキーではない（使えるキーはメッセージに示される）。
+  綴りを直すこと。大文字・小文字は区別しない。
+
+  **モード :** RPA (hwave_sc) [error]
+
+- ``Configuration keys to correct for hwave_sc:`` *messages*
+
+  **説明 :** 表示された\ ``[eliashberg]``\ 、\ ``[mode]``\ 、\ ``[mode.param]``\ のキーが、
+  未知の名前であるか、誤ったセクションにあるか、\ ``hwave_sc``\ が参照しない大文字・小文字の表記である。
+  該当するキーを直すこと。
+
+  **モード :** RPA (hwave_sc) [warning]

@@ -400,3 +400,18 @@ List of error messages
   matching ``Nmat`` or set ``Nmat`` to the stored value.
 
   **mode :** RPA (hwave_sc, dynamic Eliashberg) [error]
+
+- ``[file.input.interaction] unknown key(s):`` *keys*
+
+  **description :** a key of the table is not a k-space key (the message lists
+  the valid ones). Correct its spelling; the case is ignored.
+
+  **mode :** RPA (hwave_sc) [error]
+
+- ``Configuration keys to correct for hwave_sc:`` *messages*
+
+  **description :** the listed keys of ``[eliashberg]``, ``[mode]`` or
+  ``[mode.param]`` have an unknown name, are in the wrong section, or are
+  written in a case that ``hwave_sc`` does not look up. Correct them.
+
+  **mode :** RPA (hwave_sc) [warning]
