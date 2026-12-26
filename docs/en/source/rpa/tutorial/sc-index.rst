@@ -243,10 +243,11 @@ This section controls the Eliashberg solver. Key parameters:
      that a UHFk run with ``flag_fock = true`` (the default) writes for the
      same solution define the same band. For a UHFk solution obtained with
      ``flag_fock = false``, use its ``trans_mod`` (a Hartree-only band):
-     ``green_init`` would add the Fock term. For a ``SubShape`` UHFk state
-     that breaks the translation symmetry of the original lattice, neither
-     the saved ``green`` nor the saved ``trans_mod`` reproduces the converged
-     band when read back (issue #294). (Before issue #278 the ``green_init``
+     ``green_init`` would add the Fock term.
+     To preserve order that breaks primitive-cell translation symmetry,
+     keep UHFk's ``CellShape``, ``SubShape`` and ``enable_spin_orbital``
+     settings. Both inputs then use the full sublattice matrices (issue #294).
+     (Before issue #278 the ``green_init``
      band left out the Fock term, and ``hwave_sc`` warned when a
      Fock-carrying interaction was present.)
 

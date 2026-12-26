@@ -1320,7 +1320,28 @@ TOML形式
 
   **形式 :** str型
 
-  **説明 :** RPA の初期値として与える Green 関数を格納したファイルの名前を指定します。UHFk の\ ``green``\ の出力ファイル形式に対応しています。\ ``trans_mod``\ が指定されている場合、\ ``green_init``\ は使われません。一体バンドは\ ``Transfer``\ のバンドに Green 関数の Hartree-Fock 平均場（すべての相互作用の Hartree 項と Fock 項。UHFk が\ ``flag_fock = true``\ で平均場ハミルトニアンを作るのと同じ方法で組み立てます）を加えたもので、``flag_fock = true``\ （既定値）の UHFk 計算が同じ解に対して出力する\ ``trans_mod``\ のバンドと一致します（\ :ref:`Eliashberg チュートリアルの平均場バンドの注 <sc_mean_field_band_note>`\ を参照）。\ ``flag_fock = false``\ で得た UHFk 解には、その\ ``trans_mod``\ （Hartree 項のみのバンド）を使ってください。\ ``green_init``\ では Fock 項が加わります。元の格子の並進対称性を破る\ ``SubShape``\ の UHFk 状態では、保存された\ ``green``\ も\ ``trans_mod``\ も、読み戻したときに収束したバンドを再現しません（issue #294）。issue #278 より前は Fock 項が含まれていませんでした。
+  **説明 :** RPA の初期値として与える Green 関数を格納したファイルの名前を指定します。UHFk の\ ``green``\ の出力ファイル形式に対応しています。\ ``trans_mod``\ が指定されている場合、\ ``green_init``\ は使われません。一体バンドは\ ``Transfer``\ のバンドに Green 関数の Hartree-Fock 平均場（すべての相互作用の Hartree 項と Fock 項。UHFk が\ ``flag_fock = true``\ で平均場ハミルトニアンを作るのと同じ方法で組み立てます）を加えたもので、``flag_fock = true``\ （既定値）の UHFk 計算が同じ解に対して出力する\ ``trans_mod``\ のバンドと一致します（\ :ref:`Eliashberg チュートリアルの平均場バンドの注 <sc_mean_field_band_note>`\ を参照）。\ ``flag_fock = false``\ で得た UHFk 解には、その\ ``trans_mod``\ （Hartree 項のみのバンド）を使ってください。\ ``green_init``\ では Fock 項が加わります。issue #278 より前は Fock 項が含まれていませんでした。
+
+  .. note::
+
+     ``green_init``\ と\ ``trans_mod``\ のどちらを使う場合も、
+     ``CellShape``\ 、\ ``SubShape``\ 、\ ``enable_spin_orbital``\ を UHFk と
+     同じ設定にしてください。RPA は\ ``green_sublattice``\ または
+     ``trans_mod_sublattice``\ を直接読み込み、元の単位胞の配列では
+     表せない交替磁化などの秩序を保持します（issue #294）。
+
+     UHFk は副格子を用いた場合、これらの設定を\ ``uhfk_cellshape``\ 、
+     ``uhfk_subshape``\ 、\ ``uhfk_spin_orbital``\ としてファイルに記録します。
+     RPA は格子サイズまたはスピン軌道モードが異なる入力を拒否します。
+     ``SubShape``\ を変更する場合、元の単位胞の配列を UHFk の副格子に
+     再度折りたたんで全行列要素を照合します。差があれば警告し、
+     絶対差の最大値が\ :math:`10^{-12}`\ を超える入力は拒否します。
+
+     副格子の配列があっても格子情報のない旧形式のファイルでは、設定を
+     検証できないため警告が出ます。使用前に設定を確認してください。
+     この場合、副格子を使わない計算では元の単位胞の配列を読み込むため、
+     秩序が失われることがあります。副格子を用いたスピン軌道モードの
+     ``green_init``\ には引き続き\ ``green_convention = "green_slot_first"``\ が必要です。
 
 - ``sigma_init``
 

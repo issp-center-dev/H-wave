@@ -236,10 +236,10 @@ Eliashberg方程式ソルバーの設定です。主なパラメータ:
      ``flag_fock = true``\ （既定値）の UHFk 計算が同じ解に対して出力する
      ``trans_mod``\ は同じバンドを与えます。\ ``flag_fock = false``\ で得た
      UHFk 解には、その\ ``trans_mod``\ （Hartree 項のみのバンド）を使って
-     ください。\ ``green_init``\ では Fock 項が加わります。元の格子の並進対称性を
-     破る\ ``SubShape``\ の UHFk 状態では、保存された\ ``green``\ も
-     ``trans_mod``\ も、読み戻したときに収束したバンドを再現しません
-     （issue #294）。
+     ください。\ ``green_init``\ では Fock 項が加わります。
+     元の単位胞の並進対称性を破る秩序を保つには、``CellShape``\ 、
+     ``SubShape``\ 、\ ``enable_spin_orbital``\ を UHFk と同じ設定に
+     してください。どちらの入力でも副格子の行列全体を使用します（issue #294）。
      （issue #278 より前は\ ``green_init``\ のバンドに Fock 項が含まれず、
      Fock 項をもつ相互作用があると\ ``hwave_sc``\ が警告を出していました）。
 

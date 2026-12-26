@@ -98,6 +98,8 @@ def _so_transfer_rows(norb_phys):
     for (rx, ry, a, b, v) in _transfer_rows(norb_phys):
         for s in range(2):
             rows.append((rx, ry, 2 * a + s, 2 * b + s, v))
+    if norb_phys == 1:
+        return rows
     soc = 0.15j
     rows += [(0, 0, 0, 3, soc), (0, 0, 3, 0, np.conj(soc)),
              (0, 0, 1, 2, -soc), (0, 0, 2, 1, np.conj(-soc))]
@@ -350,6 +352,156 @@ class TestGreenInitEqualsTransModThroughFiles(unittest.TestCase):
 
     def test_spin_orbital_sublattice(self):
         self._check(SUB_CELL, (2, 1, 1), True, ALL_TYPES)
+
+
+class TestSublatticeMeanField(unittest.TestCase):
+    """Issue #294: compare both files to the *internal* UHFk band.
+
+    Comparing the two files only to each other misses a shared loss of
+    information when both are read through the primitive unit cell.
+    """
+
+    def test_converged_hubbard_states(self):
+        # Half-filled square lattice, |t| = 1, U = 8. Seed a Néel state
+        # and a stripe state in UHFk's two respective spin layouts.
+        for so, cell, sub, up in (
+                (False, (6, 6, 1), (2, 2, 1), [0.9, 0.1, 0.1, 0.9]),
+                (True, (6, 3, 1), (2, 1, 1), [0.9, 0.1])):
+            with self.subTest(so=so), tempfile.TemporaryDirectory() as d:
+                fin = _model(d, {"CoulombIntra": [(0, 0, 0, 0, 8.0)]}, so=so, norb=1)
+                mode = {"mode": "UHFk", "flag_fock": True, "enable_spin_orbital": so,
+                        "param": {"CellShape": list(cell), "SubShape": list(sub),
+                                  "Ncond": int(np.prod(cell)), "T": 0.1, "Mix": 0.6,
+                                  "EPS": 12, "IterationMax": 100}}
+                u = sol_uhfk.UHFk(read_input_k.QLMSkInput(fin).get_param("ham"), LOG, mode)
+                seed = u._initial_green_zero()
+                occ = np.stack([up, 1 - np.array(up)], axis=1 if so else 0)
+                seed[0] = np.diag(occ.ravel()).reshape(seed.shape[1:])
+                path = os.path.join(d, "seed.npz")
+                np.savez(path, green_sublattice=seed, momentum_convention="e_plus_ikR")
+                with np.load(path) as initial:
+                    u.solve({"initial": initial}, d)
+                self.assertTrue(u.scf_converged)
+                # The ordered solution is not representable by a single site.
+                self.assertGreater(_max_diff(u.Green, u._reshape_green(
+                    u._deflate_green(u.Green))), 0.5)
+
+                u._save_trans_mod(os.path.join(d, "tm.npz"))
+                u._save_green(os.path.join(d, "g.npz"))
+                r = _rpa(fin, cell, sub, so=so)
+                info = r.read_init({"path_to_input": d, "trans_mod": "tm.npz",
+                                    "green_init": "g.npz"})
+                expected = u.ham
+                if so:
+                    # [site0 up/down, site1 up/down] -> [up sites, down sites]
+                    idx = [0, 2, 1, 3]
+                    expected = expected[:, idx, :][:, :, idx]
+                for band in (info["trans_mod"], r._calc_trans_mod(info["green_init"])):
+                    # UHFk stores H before the last Green update.
+                    np.testing.assert_allclose(band, expected, rtol=0, atol=1e-8)
+                    np.testing.assert_allclose(band, band.conj().swapaxes(1, 2),
+                                               rtol=0, atol=TOL)
+
+    def test_legacy_spin_orbital_full_members(self):
+        # Complex spin mixing in a two-orbital cell. Keep the old
+        # green_convention, but strip the new lattice metadata.
+        with tempfile.TemporaryDirectory() as d:
+            sub = (2, 1, 1)
+            fin = _model(d, ALL_TYPES, so=True)
+            u = _uhfk(fin, SUB_CELL, sub, so=True)
+            r = _rpa(fin, SUB_CELL, sub, so=True)
+            G = _green(u.shape, r.norb, "mixing")
+            u.Green = spin_orbital.spinblock_to_interleaved(G, r.norb).reshape(
+                u.nvol, 1, u.nd, 1, u.nd)
+            files = _write_uhfk_files(u, d)
+            for key in ("green_init", "trans_mod"):
+                path = os.path.join(d, files[key])
+                with np.load(path) as data:
+                    old = {k: data[k] for k in data.files if not k.startswith("uhfk_")}
+                np.savez(path, **old)
+            with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
+                info = r.read_init(files)
+            self.assertIn("no UHFk lattice metadata", " ".join(msgs.output))
+            np.testing.assert_array_equal(info["green_init"], G)
+            expected = spin_orbital.interleaved_to_spinblock(u.ham, r.norb)
+            self.assertLess(_max_diff(info["trans_mod"], expected), TOL)
+            self.assertLess(_max_diff(r._calc_trans_mod(G), expected), TOL)
+
+            # Legacy files do not encode the source SubShape. A primitive
+            # reader can only use the original view, with an explicit warning.
+            primitive = _rpa(fin, SUB_CELL, so=True)
+            with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
+                primitive.read_init(files)
+            self.assertIn("without checking translation symmetry", " ".join(msgs.output))
+
+    def test_changing_subshape_requires_translation_symmetry(self):
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            # The same volume with a different orientation, and a primitive cell.
+            for target in ((1, 2, 1), (1, 1, 1)):
+                r = _rpa(fin, SUB_CELL, target)
+                with self.subTest(target=target):
+                    u.Green = _green(u.shape, u.norb, "mixing").reshape(
+                        u.nvol, 2, u.norb, 2, u.norb)
+                    files = _write_uhfk_files(u, d)
+                    for key in ("green_init", "trans_mod"):
+                        with self.assertRaisesRegex(ValueError, "SubShape"):
+                            r.read_init({"path_to_input": d, key: files[key]})
+                    # A state folded from the original lattice can be refolded.
+                    G = _green(SUB_CELL, 2, "mixing")
+                    u.Green = u._reshape_green(G.reshape(-1, 2, 2, 2, 2))
+                    info = r.read_init(_write_uhfk_files(u, d))
+                    ref = r._reshape_green(G) if r.lattice.has_sublattice else G
+                    np.testing.assert_array_equal(info["green_init"], ref.reshape(
+                        r.lattice.nvol, r.nd, r.nd))
+                    self.assertLess(_max_diff(info["trans_mod"],
+                                              r._calc_trans_mod(info["green_init"])), TOL)
+
+    def test_changing_subshape_checks_absolute_differences(self):
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, {}, norb=1)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            r = _rpa(fin, SUB_CELL)
+            path = os.path.join(d, "tm.npz")
+            # A large common energy shift must not hide a staggered field.
+            u.ham = np.tile(1e6 * np.eye(u.nd), (u.nvol, 1, 1))
+            u.ham[:, 1, 1] += 1e-6
+            u._save_trans_mod(path)
+            with self.assertRaisesRegex(ValueError, "SubShape"):
+                r._read_trans_mod(path)
+            # Even a change below the absolute threshold is reported.
+            u.ham.fill(0)
+            u.ham[:, 1, 1] = 1e-14
+            u._save_trans_mod(path)
+            with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
+                r._read_trans_mod(path)
+            self.assertIn("Refolding differs", " ".join(msgs.output))
+
+    def test_reject_incompatible_full_member(self):
+        with tempfile.TemporaryDirectory() as d:
+            sub = (2, 1, 1)
+            fin = _model(d, ALL_TYPES)
+            u = _uhfk(fin, SUB_CELL, sub)
+            r = _rpa(fin, SUB_CELL, sub)
+            u.Green = _green(u.shape, u.norb, "mixing").reshape(u.nvol, 2, u.norb, 2, u.norb)
+            _write_uhfk_files(u, d)
+            path = os.path.join(d, "g.npz")
+            with np.load(path) as data:
+                good = dict(data)
+            for key, value, error in (
+                    ("uhfk_cellshape", (4, 8, 1), "CellShape"),
+                    ("uhfk_subshape", (3, 1, 1), "SubShape"),
+                    ("uhfk_spin_orbital", True, "spin-orbital"),
+                    ("green_sublattice", u.Green[:-1], "shape"),
+                    ("momentum_convention", "e_minus_ikR", "momentum_convention")):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, error):
+                    np.savez(path, **{**good, key: value})
+                    r._read_green(path)
+            for missing in ("green_sublattice", "uhfk_subshape"):
+                np.savez(path, **{k: v for k, v in good.items() if k != missing})
+                with self.subTest(missing=missing), self.assertRaisesRegex(ValueError, "UHFk"):
+                    r._read_green(path)
 
 
 class TestEpsilonKUsesTheBand(unittest.TestCase):
