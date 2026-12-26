@@ -366,7 +366,7 @@ This section controls the Eliashberg solver. Key parameters:
 - ``sigma_shift`` (shift-invert ``eigenvalue_method`` only): the real target
   :math:`\sigma` for the shift-invert eigensolver. In a dynamic run this
   target applies only with ``seed_eigenvector`` (which the ``seed_gap`` of
-  ``hwave_tsweep`` sets on every rung after the first). Without a seed the
+  ``hwave_tsweep`` sets on each rung that the preceding rung can seed). Without a seed the
   solver warns and uses Arnoldi for the largest real parts (see
   :ref:`sc_dynamic_channels`). In a static run the eigenvalues near
   :math:`\sigma` only fill the
@@ -757,8 +757,8 @@ contract.
   spin-orbital and projected dynamic solvers report every eigenvalue as 0 and
   converged at any dimension, with the selection ``"null-operator"`` (a
   projected dynamic run keeps ``"LR_projected"`` and says so in its
-  ``# eigenvalue listing`` line). An unprojected dynamic run on such a
-  kernel (``arnoldi`` or shift-invert, seeded or not) still reports ``NaN``
+  ``# eigenvalue listing`` line). A dynamic shift-invert run
+  with ``seed_eigenvector`` on such a kernel is not projected and still reports ``NaN``
   with ``eigen_converged = false`` and ``"not-converged"`` when its
   placeholder vectors carry no channel parity. On
   the static non-spin-orbital path with a parity-commuting kernel a failed
@@ -2275,10 +2275,12 @@ part keeps the first :math:`k` vectors; :math:`A(6)` is its spectral-radius
 probe), e.g. 47 for :math:`k = 10` and 34 for :math:`k = 2` (58 and 48 with
 scipy before 1.17); ``solver_mode = "iteration"`` holds 13; a
 shift-invert run with a seed holds :math:`n_{cv} + 13` plus the inner solver's
-workspace (GMRES 26, LGMRES 80, BiCGSTAB 8). Without a seed a shift-invert
+workspace (GMRES 26, LGMRES 80, BiCGSTAB 8) while the operator is applied, or
+:math:`1 + X` while the eigenvectors are extracted or :math:`1 + A(6)` in its
+spectral-radius solve when one of these is larger. Without a seed a shift-invert
 method runs Arnoldi instead, which needs less, and the estimate keeps the
 larger number. The dense fallback of a failed ARPACK solve is counted too: it
-holds :math:`4d^2` elements, at most about 244 MiB, and runs when the
+holds about :math:`4d^2` elements, up to about 244 MiB, and runs when the
 dimension :math:`d` of the solved operator is at most 2000. That operator is
 the full kernel (:math:`d = n`, the length of a gap vector) or, for a kernel
 that conserves the channel, its projection on the channel sector, with
@@ -2315,7 +2317,7 @@ and on scipy 1.17.1 with numpy 1.26.4 and 2.4.6, the estimate lies between
 cases: a kernel that conserves the channel's frequency parity (e.g. one
 orbital) is solved on the projected sector, where the estimate can be about
 twice the peak; and small runs (:math:`n` up to about 8000), where the
-dense-fallback term (at most about 244 MiB) can dominate.
+dense-fallback term (up to about 244 MiB) can dominate.
 
 For a 4-orbital model with :math:`16 \times 16 \times 4` k points and
 ``Nmat = 2048``, :math:`T_4 = 8` GiB: the stages are load 20.52, vertex 24.52,

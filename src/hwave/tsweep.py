@@ -841,9 +841,9 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
         # issue #392 review: with a shift-invert method the seed selects the
         # reported eigenpair, so lambda_vs_T.dat follows one branch
         logger.info(
-            "seed_gap with eigenvalue_method = %r: every rung after the first "
-            "reports the seed-tracked branch (the returned eigenpair that "
-            "overlaps the previous rung's gap most), not necessarily the "
+            "seed_gap with eigenvalue_method = %r: every rung seeded by "
+            "the preceding one reports the seed-tracked branch (the "
+            "returned eigenpair that overlaps the previous rung's gap most), not necessarily the "
             "largest real part; use eigenvalue_method = \"arnoldi\" for the "
             "largest real part.", method)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))
