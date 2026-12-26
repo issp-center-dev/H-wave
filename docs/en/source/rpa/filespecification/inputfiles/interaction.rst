@@ -298,7 +298,9 @@ Usage rules
    RPA holds the one-body term as a
    :math:`2N_\text{orbital} \times 2N_\text{orbital}` matrix in spin-block
    order and judges its spin structure from the matrix: spin-independent
-   -> spin-free (the result of the 7-column file), spin-diagonal but
+   -> spin-free (the result of the 7-column file, except that the spin-flip
+   pair slots of a ``general`` ``chiq`` are computed as well, see
+   :ref:`rpa_which_array`), spin-diagonal but
    asymmetric -> spin-diag, with spin-off-diagonal (:math:`s \ne t`)
    entries -> spinful. ``calc_scheme = "auto"`` applies the same rule as for
    a 7-column file and spin-orbital mode: an inter-orbital hopping or a spin

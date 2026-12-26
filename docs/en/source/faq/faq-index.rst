@@ -341,8 +341,8 @@ accompanying diagnostic are two separate questions:
 - For **FLEX**, that same warning is unconditional (hybridisation is never
   checked), but only for FLEX's own forcing types -- ``CoulombInter``,
   ``Hund``, ``Ising``, and ``Coulomb``.
-- ``PairLift`` is different from those: its particle-hole vertex is exactly
-  zero in every scheme, so ``reduced`` is never an approximation for it.
+- ``PairLift`` is different from those: its vertex between density pairs is
+  exactly zero in every scheme, so ``reduced`` is never an approximation for it.
   Declaring it under explicit ``reduced`` instead gets an "inert, no
   effect" warning -- in both RPA and FLEX, regardless of flavour
   conservation.

@@ -413,7 +413,9 @@ class TestExchangeTensorStructure(unittest.TestCase):
         WHAT REPLACES IT. The invariant is about the SOLVE, not the
         build: only the ``spin_mode == 'spinful'`` branch of
         ``RPA._solve_impl`` reads the crossing; the ``spin-free`` and
-        ``spin-diag`` branches take ``_fierz_long()`` unconditionally.
+        ``spin-diag`` branches take ``_fierz_long()``, except when the
+        one-body term is declared with a spin index (#335; see
+        ``tests/test_rpa_zero_soc_spin_flip.py``), which this run's is not.
         Since the crossing is materialized lazily by
         ``Interaction.spinful_exchange()`` (the round-2 review's memory
         fix -- the tensor is (ns*norb)^4 complex128, 1.6 GB at norb=50,

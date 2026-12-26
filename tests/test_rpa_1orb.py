@@ -224,6 +224,13 @@ class TestRPA(unittest.TestCase):
 
         # chiq
         chiq_x = chiq[Nmat//2].reshape(Lx,Ly,4,4)
+        if spin_orbital:
+            # the spin-flip pairs are computed too (#335): the ladder
+            # chi0 / (1 - U chi0), with no contribution of the off-site V
+            chi0 = chi0q_ref[:,:,Nmat//2].real
+            chiq_ref = chiq_ref.copy()
+            for i in (1, 2):
+                chiq_ref[:,:,i,i] = chi0 / (1.0 - params_ref['U'] * chi0)
 
         self.assertTrue(np.allclose(chiq_x, chiq_ref), 'chiq')
 
