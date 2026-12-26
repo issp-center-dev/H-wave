@@ -760,7 +760,7 @@ def stoner_pole_indicator(c, w, spatial_shape):
     return _pole_reduce(ev, lambda e: e, tuple(int(x) for x in spatial_shape))
 
 
-def pole_indicator_from_dressed(chi, W, channel, spatial_shape):
+def pole_indicator_from_dressed(chi, W, channel, spatial_shape, *, implicit_zeros=False):
     """:func:`static_pole_indicator` from the DRESSED static susceptibility
     ``chi = [1 + sign chibar W]^{-1} chibar`` (an archive that keeps no
     ``chibar``).
@@ -783,6 +783,12 @@ def pole_indicator_from_dressed(chi, W, channel, spatial_shape):
     mu = _pole_spectrum(-sign * (c @ w))
     if mu is None:
         return POLE_UNAVAILABLE
+    if implicit_zeros:
+        # A compact pair-space vertex vanishes on the omitted pairs.
+        # One zero eigenvalue per q represents all of them in the maxima
+        # and preserves the q tie rule even if the retained spectrum is
+        # entirely negative or complex.
+        mu = np.pad(mu, ((0, 0), (0, 1)))
     return _pole_reduce(mu, lambda m: m / (1.0 + m), tuple(int(x) for x in spatial_shape))
 
 
