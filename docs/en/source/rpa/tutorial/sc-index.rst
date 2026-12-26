@@ -1224,10 +1224,18 @@ archive is read (see the note below).
 
 How it reads them:
 
-- The stored block is placed into the full orbital-pair layout. This is
-  exact because the non-bond pairing vertex built from these
-  susceptibilities vanishes outside the same-site pairs when the locality
-  of the interaction is split with the same site labels.
+- The static solver places the stored block into the full orbital-pair
+  layout. The dynamic solver keeps the susceptibilities and the vertex
+  on the same-site pairs :math:`P` through the frequency and spatial
+  transforms, both on the uniform grid and in the IR basis. Both
+  treatments are exact because the spin and charge interaction matrices
+  vanish outside :math:`P \times P`.
+- The gap still spans **all** orbital pairs. A vertex element
+  :math:`V_{(a,b),(c,d)}` couples the pair amplitude on :math:`(b,c)`
+  to the gap on :math:`(a,d)`. Orbitals :math:`a` and :math:`d` may
+  belong to different sites. The dynamic kernel applies the two Green
+  functions separately and contracts the vertex by pairs of sites on
+  both CPU and GPU.
 - ``hwave_sc`` therefore takes the archive's ``pair_site_labels`` as
   ``[mode.param] orbital_site`` (one INFO line says so). An
   ``orbital_site`` in the input that groups the orbitals in the same way is
@@ -2157,7 +2165,7 @@ line lists them (``dynamic Eliashberg memory by stage``). With
 four-leg tensor: :math:`\chi_s`, :math:`\chi_c`, the vertex, its
 :math:`(\mathbf{r}, \tau)` form, the pair bubble) and :math:`T_2 = T_4 /
 N_{\mathrm{orb}}^2` (one gap vector, or the Green function), the stages of the
-uniform-grid solve are
+uniform-grid solve for archives in the full or reduced layout are
 
 .. list-table::
    :header-rows: 1
@@ -2173,13 +2181,7 @@ uniform-grid solve are
        "reduced"`` archive (:math:`R = 64\, N_{\mathrm{orb}}^2 N_k
        N_{\mathrm{mat}}`), :math:`N_{\mathrm{orb}}` for a full
        ``"general"`` archive (:math:`R = T_2`; its expansion is a view, so
-       this slightly over-counts). A compact pair-space archive
-       (``chi_orbital_layout = "pairs"``, :math:`d = |P|`, the number of
-       same-site orbital pairs; :ref:`sc_pair_space_archives`) is placed into
-       the full layout one channel after the other: :math:`2\,T_4 + R +
-       16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}` (the last term is the
-       intermediate array with one pair axis placed; :math:`G` is read
-       afterwards)
+       this slightly over-counts)
    * - vertex (``vertex``)
      - :math:`\chi_s`, :math:`\chi_c`, :math:`G` and the vertex:
        :math:`3\,T_4 + T_2`
@@ -2193,6 +2195,40 @@ uniform-grid solve are
      - the transformed vertex, the pair bubble, the start gap, the seed
        (:math:`s = 1` with ``seed_eigenvector``, else 0) and the solver's
        vectors: :math:`2\,T_4 + (1 + s + E)\,T_2`
+
+For a **compact** archive (``chi_orbital_layout = "pairs"``,
+:ref:`sc_pair_space_archives`), let :math:`U = 16\, |P|^2 N_k N_{\mathrm{mat}}`
+be the bytes of one compact vertex. The uniform-grid stages change as follows.
+The gap size :math:`T_2` and solver vector count :math:`E` stay the same.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - stage (log key)
+     - resident at its peak
+   * - ``interaction``
+     - Two full, frequency-independent spin and charge matrices plus
+       workspace for construction, checking support and gathering the
+       compact blocks. This stage precedes the archive load.
+   * - ``load``
+     - :math:`2U + 2T_2` for the two stored blocks and the Green function
+       during conversion
+   * - ``vertex``
+     - :math:`3U + T_2` plus temporary single-frequency slices
+   * - ``pair bubble``
+     - :math:`U + 2T_2` for the vertex and the two Green functions
+   * - ``transform``
+     - :math:`4U + (3 + s)T_2` including the initial gap and optional seed
+   * - ``eigen solve``
+     - :math:`U + (3 + s + E)T_2` plus one block of vertex elements
+       (up to 16 MiB or one row if larger, zero for one orbital per site)
+
+For compact IR runs, the susceptibility and vertex buffers use
+:math:`|P|^2` elements per momentum and frequency or time node, including
+the fit and refit stages. The two Green functions, seed, solver vectors
+and output still use :math:`N_{\mathrm{orb}}^2` elements per momentum and
+frequency. The log includes the single-frequency buffers in each estimate.
 
 :math:`E` counts the vectors of the eigen solver, as the largest over the
 paths the settings allow (which one runs is decided inside the solve). With
@@ -2229,9 +2265,7 @@ and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
 (:math:`32\, N_c L_F` bytes), with IR-native archives the fermionic pair
 only; with one orbital, a small k grid and a large ``Nmat`` they can
 dominate. For IR runs the peak is usually the fit of uniform archives, or the
-output stage for IR-native archives with a large ``Nmat``; for a compact
-archive with :math:`|P|` close to :math:`N_{\mathrm{orb}}^2` it can be the
-``load`` stage.
+output stage for IR-native archives with a large ``Nmat``.
 
 Measured with ``tracemalloc`` (1 to 4 orbitals; uniform, IR and IR-native
 archives; arnoldi with ``num_eigenvalues`` 2 and 10, the re-solve for the
