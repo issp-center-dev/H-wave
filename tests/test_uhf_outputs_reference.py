@@ -3,13 +3,15 @@
 Every output file of the cases listed in :data:`CASES` (the ``print_check``
 trace included) is byte-identical between the reference revision
 (``tests.test_flex_second_order_compat.DEVELOP_COMMIT``) and this tree.
-This module keeps it that way, with two declared exceptions that later
+This module keeps it that way, with three declared exceptions that later
 changes extend:
 
 * :data:`ALLOWED_NEW_FILES`: files this tree may write and the reference
   revision does not;
 * :data:`APPENDED_LINES`: files to which this tree may append complete
-  lines, one per key, after the reference revision's last line.
+  lines, one per key, after the reference revision's last line;
+* the five UHFk Green archives append the lattice metadata of #294.
+  Compare the entire NPZ, including those members, byte for byte.
 
 Each case runs on both trees in subprocesses (the reference revision's
 ``hwave`` cannot be imported next to this one), each in a temporary copy of
@@ -28,6 +30,7 @@ the comparison skips with a reason when ``HWAVE_DEVELOP_CHECKOUT`` does not
 name a clean checkout at the reference revision.
 """
 import copy
+import io
 import logging
 import os
 import shutil
@@ -35,6 +38,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+
+import numpy as np
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -76,7 +81,22 @@ def _relative_files(root):
     return found
 
 
-def compare_outputs(ref_dir, branch_dir, *, allowed_new_files, appended_lines):
+def _with_lattice_metadata(original, subshape):
+    """The reference archive plus the three expected UHFk members.
+
+    All five fixtures use a 4 x 4 cell and spin blocks. Exchange is the
+    only one whose subcell fills that cell. Take no values from the
+    branch archive or the solver being tested.
+    """
+    expected = io.BytesIO()
+    with np.load(io.BytesIO(original)) as ref:
+        np.savez(expected, **ref, uhfk_cellshape=(4, 4, 1), uhfk_subshape=subshape,
+                 uhfk_spin_orbital=False)
+    return expected.getvalue()
+
+
+def compare_outputs(ref_dir, branch_dir, *, allowed_new_files, appended_lines,
+                    green_archive=None, subshape=None):
     """The differences between two output directories, as a list of
     messages; empty when the outputs match.
 
@@ -85,7 +105,8 @@ def compare_outputs(ref_dir, branch_dir, *, allowed_new_files, appended_lines):
     of complete lines. For a file named in ``appended_lines`` (``{name:
     keys}``), the branch must be the reference followed by ``len(keys)``
     complete lines, the ``j``-th starting with ``keys[j] + " "``. Every
-    other common file must be byte-equal.
+    other common file must be byte-equal, after adding the expected
+    lattice metadata to the reference ``green_archive`` when specified.
     """
     problems = []
     ref_files = _relative_files(ref_dir)
@@ -97,7 +118,10 @@ def compare_outputs(ref_dir, branch_dir, *, allowed_new_files, appended_lines):
         problems.append("{}: written by this tree only".format(name))
     for name in sorted(ref_files & branch_files):
         with open(os.path.join(ref_dir, name), "rb") as f:
-            ref = f.read().splitlines(keepends=True)
+            ref_bytes = f.read()
+        if name == green_archive:
+            ref_bytes = _with_lattice_metadata(ref_bytes, subshape)
+        ref = ref_bytes.splitlines(keepends=True)
         with open(os.path.join(branch_dir, name), "rb") as f:
             branch = f.read().splitlines(keepends=True)
         keys = appended_lines.get(name)
@@ -182,6 +206,24 @@ class TestCompareOutputsHelper(unittest.TestCase):
         problems = self._compare([self.REF[0], b"NCond = 16.00\n", self.REF[2]], appended={})
         self.assertEqual(len(problems), 1, problems)
 
+    def test_only_expected_green_metadata_is_accepted(self):
+        _write_lines(self.branch, "energy.dat", self.REF)
+        name = "green.npz"
+        np.savez(os.path.join(self.ref, name), green=np.array([0.0]))
+        metadata = dict(uhfk_cellshape=(4, 4, 1), uhfk_subshape=(2, 2, 1),
+                        uhfk_spin_orbital=False)
+
+        def check(green, **fields):
+            np.savez(os.path.join(self.branch, name), green=np.array([green]), **fields)
+            return compare_outputs(self.ref, self.branch, allowed_new_files=set(),
+                                   appended_lines={}, green_archive=name, subshape=(2, 2, 1))
+
+        self.assertEqual(check(0.0, **metadata), [])
+        for result in (check(-0.0, **metadata), check(0.0),
+                       check(0.0, **dict(metadata, uhfk_subshape=(4, 1, 1))),
+                       check(0.0, extra=True, **metadata)):
+            self.assertEqual(result, ["green.npz: differs from the reference"])
+
     def test_file_sets(self):
         _write_lines(self.ref, "only_ref.dat", [b"x\n"])
         _write_lines(self.branch, "scf_status.dat", [b"x\n"])
@@ -223,9 +265,16 @@ class TestOutputsMatchReference(unittest.TestCase):
         try:
             ref_out = _run_case(reference, source, os.path.join(tmp, "reference"))
             branch_out = _run_case(_REPO, source, os.path.join(tmp, "branch"))
+            green = None
+            if name.startswith("uhfk_"):
+                green = "green.dat.npz"
+            elif name == "tutorial_hubbard_uhfk":
+                green = "green.npz"
+            subshape = (4, 4, 1) if name == "uhfk_exchange" else (2, 2, 1)
             problems = compare_outputs(ref_out, branch_out,
                                        allowed_new_files=ALLOWED_NEW_FILES,
-                                       appended_lines=APPENDED_LINES)
+                                       appended_lines=APPENDED_LINES,
+                                       green_archive=green, subshape=subshape)
             # the comparison is not vacuous: both traces were written
             self.assertLessEqual({"check.dat", "energy.dat"}, _relative_files(ref_out))
         finally:
