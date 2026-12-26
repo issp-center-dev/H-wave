@@ -392,12 +392,15 @@ def _project_seed_combined_dynamic(phi0, pairing_type):
 
 
 def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
-                                           *, ir_axis=None, nmat=None):
+                                           *, ir_axis=None, nmat=None,
+                                           null_operator=False):
     """Put channel-dominated eigenpairs first, preserving solver order.
 
     The first match in a largest-real listing is the channel leader. A
     short listing with no match cannot certify one, even if some states
-    have the right combined parity (issue #404).
+    have the right combined parity (issue #404). ``null_operator``: the
+    kernel is exactly zero, so more eigenvalues would not help and the
+    caller reports the missing match itself.
     """
     def matches(i):
         gap = vecs[:, i].reshape(gap_shape)
@@ -409,9 +412,11 @@ def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
 
     match = np.array([matches(i) for i in range(len(vals))], dtype=bool)
     if not np.any(match):
-        logger.warning(
-            "No dynamic eigenpair passed the requested '%s' channel match. "
-            "Increase num_eigenvalues or check pairing_type.", pairing_type)
+        if not null_operator:
+            logger.warning(
+                "No dynamic eigenpair passed the requested '%s' channel "
+                "match. Increase num_eigenvalues or check pairing_type.",
+                pairing_type)
         return vals, vecs, match, "none"
     idx = np.concatenate([np.flatnonzero(match), np.flatnonzero(~match)])
     return vals[idx], vecs[:, idx], match[idx], "channel"
@@ -640,8 +645,7 @@ def _projected_listing_note(info, n_rows, pairing_type, spectral_shift):
                 "diagonalization of the sector)")
     if selection == "null-operator":
         return ("eigenvalue listing: the kernel is exactly zero on the '{}' "
-                "channel sector (ARPACK error -9, confirmed by independent "
-                "probes): every eigenvalue is 0; the {} rows are 0 with "
+                "channel sector: every eigenvalue is 0; the {} rows are 0 with "
                 "orthonormal placeholder vectors".format(pairing_type, n_rows))
     return None
 
@@ -2609,7 +2613,9 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     the requested even-frequency channel match
     (``sector_selection = "none"``, ``eigenvalue_selection =
     "not-converged"``), with ``gap_w`` a computed eigenvector not certified
-    for the channel. None of these ``gap_w`` is the channel's eigenvector.
+    for the channel; this includes an exactly zero kernel whose channel has
+    no states or whose run tracks a seed. None of these ``gap_w`` is the
+    channel's eigenvector.
     A converged iteration reports the SIGNED Rayleigh eigenvalue of its
     iterate. Without an ``[eliashberg] spectral_shift`` the iteration runs
     with ``spectral_shift = "auto"`` (``"none"`` keeps it unshifted).
@@ -2939,7 +2945,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 eigenvalues_all, vecs_all, eigenvalue_match, sector_selection = \
                     _reorder_eigenpairs_by_parity_dynamic(
                         eigenvalues_all, vecs_all, gap_shape, pairing_type,
-                        ir_axis=axF if use_ir else None, nmat=nmat)
+                        ir_axis=axF if use_ir else None, nmat=nmat,
+                        null_operator=info.get("null_operator", False))
                 eigenvalue = eigenvalues_all[0]
                 sigma_flat = vecs_all[:, 0]
             # The criterion _solve_leading actually used (issue #202 review:
@@ -3084,6 +3091,14 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                             retry_note if not eigenvalue_note
                             else eigenvalue_note + "\n" + retry_note)
 
+    # The full-space null-operator vectors are random placeholders. One
+    # can have majority channel weight by chance, but cannot identify a
+    # branch by its overlap with the seed. A projected zero is different:
+    # its entire space belongs to the requested channel.
+    if seed_orders and eigenvalue_selection == "null-operator":
+        eigenvalue_match = np.zeros(len(eigenvalues_all), dtype=bool)
+        sector_selection = "none"
+
     no_channel_pair = False
     if (solver_mode != "iteration" and sector_selection == "none"
             and np.isfinite(float(np.real(eigenvalue)))):
@@ -3093,15 +3108,25 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         no_channel_pair = True
         eigenvalue = complex(np.nan, np.nan)
         eigen_converged = False
-        logger.warning(
-            "%s: no computed eigenpair passed the '%s' channel match "
-            "(more than half the weight in the channel). No "
-            "channel-certified leading eigenvalue is reported "
-            "(NaN, eigen_converged = false). Increase num_eigenvalues%s "
-            "or check the kernel's symmetries.",
-            logger_label, pairing_type,
-            " or move sigma_shift near the channel's eigenvalue"
-            if str(eigenvalue_method).startswith("shift-invert") else "")
+        if eigenvalue_selection == "null-operator":
+            logger.warning(
+                "%s: the kernel is exactly zero, so its eigenvectors are "
+                "arbitrary placeholders: %s (NaN, eigen_converged = false).",
+                logger_label,
+                "the seed eigenvector has no branch to track" if seed_orders
+                else "none of them belongs to the '{}' channel, which may "
+                     "have no states on this k mesh and orbital set".format(
+                         pairing_type))
+        else:
+            logger.warning(
+                "%s: no computed eigenpair passed the '%s' channel match "
+                "(more than half the weight in the channel). No "
+                "channel-certified leading eigenvalue is reported "
+                "(NaN, eigen_converged = false). Increase num_eigenvalues%s "
+                "or check the kernel's symmetries.",
+                logger_label, pairing_type,
+                " or move sigma_shift near the channel's eigenvalue"
+                if str(eigenvalue_method).startswith("shift-invert") else "")
     if (seed_orders and solver_mode != "iteration" and not no_channel_pair
             and np.isfinite(float(np.real(eigenvalue)))):
         # a seeded shift-invert run: the seed picked the reported eigenpair,

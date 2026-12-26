@@ -1175,7 +1175,7 @@ class TestSecondaryRetryFailure(_FlexFixture):
 
 class TestNullOperatorLabel(_FlexFixture):
     """An exactly zero spin-orbital dynamic kernel (ARPACK error -9 confirmed
-    by independent probes) reports lambda = 0, converged, with
+    on independent random vectors) reports lambda = 0, converged, with
     eigenvalue_selection = "null-operator", above the dense limit."""
 
     def test_zero_kernel(self):
