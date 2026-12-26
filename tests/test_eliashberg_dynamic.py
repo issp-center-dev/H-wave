@@ -2582,6 +2582,86 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
             return 0.9 * cu * w + 0.9 * cw * u + 0.001 * rest
         return matvec
 
+    def test_leading_conjugate_pair_and_seed_tracking(self):
+        # Issue #293: put the negative-imaginary partner first by just
+        # round-off in Re(lambda). The seed also favours that partner.
+        basis = _orthonormal_in_sector(self.SHAPE, self.CHANNEL, 3, 112)
+        vals = [0.6 - 0.2j, (0.6 - 1e-14) + 0.2j, 0.1]
+        matvec = _diagonal_kernel(basis, vals, rest_scale=0.02)
+        seed = basis[0] + 0.02 * basis[1] + 0.01 * basis[2]
+        for method in ("arnoldi", "shift-invert-gmres"):
+            eli = {"solver_mode": "eigenvalue", "eigenvalue_method": method,
+                   "num_eigenvalues": 2}
+            if method != "arnoldi":
+                eli["sigma_shift"] = 0.55
+            for start in (None, seed):
+                with self.subTest(method=method, seeded=start is not None):
+                    lam, gap, ev, match, note = self._run(matvec, eli, seed_vec=start)[:5]
+                    tracked = start is not None and method != "arnoldi"
+                    first = 0 if tracked else 1
+                    self.assertTrue(all(match))
+                    # the scalar is the largest real part, not the real
+                    # part of the partner listed first
+                    self.assertEqual(lam, ev[0].real if tracked
+                                     else max(ev.real))
+                    np.testing.assert_allclose(ev, [vals[first], vals[1 - first]],
+                                               rtol=0, atol=1e-12)
+                    self.assertGreater(abs(np.vdot(basis[first], gap)), 0.999999)
+                    self.assertEqual("complex-conjugate pair" in (note or ""), not tracked)
+
+    def test_scalar_is_the_largest_real_part_of_the_pair(self):
+        # A difference far above round-off of the solve but inside the
+        # pair tolerance shows which member the scalar comes from.
+        vals = [0.6 - 0.2j, 0.6 * (1 - 5e-13) + 0.2j, 0.1]
+        basis = _orthonormal_in_sector(self.SHAPE, self.CHANNEL, 3, 112)
+        lam, gap, ev = self._run(
+            _diagonal_kernel(basis, vals, rest_scale=0.02),
+            {"solver_mode": "eigenvalue", "num_eigenvalues": 2})[:3]
+        self.assertGreater(ev[0].imag, 0)
+        self.assertGreater(ev[1].real, ev[0].real)
+        self.assertEqual(lam, ev[1].real)
+        self.assertGreater(abs(np.vdot(basis[1], gap)), 0.999999)
+
+    def test_pair_beyond_round_off_keeps_the_order_and_says_so(self):
+        basis = _orthonormal_in_sector(self.SHAPE, self.CHANNEL, 3, 112)
+        for delta, noted in ((1e-10, True), (1e-6, False)):
+            with self.subTest(delta=delta):
+                vals = [0.6 - 0.2j, 0.6 - delta + 0.2j, 0.1]
+                with _capture_dynamic_warnings() as records:
+                    lam, gap, ev, _, note = self._run(
+                        _diagonal_kernel(basis, vals, rest_scale=0.02),
+                        {"solver_mode": "eigenvalue", "num_eigenvalues": 2})[:5]
+                self.assertEqual(any("order is kept" in r.getMessage() for r in records), noted)
+                self.assertLess(ev[0].imag, 0)
+                self.assertEqual(lam, ev[0].real)
+                self.assertGreater(abs(np.vdot(basis[0], gap)), 0.999999)
+                self.assertEqual("order is kept" in (note or ""), noted)
+
+    def test_only_an_isolated_channel_conjugate_pair_breaks_the_tie(self):
+        from hwave.solver.eliashberg import dynamic as ed
+        a = 0.5 - 0.1j
+        b = a.conjugate()
+        for scale in (1.0, 1e-100):
+            def pair(values, match):
+                return ed._leading_conjugate_pair(scale * np.array(values), match)
+
+            self.assertTrue(pair([a, b, 0.4], [True, True, True]))
+            self.assertTrue(pair([a, b, 1e15], [True, True, False]))
+            self.assertFalse(pair([a], [True]))
+            self.assertFalse(pair([a, b], [True, False]))
+            self.assertFalse(pair([a, b - 1e-7], [True, True]))
+            self.assertFalse(pair([a, b - 1e-10], [True, True]))
+            self.assertTrue(ed._leading_conjugate_pair(
+                scale * np.array([a, b - 1e-10]), [True, True],
+                rtol=ed._CONJUGATE_PAIR_LOOSE_RTOL))
+            self.assertFalse(pair([a, b + 0.01j], [True, True]))
+            # the tolerance is relative to the modulus, not to each part
+            self.assertTrue(pair([1e-14 - 1j, -1e-14 + 1j], [True, True]))
+            self.assertTrue(pair([0.6 - 1e-5j, 0.6 + (1e-5 + 1e-15) * 1j], [True, True]))
+            self.assertFalse(pair([0.6 - 1e-5j, 0.6 + 1.001e-5j], [True, True]))
+            self.assertFalse(pair([0.5 - 1e-15j, 0.5 + 1e-15j], [True, True]))
+            self.assertFalse(pair([a, b, a], [True, True, True]))
+
     def test_projected_solve_independent_of_num_eigenvalues(self):
         # Reproducing test for issue #202 (fix round 1): on a channel-conserving
         # kernel with larger-real opposite-sector modes, a short and a long

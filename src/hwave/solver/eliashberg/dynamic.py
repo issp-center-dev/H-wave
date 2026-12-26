@@ -422,6 +422,33 @@ def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
     return vals[idx], vecs[:, idx], match[idx], "channel"
 
 
+#: relative tolerance at which two eigenvalues are one conjugate pair: the
+#: round-off of an exact solve
+_CONJUGATE_PAIR_RTOL = 1e-12
+#: looser level, a few times the residual of an iterative solve (tol = 1e-9):
+#: a pair that matches only here is reported but not reordered
+_CONJUGATE_PAIR_LOOSE_RTOL = 1e-8
+
+
+def _leading_conjugate_pair(vals, match, rtol=_CONJUGATE_PAIR_RTOL):
+    """Are the first two channel matches an isolated conjugate pair (#293)?
+
+    The matches come first, ordered by decreasing real part. The tolerance
+    is relative to the modulus of the pair, the scale of its round-off, and
+    does not depend on the rest of the spectrum. Leave nearly real modes and
+    ties involving a third channel state in solver order.
+    """
+    if match is None or len(match) < 2 or not (match[0] and match[1]):
+        return False
+    a, b = vals[:2]
+    scale = max(abs(a), abs(b))
+    if not np.isfinite(scale) or min(abs(a.imag), abs(b.imag)) <= 1e-8 * scale:
+        return False
+    return (abs(a.real - b.real) <= rtol * scale
+            and abs(a.imag + b.imag) <= rtol * scale
+            and (len(match) == 2 or not match[2] or b.real - vals[2].real > rtol * scale))
+
+
 def _channel_projection_is_valid(channel_leakage, parity_leakage_tol):
     """Whether the channel's even-frequency sector may be projected onto.
 
@@ -3140,7 +3167,33 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # "shift-invert", "null-operator", ...), never a solve label next to
         # a NaN
         eigenvalue_selection = "not-converged"
+    # The reported value is the largest real part, whichever member of a
+    # conjugate pair is listed first below.
     lam = float(np.real(eigenvalue))
+    # Break the tie only in the final listing, after any retry. Seeded
+    # shift-invert selects by overlap and may deliberately track either gap.
+    pair_note = None
+    if (solver_mode != "iteration" and eigen_converged and np.isfinite(lam)
+            and not seed_orders):
+        if _leading_conjugate_pair(eigenvalues_all, eigenvalue_match):
+            if eigenvalue.imag < 0:
+                # Both match flags are true. Only the selected vector is kept.
+                eigenvalues_all[[0, 1]] = eigenvalues_all[[1, 0]]
+                sigma_flat = vecs_all[:, 1]
+            pair_note = ("The leading channel eigenvalues form a complex-conjugate "
+                         "pair to numerical precision. The gap corresponds to the "
+                         "member with positive imaginary part, listed first.")
+        elif _leading_conjugate_pair(eigenvalues_all, eigenvalue_match,
+                                     rtol=_CONJUGATE_PAIR_LOOSE_RTOL):
+            pair_note = ("The leading channel eigenvalues look like a complex-"
+                         "conjugate pair. They agree within {:g} (relative) "
+                         "but not within {:g}. Their order is kept, so round-off may "
+                         "decide which member's gap is written.".format(
+                             _CONJUGATE_PAIR_LOOSE_RTOL, _CONJUGATE_PAIR_RTOL))
+    if pair_note is not None:
+        logger.warning("%s: %s", logger_label, pair_note)
+        eigenvalue_note = (pair_note if not eigenvalue_note
+                           else eigenvalue_note + "\n" + pair_note)
     if solver_mode != "iteration" and not np.isfinite(lam):
         # the eigenvalue solver's largest-real-part solve failed on an
         # operator too large for the dense fallback (eliashberg.eigen._solve_leading)
