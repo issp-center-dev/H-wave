@@ -579,6 +579,36 @@ def _require_vertex_in_pair_space(sc_matrices, ps, where):
                     _CHI_FULL_HINT))
 
 
+#: relative difference up to which the two spins of a spin-diagonal chi0q
+#: archive are averaged into the spin-free bubble of a non-spin-orbital run
+_CHI0Q_SPIN_RTOL = 1.0e-6
+
+_CHI0Q_SPIN_REMEDY = (
+    "If the spin dependence is a residual of a UHFk run, converge that run "
+    "further (larger EPS) or start it from a spin-symmetric state, and run RPA "
+    "again; or use chi0q_mode = 'calc', which accepts a band spin-independent "
+    "within [eliashberg] spin_free_tol. A state polarized by a Zeeman field "
+    "needs a spin-orbital input ([mode] enable_spin_orbital = true) with "
+    "chi0q_mode = 'calc' or 'flex'.")
+
+
+def _spin_average_chi0q(chi0q, file_name):
+    """The spin-free chi0q of a spin-diagonal archive (leading spin axis),
+    refused when the two spins differ by more than round-off."""
+    scale = np.abs(chi0q).max()
+    diff = np.abs(chi0q[0] - chi0q[1]).max()
+    if not diff <= _CHI0Q_SPIN_RTOL * scale:
+        raise ValueError(
+            "chi0q file '{}' holds a different bubble for each spin (largest "
+            "difference {:.3e}, largest element {:.3e}): the RPA run that "
+            "wrote it had a spin-dependent band. hwave_sc without spin-orbital "
+            "mode needs a spin-independent chi0q. {}".format(
+                file_name, diff, scale, _CHI0Q_SPIN_REMEDY))
+    logger.info("chi0q file '{}': averaging the two spins (largest difference "
+                "{:.3e}, largest element {:.3e})".format(file_name, diff, scale))
+    return 0.5 * (chi0q[0] + chi0q[1])
+
+
 def _load_chi0q(input_dict, norb=None, so_run=None):
     """Load chi0q from NPZ file produced by H-wave RPA solver.
 
@@ -595,7 +625,8 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
     Returns
     -------
     chi0q : ndarray
-        Bare susceptibility array.
+        Bare susceptibility array. Outside spin-orbital mode a spin-diagonal
+        archive is averaged over the spin (:func:`_spin_average_chi0q`).
     static_index : int
         Position of the zero bosonic frequency along the frequency axis
         (determined from the freq_index metadata).
@@ -755,6 +786,17 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
         elif (chi0q.ndim == 7 and chi0q.shape[0] == 2
                 and tuple(chi0q.shape[2:]) == (nv, no, no, no, no)):
             _qax = 2
+        elif (not enable_spin_orbital and chi0q.ndim in (4, 6)
+                and tuple(chi0q.shape[1:])
+                == (nv,) + (2 * no,) * (chi0q.ndim - 2)):
+            raise ValueError(
+                "chi0q file '{}': shape {} runs over {} orbitals, twice the "
+                "norb = {} of this run. Either the band of the RPA run that "
+                "wrote it mixes the two spins, or the file comes from a "
+                "reduced FLEX run or from a system with more orbitals. "
+                "hwave_sc without spin-orbital mode needs a spin-independent "
+                "chi0q over norb orbitals. {}".format(
+                    file_name, chi0q.shape, 2 * no, no, _CHI0Q_SPIN_REMEDY))
         else:
             raise ValueError(
                 "chi0q file '{}': shape {} matches no supported layout "
@@ -874,6 +916,8 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
     if static_index is not None and static_index != nfreq // 2:
         logger.info("static (zero bosonic frequency) slice at index {} "
                     "of {}".format(static_index, nfreq))
+    if not enable_spin_orbital and chi0q.ndim in (5, 7) and chi0q.shape[0] == 2:
+        chi0q = _spin_average_chi0q(chi0q, file_name)
     if so_run is not None:
         return chi0q, static_index, so_info
     return chi0q, static_index
@@ -2806,7 +2850,10 @@ def _convert_chi0q_to_ref_format(chi0q, norb, Nx, Ny, Nz):
         chi0q_3d = chi0q.reshape(nf, Nx, Ny, Nz, norb, norb)
         chi0q_ref = chi0q_3d.transpose(4, 5, 1, 2, 3, 0)
     elif chi0q.ndim == 6:
-        if chi0q.shape[0] == norb and chi0q.shape[1] == norb:
+        # same order as _load_chi0q: a raw array with nmat == nvol == norb
+        # also starts with (norb, norb)
+        raw = chi0q.shape[1:] == (Nx * Ny * Nz,) + (norb,) * 4
+        if not raw and chi0q.shape[0] == norb and chi0q.shape[1] == norb:
             # Already in ref format (norb, norb, Nx, Ny, Nz, nmat)
             chi0q_ref = chi0q
         else:

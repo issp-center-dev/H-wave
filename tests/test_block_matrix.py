@@ -27,6 +27,25 @@ class TestRPABlockSolveDenseChi0q(unittest.TestCase):
         stub.lattice.nvol = nvol
         return stub
 
+    def test_connectivity_is_independent_of_energy_units(self):
+        # chi0 and W have inverse units. A tiny cross-block entry of
+        # either can give a finite contribution to chi0 W.
+        stub = self._make_stub(nvol=1)
+        eye = np.eye(2, dtype=complex)
+        flip = eye[::-1] / 4
+        for scale, bare, vertex in ((2.**-45, eye, flip),
+                                    (2.**45, eye + flip, eye / 4)):
+            with self.subTest(scale=scale):
+                ref = np.linalg.solve(eye + bare @ vertex, bare)
+                got = stub._solve_rpa(bare[None, None] / scale, vertex[None] * scale)
+                np.testing.assert_allclose(scale * got[0, 0], ref, rtol=1.e-14)
+
+    def test_lower_triangle_entry_connects_two_indices(self):
+        stub = self._make_stub(nvol=1)
+        ham = np.eye(2, dtype=complex)
+        ham[1, 0] = 2.**-60
+        self.assertIsNone(stub._find_block_diagonal(ham[None]))
+
     def test_block_ham_dense_chi0q_matches_full(self):
         import hwave.solver.rpa as rpa_module
         nmat, nvol, ndx = 3, 1, 4
@@ -359,6 +378,19 @@ class TestRPAEighBlockDecomposition(unittest.TestCase):
         stub.lattice = LatticeStub()
         stub.lattice.nvol = nvol
         return stub
+
+    def test_tiny_imaginary_band_coupling_is_retained(self):
+        # An orbital hybridization must survive the band decomposition
+        # even below the old absolute threshold of 1e-12.
+        from types import SimpleNamespace
+        stub = self._make_rpa_stub(nvol=1)
+        stub.ns, stub.norb = 2, 2
+        stub.ham_info = SimpleNamespace(ham_extern_q=None)
+        scale = 2.**-45
+        band = np.array([[0., 1.j], [-1.j, 0.]]) * scale
+        stub._calc_epsilon_k({"trans_mod": np.kron(np.eye(2), band)[None]})
+        self.assertEqual(stub.spin_mode, "spin-free")
+        np.testing.assert_allclose(stub.H0_eigenvalue.ravel() / scale, [-1., 1.])
 
     def test_eigh_block_diagonal_matches_full(self):
         """Block-diagonal eigh should produce same eigenvalues as full eigh.

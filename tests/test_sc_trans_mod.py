@@ -1156,7 +1156,7 @@ class TestUHFkLayout(unittest.TestCase):
 _RAND_NX = 4
 
 
-def _run_random_uhfk(d):
+def _run_random_uhfk(d, eps=6):
     import hwave.qlms as qlms
     with open(os.path.join(d, "geom.dat"), "w") as f:
         f.write("1.0 0.0 0.0\n0.0 1.0 0.0\n0.0 0.0 1.0\n1\n0.0 0.0 0.0\n")
@@ -1172,7 +1172,7 @@ def _run_random_uhfk(d):
     qlms.run(input_dict={
         "log": {"print_level": 0},
         "mode": {"mode": "UHFk",
-                 "param": {"Ncond": 12, "IterationMax": 2000, "EPS": 6,
+                 "param": {"Ncond": 12, "IterationMax": 2000, "EPS": eps,
                            "Mix": 0.5, "RndSeed": 1, "T": 0.1,
                            "CellShape": [_RAND_NX, _RAND_NX, 1],
                            "SubShape": [1, 1, 1]}},
@@ -1248,6 +1248,62 @@ class TestSpinFreeTol(unittest.TestCase):
         self.assertEqual(sc_io._read_spin_free_tol({}), sc_band.SPIN_FREE_ATOL)
         self.assertEqual(sc_io._read_spin_free_tol({"SPIN_FREE_TOL": 2e-3}),
                          2e-3)
+
+
+class TestLoadedChi0qSpinResidual(unittest.TestCase):
+    """RPA general chi0q -> hwave_sc chi0q_mode = "load" on a band that is
+    spin-independent only to round-off."""
+
+    def _chi0q_and_lambda(self, d, name, trans_mod):
+        import hwave.qlms as qlms
+        np.savez(os.path.join(d, name + ".npz"), trans_mod=trans_mod)
+        out = os.path.join(d, name)
+        extra = {"trans_mod": name + ".npz"}
+        rpa_in = _input(d, out, coulomb_inter=False, extra_file=extra)
+        rpa_in["mode"]["calc_scheme"] = "general"
+        rpa_in["file"]["output"]["chi0q"] = "chi0q"
+        del rpa_in["eliashberg"]
+        qlms.run(input_dict=rpa_in)
+        with np.load(os.path.join(out, "chi0q.npz")) as f:
+            shape = f["chi0q"].shape
+        return shape, _leading(_run(_input(d, out, chi0q_mode="load",
+                                           coulomb_inter=False, extra_file=extra)))
+
+    def test_residual_spin_dependence(self):
+        h = _nematic_hr(1)
+        with tempfile.TemporaryDirectory() as d:
+            _write_model(d, 1, inter=False)
+            shape, ref = self._chi0q_and_lambda(d, "clean", _trans_mod_from_hr(h))
+            self.assertEqual(shape, (NMAT, NX * NY) + (1,) * 4)
+            # A spin dependence within hwave_sc's limit for the band (1e-10) is
+            # below 1e-8 T (T = 0.1) in RPA, so the archive is spin-free.
+            for name, split, mix in (("split", 7e-11, 0.0),
+                                     ("mixing", 0.0, 7e-11)):
+                with self.subTest(name=name):
+                    hd = h.copy()
+                    hd[0, 0, 0, 0] += split
+                    got_shape, got = self._chi0q_and_lambda(
+                        d, name, _trans_mod_from_hr(h, hd, np.array([[mix]])))
+                    self.assertEqual(got_shape, shape)
+                    self.assertAlmostEqual(got, ref, delta=1e-9)
+
+    def test_random_start_uhfk_band(self):
+        with tempfile.TemporaryDirectory() as d:
+            inter, tm_path = _run_random_uhfk(d, eps=12)
+            tm = np.load(tm_path)["trans_mod"]
+            residual = max(np.abs(tm[:, 0, 1]).max(),
+                           np.abs(tm[:, 0, 0] - tm[:, 1, 1]).max())
+            self.assertGreater(residual, 0.0)      # not exactly symmetric
+            import hwave.qlms as qlms
+            rpa_in = _random_sc_input(d, inter, tm_path)
+            rpa_in["mode"]["calc_scheme"] = "general"
+            rpa_in["file"]["output"]["chi0q"] = "chi0q"
+            del rpa_in["eliashberg"]
+            qlms.run(input_dict=rpa_in)
+            load, calc = (_leading(_run(_random_sc_input(
+                d, inter, tm_path, {"chi0q_mode": mode, "chi0q_tensor": "general"})))
+                for mode in ("load", "calc"))
+        self.assertAlmostEqual(load, calc, delta=1e-9)
 
 
 class TestBandGuards(unittest.TestCase):

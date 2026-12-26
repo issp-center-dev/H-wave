@@ -329,10 +329,11 @@ H-wave therefore does not assume a block structure but detects it numerically,
 from the connectivity of **both** the interaction matrix and the bare
 susceptibility.
 
-1. Sum the absolute values of the interaction Hamiltonian over all k-points,
-   and those of the bare susceptibility over momentum and frequency, to
-   obtain a connectivity pattern matrix.
-2. Build an adjacency graph from non-zero off-diagonal entries (threshold: :math:`10^{-12}`).
+1. For each pair of indices, check whether the interaction is nonzero at
+   any momentum or the bare susceptibility is nonzero at any momentum and
+   frequency.
+2. Join the indices if either direction has a nonzero entry. Even a small
+   interaction can matter when the susceptibility is large, and vice versa.
 3. Find connected components via label propagation (union-find algorithm).
 
 If the matrix decomposes into :math:`m` blocks of sizes :math:`n_1, n_2, \ldots, n_m`,
@@ -340,7 +341,26 @@ the computational cost of solving the RPA equation is reduced from
 :math:`O(N^3)` to :math:`O(n_1^3 + n_2^3 + \cdots + n_m^3)`,
 where :math:`N = n_1 + n_2 + \cdots + n_m`.
 
-This optimization is applied automatically and is transparent to the user.
+The one-body Hamiltonian is split into orbital blocks by the same
+exact-zero rule before diagonalization. The spin structure of a band given
+with spin indices (``trans_mod``, ``green_init`` or a spin-resolved
+``Transfer``) is judged on the scale of the temperature: the two spins are
+separated if no spin-mixing element exceeds :math:`10^{-8}\,T`, and one spin
+block is used for both if the diagonal blocks also agree within
+:math:`10^{-8}\,T`. The result therefore does not depend on a common energy
+offset of the band and the chemical potential, or on the energy unit. A larger
+spin dependence is kept, and ``chi0q`` is then saved with its spin blocks. If
+it is still below :math:`10^{-4}\,T`, a warning is printed, because it is
+probably the convergence residual of a UHFk run; converge that run further
+(larger ``EPS``), or start it from a spin-symmetric state. FLEX without
+spin-orbital mode uses the same rule for a band from ``trans_mod`` or
+``green_init``; ``calc_scheme = "general"`` accepts only a spin-independent
+one and ``"reduced"`` refuses a spin-mixing one. FLEX treats a spin-resolved
+``Transfer`` as described with that input file. With
+``flex_hartree_fock = true``, ``trans_mod`` and ``green_init`` are only the
+starting point and are checked separately and more strictly. A
+``Transfer`` without spin indices combined with an ``Extern`` field always
+keeps the two spins separate.
 
 
 Transverse susceptibility (ladder diagram)

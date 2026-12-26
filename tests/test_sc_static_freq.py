@@ -347,6 +347,53 @@ class TestLoadChi0qStaticIndex(unittest.TestCase):
             cell_shape=(4, 1, 1), norb=2)
         self.assertEqual(static_index, 2)
 
+    def test_spin_structure_of_the_archive(self):
+        # Outside spin-orbital mode: spins equal to round-off are averaged,
+        # different spins and spin-mixing (2 * norb) layouts are refused.
+        rng = np.random.default_rng(0)
+
+        def load(chi0q):
+            with tempfile.TemporaryDirectory() as tmp:
+                np.savez(os.path.join(tmp, "chi0q.npz"), chi0q=chi0q,
+                         index_convention="spin_block", nmat=8,
+                         freq_index=np.arange(2, 7),
+                         momentum_convention="e_plus_ikR")
+                return _load_chi0q(
+                    {"mode": {"param": {"Nmat": 8, "CellShape": [4, 1, 1]}},
+                     "file": {"output": {"path_to_output": tmp}}}, norb=2)
+        for naxes in (2, 4):
+            with self.subTest(naxes=naxes):
+                one = rng.random((5, 4) + (2,) * naxes) + 0j
+                got, static_index = load(np.stack([one, one * (1 + 1e-8)]))
+                self.assertEqual(static_index, 2)
+                np.testing.assert_allclose(got, one * (1 + 5e-9), rtol=1e-14)
+                bad = np.array(one)
+                bad[2, 1] *= 1 + 1e-4
+                with self.assertRaisesRegex(ValueError, "different bubble for each spin"):
+                    load(np.stack([one, bad]))
+                with self.assertRaisesRegex(ValueError, "twice the norb = 2"):
+                    load(np.ones((5, 4) + (4,) * naxes, complex))
+
+    def test_general_layout_with_equal_axis_lengths(self):
+        # nmat == nvol == norb: the raw array also starts with (norb, norb).
+        from hwave.solver.eliashberg.io import _convert_chi0q_to_ref_format
+        rng = np.random.default_rng(1)
+        raw = rng.random((2,) * 6) + 0j
+        expected = raw.reshape(2, 2, 1, 1, 2, 2, 2, 2).transpose(4, 5, 6, 7, 1, 2, 3, 0)
+        ref = rng.random((2, 2, 2, 1, 1, 2)) + 0j
+        for name, stored, want in (("raw", raw, expected),
+                                   ("averaged", np.stack([raw, raw]), expected),
+                                   ("reference", ref, ref)):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                np.savez(os.path.join(tmp, "chi0q.npz"), chi0q=stored, nmat=2,
+                         index_convention="spin_block", freq_index=np.arange(2),
+                         momentum_convention="e_plus_ikR")
+                got, _ = _load_chi0q(
+                    {"mode": {"param": {"Nmat": 2, "CellShape": [2, 1, 1]}},
+                     "file": {"output": {"path_to_output": tmp}}}, norb=2)
+                np.testing.assert_array_equal(
+                    _convert_chi0q_to_ref_format(got, 2, 2, 1, 1), want)
+
     def test_metadata_less_spin_diagonal_5d_full_grid_accepted(self):
         # metadata-less spin-diagonal file whose frequency axis (8) IS the
         # configured full grid: accepted (delegated center).  Reading the

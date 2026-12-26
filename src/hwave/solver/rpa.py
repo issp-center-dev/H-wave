@@ -497,6 +497,13 @@ def _validate_chi0q_provenance(meta, nfreq, source):
 # apart. Bump the value if the endpoint treatment ever changes again.
 TAIL_ENDPOINT_CONVENTION = "branch_mean_v1"
 
+# Spin structure of H0(k), in units of the temperature: a splitting or a
+# mixing up to SPIN_REDUNDANT_RTOL * T is dropped (its effect on chi0q is of
+# that relative order); a larger one below SPIN_NOISE_RTOL * T is kept, with
+# a warning that it looks like a convergence residual.
+SPIN_REDUNDANT_RTOL = 1.0e-8
+SPIN_NOISE_RTOL = 1.0e-4
+
 
 def _to_bubble_pair_convention(ham):
     """Intra-pair transpose taking the interaction tensor from the
@@ -4261,29 +4268,52 @@ class RPA:
             norb = self.norb
 
             Htmp = H0.reshape(nvol,ns,norb,ns,norb)
-            # a solver whose spin-orbital path is the spinful one throughout
+            # Discard spin blocks only when they are redundant on the scale
+            # of the temperature: a tolerance relative to H0 changes with
+            # the energy origin, and an absolute one can hide a field large
+            # compared with T. A converged UHFk band is spin-independent
+            # only to its residual, so exact equality would be too strict.
+            # A solver whose spin-orbital path is the spinful one throughout
             # (FLEX, #83) keeps the full nd x nd form even when H0 happens to
             # be spin-diagonal
             if getattr(self, "_keep_spinful", False):
                 logger.debug("H is treated as spinful")
                 H0 = H0.reshape(1,*H0.shape)
                 self.spin_mode = "spinful"
-            elif np.allclose(Htmp[:,0,:,1,:], 0) and np.allclose(Htmp[:,1,:,0,:], 0):
-                if np.allclose(Htmp[:,0,:,0,:], Htmp[:,1,:,1,:]):
-                    logger.info("H is spin-free")
-                    H0 = Htmp[:,0,:,0,:].reshape(1,nvol,norb,norb)
-                    self.spin_mode = "spin-free"
-                else:
-                    logger.info("H is spin-diagnoal")
+            else:
+                # NaN would pass every comparison below as "redundant"
+                if not np.all(np.isfinite(Htmp)):
+                    raise ValueError("the one-body band has non-finite elements")
+                T = getattr(self, "T", 0.0)
+                mix = max(np.abs(Htmp[:, 0, :, 1, :]).max(),
+                          np.abs(Htmp[:, 1, :, 0, :]).max())
+                split = np.abs(Htmp[:, 0, :, 0, :] - Htmp[:, 1, :, 1, :]).max()
+                if mix > SPIN_REDUNDANT_RTOL * T:
+                    logger.debug("H is spinful")
+                    H0 = H0.reshape(1,*H0.shape)
+                    self.spin_mode = "spinful"
+                elif split > SPIN_REDUNDANT_RTOL * T:
+                    logger.info("H is spin-diagonal")
                     Hnew = np.zeros((2,nvol,norb,norb), dtype=np.complex128)
                     Hnew[0] = Htmp[:,0,:,0,:]
                     Hnew[1] = Htmp[:,1,:,1,:]
                     H0 = Hnew
                     self.spin_mode = "spin-diag"
-            else:
-                logger.debug("H is spinful")
-                H0 = H0.reshape(1,*H0.shape)
-                self.spin_mode = "spinful"
+                else:
+                    logger.info("H is spin-free")
+                    H0 = Htmp[:,0,:,0,:].reshape(1,nvol,norb,norb)
+                    self.spin_mode = "spin-free"
+                if (self.spin_mode != "spin-free"
+                        and max(mix, split) < SPIN_NOISE_RTOL * T):
+                    logger.warning(
+                        "The one-body band depends on spin only weakly (spin "
+                        "splitting {:.3e}, spin mixing {:.3e}, T = {:g}), but "
+                        "it is treated as {}: chi0q keeps the spin blocks, "
+                        "and a solver that needs a spin-independent band "
+                        "may refuse it. If this is a residual of a UHFk run, "
+                        "converge that run further (larger EPS) or start it "
+                        "from a spin-symmetric state.".format(
+                            split, mix, T, self.spin_mode))
 
         else:
             # H0(k) = T_{ab}(k) x 1_{ss'} + h Sz_{ss'} H_{ab}(k)
@@ -4300,7 +4330,7 @@ class RPA:
                 Hnew[1] = H0 - H1
                 H0 = Hnew
                 self.spin_mode = "spin-diag"
-                logger.info("H is spin-diagnoal")
+                logger.info("H is spin-diagonal")
             else:
                 logger.debug("H is spin-free")
                 H0 = H0.reshape(1,*H0.shape)
@@ -5367,16 +5397,16 @@ class RPA:
         # bands with a spin-diagonal interaction), 1 + chi0 ham acquires
         # off-block entries and the per-block solve is wrong. Detecting from
         # ham alone would miss this, so include chi0q's connectivity.
-        # (The sum over (nmat, nvol) is O(nmat*nvol*ndx^2), cheaper than the
+        # (Reducing over (nmat, nvol) is O(nmat*nvol*ndx^2), cheaper than the
         #  O(nmat*nvol*ndx^3) solve. We reduce chi0q to its (ndx, ndx)
         #  connectivity first to avoid materializing a large concatenated
         #  array.)
         # Block detection is pure-python graph analysis on a small (ndx, ndx)
         # connectivity matrix, so bring the reduced connectivity to the host.
         conn_stack = _bk.to_host(xp.stack([
-            xp.sum(xp.abs(ham_2d), axis=0),
-            xp.sum(xp.abs(chi0q_2d), axis=(0, 1)),
-        ]))  # (2, ndx, ndx); _find_block_diagonal sums |.| over axis 0
+            xp.any(ham_2d != 0, axis=0),
+            xp.any(chi0q_2d != 0, axis=(0, 1)),
+        ]))  # (2, ndx, ndx); either matrix can connect two indices
         blocks = self._find_block_diagonal(conn_stack)
 
         # Determine thread-parallel chunking for frequency axis
@@ -5487,12 +5517,12 @@ class RPA:
         return sol
 
     def _find_block_diagonal(self, ham_2d):
-        """Detect block-diagonal structure from the interaction Hamiltonian.
+        """Detect independent blocks of a band or RPA solve.
 
         Parameters
         ----------
         ham_2d : ndarray, shape (nvol, ndx, ndx)
-            Interaction Hamiltonian reshaped to 2D matrices.
+            Band matrices or the connectivity of the interaction and bubble.
 
         Returns
         -------
@@ -5504,12 +5534,11 @@ class RPA:
         if ndx <= 1:
             return None
 
-        # Sum absolute values over nvol to get connectivity pattern
-        connectivity = np.sum(np.abs(ham_2d), axis=0)
-
-        # Build adjacency from non-zero off-diagonal entries
-        threshold = 1.0e-12
-        adj = (np.abs(connectivity) > threshold) | (np.abs(connectivity.T) > threshold)
+        # A block split drops every cross-block element. Only exact
+        # zeros permit that: the band, interaction and bubble even have
+        # different units. Check both directions for nonsymmetric inputs.
+        connected = np.any(ham_2d, axis=0)
+        adj = connected | connected.T
 
         # Union-Find with path halving for connected components
         parent = list(range(ndx))

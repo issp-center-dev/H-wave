@@ -144,11 +144,11 @@ def _checked_band(solver, green_info, sources, spin_free_tol=SPIN_FREE_ATOL,
 
     The assembly is RPA's own ``_calc_epsilon_k`` (trans_mod, or T +
     Sigma_HF[green_init], plus coeff_extern * Extern), run with the solver's
-    ``_keep_spinful`` switch so the two spin blocks stay uncollapsed (RPA's
-    own collapse is a RELATIVE ``np.allclose`` test, which a large common
-    offset defeats), and stopped before the eigendecomposition. The pass is
-    transactional: ``green_info`` is copied and every Hamiltonian array the
-    assembly can modify is restored afterwards.
+    ``_keep_spinful`` switch so both spin blocks are available even for
+    an exactly spin-independent band, and stopped before the
+    eigendecomposition. The pass is transactional: ``green_info`` is
+    copied and every Hamiltonian array the assembly can modify is
+    restored afterwards.
 
     The checked H0 must be finite and Hermitian (:data:`HERMITIAN_ATOL`).
     Its up-up and down-down blocks are compared and its spin-mixing blocks
