@@ -1592,6 +1592,15 @@ qualifies, so a reported eigenvalue does not imply a pure state.
    in the channel, and ``NaN`` otherwise. Inspect the weights to see how
    pure that state is.
 
+   **Leading complex-conjugate pair (issue #293).** In a dynamic singlet
+   or triplet solve, the two leading channel matches can form a non-real
+   conjugate pair with equal real parts to numerical precision. If both
+   are listed and no third channel state shares the tie, the solver lists
+   the member with positive imaginary part first and writes its gap.
+   The scalar result remains the real part. A warning and a comment in the
+   eigenvalue file identify this convention. Seeded shift-invert still
+   follows the branch with the largest overlap with the seed.
+
 .. warning::
 
    **Recompute earlier dynamic triplet results.** Versions that selected

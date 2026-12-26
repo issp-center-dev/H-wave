@@ -417,6 +417,26 @@ def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
     return vals[idx], vecs[:, idx], match[idx], "channel"
 
 
+def _leading_conjugate_pair(vals, match):
+    """Are the first two channel matches an isolated conjugate pair (#293)?
+
+    The matches come first, ordered by decreasing real part. Compare each
+    component on its own scale, without an absolute floor or a dependence
+    on the rest of the spectrum. Leave nearly real modes and ties involving
+    a third channel state in solver order.
+    """
+    if match is None or len(match) < 2 or not (match[0] and match[1]):
+        return False
+    a, b = vals[:2]
+    scale = max(abs(a), abs(b))
+    if not np.isfinite(scale) or min(abs(a.imag), abs(b.imag)) <= 1e-8 * scale:
+        return False
+    rtol = 1e-12
+    return (abs(a.real - b.real) <= rtol * max(abs(a.real), abs(b.real))
+            and abs(a.imag + b.imag) <= rtol * max(abs(a.imag), abs(b.imag))
+            and (len(match) == 2 or not match[2] or b.real - vals[2].real > rtol * scale))
+
+
 def _channel_projection_is_valid(channel_leakage, parity_leakage_tol):
     """Whether the channel's even-frequency sector may be projected onto.
 
@@ -2871,6 +2891,20 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # "shift-invert", "null-operator", ...), never a solve label next to
         # a NaN
         eigenvalue_selection = "not-converged"
+    # Break the tie only in the final listing, after any retry. Seeded
+    # shift-invert selects by overlap and may deliberately track either gap.
+    if not seed_orders and _leading_conjugate_pair(eigenvalues_all, eigenvalue_match):
+        if eigenvalue.imag < 0:
+            # Both match flags are true. Only the selected vector is kept.
+            eigenvalues_all[[0, 1]] = eigenvalues_all[[1, 0]]
+            eigenvalue = eigenvalues_all[0]
+            sigma_flat = vecs_all[:, 1]
+        pair_note = ("The leading channel eigenvalues form a complex-conjugate "
+                     "pair to numerical precision. The gap corresponds to the "
+                     "member with positive imaginary part, listed first.")
+        logger.warning("%s: %s", logger_label, pair_note)
+        eigenvalue_note = (pair_note if not eigenvalue_note
+                           else eigenvalue_note + "\n" + pair_note)
     lam = float(np.real(eigenvalue))
     if solver_mode != "iteration" and not np.isfinite(lam):
         # the eigenvalue solver's largest-real-part solve failed on an
