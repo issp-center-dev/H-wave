@@ -445,6 +445,29 @@ class TestRPASpinScale(unittest.TestCase):
         self.assertEqual(shifted, shape)
         np.testing.assert_allclose(got, ref, rtol=0, atol=1.e-10)
 
+    def test_spin_structure_is_judged_against_the_temperature(self):
+        # (splitting, mixing) in units of T -> spin mode, warning
+        from types import SimpleNamespace
+        from hwave.solver.rpa import RPA
+        for T in (1.e-6, 1., 1.e6):
+            for split, mix, mode, warns in (
+                    (1.e-11, 1.e-11, "spin-free", False),
+                    (1.e-9, 1.e-11, "spin-diag", True),
+                    (1.e-11, 1.e-9, "spinful", True),
+                    (1.e-3, 0., "spin-diag", False),
+                    (0., 1.e-3, "spinful", False)):
+                with self.subTest(T=T, split=split, mix=mix):
+                    r = RPA.__new__(RPA)
+                    r.lattice = SimpleNamespace(nvol=1)
+                    r.ham_info = SimpleNamespace(ham_extern_q=None)
+                    r.ns, r.norb, r.T = 2, 1, T
+                    band = np.array([[split, mix], [mix, 0.]], complex) * T
+                    with self.assertLogs("hwave.solver.rpa", level="INFO") as logs:
+                        logging.getLogger("hwave.solver.rpa").info("start")
+                        r._calc_epsilon_k({"trans_mod": band[None]})
+                    self.assertEqual(r.spin_mode, mode)
+                    self.assertEqual(any("only weakly" in m for m in logs.output), warns)
+
     def test_change_of_energy_units_preserves_spin_mixing(self):
         # At T=1e-9 the off-diagonal field falls below allclose's atol.
         shape, ref = self._response(1., mixing=True)

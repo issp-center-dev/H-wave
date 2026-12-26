@@ -341,13 +341,18 @@ the computational cost of solving the RPA equation is reduced from
 :math:`O(N^3)` to :math:`O(n_1^3 + n_2^3 + \cdots + n_m^3)`,
 where :math:`N = n_1 + n_2 + \cdots + n_m`.
 
-The same exact-zero rule applies to the one-body Hamiltonian before
-diagonalization. RPA separates the two spins only if both spin-mixing
-blocks vanish, and reuses one spin block for both only if the diagonal
-blocks are identical. This keeps a small splitting when a common energy
-offset is added to the band and chemical potential. Small nonzero entries,
-including numerical noise in an input file, can therefore require a larger
-block and change the shape of the saved ``chi0q``.
+The one-body Hamiltonian is split into orbital blocks by the same
+exact-zero rule before diagonalization. Its spin structure is judged on the
+scale of the temperature: RPA separates the two spins if no spin-mixing
+element exceeds :math:`10^{-10}\,T`, and uses one spin block for both if the
+diagonal blocks also agree within :math:`10^{-10}\,T`. The result therefore
+does not depend on a common energy offset of the band and the chemical
+potential, or on the energy unit. A larger spin dependence is kept, and
+``chi0q`` and ``chiq`` are then saved with spin indices. If it is still below
+:math:`10^{-4}\,T`, RPA prints a warning, because it is probably the
+convergence residual of a UHFk run whose band is read with ``trans_mod`` or
+``green_init``; converge that run further, or start it from a spin-symmetric
+state.
 
 
 Transverse susceptibility (ladder diagram)

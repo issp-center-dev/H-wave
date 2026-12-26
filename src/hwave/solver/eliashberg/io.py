@@ -579,6 +579,30 @@ def _require_vertex_in_pair_space(sc_matrices, ps, where):
                     _CHI_FULL_HINT))
 
 
+#: relative difference up to which the two spins of a spin-diagonal chi0q
+#: archive are averaged into the spin-free bubble of a non-spin-orbital run
+_CHI0Q_SPIN_RTOL = 1.0e-6
+
+
+def _spin_average_chi0q(chi0q, file_name):
+    """The spin-free chi0q of a spin-diagonal archive (leading spin axis),
+    refused when the two spins differ by more than round-off."""
+    scale = np.abs(chi0q).max()
+    diff = np.abs(chi0q[0] - chi0q[1]).max()
+    if not diff <= _CHI0Q_SPIN_RTOL * scale:
+        raise ValueError(
+            "chi0q file '{}' holds a different bubble for each spin (largest "
+            "difference {:.3e}, largest element {:.3e}): the RPA run that "
+            "wrote it had a spin-dependent band. hwave_sc without spin-orbital "
+            "mode needs a spin-independent chi0q. Converge the UHFk run "
+            "behind it to a spin-independent state, or treat a spin-polarized "
+            "state with [mode] enable_spin_orbital = true.".format(
+                file_name, diff, scale))
+    logger.info("chi0q file '{}': averaging the two spins (largest difference "
+                "{:.3e}, largest element {:.3e})".format(file_name, diff, scale))
+    return 0.5 * (chi0q[0] + chi0q[1])
+
+
 def _load_chi0q(input_dict, norb=None, so_run=None):
     """Load chi0q from NPZ file produced by H-wave RPA solver.
 
@@ -595,7 +619,8 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
     Returns
     -------
     chi0q : ndarray
-        Bare susceptibility array.
+        Bare susceptibility array. Outside spin-orbital mode a spin-diagonal
+        archive is averaged over the spin (:func:`_spin_average_chi0q`).
     static_index : int
         Position of the zero bosonic frequency along the frequency axis
         (determined from the freq_index metadata).
@@ -755,6 +780,16 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
         elif (chi0q.ndim == 7 and chi0q.shape[0] == 2
                 and tuple(chi0q.shape[2:]) == (nv, no, no, no, no)):
             _qax = 2
+        elif (not enable_spin_orbital and chi0q.ndim in (4, 6)
+                and tuple(chi0q.shape[1:])
+                == (nv,) + (2 * no,) * (chi0q.ndim - 2)):
+            raise ValueError(
+                "chi0q file '{}': shape {} runs over {} spin-orbitals: the "
+                "band of the RPA run that wrote it mixes the two spins. "
+                "hwave_sc without spin-orbital mode needs a spin-independent "
+                "chi0q over {} orbitals. Converge the UHFk run behind it to a "
+                "spin-independent state, or use [mode] enable_spin_orbital = "
+                "true.".format(file_name, chi0q.shape, 2 * no, no))
         else:
             raise ValueError(
                 "chi0q file '{}': shape {} matches no supported layout "
@@ -874,6 +909,8 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
     if static_index is not None and static_index != nfreq // 2:
         logger.info("static (zero bosonic frequency) slice at index {} "
                     "of {}".format(static_index, nfreq))
+    if not enable_spin_orbital and chi0q.ndim in (5, 7) and chi0q.shape[0] == 2:
+        chi0q = _spin_average_chi0q(chi0q, file_name)
     if so_run is not None:
         return chi0q, static_index, so_info
     return chi0q, static_index

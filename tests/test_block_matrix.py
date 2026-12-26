@@ -40,6 +40,12 @@ class TestRPABlockSolveDenseChi0q(unittest.TestCase):
                 got = stub._solve_rpa(bare[None, None] / scale, vertex[None] * scale)
                 np.testing.assert_allclose(scale * got[0, 0], ref, rtol=1.e-14)
 
+    def test_lower_triangle_entry_connects_two_indices(self):
+        stub = self._make_stub(nvol=1)
+        ham = np.eye(2, dtype=complex)
+        ham[1, 0] = 2.**-60
+        self.assertIsNone(stub._find_block_diagonal(ham[None]))
+
     def test_block_ham_dense_chi0q_matches_full(self):
         import hwave.solver.rpa as rpa_module
         nmat, nvol, ndx = 3, 1, 4
