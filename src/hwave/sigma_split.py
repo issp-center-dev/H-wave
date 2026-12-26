@@ -13,8 +13,10 @@ the FLEX C-order momentum layout with the solver's convention
 (``e^{+ikR}``), the bare transfer assembled from ``--bare-transfer``
 (the same Transfer input the FLEX run reads) is subtracted, the result is
 validated spin-diagonal with equal spin blocks and reduced to the
-spin-free block. External one-body fields are not supported by
-``flex_hartree_fock`` and are therefore not part of the recipe.
+spin-free block. For a UHFk run with a SubShape, a mean field that breaks
+the translation symmetry of the original lattice is refused. External
+one-body fields are not supported by ``flex_hartree_fock`` and are therefore
+not part of the recipe.
 
 The total self-energy is symmetrized to
 ``(Sigma(k, i w) + Sigma(k, -i w)^dag) / 2`` before the split, and the

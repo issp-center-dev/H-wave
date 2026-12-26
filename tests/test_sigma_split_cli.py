@@ -211,7 +211,8 @@ class TestSigmaSplitCLI(unittest.TestCase):
         self.assertEqual(run(0.0, "sub_ok.npz", meta), 0)
         with self.assertLogs("hwave_sigma_split", level="ERROR") as cm:
             self.assertEqual(run(0.5, "sub_bad.npz", meta), 1)
-        self.assertIn("SubShape", cm.output[0])
+        self.assertIn("no sublattice", cm.output[0])
+        self.assertNotIn("set [mode.param]", cm.output[0])
         self.assertFalse(os.path.exists(self._out("sub_bad.npz")))
         self.assertEqual(run(0.0, "sub_cell.npz", dict(meta, uhfk_cellshape=(8, 2, 1))), 1)
         partial = {k: v for k, v in meta.items() if k != "uhfk_subshape"}

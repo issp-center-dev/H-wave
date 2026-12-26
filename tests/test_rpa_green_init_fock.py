@@ -606,6 +606,12 @@ class TestSublatticeMeanField(unittest.TestCase):
             np.savez(path, **old)
             with self.assertRaises(SystemExit):
                 _rpa(fin, SUB_CELL)._read_green(path)
+            # UHFk without a SubShape writes no marker: name the SubShape
+            np.savez(path, **{k: v for k, v in old.items() if k != "green_sublattice"})
+            with self.assertLogs(sol_rpa.logger, "ERROR") as log, \
+                    self.assertRaises(SystemExit):
+                _rpa(fin, SUB_CELL, (2, 1, 1))._read_green(path)
+            self.assertIn("SubShape = [2, 1, 1]", log.output[0])
 
     def test_reject_incompatible_full_member(self):
         with tempfile.TemporaryDirectory() as d:
@@ -623,6 +629,8 @@ class TestSublatticeMeanField(unittest.TestCase):
                     ("uhfk_subshape", (3, 1, 1), "SubShape"),
                     ("uhfk_spin_orbital", True, "spin-orbital"),
                     ("green_sublattice", u.Green[:-1], "shape"),
+                    ("green_sublattice", u.Green.reshape(u.nvol, 1, 2 * u.norb, 1, 2 * u.norb),
+                     "spin axes"),
                     ("momentum_convention", "e_minus_ikR", "momentum_convention")):
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, error):
                     np.savez(path, **{**good, key: value})

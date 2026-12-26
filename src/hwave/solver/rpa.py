@@ -3985,10 +3985,14 @@ class RPA:
             if (key == "green" and (self.lattice.has_sublattice or member in data.files)
                     and (not direct or self.ham_info.enable_spin_orbital)):
                 if str(data.get("green_convention")) != "green_slot_first":
+                    # A run without SubShape writes no marker either.
+                    hint = "" if member in data.files else (
+                        " and SubShape = {} (UHFk writes the marker only with a "
+                        "SubShape)".format([int(b) for b in self.lattice.subshape]))
                     logger.error(
                         "read_green: %s has an ambiguous/old fold convention "
-                        "(green_convention). Regenerate green_init with the current UHFk.",
-                        file_name)
+                        "(no green_convention = \"green_slot_first\"). Regenerate "
+                        "green_init with the current UHFk%s.", file_name, hint)
                     sys.exit(1)
 
             if direct:

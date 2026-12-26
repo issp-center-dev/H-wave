@@ -296,7 +296,7 @@ PRIMITIVE_VIEW_ATOL = 1e-12
 
 
 def check_primitive_view(primitive, full, *, cellshape, subshape, norb_orig,
-                         ns, hamiltonian, label, log=logger):
+                         ns, hamiltonian, label, log=logger, remedy=None):
     """Check that the original-lattice view of a sublattice array keeps the
     full matrix, by folding it back onto the source sublattice.
 
@@ -307,8 +307,12 @@ def check_primitive_view(primitive, full, *, cellshape, subshape, norb_orig,
     Green function. For a Hamiltonian it is the largest element after
     removing the mean on-site energy, so that a common band shift cannot
     hide a staggered field. ``PRIMITIVE_VIEW_ATOL`` is only for a band of
-    zero width, where the scale itself is round-off.
+    zero width, where the scale itself is round-off. ``remedy`` ends the
+    messages (default: run with the SubShape of the UHFk run).
     """
+    if remedy is None:
+        remedy = "To keep it, set [mode.param] SubShape = {}, as in the UHFk run.".format(
+            [int(b) for b in subshape])
     refolded = fold_layout(
         primitive.reshape(-1, ns, norb_orig, ns, norb_orig),
         cellshape=cellshape, subshape=subshape, norb_orig=norb_orig, ns=ns,
@@ -325,16 +329,16 @@ def check_primitive_view(primitive, full, *, cellshape, subshape, norb_orig,
     if error > max(PRIMITIVE_VIEW_RTOL * scale, PRIMITIVE_VIEW_ATOL):
         raise ValueError(
             "{}: the original-lattice array loses the order of the sublattice "
-            "array (max difference {:.3g}, scale {:.3g}). Use UHFk SubShape {}."
-            .format(label, error, scale, tuple(subshape)))
+            "array (max difference {:.3g}, scale {:.3g}). {}"
+            .format(label, error, scale, remedy))
     if error <= 8 * np.finfo(float).eps * np.max(np.abs(full)):
         if error:
             log.info("%s: refolding differs by up to %g (round-off).", label, error)
         return
     log.warning(
         "%s: refolding the original-lattice array differs from the sublattice "
-        "array by up to %g. This small asymmetry is dropped; use UHFk SubShape "
-        "%s to keep it.", label, error, tuple(subshape))
+        "array by up to %g. This small asymmetry is dropped. %s",
+        label, error, remedy)
 
 
 def unfold_layout(green_sub, *, cellshape, subshape, norb_orig, ns,

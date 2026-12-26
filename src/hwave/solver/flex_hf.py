@@ -313,7 +313,10 @@ def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
     ns = 1 if so else 2
     _fold.check_primitive_view(
         tab_r, full, cellshape=cell_shape, subshape=sub,
-        norb_orig=nd // ns, ns=ns, hamiltonian=True, label=label, log=log)
+        norb_orig=nd // ns, ns=ns, hamiltonian=True, label=label, log=log,
+        remedy="The Hartree-Fock FLEX has no sublattice (UHFk SubShape {}): it can use only "
+               "a mean field with the translation symmetry of the original lattice.".format(
+                   list(sub)))
     return _so.interleaved_to_spinblock(tab_r, nd // 2) if so else tab_r
 
 
