@@ -1225,10 +1225,24 @@ archive is read (see the note below).
 
 How it reads them:
 
-- The stored block is placed into the full orbital-pair layout. This is
-  exact because the non-bond pairing vertex built from these
-  susceptibilities vanishes outside the same-site pairs when the locality
-  of the interaction is split with the same site labels.
+- The static solver places the stored block into the full orbital-pair
+  layout. The dynamic solver keeps the susceptibilities and the vertex
+  on the same-site pairs :math:`P` through the frequency and spatial
+  transforms, both on the uniform grid and in the IR basis. Both
+  treatments are exact because the spin and charge interaction matrices
+  vanish outside :math:`P \times P`.
+- The dynamic solver uses the same-site pairs only when the archive itself
+  is compact (``chi_orbital_layout = "pairs"``). For an archive in the full
+  or reduced layout (written with ``chi_full = true`` or ``flex_pair_space =
+  "full"``, by a ``calc_scheme = "reduced"`` run, or by an earlier version)
+  it still holds :math:`N_{\mathrm{orb}}^4` elements per momentum and
+  frequency, even if ``orbital_site`` is set.
+- The gap still spans **all** orbital pairs. A vertex element
+  :math:`V_{(a,b),(c,d)}` couples the pair amplitude on :math:`(b,c)`
+  to the gap on :math:`(a,d)`. Orbitals :math:`a` and :math:`d` may
+  belong to different sites. The dynamic kernel applies the two Green
+  functions separately and contracts the vertex by pairs of sites on
+  both CPU and GPU.
 - ``hwave_sc`` therefore takes the archive's ``pair_site_labels`` as
   ``[mode.param] orbital_site`` (one INFO line says so). An
   ``orbital_site`` in the input that groups the orbitals in the same way is
@@ -2086,7 +2100,9 @@ Memory note
 The dynamic solver stores several full-frequency tensors (the pairing vertex,
 the pair bubble, and the gap), so its peak memory scales roughly as
 :math:`\mathcal{O}(N_{\mathrm{orb}}^4\, N_k\, N_{\mathrm{mat}})` and grows
-quickly with the orbital count, k-mesh, and number of Matsubara frequencies.
+quickly with the orbital count, k-mesh, and number of Matsubara frequencies
+(for archives in the full or reduced layout; a compact archive needs less,
+see the stage tables in :ref:`sc_dynamic_memory_packing`).
 Before allocating, ``hwave_sc`` estimates the peak requirement and aborts if it
 would exceed the limit; set ``[eliashberg] mem_limit_gb`` to cap it explicitly
 (``0`` disables the guard), otherwise a fraction of the available RAM is used
@@ -2158,7 +2174,7 @@ line lists them (``dynamic Eliashberg memory by stage``). With
 four-leg tensor: :math:`\chi_s`, :math:`\chi_c`, the vertex, its
 :math:`(\mathbf{r}, \tau)` form, the pair bubble) and :math:`T_2 = T_4 /
 N_{\mathrm{orb}}^2` (one gap vector, or the Green function), the stages of the
-uniform-grid solve are
+uniform-grid solve for archives in the full or reduced layout are
 
 .. list-table::
    :header-rows: 1
@@ -2174,13 +2190,7 @@ uniform-grid solve are
        "reduced"`` archive (:math:`R = 64\, N_{\mathrm{orb}}^2 N_k
        N_{\mathrm{mat}}`), :math:`N_{\mathrm{orb}}` for a full
        ``"general"`` archive (:math:`R = T_2`; its expansion is a view, so
-       this slightly over-counts). A compact pair-space archive
-       (``chi_orbital_layout = "pairs"``, :math:`d = |P|`, the number of
-       same-site orbital pairs; :ref:`sc_pair_space_archives`) is placed into
-       the full layout one channel after the other: :math:`2\,T_4 + R +
-       16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}` (the last term is the
-       intermediate array with one pair axis placed; :math:`G` is read
-       afterwards)
+       this slightly over-counts)
    * - vertex (``vertex``)
      - :math:`\chi_s`, :math:`\chi_c`, :math:`G` and the vertex:
        :math:`3\,T_4 + T_2`
@@ -2194,6 +2204,45 @@ uniform-grid solve are
      - the transformed vertex, the pair bubble, the start gap, the seed
        (:math:`s = 1` with ``seed_eigenvector``, else 0) and the solver's
        vectors: :math:`2\,T_4 + (1 + s + E)\,T_2`
+
+For a **compact** archive (``chi_orbital_layout = "pairs"``,
+:ref:`sc_pair_space_archives`), let :math:`U = 16\, |P|^2 N_k N_{\mathrm{mat}}`
+be the bytes of one compact vertex. The uniform-grid stages change as follows.
+The gap size :math:`T_2` and solver vector count :math:`E` stay the same.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - stage (log key)
+     - resident at its peak
+   * - ``interaction``
+     - Two full, frequency-independent spin and charge matrices plus
+       workspace for construction, checking support and gathering the
+       compact blocks. This stage precedes the archive load.
+   * - ``load``
+     - :math:`2U + 2T_2` for the two stored blocks and the Green function
+       during conversion
+   * - ``vertex``
+     - :math:`3U + T_2` plus temporary single-frequency slices
+   * - ``pair bubble``
+     - :math:`U + 2T_2` for the vertex and the two Green functions
+   * - ``transform``
+     - :math:`4U + (3 + s)T_2` including the initial gap and optional seed
+   * - ``eigen solve``
+     - :math:`U + (3 + s + E)T_2` plus one block of vertex elements
+       (up to 16 MiB or one row if larger, zero for one orbital per site)
+
+For compact IR runs, the susceptibility and vertex buffers use
+:math:`|P|^2` elements per momentum and frequency or time node, including
+the fit and refit stages. The two Green functions, seed, solver vectors
+and output still use :math:`N_{\mathrm{orb}}^2` elements per momentum and
+frequency. The log includes the single-frequency buffers in each estimate.
+The ``interaction`` stage precedes the archive load in these runs too. Its
+two full matrices hold :math:`N_{\mathrm{orb}}^4` elements per momentum
+whatever the number of frequency nodes. It can be the largest stage for
+IR-native archives with many orbitals on many sites, few nodes and a
+moderate ``Nmat``.
 
 :math:`E` counts the vectors of the eigen solver, as the largest over the
 paths the settings allow (which one runs is decided inside the solve). With
@@ -2212,7 +2261,9 @@ methods hold :math:`n_{cv} + 13` plus the inner solver's workspace (GMRES 26,
 LGMRES 80, BiCGSTAB 8). When the operator has at most 2000 dimensions, the dense
 fallback of a failed ARPACK solve (:math:`4n` vectors of length :math:`n`, at
 most about 244 MiB) is counted too. Every stage adds the S and C matrices,
-the two static slices of the pole check and 1 MiB.
+the two static slices of the pole check and 1 MiB. For a compact archive
+these matrices and slices hold :math:`|P|^2` elements per momentum, and the
+``interaction`` stage, which counts its own matrices, adds only the 1 MiB.
 
 On the IR basis, uniform archives are fitted first (``compress``:
 :math:`3\,T_4 + T_2` plus the fit's buffers), IR-native archives are refit
@@ -2230,9 +2281,7 @@ and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
 (:math:`32\, N_c L_F` bytes), with IR-native archives the fermionic pair
 only; with one orbital, a small k grid and a large ``Nmat`` they can
 dominate. For IR runs the peak is usually the fit of uniform archives, or the
-output stage for IR-native archives with a large ``Nmat``; for a compact
-archive with :math:`|P|` close to :math:`N_{\mathrm{orb}}^2` it can be the
-``load`` stage.
+output stage for IR-native archives with a large ``Nmat``.
 
 Measured with ``tracemalloc`` (1 to 4 orbitals; uniform, IR and IR-native
 archives; arnoldi with ``num_eigenvalues`` 2 and 10, the re-solve for the
@@ -2437,8 +2486,10 @@ Setting ``gpu = true`` in the ``[eliashberg]`` section runs the dynamic-mode
 kernel applications (the eigensolver's matvec) on a GPU. The two large
 invariant tensors (the pair bubble :math:`[GG]` and the pairing vertex) are
 moved to the device once before the iteration starts; each iteration then only
-transfers the gap vector. The result is numerically identical to the CPU run
-(within double-precision round-off).
+transfers the gap vector. For a compact archive
+(:ref:`sc_pair_space_archives`) the pair bubble is kept as two Green functions
+and the vertex holds only the same-site pairs. The result is numerically
+identical to the CPU run (within double-precision round-off).
 
 - Applies to ``frequency = "dynamic"`` only. The static solver is CPU-only, so
   setting ``gpu = true`` with ``frequency = "static"`` (or omitted, which
@@ -2452,15 +2503,28 @@ transfers the gap vector. The result is numerically identical to the CPU run
   backend exists, the solver raises instead of quietly running on the CPU, so
   a large scheduler job fails fast rather than turning a short GPU run into a
   very long CPU run. The same flag is honored by the FLEX and RPA solvers.
-- Before the large device allocation, the FLEX and RPA GPU paths run an
-  advisory VRAM preflight: if the estimated resident tensors exceed the free
-  device memory, they log a warning naming the solver and the estimated/free
-  amounts (CuPy still raises a hard out-of-memory error on the actual
+- Before the large device allocation, the FLEX, RPA and dynamic
+  Eliashberg GPU paths run an advisory VRAM preflight: if the estimated
+  resident tensors exceed the free device memory, they log a warning naming
+  the solver and the estimated/free amounts (CuPy still raises a hard out-of-memory error on the actual
   allocation).
-- The GPU memory requirement is roughly the two resident tensors,
+- For an archive in the full or reduced layout, the GPU memory requirement is
+  roughly the two resident tensors,
   :math:`2 \times 16\, N_{\mathrm{orb}}^4\, N_k\, N_{\mathrm{mat}}` bytes,
-  plus workspace; if it does not fit, CuPy aborts with an explicit
-  out-of-memory error.
+  plus workspace. For a compact archive the device holds the compact vertex,
+  :math:`U = 16\, |P|^2 N_k N_{\mathrm{mat}}` bytes with :math:`|P|`
+  the number of same-site orbital pairs, and two Green functions of
+  :math:`T_2 = 16\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}` bytes each; with the
+  workspace of the vertex transform and of the kernel, the preflight on the
+  uniform grid estimates :math:`2T_2 + \max(4U,\, 2U + 7T_2)`. With
+  ``matsubara_basis = "ir"``, for either layout, the arrays are held on IR
+  nodes instead of the :math:`N_{\mathrm{mat}}` frequencies: the vertex on the
+  bosonic frequency nodes and then, once transformed, on the :math:`\tau`
+  nodes, and the Green functions or the pair bubble on the fermionic frequency
+  nodes. The numbers of nodes differ, and for a compact archive the preflight
+  also counts the buffers on the :math:`\tau` nodes and the instantaneous
+  vertex, so do not put a single node count into the formula above. If
+  the memory does not suffice, CuPy aborts with an explicit out-of-memory error.
 - Reference point: :math:`N_{\mathrm{orb}}=2`, a :math:`64\times 64` k-mesh,
   and :math:`N_{\mathrm{mat}}=2048` give roughly a 16x per-matvec speedup over
   the CPU path (NVIDIA RTX 6000 Ada, about 5 GB of GPU memory).

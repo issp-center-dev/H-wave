@@ -1681,7 +1681,8 @@ def _resolve_flex_paths(input_dict):
 
 
 def _load_flex_susceptibilities_full(input_dict, norb, Nx, Ny, Nz,
-                                     allow_ir=False, interactions=None):
+                                     allow_ir=False, interactions=None,
+                                     pair_space=None):
     """Load FLEX-computed susceptibilities from NPZ files (full frequency axis).
 
     Parameters
@@ -1698,7 +1699,8 @@ def _load_flex_susceptibilities_full(input_dict, norb, Nx, Ny, Nz,
     chis_w : ndarray
         Spin susceptibility, shape (Nx, Ny, Nz, nd, nd, nmat) with nd = norb^2
         (after the spin-orbital block-extraction/expansion, if needed) and
-        the full bosonic Matsubara axis as the last dimension.
+        the full bosonic Matsubara axis as the last dimension. With an
+        explicit compact ``pair_space``, keep its ``nd = |P|`` pair axes.
     chic_w : ndarray
         Charge susceptibility, same shape/convention as `chis_w`.
     green_w : ndarray or None
@@ -1719,17 +1721,21 @@ def _load_flex_susceptibilities_full(input_dict, norb, Nx, Ny, Nz,
         per-file IR node metadata ``{"chis":..., "chic":..., "green":...}``
         ("green" absent when there is no green file). Mixed encodings raise.
     """
+    # Request the actual archive metadata as well as the unembedded
+    # arrays. Distinct site partitions can have the same pair count.
+    spaces = [] if pair_space is not None else None
     if not allow_ir:
         (chi_s_raw, chi_c_raw, chi_convention,
          legacy_tags) = _read_flex_chi_raw(
-            input_dict, interactions=interactions)
+            input_dict, interactions=interactions, pair_space_out=spaces)
         ir_meta = None
         green_w = _load_flex_green(input_dict, norb, Nx, Ny, Nz,
                                    interactions=interactions)
     else:
         (chi_s_raw, chi_c_raw, chi_convention, ir_meta,
          legacy_tags) = _read_flex_chi_raw(
-            input_dict, allow_ir=True, interactions=interactions)
+            input_dict, allow_ir=True, interactions=interactions,
+            pair_space_out=spaces)
         green_w, green_meta = _load_flex_green(input_dict, norb, Nx, Ny, Nz,
                                                allow_ir=True,
                                                interactions=interactions)
@@ -1752,10 +1758,25 @@ def _load_flex_susceptibilities_full(input_dict, norb, Nx, Ny, Nz,
                                 legacy_s)
     _check_spin_block_discarded(chi_c_raw, norb, chi_convention, "chi_c",
                                 legacy_c)
-    chis_w = np.moveaxis(
-        _expand_flex_chi(chi_s_raw, norb, Nx, Ny, Nz, chi_convention), 0, -1)
-    chic_w = np.moveaxis(
-        _expand_flex_chi(chi_c_raw, norb, Nx, Ny, Nz, chi_convention), 0, -1)
+    if pair_space is not None:
+        if (spaces[0] is None or pair_space.norb != norb
+                or not np.array_equal(spaces[0].site_labels, pair_space.site_labels)):
+            raise ValueError("FLEX archive pair space differs from the dynamic solver's "
+                             "interaction pair space.")
+
+    def _reshape(raw):
+        if pair_space is None:
+            chi = _expand_flex_chi(raw, norb, Nx, Ny, Nz, chi_convention)
+        else:
+            nd = pair_space.n
+            if raw.shape[1:] != (Nx * Ny * Nz, nd, nd):
+                raise ValueError("Unexpected compact FLEX chi shape {} for {} q points "
+                                 "and {} pairs.".format(raw.shape, Nx * Ny * Nz, nd))
+            chi = raw.reshape(raw.shape[0], Nx, Ny, Nz, nd, nd)
+        return np.moveaxis(chi, 0, -1)
+
+    chis_w = _reshape(chi_s_raw)
+    chic_w = _reshape(chi_c_raw)
 
     if not allow_ir:
         return chis_w, chic_w, green_w, chi_convention
