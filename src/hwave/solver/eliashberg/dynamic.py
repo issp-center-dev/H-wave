@@ -392,12 +392,15 @@ def _project_seed_combined_dynamic(phi0, pairing_type):
 
 
 def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
-                                           *, ir_axis=None, nmat=None):
+                                           *, ir_axis=None, nmat=None,
+                                           null_operator=False):
     """Put channel-dominated eigenpairs first, preserving solver order.
 
     The first match in a largest-real listing is the channel leader. A
     short listing with no match cannot certify one, even if some states
-    have the right combined parity (issue #404).
+    have the right combined parity (issue #404). ``null_operator``: the
+    kernel is exactly zero, so more eigenvalues would not help and the
+    caller reports the missing match itself.
     """
     def matches(i):
         gap = vecs[:, i].reshape(gap_shape)
@@ -409,9 +412,11 @@ def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
 
     match = np.array([matches(i) for i in range(len(vals))], dtype=bool)
     if not np.any(match):
-        logger.warning(
-            "No dynamic eigenpair passed the requested '%s' channel match. "
-            "Increase num_eigenvalues or check pairing_type.", pairing_type)
+        if not null_operator:
+            logger.warning(
+                "No dynamic eigenpair passed the requested '%s' channel "
+                "match. Increase num_eigenvalues or check pairing_type.",
+                pairing_type)
         return vals, vecs, match, "none"
     idx = np.concatenate([np.flatnonzero(match), np.flatnonzero(~match)])
     return vals[idx], vecs[:, idx], match[idx], "channel"
@@ -660,8 +665,7 @@ def _projected_listing_note(info, n_rows, pairing_type, spectral_shift):
                 "diagonalization of the sector)")
     if selection == "null-operator":
         return ("eigenvalue listing: the kernel is exactly zero on the '{}' "
-                "channel sector (ARPACK error -9, confirmed by independent "
-                "probes): every eigenvalue is 0; the {} rows are 0 with "
+                "channel sector: every eigenvalue is 0; the {} rows are 0 with "
                 "orthonormal placeholder vectors".format(pairing_type, n_rows))
     return None
 
@@ -718,7 +722,21 @@ def _arpack_vecs(m, n, work):
     return max(ncv + 5 + work, extract)
 
 
-def eigen_work_vectors(n, eli_param=None, ir_work=None):
+def _sector_dimension_bounds(norb, Nk, m):
+    """``(lowest, highest)`` dimension of the channel's even-frequency sector
+    (``_channel_sector_basis``) over the k grids with ``Nk`` points, for
+    ``m`` symmetric fermionic frequencies (none of them zero).
+
+    The dimension is the trace of the projector, ``(n +- f) / 4`` for the
+    singlet / triplet, with ``f = norb N_0 m`` the entries the momentum and
+    orbital flip leaves in place and ``N_0 <= min(Nk, 8)`` the number of
+    ``k = -k`` points. The guard knows ``Nk`` but not the grid."""
+    n = norb ** 2 * Nk * m
+    f = norb * min(Nk, 8) * m
+    return (n - f) // 4, (n + f + 3) // 4
+
+
+def eigen_work_vectors(n, eli_param=None, ir_work=None, sector_dims=None):
     """Gap vectors the eigen solve of the dynamic driver
     (``run_leading_eigenproblem``) holds besides the vertex and the pair
     bubble, as an upper bound over the paths the settings allow (which path
@@ -734,14 +752,20 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
       ``which='LM'`` solve with its start vector, the re-solve for the
       largest real part (which keeps the first ``k`` vectors and runs the
       probe, then the ``which='LR'`` solve), and the parity reordering;
-    * shift-invert: ``max(1 + A(kp), 1 + A'(k))`` with ``A'`` the ARPACK term
+    * shift-invert (seeded, or a conservative bound on the unseeded
+      Arnoldi LR solve without a retained target listing):
+      ``max(1 + A(kp), 1 + A'(k))`` with ``A'`` the ARPACK term
       of the inverted operator, whose application holds ``S - 1 + W + 2``
       vectors (``S`` the inner solver's workspace, ``_LINEAR_SOLVER_VECS``,
       and the two vectors of the shifted operator);
 
     plus the dense fallback of a failed ARPACK solve, ``4 n`` vectors, for
-    ``n <= _DENSE_FALLBACK_MAX``. The start gap (and the seed, when set) is
-    counted by the caller.
+    ``n <= _DENSE_FALLBACK_MAX``. The channel-projected solve falls back at
+    its own, about four times smaller dimension ``dim``: with ``sector_dims``
+    (:func:`_sector_dimension_bounds`) ``4 dim**2 / n`` vectors are counted
+    as well when ``dim`` can be ``<= _DENSE_FALLBACK_MAX``. A seeded
+    shift-invert solve is never projected. The start gap (and the seed, when
+    set) is counted by the caller.
     """
     from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
     from hwave.solver.eliashberg.eigen import _DENSE_FALLBACK_MAX
@@ -766,6 +790,13 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
                    2 * k + 2)
     if n <= _DENSE_FALLBACK_MAX:
         vecs = max(vecs, 4 * n)
+    projected = not (method.startswith("shift-invert")
+                     and eli_param.get("seed_eigenvector"))
+    if projected and sector_dims is not None:
+        lowest, highest = sector_dims
+        if lowest <= _DENSE_FALLBACK_MAX:
+            dim = min(highest, _DENSE_FALLBACK_MAX)
+            vecs = max(vecs, -(-4 * dim ** 2 // n))
     return vecs
 
 
@@ -780,7 +811,7 @@ def _listed_eigenvectors(n, eli_param):
 
 def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
                           ir_nodes=None, config_nmat=None, ir_file_nodes=None,
-                          compact=False):
+                          compact=False, keep_compact=False):
     """Host bytes resident at the peak of each stage of the on-site dynamic
     solve (:func:`solve_dynamic`). With ``T(m) = 16 norb^4 Nk m`` (one complex
     four-leg tensor on ``m`` frequencies) and ``g(m) = 16 norb^2 Nk m`` (one
@@ -841,36 +872,73 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
 
     Every stage adds ``4 T(1)`` (the S and C matrices and the two static
     slices) and 1 MiB (k grids, tables, interpreter objects).
+
+    With both ``compact`` and ``keep_compact`` (#424), only the initial
+    ``interaction`` stage builds full S/C matrices. It counts their support
+    check and restriction before the archive load. Thereafter
+    ``T(m) = 16 |P|^2 Nk m`` for chi and V, including static slices, IR
+    fits and transforms. The load is two such archives and two copies of G.
+    The vertex stage allows four additional single-frequency slices for
+    the per-frequency products. Keeping static chi in an IR fit adds two
+    constant slices and space for the instantaneous vertex.
+    The pair bubble stays factorised as G and its reversal, ``2 g(n_F)``,
+    replacing the four-leg G2 in every later stage. The eigen solve allows
+    another tile of V for the contraction. The gap, seeds, Krylov
+    vectors and output still span all ``norb^2`` pairs. Without
+    ``keep_compact`` a compact archive is embedded as described above.
+
     ``raw_nd`` ``None`` (not known) assumes the reduced-FLEX layout ``2 norb``,
     and every pair, ``norb^2``, for a ``compact`` archive.
     Returns a dict of stage name -> bytes."""
     eli_param = eli_param or {}
     nd2 = norb ** 2
-
-    def T(m):
-        return 16 * nd2 * nd2 * Nk * m
-
-    def g(m):
-        return 16 * nd2 * Nk * m
-
     if raw_nd is None:
         raw = nd2 if compact else 2 * norb
     else:
         raw = int(raw_nd)
+    retained = compact and keep_compact
+    pairs = raw if retained else nd2
+
+    def T(m):
+        return 16 * pairs * pairs * Nk * m
+
+    def g(m):
+        return 16 * nd2 * Nk * m
+
+    def bubble(m):
+        return 2 * g(m) if retained else T(m)
+
+    def kernel_vertex(m):
+        # The gather used by _contract_pair_vertex takes one tile, at
+        # least one row. The diagonal-only path needs no gather.
+        if not retained or pairs == norb:
+            return T(m)
+        return T(m) + min(T(m), 16 * max(_PAIR_VERTEX_TILE, nd2))
+
     R = 16 * raw * raw * Nk * nmat
     seed = 1 if eli_param.get("seed_eigenvector") else 0
-    if compact:
+    if retained:
+        # The two chi arrays need only axis views; G is copied into the
+        # kernel's layout while the original single spin block is live.
+        fB, fF = ir_file_nodes if ir_file_nodes is not None else (nmat, nmat)
+        stages = {"load": 2 * T(fB) + 2 * g(fF)}
+    elif compact:
         stages = {"load": 2 * T(nmat) + 16 * nd2 * raw * Nk * nmat + R}
     else:
         stages = {"load": 2 * T(nmat) + g(nmat) + 2 * R}
+    # The dense bubble is built alongside both Green functions. In the
+    # factorised path the Green functions themselves are the bubble.
+    green_copies = 0 if retained else 2
+    start_vectors = 1 + seed if retained else 1
     if ir_nodes is None:
         m = nmat
-        E = eigen_work_vectors(nd2 * Nk * m, eli_param)
+        E = eigen_work_vectors(nd2 * Nk * m, eli_param,
+                               sector_dims=_sector_dimension_bounds(norb, Nk, m))
         stages.update({
             "vertex": 3 * T(m) + g(m),
-            "pair bubble": 2 * T(m) + 2 * g(m),
-            "transform": 5 * T(m) + g(m),
-            "eigen solve": 2 * T(m) + g(m) * (1 + seed + E),
+            "pair bubble": T(m) + bubble(m) + green_copies * g(m),
+            "transform": 4 * T(m) + bubble(m) + start_vectors * g(m),
+            "eigen solve": kernel_vertex(m) + bubble(m) + g(m) * (1 + seed + E),
         })
     else:
         nB, nF, nt = (int(x) for x in ir_nodes[:3])
@@ -902,6 +970,13 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
         else:                           # stored nodes refit onto the run's
             fB, fF = (int(x) for x in ir_file_nodes)
             stages["refit"] = 5 * T(fB) + g(fF) + 2 * T(nB)
+            if retained:
+                # With only the diagonal pairs, one chi slice is as
+                # small as one G slice. The larger axis may now be G's,
+                # or the first channel already refitted to more nodes.
+                stages["refit"] = max(
+                    stages["refit"] + max(0, T(nB) - T(fB)),
+                    2 * T(nB) + 4 * g(fF) + 2 * g(nF))
             resident = 0
             # the seed's fit (after the pair bubble) or the output builds the
             # fermionic pair; the output builds it before the densified gap
@@ -912,36 +987,62 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
         # the IR kernel runs on n_tau points: its workspace in n_F vectors
         W = int(np.ceil(_KERNEL_WORK_VECS * nt / max(nF, 1))) + 2
         n_ir = nd2 * Nk * nF
-        E = eigen_work_vectors(n_ir, eli_param, ir_work=W)
+        E = eigen_work_vectors(n_ir, eli_param, ir_work=W,
+                               sector_dims=_sector_dimension_bounds(norb, Nk, nF))
         listed = 2 * _listed_eigenvectors(n_ir, eli_param)
         stages.update({
             "vertex": 3 * T(nB) + g(nF) + resident,
-            "pair bubble": T(nB) + T(nF) + 2 * g(nF) + resident,
-            "transform": 2 * T(nB) + T(nF) + 3 * T(nt) + g(nF) + resident + late,
-            "eigen solve": (T(nt) + T(nF) + g(nF) * (1 + seed + E) + resident
-                            + late),
-            "output": (T(nt) + T(nF) + g(nF) * (2 + listed) + out_extra
+            "pair bubble": T(nB) + bubble(nF) + green_copies * g(nF) + resident,
+            "transform": (2 * T(nB) + bubble(nF) + 3 * T(nt)
+                          + start_vectors * g(nF) + resident + late),
+            "eigen solve": (kernel_vertex(nt) + bubble(nF)
+                            + g(nF) * (1 + seed + E) + resident + late),
+            "output": (T(nt) + bubble(nF) + g(nF) * (2 + listed) + out_extra
                        + resident),
         })
         if seed:
-            stages["seed"] = (T(nB) + T(nF) + g(nF) + int(2.25 * g(c))
+            stages["seed"] = (T(nB) + bubble(nF) + g(nF) + int(2.25 * g(c))
                               + resident + seed_mats)
-    # every stage also holds small arrays: the S and C matrices and the two
+    # Every stage also holds small arrays: the S and C matrices and the two
     # static slices of the pole check (4 T(1)), plus 1 MiB for the k grids,
     # the interaction tables and interpreter objects
     small = 4 * T(1) + _SMALL_ALLOWANCE
-    return {k: int(v + small) for k, v in stages.items()}
+    peaks = {}
+    if retained:
+        # The pole slices have been released. Besides S/C, allow six
+        # slices for v0, S.chi.S, C.chi.C and the linear combination.
+        # They can set the peak on very short Matsubara grids.
+        stages["vertex"] += 4 * T(1)
+        if (ir_nodes is not None and ir_file_nodes is None
+                and _ir_keep_static_requested(eli_param)):
+            for stage in ("compress", "vertex", "transform", "eigen solve", "output"):
+                # Two retained constants, then also the zero buffer and
+                # the flat vertex alongside V_inst and its transform.
+                stages[stage] += (2 if stage in ("compress", "vertex") else 4) * T(1)
+
+        # Only one frequency-independent pair of full S/C matrices is
+        # live. The build, the support check and the two successive
+        # gathers of pair_space.restrict do not overlap one another.
+        full = 16 * nd2 ** 2 * Nk
+        half = 16 * nd2 * pairs * Nk
+        indices = 64 * nd2 ** 2  # orbital index grids, flat indices, masks
+        outside = (full - half) * 17 // 16  # complex slice and boolean mask
+        gather = half + 2 * T(1)  # S restricted, C halfway and restricted
+        interaction = 2 * full + max(indices, outside, gather)
+        peaks["interaction"] = int(interaction + _SMALL_ALLOWANCE)
+    peaks.update({k: int(v + small) for k, v in stages.items()})
+    return peaks
 
 
 def estimate_memory_bytes(norb, Nk, nmat, eli_param=None, raw_nd=None,
                           ir_nodes=None, config_nmat=None, ir_file_nodes=None,
-                          compact=False):
+                          compact=False, keep_compact=False):
     """Estimated host peak of the on-site dynamic solve: the largest stage of
     :func:`dynamic_memory_stages` (the arguments are documented there)."""
     return max(dynamic_memory_stages(
         norb, Nk, nmat, eli_param=eli_param, raw_nd=raw_nd, ir_nodes=ir_nodes,
         config_nmat=config_nmat, ir_file_nodes=ir_file_nodes,
-        compact=compact).values())
+        compact=compact, keep_compact=keep_compact).values())
 
 
 #: where the process's cgroup tree is mounted and where the kernel lists the
@@ -1139,7 +1240,7 @@ GUARD_REMEDY = (
 
 def check_memory(norb, Nk, nmat, mem_limit_gb=None, eli_param=None, raw_nd=None,
                  ir_nodes=None, config_nmat=None, ir_file_nodes=None,
-                 compact=False):
+                 compact=False, keep_compact=False):
     """Refuse a dynamic on-site run whose estimated host peak
     (:func:`estimate_memory_bytes`) exceeds ``[eliashberg] mem_limit_gb``
     (default: 80 % of :func:`_available_memory`; 0 disables the guard)."""
@@ -1147,7 +1248,7 @@ def check_memory(norb, Nk, nmat, mem_limit_gb=None, eli_param=None, raw_nd=None,
                                    raw_nd=raw_nd, ir_nodes=ir_nodes,
                                    config_nmat=config_nmat,
                                    ir_file_nodes=ir_file_nodes,
-                                   compact=compact)
+                                   compact=compact, keep_compact=keep_compact)
     need = max(stages.values())
     logger.info("dynamic Eliashberg memory by stage (GiB): %s", ", ".join(
         "{} {:.2f}".format(k, v / 2**30) for k, v in stages.items()))
@@ -1313,7 +1414,15 @@ def _npz_is_compact(path):
 
 def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
                           interactions=None, ir_axes=None):
-    from hwave.solver.eliashberg.io import _resolve_flex_paths, _load_flex_susceptibilities_full
+    """Read the full pair layout, including for a compact archive (#421)."""
+    _check_dynamic_archives(input_dict, norb, Nx, Ny, Nz, allow_ir, ir_axes)
+    return _read_dynamic_archives(input_dict, norb, Nx, Ny, Nz, allow_ir, interactions)
+
+
+def _check_dynamic_archives(input_dict, norb, Nx, Ny, Nz, allow_ir, ir_axes,
+                            pair_space=None):
+    """Check the memory limit before building even the static S/C matrices."""
+    from hwave.solver.eliashberg.io import _resolve_flex_paths
     cfg_nmat = int(input_dict["mode"]["param"].get("Nmat", 1024))
     if cfg_nmat % 2 != 0:
         raise ValueError("dynamic Eliashberg requires even Nmat; got {}".format(cfg_nmat))
@@ -1391,21 +1500,30 @@ def load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz, allow_ir=False,
     check_memory(norb, Nx * Ny * Nz, file_nmat,
                  input_dict["eliashberg"].get("mem_limit_gb"),
                  eli_param=input_dict["eliashberg"],
-                 raw_nd=_npz_freq_size(chi_s_path, ("chiq_s", "chiq"), axis=-1),
+                 raw_nd=(pair_space.n if pair_space is not None else
+                         _npz_freq_size(chi_s_path, ("chiq_s", "chiq"), axis=-1)),
                  ir_nodes=ir_nodes, config_nmat=cfg_nmat,
                  ir_file_nodes=ir_file_nodes,
-                 compact=_npz_is_compact(chi_s_path))
+                 compact=pair_space is not None or _npz_is_compact(chi_s_path),
+                 keep_compact=pair_space is not None)
 
+
+def _read_dynamic_archives(input_dict, norb, Nx, Ny, Nz, allow_ir, interactions,
+                           pair_space=None):
+    from hwave.solver.eliashberg.io import _load_flex_susceptibilities_full
+    cfg_nmat = int(input_dict["mode"]["param"].get("Nmat", 1024))
     # reuse the exact static path/name/convention/spin-orbital-expansion logic
     if allow_ir:
         chis_w, chic_w, green_w, chi_convention, ir_meta = \
             _load_flex_susceptibilities_full(input_dict, norb, Nx, Ny, Nz,
                                              allow_ir=True,
-                                             interactions=interactions)
+                                             interactions=interactions,
+                                             pair_space=pair_space)
     else:
         chis_w, chic_w, green_w, chi_convention = \
             _load_flex_susceptibilities_full(input_dict, norb, Nx, Ny, Nz,
-                                             interactions=interactions)
+                                             interactions=interactions,
+                                             pair_space=pair_space)
         ir_meta = None
     # Belt-and-suspenders: the header check above already rejected a mismatch,
     # but keep a post-load assertion in case the loader reshapes unexpectedly.
@@ -1465,7 +1583,8 @@ def archive_static_slices(chis_w, chic_w, ir_meta=None):
     return out
 
 
-def check_archive_pole(static, sc_matrices, spatial_shape, where, archive_paths=()):
+def check_archive_pole(static, sc_matrices, spatial_shape, where, archive_paths=(),
+                       pair_space=None):
     """The static RPA pole check of the dressed susceptibilities an on-site
     hwave_sc solve reads from FLEX archives (issue #397).
 
@@ -1502,7 +1621,8 @@ def check_archive_pole(static, sc_matrices, spatial_shape, where, archive_paths=
         try:
             indicators[ch] = _bc.pole_indicator_from_dressed(
                 chi.reshape(nvol, nd, nd),
-                np.asarray(backend.to_host(W)).reshape(nvol, nd, nd), ch, shape)
+                np.asarray(backend.to_host(W)).reshape(nvol, nd, nd), ch, shape,
+                implicit_zeros=pair_space is not None and not pair_space.is_full)
         except Exception as exc:     # a diagnostic must never end a run
             logger.debug("RPA pole indicator not computed: %s", exc)
             indicators[ch] = _bc.POLE_UNAVAILABLE
@@ -1513,7 +1633,7 @@ def check_archive_pole(static, sc_matrices, spatial_shape, where, archive_paths=
 
 def compute_vertices_flex_dynamic(chis_w, chic_w, inter_k, norb,
                                   Nx, Ny, Nz, pairing_type, convention,
-                                  sc_matrices=None):
+                                  sc_matrices=None, pair_space=None):
     """Full-frequency pairing vertex: apply _compute_vertices_flex per
     bosonic Matsubara frequency and stack along the trailing axis.
 
@@ -1521,7 +1641,8 @@ def compute_vertices_flex_dynamic(chis_w, chic_w, inter_k, norb,
     ----------
     chis_w, chic_w : ndarray
         Spin/charge susceptibilities, shape (Nx, Ny, Nz, nd, nd, nmat)
-        with nd = norb**2.
+        with nd = norb**2, or nd = |P| when ``pair_space`` and the
+        corresponding restricted ``sc_matrices`` are supplied.
     inter_k : dict
         Interactions in k-space from eliashberg.vertex._build_interaction_k.
     norb, Nx, Ny, Nz : int
@@ -1537,7 +1658,8 @@ def compute_vertices_flex_dynamic(chis_w, chic_w, inter_k, norb,
     Returns
     -------
     Vs_q_w : ndarray
-        Pairing vertex, shape (norb, norb, norb, norb, Nx, Ny, Nz, nmat).
+        Pairing vertex, shape (norb, norb, norb, norb, Nx, Ny, Nz, nmat)
+        or (|P|, |P|, Nx, Ny, Nz, nmat) for the compact path.
     """
     from hwave.solver.eliashberg.vertex import (
         _build_vertex_sc_matrices,
@@ -1556,6 +1678,8 @@ def compute_vertices_flex_dynamic(chis_w, chic_w, inter_k, norb,
     # every per-frequency contraction. Previously each of the ~nmat calls
     # rebuilt an identical full-grid pair (round-9 review).
     if sc_matrices is None:
+        if pair_space is not None:
+            raise ValueError("A compact FLEX vertex requires projected S/C matrices.")
         sc_matrices = _build_vertex_sc_matrices(convention, inter_k,
                                                 norb, Nx, Ny, Nz)
 
@@ -1570,7 +1694,7 @@ def compute_vertices_flex_dynamic(chis_w, chic_w, inter_k, norb,
         return _compute_vertices_flex(
             chis_w[..., l], chic_w[..., l], inter_k, norb, Nx, Ny, Nz,
             pairing_type=pairing_type, convention=convention,
-            sc_matrices=sc_matrices)
+            sc_matrices=sc_matrices, pair_space=pair_space)
 
     v0 = _one(0)
     out = np.empty(v0.shape + (nmat,), dtype=v0.dtype)
@@ -1622,6 +1746,10 @@ def calc_g2_dynamic(green_kw, beta):
     # G2[ij, lm, site, n] = A[ij, site, n] * B[lm, site, n]  (no sum over n)
     G2 = A[:, np.newaxis, :, :] * B[np.newaxis, :, :, :]
     G2 = G2.reshape(norb, norb, norb, norb, Nx, Ny, Nz, nmat)
+    return _divide_by_beta(G2, beta)
+
+
+def _divide_by_beta(G2, beta):
     # in place when that keeps the dtype ``G2 / beta`` would have (the same
     # values without a second four-leg-sized buffer, the spin-orbital
     # solver's memory peak, #284); otherwise (e.g. complex64 G and a float64
@@ -1646,8 +1774,8 @@ def vertex_qw_to_rt(Vs_q_w, workers=1):
     ----------
     Vs_q_w : ndarray
         Pairing vertex, shape (norb, norb, norb, norb, Nx, Ny, Nz, nmat)
-        on the bosonic Matsubara axis. A cupy array is transformed on the
-        device.
+        or (|P|, |P|, Nx, Ny, Nz, nmat) on the bosonic Matsubara axis.
+        A cupy array is transformed on the device.
     workers : int, optional
         FFT worker threads for the spatial transform on the numpy backend
         (see :func:`_spatial_ifftn`); ignored on the cupy backend.
@@ -1658,11 +1786,93 @@ def vertex_qw_to_rt(Vs_q_w, workers=1):
         Same shape, in (r, tau), on the same backend as the input.
     """
     return _spatial_ifftn(ms.boson_to_tau(Vs_q_w, axis=-1),
-                          axes=(4, 5, 6), workers=workers)
+                          axes=(-4, -3, -2), workers=workers)
+
+
+def _pair_vertex_blocks(pair_space, xp):
+    """Indices for V[(a,b),(c,d)] F[b,c] -> gap[a,d], cached per solve.
+
+    FLEX's self-energy blocks use (b,a) on the first pair. Reverse that
+    index once here. The row and column orbital lists of each block are
+    identical, including pairs of orbitals on *different* sites.
+    """
+    from hwave.solver.pair_space import pair_transpose_index, self_energy_blocks
+
+    n, p = pair_space.norb, pair_space.n
+    if p == n:  # one orbital per site: V[(a,a),(d,d)] multiplies F[a,d]
+        return n, p, ()
+    transposed = pair_transpose_index(pair_space)
+    blocks = []
+    for orb, elem in self_energy_blocks(pair_space):
+        # Batch the site pairs of the same dimensions.
+        m = orb.shape[-1]
+        a, d = np.divmod(orb.reshape(-1, m), n)
+        i, j = np.divmod(elem.reshape(-1, m, m), p)
+        blocks.append(tuple(xp.asarray(x) for x in (a, d, transposed[i], j)))
+    return n, p, blocks
+
+
+# Bound the gathered vertex to 16 MiB for complex128, or one row if larger.
+_PAIR_VERTEX_TILE = 1 << 20
+
+
+def _pair_vertex_tiles(shape, columns):
+    """Slice the grid, site-pair batch and output rows, keeping columns whole."""
+    import itertools
+    budget = _PAIR_VERTEX_TILE // columns
+    steps = []
+    for length in reversed(shape):
+        step = min(length, max(1, budget))
+        steps.append(step)
+        budget //= step
+    steps.reverse()
+    starts = (range(0, n, step) for n, step in zip(shape, steps))
+    for origin in itertools.product(*starts):
+        yield tuple(slice(i, i + step) for i, step in zip(origin, steps))
+
+
+def _contract_pair_vertex(vertex, field, pair_blocks, xp):
+    """Return -V F on the full gap space for either F(r,tau) or F(r,0)."""
+    n, p, blocks = pair_blocks
+    if field.shape[:2] != (n, n) or vertex.shape != (p, p) + field.shape[2:]:
+        raise ValueError("pair-space vertex and field have incompatible shapes: "
+                         "{} and {}".format(vertex.shape, field.shape))
+    if not blocks:
+        return -(vertex * field)
+
+    out = xp.empty(field.shape, dtype=xp.result_type(vertex.dtype, field.dtype))
+    for a, d, i, j in blocks:
+        # Gather from the two pair axes directly: flattening a strided
+        # spatial FFT result can copy the entire vertex on every matvec.
+        for tile in _pair_vertex_tiles(field.shape[2:] + a.shape, a.shape[1]):
+            grid, (batch, rows) = tile[:-2], tile[-2:]
+            v = vertex[(i[batch, rows], j[batch, rows]) + grid]
+            f = field[(a[batch], d[batch]) + grid]
+            out[(a[batch, rows], d[batch, rows]) + grid] = -xp.einsum(
+                'sij...,sj...->si...', v, f)
+            del v, f
+    return out
+
+
+def _pair_amplitude(G2, phi, pair_blocks):
+    """F = G phi G(-k,-w)^T / beta, keeping both orbital axes of phi."""
+    if pair_blocks is None:
+        xp = backend.array_module_of(G2)
+        return xp, xp.einsum('iljmxyzn,lmxyzn->ijxyzn', G2, xp.asarray(phi))
+    # Contract one leg at a time. Neither intermediate has four orbital axes.
+    if not isinstance(G2, tuple) or len(G2) != 2:
+        raise ValueError("pair-space G2 must be a tuple of two Green functions")
+    green, partner = G2
+    xp = backend.array_module_of(green)
+    phi = xp.asarray(phi)
+    if green.shape != phi.shape or partner.shape != phi.shape:
+        raise ValueError("pair-space Green functions must have the full gap shape")
+    tmp = xp.einsum('il...,lm...->im...', green, phi)
+    return xp, xp.einsum('im...,jm...->ij...', tmp, partner)
 
 
 def eliashberg_kernel_dynamic(Vs_q_w, G2_w, phi_w, norb, beta, Vs_rt=None,
-                              workers=1):
+                              workers=1, pair_blocks=None):
     r"""Apply the frequency-resolved (tau-product) Eliashberg kernel.
 
     Implements one action of the linearized Eliashberg operator on a trial
@@ -1686,9 +1896,10 @@ def eliashberg_kernel_dynamic(Vs_q_w, G2_w, phi_w, norb, beta, Vs_rt=None,
     Vs_q_w : ndarray or None
         Pairing vertex, shape (norb, norb, norb, norb, Nx, Ny, Nz, nmat)
         on the bosonic Matsubara axis. May be None when ``Vs_rt`` is given.
-    G2_w : ndarray
+    G2_w : ndarray or tuple
         Pair bubble, shape (norb, norb, norb, norb, Nx, Ny, Nz, nmat)
-        on the fermionic Matsubara axis (already divided by beta).
+        on the fermionic Matsubara axis (already divided by beta), or
+        its two factors with ``pair_blocks``.
     phi_w : ndarray
         Trial gap, shape (norb, norb, Nx, Ny, Nz, nmat).
     norb : int
@@ -1702,6 +1913,10 @@ def eliashberg_kernel_dynamic(Vs_q_w, G2_w, phi_w, norb, beta, Vs_rt=None,
     workers : int, optional
         FFT worker threads for the spatial transforms on the numpy backend
         (see :func:`_spatial_ifftn`); ignored on the cupy backend.
+    pair_blocks : optional
+        With :func:`_pair_vertex_blocks`, the first two vertex axes index
+        same-site orbital pairs and ``G2_w`` is the tuple of gap-shaped
+        factors ``(G(k,w), G(-k,-w)/beta)``. The gap stays unrestricted.
 
     Returns
     -------
@@ -1715,20 +1930,21 @@ def eliashberg_kernel_dynamic(Vs_q_w, G2_w, phi_w, norb, beta, Vs_rt=None,
     over by the host-side iterative solvers) is transferred to the device
     here.
     """
-    xp = backend.array_module_of(G2_w)
-    phi_w = xp.asarray(phi_w)
-    # F_{l2,l3}(k, m) = sum_{l5,l6} G2_{l2,l5,l3,l6}(k,m) phi_{l5,l6}(k,m)
-    F = xp.einsum('iljmxyzn,lmxyzn->ijxyzn', G2_w, phi_w)
+    xp, F = _pair_amplitude(G2_w, phi_w, pair_blocks)
     # spatial k->r on F (per orbital pair, per fermionic freq); freq fermion->tau
     F_rt = _spatial_ifftn(ms.fermion_to_tau(F, axis=-1),
                           axes=(2, 3, 4), workers=workers)
+    del F
     # V(q, iv_l) -> (r, tau): spatial q->r, freq boson->tau. Normalize the
     # vertex to G2's backend: a caller may pass a host (numpy) Vs_rt/Vs_q_w with
     # a device (cupy) G2_w, and the einsum below must not mix host/device arrays.
     V_rt = vertex_qw_to_rt(Vs_q_w, workers=workers) if Vs_rt is None else Vs_rt
     V_rt = xp.asarray(V_rt)
     # phi_out_{l1,l4}(r,tau) = - sum_{l2,l3} V_{l1,l2,l3,l4}(r,tau) F_{l2,l3}(r,tau)
-    prod = -xp.einsum('abcdxyzt,bcxyzt->adxyzt', V_rt, F_rt)
+    if pair_blocks is None:
+        prod = -xp.einsum('abcdxyzt,bcxyzt->adxyzt', V_rt, F_rt)
+    else:
+        prod = _contract_pair_vertex(V_rt, F_rt, pair_blocks, xp)
     # back: spatial r->k (fftn), freq tau->fermion. The single spatial fold's
     # -(1/N) is already carried by the ifftn above (numpy divides by N on the
     # inverse transform; the r->k fftn does not re-multiply the pair bubble).
@@ -2143,11 +2359,11 @@ def _ir_vertex_to_rtau(V_nodes, axB, axF, workers=1):
     """
     coeffs = axB.fit_from_freq(V_nodes)
     V_tau = axB.eval_to_tau_points(coeffs, axF.tau)
-    return _spatial_ifftn(V_tau, axes=(4, 5, 6), workers=workers)
+    return _spatial_ifftn(V_tau, axes=(-4, -3, -2), workers=workers)
 
 
 def _instantaneous_vertex(inter_k, norb, Nx, Ny, Nz, pairing_type,
-                          convention, sc_matrices=None):
+                          convention, sc_matrices=None, pair_space=None):
     """The frequency-INDEPENDENT part of the pairing vertex: the bare
     ``0.5*(S+C)``-type term of ``_compute_vertices_flex``, obtained by
     evaluating the vertex formula at chi_s = chi_c = 0. For a pure-Hubbard
@@ -2168,15 +2384,16 @@ def _instantaneous_vertex(inter_k, norb, Nx, Ny, Nz, pairing_type,
     guarded even when called directly. ``sc_matrices`` forwards a
     precomputed (S, C) pair so the run's single build is reused."""
     from hwave.solver.eliashberg.vertex import _compute_vertices_flex
-    zero = np.zeros((Nx, Ny, Nz, norb ** 2, norb ** 2), dtype=complex)
+    nd = norb ** 2 if pair_space is None else pair_space.n
+    zero = np.zeros((Nx, Ny, Nz, nd, nd), dtype=complex)
     return _compute_vertices_flex(zero, zero, inter_k, norb, Nx, Ny, Nz,
                                   pairing_type=pairing_type,
                                   convention=convention,
-                                  sc_matrices=sc_matrices)
+                                  sc_matrices=sc_matrices, pair_space=pair_space)
 
 
 def eliashberg_kernel_ir(V_rt_tau, G2_nodes, phi_nodes, axF, beta,
-                         V_inst_rt=None, workers=1):
+                         V_inst_rt=None, workers=1, pair_blocks=None):
     """Apply the dynamic Eliashberg kernel on sparse IR nodes.
 
     Mirrors ``eliashberg_kernel_dynamic`` with the phase-twisted FFT
@@ -2214,14 +2431,20 @@ def eliashberg_kernel_ir(V_rt_tau, G2_nodes, phi_nodes, axF, beta,
     The uniform-grid kernel needs no such split: its dense tau grid
     represents the delta as a single bin, which IS the Matsubara sum
     truncated at Nmat.
+
+    With ``pair_blocks`` the retarded and instantaneous vertices share
+    the same pair axes and ``G2_nodes`` holds the two Green factors as in
+    :func:`eliashberg_kernel_dynamic`.
     """
-    xp = backend.array_module_of(G2_nodes)
-    phi_nodes = xp.asarray(phi_nodes)
-    F = xp.einsum('iljmxyzn,lmxyzn->ijxyzn', G2_nodes, phi_nodes)
+    xp, F = _pair_amplitude(G2_nodes, phi_nodes, pair_blocks)
     F_coeff = axF.fit_from_freq(F)
+    del F
     F_rt = _spatial_ifftn(axF.eval_to_tau(F_coeff), axes=(2, 3, 4),
                           workers=workers)
-    prod = -xp.einsum('abcdxyzt,bcxyzt->adxyzt', V_rt_tau, F_rt)
+    if pair_blocks is None:
+        prod = -xp.einsum('abcdxyzt,bcxyzt->adxyzt', V_rt_tau, F_rt)
+    else:
+        prod = _contract_pair_vertex(xp.asarray(V_rt_tau), F_rt, pair_blocks, xp)
     out = axF.tau_to_freq(_spatial_fftn(prod, axes=(2, 3, 4),
                                         workers=workers))
     if V_inst_rt is not None:
@@ -2229,8 +2452,11 @@ def eliashberg_kernel_ir(V_rt_tau, G2_nodes, phi_nodes, axF, beta,
         if xp is not np:
             u0 = xp.asarray(u0)
         F0_r = _spatial_ifftn(F_coeff @ u0, axes=(2, 3, 4), workers=workers)
-        inst_r = -xp.einsum('abcdxyz,bcxyz->adxyz',
-                            xp.asarray(V_inst_rt), F0_r)
+        if pair_blocks is None:
+            inst_r = -xp.einsum('abcdxyz,bcxyz->adxyz',
+                                xp.asarray(V_inst_rt), F0_r)
+        else:
+            inst_r = _contract_pair_vertex(xp.asarray(V_inst_rt), F0_r, pair_blocks, xp)
         inst_k = _spatial_fftn(inst_r, axes=(2, 3, 4), workers=workers)
         out = out + inst_k[..., np.newaxis]
     return beta * out
@@ -2365,11 +2591,12 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     leading eigenvalue (issue #202) -- ``"LR_projected"`` (a symmetry-valid
     projected solve on a conserved channel sector, the num_eigenvalues-
     independent Tc criterion), ``"LM"`` (plain arnoldi, largest magnitude),
-    ``"LR"`` (user ``spectral_shift``, largest real part), ``"LR_retry"`` (the
+    ``"LR"`` (shifted Arnoldi, largest real part), ``"LR_retry"`` (the
     automatic largest-real re-solve when an unprojected ``"LM"`` set held no
     positive channel eigenvalue or could not certify the channel's largest
     real part), ``"dense-LR"`` (the tiny-operator dense largest-real path),
-    ``"shift-invert"`` (with a seed: the seed-tracked branch), ``"iteration"``,
+    ``"shift-invert"`` (the seed-tracked branch; without a seed the
+    listing and leader come from Arnoldi), ``"iteration"``,
     or ``"not-converged"`` (no certified leader: a failed solve or no
     computed channel eigenpair; ``lam`` is NaN) -- and
     ``leakage`` is the measured
@@ -2406,7 +2633,9 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     the requested even-frequency channel match
     (``sector_selection = "none"``, ``eigenvalue_selection =
     "not-converged"``), with ``gap_w`` a computed eigenvector not certified
-    for the channel. None of these ``gap_w`` is the channel's eigenvector.
+    for the channel; this includes an exactly zero kernel whose channel has
+    no states or whose run tracks a seed. None of these ``gap_w`` is the
+    channel's eigenvector.
     A converged iteration reports the SIGNED Rayleigh eigenvalue of its
     iterate. Without an ``[eliashberg] spectral_shift`` the iteration runs
     with ``spectral_shift = "auto"`` (``"none"`` keeps it unshifted).
@@ -2481,8 +2710,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     sector_selection = "none"
     # Which selection criterion produced the reported leading eigenvalue, for
     # the outputs (issue #202): "LR_projected" (projected solve on a conserved
-    # channel sector), "LM" (plain arnoldi, largest magnitude), "LR" (user
-    # spectral_shift, largest real part), "LR_retry" (the automatic largest-real
+    # channel sector), "LM" (plain arnoldi, largest magnitude), "LR" (shifted
+    # Arnoldi, largest real part), "LR_retry" (the automatic largest-real
     # re-solve when an unprojected LM set held no positive channel eigenvalue),
     # "dense-LR" (the tiny-operator dense path), "shift-invert", or "iteration".
     eigenvalue_selection = None
@@ -2607,8 +2836,29 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             logger.warning(
                 "Dynamic solver_mode='both' runs the eigenvalue leg only; "
                 "the power-iteration cross-check is skipped.")
-        user_spectral_shift = _resolve_spectral_shift(
+        eigen_shift = _resolve_spectral_shift(
             eli_param.get("spectral_shift"), "eigenvalue")
+
+        # A target-nearest set gives no bound on the real parts it omits.
+        # Without a continuation seed the contract is the channel leader,
+        # so go directly to Arnoldi LR instead of computing and discarding
+        # a shifted listing (#439). Keep the original input validation.
+        sigma_shift = eli_param.get("sigma_shift")
+        if seed_vec is None and eigenvalue_method.startswith("shift-invert-"):
+            from hwave.solver.eliashberg.config import _validate_spectral_shift
+            _validate_spectral_shift(eigen_shift, eigenvalue_method)
+            solver = eigenvalue_method.removeprefix("shift-invert-")
+            if solver not in _LINEAR_SOLVER_VECS:
+                raise ValueError("Unknown linear solver: {}".format(solver))
+            eigenvalue_note = (
+                "eigenvalue selection: {} without a seed cannot certify the "
+                "channel leader from a target-nearest listing. Using Arnoldi "
+                "for the largest real parts instead (sigma_shift ignored)."
+                .format(eigenvalue_method))
+            logger.warning("%s: %s", logger_label, eigenvalue_note)
+            eigenvalue_method = "arnoldi"
+            eigen_shift = "auto"
+            sigma_shift = None
 
         # Issue #202: when the kernel CONSERVES the channel's even-frequency
         # sector, ARPACK's plain which='LM' (largest MAGNITUDE) set can miss the
@@ -2616,8 +2866,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # sector modes, and the reported value would then depend on
         # num_eigenvalues. The fix is a symmetry-valid PROJECTED solve on that
         # sector (its largest-real eigenpair is num_eigenvalues-independent),
-        # mirroring what the power iteration does with project_fn. Only the
-        # plain arnoldi method benefits, so shift-invert does not project.
+        # mirroring what the power iteration does with project_fn. Seeded
+        # shift-invert still tracks a branch of the full kernel.
         #
         # Issue #392: on the arnoldi path an eigenvector-continuation seed
         # (seed_eigenvector, hwave_tsweep's seed_gap) is ONLY the ARPACK
@@ -2656,7 +2906,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             # sector_selection is the channel by construction.
             eigenvalue, sigma_flat, info = _solve_channel_projected(
                 matvec, vec_size, gap_shape, pairing_type, num_eigenvalues,
-                spectral_shift=user_spectral_shift, start_vec=arnoldi_start)
+                spectral_shift=eigen_shift, start_vec=arnoldi_start)
             eigenvalues_all = info.get("eigenvalues")
             vecs_all = info.get("eigenvectors")
             if eigenvalues_all is not None and vecs_all is not None:
@@ -2677,31 +2927,31 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 listing_note = _projected_listing_note(
                     info, 0 if eigenvalues_all is None
                     else len(eigenvalues_all), pairing_type,
-                    user_spectral_shift)
+                    eigen_shift)
                 if listing_note:
                     eigenvalue_note = (
                         listing_note if not eigenvalue_note
                         else eigenvalue_note + "\n" + listing_note)
         else:
             # Unprojected solve: the general multi-orbital case (the kernel does
-            # not conserve the channel) or a shift-invert run. The channel
+            # not conserve the channel) or a seeded shift-invert run. The channel
             # leader is the first parity match of the returned set. A plain
             # which='LM' set is re-solved ONCE with spectral_shift="auto"
             # (which='LR') when the shared driver's global bound fails, when
             # it holds no positive channel eigenvalue, or when its channel
             # leader fails the per-channel bound (Re < the set's smallest
-            # |lambda|; review I1, below); a user
-            # spectral_shift already used which='LR', and shift-invert is not
+            # |lambda|; review I1, below). A spectral shift already
+            # used which='LR', and seeded shift-invert is not
             # an LM solve, so neither is re-solved. A seeded arnoldi run is
             # re-solved like an unseeded one (issue #392), the seed staying
             # its start vector.
-            retry_eligible = (user_spectral_shift is None
+            retry_eligible = (eigen_shift is None
                               and eigenvalue_method == "arnoldi")
             eigenvalue, sigma_flat, info = _solve_leading(
                 make_operator, vec_size, eigenvalue_method,
                 num_eigenvalues=num_eigenvalues,
-                sigma_shift=eli_param.get("sigma_shift"),
-                spectral_shift=user_spectral_shift,
+                sigma_shift=sigma_shift,
+                spectral_shift=eigen_shift,
                 seed_vec=seed_vec if seed_orders else None,
                 warn_negative_leading=not retry_eligible,
                 start_vec=arnoldi_start)
@@ -2715,7 +2965,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 eigenvalues_all, vecs_all, eigenvalue_match, sector_selection = \
                     _reorder_eigenpairs_by_parity_dynamic(
                         eigenvalues_all, vecs_all, gap_shape, pairing_type,
-                        ir_axis=axF if use_ir else None, nmat=nmat)
+                        ir_axis=axF if use_ir else None, nmat=nmat,
+                        null_operator=info.get("null_operator", False))
                 eigenvalue = eigenvalues_all[0]
                 sigma_flat = vecs_all[:, 0]
             # The criterion _solve_leading actually used (issue #202 review:
@@ -2860,6 +3111,14 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                             retry_note if not eigenvalue_note
                             else eigenvalue_note + "\n" + retry_note)
 
+    # The full-space null-operator vectors are random placeholders. One
+    # can have majority channel weight by chance, but cannot identify a
+    # branch by its overlap with the seed. A projected zero is different:
+    # its entire space belongs to the requested channel.
+    if seed_orders and eigenvalue_selection == "null-operator":
+        eigenvalue_match = np.zeros(len(eigenvalues_all), dtype=bool)
+        sector_selection = "none"
+
     no_channel_pair = False
     if (solver_mode != "iteration" and sector_selection == "none"
             and np.isfinite(float(np.real(eigenvalue)))):
@@ -2869,15 +3128,25 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         no_channel_pair = True
         eigenvalue = complex(np.nan, np.nan)
         eigen_converged = False
-        logger.warning(
-            "%s: no computed eigenpair passed the '%s' channel match "
-            "(more than half the weight in the channel). No "
-            "channel-certified leading eigenvalue is reported "
-            "(NaN, eigen_converged = false). Increase num_eigenvalues%s "
-            "or check the kernel's symmetries.",
-            logger_label, pairing_type,
-            " or move sigma_shift near the channel's eigenvalue"
-            if str(eigenvalue_method).startswith("shift-invert") else "")
+        if eigenvalue_selection == "null-operator":
+            logger.warning(
+                "%s: the kernel is exactly zero, so its eigenvectors are "
+                "arbitrary placeholders: %s (NaN, eigen_converged = false).",
+                logger_label,
+                "the seed eigenvector has no branch to track" if seed_orders
+                else "none of them belongs to the '{}' channel, which may "
+                     "have no states on this k mesh and orbital set".format(
+                         pairing_type))
+        else:
+            logger.warning(
+                "%s: no computed eigenpair passed the '%s' channel match "
+                "(more than half the weight in the channel). No "
+                "channel-certified leading eigenvalue is reported "
+                "(NaN, eigen_converged = false). Increase num_eigenvalues%s "
+                "or check the kernel's symmetries.",
+                logger_label, pairing_type,
+                " or move sigma_shift near the channel's eigenvalue"
+                if str(eigenvalue_method).startswith("shift-invert") else "")
     if (seed_orders and solver_mode != "iteration" and not no_channel_pair
             and np.isfinite(float(np.real(eigenvalue)))):
         # a seeded shift-invert run: the seed picked the reported eigenpair,
@@ -3206,13 +3475,6 @@ def solve_dynamic(input_dict):
                            _nonbond_site(input_dict, norb))
     inter_k = _build_interaction_k_for_sites(kx_array, ky_array, kz_array,
                                              interactions, norb, input_dict)
-    if pair_space is not None:
-        # a compact pair-space archive (#394): the vertex must stay on its
-        # pairs (checked before any archive payload is read)
-        from hwave.solver.eliashberg.vertex import _build_sc_matrices_all_q
-        _require_vertex_in_pair_space(
-            _build_sc_matrices_all_q(inter_k, norb, Nx, Ny, Nz), pair_space,
-            "hwave_sc dynamic (chi0q_mode = flex)")
 
     # --- IR frequency axes: built before the archives are read, so that the
     #     memory guard can size the stages after the fit on the run's nodes
@@ -3223,15 +3485,30 @@ def solve_dynamic(input_dict):
                                     filling=mode_param.get("filling"))
 
     # --- FLEX inputs (full frequency) ---
-    if use_ir:
-        chis_w, chic_w, green_w, chi_convention, ir_file_meta = \
-            load_flex_chi_dynamic(input_dict, norb, Nx, Ny, Nz,
-                                  allow_ir=True, interactions=interactions,
-                                  ir_axes=(axF, axB))
+    sc_mats = None
+    if pair_space is None:
+        loaded = load_flex_chi_dynamic(
+            input_dict, norb, Nx, Ny, Nz, allow_ir=use_ir,
+            interactions=interactions, ir_axes=(axF, axB))
     else:
-        chis_w, chic_w, green_w, chi_convention = load_flex_chi_dynamic(
-            input_dict, norb, Nx, Ny, Nz, interactions=interactions)
+        # Compact archives are always general FLEX (myo). Guard the full
+        # static S/C build too, check support BEFORE reading a payload, then
+        # keep just the two P x P blocks throughout the solve (#424).
+        from hwave.solver.pair_space import restrict
+        _check_dynamic_archives(input_dict, norb, Nx, Ny, Nz, use_ir,
+                                (axF, axB), pair_space)
+        sc_mats = _build_vertex_sc_matrices("myo", inter_k, norb, Nx, Ny, Nz)
+        _require_vertex_in_pair_space(sc_mats, pair_space,
+                                      "hwave_sc dynamic (chi0q_mode = flex)")
+        sc_mats = tuple(restrict(mat, pair_space) for mat in sc_mats)
+        loaded = _read_dynamic_archives(input_dict, norb, Nx, Ny, Nz, use_ir,
+                                        interactions, pair_space)
+    if use_ir:
+        chis_w, chic_w, green_w, chi_convention, ir_file_meta = loaded
+    else:
+        chis_w, chic_w, green_w, chi_convention = loaded
         ir_file_meta = None
+    del loaded
     if green_w is None:
         raise ValueError(
             "dynamic Eliashberg requires the dressed green.npz from the FLEX "
@@ -3351,24 +3628,33 @@ def solve_dynamic(input_dict):
     _reject_reduced_flex_unsupported(inter_k, chi_convention)
     # One S/C build for the whole solve: reused by every per-frequency
     # contraction and by the IR instantaneous vertex below (round-9 review).
-    sc_mats = _build_vertex_sc_matrices(chi_convention, inter_k,
-                                        norb, Nx, Ny, Nz)
+    if sc_mats is None:
+        sc_mats = _build_vertex_sc_matrices(chi_convention, inter_k,
+                                            norb, Nx, Ny, Nz)
     from hwave.solver.eliashberg.io import _resolve_flex_paths
     pole = check_archive_pole(pole_static, sc_mats, (Nx, Ny, Nz),
                               "hwave_sc dynamic (chi0q_mode = flex, FLEX archives)",
-                              archive_paths=_resolve_flex_paths(input_dict)[:2])
+                              archive_paths=_resolve_flex_paths(input_dict)[:2],
+                              pair_space=pair_space)
     del pole_static
     Vs_q_w = compute_vertices_flex_dynamic(
         chis_w, chic_w, inter_k, norb, Nx, Ny, Nz,
         pairing_type=pairing_type, convention=chi_convention,
-        sc_matrices=sc_mats)
+        sc_matrices=sc_mats, pair_space=pair_space)
     # The archived susceptibilities and Green function are read only to build
     # the vertex and the pair bubble: drop them as soon as each is used, so
     # that they are not held through the transform and the eigen solve (two
     # four-leg tensors and one gap-sized one; issue #393).
     del chis_w, chic_w
     logger.info("Computing frequency-resolved pair bubble G2...")
-    G2_w = calc_g2_dynamic(green_w, beta)
+    if pair_space is None:
+        G2_w = calc_g2_dynamic(green_w, beta)
+    else:
+        # The gap runs over ALL orbital pairs. Keep the two factors of
+        # G2 separately so the full four-leg tensor is never materialised.
+        partner = reverse_fft_axes(green_w[..., ::-1], (2, 3, 4))
+        G2_w = (green_w, _divide_by_beta(partner, beta))
+        del partner
     del green_w
 
     # --- Seed: static init_gap form factor, broadcast flat across omega ---
@@ -3382,14 +3668,29 @@ def solve_dynamic(input_dict):
     # GPU path: park the two large invariants (pair bubble and vertex) on the
     # device once; every matvec then only moves the gap vector across PCIe.
     if gpu_active:
-        logger.info("GPU backend active (CuPy): moving G2 and the pairing "
-                    "vertex to the device (%.2f GB each).", G2_w.nbytes / 1e9)
-        # Two resident tensors plus roughly one same-sized transform
-        # workspace per matvec (the gap-sized arrays are norb^2 smaller).
+        if pair_space is None:
+            need = 3 * G2_w.nbytes
+        else:
+            # Two Green functions plus the larger of the vertex transform
+            # and the kernel (vertex, gathered blocks and gap workspace).
+            g = G2_w[0].nbytes
+            v = Vs_q_w.nbytes
+            if use_ir:
+                v0 = v // axB.n_freq
+                vt = v0 * axF.n_tau
+                gt = g // axF.n_freq * axF.n_tau
+                need = 2 * g + v0 + max(2 * v + 3 * vt, 2 * vt + 3 * g + 6 * gt)
+            else:
+                need = 2 * g + max(4 * v, 2 * v + 7 * g)
+        logger.info("GPU backend active (CuPy): moving the pair bubble and "
+                    "the pairing vertex to the device.")
         backend.warn_if_device_memory_short(
-            3 * G2_w.nbytes, logger, label="the dynamic Eliashberg kernel")
-        G2_w = xp.asarray(G2_w)
+            need, logger, label="the dynamic Eliashberg kernel")
+        G2_w = (xp.asarray(G2_w) if pair_space is None else
+                tuple(xp.asarray(x) for x in G2_w))
         Vs_q_w = xp.asarray(Vs_q_w)
+
+    pair_blocks = None if pair_space is None else _pair_vertex_blocks(pair_space, xp)
 
     # Spatial-FFT parallelism for the CPU kernel (scipy.fft workers): the
     # default 1 keeps the serial numpy path (bit-compatible with previous
@@ -3411,7 +3712,7 @@ def solve_dynamic(input_dict):
         V_inst = _instantaneous_vertex(inter_k, norb, Nx, Ny, Nz,
                                        pairing_type=pairing_type,
                                        convention=chi_convention,
-                                       sc_matrices=sc_mats)
+                                       sc_matrices=sc_mats, pair_space=pair_space)
         # Issue #203: the retained static (frequency-flat) susceptibility feeds
         # a frequency-flat vertex contribution that belongs with the
         # instantaneous delta(tau) operator, NOT the bosonic IR fit. The vertex
@@ -3423,14 +3724,13 @@ def solve_dynamic(input_dict):
         # mechanism the bond path uses for its retained constant).
         V_flat = V_inst
         if chi_static_s is not None or chi_static_c is not None:
-            zero_c = np.zeros((Nx, Ny, Nz, norb ** 2, norb ** 2),
-                              dtype=np.complex128)
+            zero_c = np.zeros_like(sc_mats[0], dtype=np.complex128)
             cs = chi_static_s if chi_static_s is not None else zero_c
             cc = chi_static_c if chi_static_c is not None else zero_c
             V_flat = _compute_vertices_flex(
                 cs, cc, inter_k, norb, Nx, Ny, Nz,
                 pairing_type=pairing_type, convention=chi_convention,
-                sc_matrices=sc_mats)
+                sc_matrices=sc_mats, pair_space=pair_space)
             logger.info("IR: retained static susceptibility folded into the "
                         "instantaneous vertex operator (max |V_static_chi| = "
                         "%.6g).", float(np.abs(V_flat - V_inst).max()))
@@ -3444,7 +3744,7 @@ def solve_dynamic(input_dict):
             Vs_q_w = Vs_q_w - xp.asarray(V_inst)[..., np.newaxis]
         if float(np.abs(V_flat).max()) > 0.0:
             V_inst_rt = _spatial_ifftn(V_flat.astype(complex),
-                                       axes=(4, 5, 6), workers=fft_workers)
+                                       axes=(-3, -2, -1), workers=fft_workers)
             if gpu_active:
                 V_inst_rt = xp.asarray(V_inst_rt)
         Vs_rt = _ir_vertex_to_rtau(Vs_q_w, axB, axF, workers=fft_workers)
@@ -3456,11 +3756,11 @@ def solve_dynamic(input_dict):
         if use_ir:
             out = eliashberg_kernel_ir(
                 Vs_rt, G2_w, x.reshape(gap_shape), axF, beta,
-                V_inst_rt=V_inst_rt, workers=fft_workers)
+                V_inst_rt=V_inst_rt, workers=fft_workers, pair_blocks=pair_blocks)
         else:
             out = eliashberg_kernel_dynamic(
                 None, G2_w, x.reshape(gap_shape), norb, beta, Vs_rt=Vs_rt,
-                workers=fft_workers)
+                workers=fft_workers, pair_blocks=pair_blocks)
         return backend.to_host(out).ravel()
 
     # the on-site path keeps the historical "warn" policy and its default

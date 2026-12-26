@@ -63,17 +63,17 @@ def flex_so_bond_rows(*, nmat, nvol, nd, depth, mixing, n_types, split_seed=Fals
       only (nd = 2 and 4), the same at Nmat 8 and 32 (2026-11-16, numpy 2.4.6
       and 1.26.4); some of these objects scale with nvol, so larger meshes
       are not covered by this measurement;
-    * the iterator buffers of the two many-index ``einsum`` contractions,
+    * conservative allowances for ``einsum`` iterator buffers,
       for numpy builds that evaluate them through a buffered ``nditer``
       (numpy 1.26: one buffer of ``min(n_iter, b)`` complex entries per
       buffered operand, ``n_iter`` the product of every index extent of the
       contraction and ``b = 8192`` numpy's compile-time
       buffer size NPY_BUFSIZE, which ``np.setbufsize`` does not change for einsum; numpy 2
-      allocates none of it). The density's reference Green function
-      ``einsum('kaj,wkj,kbj->wkab')`` (``n_iter = nmat nvol nd^3``, four
-      buffered operands): ``density_einsum_workspace = 4 * 16 min(nmat
-      nvol nd^3, 8192)`` in ``density_hf`` and in ``post_scf`` (the final
-      state evaluates the same density); the transport contraction
+      allocates none of it). The density now uses tiled two-operand
+      products (#354). Keep its original four-buffer allowance
+      ``density_einsum_workspace = 4 * 16 min(nmat nvol nd^3, 8192)`` in
+      ``density_hf`` and ``post_scf`` as a conservative reserve for both
+      evaluations of the reference Green function. The transport contraction
       ``einsum('frcadb,frcd->frab')`` (``n_iter = nmat nvol nd^4``, two
       buffered operands): ``transport_einsum_workspace = 2 * 16 min(nmat
       nvol nd^4, 8192)`` in ``transport``. The buffer counts are measured

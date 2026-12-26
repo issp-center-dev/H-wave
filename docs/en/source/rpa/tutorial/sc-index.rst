@@ -364,8 +364,12 @@ This section controls the Eliashberg solver. Key parameters:
   corrected physics, not a solver defect. ``false`` reproduces
   results computed before the correction existed.
 - ``sigma_shift`` (shift-invert ``eigenvalue_method`` only): the real target
-  :math:`\sigma` for the shift-invert eigensolver; eigenvalues near
-  :math:`\sigma` are found first. In a static run they only fill the
+  :math:`\sigma` for the shift-invert eigensolver. In a dynamic run this
+  target applies only with ``seed_eigenvector`` (which the ``seed_gap`` of
+  ``hwave_tsweep`` sets on each rung that the preceding rung can seed). Without a seed the
+  solver warns and uses Arnoldi for the largest real parts (see
+  :ref:`sc_dynamic_channels`). In a static run the eigenvalues near
+  :math:`\sigma` only fill the
   eigenvalue table: the reported leader is the largest real part of the
   channel, and for a kernel that does not commute with parity the table is
   replaced as well (see :ref:`sc_eigen_convergence`). Ignored (with a
@@ -748,15 +752,25 @@ contract.
   dynamic projected channel solve follows the same contract on the channel
   sector's own coordinates (the dense fallback diagonalizes the sector, whose
   dimension is about a quarter of the full one). An exactly zero kernel is not a
-  failure: when ARPACK stops with its "starting vector is zero" error and
-  three independent random vectors all have exactly zero images, the static,
-  spin-orbital and projected dynamic solvers report every eigenvalue as 0 and
-  converged at any dimension, with the selection ``"null-operator"`` (a
-  projected dynamic run keeps ``"LR_projected"`` and says so in its
-  ``# eigenvalue listing`` line). An unprojected dynamic run on such a
-  kernel (``arnoldi`` or shift-invert, seeded or not) still reports ``NaN``
-  with ``eigen_converged = false`` and ``"not-converged"`` when its
-  placeholder vectors carry no channel parity. On
+  failure. Depending on the build, ARPACK can stop with its "starting
+  vector is zero" error or return only zeros from the unshifted
+  largest-magnitude solve. In either case, and before a solve with an explicit
+  shift, the solver checks the unshifted operator itself: independent random
+  vectors must all have exactly zero images and, up to dimension 2000, so must
+  every column of the matrix. For an exactly zero operator the static,
+  spin-orbital and projected dynamic eigenvalue solvers report every
+  eigenvalue as 0 and converged at any dimension, provided that the requested
+  channel has states. The selection is ``"null-operator"`` (a projected
+  dynamic run keeps ``"LR_projected"`` and says so in its
+  ``# eigenvalue listing`` line; a static spin-orbital run without bond
+  channels does not print the label). The power iteration
+  (``solver_mode = "iteration"``) cannot start on such a kernel and
+  reports ``NaN`` with ``eigen_converged = false``. An unprojected dynamic run
+  on such a kernel reports ``NaN`` with ``eigen_converged = false`` and
+  ``"not-converged"``: a shift-invert run with ``seed_eigenvector`` cannot
+  track a branch with the arbitrary placeholder vectors, and a requested
+  channel with no states (e.g. a one-orbital triplet at a single k-point) has
+  no eigenvector to report. On
   the static non-spin-orbital path with a parity-commuting kernel a failed
   global solve only empties the listing: the leader still comes from the
   parity-sector solve. When that kernel does not commute with parity, a failed
@@ -1077,7 +1091,8 @@ table only for the eigenvalue solver.
    labelled ``eigenvalue_selection = "LM"`` (seeded or not: the per-channel
    bound below can change their value). For sweeps that solve the dynamic
    Eliashberg equation (in-process pairing included) with manifests older
-   than version 5, start in a fresh ``output_dir`` without
+   than version 5 (version 6 for dynamic shift-invert eigenvalue runs,
+   issue #439), start in a fresh ``output_dir`` without
    ``--resume`` and with ``[continuation] resume = false``. Other
    static and FLEX-only sweeps older than version 4 cannot be resumed either.
    To track one branch by its overlap with the seed, use a shift-invert method (see
@@ -1224,10 +1239,24 @@ archive is read (see the note below).
 
 How it reads them:
 
-- The stored block is placed into the full orbital-pair layout. This is
-  exact because the non-bond pairing vertex built from these
-  susceptibilities vanishes outside the same-site pairs when the locality
-  of the interaction is split with the same site labels.
+- The static solver places the stored block into the full orbital-pair
+  layout. The dynamic solver keeps the susceptibilities and the vertex
+  on the same-site pairs :math:`P` through the frequency and spatial
+  transforms, both on the uniform grid and in the IR basis. Both
+  treatments are exact because the spin and charge interaction matrices
+  vanish outside :math:`P \times P`.
+- The dynamic solver uses the same-site pairs only when the archive itself
+  is compact (``chi_orbital_layout = "pairs"``). For an archive in the full
+  or reduced layout (written with ``chi_full = true`` or ``flex_pair_space =
+  "full"``, by a ``calc_scheme = "reduced"`` run, or by an earlier version)
+  it still holds :math:`N_{\mathrm{orb}}^4` elements per momentum and
+  frequency, even if ``orbital_site`` is set.
+- The gap still spans **all** orbital pairs. A vertex element
+  :math:`V_{(a,b),(c,d)}` couples the pair amplitude on :math:`(b,c)`
+  to the gap on :math:`(a,d)`. Orbitals :math:`a` and :math:`d` may
+  belong to different sites. The dynamic kernel applies the two Green
+  functions separately and contracts the vertex by pairs of sites on
+  both CPU and GPU.
 - ``hwave_sc`` therefore takes the archive's ``pair_site_labels`` as
   ``[mode.param] orbital_site`` (one INFO line says so). An
   ``orbital_site`` in the input that groups the orbitals in the same way is
@@ -1409,13 +1438,13 @@ mode writes:
    - ``eigenvalue_selection``: which selection criterion produced the reported
      leading eigenvalue -- ``"LR_projected"`` (a symmetry-valid solve restricted
      to a conserved channel sector, the num_eigenvalues-independent criterion),
-     ``"LM"`` (plain ``arnoldi``, largest magnitude), ``"LR"`` (``spectral_shift``
-     set by the user, largest real part), ``"LR_retry"`` (the automatic
+     ``"LM"`` (plain ``arnoldi``, largest magnitude), ``"LR"`` (shifted
+     Arnoldi, largest real part), ``"LR_retry"`` (the automatic
      largest-real re-solve when an unprojected ``"LM"`` set held no positive
      channel eigenvalue, or could not certify the channel's largest real part:
      its channel leader's real part was below the set's smallest magnitude),
      ``"dense-LR"`` (the tiny-operator dense largest-real
-     path), ``"shift-invert"``, ``"iteration"`` (the power iteration), or
+     path), ``"shift-invert"`` (seeded branch), ``"iteration"`` (the power iteration), or
      ``"not-converged"`` (no certified leader: a failed solve, or no
      computed eigenpair of the channel; the value is ``NaN``). Also
      written as the ``# eigenvalue_selection: ...`` header line of
@@ -1554,6 +1583,17 @@ qualifies, so a reported eigenvalue does not imply a pure state.
 
 .. note::
 
+   **Dynamic shift-invert without a seed (issue #439).** An eigenvalue
+   near a target can converge accurately while another state of the
+   same channel has a larger real part. Without ``seed_eigenvector``,
+   the solver therefore uses Arnoldi with an automatic spectral shift
+   for both the leader and the listing. It solves on the channel
+   sector if conserved, otherwise on the full kernel. A warning and a
+   note in ``eigenvalue.dat`` explain why ``sigma_shift`` is ignored.
+   Rerun earlier unseeded dynamic shift-invert calculations, including
+   those that used the automatic target. To follow a specific branch,
+   provide a seed (see :ref:`sc_seed_eigenvector`).
+
    **How** ``num_eigenvalues`` **affects the search.** The plain
    ``arnoldi`` method asks ARPACK for the eigenvalues of largest *magnitude*
    (``which='LM'``), so a small positive (attractive) channel eigenvalue can be
@@ -1580,7 +1620,7 @@ qualifies, so a reported eigenvalue does not imply a pure state.
    per-channel form of the bound above: every eigenvalue outside the set has
    a smaller magnitude, hence a smaller real part). Which
    criterion was used is recorded as ``eigenvalue_selection`` --
-   ``"LR_projected"``, ``"LM"``, ``"LR"`` (user ``spectral_shift``),
+   ``"LR_projected"``, ``"LM"``, ``"LR"`` (shifted Arnoldi),
    ``"LR_retry"`` (the automatic re-solve), ``"dense-LR"``, ``"shift-invert"``,
    ``"iteration"`` or ``"not-converged"`` (no certified leader, the value is
    ``NaN``) -- both as an npz key and as the
@@ -1866,9 +1906,11 @@ Three flags control the run:
   files/``[eliashberg]`` frequency/pairing). Resuming against a different
   ladder or configuration **fails fast** rather than mixing incompatible
   results. Sweeps that solve the dynamic Eliashberg equation require manifest
-  version **5** for the channel selection change (#404). These are the
-  sweeps with ``run_eliashberg = true`` and ``frequency = "dynamic"``, and those whose FLEX step runs the
-  in-process pairing (``longitudinal_bond_pairing``). Other static and
+  version **5** for the channel selection change (#404), or **6** if they
+  use a shift-invert eigenvalue method (#439). Even with ``seed_gap = true``,
+  the first rung has no seed. This applies both to ``run_eliashberg = true``
+  with ``frequency = "dynamic"`` and to pairing within FLEX
+  (``longitudinal_bond_pairing``). Other static and
   FLEX-only sweeps still use and resume version **4**. If the version is incompatible,
   start in a fresh ``output_dir`` without ``--resume`` and with
   ``[continuation] resume = false``.
@@ -2094,7 +2136,9 @@ Memory note
 The dynamic solver stores several full-frequency tensors (the pairing vertex,
 the pair bubble, and the gap), so its peak memory scales roughly as
 :math:`\mathcal{O}(N_{\mathrm{orb}}^4\, N_k\, N_{\mathrm{mat}})` and grows
-quickly with the orbital count, k-mesh, and number of Matsubara frequencies.
+quickly with the orbital count, k-mesh, and number of Matsubara frequencies
+(for archives in the full or reduced layout; a compact archive needs less,
+see the stage tables in :ref:`sc_dynamic_memory_packing`).
 Before allocating, ``hwave_sc`` estimates the peak requirement and aborts if it
 would exceed the limit; set ``[eliashberg] mem_limit_gb`` to cap it explicitly
 (``0`` disables the guard), otherwise a fraction of the available RAM is used
@@ -2166,7 +2210,7 @@ line lists them (``dynamic Eliashberg memory by stage``). With
 four-leg tensor: :math:`\chi_s`, :math:`\chi_c`, the vertex, its
 :math:`(\mathbf{r}, \tau)` form, the pair bubble) and :math:`T_2 = T_4 /
 N_{\mathrm{orb}}^2` (one gap vector, or the Green function), the stages of the
-uniform-grid solve are
+uniform-grid solve for archives in the full or reduced layout are
 
 .. list-table::
    :header-rows: 1
@@ -2182,13 +2226,7 @@ uniform-grid solve are
        "reduced"`` archive (:math:`R = 64\, N_{\mathrm{orb}}^2 N_k
        N_{\mathrm{mat}}`), :math:`N_{\mathrm{orb}}` for a full
        ``"general"`` archive (:math:`R = T_2`; its expansion is a view, so
-       this slightly over-counts). A compact pair-space archive
-       (``chi_orbital_layout = "pairs"``, :math:`d = |P|`, the number of
-       same-site orbital pairs; :ref:`sc_pair_space_archives`) is placed into
-       the full layout one channel after the other: :math:`2\,T_4 + R +
-       16\, N_{\mathrm{orb}}^2 |P| N_k N_{\mathrm{mat}}` (the last term is the
-       intermediate array with one pair axis placed; :math:`G` is read
-       afterwards)
+       this slightly over-counts)
    * - vertex (``vertex``)
      - :math:`\chi_s`, :math:`\chi_c`, :math:`G` and the vertex:
        :math:`3\,T_4 + T_2`
@@ -2203,6 +2241,45 @@ uniform-grid solve are
        (:math:`s = 1` with ``seed_eigenvector``, else 0) and the solver's
        vectors: :math:`2\,T_4 + (1 + s + E)\,T_2`
 
+For a **compact** archive (``chi_orbital_layout = "pairs"``,
+:ref:`sc_pair_space_archives`), let :math:`U = 16\, |P|^2 N_k N_{\mathrm{mat}}`
+be the bytes of one compact vertex. The uniform-grid stages change as follows.
+The gap size :math:`T_2` and solver vector count :math:`E` stay the same.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - stage (log key)
+     - resident at its peak
+   * - ``interaction``
+     - Two full, frequency-independent spin and charge matrices plus
+       workspace for construction, checking support and gathering the
+       compact blocks. This stage precedes the archive load.
+   * - ``load``
+     - :math:`2U + 2T_2` for the two stored blocks and the Green function
+       during conversion
+   * - ``vertex``
+     - :math:`3U + T_2` plus temporary single-frequency slices
+   * - ``pair bubble``
+     - :math:`U + 2T_2` for the vertex and the two Green functions
+   * - ``transform``
+     - :math:`4U + (3 + s)T_2` including the initial gap and optional seed
+   * - ``eigen solve``
+     - :math:`U + (3 + s + E)T_2` plus one block of vertex elements
+       (up to 16 MiB or one row if larger, zero for one orbital per site)
+
+For compact IR runs, the susceptibility and vertex buffers use
+:math:`|P|^2` elements per momentum and frequency or time node, including
+the fit and refit stages. The two Green functions, seed, solver vectors
+and output still use :math:`N_{\mathrm{orb}}^2` elements per momentum and
+frequency. The log includes the single-frequency buffers in each estimate.
+The ``interaction`` stage precedes the archive load in these runs too. Its
+two full matrices hold :math:`N_{\mathrm{orb}}^4` elements per momentum
+whatever the number of frequency nodes. It can be the largest stage for
+IR-native archives with many orbitals on many sites, few nodes and a
+moderate ``Nmat``.
+
 :math:`E` counts the vectors of the eigen solver, as the largest over the
 paths the settings allow (which one runs is decided inside the solve). With
 ``num_eigenvalues`` :math:`= k` and the 6 work vectors of one kernel
@@ -2215,12 +2292,23 @@ scipy 1.15 and 1.16). Arnoldi (the default) holds at most
 :math:`k + 1 + \max(A(k), A(6))` vectors (the re-solve for the largest real
 part keeps the first :math:`k` vectors; :math:`A(6)` is its spectral-radius
 probe), e.g. 47 for :math:`k = 10` and 34 for :math:`k = 2` (58 and 48 with
-scipy before 1.17); ``solver_mode = "iteration"`` holds 13; the shift-invert
-methods hold :math:`n_{cv} + 13` plus the inner solver's workspace (GMRES 26,
-LGMRES 80, BiCGSTAB 8). When the operator has at most 2000 dimensions, the dense
-fallback of a failed ARPACK solve (:math:`4n` vectors of length :math:`n`, at
-most about 244 MiB) is counted too. Every stage adds the S and C matrices,
-the two static slices of the pole check and 1 MiB.
+scipy before 1.17); ``solver_mode = "iteration"`` holds 13; a
+shift-invert run with a seed holds :math:`n_{cv} + 13` plus the inner solver's
+workspace (GMRES 26, LGMRES 80, BiCGSTAB 8) while the operator is applied, or
+:math:`1 + X` while the eigenvectors are extracted or :math:`1 + A(6)` in its
+spectral-radius solve when one of these is larger. Without a seed a shift-invert
+method runs Arnoldi instead, which needs less, and the estimate keeps the
+larger number. The dense fallback of a failed ARPACK solve is counted too: it
+holds about :math:`4d^2` elements, up to about 244 MiB, and runs when the
+dimension :math:`d` of the solved operator is at most 2000. That operator is
+the full kernel (:math:`d = n`, the length of a gap vector) or, for a kernel
+that conserves the channel, its projection on the channel sector, with
+:math:`d \approx n/4`; the seeded shift-invert solve is never projected. The
+estimate does not know which one runs and counts the larger
+(for :math:`n \approx 8000` this is the 244 MiB). Every stage adds the S and C matrices,
+the two static slices of the pole check and 1 MiB. For a compact archive
+these matrices and slices hold :math:`|P|^2` elements per momentum, and the
+``interaction`` stage, which counts its own matrices, adds only the 1 MiB.
 
 On the IR basis, uniform archives are fitted first (``compress``:
 :math:`3\,T_4 + T_2` plus the fit's buffers), IR-native archives are refit
@@ -2238,9 +2326,7 @@ and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
 (:math:`32\, N_c L_F` bytes), with IR-native archives the fermionic pair
 only; with one orbital, a small k grid and a large ``Nmat`` they can
 dominate. For IR runs the peak is usually the fit of uniform archives, or the
-output stage for IR-native archives with a large ``Nmat``; for a compact
-archive with :math:`|P|` close to :math:`N_{\mathrm{orb}}^2` it can be the
-``load`` stage.
+output stage for IR-native archives with a large ``Nmat``.
 
 Measured with ``tracemalloc`` (1 to 4 orbitals; uniform, IR and IR-native
 archives; arnoldi with ``num_eigenvalues`` 2 and 10, the re-solve for the
@@ -2249,8 +2335,8 @@ and on scipy 1.17.1 with numpy 1.26.4 and 2.4.6, the estimate lies between
 1.0 and about 1.35 times the measured peak. It is known to be higher in two
 cases: a kernel that conserves the channel's frequency parity (e.g. one
 orbital) is solved on the projected sector, where the estimate can be about
-twice the peak; and small IR runs, where the dense-fallback term (at most
-about 244 MiB) dominates.
+twice the peak; and small runs (:math:`n` up to about 8000), where the
+dense-fallback term (up to about 244 MiB) can dominate.
 
 For a 4-orbital model with :math:`16 \times 16 \times 4` k points and
 ``Nmat = 2048``, :math:`T_4 = 8` GiB: the stages are load 20.52, vertex 24.52,
@@ -2445,8 +2531,10 @@ Setting ``gpu = true`` in the ``[eliashberg]`` section runs the dynamic-mode
 kernel applications (the eigensolver's matvec) on a GPU. The two large
 invariant tensors (the pair bubble :math:`[GG]` and the pairing vertex) are
 moved to the device once before the iteration starts; each iteration then only
-transfers the gap vector. The result is numerically identical to the CPU run
-(within double-precision round-off).
+transfers the gap vector. For a compact archive
+(:ref:`sc_pair_space_archives`) the pair bubble is kept as two Green functions
+and the vertex holds only the same-site pairs. The result is numerically
+identical to the CPU run (within double-precision round-off).
 
 - Applies to ``frequency = "dynamic"`` only. The static solver is CPU-only, so
   setting ``gpu = true`` with ``frequency = "static"`` (or omitted, which
@@ -2460,15 +2548,28 @@ transfers the gap vector. The result is numerically identical to the CPU run
   backend exists, the solver raises instead of quietly running on the CPU, so
   a large scheduler job fails fast rather than turning a short GPU run into a
   very long CPU run. The same flag is honored by the FLEX and RPA solvers.
-- Before the large device allocation, the FLEX and RPA GPU paths run an
-  advisory VRAM preflight: if the estimated resident tensors exceed the free
-  device memory, they log a warning naming the solver and the estimated/free
-  amounts (CuPy still raises a hard out-of-memory error on the actual
+- Before the large device allocation, the FLEX, RPA and dynamic
+  Eliashberg GPU paths run an advisory VRAM preflight: if the estimated
+  resident tensors exceed the free device memory, they log a warning naming
+  the solver and the estimated/free amounts (CuPy still raises a hard out-of-memory error on the actual
   allocation).
-- The GPU memory requirement is roughly the two resident tensors,
+- For an archive in the full or reduced layout, the GPU memory requirement is
+  roughly the two resident tensors,
   :math:`2 \times 16\, N_{\mathrm{orb}}^4\, N_k\, N_{\mathrm{mat}}` bytes,
-  plus workspace; if it does not fit, CuPy aborts with an explicit
-  out-of-memory error.
+  plus workspace. For a compact archive the device holds the compact vertex,
+  :math:`U = 16\, |P|^2 N_k N_{\mathrm{mat}}` bytes with :math:`|P|`
+  the number of same-site orbital pairs, and two Green functions of
+  :math:`T_2 = 16\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}` bytes each; with the
+  workspace of the vertex transform and of the kernel, the preflight on the
+  uniform grid estimates :math:`2T_2 + \max(4U,\, 2U + 7T_2)`. With
+  ``matsubara_basis = "ir"``, for either layout, the arrays are held on IR
+  nodes instead of the :math:`N_{\mathrm{mat}}` frequencies: the vertex on the
+  bosonic frequency nodes and then, once transformed, on the :math:`\tau`
+  nodes, and the Green functions or the pair bubble on the fermionic frequency
+  nodes. The numbers of nodes differ, and for a compact archive the preflight
+  also counts the buffers on the :math:`\tau` nodes and the instantaneous
+  vertex, so do not put a single node count into the formula above. If
+  the memory does not suffice, CuPy aborts with an explicit out-of-memory error.
 - Reference point: :math:`N_{\mathrm{orb}}=2`, a :math:`64\times 64` k-mesh,
   and :math:`N_{\mathrm{mat}}=2048` give roughly a 16x per-matvec speedup over
   the CPU path (NVIDIA RTX 6000 Ada, about 5 GB of GPU memory).
@@ -4933,7 +5034,9 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
   :math:`4 \times 2` table below), ``pauli_leakage``, ``chi0q_mode`` and, in
   flex mode, ``flex_vertex_backward_error_max``. Then come
   ``# eigenvalue_selection: LM`` (``LR`` with ``spectral_shift``,
-  ``iteration`` for the power iteration, ``LR_retry`` as described below;
+  ``iteration`` for the power iteration, ``LR_retry`` and ``dense-LR`` as
+  described below, ``null-operator`` for an exactly zero kernel,
+  ``not-converged`` for a failed solve;
   a ``seed_eigenvector`` is only the start vector and does not change the
   label; earlier versions appended ``_seed_overlap`` to the label of a
   seeded run), the leading
@@ -5022,7 +5125,8 @@ LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift = "auto"``
 yourself to avoid the extra solve. When ``num_eigenvalues`` reaches the
 dimension of the antisymmetric space minus one, the reduced operator is
 diagonalized densely and the eigenvalues of largest real part are kept
-(``eigenvalue_selection: dense-LR``). The power iteration follows
+(``eigenvalue_selection: dense-LR``, or ``null-operator`` when that matrix is
+exactly zero). The power iteration follows
 :ref:`sc_eigen_convergence` (``eigen_converged`` in ``eigenvalue.dat`` and
 ``gap_dynamic.npz``).
 

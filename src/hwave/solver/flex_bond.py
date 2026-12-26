@@ -1165,7 +1165,8 @@ def flex_scf_rows(*, nmat, nvol, nmodes, depth, mixing, n_types, split_seed):
     }
     phase = {
         "green_mu": 6 * G + H,
-        # the evaluator's G_ref and G - G_ref (2 G), the Heff eigenpairs and
+        # allow 2 G for G_ref and G - G_ref even where the evaluator reuses
+        # the former for the latter (#354), plus the Heff eigenpairs and
         # their workspace (4 H), rho_k/rho_r (2 H), rho_so/out (8 H), the
         # kernel's spin-major temporaries (20 H), the owning Sigma_HF copy (H)
         "density_hf": 2 * G + 4 * H + 2 * H + 8 * H + 20 * H + H,
