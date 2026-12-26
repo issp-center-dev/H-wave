@@ -767,8 +767,8 @@ contract.
   (``solver_mode = "iteration"``) cannot start on such a kernel and
   reports ``NaN`` with ``eigen_converged = false``; only a static
   spin-orbital run with bond channels that iterates each :math:`S_z` sector
-  separately reports a zero sector as 0 and converged. An unprojected dynamic run
-  on such a kernel reports ``NaN`` with ``eigen_converged = false`` and
+  separately reports a zero sector as 0 and converged. An unprojected dynamic
+  eigenvalue run on such a kernel reports ``NaN`` with ``eigen_converged = false`` and
   ``"not-converged"``: a shift-invert run with ``seed_eigenvector`` cannot
   track a branch with the arbitrary placeholder vectors, and a requested
   channel with no states (e.g. a one-orbital triplet at a single k-point) has
@@ -5118,8 +5118,8 @@ LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift = "auto"``
 yourself to avoid the extra solve. When ``num_eigenvalues`` reaches the
 dimension of the antisymmetric space minus one, the reduced operator is
 diagonalized densely and the eigenvalues of largest real part are kept
-(``eigenvalue_selection: dense-LR``, or ``null-operator`` when that matrix is
-exactly zero). The power iteration follows
+(``eigenvalue_selection: dense-LR``, or ``LR`` with a ``spectral_shift``, and
+``null-operator`` when that matrix is exactly zero). The power iteration follows
 :ref:`sc_eigen_convergence` (``eigen_converged`` in ``eigenvalue.dat`` and
 ``gap_dynamic.npz``).
 

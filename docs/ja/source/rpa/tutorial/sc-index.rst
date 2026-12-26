@@ -721,7 +721,7 @@ Arnoldi固有値解析は複数の固有値を検出します。
   \ ``eigen_converged = false``\ とともに\ ``NaN``\ を報告します。ただし、ボンド
   チャネルを使う静的なスピン軌道計算で :math:`S_z` セクターごとに反復する場合は、
   ゼロのセクターを 0・収束として報告します。
-  射影しない動的実行では、このようなカーネルに対して\ ``NaN``\ ・
+  射影しない動的な固有値計算では、このようなカーネルに対して\ ``NaN``\ ・
   ``eigen_converged = false``\ ・\ ``"not-converged"``\ を報告します。
   \ ``seed_eigenvector``\ を指定した shift-invert の計算は仮のベクトルではブランチを
   追跡できず、要求したチャネルに状態がない場合（単一軌道・単一 k 点の triplet など）は
@@ -4744,8 +4744,8 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
 ``eigenvalue.dat``\ に\ ``eigenvalue_selection: LR_retry``\ と注記を書きます。
 余分な求解を避けるには\ ``spectral_shift = "auto"``\ を自分で指定してください。
 ``num_eigenvalues``\ が反対称空間の次元マイナス1に達すると縮約演算子を密行列として
-対角化し、実部最大の固有値を残します（\ ``eigenvalue_selection: dense-LR``\ 、その行列が厳密に
-ゼロなら\ ``null-operator``\ ）。
+対角化し、実部最大の固有値を残します（\ ``eigenvalue_selection: dense-LR``\ 、
+``spectral_shift``\ を指定したときは\ ``LR``\ 、その行列が厳密にゼロなら\ ``null-operator``\ ）。
 べき乗反復は\ :ref:`sc_eigen_convergence`\ に従います（\ ``eigenvalue.dat``\ と
 ``gap_dynamic.npz``\ の\ ``eigen_converged``\ ）。
 
