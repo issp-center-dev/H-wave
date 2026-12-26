@@ -752,16 +752,27 @@ contract.
   dynamic projected channel solve follows the same contract on the channel
   sector's own coordinates (the dense fallback diagonalizes the sector, whose
   dimension is about a quarter of the full one). An exactly zero kernel is not a
-  failure: when ARPACK stops with its "starting vector is zero" error and
-  three independent random vectors all have exactly zero images, the static,
-  spin-orbital and projected dynamic solvers report every eigenvalue as 0 and
-  converged at any dimension, with the selection ``"null-operator"`` (a
-  projected dynamic run keeps ``"LR_projected"`` and says so in its
-  ``# eigenvalue listing`` line). An unprojected dynamic run
-  on such a kernel (a shift-invert run with ``seed_eigenvector``, or a
-  requested channel with no states, e.g. a one-orbital triplet at a single
-  k-point) still reports ``NaN`` with ``eigen_converged = false`` and
-  ``"not-converged"`` when its placeholder vectors carry no channel parity. On
+  failure. Depending on the build, ARPACK can stop with its "starting
+  vector is zero" error or return only zeros from the unshifted
+  largest-magnitude solve. In either case, and before a solve with an explicit
+  shift, the solver checks the unshifted operator itself: independent random
+  vectors must all have exactly zero images and, up to dimension 2000, so must
+  every column of the matrix. For an exactly zero operator the static,
+  spin-orbital and projected dynamic eigenvalue solvers report every
+  eigenvalue as 0 and converged at any dimension, provided that the requested
+  channel has states. The selection is ``"null-operator"`` (a projected
+  dynamic run keeps ``"LR_projected"`` and says so in its
+  ``# eigenvalue listing`` line; a static spin-orbital run without bond
+  channels does not print the label). The power iteration
+  (``solver_mode = "iteration"``) cannot start on such a kernel and
+  reports ``NaN`` with ``eigen_converged = false``; only a static
+  spin-orbital run with bond channels that iterates each :math:`S_z` sector
+  separately reports a zero sector as 0 and converged. An unprojected dynamic
+  eigenvalue run on such a kernel reports ``NaN`` with ``eigen_converged = false`` and
+  ``"not-converged"``: a shift-invert run with ``seed_eigenvector`` cannot
+  track a branch with the arbitrary placeholder vectors, and a requested
+  channel with no states (e.g. a one-orbital triplet at a single k-point) has
+  no eigenvector to report. On
   the static non-spin-orbital path with a parity-commuting kernel a failed
   global solve only empties the listing: the leader still comes from the
   parity-sector solve. When that kernel does not commute with parity, a failed
@@ -5016,7 +5027,9 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
   :math:`4 \times 2` table below), ``pauli_leakage``, ``chi0q_mode`` and, in
   flex mode, ``flex_vertex_backward_error_max``. Then come
   ``# eigenvalue_selection: LM`` (``LR`` with ``spectral_shift``,
-  ``iteration`` for the power iteration, ``LR_retry`` as described below;
+  ``iteration`` for the power iteration, ``LR_retry`` and ``dense-LR`` as
+  described below, ``null-operator`` for an exactly zero kernel,
+  ``not-converged`` for a failed solve;
   a ``seed_eigenvector`` is only the start vector and does not change the
   label; earlier versions appended ``_seed_overlap`` to the label of a
   seeded run), the leading
@@ -5105,7 +5118,8 @@ LR_retry`` and a note in ``eigenvalue.dat``. Set ``spectral_shift = "auto"``
 yourself to avoid the extra solve. When ``num_eigenvalues`` reaches the
 dimension of the antisymmetric space minus one, the reduced operator is
 diagonalized densely and the eigenvalues of largest real part are kept
-(``eigenvalue_selection: dense-LR``). The power iteration follows
+(``eigenvalue_selection: dense-LR``, or ``LR`` with a ``spectral_shift``, and
+``null-operator`` when that matrix is exactly zero). The power iteration follows
 :ref:`sc_eigen_convergence` (``eigen_converged`` in ``eigenvalue.dat`` and
 ``gap_dynamic.npz``).
 

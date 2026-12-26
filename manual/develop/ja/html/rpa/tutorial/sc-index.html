@@ -758,15 +758,24 @@ ARPACK の求解（最初の絶対値最大の求解、shift-invert の予備求
 報告します。絶対値最大の値を主固有値として報告することはありません。動的な
 射影チャネル求解も、チャネルセクター自身の座標で同じ規則に従います（密行列
 フォールバックはセクターを対角化し、その次元は全体のおよそ 4 分の 1 です）。厳密に
-ゼロのカーネルは失敗とみなしません。ARPACK が「開始ベクトルがゼロ」エラーで停止し、
-かつ独立な 3 本の乱数ベクトルの像がすべて厳密にゼロである場合、静的・スピン軌道・
-射影した動的の各ソルバーは次元によらず全ての固有値を 0 として収束扱いで報告し、
-選択基準は<code class="docutils literal notranslate"><span class="pre">&quot;null-operator&quot;</span></code>となります（射影した動的実行では
-<code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>のままで、<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing</span></code>の行にその旨を記します）。
-このようなカーネルで射影しない動的実行（<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>を指定した
-shift-invert の計算や、単一軌道・単一 k 点の triplet のように要求したチャネルに
-状態がない場合）では、仮のベクトルがチャネルのパリティを持たない場合、引き続き<code class="docutils literal notranslate"><span class="pre">NaN</span></code>・
-<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>を報告します。静的な
+ゼロのカーネルは失敗とみなしません。ビルドによっては ARPACK が「開始ベクトルがゼロ」
+エラーで停止する場合と、シフトなしの絶対値最大の求解でゼロのみを返す場合があります。
+どちらの場合も、またシフトを明示した求解の前にも、シフト前の演算子そのものを調べます。
+独立な乱数ベクトルの像がすべて厳密にゼロであること、さらに次元 2000 以下では行列の
+すべての列がゼロであることを確認します。厳密にゼロの演算子に対して、静的・スピン軌道・
+射影した動的の各固有値ソルバーは、要求したチャネルに状態がある限り、次元によらず全ての
+固有値を 0 として収束扱いで報告します。選択基準は<code class="docutils literal notranslate"><span class="pre">&quot;null-operator&quot;</span></code>となります
+（射影した動的実行では<code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code>のままで、<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing</span></code>の行に
+その旨を記します。ボンドチャネルを使わない静的なスピン軌道計算はこの表示を出力しません）。
+べき乗反復（<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>）は、このようなカーネルでは開始できず、
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>とともに<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告します。ただし、ボンド
+チャネルを使う静的なスピン軌道計算で <span class="math notranslate nohighlight">\(S_z\)</span> セクターごとに反復する場合は、
+ゼロのセクターを 0・収束として報告します。
+射影しない動的な固有値計算では、このようなカーネルに対して<code class="docutils literal notranslate"><span class="pre">NaN</span></code>・
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>・<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>を報告します。
+<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>を指定した shift-invert の計算は仮のベクトルではブランチを
+追跡できず、要求したチャネルに状態がない場合（単一軌道・単一 k 点の triplet など）は
+報告すべき固有ベクトルがないためです。静的な
 非スピン軌道経路でカーネルがパリティと可換な場合、全体の求解の失敗は一覧を空に
 するだけで、主固有値は引き続きパリティセクターの求解から得られます。同じ経路で
 カーネルがパリティと可換でない場合、失敗した shift-invert の求解は Arnoldi 法で実部の
@@ -4670,7 +4679,8 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <span class="math notranslate nohighlight">\(4 \times 2\)</span>の表）、<code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code>、<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>、flex モードでは
 <code class="docutils literal notranslate"><span class="pre">flex_vertex_backward_error_max</span></code>。その後に<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">LM</span></code>
 （<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>では<code class="docutils literal notranslate"><span class="pre">LR</span></code>、べき乗反復では<code class="docutils literal notranslate"><span class="pre">iteration</span></code>、下で述べる場合は
-<code class="docutils literal notranslate"><span class="pre">LR_retry</span></code>。<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>は開始ベクトルにすぎず、この表示を変えません。
+<code class="docutils literal notranslate"><span class="pre">LR_retry</span></code>と<code class="docutils literal notranslate"><span class="pre">dense-LR</span></code>、厳密にゼロのカーネルでは<code class="docutils literal notranslate"><span class="pre">null-operator</span></code>、求解に
+失敗したときは<code class="docutils literal notranslate"><span class="pre">not-converged</span></code>。<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>は開始ベクトルにすぎず、この表示を変えません。
 以前の版ではシード付きの実行の表示に<code class="docutils literal notranslate"><span class="pre">_seed_overlap</span></code>が付いていました）、主要固有値、
 表が続きます。列の並びは
 非スピン軌道の動的ソルバーの表と互換で、どちらも match の列は5列目です
@@ -4764,7 +4774,8 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>に<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection:</span> <span class="pre">LR_retry</span></code>と注記を書きます。
 余分な求解を避けるには<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>を自分で指定してください。
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>が反対称空間の次元マイナス1に達すると縮約演算子を密行列として
-対角化し、実部最大の固有値を残します（<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection:</span> <span class="pre">dense-LR</span></code>）。
+対角化し、実部最大の固有値を残します（<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection:</span> <span class="pre">dense-LR</span></code>、
+<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>を指定したときは<code class="docutils literal notranslate"><span class="pre">LR</span></code>、その行列が厳密にゼロなら<code class="docutils literal notranslate"><span class="pre">null-operator</span></code>）。
 べき乗反復は<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>に従います（<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>と
 <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>の<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>）。</p>
 <p><code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code>は、カーネルが反対称なギャップを反対称空間の外へどれだけ写す

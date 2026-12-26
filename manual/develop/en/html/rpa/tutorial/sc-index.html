@@ -801,16 +801,27 @@ densely (<code class="docutils literal notranslate"><span class="pre">&quot;dens
 dynamic projected channel solve follows the same contract on the channel
 sector’s own coordinates (the dense fallback diagonalizes the sector, whose
 dimension is about a quarter of the full one). An exactly zero kernel is not a
-failure: when ARPACK stops with its “starting vector is zero” error and
-three independent random vectors all have exactly zero images, the static,
-spin-orbital and projected dynamic solvers report every eigenvalue as 0 and
-converged at any dimension, with the selection <code class="docutils literal notranslate"><span class="pre">&quot;null-operator&quot;</span></code> (a
-projected dynamic run keeps <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code> and says so in its
-<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing</span></code> line). An unprojected dynamic run
-on such a kernel (a shift-invert run with <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>, or a
-requested channel with no states, e.g. a one-orbital triplet at a single
-k-point) still reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and
-<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code> when its placeholder vectors carry no channel parity. On
+failure. Depending on the build, ARPACK can stop with its “starting
+vector is zero” error or return only zeros from the unshifted
+largest-magnitude solve. In either case, and before a solve with an explicit
+shift, the solver checks the unshifted operator itself: independent random
+vectors must all have exactly zero images and, up to dimension 2000, so must
+every column of the matrix. For an exactly zero operator the static,
+spin-orbital and projected dynamic eigenvalue solvers report every
+eigenvalue as 0 and converged at any dimension, provided that the requested
+channel has states. The selection is <code class="docutils literal notranslate"><span class="pre">&quot;null-operator&quot;</span></code> (a projected
+dynamic run keeps <code class="docutils literal notranslate"><span class="pre">&quot;LR_projected&quot;</span></code> and says so in its
+<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue</span> <span class="pre">listing</span></code> line; a static spin-orbital run without bond
+channels does not print the label). The power iteration
+(<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>) cannot start on such a kernel and
+reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>; only a static
+spin-orbital run with bond channels that iterates each <span class="math notranslate nohighlight">\(S_z\)</span> sector
+separately reports a zero sector as 0 and converged. An unprojected dynamic
+eigenvalue run on such a kernel reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code> and
+<code class="docutils literal notranslate"><span class="pre">&quot;not-converged&quot;</span></code>: a shift-invert run with <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> cannot
+track a branch with the arbitrary placeholder vectors, and a requested
+channel with no states (e.g. a one-orbital triplet at a single k-point) has
+no eigenvector to report. On
 the static non-spin-orbital path with a parity-commuting kernel a failed
 global solve only empties the listing: the leader still comes from the
 parity-sector solve. When that kernel does not commute with parity, a failed
@@ -5046,7 +5057,9 @@ gap layout, the definition of the weights, <code class="docutils literal notrans
 <span class="math notranslate nohighlight">\(4 \times 2\)</span> table below), <code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code>, <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> and, in
 flex mode, <code class="docutils literal notranslate"><span class="pre">flex_vertex_backward_error_max</span></code>. Then come
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">eigenvalue_selection:</span> <span class="pre">LM</span></code> (<code class="docutils literal notranslate"><span class="pre">LR</span></code> with <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>,
-<code class="docutils literal notranslate"><span class="pre">iteration</span></code> for the power iteration, <code class="docutils literal notranslate"><span class="pre">LR_retry</span></code> as described below;
+<code class="docutils literal notranslate"><span class="pre">iteration</span></code> for the power iteration, <code class="docutils literal notranslate"><span class="pre">LR_retry</span></code> and <code class="docutils literal notranslate"><span class="pre">dense-LR</span></code> as
+described below, <code class="docutils literal notranslate"><span class="pre">null-operator</span></code> for an exactly zero kernel,
+<code class="docutils literal notranslate"><span class="pre">not-converged</span></code> for a failed solve;
 a <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> is only the start vector and does not change the
 label; earlier versions appended <code class="docutils literal notranslate"><span class="pre">_seed_overlap</span></code> to the label of a
 seeded run), the leading
@@ -5149,7 +5162,8 @@ solver, seeded or not, re-solves once with <code class="docutils literal notrans
 yourself to avoid the extra solve. When <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> reaches the
 dimension of the antisymmetric space minus one, the reduced operator is
 diagonalized densely and the eigenvalues of largest real part are kept
-(<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection:</span> <span class="pre">dense-LR</span></code>). The power iteration follows
+(<code class="docutils literal notranslate"><span class="pre">eigenvalue_selection:</span> <span class="pre">dense-LR</span></code>, or <code class="docutils literal notranslate"><span class="pre">LR</span></code> with a <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">null-operator</span></code> when that matrix is exactly zero). The power iteration follows
 <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a> (<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> and
 <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code> measures how far the kernel maps antisymmetric gaps out of
