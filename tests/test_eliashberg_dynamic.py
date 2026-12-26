@@ -2627,9 +2627,11 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
         for delta, noted in ((1e-10, True), (1e-6, False)):
             with self.subTest(delta=delta):
                 vals = [0.6 - 0.2j, 0.6 - delta + 0.2j, 0.1]
-                lam, gap, ev, _, note = self._run(
-                    _diagonal_kernel(basis, vals, rest_scale=0.02),
-                    {"solver_mode": "eigenvalue", "num_eigenvalues": 2})[:5]
+                with _capture_dynamic_warnings() as records:
+                    lam, gap, ev, _, note = self._run(
+                        _diagonal_kernel(basis, vals, rest_scale=0.02),
+                        {"solver_mode": "eigenvalue", "num_eigenvalues": 2})[:5]
+                self.assertEqual(any("order is kept" in r.getMessage() for r in records), noted)
                 self.assertLess(ev[0].imag, 0)
                 self.assertEqual(lam, ev[0].real)
                 self.assertGreater(abs(np.vdot(basis[0], gap)), 0.999999)
@@ -2653,7 +2655,10 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
                 scale * np.array([a, b - 1e-10]), [True, True],
                 rtol=ed._CONJUGATE_PAIR_LOOSE_RTOL))
             self.assertFalse(pair([a, b + 0.01j], [True, True]))
-            self.assertFalse(pair([1e-14 - 1j, -1e-14 + 1j], [True, True]))
+            # the tolerance is relative to the modulus, not to each part
+            self.assertTrue(pair([1e-14 - 1j, -1e-14 + 1j], [True, True]))
+            self.assertTrue(pair([0.6 - 1e-5j, 0.6 + (1e-5 + 1e-15) * 1j], [True, True]))
+            self.assertFalse(pair([0.6 - 1e-5j, 0.6 + 1.001e-5j], [True, True]))
             self.assertFalse(pair([0.5 - 1e-15j, 0.5 + 1e-15j], [True, True]))
             self.assertFalse(pair([a, b, a], [True, True, True]))
 

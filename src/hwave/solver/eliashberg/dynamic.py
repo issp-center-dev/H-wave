@@ -433,10 +433,10 @@ _CONJUGATE_PAIR_LOOSE_RTOL = 1e-8
 def _leading_conjugate_pair(vals, match, rtol=_CONJUGATE_PAIR_RTOL):
     """Are the first two channel matches an isolated conjugate pair (#293)?
 
-    The matches come first, ordered by decreasing real part. Compare each
-    component on its own scale, without an absolute floor or a dependence
-    on the rest of the spectrum. Leave nearly real modes and ties involving
-    a third channel state in solver order.
+    The matches come first, ordered by decreasing real part. The tolerance
+    is relative to the modulus of the pair, the scale of its round-off, and
+    does not depend on the rest of the spectrum. Leave nearly real modes and
+    ties involving a third channel state in solver order.
     """
     if match is None or len(match) < 2 or not (match[0] and match[1]):
         return False
@@ -444,8 +444,8 @@ def _leading_conjugate_pair(vals, match, rtol=_CONJUGATE_PAIR_RTOL):
     scale = max(abs(a), abs(b))
     if not np.isfinite(scale) or min(abs(a.imag), abs(b.imag)) <= 1e-8 * scale:
         return False
-    return (abs(a.real - b.real) <= rtol * max(abs(a.real), abs(b.real))
-            and abs(a.imag + b.imag) <= rtol * max(abs(a.imag), abs(b.imag))
+    return (abs(a.real - b.real) <= rtol * scale
+            and abs(a.imag + b.imag) <= rtol * scale
             and (len(match) == 2 or not match[2] or b.real - vals[2].real > rtol * scale))
 
 
@@ -3186,8 +3186,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         elif _leading_conjugate_pair(eigenvalues_all, eigenvalue_match,
                                      rtol=_CONJUGATE_PAIR_LOOSE_RTOL):
             pair_note = ("The leading channel eigenvalues look like a complex-"
-                         "conjugate pair, but they agree only to about {:g}, "
-                         "not to {:g}. Their order is kept, so round-off may "
+                         "conjugate pair. They agree within {:g} (relative) "
+                         "but not within {:g}. Their order is kept, so round-off may "
                          "decide which member's gap is written.".format(
                              _CONJUGATE_PAIR_LOOSE_RTOL, _CONJUGATE_PAIR_RTOL))
     if pair_note is not None:

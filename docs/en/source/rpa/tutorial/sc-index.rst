@@ -1635,16 +1635,18 @@ qualifies, so a reported eigenvalue does not imply a pure state.
    pure that state is.
 
    **Leading complex-conjugate pair (issue #293).** In a dynamic singlet
-   or triplet solve, the two leading channel matches can form a non-real
+   or triplet solve with ``solver_mode = "eigenvalue"`` and
+   ``num_eigenvalues`` of at least 2, the two leading channel matches can form a non-real
    conjugate pair with equal real parts to numerical precision. If both
-   are listed and no third channel state shares the tie, the solver lists
-   the member with positive imaginary part first and writes its gap.
+   are listed and no other listed channel state shares the tie, the solver
+   lists the member with positive imaginary part first and writes its gap, so
+   the first two rows can differ from real-part order by round-off.
    The scalar result remains the largest real part of the two. A warning and
    a comment in the eigenvalue file identify this convention. If the two agree
-   only to about :math:`10^{-8}` and not to :math:`10^{-12}`, the order is
+   within :math:`10^{-8}` but not within :math:`10^{-12}`, relative to their modulus, the order is
    kept and the same places say that round-off may decide which member's gap
-   is written. Seeded shift-invert still
-   follows the branch with the largest overlap with the seed.
+   is written. Seeded shift-invert still follows the branch with the largest
+   overlap with the seed.
 
 .. warning::
 
