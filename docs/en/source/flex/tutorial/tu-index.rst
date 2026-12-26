@@ -4529,10 +4529,12 @@ closes on the set :math:`P` of same-site pairs, and FLEX solves on
    ``chi_orbital_layout == "pairs"`` instead. Remedies:
 
    - set ``[file.output] chi_full = true`` to keep writing the 6-axis
-     files. It changes only the files written: the FLEX run itself (its
-     self-energy, Green function and every printed result) is the same. A
-     dynamic ``hwave_sc`` run that reads these files needs the memory of the
-     full layout (:ref:`sc_pair_space_archives`);
+     files. The FLEX iterations and their results (the self-energy, the
+     Green function and every printed result) are the same. The full
+     susceptibilities are rebuilt for the output, at the cost of one full
+     :math:`\chi_0` and the full-size memory, and a dynamic ``hwave_sc`` run
+     that reads these files needs the memory of the full layout
+     (:ref:`sc_pair_space_archives`);
    - or use ``hwave.results.read_spin_charge``, as the sample scripts
      ``plot_results.py`` do. This reader handles every layout.
    - To work directly with the archive, extract the density block
