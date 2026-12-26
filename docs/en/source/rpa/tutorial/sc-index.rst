@@ -2503,22 +2503,27 @@ identical to the CPU run (within double-precision round-off).
   a large scheduler job fails fast rather than turning a short GPU run into a
   very long CPU run. The same flag is honored by the FLEX and RPA solvers.
 - Before the large device allocation, the FLEX, RPA and dynamic
-  Eliashberg GPU paths run an advisory VRAM preflight: if the estimated resident tensors exceed the free
-  device memory, they log a warning naming the solver and the estimated/free
-  amounts (CuPy still raises a hard out-of-memory error on the actual
+  Eliashberg GPU paths run an advisory VRAM preflight: if the estimated
+  resident tensors exceed the free device memory, they log a warning naming
+  the solver and the estimated/free amounts (CuPy still raises a hard out-of-memory error on the actual
   allocation).
 - For an archive in the full or reduced layout, the GPU memory requirement is
   roughly the two resident tensors,
   :math:`2 \times 16\, N_{\mathrm{orb}}^4\, N_k\, N_{\mathrm{mat}}` bytes,
   plus workspace. For a compact archive the device holds the compact vertex,
-  :math:`U = 16\, |P|^2 N_k N_{\mathrm{mat}}` bytes, and two Green functions of
+  :math:`U = 16\, |P|^2 N_k N_{\mathrm{mat}}` bytes with :math:`|P|`
+  the number of same-site orbital pairs, and two Green functions of
   :math:`T_2 = 16\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}` bytes each; with the
   workspace of the vertex transform and of the kernel, the preflight on the
   uniform grid estimates :math:`2T_2 + \max(4U,\, 2U + 7T_2)`. With
-  ``matsubara_basis = "ir"``, for either layout, the arrays are held on the IR
-  frequency and :math:`\tau` nodes instead of the :math:`N_{\mathrm{mat}}`
-  frequencies. If the memory does not suffice,
-  CuPy aborts with an explicit out-of-memory error.
+  ``matsubara_basis = "ir"``, for either layout, the arrays are held on IR
+  nodes instead of the :math:`N_{\mathrm{mat}}` frequencies: the vertex on the
+  bosonic frequency nodes and then, once transformed, on the :math:`\tau`
+  nodes, and the Green functions or the pair bubble on the fermionic frequency
+  nodes. The numbers of nodes differ, and for a compact archive the preflight
+  also counts the buffers on the :math:`\tau` nodes and the instantaneous
+  vertex, so do not put a single node count into the formula above. If
+  the memory does not suffice, CuPy aborts with an explicit out-of-memory error.
 - Reference point: :math:`N_{\mathrm{orb}}=2`, a :math:`64\times 64` k-mesh,
   and :math:`N_{\mathrm{mat}}=2048` give roughly a 16x per-matvec speedup over
   the CPU path (NVIDIA RTX 6000 Ada, about 5 GB of GPU memory).

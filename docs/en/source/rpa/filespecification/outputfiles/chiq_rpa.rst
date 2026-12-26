@@ -130,9 +130,11 @@ in a compact layout, unless ``[file.output] chi_full = true``.
    archives by default. A script that tells the general layout from the
    reduced one by ``ndim == 6`` does **not** fail on them (both are 4-axis)
    but silently sums the wrong elements: test ``chi_orbital_layout ==
-   "pairs"`` instead. Remedies: ``[file.output] chi_full = true`` (it only
-   changes the files written, not the FLEX run, but a dynamic ``hwave_sc``
-   run that reads them then needs the memory of the full layout),
+   "pairs"`` instead. Remedies: ``[file.output] chi_full = true`` (the
+   FLEX iterations do not change; the full susceptibilities are rebuilt for
+   the output, at the cost of one full :math:`\chi_0` and the full-size
+   memory, and a dynamic ``hwave_sc`` run that reads them needs the memory
+   of the full layout),
    ``hwave.results``
    (``read_spin_charge``), or the density-block extraction from
    ``pair_index`` shown in :ref:`flex_pair_space`. For folded runs read
