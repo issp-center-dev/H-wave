@@ -188,6 +188,78 @@ class TestSigmaSplitCLI(unittest.TestCase):
         self.assertEqual(_run([f.total, out2, "--uhfk-trans-mod", f.trans_mod, "--bare-transfer", npz_transfer]), 0)
         np.testing.assert_allclose(np.load(out2)["sigma_static"], static, rtol=0, atol=1e-12)
 
+    def test_uhfk_trans_mod_of_a_sublattice_run(self):
+        # trans_mod is the original-lattice view; an ordered state is lost
+        # in it, a symmetric one is not (issue #294).
+        from hwave.solver import fold
+        f = self.f
+        layout = dict(cellshape=(4, 4, 1), subshape=(2, 1, 1), norb_orig=f.norb, ns=2,
+                      hamiltonian=True)
+        tab = np.load(f.trans_mod)["trans_mod"]
+        full = fold.fold_layout(tab.reshape(f.nvol, 2, f.norb, 2, f.norb), **layout)
+        nd = 4 * f.norb
+        meta = dict(uhfk_cellshape=(4, 4, 1), uhfk_subshape=(2, 1, 1), uhfk_spin_orbital=False)
+        path = os.path.join(f.d, "sub_trans_mod.npz")
+
+        def run(stagger, out, meta):
+            mat = np.array(full).reshape(-1, nd, nd)
+            mat[0, f.norb, f.norb] += stagger
+            np.savez(path, trans_mod=tab, trans_mod_sublattice=mat, **meta)
+            return _run([f.total, self._out(out), "--uhfk-trans-mod", path, "--bare-transfer",
+                         os.path.join(_IN2, "transfer.dat")])
+
+        self.assertEqual(run(0.0, "sub_ok.npz", meta), 0)
+        with self.assertLogs("hwave_sigma_split", level="ERROR") as cm:
+            self.assertEqual(run(0.5, "sub_bad.npz", meta), 1)
+        self.assertIn("no sublattice", cm.output[0])
+        self.assertNotIn("set [mode.param]", cm.output[0])
+        self.assertFalse(os.path.exists(self._out("sub_bad.npz")))
+        self.assertEqual(run(0.0, "sub_cell.npz", dict(meta, uhfk_cellshape=(8, 2, 1))), 1)
+        partial = {k: v for k, v in meta.items() if k != "uhfk_subshape"}
+        self.assertEqual(run(0.0, "sub_partial.npz", partial), 1)
+        self.assertEqual(run(0.0, "sub_shape.npz", dict(meta, uhfk_subshape=(4, 1, 1))), 1)
+        for i, bad in enumerate((
+                dict(uhfk_spin_orbital="False"), dict(uhfk_spin_orbital=[False]),
+                dict(uhfk_subshape=(2.5, 1, 1)), dict(uhfk_subshape=(2.0, 1.0, 1.0)),
+                dict(uhfk_cellshape=4), dict(uhfk_cellshape=(4.0, 4.0, 1.0)))):
+            out = "sub_meta{}.npz".format(i)
+            with self.subTest(bad=bad), self.assertLogs("hwave_sigma_split", level="ERROR"):
+                self.assertEqual(run(0.0, out, dict(meta, **bad)), 1)
+            self.assertFalse(os.path.exists(self._out(out)))
+        # Spin-orbital UHFk files interleave orbital and spin.
+        g = [a + s * f.norb for a in range(f.norb) for s in range(2)]
+        inter = tab[:, g][:, :, g]
+        so_full = fold.fold_layout(inter.reshape(f.nvol, 1, 2 * f.norb, 1, 2 * f.norb),
+                                   **dict(layout, norb_orig=2 * f.norb, ns=1))
+        np.savez(path, trans_mod=inter, trans_mod_sublattice=so_full.reshape(-1, nd, nd),
+                 **dict(meta, uhfk_spin_orbital=True))
+        self.assertEqual(_run([f.total, self._out("sub_so.npz"), "--uhfk-trans-mod", path,
+                               "--bare-transfer", os.path.join(_IN2, "transfer.dat")]), 0)
+        np.testing.assert_array_equal(np.load(self._out("sub_so.npz"))["sigma_static"],
+                                      np.load(self._out("sub_ok.npz"))["sigma_static"])
+        with self.assertLogs("hwave_sigma_split", level="WARNING") as cm:
+            self.assertEqual(run(0.0, "sub_old.npz", {}), 0)
+        self.assertIn("SubShape = [2, 1, 1]", " ".join(cm.output))
+        # Without metadata, the arrays identify the sublattice.
+        with self.assertLogs("hwave_sigma_split", level="ERROR") as cm:
+            self.assertEqual(run(0.5, "sub_old_bad.npz", {}), 1)
+        self.assertIn("no sublattice", cm.output[0])
+        so_full = so_full.reshape(-1, nd, nd)
+        good = np.asarray(full).reshape(-1, nd, nd)
+        nan = np.array(good)
+        nan[0, -1, -1] = np.nan
+        for i, (prim, mat, old, error) in enumerate((
+                (inter, so_full, {}, "spin-orbital mode"),
+                (tab, nan, {}, "non-finite"), (tab, nan, meta, "non-finite"),
+                (tab, good[:-1], {}, "does not fit"),
+                (tab, good[:-1], meta, "does not match expected"))):
+            np.savez(path, trans_mod=prim, trans_mod_sublattice=mat, **old)
+            with self.subTest(i=i), self.assertLogs("hwave_sigma_split", level="ERROR") as cm:
+                self.assertEqual(_run([
+                    f.total, self._out("sub_old_err.npz"), "--uhfk-trans-mod", path,
+                    "--bare-transfer", os.path.join(_IN2, "transfer.dat")]), 1)
+            self.assertIn(error, cm.output[0])
+
     def test_marker_admissibility(self):
         f = self.f
         self.assertEqual(_run([f.split, self._out("x.npz"), "--zero-static"]), 1)   # split input refused

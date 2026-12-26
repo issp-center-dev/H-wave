@@ -1596,7 +1596,7 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   String
 
   **Description :**
-  This parameter specifies the filename of the initial configuration exported from UHFk by the parameter ``file.output.rpa``. It contains the one-body interaction term involving the approximated two-body interaction terms via UHF method.
+  This parameter specifies the filename of the initial configuration exported from UHFk by the parameter ``file.output.rpa``. It contains the one-body interaction term involving the approximated two-body interaction terms via UHF method. For a UHFk run with a ``SubShape``, see the note under ``green_init``.
 
   The Eliashberg solver ``hwave_sc`` uses the same band for :math:`\chi_0(\mathbf{q})`, the chemical potential and the Green function of the pairing kernel. It accepts only a spin-independent assembled band (absolute tolerance :math:`10^{-10}` in energy units, adjustable with ``[eliashberg] spin_free_tol``, in which case a band within that tolerance is spin-averaged, but only when ``hwave_sc`` computes :math:`\chi_0(\mathbf{q})` itself, i.e. with ``chi0q_mode = "calc"`` or on the bond path; with ``chi0q_mode = "load"`` no spin averaging is applied) and refuses a spin-dependent one (issue #88). With an external ``bond_green`` the band is not used for the Green function. The same rules apply when the band is built from ``green_init`` or includes an ``Extern`` field. In spin-orbital mode (:ref:`sc_so_bond_green`) the band is still compared with the band recorded in the ``bond_green`` file, and it decides, with the interaction rows, whether the input conserves :math:`S_z`. See the ``chi0q_mode`` notes in the Eliashberg tutorial.
 
@@ -1606,7 +1606,59 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   String
 
   **Description :**
-  This parameter specifies the filename of the initial Green's function for RPA calculation. The file format corresponds to the output file of ``green`` of UHFk. When ``trans_mod`` is specified, ``green_init`` is not used. The one-body band is the ``Transfer`` band plus the Hartree-Fock mean field of the Green function (Hartree and Fock terms of every interaction, built as UHFk builds its mean-field Hamiltonian with ``flag_fock = true``), so it equals the band of the ``trans_mod`` that a UHFk run with ``flag_fock = true`` (the default) writes for the same solution (see :ref:`the mean-field band note of the Eliashberg tutorial <sc_mean_field_band_note>`). For a UHFk solution obtained with ``flag_fock = false``, use its ``trans_mod`` (a Hartree-only band); ``green_init`` would add the Fock term. For a ``SubShape`` UHFk state that breaks the translation symmetry of the original lattice, neither the saved ``green`` nor the saved ``trans_mod`` reproduces the converged band when read back (issue #294). Before issue #278 the Fock term was left out.
+  This parameter specifies the filename of the initial Green's function for RPA calculation. The file format corresponds to the output file of ``green`` of UHFk. When ``trans_mod`` is specified, ``green_init`` is not used. The one-body band is the ``Transfer`` band plus the Hartree-Fock mean field of the Green function (Hartree and Fock terms of every interaction, built as UHFk builds its mean-field Hamiltonian with ``flag_fock = true``), so it equals the band of the ``trans_mod`` that a UHFk run with ``flag_fock = true`` (the default) writes for the same solution (see :ref:`the mean-field band note of the Eliashberg tutorial <sc_mean_field_band_note>`). For a UHFk solution obtained with ``flag_fock = false``, use its ``trans_mod`` (a Hartree-only band); ``green_init`` would add the Fock term. Before issue #278 the Fock term was left out.
+
+  .. note::
+
+     For both ``green_init`` and ``trans_mod``, use the same ``CellShape``,
+     ``SubShape`` and ``enable_spin_orbital`` as UHFk. RPA then reads
+     ``green_sublattice`` or ``trans_mod_sublattice`` directly, preserving
+     order such as staggered magnetization that the primitive-cell array
+     cannot represent (issue #294).
+
+     UHFk sublattice files record these settings as ``uhfk_cellshape``,
+     ``uhfk_subshape`` and ``uhfk_spin_orbital``. RPA rejects a different
+     cell or spin mode. A different ``SubShape`` requires the primitive
+     array to reproduce the full matrix when folded back to the source
+     cell. RPA rejects the file when the largest difference exceeds
+     :math:`10^{-3}` of the scale of the matrix (an ordered state). The
+     scale is 1 for ``green_init``; for ``trans_mod`` it is the largest
+     matrix element in real space after removing the mean on-site energy.
+     A smaller difference, such as the asymmetry that a converged
+     symmetric state keeps at the level of ``EPS``, is dropped with a
+     warning. A weak order below this limit is also dropped; keep the
+     UHFk ``SubShape`` to retain it.
+
+     Older files have a sublattice array but no lattice metadata. RPA then
+     finds the ``SubShape`` for which the sublattice array gives the primitive
+     array, assuming the current ``CellShape`` and ``enable_spin_orbital``,
+     reports it in a warning, and applies the same check of the order. If
+     more than one ``SubShape`` fits, RPA lists them all and reads the
+     primitive array, which for ``green`` requires the ``green_convention``
+     marker described below. RPA rejects the file in these cases:
+
+     - no ``SubShape`` fits;
+     - more than one fits, and the state is not symmetric for all of them
+       within the limit above;
+     - the arrays also fit the other setting of ``enable_spin_orbital``, and
+       the spin-block order and the spin-orbital order of the indices give
+       different matrices;
+     - the primitive array is missing.
+
+     Write such a file again with the current UHFk, which records the
+     settings.
+
+     Here a ``SubShape`` means a sublattice with more than one cell. This
+     includes a ``SubShape`` that is omitted, because it then defaults to
+     ``CellShape``.
+
+     The ``green_convention = "green_slot_first"`` marker is required when
+     the primitive ``green`` is read and either the UHFk run or the RPA run
+     has a ``SubShape``, and for any spin-orbital ``green_init`` on a
+     sublattice. Without it the within-cell offsets may be on the other
+     orbital, and RPA rejects the file. UHFk writes the marker only when it
+     runs with a ``SubShape``: for an RPA run on a sublattice, run the
+     current UHFk with the same ``SubShape``.
 
 - ``sigma_init``
 

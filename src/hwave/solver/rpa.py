@@ -3856,192 +3856,178 @@ class RPA:
 
         return chi0q
 
-    def _read_trans_mod(self, file_name):
-        """Read transfer integral modifications from file.
+    def _uhfk_source_subshapes(self, data, file_name, key):
+        """The supercells that can have written a UHFk sublattice member
+        (issue #294): none without such a member, one with lattice metadata.
 
-        Parameters
-        ----------
-        file_name : str
-            Path to the file containing transfer integral modifications.
-
-        Returns
-        -------
-        ndarray
-            The transfer integrals in k-space.
-
-        Raises
-        ------
-        RuntimeError
-            If file reading fails.
-
-        Notes
-        -----
-        - Converts layout if sublattice exists
-        - Performs Fourier transform to k-space
+        Equal products are not enough: (2, 1, 1) and (1, 2, 1) give
+        identical array shapes but different orbital and lattice indices.
         """
-        logger.debug(">>> RPA._read_trans_mod")
+        member = key + "_sublattice"
+        present = [k for k in fold.UHFK_LATTICE_MARKERS if k in data.files]
+        if member not in data.files:
+            if present:
+                raise ValueError("{}: missing UHFk member {}".format(file_name, member))
+            return []
+        if not present:
+            found = self._legacy_source_subshapes(data, file_name, key)
+            logger.warning(
+                "%s: no UHFk lattice metadata. The arrays fit SubShape = %s with the "
+                "current CellShape and spin-orbital mode.", file_name,
+                ", ".join(str(list(b)) for b in found))
+            return found
 
+        sub, so = fold.read_uhfk_lattice(
+            data, cellshape=self.lattice.cellshape, label=file_name)
+        if so != self.ham_info.enable_spin_orbital:
+            raise ValueError("{}: UHFk spin-orbital mode mismatch".format(file_name))
+        return [sub]
+
+    def _legacy_source_subshapes(self, data, file_name, key):
+        """The SubShapes that can have written a file without lattice
+        metadata (:func:`fold.legacy_source_subshapes`)."""
+        member = key + "_sublattice"
+        if key not in data.files:
+            raise ValueError("{}: neither UHFk lattice metadata nor {}, which would "
+                             "identify the SubShape of {}. {}".format(
+                                 file_name, key, member, fold.LEGACY_ADVICE))
+        full, primitive = data[member], data[key]
+        for name, array in ((member, full), (key, primitive)):
+            name = "{}: {}".format(file_name, name)
+            if key == "green":
+                self._check_spin_axes(array, name)
+            self._check_finite(array, name)
+        # The comparison ignores the axes: check the shape first.
+        self._uhfk_matrix(data, key, 1)
+        # Before #35, "green" was unfolded as a Hamiltonian.
+        layouts = ((True,) if key == "trans_mod" else
+                   (False,) if str(data.get("green_convention")) == "green_slot_first" else
+                   (False, True))
+        return fold.legacy_source_subshapes(
+            primitive, full, cellshape=self.lattice.cellshape,
+            nd=self.ns * self.norb_orig, so=self.ham_info.enable_spin_orbital,
+            layouts=layouts, member=member, label=file_name)
+
+    def _check_spin_axes(self, array, member):
+        """UHFk writes Green functions with explicit spin axes (ns=1 in
+        spin-orbital mode)."""
+        ns = 1 if self.ham_info.enable_spin_orbital else self.ns
+        if array.ndim == 5 and (array.shape[1], array.shape[3]) != (ns, ns):
+            raise ValueError("{} spin axes do not match spin-orbital mode".format(member))
+
+    @staticmethod
+    def _check_finite(array, member):
+        if not np.all(np.isfinite(array)):
+            raise ValueError("{}: the array has non-finite elements".format(member))
+
+    def _uhfk_matrix(self, data, member, subvol):
+        """Read a real-space UHFk matrix in RPA spin-block order."""
         try:
-            logger.info("read trans_mod from {}".format(file_name))
-            data = np.load(file_name)
-            tab_r = data["trans_mod"]
-            logger.debug("read_trans_mod: shape={}".format(tab_r.shape))
+            matrix = data[member]
         except Exception as e:
-            logger.error("read_trans_mod failed: {}".format(e))
+            logger.error("read %s failed: %s", member, e)
             sys.exit(1)
 
-        expected = (self.lattice.cellvol, self.ns * self.norb_orig, self.ns * self.norb_orig)
-        if tab_r.shape != expected:
-            raise ValueError(
-                "trans_mod array shape {} does not match expected {} "
-                "(cellvol, ns*norb_orig, ns*norb_orig)".format(tab_r.shape, expected))
+        nvol = self.lattice.cellvol // subvol
+        norb = self.norb_orig * subvol
+        nd = self.ns * norb
+        so = self.ham_info.enable_spin_orbital
+        # Also accept the historical flattened form of a Green function.
+        if member.startswith("green") and matrix.ndim == 5:
+            self._check_spin_axes(matrix, member)
+            nr, s1, a, s2, b = matrix.shape
+            matrix = matrix.reshape(nr, s1 * a, s2 * b)
+        if matrix.shape != (nvol, nd, nd):
+            raise ValueError("{} array shape {} does not match expected {}".format(
+                member, matrix.shape, (nvol, nd, nd)))
+        self._check_finite(matrix, member)
+        if so:
+            # For a folded member the interleaved index counts *all*
+            # orbitals of the supercell, even for one primitive orbital.
+            matrix = spin_orbital.interleaved_to_spinblock(matrix, norb)
+        return matrix
 
-        if self.ham_info.enable_spin_orbital:
-            # UHFk writes the SO trans_mod with the orbital axis in INTERLEAVED
-            # order (index = 2*orb + spin), matching the SO Transfer file, but
-            # _reshape_green / the (ns, norb) reshapes downstream consume H0 in
-            # SPIN-BLOCK order (index = spin*norb_phys + orb). Reorder both
-            # orbital axes interleaved->spin-block, mirroring _make_ham_trans's
-            # remap of the Transfer file. For norb_phys=1 this is the identity,
-            # so non-multi-orbital SO and non-SO paths are unaffected.
-            tab_r = spin_orbital.interleaved_to_spinblock(
-                tab_r, self.norb_orig)            # pre-fold physical orbital count
+    def _check_primitive_view(self, data, file_name, key, matrix, sources):
+        """Before changing SubShape, refold onto the source cell to check
+        that the primitive view preserves the full matrix. If several
+        SubShapes fit, the check already passed for each: any one will do."""
+        member = key + "_sublattice"
+        source = sources[0]
+        remedy = None
+        if len(sources) > 1:
+            remedy = fold.AMBIGUOUS_ADVICE
+        elif (getattr(self, "flex_hartree_fock", False)
+                or getattr(self, "longitudinal_bond_channels", False)):
+            remedy = ("This FLEX has no sublattice (UHFk SubShape {}): it can use only a mean "
+                      "field with the translation symmetry of the original lattice.".format(
+                          [int(b) for b in source]))
+        fold.check_primitive_view(
+            matrix, self._uhfk_matrix(data, member, int(np.prod(source))),
+            cellshape=self.lattice.cellshape, subshape=source,
+            norb_orig=self.norb_orig, ns=self.ns,
+            hamiltonian=(key == "trans_mod"),
+            label="{}: {}".format(file_name, key), log=logger, remedy=remedy)
+
+    def _read_uhfk_matrix(self, file_name, key):
+        """Prefer the full supercell matrix over its lossy primitive view."""
+        logger.info("read %s from %s", key, file_name)
+        try:
+            archive = np.load(file_name)
+            if not hasattr(archive, "files"):
+                raise ValueError("expected an npz archive")
+        except Exception as e:
+            logger.error("read_%s failed: %s", key, e)
+            sys.exit(1)
+
+        with archive as data:
+            if key == "green":
+                # Check even on a direct sublattice read (issue #133).
+                check_momentum_marker(data, file_name)
+
+            member = key + "_sublattice"
+            sources = self._uhfk_source_subshapes(data, file_name, key)
+            # If several SubShapes fit, the full matrix may belong to another
+            # one: read the primitive array, which is the same for all.
+            direct = sources == [tuple(int(b) for b in self.lattice.subshape)]
+
+            # Pre-#35 files deflated "green" onto the wrong orbital slot.
+            # Keep #36's conservative gate for unmarked spin-orbital files.
+            if (key == "green" and (self.lattice.has_sublattice or member in data.files)
+                    and (not direct or self.ham_info.enable_spin_orbital)):
+                if str(data.get("green_convention")) != "green_slot_first":
+                    # A run without SubShape writes no marker either.
+                    hint = "" if member in data.files else (
+                        " and SubShape = {} (UHFk writes the marker only with a "
+                        "SubShape)".format([int(b) for b in self.lattice.subshape]))
+                    logger.error(
+                        "read_green: %s has an ambiguous/old fold convention "
+                        "(no green_convention = \"green_slot_first\"). Regenerate "
+                        "green_init with the current UHFk%s.", file_name, hint)
+                    sys.exit(1)
+
+            if direct:
+                return self._uhfk_matrix(data, member, self.lattice.subvol)
+
+            matrix = self._uhfk_matrix(data, key, 1)
+            if sources:
+                self._check_primitive_view(data, file_name, key, matrix, sources)
 
         if self.lattice.has_sublattice:
-            # use reshape green to convert layout (Hamiltonian/transfer convention)
-            tab_r = self._reshape_green(tab_r, hamiltonian=True)
+            # The within-cell offset sits on the first orbital for Green
+            # functions and on the second for transfer matrices.
+            matrix = self._reshape_green(matrix, hamiltonian=(key == "trans_mod"))
+        return matrix.reshape(self.lattice.nvol, self.nd, self.nd)
 
-        nx,ny,nz = self.lattice.shape
-        nvol = self.lattice.nvol
-        nd = self.nd
-
-        # e^{+ikR} (issue #133), consistent with _make_ham_trans
-        tab_k = (np.fft.ifftn(tab_r.reshape(nx,ny,nz,nd,nd), axes=(0,1,2))
-                 * nvol).reshape(nvol,nd,nd)
-
-        return tab_k
+    def _read_trans_mod(self, file_name):
+        """Read the UHFk one-body band, Fourier transforming with e^{+ikR}."""
+        tab_r = self._read_uhfk_matrix(file_name, "trans_mod")
+        nx, ny, nz = self.lattice.shape
+        nvol, nd = self.lattice.nvol, self.nd
+        return (np.fft.ifftn(tab_r.reshape(nx, ny, nz, nd, nd), axes=(0, 1, 2))
+                * nvol).reshape(nvol, nd, nd)
 
     def _read_green(self, file_name):
-        logger.debug(">>> RPA._read_green")
-        try:
-            logger.info("read green from {}".format(file_name))
-            data = np.load(file_name)
-        except Exception as e:
-            logger.error("read_green failed: {}".format(e))
-            sys.exit(1)
-
-        # Fourier-sign provenance (issue #133, round-9 review): validate a
-        # PRESENT marker strictly, on every branch including the
-        # green_sublattice early return below. Unmarked files stay
-        # accepted without a content check: UHFk has always written its
-        # green with the documented e^{+ikR} sign, so legacy files carry
-        # correct labels -- but a file explicitly recording a DIFFERENT
-        # convention must not be consumed.
-        check_momentum_marker(data, file_name)
-
-        nvol = self.lattice.nvol
-        nd = self.nd
-
-        # Sublattice green_init needs folding from the original (deflated) basis
-        # into the supercell basis. The "green" key carries a fold-sign
-        # convention: since PR #35 UHFk writes it with the Green convention
-        # (within-cell offset on the FIRST orbital slot) and tags the file with
-        # green_convention="green_slot_first". Files written before #35 stored
-        # "green" with the opposite (Hamiltonian) convention and carry no tag,
-        # so folding their "green" key here would be SILENTLY WRONG (issue #36).
-        #
-        # The "green_sublattice" array, when present, is the already-folded
-        # internal Green and is correct regardless of the deflate convention, so
-        # prefer it. Fall back to folding "green" only when the convention is
-        # unambiguous (new-style tag present); otherwise fail loudly.
-        #
-        # NOTE: green_sublattice is UHFk's self.Green, stored with the orbital
-        # axis in INTERLEAVED order in spin-orbital mode, whereas RPA works in
-        # SPIN-BLOCK order. For norb_phys>1 the two differ by a permutation that
-        # the "green" path applies (interleaved->spin-block) but a direct read of
-        # green_sublattice would not. So the green_sublattice shortcut is taken
-        # only in non-SO mode; SO files go through the tag-gated "green" path,
-        # which performs the remap.
-        if self.lattice.has_sublattice:
-            if (not self.ham_info.enable_spin_orbital
-                    and "green_sublattice" in data.files):
-                logger.debug("read_green: use green_sublattice (fold-convention independent)")
-                gsub = data["green_sublattice"]
-                if gsub.ndim == 5:
-                    lvol, s1, o1, s2, o2 = gsub.shape
-                    gsub = gsub.reshape(lvol, s1 * o1, s2 * o2)
-                expected = (nvol, nd, nd)
-                if gsub.shape != expected:
-                    raise ValueError(
-                        "green_sublattice array shape {} does not match expected "
-                        "{} (nvol, nd, nd)".format(gsub.shape, expected))
-                return gsub.reshape(nvol, nd, nd)
-
-            tag = str(data["green_convention"]) if "green_convention" in data.files else None
-            if tag != "green_slot_first":
-                if "green_sublattice" in data.files:
-                    # SO mode reached here: green_sublattice exists but is stored
-                    # interleaved (RPA is spin-block) and folded in UHFk's
-                    # orbital order, so it cannot be consumed directly. The "green"
-                    # key needs the tag to be folded with the correct sign.
-                    reason = ("green_sublattice is present but cannot be used "
-                              "directly in spin-orbital mode (it is interleaved "
-                              "and folded in UHFk order), and the 'green' key "
-                              "carries no green_convention tag")
-                else:
-                    reason = ("no green_convention tag and no green_sublattice "
-                              "array")
-                logger.error(
-                    "read_green: {} is a sublattice green file with an "
-                    "ambiguous/old fold convention (green_convention={}; {}). "
-                    "Folding its 'green' key could be silently wrong (see issue "
-                    "#36). Regenerate green_init with the current UHFk.".format(
-                        file_name, tag, reason))
-                sys.exit(1)
-
-        try:
-            green = data["green"]
-            logger.debug("read_green: shape={}".format(green.shape))
-        except Exception as e:
-            logger.error("read_green failed: {}".format(e))
-            sys.exit(1)
-
-        # UHFk saves green as 5D (Lvol, ns, norb_orig, ns, norb_orig); collapse
-        # the (ns, norb) pairs into single orbital axes to get the (Lvol, nd0, nd0)
-        # layout the rest of this method expects. trans_mod is already saved 3D.
-        if green.ndim == 5:
-            lvol, s1, o1, s2, o2 = green.shape
-            green = green.reshape(lvol, s1 * o1, s2 * o2)
-
-        # green_init is produced by UHFk's _save_green (saves self.Green), the
-        # DEFLATED pre-fold green for sublattice -- the same (cellvol, nd0, nd0)
-        # layout as trans_mod, and consumed in spin-block order. It does NOT
-        # share trans_mod's fold sign: a Green function carries the within-cell
-        # offset on the first orbital slot, so the sublattice fold below uses
-        # the Green convention (default), the inverse of UHFk._deflate_green.
-        expected = (self.lattice.cellvol, self.ns * self.norb_orig, self.ns * self.norb_orig)
-        if green.shape != expected:
-            raise ValueError(
-                "green array shape {} does not match expected {} "
-                "(cellvol, ns*norb_orig, ns*norb_orig)".format(green.shape, expected))
-
-        if self.ham_info.enable_spin_orbital:
-            # UHFk writes the SO green with the orbital axis in INTERLEAVED order
-            # (index = 2*orb + spin); _calc_trans_mod consumes green_init in
-            # SPIN-BLOCK order (index = spin*norb_phys + orb), using self.norb /
-            # self.nd. Reorder both orbital axes interleaved->spin-block, mirroring
-            # _read_trans_mod (and _make_ham_trans's remap of the Transfer file).
-            # For norb_phys=1 this is the identity.
-            green = spin_orbital.interleaved_to_spinblock(
-                green, self.norb_orig)            # pre-fold physical orbital count
-
-        if self.lattice.has_sublattice:
-            # use reshape green to convert layout
-            green = self._reshape_green(green)
-
-        nvol = self.lattice.nvol
-        nd = self.nd
-        return green.reshape(nvol,nd,nd)
+        return self._read_uhfk_matrix(file_name, "green")
 
     def _reshape_green(self, green_, hamiltonian=False):
         # convert green function into sublattice
