@@ -377,11 +377,11 @@ def find_source_subshapes(primitive, full, *, cellshape, nd, ns, layouts):
                 hamiltonian=h).ravel())]
 
 
-LEGACY_ADVICE = "Write the file again with the current UHFk and the same SubShape."
+LEGACY_ADVICE = "Write the file again with the current UHFk, which records the lattice settings."
 
 
-def legacy_source_subshape(primitive, full, *, cellshape, nd, so, layouts, member,
-                           label):
+def legacy_source_subshapes(primitive, full, *, cellshape, nd, so, layouts, member,
+                            label):
     """The SubShapes that can have written a UHFk file without lattice
     metadata.
 
@@ -394,16 +394,19 @@ def legacy_source_subshape(primitive, full, *, cellshape, nd, so, layouts, membe
     ns = 1 if so else 2
     found = find_source_subshapes(primitive, full, cellshape=cellshape, nd=nd, ns=ns,
                                   layouts=layouts)
-    # An array without spin axes may come from the other spin mode. A file
+    # Arrays without spin axes may come from the other spin mode. A file
     # that fits both is accepted only if the two index orders agree.
-    if full.ndim != 5 and find_source_subshapes(
+    if 5 not in (full.ndim, primitive.ndim) and find_source_subshapes(
             primitive, full, cellshape=cellshape, nd=nd, ns=3 - ns, layouts=layouts):
         if not (found and np.array_equal(
                 full, spin_orbital.interleaved_to_spinblock(full, full.shape[-1] // 2))):
-            raise ValueError("{}: no UHFk lattice metadata, and {} {} the other "
-                             "spin-orbital mode. {}".format(
-                                 label, member, "also fits" if found else "fits only",
-                                 LEGACY_ADVICE))
+            reason = ("also fits a UHFk run with enable_spin_orbital = {}. The two index orders "
+                      "differ, so the spin-orbital mode is ambiguous." if found else
+                      "fits only a UHFk run with enable_spin_orbital = {}. Use the spin-orbital "
+                      "mode of the UHFk run.").format(not so)
+            raise ValueError("{}: no UHFk lattice metadata. {} is read with "
+                             "enable_spin_orbital = {}, but {} {}".format(
+                                 label, member, bool(so), reason, LEGACY_ADVICE))
     if not found:
         raise ValueError("{}: no UHFk lattice metadata, and {} (shape {}) does not fit the "
                          "primitive array (shape {}) with CellShape {} for any SubShape. {}"

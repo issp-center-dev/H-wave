@@ -1107,11 +1107,13 @@ is reduced to the spin-free block). A ``trans_mod`` from a UHFk run with
 ``SubShape`` is refused when the state breaks the translation symmetry of
 the original lattice by more than :math:`10^{-3}` of the largest matrix
 element in real space (mean on-site energy removed); a smaller asymmetry is
-dropped with a warning. A file from an older version records no lattice
-metadata (``uhfk_cellshape``, ``uhfk_subshape`` and ``uhfk_spin_orbital``).
-The converter then finds the ``SubShape`` from the arrays, assuming a run
-without ``enable_spin_orbital``, and refuses the file when they do not
-settle it. ``--force`` overwrites an existing output.
+dropped with a warning. A sublattice file (one with ``trans_mod_sublattice``)
+from an older version records no lattice metadata (``uhfk_cellshape``,
+``uhfk_subshape`` and ``uhfk_spin_orbital``). The converter then finds the
+``SubShape`` from the arrays, assuming a run without ``enable_spin_orbital``,
+and reports it in a warning before the symmetry check. If several fit, the
+state must be symmetric for all of them. Write a refused older file again
+with the current UHFk. ``--force`` overwrites an existing output.
 
 The converter first symmetrizes the total self-energy to
 :math:`[\Sigma(\mathbf{k}, i\omega_n) + \Sigma(\mathbf{k}, -i\omega_n)^\dagger]/2`

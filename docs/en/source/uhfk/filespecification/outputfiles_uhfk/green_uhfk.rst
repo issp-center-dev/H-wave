@@ -33,7 +33,7 @@ The keys ``uhfk_cellshape``, ``uhfk_subshape`` and ``uhfk_spin_orbital`` record 
 ``CellShape``, ``SubShape`` and ``enable_spin_orbital`` of the run. RPA uses them to read
 ``green_sublattice`` directly when its settings are the same. When its ``SubShape`` differs,
 RPA reads ``green``, and only if the state keeps the translation symmetry of the original
-lattice. A different ``CellShape`` or ``enable_spin_orbital`` is refused.
+lattice within :math:`10^{-3}`. A different ``CellShape`` or ``enable_spin_orbital`` is refused.
 
 The following code is an example for reading the data from the output file.
 

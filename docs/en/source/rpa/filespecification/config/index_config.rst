@@ -1632,12 +1632,20 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
      Older files have a sublattice array but no lattice metadata. RPA then
      finds the ``SubShape`` for which the sublattice array gives the primitive
      array, assuming the current ``CellShape`` and ``enable_spin_orbital``,
-     reports it in a warning, and applies the same check of the order. RPA
-     rejects the file when no ``SubShape`` fits, when more than one fits and
-     the state is not symmetric for all of them, when the arrays do not
-     exclude the other spin mode and the two index orders differ, or when
-     the primitive array is missing. Write such a file again with the
-     current UHFk, which records the settings.
+     reports it in a warning, and applies the same check of the order. If
+     more than one ``SubShape`` fits, RPA lists them all and reads the
+     primitive array. RPA rejects the file in these cases:
+
+     - no ``SubShape`` fits;
+     - more than one fits, and the state is not symmetric for all of them
+       within the limit above;
+     - the arrays also fit the other setting of ``enable_spin_orbital``, and
+       the spin-block order and the spin-orbital order of the indices give
+       different matrices;
+     - the primitive array is missing.
+
+     Write such a file again with the current UHFk, which records the
+     settings.
 
      Here a ``SubShape`` means a sublattice with more than one cell. This
      includes a ``SubShape`` that is omitted, because it then defaults to

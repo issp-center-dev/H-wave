@@ -3856,8 +3856,9 @@ class RPA:
 
         return chi0q
 
-    def _uhfk_source_subshape(self, data, file_name, key):
-        """Identify the supercell of a UHFk sublattice member (issue #294).
+    def _uhfk_source_subshapes(self, data, file_name, key):
+        """The supercells that can have written a UHFk sublattice member
+        (issue #294): none without such a member, one with lattice metadata.
 
         Equal products are not enough: (2, 1, 1) and (1, 2, 1) give
         identical array shapes but different orbital and lattice indices.
@@ -3867,23 +3868,24 @@ class RPA:
         if member not in data.files:
             if present:
                 raise ValueError("{}: missing UHFk member {}".format(file_name, member))
-            return None
+            return []
         if not present:
-            sub = self._legacy_source_subshape(data, file_name, key)
+            found = self._legacy_source_subshapes(data, file_name, key)
             logger.warning(
                 "%s: no UHFk lattice metadata. The arrays fit SubShape = %s with the "
-                "current CellShape and spin-orbital mode.", file_name, list(sub))
-            return sub
+                "current CellShape and spin-orbital mode.", file_name,
+                ", ".join(str(list(b)) for b in found))
+            return found
 
         sub, so = fold.read_uhfk_lattice(
             data, cellshape=self.lattice.cellshape, label=file_name)
         if so != self.ham_info.enable_spin_orbital:
             raise ValueError("{}: UHFk spin-orbital mode mismatch".format(file_name))
-        return sub
+        return [sub]
 
-    def _legacy_source_subshape(self, data, file_name, key):
-        """The SubShape of the UHFk run that wrote a file without lattice
-        metadata (:func:`fold.legacy_source_subshape`)."""
+    def _legacy_source_subshapes(self, data, file_name, key):
+        """The SubShapes that can have written a file without lattice
+        metadata (:func:`fold.legacy_source_subshapes`)."""
         member = key + "_sublattice"
         if key not in data.files:
             raise ValueError("{}: neither UHFk lattice metadata nor {}, which would "
@@ -3891,19 +3893,20 @@ class RPA:
                                  file_name, key, member, fold.LEGACY_ADVICE))
         full, primitive = data[member], data[key]
         for name, array in ((member, full), (key, primitive)):
+            name = "{}: {}".format(file_name, name)
             if key == "green":
                 self._check_spin_axes(array, name)
             self._check_finite(array, name)
+        # The comparison ignores the axes: check the shape first.
+        self._uhfk_matrix(data, key, 1)
         # Before #35, "green" was unfolded as a Hamiltonian.
         layouts = ((True,) if key == "trans_mod" else
                    (False,) if str(data.get("green_convention")) == "green_slot_first" else
                    (False, True))
-        found = fold.legacy_source_subshape(
+        return fold.legacy_source_subshapes(
             primitive, full, cellshape=self.lattice.cellshape,
             nd=self.ns * self.norb_orig, so=self.ham_info.enable_spin_orbital,
             layouts=layouts, member=member, label=file_name)
-        current = tuple(int(b) for b in self.lattice.subshape)
-        return current if current in found else found[0]
 
     def _check_spin_axes(self, array, member):
         """UHFk writes Green functions with explicit spin axes (ns=1 in
@@ -3948,12 +3951,18 @@ class RPA:
         """Before changing SubShape, refold onto the source cell to check
         that the primitive view preserves the full matrix."""
         member = key + "_sublattice"
+        remedy = None
+        if (getattr(self, "flex_hartree_fock", False)
+                or getattr(self, "longitudinal_bond_channels", False)):
+            remedy = ("This FLEX has no sublattice (UHFk SubShape {}): it can use only a mean "
+                      "field with the translation symmetry of the original lattice.".format(
+                          [int(b) for b in source]))
         fold.check_primitive_view(
             matrix, self._uhfk_matrix(data, member, int(np.prod(source))),
             cellshape=self.lattice.cellshape, subshape=source,
             norb_orig=self.norb_orig, ns=self.ns,
             hamiltonian=(key == "trans_mod"),
-            label="{}: {}".format(file_name, key), log=logger)
+            label="{}: {}".format(file_name, key), log=logger, remedy=remedy)
 
     def _read_uhfk_matrix(self, file_name, key):
         """Prefer the full supercell matrix over its lossy primitive view."""
@@ -3972,8 +3981,10 @@ class RPA:
                 check_momentum_marker(data, file_name)
 
             member = key + "_sublattice"
-            source = self._uhfk_source_subshape(data, file_name, key)
-            direct = source == self.lattice.subshape
+            sources = self._uhfk_source_subshapes(data, file_name, key)
+            # If several SubShapes fit, the full matrix may belong to another
+            # one: read the primitive array, which is the same for all.
+            direct = sources == [tuple(int(b) for b in self.lattice.subshape)]
 
             # Pre-#35 files deflated "green" onto the wrong orbital slot.
             # Keep #36's conservative gate for unmarked spin-orbital files.
@@ -3994,8 +4005,8 @@ class RPA:
                 return self._uhfk_matrix(data, member, self.lattice.subvol)
 
             matrix = self._uhfk_matrix(data, key, 1)
-            if source is not None:
-                self._check_primitive_view(data, file_name, key, matrix, source)
+            if sources:
+                self._check_primitive_view(data, file_name, key, matrix, sources[0])
 
         if self.lattice.has_sublattice:
             # The within-cell offset sits on the first orbital for Green

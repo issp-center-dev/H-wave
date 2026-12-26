@@ -301,11 +301,12 @@ def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
                 raise ValueError("{}: {} has non-finite elements".format(label, name))
         # Such a file is read in spin-major order, as without a sublattice.
         so = False
-        sub = _fold.legacy_source_subshape(
+        found = _fold.legacy_source_subshapes(
             tab_r, full, cellshape=cell_shape, nd=tab_r.shape[-1], so=so, layouts=(True,),
-            member="trans_mod_sublattice", label=label)[0]
+            member="trans_mod_sublattice", label=label)
+        sub = found[0]
         log.warning("%s: no UHFk lattice metadata. The arrays fit SubShape = %s without "
-                    "spin-orbital mode.", label, list(sub))
+                    "spin-orbital mode.", label, ", ".join(str(list(b)) for b in found))
     subvol = int(np.prod(sub))
     nd = tab_r.shape[-1]
     expected = (tab_r.shape[0] // subvol, nd * subvol, nd * subvol)

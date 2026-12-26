@@ -31,7 +31,7 @@ import numpy as np
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as sol_rpa
 import hwave.solver.uhfk as sol_uhfk
-from hwave.solver import spin_orbital
+from hwave.solver import fold, spin_orbital
 
 LOG = {"print_level": 0, "print_step": 1}
 
@@ -555,6 +555,24 @@ class TestSublatticeMeanField(unittest.TestCase):
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "SubShape"):
                     r.read_init({"path_to_input": d, key: files[key]})
 
+    def test_order_refusal_advice_for_a_solver_without_sublattice(self):
+        # The Hartree-Fock FLEX rejects a SubShape, so do not recommend one.
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            u.Green = _green(u.shape, 4, "mixing").reshape(-1, 2, 4, 2, 4)
+            path = os.path.join(d, _write_uhfk_files(u, d)["trans_mod"])
+            r = _rpa(fin, SUB_CELL)
+            for name in (None, "flex_hartree_fock", "longitudinal_bond_channels"):
+                if name:
+                    setattr(r, name, True)
+                with self.subTest(name=name), self.assertRaisesRegex(
+                        ValueError, "This FLEX has no sublattice" if name else
+                        r"set \[mode.param\] SubShape = \[2, 1, 1\]"):
+                    r._read_trans_mod(path)
+                if name:
+                    delattr(r, name)
+
     def test_legacy_members_of_another_volume(self):
         # Without lattice metadata, the source SubShape is identified from the
         # arrays, and a symmetric state is refolded onto the current one.
@@ -735,9 +753,62 @@ class TestSublatticeMeanField(unittest.TestCase):
                 np.savez(path, **{k: v for k, v in good.items() if k != name})
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "neither"):
                     r._read_uhfk_matrix(path, name)
-                np.savez(path, **{**good, name: good[name][:-1]})
-                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "does not fit"):
-                    r._read_uhfk_matrix(path, name)
+                for bad in (good[name][:-1], good[name].ravel(),
+                            good[name].reshape(1, -1, *good[name].shape[-1:])):
+                    np.savez(path, **{**good, name: bad})
+                    with self.subTest(key=key, shape=bad.shape), self.assertRaisesRegex(
+                            ValueError, "does not match expected"):
+                        r._read_uhfk_matrix(path, name)
+
+    def test_legacy_green_of_a_hamiltonian_unfold(self):
+        # Before #35, UHFk wrote "green" unfolded as a Hamiltonian, without
+        # the marker. The full member is still good for the same SubShape.
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            G = _green(u.shape, 4, "mixing").reshape(-1, 2, 4, 2, 4)
+            u.Green = G
+            path = os.path.join(d, _write_uhfk_files(u, d)["green_init"])
+            with np.load(path) as data:
+                good = dict(data)
+            old = dict(green=fold.unfold_layout(
+                           G, cellshape=SUB_CELL, subshape=(2, 1, 1), norb_orig=2, ns=2,
+                           hamiltonian=True),
+                       green_sublattice=good["green_sublattice"],
+                       momentum_convention=good["momentum_convention"])
+            np.savez(path, **old)
+            got = _rpa(fin, SUB_CELL, (2, 1, 1))._read_uhfk_matrix(path, "green")
+            np.testing.assert_array_equal(got, G.reshape(got.shape))
+            for target in ((1, 2, 1), (1, 1, 1)):
+                with self.subTest(target=target), self.assertRaises(SystemExit):
+                    _rpa(fin, SUB_CELL, target)._read_uhfk_matrix(path, "green")
+            # The marker excludes this layout.
+            np.savez(path, green_convention="green_slot_first", **old)
+            with self.assertRaisesRegex(ValueError, "does not fit"):
+                _rpa(fin, SUB_CELL, (2, 1, 1))._read_uhfk_matrix(path, "green")
+
+    def test_legacy_green_with_spin_axes_shows_the_spin_mode(self):
+        # Decoupled sites fit both index orders, but either 5D member tells.
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, {})
+            r = _rpa(fin, SUB_CELL, (2, 1, 1))
+            path = os.path.join(d, "green.npz")
+            full = np.zeros((r.lattice.nvol, 8, 8), dtype=complex)
+            full[0] = np.diag(np.tile([0.2, 0.7], 4))
+            primitive = np.zeros((r.lattice.cellvol, 4, 4), dtype=complex)
+            primitive[0] = np.diag(np.tile([0.2, 0.7], 2))
+            full5 = full.reshape(-1, 2, 4, 2, 4)
+            primitive5 = primitive.reshape(-1, 2, 2, 2, 2)
+            for f, p, accepted in ((full5, primitive5, True), (full, primitive5, True),
+                                   (full5, primitive, True), (full, primitive, False)):
+                np.savez(path, green=p, green_sublattice=f, momentum_convention="e_plus_ikR",
+                         green_convention="green_slot_first")
+                with self.subTest(full=f.ndim, primitive=p.ndim):
+                    if accepted:
+                        np.testing.assert_array_equal(r._read_uhfk_matrix(path, "green"), full)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "also fits"):
+                            r._read_uhfk_matrix(path, "green")
 
     def test_legacy_converged_symmetric_state_that_fits_two_subshapes(self):
         # Residual asymmetry of the SCF, invisible in the primitive array.
@@ -747,7 +818,7 @@ class TestSublatticeMeanField(unittest.TestCase):
             path = os.path.join(d, "tm.npz")
             u.Green = np.zeros((u.nvol, 2, u.norb, 2, u.norb), dtype=complex)
             u._make_ham()
-            for second, accepted in ((1.0 + 1e-9, True), (1.1, False)):
+            for second, accepted in ((1.0 + 1e-9, True), (1.0001, True), (1.1, False)):
                 u.ham[...] = np.diag([1.0, second, 1.0, second])
                 u.ham[:, 0, 0] += 0.3
                 u.ham[:, 1, 1] += 0.3
@@ -759,7 +830,16 @@ class TestSublatticeMeanField(unittest.TestCase):
                     r = _rpa(fin, SUB_CELL, sub)
                     with self.subTest(second=second, sub=sub):
                         if accepted:
-                            r._read_trans_mod(path)
+                            # The asymmetry has no known direction: drop it.
+                            with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
+                                band = r._read_trans_mod(path)
+                            text = " ".join(msgs.output)
+                            self.assertIn("SubShape = [1, 2, 1], [2, 1, 1]", text)
+                            self.assertIn("small asymmetry is dropped", text)
+                            nd = r.nd // 2
+                            np.testing.assert_allclose(band, np.broadcast_to(
+                                np.diag([1.3] * nd + [1.0] * nd), band.shape),
+                                rtol=0, atol=TOL)
                         else:
                             with self.assertRaisesRegex(ValueError, "more than one SubShape"):
                                 r._read_trans_mod(path)
