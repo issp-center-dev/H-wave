@@ -2,8 +2,9 @@
 
 A general FLEX run on the same-site pair space ``P`` writes ``chiq_s`` /
 ``chiq_c`` / ``chi0q`` as the ``P x P`` block with the pair list and the site
-labels of the (folded) orbitals. hwave_sc places the block into the existing
-full layout; that is exact because its non-bond vertex ``U chi U`` vanishes
+labels of the (folded) orbitals. The static solver embeds the block in the
+full layout and the dynamic solver keeps it compact. Both are exact
+because the non-bond vertex ``U chi U`` vanishes
 outside ``P`` when the locality split uses the same site labels. So a run from
 the compact archive equals the same run from the full archive (``[file.output]
 chi_full = true``) to round-off, static and dynamic, and in ``chi0q_mode =
@@ -138,6 +139,19 @@ def test_dynamic_compact_equals_full(two_site):
     b = _dynamic(_sc_input(d, files, os.path.join(d, "full_space"), DYNAMIC,
                            param={"orbital_site": [0, 0, 1, 1]}))
     _assert_same(a, b)
+
+
+def test_dynamic_guard_precedes_interaction_and_load(two_site, monkeypatch):
+    from hwave.solver.eliashberg import io, vertex
+    d, files, compact, _ = two_site
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("allocated a large array before checking the limit")
+
+    monkeypatch.setattr(vertex, "_build_vertex_sc_matrices", forbidden)
+    monkeypatch.setattr(io, "_read_flex_chi_raw", forbidden)
+    with pytest.raises(MemoryError, match="estimated peak"):
+        _dynamic(_sc_input(d, files, compact, dict(DYNAMIC, mem_limit_gb=1e-6)))
 
 
 def test_dynamic_ir_compact_equals_full(tmp_path):

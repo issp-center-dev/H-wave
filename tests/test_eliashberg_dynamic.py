@@ -2118,8 +2118,51 @@ def test_nearly_symmetric_value_does_not_depend_on_the_listing(
         assert weight < 0.5, eli
 
 
+@pytest.mark.parametrize("im, filling, temp, nmat, target, expected, label", [
+    (0.00, 0.5, 0.5, 8, 0.01046, 0.02299590724, "LR_projected"),
+    (0.01, 0.5, 0.5, 8, 0.01046, 0.02299810471, "LR"),
+    (0.00, 0.2, 0.2, 16, None, 0.00126225393, "LR_projected"),
+])
+def test_unseeded_shift_invert_on_hubbard(tmp_path, im, filling, temp, nmat,
+                                           target, expected, label):
+    """#439: even a converged state with unit channel weight can be subleading.
+
+    The reference values are from dense diagonalization of the 4x4
+    Hubbard kernel. With an automatic target the doped case used to
+    report a negative value (-0.01712) instead of the positive leader.
+    """
+    from hwave import qlms, sc
+
+    folder = str(tmp_path)
+    _write_geom_transfer_coulomb(folder, imag_x=im)
+    inp = _eliashberg_input(folder, folder, temp, nmat, [4, 4, 1],
+                            frequency="dynamic", pairing_type="singlet",
+                            solver_mode="eigenvalue", num_eigenvalues=3)
+    inp["mode"].update(mode="FLEX", calc_scheme="reduced")
+    inp["mode"]["param"].update(filling=filling, EPS=8, IterationMax=300, Mix=0.2)
+    inp["file"]["input"]["path_to_input"] = folder
+    inp["file"]["output"].update(chiq_s="chiq_s", chiq_c="chiq_c",
+                                 green="green", sigma="sigma")
+    stats = qlms.run(input_dict=inp)
+    assert stats["scf_converged"] and not stats["rpa_past_pole"]
+    inp["eliashberg"]["eigenvalue_method"] = "shift-invert-gmres"
+    if target is not None:
+        inp["eliashberg"]["sigma_shift"] = target
+    else:
+        del inp["eliashberg"]["num_eigenvalues"]  # automatic target and default listing
+    lam = sc.calc_eliashberg(inp)
+    assert lam == pytest.approx(expected, abs=1e-8)
+    with np.load(tmp_path / "gap_dynamic.npz") as z:
+        assert z["eigen_converged"] and str(z["eigenvalue_selection"]) == label
+        assert "eigenvalue_seed_branch" not in z.files
+        assert z["eigenvalue"] == pytest.approx(lam)
+    text = (tmp_path / "eigenvalue.dat").read_text()
+    assert "# eigenvalue_selection: " + label in text
+    assert "sigma_shift ignored" in text
+
+
 def test_nearly_symmetric_shift_invert_and_iteration(nearly_symmetric_flex):
-    """Shift-invert near the triplet eigenvalue finds it; the power iteration
+    """Unseeded shift-invert reports the triplet leader; the power iteration
     converges to the odd-frequency leader of the combined-parity sector and
     says that the triplet eigenvalue was not determined."""
     ref = _reported(nearly_symmetric_flex[0.0])[0]
@@ -2368,7 +2411,7 @@ def test_solve_dynamic_seeded_shift_invert_records_the_seed_branch(tmp_path):
     gap_path = os.path.join(out, "gap_dynamic.npz")
     with np.load(gap_path) as z:
         assert "eigenvalue_seed_branch" not in z.files
-        assert str(z["eigenvalue_selection"]) == "shift-invert"
+        assert str(z["eigenvalue_selection"]) == "LR_projected"
     assert ed.SEED_BRANCH_NOTE not in open(
         os.path.join(out, "eigenvalue.dat")).read()
     inp2, out2 = _dyn_input(tmp_path / "b",
@@ -2819,14 +2862,14 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
         # With a shift-invert method the seed keeps its historical role: among
         # the returned eigenpairs (-0.9 and -0.7 near sigma_shift = -0.85) it
         # selects the one overlapping it (-0.9), not the returned set's
-        # largest real part (-0.7, what the unseeded run reports; the
-        # channel's own largest real part, -0.5, is not returned at all).
+        # largest real part (-0.7). Without the seed the solver must
+        # recover the true channel leader (-0.5), outside this pair.
         matvec, basis = self._all_negative_kernel()
         eli = {"solver_mode": "eigenvalue", "num_eigenvalues": 2,
                "eigenvalue_method": "shift-invert-gmres",
                "sigma_shift": -0.85}
         lam_unseeded = self._run(matvec, eli)[0]
-        self.assertAlmostEqual(lam_unseeded, -0.7, places=5)
+        self.assertAlmostEqual(lam_unseeded, -0.5, places=5)
         info = {}
         from hwave.solver.eliashberg import dynamic as ed
         out = ed.run_leading_eigenproblem(
@@ -2850,7 +2893,7 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
             seed_vec=None, use_ir=False, axF=None, nmat=self.SHAPE[-1],
             info_out=info0)
         self.assertFalse(info0.get("seed_tracked_branch", False))
-        self.assertNotIn("seed", out0[4] or "")
+        self.assertNotIn(ed.SEED_BRANCH_NOTE, out0[4] or "")
         self.assertEqual(ed.seed_branch_meta(info0), {})
         self.assertEqual(sector, "channel")
         ov = abs(np.vdot(basis[0], np.asarray(gap).ravel())) \

@@ -38,6 +38,59 @@ class TestEqualTimeDensity(unittest.TestCase):
         self.H0 = _ring(self.L, self.norb)
         self.shape = (self.L, 1, 1)
 
+    def test_difference_reuses_only_the_private_reference(self):
+        from hwave.solver import hartree_fock as hf
+
+        g = np.array([1.0 + 2.0j, 3.0 + 1e-12j])
+        g.flags.writeable = False
+        for dtype in (np.complex64, np.complex128):
+            ref = np.array([0.1j, 3.0j], dtype=dtype)
+            expected = g - ref
+            result = hf._reference_difference(g, ref)
+            self.assertEqual(result.dtype, expected.dtype)
+            self.assertEqual(result is ref, dtype == np.complex128)
+            np.testing.assert_array_equal(result, expected)
+
+    def test_reference_tiles_match_spectral_sums(self):
+        """Compare both stages to the unsplit sums, including partial tiles (#354)."""
+        from unittest.mock import patch
+        from hwave.solver import hartree_fock as hf
+
+        # Unevenly spaced frequencies also occur on the fermionic IR grid.
+        iw = (1j * np.pi / self.beta) * np.array([-17, -7, -3, -1, 1, 3, 7, 17])
+        for n in (1, 2, 3, 4, 5):
+            with self.subTest(n=n):
+                e, u = np.linalg.eigh(_ring(7, n, seed=n))
+                e, u = e[::-1], u[::-1]   # strided input
+                f = hf.masked_fermi(1.0 / self.beta, self.mu, e)
+                inv = 1.0 / (iw[:, None, None] + self.mu - e)
+                d_ref = np.einsum("kaj,kj,kbj->kab", u, f, u.conj())
+                g_ref = np.einsum("kaj,wkj,kbj->wkab", u, inv, u.conj())
+                with patch.object(hf, "_REFERENCE_BLOCK", 19):
+                    d, g = hf._reference_parts((e, u), self.mu, self.beta, iw)
+                np.testing.assert_allclose(d, d_ref, rtol=1e-13, atol=1e-14)
+                np.testing.assert_allclose(g, g_ref, rtol=1e-13, atol=1e-14)
+
+    def test_reference_weights_stay_within_tile(self):
+        """No contraction should receive the entire frequency-by-k grid."""
+        from unittest.mock import patch
+        from hwave.solver import hartree_fock as hf
+
+        heff = np.linalg.eigh(_ring(11, 3))
+        iw = 1j * (2 * np.arange(13) + 1) * np.pi / self.beta
+        sizes = []
+        real_sum = hf._reference_sum
+
+        def observe(u, uc, weights, out):
+            sizes.append((u.size, weights.size))
+            real_sum(u, uc, weights, out)
+
+        with patch.object(hf, "_REFERENCE_BLOCK", 37), \
+                patch.object(hf, "_reference_sum", observe):
+            hf._reference_parts(heff, self.mu, self.beta, iw)
+        self.assertGreater(len(sizes), 2)
+        self.assertLessEqual(max(max(pair) for pair in sizes), 37)
+
     def test_bare_matches_uhfk_green_convention(self):
         from hwave.solver import hartree_fock as hf
         e, V = np.linalg.eigh(self.H0)

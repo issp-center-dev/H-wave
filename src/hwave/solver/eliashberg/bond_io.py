@@ -949,6 +949,7 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
     from hwave.solver import bond_channels as _bc
     from hwave.solver.eliashberg import bond_dynamic as _eb
     from hwave.solver.eliashberg import dynamic as _ed
+    from hwave.solver.eliashberg.config import _unconverged_advice
     ctl = solver._pairing_controls
     xp = dev.xp
     nmat, nvol, norb = solver.nmat, solver.lattice.nvol, solver.norb
@@ -1122,9 +1123,8 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
                     logger.warning(
                         "longitudinal_bond_pairing (%s): the eigen-solver did not converge; "
                         "the eigenvalue is recorded as NaN with eigen_converged = false "
-                        "(the FLEX outputs are unaffected). Use [eliashberg] solver_mode = "
-                        "\"eigenvalue\" (the in-process default) or spectral_shift = \"auto\".",
-                        eta)
+                        "(the FLEX outputs are unaffected). %s.", eta,
+                        _unconverged_advice(ctl.solver_mode, ctl.eigenvalue_method))
             except caught as exc:
                 fail((eta,), "kernel/solver", exc)
             finally:

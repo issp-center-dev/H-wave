@@ -763,7 +763,8 @@ def _so_solve_eigenvalue(A, basis, num_eigenvalues, method, sigma_shift=None,
     whose spectrum is complete, ignores it.
 
     ``info_out`` (dict, optional) receives ``selection``: the criterion that
-    produced the eigenpairs (``"dense-LR"`` on the dense branch, else
+    produced the eigenpairs (``"dense-LR"`` on the dense branch,
+    ``"null-operator"`` for an exactly zero operator, else
     ``_solve_leading``'s ``"LM"`` / ``"LR"`` / ``"LR_retry"``)."""
     if method != "arnoldi":
         raise ValueError(
@@ -777,13 +778,13 @@ def _so_solve_eigenvalue(A, basis, num_eigenvalues, method, sigma_shift=None,
         if sigma_shift is not None:
             # the same advisory the ARPACK path (_solve_leading) gives
             logger.warning(_SIGMA_SHIFT_IGNORED)
-        vals, vecs, _ = _so_dense_reduced_eigen(red, dim, num_eigenvalues,
-                                                seed_vec)
+        vals, vecs, dense = _so_dense_reduced_eigen(red, dim,
+                                                    num_eigenvalues, seed_vec)
         n_keep = len(vals)
         logger.info("spin-orbital: num_eigenvalues = %d >= dim - 1 = %d of the "
                     "antisymmetric space; dense diagonalization, %d eigenpairs.",
                     num_eigenvalues, dim - 1, n_keep)
-        selection = "dense-LR"
+        selection = "dense-LR" if dense.any() else "null-operator"
     else:
         _, _, eig = _solve_leading(
             lambda: (red, dim), dim, method,

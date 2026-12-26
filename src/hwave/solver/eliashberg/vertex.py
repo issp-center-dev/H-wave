@@ -1002,7 +1002,7 @@ def _warn_reduced_flex_missing_components(inter_k, norb, Nx, Ny, Nz,
         ", ".join(missing))
 
 
-def _triplet_bare_vertex(S_all, C_all, norb):
+def _triplet_bare_vertex(S_all, C_all, norb, pair_space=None):
     """The bare (first-order) TRIPLET term of the pair-space vertex,
     ``1/2 (C - S)`` without its cross slots ``(ab, ab)``, ``a != b``.
 
@@ -1021,15 +1021,19 @@ def _triplet_bare_vertex(S_all, C_all, norb):
     against an independent first-order spin-orbital construction for every
     type, on-site and off-site (tests/test_triplet_bare_vertex.py)."""
     bare = 0.5 * (C_all - S_all)
-    cross = [a * norb + b for a in range(norb) for b in range(norb) if a != b]
-    if cross:
-        bare[..., cross, cross] = 0.0
+    if pair_space is None:
+        cross = [a * norb + b for a in range(norb) for b in range(norb) if a != b]
+    else:
+        # In the compact basis these are positions in P.
+        a, b = pair_space.pairs.T
+        cross = np.flatnonzero(a != b)
+    bare[..., cross, cross] = 0.0
     return bare
 
 
 def _compute_vertices_flex(chis, chic, inter_k, norb, Nx, Ny, Nz,
                            pairing_type="singlet", convention="kuroki",
-                           sc_matrices=None):
+                           sc_matrices=None, pair_space=None):
     """Compute pairing vertex from pre-computed FLEX susceptibilities.
 
     Uses the same formula as _compute_vertices_general but takes
@@ -1070,13 +1074,17 @@ def _compute_vertices_flex(chis, chic, inter_k, norb, Nx, Ny, Nz,
         frequency-independent, so a dynamic run passes one pair to every
         per-frequency call instead of rebuilding ~nmat identical full-grid
         pairs (round-9 review).
+    pair_space : PairSpace, optional
+        Both susceptibilities and the supplied S/C matrices live on P x P.
+        Return the vertex with leading axes (|P|, |P|) in the same order.
 
     Returns
     -------
     Vs_q : ndarray
         Pairing vertex, shape (norb, norb, norb, norb, Nx, Ny, Nz).
     """
-    nd = norb * norb
+    if pair_space is not None and sc_matrices is None:
+        raise ValueError("A compact FLEX vertex requires projected S/C matrices.")
 
     if "PairLift" in inter_k:
         logger.warning(
@@ -1110,10 +1118,13 @@ def _compute_vertices_flex(chis, chic, inter_k, norb, Nx, Ny, Nz,
     if pairing_type == "singlet":
         Vs_all = 1.5 * SChisS - 0.5 * CChicC + 0.5 * (S_all + C_all)
     elif pairing_type == "triplet":
-        Vs_all = -0.5 * SChisS - 0.5 * CChicC + _triplet_bare_vertex(S_all, C_all, norb)
+        Vs_all = -0.5 * SChisS - 0.5 * CChicC + _triplet_bare_vertex(
+            S_all, C_all, norb, pair_space=pair_space)
     else:
         raise ValueError("Unknown pairing_type: '{}'".format(pairing_type))
 
+    if pair_space is not None:
+        return Vs_all.transpose(3, 4, 0, 1, 2)
     Vs_q = Vs_all.reshape(Nx, Ny, Nz, norb, norb, norb, norb).transpose(
         3, 4, 5, 6, 0, 1, 2)
 

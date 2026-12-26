@@ -125,8 +125,12 @@ _ODD_HARMONICS = ("p_x", "p_y", "f_x", "f_y")
 # random vectors (a generator of its own, so an operator that merely
 # annihilates the deterministic ARPACK start vector does not qualify) to
 # exactly zero, elementwise, with no tolerance: a tiny but nonzero operator
-# is a failed solve like any other.
+# is a failed solve like any other. Each vector is also applied scaled by
+# _NULL_PROBE_SCALE, so that images as small as the smallest subnormal number
+# do not underflow to zero. Up to _DENSE_FALLBACK_MAX the complete matrix is
+# checked as well (_operator_is_null).
 _NULL_PROBE_SEED = 917253
+_NULL_PROBE_SCALE = 2.0 ** 500
 
 
 class _NonFiniteEigenvalues(ArithmeticError):
@@ -151,12 +155,35 @@ def _null_flag(record):
 
 def _operator_is_exactly_zero(A, n):
     """True when ``A`` maps _NULL_PROBE_COUNT independent random vectors to
-    exactly zero, elementwise."""
+    exactly zero, elementwise, also when they are scaled by
+    _NULL_PROBE_SCALE."""
     rng = np.random.default_rng(_NULL_PROBE_SEED)
     for _ in range(_NULL_PROBE_COUNT):
         x = rng.standard_normal(n) + 1j * rng.standard_normal(n)
         if np.any(np.asarray(A.matvec(x)).ravel() != 0):
             return False
+        with np.errstate(all="ignore"):
+            y = np.asarray(A.matvec(_NULL_PROBE_SCALE * x)).ravel()
+        # a non-finite entry is an overflow inside the operator, which says
+        # nothing: the unscaled image above is exactly zero
+        if np.any(y[np.isfinite(y)] != 0):
+            return False
+    return True
+
+
+def _operator_is_null(A, n):
+    """``_operator_is_exactly_zero``, confirmed for ``n`` <=
+    _DENSE_FALLBACK_MAX on every column of the matrix (``n`` more
+    applications, for a zero operator only)."""
+    if not _operator_is_exactly_zero(A, n):
+        return False
+    if n <= _DENSE_FALLBACK_MAX:
+        e = np.zeros(n, dtype=complex)
+        for j in range(n):
+            e[j] = 1.0
+            if np.any(np.asarray(A.matvec(e)).ravel() != 0):
+                return False
+            e[j] = 0.0
     return True
 
 
@@ -1280,7 +1307,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         ``lr_retry_failed``, and ``lm_solve_failed`` (the unshifted or
         preliminary which='LM' solve did not converge; the selection is then
         ``"dense-LR"`` or the NaN sentinel ``"not-converged"``). An exactly
-        zero operator (error -9 or an all-zero LM sample, confirmed by probes)
+        zero operator (confirmed by _operator_is_null)
         reports eigenvalues 0 with the selection ``"null-operator"`` and
         ``null_operator = True``.
     """
@@ -1670,10 +1697,11 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         n_keep = min(max(1, num_eigenvalues), vec_size)
         vals = vals[:n_keep]
         vecs = vecs[:, :n_keep]
-        return vals[0], vecs[:, 0], {"eigenvalues": vals,
-                                     "eigenvectors": vecs,
-                                     "sigma_shift": sigma_shift,
-                                     "selection": "dense-LR"}
+        info = {"eigenvalues": vals, "eigenvectors": vecs,
+                "sigma_shift": sigma_shift, "selection": "dense-LR"}
+        if not dense.any():
+            info.update(selection="null-operator", null_operator=True)
+        return vals[0], vecs[:, 0], info
 
     max_ev = min(num_eigenvalues, vec_size - 2)
     if max_ev < 1:
@@ -1699,11 +1727,10 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         # Some builds return zeros instead of raising -9. A nilpotent
         # matrix can also have only zero eigenvalues, so check the action.
         return (values.size > 0 and not np.any(values)
-                and _operator_is_exactly_zero(A, vec_size))
+                and _operator_is_null(A, vec_size))
 
     def _null_result():
-        logger.info("The operator maps %d independent random vectors to "
-                    "exactly zero. Every eigenvalue is 0.", _NULL_PROBE_COUNT)
+        logger.info("The operator is exactly zero. Every eigenvalue is 0.")
         rng_null = np.random.default_rng(_SEED_ADMIX_SEED)
         w, _ = np.linalg.qr(
             rng_null.standard_normal((vec_size, max_ev))
@@ -1798,13 +1825,13 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         _DENSE_FALLBACK_MAX, else NaN eigenvalues with finite placeholder
         vectors and the label "not-converged". The one exception is an
         operator that is exactly zero (ARPACK error -9 confirmed by
-        _operator_is_exactly_zero): every eigenvalue is 0, reported with
+        _operator_is_null): every eigenvalue is 0, reported with
         orthonormal random vectors and the label "null-operator" at any
         dimension.
         Returns ``(vals, vecs, label, record)``."""
         from scipy.sparse.linalg import ArpackError
         if (_is_arpack_zero_start_error(exc)
-                and _operator_is_exactly_zero(A, vec_size)):
+                and _operator_is_null(A, vec_size)):
             return _null_result()
         if vec_size <= _DENSE_FALLBACK_MAX:
             logger.warning(
@@ -1831,7 +1858,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                 "eigen_converged = false).%s", what, exc, vec_size,
                 _DENSE_FALLBACK_MAX,
                 "" if solver_mode.startswith("shift-invert") else
-                " Set an explicit spectral_shift or raise num_eigenvalues.")
+                " Raise num_eigenvalues, or set an explicit spectral_shift "
+                "with eigenvalue_method = \"arnoldi\".")
         # finite placeholder vectors (NOT eigenvectors; the NaN
         # eigenvalues say so): the which='LM' vectors, which every
         # downstream symmetry check accepts (they lie in the operator's
@@ -1869,7 +1897,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
     # is sensitive to roundoff, and inversion at zero would be singular.
     explicit = (spectral_shift is not None and spectral_shift != "auto"
                 if solver_mode == "arnoldi" else sigma_shift is not None)
-    if explicit and _operator_is_exactly_zero(A, vec_size):
+    if explicit and _operator_is_null(A, vec_size):
         vals, vecs, selection_label, retry_record = _null_result()
     elif solver_mode == "arnoldi":
         if spectral_shift is not None:

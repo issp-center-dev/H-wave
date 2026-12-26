@@ -952,7 +952,7 @@ def solve_dynamic_so(input_dict):
                     .format(num_eigenvalues))
         elif sel_info.get("selection") == "null-operator":
             # the kernel is exactly zero on the antisymmetric space: every
-            # eigenvalue is 0 (confirmed by independent probes)
+            # eigenvalue is 0
             selection = "null-operator"
         elif sel_info.get("selection") == "dense-LR" and spectral_shift is None:
             # the complete dense spectrum, selected by the largest real part

@@ -304,6 +304,22 @@ class TestPolicy(unittest.TestCase):
                                                         "= true".format(t)):
                     s._validate_phase_b_interactions()
 
+    def test_offsite_pairhop_changes_the_bond_self_energy(self):
+        """#354: the same Exchange bond with and without off-site PairHop."""
+        def sigma(case):
+            s, gi = self._solver(CASES[case], gate=True)
+            with tempfile.TemporaryDirectory() as out:
+                s.solve(gi, out)
+            return gi["sigma_fluct"]
+
+        control = sigma("X")
+        with self.assertLogs("hwave.solver", level="WARNING") as logs:
+            actual = sigma("X+PH same bond")
+        self.assertFalse(any("PairHop declares" in m for m in logs.output), logs.output)
+        # The unmatched Exchange still breaks spin-rotation symmetry.
+        self.assertTrue(any("SU(2)" in m for m in logs.output), logs.output)
+        self.assertGreater(np.linalg.norm(actual - control), 0.1 * np.linalg.norm(actual))
+
     def test_gate_accepts_and_warns_only_off_the_su2_ratio(self):
         log = logging.getLogger("hwave.solver.flex")
         for rows, warns in (({"Ising": [r[:5] + (0.1, 0.0) for r in EXCH],

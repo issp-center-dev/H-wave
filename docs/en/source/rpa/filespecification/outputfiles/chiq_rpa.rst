@@ -130,8 +130,12 @@ in a compact layout, unless ``[file.output] chi_full = true``.
    archives by default. A script that tells the general layout from the
    reduced one by ``ndim == 6`` does **not** fail on them (both are 4-axis)
    but silently sums the wrong elements: test ``chi_orbital_layout ==
-   "pairs"`` instead. Remedies: ``[file.output] chi_full = true`` (it only
-   changes the files written, not the FLEX run), ``hwave.results``
+   "pairs"`` instead. Remedies: ``[file.output] chi_full = true`` (the
+   FLEX iterations do not change; the full susceptibilities are rebuilt for
+   the output, at the cost of one full :math:`\chi_0` and the full-size
+   memory, and a dynamic ``hwave_sc`` run that reads them needs the memory
+   of the full layout),
+   ``hwave.results``
    (``read_spin_charge``), or the density-block extraction from
    ``pair_index`` shown in :ref:`flex_pair_space`. For folded runs read
    into ``hwave_sc``, a full archive without ``orbital_site`` is treated
@@ -441,12 +445,12 @@ channel and ``"none"`` when none does), and
 the selection criterion that produced the reported leading eigenvalue
 (``"LR_projected"`` = a symmetry-valid solve restricted to a conserved channel
 sector, the num_eigenvalues-independent criterion; ``"LM"`` = plain ``arnoldi``
-largest magnitude; ``"LR"`` = user ``spectral_shift`` largest real part;
+largest magnitude; ``"LR"`` = shifted Arnoldi, largest real part;
 ``"LR_retry"`` = the automatic largest-real re-solve when an unprojected
 ``"LM"`` set held no positive channel eigenvalue, or its channel leader's
 real part was below the set's smallest magnitude (so the channel's largest
 real part was not certified); ``"dense-LR"`` = the
-tiny-operator dense largest-real path; ``"shift-invert"``;
+tiny-operator dense largest-real path; ``"shift-invert"`` = seeded branch;
 ``"iteration"``; or ``"not-converged"`` = no certified leader, the value is
 ``NaN``); see
 :ref:`Pairing channels of the dynamic solver <sc_dynamic_channels>`):
