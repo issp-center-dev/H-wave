@@ -1821,7 +1821,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                 "eigen_converged = false).%s", what, exc, vec_size,
                 _DENSE_FALLBACK_MAX,
                 "" if solver_mode.startswith("shift-invert") else
-                " Set an explicit spectral_shift or raise num_eigenvalues.")
+                " Raise num_eigenvalues, or set an explicit spectral_shift "
+                "with eigenvalue_method = \"arnoldi\".")
         # finite placeholder vectors (NOT eigenvectors; the NaN
         # eigenvalues say so): the which='LM' vectors, which every
         # downstream symmetry check accepts (they lie in the operator's

@@ -563,13 +563,13 @@ class TestCliExitStatus(unittest.TestCase):
     """``hwave_sc`` exits non-zero when the eigen-solver did not converge
     (after writing its outputs)."""
 
-    def _main(self, result):
+    def _main(self, result, eliashberg=""):
         from unittest import mock
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         path = os.path.join(tmp, "in.toml")
         with open(path, "w") as fh:
-            fh.write("[mode]\nmode = \"SC\"\n")
+            fh.write("[mode]\nmode = \"SC\"\n" + eliashberg)
         with mock.patch.object(sc_static, "calc_eliashberg", return_value=result), \
                 mock.patch("sys.argv", ["hwave_sc", "-q", path]):
             try:
@@ -581,6 +581,23 @@ class TestCliExitStatus(unittest.TestCase):
     def test_nan_exits_nonzero(self):
         self.assertEqual(self._main(float("nan")), sc.EXIT_EIGEN_NOT_CONVERGED)
         self.assertNotEqual(sc.EXIT_EIGEN_NOT_CONVERGED, 0)
+
+    def test_advice_follows_the_method(self):
+        # spectral_shift is refused with a shift-invert method
+        for lines, wanted, unwanted in (
+                ("", "spectral_shift", "num_eigenvalues"),
+                ("eigenvalue_method = \"shift-invert-gmres\"\n",
+                 "num_eigenvalues", "spectral_shift"),
+                ("eigenvalue_method = \"shift-invert-gmres\"\n"
+                 "solver_mode = \"iteration\"\n",
+                 "spectral_shift", "num_eigenvalues")):
+            with self.subTest(lines=lines), \
+                    self.assertLogs(sc_static.logger, "ERROR") as log:
+                self.assertEqual(
+                    self._main(float("nan"), "[eliashberg]\n" + lines),
+                    sc.EXIT_EIGEN_NOT_CONVERGED)
+            self.assertIn(wanted, log.output[0])
+            self.assertNotIn(unwanted, log.output[0])
 
     def test_converged_exits_zero(self):
         self.assertEqual(self._main(0.4), 0)
