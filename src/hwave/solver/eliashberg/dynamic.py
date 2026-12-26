@@ -714,7 +714,9 @@ def eigen_work_vectors(n, eli_param=None, ir_work=None):
       ``which='LM'`` solve with its start vector, the re-solve for the
       largest real part (which keeps the first ``k`` vectors and runs the
       probe, then the ``which='LR'`` solve), and the parity reordering;
-    * shift-invert: ``max(1 + A(kp), 1 + A'(k))`` with ``A'`` the ARPACK term
+    * shift-invert (seeded, or a conservative bound on the unseeded
+      Arnoldi LR solve without a retained target listing):
+      ``max(1 + A(kp), 1 + A'(k))`` with ``A'`` the ARPACK term
       of the inverted operator, whose application holds ``S - 1 + W + 2``
       vectors (``S`` the inner solver's workspace, ``_LINEAR_SOLVER_VECS``,
       and the two vectors of the shifted operator);
@@ -2345,11 +2347,12 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     leading eigenvalue (issue #202) -- ``"LR_projected"`` (a symmetry-valid
     projected solve on a conserved channel sector, the num_eigenvalues-
     independent Tc criterion), ``"LM"`` (plain arnoldi, largest magnitude),
-    ``"LR"`` (user ``spectral_shift``, largest real part), ``"LR_retry"`` (the
+    ``"LR"`` (shifted Arnoldi, largest real part), ``"LR_retry"`` (the
     automatic largest-real re-solve when an unprojected ``"LM"`` set held no
     positive channel eigenvalue or could not certify the channel's largest
     real part), ``"dense-LR"`` (the tiny-operator dense largest-real path),
-    ``"shift-invert"`` (with a seed: the seed-tracked branch), ``"iteration"``,
+    ``"shift-invert"`` (the seed-tracked branch; without a seed the
+    listing and leader come from Arnoldi), ``"iteration"``,
     or ``"not-converged"`` (no certified leader: a failed solve or no
     computed channel eigenpair; ``lam`` is NaN) -- and
     ``leakage`` is the measured
@@ -2461,8 +2464,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     sector_selection = "none"
     # Which selection criterion produced the reported leading eigenvalue, for
     # the outputs (issue #202): "LR_projected" (projected solve on a conserved
-    # channel sector), "LM" (plain arnoldi, largest magnitude), "LR" (user
-    # spectral_shift, largest real part), "LR_retry" (the automatic largest-real
+    # channel sector), "LM" (plain arnoldi, largest magnitude), "LR" (shifted
+    # Arnoldi, largest real part), "LR_retry" (the automatic largest-real
     # re-solve when an unprojected LM set held no positive channel eigenvalue),
     # "dense-LR" (the tiny-operator dense path), "shift-invert", or "iteration".
     eigenvalue_selection = None
@@ -2587,8 +2590,29 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             logger.warning(
                 "Dynamic solver_mode='both' runs the eigenvalue leg only; "
                 "the power-iteration cross-check is skipped.")
-        user_spectral_shift = _resolve_spectral_shift(
+        eigen_shift = _resolve_spectral_shift(
             eli_param.get("spectral_shift"), "eigenvalue")
+
+        # A target-nearest set gives no bound on the real parts it omits.
+        # Without a continuation seed the contract is the channel leader,
+        # so go directly to Arnoldi LR instead of computing and discarding
+        # a shifted listing (#439). Keep the original input validation.
+        sigma_shift = eli_param.get("sigma_shift")
+        if seed_vec is None and eigenvalue_method.startswith("shift-invert-"):
+            from hwave.solver.eliashberg.config import _validate_spectral_shift
+            _validate_spectral_shift(eigen_shift, eigenvalue_method)
+            solver = eigenvalue_method.removeprefix("shift-invert-")
+            if solver not in _LINEAR_SOLVER_VECS:
+                raise ValueError("Unknown linear solver: {}".format(solver))
+            eigenvalue_note = (
+                "eigenvalue selection: {} without a seed cannot certify the "
+                "channel leader from a target-nearest listing. Using Arnoldi "
+                "for the largest real parts instead (sigma_shift ignored)."
+                .format(eigenvalue_method))
+            logger.warning("%s: %s", logger_label, eigenvalue_note)
+            eigenvalue_method = "arnoldi"
+            eigen_shift = "auto"
+            sigma_shift = None
 
         # Issue #202: when the kernel CONSERVES the channel's even-frequency
         # sector, ARPACK's plain which='LM' (largest MAGNITUDE) set can miss the
@@ -2596,8 +2620,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # sector modes, and the reported value would then depend on
         # num_eigenvalues. The fix is a symmetry-valid PROJECTED solve on that
         # sector (its largest-real eigenpair is num_eigenvalues-independent),
-        # mirroring what the power iteration does with project_fn. Only the
-        # plain arnoldi method benefits, so shift-invert does not project.
+        # mirroring what the power iteration does with project_fn. Seeded
+        # shift-invert still tracks a branch of the full kernel.
         #
         # Issue #392: on the arnoldi path an eigenvector-continuation seed
         # (seed_eigenvector, hwave_tsweep's seed_gap) is ONLY the ARPACK
@@ -2636,7 +2660,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             # sector_selection is the channel by construction.
             eigenvalue, sigma_flat, info = _solve_channel_projected(
                 matvec, vec_size, gap_shape, pairing_type, num_eigenvalues,
-                spectral_shift=user_spectral_shift, start_vec=arnoldi_start)
+                spectral_shift=eigen_shift, start_vec=arnoldi_start)
             eigenvalues_all = info.get("eigenvalues")
             vecs_all = info.get("eigenvectors")
             if eigenvalues_all is not None and vecs_all is not None:
@@ -2657,31 +2681,31 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 listing_note = _projected_listing_note(
                     info, 0 if eigenvalues_all is None
                     else len(eigenvalues_all), pairing_type,
-                    user_spectral_shift)
+                    eigen_shift)
                 if listing_note:
                     eigenvalue_note = (
                         listing_note if not eigenvalue_note
                         else eigenvalue_note + "\n" + listing_note)
         else:
             # Unprojected solve: the general multi-orbital case (the kernel does
-            # not conserve the channel) or a shift-invert run. The channel
+            # not conserve the channel) or a seeded shift-invert run. The channel
             # leader is the first parity match of the returned set. A plain
             # which='LM' set is re-solved ONCE with spectral_shift="auto"
             # (which='LR') when the shared driver's global bound fails, when
             # it holds no positive channel eigenvalue, or when its channel
             # leader fails the per-channel bound (Re < the set's smallest
-            # |lambda|; review I1, below); a user
-            # spectral_shift already used which='LR', and shift-invert is not
+            # |lambda|; review I1, below). A spectral shift already
+            # used which='LR', and seeded shift-invert is not
             # an LM solve, so neither is re-solved. A seeded arnoldi run is
             # re-solved like an unseeded one (issue #392), the seed staying
             # its start vector.
-            retry_eligible = (user_spectral_shift is None
+            retry_eligible = (eigen_shift is None
                               and eigenvalue_method == "arnoldi")
             eigenvalue, sigma_flat, info = _solve_leading(
                 make_operator, vec_size, eigenvalue_method,
                 num_eigenvalues=num_eigenvalues,
-                sigma_shift=eli_param.get("sigma_shift"),
-                spectral_shift=user_spectral_shift,
+                sigma_shift=sigma_shift,
+                spectral_shift=eigen_shift,
                 seed_vec=seed_vec if seed_orders else None,
                 warn_negative_leading=not retry_eligible,
                 start_vec=arnoldi_start)

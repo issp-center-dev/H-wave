@@ -561,6 +561,36 @@ def test_resume_refuses_a_sweep_from_before_dynamic_selection_fixes(
     assert "--resume" in msg and "[continuation] resume = false" in msg
 
 
+@pytest.mark.parametrize("run_eli, frequency, in_process, mode, expected", [
+    (True, "dynamic", False, "eigenvalue", 6),
+    (True, "dynamic", False, "both", 6),
+    (False, "static", True, "eigenvalue", 6),
+    (False, "dynamic", True, "iteration", 5),
+    (True, "static", False, "eigenvalue", 4),
+    (False, "dynamic", False, "eigenvalue", 4),
+])
+def test_only_dynamic_shift_invert_eigenvalue_sweeps_change_version(
+        monkeypatch, tmp_path, run_eli, frequency, in_process, mode, expected):
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008], run_eli=run_eli)
+    base["eliashberg"].update(frequency=frequency, solver_mode=mode,
+                              eigenvalue_method="shift-invert-gmres")
+    if in_process:
+        base["mode"]["param"]["longitudinal_bond_pairing"] = "singlet"
+    ts.run(base, base_dir=str(tmp_path))
+    folder = tmp_path / "sweep"
+    manifest = ts.load_manifest(folder)
+    assert manifest["version"] == expected
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    ts.run(base, base_dir=str(tmp_path), resume=True)
+    assert calls == {"flex": [], "eli": []}
+    if expected == 6:
+        manifest["version"] = 5
+        (folder / ts.MANIFEST_NAME).write_text(json.dumps(manifest))
+        with pytest.raises(ValueError, match="issue #439"):
+            ts.run(base, base_dir=str(tmp_path), resume=True)
+
+
 @pytest.mark.parametrize("method, expect", [
     ("shift-invert-gmres", True), ("arnoldi", False), (None, False)])
 def test_seeded_shift_invert_ladder_logs_the_branch_tracking(

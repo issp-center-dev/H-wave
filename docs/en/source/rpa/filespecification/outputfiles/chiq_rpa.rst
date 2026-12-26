@@ -441,12 +441,12 @@ channel and ``"none"`` when none does), and
 the selection criterion that produced the reported leading eigenvalue
 (``"LR_projected"`` = a symmetry-valid solve restricted to a conserved channel
 sector, the num_eigenvalues-independent criterion; ``"LM"`` = plain ``arnoldi``
-largest magnitude; ``"LR"`` = user ``spectral_shift`` largest real part;
+largest magnitude; ``"LR"`` = shifted Arnoldi, largest real part;
 ``"LR_retry"`` = the automatic largest-real re-solve when an unprojected
 ``"LM"`` set held no positive channel eigenvalue, or its channel leader's
 real part was below the set's smallest magnitude (so the channel's largest
 real part was not certified); ``"dense-LR"`` = the
-tiny-operator dense largest-real path; ``"shift-invert"``;
+tiny-operator dense largest-real path; ``"shift-invert"`` = seeded branch;
 ``"iteration"``; or ``"not-converged"`` = no certified leader, the value is
 ``NaN``); see
 :ref:`Pairing channels of the dynamic solver <sc_dynamic_channels>`):

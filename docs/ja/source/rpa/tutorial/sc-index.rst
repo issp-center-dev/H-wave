@@ -348,8 +348,10 @@ Eliashberg方程式ソルバーの設定です。主なパラメータ:
   あり、ソルバーの欠陥ではありません）。``false``\ は補正導入前の結果を
   再現します。
 - ``sigma_shift``\ （shift-invert 系の\ ``eigenvalue_method``\ のみ）: shift-invert
-  ソルバの実数ターゲット\ :math:`\sigma`\ 。\ :math:`\sigma`\ 近傍の固有値が先に
-  求まります。静的計算では、これらは固有値の表に入るだけで、報告する主固有値は
+  ソルバの実数ターゲット\ :math:`\sigma`\ 。動的計算では\ ``seed_eigenvector``\ を
+  指定したときのみ使います。シードがない場合は警告を出し、Arnoldi 法で実部最大の
+  固有値を求めます（\ :ref:`sc_dynamic_channels`\ を参照）。静的計算では、
+  :math:`\sigma`\ 近傍の固有値は表に入るだけで、報告する主固有値は
   チャネル内で実部が最大のものです。カーネルがパリティと可換でない場合は、表も
   置き換わります
   （\ :ref:`sc_eigen_convergence`\ を参照）。素の\ ``"arnoldi"``\ では無視されます（警告あり）。arnoldi では
@@ -984,7 +986,8 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
    シード付き\ ``arnoldi``\ の動的計算と、\ ``eigenvalue_selection = "LM"``\ の非射影の
    動的計算（シードの有無によらず。下のチャネルごとの評価で値が変わりうるため）も
    同様です。動的 Eliashberg 方程式を解く掃引（インプロセスの対形成を含む）で
-   マニフェストの版が 5 より古いものは、新しい\ ``output_dir``\ で
+   マニフェストが版 5（動的 shift-invert 固有値計算では版 6、#439）より古い場合は、
+   新しい\ ``output_dir``\ で
    ``--resume``\ を付けず、\ ``[continuation] resume = false``\ として始めてください。
    それ以外の静的掃引と FLEX のみの掃引も、版 4 より古いものは再開できません。
    シードとの重なりで1つのブランチを
@@ -1295,11 +1298,11 @@ Eliashberg ステップが読み込むディレクトリへ以下を書き出す
    - ``eigenvalue_selection``: 報告される主固有値を生んだ選択基準。
      ``"LR_projected"``\ （保存されたチャネルセクターに制限した対称性整合な解。
      ``num_eigenvalues``\ 非依存の基準）・``"LM"``\ （素の\ ``arnoldi``\ 、絶対値
-     最大）・``"LR"``\ （利用者指定の\ ``spectral_shift``\ 、実部最大）・
+     最大）・``"LR"``\ （シフト付き Arnoldi 法、実部最大）・
      ``"LR_retry"``\ （非射影の\ ``"LM"``\ 集合に正のチャネル固有値が無かった、
      またはチャネルの実部最大を保証できなかった（チャネルの主固有値の実部が集合の
      絶対値の最小値を下回った）ときの、実部最大を求める自動再求解）・``"dense-LR"``\ （微小演算子の稠密な
-     実部最大解）・``"shift-invert"``\ ・``"iteration"``\ （べき乗反復）・
+     実部最大解）・``"shift-invert"``\ （シードで追跡したブランチ）・``"iteration"``\ （べき乗反復）・
      ``"not-converged"``\ （保証された主固有値が無い。求解の失敗、またはチャネルの
      固有対が計算されなかった場合で、値は\ ``NaN``\ ）のいずれかです。べき乗反復が
      チャネル外の状態に収束した場合も\ ``"not-converged"``\ です。``eigenvalue.dat``\ には\ ``# eigenvalue_selection: ...``\ ヘッダー行と
@@ -1428,6 +1431,15 @@ bond エントリの\ ``eigenvalue_bond_<type>.dat``\ ）には次のヘッダ�
 
 .. note::
 
+   **シードのない動的 shift-invert 計算（issue #439）。** ターゲット付近の固有値が
+   十分に収束しても、同じチャネルに実部がより大きい状態が存在し得ます。
+   そこで\ ``seed_eigenvector``\ がない場合は、自動シフト付き Arnoldi 法で
+   主固有値と一覧の両方を求めます。チャネルが保存される場合はそのセクターで、
+   それ以外はカーネル全体で解きます。\ ``sigma_shift``\ が無視される理由を
+   警告と\ ``eigenvalue.dat``\ の注記で示します。旧版でシードなしの動的
+   shift-invert 計算を行った場合は、自動ターゲットの場合も含めて再計算してください。
+   特定のブランチを追跡する場合はシードを指定します（\ :ref:`sc_seed_eigenvector`\ ）。
+
    **固有値探索に対する** ``num_eigenvalues`` **の影響。** 素の\ ``arnoldi``
    は ARPACK に *絶対値* 最大の固有値（\ ``which='LM'``\ ）を要求するため、より
    大きな実部をもつ逆セクターや斥力的なモードに埋もれて、小さな正（引力的）の
@@ -1450,7 +1462,7 @@ bond エントリの\ ``eigenvalue_bond_<type>.dat``\ ）には次のヘッダ�
    絶対値が小さく、したがって実部も小さくなります）に、\ ``spectral_shift = "auto"``
    （実部最大）で\ **一度だけ**\ 解き直します。用いた基準は
    ``eigenvalue_selection``\ として記録されます（``"LR_projected"``\ ・``"LM"``\ ・
-   ``"LR"``\ （利用者指定の\ ``spectral_shift``\ ）・``"LR_retry"``\ （自動再求解）・
+   ``"LR"``\ （シフト付き Arnoldi 法）・``"LR_retry"``\ （自動再求解）・
    ``"dense-LR"``\ ・``"shift-invert"``\ ・``"iteration"``\ ・``"not-converged"``
    （保証された主固有値が無く、値は\ ``NaN``\ ））。npz のキーとしても、
    ``eigenvalue.dat``\ の\ ``# eigenvalue_selection: ...``\ ヘッダー行としても
@@ -1699,7 +1711,9 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
   ファイル/``[eliashberg]`` frequency・pairing のフィンガープリントを記録）で保護されます。
   異なるラダーや設定に対して resume すると、非互換な結果を混ぜずに **即時停止** します。
   チャネル選択の変更（#404）により、動的 Eliashberg 方程式を解く掃引ではマニフェストの
-  **版 5** が必要です。\ ``run_eliashberg = true``\ かつ\ ``frequency = "dynamic"``\ の掃引と、FLEX の段で
+  **版 5** が必要です。動的 shift-invert 固有値計算では **版 6** を使います（#439）。
+  ``seed_gap = true``\ でも最初の段にはシードがありません。
+  ``run_eliashberg = true``\ かつ\ ``frequency = "dynamic"``\ の掃引と、FLEX の段で
   インプロセスの対形成（\ ``longitudinal_bond_pairing``\ ）を行う掃引が該当します。
   それ以外の静的掃引および FLEX のみの掃引は引き続き **版 4** を使い、
   版 4 から再開できます。版が合わない場合は新しい\ ``output_dir``\ で

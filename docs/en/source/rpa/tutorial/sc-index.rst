@@ -364,8 +364,11 @@ This section controls the Eliashberg solver. Key parameters:
   corrected physics, not a solver defect. ``false`` reproduces
   results computed before the correction existed.
 - ``sigma_shift`` (shift-invert ``eigenvalue_method`` only): the real target
-  :math:`\sigma` for the shift-invert eigensolver; eigenvalues near
-  :math:`\sigma` are found first. In a static run they only fill the
+  :math:`\sigma` for the shift-invert eigensolver. In a dynamic run this
+  target applies only with ``seed_eigenvector``. Without a seed the
+  solver warns and uses Arnoldi for the largest real parts (see
+  :ref:`sc_dynamic_channels`). In a static run the eigenvalues near
+  :math:`\sigma` only fill the
   eigenvalue table: the reported leader is the largest real part of the
   channel, and for a kernel that does not commute with parity the table is
   replaced as well (see :ref:`sc_eigen_convergence`). Ignored (with a
@@ -1077,7 +1080,8 @@ table only for the eigenvalue solver.
    labelled ``eigenvalue_selection = "LM"`` (seeded or not: the per-channel
    bound below can change their value). For sweeps that solve the dynamic
    Eliashberg equation (in-process pairing included) with manifests older
-   than version 5, start in a fresh ``output_dir`` without
+   than version 5 (version 6 for dynamic shift-invert eigenvalue runs,
+   issue #439), start in a fresh ``output_dir`` without
    ``--resume`` and with ``[continuation] resume = false``. Other
    static and FLEX-only sweeps older than version 4 cannot be resumed either.
    To track one branch by its overlap with the seed, use a shift-invert method (see
@@ -1409,13 +1413,13 @@ mode writes:
    - ``eigenvalue_selection``: which selection criterion produced the reported
      leading eigenvalue -- ``"LR_projected"`` (a symmetry-valid solve restricted
      to a conserved channel sector, the num_eigenvalues-independent criterion),
-     ``"LM"`` (plain ``arnoldi``, largest magnitude), ``"LR"`` (``spectral_shift``
-     set by the user, largest real part), ``"LR_retry"`` (the automatic
+     ``"LM"`` (plain ``arnoldi``, largest magnitude), ``"LR"`` (shifted
+     Arnoldi, largest real part), ``"LR_retry"`` (the automatic
      largest-real re-solve when an unprojected ``"LM"`` set held no positive
      channel eigenvalue, or could not certify the channel's largest real part:
      its channel leader's real part was below the set's smallest magnitude),
      ``"dense-LR"`` (the tiny-operator dense largest-real
-     path), ``"shift-invert"``, ``"iteration"`` (the power iteration), or
+     path), ``"shift-invert"`` (seeded branch), ``"iteration"`` (the power iteration), or
      ``"not-converged"`` (no certified leader: a failed solve, or no
      computed eigenpair of the channel; the value is ``NaN``). Also
      written as the ``# eigenvalue_selection: ...`` header line of
@@ -1554,6 +1558,17 @@ qualifies, so a reported eigenvalue does not imply a pure state.
 
 .. note::
 
+   **Dynamic shift-invert without a seed (issue #439).** An eigenvalue
+   near a target can converge accurately while another state of the
+   same channel has a larger real part. Without ``seed_eigenvector``,
+   the solver therefore uses Arnoldi with an automatic spectral shift
+   for both the leader and the listing. It solves on the channel
+   sector if conserved, otherwise on the full kernel. A warning and a
+   note in ``eigenvalue.dat`` explain why ``sigma_shift`` is ignored.
+   Rerun earlier unseeded dynamic shift-invert calculations, including
+   those that used the automatic target. To follow a specific branch,
+   provide a seed (see :ref:`sc_seed_eigenvector`).
+
    **How** ``num_eigenvalues`` **affects the search.** The plain
    ``arnoldi`` method asks ARPACK for the eigenvalues of largest *magnitude*
    (``which='LM'``), so a small positive (attractive) channel eigenvalue can be
@@ -1580,7 +1595,7 @@ qualifies, so a reported eigenvalue does not imply a pure state.
    per-channel form of the bound above: every eigenvalue outside the set has
    a smaller magnitude, hence a smaller real part). Which
    criterion was used is recorded as ``eigenvalue_selection`` --
-   ``"LR_projected"``, ``"LM"``, ``"LR"`` (user ``spectral_shift``),
+   ``"LR_projected"``, ``"LM"``, ``"LR"`` (shifted Arnoldi),
    ``"LR_retry"`` (the automatic re-solve), ``"dense-LR"``, ``"shift-invert"``,
    ``"iteration"`` or ``"not-converged"`` (no certified leader, the value is
    ``NaN``) -- both as an npz key and as the
@@ -1857,9 +1872,11 @@ Three flags control the run:
   files/``[eliashberg]`` frequency/pairing). Resuming against a different
   ladder or configuration **fails fast** rather than mixing incompatible
   results. Sweeps that solve the dynamic Eliashberg equation require manifest
-  version **5** for the channel selection change (#404). These are the
-  sweeps with ``run_eliashberg = true`` and ``frequency = "dynamic"``, and those whose FLEX step runs the
-  in-process pairing (``longitudinal_bond_pairing``). Other static and
+  version **5** for the channel selection change (#404), or **6** if they
+  use a shift-invert eigenvalue method (#439). Even with ``seed_gap = true``,
+  the first rung has no seed. This applies both to ``run_eliashberg = true``
+  with ``frequency = "dynamic"`` and to pairing within FLEX
+  (``longitudinal_bond_pairing``). Other static and
   FLEX-only sweeps still use and resume version **4**. If the version is incompatible,
   start in a fresh ``output_dir`` without ``--resume`` and with
   ``[continuation] resume = false``.
