@@ -58,7 +58,7 @@ class TestEqualTimeDensity(unittest.TestCase):
 
         # Unevenly spaced frequencies also occur on the fermionic IR grid.
         iw = (1j * np.pi / self.beta) * np.array([-17, -7, -3, -1, 1, 3, 7, 17])
-        for n in (1, 2, 3, 5):
+        for n in (1, 2, 3, 4, 5):
             with self.subTest(n=n):
                 e, u = np.linalg.eigh(_ring(7, n, seed=n))
                 e, u = e[::-1], u[::-1]   # strided input

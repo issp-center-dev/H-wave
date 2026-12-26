@@ -503,9 +503,9 @@ def _reference_sum(u, uc, weights, out):
     n = u.shape[1]
     for a in range(n):
         weighted = np.einsum('kj,wkj->wkj', u[:, a], weights)
-        if n <= 2:
-            # Preserve the exact einsum arithmetic of the one- and
-            # two-band FLEX reference calculations.
+        if n <= 4:
+            # Preserve the exact einsum arithmetic of small FLEX
+            # references, including two orbitals with spin (#354).
             for b in range(n):
                 np.einsum('wkj,kj->wk', weighted, uc[:, b], out=out[:, :, a, b])
         else:
