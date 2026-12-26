@@ -408,6 +408,52 @@ def _flex_non_so_hf_with_extern():
 
 # ---------------------------------------------------------------- tests
 
+class TestRPASpinScale(unittest.TestCase):
+    """A one-site spin splitting of 8 T is resolvable at any energy origin."""
+
+    def _response(self, temperature, origin=0., mixing=False):
+        # H = origin * I + 4 T sigma_z (or sigma_x), mu = origin.
+        # T * chi_pm is dimensionless and U/T is fixed. Use the public
+        # archive so the check includes the choice of spin representation.
+        with tempfile.TemporaryDirectory() as d:
+            _write_geom(os.path.join(d, "geom.dat"), [(0., 0., 0.)] * 2)
+            h = 4 * temperature
+            if mixing:
+                rows = [(0, 0, 0, 1, 2, h, 0.), (0, 0, 0, 2, 1, h, 0.)]
+            else:
+                rows = [(0, 0, 0, 1, 1, origin + h, 0.),
+                        (0, 0, 0, 2, 2, origin - h, 0.)]
+            _write_w90_file(os.path.join(d, "transfer.dat"), 2, rows)
+            _write_w90_file(os.path.join(d, "u.dat"), 1,
+                            [(0, 0, 0, 1, 1, temperature / 2, 0.)])
+            interaction = dict(Geometry="geom.dat", Transfer="transfer.dat",
+                               CoulombIntra="u.dat")
+            param = dict(T=temperature, mu=origin, Nmat=64, coeff_tail=1.,
+                         CellShape=[1, 1, 1], SubShape=[1, 1, 1])
+            result = _run(d, "RPA", param, interaction,
+                          {"chi0q": "chi0q.npz", "chiq": "chiq.npz"}, True,
+                          {"calc_scheme": "general", "calc_type": "ring+ladder"})
+            with np.load(os.path.join(d, "output", "chiq.npz")) as z:
+                return result["chi0q"].shape, temperature * z["chiq_pm"]
+
+    def test_common_offset_preserves_spin_splitting(self):
+        # At origin=1 the two levels differ by less than allclose's rtol.
+        shape, ref = self._response(1.e-6)
+        self.assertEqual(shape, (2, 64, 1, 1, 1, 1, 1))
+        self.assertGreater(abs(ref[32]).max(), 0.1)
+        shifted, got = self._response(1.e-6, origin=1.)
+        self.assertEqual(shifted, shape)
+        np.testing.assert_allclose(got, ref, rtol=0, atol=1.e-10)
+
+    def test_change_of_energy_units_preserves_spin_mixing(self):
+        # At T=1e-9 the off-diagonal field falls below allclose's atol.
+        shape, ref = self._response(1., mixing=True)
+        self.assertEqual(shape, (64, 1, 2, 2, 2, 2))
+        scaled, got = self._response(1.e-9, mixing=True)
+        self.assertEqual(scaled, shape)
+        np.testing.assert_allclose(got, ref, rtol=0, atol=1.e-13)
+
+
 class TestRPARoutes(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(prefix="so_zeeman_")

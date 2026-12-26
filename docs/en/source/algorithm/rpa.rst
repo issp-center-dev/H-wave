@@ -329,10 +329,11 @@ H-wave therefore does not assume a block structure but detects it numerically,
 from the connectivity of **both** the interaction matrix and the bare
 susceptibility.
 
-1. Sum the absolute values of the interaction Hamiltonian over all k-points,
-   and those of the bare susceptibility over momentum and frequency, to
-   obtain a connectivity pattern matrix.
-2. Build an adjacency graph from non-zero off-diagonal entries (threshold: :math:`10^{-12}`).
+1. For each pair of indices, check whether the interaction is nonzero at
+   any momentum or the bare susceptibility is nonzero at any momentum and
+   frequency.
+2. Join the indices if either direction has a nonzero entry. Even a small
+   interaction can matter when the susceptibility is large, and vice versa.
 3. Find connected components via label propagation (union-find algorithm).
 
 If the matrix decomposes into :math:`m` blocks of sizes :math:`n_1, n_2, \ldots, n_m`,
@@ -340,7 +341,13 @@ the computational cost of solving the RPA equation is reduced from
 :math:`O(N^3)` to :math:`O(n_1^3 + n_2^3 + \cdots + n_m^3)`,
 where :math:`N = n_1 + n_2 + \cdots + n_m`.
 
-This optimization is applied automatically and is transparent to the user.
+The same exact-zero rule applies to the one-body Hamiltonian before
+diagonalization. RPA separates the two spins only if both spin-mixing
+blocks vanish, and reuses one spin block for both only if the diagonal
+blocks are identical. This keeps a small splitting when a common energy
+offset is added to the band and chemical potential. Small nonzero entries,
+including numerical noise in an input file, can therefore require a larger
+block and change the shape of the saved ``chi0q``.
 
 
 Transverse susceptibility (ladder diagram)

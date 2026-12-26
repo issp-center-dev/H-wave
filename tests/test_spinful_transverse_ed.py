@@ -935,9 +935,8 @@ def _s1_make_solver(t_so, nmat):
     ``s=1`` file rows), so at ``t_so == 0.0`` the auto-detector lands on
     ``spin_mode == "spin-free"`` (not "spin-diag" -- there is no
     up/down asymmetry at all here to trigger that branch instead); at
-    any ``t_so != 0.0`` (however tiny, as long as it clears the
-    ``np.allclose`` detection floor of ``atol=1e-8``) it lands on
-    ``spin_mode == "spinful"``, routing through the NEW
+    any nonzero spin-mixing entry in H0 it lands on
+    ``spin_mode == "spinful"``, routing through
     ``_extract_transverse_from_dressed`` this task adds.
 
     Does not call ``solve()``; the caller does.
@@ -1034,9 +1033,7 @@ class TestGateS1SzConservingReduction(unittest.TestCase):
     structural finding about this Hermitian, on-site, orbital-diagonal
     ``t_so`` -- not asserted or relied upon beyond what is measured.)
 
-    At ``eps = 1e-6`` (100x above the ``np.allclose`` atol=1e-8 floor
-    the spin_mode auto-detector uses, so still unambiguously
-    ``spin_mode == "spinful"``), the RAW (non-extrapolated) deviation
+    At ``eps = 1e-6`` the RAW (non-extrapolated) deviation
     already sits at 1.325e-13 -- inside the brief's starting tolerance
     (rel=1e-12, abs=1e-13: tolerance = max(1e-12*|ref|, 1e-13) with
     ``max|ref| ~ 0.40``, i.e. ~4.0e-13) with a measured margin of ~3x.
