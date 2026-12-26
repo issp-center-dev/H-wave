@@ -748,15 +748,20 @@ contract.
   dynamic projected channel solve follows the same contract on the channel
   sector's own coordinates (the dense fallback diagonalizes the sector, whose
   dimension is about a quarter of the full one). An exactly zero kernel is not a
-  failure: when ARPACK stops with its "starting vector is zero" error and
-  three independent random vectors all have exactly zero images, the static,
+  failure. Depending on the build, ARPACK can stop with its "starting
+  vector is zero" error or return only zeros from the unshifted
+  largest-magnitude solve. In either case the solver checks that three
+  independent random vectors all have exactly zero images. With an explicit
+  shift the solver checks the original operator before shifting it. For a
+  confirmed zero operator, the static,
   spin-orbital and projected dynamic solvers report every eigenvalue as 0 and
   converged at any dimension, with the selection ``"null-operator"`` (a
   projected dynamic run keeps ``"LR_projected"`` and says so in its
   ``# eigenvalue listing`` line). An unprojected dynamic run on such a
-  kernel (``arnoldi`` or shift-invert, seeded or not) still reports ``NaN``
-  with ``eigen_converged = false`` and ``"not-converged"`` when its
-  placeholder vectors carry no channel parity. On
+  kernel reports ``NaN`` with ``eigen_converged = false`` and
+  ``"not-converged"`` if the placeholder vectors carry no channel parity.
+  A seeded shift-invert run cannot track a branch using these arbitrary
+  vectors, even if one happens to have the requested parity. On
   the static non-spin-orbital path with a parity-commuting kernel a failed
   global solve only empties the listing: the leader still comes from the
   parity-sector solve. When that kernel does not commute with parity, a failed

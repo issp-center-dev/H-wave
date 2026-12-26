@@ -119,8 +119,9 @@ _ARPACK_START_SEED = 255
 _ODD_HARMONICS = ("p_x", "p_y", "f_x", "f_y")
 
 
-# An operator is taken to be exactly zero only when ARPACK stops with error
-# -9 ("starting vector is zero") AND it maps _NULL_PROBE_COUNT independent
+# An ARPACK -9 ("starting vector is zero") or an all-zero unshifted
+# largest-magnitude sample can indicate a zero operator (#330). In both
+# cases require that the operator maps _NULL_PROBE_COUNT independent
 # random vectors (a generator of its own, so an operator that merely
 # annihilates the deterministic ARPACK start vector does not qualify) to
 # exactly zero, elementwise, with no tolerance: a tiny but nonzero operator
@@ -1279,7 +1280,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         ``lr_retry_failed``, and ``lm_solve_failed`` (the unshifted or
         preliminary which='LM' solve did not converge; the selection is then
         ``"dense-LR"`` or the NaN sentinel ``"not-converged"``). An exactly
-        zero operator (ARPACK error -9 confirmed by independent probes)
+        zero operator (error -9 or an all-zero LM sample, confirmed by probes)
         reports eigenvalues 0 with the selection ``"null-operator"`` and
         ``null_operator = True``.
     """
@@ -1613,7 +1614,9 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
     # Eigenvalue family: ARPACK Arnoldi or shift-invert.
     A, _ = make_operator()
 
-    if not (solver_mode == "arnoldi" or solver_mode.startswith("shift-invert")):
+    if solver_mode.startswith("shift-invert"):
+        _shift_invert_solver(solver_mode)  # validate before a null result
+    elif solver_mode != "arnoldi":
         raise ValueError("Unknown eigenvalue method: {}".format(solver_mode))
 
     # (spectral_shift was validated at the top of the function, before every
@@ -1692,6 +1695,22 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             return _continuation_start(op, start_vec)
         return _arpack_start(op)
 
+    def _zero_lm_sample(values):
+        # Some builds return zeros instead of raising -9. A nilpotent
+        # matrix can also have only zero eigenvalues, so check the action.
+        return (values.size > 0 and not np.any(values)
+                and _operator_is_exactly_zero(A, vec_size))
+
+    def _null_result():
+        logger.info("The operator maps %d independent random vectors to "
+                    "exactly zero. Every eigenvalue is 0.", _NULL_PROBE_COUNT)
+        rng_null = np.random.default_rng(_SEED_ADMIX_SEED)
+        w, _ = np.linalg.qr(
+            rng_null.standard_normal((vec_size, max_ev))
+            + 1j * rng_null.standard_normal((vec_size, max_ev)))
+        return (np.zeros(max_ev, dtype=complex), w, "null-operator",
+                {"null_operator": True})
+
     def _largest_real_solve(shift_option):
         """``eigs(A + sigma*I, which='LR')`` with sigma subtracted back."""
         from scipy.sparse.linalg import LinearOperator as _LinOp
@@ -1724,6 +1743,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                     # error below, which is for a finite but huge radius)
                     raise _ShiftProbeFailed(_NonFiniteEigenvalues(
                         "the probe returned non-finite eigenvalues"))
+                if _zero_lm_sample(vals_pre):
+                    return _null_result()
                 sig = _auto_lr_shift(vals_pre)
             else:
                 sig = 1.0
@@ -1736,7 +1757,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                                 v0=_start(A_sh))
         if not np.all(np.isfinite(vals_lr)):
             raise _NonFiniteEigenvalues("non-finite eigenvalues returned")
-        return vals_lr - sig, vecs_lr
+        return vals_lr - sig, vecs_lr, None, {}
 
     def _dense_largest_real():
         """The complete spectrum by dense eigendecomposition (vec_size
@@ -1764,8 +1785,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         Returns ``(vals, vecs, label_suffix_or_None, record)``."""
         from scipy.sparse.linalg import ArpackError
         try:
-            v, w = _largest_real_solve(shift_option)
-            return v, w, None, {}
+            return _largest_real_solve(shift_option)
         except (ArpackError, _ShiftProbeFailed, _NonFiniteEigenvalues) as exc:
             what = ("the spectral-radius probe (which='LM') of the auto "
                     "spectral_shift" if isinstance(exc, _ShiftProbeFailed)
@@ -1785,17 +1805,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         from scipy.sparse.linalg import ArpackError
         if (_is_arpack_zero_start_error(exc)
                 and _operator_is_exactly_zero(A, vec_size)):
-            logger.info(
-                "arnoldi: %s stopped with ARPACK error -9 (starting vector "
-                "is zero) and the operator maps %d independent random vectors "
-                "to exactly zero: it is the zero operator, every eigenvalue "
-                "is 0.", what, _NULL_PROBE_COUNT)
-            rng_null = np.random.default_rng(_SEED_ADMIX_SEED)
-            w, _ = np.linalg.qr(
-                rng_null.standard_normal((vec_size, max_ev))
-                + 1j * rng_null.standard_normal((vec_size, max_ev)))
-            return (np.zeros(max_ev, dtype=complex), w, "null-operator",
-                    {"null_operator": True})
+            return _null_result()
         if vec_size <= _DENSE_FALLBACK_MAX:
             logger.warning(
                 "arnoldi: %s did not converge (%s); the operator "
@@ -1854,7 +1864,14 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         v = np.full(w.shape[1], np.nan + 0j)
         return v, w, "not-converged", {"lr_retry_failed": True}
 
-    if solver_mode == "arnoldi":
+    # Explicit targets bypass the unshifted LM sample. Check the original
+    # operator before shifting it: recovering zeros by subtracting a shift
+    # is sensitive to roundoff, and inversion at zero would be singular.
+    explicit = (spectral_shift is not None and spectral_shift != "auto"
+                if solver_mode == "arnoldi" else sigma_shift is not None)
+    if explicit and _operator_is_exactly_zero(A, vec_size):
+        vals, vecs, selection_label, retry_record = _null_result()
+    elif solver_mode == "arnoldi":
         if spectral_shift is not None:
             # Select the LARGEST-REAL eigenvalue (the physical SC eigenvalue,
             # lambda -> 1 at Tc), which plain which='LM' misses when a small
@@ -1879,7 +1896,10 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                 if not np.all(np.isfinite(vals)):
                     raise _NonFiniteEigenvalues(
                         "non-finite eigenvalues returned")
-                selection_label = "LM"
+                if _zero_lm_sample(vals):
+                    vals, vecs, selection_label, retry_record = _null_result()
+                else:
+                    selection_label = "LM"
             except (ArpackError, _NonFiniteEigenvalues) as exc:
                 # the unshifted solve itself did not converge: the same
                 # contract as a failed largest-real-part solve (dense
@@ -1938,7 +1958,11 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                     if not np.all(np.isfinite(vals_pre)):
                         raise _NonFiniteEigenvalues(
                             "non-finite eigenvalues returned")
-                    sigma_shift = _shift_from_eigenvalues(vals_pre)
+                    if _zero_lm_sample(vals_pre):
+                        # Inverting at a target of zero would be singular.
+                        vals, vecs, selection_label, retry_record = _null_result()
+                    else:
+                        sigma_shift = _shift_from_eigenvalues(vals_pre)
                 except (ArpackError, _NonFiniteEigenvalues) as exc:
                     # no target for the shift-invert solve: the same
                     # contract as a failed solve (dense fallback, else NaN)
@@ -2121,6 +2145,18 @@ def _solve_eigenvalue(Vs_q, G2, norb, Nx, Ny, Nz, num_eigenvalues=10,
     return vals, eigenvectors
 
 
+def _shift_invert_solver(method):
+    solver_name = method.replace("shift-invert-", "")
+    solver_map = {
+        "bicgstab": bicgstab,
+        "gmres": gmres,
+        "lgmres": lgmres,
+    }
+    if solver_name not in solver_map:
+        raise ValueError("Unknown linear solver: {}".format(solver_name))
+    return solver_name, solver_map[solver_name]
+
+
 def _eigs_shift_invert(A, vec_size, num_ev, method, sigma=0.0, rtol_linear=1e-8,
                        seed_vec=None):
     """Eigenvalue computation using shift-invert with iterative linear solver.
@@ -2157,15 +2193,7 @@ def _eigs_shift_invert(A, vec_size, num_ev, method, sigma=0.0, rtol_linear=1e-8,
     eigenvectors : ndarray
         Corresponding eigenvectors.
     """
-    solver_name = method.replace("shift-invert-", "")
-    solver_map = {
-        "bicgstab": bicgstab,
-        "gmres": gmres,
-        "lgmres": lgmres,
-    }
-    if solver_name not in solver_map:
-        raise ValueError("Unknown linear solver: {}".format(solver_name))
-    linear_solver = solver_map[solver_name]
+    solver_name, linear_solver = _shift_invert_solver(method)
 
     # (A - sigma*I)
     def shifted_matvec(v):

@@ -1145,6 +1145,88 @@ class TestExactlyZeroOperator(unittest.TestCase):
                     np.testing.assert_allclose(
                         np.linalg.norm(vecs, axis=0), 1.0, atol=1e-12)
 
+    def test_successful_zero_sample_matches_error_minus_nine(self):
+        """Some ARPACK builds return a zero spectrum without an error (#330)."""
+        n = 40
+
+        def zeros(A, k=6, **kw):
+            return np.zeros(k, complex), np.eye(n, k, dtype=complex)
+
+        for method, shift in (("arnoldi", None), ("arnoldi", "auto"),
+                              ("shift-invert-gmres", None)):
+            for limit in (1, sc_eigen._DENSE_FALLBACK_MAX):
+                def solve():
+                    return sc_eigen._solve_leading(
+                        lambda: (_zero_op(n), n), n, method,
+                        num_eigenvalues=4, spectral_shift=shift)
+
+                with self.subTest(method=method, shift=shift, limit=limit), \
+                        mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", limit):
+                    with _forced_arpack_error(-9):
+                        _, _, ref = solve()
+                    with mock.patch.object(sc_eigen, "eigs", side_effect=zeros) as calls:
+                        value, _, info = solve()
+                    self.assertEqual(calls.call_count, 1)
+                    self.assertEqual(value, 0.)
+                    self.assertEqual(info["selection"], "null-operator")
+                    self.assertTrue(info["null_operator"])
+                    self.assertFalse(info.get("lm_solve_failed", False))
+                    np.testing.assert_array_equal(info["eigenvectors"], ref["eigenvectors"])
+
+    def test_nilpotent_is_not_the_zero_operator(self):
+        """A nonzero matrix can have only zero eigenvalues."""
+        from scipy.sparse.linalg import aslinearoperator
+        M = np.zeros((16, 16), complex)
+        M[0, -1] = 1.
+        pairs = np.zeros(3, complex), np.eye(16, 3, dtype=complex)
+        with mock.patch.object(sc_eigen, "eigs", return_value=pairs):
+            _, _, info = sc_eigen._solve_leading(
+                lambda: (aslinearoperator(M), 16), 16, "arnoldi", num_eigenvalues=3)
+        self.assertEqual(info["selection"], "LM")
+        self.assertFalse(info.get("null_operator", False))
+
+    def test_nonzero_sample_needs_no_null_probes(self):
+        from scipy.sparse.linalg import aslinearoperator
+        M = np.diag(np.linspace(0.1, 0.6, 16)).astype(complex)
+        with mock.patch.object(sc_eigen, "_operator_is_exactly_zero") as probe:
+            value, _, _ = sc_eigen._solve_leading(
+                lambda: (aslinearoperator(M), 16), 16, "arnoldi", num_eigenvalues=3)
+        self.assertAlmostEqual(value.real, 0.6)
+        probe.assert_not_called()
+
+    def test_seed_cannot_track_a_null_placeholder(self):
+        """At k=10 a random placeholder can have majority singlet weight."""
+        from hwave.solver.eliashberg import dynamic as ed
+        shape = (1, 1, 4, 1, 1, 4)
+        seed = np.ones(16, complex) / 4
+        for shift in (None, 0., 0.25):
+            with self.subTest(shift=shift), _forced_arpack_error(-9):
+                info = {}
+                out = ed.run_leading_eigenproblem(
+                    lambda x: np.zeros_like(np.asarray(x).ravel()), shape,
+                    {"solver_mode": "eigenvalue", "num_eigenvalues": 10,
+                     "eigenvalue_method": "shift-invert-gmres", "sigma_shift": shift},
+                    "singlet", phi0=seed.reshape(shape), seed_vec=seed,
+                    use_ir=False, axF=None, nmat=4, info_out=info)
+                self.assertTrue(np.isnan(out[0]))
+                self.assertFalse(info["eigen_converged"])
+                self.assertFalse(info["seed_tracked_branch"])
+                self.assertFalse(out[3].any())
+                self.assertEqual(out[7:], ("none", "not-converged"))
+
+    def test_explicit_shift_checks_original_operator(self):
+        for method, kw in (("arnoldi", {"spectral_shift": 1.}),
+                           ("shift-invert-bicgstab", {"sigma_shift": 0.1}),
+                           ("shift-invert-gmres", {"sigma_shift": 0.})):
+            with self.subTest(method=method), mock.patch.object(sc_eigen, "eigs") as calls:
+                _, _, info = sc_eigen._solve_leading(
+                    lambda: (_zero_op(16), 16), 16, method, **kw)
+                calls.assert_not_called()
+                self.assertEqual(info["selection"], "null-operator")
+        with self.assertRaisesRegex(ValueError, "Unknown linear solver"):
+            sc_eigen._solve_leading(
+                lambda: (_zero_op(16), 16), 16, "shift-invert-typo", sigma_shift=0.)
+
     def test_nonzero_operators_keep_the_failed_solve_contract(self):
         """-9 on a NONZERO operator that annihilates the deterministic ARPACK
         start vector, and on a tiny 1e-300 * I, is a failed solve: dense up
