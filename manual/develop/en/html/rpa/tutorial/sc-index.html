@@ -189,14 +189,26 @@ J. Phys. Soc. Jpn. <strong>76</strong>, 024706 (2007);
 <h4><code class="docutils literal notranslate"><span class="pre">[file]</span></code> section<a class="headerlink" href="#file-section" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code>: Specifies files for geometry, transfer integrals,
-and interaction parameters. These files are shared with the RPA step.</p></li>
+and interaction parameters. These files are shared with the RPA step.
+A key that this table does not have (in any case), such as <code class="docutils literal notranslate"><span class="pre">CoulombIntr</span></code>,
+is refused with an error that lists the valid keys.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>: Output directory and filenames for <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>
 and <span class="math notranslate nohighlight">\(\chi(\mathbf{q})\)</span>.</p></li>
 </ul>
 </section>
 <section id="eliashberg-section">
 <h4><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> section<a class="headerlink" href="#eliashberg-section" title="Link to this heading">¶</a></h4>
-<p>This section controls the Eliashberg solver. Key parameters:</p>
+<p>This section controls the Eliashberg solver. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> warns, under
+<code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc</span></code>, about the keys of
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>, <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> and <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> that it does not find: an
+unknown name, a key in the wrong section, or a key written in another case.
+Outside spin-orbital mode the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> keys are case-sensitive
+(except <code class="docutils literal notranslate"><span class="pre">g2_tail</span></code> and <code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code>), and so are <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>,
+<code class="docutils literal notranslate"><span class="pre">filling</span></code>, <code class="docutils literal notranslate"><span class="pre">mu</span></code> and <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code> of <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> in every mode.
+Correct such a <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> key: with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> the
+calculation of <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span> ignores case and may use the value
+that the rest of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> misses. A valid key that has no effect in the
+chosen mode is not listed. Key parameters:</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code> (Arnoldi eigenvalue analysis; the
 default – of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> since this version, and of the in-process FLEX

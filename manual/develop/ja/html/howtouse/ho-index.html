@@ -287,8 +287,9 @@ IR 基底（<code class="docutils literal notranslate"><span class="pre">matsuba
 表記どおりに参照します（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は<code class="docutils literal notranslate"><span class="pre">filling</span></code>も表記どおりに読み、
 <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>の事前検査も同様です）。
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーも表記どおりに参照しますが、スピン軌道の計算では
-大文字・小文字を区別しません。表記の異なるキーは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じく
-使われず、<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>に記録されるかエラーで示されます。
+大文字・小文字を区別しません。表記の異なるキーは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>自身の参照と同じく
+使われず（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は警告を出します。<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>と
+<code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code>は表記によらず読みます）、<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>に記録されるかエラーで示されます。
 ソルバーのないモード（<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;SC&quot;</span></code>など。読むのは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>だけです）
 では<code class="docutils literal notranslate"><span class="pre">run.param</span></code>も同じ規則に従います（<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>は例外で、
 <code class="docutils literal notranslate"><span class="pre">run.param</span></code>はどのモードでも大文字・小文字を区別しません）。ソルバーのモードでは、ソルバーと同じく

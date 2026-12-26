@@ -303,6 +303,17 @@ output file (<code class="docutils literal notranslate"><span class="pre">chiq_s
 matching <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> or set <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> to the stored value.</p>
 <p><strong>mode :</strong> RPA (hwave_sc, dynamic Eliashberg) [error]</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span> <span class="pre">unknown</span> <span class="pre">key(s):</span></code> <em>keys</em></p>
+<p><strong>description :</strong> a key of the table is not a k-space key (the message lists
+the valid ones). Correct its spelling; the case is ignored.</p>
+<p><strong>mode :</strong> RPA (hwave_sc) [error]</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc:</span></code> <em>messages</em></p>
+<p><strong>description :</strong> the listed keys of <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>, <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> or
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> have an unknown name, are in the wrong section, or are
+written in a case that <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does not look up. Correct them.</p>
+<p><strong>mode :</strong> RPA (hwave_sc) [warning]</p>
+</li>
 </ul>
 </section>
 

@@ -303,6 +303,17 @@
 異なる。一致する<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>で FLEX 出力を再生成するか、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を保存値に合わせること。</p>
 <p><strong>モード :</strong> RPA (hwave_sc, dynamic Eliashberg) [error]</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span> <span class="pre">unknown</span> <span class="pre">key(s):</span></code> <em>keys</em></p>
+<p><strong>説明 :</strong> テーブルのキーがk空間の入力のキーではない（使えるキーはメッセージに示される）。
+綴りを直すこと。大文字・小文字は区別しない。</p>
+<p><strong>モード :</strong> RPA (hwave_sc) [error]</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc:</span></code> <em>messages</em></p>
+<p><strong>説明 :</strong> 表示された<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>、<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>、<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーが、
+未知の名前であるか、誤ったセクションにあるか、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が参照しない大文字・小文字の表記である。
+該当するキーを直すこと。</p>
+<p><strong>モード :</strong> RPA (hwave_sc) [warning]</p>
+</li>
 </ul>
 </section>
 

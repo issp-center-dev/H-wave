@@ -185,14 +185,26 @@ J. Phys. Soc. Jpn. <strong>76</strong>, 024706 (2007);
 <h4><code class="docutils literal notranslate"><span class="pre">[file]</span></code>セクション<a class="headerlink" href="#file" title="Link to this heading">¶</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.input.interaction]</span></code>: 幾何情報、トランスファー積分、
-相互作用パラメータのファイルを指定します。RPAステップと共通です。</p></li>
+相互作用パラメータのファイルを指定します。RPAステップと共通です。
+このテーブルにないキー（大文字・小文字は区別しません）、たとえば<code class="docutils literal notranslate"><span class="pre">CoulombIntr</span></code>は、
+使えるキーの一覧を示すエラーで拒否されます。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>: <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>および
 <span class="math notranslate nohighlight">\(\chi(\mathbf{q})\)</span>の出力先ディレクトリとファイル名。</p></li>
 </ul>
 </section>
 <section id="id10">
 <h4><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクション<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h4>
-<p>Eliashberg方程式ソルバーの設定です。主なパラメータ:</p>
+<p>Eliashberg方程式ソルバーの設定です。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>、
+<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>、<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーのうち見つけられないもの（未知の名前、
+セクションの誤り、大文字・小文字の表記の違い）を、
+<code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc</span></code>という警告で知らせます。
+スピン軌道モード以外では、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーは大文字・小文字を区別します
+（<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>と<code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code>を除く）。<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>の<code class="docutils literal notranslate"><span class="pre">T</span></code>、
+<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>、<code class="docutils literal notranslate"><span class="pre">filling</span></code>、<code class="docutils literal notranslate"><span class="pre">mu</span></code>、<code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>は、どのモードでも区別します。
+警告された<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーは表記を直してください。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>では、
+<span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>の計算が大文字・小文字を区別しないため、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の
+ほかの部分が見つけられない値を使うことがあります。正しいキーで、選んだモードでは
+効果がないだけのものは表示しません。主なパラメータ:</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code> (Arnoldi固有値解析。既定 -- この版からの
 <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の既定であり、FLEX 実行内のボンドペアリング
