@@ -188,6 +188,36 @@ class TestSigmaSplitCLI(unittest.TestCase):
         self.assertEqual(_run([f.total, out2, "--uhfk-trans-mod", f.trans_mod, "--bare-transfer", npz_transfer]), 0)
         np.testing.assert_allclose(np.load(out2)["sigma_static"], static, rtol=0, atol=1e-12)
 
+    def test_uhfk_trans_mod_of_a_sublattice_run(self):
+        # trans_mod is the original-lattice view; an ordered state is lost
+        # in it, a symmetric one is not (issue #294).
+        from hwave.solver import fold
+        f = self.f
+        layout = dict(cellshape=(4, 4, 1), subshape=(2, 1, 1), norb_orig=f.norb, ns=2,
+                      hamiltonian=True)
+        tab = np.load(f.trans_mod)["trans_mod"]
+        full = fold.fold_layout(tab.reshape(f.nvol, 2, f.norb, 2, f.norb), **layout)
+        nd = 4 * f.norb
+        meta = dict(uhfk_cellshape=(4, 4, 1), uhfk_subshape=(2, 1, 1), uhfk_spin_orbital=False)
+        path = os.path.join(f.d, "sub_trans_mod.npz")
+
+        def run(stagger, out, meta):
+            mat = np.array(full).reshape(-1, nd, nd)
+            mat[0, f.norb, f.norb] += stagger
+            np.savez(path, trans_mod=tab, trans_mod_sublattice=mat, **meta)
+            return _run([f.total, self._out(out), "--uhfk-trans-mod", path, "--bare-transfer",
+                         os.path.join(_IN2, "transfer.dat")])
+
+        self.assertEqual(run(0.0, "sub_ok.npz", meta), 0)
+        with self.assertLogs("hwave_sigma_split", level="ERROR") as cm:
+            self.assertEqual(run(0.5, "sub_bad.npz", meta), 1)
+        self.assertIn("SubShape", cm.output[0])
+        self.assertFalse(os.path.exists(self._out("sub_bad.npz")))
+        self.assertEqual(run(0.0, "sub_cell.npz", dict(meta, uhfk_cellshape=(8, 2, 1))), 1)
+        with self.assertLogs("hwave_sigma_split", level="WARNING") as cm:
+            self.assertEqual(run(0.0, "sub_old.npz", {}), 0)
+        self.assertIn("no UHFk lattice metadata", " ".join(cm.output))
+
     def test_marker_admissibility(self):
         f = self.f
         self.assertEqual(_run([f.split, self._out("x.npz"), "--zero-static"]), 1)   # split input refused

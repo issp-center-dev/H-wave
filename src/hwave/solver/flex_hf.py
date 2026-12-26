@@ -12,6 +12,7 @@ symmetry-zero (PairLift, D12).
 """
 import numpy as np
 
+from . import fold as _fold
 from . import hartree_fock as _hf
 
 
@@ -280,7 +281,27 @@ def _bare_transfer_k(transfer_file, cell_shape, norb):
     return (np.fft.ifftn(tab_r, axes=(0, 1, 2)) * nvol).reshape(nvol, norb, norb)
 
 
-def _static_from_uhfk_trans_mod(trans_mod_file, transfer_file, cell_shape, norb):
+def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
+    """Refuse the original-lattice ``trans_mod`` of a UHFk sublattice run
+    that breaks the translation symmetry of the original lattice (#294)."""
+    if "trans_mod_sublattice" not in data:
+        return
+    label = "--uhfk-trans-mod {}".format(trans_mod_file)
+    if not all(k in data for k in ("uhfk_cellshape", "uhfk_subshape", "uhfk_spin_orbital")):
+        log.warning("%s: no UHFk lattice metadata. Using trans_mod without checking "
+                    "translation symmetry.", label)
+        return
+    if tuple(data["uhfk_cellshape"]) != tuple(cell_shape):
+        raise ValueError("{}: UHFk CellShape {} does not match cell_shape {} of the total "
+                         "archive".format(label, data["uhfk_cellshape"], list(cell_shape)))
+    ns = 1 if data["uhfk_spin_orbital"] else 2
+    _fold.check_primitive_view(
+        tab_r, data["trans_mod_sublattice"], cellshape=cell_shape,
+        subshape=tuple(int(b) for b in data["uhfk_subshape"]),
+        norb_orig=tab_r.shape[-1] // ns, ns=ns, hamiltonian=True, label=label, log=log)
+
+
+def _static_from_uhfk_trans_mod(trans_mod_file, transfer_file, cell_shape, norb, log):
     """Delta H = H_mod(k) - H0_bare(k) from a native UHFk ``trans_mod``
     archive (real-space, spin-major ``(nvol, 2 norb, 2 norb)``), with the
     solver's own Fourier convention (``RPA._read_trans_mod``)."""
@@ -295,6 +316,7 @@ def _static_from_uhfk_trans_mod(trans_mod_file, transfer_file, cell_shape, norb)
         raise ValueError("--uhfk-trans-mod {}: trans_mod shape {} does not match (nvol, 2 norb, "
                          "2 norb) = {} of the total archive (a sublattice run must be converted "
                          "on its deflated cell)".format(trans_mod_file, tab_r.shape, (nvol, nd, nd)))
+    _check_trans_mod_sublattice(data, tab_r, trans_mod_file, (nx, ny, nz), log)
     h_mod = (np.fft.ifftn(tab_r.reshape(nx, ny, nz, nd, nd), axes=(0, 1, 2)) * nvol
              ).reshape(nvol, nd, nd)
     h_mod = _spin_reduce(h_mod, norb, "--uhfk-trans-mod")
@@ -516,7 +538,8 @@ def sigma_split_convert(total_path, out_path, *, static_path=None, zero_static=F
     else:
         if "cell_shape" not in total:
             raise ValueError("--uhfk-trans-mod needs the cell_shape member of the total archive")
-        static = _static_from_uhfk_trans_mod(uhfk_trans_mod, bare_transfer, total["cell_shape"], norb)
+        static = _static_from_uhfk_trans_mod(uhfk_trans_mod, bare_transfer, total["cell_shape"], norb,
+                                             log)
     if not np.all(np.isfinite(static)):
         raise ValueError("the static correction is not finite")
     from hwave.solver.hartree_fock import is_hermitian_batch

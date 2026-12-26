@@ -3869,7 +3869,8 @@ class RPA:
                 raise ValueError("{}: missing UHFk member {}".format(file_name, member))
             return None
         if not present:
-            if self.lattice.has_sublattice:
+            if (self.lattice.has_sublattice
+                    and data[member].shape[0] == self.lattice.nvol):
                 logger.warning(
                     "%s: no UHFk lattice metadata. Assuming %s uses the current "
                     "CellShape, SubShape and spin-orbital mode.", file_name, member)
@@ -3929,26 +3930,12 @@ class RPA:
         """Before changing SubShape, refold onto the source cell to check
         that the primitive view preserves the full matrix."""
         member = key + "_sublattice"
-        original = self._uhfk_matrix(data, member, int(np.prod(source)))
-        refolded = fold.fold_layout(
-            matrix.reshape(self.lattice.cellvol, self.ns, self.norb_orig,
-                           self.ns, self.norb_orig),
+        fold.check_primitive_view(
+            matrix, self._uhfk_matrix(data, member, int(np.prod(source))),
             cellshape=self.lattice.cellshape, subshape=source,
-            norb_orig=self.norb_orig, ns=self.ns, hamiltonian=(key == "trans_mod"))
-        # Never scale by the energy origin: a common band shift could
-        # otherwise hide a staggered field. Report even round-off changes.
-        diff = refolded.reshape(original.shape)
-        diff -= original
-        error = np.max(np.abs(diff))
-        if not np.isfinite(error) or error > 1e-12:
-            raise ValueError(
-                "{}: {} loses information from {} (max difference {}). "
-                "Use UHFk SubShape {}.".format(file_name, key, member, error, source))
-        if error:
-            logger.warning(
-                "%s: changing SubShape using %s. Refolding differs from %s by "
-                "up to %g. Use UHFk SubShape %s to preserve all entries.",
-                file_name, key, member, error, source)
+            norb_orig=self.norb_orig, ns=self.ns,
+            hamiltonian=(key == "trans_mod"),
+            label="{}: {}".format(file_name, key), log=logger)
 
     def _read_uhfk_matrix(self, file_name, key):
         """Prefer the full supercell matrix over its lossy primitive view."""

@@ -288,6 +288,50 @@ def fold_layout(green, *, cellshape, subshape, norb_orig, ns,
     return np.ascontiguousarray(out, dtype=np.complex128)
 
 
+#: Largest refolding difference accepted by :func:`check_primitive_view`,
+#: relative to the scale of the full matrix. The sites of a converged
+#: symmetric state still differ by about the SCF tolerance, far below this.
+PRIMITIVE_VIEW_RTOL = 1e-3
+
+
+def check_primitive_view(primitive, full, *, cellshape, subshape, norb_orig,
+                         ns, hamiltonian, label, log=logger):
+    """Check that the original-lattice view of a sublattice array keeps the
+    full matrix, by folding it back onto the source sublattice.
+
+    The arrays are ``(vol, ns*norb, ns*norb)`` in the layouts of
+    :func:`fold_layout`. A difference above ``PRIMITIVE_VIEW_RTOL`` times
+    the scale (an ordered state) is refused, a smaller one is a warning,
+    and round-off is only logged. The scale is 1 for a Green function. For
+    a Hamiltonian it is the largest element after removing the mean on-site
+    energy, so that a common band shift cannot hide a staggered field.
+    """
+    refolded = fold_layout(
+        primitive.reshape(-1, ns, norb_orig, ns, norb_orig),
+        cellshape=cellshape, subshape=subshape, norb_orig=norb_orig, ns=ns,
+        hamiltonian=hamiltonian)
+    error = np.max(np.abs(refolded.reshape(full.shape) - full))
+    if error <= 8 * np.finfo(float).eps * np.max(np.abs(full)):
+        if error:
+            log.info("%s: refolding differs by up to %g (round-off).", label, error)
+        return
+    scale = 1.0
+    if hamiltonian:
+        nd = full.shape[-1]
+        rest = np.array(full)
+        rest[0] -= np.trace(full[0]) / nd * np.eye(nd)
+        scale = np.max(np.abs(rest))
+    if not np.isfinite(error) or error > PRIMITIVE_VIEW_RTOL * scale:
+        raise ValueError(
+            "{}: the original-lattice array loses the order of the sublattice "
+            "array (max difference {:.3g}, scale {:.3g}). Use UHFk SubShape {}."
+            .format(label, error, scale, tuple(subshape)))
+    log.warning(
+        "%s: refolding the original-lattice array differs from the sublattice "
+        "array by up to %g. This small asymmetry is dropped; use UHFk SubShape "
+        "%s to keep it.", label, error, tuple(subshape))
+
+
 def unfold_layout(green_sub, *, cellshape, subshape, norb_orig, ns,
                   hamiltonian=False):
     """Unfold a sublattice-basis R-space array back to the original lattice.

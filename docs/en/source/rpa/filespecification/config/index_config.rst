@@ -1620,12 +1620,19 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
      ``uhfk_subshape`` and ``uhfk_spin_orbital``. RPA rejects a different
      cell or spin mode. A different ``SubShape`` requires the primitive
      array to reproduce the full matrix when folded back to the source
-     cell. RPA reports any difference and rejects a maximum absolute
-     difference above :math:`10^{-12}`.
+     cell. RPA rejects the file when the largest difference exceeds
+     :math:`10^{-3}` of the scale of the matrix (an ordered state). The
+     scale is 1 for ``green_init``; for ``trans_mod`` it is the largest
+     matrix element in real space after removing the mean on-site energy.
+     A smaller difference, such as the asymmetry that a converged
+     symmetric state keeps at the level of ``EPS``, is dropped with a
+     warning. A weak order below this limit is also dropped; keep the
+     UHFk ``SubShape`` to retain it.
 
      For older files with a sublattice array but no lattice metadata, RPA
      warns that it cannot verify the settings. Check them before reuse.
-     An unsubdivided run uses the primitive array in this case, which can
+     When the array cannot belong to the current ``SubShape`` (including a
+     run without a sublattice), RPA uses the primitive array, which can
      lose the order. For spin-orbital ``green_init`` on a sublattice, the
      ``green_convention = "green_slot_first"`` marker is still required.
 

@@ -458,25 +458,110 @@ class TestSublatticeMeanField(unittest.TestCase):
                     self.assertLess(_max_diff(info["trans_mod"],
                                               r._calc_trans_mod(info["green_init"])), TOL)
 
-    def test_changing_subshape_checks_absolute_differences(self):
+    def test_changing_subshape_checks_the_staggered_part(self):
         with tempfile.TemporaryDirectory() as d:
             fin = _model(d, {}, norb=1)
             u = _uhfk(fin, SUB_CELL, (2, 1, 1))
             r = _rpa(fin, SUB_CELL)
             path = os.path.join(d, "tm.npz")
+
+            def save(shift, stagger):
+                u.ham = np.array(bare)
+                u.ham += shift * np.eye(u.nd)
+                u.ham[:, 1, 1] += stagger
+                u._save_trans_mod(path)
+
+            u.Green = np.zeros((u.nvol, 2, u.norb, 2, u.norb), dtype=complex)
+            u._make_ham()
+            bare = np.array(u.ham)
             # A large common energy shift must not hide a staggered field.
-            u.ham = np.tile(1e6 * np.eye(u.nd), (u.nvol, 1, 1))
-            u.ham[:, 1, 1] += 1e-6
-            u._save_trans_mod(path)
+            for shift in (0.0, 1e6):
+                save(shift, 0.05)
+                with self.assertRaisesRegex(ValueError, "SubShape"):
+                    r._read_trans_mod(path)
+                # The residual asymmetry of a converged symmetric state.
+                save(shift, 1e-5)
+                with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
+                    r._read_trans_mod(path)
+                self.assertIn("refolding", " ".join(msgs.output))
+            save(0.0, np.nan)
             with self.assertRaisesRegex(ValueError, "SubShape"):
                 r._read_trans_mod(path)
-            # Even a change below the absolute threshold is reported.
-            u.ham.fill(0)
-            u.ham[:, 1, 1] = 1e-14
-            u._save_trans_mod(path)
-            with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
+            # Round-off is not a warning.
+            save(0.0, 1e-16)
+            with self.assertLogs(sol_rpa.logger, level="INFO") as msgs:
                 r._read_trans_mod(path)
-            self.assertIn("Refolding differs", " ".join(msgs.output))
+            self.assertFalse([m for m in msgs.output if m.startswith("WARNING")])
+
+    def test_converged_paramagnet_on_the_primitive_cell(self):
+        # A decaying staggered start leaves a site asymmetry of about the
+        # SCF tolerance; the primitive cell must still read the state.
+        cell, sub = (6, 6, 1), (2, 2, 1)
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, {"CoulombIntra": [(0, 0, 0, 0, 1.0)]}, norb=1)
+            mode = {"mode": "UHFk", "flag_fock": True, "enable_spin_orbital": False,
+                    "param": {"CellShape": list(cell), "SubShape": list(sub),
+                              "Ncond": int(np.prod(cell)), "T": 0.5, "Mix": 0.5,
+                              "EPS": 6, "IterationMax": 1000}}
+            u = sol_uhfk.UHFk(read_input_k.QLMSkInput(fin).get_param("ham"), LOG, mode)
+            seed = u._initial_green_zero()
+            up = np.array([0.52, 0.48, 0.48, 0.52])
+            seed[0] = np.diag(np.concatenate([up, 1 - up])).reshape(seed.shape[1:])
+            path = os.path.join(d, "seed.npz")
+            np.savez(path, green_sublattice=seed, momentum_convention="e_plus_ikR")
+            with np.load(path) as initial:
+                u.solve({"initial": initial}, d)
+            self.assertTrue(u.scf_converged)
+            spread = _max_diff(u.Green, u._reshape_green(u._deflate_green(u.Green)))
+            self.assertGreater(spread, 1e-12)
+            files = _write_uhfk_files(u, d)
+            r = _rpa(fin, cell)
+            with self.assertLogs(sol_rpa.logger, level="WARNING"):
+                info = r.read_init(files)
+            self.assertLess(_max_diff(info["trans_mod"],
+                                      r._calc_trans_mod(info["green_init"])), 1e-2)
+
+    def test_changing_subshape_spin_orbital(self):
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES, so=True)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1), so=True)
+            r = _rpa(fin, SUB_CELL, so=True)
+            G = _green(SUB_CELL, 2, "mixing")
+            folded = u._reshape_green(spin_orbital.spinblock_to_interleaved(G, 2).reshape(
+                -1, 1, 4, 1, 4))
+            u.Green = folded
+            info = r.read_init(_write_uhfk_files(u, d))
+            np.testing.assert_array_equal(info["green_init"], G)
+            self.assertLess(_max_diff(info["trans_mod"], r._calc_trans_mod(G)), TOL)
+            u.Green = np.array(folded)
+            u.Green[0, 0, -1, 0, -1] += 0.1
+            files = _write_uhfk_files(u, d)
+            for key in ("green_init", "trans_mod"):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "SubShape"):
+                    r.read_init({"path_to_input": d, key: files[key]})
+
+    def test_legacy_members_of_another_volume(self):
+        # Without lattice metadata, a member that cannot belong to the
+        # current SubShape is ignored and the primitive array is refolded.
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            G = _green(SUB_CELL, 2, "mixing")
+            u.Green = u._reshape_green(G.reshape(-1, 2, 2, 2, 2))
+            files = _write_uhfk_files(u, d)
+            for key in ("green_init", "trans_mod"):
+                path = os.path.join(d, files[key])
+                with np.load(path) as data:
+                    old = {k: data[k] for k in data.files if not k.startswith("uhfk_")}
+                np.savez(path, **old)
+            r = _rpa(fin, SUB_CELL, (2, 2, 1))
+            with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
+                info = r.read_init(files)
+            self.assertIn("without checking translation symmetry", " ".join(msgs.output))
+            np.testing.assert_array_equal(info["green_init"], r._reshape_green(G).reshape(
+                r.lattice.nvol, r.nd, r.nd))
+            self.assertLess(_max_diff(info["trans_mod"],
+                                      r._calc_trans_mod(info["green_init"])), TOL)
 
     def test_reject_incompatible_full_member(self):
         with tempfile.TemporaryDirectory() as d:
