@@ -879,10 +879,9 @@ class TestMapWiring(unittest.TestCase):
 
 
 class TestNotices(unittest.TestCase):
-    """RPA's off-site PairHop discard WARNING: absent where the spin-orbital
-    bond vertex includes the rows, present where it was before."""
+    """Only FLEX without bond channels gets RPA's PairHop discard notice."""
 
-    def _construct(self, fx, gate, so=True):
+    def _construct(self, fx, gate, so):
         with tempfile.TemporaryDirectory() as d:
             inp = X.write_flex_case(d, fx, gate=gate, so=so)
             with self.assertLogs(level="INFO") as cm:
@@ -890,17 +889,13 @@ class TestNotices(unittest.TestCase):
         return [r.getMessage() for r in cm.records if r.levelno == logging.WARNING]
 
     def test_pairhop_discard_notice(self):
-        for fx in (X.ZEEMAN_SZ_ALL, X.SOC_ALL_TYPES_CPH, F.SOC_ALL_TYPES):
-            with self.subTest(fixture=fx.name, gate=True):
-                self.assertFalse([m for m in self._construct(fx, True)
+        for fx, so in ((X.ZEEMAN_SZ_ALL, True), (X.SOC_ALL_TYPES_CPH, True),
+                       (F.SOC_ALL_TYPES, True), (F.SU2_4X4, False)):
+            with self.subTest(fixture=fx.name, so=so, gate=True):
+                self.assertFalse([m for m in self._construct(fx, True, so=so)
                                   if m.startswith(PAIRHOP_NOTICE)])
-            with self.subTest(fixture=fx.name, gate=False):
-                self.assertEqual(len([m for m in self._construct(fx, False)
-                                      if m.startswith(PAIRHOP_NOTICE)]), 1)
-        # non-spin-orbital FLEX (gate on and off): unchanged
-        for gate in (True, False):
-            with self.subTest(fixture="SU2_4X4 non-SO", gate=gate):
-                self.assertEqual(len([m for m in self._construct(F.SU2_4X4, gate, so=False)
+            with self.subTest(fixture=fx.name, so=so, gate=False):
+                self.assertEqual(len([m for m in self._construct(fx, False, so=so)
                                       if m.startswith(PAIRHOP_NOTICE)]), 1)
 
 
