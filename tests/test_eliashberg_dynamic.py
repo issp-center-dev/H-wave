@@ -2600,11 +2600,40 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
                     tracked = start is not None and method != "arnoldi"
                     first = 0 if tracked else 1
                     self.assertTrue(all(match))
-                    self.assertEqual(lam, ev[0].real)
+                    # the scalar is the largest real part, not the real
+                    # part of the partner listed first
+                    self.assertEqual(lam, ev[0].real if tracked
+                                     else max(ev.real))
                     np.testing.assert_allclose(ev, [vals[first], vals[1 - first]],
                                                rtol=0, atol=1e-12)
                     self.assertGreater(abs(np.vdot(basis[first], gap)), 0.999999)
                     self.assertEqual("complex-conjugate pair" in (note or ""), not tracked)
+
+    def test_scalar_is_the_largest_real_part_of_the_pair(self):
+        # A difference far above round-off of the solve but inside the
+        # pair tolerance shows which member the scalar comes from.
+        vals = [0.6 - 0.2j, 0.6 * (1 - 5e-13) + 0.2j, 0.1]
+        basis = _orthonormal_in_sector(self.SHAPE, self.CHANNEL, 3, 112)
+        lam, gap, ev = self._run(
+            _diagonal_kernel(basis, vals, rest_scale=0.02),
+            {"solver_mode": "eigenvalue", "num_eigenvalues": 2})[:3]
+        self.assertGreater(ev[0].imag, 0)
+        self.assertGreater(ev[1].real, ev[0].real)
+        self.assertEqual(lam, ev[1].real)
+        self.assertGreater(abs(np.vdot(basis[1], gap)), 0.999999)
+
+    def test_pair_beyond_round_off_keeps_the_order_and_says_so(self):
+        basis = _orthonormal_in_sector(self.SHAPE, self.CHANNEL, 3, 112)
+        for delta, noted in ((1e-10, True), (1e-6, False)):
+            with self.subTest(delta=delta):
+                vals = [0.6 - 0.2j, 0.6 - delta + 0.2j, 0.1]
+                lam, gap, ev, _, note = self._run(
+                    _diagonal_kernel(basis, vals, rest_scale=0.02),
+                    {"solver_mode": "eigenvalue", "num_eigenvalues": 2})[:5]
+                self.assertLess(ev[0].imag, 0)
+                self.assertEqual(lam, ev[0].real)
+                self.assertGreater(abs(np.vdot(basis[0], gap)), 0.999999)
+                self.assertEqual("order is kept" in (note or ""), noted)
 
     def test_only_an_isolated_channel_conjugate_pair_breaks_the_tie(self):
         from hwave.solver.eliashberg import dynamic as ed
@@ -2619,6 +2648,10 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
             self.assertFalse(pair([a], [True]))
             self.assertFalse(pair([a, b], [True, False]))
             self.assertFalse(pair([a, b - 1e-7], [True, True]))
+            self.assertFalse(pair([a, b - 1e-10], [True, True]))
+            self.assertTrue(ed._leading_conjugate_pair(
+                scale * np.array([a, b - 1e-10]), [True, True],
+                rtol=ed._CONJUGATE_PAIR_LOOSE_RTOL))
             self.assertFalse(pair([a, b + 0.01j], [True, True]))
             self.assertFalse(pair([1e-14 - 1j, -1e-14 + 1j], [True, True]))
             self.assertFalse(pair([0.5 - 1e-15j, 0.5 + 1e-15j], [True, True]))

@@ -1637,8 +1637,11 @@ qualifies, so a reported eigenvalue does not imply a pure state.
    conjugate pair with equal real parts to numerical precision. If both
    are listed and no third channel state shares the tie, the solver lists
    the member with positive imaginary part first and writes its gap.
-   The scalar result remains the real part. A warning and a comment in the
-   eigenvalue file identify this convention. Seeded shift-invert still
+   The scalar result remains the largest real part of the two. A warning and
+   a comment in the eigenvalue file identify this convention. If the two agree
+   only to about :math:`10^{-8}` and not to :math:`10^{-12}`, the order is
+   kept and the same places say that round-off may decide which member's gap
+   is written. Seeded shift-invert still
    follows the branch with the largest overlap with the seed.
 
 .. warning::
