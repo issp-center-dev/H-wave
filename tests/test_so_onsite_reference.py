@@ -1,12 +1,18 @@
-"""Opt-in bitwise comparison of the spin-orbital on-site outputs (and of the
-static spin-orbital hwave_sc bond runs) with the reference revision
-:data:`SO_REFERENCE_COMMIT`.
+"""Bitwise comparison with two pinned spin-orbital references (#354).
 
-The spin-orbital bond-channel FLEX added after that revision must leave
-every spin-orbital path it does not enable unchanged. This module runs the
-same inputs on the reference checkout and on this tree, each in its own
-subprocess (``PYTHONPATH=<tree>/src``, BLAS/OpenMP threads pinned to one),
-and compares the outputs:
+The on-site FLEX, RPA and hwave_sc runs use the parent of the bond FLEX
+work (SO_REFERENCE_COMMIT). FLEX now writes scf_status.dat by default.
+Disable that extra file in both inputs to compare the original output set.
+
+The two static hwave_sc bond runs use the merge of #413
+(SO_STATIC_BOND_COMMIT). Computing just the static bubble changed the
+summation order and the eigenvector phases. Pinning just these two rows
+to the first revision with the new contraction keeps the bitwise check
+on the production path.
+
+Run the same inputs on the corresponding checkout and on this tree, each
+in its own subprocess (``PYTHONPATH=<tree>/src``, BLAS/OpenMP threads
+pinned to one), and compare the outputs:
 
 * the two output directories list the same file names;
 * every member of every ``.npz`` archive is equal (``numpy.array_equal`` with
@@ -67,11 +73,13 @@ comparison there says nothing about the code; it is a unittest skip with
 that reason (after the checkout check, so an unusable checkout still fails
 under the require flag).
 
-OPT-IN. The comparison runs only when ``HWAVE_SO_REFERENCE_CHECKOUT`` names
-a clean checkout at :data:`SO_REFERENCE_COMMIT` (verified by
-:func:`tests.test_flex_second_order_compat.develop_checkout`); otherwise it
-is a unittest skip, and with ``HWAVE_REQUIRE_SO_REFERENCE=1`` a failure. CI
-does not provision that checkout yet."""
+The Python 3.12 / NumPy 2 CI job provisions both checkouts. To run either
+comparison locally, point HWAVE_SO_REFERENCE_CHECKOUT or
+HWAVE_SO_STATIC_BOND_CHECKOUT at the corresponding clean revision. A
+missing or incorrect checkout skips only its comparison unless
+HWAVE_REQUIRE_SO_REFERENCE or HWAVE_REQUIRE_SO_STATIC_BOND is set to 1,
+respectively, in which case the guard fails the comparison.
+"""
 import json
 import os
 import re
@@ -89,6 +97,10 @@ SO_REFERENCE_COMMIT = "a92b533d91246565f2785f44a5d2f91f23054b67"
 SO_REFERENCE_PATH_ENV = "HWAVE_SO_REFERENCE_CHECKOUT"
 #: set to a true-ish value: an unusable reference checkout is a failure
 SO_REFERENCE_REQUIRE_ENV = "HWAVE_REQUIRE_SO_REFERENCE"
+
+SO_STATIC_BOND_COMMIT = "d613ac30f2ea2ee20deb42adda9586e4bdd20873"
+SO_STATIC_BOND_PATH_ENV = "HWAVE_SO_STATIC_BOND_CHECKOUT"
+SO_STATIC_BOND_REQUIRE_ENV = "HWAVE_REQUIRE_SO_STATIC_BOND"
 
 #: numpy < 2 is not run-to-run reproducible on these paths (module docstring)
 NUMPY_BELOW_2 = int(np.__version__.split(".")[0]) < 2
@@ -146,7 +158,8 @@ def _flex_input(d, out, **par_extra):
                      "param": par},
             "file": {"input": {"path_to_input": "", "interaction": inter},
                      "output": {"path_to_output": out, "chi0q": "chi0q", "chiq": "chiq",
-                                "sigma": "sigma", "green": "green", "energy": "energy.dat"}}}
+                                "sigma": "sigma", "green": "green", "energy": "energy.dat",
+                                "scf_status": ""}}}
 
 
 def _sc_model(d):
@@ -190,7 +203,7 @@ def _sc_bond_input(fixture_name):
 
 
 #: name -> (subprocess kind, input builder (input dir, output dir) -> input dict)
-CASES = {
+ONSITE_CASES = {
     "flex_onsite": ("hwave", _flex_input),
     "rpa_onsite": ("hwave", _rpa_input),
     "rpa_onsite_reduced": ("hwave", lambda d, out: _rpa_input(d, out, scheme="reduced")),
@@ -199,6 +212,9 @@ CASES = {
     # Green-function digest (fp_green) and state members would show it
     "rpa_onsite_6x5": ("hwave", lambda d, out: _rpa_input(d, out, cell=(6, 5, 1))),
     "sc_static_onsite": ("sc", _sc_onsite_input),
+}
+
+STATIC_BOND_CASES = {
     "sc_bond_soc_all_types": ("sc", _sc_bond_input("SOC_ALL_TYPES")),
     "sc_bond_zeeman_extern": ("sc", _sc_bond_input("ZEEMAN_EXTERN")),
 }
@@ -337,16 +353,15 @@ class TestOutputMismatches(unittest.TestCase):
         self.assertTrue(any("file sets differ" in s for s in output_mismatches(self.a, self.b)))
 
 
-class TestSpinOrbitalOnsiteReference(unittest.TestCase):
-    """The spin-orbital on-site and static hwave_sc outputs of this tree
-    equal the reference revision's (module docstring)."""
+class _SpinOrbitalReference:
+    """Each comparison verifies its own reference and runs its own cases."""
 
     @classmethod
     def setUpClass(cls):
         from tests.test_flex_second_order_compat import develop_checkout
-        ref, why = develop_checkout(expected_commit=SO_REFERENCE_COMMIT,
-                                    path_env=SO_REFERENCE_PATH_ENV,
-                                    require_env=SO_REFERENCE_REQUIRE_ENV)
+        ref, why = develop_checkout(expected_commit=cls.commit,
+                                    path_env=cls.path_env,
+                                    require_env=cls.require_env)
         if ref is None:
             raise unittest.SkipTest(why)
         if NUMPY_BELOW_2:
@@ -358,18 +373,17 @@ class TestSpinOrbitalOnsiteReference(unittest.TestCase):
         cls.work = tempfile.mkdtemp(prefix="so_onsite_reference_")
         cls.runs = {}
         try:
-            for name, (kind, build) in CASES.items():
+            for name, (kind, build) in cls.cases.items():
                 cls._both(name, kind, build)
-            flex_kind, flex_build = CASES["flex_onsite"]
-            cls._both("flex_onsite_inert_key", flex_kind,
-                      lambda d, out: flex_build(d, out, **dict([INERT_KEY])))
-            cls.runs["flex_onsite_other_nmat", "mine"] = cls._run(
-                cls.mine, "flex_onsite_other_nmat", flex_kind,
-                lambda d, out: flex_build(d, out, Nmat=24))
+            cls._controls()
         except BaseException:
             # tearDownClass does not run when setUpClass raises
             shutil.rmtree(cls.work, ignore_errors=True)
             raise
+
+    @classmethod
+    def _controls(cls):
+        """Additional runs for the on-site FLEX comparison."""
 
     @classmethod
     def tearDownClass(cls):
@@ -427,7 +441,7 @@ class TestSpinOrbitalOnsiteReference(unittest.TestCase):
             "sc_bond_soc_all_types": {"eigenvalue.dat", "gap.dat", "gap.npz"},
             "sc_bond_zeeman_extern": {"eigenvalue.dat", "gap.dat", "gap.npz"},
         }
-        for name in CASES:
+        for name in self.cases:
             with self.subTest(case=name):
                 files = self._assert_same(name)
                 self.assertTrue(expected[name] <= set(files), (name, files))
@@ -450,7 +464,7 @@ class TestSpinOrbitalOnsiteReference(unittest.TestCase):
         """The imported ``hwave`` lies under the side's own ``src``, and the
         recorded ``producer_version`` names the reference commit on the
         reference side only."""
-        marker = SO_REFERENCE_COMMIT[:7]
+        marker = self.commit[:7]
         trees = {"reference": self.ref, "mine": self.mine}
         for (name, side), (out, err) in sorted(self.runs.items()):
             with self.subTest(case=name, side=side):
@@ -469,6 +483,29 @@ class TestSpinOrbitalOnsiteReference(unittest.TestCase):
                         self.assertIn(marker, v)
                     else:
                         self.assertNotIn(marker, v)
+
+
+class TestSpinOrbitalStaticBondReference(_SpinOrbitalReference, unittest.TestCase):
+    commit = SO_STATIC_BOND_COMMIT
+    path_env = SO_STATIC_BOND_PATH_ENV
+    require_env = SO_STATIC_BOND_REQUIRE_ENV
+    cases = STATIC_BOND_CASES
+
+
+class TestSpinOrbitalOnsiteReference(_SpinOrbitalReference, unittest.TestCase):
+    commit = SO_REFERENCE_COMMIT
+    path_env = SO_REFERENCE_PATH_ENV
+    require_env = SO_REFERENCE_REQUIRE_ENV
+    cases = ONSITE_CASES
+
+    @classmethod
+    def _controls(cls):
+        flex_kind, flex_build = cls.cases["flex_onsite"]
+        cls._both("flex_onsite_inert_key", flex_kind,
+                  lambda d, out: flex_build(d, out, **dict([INERT_KEY])))
+        cls.runs["flex_onsite_other_nmat", "mine"] = cls._run(
+            cls.mine, "flex_onsite_other_nmat", flex_kind,
+            lambda d, out: flex_build(d, out, Nmat=24))
 
     def test_inert_gate_only_key(self):
         """``longitudinal_bond_max_shells = 2`` with the gate off: the same
