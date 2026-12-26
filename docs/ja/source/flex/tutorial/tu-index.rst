@@ -3943,14 +3943,17 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
    ``longitudinal_bond_channels = true``\ で静的に取り込めます。
    :ref:`rpa_longitudinal_bond`\ を参照。Hartree-Fock FLEX では自己無撞着に
    取り込まれます。:ref:`flex_bond_hf_tutorial`\ を参照）。
-   オフサイトの\ ``Exchange``\ と\ ``PairHop``\ は\ ``ValueError``\ と
-   なります。オフサイトの\ ``Exchange``\ には、:math:`q`\ に依存する
+   ボンド分解チャネルを使わない場合、オフサイトの\ ``Exchange``\ と
+   ``PairHop``\ は\ ``ValueError``\ となります。オフサイトの\ ``Exchange``\ には、
+   :math:`q`\ に依存する
    スピン・電荷頂点で表せる効果がありません（厳密対角化で確認済み）。
    その物理はスピン反転（transverse）型で、この spin-free 経路では計算されず、
    わずかに残る部分は bond 分解した頂点を必要とします。オフサイトの
-   ``PairHop``\ は局所対の形が存在しません。FLEX で計算する際はこれらの
-   項を相互作用ファイルから除いてください。RPA ソルバー用に用意した
-   相互作用（RPA はこれらを読み込みます）をそのまま流用することはできません。
+   ``PairHop``\ は局所対の形が存在しません。これらの実係数のオフサイト項を
+   spin-free FLEX に取り込むには、\ ``flex_hartree_fock = true``\ と
+   ``longitudinal_bond_channels = true``\ の両方を設定してください。
+   ボンド頂点にはオフサイトの\ ``PairHop``\ も含まれるため、該当する行を
+   破棄するという RPA の警告は出ません。
    オンサイトの\ ``Exchange``
    と\ ``PairHop``\ の非対角頂点は **保持されます**\ （本スキームの目的）が、
    ``PairLift``\ は粒子-正孔頂点に\ ``S=C=0``\ で寄与せず **無効（inert）** で、

@@ -214,6 +214,26 @@ jobs:
         echo "HWAVE_DEVELOP_CHECKOUT_BOND=${RUNNER_TEMP}/hwave-reference-bond" >> "$GITHUB_ENV"
         echo "HWAVE_REQUIRE_DEVELOP_COMPARISON_BOND=1" >> "$GITHUB_ENV"
 
+    - name: Provision spin-orbital reference checkouts
+      if: matrix.python-version == '3.12' && matrix.numpy == ''
+      # The fast suite runs the bitwise checks on just one NumPy 2 leg.
+      # The static bond bubble changed summation order in #413. Only its
+      # two rows need the later pin. As above, a fork may lack either ref.
+      run: |
+        provision_so_reference() {
+          local ref="$1" dest="$RUNNER_TEMP/$2"
+          if ! git fetch --depth=1 origin "$ref" || ! git worktree add --detach "$dest" "$ref"; then
+            echo "::warning::could not provision $ref for $2, that comparison will skip"
+            return 0
+          fi
+          echo "$3=$dest" >> "$GITHUB_ENV"
+          echo "$4=1" >> "$GITHUB_ENV"
+        }
+        onsite="$(poetry run python -c 'from tests.test_so_onsite_reference import SO_REFERENCE_COMMIT; print(SO_REFERENCE_COMMIT)')"
+        bond="$(poetry run python -c 'from tests.test_so_onsite_reference import SO_STATIC_BOND_COMMIT; print(SO_STATIC_BOND_COMMIT)')"
+        provision_so_reference "$onsite" hwave-ref-so HWAVE_SO_REFERENCE_CHECKOUT HWAVE_REQUIRE_SO_REFERENCE
+        provision_so_reference "$bond" hwave-ref-so-static HWAVE_SO_STATIC_BOND_CHECKOUT HWAVE_REQUIRE_SO_STATIC_BOND
+
     - name: Install optional dependencies (IR basis)
       run: poetry run pip install sparse-ir
 

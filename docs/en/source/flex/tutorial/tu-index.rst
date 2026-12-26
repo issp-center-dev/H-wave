@@ -4248,15 +4248,17 @@ times the available memory, not ``8.0``) and ``longitudinal_bond_freq_batch``
    crossing is available, statically, in the RPA solver's experimental
    bond-resolved longitudinal channel, ``longitudinal_bond_channels =
    true``, see :ref:`rpa_longitudinal_bond`, and self-consistently in the
-   Hartree-Fock FLEX, see :ref:`flex_bond_hf_tutorial`.) Off-site ``Exchange``
-   and ``PairHop`` raise a ``ValueError``. An off-site ``Exchange`` has no
+   Hartree-Fock FLEX, see :ref:`flex_bond_hf_tutorial`.) Without the bond
+   channels, off-site ``Exchange`` and ``PairHop`` raise a ``ValueError``.
+   An off-site ``Exchange`` has no
    effect a :math:`q`-dependent spin/charge vertex could carry (verified
    by exact diagonalization): its physics is spin-flip (transverse), which
    this spin-free path does not compute, and the small remainder needs a
    bond-resolved vertex. An off-site ``PairHop`` has no local-pair form.
-   Remove such entries from the interaction files for a FLEX run; an
-   interaction set prepared for the RPA solver (which reads them) is not
-   reusable as-is. On-site ``Exchange`` and
+   To include these real off-site terms in spin-free FLEX, set both
+   ``flex_hartree_fock = true`` and ``longitudinal_bond_channels = true``.
+   The bond vertex includes off-site ``PairHop``, so the RPA warning about
+   discarding those rows does not apply. On-site ``Exchange`` and
    ``PairHop`` off-diagonal vertices **are kept** (the point of the scheme),
    but ``PairLift`` contributes ``S=C=0`` to the particle-hole vertex and is
    **inert** (accepted with a note that it is exactly zero). The general path writes ``chiq_s``/

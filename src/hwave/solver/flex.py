@@ -927,9 +927,10 @@ class FLEX(RPA):
         return bool(self._phase_b_raw.get("so_bond_gate", False))
 
     def _offsite_pairhop_in_bond_vertex(self):
-        """The spin-orbital bond vertex Gamma_B includes every off-site
-        PairHop row, so RPA's discard WARNING is not logged under that gate."""
-        return bool(self._phase_b_raw.get("so_bond_gate", False))
+        """Both spin-free and spin-orbital FLEX carry off-site PairHop in
+        the bond vertex. RPA builds the interaction before FLEX installs
+        the parsed switches, so use the FLEX setting directly."""
+        return self._phase_b_raw["longitudinal_bond_channels"]
 
     @staticmethod
     def _so_flag(info_mode):
@@ -2856,9 +2857,9 @@ class FLEX(RPA):
 
     def _validate_phase_b_interactions(self):
         """Interaction admissibility shared by flex_hartree_fock and the
-        bond gate (spec 2.2 / 4.1 step 6): off-site Exchange and PairHop are
-        refused, and every off-site coefficient of every type (PairLift
-        included) must be real. Returns the pre-fold locality split."""
+        bond gate (spec 2.2 / 4.1 step 6). Off-site Exchange and PairHop
+        require the bond channels. In spin-free FLEX every off-site
+        coefficient must be real. Returns the pre-fold locality split."""
         from hwave.solver import bond_channels
         from hwave.solver.offsite import split_locality
         g = ("[mode.param] longitudinal_bond_channels=true (FLEX)"
