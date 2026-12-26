@@ -239,7 +239,26 @@ class TestSigmaSplitCLI(unittest.TestCase):
                                       np.load(self._out("sub_ok.npz"))["sigma_static"])
         with self.assertLogs("hwave_sigma_split", level="WARNING") as cm:
             self.assertEqual(run(0.0, "sub_old.npz", {}), 0)
-        self.assertIn("no UHFk lattice metadata", " ".join(cm.output))
+        self.assertIn("SubShape = [2, 1, 1]", " ".join(cm.output))
+        # Without metadata, the arrays identify the sublattice.
+        with self.assertLogs("hwave_sigma_split", level="ERROR") as cm:
+            self.assertEqual(run(0.5, "sub_old_bad.npz", {}), 1)
+        self.assertIn("no sublattice", cm.output[0])
+        so_full = so_full.reshape(-1, nd, nd)
+        good = np.asarray(full).reshape(-1, nd, nd)
+        nan = np.array(good)
+        nan[0, -1, -1] = np.nan
+        for i, (prim, mat, old, error) in enumerate((
+                (inter, so_full, {}, "spin-orbital mode"),
+                (tab, nan, {}, "non-finite"), (tab, nan, meta, "non-finite"),
+                (tab, good[:-1], {}, "does not fit"),
+                (tab, good[:-1], meta, "does not match expected"))):
+            np.savez(path, trans_mod=prim, trans_mod_sublattice=mat, **old)
+            with self.subTest(i=i), self.assertLogs("hwave_sigma_split", level="ERROR") as cm:
+                self.assertEqual(_run([
+                    f.total, self._out("sub_old_err.npz"), "--uhfk-trans-mod", path,
+                    "--bare-transfer", os.path.join(_IN2, "transfer.dat")]), 1)
+            self.assertIn(error, cm.output[0])
 
     def test_marker_admissibility(self):
         f = self.f

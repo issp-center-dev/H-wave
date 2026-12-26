@@ -501,4 +501,5 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
 
   **Description :**
   This parameter specifies the name of the file to store the one-body term involving the approximated two-body interaction term by UHF method. The output may be used as an initial configuration of the RPA calculation by specifying it in the parameter ``file.input.trans_mod``.
+  With a ``SubShape``, the file also carries the matrix of the sublattice (``trans_mod_sublattice``) and the settings of the run (``uhfk_cellshape``, ``uhfk_subshape`` and ``uhfk_spin_orbital``), which RPA uses to keep an order inside the sublattice.
   If it is not set, no output will be generated.

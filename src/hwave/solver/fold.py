@@ -14,6 +14,8 @@ import logging
 
 import numpy as np
 
+from . import spin_orbital
+
 logger = logging.getLogger("qlms").getChild("fold")
 
 
@@ -320,30 +322,23 @@ PRIMITIVE_VIEW_RTOL = 1e-3
 PRIMITIVE_VIEW_ATOL = 1e-12
 
 
-def check_primitive_view(primitive, full, *, cellshape, subshape, norb_orig,
-                         ns, hamiltonian, label, log=logger, remedy=None):
-    """Check that the original-lattice view of a sublattice array keeps the
-    full matrix, by folding it back onto the source sublattice.
+def primitive_view_error(primitive, full, *, cellshape, subshape, norb_orig,
+                         ns, hamiltonian):
+    """Largest difference between ``full`` and the refolded ``primitive``,
+    and the limit below which :func:`check_primitive_view` accepts it.
 
-    The arrays are ``(vol, ns*norb, ns*norb)`` in the layouts of
-    :func:`fold_layout`. A difference above ``PRIMITIVE_VIEW_RTOL`` times
-    the scale (an ordered state) or a non-finite one is refused, a smaller
-    one is a warning, and round-off is only logged. The scale is 1 for a
-    Green function. For a Hamiltonian it is the largest element after
-    removing the mean on-site energy, so that a common band shift cannot
-    hide a staggered field. ``PRIMITIVE_VIEW_ATOL`` is only for a band of
-    zero width, where the scale itself is round-off. ``remedy`` ends the
-    messages (default: run with the SubShape of the UHFk run).
+    The limit is ``PRIMITIVE_VIEW_RTOL`` times a scale: 1 for a Green
+    function, and for a Hamiltonian the largest element after removing the
+    mean on-site energy, so that a common band shift cannot hide a staggered
+    field. ``PRIMITIVE_VIEW_ATOL`` is only for a band of zero width, where
+    the scale itself is round-off.
     """
-    if remedy is None:
-        remedy = "To keep it, set [mode.param] SubShape = {}, as in the UHFk run.".format(
-            [int(b) for b in subshape])
+    nvol = int(np.prod(cellshape)) // int(np.prod(subshape))
     refolded = fold_layout(
         primitive.reshape(-1, ns, norb_orig, ns, norb_orig),
         cellshape=cellshape, subshape=subshape, norb_orig=norb_orig, ns=ns,
         hamiltonian=hamiltonian)
-    if not (np.all(np.isfinite(full)) and np.all(np.isfinite(primitive))):
-        raise ValueError("{}: the array has non-finite elements".format(label))
+    full = full.reshape(nvol, ns * refolded.shape[2], -1)
     error = np.max(np.abs(refolded.reshape(full.shape) - full))
     scale = 1.0
     if hamiltonian:
@@ -351,11 +346,108 @@ def check_primitive_view(primitive, full, *, cellshape, subshape, norb_orig,
         rest = np.array(full)
         rest[0] -= np.trace(full[0]) / nd * np.eye(nd)
         scale = np.max(np.abs(rest))
-    if error > max(PRIMITIVE_VIEW_RTOL * scale, PRIMITIVE_VIEW_ATOL):
+    return error, max(PRIMITIVE_VIEW_RTOL * scale, PRIMITIVE_VIEW_ATOL)
+
+
+def find_source_subshapes(primitive, full, *, cellshape, nd, ns, layouts):
+    """The sublattices whose array ``full`` gives ``primitive`` exactly.
+
+    ``nd`` is the matrix dimension on the original lattice, spin included,
+    ``ns`` the number of spin blocks, and ``layouts`` the ``hamiltonian``
+    flags of :func:`unfold_layout` to try. Returns the matching
+    ``(subshape, hamiltonian)`` pairs. The list is empty also when the array
+    sizes fit no sublattice.
+    """
+    cellshape = tuple(int(n) for n in cellshape)
+    cellvol = int(np.prod(cellshape))
+    nvol = full.shape[0] if full.ndim else 0
+    if nvol < 1 or cellvol % nvol or primitive.size != cellvol * nd ** 2:
+        return []
+    subvol = cellvol // nvol
+    if full.size != nvol * (nd * subvol) ** 2:
+        return []
+    norb = nd // ns
+    source = full.reshape(nvol, ns, norb * subvol, ns, norb * subvol)
+    divisors = [[b for b in range(1, n + 1) if n % b == 0] for n in cellshape]
+    return [(sub, h) for sub in itertools.product(*divisors)
+            if int(np.prod(sub)) == subvol
+            for h in layouts
+            if np.array_equal(primitive.ravel(), unfold_layout(
+                source, cellshape=cellshape, subshape=sub, norb_orig=norb, ns=ns,
+                hamiltonian=h).ravel())]
+
+
+LEGACY_ADVICE = "Write the file again with the current UHFk and the same SubShape."
+
+
+def legacy_source_subshape(primitive, full, *, cellshape, nd, so, layouts, member,
+                           label):
+    """The SubShapes that can have written a UHFk file without lattice
+    metadata.
+
+    UHFk derives the primitive array from the full one, which identifies the
+    SubShape. If more than one fits, the file is refused, unless the state is
+    symmetric for all of them: then they all describe the same matrix. ``so``
+    is the spin-orbital mode of the reader; a file of the other mode is
+    refused when the arrays show it.
+    """
+    ns = 1 if so else 2
+    found = find_source_subshapes(primitive, full, cellshape=cellshape, nd=nd, ns=ns,
+                                  layouts=layouts)
+    # An array without spin axes may come from the other spin mode. A file
+    # that fits both is accepted only if the two index orders agree.
+    if full.ndim != 5 and find_source_subshapes(
+            primitive, full, cellshape=cellshape, nd=nd, ns=3 - ns, layouts=layouts):
+        if not (found and np.array_equal(
+                full, spin_orbital.interleaved_to_spinblock(full, full.shape[-1] // 2))):
+            raise ValueError("{}: no UHFk lattice metadata, and {} {} the other "
+                             "spin-orbital mode. {}".format(
+                                 label, member, "also fits" if found else "fits only",
+                                 LEGACY_ADVICE))
+    if not found:
+        raise ValueError("{}: no UHFk lattice metadata, and {} (shape {}) does not fit the "
+                         "primitive array (shape {}) with CellShape {} for any SubShape. {}"
+                         .format(label, member, full.shape, primitive.shape,
+                                 [int(n) for n in cellshape], LEGACY_ADVICE))
+    subshapes = sorted({b for b, _ in found})
+    if len(subshapes) > 1:
+        for b, hamiltonian in found:
+            error, limit = primitive_view_error(
+                primitive, full, cellshape=cellshape, subshape=b, norb_orig=nd // ns,
+                ns=ns, hamiltonian=hamiltonian)
+            if error > limit:
+                raise ValueError("{}: no UHFk lattice metadata, and {} fits more than one "
+                                 "SubShape: {}. {}".format(
+                                     label, member, [list(c) for c in subshapes],
+                                     LEGACY_ADVICE))
+    return subshapes
+
+
+def check_primitive_view(primitive, full, *, cellshape, subshape, norb_orig,
+                         ns, hamiltonian, label, log=logger, remedy=None):
+    """Check that the original-lattice view of a sublattice array keeps the
+    full matrix, by folding it back onto the source sublattice.
+
+    The arrays are ``(vol, ns*norb, ns*norb)`` in the layouts of
+    :func:`fold_layout`. A difference above the limit of
+    :func:`primitive_view_error` (an ordered state) or a non-finite one is
+    refused, a smaller one is a warning, and round-off is only logged.
+    ``remedy`` ends the messages (default: run with the SubShape of the UHFk
+    run).
+    """
+    if remedy is None:
+        remedy = "To keep it, set [mode.param] SubShape = {}, as in the UHFk run.".format(
+            [int(b) for b in subshape])
+    if not (np.all(np.isfinite(full)) and np.all(np.isfinite(primitive))):
+        raise ValueError("{}: the array has non-finite elements".format(label))
+    error, limit = primitive_view_error(
+        primitive, full, cellshape=cellshape, subshape=subshape,
+        norb_orig=norb_orig, ns=ns, hamiltonian=hamiltonian)
+    if error > limit:
         raise ValueError(
             "{}: the original-lattice array loses the order of the sublattice "
-            "array (max difference {:.3g}, scale {:.3g}). {}"
-            .format(label, error, scale, remedy))
+            "array (max difference {:.3g}, limit {:.3g}). {}"
+            .format(label, error, limit, remedy))
     if error <= 8 * np.finfo(float).eps * np.max(np.abs(full)):
         if error:
             log.info("%s: refolding differs by up to %g (round-off).", label, error)

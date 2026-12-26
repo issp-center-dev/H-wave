@@ -427,12 +427,14 @@ class TestSublatticeMeanField(unittest.TestCase):
             self.assertLess(_max_diff(info["trans_mod"], expected), TOL)
             self.assertLess(_max_diff(r._calc_trans_mod(G), expected), TOL)
 
-            # Legacy files do not encode the source SubShape. A primitive
-            # reader can only use the original view, with an explicit warning.
-            primitive = _rpa(fin, SUB_CELL, so=True)
-            with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
-                primitive.read_init(files)
-            self.assertIn("without checking translation symmetry", " ".join(msgs.output))
+            # The primitive array identifies the source SubShape, so another
+            # cell cannot silently drop the order.
+            for target in ((1, 1, 1), (1, 2, 1), (2, 2, 1)):
+                other = _rpa(fin, SUB_CELL, target, so=True)
+                for key in ("green_init", "trans_mod"):
+                    with self.subTest(target=target, key=key), \
+                            self.assertRaisesRegex(ValueError, "SubShape"):
+                        other.read_init({"path_to_input": d, key: files[key]})
 
     def test_changing_subshape_requires_translation_symmetry(self):
         with tempfile.TemporaryDirectory() as d:
@@ -492,6 +494,14 @@ class TestSublatticeMeanField(unittest.TestCase):
             save(1e15, 0.5)
             with self.assertRaisesRegex(ValueError, "SubShape"):
                 r._read_trans_mod(path)
+            # A band of zero width: the scale itself is round-off.
+            hopping, bare = bare, np.zeros_like(bare)
+            save(1.0, 1e-15)
+            r._read_trans_mod(path)
+            save(1.0, 1e-9)
+            with self.assertRaisesRegex(ValueError, "SubShape"):
+                r._read_trans_mod(path)
+            bare = hopping
             # Round-off is not a warning.
             save(0.0, 1e-16)
             with self.assertLogs(sol_rpa.logger, level="INFO") as msgs:
@@ -546,8 +556,8 @@ class TestSublatticeMeanField(unittest.TestCase):
                     r.read_init({"path_to_input": d, key: files[key]})
 
     def test_legacy_members_of_another_volume(self):
-        # Without lattice metadata, a member that cannot belong to the
-        # current SubShape is ignored and the primitive array is refolded.
+        # Without lattice metadata, the source SubShape is identified from the
+        # arrays, and a symmetric state is refolded onto the current one.
         with tempfile.TemporaryDirectory() as d:
             fin = _model(d, ALL_TYPES)
             u = _uhfk(fin, SUB_CELL, (2, 1, 1))
@@ -562,7 +572,7 @@ class TestSublatticeMeanField(unittest.TestCase):
             r = _rpa(fin, SUB_CELL, (2, 2, 1))
             with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
                 info = r.read_init(files)
-            self.assertIn("without checking translation symmetry", " ".join(msgs.output))
+            self.assertIn("SubShape = [2, 1, 1]", " ".join(msgs.output))
             np.testing.assert_array_equal(info["green_init"], r._reshape_green(G).reshape(
                 r.lattice.nvol, r.nd, r.nd))
             self.assertLess(_max_diff(info["trans_mod"],
@@ -588,7 +598,7 @@ class TestSublatticeMeanField(unittest.TestCase):
                 r = _rpa(fin, SUB_CELL, (1, 2, 1), so=so)
                 with self.assertLogs(sol_rpa.logger, level="WARNING") as msgs:
                     info = r.read_init(files)
-                self.assertIn("without checking translation symmetry", " ".join(msgs.output))
+                self.assertIn("SubShape = [2, 1, 1]", " ".join(msgs.output))
                 np.testing.assert_array_equal(info["green_init"], r._reshape_green(G).reshape(
                     r.lattice.nvol, r.nd, r.nd))
                 self.assertLess(_max_diff(info["trans_mod"],
@@ -677,16 +687,82 @@ class TestSublatticeMeanField(unittest.TestCase):
                     G = spin_orbital.spinblock_to_interleaved(G, 4)
                 u.Green = G.reshape(u.nvol, ns, u.nd // ns, ns, u.nd // ns)
                 files = _write_uhfk_files(u, d)
-                r = _rpa(fins[not so], SUB_CELL, (2, 1, 1), so=not so)
-                for key, read in (("green_init", r._read_green),
-                                  ("trans_mod", r._read_trans_mod)):
+                for key in ("green_init", "trans_mod"):
                     path = os.path.join(d, files[key])
                     with np.load(path) as data:
                         old = {k: data[k] for k in data.files if not k.startswith("uhfk_")}
                     np.savez(path, **old)
-                    with self.subTest(so=so, key=key), \
-                            self.assertRaisesRegex(ValueError, "spin-orbital mode"):
-                        read(path)
+                    for target in ((2, 1, 1), (1, 1, 1), (2, 2, 1)):
+                        r = _rpa(fins[not so], SUB_CELL, target, so=not so)
+                        with self.subTest(so=so, key=key, target=target), \
+                                self.assertRaisesRegex(ValueError, "spin-orbital mode"):
+                            r.read_init({"path_to_input": d, key: files[key]})
+
+    def test_legacy_band_that_fits_both_spin_modes(self):
+        # Decoupled in-cell sites: the arrays do not show the index order.
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, {})
+            path = os.path.join(d, "tm.npz")
+            r = _rpa(fin, SUB_CELL, (2, 1, 1))
+            for levels, accepted in (([0.5, 0.5], True), ([0.0, 0.5], False)):
+                full = np.zeros((r.lattice.nvol, 8, 8), dtype=complex)
+                full[0] = np.diag(np.tile(levels, 4))
+                primitive = np.zeros((r.lattice.cellvol, 4, 4), dtype=complex)
+                primitive[0] = np.diag(np.tile(levels, 2))
+                np.savez(path, trans_mod=primitive, trans_mod_sublattice=full,
+                         momentum_convention="e_plus_ikR")
+                with self.subTest(levels=levels):
+                    if accepted:
+                        np.testing.assert_allclose(
+                            r._read_trans_mod(path),
+                            np.broadcast_to(full[0], full.shape), rtol=0, atol=TOL)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "also fits"):
+                            r._read_trans_mod(path)
+
+    def test_legacy_full_member_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, ALL_TYPES)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            G = _green(SUB_CELL, 2, "mixing")
+            u.Green = u._reshape_green(G.reshape(-1, 2, 2, 2, 2))
+            files = _write_uhfk_files(u, d)
+            for key, name in (("green_init", "green"), ("trans_mod", "trans_mod")):
+                path = os.path.join(d, files[key])
+                with np.load(path) as data:
+                    good = {k: data[k] for k in data.files if not k.startswith("uhfk_")}
+                r = _rpa(fin, SUB_CELL, (2, 1, 1))
+                np.savez(path, **{k: v for k, v in good.items() if k != name})
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "neither"):
+                    r._read_uhfk_matrix(path, name)
+                np.savez(path, **{**good, name: good[name][:-1]})
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "does not fit"):
+                    r._read_uhfk_matrix(path, name)
+
+    def test_legacy_converged_symmetric_state_that_fits_two_subshapes(self):
+        # Residual asymmetry of the SCF, invisible in the primitive array.
+        with tempfile.TemporaryDirectory() as d:
+            fin = _model(d, {}, norb=1)
+            u = _uhfk(fin, SUB_CELL, (2, 1, 1))
+            path = os.path.join(d, "tm.npz")
+            u.Green = np.zeros((u.nvol, 2, u.norb, 2, u.norb), dtype=complex)
+            u._make_ham()
+            for second, accepted in ((1.0 + 1e-9, True), (1.1, False)):
+                u.ham[...] = np.diag([1.0, second, 1.0, second])
+                u.ham[:, 0, 0] += 0.3
+                u.ham[:, 1, 1] += 0.3
+                u._save_trans_mod(path)
+                with np.load(path) as data:
+                    old = {k: data[k] for k in data.files if not k.startswith("uhfk_")}
+                np.savez(path, **old)
+                for sub in ((1, 2, 1), (2, 1, 1), (1, 1, 1)):
+                    r = _rpa(fin, SUB_CELL, sub)
+                    with self.subTest(second=second, sub=sub):
+                        if accepted:
+                            r._read_trans_mod(path)
+                        else:
+                            with self.assertRaisesRegex(ValueError, "more than one SubShape"):
+                                r._read_trans_mod(path)
 
     def test_primitive_green_needs_the_fold_marker(self):
         # Older files put the within-cell offset on the other orbital.

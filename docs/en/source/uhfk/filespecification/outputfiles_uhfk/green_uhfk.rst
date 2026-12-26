@@ -31,8 +31,9 @@ In this case the file also carries the key ``green_convention`` with the value
 so that it can be folded back unambiguously (e.g. when reused as RPA ``green_init``).
 The keys ``uhfk_cellshape``, ``uhfk_subshape`` and ``uhfk_spin_orbital`` record the
 ``CellShape``, ``SubShape`` and ``enable_spin_orbital`` of the run. RPA uses them to read
-``green_sublattice`` directly when its settings are the same, and reads ``green`` when its
-``SubShape`` differs.
+``green_sublattice`` directly when its settings are the same. When its ``SubShape`` differs,
+RPA reads ``green``, and only if the state keeps the translation symmetry of the original
+lattice. A different ``CellShape`` or ``enable_spin_orbital`` is refused.
 
 The following code is an example for reading the data from the output file.
 

@@ -290,14 +290,22 @@ def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
     if "trans_mod_sublattice" not in data and not markers:
         return tab_r
     label = "--uhfk-trans-mod {}".format(trans_mod_file)
-    if not markers:
-        log.warning("%s: no UHFk lattice metadata. Using trans_mod without checking "
-                    "translation symmetry.", label)
-        return tab_r
     if "trans_mod_sublattice" not in data:
-        raise ValueError("{}: incomplete UHFk lattice metadata".format(label))
-    sub, so = _fold.read_uhfk_lattice(data, cellshape=cell_shape, label=label)
+        raise ValueError("{}: missing UHFk member trans_mod_sublattice".format(label))
     full = np.asarray(data["trans_mod_sublattice"], dtype=np.complex128)
+    if markers:
+        sub, so = _fold.read_uhfk_lattice(data, cellshape=cell_shape, label=label)
+    else:
+        for name, array in (("trans_mod_sublattice", full), ("trans_mod", tab_r)):
+            if not np.all(np.isfinite(array)):
+                raise ValueError("{}: {} has non-finite elements".format(label, name))
+        # Such a file is read in spin-major order, as without a sublattice.
+        so = False
+        sub = _fold.legacy_source_subshape(
+            tab_r, full, cellshape=cell_shape, nd=tab_r.shape[-1], so=so, layouts=(True,),
+            member="trans_mod_sublattice", label=label)[0]
+        log.warning("%s: no UHFk lattice metadata. The arrays fit SubShape = %s without "
+                    "spin-orbital mode.", label, list(sub))
     subvol = int(np.prod(sub))
     nd = tab_r.shape[-1]
     expected = (tab_r.shape[0] // subvol, nd * subvol, nd * subvol)
@@ -316,8 +324,9 @@ def _check_trans_mod_sublattice(data, tab_r, trans_mod_file, cell_shape, log):
 
 def _static_from_uhfk_trans_mod(trans_mod_file, transfer_file, cell_shape, norb, log):
     """Delta H = H_mod(k) - H0_bare(k) from a native UHFk ``trans_mod``
-    archive (real-space, spin-major ``(nvol, 2 norb, 2 norb)``), with the
-    solver's own Fourier convention (``RPA._read_trans_mod``)."""
+    archive (real-space ``(nvol, 2 norb, 2 norb)``, spin-major unless its
+    lattice metadata records the spin-orbital mode), with the solver's own Fourier convention
+    (``RPA._read_trans_mod``)."""
     data = np.load(trans_mod_file)
     if "trans_mod" not in data:
         raise ValueError("--uhfk-trans-mod {}: no 'trans_mod' member".format(trans_mod_file))

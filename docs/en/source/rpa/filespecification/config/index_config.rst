@@ -1629,14 +1629,19 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
      warning. A weak order below this limit is also dropped; keep the
      UHFk ``SubShape`` to retain it.
 
-     For older files with a sublattice array but no lattice metadata, RPA
-     warns that it cannot verify the settings. Check them before reuse.
-     When the array does not belong to the current ``SubShape`` (including a
-     run without a sublattice), RPA uses the primitive array, which can
-     lose the order. RPA rejects a file whose sublattice array fits more than
-     one ``SubShape`` with different results, and one written in the other
-     spin mode when the arrays show it. Write such a file again with the
+     Older files have a sublattice array but no lattice metadata. RPA then
+     finds the ``SubShape`` for which the sublattice array gives the primitive
+     array, assuming the current ``CellShape`` and ``enable_spin_orbital``,
+     reports it in a warning, and applies the same check of the order. RPA
+     rejects the file when no ``SubShape`` fits, when more than one fits and
+     the state is not symmetric for all of them, when the arrays do not
+     exclude the other spin mode and the two index orders differ, or when
+     the primitive array is missing. Write such a file again with the
      current UHFk, which records the settings.
+
+     Here a ``SubShape`` means a sublattice with more than one cell. This
+     includes a ``SubShape`` that is omitted, because it then defaults to
+     ``CellShape``.
 
      The ``green_convention = "green_slot_first"`` marker is required when
      the primitive ``green`` is read and either the UHFk run or the RPA run
