@@ -430,7 +430,7 @@ def equal_time_density(green_kw, heff_eig, mu, beta, shape, *, sym_tol=1e-8):
     T = 1.0 / beta
     iw = 1j * (2 * np.arange(nmat) + 1 - nmat) * np.pi / beta
     D_ref, G_ref = _reference_parts(heff_eig, mu, beta, iw)
-    D = D_ref + T * (G[0] - G_ref).sum(axis=0)
+    D = D_ref + T * _reference_difference(G[0], G_ref).sum(axis=0)
     return _density_result(D, shape, sym_tol, "equal_time_density")
 
 
@@ -475,10 +475,45 @@ def equal_time_density_ir(green_ir, ax_fermi, heff_eig, mu, beta, shape, *,
         raise ValueError("equal_time_density_ir: prod(shape) != nvol")
     iw = 1j * np.asarray(ax_fermi.freq_n, dtype=np.float64) * (np.pi / beta)
     D_ref, G_ref = _reference_parts(heff_eig, mu, beta, iw)
-    dG = np.moveaxis(G[0] - G_ref, 0, -1)                        # (nvol, n, n, n_freq)
+    dG = np.moveaxis(_reference_difference(G[0], G_ref), 0, -1)  # (nvol, n, n, n_freq)
     dG_beta = ax_fermi.fit_from_freq(dG) @ np.asarray(ax_fermi.u_beta_minus)
     D = D_ref - dG_beta
     return _density_result(D, shape, sym_tol, "equal_time_density_ir")
+
+
+def _reference_difference(green, reference):
+    """Use the private reference for G - G_ref, leaving the caller's G untouched."""
+    # Preserve NumPy's type promotion for higher-precision input.
+    out = reference if np.can_cast(green.dtype, reference.dtype) else None
+    return np.subtract(green, reference, out=out)
+
+
+# Each (frequency, k, band) tile holds at most this many entries
+# (64 KiB for complex128) or a single band vector, whichever is larger.
+_REFERENCE_BLOCK = 4096
+
+
+def _reference_sum(u, uc, weights, out):
+    """Write U diag(weights) U^dag for a tile of frequencies and k points.
+
+    One output row at a time keeps only (w,k,j) weighted eigenvectors.
+    The two contractions avoid the large three-operand iterator buffers
+    of NumPy 1.26 (#354).
+    """
+    n = u.shape[1]
+    for a in range(n):
+        weighted = np.einsum('kj,wkj->wkj', u[:, a], weights)
+        if n <= 2:
+            # Preserve the exact einsum arithmetic of the one- and
+            # two-band FLEX reference calculations.
+            for b in range(n):
+                np.einsum('wkj,kj->wk', weighted, uc[:, b], out=out[:, :, a, b])
+        else:
+            # One (w,j) @ (j,b) product per k. Swap views so the
+            # frequency-major output is filled in place.
+            np.matmul(weighted.swapaxes(0, 1), uc.swapaxes(1, 2),
+                      out=out[:, :, a, :].swapaxes(0, 1))
+        del weighted
 
 
 def _reference_parts(heff_eig, mu, beta, iw):
@@ -488,9 +523,25 @@ def _reference_parts(heff_eig, mu, beta, iw):
     e, U = heff_eig
     T = 1.0 / beta
     f = masked_fermi(T, mu, e)                                   # (nvol, n)
-    D_ref = np.einsum('kaj,kj,kbj->kab', U, f, U.conj())         # sum_j U_aj f_j conj(U_bj)
-    inv = 1.0 / (iw[:, None, None] + mu - e[None, :, :])         # (nw, nvol, n)
-    G_ref = np.einsum('kaj,wkj,kbj->wkab', U, inv, U.conj())     # (nw, nvol, n, n)
+    nvol, n = e.shape
+    z = iw + mu
+    D_ref = np.empty((nvol, n, n), dtype=np.result_type(U, f))
+    G_ref = np.empty((len(iw), nvol, n, n), dtype=np.result_type(U, e, z))
+
+    # Bound both the (k,a,j) conjugate and each (w,k,j) work array.
+    nk = max(1, min(nvol, _REFERENCE_BLOCK // (n * n)))
+    nw = max(1, _REFERENCE_BLOCK // (nk * n))
+    for k in range(0, nvol, nk):
+        ks = slice(k, k + nk)
+        u = U[ks]
+        uc = u.conj()
+        _reference_sum(u, uc, f[None, ks], D_ref[None, ks])
+        for w in range(0, len(iw), nw):
+            ws = slice(w, w + nw)
+            inv = z[ws, None, None] - e[ks]
+            np.divide(1.0, inv, out=inv)
+            _reference_sum(u, uc, inv, G_ref[ws, ks])
+            del inv
     return D_ref, G_ref
 
 
