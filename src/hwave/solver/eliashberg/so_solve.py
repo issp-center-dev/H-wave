@@ -16,7 +16,7 @@ from hwave.solver import backend
 from hwave.solver.eliashberg.config import _validate_spectral_shift
 from hwave.solver.eliashberg.band import _build_hamiltonian_k
 from hwave.solver.eliashberg.kernel import _green_sc_to_canonical
-from hwave.solver.eliashberg.eigen import _operator_is_exactly_zero, _order_by_seed_overlap, _order_eigenpairs, _reverse_k_and_orbital, _normalize_spectral_shift, _solve_leading, _SIGMA_SHIFT_IGNORED
+from hwave.solver.eliashberg.eigen import _operator_is_null, _order_by_seed_overlap, _order_eigenpairs, _reverse_k_and_orbital, _normalize_spectral_shift, _solve_leading, _SIGMA_SHIFT_IGNORED
 
 logger = logging.getLogger("hwave_sc")
 
@@ -765,7 +765,8 @@ def _so_solve_eigenvalue(A, basis, num_eigenvalues, method, sigma_shift=None,
     ``info_out`` (dict, optional) receives ``selection``: the criterion that
     produced the eigenpairs (``"dense-LR"`` on the dense branch,
     ``"null-operator"`` for an exactly zero operator, else
-    ``_solve_leading``'s ``"LM"`` / ``"LR"`` / ``"LR_retry"``)."""
+    ``_solve_leading``'s ``"LM"`` / ``"LR"`` / ``"LR_retry"`` /
+    ``"dense-LR"`` / ``"not-converged"``)."""
     if method != "arnoldi":
         raise ValueError(
             "[mode] enable_spin_orbital = true supports only "
@@ -1159,7 +1160,7 @@ def _so_solve_sectors(sector_ops, num_eigenvalues, method, *, gap_shape,
     ``k = num_eigenvalues`` and ``dim`` its antisymmetric dimension:
 
     * ``dim = 0``: ``"empty"``, no pairs, certified;
-    * an exactly zero reduced operator (:func:`_operator_is_exactly_zero`):
+    * an exactly zero reduced operator (:func:`_operator_is_null`):
       ``"null-operator"``, ``min(k, dim)`` eigenvalues 0 with the first
       reduced unit vectors as gaps (lifted, unit 2-norm), certified;
     * ``dim <= max(2k + 1, 20)``: dense diagonalization (``"dense-LR"``);
@@ -1223,7 +1224,7 @@ def _so_solve_sectors(sector_ops, num_eigenvalues, method, *, gap_shape,
             continue
         red = basis.reduce(op.operator, adjoint=bool(op.has_adjoint))
         n_ret = min(k, dim)
-        if _operator_is_exactly_zero(red, dim):
+        if _operator_is_null(red, dim):
             gaps = _so_lifted_unit_gaps(basis, n_ret, gap_shape)
             for i in range(n_ret):
                 cands.append((0j, rank, i, gaps[i], p))
@@ -1361,7 +1362,7 @@ def _so_iterate_sectors(sector_ops, sigma_init, *, gap_shape, max_iter, alpha,
             leaders.append(IterationLeader(p, "empty", float("nan"), None, 0))
             continue
         red = basis.reduce(op.operator)
-        if _operator_is_exactly_zero(red, dim):
+        if _operator_is_null(red, dim):
             gap = _so_lifted_unit_gaps(basis, 1, gap_shape)[0]
             leaders.append(IterationLeader(p, "null", 0.0, gap, 0))
             continue

@@ -713,9 +713,12 @@ Arnoldi固有値解析は複数の固有値を検出します。
   どちらの場合も、またシフトを明示した求解の前にも、シフト前の演算子そのものを調べます。
   独立な乱数ベクトルの像がすべて厳密にゼロであること、さらに次元 2000 以下では行列の
   すべての列がゼロであることを確認します。厳密にゼロの演算子に対して、静的・スピン軌道・
-  射影した動的の各ソルバーは次元によらず全ての固有値を 0 として収束扱いで報告し、
-  選択基準は\ ``"null-operator"``\ となります（射影した動的実行では
-  ``"LR_projected"``\ のままで、\ ``# eigenvalue listing``\ の行にその旨を記します）。
+  射影した動的の各固有値ソルバーは、要求したチャネルに状態がある限り、次元によらず全ての
+  固有値を 0 として収束扱いで報告します。選択基準は\ ``"null-operator"``\ となります
+  （射影した動的実行では\ ``"LR_projected"``\ のままで、\ ``# eigenvalue listing``\ の行に
+  その旨を記します。ボンドチャネルを使わない静的なスピン軌道計算はこの表示を出力しません）。
+  べき乗反復（\ ``solver_mode = "iteration"``\ ）は、このようなカーネルでは開始できず、
+  \ ``eigen_converged = false``\ とともに\ ``NaN``\ を報告します。
   射影しない動的実行では、このようなカーネルに対して\ ``NaN``\ ・
   ``eigen_converged = false``\ ・\ ``"not-converged"``\ を報告します。
   \ ``seed_eigenvector``\ を指定した shift-invert の計算は仮のベクトルではブランチを
@@ -4658,7 +4661,8 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
   :math:`4 \times 2`\ の表）、\ ``pauli_leakage``\ 、\ ``chi0q_mode``\ 、flex モードでは
   ``flex_vertex_backward_error_max``\ 。その後に\ ``# eigenvalue_selection: LM``
   （\ ``spectral_shift``\ では\ ``LR``\ 、べき乗反復では\ ``iteration``\ 、下で述べる場合は
-  ``LR_retry``\ 。\ ``seed_eigenvector``\ は開始ベクトルにすぎず、この表示を変えません。
+  ``LR_retry``\ と\ ``dense-LR``\ 、厳密にゼロのカーネルでは\ ``null-operator``\ 、求解に
+  失敗したときは\ ``not-converged``\ 。\ ``seed_eigenvector``\ は開始ベクトルにすぎず、この表示を変えません。
   以前の版ではシード付きの実行の表示に\ ``_seed_overlap``\ が付いていました）、主要固有値、
   表が続きます。列の並びは
   非スピン軌道の動的ソルバーの表と互換で、どちらも match の列は5列目です
@@ -4738,7 +4742,8 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
 ``eigenvalue.dat``\ に\ ``eigenvalue_selection: LR_retry``\ と注記を書きます。
 余分な求解を避けるには\ ``spectral_shift = "auto"``\ を自分で指定してください。
 ``num_eigenvalues``\ が反対称空間の次元マイナス1に達すると縮約演算子を密行列として
-対角化し、実部最大の固有値を残します（\ ``eigenvalue_selection: dense-LR``\ ）。
+対角化し、実部最大の固有値を残します（\ ``eigenvalue_selection: dense-LR``\ 、その行列が厳密に
+ゼロなら\ ``null-operator``\ ）。
 べき乗反復は\ :ref:`sc_eigen_convergence`\ に従います（\ ``eigenvalue.dat``\ と
 ``gap_dynamic.npz``\ の\ ``eigen_converged``\ ）。
 

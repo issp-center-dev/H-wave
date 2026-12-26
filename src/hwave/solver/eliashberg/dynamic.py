@@ -392,12 +392,15 @@ def _project_seed_combined_dynamic(phi0, pairing_type):
 
 
 def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
-                                           *, ir_axis=None, nmat=None):
+                                           *, ir_axis=None, nmat=None,
+                                           null_operator=False):
     """Put channel-dominated eigenpairs first, preserving solver order.
 
     The first match in a largest-real listing is the channel leader. A
     short listing with no match cannot certify one, even if some states
-    have the right combined parity (issue #404).
+    have the right combined parity (issue #404). ``null_operator``: the
+    kernel is exactly zero, so more eigenvalues would not help and the
+    caller reports the missing match itself.
     """
     def matches(i):
         gap = vecs[:, i].reshape(gap_shape)
@@ -409,9 +412,11 @@ def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
 
     match = np.array([matches(i) for i in range(len(vals))], dtype=bool)
     if not np.any(match):
-        logger.warning(
-            "No dynamic eigenpair passed the requested '%s' channel match. "
-            "Increase num_eigenvalues or check pairing_type.", pairing_type)
+        if not null_operator:
+            logger.warning(
+                "No dynamic eigenpair passed the requested '%s' channel "
+                "match. Increase num_eigenvalues or check pairing_type.",
+                pairing_type)
         return vals, vecs, match, "none"
     idx = np.concatenate([np.flatnonzero(match), np.flatnonzero(~match)])
     return vals[idx], vecs[:, idx], match[idx], "channel"
@@ -2608,7 +2613,9 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     the requested even-frequency channel match
     (``sector_selection = "none"``, ``eigenvalue_selection =
     "not-converged"``), with ``gap_w`` a computed eigenvector not certified
-    for the channel. None of these ``gap_w`` is the channel's eigenvector.
+    for the channel; this includes an exactly zero kernel whose channel has
+    no states or whose run tracks a seed. None of these ``gap_w`` is the
+    channel's eigenvector.
     A converged iteration reports the SIGNED Rayleigh eigenvalue of its
     iterate. Without an ``[eliashberg] spectral_shift`` the iteration runs
     with ``spectral_shift = "auto"`` (``"none"`` keeps it unshifted).
@@ -2938,7 +2945,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 eigenvalues_all, vecs_all, eigenvalue_match, sector_selection = \
                     _reorder_eigenpairs_by_parity_dynamic(
                         eigenvalues_all, vecs_all, gap_shape, pairing_type,
-                        ir_axis=axF if use_ir else None, nmat=nmat)
+                        ir_axis=axF if use_ir else None, nmat=nmat,
+                        null_operator=info.get("null_operator", False))
                 eigenvalue = eigenvalues_all[0]
                 sigma_flat = vecs_all[:, 0]
             # The criterion _solve_leading actually used (issue #202 review:
@@ -3102,9 +3110,13 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         eigen_converged = False
         if eigenvalue_selection == "null-operator":
             logger.warning(
-                "%s: the kernel is exactly zero. Arbitrary placeholder "
-                "vectors cannot certify a channel or track a branch "
-                "(NaN, eigen_converged = false).", logger_label)
+                "%s: the kernel is exactly zero, so its eigenvectors are "
+                "arbitrary placeholders: %s (NaN, eigen_converged = false).",
+                logger_label,
+                "the seed eigenvector has no branch to track" if seed_orders
+                else "none of them belongs to the '{}' channel, which may "
+                     "have no states on this k mesh and orbital set".format(
+                         pairing_type))
         else:
             logger.warning(
                 "%s: no computed eigenpair passed the '%s' channel match "
