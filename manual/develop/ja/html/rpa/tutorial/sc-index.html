@@ -269,7 +269,10 @@ Zeeman 磁場で偏極した状態は<code class="docutils literal notranslate">
 出力した RPA 計算と同じ <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>/ <code class="docutils literal notranslate"><span class="pre">green_init</span></code>/ <code class="docutils literal notranslate"><span class="pre">Extern</span></code>を
 指定してください。この場合、読み込む chi0q が元のバンドで計算されている
 ため、エルミート性からの <span class="math notranslate nohighlight">\(10^{-10}\)</span>を超えるずれは、エルミート部分に
-置き換えられず拒否されます。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>、
+置き換えられず拒否されます。スピン軌道モードを使わない場合、上下スピンのブロックを別々に持つ chi0q
+ファイルは、差の最大値が最大要素の<span class="math notranslate nohighlight">\(10^{-6}\)</span>倍以下ならスピン平均
+して用います。差がそれより大きい場合や、スピンを混合するバンドの chi0q は
+拒否されます。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>、
 <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>、および外部の<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>を指定した場合は、
 これらのキーは使われず、その旨の警告が出ます。感受率と Green 関数は
 FLEX 計算または<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>のファイルから読み込まれるためです。</p>

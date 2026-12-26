@@ -316,17 +316,37 @@ while <code class="docutils literal notranslate"><span class="pre">PairLift</spa
 from the connectivity of <strong>both</strong> the interaction matrix and the bare
 susceptibility.</p>
 <ol class="arabic simple">
-<li><p>Sum the absolute values of the interaction Hamiltonian over all k-points,
-and those of the bare susceptibility over momentum and frequency, to
-obtain a connectivity pattern matrix.</p></li>
-<li><p>Build an adjacency graph from non-zero off-diagonal entries (threshold: <span class="math notranslate nohighlight">\(10^{-12}\)</span>).</p></li>
+<li><p>For each pair of indices, check whether the interaction is nonzero at
+any momentum or the bare susceptibility is nonzero at any momentum and
+frequency.</p></li>
+<li><p>Join the indices if either direction has a nonzero entry. Even a small
+interaction can matter when the susceptibility is large, and vice versa.</p></li>
 <li><p>Find connected components via label propagation (union-find algorithm).</p></li>
 </ol>
 <p>If the matrix decomposes into <span class="math notranslate nohighlight">\(m\)</span> blocks of sizes <span class="math notranslate nohighlight">\(n_1, n_2, \ldots, n_m\)</span>,
 the computational cost of solving the RPA equation is reduced from
 <span class="math notranslate nohighlight">\(O(N^3)\)</span> to <span class="math notranslate nohighlight">\(O(n_1^3 + n_2^3 + \cdots + n_m^3)\)</span>,
 where <span class="math notranslate nohighlight">\(N = n_1 + n_2 + \cdots + n_m\)</span>.</p>
-<p>This optimization is applied automatically and is transparent to the user.</p>
+<p>The one-body Hamiltonian is split into orbital blocks by the same
+exact-zero rule before diagonalization. The spin structure of a band given
+with spin indices (<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>, <code class="docutils literal notranslate"><span class="pre">green_init</span></code> or a spin-resolved
+<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>) is judged on the scale of the temperature: the two spins are
+separated if no spin-mixing element exceeds <span class="math notranslate nohighlight">\(10^{-8}\,T\)</span>, and one spin
+block is used for both if the diagonal blocks also agree within
+<span class="math notranslate nohighlight">\(10^{-8}\,T\)</span>. The result therefore does not depend on a common energy
+offset of the band and the chemical potential, or on the energy unit. A larger
+spin dependence is kept, and <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> is then saved with its spin blocks. If
+it is still below <span class="math notranslate nohighlight">\(10^{-4}\,T\)</span>, a warning is printed, because it is
+probably the convergence residual of a UHFk run; converge that run further
+(larger <code class="docutils literal notranslate"><span class="pre">EPS</span></code>), or start it from a spin-symmetric state. FLEX without
+spin-orbital mode uses the same rule for a band from <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> or
+<code class="docutils literal notranslate"><span class="pre">green_init</span></code>; <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> accepts only a spin-independent
+one and <code class="docutils literal notranslate"><span class="pre">&quot;reduced&quot;</span></code> refuses a spin-mixing one. FLEX treats a spin-resolved
+<code class="docutils literal notranslate"><span class="pre">Transfer</span></code> as described with that input file. With
+<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>, <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> and <code class="docutils literal notranslate"><span class="pre">green_init</span></code> are only the
+starting point and are checked separately and more strictly. A
+<code class="docutils literal notranslate"><span class="pre">Transfer</span></code> without spin indices combined with an <code class="docutils literal notranslate"><span class="pre">Extern</span></code> field always
+keeps the two spins separate.</p>
 </section>
 <section id="transverse-susceptibility-ladder-diagram">
 <h2><span class="section-number">7.2.2. </span>Transverse susceptibility (ladder diagram)<a class="headerlink" href="#transverse-susceptibility-ladder-diagram" title="Link to this heading">¶</a></h2>

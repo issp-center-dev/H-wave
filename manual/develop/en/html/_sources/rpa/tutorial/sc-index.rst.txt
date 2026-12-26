@@ -230,7 +230,10 @@ This section controls the Eliashberg solver. Key parameters:
      give the same ``trans_mod`` / ``green_init`` / ``Extern`` as the RPA run
      that wrote the chi0q file; there any deviation from Hermiticity above
      :math:`10^{-10}` is refused instead of being replaced by the Hermitian
-     part, because the loaded chi0q was computed on the raw band. With
+     part, because the loaded chi0q was computed on the raw band. Without
+     spin-orbital mode, a chi0q file with separate up and down blocks is
+     spin-averaged if the largest difference is at most :math:`10^{-6}` of the largest element; a larger
+     difference, or a chi0q of a spin-mixing band, is refused. With
      ``chi0q_mode = "flex"``, with ``frequency = "dynamic"``, and with an
      external ``bond_green``, these keys are not used and a warning says so:
      the susceptibilities and the Green function come from the FLEX run or

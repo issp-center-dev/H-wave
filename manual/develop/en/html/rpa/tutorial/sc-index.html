@@ -274,7 +274,10 @@ convergence, start UHF from a spin-symmetric state, or raise
 give the same <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> / <code class="docutils literal notranslate"><span class="pre">green_init</span></code> / <code class="docutils literal notranslate"><span class="pre">Extern</span></code> as the RPA run
 that wrote the chi0q file; there any deviation from Hermiticity above
 <span class="math notranslate nohighlight">\(10^{-10}\)</span> is refused instead of being replaced by the Hermitian
-part, because the loaded chi0q was computed on the raw band. With
+part, because the loaded chi0q was computed on the raw band. Without
+spin-orbital mode, a chi0q file with separate up and down blocks is
+spin-averaged if the largest difference is at most <span class="math notranslate nohighlight">\(10^{-6}\)</span> of the largest element; a larger
+difference, or a chi0q of a spin-mixing band, is refused. With
 <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>, with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>, and with an
 external <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>, these keys are not used and a warning says so:
 the susceptibilities and the Green function come from the FLEX run or
