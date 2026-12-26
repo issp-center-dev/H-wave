@@ -709,7 +709,7 @@ class Interaction:
     so_context = None
     so_context_built_here = False
     #: whether the solver represents an off-site PairHop on its own bond
-    #: vertex (the spin-orbital bond FLEX), so that the discard WARNING of
+    #: vertex (bond-resolved FLEX), so that the discard WARNING of
     #: _make_ham_inter does not apply
     offsite_pairhop_represented = False
 
@@ -2225,8 +2225,7 @@ class RPA:
     def _offsite_pairhop_in_bond_vertex(self):
         """Whether an off-site PairHop is represented by the subclass's own
         bond vertex, so that the discard WARNING of :meth:`_make_ham_inter`
-        does not apply (``False`` here; the spin-orbital bond FLEX
-        overrides it)."""
+        does not apply (``False`` here; FLEX overrides it)."""
         return False
 
     def _bond_memory_cap_parsed_elsewhere(self):

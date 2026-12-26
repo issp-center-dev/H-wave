@@ -37,6 +37,11 @@ MANIFEST_NAME = "tsweep_manifest.json"
 # holds for every sweep that runs a dynamic solve, in-process pairing included.
 _MANIFEST_VERSION = 5
 _NON_DYNAMIC_MANIFEST_VERSION = 4
+# Version 6 only for dynamic shift-invert eigenvalue runs (#439). Even a
+# seeded sweep starts with an unseeded rung whose gap feeds the next one.
+# The number is taken: the next change of _MANIFEST_VERSION must skip to 7
+# (and raise this one above it), or it would accept these manifests.
+_SHIFT_INVERT_MANIFEST_VERSION = 6
 
 # Why each older manifest version cannot be resumed, for the refusal message.
 _MANIFEST_VERSION_CHANGES = {
@@ -46,6 +51,7 @@ _MANIFEST_VERSION_CHANGES = {
        "#392: a seeded arnoldi rung now reports the largest real part; the "
        "seed is only the start vector)",
     4: "the dynamic Eliashberg combined-parity selection fix (issue #404)",
+    5: "the unseeded dynamic shift-invert channel leader fix (issue #439)",
 }
 
 
@@ -823,17 +829,21 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # rung is ever reusable) and normal continuation would cold-start every rung.
     dynamic = run_eli and eliashberg_frequency(input_dict) == "dynamic"
     seed_gap_on = dynamic and cont.get("seed_gap", True)
-    version = (_MANIFEST_VERSION if dynamic or in_process_pairing(input_dict)
-               else _NON_DYNAMIC_MANIFEST_VERSION)
-    method = str(input_dict.get("eliashberg", {}).get("eigenvalue_method",
-                                                      "arnoldi"))
+    eli = input_dict.get("eliashberg", {})
+    method = str(eli.get("eigenvalue_method", "arnoldi")).lower()
+    version = _NON_DYNAMIC_MANIFEST_VERSION
+    if dynamic or in_process_pairing(input_dict):
+        version = _MANIFEST_VERSION
+        if (method.startswith("shift-invert-")
+                and str(eli.get("solver_mode", "eigenvalue")).lower() != "iteration"):
+            version = _SHIFT_INVERT_MANIFEST_VERSION
     if seed_gap_on and method.startswith("shift-invert"):
         # issue #392 review: with a shift-invert method the seed selects the
         # reported eigenpair, so lambda_vs_T.dat follows one branch
         logger.info(
-            "seed_gap with eigenvalue_method = %r: every rung after the first "
-            "reports the seed-tracked branch (the returned eigenpair that "
-            "overlaps the previous rung's gap most), not necessarily the "
+            "seed_gap with eigenvalue_method = %r: every rung seeded by "
+            "the preceding one reports the seed-tracked branch (the "
+            "returned eigenpair that overlaps the previous rung's gap most), not necessarily the "
             "largest real part; use eigenvalue_method = \"arnoldi\" for the "
             "largest real part.", method)
     out_dir = _abspath(base_dir, cont.get("output_dir", "tsweep"))

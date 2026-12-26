@@ -1514,6 +1514,33 @@ class TestInProcess(unittest.TestCase):
         return {"path_to_output": tmp, "chiq_s": "chiq_s", "chiq_c": "chiq_c", "green": "green",
                 "sigma": "sigma", "longitudinal_bond": "longitudinal_bond"}
 
+    def test_failed_solve_advice_fits_the_configured_method(self):
+        """spectral_shift is refused with a shift-invert method, so the
+        warning of a failed solve must not suggest it there."""
+        from scipy.sparse.linalg import ArpackNoConvergence
+        from hwave.solver.eliashberg import eigen as sc_eigen
+
+        def failing(A, k=6, **kw):
+            raise ArpackNoConvergence("no convergence", np.zeros(0),
+                                      np.zeros((A.shape[0], 0)))
+
+        for method, wanted, unwanted in (
+                ("shift-invert-gmres", "eigenvalue_method = \"arnoldi\"", "spectral_shift"),
+                ("arnoldi", "spectral_shift = \"auto\"", "eigenvalue_method")):
+            with self.subTest(method=method):
+                s, r = _flex({"longitudinal_bond_pairing": "singlet"})
+                s._install_pairing_controls({"eigenvalue_method": method})
+                gi = r.get_param("green")
+                with mock.patch.object(sc_eigen, "eigs", failing), \
+                        mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1), \
+                        self.assertLogs("qlms.solver.eliashberg_bond", level="WARNING") as cm:
+                    s.solve(gi, self.tmp)
+                self.assertFalse(gi["pairing_singlet_eigen_converged"])
+                text = [m for m in cm.output if "(the FLEX outputs are unaffected)" in m]
+                self.assertEqual(len(text), 1)
+                self.assertIn(wanted, text[0])
+                self.assertNotIn(unwanted, text[0])
+
     def test_triplet_requires_dominant_channel(self):
         """#404: the 0.0610 mode has only 4.3% triplet weight."""
         values = []

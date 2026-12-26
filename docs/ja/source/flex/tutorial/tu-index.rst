@@ -3943,14 +3943,17 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
    ``longitudinal_bond_channels = true``\ で静的に取り込めます。
    :ref:`rpa_longitudinal_bond`\ を参照。Hartree-Fock FLEX では自己無撞着に
    取り込まれます。:ref:`flex_bond_hf_tutorial`\ を参照）。
-   オフサイトの\ ``Exchange``\ と\ ``PairHop``\ は\ ``ValueError``\ と
-   なります。オフサイトの\ ``Exchange``\ には、:math:`q`\ に依存する
+   ボンド分解チャネルを使わない場合、オフサイトの\ ``Exchange``\ と
+   ``PairHop``\ は\ ``ValueError``\ となります。オフサイトの\ ``Exchange``\ には、
+   :math:`q`\ に依存する
    スピン・電荷頂点で表せる効果がありません（厳密対角化で確認済み）。
    その物理はスピン反転（transverse）型で、この spin-free 経路では計算されず、
    わずかに残る部分は bond 分解した頂点を必要とします。オフサイトの
-   ``PairHop``\ は局所対の形が存在しません。FLEX で計算する際はこれらの
-   項を相互作用ファイルから除いてください。RPA ソルバー用に用意した
-   相互作用（RPA はこれらを読み込みます）をそのまま流用することはできません。
+   ``PairHop``\ は局所対の形が存在しません。これらの実係数のオフサイト項を
+   spin-free FLEX に取り込むには、\ ``flex_hartree_fock = true``\ と
+   ``longitudinal_bond_channels = true``\ の両方を設定してください。
+   ボンド頂点にはオフサイトの\ ``PairHop``\ も含まれるため、該当する行を
+   破棄するという RPA の警告は出ません。
    オンサイトの\ ``Exchange``
    と\ ``PairHop``\ の非対角頂点は **保持されます**\ （本スキームの目的）が、
    ``PairLift``\ は粒子-正孔頂点に\ ``S=C=0``\ で寄与せず **無効（inert）** で、
@@ -4219,8 +4222,11 @@ Fe-As面を正方格子（1-Fe単位胞）上の\ :math:`d_{xz}`\ と
    ます。代わりに\ ``chi_orbital_layout == "pairs"``\ を調べてください。対処法:
 
    - ``[file.output] chi_full = true``\ とすれば6軸のファイルを書き出し続けます。
-     変わるのは書き出すファイルだけで、FLEX の計算そのもの（自己エネルギー、
-     グリーン関数、出力されるすべての結果）は同じです。
+     FLEX の反復計算とその結果（自己エネルギー、グリーン関数、画面に出力される
+     すべての結果）は同じです。書き出しのために全空間の感受率を再構成するので、
+     全空間の\ :math:`\chi_0`\ 1回分の計算と全サイズのメモリを要します。また、これらの
+     ファイルを読む動的な\ ``hwave_sc``\ の計算には、全レイアウト分のメモリが必要になります
+     （\ :ref:`sc_pair_space_archives`\ ）。
    - またはサンプルスクリプト ``plot_results.py`` と同様に
      ``hwave.results.read_spin_charge`` で読みます。どのレイアウトも扱えます。
    - アーカイブを直接扱う場合は、下のように ``pair_index`` を使って密度ブロック
