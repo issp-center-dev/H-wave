@@ -1275,21 +1275,21 @@ class TestLoadedChi0qSpinResidual(unittest.TestCase):
             _write_model(d, 1, inter=False)
             shape, ref = self._chi0q_and_lambda(d, "clean", _trans_mod_from_hr(h))
             self.assertEqual(shape, (NMAT, NX * NY) + (1,) * 4)
-            # below 1e-10 T (T = 0.1) the archive is spin-free; above it, but
-            # within hwave_sc's limit for the band, the spins are averaged
-            for name, split, mix, lead in (("noise", 7e-13, 7e-13, ()),
-                                           ("split", 5e-11, 0.0, (2,))):
+            # A spin dependence within hwave_sc's limit for the band (1e-10) is
+            # below 1e-8 T (T = 0.1) in RPA, so the archive is spin-free.
+            for name, split, mix in (("split", 7e-11, 0.0),
+                                     ("mixing", 0.0, 7e-11)):
                 with self.subTest(name=name):
                     hd = h.copy()
                     hd[0, 0, 0, 0] += split
                     got_shape, got = self._chi0q_and_lambda(
                         d, name, _trans_mod_from_hr(h, hd, np.array([[mix]])))
-                    self.assertEqual(got_shape, lead + shape)
+                    self.assertEqual(got_shape, shape)
                     self.assertAlmostEqual(got, ref, delta=1e-9)
 
     def test_random_start_uhfk_band(self):
         with tempfile.TemporaryDirectory() as d:
-            inter, tm_path = _run_random_uhfk(d, eps=14)
+            inter, tm_path = _run_random_uhfk(d, eps=12)
             tm = np.load(tm_path)["trans_mod"]
             residual = max(np.abs(tm[:, 0, 1]).max(),
                            np.abs(tm[:, 0, 0] - tm[:, 1, 1]).max())

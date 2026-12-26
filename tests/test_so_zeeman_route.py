@@ -451,9 +451,9 @@ class TestRPASpinScale(unittest.TestCase):
         from hwave.solver.rpa import RPA
         for T in (1.e-6, 1., 1.e6):
             for split, mix, mode, warns in (
-                    (1.e-11, 1.e-11, "spin-free", False),
-                    (1.e-9, 1.e-11, "spin-diag", True),
-                    (1.e-11, 1.e-9, "spinful", True),
+                    (0.9e-8, 0.9e-8, "spin-free", False),
+                    (1.1e-8, 0.9e-8, "spin-diag", True),
+                    (0.9e-8, 1.1e-8, "spinful", True),
                     (1.e-3, 0., "spin-diag", False),
                     (0., 1.e-3, "spinful", False)):
                 with self.subTest(T=T, split=split, mix=mix):
@@ -467,6 +467,19 @@ class TestRPASpinScale(unittest.TestCase):
                         r._calc_epsilon_k({"trans_mod": band[None]})
                     self.assertEqual(r.spin_mode, mode)
                     self.assertEqual(any("only weakly" in m for m in logs.output), warns)
+
+    def test_non_finite_band_is_refused(self):
+        from types import SimpleNamespace
+        from hwave.solver.rpa import RPA
+        r = RPA.__new__(RPA)
+        r.lattice = SimpleNamespace(nvol=2)
+        r.ham_info = SimpleNamespace(ham_extern_q=None)
+        r.ns, r.norb, r.T = 2, 1, 1.
+        for s, t in np.ndindex(2, 2):
+            band = np.zeros((2, 2, 2), complex)
+            band[1, s, t] = np.nan
+            with self.subTest(s=s, t=t), self.assertRaisesRegex(ValueError, "non-finite"):
+                r._calc_epsilon_k({"trans_mod": band})
 
     def test_change_of_energy_units_preserves_spin_mixing(self):
         # At T=1e-9 the off-diagonal field falls below allclose's atol.

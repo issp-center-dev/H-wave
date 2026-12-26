@@ -342,17 +342,25 @@ the computational cost of solving the RPA equation is reduced from
 where :math:`N = n_1 + n_2 + \cdots + n_m`.
 
 The one-body Hamiltonian is split into orbital blocks by the same
-exact-zero rule before diagonalization. Its spin structure is judged on the
-scale of the temperature: RPA separates the two spins if no spin-mixing
-element exceeds :math:`10^{-10}\,T`, and uses one spin block for both if the
-diagonal blocks also agree within :math:`10^{-10}\,T`. The result therefore
-does not depend on a common energy offset of the band and the chemical
-potential, or on the energy unit. A larger spin dependence is kept, and
-``chi0q`` and ``chiq`` are then saved with spin indices. If it is still below
-:math:`10^{-4}\,T`, RPA prints a warning, because it is probably the
-convergence residual of a UHFk run whose band is read with ``trans_mod`` or
-``green_init``; converge that run further, or start it from a spin-symmetric
-state.
+exact-zero rule before diagonalization. The spin structure of a band given
+with spin indices (``trans_mod``, ``green_init`` or a spin-resolved
+``Transfer``) is judged on the scale of the temperature: the two spins are
+separated if no spin-mixing element exceeds :math:`10^{-8}\,T`, and one spin
+block is used for both if the diagonal blocks also agree within
+:math:`10^{-8}\,T`. The result therefore does not depend on a common energy
+offset of the band and the chemical potential, or on the energy unit. A larger
+spin dependence is kept, and ``chi0q`` is then saved with its spin blocks. If
+it is still below :math:`10^{-4}\,T`, a warning is printed, because it is
+probably the convergence residual of a UHFk run; converge that run further
+(larger ``EPS``), or start it from a spin-symmetric state. FLEX without
+spin-orbital mode uses the same rule for a band from ``trans_mod`` or
+``green_init``; ``calc_scheme = "general"`` accepts only a spin-independent
+one and ``"reduced"`` refuses a spin-mixing one. FLEX treats a spin-resolved
+``Transfer`` as described with that input file. With
+``flex_hartree_fock = true``, ``trans_mod`` and ``green_init`` are only the
+starting point and are checked separately and more strictly. A
+``Transfer`` without spin indices combined with an ``Extern`` field always
+keeps the two spins separate.
 
 
 Transverse susceptibility (ladder diagram)

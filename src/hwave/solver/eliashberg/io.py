@@ -583,6 +583,14 @@ def _require_vertex_in_pair_space(sc_matrices, ps, where):
 #: archive are averaged into the spin-free bubble of a non-spin-orbital run
 _CHI0Q_SPIN_RTOL = 1.0e-6
 
+_CHI0Q_SPIN_REMEDY = (
+    "If the spin dependence is a residual of a UHFk run, converge that run "
+    "further (larger EPS) or start it from a spin-symmetric state, and run RPA "
+    "again; or use chi0q_mode = 'calc', which accepts a band spin-independent "
+    "within [eliashberg] spin_free_tol. A state polarized by a Zeeman field "
+    "needs a spin-orbital input ([mode] enable_spin_orbital = true) with "
+    "chi0q_mode = 'calc' or 'flex'.")
+
 
 def _spin_average_chi0q(chi0q, file_name):
     """The spin-free chi0q of a spin-diagonal archive (leading spin axis),
@@ -594,10 +602,8 @@ def _spin_average_chi0q(chi0q, file_name):
             "chi0q file '{}' holds a different bubble for each spin (largest "
             "difference {:.3e}, largest element {:.3e}): the RPA run that "
             "wrote it had a spin-dependent band. hwave_sc without spin-orbital "
-            "mode needs a spin-independent chi0q. Converge the UHFk run "
-            "behind it to a spin-independent state, or treat a spin-polarized "
-            "state with [mode] enable_spin_orbital = true.".format(
-                file_name, diff, scale))
+            "mode needs a spin-independent chi0q. {}".format(
+                file_name, diff, scale, _CHI0Q_SPIN_REMEDY))
     logger.info("chi0q file '{}': averaging the two spins (largest difference "
                 "{:.3e}, largest element {:.3e})".format(file_name, diff, scale))
     return 0.5 * (chi0q[0] + chi0q[1])
@@ -784,12 +790,13 @@ def _load_chi0q(input_dict, norb=None, so_run=None):
                 and tuple(chi0q.shape[1:])
                 == (nv,) + (2 * no,) * (chi0q.ndim - 2)):
             raise ValueError(
-                "chi0q file '{}': shape {} runs over {} spin-orbitals: the "
-                "band of the RPA run that wrote it mixes the two spins. "
+                "chi0q file '{}': shape {} runs over {} orbitals, twice the "
+                "norb = {} of this run. Either the band of the RPA run that "
+                "wrote it mixes the two spins, or the file comes from a "
+                "reduced FLEX run or from a system with more orbitals. "
                 "hwave_sc without spin-orbital mode needs a spin-independent "
-                "chi0q over {} orbitals. Converge the UHFk run behind it to a "
-                "spin-independent state, or use [mode] enable_spin_orbital = "
-                "true.".format(file_name, chi0q.shape, 2 * no, no))
+                "chi0q over norb orbitals. {}".format(
+                    file_name, chi0q.shape, 2 * no, no, _CHI0Q_SPIN_REMEDY))
         else:
             raise ValueError(
                 "chi0q file '{}': shape {} matches no supported layout "
@@ -2843,7 +2850,10 @@ def _convert_chi0q_to_ref_format(chi0q, norb, Nx, Ny, Nz):
         chi0q_3d = chi0q.reshape(nf, Nx, Ny, Nz, norb, norb)
         chi0q_ref = chi0q_3d.transpose(4, 5, 1, 2, 3, 0)
     elif chi0q.ndim == 6:
-        if chi0q.shape[0] == norb and chi0q.shape[1] == norb:
+        # same order as _load_chi0q: a raw array with nmat == nvol == norb
+        # also starts with (norb, norb)
+        raw = chi0q.shape[1:] == (Nx * Ny * Nz,) + (norb,) * 4
+        if not raw and chi0q.shape[0] == norb and chi0q.shape[1] == norb:
             # Already in ref format (norb, norb, Nx, Ny, Nz, nmat)
             chi0q_ref = chi0q
         else:

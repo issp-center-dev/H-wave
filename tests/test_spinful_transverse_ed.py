@@ -901,7 +901,7 @@ class TestGateS0ExtractionAdjudication(unittest.TestCase):
 # which the SAME fixture reaches automatically at eps == 0.0 EXACTLY --
 # every declared hopping amplitude and on-site energy below is spin-
 # INDEPENDENT, so with no spin-mixing term at all `RPA._init_wavevec`'s own
-# auto-detector (rpa.py, "H is spin-free" / "H is spin-diagnoal" /
+# auto-detector (rpa.py, "H is spin-free" / "H is spin-diagonal" /
 # "H is spinful" branch) lands on "spin-free", never "spin-diag", for
 # t_so == 0 here specifically).
 # ---------------------------------------------------------------------------
