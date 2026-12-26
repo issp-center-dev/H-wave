@@ -40,6 +40,7 @@ from hwave.solver.eliashberg.config import (
     _check_nonbond_offsite,
     _validate_bond_green_nmat,
     _coerce_run_beta,
+    _unconverged_advice,
     _coerce_g2_tail,
     _resolve_spin_orbital_flag,
     canonicalize_shape_keys,
@@ -1795,10 +1796,12 @@ def main():
     if isinstance(lam, float) and np.isnan(lam):
         # the outputs are written (lambda = NaN, eigen_converged = false);
         # a script or job chain must still see that no eigenvalue exists
+        eli_param = input_dict.get("eliashberg", {})
         logger.error(
             "The Eliashberg eigen-solver did not converge: no leading "
             "eigenvalue was obtained (written as NaN with eigen_converged = "
-            "false). Use [eliashberg] solver_mode = \"eigenvalue\" or "
-            "spectral_shift = \"auto\". Exit status %d.",
+            "false). %s. Exit status %d.",
+            _unconverged_advice(eli_param.get("solver_mode", DEFAULT_SOLVER_MODE),
+                                eli_param.get("eigenvalue_method", "arnoldi")),
             EXIT_EIGEN_NOT_CONVERGED)
         sys.exit(EXIT_EIGEN_NOT_CONVERGED)
