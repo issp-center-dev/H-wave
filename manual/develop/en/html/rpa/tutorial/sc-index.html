@@ -286,10 +286,11 @@ interaction built exactly as UHFk builds its mean-field Hamiltonian
 that a UHFk run with <code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> (the default) writes for the
 same solution define the same band. For a UHFk solution obtained with
 <code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">false</span></code>, use its <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> (a Hartree-only band):
-<code class="docutils literal notranslate"><span class="pre">green_init</span></code> would add the Fock term. For a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> UHFk state
-that breaks the translation symmetry of the original lattice, neither
-the saved <code class="docutils literal notranslate"><span class="pre">green</span></code> nor the saved <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> reproduces the converged
-band when read back (issue #294). (Before issue #278 the <code class="docutils literal notranslate"><span class="pre">green_init</span></code>
+<code class="docutils literal notranslate"><span class="pre">green_init</span></code> would add the Fock term.
+To preserve order that breaks primitive-cell translation symmetry,
+keep UHFk’s <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> and <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>
+settings. Both inputs then use the full sublattice matrices (issue #294).
+(Before issue #278 the <code class="docutils literal notranslate"><span class="pre">green_init</span></code>
 band left out the Fock term, and <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> warned when a
 Fock-carrying interaction was present.)</p>
 </div>

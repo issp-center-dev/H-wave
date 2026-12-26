@@ -1219,12 +1219,54 @@ IR 基底にフィットさせた際の、成分ごとの相対残差の拒否�
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">trans_mod</span></code></p>
 <p><strong>形式 :</strong> str型</p>
-<p><strong>説明 :</strong> UHF法で近似した相互作用項を含む一体項を RPA の初期値として利用します。UHFk の<code class="docutils literal notranslate"><span class="pre">file.output.rpa</span></code>に指定した出力ファイルのファイル名を指定します。</p>
+<p><strong>説明 :</strong> UHF法で近似した相互作用項を含む一体項を RPA の初期値として利用します。UHFk の<code class="docutils literal notranslate"><span class="pre">file.output.rpa</span></code>に指定した出力ファイルのファイル名を指定します。UHFk で<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を使った場合は、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>の注を参照してください。</p>
 <p>Eliashberg ソルバー<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、同じバンドを<span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>、化学ポテンシャル、ペアリング核の Green 関数に用います。スピンに依存しない組み立て後のバンド（エネルギーの単位で絶対許容誤差<span class="math notranslate nohighlight">\(10^{-10}\)</span>。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">spin_free_tol</span></code>で変更でき、その範囲内のバンドはスピン平均されます。ただしスピン平均は<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>自身が<span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>を計算する場合、すなわち<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>またはボンド経路に限られ、<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>ではスピン平均は行われません）のみに対応し、スピンに依存するバンドは拒否します（issue #88）。外部の<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>を指定した場合、このバンドは Green 関数には使われません。<code class="docutils literal notranslate"><span class="pre">green_init</span></code>からバンドを作る場合や<code class="docutils literal notranslate"><span class="pre">Extern</span></code>場を含む場合も同様です。スピン軌道モード（<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>）では、このバンドは引き続き、<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>のファイルに記録されたバンドとの照合と、相互作用の行とあわせて入力が<span class="math notranslate nohighlight">\(S_z\)</span>を保存するかどうかの判定に使われます。Eliashberg チュートリアルの<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>の注を参照してください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">green_init</span></code></p>
 <p><strong>形式 :</strong> str型</p>
-<p><strong>説明 :</strong> RPA の初期値として与える Green 関数を格納したファイルの名前を指定します。UHFk の<code class="docutils literal notranslate"><span class="pre">green</span></code>の出力ファイル形式に対応しています。<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>が指定されている場合、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>は使われません。一体バンドは<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>のバンドに Green 関数の Hartree-Fock 平均場（すべての相互作用の Hartree 項と Fock 項。UHFk が<code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>で平均場ハミルトニアンを作るのと同じ方法で組み立てます）を加えたもので、<code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>（既定値）の UHFk 計算が同じ解に対して出力する<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>のバンドと一致します（<a class="reference internal" href="../../tutorial/sc-index.html#sc-mean-field-band-note"><span class="std std-ref">Eliashberg チュートリアルの平均場バンドの注</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">false</span></code>で得た UHFk 解には、その<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>（Hartree 項のみのバンド）を使ってください。<code class="docutils literal notranslate"><span class="pre">green_init</span></code>では Fock 項が加わります。元の格子の並進対称性を破る<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>の UHFk 状態では、保存された<code class="docutils literal notranslate"><span class="pre">green</span></code>も<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>も、読み戻したときに収束したバンドを再現しません（issue #294）。issue #278 より前は Fock 項が含まれていませんでした。</p>
+<p><strong>説明 :</strong> RPA の初期値として与える Green 関数を格納したファイルの名前を指定します。UHFk の<code class="docutils literal notranslate"><span class="pre">green</span></code>の出力ファイル形式に対応しています。<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>が指定されている場合、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>は使われません。一体バンドは<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>のバンドに Green 関数の Hartree-Fock 平均場（すべての相互作用の Hartree 項と Fock 項。UHFk が<code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>で平均場ハミルトニアンを作るのと同じ方法で組み立てます）を加えたもので、<code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>（既定値）の UHFk 計算が同じ解に対して出力する<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>のバンドと一致します（<a class="reference internal" href="../../tutorial/sc-index.html#sc-mean-field-band-note"><span class="std std-ref">Eliashberg チュートリアルの平均場バンドの注</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">false</span></code>で得た UHFk 解には、その<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>（Hartree 項のみのバンド）を使ってください。<code class="docutils literal notranslate"><span class="pre">green_init</span></code>では Fock 項が加わります。issue #278 より前は Fock 項が含まれていませんでした。</p>
+<div class="admonition note">
+<p class="admonition-title">注釈</p>
+<p><code class="docutils literal notranslate"><span class="pre">green_init</span></code>と<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>のどちらを使う場合も、
+<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>、<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を UHFk と
+同じ設定にしてください。RPA は<code class="docutils literal notranslate"><span class="pre">green_sublattice</span></code>または
+<code class="docutils literal notranslate"><span class="pre">trans_mod_sublattice</span></code>を直接読み込み、元の単位胞の配列では
+表せない交替磁化などの秩序を保持します（issue #294）。</p>
+<p>UHFk は副格子を用いた場合、これらの設定を<code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>、
+<code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code>、<code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code>としてファイルに記録します。
+RPA は格子サイズまたはスピン軌道モードが異なる入力を拒否します。
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を変更する場合、元の単位胞の配列を UHFk の副格子に
+再度折りたたんで全行列要素を照合します。差の最大値が行列の
+スケールの<span class="math notranslate nohighlight">\(10^{-3}\)</span>を超える入力（秩序状態）は拒否します。
+スケールは、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>では 1、<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>では平均の
+オンサイトエネルギーを除いた実空間の行列要素の最大値です。これより
+小さい差（収束した対称な状態に<code class="docutils literal notranslate"><span class="pre">EPS</span></code>程度で残る非対称性など）は、
+警告を出したうえで無視します。この上限より弱い秩序も失われるため、
+保持したい場合は UHFk と同じ<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を使ってください。</p>
+<p>旧形式のファイルには、副格子の配列があっても格子情報がありません。この場合 RPA は、
+現在の<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を仮定し、副格子の配列から
+元の単位胞の配列が得られる<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を探して警告に表示し、秩序について
+同じ照合を行います。複数の<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>が当てはまる場合は、そのすべてを表示し、
+元の単位胞の配列を読み込みます（<code class="docutils literal notranslate"><span class="pre">green</span></code>の場合は、後述の<code class="docutils literal notranslate"><span class="pre">green_convention</span></code>が
+必要です）。次の場合はファイルを拒否します。</p>
+<ul class="simple">
+<li><p>当てはまる<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>がない。</p></li>
+<li><p>複数の<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>が当てはまり、そのいずれかに対して状態が上記の上限を超えて
+非対称である。</p></li>
+<li><p>配列が<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>のもう一方の設定にも当てはまり、スピンブロックの
+添字順とスピン軌道モードの添字順とで行列が異なる。</p></li>
+<li><p>元の単位胞の配列がない。</p></li>
+</ul>
+<p>その場合は、設定を記録する現在の UHFk で書き直してください。</p>
+<p>ここでの<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>は、二つ以上の単位胞を含む副格子を指します。
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を省略した場合は<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と同じ値になるため、これに含まれます。</p>
+<p><code class="docutils literal notranslate"><span class="pre">green_convention</span> <span class="pre">=</span> <span class="pre">&quot;green_slot_first&quot;</span></code>は、UHFk と RPA の少なくとも一方が
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を使い、元の単位胞の<code class="docutils literal notranslate"><span class="pre">green</span></code>を読み込む場合と、副格子を用いた
+スピン軌道モードの<code class="docutils literal notranslate"><span class="pre">green_init</span></code>に必要です。これがないファイルは、
+副格子内の位置が逆の軌道添字に付いている可能性があるため拒否します。
+UHFk がこの印を書くのは<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を使った計算だけなので、副格子を使う
+RPA では、同じ<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>で現在の UHFk を実行してください。</p>
+</div>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma_init</span></code></p>
 <p><strong>形式 :</strong> str型（FLEXモードのみ）</p>

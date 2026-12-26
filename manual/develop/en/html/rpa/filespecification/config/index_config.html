@@ -1513,14 +1513,62 @@ general FLEX run on the same-site pair space
 <p><strong>Type :</strong>
 String</p>
 <p><strong>Description :</strong>
-This parameter specifies the filename of the initial configuration exported from UHFk by the parameter <code class="docutils literal notranslate"><span class="pre">file.output.rpa</span></code>. It contains the one-body interaction term involving the approximated two-body interaction terms via UHF method.</p>
+This parameter specifies the filename of the initial configuration exported from UHFk by the parameter <code class="docutils literal notranslate"><span class="pre">file.output.rpa</span></code>. It contains the one-body interaction term involving the approximated two-body interaction terms via UHF method. For a UHFk run with a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>, see the note under <code class="docutils literal notranslate"><span class="pre">green_init</span></code>.</p>
 <p>The Eliashberg solver <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> uses the same band for <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>, the chemical potential and the Green function of the pairing kernel. It accepts only a spin-independent assembled band (absolute tolerance <span class="math notranslate nohighlight">\(10^{-10}\)</span> in energy units, adjustable with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">spin_free_tol</span></code>, in which case a band within that tolerance is spin-averaged, but only when <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> computes <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span> itself, i.e. with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> or on the bond path; with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> no spin averaging is applied) and refuses a spin-dependent one (issue #88). With an external <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> the band is not used for the Green function. The same rules apply when the band is built from <code class="docutils literal notranslate"><span class="pre">green_init</span></code> or includes an <code class="docutils literal notranslate"><span class="pre">Extern</span></code> field. In spin-orbital mode (<a class="reference internal" href="../../tutorial/sc-index.html#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>) the band is still compared with the band recorded in the <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> file, and it decides, with the interaction rows, whether the input conserves <span class="math notranslate nohighlight">\(S_z\)</span>. See the <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> notes in the Eliashberg tutorial.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">green_init</span></code></p>
 <p><strong>Type :</strong>
 String</p>
 <p><strong>Description :</strong>
-This parameter specifies the filename of the initial Green’s function for RPA calculation. The file format corresponds to the output file of <code class="docutils literal notranslate"><span class="pre">green</span></code> of UHFk. When <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> is specified, <code class="docutils literal notranslate"><span class="pre">green_init</span></code> is not used. The one-body band is the <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> band plus the Hartree-Fock mean field of the Green function (Hartree and Fock terms of every interaction, built as UHFk builds its mean-field Hamiltonian with <code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>), so it equals the band of the <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> that a UHFk run with <code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> (the default) writes for the same solution (see <a class="reference internal" href="../../tutorial/sc-index.html#sc-mean-field-band-note"><span class="std std-ref">the mean-field band note of the Eliashberg tutorial</span></a>). For a UHFk solution obtained with <code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">false</span></code>, use its <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> (a Hartree-only band); <code class="docutils literal notranslate"><span class="pre">green_init</span></code> would add the Fock term. For a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> UHFk state that breaks the translation symmetry of the original lattice, neither the saved <code class="docutils literal notranslate"><span class="pre">green</span></code> nor the saved <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> reproduces the converged band when read back (issue #294). Before issue #278 the Fock term was left out.</p>
+This parameter specifies the filename of the initial Green’s function for RPA calculation. The file format corresponds to the output file of <code class="docutils literal notranslate"><span class="pre">green</span></code> of UHFk. When <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> is specified, <code class="docutils literal notranslate"><span class="pre">green_init</span></code> is not used. The one-body band is the <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> band plus the Hartree-Fock mean field of the Green function (Hartree and Fock terms of every interaction, built as UHFk builds its mean-field Hamiltonian with <code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>), so it equals the band of the <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> that a UHFk run with <code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> (the default) writes for the same solution (see <a class="reference internal" href="../../tutorial/sc-index.html#sc-mean-field-band-note"><span class="std std-ref">the mean-field band note of the Eliashberg tutorial</span></a>). For a UHFk solution obtained with <code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">false</span></code>, use its <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> (a Hartree-only band); <code class="docutils literal notranslate"><span class="pre">green_init</span></code> would add the Fock term. Before issue #278 the Fock term was left out.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>For both <code class="docutils literal notranslate"><span class="pre">green_init</span></code> and <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>, use the same <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>,
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> and <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> as UHFk. RPA then reads
+<code class="docutils literal notranslate"><span class="pre">green_sublattice</span></code> or <code class="docutils literal notranslate"><span class="pre">trans_mod_sublattice</span></code> directly, preserving
+order such as staggered magnetization that the primitive-cell array
+cannot represent (issue #294).</p>
+<p>UHFk sublattice files record these settings as <code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>,
+<code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code> and <code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code>. RPA rejects a different
+cell or spin mode. A different <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> requires the primitive
+array to reproduce the full matrix when folded back to the source
+cell. RPA rejects the file when the largest difference exceeds
+<span class="math notranslate nohighlight">\(10^{-3}\)</span> of the scale of the matrix (an ordered state). The
+scale is 1 for <code class="docutils literal notranslate"><span class="pre">green_init</span></code>; for <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> it is the largest
+matrix element in real space after removing the mean on-site energy.
+A smaller difference, such as the asymmetry that a converged
+symmetric state keeps at the level of <code class="docutils literal notranslate"><span class="pre">EPS</span></code>, is dropped with a
+warning. A weak order below this limit is also dropped; keep the
+UHFk <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> to retain it.</p>
+<p>Older files have a sublattice array but no lattice metadata. RPA then
+finds the <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> for which the sublattice array gives the primitive
+array, assuming the current <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> and <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>,
+reports it in a warning, and applies the same check of the order. If
+more than one <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> fits, RPA lists them all and reads the
+primitive array, which for <code class="docutils literal notranslate"><span class="pre">green</span></code> requires the <code class="docutils literal notranslate"><span class="pre">green_convention</span></code>
+marker described below. RPA rejects the file in these cases:</p>
+<ul class="simple">
+<li><p>no <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> fits;</p></li>
+<li><p>more than one fits, and the state is not symmetric for all of them
+within the limit above;</p></li>
+<li><p>the arrays also fit the other setting of <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>, and
+the spin-block order and the spin-orbital order of the indices give
+different matrices;</p></li>
+<li><p>the primitive array is missing.</p></li>
+</ul>
+<p>Write such a file again with the current UHFk, which records the
+settings.</p>
+<p>Here a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> means a sublattice with more than one cell. This
+includes a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> that is omitted, because it then defaults to
+<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">green_convention</span> <span class="pre">=</span> <span class="pre">&quot;green_slot_first&quot;</span></code> marker is required when
+the primitive <code class="docutils literal notranslate"><span class="pre">green</span></code> is read and either the UHFk run or the RPA run
+has a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>, and for any spin-orbital <code class="docutils literal notranslate"><span class="pre">green_init</span></code> on a
+sublattice. Without it the within-cell offsets may be on the other
+orbital, and RPA rejects the file. UHFk writes the marker only when it
+runs with a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>: for an RPA run on a sublattice, run the
+current UHFk with the same <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>.</p>
+</div>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sigma_init</span></code></p>
 <p><strong>Type :</strong>

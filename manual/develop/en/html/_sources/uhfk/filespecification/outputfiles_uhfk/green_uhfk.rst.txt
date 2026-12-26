@@ -29,6 +29,11 @@ The indices of the data are regarded as those of the sublattice.
 In this case the file also carries the key ``green_convention`` with the value
 ``green_slot_first``, which records the fold-sign convention of the ``green`` key
 so that it can be folded back unambiguously (e.g. when reused as RPA ``green_init``).
+The keys ``uhfk_cellshape``, ``uhfk_subshape`` and ``uhfk_spin_orbital`` record the
+``CellShape``, ``SubShape`` and ``enable_spin_orbital`` of the run. RPA uses them to read
+``green_sublattice`` directly when its settings are the same. When its ``SubShape`` differs,
+RPA reads ``green``, and only if the state keeps the translation symmetry of the original
+lattice within :math:`10^{-3}`. A different ``CellShape`` or ``enable_spin_orbital`` is refused.
 
 The following code is an example for reading the data from the output file.
 

@@ -959,7 +959,8 @@ GPU（<code class="docutils literal notranslate"><span class="pre">gpu</span> <s
 UHFk 解から始まり、Hartree-Fock 項が二重に数えられることはありません。この使い方に
 変換ツールは不要です。UHFk 解は常磁性（<code class="docutils literal notranslate"><span class="pre">2Sz</span> <span class="pre">=</span> <span class="pre">0</span></code>、等しいスピンブロック、スピン混合なし）
 である必要があります。磁気秩序のある<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>は拒否されます（Hartree-Fock FLEX は
-スピンフリーのため）。</p>
+スピンフリーのため）。<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を使った UHFk 計算の<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>は、元の格子の
+並進対称性も保っている必要があります。</p>
 <p><em>以前の計算から再開する。</em> <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>で出力された<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>は
 分割成分を含み、そのまま新しい計算の初期値になります（<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">sigma_init</span></code>。
 <code class="docutils literal notranslate"><span class="pre">flex_sigma_hermitian_projection</span></code>の射影のみが適用され、収束したアーカイブは丸め誤差の
@@ -979,7 +980,15 @@ hwave_sigma_split total.npz seed.npz --uhfk-trans-mod trans_mod.npz --bare-trans
 </div>
 <p>最後の形式は、UHFk の<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>アーカイブと計算の裸の Transfer 入力から静的補正を
 作ります（アーカイブをソルバーの規約で Fourier 変換し、裸の移動積分を引き、スピンフリーの
-ブロックに縮約します）。<code class="docutils literal notranslate"><span class="pre">--force</span></code>で既存の出力を上書きします。</p>
+ブロックに縮約します）。<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を使った UHFk 計算の<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>は、状態が元の格子の
+並進対称性を、（平均のオンサイトエネルギーを除いた）実空間の行列要素の最大値の<span class="math notranslate nohighlight">\(10^{-3}\)</span>を
+超えて破っている場合は拒否されます。それより小さい非対称性は警告を出したうえで無視します。
+格子情報（<code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>、<code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code>、<code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code>）の
+記録がない旧版の副格子ファイル（<code class="docutils literal notranslate"><span class="pre">trans_mod_sublattice</span></code>を含むもの）では、
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を使わない計算と仮定して配列から<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を求め、対称性を
+確認する前に警告として表示します。複数当てはまる場合は、そのすべてに対して状態が対称である
+必要があります。拒否された旧版のファイルは、現在の UHFk で書き直してください。
+<code class="docutils literal notranslate"><span class="pre">--force</span></code>で既存の出力を上書きします。</p>
 <p>変換ツールはまず全自己エネルギーを
 <span class="math notranslate nohighlight">\([\Sigma(\mathbf{k}, i\omega_n) + \Sigma(\mathbf{k}, -i\omega_n)^\dagger]/2\)</span>
 に対称化し、除去した相対偏差

@@ -280,10 +280,10 @@ Fock 項を UHFk が平均場ハミルトニアンを作るのと同じ方法
 <code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>（既定値）の UHFk 計算が同じ解に対して出力する
 <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>は同じバンドを与えます。<code class="docutils literal notranslate"><span class="pre">flag_fock</span> <span class="pre">=</span> <span class="pre">false</span></code>で得た
 UHFk 解には、その<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>（Hartree 項のみのバンド）を使って
-ください。<code class="docutils literal notranslate"><span class="pre">green_init</span></code>では Fock 項が加わります。元の格子の並進対称性を
-破る<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>の UHFk 状態では、保存された<code class="docutils literal notranslate"><span class="pre">green</span></code>も
-<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>も、読み戻したときに収束したバンドを再現しません
-（issue #294）。
+ください。<code class="docutils literal notranslate"><span class="pre">green_init</span></code>では Fock 項が加わります。
+元の単位胞の並進対称性を破る秩序を保つには、<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>、
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を UHFk と同じ設定に
+してください。どちらの入力でも副格子の行列全体を使用します（issue #294）。
 （issue #278 より前は<code class="docutils literal notranslate"><span class="pre">green_init</span></code>のバンドに Fock 項が含まれず、
 Fock 項をもつ相互作用があると<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が警告を出していました）。</p>
 </div>

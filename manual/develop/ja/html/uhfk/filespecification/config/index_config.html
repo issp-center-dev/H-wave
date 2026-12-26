@@ -351,7 +351,7 @@ UHFr の出力<code class="docutils literal notranslate"><span class="pre">green
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">rpa</span></code></p>
 <p><strong>形式 :</strong> str型</p>
-<p><strong>説明 :</strong> UHF法で近似した相互作用項を含む一体項を出力するファイル名を指定します。出力ファイルは RPAの初期値として<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>パラメータに指定して利用できます。このキーワードがない場合には情報は出力されません。</p>
+<p><strong>説明 :</strong> UHF法で近似した相互作用項を含む一体項を出力するファイル名を指定します。出力ファイルは RPAの初期値として<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>パラメータに指定して利用できます。<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>を使った場合は、副格子を単位とした行列（<code class="docutils literal notranslate"><span class="pre">trans_mod_sublattice</span></code>）と計算の設定（<code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>、<code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code>、<code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code>）も出力され、RPA はこれを使って副格子内の秩序を保持します。このキーワードがない場合には情報は出力されません。</p>
 </li>
 </ul>
 </section>

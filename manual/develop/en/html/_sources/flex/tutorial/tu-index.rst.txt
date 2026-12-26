@@ -1078,7 +1078,8 @@ the UHFk solution and the Hartree-Fock term is never counted twice. No
 converter is needed for this workflow. The UHFk solution must be
 paramagnetic (``2Sz = 0``, equal spin blocks, no spin mixing): a
 magnetically ordered ``trans_mod`` is refused, because the Hartree-Fock
-FLEX is spin-free.
+FLEX is spin-free. A ``trans_mod`` from a UHFk run with a ``SubShape`` must
+also keep the translation symmetry of the original lattice.
 
 *Restarting from a previous run.* A ``sigma.npz`` written with
 ``flex_hartree_fock = true`` carries the split components and seeds a new
@@ -1102,7 +1103,17 @@ mean field (its static part was absorbed by the chemical potential), and
 The last form builds the static correction from a native UHFk ``trans_mod``
 archive and the run's bare Transfer input (the archive is Fourier-transformed
 with the solver's convention, the bare transfer is subtracted and the result
-is reduced to the spin-free block). ``--force`` overwrites an existing output.
+is reduced to the spin-free block). A ``trans_mod`` from a UHFk run with
+``SubShape`` is refused when the state breaks the translation symmetry of
+the original lattice by more than :math:`10^{-3}` of the largest matrix
+element in real space (mean on-site energy removed); a smaller asymmetry is
+dropped with a warning. A sublattice file (one with ``trans_mod_sublattice``)
+from an older version records no lattice metadata (``uhfk_cellshape``,
+``uhfk_subshape`` and ``uhfk_spin_orbital``). The converter then finds the
+``SubShape`` from the arrays, assuming a run without ``enable_spin_orbital``,
+and reports it in a warning before the symmetry check. If several fit, the
+state must be symmetric for all of them. Write a refused older file again
+with the current UHFk. ``--force`` overwrites an existing output.
 
 The converter first symmetrizes the total self-energy to
 :math:`[\Sigma(\mathbf{k}, i\omega_n) + \Sigma(\mathbf{k}, -i\omega_n)^\dagger]/2`

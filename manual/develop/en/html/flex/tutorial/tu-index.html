@@ -1075,7 +1075,8 @@ the UHFk solution and the Hartree-Fock term is never counted twice. No
 converter is needed for this workflow. The UHFk solution must be
 paramagnetic (<code class="docutils literal notranslate"><span class="pre">2Sz</span> <span class="pre">=</span> <span class="pre">0</span></code>, equal spin blocks, no spin mixing): a
 magnetically ordered <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> is refused, because the Hartree-Fock
-FLEX is spin-free.</p>
+FLEX is spin-free. A <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> from a UHFk run with a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code> must
+also keep the translation symmetry of the original lattice.</p>
 <p><em>Restarting from a previous run.</em> A <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> written with
 <code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code> carries the split components and seeds a new
 run as stored (<code class="docutils literal notranslate"><span class="pre">[file.input]</span> <span class="pre">sigma_init</span></code>; only the projection of
@@ -1098,7 +1099,17 @@ hwave_sigma_split total.npz seed.npz --uhfk-trans-mod trans_mod.npz --bare-trans
 <p>The last form builds the static correction from a native UHFk <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>
 archive and the run’s bare Transfer input (the archive is Fourier-transformed
 with the solver’s convention, the bare transfer is subtracted and the result
-is reduced to the spin-free block). <code class="docutils literal notranslate"><span class="pre">--force</span></code> overwrites an existing output.</p>
+is reduced to the spin-free block). A <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> from a UHFk run with
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> is refused when the state breaks the translation symmetry of
+the original lattice by more than <span class="math notranslate nohighlight">\(10^{-3}\)</span> of the largest matrix
+element in real space (mean on-site energy removed); a smaller asymmetry is
+dropped with a warning. A sublattice file (one with <code class="docutils literal notranslate"><span class="pre">trans_mod_sublattice</span></code>)
+from an older version records no lattice metadata (<code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>,
+<code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code> and <code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code>). The converter then finds the
+<code class="docutils literal notranslate"><span class="pre">SubShape</span></code> from the arrays, assuming a run without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>,
+and reports it in a warning before the symmetry check. If several fit, the
+state must be symmetric for all of them. Write a refused older file again
+with the current UHFk. <code class="docutils literal notranslate"><span class="pre">--force</span></code> overwrites an existing output.</p>
 <p>The converter first symmetrizes the total self-energy to
 <span class="math notranslate nohighlight">\([\Sigma(\mathbf{k}, i\omega_n) + \Sigma(\mathbf{k}, -i\omega_n)^\dagger]/2\)</span>
 and logs the relative deviation it removed,

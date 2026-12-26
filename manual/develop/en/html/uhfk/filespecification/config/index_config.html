@@ -482,6 +482,7 @@ and generated names, ignoring case) or the <code class="docutils literal notrans
 String</p>
 <p><strong>Description :</strong>
 This parameter specifies the name of the file to store the one-body term involving the approximated two-body interaction term by UHF method. The output may be used as an initial configuration of the RPA calculation by specifying it in the parameter <code class="docutils literal notranslate"><span class="pre">file.input.trans_mod</span></code>.
+With a <code class="docutils literal notranslate"><span class="pre">SubShape</span></code>, the file also carries the matrix of the sublattice (<code class="docutils literal notranslate"><span class="pre">trans_mod_sublattice</span></code>) and the settings of the run (<code class="docutils literal notranslate"><span class="pre">uhfk_cellshape</span></code>, <code class="docutils literal notranslate"><span class="pre">uhfk_subshape</span></code> and <code class="docutils literal notranslate"><span class="pre">uhfk_spin_orbital</span></code>), which RPA uses to keep an order inside the sublattice.
 If it is not set, no output will be generated.</p>
 </li>
 </ul>
