@@ -4046,14 +4046,17 @@ CPU のみで実行され、<code class="docutils literal notranslate"><span cla
 <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>で静的に取り込めます。
 <a class="reference internal" href="../../algorithm/rpa.html#rpa-longitudinal-bond"><span class="std std-ref">ボンド分解した縦方向チャネル（実験的機能）</span></a>を参照。Hartree-Fock FLEX では自己無撞着に
 取り込まれます。<a class="reference internal" href="#flex-bond-hf-tutorial"><span class="std std-ref">Hartree-Fock 繰り込みとボンド分解チャネル（実験的機能）</span></a>を参照）。
-オフサイトの<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>と<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>は<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>と
-なります。オフサイトの<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>には、<span class="math notranslate nohighlight">\(q\)</span>に依存する
+ボンド分解チャネルを使わない場合、オフサイトの<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>と
+<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>は<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>となります。オフサイトの<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>には、
+<span class="math notranslate nohighlight">\(q\)</span>に依存する
 スピン・電荷頂点で表せる効果がありません（厳密対角化で確認済み）。
 その物理はスピン反転（transverse）型で、この spin-free 経路では計算されず、
 わずかに残る部分は bond 分解した頂点を必要とします。オフサイトの
-<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>は局所対の形が存在しません。FLEX で計算する際はこれらの
-項を相互作用ファイルから除いてください。RPA ソルバー用に用意した
-相互作用（RPA はこれらを読み込みます）をそのまま流用することはできません。
+<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>は局所対の形が存在しません。これらの実係数のオフサイト項を
+spin-free FLEX に取り込むには、<code class="docutils literal notranslate"><span class="pre">flex_hartree_fock</span> <span class="pre">=</span> <span class="pre">true</span></code>と
+<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>の両方を設定してください。
+ボンド頂点にはオフサイトの<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>も含まれるため、該当する行を
+破棄するという RPA の警告は出ません。
 オンサイトの<code class="docutils literal notranslate"><span class="pre">Exchange</span></code>
 と<code class="docutils literal notranslate"><span class="pre">PairHop</span></code>の非対角頂点は <strong>保持されます</strong>（本スキームの目的）が、
 <code class="docutils literal notranslate"><span class="pre">PairLift</span></code>は粒子-正孔頂点に<code class="docutils literal notranslate"><span class="pre">S=C=0</span></code>で寄与せず <strong>無効（inert）</strong> で、
