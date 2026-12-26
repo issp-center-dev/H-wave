@@ -84,6 +84,10 @@ from hwave.solver.eliashberg.io import (
     _convert_chi0q_to_ref_format,
     _load_flex_so,
     _DEFAULT_NMAT)
+from hwave.solver.eliashberg.input_keys import (
+    check_interaction_keys,
+    unused_key_messages,
+)
 from hwave.solver.eliashberg.output import _shifted_eigenvalue_note, _save_results
 from hwave.solver.eliashberg.bond import (
     _bond_resource_preflight,
@@ -1713,7 +1717,13 @@ def calc_eliashberg(input_dict):
     # interaction files are read (check_so_supported, _read_model).
     input_dict = canonicalize_shape_keys(
         _canonicalize_interaction_table(input_dict))
+    check_interaction_keys(
+        ((input_dict.get("file") or {}).get("input") or {}).get("interaction"))
     spin_orbital_mode = _resolve_spin_orbital_flag(input_dict)
+    unused = unused_key_messages(input_dict, spin_orbital_mode)
+    if unused:
+        logger.warning("Configuration keys to correct for hwave_sc:\n  %s",
+                       "\n  ".join(unused))
     if spin_orbital_mode:
         from hwave.solver import so_pairing
         so_pairing.check_so_config(input_dict)

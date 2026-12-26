@@ -140,13 +140,25 @@ The file contains the following sections:
 
 - ``[file.input.interaction]``: Specifies files for geometry, transfer integrals,
   and interaction parameters. These files are shared with the RPA step.
+  A key that this table does not have (in any case), such as ``CoulombIntr``,
+  is refused with an error that lists the valid keys.
 - ``[file.output]``: Output directory and filenames for :math:`\chi_0(\mathbf{q})`
   and :math:`\chi(\mathbf{q})`.
 
 ``[eliashberg]`` section
 """"""""""""""""""""""""""""""""
 
-This section controls the Eliashberg solver. Key parameters:
+This section controls the Eliashberg solver. ``hwave_sc`` warns, under
+``Configuration keys to correct for hwave_sc``, about the keys of
+``[eliashberg]``, ``[mode]`` and ``[mode.param]`` that it does not find: an
+unknown name, a key in the wrong section, or a key written in another case.
+Outside spin-orbital mode the ``[eliashberg]`` keys are case-sensitive
+(except ``g2_tail`` and ``spin_free_tol``), and so are ``T``, ``Nmat``,
+``filling``, ``mu`` and ``coeff_tail`` of ``[mode.param]`` in every mode.
+Correct such a ``[mode.param]`` key: with ``chi0q_mode = "calc"`` the
+calculation of :math:`\chi_0(\mathbf{q})` ignores case and may use the value
+that the rest of ``hwave_sc`` misses. A valid key that has no effect in the
+chosen mode is not listed. Key parameters:
 
 - ``solver_mode``: ``"eigenvalue"`` (Arnoldi eigenvalue analysis; the
   default -- of ``hwave_sc`` since this version, and of the in-process FLEX

@@ -627,8 +627,8 @@ def build_so_entry_context(param, tables, norb_phys, log):
     warned = param is not None and "orbital_site" in param
     if warned:
         log.warning(ORBITAL_SITE_WARNING)
-    # The readers own the interaction-key validation (the RPA reader refuses
-    # an unknown key; hwave_sc reads a fixed list of types), so the
+    # The readers own the interaction-key validation (the RPA reader and
+    # hwave_sc both refuse an unknown key), so the
     # compiler's unknown-type refusal is not reached from this entry.
     interaction = {key: tbl for key, tbl in tables.items()
                    if str(key).lower() in _INTERACTION_KEYS}
