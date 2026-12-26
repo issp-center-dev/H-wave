@@ -1138,7 +1138,7 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 書き出します（<a class="reference internal" href="../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>と<a class="reference internal" href="../filespecification/outputfiles/chiq_rpa.html#rpa-chiq-pair-space"><span class="std std-ref">コンパクトなペア空間レイアウト（general FLEX）</span></a>を参照）。
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>と<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>を使わない<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、静的
 ソルバー（<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>、およびコンパクトな<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>に対する
-<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>）と動的ソルバー（一様グリッドと IR ネイティブのファイル）で
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>）と動的ソルバー（一様格子と IR ネイティブのファイル）で
 これを読みます。結果は全レイアウトのアーカイブ（<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>）
 から得たものと丸め誤差の範囲で一致します。畳み込んだ計算では、全レイアウトの
 アーカイブを読むときに<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>を畳み込んだサイトラベルに設定した場合に
@@ -1149,6 +1149,12 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 動的ソルバーは一様格子でも IR 基底でも、感受率と頂点を同一サイトのペア
 <span class="math notranslate nohighlight">\(P\)</span>上に保ったまま振動数と空間の変換を行います。スピンと電荷の相互作用
 行列は<span class="math notranslate nohighlight">\(P \times P\)</span>の外でゼロになるため、どちらの方法も厳密です。</p></li>
+<li><p>動的ソルバーが感受率と頂点を同一サイトのペア上に保つのは、アーカイブ自体がコンパクトな
+場合（<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>）に限ります。全レイアウトまたは
+reduced のアーカイブ（<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>や<code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;full&quot;</span></code>で
+書き出したもの、<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code>の計算や以前の版が書き出したもの）
+では、<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>を設定しても、運動量と振動数の組ごとに
+<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4\)</span>要素を持ちます。</p></li>
 <li><p>ギャップは引き続き <strong>すべての軌道ペア</strong> を持ちます。頂点の要素
 <span class="math notranslate nohighlight">\(V_{(a,b),(c,d)}\)</span>は<span class="math notranslate nohighlight">\((b,c)\)</span>の対振幅を<span class="math notranslate nohighlight">\((a,d)\)</span>の
 ギャップに結びつけます。軌道<span class="math notranslate nohighlight">\(a\)</span>と<span class="math notranslate nohighlight">\(d\)</span>は異なるサイトに
@@ -1885,7 +1891,9 @@ FLEX 計算が失敗した段、またはこの列ができる前に書かれた
 <p>動的ソルバーは複数の全振動数テンソル（ペアリング頂点・ペアバブル・ギャップ）を
 保持するため、ピークメモリはおおよそ
 <span class="math notranslate nohighlight">\(\mathcal{O}(N_{\mathrm{orb}}^4\, N_k\, N_{\mathrm{mat}})\)</span>で増加し、軌道数・
-k メッシュ・松原振動数の数に対して急速に大きくなります。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は確保前に
+k メッシュ・松原振動数の数に対して急速に大きくなります（全レイアウトまたは reduced の
+アーカイブの場合です。コンパクトなアーカイブではこれより少なくなります。
+<a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">同じノードで複数の計算を流す場合</span></a>の段階ごとの表を参照）。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は確保前に
 ピーク必要量を見積もり、上限を超える場合は停止します。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>
 で上限を明示的に指定でき（<code class="docutils literal notranslate"><span class="pre">0</span></code>でガードを無効化）、指定しない場合は利用可能な
 RAM の一部が上限に使われます（この値と、同じノードで複数のケースを流す方法は
@@ -2022,7 +2030,11 @@ N_{\mathrm{mat}}\)</span>。<span class="math notranslate nohighlight">\(d\)</sp
 頂点のバッファは運動量と振動数または時間の節点の組ごとに<span class="math notranslate nohighlight">\(|P|^2\)</span>要素を
 持ちます。2 つのグリーン関数、シード、ソルバーのベクトル、出力は引き続き運動量と
 振動数の組ごとに<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^2\)</span>要素を持ちます。ログの見積もりは
-各段階の振動数 1 点分のバッファも含んでいます。</p>
+各段階の振動数 1 点分のバッファも含んでいます。この計算でも<code class="docutils literal notranslate"><span class="pre">interaction</span></code>
+の段階はアーカイブを読む前に行います。そこで持つ 2 つの全行列は、振動数の節点の
+数によらず運動量ごとに<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4\)</span>要素を持ちます。IR ネイティブの
+アーカイブで、軌道とサイトが多く、節点が少なく、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>もあまり大きくない場合には、
+この段階が最大になることがあります。</p>
 <p><span class="math notranslate nohighlight">\(E\)</span>は固有値ソルバーのベクトルの本数で、設定から起こりうる経路のうち
 最大のものです（どの経路を通るかは求解の中で決まります）。<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>
 <span class="math notranslate nohighlight">\(= k\)</span>、カーネル 1 回の適用に要る作業ベクトル 6 本として、固有値<span class="math notranslate nohighlight">\(m\)</span>
@@ -2039,7 +2051,9 @@ N_{\mathrm{mat}}\)</span>。<span class="math notranslate nohighlight">\(d\)</sp
 本数です。演算子の次元が 2000 以下のときは、ARPACK が失敗
 したときの密行列による代替（長さ<span class="math notranslate nohighlight">\(n\)</span>のベクトル<span class="math notranslate nohighlight">\(4n\)</span>本、最大で
 約 244 MiB）も数えます。どの段階にも S と C の行列、極の確認に使う 2 つの静的
-スライス、1 MiB が加わります。</p>
+スライス、1 MiB が加わります。コンパクトなアーカイブでは、これらの行列とスライスは
+運動量ごとに<span class="math notranslate nohighlight">\(|P|^2\)</span>要素です。<code class="docutils literal notranslate"><span class="pre">interaction</span></code>の段階は自身の行列を
+すでに数えているので、加わるのは 1 MiB だけです。</p>
 <p>IR 基底では、一様格子のアーカイブはまずフィットされ（<code class="docutils literal notranslate"><span class="pre">compress</span></code>：
 <span class="math notranslate nohighlight">\(3\,T_4 + T_2\)</span>とフィットのバッファ）、IR ネイティブのアーカイブは保存された
 節点から計算の節点へフィットし直され（<code class="docutils literal notranslate"><span class="pre">refit</span></code>）、その後の段階は IR の節点上の
@@ -2232,7 +2246,9 @@ singlet 計算の固有値は変わりません。</p>
 <p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクションで<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>と設定すると、動的モードの
 カーネル適用（固有値ソルバーの matvec）を GPU 上で実行します。2つの大きな
 不変テンソル（ペアバブル<span class="math notranslate nohighlight">\([GG]\)</span>とペアリング頂点）を反復開始前に一度だけ
-GPU へ転送して常駐させ、各反復ではギャップベクトルのみを転送します。結果は
+GPU へ転送して常駐させ、各反復ではギャップベクトルのみを転送します。
+コンパクトなアーカイブ（<a class="reference internal" href="#sc-pair-space-archives"><span class="std std-ref">コンパクトな FLEX アーカイブ（同一サイトのペア空間）</span></a>）では、ペアバブルを
+2 つのグリーン関数のまま持ち、頂点は同一サイトのペアだけを持ちます。結果は
 CPU 実行と数値的に同一（倍精度の丸め誤差の範囲内）です。</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>のみに適用されます。静的ソルバーは CPU 専用のため、
@@ -2247,13 +2263,26 @@ CPU 実行と数値的に同一（倍精度の丸め誤差の範囲内）です�
 な CuPy/CUDA バックエンドが無い場合、静かに CPU 実行へ移らずエラーで停止する
 ため、短い GPU ジョブが長大な CPU ジョブに化けるのをスケジューラ段階で防げます。
 同じフラグは FLEX・RPA ソルバーでも有効です。</p></li>
-<li><p>FLEX・RPA の GPU 経路は、大きなデバイス確保の前に advisory な VRAM プリフライト
+<li><p>FLEX・RPA・動的 Eliashberg の GPU 経路は、大きなデバイス確保の前に advisory な VRAM プリフライト
 を実行します。常駐テンソルの見積りが空きデバイスメモリを超える場合、ソルバー名と
 見積り／空き容量を示す警告を出します（実際の確保時には CuPy が明示的な
 OutOfMemory エラーで停止します）。</p></li>
-<li><p>必要な GPU メモリはおおよそ常駐テンソル 2 本分
+<li><p>全レイアウトまたは reduced のアーカイブでは、必要な GPU メモリはおおよそ
+常駐テンソル 2 本分
 <span class="math notranslate nohighlight">\(2 \times 16\, N_{\mathrm{orb}}^4\, N_k\, N_{\mathrm{mat}}\)</span>バイト＋
-作業領域です。不足する場合は CuPy が明示的な OutOfMemory エラーで停止します。</p></li>
+作業領域です。コンパクトなアーカイブでは、コンパクトな頂点
+<span class="math notranslate nohighlight">\(U = 16\, |P|^2 N_k N_{\mathrm{mat}}\)</span>バイト
+（<span class="math notranslate nohighlight">\(|P|\)</span>は同一サイトの軌道ペアの数）と、1 つあたり
+<span class="math notranslate nohighlight">\(T_2 = 16\, N_{\mathrm{orb}}^2 N_k N_{\mathrm{mat}}\)</span>バイトの
+グリーン関数 2 つを GPU に置きます。頂点の変換とカーネルの作業領域を含めた
+一様格子でのプリフライトの見積りは
+<span class="math notranslate nohighlight">\(2T_2 + \max(4U,\, 2U + 7T_2)\)</span>です。<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>
+では、どちらのレイアウトでも、配列を<span class="math notranslate nohighlight">\(N_{\mathrm{mat}}\)</span>個の振動数ではなく
+IR の節点上に持ちます。頂点はボソンの振動数の節点、変換後は<span class="math notranslate nohighlight">\(\tau\)</span>の節点、
+グリーン関数またはペアバブルはフェルミオンの振動数の節点です。節点の数はそれぞれ
+異なり、コンパクトなアーカイブではプリフライトが<span class="math notranslate nohighlight">\(\tau\)</span>の節点上の
+バッファと瞬時頂点も数えるので、上の式に 1 つの節点数を代入しないでください。
+メモリが不足する場合は CuPy が明示的な OutOfMemory エラーで停止します。</p></li>
 <li><p>参考値: <span class="math notranslate nohighlight">\(N_{\mathrm{orb}}=2\)</span>, <span class="math notranslate nohighlight">\(64\times 64\)</span> k メッシュ,
 <span class="math notranslate nohighlight">\(N_{\mathrm{mat}}=2048\)</span>で matvec あたり CPU 比 16 倍程度
 （NVIDIA RTX 6000 Ada、GPU メモリ約 5 GB 使用）。</p></li>

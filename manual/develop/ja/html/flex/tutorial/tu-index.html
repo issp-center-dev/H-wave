@@ -4421,8 +4421,11 @@ FLEX converged after 62 iterations
 ます。代わりに<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">==</span> <span class="pre">&quot;pairs&quot;</span></code>を調べてください。対処法:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>とすれば6軸のファイルを書き出し続けます。
-変わるのは書き出すファイルだけで、FLEX の計算そのもの（自己エネルギー、
-グリーン関数、出力されるすべての結果）は同じです。</p></li>
+FLEX の反復計算とその結果（自己エネルギー、グリーン関数、画面に出力される
+すべての結果）は同じです。書き出しのために全空間の感受率を再構成するので、
+全空間の<span class="math notranslate nohighlight">\(\chi_0\)</span>1回分の計算と全サイズのメモリを要します。また、これらの
+ファイルを読む動的な<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算には、全レイアウト分のメモリが必要になります
+（<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-pair-space-archives"><span class="std std-ref">コンパクトな FLEX アーカイブ（同一サイトのペア空間）</span></a>）。</p></li>
 <li><p>またはサンプルスクリプト <code class="docutils literal notranslate"><span class="pre">plot_results.py</span></code> と同様に
 <code class="docutils literal notranslate"><span class="pre">hwave.results.read_spin_charge</span></code> で読みます。どのレイアウトも扱えます。</p></li>
 <li><p>アーカイブを直接扱う場合は、下のように <code class="docutils literal notranslate"><span class="pre">pair_index</span></code> を使って密度ブロック

@@ -204,11 +204,16 @@ out-of-memory error at large</strong> <code class="docutils literal notranslate"
 <p>The two large resident device tensors (the pair bubble and the pairing
 vertex) scale as <span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4 N_k N_{\mathrm{mat}}\)</span>, so GPU
 memory use grows directly with <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> (and with the k-mesh size and orbital
-count). Reduce <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> or <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, or run fewer concurrent solves on
-the same device. Before the large allocation, the solver always logs the
-resident tensor size; only when that estimate exceeds the device’s free
-memory does it additionally log a warning naming the required and free
-amounts (advisory only – CuPy itself still raises a clear out-of-memory
+count). For a compact FLEX archive (<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-pair-space-archives"><span class="std std-ref">Compact FLEX archives (same-site pair space)</span></a>) the vertex
+scales as <span class="math notranslate nohighlight">\(|P|^2\)</span>, with <span class="math notranslate nohighlight">\(|P|\)</span> the number of same-site orbital
+pairs, and the bubble is kept as two Green functions
+(<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^2\)</span>); if a general FLEX run that solved on the same-site
+pairs (<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a>) wrote a full archive because of <code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span>
+<span class="pre">true</span></code>, rerun it without that key. Otherwise reduce <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> or
+<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>, or run fewer concurrent solves on
+the same device. Before the large allocation, the solver compares its
+estimate with the device’s free memory and logs a warning naming the required
+and free amounts only when the estimate is larger (advisory only – CuPy itself still raises a clear out-of-memory
 error on the actual allocation). Watch for that warning rather than
 assuming a silent fit. See <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-gpu-en"><span class="std std-ref">GPU execution (CuPy)</span></a> for the memory formula
 and a reference speed/memory point.</p>

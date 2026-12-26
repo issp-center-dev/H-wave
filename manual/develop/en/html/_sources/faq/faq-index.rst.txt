@@ -189,11 +189,16 @@ out-of-memory error at large** ``Nmat``\ **. What can I do?**
 The two large resident device tensors (the pair bubble and the pairing
 vertex) scale as :math:`N_{\mathrm{orb}}^4 N_k N_{\mathrm{mat}}`, so GPU
 memory use grows directly with ``Nmat`` (and with the k-mesh size and orbital
-count). Reduce ``Nmat`` or ``CellShape``, or run fewer concurrent solves on
-the same device. Before the large allocation, the solver always logs the
-resident tensor size; only when that estimate exceeds the device's free
-memory does it additionally log a warning naming the required and free
-amounts (advisory only -- CuPy itself still raises a clear out-of-memory
+count). For a compact FLEX archive (:ref:`sc_pair_space_archives`) the vertex
+scales as :math:`|P|^2`, with :math:`|P|` the number of same-site orbital
+pairs, and the bubble is kept as two Green functions
+(:math:`N_{\mathrm{orb}}^2`); if a general FLEX run that solved on the same-site
+pairs (:ref:`flex_pair_space`) wrote a full archive because of ``chi_full =
+true``, rerun it without that key. Otherwise reduce ``Nmat`` or
+``CellShape``, or run fewer concurrent solves on
+the same device. Before the large allocation, the solver compares its
+estimate with the device's free memory and logs a warning naming the required
+and free amounts only when the estimate is larger (advisory only -- CuPy itself still raises a clear out-of-memory
 error on the actual allocation). Watch for that warning rather than
 assuming a silent fit. See :ref:`sc_dynamic_gpu_en` for the memory formula
 and a reference speed/memory point.

@@ -141,8 +141,12 @@ in a compact layout, unless <code class="docutils literal notranslate"><span cla
 archives by default. A script that tells the general layout from the
 reduced one by <code class="docutils literal notranslate"><span class="pre">ndim</span> <span class="pre">==</span> <span class="pre">6</span></code> does <strong>not</strong> fail on them (both are 4-axis)
 but silently sums the wrong elements: test <code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">==</span>
-<span class="pre">&quot;pairs&quot;</span></code> instead. Remedies: <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> (it only
-changes the files written, not the FLEX run), <code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>
+<span class="pre">&quot;pairs&quot;</span></code> instead. Remedies: <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> (the
+FLEX iterations do not change; the full susceptibilities are rebuilt for
+the output, at the cost of one full <span class="math notranslate nohighlight">\(\chi_0\)</span> and the full-size
+memory, and a dynamic <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run that reads them needs the memory
+of the full layout),
+<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>
 (<code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>), or the density-block extraction from
 <code class="docutils literal notranslate"><span class="pre">pair_index</span></code> shown in <a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">Same-site pair space (multi-site general FLEX)</span></a>. For folded runs read
 into <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>, a full archive without <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> is treated

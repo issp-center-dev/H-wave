@@ -201,11 +201,16 @@ delta(<span class="math notranslate nohighlight">\(\tau\)</span>)由来の定数
 <p>デバイス上に常駐する2つの大きなテンソル（ペアバブルとペアリング頂点）は
 <span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4 N_k N_{\mathrm{mat}}\)</span>に比例するため、GPU メモリ
 使用量は <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>（およびkメッシュサイズや軌道数）に直接比例して増えます。
+コンパクトな FLEX のアーカイブ（<a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-pair-space-archives"><span class="std std-ref">コンパクトな FLEX アーカイブ（同一サイトのペア空間）</span></a>）では、頂点は
+同一サイトの軌道ペアの数<span class="math notranslate nohighlight">\(|P|\)</span>の2乗に比例し、ペアバブルは2つのグリーン関数
+（<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^2\)</span>）のまま保持されます。同一サイトのペア上で解いた
+general FLEX の計算（<a class="reference internal" href="../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>）が<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>のために
+全レイアウトのアーカイブを書き出していた場合は、この指定を外して実行し直してください。
+それ以外の場合は、
 <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>や <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>を小さくするか、同じデバイス上で同時に走らせる
-計算数を減らしてください。大きなメモリ確保を行う前に、ソルバーは常駐
-テンソルのサイズを必ずログに出力します。その見積もりがデバイスの空き
-メモリを超える場合に<strong>限り</strong>、必要量と空き容量を示す警告が追加で
-出力されます（あくまで事前警告であり、実際の確保に失敗すれば CuPy 自身が
+計算数を減らしてください。大きなメモリ確保を行う前に、ソルバーは
+見積もりをデバイスの空きメモリと比べ、見積もりのほうが大きい場合に<strong>限り</strong>、
+必要量と空き容量を示す警告を出力します（あくまで事前警告であり、実際の確保に失敗すれば CuPy 自身が
 明確な out-of-memory エラーを出します）。実行が黙って収まると仮定せず、
 この警告が出るかどうかに注意してください。メモリ量の式や速度・メモリの
 目安については <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-dynamic-gpu"><span class="std std-ref">GPU実行（CuPy）</span></a>を参照してください。</p>

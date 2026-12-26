@@ -133,8 +133,10 @@ densified 出力の双方）にさらに2つのフィールドが書き出され
 コンパクトなアーカイブを書き出します。general と reduced のレイアウトを
 <code class="docutils literal notranslate"><span class="pre">ndim</span> <span class="pre">==</span> <span class="pre">6</span></code>で見分けるスクリプトは、これに対して<strong>失敗せず</strong>（どちらも4軸）、
 誤った要素を黙って足し合わせます。代わりに<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">==</span> <span class="pre">&quot;pairs&quot;</span></code>を
-調べてください。対処法は、<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>（変わるのは
-書き出すファイルだけで、FLEX の計算は変わりません）、<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>
+調べてください。対処法は、<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>（FLEX の
+反復計算は変わりません。書き出しのために全空間の感受率を再構成するので、全空間の
+<span class="math notranslate nohighlight">\(\chi_0\)</span>1回分の計算と全サイズのメモリを要します。また、それを読む動的な
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の計算には全レイアウト分のメモリが必要になります）、<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>
 （<code class="docutils literal notranslate"><span class="pre">read_spin_charge</span></code>）、または<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>に示した
 <code class="docutils literal notranslate"><span class="pre">pair_index</span></code>による密度ブロックの取り出しです。畳み込んだ計算を<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>で
 読む場合、<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>なしの全レイアウトのアーカイブはコンパクトなものとは

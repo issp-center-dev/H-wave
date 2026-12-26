@@ -4742,8 +4742,12 @@ so it silently sums the wrong elements. Test
 <code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">==</span> <span class="pre">&quot;pairs&quot;</span></code> instead. Remedies:</p>
 <ul class="simple">
 <li><p>set <code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> to keep writing the 6-axis
-files. It changes only the files written: the FLEX run itself (its
-self-energy, Green function and every printed result) is the same;</p></li>
+files. The FLEX iterations and their results (the self-energy, the
+Green function and every printed result) are the same. The full
+susceptibilities are rebuilt for the output, at the cost of one full
+<span class="math notranslate nohighlight">\(\chi_0\)</span> and the full-size memory, and a dynamic <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> run
+that reads these files needs the memory of the full layout
+(<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-pair-space-archives"><span class="std std-ref">Compact FLEX archives (same-site pair space)</span></a>);</p></li>
 <li><p>or use <code class="docutils literal notranslate"><span class="pre">hwave.results.read_spin_charge</span></code>, as the sample scripts
 <code class="docutils literal notranslate"><span class="pre">plot_results.py</span></code> do. This reader handles every layout.</p></li>
 <li><p>To work directly with the archive, extract the density block
