@@ -1042,7 +1042,9 @@ class FLEX(RPA):
                 logger.info("[eliashberg] table present but longitudinal_bond_pairing is "
                             "'none': ignored (it configures hwave_sc, not this run)")
             return
-        table = dict(eliashberg_param or {})
+        from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_table
+        # read in any case, as in hwave_sc
+        table = dict(canonicalize_eliashberg_table(eliashberg_param or {}))
         if "pairing_type" in table:
             raise ValueError(
                 "in-process pairing selects its channels with [mode.param] "

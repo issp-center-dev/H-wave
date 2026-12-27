@@ -411,7 +411,8 @@ List of error messages
 - ``Configuration keys to correct for hwave_sc:`` *messages*
 
   **description :** the listed keys of ``[eliashberg]``, ``[mode]`` or
-  ``[mode.param]`` have an unknown name, are in the wrong section, or are
-  written in a case that ``hwave_sc`` does not look up. Correct them.
+  ``[mode.param]`` have an unknown name, are in the wrong section, or (keys
+  of ``[mode.param]``) are written in a case that ``hwave_sc`` does not look
+  up. Correct them.
 
   **mode :** RPA (hwave_sc) [warning]

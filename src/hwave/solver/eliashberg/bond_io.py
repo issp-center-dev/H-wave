@@ -596,6 +596,8 @@ def solve_dynamic_bond(input_dict):
     input_dict = canonicalize_shape_keys(input_dict)
     # publicly callable, so guard the unsupported mode here too (issue #83)
     reject_spin_orbital_mode(input_dict)
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    input_dict = canonicalize_eliashberg_keys(input_dict)   # any case (#345)
     mode_param = input_dict["mode"]["param"]
     T = mode_param["T"]
     from hwave.solver.eliashberg.config import _coerce_run_beta

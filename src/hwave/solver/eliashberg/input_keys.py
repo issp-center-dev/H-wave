@@ -11,7 +11,8 @@ checks the lists against the keys the sources read.
 """
 from hwave.qlmsio.keys import KSPACE_KEYS, canonical_key
 
-#: Every key of ``[eliashberg]``. A new option must be added here.
+#: Every key of ``[eliashberg]``, read in any case. A new option must be
+#: added here.
 ELIASHBERG_KEYS = (
     "accept_up_block_only", "alpha", "bond_channels", "bond_coeff_tail",
     "bond_diagnostics", "bond_green", "bond_max_shells", "bond_memory_cap_gb",
@@ -25,10 +26,6 @@ ELIASHBERG_KEYS = (
     "pairing_type", "parity_leakage_tol", "seed_eigenvector", "sigma_shift",
     "so_bond_layout", "solver_mode", "spectral_shift", "spin_free_tol",
     "zero_chi_c", "zero_chi_s")
-
-#: ``[eliashberg]`` keys read in any case outside spin-orbital mode too (in
-#: spin-orbital mode the whole table is).
-_ANY_CASE_ELIASHBERG_KEYS = ("g2_tail", "spin_free_tol")
 
 #: Every key of ``[mode.param]``, of all solvers and hwave_sc.
 PARAM_KEYS = (
@@ -57,6 +54,42 @@ PARAM_KEYS = (
 _EXACT_CASE_PARAM_KEYS = ("T", "Nmat", "filling", "mu", "coeff_tail")
 
 
+def canonicalize_eliashberg_table(table):
+    """``table`` with the known ``[eliashberg]`` keys in their canonical
+    spelling (they are case-insensitive). Returns ``table`` itself when it is
+    already canonical, a plain dict otherwise; unknown keys are kept. Two
+    keys that differ only in case raise ValueError (one would be ignored)."""
+    lower = {name.lower(): name for name in ELIASHBERG_KEYS}
+    spellings = {}
+    for key in table:
+        spellings.setdefault(lower.get(str(key).lower(), key), []).append(key)
+    for name, group in spellings.items():
+        if len(group) > 1:
+            raise ValueError(
+                "[eliashberg] {} is given more than once with different "
+                "spellings ({}); keys are case-insensitive.".format(
+                    name, ", ".join(repr(key) for key in group)))
+    if all(name == group[0] for name, group in spellings.items()):
+        return table
+    return {name: table[group[0]] for name, group in spellings.items()}
+
+
+def canonicalize_eliashberg_keys(input_dict):
+    """``input_dict`` with its ``[eliashberg]`` table in the canonical
+    spelling (:func:`canonicalize_eliashberg_table`), so that every lookup
+    below sees one spelling; the caller's dictionaries are not rewritten."""
+    from collections.abc import Mapping
+    table = input_dict.get("eliashberg")
+    if not isinstance(table, Mapping):
+        return input_dict
+    fixed = canonicalize_eliashberg_table(table)
+    if fixed is table:
+        return input_dict
+    out = dict(input_dict)
+    out["eliashberg"] = fixed
+    return out
+
+
 def check_interaction_keys(table):
     """Raise ValueError for the ``[file.input.interaction]`` keys that no
     k-space reader knows (their case is ignored): the interaction they were
@@ -77,10 +110,10 @@ def _other_case(table, names):
             if key.lower() in lower and key != lower[key.lower()]]
 
 
-def unused_key_messages(input_dict, spin_orbital_mode):
+def unused_key_messages(input_dict):
     """Messages for the keys of ``[mode]``, ``[mode.param]`` and
     ``[eliashberg]`` to correct: a name no solver knows, a key in the wrong
-    table, or a key in a case the hwave_sc lookup misses. A valid key without
+    table, or a ``[mode.param]`` key in a case the hwave_sc lookup misses. A valid key without
     effect in the chosen mode is not listed. The case is checked in a plain
     dict, what a TOML file gives, and not in a case-insensitive mapping."""
     from collections.abc import Mapping
@@ -113,10 +146,4 @@ def unused_key_messages(input_dict, spin_orbital_mode):
         if unknown:
             messages.append("[eliashberg] unknown key(s): {}.".format(
                 ", ".join(repr(key) for key in sorted(unknown))))
-        if not spin_orbital_mode and isinstance(eli, dict):
-            exact = [key for key in ELIASHBERG_KEYS
-                     if key not in _ANY_CASE_ELIASHBERG_KEYS]
-            messages += ["[eliashberg] {!r} is not read: outside spin-orbital mode the "
-                         "keys are case-sensitive, write it as {!r}.".format(key, name)
-                         for key, name in _other_case(eli, exact)]
     return messages

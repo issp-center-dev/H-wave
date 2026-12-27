@@ -1546,7 +1546,7 @@ class TestInProcess(unittest.TestCase):
         values = []
         for k in (12, 16, 24):
             s, r = _flex({"longitudinal_bond_pairing": "triplet"})
-            s._install_pairing_controls({"num_eigenvalues": k})
+            s._install_pairing_controls({"Num_Eigenvalues": k})   # any case
             gi = r.get_param("green")
             s.solve(gi, self.tmp)
             meta = gi["pairing_triplet_meta"]

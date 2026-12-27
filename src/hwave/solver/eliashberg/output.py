@@ -13,6 +13,23 @@ import numpy as np
 logger = logging.getLogger("hwave_sc")
 
 
+def _unconverged_iteration_cause(info, n_iter):
+    """Why a power iteration has no eigenvalue, for the warnings of the
+    static and dynamic entries; ``info`` is ``_solve_leading``'s."""
+    if info.get("two_cycle"):
+        return "sign-alternating two-cycle: negative dominant eigenvalue"
+    return "after {} steps".format(n_iter)
+
+
+def _seed_mode_text(info, kernel_label="kernel"):
+    """What the initial gap of a power iteration that never started is
+    (``_solve_leading`` with ``info["seed_is_eigenvector"]``)."""
+    if info.get("eigenvalue_kind") == "seed-annihilated":
+        return "the initial gap is annihilated by the {} (K v = 0)".format(kernel_label)
+    return "the initial gap is an eigenvector of the {} (lambda = {:.8g})".format(
+        kernel_label, info["seed_eigenvalue"])
+
+
 def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
                              iter_info, kernel_label="kernel"):
     """The ``eigenvalue.dat`` comment describing a power iteration's number.
@@ -31,6 +48,16 @@ def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
                  and np.isfinite(resid) else str(resid))
     shift_txt = ("spectral_shift={!r}".format(spectral_shift)
                  if spectral_shift is not None else "no spectral_shift")
+    if not converged and info.get("seed_is_eigenvector"):
+        return (
+            "solver_mode='{}' with {}: no power iteration ran, because {} and "
+            "an iteration started from it cannot leave that mode. "
+            "eigen_converged = false: NO eigenvalue is reported for the "
+            "iteration (the value below is NaN, NOT an eigenvalue){}. Use "
+            "solver_mode=\"eigenvalue\" or another init_gap.".format(
+                solver_mode, shift_txt, _seed_mode_text(info, kernel_label),
+                " and the gap written with it is the initial gap"
+                if solver_mode == "iteration" else ""))
     if not converged:
         if info.get("two_cycle"):
             why = ("the iterate settled into a sign-alternating two-cycle "

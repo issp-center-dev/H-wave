@@ -1816,6 +1816,29 @@ def test_resume_with_only_shape_key_case_changed(monkeypatch, tmp_path):
     assert "cellshape" in mixed["mode"]["param"]
 
 
+def test_eliashberg_keys_case_insensitive(monkeypatch, tmp_path):
+    """The [eliashberg] keys are read in any case (#345): the pre-flight sees
+    them, a respelled input resumes the same sweep, and a key written twice
+    is refused before any output."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    ts.run(base, base_dir=str(tmp_path))
+    mixed = copy.deepcopy(base)
+    mixed["eliashberg"] = {k.title(): v for k, v in base["eliashberg"].items()}
+    spelled = set(mixed["eliashberg"])
+    assert spelled != set(base["eliashberg"])
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    rows = ts.run(mixed, base_dir=str(tmp_path), resume=True)
+    assert calls["flex"] == [] and calls["eli"] == []
+    assert [r["status"] for r in rows] == ["ok", "ok"]
+    assert set(mixed["eliashberg"]) == spelled       # the caller's dict is kept
+    mixed["eliashberg"].update(base["eliashberg"])
+    mixed["continuation"]["output_dir"] = "other"
+    with pytest.raises(ValueError, match="more than once"):
+        ts.run(mixed, base_dir=str(tmp_path))
+    assert not (tmp_path / "other").exists()
+
+
 def test_duplicate_shape_spelling_refused_before_output(monkeypatch, tmp_path):
     calls = _install_fake_solvers(monkeypatch, tmp_path)
     base = _cont_base(tmp_path, [0.01, 0.008])

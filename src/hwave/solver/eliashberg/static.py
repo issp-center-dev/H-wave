@@ -85,10 +85,15 @@ from hwave.solver.eliashberg.io import (
     _load_flex_so,
     _DEFAULT_NMAT)
 from hwave.solver.eliashberg.input_keys import (
+    canonicalize_eliashberg_keys,
     check_interaction_keys,
     unused_key_messages,
 )
-from hwave.solver.eliashberg.output import _shifted_eigenvalue_note, _save_results
+from hwave.solver.eliashberg.output import (
+    _save_results,
+    _seed_mode_text,
+    _shifted_eigenvalue_note,
+    _unconverged_iteration_cause)
 from hwave.solver.eliashberg.bond import (
     _bond_resource_preflight,
     _resolve_bond_topology,
@@ -285,8 +290,7 @@ class EliashbergRun:
 
 def _read_mode_params(input_dict, spin_orbital_mode):
     """Stage 1: [mode.param] and [eliashberg] of a static run -- temperature,
-    cell, filling, the (case-insensitive in spin-orbital mode) [eliashberg]
-    table.
+    cell, filling, the (case-insensitive) [eliashberg] table.
     """
     run = EliashbergRun(input_dict=input_dict, spin_orbital_mode=spin_orbital_mode)
     mode_param = run.input_dict["mode"]["param"]
@@ -1084,16 +1088,20 @@ def _iteration_leg(run):
             )
         logger.info("Iteration result: eigenvalue = {:.6f}, converged = {}, n_iter = {}".format(
             run.eigenvalue_iter, run.converged, run.n_iter))
-        if not run.converged:
+        if not run.converged and run.iteration_info.get("seed_is_eigenvector"):
+            logger.warning(
+                "[eliashberg] no power iteration ran: %s. The iteration "
+                "eigenvalue is written as NaN with eigen_converged = false. "
+                "Use solver_mode = \"eigenvalue\" or another init_gap.",
+                _seed_mode_text(run.iteration_info))
+        elif not run.converged:
             logger.warning(
                 "[eliashberg] the power iteration did not converge (%s): the "
                 "iteration eigenvalue is written as NaN with eigen_converged "
                 "= false, and the gap file holds the last iterate, NOT an "
                 "eigenvector. Use solver_mode = \"eigenvalue\" or "
                 "spectral_shift = \"auto\".",
-                "sign-alternating two-cycle: negative dominant eigenvalue"
-                if run.iteration_info.get("two_cycle")
-                else "after {} steps".format(run.n_iter))
+                _unconverged_iteration_cause(run.iteration_info, run.n_iter))
         if run.spin_orbital_mode and not _so_is_antisymmetric(run.sigma_result):
             raise ValueError(
                 "[mode] enable_spin_orbital = true: the power iteration "
@@ -1720,7 +1728,11 @@ def calc_eliashberg(input_dict):
     check_interaction_keys(
         ((input_dict.get("file") or {}).get("input") or {}).get("interaction"))
     spin_orbital_mode = _resolve_spin_orbital_flag(input_dict)
-    unused = unused_key_messages(input_dict, spin_orbital_mode)
+    if not spin_orbital_mode:
+        # the spin-orbital readers ignore case themselves, and name a refused
+        # key as it is spelled
+        input_dict = canonicalize_eliashberg_keys(input_dict)
+    unused = unused_key_messages(input_dict)
     if unused:
         logger.warning("Configuration keys to correct for hwave_sc:\n  %s",
                        "\n  ".join(unused))
@@ -1777,6 +1789,7 @@ def main():
     """Command-line interface for the Eliashberg equation solver."""
     import tomli
     import argparse
+    from requests.structures import CaseInsensitiveDict
 
     parser = argparse.ArgumentParser(
         description="Linearized Eliashberg equation solver (post-tool for H-wave RPA)",
@@ -1806,7 +1819,7 @@ def main():
     if isinstance(lam, float) and np.isnan(lam):
         # the outputs are written (lambda = NaN, eigen_converged = false);
         # a script or job chain must still see that no eigenvalue exists
-        eli_param = input_dict.get("eliashberg", {})
+        eli_param = CaseInsensitiveDict(input_dict.get("eliashberg", {}))
         logger.error(
             "The Eliashberg eigen-solver did not converge: no leading "
             "eigenvalue was obtained (written as NaN with eigen_converged = "

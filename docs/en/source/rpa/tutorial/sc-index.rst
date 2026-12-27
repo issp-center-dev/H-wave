@@ -151,11 +151,14 @@ The file contains the following sections:
 This section controls the Eliashberg solver. ``hwave_sc`` warns, under
 ``Configuration keys to correct for hwave_sc``, about the keys of
 ``[eliashberg]``, ``[mode]`` and ``[mode.param]`` that it does not find: an
-unknown name, a key in the wrong section, or a key written in another case.
-Outside spin-orbital mode the ``[eliashberg]`` keys are case-sensitive
-(except ``g2_tail`` and ``spin_free_tol``), and so are ``T``, ``Nmat``,
-``filling``, ``mu`` and ``coeff_tail`` of ``[mode.param]`` in every mode.
-Correct such a ``[mode.param]`` key: with ``chi0q_mode = "calc"`` the
+unknown name, a key in the wrong section, or a ``[mode.param]`` key written
+in another case. The ``[eliashberg]`` keys are read in any case (outside
+spin-orbital mode this is new in this version: a key such as
+``Bond_Channels`` used to be ignored). A table that writes one key twice in
+different case is refused with ``[eliashberg]`` *key* ``is given more than
+once with different spellings``, except in spin-orbital mode, where the last
+one is used. ``T``, ``Nmat``, ``filling``, ``mu`` and ``coeff_tail`` of
+``[mode.param]`` are case-sensitive in every mode. Correct such a key: with ``chi0q_mode = "calc"`` the
 calculation of :math:`\chi_0(\mathbf{q})` ignores case and may use the value
 that the rest of ``hwave_sc`` misses. A valid key that has no effect in the
 chosen mode is not listed. Key parameters:
@@ -863,7 +866,12 @@ contract.
   (lambda = ...); the power iteration cannot search its symmetry sector".
   Use ``solver_mode = "eigenvalue"`` or a different ``init_gap`` (one that
   mixes several modes of the symmetry, e.g. ``"random"``, or a form factor
-  that is not an exact eigenvector). A converged vector that the kernel
+  that is not an exact eigenvector). No power iteration runs then, and the
+  comment line of ``eigenvalue.dat`` says so ("no power iteration ran,
+  because the initial gap is an eigenvector of the kernel ..."); with
+  ``solver_mode = "both"`` the eigenvalue analysis is not affected. This is
+  common on small cells: on a 2x2 cell ``"d_x2y2"`` is the only function of
+  its symmetry. A converged vector that the kernel
   annihilates is not a pairing eigenvalue either and is reported as ``NaN``.
 - **When the power iteration does not converge** -- it reached ``max_iter``,
   or the converged vector failed the residual check -- the eigenvalue is

@@ -15,6 +15,7 @@ Tests must be run from the repository root (fixture paths are relative).
 """
 import logging
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -2084,6 +2085,86 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
         msgs = " ".join(r.getMessage() for r in records)
         self.assertNotIn("symmetrized-kernel Rayleigh quotient at the same "
                          "gap is", msgs)
+
+    def _run_note(self, name, cell=(4, 4, 1), **eli):
+        """``(eigenvalue, the iteration's comment line, warnings)``."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        d = os.path.join(self.tmp_path, name)
+        inp = _base_input(d, coulomb_inter=ci, **eli)
+        inp["mode"]["param"]["CellShape"] = list(cell)
+        with _caplog(logging.WARNING) as records:
+            lam = sc.calc_eliashberg(inp)
+        with open(os.path.join(d, "eigenvalue.dat")) as f:
+            notes = [line for line in f if "solver_mode='" in line]
+        self.assertEqual(len(notes), 1)
+        return lam, notes[0], [r.getMessage() for r in records]
+
+    def test_note_when_no_iteration_ran(self):
+        """d_x2y2 is the only function of its symmetry on a 2x2 cell, so the
+        initial gap is an eigenvector and the power iteration never starts.
+        The note and the warning used to say "did NOT converge after 0 steps"
+        and to advise a larger max_iter (issue #345)."""
+        for bond in (True, False):
+            for mode in ("both", "iteration"):
+                with self.subTest(bond_channels=bond, solver_mode=mode):
+                    lam, note, warnings = self._run_note(
+                        "seed_{}_{}".format(bond, mode), cell=(2, 2, 1),
+                        bond_channels=bond, solver_mode=mode, num_eigenvalues=2,
+                        init_gap="d_x2y2")
+                    self.assertEqual(np.isfinite(lam), mode == "both")
+                    self.assertIn("no power iteration ran", note)
+                    self.assertIn("is an eigenvector of the kernel (lambda = ", note)
+                    self.assertIn("another init_gap", note)
+                    self.assertIn("eigen_converged = false", note)
+                    self.assertNotIn("0 steps", note)
+                    self.assertNotIn("max_iter", note)
+                    self.assertEqual("the initial gap" in note.split("NaN", 1)[1],
+                                     mode == "iteration")
+                    self.assertFalse([m for m in warnings if "0 steps" in m])
+                    self.assertTrue([m for m in warnings
+                                     if "no power iteration ran" in m])
+
+    def test_both_mode_note_gives_the_iterations_own_count(self):
+        for bond in (True, False):
+            with self.subTest(bond_channels=bond):
+                _, note, _ = self._run_note(
+                    "short_{}".format(bond), bond_channels=bond, solver_mode="both",
+                    num_eigenvalues=2, max_iter=5)
+                self.assertIn("did NOT converge after 5 steps", note)
+                _, note, _ = self._run_note(
+                    "long_{}".format(bond), bond_channels=bond, solver_mode="both",
+                    num_eigenvalues=2, max_iter=3000)
+                steps = int(re.search(r"converged after (\d+) steps", note).group(1))
+                self.assertGreater(steps, 5)
+
+    def test_mixed_case_keys_reach_the_bond_run(self):
+        """[eliashberg] keys are read in any case (issue #345): the switch
+        and the solver options of a bond run used to be ignored."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        eli = {"bond_channels": True, "solver_mode": "eigenvalue",
+               "num_eigenvalues": 3, "pairing_type": "triplet", "init_gap": "p_x",
+               "output_eigenvalue": "ev.dat"}
+        results = []
+        for name, rename in (("lower", str), ("mixed", str.title)):
+            d = os.path.join(self.tmp_path, name)
+            inp = _base_input(d, coulomb_inter=ci)
+            inp["eliashberg"] = {rename(k): v for k, v in
+                                 dict(inp["eliashberg"], **eli).items()}
+            keys = list(inp["eliashberg"])
+            with _caplog(logging.WARNING) as records:
+                lam = sc.calc_eliashberg(inp)
+            self.assertEqual(list(inp["eliashberg"]), keys)      # not rewritten
+            self.assertFalse([r for r in records if "keys to correct" in r.getMessage()])
+            path = os.path.join(d, "ev.dat")
+            results.append((lam, _numeric_rows(path), _provenance_keys(path)))
+        (lam, rows, prov), (lam_m, rows_m, prov_m) = results
+        self.assertIn("Bond_Channels", keys)
+        self.assertApprox(lam_m, lam, rel=1e-8)
+        assert_approx_array(np.concatenate(rows_m), np.concatenate(rows), abs=1e-8)
+        self.assertIn("lambda_rayleigh", prov_m)
+        self.assertEqual(sorted(prov_m), sorted(prov))
 
     def test_eigenvalue_mode_provenance_marks_convergence_not_applicable(self):
         """C1: with ``solver_mode='eigenvalue'`` there is no power iterate, so the

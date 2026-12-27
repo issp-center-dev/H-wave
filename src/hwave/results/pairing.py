@@ -220,9 +220,9 @@ def _bond_dynamic(run):
     if run._sc_spin_orbital or run.eliashberg("frequency", "static") != "dynamic":
         return False
     from hwave.solver.eliashberg.config import _bond_bool_option
-    table = run.config.get("eliashberg")
     try:
-        return _bond_bool_option(dict(table), "bond_channels", False)
+        return _bond_bool_option({"bond_channels": run.eliashberg("bond_channels", False)},
+                                 "bond_channels", False)
     except ValueError as exc:
         raise UnsupportedLayoutError(
             "[eliashberg] bond_channels in {}: {}".format(run.input_path, exc),

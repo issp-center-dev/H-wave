@@ -267,11 +267,13 @@ Basic usage
     ``hwave_sc`` readers of ``hwave.results`` look up the ``[mode.param]``
     keys ``T`` and ``Nmat`` with their exact case, as ``hwave_sc`` does
     (which reads ``filling`` with its exact case too, as does the
-    ``hwave_tsweep`` pre-flight), and the
-    ``[eliashberg]`` keys with their exact case too, except in spin-orbital
-    runs, where case is ignored. A key in another case is not used, as in ``hwave_sc``'s
-    own lookups (``hwave_sc`` warns about it; it reads
-    ``g2_tail`` and ``spin_free_tol`` in any case), and is reported in ``run.meta["ignored_keys"]`` or named in the error.
+    ``hwave_tsweep`` pre-flight). Such a key in another case is not used, as
+    in ``hwave_sc``'s own lookups (``hwave_sc`` warns about it), and is named
+    in the error. The ``[eliashberg]`` keys are read in any case by all
+    three; of a key written twice in different case ``hwave.results`` reads
+    the last one and reports the others in ``run.meta["ignored_keys"]``
+    (``hwave_sc``, outside spin-orbital mode, and ``hwave_tsweep`` refuse
+    such a table).
     ``run.param`` follows the same rule for a mode no solver has (such as
     ``mode = "SC"``), whose only reader is ``hwave_sc`` (``CellShape`` and
     ``SubShape`` excepted: ``run.param`` ignores their case in every mode); for the solver modes

@@ -410,7 +410,8 @@
 - ``Configuration keys to correct for hwave_sc:`` *messages*
 
   **説明 :** 表示された\ ``[eliashberg]``\ 、\ ``[mode]``\ 、\ ``[mode.param]``\ のキーが、
-  未知の名前であるか、誤ったセクションにあるか、\ ``hwave_sc``\ が参照しない大文字・小文字の表記である。
+  未知の名前であるか、誤ったセクションにあるか、\ ``hwave_sc``\ が参照しない大文字・小文字の表記である
+  （\ ``[mode.param]``\ のキー）。
   該当するキーを直すこと。
 
   **モード :** RPA (hwave_sc) [warning]
