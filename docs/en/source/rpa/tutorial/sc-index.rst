@@ -866,7 +866,8 @@ contract.
   not perturbed (a perturbation would leave the lattice-symmetry sector of
   ``init_gap``); the run reports ``NaN`` with ``eigen_converged = false``
   and the WARNING "the iteration seed is an eigenvector of the kernel
-  (lambda = ...); the power iteration cannot search its symmetry sector".
+  (lambda = ...), so the power iteration cannot search its symmetry sector
+  for the largest real part".
   Use ``solver_mode = "eigenvalue"`` or a different ``init_gap`` (one that
   mixes several modes of the symmetry, e.g. ``"random"``, or a form factor
   that is not an exact eigenvector). No power iteration runs then, and the
@@ -1456,8 +1457,8 @@ mode writes:
    - ``eigenvalue``: the leading :math:`\lambda` (``NaN`` when
      ``eigen_converged`` is false).
    - ``eigen_converged``: ``True`` when an eigenvalue of the channel was
-     determined; ``False`` (the eigenvalue is ``NaN`` and ``gap`` is not an
-     eigenvector of the channel) when the solve failed or no computed state
+     determined; ``False`` (the eigenvalue is ``NaN`` and ``gap`` is not
+     certified as an eigenvector of the channel) when the solve failed or no computed state
      belongs to the channel. See :ref:`sc_eigen_convergence` and
      :ref:`sc_dynamic_channels`.
    - ``axis_order``: ``"(orb1, orb2, kx, ky, kz, iomega)"``.
@@ -4353,10 +4354,11 @@ says so::
 **Iteration at the default** ``max_iter``. ``solver_mode = "iteration"``
 (and the iteration leg of ``"both"``) runs a power iteration (with
 ``spectral_shift = "auto"`` unless set). On a slowly converging model the
-default ``max_iter = 1000`` may not be enough: the run then reports no
-eigenvalue (NaN, ``gap_status = "uncertified"``, ``eigen_converged =
-false``; ``hwave_sc`` exits with status 3), and the WARNING names the
-``max_iter`` it needs, e.g.::
+default ``max_iter = 1000`` may not be enough: a run in ``"iteration"`` then
+reports no eigenvalue (NaN, ``gap_status = "uncertified"``,
+``eigen_converged = false``; ``hwave_sc`` exits with status 3), while in
+``"both"`` only the iteration's own value is NaN (``iteration_converged =
+false``). The WARNING names the ``max_iter`` it needs, e.g.::
 
    Failed to converge after 1000 iterations: the iteration reports no eigenvalue (NaN). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
 

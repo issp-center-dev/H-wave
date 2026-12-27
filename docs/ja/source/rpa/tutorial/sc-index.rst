@@ -802,8 +802,8 @@ Arnoldi固有値解析は複数の固有値を検出します。
   そのモードを離れられず、同じ対称性の別のモードがより大きな実部を持つかを判定
   できません。初期値は摂動しません（摂動は\ ``init_gap``\ の格子対称性セクターを
   外れてしまうため）。実行は\ ``NaN``\ と\ ``eigen_converged = false``\ 、および
-  WARNING「the iteration seed is an eigenvector of the kernel (lambda = ...); the
-  power iteration cannot search its symmetry sector」を報告します。
+  WARNING「the iteration seed is an eigenvector of the kernel (lambda = ...), so
+  the power iteration cannot search its symmetry sector for the largest real part」を報告します。
   ``solver_mode = "eigenvalue"``\ を使うか、別の\ ``init_gap``\ （その対称性の複数の
   モードを含むもの、例えば\ ``"random"``\ 、あるいは厳密な固有ベクトルでない形状
   因子）を使ってください。このときべき乗反復は行われず、\ ``eigenvalue.dat``\ の
@@ -1335,7 +1335,7 @@ Eliashberg ステップが読み込むディレクトリへ以下を書き出す
      ``NaN``\ ）。
    - ``eigen_converged``: チャネルの固有値が求まったとき\ ``True``\ 。求解が失敗した
      とき、または計算した状態のどれもチャネルに属さないとき\ ``False``\ （固有値は
-     ``NaN``\ 、\ ``gap``\ はチャネルの固有ベクトルではありません）。\ :ref:`sc_eigen_convergence`\ と\ :ref:`sc_dynamic_channels`\ を参照。
+     ``NaN``\ 、\ ``gap``\ はチャネルの固有ベクトルであるとは確認されていません）。\ :ref:`sc_eigen_convergence`\ と\ :ref:`sc_dynamic_channels`\ を参照。
    - ``axis_order``: ``"(orb1, orb2, kx, ky, kz, iomega)"``\ 。
    - ``normalization``: ゲージ規約 -- ギャップは全成分について L2 規格化され、
      最大絶対値の成分が実正になるよう回転されます。これにより保存されるギャップは
@@ -4029,9 +4029,9 @@ k 格子の上でどの対の\ :math:`S_z`\ のセクターにもフェルミオ
 **既定の**\ ``max_iter``\ **での反復。**\ ``solver_mode = "iteration"``\ （および
 ``"both"``\ の反復の部分）は冪乗反復を行います（指定がなければ\ ``spectral_shift =
 "auto"``\ ）。収束の遅い模型では既定値\ ``max_iter = 1000``\ では足りないことがあり、
-その場合は固有値を報告せず（NaN、\ ``gap_status = "uncertified"``\ 、
-``eigen_converged = false``\ 。\ ``hwave_sc``\ は終了ステータス 3 で終わります）、
-WARNING が必要な\ ``max_iter``\ を示します。例::
+その場合、\ ``"iteration"``\ の計算は固有値を報告しません（NaN、\ ``gap_status = "uncertified"``\ 、
+``eigen_converged = false``\ 。\ ``hwave_sc``\ は終了ステータス 3 で終わります）。
+``"both"``\ では反復の値だけが NaN になります（\ ``iteration_converged = false``\ ）。WARNING が必要な\ ``max_iter``\ を示します。例::
 
    Failed to converge after 1000 iterations: the iteration reports no eigenvalue (NaN). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
 

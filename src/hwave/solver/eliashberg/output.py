@@ -15,12 +15,23 @@ logger = logging.getLogger("hwave_sc")
 
 def _unconverged_iteration_cause(info, n_iter):
     """Why a power iteration has no eigenvalue, for the warnings of the
-    static and dynamic entries; ``info`` is ``_solve_leading``'s."""
+    static and dynamic entries ("the power iteration ..."); ``info`` is
+    ``_solve_leading``'s."""
     if info.get("two_cycle"):
-        return "sign-alternating two-cycle: negative dominant eigenvalue"
+        return ("did not converge (sign-alternating two-cycle: negative "
+                "dominant eigenvalue)")
     if info.get("eigenvalue_kind") == "annihilated":
-        return "after {} steps the iterate is annihilated by the kernel".format(n_iter)
-    return "after {} steps".format(n_iter)
+        return ("settled after {} steps on a vector annihilated by the "
+                "kernel".format(n_iter))
+    return "did not converge (after {} steps)".format(n_iter)
+
+
+def _unconverged_iteration_remedy(info):
+    """What to change then, for the same warnings (an annihilated vector is
+    only found with a shift, so another shift is no remedy)."""
+    return ("solver_mode = \"eigenvalue\" or " +
+            ("another init_gap" if info.get("eigenvalue_kind") == "annihilated"
+             else "spectral_shift = \"auto\""))
 
 
 def _last_iterate_text(info):
@@ -103,8 +114,8 @@ def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
     if not converged and info.get("eigenvalue_kind") == "annihilated":
         return (
             "solver_mode='{}' with {}: the power iteration settled after {} "
-            "steps{} on a vector annihilated by the {} (K v = 0 to round-off), which is not "
-            "a pairing mode. {} = false: NO eigenvalue is reported (the value "
+            "steps{} on a vector annihilated by the {} (lambda = 0 relative to "
+            "the shift), which is not a pairing mode. {} = false: NO eigenvalue is reported (the value "
             "below is NaN, NOT an eigenvalue) and the gap written {}. Use "
             "solver_mode=\"eigenvalue\" or another init_gap.".format(
                 solver_mode, shift_txt, n_iter, where, kernel_label, flag,

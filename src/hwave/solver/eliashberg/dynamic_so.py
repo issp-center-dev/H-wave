@@ -649,7 +649,8 @@ def solve_dynamic_so(input_dict):
         _so_writer_members)
     from hwave.solver.eliashberg.io import (_DEFAULT_NMAT, _read_interaction_files, _read_so_extern, _resolve_flex_dir, _load_flex_so, _so_green_fp, _calc_chi0q_internal)
     from hwave.solver.eliashberg.output import (
-        _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note)
+        _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
+        _unconverged_iteration_cause, _unconverged_iteration_remedy)
     from hwave.solver.eliashberg.eigen import _resolve_spectral_shift
     from hwave.solver import so_pairing, spin_orbital
 
@@ -922,11 +923,11 @@ def solve_dynamic_so(input_dict):
                 "max_iter or use solver_mode = \"eigenvalue\".", n_iter)
         elif not eigen_converged:
             logger.warning(
-                "Spin-orbital dynamic Eliashberg: the power iteration did not "
-                "converge; the eigenvalue is written as NaN with "
-                "eigen_converged = false and the gap is %s. Use "
-                "solver_mode = \"eigenvalue\" or spectral_shift = \"auto\".",
-                _last_iterate_text(info))
+                "Spin-orbital dynamic Eliashberg: the power iteration %s; "
+                "the eigenvalue is written as NaN with "
+                "eigen_converged = false and the gap is %s. Use %s.",
+                _unconverged_iteration_cause(info, n_iter),
+                _last_iterate_text(info), _unconverged_iteration_remedy(info))
         gap_w = _fix_gauge(gap)
         if not antisymmetry_residual(gap_w) <= _SO_ANTISYM_TOL:
             raise ValueError(

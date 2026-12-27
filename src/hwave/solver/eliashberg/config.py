@@ -1194,7 +1194,7 @@ def _unconverged_advice(solver_mode, eigenvalue_method, max_iter=None):
             no_step = False
         if no_step:
             return ("Raise [eliashberg] max_iter, or use solver_mode = "
-                    "\"eigenvalue\" or another init_gap")
+                    "\"eigenvalue\"")
         return ("Use [eliashberg] solver_mode = \"eigenvalue\", "
                 "spectral_shift = \"auto\" or another init_gap")
     if str(eigenvalue_method).lower().startswith("shift-invert"):

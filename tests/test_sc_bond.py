@@ -2184,7 +2184,8 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
                         self.assertRaises(SystemExit) as cm:
                     sc.main()
                 self.assertEqual(cm.exception.code, sc.EXIT_EIGEN_NOT_CONVERGED)
-                self.assertIn("another init_gap", log.output[-1])
+                self.assertIn("solver_mode = \"eigenvalue\"", log.output[-1])
+                self.assertEqual("another init_gap" in log.output[-1], max_iter != "0")
                 self.assertTrue(os.path.exists(os.path.join(d, "eigenvalue.dat")))
 
     def test_both_mode_gap_when_the_analysis_fails(self):

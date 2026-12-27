@@ -95,7 +95,8 @@ from hwave.solver.eliashberg.output import (
     _no_step_ran,
     _seed_mode_text,
     _shifted_eigenvalue_note,
-    _unconverged_iteration_cause)
+    _unconverged_iteration_cause,
+    _unconverged_iteration_remedy)
 from hwave.solver.eliashberg.bond import (
     _bond_resource_preflight,
     _resolve_bond_topology,
@@ -1111,14 +1112,14 @@ def _iteration_leg(run):
                 "that analysis fails)" if both else "the initial gap")
         elif not run.converged:
             logger.warning(
-                "[eliashberg] the power iteration did not converge (%s): the "
+                "[eliashberg] the power iteration %s: the "
                 "iteration eigenvalue is written as NaN with %s "
-                "= false, and the gap file holds %s. Use solver_mode = "
-                "\"eigenvalue\" or spectral_shift = \"auto\".",
+                "= false, and the gap file holds %s. Use %s.",
                 _unconverged_iteration_cause(run.iteration_info, run.n_iter), flag,
                 "the gap of the eigenvalue analysis (the last iterate only if "
                 "that analysis fails)" if both
-                else _last_iterate_text(run.iteration_info))
+                else _last_iterate_text(run.iteration_info),
+                _unconverged_iteration_remedy(run.iteration_info))
         if run.spin_orbital_mode and not _so_is_antisymmetric(run.sigma_result):
             raise ValueError(
                 "[mode] enable_spin_orbital = true: the power iteration "
