@@ -54,7 +54,7 @@ field existed are accepted only when their content is elementwise even
 under <span class="math notranslate nohighlight">\(q \to -q\)</span> (for which the two conventions coincide).</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">freq_index</span></code>:</p>
-<p>The value or the range of Matsubara frequency is specified by <code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code> parameter. The array bound to <code class="docutils literal notranslate"><span class="pre">freq_index</span></code> relates the index of the output data and the label of the actual Matsubara frequency.</p>
+<p>The value or the range of Matsubara frequency is specified by <code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code> parameter. The array bound to <code class="docutils literal notranslate"><span class="pre">freq_index</span></code> relates the index of the output data and the label of the actual Matsubara frequency. By default an RPA run stores only the zero frequency, so the frequency axis has length 1 and <code class="docutils literal notranslate"><span class="pre">freq_index</span></code> is <code class="docutils literal notranslate"><span class="pre">[Nmat/2]</span></code>. The file stores <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> as <code class="docutils literal notranslate"><span class="pre">nmat</span></code>.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">wavevector_unit</span></code> and <code class="docutils literal notranslate"><span class="pre">wavevector_index</span></code>:</p>
 <p>These arrays refer to the information of the wave number vectors. See <a class="reference internal" href="../../../uhfk/filespecification/outputfiles_uhfk/eigen_uhfk.html#subsec-eigen-uhfk-dat"><span class="std std-ref">Output files of UHFk</span></a> for details.</p>
@@ -553,6 +553,10 @@ attempted.</p>
 
 <span class="n">chiq</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"chiq"</span><span class="p">]</span>
 <span class="n">freq_index</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"freq_index"</span><span class="p">]</span>
+
+<span class="c1"># position of the zero frequency (IndexError if it is not stored)</span>
+<span class="n">static</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">freq_index</span> <span class="o">==</span> <span class="n">data</span><span class="p">[</span><span class="s2">"nmat"</span><span class="p">]</span> <span class="o">//</span> <span class="mi">2</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">chiq_static</span> <span class="o">=</span> <span class="n">chiq</span><span class="p">[</span><span class="n">static</span><span class="p">]</span>
 </pre></div>
 </div>
 </section>

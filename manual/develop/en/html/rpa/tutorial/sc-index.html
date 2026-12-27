@@ -4071,7 +4071,10 @@ the spinful chi0q at the zero bosonic frequency only:
 with <span class="math notranslate nohighlight">\(N_k\)</span> the number of k points (about 64 MiB for <span class="math notranslate nohighlight">\(N = 4\)</span> on
 a <span class="math notranslate nohighlight">\(32 \times 32\)</span> grid). What still grows with <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> is the Green
 function, <span class="math notranslate nohighlight">\(O(N_\mathrm{mat} N_k (2N)^2)\)</span>. <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>
-read the full-frequency file whole, <span class="math notranslate nohighlight">\(16\,N_\mathrm{mat} N_k (2N)^4\)</span>
+read the whole file. A file of an RPA run holds the zero frequency only by
+default. A file with all frequencies (FLEX on the uniform
+grid, or RPA with
+<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span> <span class="pre">=</span> <span class="pre">&quot;all&quot;</span></code>) takes <span class="math notranslate nohighlight">\(16\,N_\mathrm{mat} N_k (2N)^4\)</span>
 bytes: about 64 GiB for the same model with <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>, against about
 4 GiB for a non-spin-orbital general chi0q (<span class="math notranslate nohighlight">\(N^4\)</span> orbital indices) of
 the same physical <span class="math notranslate nohighlight">\(N\)</span>. <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> needs every

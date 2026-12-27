@@ -52,7 +52,7 @@
 場合）のときに限り受理されます。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">freq_index</span></code>:</p>
-<p>出力する松原振動数の値または範囲はパラメータ<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code>で指定されます。出力データの配列インデックスと、実際の松原振動数のラベルの対応付けを<code class="docutils literal notranslate"><span class="pre">freq_index</span></code>に格納します。</p>
+<p>出力する松原振動数の値または範囲はパラメータ<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code>で指定されます。出力データの配列インデックスと、実際の松原振動数のラベルの対応付けを<code class="docutils literal notranslate"><span class="pre">freq_index</span></code>に格納します。RPA は、デフォルトではゼロ振動数だけを出力するので、振動数軸の長さは 1、<code class="docutils literal notranslate"><span class="pre">freq_index</span></code>は<code class="docutils literal notranslate"><span class="pre">[Nmat/2]</span></code>です。<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>の値は<code class="docutils literal notranslate"><span class="pre">nmat</span></code>に格納します。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">wavevector_unit</span></code>および<code class="docutils literal notranslate"><span class="pre">wavevector_index</span></code>:</p>
 <p>波数ベクトルの情報を格納します。詳細は<a class="reference internal" href="../../../uhfk/filespecification/outputfiles_uhfk/eigen_uhfk.html#subsec-eigen-uhfk-dat"><span class="std std-ref">UHFk の出力ファイル</span></a>を参照してください。</p>
@@ -526,6 +526,10 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 
 <span class="n">chiq</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s1">'chiq'</span><span class="p">]</span>
 <span class="n">freq_index</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s1">'freq_index'</span><span class="p">]</span>
+
+<span class="c1"># ゼロ振動数の位置（出力に含まれない場合は IndexError）</span>
+<span class="n">static</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">flatnonzero</span><span class="p">(</span><span class="n">freq_index</span> <span class="o">==</span> <span class="n">data</span><span class="p">[</span><span class="s1">'nmat'</span><span class="p">]</span> <span class="o">//</span> <span class="mi">2</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">chiq_static</span> <span class="o">=</span> <span class="n">chiq</span><span class="p">[</span><span class="n">static</span><span class="p">]</span>
 </pre></div>
 </div>
 </section>

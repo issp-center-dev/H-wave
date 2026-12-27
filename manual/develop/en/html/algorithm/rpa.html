@@ -451,8 +451,9 @@ otherwise identical input.</p>
 <code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">&quot;ring+ladder&quot;</span></code>.  The field figures use <code class="docutils literal notranslate"><span class="pre">tests/rpa/input</span></code>
 (<code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">transfer.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">coulombintra.dat</span></code>, <code class="docutils literal notranslate"><span class="pre">extern.dat</span></code>)
 with <code class="docutils literal notranslate"><span class="pre">coeff_extern</span> <span class="pre">=</span> <span class="pre">0.35</span></code>.</p>
-<p>Read the static response at Matsubara index <span class="math notranslate nohighlight">\(N_{\rm mat}/2 = 32\)</span>,
-not at index <span class="math notranslate nohighlight">\(0\)</span>: the frequency axis is
+<p>By default the output holds the static response only. With
+<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span> <span class="pre">=</span> <span class="pre">&quot;all&quot;</span></code>, read it at Matsubara index
+<span class="math notranslate nohighlight">\(N_{\rm mat}/2 = 32\)</span>, not at index <span class="math notranslate nohighlight">\(0\)</span>: the frequency axis is
 <span class="math notranslate nohighlight">\(\omega_n = (2n - N_{\rm mat})\pi/\beta\)</span>, so index <span class="math notranslate nohighlight">\(0\)</span> is the
 most negative frequency.  The percentages are
 <span class="math notranslate nohighlight">\((\chi^{\rm inferred} - \chi_{+-})/\chi_{+-}\)</span> evaluated at the

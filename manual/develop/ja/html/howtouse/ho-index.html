@@ -203,8 +203,9 @@ q についての静的なピーク、q 点の経路に沿った静的な値、q
 <code class="docutils literal notranslate"><span class="pre">freq.index</span></code>）は <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> 点の全グリッド上の添字
 <span class="math notranslate nohighlight">\(n\)</span>を保存しています: ボソンは<span class="math notranslate nohighlight">\(\nu_n = (2n - N_\mathrm{mat})\pi T\)</span>、
 フェルミオンは<span class="math notranslate nohighlight">\(\omega_n = (2n + 1 - N_\mathrm{mat})\pi T\)</span>です。
-静的な成分は<code class="docutils literal notranslate"><span class="pre">freq.index</span> <span class="pre">==</span> <span class="pre">Nmat</span> <span class="pre">//</span> <span class="pre">2</span></code>の位置にあり、位置 0 ではなく、
-<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code>で範囲を選ぶとその位置は変わります。配列の添字には
+静的な成分は<code class="docutils literal notranslate"><span class="pre">freq.index</span> <span class="pre">==</span> <span class="pre">Nmat</span> <span class="pre">//</span> <span class="pre">2</span></code>の位置にあります。その位置は
+<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code>によって変わります。RPA はデフォルトではこの成分だけを、
+<code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>では全グリッドを出力します。配列の添字には
 <code class="docutils literal notranslate"><span class="pre">freq.static_position</span></code>を使ってください。ファイルが静的な成分を持たない
 場合（およびフェルミオンの軸では常に）<code class="docutils literal notranslate"><span class="pre">None</span></code>です。<code class="docutils literal notranslate"><span class="pre">chi_peak</span></code>と
 <code class="docutils literal notranslate"><span class="pre">q_path</span></code>には静的な成分が必要です。</p></li>

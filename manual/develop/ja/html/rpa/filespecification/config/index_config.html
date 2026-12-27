@@ -413,11 +413,11 @@ GPU メモリは対象外）です。推定値はログに出力され、上限�
 <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>では、グリーン関数は計算の最後にホストへ書き戻すときにだけ数えます。
 ring の計算自体の作業領域は含まれず、そちらの方が多くのメモリを必要とすることが
 あります。
-全振動数を残す場合、64 x 64 メッシュの 2 軌道模型（ボンドチャネル 5 個）は、CPU では
+<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span> <span class="pre">=</span> <span class="pre">&quot;all&quot;</span></code>では、64 x 64 メッシュの 2 軌道模型（ボンドチャネル 5 個）は、CPU では
 <code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">256</span></code>、GPU では<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">512</span></code>でデフォルトの上限を超えます。チャネルが
-多ければ、より小さい<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>で超えます。静的感受率だけが必要なら、
-<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span> <span class="pre">=</span> <span class="pre">&quot;center&quot;</span></code>とすると<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>と<code class="docutils literal notranslate"><span class="pre">chiq</span></code>が 1 振動数だけに
-なり、このメモリの大部分が不要になります。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_*</span></code>の結果は
+多ければ、より小さい<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>で超えます。デフォルトの
+<code class="docutils literal notranslate"><span class="pre">&quot;center&quot;</span></code>では<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>と<code class="docutils literal notranslate"><span class="pre">chiq</span></code>が 1 振動数だけになり、
+このメモリの大部分が不要になります。<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_*</span></code>の結果は
 この設定に依存しません。</p>
 <p><code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>（FLEX）ではスピン軌道での意味を持ちます。未指定は
 利用可能なホストメモリの<code class="docutils literal notranslate"><span class="pre">0.8</span></code>倍、正の値はその GiB 数、<code class="docutils literal notranslate"><span class="pre">0</span></code>は判定を無効に
@@ -935,18 +935,24 @@ RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\ma
 レイアウトで書き出します。<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-pair-space"><span class="std std-ref">同一サイトのペア空間（複数サイトの general FLEX）</span></a>を参照してください。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code></p>
-<p><strong>形式 :</strong> int型, list型, または str型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>)</p>
+<p><strong>形式 :</strong> int型, list型, または str型 (<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;RPA&quot;</span></code>でのデフォルトは<code class="docutils literal notranslate"><span class="pre">&quot;center&quot;</span></code>)</p>
 <p><strong>説明 :</strong> 感受率行列<span class="math notranslate nohighlight">\(\chi(\vec{q})\)</span>を計算する松原振動数のインデックスを指定します。指定方法は以下のいずれかです。</p>
 <blockquote>
 <div><ul class="simple">
 <li><p>整数値 : 指定した松原振動数における値を計算します。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[</span> <span class="pre">min,</span> <span class="pre">max</span> <span class="pre">(,</span> <span class="pre">step)</span> <span class="pre">]</span></code> : <code class="docutils literal notranslate"><span class="pre">min</span></code>から<code class="docutils literal notranslate"><span class="pre">max</span></code>まで<code class="docutils literal notranslate"><span class="pre">step</span></code>おきに計算します。<code class="docutils literal notranslate"><span class="pre">step</span></code>を省略した場合は<code class="docutils literal notranslate"><span class="pre">step=1</span></code>として扱われます。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">all</span></code> : 全ての松原振動数での値を計算します。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">center</span></code> : <code class="docutils literal notranslate"><span class="pre">Nmat/2</span></code>における値を計算します。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">center</span></code> : ゼロ振動数（インデックス<code class="docutils literal notranslate"><span class="pre">Nmat/2</span></code>）における値だけを計算します。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">none</span></code> : 計算しません。</p></li>
 </ul>
 </div></blockquote>
 <p>感受率行列<span class="math notranslate nohighlight">\(\chi(\vec{q})\)</span>および既約感受率行列<span class="math notranslate nohighlight">\(\chi_0(\vec{q})\)</span>をファイルに出力する場合、このパラメータで指定した松原振動数における値が出力されます。</p>
+<p>RPA は、デフォルトではゼロ振動数、つまり静的な感受率だけを残し、そのことをログに出力します。
+振動数依存性を調べる場合や振動数の和を取る場合など、全ての振動数が必要なときは<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span> <span class="pre">=</span> <span class="pre">&quot;all&quot;</span></code>を指定してください。
+バージョン 1.0.x のデフォルトは<code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>でした。
+ゼロ振動数を<code class="docutils literal notranslate"><span class="pre">chiq[Nmat//2]</span></code>として取り出すスクリプトは、<code class="docutils literal notranslate"><span class="pre">freq_index</span></code>から位置を求めるように変更してください。<a class="reference internal" href="../outputfiles/chiq_rpa.html"><span class="doc">chiq, chi0q</span></a>を参照してください。</p>
+<p><code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>から読み込んだ<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>には、このパラメータは作用しません。ファイルに含まれる振動数をそのまま使います。</p>
+<p>FLEX ではこのパラメータは無視され、一部の振動数だけを選んだ場合は警告が出ます。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code></p>
 <p><strong>形式 :</strong> float型 (デフォルトは0.0)</p>
@@ -1234,6 +1240,9 @@ IR 基底にフィットさせた際の、成分ごとの相対残差の拒否�
 <p><strong>説明 :</strong> 計算済みの既約感受率<span class="math notranslate nohighlight">\(\chi_0(\vec{q})\)</span>を利用して感受率を計算する場合に利用します。既約感受率のデータを格納したファイルの名前を指定します。
 ファイルは Numpy zip 形式です。
 <code class="docutils literal notranslate"><span class="pre">file.output</span></code>の<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>の出力ファイル形式に対応しています。
+感受率は、ファイルに含まれる振動数で計算します。RPA はデフォルトではゼロ振動数だけを
+出力するので、他の振動数が必要な場合は<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span> <span class="pre">=</span> <span class="pre">&quot;all&quot;</span></code>として
+ファイルを作成してください。
 同一サイトのペア空間で解いた general FLEX の計算が書き出したコンパクトな
 <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>（<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>）は拒否されます。その FLEX の
 計算で<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>として書き出してください。

@@ -3763,8 +3763,9 @@ i\sigma_y\)</span>）の初期値です。反転対称な模型ではべき乗�
 （<span class="math notranslate nohighlight">\(N_k\)</span>は k 点の数。<span class="math notranslate nohighlight">\(N = 4\)</span>、<span class="math notranslate nohighlight">\(32 \times 32\)</span>の格子で
 約 64 MiB）。<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>とともに増えるのはグリーン関数の
 <span class="math notranslate nohighlight">\(O(N_\mathrm{mat} N_k (2N)^2)\)</span>だけです。<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>と<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>は
-全振動数のファイルを全体として読み込み、<span class="math notranslate nohighlight">\(16\,N_\mathrm{mat} N_k (2N)^4\)</span>
-バイトを要します。同じ模型で<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>では約 64 GiB で、同じ物理軌道数
+ファイル全体を読み込みます。RPA の出力ファイルは、デフォルトではゼロ振動数だけを含みます。
+全振動数を含むファイル（一様グリッドの FLEX、または<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span> <span class="pre">=</span> <span class="pre">&quot;all&quot;</span></code>の RPA）は
+<span class="math notranslate nohighlight">\(16\,N_\mathrm{mat} N_k (2N)^4\)</span>バイトを要します。同じ模型で<code class="docutils literal notranslate"><span class="pre">Nmat</span> <span class="pre">=</span> <span class="pre">1024</span></code>では約 64 GiB で、同じ物理軌道数
 <span class="math notranslate nohighlight">\(N\)</span>の非スピン軌道 general の chi0q（軌道添字<span class="math notranslate nohighlight">\(N^4\)</span>）の約 4 GiB と
 比べて大きくなります。<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>は全振動数を必要とします
 （<a class="reference internal" href="#sc-spin-orbital-dynamic-memory"><span class="std std-ref">メモリと時間</span></a>を参照）。ボンド分解の経路は独自の

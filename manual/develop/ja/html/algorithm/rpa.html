@@ -427,7 +427,8 @@ c^{\mathstrut}_{\delta\downarrow}\big)(\mathbf{q}) \Big\rangle\]</div>
 <code class="docutils literal notranslate"><span class="pre">tests/rpa/input</span></code>（<code class="docutils literal notranslate"><span class="pre">geom.dat</span></code>、<code class="docutils literal notranslate"><span class="pre">transfer.dat</span></code>、
 <code class="docutils literal notranslate"><span class="pre">coulombintra.dat</span></code>、<code class="docutils literal notranslate"><span class="pre">extern.dat</span></code>）を<code class="docutils literal notranslate"><span class="pre">coeff_extern</span> <span class="pre">=</span> <span class="pre">0.35</span></code>
 で用います。</p>
-<p>静的な応答は松原添字<span class="math notranslate nohighlight">\(N_{\rm mat}/2 = 32\)</span>で読みます。添字
+<p>デフォルトの出力は静的な応答だけを含みます。<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span> <span class="pre">=</span> <span class="pre">&quot;all&quot;</span></code>の場合、
+静的な応答は松原添字<span class="math notranslate nohighlight">\(N_{\rm mat}/2 = 32\)</span>で読みます。添字
 <span class="math notranslate nohighlight">\(0\)</span>ではありません。周波数軸は
 <span class="math notranslate nohighlight">\(\omega_n = (2n - N_{\rm mat})\pi/\beta\)</span>であり、添字<span class="math notranslate nohighlight">\(0\)</span>は
 最も負の周波数だからです。百分率は<span class="math notranslate nohighlight">\(\chi_{+-}\)</span>自身がピークを取る

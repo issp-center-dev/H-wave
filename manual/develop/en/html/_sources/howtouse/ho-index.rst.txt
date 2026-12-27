@@ -170,8 +170,9 @@ Basic usage
     :math:`n` of the full grid of ``Nmat`` points: bosonic
     :math:`\nu_n = (2n - N_\mathrm{mat})\pi T`, fermionic
     :math:`\omega_n = (2n + 1 - N_\mathrm{mat})\pi T`. The static slice is at
-    ``freq.index == Nmat // 2``, which is not position 0 and moves when
-    ``matsubara_frequency`` selects a window. Index the arrays with
+    ``freq.index == Nmat // 2``, whose position depends on
+    ``matsubara_frequency``: an RPA run stores only this slice by default, and
+    the full grid with ``"all"``. Index the arrays with
     ``freq.static_position``, which is ``None`` when the file holds no
     static slice (and always on a fermionic axis). ``chi_peak`` and
     ``q_path`` need the static slice.

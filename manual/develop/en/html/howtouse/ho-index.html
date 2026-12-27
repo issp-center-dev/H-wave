@@ -208,8 +208,9 @@ spin blocks.</p></li>
 <span class="math notranslate nohighlight">\(n\)</span> of the full grid of <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> points: bosonic
 <span class="math notranslate nohighlight">\(\nu_n = (2n - N_\mathrm{mat})\pi T\)</span>, fermionic
 <span class="math notranslate nohighlight">\(\omega_n = (2n + 1 - N_\mathrm{mat})\pi T\)</span>. The static slice is at
-<code class="docutils literal notranslate"><span class="pre">freq.index</span> <span class="pre">==</span> <span class="pre">Nmat</span> <span class="pre">//</span> <span class="pre">2</span></code>, which is not position 0 and moves when
-<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code> selects a window. Index the arrays with
+<code class="docutils literal notranslate"><span class="pre">freq.index</span> <span class="pre">==</span> <span class="pre">Nmat</span> <span class="pre">//</span> <span class="pre">2</span></code>, whose position depends on
+<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code>: an RPA run stores only this slice by default, and
+the full grid with <code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>. Index the arrays with
 <code class="docutils literal notranslate"><span class="pre">freq.static_position</span></code>, which is <code class="docutils literal notranslate"><span class="pre">None</span></code> when the file holds no
 static slice (and always on a fermionic axis). <code class="docutils literal notranslate"><span class="pre">chi_peak</span></code> and
 <code class="docutils literal notranslate"><span class="pre">q_path</span></code> need the static slice.</p></li>
