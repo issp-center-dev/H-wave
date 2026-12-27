@@ -567,7 +567,7 @@ The following code is an example for reading the data from the output file.
     chiq = data["chiq"]
     freq_index = data["freq_index"]
 
-    # zero frequency, whichever frequencies are stored
+    # position of the zero frequency (IndexError if it is not stored)
     static = np.flatnonzero(freq_index == data["nmat"] // 2)[0]
     chiq_static = chiq[static]
 

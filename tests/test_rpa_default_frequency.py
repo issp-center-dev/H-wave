@@ -84,12 +84,16 @@ class TestDefaultFrequency(unittest.TestCase):
             general(inp)
             inp["mode"]["calc_type"] = "ring+ladder"
 
-        for edit, blocks in ((general, 1), (spin_diag, 2), (ladder, 1)):
+        def spin_diag_ladder(inp):
+            spin_diag(inp)
+            ladder(inp)
+
+        for edit, blocks in ((general, 1), (spin_diag, 2), (ladder, 1), (spin_diag_ladder, 2)):
             with self.subTest(case=edit.__name__):
                 name = edit.__name__
                 one = self._run(name, "RPA", edit)[1:3]
                 full = self._run(name + "_all", "RPA", edit, matsubara_frequency="all")[1:3]
-                keys = ["chi0q"], ["chiq"] + ["chiq_pm"] * (edit is ladder)
+                keys = ["chi0q"], ["chiq"] + ["chiq_pm"] * ("ladder" in name)
                 for z, z_all, members in zip(one, full, keys):
                     np.testing.assert_array_equal(z["freq_index"], [NMAT // 2])
                     for key in members:

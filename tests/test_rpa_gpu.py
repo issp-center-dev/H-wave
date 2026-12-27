@@ -13,7 +13,7 @@ from tests.gpu_requirement import gpu_or_skip
 
 
 def _run_rpa(gpu=False, calc_type="ring", Lx=4, Ly=4, Nmat=32, T=2.0, mu=0.0,
-             coeff_tail=0.0):
+             coeff_tail=0.0, matsubara_frequency='all'):
     """Run a small 1-orbital Hubbard RPA solve; return green_info."""
     info_log = {}
     info_mode = {
@@ -22,7 +22,7 @@ def _run_rpa(gpu=False, calc_type="ring", Lx=4, Ly=4, Nmat=32, T=2.0, mu=0.0,
             'T': T, 'mu': mu,
             'CellShape': [Lx, Ly, 1], 'SubShape': [1, 1, 1],
             'Nmat': Nmat,
-            'matsubara_frequency': 'all',
+            'matsubara_frequency': matsubara_frequency,
             'coeff_tail': coeff_tail,
             'gpu': gpu,
         },
@@ -97,3 +97,15 @@ def test_rpa_gpu_ladder_matches_cpu(coeff_tail):
     out = _run_rpa(gpu=True, calc_type="ring+ladder", coeff_tail=coeff_tail)
     np.testing.assert_allclose(out["chiq"], ref["chiq"], atol=1e-10)
     np.testing.assert_allclose(out["chiq_pm"], ref["chiq_pm"], atol=1e-10)
+
+
+@pytest.mark.parametrize("calc_type, keys", [
+    ("ring", ("chi0q", "chiq")), ("ring+ladder", ("chi0q", "chiq", "chiq_pm"))])
+def test_rpa_gpu_one_frequency_matches_cpu(calc_type, keys):
+    """The default output, the zero frequency only, on the device path."""
+    _skip_without_device()
+    ref, out = (_run_rpa(gpu=gpu, calc_type=calc_type, coeff_tail=1.0,
+                         matsubara_frequency="center") for gpu in (False, True))
+    for key in keys:
+        assert out[key].shape[0] == 1
+        np.testing.assert_allclose(out[key], ref[key], atol=1e-10, err_msg=key)

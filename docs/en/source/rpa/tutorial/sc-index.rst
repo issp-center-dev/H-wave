@@ -4054,7 +4054,8 @@ Practical advice
   a :math:`32 \times 32` grid). What still grows with ``Nmat`` is the Green
   function, :math:`O(N_\mathrm{mat} N_k (2N)^2)`. ``"load"`` and ``"flex"``
   read the whole file. A file of an RPA run holds the zero frequency only by
-  default. A file with all frequencies (FLEX, or RPA with
+  default. A file with all frequencies (FLEX on the uniform
+  grid, or RPA with
   ``matsubara_frequency = "all"``) takes :math:`16\,N_\mathrm{mat} N_k (2N)^4`
   bytes: about 64 GiB for the same model with ``Nmat = 1024``, against about
   4 GiB for a non-spin-orbital general chi0q (:math:`N^4` orbital indices) of

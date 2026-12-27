@@ -543,7 +543,7 @@ longitudinal_bond_pairing``\ ）。リクエストされたチャネル
     chiq = data['chiq']
     freq_index = data['freq_index']
 
-    # ゼロ振動数の位置（どの振動数を出力した場合でも使える）
+    # ゼロ振動数の位置（出力に含まれない場合は IndexError）
     static = np.flatnonzero(freq_index == data['nmat'] // 2)[0]
     chiq_static = chiq[static]
 

@@ -3754,7 +3754,7 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
   約 64 MiB）。\ ``Nmat``\ とともに増えるのはグリーン関数の
   :math:`O(N_\mathrm{mat} N_k (2N)^2)`\ だけです。\ ``"load"``\ と\ ``"flex"``\ は
   ファイル全体を読み込みます。RPA の出力ファイルは、デフォルトではゼロ振動数だけを含みます。
-  全振動数を含むファイル（FLEX、または\ ``matsubara_frequency = "all"``\ の RPA）は
+  全振動数を含むファイル（一様グリッドの FLEX、または\ ``matsubara_frequency = "all"``\ の RPA）は
   :math:`16\,N_\mathrm{mat} N_k (2N)^4`\ バイトを要します。同じ模型で\ ``Nmat = 1024``\ では約 64 GiB で、同じ物理軌道数
   :math:`N`\ の非スピン軌道 general の chi0q（軌道添字\ :math:`N^4`\ ）の約 4 GiB と
   比べて大きくなります。\ ``frequency = "dynamic"``\ は全振動数を必要とします
