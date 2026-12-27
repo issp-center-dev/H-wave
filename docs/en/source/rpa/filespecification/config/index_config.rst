@@ -1104,13 +1104,16 @@ that has no effect under the current settings.
   By default an RPA run keeps the zero frequency only, which is the static
   susceptibility, and says so in its log. Set
   ``matsubara_frequency = "all"`` to keep every frequency, for example to study
-  the frequency dependence or to sum over it. Up to version 1.0.1 the default
+  the frequency dependence or to sum over it. In version 1.0.x the default
   was ``"all"``. A script that takes the zero frequency as ``chiq[Nmat//2]``
   must find it through ``freq_index`` instead; see
   :doc:`../outputfiles/chiq_rpa`.
 
-  FLEX always writes all frequencies. It ignores this parameter, with a warning
-  if it selects fewer.
+  This parameter does not act on a ``chi0q`` read from ``chi0q_init``: the
+  frequencies stored in that file are used.
+
+  FLEX ignores this parameter, with a warning if it selects fewer than all
+  frequencies.
 
 
 - ``coeff_extern``
@@ -1620,7 +1623,10 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   This parameter specifies the filename of the pre-calculated irreducible susceptibility
   :math:`\chi_0(\vec{q})` to be used for the calculation of the susceptibility matrix.
   The input file is in NumPy binary format that corresponds to the output format of
-  ``chi0q`` in ``file.output`` section. A compact ``chi0q`` written by a
+  ``chi0q`` in ``file.output`` section.
+  The susceptibility is calculated at the frequencies stored in the file. By
+  default an RPA run stores the zero frequency only; write the file with
+  ``matsubara_frequency = "all"`` if the others are needed. A compact ``chi0q`` written by a
   general FLEX run on the same-site pair space
   (``chi_orbital_layout = "pairs"``) is refused; write it with
   ``[file.output] chi_full = true`` in that FLEX run.

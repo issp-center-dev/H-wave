@@ -24,14 +24,16 @@ class TestDefaultFrequency(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir)
 
-    def _run(self, name, mode, **param):
-        """One run with ``param`` added to [mode.param]: ``(output
+    def _run(self, name, mode, edit=None, **param):
+        """One run with ``param`` added to [mode.param], after ``edit(input)``: ``(output
         directory, chi0q archive, chiq archive, log messages by level)``."""
         inp = copy.deepcopy(_tiny_flex_input(self.dir))
         inp["mode"]["mode"] = mode
         if mode == "RPA":
             for key in ("IterationMax", "Mix", "EPS"):
                 del inp["mode"]["param"][key]
+        if edit is not None:
+            edit(inp)
         inp["mode"]["param"].update(param)
         out = os.path.join(self.dir, name)
         inp["file"]["output"] = {"path_to_output": out, "chi0q": "chi0q", "chiq": "chiq"}
@@ -64,6 +66,38 @@ class TestDefaultFrequency(unittest.TestCase):
         self.assertEqual(
             self._count(logs, "filter range in matsubara frequency: 1 in 16", "INFO"), 1)
         self.assertEqual(self._count(logs_all, _UNSET, "INFO"), 0)
+
+    def test_every_archive_layout(self):
+        """The static slice of each layout, including the transverse chiq."""
+        with open(os.path.join(self.dir, "extern.dat"), "w") as f:
+            f.write("extern\n1\n1\n 1\n0 0 0 1 1 1.0 0.0\n")
+
+        def general(inp):
+            inp["mode"]["calc_scheme"] = "general"
+
+        def spin_diag(inp):
+            general(inp)
+            inp["file"]["input"]["interaction"]["Extern"] = "extern.dat"
+            inp["mode"]["param"]["coeff_extern"] = 0.3
+
+        def ladder(inp):
+            general(inp)
+            inp["mode"]["calc_type"] = "ring+ladder"
+
+        for edit, blocks in ((general, 1), (spin_diag, 2), (ladder, 1)):
+            with self.subTest(case=edit.__name__):
+                name = edit.__name__
+                one = self._run(name, "RPA", edit)[1:3]
+                full = self._run(name + "_all", "RPA", edit, matsubara_frequency="all")[1:3]
+                keys = ["chi0q"], ["chiq"] + ["chiq_pm"] * (edit is ladder)
+                for z, z_all, members in zip(one, full, keys):
+                    np.testing.assert_array_equal(z["freq_index"], [NMAT // 2])
+                    for key in members:
+                        axis = int(key == "chi0q" and blocks == 2)
+                        self.assertEqual(z[key].shape[axis], 1)
+                        self.assertEqual(z_all[key].shape[axis], NMAT)
+                        want = np.take(z_all[key], [NMAT // 2], axis=axis)
+                        np.testing.assert_allclose(z[key], want, rtol=1e-12, atol=1e-14)
 
     def test_rpa_message_is_not_shown_for_a_given_value(self):
         for key in ("matsubara_frequency", "Matsubara_Frequency"):

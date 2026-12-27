@@ -6490,15 +6490,16 @@ class RPA:
                 "largest estimated phase is {}. Estimate of each phase: {}. "
                 "{} {:.3f} GiB held by the plain RPA: {}. The ring "
                 "calculation itself is not in this estimate and can need "
-                "more. Reduce the k mesh or Nmat, keep fewer frequencies of "
-                "chi0q and chiq with matsubara_frequency, drop declared-zero "
+                "more. Reduce the k mesh or Nmat, {}drop declared-zero "
                 "outer shells with longitudinal_bond_max_shells, or raise the "
                 "cap.".format(
                     peak / gib, self.longitudinal_bond_memory_cap_gb, B,
                     delta_r, ND, nvol, nmat,
                     phase, phase_text,
                     "All include" if gpu_active else "The last two include",
-                    held_bytes / gib, held_text))
+                    held_bytes / gib, held_text,
+                    "keep fewer frequencies of chi0q and chiq with "
+                    "matsubara_frequency, " if nf > 1 else ""))
         ops = 2.0 * nvol * float(ND) ** 3
         if ops > 1.0e12:
             logger.warning(
