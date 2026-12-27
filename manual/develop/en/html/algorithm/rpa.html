@@ -972,7 +972,17 @@ denominator is checked for conditioning at every <span class="math notranslate n
 is refused inside the instability region (the smallest scores are
 reported as <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_cond_min_s</span></code> / <code class="docutils literal notranslate"><span class="pre">_c</span></code>); the estimated
 peak host memory is checked against <code class="docutils literal notranslate"><span class="pre">longitudinal_bond_memory_cap_gb</span></code>
-before any expensive step.</p>
+before any expensive step. On the CPU the estimate covers building the Green
+function, the static bond bubble and the dressing of the bond channels,
+together with the arrays held during the last two: the Green function and its
+tail at all <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> frequencies, and <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> (twice: also with the spin
+indices) and the ring <code class="docutils literal notranslate"><span class="pre">chiq</span></code> at the frequencies kept by
+<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span></code>. With <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> the Green function and the bubble
+workspace are in device memory, which is not covered; the estimate then
+covers <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq</span></code>, the dressing, which runs on the host, and the
+copy of the Green function and its tail back to the host at the end. It never
+covers the workspaces of the ring calculation itself, which can need more
+memory.</p>
 </section>
 <section id="bond-resolved-flex-with-hartree-fock-renormalisation-experimental">
 <span id="flex-bond-hf"></span><h3>Bond-resolved FLEX with Hartree-Fock renormalisation (experimental)<a class="headerlink" href="#bond-resolved-flex-with-hartree-fock-renormalisation-experimental" title="Link to this heading">¶</a></h3>
