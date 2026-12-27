@@ -4675,8 +4675,7 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
   ため）;
 - ``zero_chi_s = true``\ と\ ``zero_chi_c = true``\ （\ ``false``\ は受け付けます）。
   頂点はひとつのスピンフルなチャネルから作り、スピン・電荷への分解がありません;
-- ``parity_leakage_policy``\ と\ ``parity_leakage_tol``\ （ボンド分解の動的経路の
-  キーです）;
+- ``parity_leakage_tol``\ （ボンド分解の動的経路のキーです）;
 - 奇数の\ ``Nmat``\ と、格子の異なる FLEX アーカイブ;
 - ``spin_orbital = True``\ のマーカーをもたない\ ``seed_eigenvector``\ 。
   :math:`2N`\ 軌道の非スピン軌道のギャップは同じ形をもつためです。逆に、

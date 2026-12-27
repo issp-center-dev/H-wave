@@ -5045,8 +5045,7 @@ following are refused before any file is read. Each error names the key:
 - ``zero_chi_s = true`` and ``zero_chi_c = true`` (``false`` is accepted).
   The vertex is built from the single spinful channel, which has no
   spin/charge split;
-- ``parity_leakage_policy`` and ``parity_leakage_tol``, which are keys of the
-  bond-resolved dynamic path;
+- ``parity_leakage_tol``, which is a key of the bond-resolved dynamic path;
 - an odd ``Nmat``, and FLEX archives on a different grid;
 - a ``seed_eigenvector`` without the ``spin_orbital = True`` marker. A
   non-spin-orbital gap over :math:`2N` orbitals has the same shape. Likewise a
