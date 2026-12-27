@@ -443,7 +443,7 @@ class TestShiftedEigenvalueNote(unittest.TestCase):
             note = sc_output._shifted_eigenvalue_note(
                 mode, "auto", False, info["n_iter"], info,
                 gap_from_eigen=mode == "both")
-            assert "annihilated by the kernel (lambda = 0 relative to" in note
+            assert "annihilated by the kernel (its eigenvalue is negligible" in note
             assert "after {} steps".format(info["n_iter"]) in note
             assert "another init_gap" in note
             for word in ("NOT converge", "tolerance", "NOT a converged eigenvector"):

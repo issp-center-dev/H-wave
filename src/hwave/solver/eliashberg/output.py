@@ -114,9 +114,9 @@ def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
     if not converged and info.get("eigenvalue_kind") == "annihilated":
         return (
             "solver_mode='{}' with {}: the power iteration settled after {} "
-            "steps{} on a vector annihilated by the {} (lambda = 0 relative to "
-            "the shift), which is not a pairing mode. {} = false: NO eigenvalue is reported (the value "
-            "below is NaN, NOT an eigenvalue) and the gap written {}. Use "
+            "steps{} on a vector annihilated by the {} (its eigenvalue is "
+            "negligible against the shift), which is not a pairing mode. "
+            "{} = false: NO eigenvalue is reported (the value below is NaN, NOT an eigenvalue) and the gap written {}. Use "
             "solver_mode=\"eigenvalue\" or another init_gap.".format(
                 solver_mode, shift_txt, n_iter, where, kernel_label, flag,
                 "is that of the eigenvalue analysis" if gap_from_eigen

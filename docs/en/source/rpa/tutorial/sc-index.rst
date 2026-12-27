@@ -4357,8 +4357,9 @@ says so::
 default ``max_iter = 1000`` may not be enough: a run in ``"iteration"`` then
 reports no eigenvalue (NaN, ``gap_status = "uncertified"``,
 ``eigen_converged = false``; ``hwave_sc`` exits with status 3), while in
-``"both"`` only the iteration's own value is NaN (``iteration_converged =
-false``). The WARNING names the ``max_iter`` it needs, e.g.::
+``"both"`` the iteration's own value is NaN (``iteration_converged =
+false``) and the reported eigenvalue is still that of the eigenvalue
+analysis. The WARNING names the ``max_iter`` it needs, e.g.::
 
    Failed to converge after 1000 iterations: the iteration reports no eigenvalue (NaN). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
 

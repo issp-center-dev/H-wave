@@ -4031,7 +4031,8 @@ k 格子の上でどの対の\ :math:`S_z`\ のセクターにもフェルミオ
 "auto"``\ ）。収束の遅い模型では既定値\ ``max_iter = 1000``\ では足りないことがあり、
 その場合、\ ``"iteration"``\ の計算は固有値を報告しません（NaN、\ ``gap_status = "uncertified"``\ 、
 ``eigen_converged = false``\ 。\ ``hwave_sc``\ は終了ステータス 3 で終わります）。
-``"both"``\ では反復の値だけが NaN になります（\ ``iteration_converged = false``\ ）。WARNING が必要な\ ``max_iter``\ を示します。例::
+``"both"``\ では反復の値が NaN になり（\ ``iteration_converged = false``\ ）、
+報告される固有値は固有値解析の値のままです。WARNING が必要な\ ``max_iter``\ を示します。例::
 
    Failed to converge after 1000 iterations: the iteration reports no eigenvalue (NaN). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
 
