@@ -217,7 +217,7 @@ jobs:
     - name: Provision spin-orbital reference checkouts
       if: matrix.python-version == '3.12' && matrix.numpy == ''
       # The fast suite runs the bitwise checks on just one NumPy 2 leg.
-      # The static bond bubble changed summation order in #413. Only its
+      # The static bond bubble changed summation order in #345. Only its
       # two rows need the later pin. As above, a fork may lack either ref.
       run: |
         provision_so_reference() {
