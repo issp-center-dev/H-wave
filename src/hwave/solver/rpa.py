@@ -6395,8 +6395,9 @@ class RPA:
         ``longitudinal_bond_memory_cap_gb`` in BINARY GiB. Not counted: the
         workspaces of the plain RPA itself (building ``chi0q``, solving for
         ``chiq``), which are needed without the gate as well and can exceed
-        this peak, and its eigenvalues, eigenvectors and vertex in q, whose
-        size does not depend on ``Nmat``.
+        this peak, and its eigenvalues, eigenvectors and vertex in q and the
+        workspace that builds the spin and charge matrices, whose size does
+        not depend on ``Nmat``.
 
         Warns when the two dense solves exceed about ``2 * nvol * ND**3 =
         1e12`` operations. Returns the estimate families (bytes; a phase the

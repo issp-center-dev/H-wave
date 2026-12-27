@@ -1004,6 +1004,16 @@ class TestBubbleOldVsNewBondStatic(unittest.TestCase):
                     bubble_mod.bond_bubble_static(g, tail, 3.0, view,
                                                   spatial_shape=(3, 2, 2))
 
+    def test_constant_tail_with_a_nan_reaches_the_result(self):
+        """A NaN is not a tail that varies: the callers test the result."""
+        from tests.test_bond_channels import _nn_square_2orb
+        view = _bond_view(_nn_square_2orb(), np.eye(3), norb=2)
+        g = np.ones((1, 14, 12, 2, 2), dtype=complex)
+        tail = 0.1 * g
+        tail[0, :, 5, 1, 0] = np.nan
+        got = bubble_mod.bond_bubble_static(g, tail, 3.0, view, spatial_shape=(3, 2, 2))
+        self.assertTrue(np.isnan(got).any())
+
     def test_static_frequency_chunks_match_dynamic_center(self):
         """#345: the frequency sum in chunks of any length, the last one
         partial or not, equals the central slice of the full transform."""

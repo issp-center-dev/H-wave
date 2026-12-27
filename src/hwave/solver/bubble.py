@@ -1157,11 +1157,14 @@ def _constant_tail_weights(nmat, start, stop, xp):
 def _validate_constant_tail(green0_tail, nmat, nvol, nd):
     """Refuse a tail that varies along the frequency axis, which
     ``_assemble_bond_static`` would read as constant. Compared in chunks, so
-    that no temporary has the size of the tail."""
+    that no temporary has the size of the tail. A NaN in the first slice is
+    let through: it reaches the result, where the callers look for it."""
     xp = _bk.array_module_of(green0_tail)
     chunk = static_bubble_chunk(nmat, nvol, nd * nd)
+    first = green0_tail[0, 0]
     for start in range(0, nmat, chunk):
-        if bool(xp.any(green0_tail[0, start:start + chunk] != green0_tail[0, 0])):
+        differs = green0_tail[0, start:start + chunk] != first
+        if bool(xp.any(differs & ~xp.isnan(first))):
             raise ValueError(
                 "bubble kernel: bond_bubble_static requires a green0_tail that "
                 "is constant along the frequency axis (as green.build_green "
