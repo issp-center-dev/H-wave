@@ -270,10 +270,13 @@ Basic usage
     ``hwave_tsweep`` pre-flight). Such a key in another case is not used, as
     in ``hwave_sc``'s own lookups (``hwave_sc`` warns about it), and is named
     in the error. The ``[eliashberg]`` keys are read in any case by all
-    three; of a key written twice in different case ``hwave.results`` reads
-    the last one and reports the others in ``run.meta["ignored_keys"]``
-    (``hwave_sc``, outside spin-orbital mode, and ``hwave_tsweep`` refuse
-    such a table).
+    three. A table that writes one of them twice in different case is
+    refused by ``hwave_tsweep`` and, outside spin-orbital mode, by
+    ``hwave_sc``; ``hwave.results`` then refuses to read the ``hwave_sc``
+    outputs of the run (``UnsupportedLayoutError``), while the outputs of the
+    solver itself stay readable. For a spin-orbital run it reads the last
+    one, as ``hwave_sc`` does, and reports the others in
+    ``run.meta["ignored_keys"]``.
     ``run.param`` follows the same rule for a mode no solver has (such as
     ``mode = "SC"``), whose only reader is ``hwave_sc`` (``CellShape`` and
     ``SubShape`` excepted: ``run.param`` ignores their case in every mode); for the solver modes

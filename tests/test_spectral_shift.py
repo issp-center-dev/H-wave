@@ -418,6 +418,36 @@ class TestShiftedEigenvalueNote(unittest.TestCase):
         assert "NEGATIVE" in note
         assert "no spectral_shift" in note
 
+    def test_note_of_an_annihilated_initial_gap(self):
+        info = {"seed_is_eigenvector": True, "seed_eigenvalue": 0.0,
+                "eigenvalue_kind": "seed-annihilated"}
+        note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, info)
+        assert "the initial gap is annihilated by the kernel (K v = 0)" in note
+        assert "lambda =" not in note
+        assert "no power iteration ran, because" in note
+        assert "the gap written with it is the initial gap" in note
+
+    def test_note_names_the_sector_of_a_packed_run(self):
+        info = {"seed_is_eigenvector": True, "seed_eigenvalue": 0.5}
+        note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, info,
+                                                  sector="-1")
+        assert "no power iteration ran in the pair-S_z sector -1, because" in note
+        assert "that sector's part of the initial gap" in note
+
+    def test_note_of_both(self):
+        """``eigen_converged`` is the eigenvalue analysis' there, and so is
+        the written gap, unless that analysis failed."""
+        for info, own in (({"rayleigh_residual": 0.5}, "the last iterate"),
+                          ({"seed_is_eigenvector": True, "seed_eigenvalue": 0.5},
+                           "the initial gap.")):
+            for from_eigen in (True, False):
+                note = sc_output._shifted_eigenvalue_note(
+                    "both", "auto", False, 3, info, gap_from_eigen=from_eigen)
+                assert "iteration_converged = false" in note
+                assert "eigen_converged" not in note
+                assert ("that of the eigenvalue analysis" in note) == from_eigen
+                assert ("with it is " + own in note) != from_eigen
+
 
 class TestShiftedIterationIsUnmixed(unittest.TestCase):
     """With a spectral shift (auto or explicit) the power iteration does not

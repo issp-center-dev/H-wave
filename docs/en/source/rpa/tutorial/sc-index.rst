@@ -157,11 +157,14 @@ spin-orbital mode this is new in this version: a key such as
 ``Bond_Channels`` used to be ignored). A table that writes one key twice in
 different case is refused with ``[eliashberg]`` *key* ``is given more than
 once with different spellings``, except in spin-orbital mode, where the last
-one is used. ``T``, ``Nmat``, ``filling``, ``mu`` and ``coeff_tail`` of
-``[mode.param]`` are case-sensitive in every mode. Correct such a key: with ``chi0q_mode = "calc"`` the
-calculation of :math:`\chi_0(\mathbf{q})` ignores case and may use the value
-that the rest of ``hwave_sc`` misses. A valid key that has no effect in the
-chosen mode is not listed. Key parameters:
+one is used. The in-process pairing of FLEX (``[mode.param]
+longitudinal_bond_pairing``) reads this table by the same rule and refuses
+such a table too. ``T``, ``Nmat``, ``filling``, ``mu`` and ``coeff_tail`` of
+``[mode.param]`` are case-sensitive in every mode. Correct such a key: with
+``chi0q_mode = "calc"`` the calculation of :math:`\chi_0(\mathbf{q})`
+ignores case and may use the value that the rest of ``hwave_sc`` misses. A
+valid key that has no effect in the chosen mode is not listed. Key
+parameters:
 
 - ``solver_mode``: ``"eigenvalue"`` (Arnoldi eigenvalue analysis; the
   default -- of ``hwave_sc`` since this version, and of the in-process FLEX
@@ -868,8 +871,11 @@ contract.
   mixes several modes of the symmetry, e.g. ``"random"``, or a form factor
   that is not an exact eigenvector). No power iteration runs then, and the
   comment line of ``eigenvalue.dat`` says so ("no power iteration ran,
-  because the initial gap is an eigenvector of the kernel ..."); with
-  ``solver_mode = "both"`` the eigenvalue analysis is not affected. This is
+  because the initial gap is an eigenvector of the kernel ..."). With
+  ``solver_mode = "both"`` the eigenvalue analysis is not affected: only the
+  iteration's block of ``eigenvalue.dat`` records ``NaN``, with
+  ``iteration_converged = false``, while ``eigen_converged`` and the written
+  gap are those of the analysis. This is
   common on small cells: on a 2x2 cell ``"d_x2y2"`` is the only function of
   its symmetry. A converged vector that the kernel
   annihilates is not a pairing eigenvalue either and is reported as ``NaN``.

@@ -623,6 +623,22 @@ class TestHwaveScDefaultSolverMode(unittest.TestCase):
         self.assertAlmostEqual(out[0], LAM_POS, delta=1e-8)
 
 
+class TestZeroIterations(unittest.TestCase):
+
+    def test_seed_is_checked_before_the_first_step(self):
+        """max_iter = 0: an eigenvector seed is reported as one, any other
+        seed as not converged after 0 steps."""
+        mat = np.diag([3.0, 2.0, 1.0]).astype(complex)
+        for vec, seeded in (([0, 1, 0], True), ([1, 1, 1], False)):
+            _, _, info = sc_eigen._solve_leading(
+                lambda: (sc_eigen.LinearOperator((3, 3), matvec=lambda v: mat @ v,
+                                                 dtype=complex), 3),
+                3, "iteration", max_iter=0, init_vec=np.array(vec, dtype=complex))
+            self.assertFalse(info["converged"])
+            self.assertEqual(info["n_iter"], 0)
+            self.assertEqual(bool(info.get("seed_is_eigenvector")), seeded)
+
+
 class TestInProcessDefaultSolverMode(unittest.TestCase):
 
     def test_in_process_default_is_eigenvalue(self):
@@ -633,6 +649,17 @@ class TestInProcessDefaultSolverMode(unittest.TestCase):
         FLEX._install_pairing_controls(dummy, {"solver_mode": "iteration"})
         self.assertEqual(dummy._pairing_controls.solver_mode, "iteration")
 
+    def test_in_process_key_written_twice(self):
+        from hwave.solver.flex import FLEX
+        table = {"num_eigenvalues": 2, "Num_Eigenvalues": 3}
+        dummy = types.SimpleNamespace(longitudinal_bond_pairing=("singlet",))
+        with self.assertRaisesRegex(
+                ValueError, r"\[eliashberg\] num_eigenvalues is given more than once"):
+            FLEX._install_pairing_controls(dummy, table)
+        # without the pairing step the table is not read
+        dummy.longitudinal_bond_pairing = "none"
+        FLEX._install_pairing_controls(dummy, table)
+        self.assertIsNone(dummy._pairing_controls)
 
 
 if __name__ == "__main__":

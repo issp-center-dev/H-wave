@@ -106,6 +106,7 @@ from hwave.solver.eliashberg.bond import (
 from hwave.solver.eliashberg.so_solve import (
     EigenLeg,
     IterationLeg,
+    _pp_label,
     _so_bond_run,
     _so_run_inputs,
     _so_own_state,
@@ -1088,20 +1089,26 @@ def _iteration_leg(run):
             )
         logger.info("Iteration result: eigenvalue = {:.6f}, converged = {}, n_iter = {}".format(
             run.eigenvalue_iter, run.converged, run.n_iter))
+        # in "both", eigen_converged and the gap file are the eigenvalue
+        # analysis' (which runs next)
+        both = run.solver_mode == "both"
+        flag = "iteration_converged" if both else "eigen_converged"
         if not run.converged and run.iteration_info.get("seed_is_eigenvector"):
             logger.warning(
                 "[eliashberg] no power iteration ran: %s. The iteration "
-                "eigenvalue is written as NaN with eigen_converged = false. "
+                "eigenvalue is written as NaN with %s = false. "
                 "Use solver_mode = \"eigenvalue\" or another init_gap.",
-                _seed_mode_text(run.iteration_info))
+                _seed_mode_text(run.iteration_info), flag)
         elif not run.converged:
             logger.warning(
                 "[eliashberg] the power iteration did not converge (%s): the "
-                "iteration eigenvalue is written as NaN with eigen_converged "
-                "= false, and the gap file holds the last iterate, NOT an "
-                "eigenvector. Use solver_mode = \"eigenvalue\" or "
-                "spectral_shift = \"auto\".",
-                _unconverged_iteration_cause(run.iteration_info, run.n_iter))
+                "iteration eigenvalue is written as NaN with %s "
+                "= false, and the gap file holds %s. Use solver_mode = "
+                "\"eigenvalue\" or spectral_shift = \"auto\".",
+                _unconverged_iteration_cause(run.iteration_info, run.n_iter), flag,
+                "the gap of the eigenvalue analysis (the last iterate only if "
+                "that analysis fails)" if both
+                else "the last iterate, NOT an eigenvector")
         if run.spin_orbital_mode and not _so_is_antisymmetric(run.sigma_result):
             raise ValueError(
                 "[mode] enable_spin_orbital = true: the power iteration "
@@ -1340,7 +1347,8 @@ def _write_results(run):
             # NaN with the reason the iteration did not converge
             eigenvalue_note = _shifted_eigenvalue_note(
                 run.solver_mode, run.iteration_spectral_shift, eigen_converged,
-                run.n_iter, run.iteration_info)
+                run.n_iter, run.iteration_info,
+                gap_from_eigen=run.solver_mode == "both" and run.eigen_leg_ok)
         elif run.use_bond_channels:
             eigenvalue_note = (
                 "solver_mode='{}': the value below is the SIGNED Rayleigh "
@@ -1350,8 +1358,11 @@ def _write_results(run):
                 and "lambda_rayleigh" in run.bond_provenance:
             eigenvalue_note += (
                 " lambda_rayleigh = {} above is the symmetrized-kernel "
-                "Rayleigh quotient at the same gap.".format(
-                    run.bond_provenance["lambda_rayleigh"]))
+                "Rayleigh quotient at the {}.".format(
+                    run.bond_provenance["lambda_rayleigh"],
+                    "gap of the eigenvalue analysis"
+                    if run.solver_mode == "both" and run.eigen_leg_ok
+                    else "same gap"))
     if run.solver_mode in ("eigenvalue", "both") and run.eigenvalues_eig is not None:
         # NaN when the largest-real-part solve failed on an operator too large
         # for the dense fallback (_solve_leading), or when no eigenpair of the
@@ -1653,7 +1664,10 @@ def _solve_so_bond_static(input_dict, *, so_run, cfg, epsilon_k, eli_param, norb
             eigenvalue_note = _SO_BOND_NO_ITERATION.format(solver_mode)
         elif iteration_shift is not None or not iteration_ok:
             eigenvalue_note = _shifted_eigenvalue_note(
-                solver_mode, iteration_shift, iteration_ok, iteration.n_iter, info_i)
+                solver_mode, iteration_shift, iteration_ok, iteration.n_iter, info_i,
+                sector=(_pp_label(iteration.pp_sector)
+                        if block_layout == "sz_packed" else None),
+                gap_from_eigen=solver_mode == "both" and report.eigen_converged)
     if solver_mode == "both":
         number = float(np.real(iteration.value)) if iteration_ok else float("nan")
     else:
@@ -1746,8 +1760,9 @@ def calc_eliashberg(input_dict):
             return eliashberg_dynamic_so.solve_dynamic_so(input_dict)
     run = _read_mode_params(input_dict, spin_orbital_mode)
 
-    # Dispatch to dynamic Eliashberg if requested
-    if _eliashberg_frequency(input_dict) == "dynamic":
+    # Dispatch to dynamic Eliashberg if requested (a spin-orbital run was
+    # dispatched above: _eliashberg_frequency looks up the exact key)
+    if not spin_orbital_mode and _eliashberg_frequency(input_dict) == "dynamic":
         _validate_dynamic_prereqs(input_dict)
         _warn_one_body_band_ignored(input_dict, 'frequency = "dynamic"')
         if _bond_bool_option(run.eli_param, "bond_channels", False):

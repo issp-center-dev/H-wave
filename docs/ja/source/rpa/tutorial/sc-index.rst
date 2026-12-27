@@ -149,9 +149,10 @@ Eliashberg方程式ソルバーの設定です。\ ``hwave_sc``\ は、\ ``[elia
 ``Configuration keys to correct for hwave_sc``\ という警告で知らせます。
 \ ``[eliashberg]``\ のキーは大文字・小文字を区別せずに読みます（スピン軌道モード以外
 では、この版からです。以前は\ ``Bond_Channels``\ のようなキーは無視されました）。一つの
-キーを表記を変えて二度書いたテーブルは、\ ``[eliashberg]``\ *キー* ``is given more than
+キーを表記を変えて二度書いたテーブルは、\ ``[eliashberg]`` *キー* ``is given more than
 once with different spellings``\ というエラーで拒否します（スピン軌道モードでは最後の
-ものを使います）。\ ``[mode.param]``\ の\ ``T``\ 、
+ものを使います）。FLEX 実行内のペアリング（\ ``[mode.param] longitudinal_bond_pairing``\ ）も
+同じ規則でこのテーブルを読み、このようなテーブルを拒否します。\ ``[mode.param]``\ の\ ``T``\ 、
 ``Nmat``\ 、\ ``filling``\ 、\ ``mu``\ 、\ ``coeff_tail``\ は、どのモードでも区別します。
 警告された\ ``[mode.param]``\ のキーは表記を直してください。\ ``chi0q_mode = "calc"``\ では、
 :math:`\chi_0(\mathbf{q})`\ の計算が大文字・小文字を区別しないため、\ ``hwave_sc``\ の
@@ -808,7 +809,9 @@ Arnoldi固有値解析は複数の固有値を検出します。
   因子）を使ってください。このときべき乗反復は行われず、\ ``eigenvalue.dat``\ の
   コメント行にもその旨（"no power iteration ran, because the initial gap is an
   eigenvector of the kernel ..."）が書かれます。\ ``solver_mode = "both"``\ の固有値解析は
-  影響を受けません。小さいセルではよく起こります。例えば 2x2 のセルでは、\ ``"d_x2y2"``\ が
+  影響を受けません。\ ``NaN``\ と\ ``iteration_converged = false``\ が記録されるのは
+  ``eigenvalue.dat``\ の反復の部分だけで、\ ``eigen_converged``\ と書き出されるギャップは
+  固有値解析のものです。小さいセルではよく起こります。例えば 2x2 のセルでは、\ ``"d_x2y2"``\ が
   その対称性の唯一の関数です。カーネルに消されるベクトルへの収束もペアリング固有値では
   ないため\ ``NaN``\ を報告します。
 - **べき乗反復が収束しない場合** -- ``max_iter``\ に達した、あるいは収束した

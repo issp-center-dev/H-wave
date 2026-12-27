@@ -87,6 +87,8 @@ def build_ladder(cont):
 
 
 def eliashberg_frequency(base):
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    base = canonicalize_eliashberg_keys(base)
     return str(base.get("eliashberg", {}).get("frequency", "static"))
 
 
@@ -171,7 +173,8 @@ def preflight(base, cont):
 
 def make_rung_dicts(base, T, rung_out, run_eliashberg,
                     sigma_init=None, seed_gap=None):
-    canon = copy.deepcopy(base)
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    canon = copy.deepcopy(canonicalize_eliashberg_keys(base))
     canon.pop("continuation", None)
     canon.setdefault("file", {}).setdefault("input", {})
     canon["file"].setdefault("output", {})

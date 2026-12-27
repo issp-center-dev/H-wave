@@ -320,9 +320,9 @@ def _warn_stale_bond_options(eli_param):
 
 
 def _parse_bond_green(eli_param):
-    """``[eliashberg] bond_green`` of the mapping ``eli_param``: ``None`` when absent, else the value as a string, used verbatim
-    as a path (relative to the working directory); an empty string is
-    refused."""
+    """``[eliashberg] bond_green`` of the mapping ``eli_param``: ``None`` when
+    absent, else the value as a string, used verbatim as a path (relative to
+    the working directory); an empty string is refused."""
     bond_green = eli_param.get("bond_green")
     if bond_green is None:
         return None

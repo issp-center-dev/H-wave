@@ -59,6 +59,8 @@ def test_resolve_gap_name_dynamic_vs_static():
     assert ts.resolve_gap_name({"eliashberg": {"frequency": "dynamic"}}) == "gap_dynamic.npz"
     assert ts.resolve_gap_name({"eliashberg": {}}) == "gap.npz"
     assert ts.resolve_gap_name({}) == "gap.npz"
+    # any case, as in hwave_sc
+    assert ts.resolve_gap_name({"eliashberg": {"Frequency": "dynamic"}}) == "gap_dynamic.npz"
 
 
 def test_rung_dir_format():
@@ -142,6 +144,17 @@ def test_make_rung_dicts_first_rung_no_seeds():
     assert "sigma_init" not in flex["file"]["input"]          # stripped, no seed
     assert "seed_eigenvector" not in eli["eliashberg"]
     assert "continuation" not in flex and "continuation" not in eli
+
+
+def test_make_rung_dicts_strips_a_stale_seed_in_any_case():
+    base = _valid_base()
+    base["eliashberg"]["Seed_Eigenvector"] = "stale_gap.npz"
+    _, eli = ts.make_rung_dicts(base, 0.01, "/o/000_T0.01", run_eliashberg=True)
+    assert [k for k in eli["eliashberg"] if k.lower() == "seed_eigenvector"] == []
+    _, eli = ts.make_rung_dicts(base, 0.01, "/o/001_T0.01", run_eliashberg=True,
+                                seed_gap="/o/gap.npz")
+    assert eli["eliashberg"]["seed_eigenvector"] == "/o/gap.npz"
+    assert base["eliashberg"]["Seed_Eigenvector"] == "stale_gap.npz"
 
 
 def test_make_rung_dicts_seeded_rung():

@@ -285,6 +285,17 @@ class TestEigenvalues(unittest.TestCase):
                         self.assertIn("more than once", str(cm.exception))
                         self.assertIn(str(toml.name), str(cm.exception))
 
+        # the same for a key of [eliashberg]
+        def both(c):
+            c["eliashberg"]["Output_Gap"] = "other.dat"
+            c["eliashberg"].setdefault("output_gap", "gap.dat")
+        toml = _edit_toml(copy_fixture("sc_static"), both)
+        for call in (read_pairing_gap, read_pairing_eigenvalues):
+            with self.subTest(call=call.__name__):
+                with self.assertRaisesRegex(
+                        UnsupportedLayoutError, "output_gap is given more than once"):
+                    call(toml)
+
         def drop(c):
             del c["mode"]["param"]["CellShape"]
         toml = _edit_toml(copy_fixture("sc_static"), drop)

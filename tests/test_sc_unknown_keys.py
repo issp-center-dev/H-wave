@@ -10,6 +10,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import tomli
 from requests.structures import CaseInsensitiveDict
@@ -134,6 +135,26 @@ class TestInteractionKeys(unittest.TestCase):
                 with _quiet(), self.assertRaisesRegex(
                         ValueError, r"\[eliashberg\] frequency is given more than once"):
                     call(inp)
+
+    def test_spin_orbital_frequency_written_twice(self):
+        """Spin-orbital mode uses the last spelling, for the choice of the
+        solver too: the static run is not handed to a dynamic solver that
+        ignores the spin-orbital coupling."""
+        from hwave.solver.eliashberg import bond_io, dynamic, dynamic_so
+        with _quiet():
+            ref = sc.calc_eliashberg(self._inp(True, frequency="static"))
+            with mock.patch.object(dynamic, "solve_dynamic", side_effect=AssertionError), \
+                    mock.patch.object(dynamic_so, "solve_dynamic_so",
+                                      side_effect=AssertionError), \
+                    mock.patch.object(bond_io, "solve_dynamic_bond",
+                                      side_effect=AssertionError):
+                got = sc.calc_eliashberg(
+                    self._inp(True, frequency="dynamic", Frequency="static"))
+            self.assertAlmostEqual(ref, got, delta=1e-9)
+            with mock.patch.object(dynamic_so, "solve_dynamic_so", return_value=1.5):
+                self.assertEqual(sc.calc_eliashberg(self._inp(
+                    True, chi0q_mode="flex", frequency="static",
+                    Frequency="dynamic")), 1.5)
 
 
 class TestUnusedKeyMessages(unittest.TestCase):

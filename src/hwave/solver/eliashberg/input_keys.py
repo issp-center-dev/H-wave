@@ -57,8 +57,9 @@ _EXACT_CASE_PARAM_KEYS = ("T", "Nmat", "filling", "mu", "coeff_tail")
 def canonicalize_eliashberg_table(table):
     """``table`` with the known ``[eliashberg]`` keys in their canonical
     spelling (they are case-insensitive). Returns ``table`` itself when it is
-    already canonical, a plain dict otherwise; unknown keys are kept. Two
-    keys that differ only in case raise ValueError (one would be ignored)."""
+    already canonical, a plain dict otherwise. Two spellings of one known key
+    raise ValueError (one would be ignored); unknown keys are kept as they
+    are."""
     lower = {name.lower(): name for name in ELIASHBERG_KEYS}
     spellings = {}
     for key in table:
@@ -113,9 +114,10 @@ def _other_case(table, names):
 def unused_key_messages(input_dict):
     """Messages for the keys of ``[mode]``, ``[mode.param]`` and
     ``[eliashberg]`` to correct: a name no solver knows, a key in the wrong
-    table, or a ``[mode.param]`` key in a case the hwave_sc lookup misses. A valid key without
-    effect in the chosen mode is not listed. The case is checked in a plain
-    dict, what a TOML file gives, and not in a case-insensitive mapping."""
+    table, or a ``[mode.param]`` key in a case the hwave_sc lookup misses. A
+    valid key without effect in the chosen mode is not listed. The case is
+    checked in a plain dict, what a TOML file gives, and not in a
+    case-insensitive mapping."""
     from collections.abc import Mapping
     from hwave.qlms import MODE_TABLE_KEYS, check_mode_tables
     mode = input_dict.get("mode") or {}

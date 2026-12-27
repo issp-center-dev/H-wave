@@ -1074,14 +1074,40 @@ class TestEliashbergOutputs(_TmpDir):
                 run = open_run(_write_toml(self.tmp, freq.format(so)))
                 self.assertIn("eliashberg:gap_dynamic", run.outputs)
                 self.assertNotIn("eliashberg:gap_npz", run.outputs)
-                # of two spellings of one key the last one is read
-                with self.assertLogs("hwave.results.run", level="WARNING") as logs:
-                    run = open_run(_write_toml(
-                        self.tmp, head.format(so) + 'output_eigenvalue = "y.dat"\n'))
-                self.assertEqual(run.outputs["eliashberg:eigenvalue"].name, "y.dat")
-                self.assertEqual(run.meta["ignored_keys"],
-                                 ("[eliashberg] Output_Eigenvalue",))
-                self.assertTrue(any("Output_Eigenvalue" in line for line in logs.output))
+
+    def test_eliashberg_key_written_twice(self):
+        """As in hwave_sc: refused, except in spin-orbital mode, where the
+        last spelling is read. An unknown key is neither refused nor
+        listed."""
+        toml = ('[mode]\nmode = "RPA"\n{}[eliashberg]\nFoo = 1\nfoo = 2\n'
+                'Output_Eigenvalue = "x.dat"\n')
+        twice = toml + 'output_eigenvalue = "y.dat"\n'
+        so = "enable_spin_orbital = true\n"
+        for head in ("", so):
+            run = open_run(_write_toml(self.tmp, toml.format(head)))
+            self.assertEqual(run.eliashberg("output_eigenvalue"), "x.dat")
+            self.assertNotIn("ignored_keys", run.meta)
+        with self.assertLogs("hwave.results.run", level="WARNING") as logs:
+            run = open_run(_write_toml(self.tmp, twice.format(so)))
+        self.assertEqual(run.outputs["eliashberg:eigenvalue"].name, "y.dat")
+        self.assertEqual(run.eliashberg("output_eigenvalue"), "y.dat")
+        self.assertEqual(run.meta["ignored_keys"], ("[eliashberg] Output_Eigenvalue",))
+        self.assertTrue(any("Output_Eigenvalue" in line for line in logs.output))
+
+        # the run opens (the solver itself does not read the table)
+        path = _write_toml(self.tmp, twice.format(""))
+        with self.assertLogs("hwave.results.run", level="WARNING") as logs:
+            run = open_run(path)
+        self.assertTrue(any("more than once" in line for line in logs.output))
+        for call in (lambda: run.eliashberg("output_eigenvalue"),
+                     lambda: run.eliashberg("frequency", "static"),
+                     lambda: run.path("eliashberg:eigenvalue"),
+                     lambda: run.path("eliashberg:gap")):
+            with self.assertRaisesRegex(
+                    UnsupportedLayoutError, "output_eigenvalue is given more than once"
+                    ) as cm:
+                call()
+            self.assertIn(str(path.name), str(cm.exception))
 
     def test_eliashberg_table_name_exact(self):
         with self.assertLogs("hwave.results.run", level="WARNING"):

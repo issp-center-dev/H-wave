@@ -57,10 +57,12 @@ def _sc_param(run, name, default=_ABSENT, path=None):
 
 def refuse_duplicate_shape_keys(run):
     """Refuse a run whose input wrote ``CellShape`` or ``SubShape`` in two
-    spellings, as hwave_sc does (UnsupportedLayoutError naming the input).
+    spellings, or an ``[eliashberg]`` key outside spin-orbital mode, as
+    hwave_sc does (UnsupportedLayoutError naming the input).
     Every hwave_sc reader calls it before it reads any output."""
     run._refuse_duplicate_shape("CellShape")
     run._refuse_duplicate_shape("SubShape")
+    run._refuse_duplicate_eliashberg()
 
 
 @dataclasses.dataclass(frozen=True)

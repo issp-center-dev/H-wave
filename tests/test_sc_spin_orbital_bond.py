@@ -3,6 +3,7 @@
 the refusals that come before any file is read."""
 
 import contextlib
+import dataclasses
 import functools
 import gc
 import logging
@@ -2718,6 +2719,27 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(resid.group(1), "{:.3e}".format(lead.info["rayleigh_residual"]))
         self.assertTrue(note.endswith("the iteration converged after {} steps.".format(
             lead.n_iter)), note)
+
+    def test_packed_note_names_the_sector_not_iterated(self):
+        """The initial gap is an eigenvector in the reported sector only: the
+        others were iterated, so the note names the sector."""
+        real = sc_so._so_iterate_sectors
+
+        def seeded(*args, **kw):
+            it = real(*args, **kw)
+            info = {"seed_is_eigenvector": True, "seed_eigenvalue": 0.5}
+            leaders = tuple(
+                x._replace(status="failed", value=float("nan"), n_iter=0, info=info)
+                if x.pp_sector == it.pp_sector else x for x in it.leaders)
+            return dataclasses.replace(it, leaders=leaders, value=float("nan"),
+                                       converged=False, failed_sectors=(it.pp_sector,))
+        with mock.patch.object(sc_static, "_so_iterate_sectors", seeded):
+            run = F.run_case(F.ZEEMAN_EXTERN, fresh=True, param={"Nmat": 8},
+                             eliashberg={"Solver_Mode": "iteration"})
+        sector = {1: "+1", 0: "0", -1: "-1"}[int(run.gap_npz["pp_sector"])]
+        self.assertIn("no power iteration ran in the pair-S_z sector {}, because"
+                      .format(sector), run.eigenvalue_dat)
+        self.assertIn("that sector's part of the initial gap", run.eigenvalue_dat)
 
     def test_archive_passes_its_structural_check(self):
         # the run's own gap.npz (the run cache keeps the members only)

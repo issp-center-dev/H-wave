@@ -2116,11 +2116,19 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
                     self.assertIn("no power iteration ran", note)
                     self.assertIn("is an eigenvector of the kernel (lambda = ", note)
                     self.assertIn("another init_gap", note)
-                    self.assertIn("eigen_converged = false", note)
+                    # in "both" eigen_converged is the eigenvalue analysis'
+                    flag, other = ("iteration_converged", "eigen_converged")[
+                        ::1 if mode == "both" else -1]
+                    self.assertIn(flag + " = false", note)
+                    self.assertNotIn(other, note)
+                    self.assertTrue([m for m in warnings if
+                                     "no power iteration ran" in m
+                                     and "NaN with {} = false".format(flag) in m])
                     self.assertNotIn("0 steps", note)
                     self.assertNotIn("max_iter", note)
-                    self.assertEqual("the initial gap" in note.split("NaN", 1)[1],
-                                     mode == "iteration")
+                    self.assertIn("the gap written " + (
+                        "is that of the eigenvalue analysis" if mode == "both"
+                        else "with it is the initial gap"), note)
                     self.assertFalse([m for m in warnings if "0 steps" in m])
                     self.assertTrue([m for m in warnings
                                      if "no power iteration ran" in m])
@@ -2128,10 +2136,23 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
     def test_both_mode_note_gives_the_iterations_own_count(self):
         for bond in (True, False):
             with self.subTest(bond_channels=bond):
-                _, note, _ = self._run_note(
+                lam, note, warnings = self._run_note(
                     "short_{}".format(bond), bond_channels=bond, solver_mode="both",
                     num_eigenvalues=2, max_iter=5)
                 self.assertIn("did NOT converge after 5 steps", note)
+                # the analysis converged: its gap is written, and
+                # eigen_converged is true
+                self.assertTrue(np.isfinite(lam))
+                self.assertIn("iteration_converged = false", note)
+                self.assertNotIn("eigen_converged", note)
+                self.assertIn("the gap written is that of the eigenvalue analysis", note)
+                self.assertNotIn("last iterate", note)
+                self.assertEqual(
+                    "at the gap of the eigenvalue analysis" in note, bond)
+                self.assertNotIn("same gap", note)
+                self.assertTrue([m for m in warnings if
+                                 "with iteration_converged = false, and the gap file "
+                                 "holds the gap of the eigenvalue analysis" in m])
                 _, note, _ = self._run_note(
                     "long_{}".format(bond), bond_channels=bond, solver_mode="both",
                     num_eigenvalues=2, max_iter=3000)
