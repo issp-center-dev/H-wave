@@ -78,6 +78,13 @@ class TestRPAspin(unittest.TestCase):
 
         chiq_new = copy.deepcopy(green_info["chiq"])
 
+        if spin_orbital and calc_scheme == "general" and solver.spin_mode == "spin-diag":
+            # G_up * G_down is not in the file: the spin-flip pairs (the
+            # odd ones for one orbital) are computed in the first run only
+            # (#335)
+            pairs = chiq.reshape(Nmat, Lx*Ly, 4, 4)
+            self.assertTrue(pairs[:, :, 1:3].any())
+            pairs[:, :, 1:3] = 0.0
         self.assertTrue(np.allclose(chiq, chiq_new), "check chiq")
         # self.assertTrue(True)
         pass

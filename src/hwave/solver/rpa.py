@@ -1299,12 +1299,12 @@ class Interaction:
         # accumulator is (ns*norb)^4 complex128 -- 1.6 GB at norb = 50 --
         # and `ham_spinful_exchange` keeps a transposed VIEW of it, so
         # building it eagerly would pin that allocation for the lifetime
-        # of EVERY solver instance, including the spin-free and spin-diag
-        # solves that never read it. Instead the call sites below RECORD
+        # of EVERY solver instance, including the solves that never read
+        # it. Instead the call sites below RECORD
         # what would have been accumulated (a handful of sparse
         # declaration tables), and `spinful_exchange()` replays the
-        # recording on first demand -- which happens only inside the
-        # `spin_mode == 'spinful'` solve branch.
+        # recording on first demand -- see its docstring for the solves
+        # that need it.
         #
         # The gate this replaced was `enable_spin_orbital`, on the premise
         # that "no other mode consumes it". That premise is false:
@@ -1567,11 +1567,11 @@ class Interaction:
         (issue #137 reproduction).
 
         LAZY (issue #174 round-2 review): the tensor is (ns*norb)^4
-        complex128 -- 1.6 GB at norb = 50 -- and only the
-        ``spin_mode == 'spinful'`` solve branch consumes it, so it is
-        built on the first call and cached in ``ham_spinful_exchange``.
-        Until then that attribute is ``None`` for EVERY mode, and a
-        spin-free / spin-diag solve never calls this, so it never pays
+        complex128 -- 1.6 GB at norb = 50 -- and only the general solve of
+        a spinful band, or of a one-body term declared with a spin index
+        (#335), consumes it, so it is built on the first call and cached in
+        ``ham_spinful_exchange``. Until then that attribute is ``None`` for
+        EVERY mode, and any other solve never calls this, so it never pays
         the allocation. Returns ``None`` -- and caches ``None`` -- when no
         on-site declaration sources a crossing; the structural pins read
         that as "nothing was crossed".
@@ -2935,6 +2935,37 @@ class RPA:
                 fz = xp.asarray(fierz_q) if gpu_active else fierz_q
                 return _to_bubble_pair_convention(ham_inter_q + fz)
 
+            def _antisymmetrized_long():
+                # the direct vertex plus the on-site exchange crossing
+                # (issue #137), or the Fierz-corrected one when the crossing
+                # is switched off or empty
+                exch = None
+                if self.spinful_vertex_exchange:
+                    _build_exch = getattr(self.ham_info,
+                                          "spinful_exchange", None)
+                    exch = _build_exch() if callable(_build_exch) else None
+                if exch is None:
+                    return _fierz_long()
+                exch = xp.asarray(exch) if gpu_active else exch
+                return _to_bubble_pair_convention(ham_inter_q + exch[None, ...])
+
+            # A one-body term declared with a spin index keeps its spin-flip
+            # pair slots when it does not mix the spins, so that chiq is
+            # continuous at zero spin-orbit coupling (#335)
+            declared_spin = (self.calc_scheme == "general"
+                             and spin_orbital.spinful_one_body(self.ham_info))
+            flip_slots = declared_spin
+            if (flip_slots and self.spin_mode == "spin-diag"
+                    and self._chi0q_external):
+                # G_up * G_down is not contained in the supplied bubble
+                logger.warning(
+                    "chi0q was supplied for a spin-diagonal band, and the "
+                    "product of the up and down Green's functions cannot be "
+                    "recovered from it: the spin-flip pair components of "
+                    "chiq are not computed and stay zero. Let this run "
+                    "compute chi0q to obtain them.")
+                flip_slots = False
+
             if self.spin_mode == "spinful":
                 # Pre-push hardening: spinful_vertex_exchange=false is a
                 # ring-only compatibility switch (reproduces the pre-#137
@@ -2969,7 +3000,6 @@ class RPA:
                 # ladder vertex (exact diagonalization on a three-site
                 # ring: relative error 1.2 against 2e-7 unconverted).
                 ham_orig = ham_inter_q
-                ham_long = None
                 # Antisymmetrized vertex (issue #137): resum with
                 # Gamma = D + crossed(D)|on-site so the spin-flip pair
                 # slots are corrected (ring-only left them at the bare
@@ -3009,18 +3039,10 @@ class RPA:
                 # channel: calc_type='ring+ladder' requires
                 # calc_scheme='general' (rejected at init otherwise), and
                 # `_extract_transverse_from_dressed` slices THIS solve.
-                exch = None
-                if (self.spinful_vertex_exchange
-                        and self.calc_scheme != "reduced"):
-                    _build_exch = getattr(self.ham_info,
-                                          "spinful_exchange", None)
-                    exch = _build_exch() if callable(_build_exch) else None
-                if exch is not None:
-                    exch = xp.asarray(exch) if gpu_active else exch
-                    ham_long = _to_bubble_pair_convention(
-                        ham_inter_q + exch[None, ...])
-                else:
+                if self.calc_scheme == "reduced":
                     ham_long = _fierz_long()
+                else:
+                    ham_long = _antisymmetrized_long()
 
                 if self.calc_scheme == "reduced":
                     # Treat combined spin-orbital indices as general orbitals.
@@ -3035,7 +3057,8 @@ class RPA:
             elif self.spin_mode == "spin-diag":
                 chi0q_orig = chi0q
                 ham_orig = ham_inter_q
-                ham_long = _fierz_long()
+                ham_long = (_antisymmetrized_long() if declared_spin
+                            else _fierz_long())
 
                 if self.calc_scheme == "reduced":
                     nblock,nfreq,nvol,norb1,norb2 = chi0q_orig.shape
@@ -3069,6 +3092,16 @@ class RPA:
                                      dtype=xp.result_type(chi0q_orig, np.int32))
                     for g in range(ns):
                         chi0q[:, :, g, :, g, :, g, :, g, :] = chi0q_orig[g]
+                    if flip_slots:
+                        # (g,h,g,h) carries -G_g * G_h
+                        for g, h in ((0, 1), (1, 0)):
+                            cross = self._calc_chi0q_transverse(
+                                self.green0[[g, h]], self.green0_tail[[g, h]],
+                                1.0 / self.T)
+                            if len(self.freq_index) < self.nmat:
+                                cross = cross[self.freq_index]
+                            chi0q[:, :, g, :, h, :, g, :, h, :] = cross
+                            del cross
                     chi0q = chi0q.reshape(nfreq, nvol, nd, nd, nd, nd)
                     ham = ham_long
 
@@ -3076,7 +3109,8 @@ class RPA:
                 # introduce spin degree of freedom
                 chi0q_orig = chi0q
                 ham_orig = ham_inter_q
-                ham_long = _fierz_long()
+                ham_long = (_antisymmetrized_long() if declared_spin
+                            else _fierz_long())
 
                 if self.calc_scheme == "reduced":
                     # alpha=alpha', beta=beta' case
@@ -3118,6 +3152,10 @@ class RPA:
                                      dtype=xp.result_type(chi0q_src, np.int32))
                     for s in range(ns):
                         chi0q[:, :, s, :, s, :, s, :, s, :] = chi0q_src
+                    if flip_slots:
+                        # G_up = G_down: the same bubble
+                        for s, t in ((0, 1), (1, 0)):
+                            chi0q[:, :, s, :, t, :, s, :, t, :] = chi0q_src
                     chi0q = chi0q.reshape(nfreq, nvol, nd, nd, nd, nd)
                     ham = ham_long
 

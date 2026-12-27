@@ -545,10 +545,18 @@ class TestRPARoutes(unittest.TestCase):
     def test_so_encoding_spin_diag_equals_non_so(self):
         """Encoding check: without SOC and without forcing the spinful path,
         the spin-orbital input resolves to the spin-diagonal solve and its
-        chi equals the non-spin-orbital one entry by entry."""
+        chi equals the non-spin-orbital one entry by entry, except for the
+        spin-flip pairs, which only the spin-orbital input computes
+        (#335)."""
         chi_so = _sc_chi_general(route="extern", types=("CoulombInter",), spinful=False)
         chi_ns = _rpa_non_so_spin_diag(types=("CoulombInter",))["chiq"]
-        np.testing.assert_allclose(chi_so, chi_ns, rtol=0, atol=1e-12)
+        nd = chi_so.shape[-1]
+        spin = np.arange(nd) // (nd // 2)
+        same = np.equal.outer(spin, spin)
+        pairs = np.multiply.outer(same, same)
+        np.testing.assert_allclose(chi_so[..., pairs], chi_ns[..., pairs], rtol=0, atol=1e-12)
+        self.assertGreater(np.abs(chi_so[..., ~pairs]).max(), 1e-2)
+        self.assertFalse(chi_ns[..., ~pairs].any())
 
     def test_extern_index_out_of_range_no_sublattice(self):            # silently dropped before
         with self.assertRaisesRegex(ValueError, r"Extern file '.*extern\.dat': orbital index 2 "

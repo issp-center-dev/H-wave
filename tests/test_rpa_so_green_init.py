@@ -58,6 +58,18 @@ def _spin_block_green(cellvol, norb_phys, ns=2):
     return tab
 
 
+def _assert_same_spin_pairs_equal(chi, ref, msg):
+    """Compare the elements whose two pairs each carry one spin. The
+    spin-flip pairs are computed only when the one-body term is declared
+    with a spin index (#335)."""
+    norb = chi.shape[-1] // 2
+    spin = np.arange(2 * norb) // norb
+    same = np.equal.outer(spin, spin)
+    mask = np.multiply.outer(same, same)
+    np.testing.assert_allclose(chi[..., mask], ref[..., mask], rtol=0,
+                               atol=1e-10, err_msg=msg)
+
+
 def _spin_block_to_interleaved(tab_sb, norb_phys, ns=2):
     """interleaved[2*orb+spin] <- spin_block[spin*norb_phys+orb] on both axes."""
     nd = tab_sb.shape[-1]
@@ -159,8 +171,8 @@ class TestRPASOGreenInitMultiOrbital(unittest.TestCase):
             np.allclose(g_nonso["chi0q"], g_so["chi0q"], atol=1e-10),
             "SO green_init chi0q must match the equivalent non-SO chi0q",
         )
-        self.assertTrue(
-            np.allclose(g_nonso["chiq"], g_so["chiq"], atol=1e-10),
+        _assert_same_spin_pairs_equal(
+            g_so["chiq"], g_nonso["chiq"],
             "SO green_init chiq must match the equivalent non-SO chiq",
         )
 
@@ -253,8 +265,8 @@ class TestRPAGreenInit5DLayout(unittest.TestCase):
             np.allclose(g_nonso["chi0q"], g_so["chi0q"], atol=1e-10),
             "5D SO green_init chi0q must match the equivalent 5D non-SO chi0q",
         )
-        self.assertTrue(
-            np.allclose(g_nonso["chiq"], g_so["chiq"], atol=1e-10),
+        _assert_same_spin_pairs_equal(
+            g_so["chiq"], g_nonso["chiq"],
             "5D SO green_init chiq must match the equivalent 5D non-SO chiq",
         )
 
