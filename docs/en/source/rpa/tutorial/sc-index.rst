@@ -906,7 +906,8 @@ contract.
   With ``solver_mode = "iteration"`` the gap written with a ``NaN`` is the
   last iterate, **not a converged eigenvector** of the requested channel. If
   no iteration ran, it is the initial gap: either because ``max_iter = 0``
-  (refused by the dynamic and the spin-orbital bond-resolved solvers), or
+  (which the bond-resolved solvers refuse, except the static one without
+  spin-orbital coupling), or
   because the initial gap is itself an eigenvector (see above; it is then a
   mode of its symmetry sector, not necessarily the leading one). In a
   static ``"both"`` run the gap is that of the eigenvalue analysis when the

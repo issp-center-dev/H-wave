@@ -1190,7 +1190,7 @@ def _unconverged_advice(solver_mode, eigenvalue_method, max_iter=None):
     if str(solver_mode).lower() == "iteration":
         try:
             no_step = float(max_iter) <= 0
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             no_step = False
         if no_step:
             return ("Raise [eliashberg] max_iter, or use solver_mode = "

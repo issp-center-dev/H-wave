@@ -27,7 +27,7 @@ def _last_iterate_text(info):
     """The gap of a power iteration without an eigenvalue, for the same
     warnings (a vector the kernel annihilates is an eigenvector, of 0)."""
     return ("the last iterate" if info.get("eigenvalue_kind") == "annihilated"
-            else "the last iterate, NOT an eigenvector")
+            else "the last iterate, NOT a converged eigenvector")
 
 
 def _no_step_ran(info):
@@ -45,7 +45,7 @@ def _seed_mode_text(info, kernel_label="kernel", seed="the initial gap"):
     (``_solve_leading`` with ``info["seed_is_eigenvector"]``); ``seed`` names
     it."""
     if info.get("eigenvalue_kind") == "seed-annihilated":
-        return "{} is annihilated by the {} (K v = 0)".format(seed, kernel_label)
+        return "{} is annihilated by the {} (K v = 0 to round-off)".format(seed, kernel_label)
     return "{} is an eigenvector of the {} (lambda = {:.8g})".format(
         seed, kernel_label, info["seed_eigenvalue"])
 
@@ -103,7 +103,7 @@ def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
     if not converged and info.get("eigenvalue_kind") == "annihilated":
         return (
             "solver_mode='{}' with {}: the power iteration settled after {} "
-            "steps{} on a vector annihilated by the {} (K v = 0), which is not "
+            "steps{} on a vector annihilated by the {} (K v = 0 to round-off), which is not "
             "a pairing mode. {} = false: NO eigenvalue is reported (the value "
             "below is NaN, NOT an eigenvalue) and the gap written {}. Use "
             "solver_mode=\"eigenvalue\" or another init_gap.".format(
@@ -135,7 +135,7 @@ def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
             "raise max_iter.".format(
                 solver_mode, shift_txt, why, flag,
                 "is that of the eigenvalue analysis" if gap_from_eigen
-                else "with it is the last iterate, NOT an eigenvector"))
+                else "with it is the last iterate, NOT a converged eigenvector"))
     if spectral_shift is None:
         return (
             "solver_mode='{}' with no spectral_shift: the value below is the "

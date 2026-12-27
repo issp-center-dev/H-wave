@@ -1519,7 +1519,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
         else:
             seed_cause = None
         if seed_cause is not None:
-            what = ("is annihilated by the kernel (K v = 0)"
+            what = ("is annihilated by the kernel (K v = 0 to round-off)"
                     if seed_cause == "annihilated" else
                     "is an eigenvector of the kernel (lambda = {:.8g})"
                     .format(lam0.real))

@@ -422,14 +422,14 @@ class TestShiftedEigenvalueNote(unittest.TestCase):
         info = {"seed_is_eigenvector": True, "seed_eigenvalue": 0.0,
                 "eigenvalue_kind": "seed-annihilated"}
         note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, info)
-        assert "the initial gap is annihilated by the kernel (K v = 0)" in note
+        assert "the initial gap is annihilated by the kernel (K v = 0 to round-off)" in note
         assert "lambda =" not in note
         assert "no power iteration ran, because" in note
         assert "the gap written with it is the initial gap" in note
 
     def test_note_of_an_iterate_the_kernel_annihilates(self):
         """The shifted iteration converges, but to a vector with K v = 0:
-        neither its residual nor "NOT an eigenvector" explains the NaN."""
+        neither its residual nor "NOT a converged eigenvector" explains the NaN."""
         diag = np.array([0.0, -1.0, -2.0, -0.5] + [-1.5] * 4)
         for mode in ("iteration", "both"):
             lam, vec, info = sc_eigen._solve_leading(
@@ -443,10 +443,10 @@ class TestShiftedEigenvalueNote(unittest.TestCase):
             note = sc_output._shifted_eigenvalue_note(
                 mode, "auto", False, info["n_iter"], info,
                 gap_from_eigen=mode == "both")
-            assert "annihilated by the kernel (K v = 0)" in note
+            assert "annihilated by the kernel (K v = 0 to round-off)" in note
             assert "after {} steps".format(info["n_iter"]) in note
             assert "another init_gap" in note
-            for word in ("NOT converge", "tolerance", "NOT an eigenvector"):
+            for word in ("NOT converge", "tolerance", "NOT a converged eigenvector"):
                 assert word not in note
             assert "annihilated" in sc_output._unconverged_iteration_cause(
                 info, info["n_iter"])

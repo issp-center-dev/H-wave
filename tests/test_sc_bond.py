@@ -2172,9 +2172,9 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
         the outputs, whatever the unused ``max_iter`` entry is."""
         ci = os.path.join(self.tmp_path, "ci.dat")
         _write_w90(ci, 1, _nn_entries(0.5))
-        for max_iter in ("0", "50", 50):
+        for n, max_iter in enumerate(("0", "50", 50, 10**310)):
             with self.subTest(max_iter=max_iter):
-                d = os.path.join(self.tmp_path, "cmd_{!r}".format(max_iter))
+                d = os.path.join(self.tmp_path, "cmd_{}".format(n))
                 inp = _base_input(d, coulomb_inter=ci, solver_mode="iteration",
                                   init_gap="d_x2y2", max_iter=max_iter)
                 inp["mode"]["param"]["CellShape"] = [2, 2, 1]
@@ -2195,7 +2195,7 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
             vals, vecs, _, gap, _, note, sector = real(*args, **kw)
             return vals, vecs, complex(np.nan), gap, False, note, sector
         for name, extra, own in (
-                ("steps", {"max_iter": 5}, "the last iterate, NOT an eigenvector"),
+                ("steps", {"max_iter": 5}, "the last iterate, NOT a converged eigenvector"),
                 ("zero", {"max_iter": 0}, "the initial gap"),
                 ("seed", {"cell": (2, 2, 1), "init_gap": "d_x2y2"},
                  "the initial gap")):
