@@ -61,6 +61,7 @@ from hwave.solver.bond_channels import (
 from tests import ed_oracle_util
 from tests import test_bond_transverse_ed as _ted
 from tests.approx_util import ApproxTestCase, assert_approx_array
+from tests.bit_identity import same_values
 
 
 def _topo(delta_r, reverse, coeffs=None, norb=1):
@@ -2004,8 +2005,8 @@ class TestTransverseBondGateConfig(ApproxTestCase):
             transverse_bond_channels=False, interactions=self.ONSITE_ONLY)
         solver_b.solve(gi_b, out_b)
 
-        self.assertTrue(np.array_equal(gi_a["chiq"], gi_b["chiq"]))
-        self.assertTrue(np.array_equal(gi_a["chiq_pm"], gi_b["chiq_pm"]))
+        self.assertTrue(same_values(gi_a["chiq"], gi_b["chiq"]))
+        self.assertTrue(same_values(gi_a["chiq_pm"], gi_b["chiq_pm"]))
         self.assertNotIn("chiq_pm_bond_static", gi_a)
         self.assertNotIn("chiq_pm_bond_static", gi_b)
 
@@ -2081,10 +2082,10 @@ class TestTransverseBondGateConfig(ApproxTestCase):
 
         self.assertIn("chiq_pm_bond_static", gi_mixed)
         self.assertNotIn("chiq_pm", gi_mixed)
-        self.assertTrue(np.array_equal(gi_lower["chiq"], gi_mixed["chiq"]))
-        self.assertTrue(np.array_equal(
+        self.assertTrue(same_values(gi_lower["chiq"], gi_mixed["chiq"]))
+        self.assertTrue(same_values(
             gi_lower["chiq_pm_bond_static"], gi_mixed["chiq_pm_bond_static"]))
-        self.assertTrue(np.array_equal(
+        self.assertTrue(same_values(
             gi_lower["chiq_pm_static"], gi_mixed["chiq_pm_static"]))
 
     def test_mixed_case_flag_absent_lowercase_present_does_not_confuse(self):
@@ -2713,9 +2714,9 @@ class TestTransverseBondGateOutput(ApproxTestCase):
         self.assertEqual(tuple(data["transverse_bond_reverse"].shape),
                           (B,))
         self.assertTrue(np.array_equal(data["transverse_bond_delta_r"],
-                                       topo.delta_r))
+                                    topo.delta_r))
         self.assertTrue(np.array_equal(data["transverse_bond_reverse"],
-                                       topo.reverse))
+                                    topo.reverse))
         self.assertTrue(np.array_equal(
             data["transverse_spatial_shape"], np.array(solver.lattice.shape)))
 
@@ -2724,9 +2725,9 @@ class TestTransverseBondGateOutput(ApproxTestCase):
         beta = 1.0 / solver.T
         chi_direct, chiq_direct = solver._run_transverse_bond_pipeline(
             solver.green0, solver.green0_tail, beta, topo)
-        self.assertTrue(np.array_equal(
+        self.assertTrue(same_values(
             data["chiq_pm_bond_static"], chi_direct))
-        self.assertTrue(np.array_equal(
+        self.assertTrue(same_values(
             data["chiq_pm_static"], chiq_direct))
         self.assertTrue(np.array_equal(
             data["chiq_pm_bond_static"], gi["chiq_pm_bond_static"]))
@@ -2857,7 +2858,7 @@ class TestPairHopOffsiteWarningAndGateRejection(ApproxTestCase):
                 solver_off.solve(gi_off, out_off)
                 solver_on.solve(gi_on, out_on)
 
-            self.assertTrue(np.array_equal(gi_off["chiq"], gi_on["chiq"]))
+            self.assertTrue(same_values(gi_off["chiq"], gi_on["chiq"]))
 
     def test_onsite_only_pairhop_does_not_warn(self):
         with tempfile.TemporaryDirectory() as d:
@@ -3325,29 +3326,29 @@ class TestAggregateCoulombTransverseTopology(ApproxTestCase):
                     "transverse_spatial_shape", "transverse_q_convention",
                     "transverse_spin_mode", "transverse_normalization"):
             self.assertTrue(
-                np.array_equal(data_agg[key], data_exp[key]),
+                same_values(data_agg[key], data_exp[key]),
                 "provenance key {!r} differs between the aggregate-Coulomb "
                 "and explicit-CoulombInter routes".format(key))
 
-        # Bitwise pin (review fix, should_fix): both routes run the exact
+        # Exact comparison: both routes run the exact
         # same arithmetic on the exact same Hamiltonian content -- the
         # measured distance is 0.0, not merely "close" -- so pin with
-        # np.array_equal rather than a tolerance, with a max-|diff|
-        # diagnostic on failure.
+        # same_values (exact wherever numpy repeats a product), with
+        # a max-|diff| diagnostic on failure.
         diff_bond = np.max(np.abs(
             data_agg["chiq_pm_bond_static"] - data_exp["chiq_pm_bond_static"]))
         self.assertTrue(
-            np.array_equal(data_agg["chiq_pm_bond_static"],
-                            data_exp["chiq_pm_bond_static"]),
-            "chiq_pm_bond_static must be bitwise identical between the "
+            same_values(data_agg["chiq_pm_bond_static"],
+                         data_exp["chiq_pm_bond_static"]),
+            "chiq_pm_bond_static must be identical between the "
             "aggregate-Coulomb and explicit-CoulombInter routes "
             "(max|diff|={:.3e})".format(diff_bond))
         diff_pm = np.max(np.abs(
             data_agg["chiq_pm_static"] - data_exp["chiq_pm_static"]))
         self.assertTrue(
-            np.array_equal(data_agg["chiq_pm_static"],
-                            data_exp["chiq_pm_static"]),
-            "chiq_pm_static must be bitwise identical between the "
+            same_values(data_agg["chiq_pm_static"],
+                         data_exp["chiq_pm_static"]),
+            "chiq_pm_static must be identical between the "
             "aggregate-Coulomb and explicit-CoulombInter routes "
             "(max|diff|={:.3e})".format(diff_pm))
 
@@ -3468,17 +3469,17 @@ class TestAggregateCoulombCaseInsensitiveMerge(ApproxTestCase):
         diff_bond = np.max(np.abs(
             data_lc["chiq_pm_bond_static"] - data_cc["chiq_pm_bond_static"]))
         self.assertTrue(
-            np.array_equal(data_lc["chiq_pm_bond_static"],
-                            data_cc["chiq_pm_bond_static"]),
-            "chiq_pm_bond_static must be bitwise identical between the "
+            same_values(data_lc["chiq_pm_bond_static"],
+                         data_cc["chiq_pm_bond_static"]),
+            "chiq_pm_bond_static must be identical between the "
             "lowercase-key and canonical-case-key routes "
             "(max|diff|={:.3e})".format(diff_bond))
         diff_pm = np.max(np.abs(
             data_lc["chiq_pm_static"] - data_cc["chiq_pm_static"]))
         self.assertTrue(
-            np.array_equal(data_lc["chiq_pm_static"],
-                            data_cc["chiq_pm_static"]),
-            "chiq_pm_static must be bitwise identical between the "
+            same_values(data_lc["chiq_pm_static"],
+                         data_cc["chiq_pm_static"]),
+            "chiq_pm_static must be identical between the "
             "lowercase-key and canonical-case-key routes "
             "(max|diff|={:.3e})".format(diff_pm))
 

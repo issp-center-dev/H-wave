@@ -18,6 +18,7 @@ import numpy as np
 
 from hwave.solver import flex_bond
 from tests.test_flex_bond_gate import _flex
+from tests.bit_identity import assert_same_values
 
 
 class TestStoreAlias(unittest.TestCase):
@@ -133,7 +134,7 @@ class TestBitIdenticalState(unittest.TestCase):
             if a[k] is None:
                 self.assertIsNone(b[k], k)
                 continue
-            np.testing.assert_array_equal(a[k], b[k], err_msg=k)
+            assert_same_values(a[k], b[k], err_msg=k)
         self.assertIn("green", a)
         self.assertIn("longitudinal_bond_chi_s", a)
 

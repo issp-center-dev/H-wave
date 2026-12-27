@@ -23,6 +23,7 @@ import numpy as np
 
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as solver_rpa
+from tests.bit_identity import assert_same_values
 
 
 LX = 4
@@ -586,7 +587,7 @@ class TestZeroTailBitwise(unittest.TestCase):
                 want = _ms.tau_to_boson(
                     cqt.reshape(2, NMAT, NX * nds), axis=1).reshape(
                     2, NMAT, NX, *nd_shape) * (-1.0 / BETA)
-                np.testing.assert_array_equal(got, want)
+                assert_same_values(got, want)
 
     def test_transverse_forms(self):
         """Since the wrapper switch (Task 2 of the
@@ -643,7 +644,7 @@ class TestZeroTailBitwise(unittest.TestCase):
                 want = _ms.tau_to_boson(
                     cqt.reshape(NMAT, NX * nds), axis=0).reshape(
                     NMAT, NX, *nd_shape) * (-1.0 / BETA)
-                np.testing.assert_array_equal(got, want)
+                assert_same_values(got, want)
 
 
 class Test3DPhysicalOracle(unittest.TestCase):

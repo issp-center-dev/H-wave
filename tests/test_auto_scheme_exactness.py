@@ -12,6 +12,7 @@ import tempfile
 import unittest
 
 import numpy as np
+from tests.bit_identity import same_values
 
 _SRC = "tests/rpa/input_2orb"
 
@@ -438,7 +439,7 @@ class TestAutoIsExact(_Case):
                 auto = np.asarray(gi_auto["chiq"])
                 self.assertEqual(auto.ndim, 4)
                 projected = _project_density_pairs(np.asarray(gi_gen["chiq"]))
-                self.assertTrue(np.array_equal(projected, auto),
+                self.assertTrue(same_values(projected, auto),
                                 "max|diff| = {}".format(
                                     float(np.max(np.abs(projected - auto)))))
 
@@ -447,8 +448,8 @@ class TestAutoIsExact(_Case):
             with self.subTest(interaction=key):
                 _, gi_auto, _ = self._solve("auto", {key: fname}, True)
                 _, gi_gen, _ = self._solve("general", {key: fname}, True)
-                self.assertTrue(np.array_equal(np.asarray(gi_auto["chiq"]),
-                                               np.asarray(gi_gen["chiq"])))
+                self.assertTrue(same_values(np.asarray(gi_auto["chiq"]),
+                                            np.asarray(gi_gen["chiq"])))
 
     def test_folded_diagonal_reduced_equals_general_projection(self):
         _, gi_auto, _ = self._solve("auto", {"CoulombInter": "onsite_inter.dat"},
@@ -480,7 +481,7 @@ class TestAutoIsExact(_Case):
         self.assertEqual(auto.ndim, 4)
         projected = _project_density_pairs(np.asarray(gi_gen["chiq"]))
         diff = float(np.max(np.abs(projected - auto)))
-        self.assertTrue(np.array_equal(projected, auto),
+        self.assertTrue(same_values(projected, auto),
                         "PairLift diagonal: reduced vs general projection max|diff| = {}"
                         .format(diff))
 
@@ -548,7 +549,7 @@ class TestReusePathAndFingerprint(_Case):
         solver_b.solve(gi_b, self._dir())
         self.assertEqual((solver_a.calc_scheme, solver_a._scheme_resolution),
                          (solver_b.calc_scheme, solver_b._scheme_resolution))
-        self.assertTrue(np.array_equal(np.asarray(gi_a["chiq"]), np.asarray(gi_b["chiq"])))
+        self.assertTrue(same_values(np.asarray(gi_a["chiq"]), np.asarray(gi_b["chiq"])))
 
     def test_stale_fingerprint_raises(self):
         solver, green_info = self._build("auto", {"Hund": "hund_onsite.dat"}, False)
@@ -852,7 +853,7 @@ class TestFLEXAutoResolution(_Case):
         _, gi_auto, _ = self._solve("auto", {"CoulombInter": "onsite_inter.dat"}, True, mode="FLEX")
         _, gi_gen, _ = self._solve("general", {"CoulombInter": "onsite_inter.dat"}, True, mode="FLEX")
         for key in ("chiq_s", "chiq_c"):
-            self.assertTrue(np.array_equal(np.asarray(gi_auto[key]), np.asarray(gi_gen[key])), key)
+            self.assertTrue(same_values(np.asarray(gi_auto[key]), np.asarray(gi_gen[key])), key)
 
     # ---- the two general-only rejections auto can now walk into -------
     # Both configurations SOLVE under 1.0.x (== explicit 'reduced'); the 2.0

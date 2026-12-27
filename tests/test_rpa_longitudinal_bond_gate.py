@@ -12,6 +12,7 @@ import numpy as np
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as rpa_mod
 from tests.isolated_trace import run_isolated, start_tracing
+from tests.bit_identity import assert_same_values, same_values
 
 _IN = "tests/rpa/input_2orb"
 
@@ -615,8 +616,8 @@ class TestGatePipelineAndOutputs(unittest.TestCase):
         np.testing.assert_allclose(
             np.asarray(gi["longitudinal_bond_chiq_c_static"]),
             chi_c[:, :nd, :nd].reshape(nvol, s.norb, s.norb, s.norb, s.norb), rtol=0, atol=1e-13)
-        self.assertEqual(float(gi["longitudinal_bond_cond_min_s"]), cond_s)
-        self.assertEqual(float(gi["longitudinal_bond_cond_min_c"]), cond_c)
+        self.assertTrue(same_values(gi["longitudinal_bond_cond_min_s"], cond_s))
+        self.assertTrue(same_values(gi["longitudinal_bond_cond_min_c"], cond_c))
         # the Hund bond blocks make the collapse DIFFER from the plain ring
         w0 = int(s.nmat) // 2
         norb = s.norb
@@ -628,7 +629,7 @@ class TestGatePipelineAndOutputs(unittest.TestCase):
         s_off, r = _build({}, {"CoulombInter": "coulombinter.dat", "Hund": "offsite_hund.dat"})
         gi2 = r.get_param("green")
         s_off.solve(gi2, self._OUT)
-        np.testing.assert_array_equal(np.asarray(gi["chiq"]), np.asarray(gi2["chiq"]))
+        assert_same_values(np.asarray(gi["chiq"]), np.asarray(gi2["chiq"]))
 
     def test_offsite_exchange_is_a_bond_source(self):
         """An off-site Exchange (#181): accepted, alone on its shell; its bond
@@ -791,7 +792,7 @@ class TestGatePipelineAndOutputs(unittest.TestCase):
         s1.solve(g1, self._OUT)
         s2.solve(g2, self._OUT)
         for k in ("chi0q", "chiq"):
-            np.testing.assert_array_equal(np.asarray(g1[k]), np.asarray(g2[k]))
+            assert_same_values(np.asarray(g1[k]), np.asarray(g2[k]))
         self.assertEqual(_lb_keys(g1), [])
         self.assertEqual(_lb_keys(g2), [])
 

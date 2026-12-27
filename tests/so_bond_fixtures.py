@@ -137,8 +137,9 @@ def exact(msg):
 
 
 #: two computations of the same arithmetic on different buffers agree to this
-#: (relative, max-norm): the SIMD loops of numpy < 2 depend on the memory
-#: alignment, so a recomputed float array is not reproducible bitwise
+#: (relative, max-norm): the SIMD loops of numpy < 2 depend on where
+#: the buffers lie (see tests/bit_identity.py), so a recomputed float array is
+#: not reproducible bitwise
 RECOMPUTE_RTOL = 1.0e-15
 
 

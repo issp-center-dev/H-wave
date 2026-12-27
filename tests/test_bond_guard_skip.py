@@ -23,6 +23,7 @@ import numpy as np
 
 from hwave.solver import bond_channels as bc
 from tests.test_flex_bond_dressing import _onsite_factors, _problem
+from tests.bit_identity import assert_same_text, assert_same_values, same_values
 
 
 class _Delegate:
@@ -211,7 +212,7 @@ class TestDressBatchDecisions(unittest.TestCase):
             self.assertEqual(a[1:], d[1:])
             self.assertEqual(n_d, 1)
             return "refused"
-        np.testing.assert_array_equal(a[1], d[1])
+        assert_same_values(a[1], d[1])
         self.assertEqual(a[3], d[3])                  # warn records
         self.assertEqual(a[4], d[4])                  # warn log lines
         self.assertIsInstance(a[2], float)
@@ -277,7 +278,7 @@ class TestDressBatchDecisions(unittest.TestCase):
                 self.assertEqual(spy.call_count, 1)
                 self.assertIsInstance(cond, float)
                 self.assertEqual(cond, ref)
-                np.testing.assert_array_equal(chi, ref_chi)
+                assert_same_values(chi, ref_chi)
 
     def test_counts(self):
         chi_bar, S, _ = _problem()
@@ -319,9 +320,9 @@ class TestDressAndBuildW(unittest.TestCase):
         chi_bar, S, C = _problem()
         W_a, r_a, n_a = self._map("always", chi_bar, S, C)
         W_d, r_d, n_d = self._map("decide", chi_bar, S, C)
-        np.testing.assert_array_equal(W_d, W_a)
+        assert_same_values(W_d, W_a)
         for f in ("collapse0", "collapse_s", "collapse_c", "static_s", "static_c"):
-            np.testing.assert_array_equal(getattr(r_d, f), getattr(r_a, f))
+            assert_same_values(getattr(r_d, f), getattr(r_a, f))
         self.assertEqual(n_a, 4)                       # two batches x two channels
         self.assertEqual(n_d, 0)
         self.assertIsNone(r_a.cond_bracket_s)
@@ -355,7 +356,7 @@ class TestDressAndBuildW(unittest.TestCase):
         self.assertGreater(n_d, 0)
         self.assertLess(n_d, 4)
         self.assertIsNone(r_d.cond_bracket_s)
-        self.assertEqual(r_d.cond_min_s, r_a.cond_min_s)
+        self.assertTrue(same_values(r_d.cond_min_s, r_a.cond_min_s))
 
     def test_cond_min_aggregation(self):
         from hwave.solver.flex_bond import _CondMin
@@ -449,13 +450,15 @@ class TestFlexEndToEnd(unittest.TestCase):
         msg_a, lines_a = outs["always"]
         msg_d, lines_d = outs["decide"]
         self.assertIn("LAST FLEX map violated the bond guard", msg_d)
-        self.assertEqual(msg_d, msg_a)                 # counts and minima alike
+        assert_same_text(msg_d, msg_a)                 # counts and minima alike
         m = re.search(r"cond_min spin (\S+) / charge (\S+)\)", msg_d)
         self.assertIsNotNone(m)
         # the earlier maps were really bracketed, the last one exact, and
         # the refusal quotes exactly the last map's exact minima
         self.assertEqual([_parse(t)[0] for t in lines_d[0] + lines_d[1]], ["bracket"] * 4)
-        self.assertEqual(lines_d[2], lines_a[2])
+        self.assertEqual(len(lines_d[2]), len(lines_a[2]))
+        for ld, la in zip(lines_d[2], lines_a[2]):
+            assert_same_text(ld, la)
         self.assertEqual([_parse(t) for t in lines_d[2]],
                          [("exact", float(m.group(1))), ("exact", float(m.group(2)))])
         self.assertLessEqual(float(m.group(1)), 0.9)
@@ -470,7 +473,7 @@ class TestFlexEndToEnd(unittest.TestCase):
         for k in ("sigma", "green", "chiq_s", "chiq_c", "longitudinal_bond_chi_s",
                   "longitudinal_bond_chi_c", "longitudinal_bond_cond_min_s",
                   "longitudinal_bond_cond_min_c"):
-            np.testing.assert_array_equal(np.asarray(gi_d[k]), np.asarray(gi_a[k]), err_msg=k)
+            assert_same_values(np.asarray(gi_d[k]), np.asarray(gi_a[k]), err_msg=k)
         # maps 1 and 2 were passed on the interval; map 3 (IterationMax) is exact
         self.assertLess(n_d, n_a)
         for it, (la, ld) in enumerate(zip(lines_a, lines_d), start=1):
@@ -484,8 +487,9 @@ class TestFlexEndToEnd(unittest.TestCase):
                     self.assertLessEqual(pd[1], va)
                     self.assertLessEqual(va, pd[2])
                 else:
-                    self.assertEqual(pd, ("exact", va))
-        self.assertEqual(float(gi_d["longitudinal_bond_cond_min_s"]), s_a._bond_last.cond_min_s)
+                    self.assertEqual(pd[0], "exact")
+                    assert_same_text(td, ta)
+        self.assertTrue(same_values(float(gi_d["longitudinal_bond_cond_min_s"]), s_a._bond_last.cond_min_s))
         self.assertIsNone(s_d._bond_last.cond_bracket_s)
 
     def test_converging_map_is_exact(self):
@@ -501,7 +505,7 @@ class TestFlexEndToEnd(unittest.TestCase):
         self.assertEqual([_parse(t)[0] for t in lines_d[2]], ["exact"] * 2)
         for ch in ("s", "c"):
             k = "longitudinal_bond_cond_min_" + ch
-            self.assertEqual(float(gi_d[k]), float(gi_a[k]))
+            self.assertTrue(same_values(gi_d[k], gi_a[k]))
 
     def test_refusal_is_identical(self):
         # a floor above the fixture's minimum: both modes refuse in map 1
@@ -517,8 +521,10 @@ class TestFlexEndToEnd(unittest.TestCase):
                 with self.assertRaises(bc.BondConditioningError) as cm:
                     s.solve(gi, out)
             e = cm.exception
-            errs.append((str(e), e.channel, e.l, e.iq, e.worst, e.smin, e.smax))
-        self.assertEqual(errs[0], errs[1])
+            errs.append((str(e), (e.channel, e.l, e.iq), (e.worst, e.smin, e.smax)))
+        assert_same_text(errs[1][0], errs[0][0])
+        self.assertEqual(errs[0][1], errs[1][1])
+        self.assertTrue(same_values(errs[1][2], errs[0][2]), errs)
 
     def test_numpy_auto_path_is_unchanged(self):
         # the CPU path resolves "auto" to "svd": "decide" changes nothing
@@ -533,7 +539,7 @@ class TestFlexEndToEnd(unittest.TestCase):
         self.assertEqual(outs[0][1], outs[1][1])
         self.assertEqual(outs[0][2], outs[1][2])
         for k in ("sigma", "green", "longitudinal_bond_cond_min_s", "longitudinal_bond_cond_min_c"):
-            np.testing.assert_array_equal(np.asarray(outs[1][0][k]), np.asarray(outs[0][0][k]))
+            assert_same_values(np.asarray(outs[1][0][k]), np.asarray(outs[0][0][k]))
 
 
 class TestRealBlocksTakeTheExactPath(unittest.TestCase):
@@ -586,7 +592,7 @@ class TestRealBlocksTakeTheExactPath(unittest.TestCase):
         self.assertEqual(res["decide"][0][0], "ok")
         self.assertEqual(res["decide"][1:], (1, 1))
         self.assertEqual(res["decide"][0][2], res["always"][0][2])
-        np.testing.assert_array_equal(res["decide"][0][1], res["always"][0][1])
+        assert_same_values(res["decide"][0][1], res["always"][0][1])
 
     def test_lower_end_between_tol_and_twice_tol_is_decomposed(self):
         tol = 0.4

@@ -55,6 +55,7 @@ from tests.test_bond_transverse_ed import (CAMPAIGN_V1, _hf_h1_from_terms_at,
                                             _terms_pairlift_offsite,
                                             _w0_direction_set_sv_gate)
 from tests.heavy_tests import heavy
+from tests.bit_identity import same_values
 
 
 def _h1_with_spin_orbit(fx, t_so):
@@ -1239,9 +1240,9 @@ class TestGateS2ProductionRouting(unittest.TestCase):
         chiq_pm_ref = extract_pm_from_dressed(chi_dressed, _S0_NORB)
         self.assertEqual(chiq_pm_prod.shape, chiq_pm_ref.shape)
         self.assertTrue(
-            np.array_equal(chiq_pm_prod, chiq_pm_ref),
+            same_values(chiq_pm_prod, chiq_pm_ref),
             "production chiq_pm and extract_pm_from_dressed(chi_dressed) "
-            "must be BIT FOR BIT identical on the shared S0 fixture -- "
+            "must be identical on the shared S0 fixture -- "
             "max|diff|={:.3e}".format(
                 float(np.abs(chiq_pm_prod - chiq_pm_ref).max())))
 

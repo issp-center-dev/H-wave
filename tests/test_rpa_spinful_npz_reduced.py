@@ -49,6 +49,7 @@ import numpy as np
 
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as solver_rpa
+from tests.bit_identity import assert_same_values
 
 
 NORB = 2          # physical orbitals
@@ -240,12 +241,12 @@ class TestReducedSpinfulNpzMatchesSpinOrbital(unittest.TestCase):
         self.assertFalse(sB.ham_info.enable_spin_orbital)
         self.assertEqual(sA.calc_scheme, "reduced")
         self.assertEqual(sB.calc_scheme, "reduced")
-        np.testing.assert_array_equal(np.asarray(sA.H0_k),
-                                      np.asarray(sB.H0_k))
-        np.testing.assert_array_equal(np.asarray(gA["chi0q"]),
-                                      np.asarray(gB["chi0q"]))
-        np.testing.assert_array_equal(np.asarray(gA["chiq"]),
-                                      np.asarray(gB["chiq"]))
+        assert_same_values(np.asarray(sA.H0_k),
+                           np.asarray(sB.H0_k))
+        assert_same_values(np.asarray(gA["chi0q"]),
+                           np.asarray(gB["chi0q"]))
+        assert_same_values(np.asarray(gA["chiq"]),
+                           np.asarray(gB["chiq"]))
 
     def _trans_mod_case(self, interactions):
         sA, gA = run_route(self.d, so=True, interactions=interactions,

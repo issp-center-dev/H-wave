@@ -35,6 +35,7 @@ from hwave.solver.eliashberg import band as sc_band
 from hwave.solver.eliashberg import static as sc_static
 from hwave.solver.eliashberg import bond as sc_bond
 from tests.approx_util import ApproxTestCase, _caplog, assert_approx_array
+from tests.bit_identity import assert_same_text, same_values
 
 
 # ---------------------------------------------------------------------------
@@ -174,9 +175,9 @@ class TestDefaultPathRegression(_ApproxTestCase):
 
         gap1, eig1, raw1 = _read_outputs(d1)
         gap2, eig2, raw2 = _read_outputs(d2)
-        self.assertTrue(np.array_equal(gap1, gap2))
-        self.assertEqual(eig1, eig2)
-        self.assertEqual(raw1, raw2)
+        self.assertTrue(same_values(gap1, gap2))
+        assert_same_text(eig1, eig2)
+        assert_same_text(raw1, raw2)
 
     def test_bond_options_ignored_with_warning_when_flag_off(self):
         """bond_max_shells / bond_memory_cap_gb set while bond_channels=false are
@@ -195,7 +196,8 @@ class TestDefaultPathRegression(_ApproxTestCase):
 
         _, eig1, raw1 = _read_outputs(d1)
         _, eig2, raw2 = _read_outputs(d2)
-        self.assertTrue(eig1 == eig2 and raw1 == raw2)
+        assert_same_text(eig1, eig2)
+        assert_same_text(raw1, raw2)
 
     def test_compute_vertices_general_dressing_is_bit_identical(self):
         """The Task-4 refactor factors the inline dressing of
@@ -230,7 +232,7 @@ class TestDefaultPathRegression(_ApproxTestCase):
         ref = Vs_all.reshape(Nx, Ny, Nz, norb, norb, norb, norb).transpose(
             3, 4, 5, 6, 0, 1, 2)
 
-        self.assertTrue(np.array_equal(got, ref))
+        self.assertTrue(same_values(got, ref))
 
 
 def _ill_conditioned_general_case(target=1.0e-3):
@@ -302,7 +304,7 @@ class TestBackwardCompatibilityOfConditioningGuard(_ApproxTestCase):
         ref = Vs_all.reshape(Nx, Ny, Nz, norb, norb, norb, norb).transpose(
             3, 4, 5, 6, 0, 1, 2)
         self.assertTrue(np.all(np.isfinite(got)))
-        self.assertTrue(np.array_equal(got, ref))
+        self.assertTrue(same_values(got, ref))
 
     def test_ill_conditioned_case_is_still_refused_on_the_bond_path(self):
         """The other half of the contract: the guard stays where it belongs. The
@@ -3013,8 +3015,8 @@ class TestBondDiagnostics(_ApproxTestCase):
 
         _, eig_a, gap_a = _read_outputs(d_absent)
         _, eig_f, gap_f = _read_outputs(d_false)
-        self.assertEqual(eig_a, eig_f)
-        self.assertEqual(gap_a, gap_f)
+        assert_same_text(eig_a, eig_f)
+        assert_same_text(gap_a, gap_f)
         self.assertNotIn(b"bond_diagnostics", eig_a)
 
     def test_bond_diagnostics_ignored_with_warning_when_flag_off(self):

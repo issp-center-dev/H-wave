@@ -27,6 +27,7 @@ from hwave.solver.eliashberg import kernel as sc_kernel
 from hwave.solver.eliashberg import band as sc_band
 from hwave.solver.eliashberg import io as sc_io
 from hwave.solver.eliashberg import static as sc_static
+from tests.bit_identity import same_values
 
 #: the spin-polarized pointer of every spin-dependent-band refusal (#88)
 _SO_POINTER = ("run it with [mode] enable_spin_orbital = true (see the "
@@ -510,7 +511,7 @@ class TestMixedCaseAndControl(unittest.TestCase):
                                      extra_file={"trans_mod": "tm.npz"})))
             b = _leading(_run(_input(d, os.path.join(d, "o2"),
                                      extra_file={"Trans_Mod": "tm.npz"})))
-        self.assertEqual(a, b)
+        self.assertTrue(same_values(a, b), (a, b))
 
     def test_duplicate_spellings_refused(self):
         with tempfile.TemporaryDirectory() as d:
@@ -536,10 +537,10 @@ class TestMixedCaseAndControl(unittest.TestCase):
                                       extra_file={"trans_mod": "tm.npz"}))
                 without = _run(_input(d, os.path.join(d, "o2"),
                                       chi0q_tensor=tensor))
-                self.assertTrue(np.array_equal(with_tm["eig"],
-                                               without["eig"]))
-                self.assertTrue(np.array_equal(with_tm["green"],
-                                               without["green"]))
+                self.assertTrue(same_values(with_tm["eig"],
+                                            without["eig"]))
+                self.assertTrue(same_values(with_tm["green"],
+                                            without["green"]))
 
     def test_extern_is_a_source_whatever_the_coefficient(self):
         for coeff in (0.0, 0.5):
@@ -560,8 +561,8 @@ class TestMixedCaseAndControl(unittest.TestCase):
                 without = _run(_input(d, os.path.join(d, "o2"),
                                       chi0q_tensor=tensor))
                 for key in ("eig", "green", "chi0q"):
-                    self.assertTrue(np.array_equal(with_ext[key],
-                                                   without[key]), key)
+                    self.assertTrue(same_values(with_ext[key],
+                                                without[key]), key)
 
 
 class TestLoadAndBond(unittest.TestCase):
@@ -665,7 +666,7 @@ class TestFlexPathsUnchanged(unittest.TestCase):
             plain = _run(eli({}))
             with self.assertLogs("hwave_sc", level="WARNING") as logs:
                 with_tm = _run(eli({"trans_mod": "tm.npz"}))
-        self.assertTrue(np.array_equal(plain["eig"], with_tm["eig"]))
+        self.assertTrue(same_values(plain["eig"], with_tm["eig"]))
         self.assertTrue(any("trans_mod is ignored" in m for m in logs.output),
                         logs.output)
 
@@ -944,7 +945,7 @@ class TestMixedCaseGreenInit(unittest.TestCase):
             b = _leading(_run(_input(d, os.path.join(d, "o2"),
                                      extra_file={"Green_Init": "g.npz"})))
             bare = _leading(_run(_input(d, os.path.join(d, "o3"))))
-        self.assertEqual(a, b)
+        self.assertTrue(same_values(a, b), (a, b))
         self.assertGreater(abs(a - bare), 1e-3)
 
 
@@ -986,7 +987,7 @@ class TestExternalBondGreen(unittest.TestCase):
                             extern_file
                     with self.assertLogs("hwave_sc", level="WARNING") as logs:
                         res = _run(inp)
-                    self.assertTrue(np.array_equal(res["eig"], plain["eig"]))
+                    self.assertTrue(same_values(res["eig"], plain["eig"]))
                     self.assertTrue(any(
                         "{} is ignored".format(name) in msg
                         and "bond_green" in msg

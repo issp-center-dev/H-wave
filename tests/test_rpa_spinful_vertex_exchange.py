@@ -30,6 +30,7 @@ import numpy as np
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as solver_rpa
 from tests.gpu_requirement import gpu_or_skip
+from tests.bit_identity import assert_same_values
 
 
 T = 0.5
@@ -452,8 +453,8 @@ class TestExchangeTensorStructure(unittest.TestCase):
                                 exchange=False)
         # the run really is non-spinful (else the pin would be vacuous)
         self.assertNotEqual(s_on.spin_mode, "spinful")
-        np.testing.assert_array_equal(np.asarray(g_on["chiq"]),
-                                      np.asarray(g_off["chiq"]))
+        assert_same_values(np.asarray(g_on["chiq"]),
+                           np.asarray(g_off["chiq"]))
         # the solve never touched the crossing: the cache is untouched
         self.assertIsNone(s_on.ham_info.ham_spinful_exchange)
         self.assertFalse(s_on.ham_info._spinful_exchange_built)
@@ -475,7 +476,7 @@ class TestExchangeTensorStructure(unittest.TestCase):
         Xm = s_mixed.ham_info.spinful_exchange()
         Xo = s_onsite.ham_info.spinful_exchange()
         self.assertIsNotNone(Xm)
-        np.testing.assert_array_equal(Xm, Xo)
+        assert_same_values(Xm, Xo)
         # the folded off-site direct part must survive in ham_inter_q
         self.assertGreater(
             np.abs(np.asarray(s_mixed.ham_info.ham_inter_q)
@@ -498,7 +499,7 @@ class TestExchangeTensorStructure(unittest.TestCase):
         Xm = s_mixed.ham_info.spinful_exchange()
         Xo = s_onsite.ham_info.spinful_exchange()
         self.assertIsNotNone(Xm)
-        np.testing.assert_array_equal(Xm, Xo)
+        assert_same_values(Xm, Xo)
         # the complex phase must survive into the crossing
         self.assertGreater(np.abs(Xm.imag).max(), 1e-3)
 
@@ -592,7 +593,7 @@ class TestNonSpinfulUnaffected(unittest.TestCase):
                      "CoulombIntra": "coulombintra.dat"}
             _, gi = _run_rpa(d, inter, 4, 32, so=False, exchange=flag)
             results.append(np.asarray(gi["chiq"]))
-        np.testing.assert_array_equal(results[0], results[1])
+        assert_same_values(results[0], results[1])
 
 
 class TestSpinfulGpuEquivalence(unittest.TestCase):

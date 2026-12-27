@@ -32,6 +32,8 @@ import unittest
 from unittest import mock
 
 import numpy as np
+from tests.bit_identity import (
+    assert_same_text, assert_same_values, gap_sign, same_values)
 
 COND_TOL = 1.0e-3
 POLE_TEXT = "past its pole"
@@ -368,7 +370,7 @@ class TestNonSOStatic(unittest.TestCase):
         self.assertIn("{} {:.6f}".format(channel, lam), info[0])
         keys = _comment_keys(text)
         if not above:
-            self.assertEqual(text, text0)
+            assert_same_text(text, text0)
             self.assertEqual(_warnings(rec), _warnings(rec0))
             self.assertFalse(any(k.startswith("rpa_p") for k in keys))
             return
@@ -382,8 +384,8 @@ class TestNonSOStatic(unittest.TestCase):
         self.assertAlmostEqual(float(keys["rpa_pole_indicator_" + channel]), lam, delta=1e-7)
         self.assertEqual(keys["rpa_pole_q_" + channel], "(0.5, 0.5, 0)")
         # everything else, the eigenvalues and eigen_converged included, is the
-        # stubbed run's byte for byte
-        self.assertEqual(_drop_pole_lines(text), text0)
+        # stubbed run's
+        assert_same_text(_drop_pole_lines(text), text0)
         self.assertIn("# eigen_converged = true", text)
 
     def test_spin_below(self):
@@ -464,16 +466,16 @@ class TestSOStatic(unittest.TestCase):
         self.assertEqual(min(_min_herm_eig(chi) for _, _, chi in blocks) < 0, above)
         info = [x.getMessage() for x in r.records if "RPA pole indicator" in x.getMessage()]
         self.assertEqual(len(info), 1)
-        self.assertEqual(r.value, r0.value)
+        self.assertTrue(same_values(r.value, r0.value))
         new = [m for m in _warnings(r.records) if m not in _warnings(r0.records)]
         pole_keys = {k for k in r.gap_npz if k.startswith("rpa_p")}
         if not above:
             self.assertEqual(new, [])
             self.assertEqual(pole_keys, set())
-            self.assertEqual(_stable_text(r.eigenvalue_dat), _stable_text(r0.eigenvalue_dat))
+            assert_same_text(_stable_text(r.eigenvalue_dat), _stable_text(r0.eigenvalue_dat))
             self.assertEqual(set(r.gap_npz), set(r0.gap_npz))
             for k in r.gap_npz:
-                np.testing.assert_array_equal(r.gap_npz[k], r0.gap_npz[k], err_msg=k)
+                assert_same_values(r.gap_npz[k], r0.gap_npz[k], err_msg=k)
             return
         self.assertEqual(len(new), 1)
         for part in ("spinful", "{:.6f}".format(lam), "(0.5, 0.5, 0)", POLE_TEXT):
@@ -485,10 +487,10 @@ class TestSOStatic(unittest.TestCase):
         np.testing.assert_array_equal(r.gap_npz["rpa_pole_q_spinful"], [0.5, 0.5, 0.0])
         keys = _comment_keys(r.eigenvalue_dat)
         self.assertEqual(keys["rpa_past_pole"], "true")
-        self.assertEqual(_stable_text(_drop_pole_lines(r.eigenvalue_dat)),
+        assert_same_text(_stable_text(_drop_pole_lines(r.eigenvalue_dat)),
                          _stable_text(r0.eigenvalue_dat))
         for k in r0.gap_npz:
-            np.testing.assert_array_equal(r.gap_npz[k], r0.gap_npz[k], err_msg=k)
+            assert_same_values(r.gap_npz[k], r0.gap_npz[k], err_msg=k)
         self.assertIs(bool(r.gap_npz["eigen_converged"]), bool(r0.gap_npz["eigen_converged"]))
 
     def test_dense_below(self):
@@ -661,6 +663,14 @@ class TestFlexBond(unittest.TestCase):
         W = case.arch["S_bond" if channel == "spin" else "C_bond"]
         return bc.pole_indicator_from_dressed(chi, W, channel, (4, 4, 1)), _min_herm_eig(chi)
 
+    def _assert_same_members(self, got, want):
+        sign = gap_sign(got["gap"], want["gap"]) if "gap" in want else 1
+        for k in want:
+            if k == "bond_archive":        # the archive's (temporary) path
+                continue
+            x = sign * got[k] if k in ("gap", "gap_bond_projection") else got[k]
+            assert_same_values(x, want[k], err_msg=k)
+
     def _check(self, name, above):
         case, ref, channel, value = self._cases(name)
         (lam, q, _), min_eig = self._indicator(case, channel)
@@ -674,8 +684,8 @@ class TestFlexBond(unittest.TestCase):
         self.assertTrue(stoner)
         self.assertIn("{} {:.6f}".format(channel, lam), stoner[-1])
         # the pairing eigenvalues are the stubbed run's
-        self.assertEqual(float(case.pair["eigenvalue"]), float(ref.pair["eigenvalue"]))
-        self.assertEqual(case.sc_value, ref.sc_value)
+        self.assertTrue(same_values(case.pair["eigenvalue"], ref.pair["eigenvalue"]))
+        self.assertTrue(same_values(case.sc_value, ref.sc_value))
         flex_new = [m for m in _warnings(case.flex_records) if m not in _warnings(ref.flex_records)]
         sc_new = [m for m in _warnings(case.sc_records) if m not in _warnings(ref.sc_records)]
         pole_keys = {
@@ -690,11 +700,9 @@ class TestFlexBond(unittest.TestCase):
             for got, want in ((case.arch, ref.arch), (case.chiq_s, ref.chiq_s),
                               (case.pair, ref.pair), (case.dyn, ref.dyn)):
                 self.assertEqual(set(got), set(want))
-                for k in want:
-                    if k != "bond_archive":        # the archive's (temporary) path
-                        np.testing.assert_array_equal(got[k], want[k], err_msg=k)
-            self.assertEqual(case.pair_dat, ref.pair_dat)
-            self.assertEqual(case.dyn_dat, ref.dyn_dat)
+                self._assert_same_members(got, want)
+            assert_same_text(case.pair_dat, ref.pair_dat)
+            assert_same_text(case.dyn_dat, ref.dyn_dat)
             return
         self.assertEqual(len(flex_new), 1)
         self.assertEqual(len(sc_new), 1)
@@ -718,18 +726,16 @@ class TestFlexBond(unittest.TestCase):
                                       [0.5, 0.5, 0.0])
         self.assertIn("rpa_past_pole=true", case.pair_dat)
         self.assertIn("rpa_past_pole=true", case.dyn_dat)
-        self.assertEqual("".join(l for l in case.pair_dat.splitlines(True) if "rpa_p" not in l),
+        assert_same_text("".join(l for l in case.pair_dat.splitlines(True) if "rpa_p" not in l),
                          ref.pair_dat)
-        self.assertEqual("".join(l for l in case.dyn_dat.splitlines(True) if "rpa_p" not in l),
+        assert_same_text("".join(l for l in case.dyn_dat.splitlines(True) if "rpa_p" not in l),
                          ref.dyn_dat)
         self.assertIs(bool(case.pair["eigen_converged"]), bool(ref.pair["eigen_converged"]))
         # every other member is the stubbed run's
         for got, want in ((case.arch, ref.arch), (case.chiq_s, ref.chiq_s),
                           (case.pair, ref.pair), (case.dyn, ref.dyn)):
             self.assertEqual({k for k in got if "rpa_p" not in k}, set(want))
-            for k in want:
-                if k != "bond_archive":
-                    np.testing.assert_array_equal(got[k], want[k], err_msg=k)
+            self._assert_same_members(got, want)
 
     def test_charge_below(self):
         self._check("charge_below", False)
@@ -958,15 +964,15 @@ class TestDiagnosticFailureDoesNotEndARun(unittest.TestCase):
         text, rec, _ = _run_nonso_static(5.5085, 0.1, failing=True)
         text0, _, _ = _run_nonso_static(5.5085, 0.1, stub=True)
         self._one_notice(rec)
-        self.assertEqual(text, text0)
+        assert_same_text(text, text0)
 
     def _so(self, soc, V, N):
         r, _ = _run_so(soc, V, N, failing=True)
         r0, _ = _run_so(soc, V, N, stub=True)
         self._one_notice(r.records)
-        self.assertEqual(r.value, r0.value)
+        self.assertTrue(same_values(r.value, r0.value))
         self.assertEqual(set(r.gap_npz), set(r0.gap_npz))
-        self.assertEqual(_stable_text(r.eigenvalue_dat), _stable_text(r0.eigenvalue_dat))
+        assert_same_text(_stable_text(r.eigenvalue_dat), _stable_text(r0.eigenvalue_dat))
 
     def test_so_dense(self):
         self._so(True, 0.60, 6)
@@ -980,13 +986,13 @@ class TestDiagnosticFailureDoesNotEndARun(unittest.TestCase):
         ref = _flex_case("charge_above", *args, stub=True)
         self._one_notice(case.flex_records)
         self._one_notice(case.sc_records)
-        self.assertEqual(float(case.pair["eigenvalue"]), float(ref.pair["eigenvalue"]))
-        self.assertEqual(case.sc_value, ref.sc_value)
+        self.assertTrue(same_values(case.pair["eigenvalue"], ref.pair["eigenvalue"]))
+        self.assertTrue(same_values(case.sc_value, ref.sc_value))
         for got, want in ((case.arch, ref.arch), (case.chiq_s, ref.chiq_s),
                           (case.pair, ref.pair), (case.dyn, ref.dyn)):
             self.assertEqual(set(got), set(want))
-        self.assertEqual(case.pair_dat, ref.pair_dat)
-        self.assertEqual(case.dyn_dat, ref.dyn_dat)
+        assert_same_text(case.pair_dat, ref.pair_dat)
+        assert_same_text(case.dyn_dat, ref.dyn_dat)
 
 
 class TestHalfGridStaticIndex(unittest.TestCase):

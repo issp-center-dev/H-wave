@@ -34,6 +34,7 @@ import os
 import unittest
 
 import numpy as np
+from tests.bit_identity import assert_same_values, same_values
 
 try:
     from threadpoolctl import threadpool_limits as _threadpool_limits
@@ -422,7 +423,7 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
         explicit = _chiq({'CoulombIntra': onsite_u, 'CoulombInter': bond})
         onsite_only = _chiq({'CoulombIntra': onsite_u})
         for a, e in zip(agg, explicit):
-            np.testing.assert_array_equal(a, e)
+            assert_same_values(a, e)
         self.assertGreater(np.max(np.abs(explicit[1] - onsite_only[1])), 1e-3)
 
     def test_offsite_input_warns_that_only_the_hartree_vertex_enters(self):
@@ -513,8 +514,8 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
         gr2, _ = _run_pair('tests/rpa/input',
                            {'CoulombInter': 'coulombinter.dat'},
                            [4, 4, 1], filling=0.75, inject=wrapped)
-        np.testing.assert_array_equal(np.asarray(gr1['chiq']),
-                                      np.asarray(gr2['chiq']))
+        assert_same_values(np.asarray(gr1['chiq']),
+                           np.asarray(gr2['chiq']))
 
     def test_aggregate_coulomb_equals_the_explicit_declaration(self):
         """An aggregate 'Coulomb' table means CoulombIntra (r = 0 diagonal)
@@ -552,8 +553,8 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
         os.makedirs('tests/rpa/output', exist_ok=True)
         ge, ga = run(False), run(True)
         for key in ('chiq_s', 'chiq_c'):
-            np.testing.assert_array_equal(np.asarray(ge[key]),
-                                          np.asarray(ga[key]))
+            assert_same_values(np.asarray(ge[key]),
+                               np.asarray(ga[key]))
 
     def test_aggregate_coulomb_offsite_follows_the_same_policy(self):
         """Off-site entries arriving through the aggregate table must take
@@ -590,8 +591,8 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
         via_coulomb = _chiq_s('Coulomb', bond)
         via_inter = _chiq_s('CoulombInter', bond)
         none = _chiq_s('CoulombInter', None)
-        np.testing.assert_array_equal(via_coulomb[0], via_inter[0])
-        np.testing.assert_array_equal(via_coulomb[1], via_inter[1])
+        assert_same_values(via_coulomb[0], via_inter[0])
+        assert_same_values(via_coulomb[1], via_inter[1])
         self.assertGreater(np.max(np.abs(via_inter[1] - none[1])), 1e-3)
 
     def test_missing_prefold_table_fails_closed(self):
@@ -651,7 +652,7 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
         os.makedirs('tests/rpa/output', exist_ok=True)
         one = run({((0, 0, 0), (0, 1)): 0.6})
         both = run({((0, 0, 0), (0, 1)): 0.3, ((0, 0, 0), (1, 0)): 0.3})
-        np.testing.assert_array_equal(one, both)
+        assert_same_values(one, both)
 
     def test_rejected_offsite_classes(self):
         """Everything outside the measured-equal class must be rejected."""
@@ -727,8 +728,8 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
         gr2, _ = _run_pair('tests/rpa/input',
                            {'CoulombInter': 'coulombinter.dat'},
                            [4, 4, 1], filling=0.75, inject=halved)
-        np.testing.assert_array_equal(np.asarray(gr['chiq']),
-                                      np.asarray(gr2['chiq']))
+        assert_same_values(np.asarray(gr['chiq']),
+                           np.asarray(gr2['chiq']))
 
     def test_multi_iteration_offsite_v_runs_and_stays_finite(self):
         """Three iterations exercise the q-dependent V_eff through the
@@ -817,7 +818,7 @@ class TestAggregateCoulombPreservesKeyCase(unittest.TestCase):
             "not tell an applied interaction from a dropped one")
 
         self.assertTrue(
-            np.array_equal(lowercase, canonical),
+            same_values(lowercase, canonical),
             "a lowercase 'hund' key gives a different result from 'Hund' "
             "when the aggregate Coulomb input is used: max|diff| = {}"
             .format(float(np.max(np.abs(lowercase - canonical)))))
@@ -835,7 +836,7 @@ class TestAggregateCoulombPreservesKeyCase(unittest.TestCase):
         canonical = self._run("Hund", hund_file="offsite_hund.dat")
         lower = self._run("hund", hund_file="offsite_hund.dat")
         absent = self._run("Hund", with_hund=False)
-        np.testing.assert_array_equal(canonical, lower)
+        assert_same_values(canonical, lower)
         self.assertGreater(np.max(np.abs(canonical - absent)), 1e-3)
 
         for key in ("Exchange", "exchange"):

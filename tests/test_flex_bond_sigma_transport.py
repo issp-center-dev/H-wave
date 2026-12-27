@@ -6,6 +6,7 @@ import unittest
 import numpy as np
 
 import hwave.qlmsio.read_input_k as read_input_k
+from tests.bit_identity import assert_same_values
 
 _IN2 = "tests/rpa/input_2orb"
 
@@ -113,7 +114,7 @@ class TestTransport(unittest.TestCase):
             sig = calc_self_energy_bond(store, G, beta, view, shape, norb, 1)
         s, _ = _flex()
         ref = s._calc_self_energy_general(G, W, beta)
-        np.testing.assert_array_equal(sig, ref)
+        assert_same_values(sig, ref)
 
     def test_hermitian_consistency_of_the_transport(self):
         """Sigma(k, iw)^dagger == Sigma(k, -iw) to round-off for a W with the
@@ -253,7 +254,7 @@ class TestTransportBackendArgument(unittest.TestCase):
         store, green_kw, beta, view, shape, norb = _transport_problem()
         ref = fb.calc_self_energy_bond(store, green_kw, beta, view, shape, norb, 1)
         out = fb.calc_self_energy_bond(store, green_kw, beta, view, shape, norb, 1, xp=np)
-        np.testing.assert_array_equal(out, ref)
+        assert_same_values(out, ref)
 
     def test_rejects_unknown_module(self):
         from hwave.solver import flex_bond as fb
