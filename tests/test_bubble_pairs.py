@@ -14,6 +14,7 @@ import numpy as np
 
 from hwave.solver import bubble as bubble_mod
 from hwave.solver.pair_space import PairSpace
+from tests.bit_identity import assert_same_values
 
 
 def _two_site_pairs(norb=4):
@@ -47,7 +48,7 @@ class TestContractPairs(unittest.TestCase):
         full = bubble_mod.contract_general(gf, gr)
         got = bubble_mod.contract_general_pairs(gf, gr, ps.pairs)
         self.assertEqual(got.shape, (2, 3, ps.n, ps.n))
-        np.testing.assert_array_equal(got, _slice_full(full, ps))
+        assert_same_values(got, _slice_full(full, ps))
 
     def test_contract_pairs_rejects_bad_pairs(self):
         gf = _random_green((3, 4, 4), 1)

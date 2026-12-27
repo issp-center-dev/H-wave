@@ -9,6 +9,7 @@ import numpy as np
 
 from tests.heavy_tests import heavy
 from tests.test_flex_bond_gate import _flex
+from tests.bit_identity import assert_same_values
 
 
 def _run_gate(tmp, output_full=True, extra=None, inter=None):
@@ -134,7 +135,7 @@ class TestSidecarWriter(unittest.TestCase):
                 for k in set(dn.files) & set(ds.files):
                     if k == "bond_archive_layout":
                         continue
-                    np.testing.assert_array_equal(dn[k], ds[k], err_msg=k)
+                    assert_same_values(dn[k], ds[k], err_msg=k)
         finally:
             shutil.rmtree(tmp_npz, ignore_errors=True)
 
@@ -1847,8 +1848,8 @@ class TestInProcess(unittest.TestCase):
                     with np.load(a) as da, np.load(b) as db:
                         self.assertEqual(set(da.files), set(db.files), fn)
                         for k in da.files:
-                            np.testing.assert_array_equal(da[k], db[k],
-                                                          err_msg="{} {}".format(fn, k))
+                            assert_same_values(da[k], db[k],
+                                               err_msg="{} {}".format(fn, k))
                 else:
                     with open(a, "rb") as fa, open(b, "rb") as fb:
                         self.assertEqual(fa.read(), fb.read(), fn)
@@ -2088,8 +2089,8 @@ class TestFlagOffMatchesTheReferenceRevision(unittest.TestCase):
                             # the version stamps this branch moves (issue #232)
                             self.assertEqual((int(da[k]), int(db[k])), _STAMP_DELTA[k], fn)
                             continue
-                        np.testing.assert_array_equal(da[k], db[k],
-                                                      err_msg="{} {}".format(fn, k))
+                        assert_same_values(da[k], db[k],
+                                           err_msg="{} {}".format(fn, k))
                     self._assert_default_provenance(db, fn)
                     if "longitudinal_bond_cond_tol" in added:
                         self.assertEqual(float(db["longitudinal_bond_cond_tol"]), 1.0e-3, fn)
@@ -2103,8 +2104,8 @@ class TestFlagOffMatchesTheReferenceRevision(unittest.TestCase):
                 self.assertEqual(added | changed,
                                  set(_ARCHIVE_DELTA | _PROVENANCE_DELTA | _BOND_GUARD_DELTA))
                 for k in set(da.files) - _ARCHIVE_DELTA:
-                    np.testing.assert_array_equal(da[k], db[k],
-                                                  err_msg="{} {}".format(fn, k))
+                    assert_same_values(da[k], db[k],
+                                       err_msg="{} {}".format(fn, k))
                 self.assertEqual(int(da["bond_archive_schema"]), 1)
                 self.assertEqual(int(db["bond_archive_schema"]), 3)
                 self.assertEqual(float(db["longitudinal_bond_cond_tol"]), 1.0e-3)

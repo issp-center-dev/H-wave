@@ -21,6 +21,7 @@ import unittest
 import numpy as np
 
 from hwave.solver import flex_diagnostics as diag
+from tests.bit_identity import same_values
 
 try:
     import sparse_ir  # noqa: F401
@@ -697,8 +698,8 @@ class TestBitIdentity(unittest.TestCase):
             diag.ScfMonitor.record = orig_rec
         self.assertEqual(s1.scf_iterations, s2.scf_iterations)
         for key in ("sigma", "green", "chi0q", "chiq_s", "chiq_c"):
-            self.assertTrue(np.array_equal(g1[key], g2[key]), key)
-        self.assertEqual(s1.mu, s2.mu)
+            self.assertTrue(same_values(g1[key], g2[key]), key)
+        self.assertTrue(same_values(s1.mu, s2.mu))
 
 
 if __name__ == "__main__":

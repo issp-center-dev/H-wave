@@ -27,6 +27,7 @@ import numpy as np
 
 from tests.fake_device import DevArray, fake_cupy, is_device
 from tests.heavy_tests import heavy
+from tests.bit_identity import assert_same_values, same_values
 
 
 def _host(x):
@@ -181,7 +182,7 @@ class TestBubbleIntoTheStore(unittest.TestCase):
                 out, moved_d = self._run(cp, fx, green, tail, cp, half)
                 self.assertEqual(sorted(out), sorted(ref))
                 for k in ref:
-                    np.testing.assert_array_equal(out[k], ref[k])
+                    assert_same_values(out[k], ref[k])
                 # the host store brings every block back; the device store none
                 self.assertEqual(sum(1 for d, s, _ in moved_h if d == "d2h" and len(s) == 4),
                                  fx["B"] ** 2)
@@ -313,7 +314,7 @@ class TestTransportFromADeviceStore(unittest.TestCase):
                         moved[name] = list(cp.transfers)
                         self.assertTrue(is_device(sig))
                         outs[name] = _host(sig)
-                np.testing.assert_array_equal(outs["device"], outs["host"])
+                assert_same_values(outs["device"], outs["host"])
                 B = view.n_channels
                 self.assertEqual(sum(1 for d, s, _ in moved["host"] if d == "h2d" and len(s) == 4),
                                  B * B)
@@ -401,7 +402,7 @@ def _same_floats(test, x, y, label):
     test.assertEqual(x.shape, y.shape, label)
     test.assertEqual(x.dtype, y.dtype, label)
     if x.dtype.kind not in "fc":
-        test.assertTrue(np.array_equal(x, y), label)
+        test.assertTrue(same_values(x, y), label)
         return
     parts = ((x.real, y.real), (x.imag, y.imag)) if x.dtype.kind == "c" else ((x, y),)
     fin = [(a[np.isfinite(a)], b[np.isfinite(b)]) for a, b in parts]
@@ -427,7 +428,7 @@ def _close_modulo_phase(test, x, y, label, phase=1.0):
     x, y = np.asarray(x), np.asarray(y)
     test.assertEqual(x.shape, y.shape, label)
     if x.dtype.kind not in "fc":
-        test.assertTrue(np.array_equal(x, y), label)
+        test.assertTrue(same_values(x, y), label)
         return
     if y.dtype.kind == "c":
         y = y * phase
@@ -464,7 +465,7 @@ def _assert_same_outputs(test, a, b):
             if x.dtype.kind in "fc":
                 _same_floats(test, x, y, "{}:{}".format(fn, m))
             else:
-                test.assertTrue(np.array_equal(x, y), (fn, m))
+                test.assertTrue(same_values(x, y), (fn, m))
     test.assertEqual(sorted(map(str, gia)), sorted(map(str, gib)))
     for k in gia:
         key = str(k)
@@ -500,7 +501,7 @@ def _cmp_value(test, x, y, key, eig, phase):
         else:
             test.assertEqual(x.shape, y.shape, key)
             test.assertEqual(x.dtype, y.dtype, key)
-            np.testing.assert_array_equal(x, y, err_msg=key)
+            assert_same_values(x, y, err_msg=key)
         return
     test.assertEqual(type(x), type(y), key)
     if _is_roundoff_diagnostic(key) and isinstance(x, (float, np.floating)):

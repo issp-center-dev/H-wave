@@ -22,6 +22,7 @@ from types import MappingProxyType
 
 import numpy as np
 
+from tests.bit_identity import same_values
 from tests.equivalence_cells import (
     CELLS,
     COMPARATORS,
@@ -1797,7 +1798,7 @@ def _execute_paired_invariance_run(fixture, solver_kind, stack, solver_factory=b
     for key in keys_a:
         a_val = green_a_snapshot[key]
         b_val = np.asarray(green_b[key])
-        if not np.array_equal(a_val, b_val):
+        if not same_values(a_val, b_val):
             raise AssertionError(
                 "PairedInvarianceRun: green_info[{!r}] differs with vs "
                 "without a perturbed chi0q_init -- FLEX is claimed "

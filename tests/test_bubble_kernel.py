@@ -17,6 +17,7 @@ from unittest import mock
 import numpy as np
 
 from tests.approx_util import assert_approx_array
+from tests.bit_identity import assert_same_values
 from hwave.solver import green as green_mod
 from hwave.solver import bubble as bubble_mod
 from tests.test_bond_channels import _bond_view
@@ -215,8 +216,8 @@ class TestBuildGreen(unittest.TestCase):
 
         self.assertIsNotNone(full_t)
         self.assertIsNone(full_f)
-        assert_approx_array(defl_f, defl_t, rel=0, abs=0)
-        assert_approx_array(tail_f, tail_t, rel=0, abs=0)
+        assert_same_values(defl_f, defl_t)
+        assert_same_values(tail_f, tail_t)
 
     def test_want_full_default_is_true(self):
         """The default keeps the pre-existing (full, deflated, tail)
@@ -408,7 +409,7 @@ class TestBubbleOldVsNewDense(unittest.TestCase):
                     with_zero = bubble_mod.dense_bubble(
                         green, zero_tail, beta, spatial_shape=spatial_shape,
                         scheme=scheme)
-                    assert_approx_array(with_none, with_zero, rel=0, abs=0)
+                    assert_same_values(with_none, with_zero)
 
     def test_odd_nmat_no_longer_rejected(self):
         """AMENDED (spec "Kernel input validation", 2026-08-14, Task 6 fix
@@ -756,7 +757,7 @@ class TestTransverseBubbleKernel(unittest.TestCase):
                 self.assertEqual(calls[0]["scheme"], expect_scheme)
                 self.assertEqual(calls[0]["workers"], 7)
                 want = (sentinel_reduced if reduced else sentinel_general)
-                np.testing.assert_array_equal(np.asarray(got), want)
+                assert_same_values(np.asarray(got), want)
 
 
 class TestBubbleOldVsNewIr(unittest.TestCase):

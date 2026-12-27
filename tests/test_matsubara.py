@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from hwave.solver import matsubara as ms
+from tests.bit_identity import same_values
 
 
 def test_fermion_tau_roundtrip():
@@ -53,7 +54,7 @@ def test_transforms_return_c_ordered_values_unchanged(name, axis):
     out = getattr(ms, name)(x, axis=axis)
     assert out.flags.c_contiguous
     assert out.dtype == np.complex128
-    assert np.array_equal(out, _reference(name, x, axis))
+    assert same_values(out, _reference(name, x, axis))
 
 
 def test_transforms_accept_real_complex64_and_non_contiguous_input():
@@ -71,4 +72,4 @@ def test_transforms_accept_real_complex64_and_non_contiguous_input():
                 ref = _reference(name, arr, axis)
                 assert out.flags.c_contiguous, (name, label, axis)
                 assert out.dtype == ref.dtype, (name, label, axis)
-                assert np.array_equal(out, ref), (name, label, axis)
+                assert same_values(out, ref), (name, label, axis)

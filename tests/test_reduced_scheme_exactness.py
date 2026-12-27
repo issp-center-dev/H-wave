@@ -30,6 +30,7 @@ import tempfile
 import unittest
 
 import numpy as np
+from tests.bit_identity import same_values
 
 _SRC = "tests/rpa/input_2orb"
 
@@ -111,7 +112,7 @@ class TestReducedIsExactWhenFlavourIsConserved(_SchemeComparison):
                 projected = _project_density_pairs(general)
                 self.assertEqual(projected.shape, reduced.shape)
                 self.assertTrue(
-                    np.array_equal(projected, reduced),
+                    same_values(projected, reduced),
                     "reduced should reproduce the density-pair projection "
                     "of general exactly for a flavour-diagonal H0; "
                     "max|diff| = {}".format(

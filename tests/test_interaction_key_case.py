@@ -18,6 +18,8 @@ import numpy as np
 
 import hwave.qlms as qlms
 
+from tests.bit_identity import assert_same_text
+
 _HERE = os.path.dirname(os.path.abspath(__file__))
 UHFK_DIR = os.path.join(_HERE, "uhfk")
 UHFR_DIR = os.path.join(_HERE, "uhfr")
@@ -125,11 +127,13 @@ def _rpa_config(mode="RPA"):
 #: asserted on numpy 2, where repeated runs are bitwise reproducible; on
 #: numpy 1.x the arrays must agree within 1e-11 times their largest
 #: magnitude (about 30 times the largest observed repeat-run noise). Text
-#: outputs are compared byte for byte, except the ``residual`` line of the
+#: outputs are compared with ``assert_same_text`` (byte for byte, or up to
+#: rounding where numpy does not repeat a complex product, see
+#: ``tests/bit_identity.py``), except the ``residual`` line of the
 #: FLEX ``scf_status.dat`` on numpy 1.x: it is a full-precision norm ratio
 #: carrying the same noise, so it must agree within 1e-11 times
 #: max(1, |residual|) (NaN equal to NaN) while every other line of the file
-#: stays byte-exact. The reader tests below check the solver input bit for
+#: is compared as above. The reader tests below check the solver input bit for
 #: bit on every numpy.
 _NUMPY1_NOISE = 1e-11
 _NUMPY2 = int(np.__version__.split(".")[0]) >= 2
@@ -180,7 +184,10 @@ class _CaseMixin:
                 self._assert_same_status(got[name], ref[name])
                 continue
             if isinstance(ref[name], bytes) or _NUMPY2:
-                self.assertEqual(got[name], ref[name], name)
+                if isinstance(ref[name], bytes):
+                    assert_same_text(got[name], ref[name], name)
+                else:
+                    self.assertEqual(got[name], ref[name], name)
                 continue
             self.assertEqual(sorted(got[name]), sorted(ref[name]), name)
             for key, (dtype, shape, raw) in ref[name].items():
@@ -204,7 +211,7 @@ class _CaseMixin:
         self.assertEqual(len(got_lines), len(ref_lines), "scf_status.dat")
         for g, r in zip(got_lines, ref_lines):
             if not r.startswith("residual = "):
-                self.assertEqual(g, r, "scf_status.dat")
+                assert_same_text(g, r, "scf_status.dat")
                 continue
             self.assertTrue(g.startswith("residual = "), g)
             a, b = float(r.partition(" = ")[2]), float(g.partition(" = ")[2])

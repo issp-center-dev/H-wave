@@ -54,6 +54,7 @@ import numpy as np
 
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as solver_rpa
+from tests.bit_identity import assert_same_values
 
 
 NORB = 2          # physical orbitals
@@ -271,24 +272,24 @@ class TestSpinfulNpzGeneralVertex(unittest.TestCase):
         self.assertTrue(sA.ham_info.enable_spin_orbital)
         self.assertFalse(sB.ham_info.enable_spin_orbital)
         # the inputs to the solve are identical...
-        np.testing.assert_array_equal(np.asarray(sA.H0_k),
-                                      np.asarray(sB.H0_k))
-        np.testing.assert_array_equal(np.asarray(gA["chi0q"]),
-                                      np.asarray(gB["chi0q"]))
-        np.testing.assert_array_equal(
+        assert_same_values(np.asarray(sA.H0_k),
+                           np.asarray(sB.H0_k))
+        assert_same_values(np.asarray(gA["chi0q"]),
+                           np.asarray(gB["chi0q"]))
+        assert_same_values(
             np.asarray(sA.ham_info.ham_inter_q),
             np.asarray(sB.ham_info.ham_inter_q))
         # ... so the OUTPUT must be too, BITWISE. Asserted before the
         # structural checks below so that a regression reports the
         # physical divergence (1.7e-02) rather than a None tensor.
-        np.testing.assert_array_equal(np.asarray(gA["chiq"]),
-                                      np.asarray(gB["chiq"]))
+        assert_same_values(np.asarray(gA["chiq"]),
+                           np.asarray(gB["chiq"]))
         # the spinful solve MATERIALIZED the crossing on both routes --
         # reading the cache attribute (not calling the builder) is what
         # makes this a pin on consumption, and it must be identical
         self.assertIsNotNone(sA.ham_info.ham_spinful_exchange)
         self.assertIsNotNone(sB.ham_info.ham_spinful_exchange)
-        np.testing.assert_array_equal(
+        assert_same_values(
             np.asarray(sA.ham_info.ham_spinful_exchange),
             np.asarray(sB.ham_info.ham_spinful_exchange))
 
@@ -394,8 +395,8 @@ class TestNonSpinfulRunsUnchanged(unittest.TestCase):
             self.d, so=False, interactions=inter, transfer=TRANSFER_INDEP,
             extra_param={"spinful_vertex_exchange": False})
         self.assertEqual(s_on.spin_mode, "spin-free")
-        np.testing.assert_array_equal(np.asarray(g_on["chiq"]),
-                                      np.asarray(g_off["chiq"]))
+        assert_same_values(np.asarray(g_on["chiq"]),
+                           np.asarray(g_off["chiq"]))
         # the solve never materialized the crossing
         self.assertIsNone(s_on.ham_info.ham_spinful_exchange)
         self.assertFalse(s_on.ham_info._spinful_exchange_built)
@@ -419,8 +420,8 @@ class TestNonSpinfulRunsUnchanged(unittest.TestCase):
             self.d, so=False, interactions=inter, transfer=TRANSFER_INDEP,
             trans_mod=tm, extra_param={"spinful_vertex_exchange": False})
         self.assertEqual(s_on.spin_mode, "spin-diag")
-        np.testing.assert_array_equal(np.asarray(g_on["chiq"]),
-                                      np.asarray(g_off["chiq"]))
+        assert_same_values(np.asarray(g_on["chiq"]),
+                           np.asarray(g_off["chiq"]))
         self.assertIsNone(s_on.ham_info.ham_spinful_exchange)
         self.assertFalse(s_on.ham_info._spinful_exchange_built)
         self.assertIsNotNone(s_on.ham_info.spinful_exchange())
@@ -577,8 +578,8 @@ class TestExchangeBuiltOnlyWhereConsumed(unittest.TestCase):
         self.assertTrue(solver.ham_info._spinful_exchange_built)
         # the builder hands back the very same object, no rebuild
         self.assertIs(solver.ham_info.spinful_exchange(), X1)
-        np.testing.assert_array_equal(np.asarray(g1["chiq"]),
-                                      np.asarray(g2["chiq"]))
+        assert_same_values(np.asarray(g1["chiq"]),
+                           np.asarray(g2["chiq"]))
 
 
 if __name__ == "__main__":

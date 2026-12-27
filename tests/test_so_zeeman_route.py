@@ -74,6 +74,7 @@ import hwave.qlmsio.wan90 as wan90
 import tests.test_sc_spin_orbital as S        # the shared two-orbital model
 from hwave.solver.eliashberg import static as sc_static
 from tests import so_zero_field
+from tests.bit_identity import assert_same_values
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SPIN_DIR = os.path.join(_HERE, "equivalence_input", "spin")
@@ -614,7 +615,7 @@ class TestRPARoutes(unittest.TestCase):
                 self.assertEqual(dims["coulombintra"], None if line2 == "abc" else 2)
                 res[line2] = _run(d, "RPA", _E2_PARAM, inter, {"chiq": "chiq.npz"}, False,
                                   {"calc_scheme": "general", "calc_type": "ring"})["chiq"]
-        np.testing.assert_array_equal(res["abc"], res["2"])
+        assert_same_values(res["abc"], res["2"])
 
     def test_header_dim_reader_contract(self):
         path = _write_w90(self.d, header_dim=2, rows=[(0, 0, 0, 1, 1, 0.1, 0.0)])
@@ -683,7 +684,7 @@ class TestFlexRoutes(unittest.TestCase):
         np.testing.assert_allclose(a["green"], b["green"], rtol=0, atol=10 * a["scf_tol"])
 
     def test_mixed_case_keys(self):
-        np.testing.assert_array_equal(
+        assert_same_values(
             _flex_so_one_map("extern", key="EXTERN", coeff_key="Coeff_Extern")["green"],
             _flex_so_one_map("extern")["green"])
 
@@ -913,16 +914,16 @@ class TestScBand(unittest.TestCase):
                                    _capture_sc_band(transfer_zeeman=0.1), rtol=0, atol=1e-14)
 
     def test_zero_coeff_extern_equals_transfer_band(self):
-        np.testing.assert_array_equal(_capture_sc_band(extern=0.1, coeff_extern=0.0),
-                                      _capture_sc_band())
+        assert_same_values(_capture_sc_band(extern=0.1, coeff_extern=0.0),
+                           _capture_sc_band())
         # and an absent coeff_extern defaults to 0.0
-        np.testing.assert_array_equal(_capture_sc_band(extern=0.1, coeff_extern=None),
-                                      _capture_sc_band())
+        assert_same_values(_capture_sc_band(extern=0.1, coeff_extern=None),
+                           _capture_sc_band())
 
     def test_mixed_case_keys(self):
         ref = _capture_sc_band(extern=0.1)
         self.assertGreater(np.abs(ref - _capture_sc_band()).max(), 0.05)
-        np.testing.assert_array_equal(
+        assert_same_values(
             _capture_sc_band(extern=0.1, key="EXTERN", coeff_key="Coeff_Extern"), ref)
 
     def test_extern_index_out_of_range_load_and_flex(self):

@@ -16,6 +16,7 @@ import numpy as np
 from hwave.solver import bond_channels as bc
 from hwave.solver import bubble
 from tests.eliashberg_bond_fixtures import _green, _k_even_hopping
+from tests.bit_identity import assert_same_values
 
 SHAPE, NORB, NMAT, BETA = (4, 3, 1), 2, 16, 2.0
 #: first and second neighbours in x, first in y: 7 channels, 49 pairs
@@ -84,7 +85,7 @@ class TestLongitudinal(unittest.TestCase):
             want = self._dynamic()
         self.assertEqual(sorted(got), sorted(want))
         for k in want:
-            np.testing.assert_array_equal(got[k], want[k], err_msg=str(k))
+            assert_same_values(got[k], want[k], err_msg=str(k))
 
     def test_shared_block_is_read_only(self):
         it = bubble._iter_bond_dynamic(self.g, None, BETA, self.view, spatial_shape=SHAPE)
@@ -98,7 +99,7 @@ class TestLongitudinal(unittest.TestCase):
         with mock.patch.object(bubble, "_pairs_by_shift", _ungrouped):
             want = bubble.bond_bubble_static(self.g, None, BETA, self.view,
                                              spatial_shape=SHAPE)
-        np.testing.assert_array_equal(got, want)
+        assert_same_values(got, want)
 
     def test_ir_static_bit_identical(self):
         try:
@@ -114,7 +115,7 @@ class TestLongitudinal(unittest.TestCase):
         got = bubble._ir_bond_static(g, axF, axB, self.view, spatial_shape=SHAPE)
         with mock.patch.object(bubble, "_pairs_by_shift", _ungrouped):
             want = bubble._ir_bond_static(g, axF, axB, self.view, spatial_shape=SHAPE)
-        np.testing.assert_array_equal(got, want)
+        assert_same_values(got, want)
         self.assertGreater(float(np.abs(got).max()), 0.0)
 
 
@@ -132,7 +133,7 @@ class TestTransverse(unittest.TestCase):
         with mock.patch.object(bubble, "_pairs_by_shift", _ungrouped):
             want = bubble.transverse_bond_bubble_static(g, None, BETA, topo,
                                                         spatial_shape=(L, 1, 1))
-        np.testing.assert_array_equal(got, want)
+        assert_same_values(got, want)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ import hwave.qlms as qlms
 from hwave.solver.pair_space import build_pair_space, restrict
 
 from tests.test_flex_pair_space import _write_one_site, _write_two_site
+from tests.bit_identity import assert_same_values
 
 PAIR_KEYS = ("pair_index", "pair_site_labels", "norb", "pair_space_version")
 CHI_FILES = (("chi0q", "chi0q"), ("chiq_s", "chiq_s"), ("chiq_c", "chiq_c"))
@@ -95,7 +96,7 @@ def test_compact_keys(tmp_path, monkeypatch):
         # every member of the full archive is kept, except the layout value
         assert set(b) - {key} <= set(a), fname
         for k in set(b) - {key, "chi_orbital_layout"}:
-            np.testing.assert_array_equal(a[k], b[k], err_msg="{} {}".format(fname, k))
+            assert_same_values(a[k], b[k], err_msg="{} {}".format(fname, k))
         if fname != "chi0q":
             assert str(b["chi_orbital_layout"]) == "acbd"
             assert int(a["sc_vertex_version"]) == 3 and str(a["chi_convention"]) == "myo"
@@ -165,7 +166,7 @@ def test_chiq_combined_compact(tmp_path):
         assert k in a
     for key in ("chiq_s", "chiq_c"):
         assert a[key].shape[-2:] == (8, 8)
-        np.testing.assert_array_equal(a[key], _npz(out_r, key)[key])
+        assert_same_values(a[key], _npz(out_r, key)[key])
     assert set(b) - {"chi_orbital_layout"} <= set(a)
 
 
@@ -190,7 +191,7 @@ def test_single_site_archive_unchanged(tmp_path, monkeypatch):
             assert fa.files == fb.files, fname
             assert not set(PAIR_KEYS) & set(fa.files)
             for k in fa.files:
-                np.testing.assert_array_equal(fa[k], fb[k], err_msg="{} {}".format(fname, k))
+                assert_same_values(fa[k], fb[k], err_msg="{} {}".format(fname, k))
         if fname != "chi0q":
             assert str(_npz(outs[0], fname)["chi_orbital_layout"]) == "acbd"
 
