@@ -183,11 +183,11 @@ class _CaseMixin:
             if name == "scf_status.dat" and not _NUMPY2:
                 self._assert_same_status(got[name], ref[name])
                 continue
-            if isinstance(ref[name], bytes) or _NUMPY2:
-                if isinstance(ref[name], bytes):
-                    assert_same_text(got[name], ref[name], name)
-                else:
-                    self.assertEqual(got[name], ref[name], name)
+            if isinstance(ref[name], bytes):
+                assert_same_text(got[name], ref[name], name)
+                continue
+            if _NUMPY2:
+                self.assertEqual(got[name], ref[name], name)
                 continue
             self.assertEqual(sorted(got[name]), sorted(ref[name]), name)
             for key, (dtype, shape, raw) in ref[name].items():
@@ -204,8 +204,8 @@ class _CaseMixin:
                     np.testing.assert_array_equal(b, a, err_msg=name + ":" + key)
 
     def _assert_same_status(self, got, ref):
-        """numpy 1.x: every line of the status file byte-exact except the
-        residual, which agrees within the repeat-run noise."""
+        """numpy 1.x: every line of the status file as in ``assert_same_text``,
+        except the residual, which agrees within the repeat-run noise."""
         got_lines = got.decode().splitlines()
         ref_lines = ref.decode().splitlines()
         self.assertEqual(len(got_lines), len(ref_lines), "scf_status.dat")

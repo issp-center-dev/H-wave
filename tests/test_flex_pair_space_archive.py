@@ -166,7 +166,7 @@ def test_chiq_combined_compact(tmp_path):
         assert k in a
     for key in ("chiq_s", "chiq_c"):
         assert a[key].shape[-2:] == (8, 8)
-        assert_same_values(a[key], _npz(out_r, key)[key])
+        np.testing.assert_array_equal(a[key], _npz(out_r, key)[key])
     assert set(b) - {"chi_orbital_layout"} <= set(a)
 
 

@@ -1242,7 +1242,7 @@ class TestGateS2ProductionRouting(unittest.TestCase):
         self.assertTrue(
             same_values(chiq_pm_prod, chiq_pm_ref),
             "production chiq_pm and extract_pm_from_dressed(chi_dressed) "
-            "must be BIT FOR BIT identical on the shared S0 fixture -- "
+            "must be identical on the shared S0 fixture -- "
             "max|diff|={:.3e}".format(
                 float(np.abs(chiq_pm_prod - chiq_pm_ref).max())))
 

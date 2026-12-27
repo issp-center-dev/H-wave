@@ -1058,7 +1058,7 @@ class TestCheckedBandIsUsedBand(unittest.TestCase):
         ref = np.asarray(fresh.H0_k)[0].reshape(NX, NY, norb, norb)
         self.assertLess(np.abs(eps - ref).max(), 1e-12)
         # and the chi0q solver holds exactly that band
-        self.assertTrue(same_values(
+        self.assertTrue(np.array_equal(
             np.asarray(band.solver.H0_k)[0],
             eps.reshape(NX * NY, norb, norb)))
 
@@ -1236,7 +1236,7 @@ class TestSpinFreeTol(unittest.TestCase):
                     avg = 0.5 * (k[:, 0, 0] + k[:, 1, 1])
                     self.assertLess(np.abs(eps - avg).max(), 1e-13)
                     # the chi0q solver holds exactly the averaged band
-                    self.assertTrue(same_values(
+                    self.assertTrue(np.array_equal(
                         np.asarray(band.solver.H0_k)[0, :, 0, 0], eps))
 
     def test_bad_values_refused(self):

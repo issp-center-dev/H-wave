@@ -9,7 +9,7 @@ import numpy as np
 
 from tests.heavy_tests import heavy
 from tests.test_flex_bond_gate import _flex
-from tests.bit_identity import assert_same_values
+from tests.bit_identity import assert_same_text, assert_same_values, same_values
 
 
 def _run_gate(tmp, output_full=True, extra=None, inter=None):
@@ -1852,7 +1852,7 @@ class TestInProcess(unittest.TestCase):
                                                err_msg="{} {}".format(fn, k))
                 else:
                     with open(a, "rb") as fa, open(b, "rb") as fb:
-                        self.assertEqual(fa.read(), fb.read(), fn)
+                        assert_same_text(fa.read(), fb.read(), fn)
             self.assertFalse(any(fn.startswith("eliashberg_bond")
                                  for fn in os.listdir(self.tmp)))
         finally:
@@ -2028,7 +2028,7 @@ class TestFlagOffMatchesTheReferenceRevision(unittest.TestCase):
 
     @staticmethod
     def _identical(a, b):
-        return a.shape == b.shape and a.dtype == b.dtype and np.array_equal(a, b)
+        return a.shape == b.shape and a.dtype == b.dtype and same_values(a, b)
 
     def test_outputs_match_the_reference_revision(self):           # 10.2.4
         from tests.test_flex_second_order_compat import develop_checkout
@@ -2065,7 +2065,7 @@ class TestFlagOffMatchesTheReferenceRevision(unittest.TestCase):
             a, b = os.path.join(self.ref_out, fn), os.path.join(self.new_out, fn)
             if not fn.endswith(".npz"):
                 with open(a, "rb") as fa, open(b, "rb") as fb:
-                    self.assertEqual(fa.read(), fb.read(), fn)
+                    assert_same_text(fa.read(), fb.read(), fn)
                 continue
             with np.load(a) as da, np.load(b) as db:
                 if fn != "longitudinal_bond.npz":

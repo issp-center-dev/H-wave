@@ -12,7 +12,7 @@ import numpy as np
 import hwave.qlmsio.read_input_k as read_input_k
 import hwave.solver.rpa as rpa_mod
 from tests.isolated_trace import run_isolated, start_tracing
-from tests.bit_identity import assert_same_values
+from tests.bit_identity import assert_same_values, same_values
 
 _IN = "tests/rpa/input_2orb"
 
@@ -616,8 +616,8 @@ class TestGatePipelineAndOutputs(unittest.TestCase):
         np.testing.assert_allclose(
             np.asarray(gi["longitudinal_bond_chiq_c_static"]),
             chi_c[:, :nd, :nd].reshape(nvol, s.norb, s.norb, s.norb, s.norb), rtol=0, atol=1e-13)
-        assert_same_values(gi["longitudinal_bond_cond_min_s"], cond_s)
-        assert_same_values(gi["longitudinal_bond_cond_min_c"], cond_c)
+        self.assertTrue(same_values(gi["longitudinal_bond_cond_min_s"], cond_s))
+        self.assertTrue(same_values(gi["longitudinal_bond_cond_min_c"], cond_c))
         # the Hund bond blocks make the collapse DIFFER from the plain ring
         w0 = int(s.nmat) // 2
         norb = s.norb

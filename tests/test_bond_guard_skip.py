@@ -23,7 +23,7 @@ import numpy as np
 
 from hwave.solver import bond_channels as bc
 from tests.test_flex_bond_dressing import _onsite_factors, _problem
-from tests.bit_identity import assert_same_values
+from tests.bit_identity import assert_same_text, assert_same_values, same_values
 
 
 class _Delegate:
@@ -356,7 +356,7 @@ class TestDressAndBuildW(unittest.TestCase):
         self.assertGreater(n_d, 0)
         self.assertLess(n_d, 4)
         self.assertIsNone(r_d.cond_bracket_s)
-        assert_same_values(r_d.cond_min_s, r_a.cond_min_s)
+        self.assertTrue(same_values(r_d.cond_min_s, r_a.cond_min_s))
 
     def test_cond_min_aggregation(self):
         from hwave.solver.flex_bond import _CondMin
@@ -450,13 +450,15 @@ class TestFlexEndToEnd(unittest.TestCase):
         msg_a, lines_a = outs["always"]
         msg_d, lines_d = outs["decide"]
         self.assertIn("LAST FLEX map violated the bond guard", msg_d)
-        self.assertEqual(msg_d, msg_a)                 # counts and minima alike
+        assert_same_text(msg_d, msg_a)                 # counts and minima alike
         m = re.search(r"cond_min spin (\S+) / charge (\S+)\)", msg_d)
         self.assertIsNotNone(m)
         # the earlier maps were really bracketed, the last one exact, and
         # the refusal quotes exactly the last map's exact minima
         self.assertEqual([_parse(t)[0] for t in lines_d[0] + lines_d[1]], ["bracket"] * 4)
-        self.assertEqual(lines_d[2], lines_a[2])
+        self.assertEqual(len(lines_d[2]), len(lines_a[2]))
+        for ld, la in zip(lines_d[2], lines_a[2]):
+            assert_same_text(ld, la)
         self.assertEqual([_parse(t) for t in lines_d[2]],
                          [("exact", float(m.group(1))), ("exact", float(m.group(2)))])
         self.assertLessEqual(float(m.group(1)), 0.9)
@@ -485,8 +487,9 @@ class TestFlexEndToEnd(unittest.TestCase):
                     self.assertLessEqual(pd[1], va)
                     self.assertLessEqual(va, pd[2])
                 else:
-                    self.assertEqual(pd, ("exact", va))
-        assert_same_values(float(gi_d["longitudinal_bond_cond_min_s"]), s_a._bond_last.cond_min_s)
+                    self.assertEqual(pd[0], "exact")
+                    assert_same_text(td, ta)
+        self.assertTrue(same_values(float(gi_d["longitudinal_bond_cond_min_s"]), s_a._bond_last.cond_min_s))
         self.assertIsNone(s_d._bond_last.cond_bracket_s)
 
     def test_converging_map_is_exact(self):
@@ -502,7 +505,7 @@ class TestFlexEndToEnd(unittest.TestCase):
         self.assertEqual([_parse(t)[0] for t in lines_d[2]], ["exact"] * 2)
         for ch in ("s", "c"):
             k = "longitudinal_bond_cond_min_" + ch
-            assert_same_values(gi_d[k], gi_a[k])
+            self.assertTrue(same_values(gi_d[k], gi_a[k]))
 
     def test_refusal_is_identical(self):
         # a floor above the fixture's minimum: both modes refuse in map 1
@@ -518,8 +521,10 @@ class TestFlexEndToEnd(unittest.TestCase):
                 with self.assertRaises(bc.BondConditioningError) as cm:
                     s.solve(gi, out)
             e = cm.exception
-            errs.append((str(e), e.channel, e.l, e.iq, e.worst, e.smin, e.smax))
-        self.assertEqual(errs[0], errs[1])
+            errs.append((str(e), (e.channel, e.l, e.iq), (e.worst, e.smin, e.smax)))
+        assert_same_text(errs[1][0], errs[0][0])
+        self.assertEqual(errs[0][1], errs[1][1])
+        self.assertTrue(same_values(errs[1][2], errs[0][2]), errs)
 
     def test_numpy_auto_path_is_unchanged(self):
         # the CPU path resolves "auto" to "svd": "decide" changes nothing

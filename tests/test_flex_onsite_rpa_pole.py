@@ -33,7 +33,7 @@ import numpy as np
 
 from hwave import qlms, sc
 from hwave.solver import bond_channels
-from tests.bit_identity import assert_same_values, gap_sign
+from tests.bit_identity import gap_sign, same_values
 
 POLE_TEXT = "past its pole"
 POLE_KEYS = ("rpa_past_pole", "rpa_pole_indicator_", "rpa_pole_q_")
@@ -107,7 +107,7 @@ def _assert_npz_equal(test, a, b, ignore_pole=False):
             np.testing.assert_allclose(x, y, rtol=RTOL, atol=max(1e-9 * scale, 1e-12),
                                        err_msg=k, equal_nan=True)
         else:
-            assert_same_values(x, y, err_msg=k)
+            np.testing.assert_array_equal(x, y, err_msg=k)
 
 
 def _assert_text_equal(test, a, b):
@@ -331,7 +331,7 @@ class TestFlexPastPole(_Dirs):
         self.assertIs(bool(gap["rpa_past_pole"]), True)
         self.assertIs(bool(gap["eigen_converged"]), True)
         self.assertAlmostEqual(float(gap["rpa_pole_indicator_spin"]), 1.228113, places=5)
-        assert_same_values(gap["rpa_pole_q_spin"], [0.0, 0.0, 0.0])
+        np.testing.assert_array_equal(gap["rpa_pole_q_spin"], [0.0, 0.0, 0.0])
         # the hwave_sc value is recomputed from the archived dressed chi and
         # equals the one FLEX recorded
         chis = _npz(os.path.join(d, "chiq_s.npz"))
@@ -724,10 +724,10 @@ class TestTwoArchivesDisagree(_Dirs):
         self.assertIn("no usable pole-key block in", hits[0])
         self.assertIn("chiq_c.npz", hits[0])
         self.assertEqual(len(_pole_warnings(rec)), 1)
-        assert_same_values(lam, lam0)
+        self.assertTrue(same_values(lam, lam0))
         self.assertIs(bool(gap["eigen_converged"]), bool(gap0["eigen_converged"]))
-        assert_same_values(gap["rpa_pole_indicator_spin"],
-                           gap0["rpa_pole_indicator_spin"])
+        self.assertEqual(float(gap["rpa_pole_indicator_spin"]),
+                         float(gap0["rpa_pole_indicator_spin"]))
 
         # the reverse, and nothing to recompute against: still warned
         _run_flex(cfg)

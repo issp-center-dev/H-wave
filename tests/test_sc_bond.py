@@ -194,7 +194,8 @@ class TestDefaultPathRegression(_ApproxTestCase):
 
         _, eig1, raw1 = _read_outputs(d1)
         _, eig2, raw2 = _read_outputs(d2)
-        self.assertTrue(eig1 == eig2 and raw1 == raw2)
+        assert_same_text(eig1, eig2)
+        assert_same_text(raw1, raw2)
 
     def test_compute_vertices_general_dressing_is_bit_identical(self):
         """The Task-4 refactor factors the inline dressing of
