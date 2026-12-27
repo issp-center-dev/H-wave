@@ -529,7 +529,8 @@ def _s0_make_solver(v, nmat):
     inter["PairHop"] = "pairhop.dat"
 
     param = {"T": _S0_T, "mu": _S0_MU, "CellShape": [_S0_L, 1, 1],
-              "SubShape": [1, 1, 1], "Nmat": nmat, "coeff_tail": 1.0}
+              "SubShape": [1, 1, 1], "Nmat": nmat,
+              "matsubara_frequency": "all", "coeff_tail": 1.0}
     info_mode = {"mode": "RPA", "param": param, "enable_spin_orbital": True,
                   "calc_scheme": "general", "calc_type": "ring+ladder"}
     io = read_input_k.QLMSkInput({"path_to_input": d, "interaction": inter})
@@ -981,7 +982,8 @@ def _s1_make_solver(t_so, nmat):
     inter["CoulombIntra"] = "coulombintra.dat"
 
     param = {"T": _S1_T, "mu": _S1_MU, "CellShape": [_S1_L, 1, 1],
-              "SubShape": [1, 1, 1], "Nmat": nmat, "coeff_tail": 1.0}
+              "SubShape": [1, 1, 1], "Nmat": nmat,
+              "matsubara_frequency": "all", "coeff_tail": 1.0}
     info_mode = {"mode": "RPA", "param": param, "enable_spin_orbital": True,
                   "calc_scheme": "general", "calc_type": "ring+ladder"}
     io = read_input_k.QLMSkInput({"path_to_input": d, "interaction": inter})
@@ -1362,7 +1364,7 @@ def _s4_make_solver(L, norb, hop, eps, lso, T, mu, kind, v, nmat, phase=1.0,
     inter[kind] = "onsite.dat"
 
     param = {"T": T, "mu": mu, "CellShape": [L, 1, 1], "SubShape": [1, 1, 1],
-              "Nmat": nmat, "coeff_tail": 1.0,
+              "Nmat": nmat, "matsubara_frequency": "all", "coeff_tail": 1.0,
               "spinful_vertex_exchange": spinful_vertex_exchange}
     info_mode = {"mode": "RPA", "param": param, "enable_spin_orbital": True,
                   "calc_scheme": "general", "calc_type": calc_type}

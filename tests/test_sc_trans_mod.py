@@ -159,7 +159,8 @@ def _input(d, out, *, chi0q_tensor="auto", chi0q_mode="calc", extern=False,
     if extern:
         inter["Extern"] = "extern.dat"
     param = {"T": T_RUN, "CellShape": [NX, NY, 1], "SubShape": [1, 1, 1],
-             "Nmat": NMAT, "filling": FILLING, "coeff_tail": 1.0}
+             "Nmat": NMAT,
+             "matsubara_frequency": "all", "filling": FILLING, "coeff_tail": 1.0}
     param.update(extra_param or {})
     fin = {"path_to_input": d, "interaction": inter}
     fin.update(extra_file or {})
@@ -628,6 +629,7 @@ class TestFlexPathsUnchanged(unittest.TestCase):
                          "param": {"T": 0.25, "filling": FILLING,
                                    "CellShape": [4, 4, 1],
                                    "SubShape": [1, 1, 1], "Nmat": 32,
+                                   "matsubara_frequency": "all",
                                    "IterationMax": 200, "Mix": 0.3,
                                    "EPS": 8}},
                 "file": {"input": {"path_to_input": "",
@@ -645,7 +647,7 @@ class TestFlexPathsUnchanged(unittest.TestCase):
                                 "param": {"T": 0.25, "filling": FILLING,
                                           "CellShape": [4, 4, 1],
                                           "SubShape": [1, 1, 1],
-                                          "Nmat": 32}},
+                                          "Nmat": 32, "matsubara_frequency": "all"}},
                        "file": {"input": {"path_to_input": d,
                                           "path_to_flex_output": out,
                                           "interaction": {
@@ -1192,6 +1194,7 @@ def _random_sc_input(d, inter, tm_path, eli_extra=None):
             "mode": {"mode": "RPA",
                      "param": {"T": 0.1, "CellShape": [_RAND_NX, _RAND_NX, 1],
                                "SubShape": [1, 1, 1], "Nmat": 32,
+                               "matsubara_frequency": "all",
                                "filling": 0.375, "coeff_tail": 1.0}},
             "file": {"input": {"path_to_input": d, "trans_mod": tm_path,
                                "interaction": dict(inter)},
@@ -1262,6 +1265,7 @@ class TestLoadedChi0qSpinResidual(unittest.TestCase):
         extra = {"trans_mod": name + ".npz"}
         rpa_in = _input(d, out, coulomb_inter=False, extra_file=extra)
         rpa_in["mode"]["calc_scheme"] = "general"
+        rpa_in["mode"]["param"]["matsubara_frequency"] = "all"
         rpa_in["file"]["output"]["chi0q"] = "chi0q"
         del rpa_in["eliashberg"]
         qlms.run(input_dict=rpa_in)
@@ -1481,7 +1485,7 @@ def _green_init_vs_uhfk_difference(typ, rows, G, orbital_site=None):
         u.Green = G.copy()
         u._make_ham()
         param = {"T": 0.1, "CellShape": [NX, NY, 1], "SubShape": [1, 1, 1],
-                 "Nmat": 8, "filling": 0.5}
+                 "Nmat": 8, "matsubara_frequency": "all", "filling": 0.5}
         if orbital_site is not None:
             param["orbital_site"] = list(orbital_site)
         r = rpa.RPA(read_input_k.QLMSkInput(fin).get_param("ham"),

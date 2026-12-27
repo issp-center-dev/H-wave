@@ -64,7 +64,7 @@ def run_rpa_non_so(out_dir):
     """Non-spin-orbital RPA (general, ring) with a Zeeman Extern (spin-diag):
     two orbitals on a 2x2 lattice."""
     param = {"T": 1.0, "filling": 0.4, "CellShape": [2, 2, 1], "SubShape": [1, 1, 1],
-             "Nmat": 8, "coeff_extern": 1.0}
+             "Nmat": 8, "matsubara_frequency": "all", "coeff_extern": 1.0}
     files = {"Geometry": "geom.dat", "Transfer": "transfer.dat",
              "Extern": "extern_zeeman.dat", "CoulombIntra": "coulombintra.dat"}
     return _run("RPA", param, files, RPA_OUTPUTS,

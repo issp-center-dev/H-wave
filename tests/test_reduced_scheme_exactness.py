@@ -83,7 +83,7 @@ class _SchemeComparison(unittest.TestCase):
         reader = read_input_k.QLMSkInput(
             {"path_to_input": d, "interaction": idict})
         par = {"T": 2.0, "filling": 0.5, "CellShape": [4, 4, 1],
-               "SubShape": list(subshape), "Nmat": 16}
+               "SubShape": list(subshape), "Nmat": 16, "matsubara_frequency": "all"}
         solver = rpa_mod.RPA(
             reader.get_param("ham"), {},
             {"mode": "RPA", "param": par, "enable_spin_orbital": False,

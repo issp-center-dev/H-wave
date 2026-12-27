@@ -481,6 +481,8 @@ def _qlms_input(d, files, entry, out, cell=(2, 2, 1), nmat=16, **param):
                                      "mixing_scheme": "linear",
                                      "flex_hartree_fock": True})
         inp["file"]["output"].update({"green": "green", "sigma": "sigma"})
+    else:
+        inp["mode"]["param"].setdefault("matsubara_frequency", "all")
     del inp["eliashberg"]
     inp["log"] = {"print_level": 0}
     return inp
@@ -1152,6 +1154,7 @@ class TestNestedRPAEntry(unittest.TestCase):
 
     def _mode(self, **extra):
         param = {"T": 0.25, "CellShape": [2, 2, 1], "SubShape": [1, 1, 1], "Nmat": 16,
+                 "matsubara_frequency": "all",
                  "filling": 0.4, "orbital_site": [0, 1]}
         return dict({"mode": "RPA", "calc_scheme": "general", "enable_spin_orbital": True,
                      "param": param}, **extra)

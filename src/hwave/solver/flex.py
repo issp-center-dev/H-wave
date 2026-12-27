@@ -439,6 +439,7 @@ class FLEX(RPA):
     #: the 7-column path (the gates below follow the one-body form, so the
     #: spin structure must be judged from the matrix first, #323)
     _COLLAPSE_SPIN_FREE_TRANSFER = True
+    _default_freq_range = "all"
     #: the spin-orbital (spinful) Hartree-Fock FLEX of #83; set by _init_spin_orbital
     _so_spinful = False
     _keep_spinful = False

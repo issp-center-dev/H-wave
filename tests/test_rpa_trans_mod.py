@@ -73,6 +73,7 @@ def _run(subshape, trans_mod_file, output_dir):
             "CellShape": [8, 1, 1],
             "SubShape": list(subshape),
             "Nmat": 32,
+            "matsubara_frequency": "all",
         },
         "enable_spin_orbital": False,
         "calc_scheme": "general",

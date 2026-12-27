@@ -44,7 +44,7 @@ def _solve(j_exchange, gate, j_exchange_longitudinal=None):
         idict = {"path_to_input": d, "Geometry": "geom.dat", "Transfer": "transfer.dat",
                  "Ising": "offsite_ising.dat", "Exchange": "offsite_exchange.dat"}
         par = {"T": 0.5, "filling": 0.5, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
-               "Nmat": 64, gate: True}
+               "Nmat": 64, "matsubara_frequency": "all", gate: True}
         calc_type = "ring"
         if gate == "transverse_bond_channels":
             # a declared zero field: spin-diag Green function with G_up == G_down

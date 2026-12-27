@@ -99,6 +99,7 @@ def _build_solver(subshape, trans_mod_file, output_dir):
             "CellShape": list(CELL),
             "SubShape": list(subshape),
             "Nmat": 16,
+            "matsubara_frequency": "all",
         },
         "enable_spin_orbital": False,
         "calc_scheme": "general",

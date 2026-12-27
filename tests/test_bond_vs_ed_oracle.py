@@ -792,6 +792,7 @@ def _run_chi0q(fx, nmat, coeff_tail):
                      "param": {"T": fx.T, "mu": fx.mu,
                                "CellShape": [fx.L, 1, 1],
                                "SubShape": [1, 1, 1], "Nmat": nmat,
+                               "matsubara_frequency": "all",
                                "coeff_tail": coeff_tail},
                      "calc_scheme": "general"}
         io = read_input_k.QLMSkInput(

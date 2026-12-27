@@ -64,6 +64,7 @@ class TestRPALadder(unittest.TestCase):
                 'CellShape': [Lx, Ly, 1],
                 'SubShape': [1, 1, 1],
                 'Nmat': Nmat,
+                'matsubara_frequency': 'all',
             },
             'enable_spin_orbital': spin_orbital,
             'calc_scheme': calc_scheme,
@@ -290,7 +291,7 @@ class TestRPALadder(unittest.TestCase):
                 'mode': 'RPA',
                 'param': {'T': 2.0, 'filling': 0.75,
                           'CellShape': [4, 4, 1], 'SubShape': [1, 1, 1],
-                          'Nmat': 16},
+                          'Nmat': 16, 'matsubara_frequency': 'all'},
                 'enable_spin_orbital': False,
                 'calc_scheme': calc_scheme,
                 'calc_type': 'ring+ladder',
@@ -479,7 +480,7 @@ class TestRPALadder(unittest.TestCase):
             'mode': 'RPA',
             'param': {'T': 2.0, 'filling': 0.5,
                       'CellShape': [4, 4, 1], 'SubShape': [1, 1, 1],
-                      'Nmat': 16},
+                      'Nmat': 16, 'matsubara_frequency': 'all'},
             'enable_spin_orbital': True,
             'calc_scheme': 'general',
             'calc_type': 'ring+ladder',
@@ -1015,7 +1016,7 @@ class TestRPALadder(unittest.TestCase):
                 {'mode': 'RPA',
                  'param': {'T': 2.0, 'filling': 0.5,
                            'CellShape': [4, 4, 1], 'SubShape': [1, 1, 1],
-                           'Nmat': 32},
+                           'Nmat': 32, 'matsubara_frequency': 'all'},
                  'enable_spin_orbital': False,
                  'calc_scheme': "general", 'calc_type': calc_type})
             return solver, read_io
@@ -1082,7 +1083,7 @@ class TestRPALadder(unittest.TestCase):
             info_mode = {
                 'mode': 'RPA',
                 'param': {'T': 2.0, 'filling': 0.5, 'CellShape': cell,
-                          'SubShape': sub, 'Nmat': 32},
+                          'SubShape': sub, 'Nmat': 32, 'matsubara_frequency': 'all'},
                 'enable_spin_orbital': False,
                 'calc_scheme': "general", 'calc_type': "ring+ladder",
             }
@@ -1418,7 +1419,8 @@ class TestRPAParamValidation(unittest.TestCase):
         info_mode = {
             'mode': 'RPA',
             'param': {'T': T, 'Ncond': Ncond, 'CellShape': [8, 8, 1],
-                      'SubShape': [1, 1, 1], 'Nmat': Nmat},
+                      'SubShape': [1, 1, 1], 'Nmat': Nmat,
+                      'matsubara_frequency': 'all'},
             'calc_scheme': 'general',
         }
         info_input = {

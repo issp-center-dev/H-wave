@@ -470,12 +470,12 @@ that has no effect under the current settings.
   calculation; with ``gpu = true`` the Green function counts only at the end
   of the run, when it is copied back to the host. The workspaces of the ring
   calculation itself are not counted and can need more memory.
-  With all frequencies kept, a two-orbital model with five bond channels on a
+  With ``matsubara_frequency = "all"``, a two-orbital model with five bond channels on a
   64 x 64 mesh exceeds the default cap at ``Nmat = 256`` on the CPU and at
   ``Nmat = 512`` on a GPU; with more channels it does so at a smaller ``Nmat``.
-  If only the static susceptibility is needed, ``matsubara_frequency =
-  "center"`` keeps one frequency of ``chi0q`` and ``chiq`` and removes most of
-  this memory; the ``longitudinal_bond_*`` results do not depend on it.
+  The default ``"center"`` keeps one frequency of ``chi0q`` and ``chiq`` and
+  avoids most of this memory; the ``longitudinal_bond_*`` results do not depend
+  on this choice.
   Ignored with a warning unless ``longitudinal_bond_channels = true``.
   With ``enable_spin_orbital = true`` (FLEX) the key has the spin-orbital
   meaning instead: unset is ``0.8`` times the available host memory, a
@@ -1086,7 +1086,8 @@ that has no effect under the current settings.
 - ``matsubara_frequency``
 
   **Type :**
-  Integer, List of Integers, or String (default value is ``"all"``)
+  Integer, List of Integers, or String (default value is ``"center"`` for
+  ``mode = "RPA"``)
 
   **Description :**
   This parameter specifies the indices of Matsubara frequency for which the susceptibility matrix :math:`\chi(\vec{q})` is calculated.
@@ -1095,10 +1096,24 @@ that has no effect under the current settings.
     - *an integer value* : a single index value.
     - ``[`` *min*, *max* (, *step*) ``]`` : every *step* index from *min* to *max*. If *step* is omitted, it is assumed to be 1.
     - all : all indices
-    - center : corresponds to ``Nmat/2``.
+    - center : the zero frequency only (index ``Nmat/2``)
     - none : nothing will be calculated.
 
-  When the susceptibility matrix :math:`\chi(\vec{q})` or the irreducible susceptibility matrix :math:`\chi_0(\vec{q})` are stored to files, the values at the specified freqneucy are exported.
+  When the susceptibility matrix :math:`\chi(\vec{q})` or the irreducible susceptibility matrix :math:`\chi_0(\vec{q})` are stored to files, the values at the specified frequencies are exported.
+
+  By default an RPA run keeps the zero frequency only, which is the static
+  susceptibility, and says so in its log. Set
+  ``matsubara_frequency = "all"`` to keep every frequency, for example to study
+  the frequency dependence or to sum over it. In version 1.0.x the default
+  was ``"all"``. A script that takes the zero frequency as ``chiq[Nmat//2]``
+  must find it through ``freq_index`` instead; see
+  :doc:`../outputfiles/chiq_rpa`.
+
+  This parameter does not act on a ``chi0q`` read from ``chi0q_init``: the
+  frequencies stored in that file are used.
+
+  FLEX ignores this parameter, with a warning if it selects fewer than all
+  frequencies.
 
 
 - ``coeff_extern``
@@ -1608,7 +1623,10 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   This parameter specifies the filename of the pre-calculated irreducible susceptibility
   :math:`\chi_0(\vec{q})` to be used for the calculation of the susceptibility matrix.
   The input file is in NumPy binary format that corresponds to the output format of
-  ``chi0q`` in ``file.output`` section. A compact ``chi0q`` written by a
+  ``chi0q`` in ``file.output`` section.
+  The susceptibility is calculated at the frequencies stored in the file. By
+  default an RPA run stores the zero frequency only; write the file with
+  ``matsubara_frequency = "all"`` if the others are needed. A compact ``chi0q`` written by a
   general FLEX run on the same-site pair space
   (``chi_orbital_layout = "pairs"``) is refused; write it with
   ``[file.output] chi_full = true`` in that FLEX run.

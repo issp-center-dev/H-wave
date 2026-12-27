@@ -663,7 +663,7 @@ def _rpa_1orb_config(scheme, interaction=True):
         "log": {"print_level": 0},
         "mode": {"mode": "RPA", "calc_scheme": scheme, "param": {
             "T": 0.6, "mu": 0.0, "CellShape": [8, 8, 1], "SubShape": [1, 1, 1],
-            "Nmat": 64}},
+            "Nmat": 64, "matsubara_frequency": "all"}},
         "file": {"input": {"path_to_input": "./", "interaction": files},
                  "output": {"path_to_output": "output", "chi0q": "chi0q",
                             "chiq": "chiq"}},
@@ -789,7 +789,8 @@ def _build_rpa_zeeman(dest):
         "mode": {"mode": "RPA", "enable_spin_orbital": False,
                  "calc_scheme": "general", "calc_type": "ring", "param": {
                      "T": 1.0, "filling": 0.4, "CellShape": [2, 2, 1],
-                     "SubShape": [1, 1, 1], "Nmat": 8, "coeff_extern": 1.0}},
+                     "SubShape": [1, 1, 1], "Nmat": 8,
+                     "matsubara_frequency": "all", "coeff_extern": 1.0}},
         "file": {"input": {"path_to_input": ".",
                            "interaction": dict(files, path_to_input=".")},
                  "output": {"path_to_output": "output", "chi0q": "chi0q.npz",
@@ -1063,7 +1064,7 @@ def _so_config(dest, mode):
         "mode": {"mode": mode, "enable_spin_orbital": True,
                  "calc_scheme": "general", "param": {
                      "T": 0.5, "filling": 0.4, "CellShape": [4, 1, 1],
-                     "SubShape": [1, 1, 1], "Nmat": 16}},
+                     "SubShape": [1, 1, 1], "Nmat": 16, "matsubara_frequency": "all"}},
         "file": {"input": {"path_to_input": ".", "interaction": {
             "path_to_input": ".", "Geometry": "geom.dat",
             "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat"}},
@@ -1182,7 +1183,7 @@ def _build_so_rpa_2orb(dest):
         "mode": {"mode": "RPA", "enable_spin_orbital": True,
                  "calc_scheme": "general", "param": {
                      "T": 0.5, "mu": 0.4, "CellShape": [4, 1, 1],
-                     "SubShape": [1, 1, 1], "Nmat": 16}},
+                     "SubShape": [1, 1, 1], "Nmat": 16, "matsubara_frequency": "all"}},
         "file": {"input": {"path_to_input": ".", "interaction": {
             "path_to_input": ".", "Geometry": "geom.dat",
             "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat"}},

@@ -169,6 +169,7 @@ class TestRPA(unittest.TestCase):
                 'CellShape': [Lx,Ly,1],
                 'SubShape': [1,1,1],
                 'Nmat': Nmat,
+                'matsubara_frequency': 'all',
             },
             'enable_spin_orbital': spin_orbital,
             'calc_scheme': 'general',

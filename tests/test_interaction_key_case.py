@@ -103,7 +103,8 @@ def _rpa_config(mode="RPA"):
         "PairLift": os.path.join(UHFK_DIR, "PairLift", "pairlift.dat"),
     }
     param = {"T": 0.5, "filling": 0.5, "CellShape": [4, 4, 1],
-             "SubShape": [1, 1, 1], "Nmat": 16, "coeff_extern": 0.1}
+             "SubShape": [1, 1, 1], "Nmat": 16,
+             "matsubara_frequency": "all", "coeff_extern": 0.1}
     out = {"chiq": "chiq.npz", "chi0q": "chi0q.npz"}
     if mode == "FLEX":
         # FLEX general is spin-free (no Extern field) and refuses off-site

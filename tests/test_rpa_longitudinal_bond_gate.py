@@ -26,7 +26,7 @@ def _build(param_extra=None, interactions=None, calc_type="ring",
                  if interactions is None else interactions)
     r = read_input_k.QLMSkInput({"path_to_input": path, "interaction": idict})
     par = {"T": 2.0, "filling": 0.5, "CellShape": list(cell),
-           "SubShape": [1, 1, 1], "Nmat": nmat}
+           "SubShape": [1, 1, 1], "Nmat": nmat, "matsubara_frequency": "all"}
     par.update(param_extra or {})
     info = {"mode": mode, "param": par, "enable_spin_orbital": False,
             "calc_scheme": "general", "calc_type": calc_type}

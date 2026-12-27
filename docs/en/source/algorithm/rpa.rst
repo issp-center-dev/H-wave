@@ -486,8 +486,9 @@ all, not a choice of approximation for the longitudinal one.
    (``geom.dat``, ``transfer.dat``, ``coulombintra.dat``, ``extern.dat``)
    with ``coeff_extern = 0.35``.
 
-   Read the static response at Matsubara index :math:`N_{\rm mat}/2 = 32`,
-   not at index :math:`0`: the frequency axis is
+   By default the output holds the static response only. With
+   ``matsubara_frequency = "all"``, read it at Matsubara index
+   :math:`N_{\rm mat}/2 = 32`, not at index :math:`0`: the frequency axis is
    :math:`\omega_n = (2n - N_{\rm mat})\pi/\beta`, so index :math:`0` is the
    most negative frequency.  The percentages are
    :math:`(\chi^{\rm inferred} - \chi_{+-})/\chi_{+-}` evaluated at the
