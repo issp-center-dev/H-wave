@@ -12,7 +12,9 @@ same file names; every ``.npz`` member BITWISE equal -- the same dtype, the
 same shape and the same bytes, so ``+0.0`` and ``-0.0`` and two NaN
 payloads differ -- except ``producer_version`` (which names the producing
 tree); every other file (sidecar ``.npy`` files included) byte for byte, a
-``# producer_version = ...`` line only at the same place in both. The bond
+``# producer_version = ...`` line only at the same place in both, and the
+last line of ``scf_status.dat`` that the reference revision does not write yet
+(:data:`ADDED_STATUS_LINE`) left out of this tree's. The bond
 archive's ``archive_nonce`` is a fresh random value of every write, carried
 by the sidecar file names ``<block>.<nonce>.npy`` and the index members
 ``archive_nonce`` and ``<block>_file``; this tree's nonce is replaced by
@@ -90,6 +92,9 @@ NUMPY_BELOW_2 = int(np.__version__.split(".")[0]) < 2
 COMMON_PARAM = {"IterationMax": 3, "longitudinal_bond_memory_cap_gb": 8.0, "fft_workers": 1}
 #: the outputs every run writes
 OUTPUTS = {"green": "green", "sigma": "sigma", "chi0q": "chi0q", "chiq": "chiq"}
+#: the last line of this tree's scf_status.dat (#433), absent on the reference
+ADDED_STATUS_LINE = re.compile(
+    rb"^sigma_max_im_eigenvalue = (nan|-?inf|-?\d+(\.\d+)?(e[+-]\d+)?)\n\Z", re.M)
 #: the WARNING of the reference revision for gpu = true on this path
 REFERENCE_GPU_WARNING = ("runs on the host only in this version; gpu = true is ignored for "
                          "this run.")
@@ -156,12 +161,19 @@ def member_difference(a, b):
     return "values differ"
 
 
+def _without_added_status_line(new, ref):
+    """The ``scf_status.dat`` text ``new`` without its
+    :data:`ADDED_STATUS_LINE`; unchanged when ``ref`` has that line too."""
+    return new if ADDED_STATUS_LINE.search(ref) else ADDED_STATUS_LINE.sub(b"", new)
+
+
 def output_mismatches(ref_dir, new_dir, excluded=EXCLUDED_MEMBERS):
     """The list of differences between the reference output directory and
     this tree's (empty when they agree): file sets; ``.npz`` member sets and
     every member bitwise (:func:`member_difference`; ``excluded`` members
     only required present where the reference has them); other files byte
-    for byte (``tests.test_so_onsite_reference._same_text``)."""
+    for byte (``tests.test_so_onsite_reference._same_text``), except the
+    :data:`ADDED_STATUS_LINE` of ``scf_status.dat`` when only this tree has it."""
     bad = []
     ref_files, new_files = _files(ref_dir), _files(new_dir)
     if ref_files != new_files:
@@ -171,7 +183,10 @@ def output_mismatches(ref_dir, new_dir, excluded=EXCLUDED_MEMBERS):
         a, b = os.path.join(ref_dir, fn), os.path.join(new_dir, fn)
         if not fn.endswith(".npz"):
             with open(a, "rb") as fa, open(b, "rb") as fb:
-                if not _same_text(fa.read(), fb.read()):
+                ref, new = fa.read(), fb.read()
+                if os.path.basename(fn) == "scf_status.dat":
+                    new = _without_added_status_line(new, ref)
+                if not _same_text(ref, new):
                     bad.append("{}: bytes differ".format(fn))
             continue
         with np.load(a, allow_pickle=False) as da, np.load(b, allow_pickle=False) as db:
@@ -390,6 +405,41 @@ class TestSOBondFlexReference(unittest.TestCase):
         bad = output_mismatches(ref_out, new_out)
         self.assertTrue(any("sigma.npz" in s for s in bad), bad)
         self.assertTrue(any("green.npz" in s for s in bad), bad)
+
+
+class TestAddedStatusLine(unittest.TestCase):
+    """Only the added line of ``scf_status.dat`` is left out, without a
+    reference checkout."""
+
+    REF = b"converged = true\nnote = \n"
+    ADDED = b"sigma_max_im_eigenvalue = -0.01\n"
+
+    def _bad(self, new, ref=REF, name="scf_status.dat"):
+        with tempfile.TemporaryDirectory() as d:
+            for side, text in (("a", ref), ("b", new)):
+                os.makedirs(os.path.join(d, side))
+                with open(os.path.join(d, side, name), "wb") as fh:
+                    fh.write(text)
+            return output_mismatches(os.path.join(d, "a"), os.path.join(d, "b"))
+
+    def test_the_added_line_is_left_out(self):
+        for value in (b"-0.01", b"0.0", b"-1.5e-17", b"nan"):
+            with self.subTest(value=value):
+                self.assertEqual(self._bad(self.REF + self.ADDED.replace(b"-0.01", value)), [])
+
+    def test_every_other_difference_is_reported(self):
+        both = self.REF + self.ADDED
+        for new, kw in ((both.replace(b"true", b"false"), {}),
+                        (both + b"other = 1\n", {}),
+                        (both + self.ADDED, {}),
+                        (self.ADDED + self.REF, {}),
+                        (both.replace(b"-0.01", b"None"), {}),
+                        (both[:-1], {}),
+                        (self.REF, {"ref": both}),
+                        (both.replace(b"-0.01", b"0.02"), {"ref": both}),
+                        (both, {"name": "energy.dat"})):
+            with self.subTest(new=new, **kw):
+                self.assertEqual(len(self._bad(new, **kw)), 1)
 
 
 class TestNonceNormalised(unittest.TestCase):
