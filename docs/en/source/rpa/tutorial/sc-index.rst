@@ -151,14 +151,20 @@ The file contains the following sections:
 This section controls the Eliashberg solver. ``hwave_sc`` warns, under
 ``Configuration keys to correct for hwave_sc``, about the keys of
 ``[eliashberg]``, ``[mode]`` and ``[mode.param]`` that it does not find: an
-unknown name, a key in the wrong section, or a key written in another case.
-Outside spin-orbital mode the ``[eliashberg]`` keys are case-sensitive
-(except ``g2_tail`` and ``spin_free_tol``), and so are ``T``, ``Nmat``,
-``filling``, ``mu`` and ``coeff_tail`` of ``[mode.param]`` in every mode.
-Correct such a ``[mode.param]`` key: with ``chi0q_mode = "calc"`` the
-calculation of :math:`\chi_0(\mathbf{q})` ignores case and may use the value
-that the rest of ``hwave_sc`` misses. A valid key that has no effect in the
-chosen mode is not listed. Key parameters:
+unknown name, a key in the wrong section, or a ``[mode.param]`` key written
+in another case. The ``[eliashberg]`` keys are read in any case (outside
+spin-orbital mode this is new in this version: a key such as
+``Bond_Channels`` used to be ignored). A table that writes one key twice in
+different case is refused with ``[eliashberg]`` *key* ``is given more than
+once with different spellings``, except in spin-orbital mode, where the last
+one is used. The in-process pairing of FLEX (``[mode.param]
+longitudinal_bond_pairing``) reads this table by the same rule and refuses
+such a table too. ``T``, ``Nmat``, ``filling``, ``mu`` and ``coeff_tail`` of
+``[mode.param]`` are case-sensitive in every mode. Correct such a key: with
+``chi0q_mode = "calc"`` the calculation of :math:`\chi_0(\mathbf{q})`
+ignores case and may use the value that the rest of ``hwave_sc`` misses. A
+valid key that has no effect in the chosen mode is not listed. Key
+parameters:
 
 - ``solver_mode``: ``"eigenvalue"`` (Arnoldi eigenvalue analysis; the
   default -- of ``hwave_sc`` since this version, and of the in-process FLEX
@@ -859,11 +865,21 @@ contract.
   whether another mode of the same symmetry has a larger real part. It is
   not perturbed (a perturbation would leave the lattice-symmetry sector of
   ``init_gap``); the run reports ``NaN`` with ``eigen_converged = false``
-  and the WARNING "the initial gap is an eigenvector of the kernel
-  (lambda = ...); the power iteration cannot search its symmetry sector".
+  and the WARNING "the iteration seed is an eigenvector of the kernel
+  (lambda = ...), so the power iteration cannot search its symmetry sector
+  for the largest real part".
   Use ``solver_mode = "eigenvalue"`` or a different ``init_gap`` (one that
   mixes several modes of the symmetry, e.g. ``"random"``, or a form factor
-  that is not an exact eigenvector). A converged vector that the kernel
+  that is not an exact eigenvector). No power iteration runs then, and the
+  comment line of ``eigenvalue.dat`` says so ("no power iteration ran,
+  because the initial gap is an eigenvector of the kernel ..."). In a
+  static run with ``solver_mode = "both"`` the eigenvalue analysis is not
+  affected: only the iteration's block of ``eigenvalue.dat`` records ``NaN``,
+  with ``iteration_converged = false``, while ``eigen_converged`` is that of
+  the analysis, and so is the written gap if the analysis succeeds (the
+  dynamic solver runs only the eigenvalue analysis for ``"both"``). This is
+  common on small cells: on a 2x2 cell ``"d_x2y2"`` is the only function of
+  its symmetry. A converged vector that the kernel
   annihilates is not a pairing eigenvalue either and is reported as ``NaN``.
 - **When the power iteration does not converge** -- it reached ``max_iter``,
   or the converged vector failed the residual check -- the eigenvalue is
@@ -888,8 +904,16 @@ contract.
   ``=`` and blanks, and compare with ``true``/``false``.
 - **What the WARNING and the written gap mean.** The WARNING states why no
   value was reported, and a comment line in ``eigenvalue.dat`` repeats it.
-  The gap written with a ``NaN`` is the last iterate and **not an
-  eigenvector** of the requested channel. When ``max_iter`` ran out while the iterate was still
+  With ``solver_mode = "iteration"`` the gap written with a ``NaN`` is the
+  last iterate, **not a converged eigenvector** of the requested channel. If
+  no iteration ran, it is the initial gap: either because ``max_iter = 0``
+  (which the bond-resolved solvers refuse, except the static one without
+  spin-orbital coupling), or
+  because the initial gap is itself an eigenvector (see above; it is then a
+  mode of its symmetry sector, not necessarily the leading one). In a
+  static ``"both"`` run the gap is that of the eigenvalue analysis when the
+  analysis succeeds, whatever the iteration did, and the iteration's (its
+  converged gap, last iterate or initial gap) when the analysis fails. When ``max_iter`` ran out while the iterate was still
   converging, the WARNING gives the estimated number of steps needed (from
   the observed convergence rate); when it was not converging at all, it says
   so -- a leading eigenvalue that is itself complex (a complex-conjugate
@@ -977,10 +1001,11 @@ operator too large for the dense fallback, or no eigenpair of the channel
 could be obtained (for the dynamic solver: no computed eigenpair of the
 channel, ``sector_selection = "none"``). With
 ``solver_mode = "iteration"`` it is
-``3`` whenever the iteration could not certify a value. With ``solver_mode
-= "both"`` the reported value, ``eigen_converged`` and the exit status
-follow the eigenvalue analysis (its leading eigenvector is the written
-gap); the iteration's own verdict is recorded as ``# iteration_converged =
+``3`` whenever the iteration could not certify a value. In a static run
+with ``solver_mode = "both"`` the reported value, ``eigen_converged`` and the
+exit status follow the eigenvalue analysis (its leading eigenvector is the
+written gap when it succeeds, the iteration's gap when it fails); the
+iteration's own verdict is recorded as ``# iteration_converged =
 <true|false>`` in its block, and a non-converged iteration alone does not
 change the exit status. ``hwave_tsweep`` treats a rung whose leading
 eigenvalue is ``NaN`` (or that records ``eigen_converged = false``) as an
@@ -1432,8 +1457,8 @@ mode writes:
    - ``eigenvalue``: the leading :math:`\lambda` (``NaN`` when
      ``eigen_converged`` is false).
    - ``eigen_converged``: ``True`` when an eigenvalue of the channel was
-     determined; ``False`` (the eigenvalue is ``NaN`` and ``gap`` is not an
-     eigenvector of the channel) when the solve failed or no computed state
+     determined; ``False`` (the eigenvalue is ``NaN`` and ``gap`` is not
+     certified as an eigenvector of the channel) when the solve failed or no computed state
      belongs to the channel. See :ref:`sc_eigen_convergence` and
      :ref:`sc_dynamic_channels`.
    - ``axis_order``: ``"(orb1, orb2, kx, ky, kz, iomega)"``.
@@ -1928,7 +1953,10 @@ Three flags control the run:
   (``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``/interaction
   files/``[eliashberg]`` frequency/pairing). Resuming against a different
   ladder or configuration **fails fast** rather than mixing incompatible
-  results. Sweeps that solve the dynamic Eliashberg equation require manifest
+  results. A sweep started by an earlier version whose ``[eliashberg]`` table
+  has a known key not in lower case may be refused too: that version recorded
+  the keys as written, and its ``hwave_sc`` ignored such a key outside
+  spin-orbital mode. Start it again in a fresh ``output_dir``. Sweeps that solve the dynamic Eliashberg equation require manifest
   version **5** for the channel selection change (#404), or **6** if they
   use a shift-invert eigenvalue method (#439). Even with ``seed_gap = true``,
   the first rung has no seed. This applies both to ``run_eliashberg = true``
@@ -4326,12 +4354,14 @@ says so::
 **Iteration at the default** ``max_iter``. ``solver_mode = "iteration"``
 (and the iteration leg of ``"both"``) runs a power iteration (with
 ``spectral_shift = "auto"`` unless set). On a slowly converging model the
-default ``max_iter = 1000`` may not be enough: the run then reports no
-eigenvalue (NaN, ``gap_status = "uncertified"``, ``eigen_converged =
-false``; ``hwave_sc`` exits with status 3), and the WARNING names the
-``max_iter`` it needs, e.g.::
+default ``max_iter = 1000`` may not be enough: a run in ``"iteration"`` then
+reports no eigenvalue (NaN, ``gap_status = "uncertified"``,
+``eigen_converged = false``; ``hwave_sc`` exits with status 3), while in
+``"both"`` the iteration's own value is NaN (``iteration_converged =
+false``) and the reported eigenvalue is still that of the eigenvalue
+analysis. The WARNING names the ``max_iter`` it needs, e.g.::
 
-   Failed to converge after 1000 iterations: no eigenvalue is reported (lambda = NaN, eigen_converged = false). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
+   Failed to converge after 1000 iterations: the iteration reports no eigenvalue (NaN). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
 
 Raise ``max_iter`` to the value named, or keep the default ``solver_mode =
 "eigenvalue"``, which is not affected.
@@ -5015,8 +5045,7 @@ following are refused before any file is read. Each error names the key:
 - ``zero_chi_s = true`` and ``zero_chi_c = true`` (``false`` is accepted).
   The vertex is built from the single spinful channel, which has no
   spin/charge split;
-- ``parity_leakage_policy`` and ``parity_leakage_tol``, which are keys of the
-  bond-resolved dynamic path;
+- ``parity_leakage_tol``, which is a key of the bond-resolved dynamic path;
 - an odd ``Nmat``, and FLEX archives on a different grid;
 - a ``seed_eigenvector`` without the ``spin_orbital = True`` marker. A
   non-spin-orbital gap over :math:`2N` orbitals has the same shape. Likewise a

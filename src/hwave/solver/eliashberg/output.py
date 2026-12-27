@@ -13,15 +13,69 @@ import numpy as np
 logger = logging.getLogger("hwave_sc")
 
 
+def _unconverged_iteration_cause(info, n_iter):
+    """Why a power iteration has no eigenvalue, for the warnings of the
+    static and dynamic entries ("the power iteration ..."); ``info`` is
+    ``_solve_leading``'s."""
+    if info.get("two_cycle"):
+        return ("did not converge (sign-alternating two-cycle: negative "
+                "dominant eigenvalue)")
+    if info.get("eigenvalue_kind") == "annihilated":
+        return ("settled after {} steps on a vector annihilated by the "
+                "kernel".format(n_iter))
+    return "did not converge (after {} steps)".format(n_iter)
+
+
+def _unconverged_iteration_remedy(info):
+    """What to change then, for the same warnings (an annihilated vector is
+    only found with a shift, so another shift is no remedy)."""
+    return ("solver_mode = \"eigenvalue\" or " +
+            ("another init_gap" if info.get("eigenvalue_kind") == "annihilated"
+             else "spectral_shift = \"auto\""))
+
+
+def _last_iterate_text(info):
+    """The gap of a power iteration without an eigenvalue, for the same
+    warnings (a vector the kernel annihilates is an eigenvector, of 0)."""
+    return ("the last iterate" if info.get("eigenvalue_kind") == "annihilated"
+            else "the last iterate, NOT a converged eigenvector")
+
+
+def _no_step_ran(info):
+    """Whether ``max_iter`` allowed no step (``info`` is ``_solve_leading``'s):
+    the gap is then the initial one and there is nothing to diagnose. An
+    initial gap that is an eigenvector is a different case
+    (``info["seed_is_eigenvector"]``)."""
+    n_iter = info.get("n_iter")
+    return (n_iter is not None and n_iter <= 0
+            and not info.get("seed_is_eigenvector"))
+
+
+def _seed_mode_text(info, kernel_label="kernel", seed="the initial gap"):
+    """What the initial gap of a power iteration that never started is
+    (``_solve_leading`` with ``info["seed_is_eigenvector"]``); ``seed`` names
+    it."""
+    if info.get("eigenvalue_kind") == "seed-annihilated":
+        return "{} is annihilated by the {} (K v = 0 to round-off)".format(seed, kernel_label)
+    return "{} is an eigenvector of the {} (lambda = {:.8g})".format(
+        seed, kernel_label, info["seed_eigenvalue"])
+
+
 def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
-                             iter_info, kernel_label="kernel"):
+                             iter_info, kernel_label="kernel", sector=None,
+                             gap_from_eigen=False):
     """The ``eigenvalue.dat`` comment describing a power iteration's number.
 
     Split out of ``calc_eliashberg`` so the static and dynamic entry points --
     and the tests -- share one wording, and so the "this is NOT an eigenvalue"
     case can never be silently dropped from the file. ``converged`` is the
-    ``eigen_converged`` verdict (``_solve_leading``'s ``info["converged"]``):
-    when it is False the reported value is NaN and the note says why.
+    iteration's verdict (``_solve_leading``'s ``info["converged"]``), written
+    as ``eigen_converged``, or as ``iteration_converged`` in ``"both"``, where
+    ``eigen_converged`` is the eigenvalue analysis': when it is False the
+    reported value is NaN and the note says why. ``gap_from_eigen``: the gap
+    file holds the eigenvalue analysis' gap (``"both"``), not the iteration's.
+    ``sector``: the pair-S_z sector whose iteration ``iter_info`` describes,
+    when the kernel was iterated sector by sector.
     ``spectral_shift`` None means the unshifted iteration
     (``spectral_shift = "none"``).
     """
@@ -31,6 +85,42 @@ def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
                  and np.isfinite(resid) else str(resid))
     shift_txt = ("spectral_shift={!r}".format(spectral_shift)
                  if spectral_shift is not None else "no spectral_shift")
+    flag = "iteration_converged" if solver_mode == "both" else "eigen_converged"
+    # a sector the initial gap has no part in is started from a random vector
+    seed = ("the initial gap" if sector is None
+            else "the seed used for that sector")
+    where = "" if sector is None else " in the pair-S_z sector {}".format(sector)
+    if not converged and _no_step_ran(info):
+        return (
+            "solver_mode='{}' with {}: no power iteration ran{} (max_iter = {}). "
+            "{} = false: NO eigenvalue is reported for the iteration (the value "
+            "below is NaN, NOT an eigenvalue) and the gap written {}. Raise "
+            "max_iter or use solver_mode=\"eigenvalue\".".format(
+                solver_mode, shift_txt, where, info["n_iter"], flag,
+                "is that of the eigenvalue analysis" if gap_from_eigen
+                else "with it is " + seed))
+    if not converged and info.get("seed_is_eigenvector"):
+        return (
+            "solver_mode='{}' with {}: no power iteration ran{}, because {} and "
+            "an iteration started from it cannot leave that mode. "
+            "{} = false: NO eigenvalue is reported for the "
+            "iteration (the value below is NaN, NOT an eigenvalue) and the "
+            "gap written {}. Use "
+            "solver_mode=\"eigenvalue\" or another init_gap.".format(
+                solver_mode, shift_txt, where,
+                _seed_mode_text(info, kernel_label, seed), flag,
+                "is that of the eigenvalue analysis" if gap_from_eigen
+                else "with it is " + seed))
+    if not converged and info.get("eigenvalue_kind") == "annihilated":
+        return (
+            "solver_mode='{}' with {}: the power iteration settled after {} "
+            "steps{} on a vector annihilated by the {} (its eigenvalue is "
+            "negligible against the shift), which is not a pairing mode. "
+            "{} = false: NO eigenvalue is reported (the value below is NaN, NOT an eigenvalue) and the gap written {}. Use "
+            "solver_mode=\"eigenvalue\" or another init_gap.".format(
+                solver_mode, shift_txt, n_iter, where, kernel_label, flag,
+                "is that of the eigenvalue analysis" if gap_from_eigen
+                else "with it is that vector"))
     if not converged:
         if info.get("two_cycle"):
             why = ("the iterate settled into a sign-alternating two-cycle "
@@ -48,12 +138,15 @@ def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
         else:
             why = "the iteration did NOT converge after {} steps".format(n_iter)
         return (
-            "solver_mode='{}' with {}: {}. eigen_converged = false: NO "
+            "solver_mode='{}' with {}: {}. {} = false: NO "
             "eigenvalue is reported (the value below is NaN, NOT an "
-            "eigenvalue) and the gap written with it is the last iterate, NOT "
-            "an eigenvector. Use solver_mode=\"eigenvalue\", or "
+            "eigenvalue) and the gap written {}. Use "
+            "solver_mode=\"eigenvalue\", or "
             "spectral_shift=\"auto\" (the default for the iteration), or "
-            "raise max_iter.".format(solver_mode, shift_txt, why))
+            "raise max_iter.".format(
+                solver_mode, shift_txt, why, flag,
+                "is that of the eigenvalue analysis" if gap_from_eigen
+                else "with it is the last iterate, NOT a converged eigenvector"))
     if spectral_shift is None:
         return (
             "solver_mode='{}' with no spectral_shift: the value below is the "
@@ -132,7 +225,8 @@ def _save_results(output_dir, sigma, eigenvalue, eigenvalues_eig, kx_array, ky_a
         Written as ``# eigen_converged = <true|false>`` -- right after
         ``# Iteration eigenvalue`` when the iteration ran, else at the top.
         ``false``: the power iteration did not converge, the iteration value
-        is NaN and the gap file holds the last iterate, not an eigenvector.
+        is NaN and the gap file holds the last iterate (the initial gap when no
+        step ran), not a converged eigenvector.
         With ``iteration_converged`` given (``solver_mode = "both"``) it
         refers to the eigenvalue analysis and is written right before
         ``# Eigenvalue analysis``.

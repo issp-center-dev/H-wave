@@ -87,6 +87,8 @@ def build_ladder(cont):
 
 
 def eliashberg_frequency(base):
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    base = canonicalize_eliashberg_keys(base)
     return str(base.get("eliashberg", {}).get("frequency", "static"))
 
 
@@ -115,8 +117,10 @@ def rung_dir(output_dir, idx, T):
 
 def preflight(base, cont):
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    # CellShape / SubShape are case-insensitive keys, as in hwave_sc
-    base = canonicalize_shape_keys(base)
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    # CellShape / SubShape and the [eliashberg] keys are case-insensitive, as
+    # in hwave_sc
+    base = canonicalize_eliashberg_keys(canonicalize_shape_keys(base))
     param = base.get("mode", {}).get("param", {})
     for field in ("CellShape", "Nmat"):
         if field not in param:
@@ -169,7 +173,8 @@ def preflight(base, cont):
 
 def make_rung_dicts(base, T, rung_out, run_eliashberg,
                     sigma_init=None, seed_gap=None):
-    canon = copy.deepcopy(base)
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    canon = copy.deepcopy(canonicalize_eliashberg_keys(base))
     canon.pop("continuation", None)
     canon.setdefault("file", {}).setdefault("input", {})
     canon["file"].setdefault("output", {})
@@ -534,9 +539,17 @@ def config_fingerprint(base, run_eli, base_dir="."):
     the FULL ``[eliashberg]`` block (minus per-rung/operational keys), the
     continuation seeding flags, the interaction file *names*, and -- crucially
     -- a content digest of each interaction file, so an in-place edit of a
-    Geometry/Transfer/Coulomb/... file also invalidates the resume."""
+    Geometry/Transfer/Coulomb/... file also invalidates the resume.
+
+    The known ``[eliashberg]`` keys enter in their lower-case spelling. A
+    sweep recorded by a version that hashed them as written has another
+    fingerprint if one of them was in another case, and is refused on resume
+    (``hwave_sc`` ignored such a key outside spin-orbital mode, so its rungs
+    need not match a run that reads it)."""
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    base = canonicalize_shape_keys(base)       # case-independent, refuses duplicates
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    # case-independent, refuses duplicates
+    base = canonicalize_eliashberg_keys(canonicalize_shape_keys(base))
     param = dict(base.get("mode", {}).get("param", {}))
     param.pop("T", None)                       # per-rung; excluded
     # flex_pair_space (#394): the default "auto" written out fingerprints
@@ -673,7 +686,8 @@ def _validate_resume(manifest, ladder, fingerprint, *, version=_MANIFEST_VERSION
             "this run differs from the recorded sweep (CellShape/SubShape/"
             "Nmat/filling/Ncond/interaction/eliashberg). Resume only a sweep "
             "with an identical configuration, or start fresh in a new "
-            "output_dir.")
+            "output_dir. (A sweep started by an earlier version with a known "
+            "[eliashberg] key not in lower case may also differ.)")
 
 
 def _eig_parseable(rout, eig_name):
@@ -811,11 +825,13 @@ def run(input_dict, base_dir=".", keep_going=False, dry_run=False,
     # the importable API must not mutate the caller's dict (mirrors the
     # non-mutation guarantee of make_rung_dicts).
     input_dict = copy.deepcopy(input_dict)
-    # CellShape / SubShape are case-insensitive keys: one spelling before the
-    # fingerprint, so inputs differing only in key case resume each other; a
-    # duplicate spelling is refused here, before any sweep output exists
+    # CellShape / SubShape and the [eliashberg] keys are case-insensitive: one
+    # spelling before the fingerprint, so inputs differing only in key case
+    # resume each other; a duplicate spelling is refused here, before any
+    # sweep output exists
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    input_dict = canonicalize_shape_keys(input_dict)
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    input_dict = canonicalize_eliashberg_keys(canonicalize_shape_keys(input_dict))
     base_dir = os.path.abspath(base_dir)
     cont = input_dict.get("continuation", {})
     preflight(input_dict, cont)

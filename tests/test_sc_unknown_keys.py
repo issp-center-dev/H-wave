@@ -10,6 +10,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import tomli
 from requests.structures import CaseInsensitiveDict
@@ -114,52 +115,92 @@ class TestInteractionKeys(unittest.TestCase):
         self.assertAlmostEqual(other, tail, delta=1e-9)
         self.assertIn("ignores case and may use it. Write 'coeff_tail' only", hits[0])
 
-    def test_eliashberg_case_follows_the_mode(self):
+    def test_eliashberg_keys_in_any_case(self):
         for so in (False, True):
             with self.subTest(so=so), _count_warnings() as seen:
-                sc.calc_eliashberg(self._inp(so, Alpha=0.5))
-                self.assertEqual(len([m for m in seen if _HEAD in m]), 0 if so else 1)
+                ref = sc.calc_eliashberg(self._inp(so, sigma_shift=0.0))
+                got = sc.calc_eliashberg(self._inp(so, Sigma_Shift=0.0))
+                self.assertAlmostEqual(ref, got, delta=1e-9)
+                self.assertFalse([m for m in seen if _HEAD in m])
+
+    def test_eliashberg_key_written_twice(self):
+        """Refused before any file is read, at every entry that reads the
+        table outside spin-orbital mode."""
+        from hwave.solver.eliashberg import bond_io, dynamic
+        for call in (sc.calc_eliashberg, dynamic.solve_dynamic,
+                     bond_io.solve_dynamic_bond):
+            with self.subTest(call=call.__name__):
+                inp = self._inp(frequency="dynamic", chi0q_mode="flex", Frequency="static")
+                inp["file"]["input"]["interaction"]["Geometry"] = "missing.dat"
+                with _quiet(), self.assertRaisesRegex(
+                        ValueError, r"\[eliashberg\] frequency is given more than once"):
+                    call(inp)
+
+    def test_spin_orbital_frequency_written_twice(self):
+        """Spin-orbital mode uses the last spelling, for the choice of the
+        solver too: the static run is not handed to a dynamic solver that
+        ignores the spin-orbital coupling."""
+        from hwave.solver.eliashberg import bond_io, dynamic, dynamic_so
+        with _quiet():
+            ref = sc.calc_eliashberg(self._inp(True, frequency="static"))
+            with mock.patch.object(dynamic, "solve_dynamic", side_effect=AssertionError), \
+                    mock.patch.object(dynamic_so, "solve_dynamic_so",
+                                      side_effect=AssertionError), \
+                    mock.patch.object(bond_io, "solve_dynamic_bond",
+                                      side_effect=AssertionError):
+                got = sc.calc_eliashberg(
+                    self._inp(True, frequency="dynamic", Frequency="static"))
+            self.assertAlmostEqual(ref, got, delta=1e-9)
+            with mock.patch.object(dynamic_so, "solve_dynamic_so", return_value=1.5):
+                self.assertEqual(sc.calc_eliashberg(self._inp(
+                    True, chi0q_mode="flex", frequency="static",
+                    Frequency="dynamic")), 1.5)
 
 
 class TestUnusedKeyMessages(unittest.TestCase):
     @staticmethod
-    def _messages(so=False, mode=(), param=(), eli=()):
+    def _messages(mode=(), param=(), eli=()):
         return unused_key_messages(
-            {"mode": dict(mode, param=dict(param)), "eliashberg": dict(eli)}, so)
+            {"mode": dict(mode, param=dict(param)), "eliashberg": dict(eli)})
 
     def test_known_keys_give_no_message(self):
         self.assertEqual(self._messages(
             mode={"mode": "SC", "Enable_Spin_Orbital": False},
             param=dict.fromkeys(input_keys.PARAM_KEYS),
             eli=dict.fromkeys(input_keys.ELIASHBERG_KEYS)), [])
-        self.assertEqual(unused_key_messages({}, False), [])
+        self.assertEqual(unused_key_messages({}), [])
 
     def test_eliashberg_case(self):
-        """Another case is read in spin-orbital mode only, except the keys
-        that are read in any case everywhere."""
-        eli = {"Alpha": 0.5, "G2_tail": True, "SPIN_FREE_TOL": 0.0}
+        """Read in any case; the table is renamed without touching the
+        caller's, and an unknown key is kept for the report."""
+        eli = {"Alpha": 0.5, "G2_tail": True, "alhpa": 1, "gap": 2}
         found = self._messages(eli=eli)
-        self.assertEqual(len(found), 1)
-        self.assertIn("'Alpha' is not read", found[0])
-        self.assertIn("'alpha'", found[0])
-        self.assertEqual(self._messages(so=True, eli=eli), [])
+        self.assertEqual(found, ["[eliashberg] unknown key(s): 'alhpa', 'gap'."])
+        inp = {"mode": {}, "eliashberg": eli}
+        out = input_keys.canonicalize_eliashberg_keys(inp)
+        self.assertEqual(out["eliashberg"],
+                         {"alpha": 0.5, "g2_tail": True, "alhpa": 1, "gap": 2})
+        self.assertIn("Alpha", inp["eliashberg"])
+        self.assertIs(input_keys.canonicalize_eliashberg_keys(out), out)
+        self.assertEqual(input_keys.canonicalize_eliashberg_keys({}), {})
+        table = input_keys.canonicalize_eliashberg_table(CaseInsensitiveDict(eli))
+        self.assertEqual(table, out["eliashberg"])
 
     def test_param_case(self):
         param = {"t": 0.1, "nmat": 8, "Filling": 0.5, "MU": 0.0, "Coeff_Tail": 0.0,
                  "cellshape": [1, 1, 1], "mix": 0.5}
-        for so in (False, True):
-            found = self._messages(so=so, param=param)
-            self.assertEqual(len(found), 5)
-            for text, key, name in zip(found, param,
-                                       ("T", "Nmat", "filling", "mu", "coeff_tail")):
-                self.assertIn("{!r}: hwave_sc looks up {!r}".format(key, name), text)
+        found = self._messages(param=param)
+        self.assertEqual(len(found), 5)
+        for text, key, name in zip(found, param,
+                                   ("T", "Nmat", "filling", "mu", "coeff_tail")):
+            self.assertIn("{!r}: hwave_sc looks up {!r}".format(key, name), text)
 
     def test_case_insensitive_mappings_find_every_case(self):
         inp = {"mode": {"param": CaseInsensitiveDict({"nmat": 8})},
                "eliashberg": CaseInsensitiveDict({"Alpha": 0.5})}
-        self.assertEqual(unused_key_messages(inp, False), [])
+        self.assertEqual(unused_key_messages(inp), [])
         inp["eliashberg"]["alhpa"] = 0.5
-        self.assertEqual(len(unused_key_messages(inp, False)), 1)
+        self.assertEqual(len(unused_key_messages(inp)), 1)
 
     def test_misplaced_mode_keys(self):
         found = self._messages(mode={"T": 0.1}, param={"enable_spin_orbital": True})
@@ -178,7 +219,7 @@ class TestUnusedKeyMessages(unittest.TestCase):
                 inp = tomli.load(f)
             if "eliashberg" in inp:
                 checked += 1
-                self.assertEqual(unused_key_messages(inp, False), [], path)
+                self.assertEqual(unused_key_messages(inp), [], path)
         self.assertGreater(checked, 0)
 
 

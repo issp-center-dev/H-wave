@@ -1061,29 +1061,53 @@ class TestEliashbergOutputs(_TmpDir):
 
     def test_eliashberg_outputs_case_rule(self):
         head = '[mode]\nmode = "RPA"\n{}[eliashberg]\nOutput_Eigenvalue = "x.dat"\n'
-        # non spin-orbital: [eliashberg] is exact-case, as in hwave_sc
+        freq = '[mode]\nmode = "RPA"\n{}[eliashberg]\nFrequency = "dynamic"\n'
+        # case-insensitive in every mode, as in hwave_sc
+        for so in ("", "enable_spin_orbital = true\n"):
+            with self.subTest(so=so):
+                run = open_run(_write_toml(self.tmp, head.format(so)))
+                self.assertEqual(run.outputs["eliashberg:eigenvalue"].name, "x.dat")
+                self.assertNotIn("ignored_keys", run.meta)
+                self.assertEqual(run.eliashberg("output_eigenvalue"), "x.dat")
+                self.assertEqual(run.eliashberg("Output_Eigenvalue"), "x.dat")
+                self.assertEqual(run.eliashberg("output_gap", "gap.dat"), "gap.dat")
+                run = open_run(_write_toml(self.tmp, freq.format(so)))
+                self.assertIn("eliashberg:gap_dynamic", run.outputs)
+                self.assertNotIn("eliashberg:gap_npz", run.outputs)
+
+    def test_eliashberg_key_written_twice(self):
+        """As in hwave_sc: refused, except in spin-orbital mode, where the
+        last spelling is read. An unknown key is neither refused nor
+        listed."""
+        toml = ('[mode]\nmode = "RPA"\n{}[eliashberg]\nFoo = 1\nfoo = 2\n'
+                'Output_Eigenvalue = "x.dat"\n')
+        twice = toml + 'output_eigenvalue = "y.dat"\n'
+        so = "enable_spin_orbital = true\n"
+        for head in ("", so):
+            run = open_run(_write_toml(self.tmp, toml.format(head)))
+            self.assertEqual(run.eliashberg("output_eigenvalue"), "x.dat")
+            self.assertNotIn("ignored_keys", run.meta)
         with self.assertLogs("hwave.results.run", level="WARNING") as logs:
-            run = open_run(_write_toml(self.tmp, head.format("")))
-        self.assertEqual(run.outputs["eliashberg:eigenvalue"].name, "eigenvalue.dat")
+            run = open_run(_write_toml(self.tmp, twice.format(so)))
+        self.assertEqual(run.outputs["eliashberg:eigenvalue"].name, "y.dat")
+        self.assertEqual(run.eliashberg("output_eigenvalue"), "y.dat")
         self.assertEqual(run.meta["ignored_keys"], ("[eliashberg] Output_Eigenvalue",))
         self.assertTrue(any("Output_Eigenvalue" in line for line in logs.output))
-        self.assertIsNone(run.eliashberg("output_eigenvalue"))
-        self.assertEqual(run.eliashberg("Output_Eigenvalue"), "x.dat")
-        self.assertEqual(run.eliashberg("output_gap", "gap.dat"), "gap.dat")
-        # spin-orbital: case-insensitive
-        run = open_run(_write_toml(self.tmp, head.format("enable_spin_orbital = true\n")))
-        self.assertEqual(run.outputs["eliashberg:eigenvalue"].name, "x.dat")
-        self.assertNotIn("ignored_keys", run.meta)
-        self.assertEqual(run.eliashberg("output_eigenvalue"), "x.dat")
-        # frequency follows the same rule: hwave_sc dispatches a spin-orbital
-        # run on a case-insensitive frequency (so_pairing.so_frequency)
-        freq = '[mode]\nmode = "RPA"\n{}[eliashberg]\nFrequency = "dynamic"\n'
-        run = open_run(_write_toml(self.tmp, freq.format("")))
-        self.assertNotIn("eliashberg:gap_dynamic", run.outputs)
-        self.assertEqual(run.meta["ignored_keys"], ("[eliashberg] Frequency",))
-        run = open_run(_write_toml(self.tmp, freq.format("enable_spin_orbital = true\n")))
-        self.assertIn("eliashberg:gap_dynamic", run.outputs)
-        self.assertNotIn("eliashberg:gap_npz", run.outputs)
+
+        # the run opens (the solver itself does not read the table)
+        path = _write_toml(self.tmp, twice.format(""))
+        with self.assertLogs("hwave.results.run", level="WARNING") as logs:
+            run = open_run(path)
+        self.assertTrue(any("more than once" in line for line in logs.output))
+        for call in (lambda: run.eliashberg("output_eigenvalue"),
+                     lambda: run.eliashberg("frequency", "static"),
+                     lambda: run.path("eliashberg:eigenvalue"),
+                     lambda: run.path("eliashberg:gap")):
+            with self.assertRaisesRegex(
+                    UnsupportedLayoutError, "output_eigenvalue is given more than once"
+                    ) as cm:
+                call()
+            self.assertIn(str(path.name), str(cm.exception))
 
     def test_eliashberg_table_name_exact(self):
         with self.assertLogs("hwave.results.run", level="WARNING"):

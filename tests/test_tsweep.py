@@ -59,6 +59,8 @@ def test_resolve_gap_name_dynamic_vs_static():
     assert ts.resolve_gap_name({"eliashberg": {"frequency": "dynamic"}}) == "gap_dynamic.npz"
     assert ts.resolve_gap_name({"eliashberg": {}}) == "gap.npz"
     assert ts.resolve_gap_name({}) == "gap.npz"
+    # any case, as in hwave_sc
+    assert ts.resolve_gap_name({"eliashberg": {"Frequency": "dynamic"}}) == "gap_dynamic.npz"
 
 
 def test_rung_dir_format():
@@ -142,6 +144,17 @@ def test_make_rung_dicts_first_rung_no_seeds():
     assert "sigma_init" not in flex["file"]["input"]          # stripped, no seed
     assert "seed_eigenvector" not in eli["eliashberg"]
     assert "continuation" not in flex and "continuation" not in eli
+
+
+def test_make_rung_dicts_strips_a_stale_seed_in_any_case():
+    base = _valid_base()
+    base["eliashberg"]["Seed_Eigenvector"] = "stale_gap.npz"
+    _, eli = ts.make_rung_dicts(base, 0.01, "/o/000_T0.01", run_eliashberg=True)
+    assert [k for k in eli["eliashberg"] if k.lower() == "seed_eigenvector"] == []
+    _, eli = ts.make_rung_dicts(base, 0.01, "/o/001_T0.01", run_eliashberg=True,
+                                seed_gap="/o/gap.npz")
+    assert eli["eliashberg"]["seed_eigenvector"] == "/o/gap.npz"
+    assert base["eliashberg"]["Seed_Eigenvector"] == "stale_gap.npz"
 
 
 def test_make_rung_dicts_seeded_rung():
@@ -1814,6 +1827,29 @@ def test_resume_with_only_shape_key_case_changed(monkeypatch, tmp_path):
     assert [r["status"] for r in rows] == ["ok", "ok"]
     # the caller's dict keeps its spelling
     assert "cellshape" in mixed["mode"]["param"]
+
+
+def test_eliashberg_keys_case_insensitive(monkeypatch, tmp_path):
+    """The [eliashberg] keys are read in any case (#345): the pre-flight sees
+    them, a respelled input resumes the same sweep, and a key written twice
+    is refused before any output."""
+    _install_fake_solvers(monkeypatch, tmp_path)
+    base = _cont_base(tmp_path, [0.01, 0.008])
+    ts.run(base, base_dir=str(tmp_path))
+    mixed = copy.deepcopy(base)
+    mixed["eliashberg"] = {k.title(): v for k, v in base["eliashberg"].items()}
+    spelled = set(mixed["eliashberg"])
+    assert spelled != set(base["eliashberg"])
+    calls = _install_fake_solvers(monkeypatch, tmp_path)
+    rows = ts.run(mixed, base_dir=str(tmp_path), resume=True)
+    assert calls["flex"] == [] and calls["eli"] == []
+    assert [r["status"] for r in rows] == ["ok", "ok"]
+    assert set(mixed["eliashberg"]) == spelled       # the caller's dict is kept
+    mixed["eliashberg"].update(base["eliashberg"])
+    mixed["continuation"]["output_dir"] = "other"
+    with pytest.raises(ValueError, match="more than once"):
+        ts.run(mixed, base_dir=str(tmp_path))
+    assert not (tmp_path / "other").exists()
 
 
 def test_duplicate_shape_spelling_refused_before_output(monkeypatch, tmp_path):

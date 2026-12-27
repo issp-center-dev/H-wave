@@ -285,6 +285,17 @@ class TestEigenvalues(unittest.TestCase):
                         self.assertIn("more than once", str(cm.exception))
                         self.assertIn(str(toml.name), str(cm.exception))
 
+        # the same for a key of [eliashberg]
+        def both(c):
+            c["eliashberg"]["Output_Gap"] = "other.dat"
+            c["eliashberg"].setdefault("output_gap", "gap.dat")
+        toml = _edit_toml(copy_fixture("sc_static"), both)
+        for call in (read_pairing_gap, read_pairing_eigenvalues):
+            with self.subTest(call=call.__name__):
+                with self.assertRaisesRegex(
+                        UnsupportedLayoutError, "output_gap is given more than once"):
+                    call(toml)
+
         def drop(c):
             del c["mode"]["param"]["CellShape"]
         toml = _edit_toml(copy_fixture("sc_static"), drop)
@@ -500,7 +511,7 @@ class TestGap(unittest.TestCase):
     def test_gap_not_converged(self):
         gap = read_pairing_gap(fixture("sc_static_not_converged"))
         self.assertIs(gap.converged, False)
-        self.assertTrue(any("last iterate" in note for note in gap.meta["notes"]))
+        self.assertTrue(any("not certified" in note for note in gap.meta["notes"]))
         self.assertEqual(gap.sources[0].name, "gap_nc.dat")
 
     def test_gap_both_analysis_failed(self):
@@ -516,7 +527,7 @@ class TestGap(unittest.TestCase):
         gap = read_pairing_gap(toml)
         self.assertIs(gap.converged, False)
         self.assertTrue(any("converged power iteration" in n for n in gap.meta["notes"]))
-        self.assertFalse(any("last iterate" in n for n in gap.meta["notes"]))
+        self.assertFalse(any("not certified" in n for n in gap.meta["notes"]))
 
     def _dynamic_not_converged(self, selection, drop_selection=False):
         toml = copy_fixture("flex_1orb_dynamic")
@@ -539,7 +550,7 @@ class TestGap(unittest.TestCase):
         return toml
 
     def test_dynamic_gap_note_follows_the_selection(self):
-        # only a power iteration's gap is "the last iterate"; a NaN of the
+        # a power iteration's gap has its own note; a NaN of the
         # eigenvalue solver (no certified leader) or an unknown/legacy
         # selection gets the neutral note
         for selection, drop, note in (

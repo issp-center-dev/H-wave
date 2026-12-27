@@ -320,11 +320,9 @@ def _warn_stale_bond_options(eli_param):
 
 
 def _parse_bond_green(eli_param):
-    """``[eliashberg] bond_green`` of the mapping ``eli_param`` as given
-    (the spin-orbital mapping is case-insensitive, the non-spin-orbital one
-    is not): ``None`` when absent, else the value as a string, used verbatim
-    as a path (relative to the working directory); an empty string is
-    refused."""
+    """``[eliashberg] bond_green`` of the mapping ``eli_param``: ``None`` when
+    absent, else the value as a string, used verbatim as a path (relative to
+    the working directory); an empty string is refused."""
     bond_green = eli_param.get("bond_green")
     if bond_green is None:
         return None
@@ -1183,12 +1181,23 @@ def _resolve_init_gap(init_gap, pairing_type):
     return "p_x" if pairing_type == "triplet" else "cos"
 
 
-def _unconverged_advice(solver_mode, eigenvalue_method):
+def _unconverged_advice(solver_mode, eigenvalue_method, max_iter=None):
     """What to change after a run that found no eigenvalue, as the end of a
     log message. ``spectral_shift`` is refused with a shift-invert method, so
-    it is not suggested there."""
-    if (str(solver_mode).lower() != "iteration"
-            and str(eigenvalue_method).lower().startswith("shift-invert")):
+    it is not suggested there, nor for an iteration that was allowed no step
+    (``max_iter = 0``). ``max_iter`` is the raw entry of the input: a value
+    that is not a number is ignored, so the advice never raises."""
+    if str(solver_mode).lower() == "iteration":
+        try:
+            no_step = float(max_iter) <= 0
+        except (TypeError, ValueError, OverflowError):
+            no_step = False
+        if no_step:
+            return ("Raise [eliashberg] max_iter, or use solver_mode = "
+                    "\"eigenvalue\"")
+        return ("Use [eliashberg] solver_mode = \"eigenvalue\", "
+                "spectral_shift = \"auto\" or another init_gap")
+    if str(eigenvalue_method).lower().startswith("shift-invert"):
         return ("Raise [eliashberg] num_eigenvalues, or use "
                 "eigenvalue_method = \"arnoldi\"")
     return ("Use [eliashberg] solver_mode = \"eigenvalue\" or "

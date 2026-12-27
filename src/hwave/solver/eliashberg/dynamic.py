@@ -2649,7 +2649,9 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     """
     from scipy.sparse.linalg import LinearOperator
     from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
-    from hwave.solver.eliashberg.output import _shifted_eigenvalue_note
+    from hwave.solver.eliashberg.output import (
+        _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
+        _unconverged_iteration_cause, _unconverged_iteration_remedy)
     from hwave.solver.eliashberg.eigen import _resolve_spectral_shift, _solve_leading
 
     if parity_leakage_policy not in ("warn", "refuse"):
@@ -2804,6 +2806,10 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         eigen_converged = bool(info.get("converged"))
         iter_record = {"n_iter": info.get("n_iter"),
                        "two_cycle": bool(info.get("two_cycle", False)),
+                       "seed_is_eigenvector": bool(
+                           info.get("seed_is_eigenvector", False)),
+                       "eigenvalue_kind": info.get("eigenvalue_kind"),
+                       "seed_eigenvalue": info.get("seed_eigenvalue"),
                        "spectral_shift": iteration_spectral_shift}
         # The value is the SIGNED Rayleigh eigenvalue of the original dynamic
         # kernel when the run converged, and NaN otherwise; the shared note
@@ -3216,17 +3222,30 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             "false. Use solver_mode = \"eigenvalue\".",
             logger_label, lam, iter_foreign_weight, pairing_type)
         lam = float("nan")
+    elif not eigen_converged and iter_record.get("seed_is_eigenvector"):
+        lam = float("nan")
+        logger.warning(
+            "%s: no power iteration ran: %s. The leading eigenvalue is reported "
+            "as NaN with eigen_converged = false and the returned gap is the "
+            "initial one. Use solver_mode = \"eigenvalue\" or another init_gap.",
+            logger_label, _seed_mode_text(iter_record))
+    elif not eigen_converged and _no_step_ran(iter_record):
+        lam = float("nan")
+        logger.warning(
+            "%s: no power iteration ran (max_iter = %d). The leading eigenvalue "
+            "is reported as NaN with eigen_converged = false and the returned "
+            "gap is the initial one. Raise max_iter or use solver_mode = "
+            "\"eigenvalue\".", logger_label, iter_record["n_iter"])
     elif not eigen_converged:
         lam = float("nan")
         logger.warning(
-            "%s: the power iteration did not converge (%s); the leading "
+            "%s: the power iteration %s; the leading "
             "eigenvalue is reported as NaN with eigen_converged = false and "
-            "the returned gap is the last iterate, not an eigenvector. Use "
-            "solver_mode = \"eigenvalue\" or spectral_shift = \"auto\".",
+            "the returned gap is %s. Use %s.",
             logger_label,
-            "sign-alternating two-cycle: negative dominant eigenvalue"
-            if iter_record.get("two_cycle") else
-            "after {} steps".format(iter_record.get("n_iter")))
+            _unconverged_iteration_cause(iter_record, iter_record.get("n_iter")),
+            _last_iterate_text(iter_record),
+            _unconverged_iteration_remedy(iter_record))
     else:
         logger.info("%s leading eigenvalue lambda = %.6f", logger_label, lam)
     if info_out is not None:
@@ -3398,6 +3417,8 @@ def solve_dynamic(input_dict):
     if _resolve_spin_orbital_flag(input_dict):
         from hwave.solver.eliashberg import dynamic_so as eliashberg_dynamic_so
         return eliashberg_dynamic_so.solve_dynamic_so(input_dict)
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    input_dict = canonicalize_eliashberg_keys(input_dict)   # any case (#345)
     # checked before anything is read (issue #391): 0 is serial like 1, -k
     # follows scipy.fft, a value below -cpu_count is refused here
     from hwave.solver.threaded import validate_fft_workers

@@ -272,7 +272,7 @@ class TestSeedOnAnEigenvector(unittest.TestCase):
         self.assertFalse(info["converged"])
         self.assertEqual(info["eigenvalue_kind"], "seed-annihilated")
         msg = " ".join(r.message for r in records)
-        self.assertIn("initial gap is annihilated", msg)
+        self.assertIn("iteration seed is annihilated", msg)
         self.assertIn('solver_mode="eigenvalue"', msg)
 
     def test_kernel_that_annihilates_everything_is_not_converged(self):
@@ -590,7 +590,19 @@ class TestCliExitStatus(unittest.TestCase):
                  "num_eigenvalues", "spectral_shift"),
                 ("eigenvalue_method = \"shift-invert-gmres\"\n"
                  "solver_mode = \"iteration\"\n",
-                 "spectral_shift", "num_eigenvalues")):
+                 "spectral_shift", "num_eigenvalues"),
+                # no step was taken, so there is no shift to blame
+                ("solver_mode = \"iteration\"\nmax_iter = 0\n",
+                 "Raise [eliashberg] max_iter", "spectral_shift"),
+                # the raw entry: a quoted number, or no number at all
+                ("solver_mode = \"iteration\"\nmax_iter = \"0\"\n",
+                 "Raise [eliashberg] max_iter", "spectral_shift"),
+                ("solver_mode = \"iteration\"\nmax_iter = \"50\"\n",
+                 "another init_gap", "Raise"),
+                ("solver_mode = \"iteration\"\nmax_iter = [1]\n",
+                 "another init_gap", "Raise"),
+                # the initial gap is the iteration's only
+                ("", "solver_mode", "init_gap")):
             with self.subTest(lines=lines), \
                     self.assertLogs(sc_static.logger, "ERROR") as log:
                 self.assertEqual(
@@ -623,6 +635,31 @@ class TestHwaveScDefaultSolverMode(unittest.TestCase):
         self.assertAlmostEqual(out[0], LAM_POS, delta=1e-8)
 
 
+class TestZeroIterations(unittest.TestCase):
+
+    def test_seed_is_checked_before_the_first_step(self):
+        """max_iter = 0: an eigenvector seed is reported as one; for any other
+        seed the WARNING says that no iteration ran, with no diagnosis."""
+        mat = np.diag([3.0, 2.0, 1.0]).astype(complex)
+        for vec, seeded in (([0, 1, 0], True), ([1, 1, 1], False)):
+            with self.assertLogs("hwave_sc", level="WARNING") as log:
+                lam, gap, info = sc_eigen._solve_leading(
+                    lambda: (sc_eigen.LinearOperator((3, 3), matvec=lambda v: mat @ v,
+                                                     dtype=complex), 3),
+                    3, "iteration", max_iter=0, spectral_shift="auto",
+                    init_vec=np.array(vec, dtype=complex))
+            text, = [m for m in log.output if "ower iteration" in m]
+            self.assertIn("the iteration seed is an eigenvector" if seeded
+                          else "No power iteration ran (max_iter = 0)", text)
+            for word in ("eigen_converged", "sigma", "after 0", "spectral_shift"):
+                self.assertNotIn(word, text)
+            self.assertTrue(np.isnan(lam))
+            self.assertLess(np.linalg.norm(np.cross(gap, vec)), 1e-12)
+            self.assertFalse(info["converged"])
+            self.assertEqual(info["n_iter"], 0)
+            self.assertEqual(bool(info.get("seed_is_eigenvector")), seeded)
+
+
 class TestInProcessDefaultSolverMode(unittest.TestCase):
 
     def test_in_process_default_is_eigenvalue(self):
@@ -633,6 +670,17 @@ class TestInProcessDefaultSolverMode(unittest.TestCase):
         FLEX._install_pairing_controls(dummy, {"solver_mode": "iteration"})
         self.assertEqual(dummy._pairing_controls.solver_mode, "iteration")
 
+    def test_in_process_key_written_twice(self):
+        from hwave.solver.flex import FLEX
+        table = {"num_eigenvalues": 2, "Num_Eigenvalues": 3}
+        dummy = types.SimpleNamespace(longitudinal_bond_pairing=("singlet",))
+        with self.assertRaisesRegex(
+                ValueError, r"\[eliashberg\] num_eigenvalues is given more than once"):
+            FLEX._install_pairing_controls(dummy, table)
+        # without the pairing step the table is not read
+        dummy.longitudinal_bond_pairing = "none"
+        FLEX._install_pairing_controls(dummy, table)
+        self.assertIsNone(dummy._pairing_controls)
 
 
 if __name__ == "__main__":

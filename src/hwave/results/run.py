@@ -24,9 +24,11 @@ One input file can serve a solver and hwave_sc: the outputs of an
 ``[eliashberg]`` table (``eliashberg:eigenvalue``, ``eliashberg:gap``,
 ``eliashberg:gap_npz``, ``eliashberg:gap_dynamic``) are resolved for any
 mode, also for one no solver has (such as ``mode = "SC"``, which hwave_sc
-accepts because it never reads ``[mode] mode``). hwave_sc reads
-``[eliashberg]`` with its exact case, except in spin-orbital runs, where it
-reads it case-insensitively; :meth:`Run.eliashberg` follows that rule.
+accepts because it never reads ``[mode] mode``). hwave_sc reads the keys of
+``[eliashberg]`` case-insensitively, and so does :meth:`Run.eliashberg`. A
+table with two spellings of one key, which hwave_sc refuses, is refused when
+one of its keys or outputs is asked for (the solver's own outputs are read);
+in spin-orbital mode the last spelling is used, as in hwave_sc.
 
 :attr:`Run.config` reads each layer of the TOML file the way the solver
 does:
@@ -131,13 +133,6 @@ _OUTPUT_KEYS = {
 #: ``print_check`` trace
 _LOG_KEYS = {"UHFr": ("print_check",), "UHFk": ("print_check",),
              "RPA": (), "FLEX": ()}
-
-#: the ``[eliashberg]`` keys :mod:`hwave.results` reads. hwave_sc reads the
-#: table with its exact case, except in spin-orbital runs, where it reads it
-#: case-insensitively (eliashberg/static.py ``_read_mode_params``;
-#: so_pairing.py ``so_frequency``)
-ELIASHBERG_KEYS = ("frequency", "output_eigenvalue", "output_gap", "pairing_type",
-                   "solver_mode", "chi0q_mode", "num_eigenvalues")
 
 #: the defaults of hwave_sc for the output names (eliashberg/static.py
 #: ``_read_static_options``; dynamic.py and dynamic_so.py read the same keys)
@@ -329,7 +324,10 @@ class Run:
         ``base_dir=``), ``unsupported_mode``, ``ignored_output_keys`` (keys
         in other case, which the solver does not read), ``ignored_keys``
         (every such key of an exact-case layer, these included, and the
-        ``[eliashberg]`` keys hwave_sc does not read),
+        earlier of two spellings of an ``[eliashberg]`` key in spin-orbital
+        mode), ``duplicate_eliashberg_keys`` (hwave_sc's refusal of an
+        ``[eliashberg]`` table with two spellings of one key; reading its
+        outputs is then refused),
         ``invalid_output_keys`` (a value that is not a file name) and
         ``unresolved_outputs`` with ``unresolved_note`` (FLEX channel files
         not resolved for a spin-resolved Transfer). Without the input file,
@@ -394,7 +392,11 @@ class Run:
         """The file of output ``key``. Raises MissingOutputError when the
         output is not configured, or when its file does not exist, and
         AmbiguousRunError when the run, opened without its input file, has
-        several candidate files for ``key``."""
+        several candidate files for ``key``. An ``eliashberg:`` output of a
+        table hwave_sc refuses for two spellings of one key raises
+        UnsupportedLayoutError."""
+        if key.startswith("eliashberg:"):
+            self._refuse_duplicate_eliashberg()
         found = self.candidates.get(key, ())
         if len(found) >= 2:
             hint = "pass the input TOML file"
@@ -500,24 +502,30 @@ class Run:
                     path=self.input_path,
                     hint="keep one spelling of {}".format(canon))
 
+    def _refuse_duplicate_eliashberg(self):
+        """UnsupportedLayoutError when the ``[eliashberg]`` table wrote a key
+        in two spellings and hwave_sc refuses it."""
+        text = self.meta.get("duplicate_eliashberg_keys")
+        if text is not None:
+            raise UnsupportedLayoutError(
+                "{} (in {})".format(text, self.input_path), path=self.input_path,
+                hint="keep one spelling of each key")
+
     def eliashberg(self, name, default=None):
-        """``[eliashberg] name`` as hwave_sc reads it: with its exact case,
-        except in spin-orbital runs, where the table is read
-        case-insensitively (eliashberg/static.py ``_read_mode_params``;
-        ``frequency`` too, so_pairing.py ``so_frequency``). ``default`` when
-        the key, or the table, is absent: hwave_sc's defaults are not
-        applied here. A key in other case that hwave_sc does not read is
-        listed in ``meta["ignored_keys"]`` when it is one of
-        :data:`ELIASHBERG_KEYS`. A run opened without its input file raises
-        MissingConfigError."""
+        """``[eliashberg] name``, in any case, as hwave_sc reads it.
+        ``default`` when the key, or the table, is absent: hwave_sc's
+        defaults are not applied here. A table with two spellings of one key
+        raises UnsupportedLayoutError, as hwave_sc refuses it; in spin-orbital
+        mode the last one is returned, as in hwave_sc, and the others are
+        listed in ``meta["ignored_keys"]``. A run opened without its input
+        file raises MissingConfigError."""
         if self.config_free:
             self._refuse_config("[eliashberg] {}".format(name))
+        self._refuse_duplicate_eliashberg()
         table = self.config.get("eliashberg")
         if not isinstance(table, Mapping):
             return default
-        if self._sc_spin_orbital:
-            table = CaseInsensitiveDict(dict(table))
-        return table.get(name, default)
+        return CaseInsensitiveDict(dict(table)).get(name, default)
 
 
 def run_record_path(toml):
@@ -750,17 +758,24 @@ def _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs, meta, ignored
         raise UnsupportedLayoutError(
             "[mode] enable_spin_orbital in {}, as hwave_sc reads it: {}".format(
                 toml, exc), path=toml) from None
+    from hwave.solver.eliashberg.input_keys import (
+        ELIASHBERG_KEYS, canonicalize_eliashberg_table)
     if spin_orbital:
-        # a case-insensitive table: of two spellings of one key, the last wins
-        table = CaseInsensitiveDict(eli)
-        lower = {}
-        for key in eli:
-            lower.setdefault(key.lower(), []).append(key)
-        for spellings in lower.values():
-            ignored += ["[eliashberg] {}".format(k) for k in spellings[:-1]]
+        # hwave_sc reads the last of two spellings of one key
+        known = {name.lower() for name in ELIASHBERG_KEYS}
+        last = {key.lower(): key for key in eli}
+        ignored += ["[eliashberg] {}".format(key) for key in eli
+                    if key.lower() in known and last[key.lower()] != key]
     else:
-        table = eli
-        ignored += _case_variants(eli, ELIASHBERG_KEYS, "[eliashberg]")
+        try:
+            canonicalize_eliashberg_table(eli)
+        except ValueError as exc:
+            # the solver's own outputs stay readable: Run.path and
+            # Run.eliashberg refuse the hwave_sc ones
+            meta["duplicate_eliashberg_keys"] = str(exc)
+            logger.warning("%s hwave_sc refuses this table (%s), and so do the readers "
+                           "of its outputs", exc, toml)
+    table = CaseInsensitiveDict(eli)
     invalid = []
 
     def name(key, default):
@@ -923,9 +938,9 @@ def open_run(toml_path, *, base_dir=None):
     sc_spin_orbital = _resolve_eliashberg(raw, info_mode, output_dir, toml, outputs,
                                           meta, eli_ignored)
     for entry in eli_ignored:
-        logger.warning("%s is not read by hwave_sc: [eliashberg] keys are matched "
-                       "with their exact case unless the run is spin-orbital, and of "
-                       "two spellings of one key the last one is used", entry)
+        logger.warning("%s is not used: [eliashberg] keys are matched in any case, "
+                       "and in spin-orbital mode the last of two spellings of one key "
+                       "is read, as in hwave_sc", entry)
     ignored += eli_ignored
     if ignored:
         meta["ignored_keys"] = tuple(ignored)

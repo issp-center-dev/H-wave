@@ -197,8 +197,8 @@ def write_case(tmpdir, fixture, *, param=None, eliashberg=None, mode=None):
     interleaved Transfer table, the Extern file); false writes the
     non-spin-orbital files of the spin-independent hopping (``norb_phys``
     orbitals), refused for a fixture with spin-dependent Transfer entries or
-    an Extern table, and writes every ``[eliashberg]`` key in lower case:
-    the non-spin-orbital reader looks keys up case-sensitively."""
+    an Extern table, and writes every ``[eliashberg]`` key in lower case
+    (``hwave_sc`` reads them in any case)."""
     if mode is not None and any(k.lower() == "param" for k in mode):
         raise ValueError("write_case: pass the [mode.param] overrides as param=")
     mode_tbl = _override({"mode": "RPA", "Enable_Spin_Orbital": True}, mode, "[mode]")

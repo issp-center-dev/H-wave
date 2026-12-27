@@ -788,6 +788,12 @@ def test_iteration_spectral_shift_labels_eigenvalue_dat(tmp_path):
         assert np.isnan(lam)
         with open(os.path.join(output_dir, "eigenvalue.dat")) as f:
             content = f.read()
+        # the [eliashberg] keys are read in any case (issue #345)
+        config["eliashberg"] = {k.title(): v
+                                for k, v in config["eliashberg"].items()}
+        assert np.isnan(ed.solve_dynamic(config))
+        with open(os.path.join(output_dir, "eigenvalue.dat")) as f:
+            assert f.read() == content
         assert "# eigen_converged=false" in content
         assert label in content
         assert "NOT an eigenvalue" in content
@@ -1729,6 +1735,46 @@ def test_channel_leakage_is_none_and_the_iteration_refuses_an_empty_sector():
             matvec, shape, {"solver_mode": "iteration", "max_iter": 3},
             "triplet", phi0=phi0, seed_vec=None, use_ir=False, axF=None,
             nmat=8)
+
+
+def test_iteration_from_an_eigenvector_reports_that_no_step_ran(caplog):
+    """An initial gap that is an eigenvector of the kernel ends the iteration
+    before its first step; the warning and the note say so instead of "not
+    converged after 0 steps" (issue #345)."""
+    import logging
+    from hwave.solver.eliashberg import dynamic as ed
+    shape = (1, 1, 4, 4, 1, 8)
+    phi0 = _pure_sector(shape, "even_k_even_w", 71)
+    with caplog.at_level(logging.WARNING, logger="qlms.eliashberg_dynamic"):
+        out = ed.run_leading_eigenproblem(
+            lambda x: 0.4 * np.asarray(x).ravel(), shape,
+            {"solver_mode": "iteration", "max_iter": 50}, "singlet",
+            phi0=phi0, seed_vec=None, use_ir=False, axF=None, nmat=8)
+    assert np.isnan(out[0])
+    notes = [x for x in out if isinstance(x, str) and "iteration" in x]
+    assert any("no power iteration ran" in x for x in notes), out[2:]
+    assert "no power iteration ran" in caplog.text
+    assert "0 steps" not in caplog.text + "".join(notes)
+
+
+def test_iteration_with_max_iter_zero_reports_that_no_step_ran(caplog):
+    import logging
+    from hwave.solver.eliashberg import dynamic as ed
+    shape = (1, 1, 4, 4, 1, 8)
+    scale = 1.0 + np.cos(2 * np.pi * np.arange(4) / 4)[:, None, None, None]
+    phi0 = _pure_sector(shape, "even_k_even_w", 71)
+    with caplog.at_level(logging.WARNING):
+        out = ed.run_leading_eigenproblem(
+            lambda x: (scale * np.asarray(x).reshape(shape)).ravel(), shape,
+            {"solver_mode": "iteration", "max_iter": 0}, "singlet",
+            phi0=phi0, seed_vec=None, use_ir=False, axF=None, nmat=8)
+    assert np.isnan(out[0])
+    note, = [x for x in out if isinstance(x, str) and "solver_mode=" in x]
+    assert "no power iteration ran (max_iter = 0)" in note
+    assert caplog.text.count("ower iteration ran (max_iter = 0)") == 2
+    for text in (caplog.text, note.split(": ", 1)[1]):
+        for word in ("0 steps", "last iterate", "spectral_shift"):
+            assert word not in text
 
 
 def test_iteration_falls_back_to_combined_parity_projection(caplog):

@@ -3,5 +3,5 @@
 # gap_sector_weights even_k_even_w=0.590479 odd_k_even_w=0.000000 even_k_odd_w=0.409521 odd_k_odd_w=0.000000
 # sector_selection=none
 # eigenvalue_selection: iteration
-# solver_mode='iteration' with spectral_shift=0.5: the iteration did NOT converge after 50 steps. eigen_converged = false: NO eigenvalue is reported (the value below is NaN, NOT an eigenvalue) and the gap written with it is the last iterate, NOT an eigenvector. Use solver_mode="eigenvalue", or spectral_shift="auto" (the default for the iteration), or raise max_iter.
+# solver_mode='iteration' with spectral_shift=0.5: the iteration did NOT converge after 50 steps. eigen_converged = false: NO eigenvalue is reported (the value below is NaN, NOT an eigenvalue) and the gap written with it is the last iterate, NOT a converged eigenvector. Use solver_mode="eigenvalue", or spectral_shift="auto" (the default for the iteration), or raise max_iter.
 nan

@@ -3,6 +3,7 @@
 the refusals that come before any file is read."""
 
 import contextlib
+import dataclasses
 import functools
 import gc
 import logging
@@ -2718,6 +2719,61 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(resid.group(1), "{:.3e}".format(lead.info["rayleigh_residual"]))
         self.assertTrue(note.endswith("the iteration converged after {} steps.".format(
             lead.n_iter)), note)
+
+    def test_packed_note_names_the_sector_not_iterated(self):
+        """The initial gap is an eigenvector in the reported sector only: the
+        others were iterated, so the note names the sector."""
+        real = sc_so._so_iterate_sectors
+
+        def seeded(*args, **kw):
+            it = real(*args, **kw)
+            info = {"seed_is_eigenvector": True, "seed_eigenvalue": 0.5}
+            leaders = tuple(
+                x._replace(status="failed", value=float("nan"), n_iter=0, info=info)
+                if x.pp_sector == it.pp_sector else x for x in it.leaders)
+            return dataclasses.replace(it, leaders=leaders, value=float("nan"),
+                                       converged=False, failed_sectors=(it.pp_sector,))
+        with mock.patch.object(sc_static, "_so_iterate_sectors", seeded):
+            run = F.run_case(F.ZEEMAN_EXTERN, fresh=True, param={"Nmat": 8},
+                             eliashberg={"Solver_Mode": "iteration"})
+        sector = {1: "+1", 0: "0", -1: "-1"}[int(run.gap_npz["pp_sector"])]
+        self.assertIn("no power iteration ran in the pair-S_z sector {}, because"
+                      .format(sector), run.eigenvalue_dat)
+        self.assertIn("because the seed used for that sector is an eigenvector of",
+                      run.eigenvalue_dat)
+        self.assertIn("the gap written with it is the seed used for that sector",
+                      run.eigenvalue_dat)
+
+    def test_packed_note_of_a_sector_without_initial_gap(self):
+        """The even initial gap has no pair-S_z +1 part: that sector starts
+        from a random vector, which the note must not call the initial gap.
+        In "both" the WARNING does not name the analysis' eigen_converged. (The
+        entry refuses max_iter = 0 here; the solver is called with it.)"""
+        real = sc_so._solve_leading
+
+        def no_step(*args, **kw):
+            return real(*args, **dict(kw, max_iter=0)) if args[2] == "iteration" \
+                else real(*args, **kw)
+        for mode in ("iteration", "both"):
+            with self.subTest(solver_mode=mode):
+                with mock.patch.object(sc_so, "_solve_leading", no_step):
+                    run = F.run_case(F.ZEEMAN_EXTERN, fresh=True, param={"Nmat": 8},
+                                     eliashberg={"Solver_Mode": mode,
+                                                 "Init_Gap": "cos"})
+                note, = [ln for ln in run.eigenvalue_dat.splitlines()
+                         if "solver_mode=" in ln]
+                self.assertIn("no power iteration ran in the pair-S_z sector +1 "
+                              "(max_iter = 0)", note)
+                self.assertNotIn("initial gap", note)
+                self.assertIn("the gap written " + (
+                    "is that of the eigenvalue analysis" if mode == "both"
+                    else "with it is the seed used for that sector"), note)
+                msgs = [r.getMessage() for r in run.records
+                        if r.levelno == logging.WARNING]
+                self.assertTrue([m for m in msgs if "max_iter = 0" in m], msgs)
+                self.assertFalse([m for m in msgs if "eigen_converged" in m], msgs)
+                if mode == "iteration":
+                    self.assertGreater(np.linalg.norm(run.gap_npz["gap"]), 0.0)
 
     def test_archive_passes_its_structural_check(self):
         # the run's own gap.npz (the run cache keeps the members only)

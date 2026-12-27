@@ -85,10 +85,18 @@ from hwave.solver.eliashberg.io import (
     _load_flex_so,
     _DEFAULT_NMAT)
 from hwave.solver.eliashberg.input_keys import (
+    canonicalize_eliashberg_keys,
     check_interaction_keys,
     unused_key_messages,
 )
-from hwave.solver.eliashberg.output import _shifted_eigenvalue_note, _save_results
+from hwave.solver.eliashberg.output import (
+    _save_results,
+    _last_iterate_text,
+    _no_step_ran,
+    _seed_mode_text,
+    _shifted_eigenvalue_note,
+    _unconverged_iteration_cause,
+    _unconverged_iteration_remedy)
 from hwave.solver.eliashberg.bond import (
     _bond_resource_preflight,
     _resolve_bond_topology,
@@ -101,6 +109,7 @@ from hwave.solver.eliashberg.bond import (
 from hwave.solver.eliashberg.so_solve import (
     EigenLeg,
     IterationLeg,
+    _pp_label,
     _so_bond_run,
     _so_run_inputs,
     _so_own_state,
@@ -285,8 +294,7 @@ class EliashbergRun:
 
 def _read_mode_params(input_dict, spin_orbital_mode):
     """Stage 1: [mode.param] and [eliashberg] of a static run -- temperature,
-    cell, filling, the (case-insensitive in spin-orbital mode) [eliashberg]
-    table.
+    cell, filling, the (case-insensitive) [eliashberg] table.
     """
     run = EliashbergRun(input_dict=input_dict, spin_orbital_mode=spin_orbital_mode)
     mode_param = run.input_dict["mode"]["param"]
@@ -1084,16 +1092,34 @@ def _iteration_leg(run):
             )
         logger.info("Iteration result: eigenvalue = {:.6f}, converged = {}, n_iter = {}".format(
             run.eigenvalue_iter, run.converged, run.n_iter))
-        if not run.converged:
+        # in "both", eigen_converged and the gap file are the eigenvalue
+        # analysis' (which runs next)
+        both = run.solver_mode == "both"
+        flag = "iteration_converged" if both else "eigen_converged"
+        if not run.converged and run.iteration_info.get("seed_is_eigenvector"):
             logger.warning(
-                "[eliashberg] the power iteration did not converge (%s): the "
-                "iteration eigenvalue is written as NaN with eigen_converged "
-                "= false, and the gap file holds the last iterate, NOT an "
-                "eigenvector. Use solver_mode = \"eigenvalue\" or "
-                "spectral_shift = \"auto\".",
-                "sign-alternating two-cycle: negative dominant eigenvalue"
-                if run.iteration_info.get("two_cycle")
-                else "after {} steps".format(run.n_iter))
+                "[eliashberg] no power iteration ran: %s. The iteration "
+                "eigenvalue is written as NaN with %s = false. "
+                "Use solver_mode = \"eigenvalue\" or another init_gap.",
+                _seed_mode_text(run.iteration_info), flag)
+        elif not run.converged and _no_step_ran(run.iteration_info):
+            logger.warning(
+                "[eliashberg] no power iteration ran (max_iter = %d): the "
+                "iteration eigenvalue is written as NaN with %s = false, and "
+                "the gap file holds %s. Raise max_iter or use solver_mode = "
+                "\"eigenvalue\".", run.n_iter, flag,
+                "the gap of the eigenvalue analysis (the initial gap only if "
+                "that analysis fails)" if both else "the initial gap")
+        elif not run.converged:
+            logger.warning(
+                "[eliashberg] the power iteration %s: the "
+                "iteration eigenvalue is written as NaN with %s "
+                "= false, and the gap file holds %s. Use %s.",
+                _unconverged_iteration_cause(run.iteration_info, run.n_iter), flag,
+                "the gap of the eigenvalue analysis (the last iterate only if "
+                "that analysis fails)" if both
+                else _last_iterate_text(run.iteration_info),
+                _unconverged_iteration_remedy(run.iteration_info))
         if run.spin_orbital_mode and not _so_is_antisymmetric(run.sigma_result):
             raise ValueError(
                 "[mode] enable_spin_orbital = true: the power iteration "
@@ -1332,7 +1358,8 @@ def _write_results(run):
             # NaN with the reason the iteration did not converge
             eigenvalue_note = _shifted_eigenvalue_note(
                 run.solver_mode, run.iteration_spectral_shift, eigen_converged,
-                run.n_iter, run.iteration_info)
+                run.n_iter, run.iteration_info,
+                gap_from_eigen=run.solver_mode == "both" and run.eigen_leg_ok)
         elif run.use_bond_channels:
             eigenvalue_note = (
                 "solver_mode='{}': the value below is the SIGNED Rayleigh "
@@ -1342,8 +1369,11 @@ def _write_results(run):
                 and "lambda_rayleigh" in run.bond_provenance:
             eigenvalue_note += (
                 " lambda_rayleigh = {} above is the symmetrized-kernel "
-                "Rayleigh quotient at the same gap.".format(
-                    run.bond_provenance["lambda_rayleigh"]))
+                "Rayleigh quotient at the {}.".format(
+                    run.bond_provenance["lambda_rayleigh"],
+                    "gap of the eigenvalue analysis"
+                    if run.solver_mode == "both" and run.eigen_leg_ok
+                    else "same gap"))
     if run.solver_mode in ("eigenvalue", "both") and run.eigenvalues_eig is not None:
         # NaN when the largest-real-part solve failed on an operator too large
         # for the dense fallback (_solve_leading), or when no eigenpair of the
@@ -1645,7 +1675,10 @@ def _solve_so_bond_static(input_dict, *, so_run, cfg, epsilon_k, eli_param, norb
             eigenvalue_note = _SO_BOND_NO_ITERATION.format(solver_mode)
         elif iteration_shift is not None or not iteration_ok:
             eigenvalue_note = _shifted_eigenvalue_note(
-                solver_mode, iteration_shift, iteration_ok, iteration.n_iter, info_i)
+                solver_mode, iteration_shift, iteration_ok, iteration.n_iter, info_i,
+                sector=(_pp_label(iteration.pp_sector)
+                        if block_layout == "sz_packed" else None),
+                gap_from_eigen=solver_mode == "both" and report.eigen_converged)
     if solver_mode == "both":
         number = float(np.real(iteration.value)) if iteration_ok else float("nan")
     else:
@@ -1720,7 +1753,11 @@ def calc_eliashberg(input_dict):
     check_interaction_keys(
         ((input_dict.get("file") or {}).get("input") or {}).get("interaction"))
     spin_orbital_mode = _resolve_spin_orbital_flag(input_dict)
-    unused = unused_key_messages(input_dict, spin_orbital_mode)
+    if not spin_orbital_mode:
+        # the spin-orbital readers ignore case themselves, and name a refused
+        # key as it is spelled
+        input_dict = canonicalize_eliashberg_keys(input_dict)
+    unused = unused_key_messages(input_dict)
     if unused:
         logger.warning("Configuration keys to correct for hwave_sc:\n  %s",
                        "\n  ".join(unused))
@@ -1734,8 +1771,9 @@ def calc_eliashberg(input_dict):
             return eliashberg_dynamic_so.solve_dynamic_so(input_dict)
     run = _read_mode_params(input_dict, spin_orbital_mode)
 
-    # Dispatch to dynamic Eliashberg if requested
-    if _eliashberg_frequency(input_dict) == "dynamic":
+    # Dispatch to dynamic Eliashberg if requested (a spin-orbital run was
+    # dispatched above: _eliashberg_frequency looks up the exact key)
+    if not spin_orbital_mode and _eliashberg_frequency(input_dict) == "dynamic":
         _validate_dynamic_prereqs(input_dict)
         _warn_one_body_band_ignored(input_dict, 'frequency = "dynamic"')
         if _bond_bool_option(run.eli_param, "bond_channels", False):
@@ -1777,6 +1815,7 @@ def main():
     """Command-line interface for the Eliashberg equation solver."""
     import tomli
     import argparse
+    from requests.structures import CaseInsensitiveDict
 
     parser = argparse.ArgumentParser(
         description="Linearized Eliashberg equation solver (post-tool for H-wave RPA)",
@@ -1806,12 +1845,13 @@ def main():
     if isinstance(lam, float) and np.isnan(lam):
         # the outputs are written (lambda = NaN, eigen_converged = false);
         # a script or job chain must still see that no eigenvalue exists
-        eli_param = input_dict.get("eliashberg", {})
+        eli_param = CaseInsensitiveDict(input_dict.get("eliashberg", {}))
         logger.error(
             "The Eliashberg eigen-solver did not converge: no leading "
             "eigenvalue was obtained (written as NaN with eigen_converged = "
             "false). %s. Exit status %d.",
             _unconverged_advice(eli_param.get("solver_mode", DEFAULT_SOLVER_MODE),
-                                eli_param.get("eigenvalue_method", "arnoldi")),
+                                eli_param.get("eigenvalue_method", "arnoldi"),
+                                eli_param.get("max_iter")),
             EXIT_EIGEN_NOT_CONVERGED)
         sys.exit(EXIT_EIGEN_NOT_CONVERGED)

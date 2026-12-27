@@ -15,10 +15,12 @@ Tests must be run from the repository root (fixture paths are relative).
 """
 import logging
 import os
+import re
 import shutil
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 import numpy as np
 from scipy.sparse.linalg import LinearOperator
@@ -2084,6 +2086,197 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
         msgs = " ".join(r.getMessage() for r in records)
         self.assertNotIn("symmetrized-kernel Rayleigh quotient at the same "
                          "gap is", msgs)
+
+    def _run_note(self, name, cell=(4, 4, 1), **eli):
+        """``(eigenvalue, the iteration's comment line, warnings)``."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        d = os.path.join(self.tmp_path, name)
+        inp = _base_input(d, coulomb_inter=ci, **eli)
+        inp["mode"]["param"]["CellShape"] = list(cell)
+        with _caplog(logging.WARNING) as records:
+            lam = sc.calc_eliashberg(inp)
+        with open(os.path.join(d, "eigenvalue.dat")) as f:
+            notes = [line for line in f if "solver_mode='" in line]
+        self.assertEqual(len(notes), 1)
+        return lam, notes[0], [r.getMessage() for r in records]
+
+    def test_note_when_no_iteration_ran(self):
+        """d_x2y2 is the only function of its symmetry on a 2x2 cell, so the
+        initial gap is an eigenvector and the power iteration never starts.
+        The note and the warning used to say "did NOT converge after 0 steps"
+        and to advise a larger max_iter (issue #345)."""
+        for bond in (True, False):
+            for mode in ("both", "iteration"):
+                with self.subTest(bond_channels=bond, solver_mode=mode):
+                    lam, note, warnings = self._run_note(
+                        "seed_{}_{}".format(bond, mode), cell=(2, 2, 1),
+                        bond_channels=bond, solver_mode=mode, num_eigenvalues=2,
+                        init_gap="d_x2y2")
+                    self.assertEqual(np.isfinite(lam), mode == "both")
+                    self.assertIn("no power iteration ran", note)
+                    self.assertIn("is an eigenvector of the kernel (lambda = ", note)
+                    self.assertIn("another init_gap", note)
+                    # in "both" eigen_converged is the eigenvalue analysis'
+                    flag, other = ("iteration_converged", "eigen_converged")[
+                        ::1 if mode == "both" else -1]
+                    self.assertIn(flag + " = false", note)
+                    self.assertNotIn(other, note)
+                    self.assertTrue([m for m in warnings if
+                                     "no power iteration ran" in m
+                                     and "NaN with {} = false".format(flag) in m])
+                    self.assertNotIn("0 steps", note)
+                    self.assertNotIn("max_iter", note)
+                    self.assertIn("the gap written " + (
+                        "is that of the eigenvalue analysis" if mode == "both"
+                        else "with it is the initial gap"), note)
+                    self.assertFalse([m for m in warnings if "0 steps" in m])
+                    self.assertTrue([m for m in warnings
+                                     if "no power iteration ran" in m])
+
+    def test_note_when_max_iter_is_zero(self):
+        """An ordinary initial gap with max_iter = 0: no "after 0 steps", no
+        "last iterate" and no spectral_shift advice."""
+        for bond in (True, False):
+            for mode in ("both", "iteration"):
+                with self.subTest(bond_channels=bond, solver_mode=mode):
+                    lam, note, warnings = self._run_note(
+                        "zero_{}_{}".format(bond, mode), bond_channels=bond,
+                        solver_mode=mode, num_eigenvalues=2, max_iter=0)
+                    self.assertEqual(np.isfinite(lam), mode == "both")
+                    self.assertIn("no power iteration ran (max_iter = 0)", note)
+                    self.assertIn("the gap written " + (
+                        "is that of the eigenvalue analysis" if mode == "both"
+                        else "with it is the initial gap"), note)
+                    ran = [m for m in warnings if "power iteration ran" in m]
+                    self.assertEqual(len(ran), 2)     # the solver's, the run's
+                    for text in ran + [note.split(": ", 1)[1]]:
+                        self.assertIn("max_iter = 0", text)
+                        for word in ("0 steps", "last iterate", "spectral_shift"):
+                            self.assertNotIn(word, text)
+                    self.assertFalse([m for m in warnings if "converge after" in m])
+
+    def test_eigenvector_seed_with_max_iter_zero(self):
+        for mode in ("both", "iteration"):
+            with self.subTest(solver_mode=mode):
+                _, note, warnings = self._run_note(
+                    "zeroseed_" + mode, cell=(2, 2, 1), bond_channels=False,
+                    solver_mode=mode, num_eigenvalues=2, init_gap="d_x2y2",
+                    max_iter=0)
+                self.assertIn("the initial gap is an eigenvector of the kernel", note)
+                self.assertNotIn("max_iter", note)
+                self.assertFalse([m for m in warnings if "max_iter" in m])
+
+    def test_command_with_an_eigenvector_seed(self):
+        """Exit status 3 with an advice that applies, not a TypeError after
+        the outputs, whatever the unused ``max_iter`` entry is."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        for n, max_iter in enumerate(("0", "50", 50, 10**310)):
+            with self.subTest(max_iter=max_iter):
+                d = os.path.join(self.tmp_path, "cmd_{}".format(n))
+                inp = _base_input(d, coulomb_inter=ci, solver_mode="iteration",
+                                  init_gap="d_x2y2", max_iter=max_iter)
+                inp["mode"]["param"]["CellShape"] = [2, 2, 1]
+                with mock.patch("tomli.load", return_value=inp), \
+                        mock.patch("sys.argv", ["hwave_sc", "-q", ci]), \
+                        self.assertLogs(sc_static.logger, "ERROR") as log, \
+                        self.assertRaises(SystemExit) as cm:
+                    sc.main()
+                self.assertEqual(cm.exception.code, sc.EXIT_EIGEN_NOT_CONVERGED)
+                self.assertIn("solver_mode = \"eigenvalue\"", log.output[-1])
+                self.assertEqual("another init_gap" in log.output[-1], max_iter != "0")
+                self.assertTrue(os.path.exists(os.path.join(d, "eigenvalue.dat")))
+
+    def test_both_mode_gap_when_the_analysis_fails(self):
+        """The iteration's gap is written then, and the note says which."""
+        real = sc_static._channel_eigenpairs
+
+        def failed(*args, **kw):
+            vals, vecs, _, gap, _, note, sector = real(*args, **kw)
+            return vals, vecs, complex(np.nan), gap, False, note, sector
+        for name, extra, own in (
+                ("steps", {"max_iter": 5}, "the last iterate, NOT a converged eigenvector"),
+                ("zero", {"max_iter": 0}, "the initial gap"),
+                ("seed", {"cell": (2, 2, 1), "init_gap": "d_x2y2"},
+                 "the initial gap")):
+            with self.subTest(name), \
+                    mock.patch.object(sc_static, "_channel_eigenpairs", failed):
+                lam, note, _ = self._run_note(
+                    "failed_" + name, bond_channels=False, solver_mode="both",
+                    num_eigenvalues=2, **extra)
+                self.assertTrue(np.isnan(lam))
+                self.assertIn("iteration_converged = false", note)
+                self.assertIn("the gap written with it is " + own, note)
+                self.assertNotIn("eigenvalue analysis", note)
+
+    def test_iteration_warnings_do_not_name_the_flag_of_the_analysis(self):
+        """In "both" eigen_converged is the analysis' (true here): no WARNING
+        may say that it is false."""
+        for name, extra in (("steps", {"max_iter": 5}),
+                            ("seed", {"cell": (2, 2, 1), "init_gap": "d_x2y2"})):
+            with self.subTest(name):
+                lam, _, warnings = self._run_note(
+                    "flag_" + name, bond_channels=False, solver_mode="both",
+                    num_eigenvalues=2, **extra)
+                self.assertTrue(np.isfinite(lam))
+                self.assertTrue([m for m in warnings
+                                 if "the iteration reports no eigenvalue (NaN)" in m])
+                self.assertFalse([m for m in warnings if "eigen_converged" in m])
+
+    def test_both_mode_note_gives_the_iterations_own_count(self):
+        for bond in (True, False):
+            with self.subTest(bond_channels=bond):
+                lam, note, warnings = self._run_note(
+                    "short_{}".format(bond), bond_channels=bond, solver_mode="both",
+                    num_eigenvalues=2, max_iter=5)
+                self.assertIn("did NOT converge after 5 steps", note)
+                # the analysis converged: its gap is written, and
+                # eigen_converged is true
+                self.assertTrue(np.isfinite(lam))
+                self.assertIn("iteration_converged = false", note)
+                self.assertNotIn("eigen_converged", note)
+                self.assertIn("the gap written is that of the eigenvalue analysis", note)
+                self.assertNotIn("last iterate", note)
+                self.assertEqual(
+                    "at the gap of the eigenvalue analysis" in note, bond)
+                self.assertNotIn("same gap", note)
+                self.assertTrue([m for m in warnings if
+                                 "with iteration_converged = false, and the gap file "
+                                 "holds the gap of the eigenvalue analysis" in m])
+                _, note, _ = self._run_note(
+                    "long_{}".format(bond), bond_channels=bond, solver_mode="both",
+                    num_eigenvalues=2, max_iter=3000)
+                steps = int(re.search(r"converged after (\d+) steps", note).group(1))
+                self.assertGreater(steps, 5)
+
+    def test_mixed_case_keys_reach_the_bond_run(self):
+        """[eliashberg] keys are read in any case (issue #345): the switch
+        and the solver options of a bond run used to be ignored."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        eli = {"bond_channels": True, "solver_mode": "eigenvalue",
+               "num_eigenvalues": 3, "pairing_type": "triplet", "init_gap": "p_x",
+               "output_eigenvalue": "ev.dat"}
+        results = []
+        for name, rename in (("lower", str), ("mixed", str.title)):
+            d = os.path.join(self.tmp_path, name)
+            inp = _base_input(d, coulomb_inter=ci)
+            inp["eliashberg"] = {rename(k): v for k, v in
+                                 dict(inp["eliashberg"], **eli).items()}
+            keys = list(inp["eliashberg"])
+            with _caplog(logging.WARNING) as records:
+                lam = sc.calc_eliashberg(inp)
+            self.assertEqual(list(inp["eliashberg"]), keys)      # not rewritten
+            self.assertFalse([r for r in records if "keys to correct" in r.getMessage()])
+            path = os.path.join(d, "ev.dat")
+            results.append((lam, _numeric_rows(path), _provenance_keys(path)))
+        (lam, rows, prov), (lam_m, rows_m, prov_m) = results
+        self.assertIn("Bond_Channels", keys)
+        self.assertApprox(lam_m, lam, rel=1e-8)
+        assert_approx_array(np.concatenate(rows_m), np.concatenate(rows), abs=1e-8)
+        self.assertIn("lambda_rayleigh", prov_m)
+        self.assertEqual(sorted(prov_m), sorted(prov))
 
     def test_eigenvalue_mode_provenance_marks_convergence_not_applicable(self):
         """C1: with ``solver_mode='eigenvalue'`` there is no power iterate, so the

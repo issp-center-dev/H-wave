@@ -537,6 +537,22 @@ class TestCalcMode(_FlexFixture):
         self.assertIn("# init_gap = random", txt)
         self.assertIn("# eigenvalue_selection: iteration", txt)
 
+    def test_iteration_with_max_iter_zero_reports_that_no_step_ran(self):
+        out = self._out("no_step")
+        inp = S._input(self.d, self.files, True,
+                       _dyn_eli(chi0q_mode="calc", solver_mode="iteration",
+                                spectral_shift="auto", max_iter=0),
+                       nmat=_NMAT_E2E, out=out)
+        with self.assertLogs("qlms.eliashberg_dynamic_so", "WARNING") as log:
+            self.assertTrue(np.isnan(sc.calc_eliashberg(inp)))
+        text, = [m for m in log.output if "ower iteration" in m]
+        self.assertIn("no power iteration ran (max_iter = 0)", text)
+        self.assertIn("the gap is the initial one", text)
+        self.assertNotIn("spectral_shift", text)
+        txt = open(os.path.join(out, "eigenvalue.dat")).read()
+        self.assertIn("no power iteration ran", txt)
+        self.assertNotIn("last iterate", txt)
+
 
 class TestLargestRealFailureSentinel(_FlexFixture):
     """The NaN sentinel of a failed largest-real-part solve (above the dense

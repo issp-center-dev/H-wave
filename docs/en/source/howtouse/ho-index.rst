@@ -267,11 +267,9 @@ Basic usage
     ``hwave_sc`` readers of ``hwave.results`` look up the ``[mode.param]``
     keys ``T`` and ``Nmat`` with their exact case, as ``hwave_sc`` does
     (which reads ``filling`` with its exact case too, as does the
-    ``hwave_tsweep`` pre-flight), and the
-    ``[eliashberg]`` keys with their exact case too, except in spin-orbital
-    runs, where case is ignored. A key in another case is not used, as in ``hwave_sc``'s
-    own lookups (``hwave_sc`` warns about it; it reads
-    ``g2_tail`` and ``spin_free_tol`` in any case), and is reported in ``run.meta["ignored_keys"]`` or named in the error.
+    ``hwave_tsweep`` pre-flight). Such a key in another case is not used, as
+    in ``hwave_sc``'s own lookups (``hwave_sc`` warns about it), and is named
+    in the error.
     ``run.param`` follows the same rule for a mode no solver has (such as
     ``mode = "SC"``), whose only reader is ``hwave_sc`` (``CellShape`` and
     ``SubShape`` excepted: ``run.param`` ignores their case in every mode); for the solver modes
@@ -279,6 +277,19 @@ Basic usage
     that writes one key twice in different case (e.g. both ``T`` and ``t``)
     cannot be told apart from an input with the last of them only; avoid such
     inputs.
+    The ``[eliashberg]`` keys are read in any case by ``hwave_sc``,
+    ``hwave.results`` and ``hwave_tsweep``. A table that writes one of them
+    twice in different case is refused by ``hwave_tsweep`` and, outside
+    spin-orbital mode, by ``hwave_sc``; ``hwave.results`` then
+    refuses to read the ``hwave_sc`` outputs of the run
+    (``UnsupportedLayoutError``), while the outputs of the solver itself stay
+    readable. For a spin-orbital run it reads the last one, as ``hwave_sc``
+    does, and reports the others in ``run.meta["ignored_keys"]``.
+    Earlier versions of ``hwave_sc`` ignored, outside spin-orbital mode, most
+    ``[eliashberg]`` keys not in lower case, while ``hwave.results`` now applies
+    them (the output names and ``frequency``, for example). Before opening a run
+    made by an earlier version, remove such a key from the TOML file or comment
+    it out, so that the file describes the run that was made.
 
   **Finding runs and listing their outputs.** In this example a sweep has one
   directory per parameter point, here two copies of ``tests/uhfk/CoulombIntra``

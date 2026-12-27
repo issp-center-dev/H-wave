@@ -374,7 +374,7 @@ class TestShiftedEigenvalueValidation(unittest.TestCase):
         with _caplog("WARNING", logger="hwave_sc") as records:
             _iterate(ALL_NEGATIVE, spectral_shift=1.0, max_iter=3, alpha=0.0)
         msgs = " ".join(r.getMessage() for r in records)
-        assert "no eigenvalue is reported" in msgs.lower()
+        assert "the iteration reports no eigenvalue" in msgs.lower()
 
     def test_unshifted_iteration_reports_the_signed_rayleigh_eigenvalue(self):
         """The unshifted path (spectral_shift None / "none") also reports the
@@ -417,6 +417,76 @@ class TestShiftedEigenvalueNote(unittest.TestCase):
         assert "two-cycle" in note
         assert "NEGATIVE" in note
         assert "no spectral_shift" in note
+
+    def test_note_of_an_annihilated_initial_gap(self):
+        info = {"seed_is_eigenvector": True, "seed_eigenvalue": 0.0,
+                "eigenvalue_kind": "seed-annihilated"}
+        note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, info)
+        assert "the initial gap is annihilated by the kernel (K v = 0 to round-off)" in note
+        assert "lambda =" not in note
+        assert "no power iteration ran, because" in note
+        assert "the gap written with it is the initial gap" in note
+
+    def test_note_of_an_iterate_the_kernel_annihilates(self):
+        """The shifted iteration converges, but to a vector with K v = 0:
+        neither its residual nor "NOT a converged eigenvector" explains the NaN."""
+        diag = np.array([0.0, -1.0, -2.0, -0.5] + [-1.5] * 4)
+        for mode in ("iteration", "both"):
+            lam, vec, info = sc_eigen._solve_leading(
+                lambda: (LinearOperator((8, 8), matvec=lambda v: diag * np.ravel(v),
+                                        dtype=complex), None),
+                8, "iteration", max_iter=3000, spectral_shift="auto",
+                init_vec=np.ones(8, dtype=complex))
+            assert np.isnan(lam)
+            assert np.linalg.norm(diag * vec) < 1e-4 * np.linalg.norm(vec)
+            assert info["eigenvalue_kind"] == "annihilated"
+            note = sc_output._shifted_eigenvalue_note(
+                mode, "auto", False, info["n_iter"], info,
+                gap_from_eigen=mode == "both")
+            assert "annihilated by the kernel (its eigenvalue is negligible" in note
+            assert "after {} steps".format(info["n_iter"]) in note
+            assert "another init_gap" in note
+            for word in ("NOT converge", "tolerance", "NOT a converged eigenvector"):
+                assert word not in note
+            assert "annihilated" in sc_output._unconverged_iteration_cause(
+                info, info["n_iter"])
+            remedy = sc_output._unconverged_iteration_remedy(info)
+            assert "another init_gap" in remedy and "spectral_shift" not in remedy
+            assert "eigenvector" not in sc_output._last_iterate_text(info)
+
+    def test_note_names_the_sector_of_a_packed_run(self):
+        info = {"seed_is_eigenvector": True, "seed_eigenvalue": 0.5}
+        note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, info,
+                                                  sector="-1")
+        assert "no power iteration ran in the pair-S_z sector -1, because" in note
+        assert "because the seed used for that sector is an eigenvector" in note
+        assert "with it is the seed used for that sector" in note
+        assert "the initial gap" not in note
+
+    def test_note_when_no_step_was_allowed(self):
+        info = {"n_iter": 0, "eigenvalue_kind": "not-converged",
+                "rayleigh_residual": 0.5}
+        note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, info)
+        assert "no power iteration ran (max_iter = 0)" in note
+        assert "with it is the initial gap." in note
+        assert "steps" not in note and "iterate" not in note
+        # a sector that failed without an iteration carries no record
+        note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, None)
+        assert "max_iter = " not in note
+
+    def test_note_of_both(self):
+        """``eigen_converged`` is the eigenvalue analysis' there, and so is
+        the written gap, unless that analysis failed."""
+        for info, own in (({"rayleigh_residual": 0.5}, "the last iterate"),
+                          ({"seed_is_eigenvector": True, "seed_eigenvalue": 0.5},
+                           "the initial gap.")):
+            for from_eigen in (True, False):
+                note = sc_output._shifted_eigenvalue_note(
+                    "both", "auto", False, 3, info, gap_from_eigen=from_eigen)
+                assert "iteration_converged = false" in note
+                assert "eigen_converged" not in note
+                assert ("that of the eigenvalue analysis" in note) == from_eigen
+                assert ("with it is " + own in note) != from_eigen
 
 
 class TestShiftedIterationIsUnmixed(unittest.TestCase):
