@@ -371,22 +371,39 @@ The array <code class="docutils literal notranslate"><span class="pre">chiq</spa
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> it is indexed by pairs that each carry a spin, so
 it always has slots in which a pair is spin-off-diagonal.  <code class="docutils literal notranslate"><span class="pre">&quot;reduced&quot;</span></code>
 stores density-pair components only and has no such slots at all.</p>
-<p><strong>Those slots are not the transverse susceptibility, and whenever the bubble
-is obtained by inflating a spin-free or spin-diagonal one they are not
-computed: they are identically zero.</strong>  The inflation builds only the
-same-spin slots.  This covers every calculation without
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>, and also an <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> calculation whose
-one-body Hamiltonian the solver detects as spin-free or spin-diagonal – what
-decides the question is the detected spin structure, not the setting.  A zero
+<p><strong>What those slots hold depends on how the one-body term is declared.</strong>
+When its input carries no spin index they are <strong>not computed: they are
+identically zero</strong>.  The bubble is then obtained by inflating a spin-free or
+spin-diagonal one, and only the same-spin slots are built, also when an
+<code class="docutils literal notranslate"><span class="pre">Extern</span></code> field, <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> or <code class="docutils literal notranslate"><span class="pre">green_init</span></code> splits the two spins.  A zero
 in a susceptibility array reads naturally as a computed result; here it is an
 absence.  On a two-orbital on-site model the longitudinal slots reach
 <span class="math notranslate nohighlight">\(\max|\chi| = 1.53\)</span> while every slot with a spin-off-diagonal pair is
 exactly <span class="math notranslate nohighlight">\(0\)</span>.</p>
-<p>A genuinely spinful calculation under <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> is the
-exception: with <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> and a Hamiltonian that actually mixes
-the spins, the bubble is built directly on the generalized orbital index, so
-these slots are computed and are in general nonzero.  Even then the transverse
-susceptibility is what <code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code> holds, not what these slots hold.</p>
+<p>When the one-body term is declared with a spin index – <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>
+or a <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> file in the spin-resolved (9-column) format – the slots are
+computed, whether or not the Hamiltonian actually mixes the spins, so that
+<code class="docutils literal notranslate"><span class="pre">chiq</span></code> is continuous as the spin-orbit coupling goes to zero.  (Version 1.x and
+development versions of 2.0 left them at zero when the Hamiltonian turned out
+to be spin-free or spin-diagonal.)  They are
+resummed with the vertex described under <code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span></code>.  Two
+points need care:</p>
+<ul class="simple">
+<li><p>When <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code> supplies the bubble of a spin-diagonal band, the product
+of the up and down Green’s functions that these slots need is not in the
+file.  They stay zero, and the run logs a warning.  (<code class="docutils literal notranslate"><span class="pre">ring+ladder</span></code> refuses
+such a file.)</p></li>
+<li><p>A Hamiltonian that mixes the spins is always computed in full, also when it
+comes from <code class="docutils literal notranslate"><span class="pre">trans_mod</span></code> or <code class="docutils literal notranslate"><span class="pre">green_init</span></code> of a run without a spin index.</p></li>
+</ul>
+<p>Even then the array to use for the transverse susceptibility is <code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>.
+For a band that conserves the spin the slots
+<span class="math notranslate nohighlight">\((\uparrow\downarrow,\uparrow\downarrow)\)</span> of <code class="docutils literal notranslate"><span class="pre">chiq</span></code> agree with it with
+the default <code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span> <span class="pre">=</span> <span class="pre">true</span></code>, as long as the interaction has
+no <code class="docutils literal notranslate"><span class="pre">PairLift</span></code>.  <code class="docutils literal notranslate"><span class="pre">PairLift</span></code> couples
+<span class="math notranslate nohighlight">\(\uparrow\downarrow\)</span> pairs to <span class="math notranslate nohighlight">\(\downarrow\uparrow\)</span> pairs; <code class="docutils literal notranslate"><span class="pre">chiq</span></code>
+includes this coupling, the separate ladder that produces <code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code> does
+not.</p>
 <p>Adding the ladder does not change the longitudinal answer.  On identical
 input the <code class="docutils literal notranslate"><span class="pre">chiq</span></code> of <code class="docutils literal notranslate"><span class="pre">&quot;ring&quot;</span></code> and of <code class="docutils literal notranslate"><span class="pre">&quot;ring+ladder&quot;</span></code> agree bit for bit;
 what <code class="docutils literal notranslate"><span class="pre">&quot;ring+ladder&quot;</span></code> adds is the separate <code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>.  So the choice of
@@ -401,7 +418,8 @@ longitudinal one by symmetry, <span class="math notranslate nohighlight">\(\chi_
 <span class="eqno">(7.27)<a class="headerlink" href="#equation-algorithm-rpa-16" title="Link to this equation">¶</a></span>\[\chi_{zz} = \frac{1}{4}\sum_{\sigma\sigma'}\sigma\sigma'\,
 \chi^{\sigma\sigma'} ,\qquad \sigma,\sigma' = \pm 1 ,\]</div>
 <p>where <span class="math notranslate nohighlight">\(\chi^{\sigma\sigma'}\)</span> are the spin-diagonal-pair slots – and
-not read off the spin-off-diagonal slots, which are empty.  Where the
+not read off the spin-off-diagonal slots, which are empty when the
+one-body term carries no spin index.  Where the
 symmetry holds this reproduces <code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code> to floating-point round-off
 (measured on the fixture below: largest <strong>absolute</strong> elementwise difference
 <span class="math notranslate nohighlight">\(2.2\times 10^{-16}\)</span>, against a peak <span class="math notranslate nohighlight">\(\chi_{+-}\)</span> of
@@ -667,6 +685,10 @@ change for inputs that combine <code class="docutils literal notranslate"><span 
 <li><p>An imaginary part on any coefficient other than PairHop is refused
 (it was silently folded before; see issue #302 for complex
 Exchange).</p></li>
+<li><p>Under <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code> the spin-flip pair slots of the RPA
+<code class="docutils literal notranslate"><span class="pre">chiq</span></code> are computed also when the Hamiltonian does not mix the
+spins; they were zero before (see <a class="reference internal" href="#rpa-which-array"><span class="std std-ref">Which array holds which channel</span></a>). The same
+holds for a 9-column <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> without spin-orbital mode.</p></li>
 <li><p>Spin-orbital archives written before this version (fingerprint
 version 1 or none) must be regenerated (which command writes which
 file: see <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-so-archive-checks"><span class="std std-ref">Archive checks: exact state-point reuse only</span></a>).</p></li>

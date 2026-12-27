@@ -284,19 +284,25 @@ Green 関数の等時刻不連続を復元します（tail 項がジャンプを
 <li><p><code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span></code></p>
 <p><strong>形式 :</strong> bool型 (デフォルトは<code class="docutils literal notranslate"><span class="pre">true</span></code>)</p>
 <p><strong>説明 :</strong>
-スピンフル（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>）計算では感受率をひとつの
+<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>で、一体項をスピンの添字付きで与えた計算
+（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>、または 9 列形式の<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>ファイル）と、
+バンドがスピンを混ぜる計算では、感受率をひとつの
 バーテックステンソルで再帰的に足し上げます。バージョン 2.0 以降、この
 テンソルは反対称化された裸の粒子・正孔バーテックス（direct（ring）
 配線＋オンサイト相互作用の exchange 配線）です。exchange 部分は
-<span class="math notranslate nohighlight">\(\chi(q)\)</span>のスピン反転ペア成分を補正するもので、非スピン軌道
-計算では<code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">&quot;ring+ladder&quot;</span></code>が別途担う内容に対応します。
-これがないとスピン反転成分は相互作用の大きさによらず裸のバブルの
-ままになり、さらにスピンが保存しないため誤差が全成分に混入します。
+<span class="math notranslate nohighlight">\(\chi(q)\)</span>のスピン反転ペア成分を補正するもので、一体項がスピンの
+添字を持たない計算では<code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">&quot;ring+ladder&quot;</span></code>が別途担う内容に対応します。
+これがないとスピン反転成分に exchange 配線の寄与が入らず
+（<code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>では相互作用の大きさによらず裸のバブルのまま）、
+さらにスピンが保存しない場合は誤差が全成分に混入します。
 この構成は CoulombIntra・Exchange・PairLift について結合の1次まで
 厳密対角化と照合され、スピン保存極限では既存の transverse
 （ring+ladder）級数を再現することが確認されています。
 <code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span> <span class="pre">=</span> <span class="pre">false</span></code>は修正前の ring のみの
-バーテックス（過去の結果の再現用）に戻します。オフサイト相互作用の
+バーテックス（スピンを混ぜるハミルトニアンの過去の結果の再現用）に
+戻します。スピンを混ぜない場合、スピン反転成分は exchange 配線なしで
+計算され（<code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code>だけなら裸のバブル）、以前の版のゼロには
+戻りません。オフサイト相互作用の
 exchange 配線は2つのフェルミオン運動量に依存するためこの再帰和では
 表現できず、（非スピン軌道の ladder と同様に）含まれません。</p>
 </li>
@@ -1215,7 +1221,11 @@ IR 基底にフィットさせた際の、成分ごとの相対残差の拒否�
 <code class="docutils literal notranslate"><span class="pre">file.output</span></code>の<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>の出力ファイル形式に対応しています。
 同一サイトのペア空間で解いた general FLEX の計算が書き出したコンパクトな
 <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>（<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>）は拒否されます。その FLEX の
-計算で<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>として書き出してください。</p>
+計算で<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>として書き出してください。
+スピン対角なバンドのファイルには、<code class="docutils literal notranslate"><span class="pre">general</span></code>の<code class="docutils literal notranslate"><span class="pre">chiq</span></code>のスピン反転対の
+スロットに必要な情報が含まれません。一体項をスピンの添字付きで与えた計算では、
+これらのスロットはゼロのままとなり、警告が出力されます
+（<a class="reference internal" href="../../../algorithm/rpa.html#rpa-which-array"><span class="std std-ref">どの配列がどのチャネルを保持するか</span></a>を参照）。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">trans_mod</span></code></p>
 <p><strong>形式 :</strong> str型</p>

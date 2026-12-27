@@ -306,7 +306,9 @@ non-conjugate partner is refused.</p>
 <p>RPA holds the one-body term as a
 <span class="math notranslate nohighlight">\(2N_\text{orbital} \times 2N_\text{orbital}\)</span> matrix in spin-block
 order and judges its spin structure from the matrix: spin-independent
--&gt; spin-free (the result of the 7-column file), spin-diagonal but
+-&gt; spin-free (the result of the 7-column file, except that the spin-flip
+pair slots of a <code class="docutils literal notranslate"><span class="pre">general</span></code> <code class="docutils literal notranslate"><span class="pre">chiq</span></code> are computed as well, see
+<a class="reference internal" href="../../../algorithm/rpa.html#rpa-which-array"><span class="std std-ref">Which array holds which channel</span></a>), spin-diagonal but
 asymmetric -&gt; spin-diag, with spin-off-diagonal (<span class="math notranslate nohighlight">\(s \ne t\)</span>)
 entries -&gt; spinful. <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> applies the same rule as for
 a 7-column file and spin-orbital mode: an inter-orbital hopping or a spin

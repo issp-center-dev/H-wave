@@ -396,23 +396,40 @@ Whether ``chiq`` has such slots at all depends on the scheme.  Under
 it always has slots in which a pair is spin-off-diagonal.  ``"reduced"``
 stores density-pair components only and has no such slots at all.
 
-**Those slots are not the transverse susceptibility, and whenever the bubble
-is obtained by inflating a spin-free or spin-diagonal one they are not
-computed: they are identically zero.**  The inflation builds only the
-same-spin slots.  This covers every calculation without
-``enable_spin_orbital``, and also an ``enable_spin_orbital`` calculation whose
-one-body Hamiltonian the solver detects as spin-free or spin-diagonal -- what
-decides the question is the detected spin structure, not the setting.  A zero
+**What those slots hold depends on how the one-body term is declared.**
+When its input carries no spin index they are **not computed: they are
+identically zero**.  The bubble is then obtained by inflating a spin-free or
+spin-diagonal one, and only the same-spin slots are built, also when an
+``Extern`` field, ``trans_mod`` or ``green_init`` splits the two spins.  A zero
 in a susceptibility array reads naturally as a computed result; here it is an
 absence.  On a two-orbital on-site model the longitudinal slots reach
 :math:`\max|\chi| = 1.53` while every slot with a spin-off-diagonal pair is
 exactly :math:`0`.
 
-A genuinely spinful calculation under ``calc_scheme = "general"`` is the
-exception: with ``enable_spin_orbital`` and a Hamiltonian that actually mixes
-the spins, the bubble is built directly on the generalized orbital index, so
-these slots are computed and are in general nonzero.  Even then the transverse
-susceptibility is what ``chiq_pm`` holds, not what these slots hold.
+When the one-body term is declared with a spin index -- ``enable_spin_orbital``
+or a ``Transfer`` file in the spin-resolved (9-column) format -- the slots are
+computed, whether or not the Hamiltonian actually mixes the spins, so that
+``chiq`` is continuous as the spin-orbit coupling goes to zero.  (Version 1.x and
+development versions of 2.0 left them at zero when the Hamiltonian turned out
+to be spin-free or spin-diagonal.)  They are
+resummed with the vertex described under ``spinful_vertex_exchange``.  Two
+points need care:
+
+- When ``chi0q_init`` supplies the bubble of a spin-diagonal band, the product
+  of the up and down Green's functions that these slots need is not in the
+  file.  They stay zero, and the run logs a warning.  (``ring+ladder`` refuses
+  such a file.)
+- A Hamiltonian that mixes the spins is always computed in full, also when it
+  comes from ``trans_mod`` or ``green_init`` of a run without a spin index.
+
+Even then the array to use for the transverse susceptibility is ``chiq_pm``.
+For a band that conserves the spin the slots
+:math:`(\uparrow\downarrow,\uparrow\downarrow)` of ``chiq`` agree with it with
+the default ``spinful_vertex_exchange = true``, as long as the interaction has
+no ``PairLift``.  ``PairLift`` couples
+:math:`\uparrow\downarrow` pairs to :math:`\downarrow\uparrow` pairs; ``chiq``
+includes this coupling, the separate ladder that produces ``chiq_pm`` does
+not.
 
 Adding the ladder does not change the longitudinal answer.  On identical
 input the ``chiq`` of ``"ring"`` and of ``"ring+ladder"`` agree bit for bit;
@@ -432,7 +449,8 @@ all, not a choice of approximation for the longitudinal one.
       \chi^{\sigma\sigma'} ,\qquad \sigma,\sigma' = \pm 1 ,
 
    where :math:`\chi^{\sigma\sigma'}` are the spin-diagonal-pair slots -- and
-   not read off the spin-off-diagonal slots, which are empty.  Where the
+   not read off the spin-off-diagonal slots, which are empty when the
+   one-body term carries no spin index.  Where the
    symmetry holds this reproduces ``chiq_pm`` to floating-point round-off
    (measured on the fixture below: largest **absolute** elementwise difference
    :math:`2.2\times 10^{-16}`, against a peak :math:`\chi_{+-}` of
@@ -711,7 +729,11 @@ in the input TOML file. In this mode:
    (2) An imaginary part on any coefficient other than PairHop is refused
        (it was silently folded before; see issue #302 for complex
        Exchange).
-   (3) Spin-orbital archives written before this version (fingerprint
+   (3) Under ``calc_scheme = "general"`` the spin-flip pair slots of the RPA
+       ``chiq`` are computed also when the Hamiltonian does not mix the
+       spins; they were zero before (see :ref:`rpa_which_array`). The same
+       holds for a 9-column ``Transfer`` without spin-orbital mode.
+   (4) Spin-orbital archives written before this version (fingerprint
        version 1 or none) must be regenerated (which command writes which
        file: see :ref:`sc_so_archive_checks`).
 

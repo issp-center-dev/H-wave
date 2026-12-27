@@ -309,25 +309,31 @@ that has no effect under the current settings.
   Boolean (default value is ``true``)
 
   **Description :**
-  Spinful (``enable_spin_orbital``) calculations resum the susceptibility
-  with a single vertex tensor. Since version 2.0 that tensor is the
-  antisymmetrized bare particle-hole vertex: the direct (ring) wiring
-  plus the exchange wiring of the on-site interaction terms. The
-  exchange part is what corrects the spin-flip pair components of
-  :math:`\chi(q)` (in non-spin-orbital calculations the analogous
-  content is provided separately by ``calc_type = "ring+ladder"``);
-  without it those components are returned as the bare bubble at any
-  interaction strength, and, because spin is not conserved, the error
+  Under ``calc_scheme = "general"``, calculations whose one-body term is
+  declared with a spin index (``enable_spin_orbital``, or a ``Transfer``
+  file in the 9-column format), and calculations whose band mixes the
+  spins, resum the susceptibility with a single vertex tensor. Since
+  version 2.0 that tensor is the antisymmetrized bare particle-hole
+  vertex: the direct (ring) wiring plus the exchange wiring of the
+  on-site interaction terms. The exchange part is what corrects the
+  spin-flip pair components of :math:`\chi(q)` (when the one-body term
+  carries no spin index the analogous content is provided separately by
+  ``calc_type = "ring+ladder"``); without it those components miss the
+  exchange wiring (for ``CoulombIntra`` they stay at the bare bubble at
+  any interaction strength), and, when spin is not conserved, the error
   leaks into every component. The construction was verified against
-  exact diagonalization at first order in the coupling for
-  CoulombIntra, Exchange and PairLift, and reproduces the established
-  transverse (ring+ladder) series in the spin-conserving limit.
-  Setting ``spinful_vertex_exchange = false`` restores the previous
-  ring-only vertex (results produced before this fix): use it only to
-  reproduce old runs. The exchange wiring of OFF-site interaction
-  terms depends on both fermionic momenta and is not representable in
-  this resummation; it remains excluded (as it is in the
-  non-spin-orbital ladder).
+  exact diagonalization at first order in the coupling for CoulombIntra,
+  Exchange and PairLift, and reproduces the established transverse
+  (ring+ladder) series in the spin-conserving limit. Setting
+  ``spinful_vertex_exchange = false`` restores the previous ring-only
+  vertex (results produced before this fix): use it only to reproduce
+  old runs with a Hamiltonian that mixes the spins. When it does not mix
+  them, the spin-flip components are computed without the exchange
+  wiring (for ``CoulombIntra`` alone, the bare bubble); they do not
+  return to the zeros of older versions. The exchange wiring of OFF-site
+  interaction terms depends on both fermionic momenta and is not
+  representable in this resummation; it remains excluded (as it is in
+  the non-spin-orbital ladder).
 
 - ``orbital_site``
 
@@ -1589,6 +1595,10 @@ The keys ``chi0q_init``, ``trans_mod``, ``green_init`` and ``sigma_init`` (FLEX 
   general FLEX run on the same-site pair space
   (``chi_orbital_layout = "pairs"``) is refused; write it with
   ``[file.output] chi_full = true`` in that FLEX run.
+  The file of a spin-diagonal band does not contain what the spin-flip
+  pair slots of a ``general`` ``chiq`` need; a run whose one-body term is
+  declared with a spin index leaves them at zero and logs a warning
+  (:ref:`rpa_which_array`).
 
 - ``trans_mod``
 

@@ -262,7 +262,9 @@ Green 関数の T + Hartree + Fock です）と、<code class="docutils literal 
 ままで、<code class="docutils literal notranslate"><span class="pre">mode.enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>との併用はエラーです。各行にはエルミート
 共役の相手<span class="math notranslate nohighlight">\(T_{as,bt}(R) = T_{bt,as}(-R)^*\)</span>が必要で、相手が欠けている行や複素共役になっていない行は拒否されます。</p>
 <p>RPA は一体項を<span class="math notranslate nohighlight">\(2N_\text{orbital} \times 2N_\text{orbital}\)</span>のスピンブロック順で
-持ち、スピン構造を行列から判定します: スピン非依存なら spin-free（7 列ファイルと同じ結果）、
+持ち、スピン構造を行列から判定します: スピン非依存なら spin-free（7 列ファイルと同じ結果。
+ただし<code class="docutils literal notranslate"><span class="pre">general</span></code>の<code class="docutils literal notranslate"><span class="pre">chiq</span></code>ではスピン反転対のスロットも計算します。
+<a class="reference internal" href="../../../algorithm/rpa.html#rpa-which-array"><span class="std std-ref">どの配列がどのチャネルを保持するか</span></a>を参照）、
 スピン対角で非対称なら spin-diag、スピン非対角（<span class="math notranslate nohighlight">\(s \ne t\)</span>）成分があれば
 spinful です。<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>の判定は 7 列・スピン軌道モードと同じ規則で、
 軌道間ホッピングまたはスピン反転があれば general に昇格します。</p>

@@ -352,20 +352,35 @@ c^{\mathstrut}_{\delta\downarrow}\big)(\mathbf{q}) \Big\rangle\]</div>
 <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>では各々がスピンを担う対を添字とするため、対が
 スピン非対角となるスロットを常に持ちます。<code class="docutils literal notranslate"><span class="pre">&quot;reduced&quot;</span></code>は密度対の成分のみを
 格納するため、そのようなスロットはそもそも存在しません。</p>
-<p><strong>これらのスロットは横感受率ではなく、バブルがスピンフリーあるいはスピン
-対角なバブルの膨張で得られる限り計算されません。恒等的にゼロです。</strong> 膨張は
-同スピンのスロットしか作らないためです。これは<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を
-使わないすべての計算に加えて、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を使っていても一体
-ハミルトニアンがスピンフリーあるいはスピン対角と判定される計算にも当てはまり
-ます。決めているのは設定ではなく、検出されたスピン構造です。感受率配列の
-ゼロは計算結果として読めてしまいますが、ここでは不在を意味します。2軌道の
-オンサイト模型では、縦方向のスロットが<span class="math notranslate nohighlight">\(\max|\chi| = 1.53\)</span>に達する
-一方、対がスピン非対角なスロットはすべて厳密に<span class="math notranslate nohighlight">\(0\)</span>です。</p>
-<p>例外は<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>での真にスピンフルな計算です。
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を使い、かつハミルトニアンが実際にスピンを混ぜる場合、
-バブルは一般化軌道添字の上で直接構築されるため、これらのスロットは計算され、
-一般にゼロではありません。その場合でも、横感受率は<code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>が保持する
-ものであって、これらのスロットが保持するものではありません。</p>
+<p><strong>これらのスロットの中身は、一体項の与え方で決まります。</strong> 一体項の入力が
+スピンの添字を持たない場合、これらは <strong>計算されず、恒等的にゼロです</strong> 。
+バブルはスピンフリーあるいはスピン対角なバブルの膨張で得られ、同スピンの
+スロットしか作られません。<code class="docutils literal notranslate"><span class="pre">Extern</span></code>磁場、<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>、<code class="docutils literal notranslate"><span class="pre">green_init</span></code>が
+上下スピンを分裂させる場合も同じです。感受率配列のゼロは計算結果として
+読めてしまいますが、ここでは不在を意味します。2軌道のオンサイト模型では、
+縦方向のスロットが<span class="math notranslate nohighlight">\(\max|\chi| = 1.53\)</span>に達する一方、対がスピン非対角な
+スロットはすべて厳密に<span class="math notranslate nohighlight">\(0\)</span>です。</p>
+<p>一体項をスピンの添字付きで与えた場合（<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>、または
+スピンを区別する 9 列形式の<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>ファイル）は、ハミルトニアンが実際に
+スピンを混ぜるかどうかによらず、これらのスロットを計算します。このため
+<code class="docutils literal notranslate"><span class="pre">chiq</span></code>は、スピン軌道相互作用をゼロにする極限で連続です。（1.x と 2.0 の
+開発版では、ハミルトニアンがスピンフリーあるいはスピン対角と判定されると
+ゼロのままでした。）足し上げには<code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span></code>の項で説明する
+バーテックスを使います。次の2点に注意してください。</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>でスピン対角なバンドのバブルを与えた場合、これらのスロットに
+必要な上向きと下向きの Green 関数の積はファイルに含まれていません。スロットは
+ゼロのままとなり、警告が出力されます（<code class="docutils literal notranslate"><span class="pre">ring+ladder</span></code>ではこのファイルは拒否されます）。</p></li>
+<li><p>スピンを混ぜるハミルトニアンは、スピンの添字を持たない計算の<code class="docutils literal notranslate"><span class="pre">trans_mod</span></code>や
+<code class="docutils literal notranslate"><span class="pre">green_init</span></code>から来た場合も含めて、常に全成分を計算します。</p></li>
+</ul>
+<p>その場合でも、横感受率として使う配列は<code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>です。スピンを保存する
+バンドでは、<code class="docutils literal notranslate"><span class="pre">chiq</span></code>の<span class="math notranslate nohighlight">\((\uparrow\downarrow,\uparrow\downarrow)\)</span>の
+スロットは、既定の<code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span> <span class="pre">=</span> <span class="pre">true</span></code>のもとで、<code class="docutils literal notranslate"><span class="pre">PairLift</span></code>が
+ない限り<code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>と一致します。
+<code class="docutils literal notranslate"><span class="pre">PairLift</span></code>は<span class="math notranslate nohighlight">\(\uparrow\downarrow\)</span>の対と<span class="math notranslate nohighlight">\(\downarrow\uparrow\)</span>の対を
+結びます。<code class="docutils literal notranslate"><span class="pre">chiq</span></code>はこの結合を含みますが、<code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>を作る独立なラダーは
+含みません。</p>
 <p>ラダーを加えても縦方向の答えは変わりません。同一の入力に対して<code class="docutils literal notranslate"><span class="pre">&quot;ring&quot;</span></code>と
 <code class="docutils literal notranslate"><span class="pre">&quot;ring+ladder&quot;</span></code>の<code class="docutils literal notranslate"><span class="pre">chiq</span></code>はビット単位で一致し、<code class="docutils literal notranslate"><span class="pre">&quot;ring+ladder&quot;</span></code>が
 加えるのは別配列の<code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>です。したがって<code class="docutils literal notranslate"><span class="pre">calc_type</span></code>の選択は、
@@ -380,7 +395,8 @@ c^{\mathstrut}_{\delta\downarrow}\big)(\mathbf{q}) \Big\rangle\]</div>
 <span class="eqno">(7.28)<a class="headerlink" href="#equation-algorithm-rpa-17" title="Link to this equation">¶</a></span>\[\chi_{zz} = \frac{1}{4}\sum_{\sigma\sigma'}\sigma\sigma'\,
 \chi^{\sigma\sigma'} ,\qquad \sigma,\sigma' = \pm 1\]</div>
 <p>として作ります（<span class="math notranslate nohighlight">\(\chi^{\sigma\sigma'}\)</span>は対がスピン対角な
-スロット）。空であるスピン非対角スロットから読むのではありません。
+スロット）。スピン非対角スロットから読むのではありません（一体項が
+スピンの添字を持たない場合、それらは空です）。
 対称性が成り立つ範囲では、これは<code class="docutils literal notranslate"><span class="pre">chiq_pm</span></code>を浮動小数点の丸め誤差の範囲で
 再現するため（下記の入力での実測：要素ごとの <strong>絶対</strong> 差の最大が
 <span class="math notranslate nohighlight">\(2.2\times 10^{-16}\)</span>、これに対し<span class="math notranslate nohighlight">\(\chi_{+-}\)</span>のピークは
@@ -626,6 +642,10 @@ FLEX がスピン軌道モードに対応するのは<code class="docutils liter
 SO RPA、SO FLEX、SO hwave_sc の結果が変わります。</p></li>
 <li><p>PairHop 以外の係数に虚部があると拒否されます（以前は虚部が黙って畳み込まれて
 いました。複素 Exchange は issue #302 を参照）。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>の RPA の<code class="docutils literal notranslate"><span class="pre">chiq</span></code>では、ハミルトニアンが
+スピンを混ぜない場合もスピン反転対のスロットを計算します。以前はゼロでした
+（<a class="reference internal" href="#rpa-which-array"><span class="std std-ref">どの配列がどのチャネルを保持するか</span></a>を参照）。スピン軌道モードを使わない 9 列形式の
+<code class="docutils literal notranslate"><span class="pre">Transfer</span></code>でも同じです。</p></li>
 <li><p>このバージョンより前に書かれたスピン軌道のアーカイブ（fingerprint version 1
 またはなし）は作り直す必要があります（どのコマンドがどのファイルを書くかは
 <a class="reference internal" href="../rpa/tutorial/sc-index.html#sc-so-archive-checks"><span class="std std-ref">アーカイブの検査: 同一の状態点でのみ再利用</span></a>を参照）。</p></li>

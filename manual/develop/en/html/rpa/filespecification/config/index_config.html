@@ -341,25 +341,31 @@ bubbles instead of reusing the files.</p>
 <p><strong>Type :</strong>
 Boolean (default value is <code class="docutils literal notranslate"><span class="pre">true</span></code>)</p>
 <p><strong>Description :</strong>
-Spinful (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>) calculations resum the susceptibility
-with a single vertex tensor. Since version 2.0 that tensor is the
-antisymmetrized bare particle-hole vertex: the direct (ring) wiring
-plus the exchange wiring of the on-site interaction terms. The
-exchange part is what corrects the spin-flip pair components of
-<span class="math notranslate nohighlight">\(\chi(q)\)</span> (in non-spin-orbital calculations the analogous
-content is provided separately by <code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">&quot;ring+ladder&quot;</span></code>);
-without it those components are returned as the bare bubble at any
-interaction strength, and, because spin is not conserved, the error
+Under <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;general&quot;</span></code>, calculations whose one-body term is
+declared with a spin index (<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>, or a <code class="docutils literal notranslate"><span class="pre">Transfer</span></code>
+file in the 9-column format), and calculations whose band mixes the
+spins, resum the susceptibility with a single vertex tensor. Since
+version 2.0 that tensor is the antisymmetrized bare particle-hole
+vertex: the direct (ring) wiring plus the exchange wiring of the
+on-site interaction terms. The exchange part is what corrects the
+spin-flip pair components of <span class="math notranslate nohighlight">\(\chi(q)\)</span> (when the one-body term
+carries no spin index the analogous content is provided separately by
+<code class="docutils literal notranslate"><span class="pre">calc_type</span> <span class="pre">=</span> <span class="pre">&quot;ring+ladder&quot;</span></code>); without it those components miss the
+exchange wiring (for <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code> they stay at the bare bubble at
+any interaction strength), and, when spin is not conserved, the error
 leaks into every component. The construction was verified against
-exact diagonalization at first order in the coupling for
-CoulombIntra, Exchange and PairLift, and reproduces the established
-transverse (ring+ladder) series in the spin-conserving limit.
-Setting <code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span> <span class="pre">=</span> <span class="pre">false</span></code> restores the previous
-ring-only vertex (results produced before this fix): use it only to
-reproduce old runs. The exchange wiring of OFF-site interaction
-terms depends on both fermionic momenta and is not representable in
-this resummation; it remains excluded (as it is in the
-non-spin-orbital ladder).</p>
+exact diagonalization at first order in the coupling for CoulombIntra,
+Exchange and PairLift, and reproduces the established transverse
+(ring+ladder) series in the spin-conserving limit. Setting
+<code class="docutils literal notranslate"><span class="pre">spinful_vertex_exchange</span> <span class="pre">=</span> <span class="pre">false</span></code> restores the previous ring-only
+vertex (results produced before this fix): use it only to reproduce
+old runs with a Hamiltonian that mixes the spins. When it does not mix
+them, the spin-flip components are computed without the exchange
+wiring (for <code class="docutils literal notranslate"><span class="pre">CoulombIntra</span></code> alone, the bare bubble); they do not
+return to the zeros of older versions. The exchange wiring of OFF-site
+interaction terms depends on both fermionic momenta and is not
+representable in this resummation; it remains excluded (as it is in
+the non-spin-orbital ladder).</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">orbital_site</span></code></p>
 <p><strong>Type :</strong>
@@ -1507,7 +1513,11 @@ The input file is in NumPy binary format that corresponds to the output format o
 <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> in <code class="docutils literal notranslate"><span class="pre">file.output</span></code> section. A compact <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> written by a
 general FLEX run on the same-site pair space
 (<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>) is refused; write it with
-<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> in that FLEX run.</p>
+<code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> in that FLEX run.
+The file of a spin-diagonal band does not contain what the spin-flip
+pair slots of a <code class="docutils literal notranslate"><span class="pre">general</span></code> <code class="docutils literal notranslate"><span class="pre">chiq</span></code> need; a run whose one-body term is
+declared with a spin index leaves them at zero and logs a warning
+(<a class="reference internal" href="../../../algorithm/rpa.html#rpa-which-array"><span class="std std-ref">Which array holds which channel</span></a>).</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">trans_mod</span></code></p>
 <p><strong>Type :</strong>
