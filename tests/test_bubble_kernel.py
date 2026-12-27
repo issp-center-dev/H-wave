@@ -983,6 +983,27 @@ class TestBubbleOldVsNewBondStatic(unittest.TestCase):
                         block = got[:, i * p:(i + 1) * p, j * p:(j + 1) * p]
                         np.testing.assert_allclose(block, full[nt // 2], rtol=0, atol=1e-13)
 
+    def test_tail_that_varies_in_frequency_is_refused(self):
+        """#345: the sum reads one slice of the tail, so a tail with another
+        slice would silently give another result than the full transform."""
+        from tests.test_bond_channels import _nn_square_2orb
+        view = _bond_view(_nn_square_2orb(), np.eye(3), norb=2)
+        rng = np.random.default_rng(7)
+        size = (1, 14, 12, 2, 2)
+        g = rng.normal(size=size) + 1j * rng.normal(size=size)
+        first_zero = np.zeros(size, dtype=complex)
+        first_zero[0, 1:] = 0.1 * g[0, 0]
+        one_other = np.array(np.broadcast_to(0.1 * g[:, :1], size))
+        one_other[0, 13, 5, 1, 0] += 1e-3
+        for name, tail in (("first zero", first_zero), ("last differs", one_other)):
+            for chunk in (3, 14):
+                with self.subTest(name, chunk=chunk), \
+                        mock.patch.object(bubble_mod, "STATIC_BUBBLE_MIN_CHUNK", chunk), \
+                        mock.patch.object(bubble_mod, "STATIC_BUBBLE_CHUNK_BYTES", 1), \
+                        self.assertRaisesRegex(ValueError, "constant along the frequency"):
+                    bubble_mod.bond_bubble_static(g, tail, 3.0, view,
+                                                  spatial_shape=(3, 2, 2))
+
     def test_static_frequency_chunks_match_dynamic_center(self):
         """#345: the frequency sum in chunks of any length, the last one
         partial or not, equals the central slice of the full transform."""

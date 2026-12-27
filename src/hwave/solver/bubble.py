@@ -1154,6 +1154,20 @@ def _constant_tail_weights(nmat, start, stop, xp):
     return (1.0 + 1j / xp.tan(half)) / nmat
 
 
+def _validate_constant_tail(green0_tail, nmat, nvol, nd):
+    """Refuse a tail that varies along the frequency axis, which
+    ``_assemble_bond_static`` would read as constant. Compared in chunks, so
+    that no temporary has the size of the tail."""
+    xp = _bk.array_module_of(green0_tail)
+    chunk = static_bubble_chunk(nmat, nvol, nd * nd)
+    for start in range(0, nmat, chunk):
+        if bool(xp.any(green0_tail[0, start:start + chunk] != green0_tail[0, 0])):
+            raise ValueError(
+                "bubble kernel: bond_bubble_static requires a green0_tail that "
+                "is constant along the frequency axis (as green.build_green "
+                "makes it)")
+
+
 def _assemble_bond_static(green_kw, green0_tail, beta, bond_set_validated,
                           spatial_shape, workers):
     """Sum over the fermionic frequencies, a chunk at a time, once per shift
@@ -1175,8 +1189,8 @@ def _assemble_bond_static(green_kw, green0_tail, beta, bond_set_validated,
     nD = npair * n_channels
     groups = _pairs_by_shift(delta_r, delta_r)
 
-    # Only slice 0 of the tail is read: it is constant in frequency (the
-    # contract of bond_bubble_static).
+    # Only slice 0 of the tail is read: it is constant in frequency (checked
+    # by bond_bubble_static).
     tail = None
     if green0_tail is not None and bool(xp.any(green0_tail[0, 0] != 0)):
         tail = green0_tail[0, 0]
@@ -1337,8 +1351,8 @@ def bond_bubble_static(green_kw, green0_tail, beta, bond_set, *,
         The paired tau-space tail add-back, or None to disable the tail
         correction. Same pairing-provenance caveat as :func:`dense_bubble`.
         It must be constant along the frequency axis, as
-        ``green.build_green`` makes it: only its first slice is read, and the
-        other slices are not checked.
+        ``green.build_green`` makes it: the frequency sum uses one slice for
+        all, and a tail that varies is refused.
     beta : float
         Inverse temperature; must be > 0.
     bond_set : BondSetView-like
@@ -1374,7 +1388,8 @@ def bond_bubble_static(green_kw, green0_tail, beta, bond_set, *,
         ``nmat`` must be even (unlike the plain dense path): the static
         ``Omega=0`` slice is identified by ``nmat // 2``, which assumes
         the even centered Matsubara grid (see
-        :func:`_validate_even_nmat_for_bond`).
+        :func:`_validate_even_nmat_for_bond`). Also when ``green0_tail``
+        varies along the frequency axis.
     """
     (green_kw, green0_tail, beta, nblock, nmat, nvol, nd, spatial_shape
      ) = _validate_dense_inputs(green_kw, green0_tail, beta, spatial_shape,
@@ -1387,6 +1402,8 @@ def bond_bubble_static(green_kw, green0_tail, beta, bond_set, *,
             "nblock={}".format(nblock))
     _validate_even_nmat_for_bond(nmat)
     bond_set_validated = _validate_bond_set(bond_set)
+    if green0_tail is not None:
+        _validate_constant_tail(green0_tail, nmat, nvol, nd)
 
     return _assemble_bond_static(green_kw, green0_tail, beta,
                                  bond_set_validated, spatial_shape, workers)

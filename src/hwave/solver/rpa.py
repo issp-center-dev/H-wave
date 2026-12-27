@@ -6377,11 +6377,13 @@ class RPA:
             device.
         ``green_bytes = 1.25 * 4 * g``
             building the Green function (CPU only).
-        ``bubble_bytes = 1.25 * bubble + held_bytes``
+        ``bubble_bytes = 1.25 * bubble + sc_bytes + held_bytes``
             the static bond bubble. CPU: the result (``U``) and the workspace
             (``bubble.static_bond_workspace_bytes``). Device backend: the
-            result copied to the host (``U``).
-        ``peak_solve = 1.25 * (5 + K_solve) * U + held_bytes``
+            result copied to the host (``U``). ``sc_bytes`` are the spin and
+            charge matrices in q of the ring part (``32 * nvol * norb**4``),
+            held in this phase and the next.
+        ``peak_solve = 1.25 * (5 + K_solve) * U + sc_bytes + held_bytes``
             the dressing, on the host with either backend; ``K_solve = 2`` LU
             allowance.
         ``restore_bytes = 1.25 * out + held_bytes + 2 * g``
@@ -6393,8 +6395,8 @@ class RPA:
         ``longitudinal_bond_memory_cap_gb`` in BINARY GiB. Not counted: the
         workspaces of the plain RPA itself (building ``chi0q``, solving for
         ``chiq``), which are needed without the gate as well and can exceed
-        this peak, and the interaction tensors in q, whose size does not
-        depend on ``Nmat``.
+        this peak, and its eigenvalues, eigenvectors and vertex in q, whose
+        size does not depend on ``Nmat``.
 
         Warns when the two dense solves exceed about ``2 * nvol * ND**3 =
         1e12`` operations. Returns the estimate families (bytes; a phase the
@@ -6419,19 +6421,21 @@ class RPA:
         # chiq carries two spin values per index: 2**4 times chi0q (the gate
         # requires a spin-free system)
         chi_bytes = itemsize * nf * nvol * P * P
+        sc_bytes = 2 * itemsize * nvol * P * P
         if gpu_active:
             held_bytes = 17 * chi_bytes
             green_bytes = 0
-            bubble_bytes = 1.25 * U + held_bytes
+            bubble_bytes = 1.25 * U + sc_bytes + held_bytes
             restore_bytes = (1.25 * 2 * (U + itemsize * nvol * P * P)
                              + held_bytes + 2 * g)
         else:
             held_bytes = 2 * g + 33 * chi_bytes
             green_bytes = 1.25 * 4 * g
             bubble_bytes = 1.25 * (
-                U + bubble.static_bond_workspace_bytes(nmat, nvol, P)) + held_bytes
+                U + bubble.static_bond_workspace_bytes(nmat, nvol, P)) + (
+                    sc_bytes + held_bytes)
             restore_bytes = 0
-        peak_solve = 1.25 * (5 + K_solve) * U + held_bytes
+        peak_solve = 1.25 * (5 + K_solve) * U + sc_bytes + held_bytes
         chi_text = "chi0q and the ring chiq at {} kept frequencies".format(nf)
         green_text = ("the Green function and its tail at all {} Matsubara "
                       "frequencies".format(nmat))
@@ -6471,7 +6475,7 @@ class RPA:
                 "peak host memory {:.3f} GiB exceeds "
                 "longitudinal_bond_memory_cap_gb = {:.3f} GiB (B = {} "
                 "channels {}, ND = B*norb**2 = {}, nvol = {}, Nmat = {}). The "
-                "peak is reached while {}. Estimate of each phase: {}. "
+                "largest estimated phase is {}. Estimate of each phase: {}. "
                 "{} {:.3f} GiB held by the plain RPA: {}. The ring "
                 "calculation itself is not in this estimate and can need "
                 "more. Reduce the k mesh or Nmat, keep fewer frequencies of "

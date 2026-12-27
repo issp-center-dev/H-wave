@@ -467,11 +467,12 @@ that has no effect under the current settings.
   at the frequencies kept by ``matsubara_frequency``, and the Green function
   and its tail at all ``Nmat`` frequencies. On the CPU the Green function and
   a second ``chi0q``, with the spin indices, are held during the bond
-  calculation; with ``gpu = true`` the Green function counts only at the end of the run, when
-  it is copied back to the host. The workspaces of the ring calculation
-  itself are not counted and can need more memory.
-  With all frequencies kept, a two-orbital model on a 64 x 64 mesh exceeds
-  the default cap at ``Nmat = 256`` on the CPU and at ``Nmat = 512`` on a GPU.
+  calculation; with ``gpu = true`` the Green function counts only at the end
+  of the run, when it is copied back to the host. The workspaces of the ring
+  calculation itself are not counted and can need more memory.
+  With all frequencies kept, a two-orbital model with five bond channels on a
+  64 x 64 mesh exceeds the default cap at ``Nmat = 256`` on the CPU and at
+  ``Nmat = 512`` on a GPU; with more channels it does so at a smaller ``Nmat``.
   If only the static susceptibility is needed, ``matsubara_frequency =
   "center"`` keeps one frequency of ``chi0q`` and ``chiq`` and removes most of
   this memory; the ``longitudinal_bond_*`` results do not depend on it.

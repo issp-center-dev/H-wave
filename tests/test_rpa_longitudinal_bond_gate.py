@@ -386,15 +386,17 @@ class TestGatePreflight(unittest.TestCase):
         # held in both phases: the Green function and its tail, chi0q, its copy
         # with the spin indices (16 times as large) and the ring chiq
         held = 16 * nvol * nmat * (2 * P + 33 * P ** 2)
-        self.assertEqual(est["held_bytes"], held)
-        self.assertAlmostEqual(est["peak_solve"], 1.25 * (5 + 2) * U + held)
+        sc = 2 * 16 * nvol * P ** 2         # the spin and charge matrices in q
         # building the Green function; then the bubble (nmat fits one chunk)
-        self.assertAlmostEqual(est["green_bytes"], 1.25 * 16 * nvol * 4 * P * nmat)
+        green = 1.25 * 16 * nvol * 4 * P * nmat
         pair = 16 * nvol * (ND ** 2 + 5 * nmat * P + 4 * P ** 2 + 8 * P)
-        self.assertAlmostEqual(est["bubble_bytes"], 1.25 * pair + held)
+        solve = 1.25 * (5 + 2) * U + sc + held
+        self.assertAlmostEqual(est["peak"], max(green, 1.25 * pair + sc + held, solve))
+        self.assertEqual(est["held_bytes"], held)
+        self.assertAlmostEqual(est["peak_solve"], solve)
+        self.assertAlmostEqual(est["green_bytes"], green)
+        self.assertAlmostEqual(est["bubble_bytes"], 1.25 * pair + sc + held)
         self.assertEqual(est["restore_bytes"], 0)
-        self.assertAlmostEqual(est["peak"], max(
-            est["green_bytes"], est["bubble_bytes"], est["peak_solve"]))
         self.assertEqual(est["cap_bytes"], 1e6 * 1024 ** 3)
 
     def test_estimate_above_the_chunk_length(self):
@@ -415,12 +417,17 @@ class TestGatePreflight(unittest.TestCase):
                 topo, _ = s._validate_longitudinal_bond_prereqs()
                 est = s._longitudinal_bond_resource_preflight(topo, gpu_active=False)
                 nvol, P, ND = s.lattice.nvol, s.norb ** 2, est["ND"]
-                self.assertEqual(est["nf"], nf)
                 chi = 16 * nvol * nf * P ** 2
                 held = 2 * 16 * nvol * nmat * P + 33 * chi
+                sc = 2 * 16 * nvol * P ** 2
+                bubble_bytes = sc + held + 1.25 * 16 * nvol * (
+                    ND ** 2 + 5 * chunk * P + 4 * P ** 2 + 8 * P)
+                self.assertAlmostEqual(est["peak"], max(
+                    1.25 * 16 * nvol * 4 * P * nmat, bubble_bytes,
+                    1.25 * 7 * 16 * nvol * ND ** 2 + sc + held))
+                self.assertEqual(est["nf"], nf)
                 self.assertEqual(est["held_bytes"], held)
-                self.assertAlmostEqual(est["bubble_bytes"], held + 1.25 * 16 * nvol * (
-                    ND ** 2 + 5 * chunk * P + 4 * P ** 2 + 8 * P))
+                self.assertAlmostEqual(est["bubble_bytes"], bubble_bytes)
                 # on a device the Green function and the copy of chi0q with
                 # the spin indices are not in host memory
                 dev = s._longitudinal_bond_resource_preflight(topo, gpu_active=True)
@@ -457,14 +464,14 @@ class TestGatePreflight(unittest.TestCase):
                 nvol, P, nmat, U = s.lattice.nvol, s.norb ** 2, s.nmat, est["U"]
                 held = 17 * 16 * nvol * est["nf"] * P ** 2
                 green = 16 * nvol * nmat * P
+                sc = 2 * 16 * nvol * P ** 2
+                restore = held + 2 * green + 1.25 * 2 * (U + 16 * nvol * P ** 2)
+                self.assertAlmostEqual(est["peak"], restore)
                 self.assertEqual(est["held_bytes"], held)
                 self.assertEqual(est["green_bytes"], 0)
-                self.assertAlmostEqual(est["bubble_bytes"], 1.25 * U + held)
-                self.assertAlmostEqual(est["peak_solve"], 1.25 * 7 * U + held)
-                self.assertAlmostEqual(
-                    est["restore_bytes"],
-                    held + 2 * green + 1.25 * 2 * (U + 16 * nvol * P ** 2))
-                self.assertAlmostEqual(est["peak"], est["restore_bytes"])
+                self.assertAlmostEqual(est["bubble_bytes"], 1.25 * U + sc + held)
+                self.assertAlmostEqual(est["peak_solve"], 1.25 * 7 * U + sc + held)
+                self.assertAlmostEqual(est["restore_bytes"], restore)
                 self.assertIn("copying the Green", est["phase"])
 
     def test_cap_boundary(self):
@@ -486,7 +493,7 @@ class TestGatePreflight(unittest.TestCase):
                 with self.assertRaises(ValueError) as cm:
                     self._preflight(gpu, nmat, kept, cap=gib * (1 - 1e-9))
                 msg = str(cm.exception)
-                self.assertIn("The peak is reached while " + phase, msg)
+                self.assertIn("The largest estimated phase is " + phase, msg)
                 self.assertIn("ring calculation itself is not in this estimate", msg)
                 held = msg.split("held by the plain RPA: ")[1].split(". ")[0]
                 self.assertIn("chi0q and the ring chiq at", held)
@@ -519,11 +526,11 @@ class TestGatePreflight(unittest.TestCase):
         s.use_gpu = True
         host = s._longitudinal_bond_resource_preflight(topo, gpu_active=False)
         device = s._longitudinal_bond_resource_preflight(topo, gpu_active=True)
-        U = host["U"]
+        U, sc = host["U"], 2 * 16 * host["nvol"] * s.norb ** 4
         # the dressing runs on the host with either backend
         for est in (host, device):
             self.assertAlmostEqual(est["peak_solve"] - est["held_bytes"],
-                                   1.25 * (5 + 2) * U)
+                                   1.25 * (5 + 2) * U + sc)
         self.assertNotEqual(host, device)
         self.assertEqual(s._longitudinal_bond_resource_preflight(topo),
                          device)                         # falls back to use_gpu
