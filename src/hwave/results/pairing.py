@@ -98,8 +98,8 @@ LEGACY_LEADING_NOTE = ("the file records no leading eigenvalue; the value line i
                        "other parity")
 #: the note of a gap whose power iteration did not converge
 #: (``eigenvalue_selection = "iteration"``, and every static gap.dat run)
-LAST_ITERATE_NOTE = ("eigen_converged = false: the gap is the last iterate, not an "
-                     "eigenvector")
+LAST_ITERATE_NOTE = ("eigen_converged = false: the gap of the power iteration is not "
+                     "certified as an eigenvector of the requested channel")
 #: the note of a dynamic gap whose eigenvalue solve gave no certified leader
 #: (``eigenvalue_selection = "not-converged"``) or whose selection is not
 #: recorded (an older archive)
@@ -843,8 +843,8 @@ class PairingGap:
     converged : bool or None
         ``eigen_converged`` of the archive (spin-orbital static, dynamic)
         or, for ``gap.dat``, of the run's eigenvalue file; None when unknown.
-        When false the gap is not an eigenvector: the last iterate of a
-        power iteration, or (dynamic eigenvalue solver) a vector without a
+        When false the gap is not certified as an eigenvector of the channel:
+        that of a power iteration without an eigenvalue, or (dynamic eigenvalue solver) a vector without a
         certified channel leader (note in ``meta["notes"]``).
     spin_weights : Mapping or None
         Spin-orbital runs: the weights ``psi``, ``dx``, ``dy``, ``dz`` of

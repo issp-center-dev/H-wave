@@ -865,7 +865,7 @@ contract.
   whether another mode of the same symmetry has a larger real part. It is
   not perturbed (a perturbation would leave the lattice-symmetry sector of
   ``init_gap``); the run reports ``NaN`` with ``eigen_converged = false``
-  and the WARNING "the initial gap is an eigenvector of the kernel
+  and the WARNING "the iteration seed is an eigenvector of the kernel
   (lambda = ...); the power iteration cannot search its symmetry sector".
   Use ``solver_mode = "eigenvalue"`` or a different ``init_gap`` (one that
   mixes several modes of the symmetry, e.g. ``"random"``, or a form factor
@@ -905,9 +905,10 @@ contract.
   value was reported, and a comment line in ``eigenvalue.dat`` repeats it.
   With ``solver_mode = "iteration"`` the gap written with a ``NaN`` is the
   last iterate, **not a converged eigenvector** of the requested channel. If
-  no iteration ran, it is the initial gap: either because ``max_iter = 0``,
-  or because the initial gap is itself an eigenvector (see above; it is then
-  a mode of its symmetry sector, not necessarily the leading one). In a
+  no iteration ran, it is the initial gap: either because ``max_iter = 0``
+  (refused by the dynamic and the spin-orbital bond-resolved solvers), or
+  because the initial gap is itself an eigenvector (see above; it is then a
+  mode of its symmetry sector, not necessarily the leading one). In a
   static ``"both"`` run the gap is that of the eigenvalue analysis when the
   analysis succeeds, whatever the iteration did, and the iteration's (its
   converged gap, last iterate or initial gap) when the analysis fails. When ``max_iter`` ran out while the iterate was still

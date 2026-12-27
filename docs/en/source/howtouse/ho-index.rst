@@ -285,6 +285,10 @@ Basic usage
     (``UnsupportedLayoutError``), while the outputs of the solver itself stay
     readable. For a spin-orbital run it reads the last one, as ``hwave_sc``
     does, and reports the others in ``run.meta["ignored_keys"]``.
+    Earlier versions of ``hwave_sc`` ignored, outside spin-orbital mode, an
+    ``[eliashberg]`` key not in lower case, while ``hwave.results`` now applies
+    it (to the output names and ``frequency``, for example): correct such a key
+    in the TOML file before opening a run made by an earlier version.
 
   **Finding runs and listing their outputs.** In this example a sweep has one
   directory per parameter point, here two copies of ``tests/uhfk/CoulombIntra``

@@ -18,7 +18,16 @@ def _unconverged_iteration_cause(info, n_iter):
     static and dynamic entries; ``info`` is ``_solve_leading``'s."""
     if info.get("two_cycle"):
         return "sign-alternating two-cycle: negative dominant eigenvalue"
+    if info.get("eigenvalue_kind") == "annihilated":
+        return "after {} steps the iterate is annihilated by the kernel".format(n_iter)
     return "after {} steps".format(n_iter)
+
+
+def _last_iterate_text(info):
+    """The gap of a power iteration without an eigenvalue, for the same
+    warnings (a vector the kernel annihilates is an eigenvector, of 0)."""
+    return ("the last iterate" if info.get("eigenvalue_kind") == "annihilated"
+            else "the last iterate, NOT an eigenvector")
 
 
 def _no_step_ran(info):
@@ -91,6 +100,16 @@ def _shifted_eigenvalue_note(solver_mode, spectral_shift, converged, n_iter,
                 _seed_mode_text(info, kernel_label, seed), flag,
                 "is that of the eigenvalue analysis" if gap_from_eigen
                 else "with it is " + seed))
+    if not converged and info.get("eigenvalue_kind") == "annihilated":
+        return (
+            "solver_mode='{}' with {}: the power iteration settled after {} "
+            "steps{} on a vector annihilated by the {} (K v = 0), which is not "
+            "a pairing mode. {} = false: NO eigenvalue is reported (the value "
+            "below is NaN, NOT an eigenvalue) and the gap written {}. Use "
+            "solver_mode=\"eigenvalue\" or another init_gap.".format(
+                solver_mode, shift_txt, n_iter, where, kernel_label, flag,
+                "is that of the eigenvalue analysis" if gap_from_eigen
+                else "with it is that vector"))
     if not converged:
         if info.get("two_cycle"):
             why = ("the iterate settled into a sign-alternating two-cycle "

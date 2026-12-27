@@ -1185,13 +1185,19 @@ def _unconverged_advice(solver_mode, eigenvalue_method, max_iter=None):
     """What to change after a run that found no eigenvalue, as the end of a
     log message. ``spectral_shift`` is refused with a shift-invert method, so
     it is not suggested there, nor for an iteration that was allowed no step
-    (``max_iter = 0``)."""
-    if (str(solver_mode).lower() == "iteration" and max_iter is not None
-            and max_iter <= 0):
-        return ("Raise [eliashberg] max_iter, or use solver_mode = "
-                "\"eigenvalue\"")
-    if (str(solver_mode).lower() != "iteration"
-            and str(eigenvalue_method).lower().startswith("shift-invert")):
+    (``max_iter = 0``). ``max_iter`` is the raw entry of the input: a value
+    that is not a number is ignored, so the advice never raises."""
+    if str(solver_mode).lower() == "iteration":
+        try:
+            no_step = float(max_iter) <= 0
+        except (TypeError, ValueError):
+            no_step = False
+        if no_step:
+            return ("Raise [eliashberg] max_iter, or use solver_mode = "
+                    "\"eigenvalue\" or another init_gap")
+        return ("Use [eliashberg] solver_mode = \"eigenvalue\", "
+                "spectral_shift = \"auto\" or another init_gap")
+    if str(eigenvalue_method).lower().startswith("shift-invert"):
         return ("Raise [eliashberg] num_eigenvalues, or use "
                 "eigenvalue_method = \"arnoldi\"")
     return ("Use [eliashberg] solver_mode = \"eigenvalue\" or "

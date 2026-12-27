@@ -91,6 +91,7 @@ from hwave.solver.eliashberg.input_keys import (
 )
 from hwave.solver.eliashberg.output import (
     _save_results,
+    _last_iterate_text,
     _no_step_ran,
     _seed_mode_text,
     _shifted_eigenvalue_note,
@@ -1117,7 +1118,7 @@ def _iteration_leg(run):
                 _unconverged_iteration_cause(run.iteration_info, run.n_iter), flag,
                 "the gap of the eigenvalue analysis (the last iterate only if "
                 "that analysis fails)" if both
-                else "the last iterate, NOT an eigenvector")
+                else _last_iterate_text(run.iteration_info))
         if run.spin_orbital_mode and not _so_is_antisymmetric(run.sigma_result):
             raise ValueError(
                 "[mode] enable_spin_orbital = true: the power iteration "

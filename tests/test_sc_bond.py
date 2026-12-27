@@ -2167,6 +2167,26 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
                 self.assertNotIn("max_iter", note)
                 self.assertFalse([m for m in warnings if "max_iter" in m])
 
+    def test_command_with_an_eigenvector_seed(self):
+        """Exit status 3 with an advice that applies, not a TypeError after
+        the outputs, whatever the unused ``max_iter`` entry is."""
+        ci = os.path.join(self.tmp_path, "ci.dat")
+        _write_w90(ci, 1, _nn_entries(0.5))
+        for max_iter in ("0", "50", 50):
+            with self.subTest(max_iter=max_iter):
+                d = os.path.join(self.tmp_path, "cmd_{!r}".format(max_iter))
+                inp = _base_input(d, coulomb_inter=ci, solver_mode="iteration",
+                                  init_gap="d_x2y2", max_iter=max_iter)
+                inp["mode"]["param"]["CellShape"] = [2, 2, 1]
+                with mock.patch("tomli.load", return_value=inp), \
+                        mock.patch("sys.argv", ["hwave_sc", "-q", ci]), \
+                        self.assertLogs(sc_static.logger, "ERROR") as log, \
+                        self.assertRaises(SystemExit) as cm:
+                    sc.main()
+                self.assertEqual(cm.exception.code, sc.EXIT_EIGEN_NOT_CONVERGED)
+                self.assertIn("another init_gap", log.output[-1])
+                self.assertTrue(os.path.exists(os.path.join(d, "eigenvalue.dat")))
+
     def test_both_mode_gap_when_the_analysis_fails(self):
         """The iteration's gap is written then, and the note says which."""
         real = sc_static._channel_eigenpairs

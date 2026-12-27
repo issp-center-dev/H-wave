@@ -2650,7 +2650,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     from scipy.sparse.linalg import LinearOperator
     from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
     from hwave.solver.eliashberg.output import (
-        _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
+        _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
         _unconverged_iteration_cause)
     from hwave.solver.eliashberg.eigen import _resolve_spectral_shift, _solve_leading
 
@@ -3241,10 +3241,11 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         logger.warning(
             "%s: the power iteration did not converge (%s); the leading "
             "eigenvalue is reported as NaN with eigen_converged = false and "
-            "the returned gap is the last iterate, not an eigenvector. Use "
+            "the returned gap is %s. Use "
             "solver_mode = \"eigenvalue\" or spectral_shift = \"auto\".",
             logger_label,
-            _unconverged_iteration_cause(iter_record, iter_record.get("n_iter")))
+            _unconverged_iteration_cause(iter_record, iter_record.get("n_iter")),
+            _last_iterate_text(iter_record))
     else:
         logger.info("%s leading eigenvalue lambda = %.6f", logger_label, lam)
     if info_out is not None:

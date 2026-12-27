@@ -272,7 +272,7 @@ class TestSeedOnAnEigenvector(unittest.TestCase):
         self.assertFalse(info["converged"])
         self.assertEqual(info["eigenvalue_kind"], "seed-annihilated")
         msg = " ".join(r.message for r in records)
-        self.assertIn("initial gap is annihilated", msg)
+        self.assertIn("iteration seed is annihilated", msg)
         self.assertIn('solver_mode="eigenvalue"', msg)
 
     def test_kernel_that_annihilates_everything_is_not_converged(self):
@@ -593,7 +593,16 @@ class TestCliExitStatus(unittest.TestCase):
                  "spectral_shift", "num_eigenvalues"),
                 # no step was taken, so there is no shift to blame
                 ("solver_mode = \"iteration\"\nmax_iter = 0\n",
-                 "Raise [eliashberg] max_iter", "spectral_shift")):
+                 "Raise [eliashberg] max_iter", "spectral_shift"),
+                # the raw entry: a quoted number, or no number at all
+                ("solver_mode = \"iteration\"\nmax_iter = \"0\"\n",
+                 "Raise [eliashberg] max_iter", "spectral_shift"),
+                ("solver_mode = \"iteration\"\nmax_iter = \"50\"\n",
+                 "another init_gap", "Raise"),
+                ("solver_mode = \"iteration\"\nmax_iter = [1]\n",
+                 "another init_gap", "Raise"),
+                # the initial gap is the iteration's only
+                ("", "solver_mode", "init_gap")):
             with self.subTest(lines=lines), \
                     self.assertLogs(sc_static.logger, "ERROR") as log:
                 self.assertEqual(
@@ -640,7 +649,7 @@ class TestZeroIterations(unittest.TestCase):
                     3, "iteration", max_iter=0, spectral_shift="auto",
                     init_vec=np.array(vec, dtype=complex))
             text, = [m for m in log.output if "ower iteration" in m]
-            self.assertIn("the initial gap is an eigenvector" if seeded
+            self.assertIn("the iteration seed is an eigenvector" if seeded
                           else "No power iteration ran (max_iter = 0)", text)
             for word in ("eigen_converged", "sigma", "after 0", "spectral_shift"):
                 self.assertNotIn(word, text)

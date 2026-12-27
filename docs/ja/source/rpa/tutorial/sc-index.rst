@@ -802,7 +802,7 @@ Arnoldi固有値解析は複数の固有値を検出します。
   そのモードを離れられず、同じ対称性の別のモードがより大きな実部を持つかを判定
   できません。初期値は摂動しません（摂動は\ ``init_gap``\ の格子対称性セクターを
   外れてしまうため）。実行は\ ``NaN``\ と\ ``eigen_converged = false``\ 、および
-  WARNING「the initial gap is an eigenvector of the kernel (lambda = ...); the
+  WARNING「the iteration seed is an eigenvector of the kernel (lambda = ...); the
   power iteration cannot search its symmetry sector」を報告します。
   ``solver_mode = "eigenvalue"``\ を使うか、別の\ ``init_gap``\ （その対称性の複数の
   モードを含むもの、例えば\ ``"random"``\ 、あるいは厳密な固有ベクトルでない形状
@@ -837,7 +837,8 @@ Arnoldi固有値解析は複数の固有値を検出します。
   示し、\ ``eigenvalue.dat``\ のコメント行にも書かれます。\ ``solver_mode = "iteration"``\ で
   ``NaN``\ と一緒に書かれるギャップは最後の反復ベクトルであり、指定チャネルの
   **収束した固有ベクトルではありません** 。反復が一度も行われなかった場合は初期ギャップです。
-  これは、\ ``max_iter = 0``\ の場合と、初期ギャップ自体が固有ベクトルの場合です
+  これは、\ ``max_iter = 0``\ の場合（動的およびスピン軌道のボンド分解ソルバーでは
+  受け付けません）と、初期ギャップ自体が固有ベクトルの場合です
   （上記。その対称性のセクターのモードですが、主モードとは限りません）。静的な\ ``"both"``\ の
   計算では、固有値解析が成功すれば、反復の結果によらず、そのギャップを書き出します。
   失敗すれば、反復のギャップ（収束したギャップ、最後の反復ベクトル、または初期ギャップ）を

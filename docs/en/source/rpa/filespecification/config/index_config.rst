@@ -1332,8 +1332,8 @@ that has no effect under the current settings.
 This section is read by ``hwave_sc`` (the linearized Eliashberg equation
 solver) and, for the two keys marked "in-process" below, by ``hwave``
 itself when ``[mode.param] longitudinal_bond_pairing`` (above) requests it.
-All its keys are read in any case. A table that writes one key twice in
-different case is refused, except by ``hwave_sc`` in spin-orbital mode, which
+All its keys are read in any case. A table that writes one of the keys known to
+H-wave twice in different case is refused, except by ``hwave_sc`` in spin-orbital mode, which
 uses the last one.
 Only the keys specific to the bond-resolved DYNAMIC pairing path are
 documented here; the full ``[eliashberg]`` table (``frequency``,

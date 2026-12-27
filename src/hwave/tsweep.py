@@ -686,8 +686,8 @@ def _validate_resume(manifest, ladder, fingerprint, *, version=_MANIFEST_VERSION
             "this run differs from the recorded sweep (CellShape/SubShape/"
             "Nmat/filling/Ncond/interaction/eliashberg). Resume only a sweep "
             "with an identical configuration, or start fresh in a new "
-            "output_dir. (A sweep started by an earlier version with an "
-            "[eliashberg] key not in lower case also differs.)")
+            "output_dir. (A sweep started by an earlier version with a known "
+            "[eliashberg] key not in lower case may also differ.)")
 
 
 def _eig_parseable(rout, eig_name):

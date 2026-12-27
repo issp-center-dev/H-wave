@@ -1524,7 +1524,7 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                     "is an eigenvector of the kernel (lambda = {:.8g})"
                     .format(lam0.real))
             logger.warning(
-                "Power iteration: the initial gap %s, so the power iteration "
+                "Power iteration: the iteration seed %s, so the power iteration "
                 "cannot search its symmetry sector for the largest real part; "
                 "the iteration reports no eigenvalue (NaN). "
                 "Use solver_mode=\"eigenvalue\" or a different "
