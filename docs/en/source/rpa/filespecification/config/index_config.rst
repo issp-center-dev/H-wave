@@ -462,6 +462,20 @@ that has no effect under the current settings.
   the run is refused before any expensive step when it exceeds the cap.
   The refusal message reports the estimate and the shapes behind it; on
   a machine with enough physical memory, raise the cap to proceed.
+  In RPA mode the estimate counts the arrays of the bond channels and those
+  the ring calculation leaves in host memory: ``chi0q`` and the ring ``chiq``
+  at the frequencies kept by ``matsubara_frequency``, and the Green function
+  and its tail at all ``Nmat`` frequencies. On the CPU the Green function and
+  a second ``chi0q``, with the spin indices, are held during the bond
+  calculation; with ``gpu = true`` the Green function counts only at the end
+  of the run, when it is copied back to the host. The workspaces of the ring
+  calculation itself are not counted and can need more memory.
+  With all frequencies kept, a two-orbital model with five bond channels on a
+  64 x 64 mesh exceeds the default cap at ``Nmat = 256`` on the CPU and at
+  ``Nmat = 512`` on a GPU; with more channels it does so at a smaller ``Nmat``.
+  If only the static susceptibility is needed, ``matsubara_frequency =
+  "center"`` keeps one frequency of ``chi0q`` and ``chiq`` and removes most of
+  this memory; the ``longitudinal_bond_*`` results do not depend on it.
   Ignored with a warning unless ``longitudinal_bond_channels = true``.
   With ``enable_spin_orbital = true`` (FLEX) the key has the spin-orbital
   meaning instead: unset is ``0.8`` times the available host memory, a

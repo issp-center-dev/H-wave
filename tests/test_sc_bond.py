@@ -495,8 +495,9 @@ def _nn_x_bond_set(norb):
 
 class TestPreflightMemoryBudget(_ApproxTestCase):
 
-    def test_single_site_static_weight_workspace(self):
-        """For one orbital on one site, building the weights dominates (#314)."""
+    def test_single_site_static_bubble_workspace(self):
+        """One orbital on one site: the smallest matrices and the longest
+        frequency chunk (#314, #345)."""
         from types import SimpleNamespace
         from hwave.solver import bubble
 

@@ -1632,11 +1632,11 @@ def shell_rows(compiled, topo, cell):
 #: cap, 0.8 x the host memory
 _ENVELOPE = (
     ("sz_packed", "S_z-packed layout (S_z-conserving input: Zeeman, no SOC, no PairLift)", (
-        (64, ((1, 9, 64, 16384, 40.4), (2, 9, 32, 16384, 41.8), (2, 5, 64, 4096, 42.2))),
-        (256, ((1, 9, 64, 65536, 160.4), (2, 9, 32, 65536, 161.8), (2, 5, 64, 16384, 162.2))))),
+        (64, ((1, 9, 64, 32768, 40.1), (2, 9, 32, 32768, 40.3), (2, 5, 64, 8192, 40.4))),
+        (256, ((1, 9, 64, 131072, 160.1), (2, 9, 32, 131072, 160.3), (2, 5, 64, 32768, 160.4))))),
     ("dense", "dense layout (S_z broken by SOC or PairLift)", (
-        (64, ((1, 9, 64, 16384, 41.0), (2, 9, 32, 16384, 44.0), (2, 5, 64, 4096, 45.0))),
-        (256, ((1, 9, 64, 65536, 161.0), (2, 9, 32, 65536, 164.0), (2, 5, 64, 16384, 165.0))))),
+        (64, ((1, 9, 64, 32768, 40.2), (2, 9, 32, 32768, 40.8), (2, 5, 64, 8192, 41.0))),
+        (256, ((1, 9, 64, 131072, 160.2), (2, 9, 32, 131072, 160.8), (2, 5, 64, 32768, 161.0))))),
 )
 _ENVELOPE_PATH = "hwave_sc static, CPU"
 _ENVELOPE_NOTE = ("  (the largest power-of-two Nmat whose estimated peak fits the default cap, "
@@ -2214,9 +2214,10 @@ _STATIC_PHASES = frozenset(("green_static", "g2_static", "kernel_static"))
 #: the scaling sentence of the static path's over-cap refusal (the rows of
 #: _plan_rows for pairing_static and of static_so_bond_rows)
 _STATIC_SCALING = (
-    "Memory grows as Nmat · nvol · norb_phys² for the Green function and its transforms. "
-    "The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, "
-    "independent of Nmat. The eigensolver rows grow "
+    "Memory grows as Nmat · nvol · norb_phys² for the Green function and the pair propagator. "
+    "The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent "
+    "of Nmat; the bubble workspace grows with Nmat only up to one frequency chunk. The "
+    "eigensolver rows grow "
     "with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times "
     "num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with "
     "max_iter for the power iteration, and they depend on the layout and spectral_shift.")
@@ -2235,7 +2236,7 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     ----------
     nmat : int
         The Green function's Matsubara count, a positive even integer
-        (static plans keep it for the Green function and its transforms).
+        (static plans keep it for the Green function and the pair propagator).
     nvol, B, nd : int
         k points, bond channels and ``nd = 2 * norb_phys``.
     consumers : iterable of str
@@ -2352,8 +2353,9 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
 
     Rows (16 bytes per complex entry): ``gamma_b = 16 nvol ND^2``
     (resident). With ``P = nd^2``, the per-shift ``bubble_pair_block`` is
-    ``16 nvol (5 nmat P + 4 P^2 + 8 P)`` for ``chi_static`` and
-    ``pairing_static`` (only the Green buffers scale with ``nmat``) and
+    ``16 nvol (5 n P + 4 P^2 + 8 P)`` for ``chi_static`` and
+    ``pairing_static``, with ``n = bubble.static_bubble_chunk(nmat, nvol,
+    P)`` the number of frequencies summed at a time (at most ``nmat``), and
     ``16 nvol (3 nmat P^2 + 3 nmat P + 8 P)`` for the all-frequency
     bubble, including FLEX and its archive. ``chi_static``: the static bubble
     output and its temporary, ``chi_static``; ``chi_dynamic``: the store

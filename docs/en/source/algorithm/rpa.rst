@@ -1043,7 +1043,17 @@ denominator is checked for conditioning at every :math:`q` and the run
 is refused inside the instability region (the smallest scores are
 reported as ``longitudinal_bond_cond_min_s`` / ``_c``); the estimated
 peak host memory is checked against ``longitudinal_bond_memory_cap_gb``
-before any expensive step.
+before any expensive step. On the CPU the estimate covers building the Green
+function, the static bond bubble and the dressing of the bond channels,
+together with the arrays held during the last two: the Green function and its
+tail at all ``Nmat`` frequencies, and ``chi0q`` (twice: also with the spin
+indices) and the ring ``chiq`` at the frequencies kept by
+``matsubara_frequency``. With ``gpu = true`` the Green function and the bubble
+workspace are in device memory, which is not covered; the estimate then
+covers ``chi0q`` and ``chiq``, the dressing, which runs on the host, and the
+copy of the Green function and its tail back to the host at the end. It never
+covers the workspaces of the ring calculation itself, which can need more
+memory.
 
 .. _flex_bond_hf:
 

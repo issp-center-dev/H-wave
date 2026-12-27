@@ -1216,7 +1216,8 @@ def _g2_from_green(green, beta, tail=False):
 
 # ---------------------------------------------------------------------------
 # Legacy re-exports for full-frequency bond blocks. The static longitudinal
-# preflight now uses bubble.static_bond_workspace_bytes (#314).
+# preflight takes its bubble workspace from bubble.static_bond_workspace_bytes
+# (#314, #345).
 # ---------------------------------------------------------------------------
 BOND_BUBBLE_N4_BUFFERS = _bubble.BOND_BUBBLE_N4_BUFFERS
 BOND_BUBBLE_N2_BUFFERS = _bubble.BOND_BUBBLE_N2_BUFFERS

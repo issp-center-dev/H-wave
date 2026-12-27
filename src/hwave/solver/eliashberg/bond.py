@@ -65,8 +65,9 @@ def _bond_memory_estimate(norb, bond_set, Nx, Ny, Nz, nmat, tail_on):
         constant). ``bond_bubble_static``'s output ``chi_bar`` is the first of
         these, so it is NOT counted again in ``bubble_bytes``.
     ``bubble_bytes``
-        The static longitudinal workspace (Green-function stacks and
-        single-slice orbital-pair blocks), excluding input and output.
+        The static longitudinal workspace (one frequency chunk of
+        Green-function stacks and single-slice orbital-pair blocks; it grows
+        with ``nmat`` only up to the chunk length), excluding input and output.
         See ``bubble.static_bond_workspace_bytes`` for the buffer counts.
     ``carrier_bytes``
         The Green carrier's (:class:`_BondGreen`) contribution, replacing
@@ -105,16 +106,14 @@ def _bond_memory_estimate(norb, bond_set, Nx, Ny, Nz, nmat, tail_on):
           that residual in its own comparison -- not in this estimate).
         * carrier SETTLED / bubble phase: ``n_green * S_in`` with
           ``n_green = 3`` (``full_sc`` + canonical ``deflated_kw`` +
-          ``green0_tail``) when ``tail_on`` else ``2``, PLUS one extra
-          ``S_in``-sized endpoint-branch buffer while ``tail_on`` (the
-          bubble's per-pair tail-endpoint correction) -- ``4 * S_in``
-          tail-on, ``2 * S_in`` tail-off, both equal to their respective
-          construction-phase bound.
+          ``green0_tail``) when ``tail_on`` else ``2``. The tail-endpoint
+          correction of the static bubble uses single-slice buffers only
+          (no frequency axis), which are part of ``bubble_bytes``.
 
-        Both phases top out at ``4 * S_in`` (tail-on) / ``2 * S_in``
-        (tail-off), so ONE closed-form bound covers the whole carrier
-        lifetime: ``carrier_bytes = (4 if tail_on else 2) * norb**2 *
-        unit``.
+        The construction is the larger phase with a tail (``4 * S_in``
+        against ``3 * S_in``) and equal without one (``2 * S_in``), so ONE
+        closed-form bound covers the whole carrier lifetime:
+        ``carrier_bytes = (4 if tail_on else 2) * norb**2 * unit``.
     ``chi_bar_bytes``
         one ``(N_q, ND, ND)`` array; reported separately (it is already inside
         ``q_bytes``) because it is the one q-resolved array ``bond_bubble``
