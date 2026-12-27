@@ -2650,7 +2650,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     from scipy.sparse.linalg import LinearOperator
     from hwave.solver.eliashberg.static import DEFAULT_SOLVER_MODE
     from hwave.solver.eliashberg.output import (
-        _seed_mode_text, _shifted_eigenvalue_note, _unconverged_iteration_cause)
+        _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
+        _unconverged_iteration_cause)
     from hwave.solver.eliashberg.eigen import _resolve_spectral_shift, _solve_leading
 
     if parity_leakage_policy not in ("warn", "refuse"):
@@ -3228,6 +3229,13 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
             "as NaN with eigen_converged = false and the returned gap is the "
             "initial one. Use solver_mode = \"eigenvalue\" or another init_gap.",
             logger_label, _seed_mode_text(iter_record))
+    elif not eigen_converged and _no_step_ran(iter_record):
+        lam = float("nan")
+        logger.warning(
+            "%s: no power iteration ran (max_iter = %d). The leading eigenvalue "
+            "is reported as NaN with eigen_converged = false and the returned "
+            "gap is the initial one. Raise max_iter or use solver_mode = "
+            "\"eigenvalue\".", logger_label, iter_record["n_iter"])
     elif not eigen_converged:
         lam = float("nan")
         logger.warning(

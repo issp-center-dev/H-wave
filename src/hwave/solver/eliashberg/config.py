@@ -1181,10 +1181,15 @@ def _resolve_init_gap(init_gap, pairing_type):
     return "p_x" if pairing_type == "triplet" else "cos"
 
 
-def _unconverged_advice(solver_mode, eigenvalue_method):
+def _unconverged_advice(solver_mode, eigenvalue_method, max_iter=None):
     """What to change after a run that found no eigenvalue, as the end of a
     log message. ``spectral_shift`` is refused with a shift-invert method, so
-    it is not suggested there."""
+    it is not suggested there, nor for an iteration that was allowed no step
+    (``max_iter = 0``)."""
+    if (str(solver_mode).lower() == "iteration" and max_iter is not None
+            and max_iter <= 0):
+        return ("Raise [eliashberg] max_iter, or use solver_mode = "
+                "\"eigenvalue\"")
     if (str(solver_mode).lower() != "iteration"
             and str(eigenvalue_method).lower().startswith("shift-invert")):
         return ("Raise [eliashberg] num_eigenvalues, or use "

@@ -374,7 +374,7 @@ class TestShiftedEigenvalueValidation(unittest.TestCase):
         with _caplog("WARNING", logger="hwave_sc") as records:
             _iterate(ALL_NEGATIVE, spectral_shift=1.0, max_iter=3, alpha=0.0)
         msgs = " ".join(r.getMessage() for r in records)
-        assert "no eigenvalue is reported" in msgs.lower()
+        assert "the iteration reports no eigenvalue" in msgs.lower()
 
     def test_unshifted_iteration_reports_the_signed_rayleigh_eigenvalue(self):
         """The unshifted path (spectral_shift None / "none") also reports the
@@ -432,7 +432,20 @@ class TestShiftedEigenvalueNote(unittest.TestCase):
         note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, info,
                                                   sector="-1")
         assert "no power iteration ran in the pair-S_z sector -1, because" in note
-        assert "that sector's part of the initial gap" in note
+        assert "because the seed used for that sector is an eigenvector" in note
+        assert "with it is the seed used for that sector" in note
+        assert "the initial gap" not in note
+
+    def test_note_when_no_step_was_allowed(self):
+        info = {"n_iter": 0, "eigenvalue_kind": "not-converged",
+                "rayleigh_residual": 0.5}
+        note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, info)
+        assert "no power iteration ran (max_iter = 0)" in note
+        assert "with it is the initial gap." in note
+        assert "steps" not in note and "iterate" not in note
+        # a sector that failed without an iteration carries no record
+        note = sc_output._shifted_eigenvalue_note("iteration", "auto", False, 0, None)
+        assert "max_iter = " not in note
 
     def test_note_of_both(self):
         """``eigen_converged`` is the eigenvalue analysis' there, and so is

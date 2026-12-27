@@ -91,6 +91,7 @@ from hwave.solver.eliashberg.input_keys import (
 )
 from hwave.solver.eliashberg.output import (
     _save_results,
+    _no_step_ran,
     _seed_mode_text,
     _shifted_eigenvalue_note,
     _unconverged_iteration_cause)
@@ -1099,6 +1100,14 @@ def _iteration_leg(run):
                 "eigenvalue is written as NaN with %s = false. "
                 "Use solver_mode = \"eigenvalue\" or another init_gap.",
                 _seed_mode_text(run.iteration_info), flag)
+        elif not run.converged and _no_step_ran(run.iteration_info):
+            logger.warning(
+                "[eliashberg] no power iteration ran (max_iter = %d): the "
+                "iteration eigenvalue is written as NaN with %s = false, and "
+                "the gap file holds %s. Raise max_iter or use solver_mode = "
+                "\"eigenvalue\".", run.n_iter, flag,
+                "the gap of the eigenvalue analysis (the initial gap only if "
+                "that analysis fails)" if both else "the initial gap")
         elif not run.converged:
             logger.warning(
                 "[eliashberg] the power iteration did not converge (%s): the "
@@ -1840,6 +1849,7 @@ def main():
             "eigenvalue was obtained (written as NaN with eigen_converged = "
             "false). %s. Exit status %d.",
             _unconverged_advice(eli_param.get("solver_mode", DEFAULT_SOLVER_MODE),
-                                eli_param.get("eigenvalue_method", "arnoldi")),
+                                eli_param.get("eigenvalue_method", "arnoldi"),
+                                eli_param.get("max_iter")),
             EXIT_EIGEN_NOT_CONVERGED)
         sys.exit(EXIT_EIGEN_NOT_CONVERGED)

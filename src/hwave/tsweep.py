@@ -539,7 +539,13 @@ def config_fingerprint(base, run_eli, base_dir="."):
     the FULL ``[eliashberg]`` block (minus per-rung/operational keys), the
     continuation seeding flags, the interaction file *names*, and -- crucially
     -- a content digest of each interaction file, so an in-place edit of a
-    Geometry/Transfer/Coulomb/... file also invalidates the resume."""
+    Geometry/Transfer/Coulomb/... file also invalidates the resume.
+
+    The known ``[eliashberg]`` keys enter in their lower-case spelling. A
+    sweep recorded by a version that hashed them as written has another
+    fingerprint if one of them was in another case, and is refused on resume
+    (``hwave_sc`` ignored such a key outside spin-orbital mode, so its rungs
+    need not match a run that reads it)."""
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
     from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
     # case-independent, refuses duplicates
@@ -680,7 +686,8 @@ def _validate_resume(manifest, ladder, fingerprint, *, version=_MANIFEST_VERSION
             "this run differs from the recorded sweep (CellShape/SubShape/"
             "Nmat/filling/Ncond/interaction/eliashberg). Resume only a sweep "
             "with an identical configuration, or start fresh in a new "
-            "output_dir.")
+            "output_dir. (A sweep started by an earlier version with an "
+            "[eliashberg] key not in lower case also differs.)")
 
 
 def _eig_parseable(rout, eig_name):

@@ -269,14 +269,7 @@ Basic usage
     (which reads ``filling`` with its exact case too, as does the
     ``hwave_tsweep`` pre-flight). Such a key in another case is not used, as
     in ``hwave_sc``'s own lookups (``hwave_sc`` warns about it), and is named
-    in the error. The ``[eliashberg]`` keys are read in any case by all
-    three. A table that writes one of them twice in different case is
-    refused by ``hwave_tsweep`` and, outside spin-orbital mode, by
-    ``hwave_sc``; ``hwave.results`` then refuses to read the ``hwave_sc``
-    outputs of the run (``UnsupportedLayoutError``), while the outputs of the
-    solver itself stay readable. For a spin-orbital run it reads the last
-    one, as ``hwave_sc`` does, and reports the others in
-    ``run.meta["ignored_keys"]``.
+    in the error.
     ``run.param`` follows the same rule for a mode no solver has (such as
     ``mode = "SC"``), whose only reader is ``hwave_sc`` (``CellShape`` and
     ``SubShape`` excepted: ``run.param`` ignores their case in every mode); for the solver modes
@@ -284,6 +277,14 @@ Basic usage
     that writes one key twice in different case (e.g. both ``T`` and ``t``)
     cannot be told apart from an input with the last of them only; avoid such
     inputs.
+    The ``[eliashberg]`` keys are read in any case by ``hwave_sc``,
+    ``hwave.results`` and ``hwave_tsweep``. A table that writes one of them
+    twice in different case is refused by ``hwave_tsweep`` and, outside
+    spin-orbital mode, by ``hwave_sc``; ``hwave.results`` then
+    refuses to read the ``hwave_sc`` outputs of the run
+    (``UnsupportedLayoutError``), while the outputs of the solver itself stay
+    readable. For a spin-orbital run it reads the last one, as ``hwave_sc``
+    does, and reports the others in ``run.meta["ignored_keys"]``.
 
   **Finding runs and listing their outputs.** In this example a sweep has one
   directory per parameter point, here two copies of ``tests/uhfk/CoulombIntra``

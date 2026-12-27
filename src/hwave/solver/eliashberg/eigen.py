@@ -1428,8 +1428,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                     "Power iteration: the iterate difference fell below "
                     "convergence_tol, but the Rayleigh check <v|K|v>/<v|v> "
                     "left a residual of %.3e (tolerance %.3e), so the vector "
-                    "is not an eigenvector of K; no eigenvalue is reported "
-                    "(lambda = NaN, eigen_converged = false). Tighten "
+                    "is not an eigenvector of K; the iteration reports no "
+                    "eigenvalue (NaN). Tighten "
                     "convergence_tol or use solver_mode=\"eigenvalue\".",
                     record["rayleigh_residual"], record["rayleigh_residual_tol"])
                 return float("nan"), vec, info
@@ -1441,8 +1441,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                 logger.warning(
                     "Power iteration: the converged vector is annihilated by "
                     "the kernel (lambda = %.3e, below %.0e of the shift "
-                    "%.6f); this is not a pairing eigenvalue, so none is "
-                    "reported (lambda = NaN, eigen_converged = false). The "
+                    "%.6f); this is not a pairing eigenvalue, so the "
+                    "iteration reports none (NaN). The "
                     "iteration's sector may carry no other mode; use "
                     "solver_mode=\"eigenvalue\" or another init_gap.",
                     value, _COLLAPSE_REL, shift)
@@ -1526,8 +1526,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             logger.warning(
                 "Power iteration: the initial gap %s, so the power iteration "
                 "cannot search its symmetry sector for the largest real part; "
-                "no eigenvalue is reported (lambda = NaN, eigen_converged = "
-                "false). Use solver_mode=\"eigenvalue\" or a different "
+                "the iteration reports no eigenvalue (NaN). "
+                "Use solver_mode=\"eigenvalue\" or a different "
                 "init_gap.", what)
             info = {"converged": False, "diff_converged": False, "n_iter": 0,
                     "two_cycle": False, "seed_is_eigenvector": True,
@@ -1617,6 +1617,14 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             sigma_old = ((1.0 - alpha_applied) * u + alpha_applied * sigma_old
                          if alpha_applied else u)
 
+        if max_iter <= 0:
+            # no step was taken: nothing to diagnose
+            logger.warning(
+                "No power iteration ran (max_iter = %d): the iteration reports "
+                "no eigenvalue (NaN) and the initial gap is returned. Raise "
+                "max_iter or use solver_mode=\"eigenvalue\".", max_iter)
+            return _finish(sigma_old, False, max_iter)
+
         if cycling:
             value, vec, info = _finish(u_prev, False, max_iter, two_cycle=True)
             cyc = info.get("cycle_eigenvalue")
@@ -1625,9 +1633,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                 "sign-alternating two-cycle (A v = -|A v| v'), i.e. the "
                 "dominant (largest-magnitude) eigenvalue of the iterated "
                 "operator%s is NEGATIVE%s. The power iteration cannot "
-                "converge to the leading pairing eigenvalue here, so no "
-                "eigenvalue is reported (lambda = NaN, eigen_converged = "
-                "false). Use solver_mode=\"eigenvalue\", or spectral_shift="
+                "converge to the leading pairing eigenvalue here, so the "
+                "iteration reports no eigenvalue (NaN). Use solver_mode=\"eigenvalue\", or spectral_shift="
                 "\"auto\" (the default for solver_mode=\"iteration\")%s.",
                 max_iter,
                 "" if shift_used is None
@@ -1639,8 +1646,8 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
             return value, vec, info
 
         logger.warning(
-            "Failed to converge after %d iterations: no eigenvalue is "
-            "reported (lambda = NaN, eigen_converged = false). %s",
+            "Failed to converge after %d iterations: the iteration reports "
+            "no eigenvalue (NaN). %s",
             max_iter, _stall_advice(diffs, convergence_tol, max_iter))
         if shift_used is not None:
             logger.warning(

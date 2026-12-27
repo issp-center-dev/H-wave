@@ -648,7 +648,8 @@ def solve_dynamic_so(input_dict):
         _so_solve_iteration,
         _so_writer_members)
     from hwave.solver.eliashberg.io import (_DEFAULT_NMAT, _read_interaction_files, _read_so_extern, _resolve_flex_dir, _load_flex_so, _so_green_fp, _calc_chi0q_internal)
-    from hwave.solver.eliashberg.output import _seed_mode_text, _shifted_eigenvalue_note
+    from hwave.solver.eliashberg.output import (
+        _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note)
     from hwave.solver.eliashberg.eigen import _resolve_spectral_shift
     from hwave.solver import so_pairing, spin_orbital
 
@@ -913,6 +914,12 @@ def solve_dynamic_so(input_dict):
                 "eigenvalue is written as NaN with eigen_converged = false and "
                 "the gap is the initial one. Use solver_mode = \"eigenvalue\" or "
                 "another init_gap.", _seed_mode_text(info))
+        elif not eigen_converged and _no_step_ran(info):
+            logger.warning(
+                "Spin-orbital dynamic Eliashberg: no power iteration ran "
+                "(max_iter = %d). The eigenvalue is written as NaN with "
+                "eigen_converged = false and the gap is the initial one. Raise "
+                "max_iter or use solver_mode = \"eigenvalue\".", n_iter)
         elif not eigen_converged:
             logger.warning(
                 "Spin-orbital dynamic Eliashberg: the power iteration did not "

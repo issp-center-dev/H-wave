@@ -1757,6 +1757,26 @@ def test_iteration_from_an_eigenvector_reports_that_no_step_ran(caplog):
     assert "0 steps" not in caplog.text + "".join(notes)
 
 
+def test_iteration_with_max_iter_zero_reports_that_no_step_ran(caplog):
+    import logging
+    from hwave.solver.eliashberg import dynamic as ed
+    shape = (1, 1, 4, 4, 1, 8)
+    scale = 1.0 + np.cos(2 * np.pi * np.arange(4) / 4)[:, None, None, None]
+    phi0 = _pure_sector(shape, "even_k_even_w", 71)
+    with caplog.at_level(logging.WARNING):
+        out = ed.run_leading_eigenproblem(
+            lambda x: (scale * np.asarray(x).reshape(shape)).ravel(), shape,
+            {"solver_mode": "iteration", "max_iter": 0}, "singlet",
+            phi0=phi0, seed_vec=None, use_ir=False, axF=None, nmat=8)
+    assert np.isnan(out[0])
+    note, = [x for x in out if isinstance(x, str) and "solver_mode=" in x]
+    assert "no power iteration ran (max_iter = 0)" in note
+    assert caplog.text.count("ower iteration ran (max_iter = 0)") == 2
+    for text in (caplog.text, note.split(": ", 1)[1]):
+        for word in ("0 steps", "last iterate", "spectral_shift"):
+            assert word not in text
+
+
 def test_iteration_falls_back_to_combined_parity_projection(caplog):
     """A kernel that commutes with the combined parity but mixes the frequency
     parity must not have its eigenproblem restricted to the even-frequency

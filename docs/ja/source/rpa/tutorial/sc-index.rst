@@ -808,10 +808,11 @@ Arnoldi固有値解析は複数の固有値を検出します。
   モードを含むもの、例えば\ ``"random"``\ 、あるいは厳密な固有ベクトルでない形状
   因子）を使ってください。このときべき乗反復は行われず、\ ``eigenvalue.dat``\ の
   コメント行にもその旨（"no power iteration ran, because the initial gap is an
-  eigenvector of the kernel ..."）が書かれます。\ ``solver_mode = "both"``\ の固有値解析は
-  影響を受けません。\ ``NaN``\ と\ ``iteration_converged = false``\ が記録されるのは
-  ``eigenvalue.dat``\ の反復の部分だけで、\ ``eigen_converged``\ と書き出されるギャップは
-  固有値解析のものです。小さいセルではよく起こります。例えば 2x2 のセルでは、\ ``"d_x2y2"``\ が
+  eigenvector of the kernel ..."）が書かれます。静的な計算の\ ``solver_mode = "both"``\ では、
+  固有値解析は影響を受けません。\ ``NaN``\ と\ ``iteration_converged = false``\ が記録されるのは
+  ``eigenvalue.dat``\ の反復の部分だけです。\ ``eigen_converged``\ は固有値解析のもので、
+  書き出されるギャップも、固有値解析が成功すればそのものです（動的ソルバーは\ ``"both"``\ でも
+  固有値解析だけを行います）。小さいセルではよく起こります。例えば 2x2 のセルでは、\ ``"d_x2y2"``\ が
   その対称性の唯一の関数です。カーネルに消されるベクトルへの収束もペアリング固有値では
   ないため\ ``NaN``\ を報告します。
 - **べき乗反復が収束しない場合** -- ``max_iter``\ に達した、あるいは収束した
@@ -833,8 +834,14 @@ Arnoldi固有値解析は複数の固有値を検出します。
   （\ ``eigen_converged``\ の後の文字列から\ ``=``\ と空白を取り除き、
   ``true``/``false``\ と比較する）。
 - **WARNING と書き出されるギャップの意味。** WARNING は値を報告しなかった理由を
-  示し、\ ``eigenvalue.dat``\ のコメント行にも書かれます。\ ``NaN``\ と一緒に書かれる
-  ギャップは最後の反復ベクトルであり、指定チャネルの **固有ベクトルではありません** 。反復が
+  示し、\ ``eigenvalue.dat``\ のコメント行にも書かれます。\ ``solver_mode = "iteration"``\ で
+  ``NaN``\ と一緒に書かれるギャップは最後の反復ベクトルであり、指定チャネルの
+  **収束した固有ベクトルではありません** 。反復が一度も行われなかった場合は初期ギャップです。
+  これは、\ ``max_iter = 0``\ の場合と、初期ギャップ自体が固有ベクトルの場合です
+  （上記。その対称性のセクターのモードですが、主モードとは限りません）。静的な\ ``"both"``\ の
+  計算では、固有値解析が成功すれば、反復の結果によらず、そのギャップを書き出します。
+  失敗すれば、反復のギャップ（収束したギャップ、最後の反復ベクトル、または初期ギャップ）を
+  書き出します。反復が
   まだ収束途中で\ ``max_iter``\ を使い切った場合、WARNING は観測された収束率から
   必要なステップ数の見積もりを示します。まったく収束していない場合はその旨を示し
   ます。主固有値そのものが複素数（複素共役対）の場合、べき乗反復は決してそこへ到達
@@ -907,9 +914,9 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 またはチャネルの固有対が得られなかったとき（動的ソルバーでは、計算された
 固有対にチャネルのものが無いとき、\ ``sector_selection = "none"``\ ）だけ
 ステータス\ ``3``\ になります。\ ``solver_mode = "iteration"``\ では、反復が値を保証
-できなかったときに\ ``3``\ になります。\ ``solver_mode = "both"``\ では、報告される値、
-``eigen_converged``\ 、終了ステータスは固有値解析に従います（その主固有ベクトルが
-書き出されるギャップです）。反復自身の判定は反復ブロックの
+できなかったときに\ ``3``\ になります。静的な計算の\ ``solver_mode = "both"``\ では、報告される値、
+``eigen_converged``\ 、終了ステータスは固有値解析に従います（書き出されるギャップは、
+固有値解析が成功すればその主固有ベクトル、失敗すれば反復のギャップです）。反復自身の判定は反復ブロックの
 ``# iteration_converged = <true|false>``\ に記録され、反復が収束しないことだけでは
 終了ステータスは変わりません。\ ``hwave_tsweep``\ は、主固有値が\ ``NaN``\ の（または
 ``eigen_converged = false``\ を記録した）段を Eliashberg のエラーとして扱い、その
@@ -1771,6 +1778,10 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
   形状・物理設定=\ ``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``/相互作用
   ファイル/``[eliashberg]`` frequency・pairing のフィンガープリントを記録）で保護されます。
   異なるラダーや設定に対して resume すると、非互換な結果を混ぜずに **即時停止** します。
+  以前の版で始めた掃引で、\ ``[eliashberg]``\ の既知のキーに大文字を含むものがある場合も、
+  再開できないことがあります（以前の版はキーを書かれたとおりに記録し、スピン軌道モード以外の
+  ``hwave_sc``\ はそのようなキーを無視していました）。その場合は、新しい\ ``output_dir``\ で
+  始め直してください。
   チャネル選択の変更（#404）により、動的 Eliashberg 方程式を解く掃引ではマニフェストの
   **版 5** が必要です。動的 shift-invert 固有値計算では **版 6** を使います（#439）。
   ``seed_gap = true``\ でも最初の段にはシードがありません。
@@ -4021,7 +4032,7 @@ k 格子の上でどの対の\ :math:`S_z`\ のセクターにもフェルミオ
 ``eigen_converged = false``\ 。\ ``hwave_sc``\ は終了ステータス 3 で終わります）、
 WARNING が必要な\ ``max_iter``\ を示します。例::
 
-   Failed to converge after 1000 iterations: no eigenvalue is reported (lambda = NaN, eigen_converged = false). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
+   Failed to converge after 1000 iterations: the iteration reports no eigenvalue (NaN). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
 
 ``max_iter``\ を示された値まで上げるか、影響を受けない既定の\ ``solver_mode =
 "eigenvalue"``\ を使ってください。

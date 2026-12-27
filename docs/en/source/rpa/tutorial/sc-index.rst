@@ -871,11 +871,12 @@ contract.
   mixes several modes of the symmetry, e.g. ``"random"``, or a form factor
   that is not an exact eigenvector). No power iteration runs then, and the
   comment line of ``eigenvalue.dat`` says so ("no power iteration ran,
-  because the initial gap is an eigenvector of the kernel ..."). With
-  ``solver_mode = "both"`` the eigenvalue analysis is not affected: only the
-  iteration's block of ``eigenvalue.dat`` records ``NaN``, with
-  ``iteration_converged = false``, while ``eigen_converged`` and the written
-  gap are those of the analysis. This is
+  because the initial gap is an eigenvector of the kernel ..."). In a
+  static run with ``solver_mode = "both"`` the eigenvalue analysis is not
+  affected: only the iteration's block of ``eigenvalue.dat`` records ``NaN``,
+  with ``iteration_converged = false``, while ``eigen_converged`` is that of
+  the analysis, and so is the written gap if the analysis succeeds (the
+  dynamic solver runs only the eigenvalue analysis for ``"both"``). This is
   common on small cells: on a 2x2 cell ``"d_x2y2"`` is the only function of
   its symmetry. A converged vector that the kernel
   annihilates is not a pairing eigenvalue either and is reported as ``NaN``.
@@ -902,8 +903,14 @@ contract.
   ``=`` and blanks, and compare with ``true``/``false``.
 - **What the WARNING and the written gap mean.** The WARNING states why no
   value was reported, and a comment line in ``eigenvalue.dat`` repeats it.
-  The gap written with a ``NaN`` is the last iterate and **not an
-  eigenvector** of the requested channel. When ``max_iter`` ran out while the iterate was still
+  With ``solver_mode = "iteration"`` the gap written with a ``NaN`` is the
+  last iterate, **not a converged eigenvector** of the requested channel. If
+  no iteration ran, it is the initial gap: either because ``max_iter = 0``,
+  or because the initial gap is itself an eigenvector (see above; it is then
+  a mode of its symmetry sector, not necessarily the leading one). In a
+  static ``"both"`` run the gap is that of the eigenvalue analysis when the
+  analysis succeeds, whatever the iteration did, and the iteration's (its
+  converged gap, last iterate or initial gap) when the analysis fails. When ``max_iter`` ran out while the iterate was still
   converging, the WARNING gives the estimated number of steps needed (from
   the observed convergence rate); when it was not converging at all, it says
   so -- a leading eigenvalue that is itself complex (a complex-conjugate
@@ -991,10 +998,11 @@ operator too large for the dense fallback, or no eigenpair of the channel
 could be obtained (for the dynamic solver: no computed eigenpair of the
 channel, ``sector_selection = "none"``). With
 ``solver_mode = "iteration"`` it is
-``3`` whenever the iteration could not certify a value. With ``solver_mode
-= "both"`` the reported value, ``eigen_converged`` and the exit status
-follow the eigenvalue analysis (its leading eigenvector is the written
-gap); the iteration's own verdict is recorded as ``# iteration_converged =
+``3`` whenever the iteration could not certify a value. In a static run
+with ``solver_mode = "both"`` the reported value, ``eigen_converged`` and the
+exit status follow the eigenvalue analysis (its leading eigenvector is the
+written gap when it succeeds, the iteration's gap when it fails); the
+iteration's own verdict is recorded as ``# iteration_converged =
 <true|false>`` in its block, and a non-converged iteration alone does not
 change the exit status. ``hwave_tsweep`` treats a rung whose leading
 eigenvalue is ``NaN`` (or that records ``eigen_converged = false``) as an
@@ -1942,7 +1950,10 @@ Three flags control the run:
   (``CellShape``/``SubShape``/``Nmat``/``filling``/``Ncond``/interaction
   files/``[eliashberg]`` frequency/pairing). Resuming against a different
   ladder or configuration **fails fast** rather than mixing incompatible
-  results. Sweeps that solve the dynamic Eliashberg equation require manifest
+  results. A sweep started by an earlier version whose ``[eliashberg]`` table
+  has a known key not in lower case may be refused too: that version recorded
+  the keys as written, and its ``hwave_sc`` ignored such a key outside
+  spin-orbital mode. Start it again in a fresh ``output_dir``. Sweeps that solve the dynamic Eliashberg equation require manifest
   version **5** for the channel selection change (#404), or **6** if they
   use a shift-invert eigenvalue method (#439). Even with ``seed_gap = true``,
   the first rung has no seed. This applies both to ``run_eliashberg = true``
@@ -4345,7 +4356,7 @@ eigenvalue (NaN, ``gap_status = "uncertified"``, ``eigen_converged =
 false``; ``hwave_sc`` exits with status 3), and the WARNING names the
 ``max_iter`` it needs, e.g.::
 
-   Failed to converge after 1000 iterations: no eigenvalue is reported (lambda = NaN, eigen_converged = false). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
+   Failed to converge after 1000 iterations: the iteration reports no eigenvalue (NaN). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) < convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
 
 Raise ``max_iter`` to the value named, or keep the default ``solver_mode =
 "eigenvalue"``, which is not affected.
