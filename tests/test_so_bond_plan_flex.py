@@ -17,8 +17,8 @@ bond FLEX (``flex_bond.flex_scf_rows``, ``flex_so_bond.flex_so_bond_rows``).
   258 plans with static consumers and two dynamic refusals supplied the
   example table. The other 182 plan digests and all estimates are unchanged.
   For #345 (the static bubble sums the frequencies in chunks) 32 plans change:
-  the static bubble row at Nmat 1024 with the peaks that contain it, and the
-  scaling text and example table of the refusals.
+  the static bubble row at Nmat 256, nvol 1024 with the peaks that contain it,
+  and the scaling text and example table of the refusals.
 """
 import hashlib
 import itertools
@@ -204,9 +204,9 @@ _PLAN_DIGESTS = (
     'ce6d23a5689d7005', '78a69101bfa8f455', '2d6f005d74374b3d', 'f0dd96647e385ec1',
     '8e2951c40d9293c0', 'd9467669e02a0180', '6d0a30aca3472400', 'f5304cf87c10be97',
     '6bb68f43ec4ca841', '4b58e8566d2036b9', 'a2f196cace0fe9df', 'ca3285c9af086974',
-    '270068dc232fcbfa', '09eb8e9d1cbbe449', '4f675eb759988a1c', '75f315edcb544d52',
-    '264cf945389a1fc1', '1f6810ae35dfd73b', '767922e71f4dbba8', 'c717148c00cc3472',
-    '93bc5d5131de5961', 'f586259494c1801b', '4457a832dea051ef', '6629fbbe75220651',
+    '270068dc232fcbfa', '09eb8e9d1cbbe449', '4f675eb759988a1c', 'edc5160e15fe1c4d',
+    '74cae90fbc3c6544', '1f6810ae35dfd73b', '767922e71f4dbba8', 'c717148c00cc3472',
+    'b01c75098bd9d68d', '094b239559a1528c', '4457a832dea051ef', '6629fbbe75220651',
     '27a835a31b869c2e', '85032f3177811866', '098844c8ba0ae55a', '87dbfe4ddc8a9b34',
     '42d28da39b89bd68', 'd2b455740ab640db', '11427f1eb1d9db9b', '2bc8b982779dfd8c',
     '5ccd9b133f55e260', '7df803a9dff429ca', '3f3d22868b062ac0', '1ed56269fd437062',
@@ -227,8 +227,8 @@ _PLAN_DIGESTS = (
     'a5027e12fe0a8d41', 'a5027e12fe0a8d41', '5511fbce201f3e72', '5511fbce201f3e72',
     'a66e4286532eb7fc', 'a66e4286532eb7fc', 'aacae35f45819a5a', 'aacae35f45819a5a',
     '42d3f071d69a3418', '42d3f071d69a3418', '3d2d6cf8bf981d99', '3d2d6cf8bf981d99',
-    'c5b067203ad49ca8', 'b03c9b0cb0d42421', 'fe68c6609c4bdd71', '13ab5a0cdb9148dd',
-    '13ab5a0cdb9148dd', 'b93ce1beb91834b6', 'a8987c58a9413543', 'f4942fe230b56c47',
+    'c5b067203ad49ca8', 'e5fa617b23549984', '1375fa28a1404425', '13ab5a0cdb9148dd',
+    '13ab5a0cdb9148dd', 'b93ce1beb91834b6', '8dbf433119d60f0c', '25bac4b4cc42aa87',
     'b9b032873c05d988', 'b9b032873c05d988', '16ecf1f1129d9c34', '16ecf1f1129d9c34',
     'ed6404ac9fdc4af2', 'ed6404ac9fdc4af2', '5d558d44e98101b9', '5d558d44e98101b9',
     '7db8905406af5681', '7db8905406af5681', '0b8bfbb78b86bd24', '0b8bfbb78b86bd24',
@@ -270,9 +270,9 @@ _PLAN_DIGESTS = (
     'c22f7e09b6a92af0', 'f2116ba839b27360', 'c488ff2a1d79bb54', '7e60610a9ff9a989',
     '32aad6ec0e5b60e4', 'b014b26242790014', 'e2b09fc5f9a07aa9', '55eec8c26a5798b8',
     '47bb0cefb690e877', '9845e2f6561e3f33', '549a3a8168e9417a', '52f6608b85fbfa32',
-    '5b36f31c45a7bbbe', '1944a454f8d408ea', '64dcd053c9575581', 'aef31f760b572148',
-    '635dd51dc678922b', '0b01ea41c900af56', '1f98f0b5acd41737', '9285ce51b06773b0',
-    '5330fcb2e61d1b8c', 'bb1e8a833fa1ee08', 'a17b521aa32ac324', '25026fe9be6cec38',
+    '5b36f31c45a7bbbe', '1944a454f8d408ea', '64dcd053c9575581', '1f9211e12d24649a',
+    'a008dba8d39561d8', '0b01ea41c900af56', '1f98f0b5acd41737', '9285ce51b06773b0',
+    '82b1be04f4df656d', '8d43b3f38ebbfe8b', 'a17b521aa32ac324', '25026fe9be6cec38',
     '73d4fd33b34abef6', 'd82441e068d8dd68', 'a60e3aefdb890b40', '46940d506d90e4d1',
     'd8dc652709331506', '909ce844d8ef540e',
 )

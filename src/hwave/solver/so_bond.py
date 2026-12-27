@@ -2215,8 +2215,9 @@ _STATIC_PHASES = frozenset(("green_static", "g2_static", "kernel_static"))
 #: _plan_rows for pairing_static and of static_so_bond_rows)
 _STATIC_SCALING = (
     "Memory grows as Nmat · nvol · norb_phys² for the Green function and the pair propagator. "
-    "The vertex arrays, the bubble and the kernel workspace scale as nvol · B² · norb_phys⁴, "
-    "independent of Nmat. The eigensolver rows grow "
+    "The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent "
+    "of Nmat; the bubble workspace grows with Nmat only up to one frequency chunk. The "
+    "eigensolver rows grow "
     "with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times "
     "num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with "
     "max_iter for the power iteration, and they depend on the layout and spectral_shift.")
@@ -2354,7 +2355,7 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
     (resident). With ``P = nd^2``, the per-shift ``bubble_pair_block`` is
     ``16 nvol (5 n P + 4 P^2 + 8 P)`` for ``chi_static`` and
     ``pairing_static``, with ``n = bubble.static_bubble_chunk(nmat, nvol,
-    P)`` the bounded number of frequencies summed at a time, and
+    P)`` the number of frequencies summed at a time (at most ``nmat``), and
     ``16 nvol (3 nmat P^2 + 3 nmat P + 8 P)`` for the all-frequency
     bubble, including FLEX and its archive. ``chi_static``: the static bubble
     output and its temporary, ``chi_static``; ``chi_dynamic``: the store

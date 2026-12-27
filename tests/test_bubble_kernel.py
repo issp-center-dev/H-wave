@@ -1009,9 +1009,9 @@ class TestBubbleOldVsNewBondStatic(unittest.TestCase):
                             got[:, i * p:(i + 1) * p, j * p:(j + 1) * p], block[nt // 2],
                             rtol=0, atol=1e-13)
 
-    def test_static_workspace_does_not_grow_with_nmat(self):
+    def test_static_workspace_is_that_of_one_chunk(self):
         """#345: the traced peak above the output stays within the workspace
-        row, and neither grows with nmat."""
+        row, and neither grows with nmat above the chunk length."""
         peaks = {}
         for tail in (0, 1):
             for nmat in (128, 512):
@@ -2807,11 +2807,17 @@ class TestBubbleGpuParity(unittest.TestCase):
 
         cpu_out = bubble_mod.bond_bubble_static(
             green, tail, beta, bond_set, spatial_shape=spatial_shape)
-        gpu_out = bubble_mod.bond_bubble_static(
-            green_gpu, tail_gpu, beta, bond_set, spatial_shape=spatial_shape)
-        self.assertIs(bk.array_module_of(gpu_out), self.cupy)
-        assert_approx_array(bk.to_host(gpu_out), cpu_out,
-                            rel=1e-10, abs=1e-12)
+        # the 8 frequencies in one chunk, then in chunks of 3, 3 and 2
+        for min_chunk, budget in ((bubble_mod.STATIC_BUBBLE_MIN_CHUNK,
+                                   bubble_mod.STATIC_BUBBLE_CHUNK_BYTES), (3, 1)):
+            with self.subTest(min_chunk=min_chunk), \
+                    mock.patch.object(bubble_mod, "STATIC_BUBBLE_MIN_CHUNK", min_chunk), \
+                    mock.patch.object(bubble_mod, "STATIC_BUBBLE_CHUNK_BYTES", budget):
+                gpu_out = bubble_mod.bond_bubble_static(
+                    green_gpu, tail_gpu, beta, bond_set, spatial_shape=spatial_shape)
+                self.assertIs(bk.array_module_of(gpu_out), self.cupy)
+                assert_approx_array(bk.to_host(gpu_out), cpu_out,
+                                    rel=1e-10, abs=1e-12)
 
 
 if __name__ == "__main__":

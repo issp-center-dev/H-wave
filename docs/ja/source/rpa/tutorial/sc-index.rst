@@ -4465,11 +4465,13 @@ Green 関数の行は裸のバンドの経路と同じです。
 - 静的バブルの作業領域\ ``16 N_k (5 n P + 4 P^2 + 8 P)``\ バイト（対形成の段階）。
   フェルミオン振動数についての和を\ ``n``\ 個ずつ取ります。\ ``n``\ は、64 と、
   Green 関数が 8 MiB に収まる振動数の数のうち大きい方です（上限は\ ``Nmat``\ ）。
-  このため作業領域は\ ``Nmat``\ とともに増えず、\ :math:`N = 2`\ 、
-  :math:`32 \times 32`\ の格子で約 0.1 GiB です。\ :math:`B`\ やレイアウトにも
-  依存しません。
+  このため作業領域が\ ``Nmat``\ とともに増えるのは\ ``n``\ に達するまでで、
+  :math:`N = 2`\ 、\ :math:`32 \times 32`\ の格子では\ ``Nmat = 64``\ 以上で
+  約 0.1 GiB のままです（この例では 64 個の振動数で 16 MiB となり、8 MiB を超えます）。
+  \ :math:`B`\ やレイアウトには依存しません。
 - Green 関数\ ``G = 16 Nmat N_k P``\ バイト。作る間は\ ``4 G``\ 、その後は求解の終わりまで
-  ``3 G``\ を保持します（同じ例で\ ``G``\ あたり 0.25 GiB）;
+  ``3 G``\ を保持し、対の伝播関数を作る間（段階\ ``g2_static``\ ）は再び\ ``4 G``\ に
+  なります。\ ``G``\ は、同じ例で\ ``Nmat = 1024``\ のとき 0.25 GiB です;
 - :math:`(N_k, ND, ND)`\ の配列。dense では 1 個あたり\ ``16 N_k ND^2``\ バイト
   （\ :math:`32 \times 32`\ の k 点で\ ``ND = 144``\ （\ :math:`B = 9`\ 、\ :math:`N = 2`\ ）
   のとき約 0.32 GiB）、packed ではその\ :math:`6/16`\ です。\ :math:`\Gamma_B`\ は常駐します。
@@ -4525,7 +4527,7 @@ the spin-orbital bond path is disabled``\ を出して検査を無効にしま�
 **拒否。**\ 上限を超える見積もりは、Green 関数と\ :math:`\Gamma_B`\ を作る前に
 拒否されます::
 
-   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys² for the Green function and the pair propagator. The vertex arrays, the bubble and the kernel workspace scale as nvol · B² · norb_phys⁴, independent of Nmat. The eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
+   spin-orbital bond Eliashberg needs an estimated peak of <peak> GiB in phase <phase> (B = <B> channels, ND = B·(2·norb_phys)² = <ND>, nvol = <nvol>, Nmat = <nmat>; largest row in that phase: <row> = <bytes> GiB) but the cap is <cap> GiB ([eliashberg] bond_memory_cap_gb). Memory grows as Nmat · nvol · norb_phys² for the Green function and the pair propagator. The vertex arrays and the kernel workspace scale as nvol · B² · norb_phys⁴, independent of Nmat; the bubble workspace grows with Nmat only up to one frequency chunk. The eigensolver rows grow with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with max_iter for the power iteration, and they depend on the layout and spectral_shift. Reduce Nmat or the k grid, or raise [eliashberg] bond_memory_cap_gb (0 disables the check); pruning bond shells helps only for shells the per-shell table below shows with negligible coupling.
    rows (phase  name  bytes):
      ...
    admitted cases (machine | path | admitted):

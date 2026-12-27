@@ -54,10 +54,13 @@ BOND_BUBBLE_N4_BUFFERS = 3
 BOND_BUBBLE_N2_BUFFERS = 3
 
 
-# The static longitudinal bubble sums the fermionic frequencies in chunks: at
-# most this many bytes per Green-sized buffer, and at least this many
-# frequencies (#345). Neither depends on nmat.
+#: Byte budget of one chunk of a static bubble. :func:`dense_bubble_static`
+#: divides it by the bytes of one tau slice of the contracted bubble (at least
+#: 1 slice, at most ``nmat``); the static longitudinal bond bubble by those of
+#: one frequency of the Green function (:func:`static_bubble_chunk`).
 STATIC_BUBBLE_CHUNK_BYTES = 8 << 20
+#: The bond bubble takes at least this many frequencies at a time (#345), so
+#: on a large lattice its buffers can exceed the byte budget.
 STATIC_BUBBLE_MIN_CHUNK = 64
 
 
@@ -74,8 +77,10 @@ def static_bond_workspace_bytes(nmat, nvol, P):
     P = nd**2. Allow five Green-sized buffers of one frequency chunk
     (transform, packing and the shifted copy), four single-slice pair blocks
     (product, endpoint term, or spatial FFT), and eight orbital matrices for
-    the endpoint data and shifts per site. The chunk is bounded
-    (:func:`static_bubble_chunk`), so nothing here grows with nmat (#345).
+    the endpoint data and shifts per site. The estimate grows with nmat until
+    nmat reaches the chunk length (:func:`static_bubble_chunk`) and is
+    constant above it (#345). On a device, the work areas of the FFT plans are
+    not counted.
     """
     chunk = static_bubble_chunk(nmat, nvol, P)
     return 16 * nvol * (5 * chunk * P + 4 * P * P + 8 * P)
@@ -816,13 +821,6 @@ def dense_bubble(green_kw, green0_tail, beta, *, spatial_shape, scheme,
                            pairs=pairs)
 
 
-#: Byte budget of one imaginary-time chunk of the contracted bubble in
-#: :func:`dense_bubble_static`: the chunk length is this budget over the bytes
-#: of one tau slice (at least 1, at most ``nmat``). It bounds the working set
-#: of the static assembly independently of ``nmat``.
-STATIC_BUBBLE_CHUNK_BYTES = 8 << 20
-
-
 def _assemble_static(prepped, scheme, beta, spatial_shape, workers,
                      pairs=None):
     """The ``nmat // 2`` bosonic row of :func:`_assemble_plain`'s dense arm,
@@ -967,9 +965,11 @@ def ir_bubble(green_kw, ax_fermi, ax_bose, *, spatial_shape, scheme,
 # bond-enlarged bubble  --  streaming (m, m') channel-pair assembly
 # ===========================================================================
 #
-# All paths share the dense preparation, shift grouping and equal-time
-# correction. The longitudinal static path sums over time before the spatial
-# FFT. The dynamic and transverse paths use the full per-shift transform.
+# All paths share the shift grouping and the equal-time endpoint mean. The
+# dynamic and transverse paths prepare the whole imaginary-time axis
+# (_prepare_dense) and transform each shift. The longitudinal static path skips
+# that preparation: it sums the fermionic frequencies in chunks before the
+# spatial FFT (_assemble_bond_static).
 
 
 def _roll_spatial(arr, axis, spatial_shape, shift):
@@ -1175,8 +1175,8 @@ def _assemble_bond_static(green_kw, green0_tail, beta, bond_set_validated,
     nD = npair * n_channels
     groups = _pairs_by_shift(delta_r, delta_r)
 
-    # Only slice 0 of the tail is read: it is frequency-constant by
-    # construction.
+    # Only slice 0 of the tail is read: it is constant in frequency (the
+    # contract of bond_bubble_static).
     tail = None
     if green0_tail is not None and bool(xp.any(green0_tail[0, 0] != 0)):
         tail = green0_tail[0, 0]
@@ -1320,9 +1320,10 @@ def bond_bubble_static(green_kw, green0_tail, beta, bond_set, *,
     """Bond-enlarged static (``Omega=0``) particle-hole bubble
     ``chi_bar(q; Delta r_m, Delta r_m')``.
 
-    Sums the fermionic frequencies in chunks, so the workspace does not grow
-    with ``nmat``. The sum precedes the spatial FFT and gives the central
-    slice of the dynamic bubble to floating-point round-off.
+    Sums the fermionic frequencies in chunks, so the workspace grows with
+    ``nmat`` only up to the chunk length (:func:`static_bubble_chunk`). The
+    sum precedes the spatial FFT and gives the central slice of the dynamic
+    bubble to floating-point round-off.
 
     Parameters
     ----------
@@ -1335,6 +1336,9 @@ def bond_bubble_static(green_kw, green0_tail, beta, bond_set, *,
     green0_tail : ndarray or None, same shape/dtype family as ``green_kw``
         The paired tau-space tail add-back, or None to disable the tail
         correction. Same pairing-provenance caveat as :func:`dense_bubble`.
+        It must be constant along the frequency axis, as
+        ``green.build_green`` makes it: only its first slice is read, and the
+        other slices are not checked.
     beta : float
         Inverse temperature; must be > 0.
     bond_set : BondSetView-like

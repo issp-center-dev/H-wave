@@ -1043,7 +1043,12 @@ denominator is checked for conditioning at every :math:`q` and the run
 is refused inside the instability region (the smallest scores are
 reported as ``longitudinal_bond_cond_min_s`` / ``_c``); the estimated
 peak host memory is checked against ``longitudinal_bond_memory_cap_gb``
-before any expensive step.
+before any expensive step. The estimate covers building the Green function,
+the static bond bubble and the dressing of the bond channels, together with
+the full-frequency arrays held during the last two: the Green function, its
+tail, ``chi0q`` and the ring ``chiq``, which grow with ``Nmat`` or with the
+number of frequencies kept by ``matsubara_frequency``. It does not cover the
+workspaces of the ring calculation itself, which can need more memory.
 
 .. _flex_bond_hf:
 

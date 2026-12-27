@@ -809,8 +809,8 @@ class TestCaps(unittest.TestCase):
                                      consumers=("pairing_static",), caps=caps, extra_rows=rows)
             return str(cm.exception), rows
 
-        # a Green-sized row leads (pairing phase): the bubble workspace does
-        # not grow with Nmat
+        # a Green-sized row leads (pairing phase): the bubble workspace
+        # stops growing with Nmat at one frequency chunk
         msg, _ = static(1024, (8, 8, 1), 5, 4)
         self.assertIn(" in phase pairing_static ", msg)
         self.assertIn("; largest row in that phase: carrier = ", msg)

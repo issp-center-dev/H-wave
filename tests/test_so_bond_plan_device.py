@@ -38,7 +38,7 @@ _PACKED = "so bond layout: sz_packed (S_z conserved)"
 #: sha256 over the 446 host cases of caa18cd7 with the static update of #314 and
 #: the refusal text of the smaller static dressing row (four work arrays), and
 #: the chunked static bubble of #345.
-_HOST_TOTAL = "2466a47d941425b1e3bc732d7e07d44b1b25f2eb0316ee2dba12bbf8f23f718b"
+_HOST_TOTAL = "e76d2512ea1dcaf4ddb11850277603fdd9208e658377296c3f19bfcedbf1cd50"
 #: the (nmat, nvol, B, nd, nb, layout) of the row-formula cases
 _CASES = ((8, 16, 3, 2, 4, "dense"), (8, 16, 3, 2, 4, "sz_packed"),
           (32, 64, 5, 4, 8, "sz_packed"), (32, 64, 5, 4, 1, "sz_packed"),

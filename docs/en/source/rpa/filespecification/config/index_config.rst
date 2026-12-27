@@ -462,6 +462,9 @@ that has no effect under the current settings.
   the run is refused before any expensive step when it exceeds the cap.
   The refusal message reports the estimate and the shapes behind it; on
   a machine with enough physical memory, raise the cap to proceed.
+  In RPA mode the estimate includes ``chi0q`` and the ring ``chiq`` at the
+  frequencies kept by ``matsubara_frequency``, but not the workspaces of the
+  ring calculation itself.
   Ignored with a warning unless ``longitudinal_bond_channels = true``.
   With ``enable_spin_orbital = true`` (FLEX) the key has the spin-orbital
   meaning instead: unset is ``0.8`` times the available host memory, a
