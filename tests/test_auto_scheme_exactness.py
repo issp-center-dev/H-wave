@@ -185,7 +185,7 @@ class _Case(unittest.TestCase):
             idict["Extern"] = "extern.dat"
         reader = read_input_k.QLMSkInput({"path_to_input": d, "interaction": idict})
         par = {"T": 2.0, "filling": 0.5, "CellShape": [4, 4, 1],
-               "SubShape": list(subshape), "Nmat": 16,
+               "SubShape": list(subshape), "Nmat": 16, "matsubara_frequency": "all",
                "coeff_extern": coeff_extern}
         par.update(extra_param or {})
         info_mode = {"mode": mode, "param": par,

@@ -73,7 +73,8 @@ def _solver(d, so, scheme="reduced", with_v=True, nmat=64):
         inter["CoulombInter"] = "coulombinter.dat"
     info_mode = {"mode": "RPA",
                  "param": {"T": 0.5, "mu": 0.1, "CellShape": [LX, 1, 1],
-                           "SubShape": [1, 1, 1], "Nmat": nmat},
+                           "SubShape": [1, 1, 1], "Nmat": nmat,
+                           "matsubara_frequency": "all"},
                  "enable_spin_orbital": so, "calc_scheme": scheme}
     io = read_input_k.QLMSkInput({"path_to_input": d, "interaction": inter})
     solver = solver_rpa.RPA(io.get_param("ham"), {}, info_mode)

@@ -97,6 +97,7 @@ def _run(info_mode_extra, inter, output_dir, green_init_file=None, subshape=(1, 
             "CellShape": [CELLVOL, 1, 1],
             "SubShape": list(subshape),
             "Nmat": 32,
+            "matsubara_frequency": "all",
         },
         "calc_scheme": "general",
     }

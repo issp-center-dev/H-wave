@@ -26,6 +26,7 @@ class TestRPAspin(unittest.TestCase):
                 'CellShape': [Lx,Ly,1],
                 'SubShape': [1,1,1],
                 'Nmat': Nmat,
+                'matsubara_frequency': 'all',
             },
             'enable_spin_orbital': spin_orbital,
             'calc_scheme': calc_scheme,
@@ -315,7 +316,7 @@ class TestRPASublatticeInvarianceSO(unittest.TestCase):
         info_mode = {
             'mode': 'RPA',
             'param': {'T': 1.0, 'mu': 0.0, 'CellShape': [2, 1, 1],
-                      'SubShape': subshape, 'Nmat': 16},
+                      'SubShape': subshape, 'Nmat': 16, 'matsubara_frequency': 'all'},
             'enable_spin_orbital': True,
             'calc_scheme': 'reduced',
         }

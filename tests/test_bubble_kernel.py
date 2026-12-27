@@ -118,6 +118,7 @@ def _make_rpa_solver(coeff_tail=0.0, Lx=4, Ly=4, Nmat=8, calc_scheme='general',
 
     param = {'T': 2.0, 'mu': 0.0,
              'CellShape': [Lx, Ly, 1], 'SubShape': [1, 1, 1], 'Nmat': Nmat,
+             'matsubara_frequency': 'all',
              'coeff_tail': coeff_tail}
 
     if norb == 1 and not complex_hop and hz == 0.0:
@@ -2452,7 +2453,7 @@ class TestOneshotIrVsDense(unittest.TestCase):
         r = _read(path, interactions)
         ham = r.get_param("ham")
         par = {'T': T, 'filling': filling, 'CellShape': [4, 4, 1],
-               'SubShape': [1, 1, 1], 'Nmat': Nmat}
+               'SubShape': [1, 1, 1], 'Nmat': Nmat, 'matsubara_frequency': 'all'}
         if solver == 'rpa':
             sv = rpa_mod.RPA(ham, {}, {'mode': 'RPA', 'param': par,
                                        'enable_spin_orbital': False,

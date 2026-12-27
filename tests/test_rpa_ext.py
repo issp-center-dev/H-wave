@@ -181,6 +181,7 @@ class TestRPAExternal(unittest.TestCase):
                 'CellShape': [Lx,Ly,1],
                 'SubShape': [1,1,1],
                 'Nmat': Nmat,
+                'matsubara_frequency': 'all',
                 'coeff_extern': -H,
             },
             'calc_scheme': 'general',

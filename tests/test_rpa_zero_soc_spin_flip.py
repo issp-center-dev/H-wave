@@ -107,6 +107,7 @@ def _solve(d, inter, eps=0.0, h=0.0, mode="so", param=None, green=None,
         "calc_type": calc_type,
         "param": dict({"T": T, "mu": 0.2, "CellShape": [LX, 1, 1],
                        "SubShape": [1, 1, 1], "Nmat": NMAT,
+                       "matsubara_frequency": "all",
                        "coeff_tail": 1.0}, **(param or {}))})
     info = io.get_param("green")
     info.update(green or {})

@@ -1558,6 +1558,7 @@ def build_solver(spec: FixtureSpec, solver_kind: str, stack: ExitStack):
     par["CellShape"] = list(spec.CellShape)
     par["SubShape"] = list(spec.SubShape)
     par["Nmat"] = spec.Nmat
+    par["matsubara_frequency"] = "all"
 
     out_dir = stack.enter_context(tempfile.TemporaryDirectory())
 

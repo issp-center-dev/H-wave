@@ -22,7 +22,8 @@ from tests.test_w90_spin_columns_uhfk import (
     _ORB, _closed, _spin_independent, _write_coulomb_intra, _write_geom,
     _write_plain_transfer, _write_spin_transfer)
 
-_PARAM = {"T": 0.5, "Ncond": 2, "CellShape": [4, 1, 1], "Nmat": 16}
+_PARAM = {"T": 0.5, "Ncond": 2, "CellShape": [4, 1, 1], "Nmat": 16,
+          "matsubara_frequency": "all"}
 
 # the interaction set: CoulombIntra (always reduced-exact) plus an on-site
 # inter-orbital Hund, a "conditional" type whose reduced treatment is exact

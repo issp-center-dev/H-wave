@@ -200,7 +200,7 @@ def run_route(d, *, so, interactions, transfer, trans_mod=None,
     info_mode = {"mode": "RPA",
                  "param": {"T": T, "filling": FILLING,
                            "CellShape": [LX, 1, 1], "SubShape": [1, 1, 1],
-                           "Nmat": NMAT},
+                           "Nmat": NMAT, "matsubara_frequency": "all"},
                  "enable_spin_orbital": so, "calc_scheme": calc_scheme}
     out = os.path.join(d, "out")
     os.makedirs(out, exist_ok=True)

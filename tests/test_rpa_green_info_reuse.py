@@ -29,7 +29,7 @@ def _make(scheme, interactions, path='tests/rpa/input_2orb'):
     r = read_input_k.QLMSkInput({'path_to_input': path,
                                  'interaction': idict})
     par = {'T': 2.0, 'filling': 0.5, 'CellShape': [4, 4, 1],
-           'SubShape': [1, 1, 1], 'Nmat': 32}
+           'SubShape': [1, 1, 1], 'Nmat': 32, 'matsubara_frequency': 'all'}
     sv = rpa_mod.RPA(r.get_param("ham"), {},
                      {'mode': 'RPA', 'param': par,
                       'enable_spin_orbital': False,
@@ -109,7 +109,7 @@ class TestValidationStrictness(unittest.TestCase):
                          'CoulombIntra': {((0, 0, 0), (0, 0)): 4.0}}
             info = {'mode': 'RPA', 'param': {'T': 2.0, 'filling': 0.5,
                     'CellShape': [4, 4, 1], 'SubShape': [1, 1, 1],
-                    'Nmat': 16},
+                    'Nmat': 16, 'matsubara_frequency': 'all'},
                     'enable_spin_orbital': False, 'calc_scheme': 'reduced',
                     'calc_type': 'ring'}
             sv = rpa_mod.RPA(param_ham, {}, info)
@@ -225,7 +225,7 @@ class TestReusedFrequencyMetadata(unittest.TestCase):
                              'Transfer': 'transfer.dat',
                              'CoulombInter': 'onsite_inter.dat'}})
         par = {'T': 2.0, 'filling': 0.5, 'CellShape': [4, 4, 1],
-               'SubShape': [1, 1, 1], 'Nmat': 32}
+               'SubShape': [1, 1, 1], 'Nmat': 32, 'matsubara_frequency': 'all'}
         if freq_range is not None:
             par['matsubara_frequency'] = freq_range
         sv = rpa_mod.RPA(r.get_param("ham"), {},
@@ -349,7 +349,7 @@ class TestRoundThreeHardening(unittest.TestCase):
                              'Transfer': 'transfer.dat',
                              'CoulombInter': 'onsite_inter.dat'}})
         par = {'T': 2.0, 'filling': 0.5, 'CellShape': [4, 4, 1],
-               'SubShape': [1, 1, 1], 'Nmat': 32}
+               'SubShape': [1, 1, 1], 'Nmat': 32, 'matsubara_frequency': 'all'}
         sv = rpa_mod.RPA(r.get_param("ham"), {},
                          {'mode': 'RPA', 'param': par,
                           'enable_spin_orbital': False,
@@ -388,7 +388,7 @@ class TestRoundThreeHardening(unittest.TestCase):
                                  'Transfer': 'transfer.dat',
                                  'CoulombInter': 'onsite_inter.dat'}})
             par = {'T': 2.0, 'filling': 0.5, 'CellShape': [4, 4, 1],
-                   'SubShape': [1, 1, 1], 'Nmat': 32}
+                   'SubShape': [1, 1, 1], 'Nmat': 32, 'matsubara_frequency': 'all'}
             if fr:
                 par['matsubara_frequency'] = fr
             sv = rpa_mod.RPA(r.get_param("ham"), {},

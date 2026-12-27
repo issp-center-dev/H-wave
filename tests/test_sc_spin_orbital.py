@@ -195,7 +195,7 @@ def _write_model(d, so, soc=0.0, types=_SU2_TYPES, extra_rows=None,
 
 def _input(d, files, so, eli, T=0.25, nmat=64, out="out", **param):
     par = {"T": T, "CellShape": list(CELL), "SubShape": [1, 1, 1],
-           "Nmat": nmat, "filling": 0.4}
+           "Nmat": nmat, "matsubara_frequency": "all", "filling": 0.4}
     par.update(param)
     inter = {"path_to_input": d, "Geometry": "geom.dat", "Transfer": "transfer.dat"}
     inter.update(files)

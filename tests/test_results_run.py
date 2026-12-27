@@ -947,6 +947,8 @@ class TestModeParamDefaults(unittest.TestCase):
             found = {}
             for m in re.finditer(r'param_mod\.get\("(\w+)",\s*([^()]+?)\)',
                                  inspect.getsource(fn)):
+                if m.group(2).startswith("self."):
+                    continue    # a class attribute (matsubara_frequency)
                 found.setdefault(m.group(1), set()).add(ast.literal_eval(m.group(2)))
             return found
 

@@ -30,7 +30,7 @@ def _config(outdir, extra, mode="RPA", param=None, output=None):
     }
     inp.update(extra)
     p = {"T": 2.0, "filling": 0.5, "CellShape": [8, 1, 1],
-         "SubShape": [1, 1, 1], "Nmat": 32}
+         "SubShape": [1, 1, 1], "Nmat": 32, "matsubara_frequency": "all"}
     p.update(param or {})
     out = {"path_to_output": outdir}
     out.update(output or {"chiq": "chiq.npz"})

@@ -286,6 +286,7 @@ def _run_rpa(kind, v, scheme="general", phase=1.0, nmat=512):
         info_mode = {"mode": "RPA",
                      "param": {"T": T, "mu": MU, "CellShape": [LX, 1, 1],
                                "SubShape": [1, 1, 1], "Nmat": nmat,
+                               "matsubara_frequency": "all",
                                "coeff_tail": 1.0},
                      "calc_scheme": scheme}
         io = read_input_k.QLMSkInput(
@@ -322,6 +323,7 @@ class TestFrameCalibration(unittest.TestCase):
         info_mode = {"mode": "RPA",
                      "param": {"T": T, "mu": MU, "CellShape": [LX, 1, 1],
                                "SubShape": [1, 1, 1], "Nmat": 4096,
+                               "matsubara_frequency": "all",
                                "coeff_tail": 1.0},
                      "calc_scheme": "general"}
         io = read_input_k.QLMSkInput(
@@ -417,6 +419,7 @@ class TestMomentumFrame(unittest.TestCase):
                      "param": {"T": T, "mu": MU,
                                "CellShape": [self.L3, 1, 1],
                                "SubShape": [1, 1, 1], "Nmat": 2048,
+                               "matsubara_frequency": "all",
                                "coeff_tail": 1.0},
                      "calc_scheme": "general"}
         io = read_input_k.QLMSkInput(
@@ -598,7 +601,8 @@ class TestConversionIsAFixedPointForRealDeclarations(unittest.TestCase):
                  "Transfer": "transfer.dat", kind: fn}
         info_mode = {"mode": "RPA",
                      "param": {"T": T, "mu": MU, "CellShape": [LX, 1, 1],
-                               "SubShape": [1, 1, 1], "Nmat": 16},
+                               "SubShape": [1, 1, 1], "Nmat": 16,
+                               "matsubara_frequency": "all"},
                      "calc_scheme": "general"}
         io = read_input_k.QLMSkInput(
             {"path_to_input": d, "interaction": inter})
@@ -677,7 +681,8 @@ class TestFlexVertexNeedsNoConversion(unittest.TestCase):
             {"path_to_input": tmp.name, "interaction": inter})
         info_mode = {"mode": "RPA",
                      "param": {"T": T, "mu": MU, "CellShape": [LX, 1, 1],
-                               "SubShape": [1, 1, 1], "Nmat": 16},
+                               "SubShape": [1, 1, 1], "Nmat": 16,
+                               "matsubara_frequency": "all"},
                      "calc_scheme": "general"}
         solver = solver_rpa.RPA(io.get_param("ham"), {}, info_mode)
         no = solver.norb
@@ -800,6 +805,7 @@ class TestTransverseComplexPairHop(unittest.TestCase):
         info_mode = {"mode": "RPA",
                      "param": {"T": T, "mu": MU, "CellShape": [LX, 1, 1],
                                "SubShape": [1, 1, 1], "Nmat": 512,
+                               "matsubara_frequency": "all",
                                "coeff_tail": 1.0},
                      "calc_scheme": "general", "calc_type": "ring+ladder"}
         io = read_input_k.QLMSkInput(
@@ -881,6 +887,7 @@ class TestComplexPairHopGpuMatchesCpu(unittest.TestCase):
                          "param": {"T": T, "mu": MU,
                                    "CellShape": [LX, 1, 1],
                                    "SubShape": [1, 1, 1], "Nmat": 64,
+                                   "matsubara_frequency": "all",
                                    "coeff_tail": 1.0, "gpu": gpu},
                          "calc_scheme": "general"}
             io = read_input_k.QLMSkInput(

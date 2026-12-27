@@ -30,6 +30,7 @@ def _run(transfer, spin_orbital, geom, subshape=(1, 1, 1), interaction=None):
             "CellShape": [8, 1, 1],
             "SubShape": list(subshape),
             "Nmat": 32,
+            "matsubara_frequency": "all",
         },
         "enable_spin_orbital": spin_orbital,
         "calc_scheme": "general",

@@ -16,8 +16,8 @@
   # filling = 0.5
   # coeff_tail = 1.0
 
-  matsubara_frequency = "all"  # default
-  # matsubara_frequency = "center"
+  matsubara_frequency = "all"
+  # matsubara_frequency = "center"  # default
   # matsubara_frequency = 0
   # matsubara_frequency = [0,15]  # [min, max (,step)]
 

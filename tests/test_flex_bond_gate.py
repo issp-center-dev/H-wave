@@ -40,7 +40,8 @@ def _rpa(param_extra=None, path=_IN2, inter=None):
     import hwave.solver.rpa as rpa_mod
     r = _reader(path, {"CoulombInter": "coulombinter.dat"} if inter is None else inter)
     par = {"T": 2.0, "filling": 0.5, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
-           "Nmat": _NMAT, "longitudinal_bond_channels": True}
+           "Nmat": _NMAT,
+           "matsubara_frequency": "all", "longitudinal_bond_channels": True}
     par.update(param_extra or {})
     par = {k: v for k, v in par.items() if v is not None}
     info = {"mode": "RPA", "param": par, "enable_spin_orbital": False,

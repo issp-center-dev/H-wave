@@ -190,7 +190,7 @@ def _run_rpa(v, nmat=2048, bond_channels=False):
                  "CoulombInter": "coulombinter.dat"}
         io = read_input_k.QLMSkInput({"path_to_input": d, "interaction": inter})
         param = {"T": _RT, "mu": _RMU, "CellShape": [_RL, 1, 1], "SubShape": [1, 1, 1],
-                 "Nmat": nmat, "coeff_tail": 1.0}
+                 "Nmat": nmat, "matsubara_frequency": "all", "coeff_tail": 1.0}
         if bond_channels:
             param["longitudinal_bond_channels"] = True
         solver = solver_rpa.RPA(io.get_param("ham"), {},
@@ -380,7 +380,7 @@ def _run_rpa_spin_orbital(v, nmat=2048):
                  "CoulombInter": "coulombinter.dat"}
         io = read_input_k.QLMSkInput({"path_to_input": d, "interaction": inter})
         param = {"T": _RT, "mu": _RMU, "CellShape": [_RL, 1, 1], "SubShape": [1, 1, 1],
-                 "Nmat": nmat, "coeff_tail": 1.0}
+                 "Nmat": nmat, "matsubara_frequency": "all", "coeff_tail": 1.0}
         solver = solver_rpa.RPA(io.get_param("ham"), {},
                                 {"mode": "RPA", "calc_scheme": "general",
                                  "enable_spin_orbital": True, "param": param})

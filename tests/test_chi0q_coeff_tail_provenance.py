@@ -44,7 +44,8 @@ def _make_rpa(coeff_tail=None, Lx=4, Ly=4, Nmat=8):
         },
     }
     param = {'T': 2.0, 'mu': 0.0,
-             'CellShape': [Lx, Ly, 1], 'SubShape': [1, 1, 1], 'Nmat': Nmat}
+             'CellShape': [Lx, Ly, 1], 'SubShape': [1, 1, 1], 'Nmat': Nmat,
+             'matsubara_frequency': 'all'}
     if coeff_tail is not None:
         param['coeff_tail'] = coeff_tail
     info_mode = {'mode': 'RPA', 'param': param, 'calc_scheme': 'general'}

@@ -238,6 +238,7 @@ class TestRPATwoOrbital(unittest.TestCase):
                 'CellShape': [params['Lx'],params['Ly'],1],
                 'SubShape': [1,1,1],
                 'Nmat': params['Nmat'],
+                'matsubara_frequency': 'all',
             },
            'calc_scheme': 'general',
         }

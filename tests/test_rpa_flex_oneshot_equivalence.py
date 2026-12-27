@@ -43,7 +43,7 @@ def _run(scheme, solver, path, interactions, filling):
     r = _read(path, interactions)
     ham = r.get_param("ham")
     par = {'T': 2.0, 'filling': filling, 'CellShape': [4, 4, 1],
-           'SubShape': [1, 1, 1], 'Nmat': 32}
+           'SubShape': [1, 1, 1], 'Nmat': 32, 'matsubara_frequency': 'all'}
     if solver == 'rpa':
         sv = rpa_mod.RPA(ham, {}, {'mode': 'RPA', 'param': par,
                                    'enable_spin_orbital': False,
@@ -253,7 +253,7 @@ class TestSpinModeConsistency(unittest.TestCase):
         try:
             r = _read('tests/rpa/input_2orb', inter)
             par = {'T': 2.0, 'filling': 0.5, 'CellShape': [4, 4, 1],
-                   'SubShape': [1, 1, 1], 'Nmat': 32}
+                   'SubShape': [1, 1, 1], 'Nmat': 32, 'matsubara_frequency': 'all'}
             rpa = rpa_mod.RPA(r.get_param("ham"), {},
                               {'mode': 'RPA', 'param': par,
                                'enable_spin_orbital': False,

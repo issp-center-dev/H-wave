@@ -27,7 +27,7 @@ The file contains several arrays bound to the following keys:
 
 - ``freq_index``:
 
-  The value or the range of Matsubara frequency is specified by ``matsubara_frequency`` parameter. The array bound to ``freq_index`` relates the index of the output data and the label of the actual Matsubara frequency.
+  The value or the range of Matsubara frequency is specified by ``matsubara_frequency`` parameter. The array bound to ``freq_index`` relates the index of the output data and the label of the actual Matsubara frequency. By default only the zero frequency is stored, so the frequency axis has length 1 and ``freq_index`` is ``[Nmat/2]``. The file stores ``Nmat`` as ``nmat``.
 
 - ``wavevector_unit`` and ``wavevector_index``:
 
@@ -566,6 +566,9 @@ The following code is an example for reading the data from the output file.
 
     chiq = data["chiq"]
     freq_index = data["freq_index"]
+
+    # zero frequency, whichever frequencies are stored
+    static = np.flatnonzero(freq_index == data["nmat"] // 2)[0]
 
 
 .. raw:: latex

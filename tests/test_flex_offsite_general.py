@@ -93,7 +93,7 @@ def _run_pair(path, interactions, cell, filling, flex_iters=1,
     import hwave.solver.flex as flex_mod
 
     par = {'T': 2.0, 'filling': filling, 'CellShape': cell,
-           'SubShape': list(sub), 'Nmat': 32}
+           'SubShape': list(sub), 'Nmat': 32, 'matsubara_frequency': 'all'}
 
     def io():
         idict = {'path_to_input': path, 'Geometry': 'geom.dat',
@@ -344,7 +344,7 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
                  ((4, 0, 0), (0, 0)): 0.2, ((-4, 0, 0), (0, 0)): 0.2,
                  ((1, 0, 0), (1, 1)): 0.1, ((-1, 0, 0), (1, 1)): 0.1}
         par = {'T': 2.0, 'filling': 0.5, 'CellShape': [4, 4, 1],
-               'SubShape': [2, 1, 1], 'Nmat': 32}
+               'SubShape': [2, 1, 1], 'Nmat': 32, 'matsubara_frequency': 'all'}
 
         def io():
             r = read_input_k.QLMSkInput(
@@ -640,7 +640,7 @@ class TestOffsiteGeneralFLEX(unittest.TestCase):
             ham = r.get_param("ham")
             ham['Hund'] = dict(entries)
             par = {'T': 2.0, 'filling': 0.5, 'CellShape': [4, 4, 1],
-                   'SubShape': [1, 1, 1], 'Nmat': 32}
+                   'SubShape': [1, 1, 1], 'Nmat': 32, 'matsubara_frequency': 'all'}
             rpa = rpa_mod.RPA(ham, {}, {'mode': 'RPA', 'param': par,
                                         'enable_spin_orbital': False,
                                         'calc_scheme': 'general',

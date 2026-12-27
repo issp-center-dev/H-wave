@@ -50,7 +50,8 @@ def _write_geom(d, nd):
 def _run_rpa(d, inter, lx, nmat, so=True, scheme="general",
              calc_type="ring", exchange=None, gpu=False):
     param = {"T": T, "mu": MU, "CellShape": [lx, 1, 1],
-             "SubShape": [1, 1, 1], "Nmat": nmat, "coeff_tail": 1.0,
+             "SubShape": [1, 1, 1], "Nmat": nmat,
+             "matsubara_frequency": "all", "coeff_tail": 1.0,
              "gpu": gpu}
     if exchange is not None:
         param["spinful_vertex_exchange"] = exchange
@@ -366,7 +367,7 @@ class TestExchangeTensorStructure(unittest.TestCase):
         inter = {"path_to_input": d, "Geometry": "geom.dat",
                  "Transfer": "transfer.dat", tname: fn}
         param = {"T": T, "mu": MU, "CellShape": [self.LX, 1, 1],
-                 "SubShape": list(subshape), "Nmat": 16,
+                 "SubShape": list(subshape), "Nmat": 16, "matsubara_frequency": "all",
                  "coeff_tail": 1.0}
         info_mode = {"mode": "RPA", "param": param,
                      "enable_spin_orbital": so,

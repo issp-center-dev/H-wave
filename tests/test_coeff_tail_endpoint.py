@@ -65,6 +65,7 @@ def _solver(d, nmat, tail, extern=False, calc_type="ring"):
     info_mode = {"mode": "RPA",
                  "param": {"T": T, "mu": MU, "CellShape": [LX, 1, 1],
                            "SubShape": [1, 1, 1], "Nmat": nmat,
+                           "matsubara_frequency": "all",
                            "coeff_tail": tail},
                  "calc_scheme": "reduced", "calc_type": calc_type}
     if extern:
@@ -215,6 +216,7 @@ class TestGeneralSchemeEndpoint(unittest.TestCase):
         info_mode = {"mode": "RPA",
                      "param": {"T": T, "mu": MU, "CellShape": [LX, 1, 1],
                                "SubShape": [1, 1, 1], "Nmat": nmat,
+                               "matsubara_frequency": "all",
                                "coeff_tail": tail},
                      "calc_scheme": "general"}
         io = read_input_k.QLMSkInput(
@@ -743,6 +745,7 @@ class Test3DPhysicalOracle(unittest.TestCase):
                      "param": {"T": T, "mu": MU,
                                "CellShape": list(self.SHAPE),
                                "SubShape": [1, 1, 1], "Nmat": nmat,
+                               "matsubara_frequency": "all",
                                "coeff_tail": tail, "coeff_extern": HZ},
                      "calc_scheme": "reduced"}
         io = read_input_k.QLMSkInput(
@@ -828,6 +831,7 @@ class TestActiveTailRobustness(unittest.TestCase):
         info_mode = {"mode": "RPA",
                      "param": {"T": T, "mu": MU, "CellShape": [LX, 1, 1],
                                "SubShape": [2, 1, 1], "Nmat": 16,
+                               "matsubara_frequency": "all",
                                "coeff_tail": 1.0},
                      "calc_scheme": "reduced"}
         io = read_input_k.QLMSkInput(

@@ -36,6 +36,7 @@ class TestFLEX(unittest.TestCase):
                 'CellShape': [Lx, Ly, 1],
                 'SubShape': [1, 1, 1],
                 'Nmat': Nmat,
+                'matsubara_frequency': 'all',
             },
             'calc_scheme': calc_scheme,
         }
@@ -465,6 +466,7 @@ class TestFLEXTwoOrbital(unittest.TestCase):
                 'CellShape': [Lx, Ly, 1],
                 'SubShape': [1, 1, 1],
                 'Nmat': Nmat,
+                'matsubara_frequency': 'all',
             },
             'calc_scheme': calc_scheme,
         }

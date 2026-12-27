@@ -214,7 +214,7 @@ def run_route(d, *, so, interactions, transfer, trans_mod=None,
         input_block["green_init"] = green_init[so]
 
     param = {"T": T, "filling": FILLING, "CellShape": [LX, 1, 1],
-             "SubShape": [1, 1, 1], "Nmat": NMAT}
+             "SubShape": [1, 1, 1], "Nmat": NMAT, "matsubara_frequency": "all"}
     param.update(extra_param or {})
     info_mode = {"mode": "RPA", "param": param,
                  "enable_spin_orbital": so, "calc_scheme": calc_scheme}
@@ -468,7 +468,8 @@ class TestExchangeIsNotMaterializedEagerly(unittest.TestCase):
         info_mode = {"mode": "RPA",
                      "param": {"T": T, "filling": FILLING,
                                "CellShape": [self.LX, 1, 1],
-                               "SubShape": [1, 1, 1], "Nmat": 8},
+                               "SubShape": [1, 1, 1], "Nmat": 8,
+                               "matsubara_frequency": "all"},
                      "enable_spin_orbital": False,
                      "calc_scheme": "general"}
         rio = read_input_k.QLMSkInput(

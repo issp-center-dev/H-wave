@@ -24,7 +24,7 @@ chiq, chi0q
 
 - ``freq_index``:
 
-  出力する松原振動数の値または範囲はパラメータ\ ``matsubara_frequency``\ で指定されます。出力データの配列インデックスと、実際の松原振動数のラベルの対応付けを\ ``freq_index``\ に格納します。
+  出力する松原振動数の値または範囲はパラメータ\ ``matsubara_frequency``\ で指定されます。出力データの配列インデックスと、実際の松原振動数のラベルの対応付けを\ ``freq_index``\ に格納します。デフォルトではゼロ振動数だけを出力するので、振動数軸の長さは 1、\ ``freq_index``\ は\ ``[Nmat/2]``\ です。\ ``Nmat``\ の値は\ ``nmat``\ に格納します。
 
 - ``wavevector_unit``\ および\ ``wavevector_index``:
 
@@ -542,5 +542,8 @@ longitudinal_bond_pairing``\ ）。リクエストされたチャネル
 
     chiq = data['chiq']
     freq_index = data['freq_index']
+
+    # ゼロ振動数の位置（どの振動数を出力した場合でも使える）
+    static = np.flatnonzero(freq_index == data['nmat'] // 2)[0]
 
 .. raw:: latex

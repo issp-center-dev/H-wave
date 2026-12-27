@@ -249,9 +249,10 @@ def _add_2orb_interactions(d, inter, types):
         inter[t] = src[t]
 
 
-_E1_PARAM = {"T": 0.5, "filling": 0.4, "Nmat": 16, "coeff_extern": 1.0}
+_E1_PARAM = {"T": 0.5, "filling": 0.4, "Nmat": 16,
+             "matsubara_frequency": "all", "coeff_extern": 1.0}
 _E2_PARAM = {"T": 1.0, "filling": 0.4, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
-             "Nmat": 16, "coeff_extern": 1.0}
+             "Nmat": 16, "matsubara_frequency": "all", "coeff_extern": 1.0}
 
 
 class _TmpDirs:
@@ -430,6 +431,7 @@ class TestRPASpinScale(unittest.TestCase):
             interaction = dict(Geometry="geom.dat", Transfer="transfer.dat",
                                CoulombIntra="u.dat")
             param = dict(T=temperature, mu=origin, Nmat=64, coeff_tail=1.,
+                         matsubara_frequency="all",
                          CellShape=[1, 1, 1], SubShape=[1, 1, 1])
             result = _run(d, "RPA", param, interaction,
                           {"chi0q": "chi0q.npz", "chiq": "chiq.npz"}, True,

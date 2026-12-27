@@ -1664,6 +1664,10 @@ class RPA:
     #: gates (scheme, Hartree-Fock, bond channels) follow the one-body
     #: form, and a spin-free matrix must take the 7-column path there.
     _COLLAPSE_SPIN_FREE_TRANSFER = False
+    #: ``[mode.param] matsubara_frequency`` when it is not given: the zero
+    #: frequency only. FLEX sets "all", because its outputs always hold the
+    #: full grid.
+    _default_freq_range = "center"
 
     @do_profile
     def __init__(self, param_ham, info_log, info_mode):
@@ -2101,7 +2105,8 @@ class RPA:
             self.mu_value = self.param_mod.get("mu", None)
 
         # range of matsubara frequency in matrix calculation and output
-        self.freq_range = self.param_mod.get("matsubara_frequency", "all")
+        self.freq_range = self.param_mod.get("matsubara_frequency",
+                                             self._default_freq_range)
         self.freq_index = self._find_index_range(self.freq_range)
         logger.debug("freq_index = {}".format(self.freq_index))
 
@@ -2864,7 +2869,13 @@ class RPA:
             # filter by matsubara freq range
             if len(self.freq_index) < self.nmat:
                 chi0q = chi0q[:,self.freq_index]
-                logger.info("filter range in matsubara frequency: {} in {}".format(chi0q.shape[0], self.nmat))
+                logger.info("filter range in matsubara frequency: {} in {}".format(chi0q.shape[1], self.nmat))
+                if "matsubara_frequency" not in self.param_mod:
+                    logger.info(
+                        "matsubara_frequency is not set: only the zero "
+                        "frequency of chi0q and chiq is kept. "
+                        "Set matsubara_frequency = \"all\" in [mode.param] to "
+                        "keep all {} frequencies.".format(self.nmat))
 
             # nblock: defense in depth behind the kernel's structural
             # check -- under python -O the former asserts vanished and a

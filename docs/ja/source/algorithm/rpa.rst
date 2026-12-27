@@ -465,7 +465,7 @@ H-waveは横感受率\ :math:`\chi_{+-}(\mathbf{q})`\ を計算できます。
    ``coulombintra.dat``\ 、\ ``extern.dat``\ ）を\ ``coeff_extern = 0.35``
    で用います。
 
-   静的な応答は松原添字\ :math:`N_{\rm mat}/2 = 32`\ で読みます。添字
+   ``matsubara_frequency = "all"``\ の場合、静的な応答は松原添字\ :math:`N_{\rm mat}/2 = 32`\ で読みます。添字
    :math:`0`\ ではありません。周波数軸は
    :math:`\omega_n = (2n - N_{\rm mat})\pi/\beta`\ であり、添字\ :math:`0`\ は
    最も負の周波数だからです。百分率は\ :math:`\chi_{+-}`\ 自身がピークを取る

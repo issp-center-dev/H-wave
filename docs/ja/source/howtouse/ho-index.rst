@@ -165,8 +165,9 @@
       ``freq.index``\ ）は ``Nmat`` 点の全グリッド上の添字
       :math:`n`\ を保存しています: ボソンは\ :math:`\nu_n = (2n - N_\mathrm{mat})\pi T`\ 、
       フェルミオンは\ :math:`\omega_n = (2n + 1 - N_\mathrm{mat})\pi T`\ です。
-      静的な成分は\ ``freq.index == Nmat // 2``\ の位置にあり、位置 0 ではなく、
-      ``matsubara_frequency``\ で範囲を選ぶとその位置は変わります。配列の添字には
+      静的な成分は\ ``freq.index == Nmat // 2``\ の位置にあります。その位置は
+      ``matsubara_frequency``\ によって変わります。RPA はデフォルトではこの成分だけを、
+      ``"all"``\ では全グリッドを出力します。配列の添字には
       ``freq.static_position``\ を使ってください。ファイルが静的な成分を持たない
       場合（およびフェルミオンの軸では常に）\ ``None``\ です。\ ``chi_peak``\ と
       ``q_path``\ には静的な成分が必要です。

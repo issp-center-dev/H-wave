@@ -65,7 +65,7 @@ class TestInflationEqualsEinsum(unittest.TestCase):
                  "Transfer": "transfer_nonso_2orb.dat" if two_orb else "transfer.dat",
                  "CoulombIntra": "coulombintra_2orb.dat" if two_orb else "coulombintra.dat"}
         param = {"T": 0.5, "mu": 0.0, "CellShape": [4, 4, 1], "SubShape": [1, 1, 1],
-                 "Nmat": 16}
+                 "Nmat": 16, "matsubara_frequency": "all"}
         if extern:
             files["Extern"] = "extern_2orb.dat" if two_orb else "extern.dat"
             param["coeff_extern"] = 0.3

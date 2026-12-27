@@ -1595,7 +1595,7 @@ def _make_ring_ladder_solver(Lx=4, Ly=4, Nmat=8, hz=0.0, U=0.8, T=2.0,
             'Extern': 'extern.dat',
         }
         param = {'T': T, 'mu': 0.0, 'CellShape': [Lx, Ly, 1],
-                 'SubShape': [1, 1, 1], 'Nmat': Nmat,
+                 'SubShape': [1, 1, 1], 'Nmat': Nmat, 'matsubara_frequency': 'all',
                  'coeff_extern': hz}
         info_input = {'path_to_input': d, 'interaction': interaction}
         info_mode = {'mode': 'RPA', 'param': param,
@@ -1853,7 +1853,7 @@ def _make_bond_gate_fixture(*, transverse_bond_channels=None,
     interaction_dict.update(interactions)
 
     param = {'T': T, 'filling': filling, 'CellShape': [Lx, Ly, 1],
-             'SubShape': [1, 1, 1], 'Nmat': Nmat}
+             'SubShape': [1, 1, 1], 'Nmat': Nmat, 'matsubara_frequency': 'all'}
     if transverse_bond_channels is not None:
         param['transverse_bond_channels'] = transverse_bond_channels
     if param_overrides:
@@ -1916,7 +1916,8 @@ def _make_spinful_bond_gate_fixture(T=0.5, mu=0.2, Lx=4, Nmat=32, U=0.3,
              "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat"}
 
     param = {"T": T, "mu": mu, "CellShape": [Lx, 1, 1],
-             "SubShape": [1, 1, 1], "Nmat": Nmat, "coeff_tail": 1.0,
+             "SubShape": [1, 1, 1], "Nmat": Nmat,
+             "matsubara_frequency": "all", "coeff_tail": 1.0,
              "transverse_bond_channels": transverse_bond_channels}
     info_mode = {"mode": "RPA", "param": param,
                  "enable_spin_orbital": True, "calc_scheme": "general",
@@ -1965,7 +1966,7 @@ def _make_max_shells_fixture(*, transverse_bond_channels=True,
              "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat",
              "CoulombInter": "coulombinter.dat", "Extern": "extern.dat"}
     param = {"T": T, "filling": filling, "CellShape": [Lx, 1, 1],
-             "SubShape": [1, 1, 1], "Nmat": Nmat}
+             "SubShape": [1, 1, 1], "Nmat": Nmat, "matsubara_frequency": "all"}
     if transverse_bond_channels is not None:
         param["transverse_bond_channels"] = transverse_bond_channels
     if max_shells is not None:
@@ -2772,7 +2773,7 @@ class TestPairHopOffsiteWarningAndGateRejection(ApproxTestCase):
         inter = {"path_to_input": d, "Geometry": "geom.dat",
                  "Transfer": "transfer.dat", "PairHop": "pairhop.dat"}
         param = {"T": 1.0, "mu": 0.0, "CellShape": [4, 1, 1],
-                 "SubShape": [1, 1, 1], "Nmat": 8}
+                 "SubShape": [1, 1, 1], "Nmat": 8, "matsubara_frequency": "all"}
         if transverse_bond_channels is not None:
             param["transverse_bond_channels"] = transverse_bond_channels
         info_mode = {"mode": "RPA", "param": param,
@@ -2815,7 +2816,7 @@ class TestPairHopOffsiteWarningAndGateRejection(ApproxTestCase):
         inter = {"path_to_input": d, "Geometry": "geom.dat",
                  "Transfer": "transfer.dat", "PairHop": "pairhop.dat"}
         param = {"T": 1.0, "mu": 0.0, "CellShape": [4, 1, 1],
-                 "SubShape": [1, 1, 1], "Nmat": 8}
+                 "SubShape": [1, 1, 1], "Nmat": 8, "matsubara_frequency": "all"}
         if transverse_bond_channels is not None:
             param["transverse_bond_channels"] = transverse_bond_channels
         info_mode = {"mode": "RPA", "param": param,
@@ -2873,7 +2874,7 @@ class TestPairHopOffsiteWarningAndGateRejection(ApproxTestCase):
             inter = {"path_to_input": d, "Geometry": "geom.dat",
                      "Transfer": "transfer.dat", "PairHop": "pairhop.dat"}
             param = {"T": 1.0, "mu": 0.0, "CellShape": [4, 1, 1],
-                     "SubShape": [1, 1, 1], "Nmat": 8}
+                     "SubShape": [1, 1, 1], "Nmat": 8, "matsubara_frequency": "all"}
             info_mode = {"mode": "RPA", "param": param,
                          "calc_scheme": "general", "calc_type": "ring"}
             io = read_input_k.QLMSkInput(
@@ -2979,7 +2980,7 @@ class TestPairHopOffsiteWarningAndGateRejection(ApproxTestCase):
         inter = {"path_to_input": d, "Geometry": "geom.dat",
                  "Transfer": "transfer.dat", "PairHop": "pairhop.dat"}
         param = {"T": 1.0, "mu": 0.0, "CellShape": [2, 1, 1],
-                 "SubShape": [2, 1, 1], "Nmat": 8,
+                 "SubShape": [2, 1, 1], "Nmat": 8, "matsubara_frequency": "all",
                  "transverse_bond_channels": transverse_bond_channels}
         info_mode = {"mode": "RPA", "param": param,
                      "calc_scheme": "general", "calc_type": "ring+ladder"}
@@ -3065,7 +3066,7 @@ class TestPairHopOffsiteWarningAndGateRejection(ApproxTestCase):
 
     def _ham_inter_q(self, inter, *, cellshape, subshape):
         param = {"T": 0.5, "mu": 0.0, "CellShape": cellshape,
-                 "SubShape": subshape, "Nmat": 8}
+                 "SubShape": subshape, "Nmat": 8, "matsubara_frequency": "all"}
         info_mode = {"mode": "RPA", "param": param,
                      "calc_scheme": "general", "calc_type": "ring"}
         io = read_input_k.QLMSkInput(
@@ -3264,7 +3265,7 @@ def _make_aggregate_coulomb_fixture(*, use_aggregate, Lx=4, Nmat=16, T=2.0,
         inter["CoulombInter"] = "coulombinter.dat"
 
     param = {"T": T, "filling": filling, "CellShape": [Lx, 1, 1],
-             "SubShape": [1, 1, 1], "Nmat": Nmat,
+             "SubShape": [1, 1, 1], "Nmat": Nmat, "matsubara_frequency": "all",
              "transverse_bond_channels": True}
     info_mode = {"mode": "RPA", "param": param,
                  "calc_scheme": "general", "calc_type": "ring+ladder"}
@@ -3404,7 +3405,7 @@ def _make_mixed_case_agg_coulomb_ising_fixture(*, canonical_case, Lx=4,
               coulomb_key: "coulomb.dat", ising_key: "ising.dat"}
 
     param = {"T": T, "filling": filling, "CellShape": [Lx, Ly, 1],
-             "SubShape": [1, 1, 1], "Nmat": Nmat,
+             "SubShape": [1, 1, 1], "Nmat": Nmat, "matsubara_frequency": "all",
              "transverse_bond_channels": True}
     info_mode = {"mode": "RPA", "param": param,
                  "calc_scheme": "general", "calc_type": "ring+ladder"}
@@ -3536,7 +3537,8 @@ def _make_spinful_offsite_hund_pairlift_fixture(
               kind: "kind.dat"}
 
     param = {"T": T, "mu": mu, "CellShape": [Lx, 1, 1],
-              "SubShape": [1, 1, 1], "Nmat": Nmat, "coeff_tail": 1.0}
+              "SubShape": [1, 1, 1], "Nmat": Nmat,
+              "matsubara_frequency": "all", "coeff_tail": 1.0}
     info_mode = {"mode": "RPA", "param": param,
                  "enable_spin_orbital": True, "calc_scheme": "general",
                  "calc_type": "ring+ladder"}
@@ -3721,7 +3723,8 @@ def _make_spinful_sublattice_offsite_hund_fixture(
               kind: "kind.dat"}
 
     param = {"T": T, "mu": mu, "CellShape": [Lx, Ly, 1],
-              "SubShape": [2, 1, 1], "Nmat": Nmat, "coeff_tail": 1.0}
+              "SubShape": [2, 1, 1], "Nmat": Nmat,
+              "matsubara_frequency": "all", "coeff_tail": 1.0}
     info_mode = {"mode": "RPA", "param": param,
                  "enable_spin_orbital": True, "calc_scheme": "general",
                  "calc_type": "ring+ladder"}
