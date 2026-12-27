@@ -1046,17 +1046,25 @@ class TestRefusals(unittest.TestCase):
 
 class TestPairBubbleDtype(unittest.TestCase):
     """``calc_g2_dynamic`` scales in place only when that keeps the dtype of
-    ``G2 / beta``; the result is bit-identical to ``G2 / beta`` for every
-    input dtype."""
+    ``G2 / beta``; the result has the dtype and, to rounding, the values of
+    ``G2 / beta`` for every input dtype.
 
-    def test_bit_identical_to_out_of_place_division(self):
+    Bit identity is not portable: with numpy 1.26 on macOS/arm64 the same
+    broadcast complex product computed twice in one process can differ in the
+    last bits (#335).  The relative tolerance of 4 eps covers the rounding of
+    one complex product and one division on each side."""
+
+    def test_equal_to_out_of_place_division(self):
         rng = np.random.default_rng(4)
         shape = (2, 2, 3, 1, 1, 4)
         raw = rng.standard_normal(shape) + 1j * rng.standard_normal(shape)
         for dt, beta in ((np.complex64, 3.7), (np.complex128, 3.7),
                          (np.float32, 3.7), (np.float64, 3.7), (np.int64, 3.7),
                          (np.bool_, 3.7), (np.int64, 3), (np.bool_, 3),
-                         (np.float32, 3), (np.complex64, 3)):
+                         (np.float32, 3), (np.complex64, 3),
+                         # numpy 2 promotes these two to double precision
+                         (np.float32, np.float64(3.7)),
+                         (np.complex64, np.float64(3.7))):
             g = (raw.real > 0 if dt is np.bool_ else
                  (np.round(3 * raw.real) if dt is np.int64 else
                   (raw if np.dtype(dt).kind == "c" else raw.real))).astype(dt)
@@ -1066,7 +1074,9 @@ class TestPairBubbleDtype(unittest.TestCase):
                         ).reshape(2, 2, 2, 2, 3, 1, 1, 4) / beta
                 got = dyn.calc_g2_dynamic(g, beta)
                 self.assertEqual(got.dtype, want.dtype)
-                self.assertTrue(np.array_equal(got, want))
+                self.assertEqual(got.shape, want.shape)
+                np.testing.assert_allclose(
+                    got, want, rtol=4 * np.finfo(want.dtype).eps, atol=0)
 
 
 class TestMemoryEstimate(unittest.TestCase):
