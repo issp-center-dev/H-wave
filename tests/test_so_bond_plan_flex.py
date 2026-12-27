@@ -16,6 +16,9 @@ bond FLEX (``flex_bond.flex_scf_rows``, ``flex_so_bond.flex_so_bond_rows``).
   the static bubble row, scaling text and example table replaced changes
   258 plans with static consumers and two dynamic refusals supplied the
   example table. The other 182 plan digests and all estimates are unchanged.
+  For #345 (the static bubble sums the frequencies in chunks) 32 plans change:
+  the static bubble row at Nmat 1024 with the peaks that contain it, and the
+  scaling text and example table of the refusals.
 """
 import hashlib
 import itertools
@@ -158,7 +161,8 @@ def estimate_cases():
 
 
 #: Recorded at a92b533d with the static workspace update of #314 (see above) and
-#: the refusal text of the smaller static dressing row (four work arrays).
+#: the refusal text of the smaller static dressing row (four work arrays), and
+#: the chunked static bubble of #345.
 _PLAN_DIGESTS = (
     'b241fe91c8648923', 'd973d8aee9b0f053', '365611d74795942e', '674f9f0b12ccdfde',
     '1cab385d4c4bcf3e', '5bcd68c8bab3b17c', '1e1f3ee1f127e9dc', 'ad42be0ac3c24fcc',
@@ -198,11 +202,11 @@ _PLAN_DIGESTS = (
     'a5e22ebd377ffdff', '3d3d027606f9e32f', '02ae0ccfe1b71af8', 'a30b6dd0937f6198',
     'fa8ddb361cb4e7a3', '5e974f42f512c76d', 'cea113b47612acce', 'dffbebfe213111ff',
     'ce6d23a5689d7005', '78a69101bfa8f455', '2d6f005d74374b3d', 'f0dd96647e385ec1',
-    '8e2951c40d9293c0', 'b35e22ff27737ffd', '6d0a30aca3472400', 'f5304cf87c10be97',
-    '6bb68f43ec4ca841', '4b58e8566d2036b9', 'a2f196cace0fe9df', '54121604630b5e76',
-    '270068dc232fcbfa', '09eb8e9d1cbbe449', '4f675eb759988a1c', 'ed20b490cb2370aa',
-    '9fce4fec01981271', '1f6810ae35dfd73b', '767922e71f4dbba8', 'c717148c00cc3472',
-    '3f65465ef4e23c7f', 'a4ce0e64ede77e48', '4457a832dea051ef', '6629fbbe75220651',
+    '8e2951c40d9293c0', 'd9467669e02a0180', '6d0a30aca3472400', 'f5304cf87c10be97',
+    '6bb68f43ec4ca841', '4b58e8566d2036b9', 'a2f196cace0fe9df', 'ca3285c9af086974',
+    '270068dc232fcbfa', '09eb8e9d1cbbe449', '4f675eb759988a1c', '75f315edcb544d52',
+    '264cf945389a1fc1', '1f6810ae35dfd73b', '767922e71f4dbba8', 'c717148c00cc3472',
+    '93bc5d5131de5961', 'f586259494c1801b', '4457a832dea051ef', '6629fbbe75220651',
     '27a835a31b869c2e', '85032f3177811866', '098844c8ba0ae55a', '87dbfe4ddc8a9b34',
     '42d28da39b89bd68', 'd2b455740ab640db', '11427f1eb1d9db9b', '2bc8b982779dfd8c',
     '5ccd9b133f55e260', '7df803a9dff429ca', '3f3d22868b062ac0', '1ed56269fd437062',
@@ -223,8 +227,8 @@ _PLAN_DIGESTS = (
     'a5027e12fe0a8d41', 'a5027e12fe0a8d41', '5511fbce201f3e72', '5511fbce201f3e72',
     'a66e4286532eb7fc', 'a66e4286532eb7fc', 'aacae35f45819a5a', 'aacae35f45819a5a',
     '42d3f071d69a3418', '42d3f071d69a3418', '3d2d6cf8bf981d99', '3d2d6cf8bf981d99',
-    'c5b067203ad49ca8', '08430592d644db16', 'c97c5c30eb64126b', '13ab5a0cdb9148dd',
-    '13ab5a0cdb9148dd', 'b93ce1beb91834b6', 'b0ea7ba7b9b8d731', 'ba7e9f4b35fb8417',
+    'c5b067203ad49ca8', 'b03c9b0cb0d42421', 'fe68c6609c4bdd71', '13ab5a0cdb9148dd',
+    '13ab5a0cdb9148dd', 'b93ce1beb91834b6', 'a8987c58a9413543', 'f4942fe230b56c47',
     'b9b032873c05d988', 'b9b032873c05d988', '16ecf1f1129d9c34', '16ecf1f1129d9c34',
     'ed6404ac9fdc4af2', 'ed6404ac9fdc4af2', '5d558d44e98101b9', '5d558d44e98101b9',
     '7db8905406af5681', '7db8905406af5681', '0b8bfbb78b86bd24', '0b8bfbb78b86bd24',
@@ -263,14 +267,14 @@ _PLAN_DIGESTS = (
     'c94ddda2ec856f36', 'c94ddda2ec856f36', 'b6ac4cdb4a404520', 'b6ac4cdb4a404520',
     '8e374233a1ded581', '8e374233a1ded581', '1507259ff63df567', '1507259ff63df567',
     '5a0426c4936604eb', '5a861f947a940794', 'cc671871bc10df54', '6f20c476546e3819',
-    '65c6e4a6f560302b', '68a75e298f0e651a', '2351c1ab26c079f1', 'bed54b172a2948b4',
+    'c22f7e09b6a92af0', 'f2116ba839b27360', 'c488ff2a1d79bb54', '7e60610a9ff9a989',
     '32aad6ec0e5b60e4', 'b014b26242790014', 'e2b09fc5f9a07aa9', '55eec8c26a5798b8',
     '47bb0cefb690e877', '9845e2f6561e3f33', '549a3a8168e9417a', '52f6608b85fbfa32',
-    '6e7b270fd8fda6b6', '72ef2b30d8cfb72f', 'c6c96f30b48011f0', '788bea6b24994c58',
-    '8e0e9b9aeca83b62', 'c89bff26081ddc8c', '7f9520e9a95d3374', 'f178fd5247083672',
-    'd948983da22aa809', '30fb2c5b190cbb27', '5d46ac612bc46975', 'fccc30c605bbf04c',
-    '836992de318b3c49', '742713bb9728cc21', '7780cdd76d71a169', 'dabd49cd763adaca',
-    '7943a86d9712c1d6', '2789f0f5b47c7b92',
+    '5b36f31c45a7bbbe', '1944a454f8d408ea', '64dcd053c9575581', 'aef31f760b572148',
+    '635dd51dc678922b', '0b01ea41c900af56', '1f98f0b5acd41737', '9285ce51b06773b0',
+    '5330fcb2e61d1b8c', 'bb1e8a833fa1ee08', 'a17b521aa32ac324', '25026fe9be6cec38',
+    '73d4fd33b34abef6', 'd82441e068d8dd68', 'a60e3aefdb890b40', '46940d506d90e4d1',
+    'd8dc652709331506', '909ce844d8ef540e',
 )
 _ESTIMATE_DIGESTS = (
     'ce0167b25dc06220', '90274f4344c11081', '06c991f66ccc4c03', '0abcb93447994131',

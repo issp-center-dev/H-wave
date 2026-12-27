@@ -54,20 +54,31 @@ BOND_BUBBLE_N4_BUFFERS = 3
 BOND_BUBBLE_N2_BUFFERS = 3
 
 
+# The static longitudinal bubble sums the fermionic frequencies in chunks: at
+# most this many bytes per Green-sized buffer, and at least this many
+# frequencies (#345). Neither depends on nmat.
+STATIC_BUBBLE_CHUNK_BYTES = 8 << 20
+STATIC_BUBBLE_MIN_CHUNK = 64
+
+
+def static_bubble_chunk(nmat, nvol, P):
+    """Fermionic frequencies per chunk of the static longitudinal bubble,
+    with P = nd**2."""
+    return min(nmat, max(STATIC_BUBBLE_MIN_CHUNK,
+                         STATIC_BUBBLE_CHUNK_BYTES // (16 * nvol * P)))
+
+
 def static_bond_workspace_bytes(nmat, nvol, P):
     """Static longitudinal bubble workspace excluding the input and output.
 
-    P = nd**2. Allow five Green-sized buffers (transforms and packing,
-    including weights and the shifted copy), four single-slice pair blocks
-    (accumulator and endpoint products, or spatial FFT), and eight orbital
-    matrices for the endpoint data and shifts per site. Only the Green
-    buffers carry a time axis (#314).
+    P = nd**2. Allow five Green-sized buffers of one frequency chunk
+    (transform, packing and the shifted copy), four single-slice pair blocks
+    (product, endpoint term, or spatial FFT), and eight orbital matrices for
+    the endpoint data and shifts per site. The chunk is bounded
+    (:func:`static_bubble_chunk`), so nothing here grows with nmat (#345).
     """
-    # Forming the central-row weights can instead dominate for a single
-    # orbital on a single site: two Green stacks plus the sign, indices,
-    # phase, inverse-DFT kernel and product vectors (at complex128 size).
-    per_time = max(5 * nvol * P, 2 * nvol * P + 5)
-    return 16 * (nmat * per_time + nvol * (4 * P * P + 8 * P))
+    chunk = static_bubble_chunk(nmat, nvol, P)
+    return 16 * nvol * (5 * chunk * P + 4 * P * P + 8 * P)
 
 
 def contract_reduced(g_fwd, g_rev):
@@ -1133,52 +1144,104 @@ def _iter_bond_channel_pairs(prepped, bond_set_validated, beta,
         del block
 
 
-def _assemble_bond_static(prepped, beta, bond_set_validated, spatial_shape,
-                          workers):
-    """Accumulate just the central bosonic row, once per shift (#314).
+def _constant_tail_weights(nmat, start, stop, xp):
+    """``matsubara.tau_to_fermion`` of a constant 1 at the frequencies
+    ``start .. stop - 1`` of an even grid of ``nmat``, in closed form: with
+    ``z_n = exp(i pi (2n + 1 - nmat) / nmat)`` and ``z_n**nmat = -1``, the
+    geometric sum ``(1/nmat) sum_j z_n**j`` is ``(1 + i cot(arg z_n / 2)) /
+    nmat``."""
+    half = 0.5 * np.pi * (2 * xp.arange(start, stop) + 1 - nmat) / nmat
+    return (1.0 + 1j / xp.tan(half)) / nmat
 
-    The weighted sum over tau commutes with the spatial FFT. Per site it
-    is a matrix product (ab,tau) @ (tau,dc), with no conjugation. This
-    avoids a (nmat,nvol,nd**2,nd**2) outer product and both transforms of
-    the unwanted frequencies. As in _assemble_static, changing the order
-    of the sums can change the last few bits.
+
+def _assemble_bond_static(green_kw, green0_tail, beta, bond_set_validated,
+                          spatial_shape, workers):
+    """Sum over the fermionic frequencies, a chunk at a time, once per shift
+    (#314, #345).
+
+    The central bosonic row of the tau sum equals the sum of the same product
+    over the ``nmat`` fermionic frequencies (the discrete Parseval identity;
+    exact, not a truncation), so no buffer needs the whole frequency axis. The
+    tail is constant in frequency on input and is subtracted at every tau; in
+    frequency space that is ``_constant_tail_weights`` times one tail slice.
+    Per site the sum is a matrix product (ab,n) @ (n,dc), with no conjugation.
+    As in _assemble_static, changing the order of the sums can change the last
+    few bits.
     """
-    xp = _bk.array_module_of(prepped.green_rt)
-    _, nmat, nvol, nd, _ = prepped.green_rt.shape
+    xp = _bk.array_module_of(green_kw)
+    _, nmat, nvol, nd, _ = green_kw.shape
     npair = nd * nd
     n_channels, delta_r = bond_set_validated
     nD = npair * n_channels
-    weights = _ms.tau_to_boson_row_weights(nmat, nmat // 2, xp) * prepped.sgn
+    groups = _pairs_by_shift(delta_r, delta_r)
 
-    # A corrected endpoint replaces the tau=0 term.
-    start = int(prepped.tail_on)
-    tail_pack = None
-    if prepped.tail_on:
-        tail_pack = (prepped.fwd0_p[0], prepped.rev0_p[0],
-                     prepped.jump_f[0], prepped.jump_r_rev[0])
+    # Only slice 0 of the tail is read: it is frequency-constant by
+    # construction.
+    tail = None
+    if green0_tail is not None and bool(xp.any(green0_tail[0, 0] != 0)):
+        tail = green0_tail[0, 0]
+        fwd0 = xp.zeros((nvol, npair), dtype=xp.complex128)
 
-    # Pack the small matrices once. Release each original stack as soon
-    # as its packed copy has been made, before allocating the result.
-    nt = nmat - start
-    fwd = xp.empty((nvol, npair, nt), dtype=xp.complex128)
-    forward = prepped.green_rt[0, start:].reshape(nt, nvol, npair)
-    xp.multiply(forward.transpose(1, 2, 0), weights[start:], out=fwd)
-    del forward
-    prepped.green_rt = None
-    rev = xp.ascontiguousarray(
-        prepped.green_rev[0, start:].reshape(nt, nvol, npair).transpose(1, 0, 2))
-    prepped.green_rev = None
+    def _first_block(pairs):
+        m, mp = pairs[0]
+        return chi_bar[:, m * npair:(m + 1) * npair,
+                       mp * npair:(mp + 1) * npair]
 
-    chi_bar = xp.empty((nvol, nD, nD), dtype=xp.complex128)
-    for shift, pairs in _pairs_by_shift(delta_r, delta_r):
-        shifted = _roll_spatial(rev, 0, spatial_shape, shift)
-        product = fwd @ shifted
-        del shifted
-        # (r, a, b, d, c) -> (r, a, c, b, d), as in contract_general.
-        acc = product.reshape(nvol, nd, nd, nd, nd).transpose(0, 1, 4, 2, 3)
-        del product
-        if tail_pack is not None:
-            acc += weights[0] * _bond_endpoint(tail_pack, spatial_shape, shift)
+    # The sum of each shift accumulates in the block of its first pair.
+    chi_bar = xp.zeros((nvol, nD, nD), dtype=xp.complex128)
+    chunk = static_bubble_chunk(nmat, nvol, npair)
+    for start in range(0, nmat, chunk):
+        stop = min(nmat, start + chunk)
+        nt = stop - start
+        green = green_kw[0, start:stop]
+        if tail is not None:
+            weights = _constant_tail_weights(nmat, start, stop, xp)
+            green = green - weights.reshape(nt, 1, 1, 1) * tail
+        green = _bk.spatial_ifftn(
+            green.reshape((nt,) + spatial_shape + (npair,)),
+            axes=(1, 2, 3), workers=workers)
+        if tail is not None:
+            # every phase is 1 at tau = 0
+            fwd0 += green.sum(axis=0).reshape(nvol, npair)
+        # Pack the small matrices once per chunk.
+        fwd = xp.ascontiguousarray(
+            green.reshape(nt, nvol, npair).transpose(1, 2, 0))
+        rev = reverse_fft_axes(green, (1, 2, 3))
+        del green
+        rev = xp.ascontiguousarray(
+            rev.reshape(nt, nvol, npair).transpose(1, 0, 2))
+        for shift, pairs in groups:
+            shifted = _roll_spatial(rev, 0, spatial_shape, shift)
+            product = fwd @ shifted
+            del shifted
+            # (r, a, b, d, c) -> (r, a, c, b, d), as in contract_general.
+            block = _first_block(pairs)
+            block += product.reshape(nvol, nd, nd, nd, nd).transpose(
+                0, 1, 4, 2, 3).reshape(nvol, npair, npair)
+            del product, block
+        del fwd, rev
+
+    if tail is not None:
+        # Equal-time endpoint correction (issue #134). The sum above holds
+        # f0 r0 / nmat at tau = 0; the mean of the two branches is
+        # f0 r0 + (f0 jump_r + jump_f r0) / 2.
+        rev0 = reverse_fft_axes(fwd0.reshape(spatial_shape + (npair,)),
+                                (0, 1, 2)).reshape(nvol, nd, nd)
+        fwd0 = fwd0.reshape(nvol, nd, nd)
+        jump_f = _bk.spatial_ifftn(2.0 * tail.reshape(spatial_shape + (npair,)),
+                                   axes=(0, 1, 2), workers=workers)
+        jump_r = reverse_fft_axes(jump_f, (0, 1, 2)).reshape(nvol, nd, nd)
+        jump_f = jump_f.reshape(nvol, nd, nd)
+
+    for shift, pairs in groups:
+        acc = _first_block(pairs)
+        if tail is not None:
+            for f, r in ((fwd0, jump_r), (jump_f, rev0)):
+                end = contract_general(
+                    f, _roll_spatial(r, 0, spatial_shape, shift))
+                end *= 0.5 / nmat
+                acc += end.reshape(nvol, npair, npair)
+                del end
         block = _bk.spatial_fftn(acc.reshape(spatial_shape + (npair, npair)),
                                  axes=(0, 1, 2), workers=workers)
         del acc
@@ -1257,9 +1320,9 @@ def bond_bubble_static(green_kw, green0_tail, beta, bond_set, *,
     """Bond-enlarged static (``Omega=0``) particle-hole bubble
     ``chi_bar(q; Delta r_m, Delta r_m')``.
 
-    Only the Green functions carry the full time axis. The weighted time
-    sum precedes the spatial FFT, giving the central slice of the dynamic
-    bubble to floating-point round-off.
+    Sums the fermionic frequencies in chunks, so the workspace does not grow
+    with ``nmat``. The sum precedes the spatial FFT and gives the central
+    slice of the dynamic bubble to floating-point round-off.
 
     Parameters
     ----------
@@ -1321,10 +1384,8 @@ def bond_bubble_static(green_kw, green0_tail, beta, bond_set, *,
     _validate_even_nmat_for_bond(nmat)
     bond_set_validated = _validate_bond_set(bond_set)
 
-    prepped = _prepare_dense(green_kw, green0_tail, beta, spatial_shape,
-                             workers)
-    return _assemble_bond_static(prepped, beta, bond_set_validated,
-                                 spatial_shape, workers)
+    return _assemble_bond_static(green_kw, green0_tail, beta,
+                                 bond_set_validated, spatial_shape, workers)
 
 
 # ===========================================================================

@@ -389,7 +389,7 @@ class TestMeshAndPlan(unittest.TestCase):
         p = plan_so_bond(nmat=8, nvol=4, B=1, nd=2, consumers=("vertex", "chi_static"), caps=NOCAP)
         rows = dict((n, b) for _, n, b in p.rows)
         self.assertEqual(rows["gamma_b"], 16 * 4 * 16)
-        # 16 nvol (5 nmat P + 4 P^2 + 8 P), P = nd^2 = 4
+        # nmat fits one chunk: 16 nvol (5 nmat P + 4 P^2 + 8 P), P = nd^2 = 4
         self.assertEqual(rows["bubble_pair_block"], 16 * 4 * (5 * 8 * 4 + 4 * 16 + 8 * 4))
         self.assertEqual(p.nb, 8)
         self.assertEqual((p.nslices, p.ND, p.layout, p.placement), (8, 4, "dense", "host"))
@@ -424,13 +424,14 @@ class TestMeshAndPlan(unittest.TestCase):
         self.assertEqual(p.peak_host, 5171200.0)
 
     def test_static_and_dynamic_workspace_in_one_plan(self):
-        """Only the all-frequency bubble needs a P x P matrix at every frequency."""
+        """Only the all-frequency bubble needs a P x P matrix at every frequency;
+        the static one holds 128 of the 256 frequencies at a time."""
         nvol, nd, nmat = 256, 4, 256
         P = nd * nd
         plan = plan_so_bond(nmat=nmat, nvol=nvol, B=5, nd=nd,
                             consumers=("pairing_static", "chi_dynamic"), caps=NOCAP)
         blocks = {ph: b for ph, name, b in plan.rows if name == "bubble_pair_block"}
-        static = 16 * nvol * (5 * nmat * P + 4 * P ** 2 + 8 * P)
+        static = 16 * nvol * (5 * 128 * P + 4 * P ** 2 + 8 * P)
         dynamic = 16 * nvol * (3 * nmat * P ** 2 + 3 * nmat * P + 8 * P)
         self.assertEqual(blocks, {"chi_static": static, "pairing_static": static,
                                   "chi_dynamic": dynamic})

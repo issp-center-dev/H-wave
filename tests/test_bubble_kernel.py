@@ -11,6 +11,7 @@ in Task 2).
 
 import os
 import tempfile
+import tracemalloc
 import unittest
 from unittest import mock
 
@@ -21,6 +22,7 @@ from hwave.solver import green as green_mod
 from hwave.solver import bubble as bubble_mod
 from tests.test_bond_channels import _bond_view
 from tests.gpu_requirement import gpu_or_skip
+from tests.isolated_trace import run_isolated, start_tracing
 
 
 def _tiny_eig(nvol=4, p=2, seed=7):
@@ -30,6 +32,30 @@ def _tiny_eig(nvol=4, p=2, seed=7):
     m = rng.normal(size=(nvol, p, p)) + 1j * rng.normal(size=(nvol, p, p))
     q, _ = np.linalg.qr(m)
     return ev, q
+
+
+def _static_peak(nmat, tail):
+    """Traced peak above the output of one static bond bubble (16 x 16 sites,
+    nd = 4, five channels), measured in a fresh process."""
+    from tests.test_bond_channels import _nn_square_2orb
+    view = _bond_view(_nn_square_2orb(), np.eye(3), norb=2)
+    rng = np.random.default_rng(5)
+    size = (1, nmat, 256, 4, 4)
+    g = rng.normal(size=size) + 1j * rng.normal(size=size)
+    correction = np.broadcast_to(0.1 * g[:, :1], size) if tail else None
+
+    def run():
+        return bubble_mod.bond_bubble_static(g, correction, 3.0, view,
+                                             spatial_shape=(16, 16, 1))
+
+    run()
+    start_tracing()
+    try:
+        base = tracemalloc.get_traced_memory()[0]
+        out = run()
+        return tracemalloc.get_traced_memory()[1] - base - out.nbytes
+    finally:
+        tracemalloc.stop()
 
 
 def _direct_green_sc(eigenvalues, eigenvectors, mu, beta, nmat):
@@ -956,6 +982,46 @@ class TestBubbleOldVsNewBondStatic(unittest.TestCase):
                             g, correction, beta, view, spatial_shape=shape):
                         block = got[:, i * p:(i + 1) * p, j * p:(j + 1) * p]
                         np.testing.assert_allclose(block, full[nt // 2], rtol=0, atol=1e-13)
+
+    def test_static_frequency_chunks_match_dynamic_center(self):
+        """#345: the frequency sum in chunks of any length, the last one
+        partial or not, equals the central slice of the full transform."""
+        from tests.test_bond_channels import _nn_square_2orb
+        view = _bond_view(_nn_square_2orb(), np.eye(3), norb=2)
+        rng = np.random.default_rng(345)
+        shape = (3, 2, 2)
+        nt, nvol, beta, p = 14, int(np.prod(shape)), 3.0, 4
+        size = (1, nt, nvol, 2, 2)
+        g = rng.normal(size=size) + 1j * rng.normal(size=size)
+        tail = np.broadcast_to(g[:, :1] * 0.1, size)
+        for correction in (None, tail):
+            full = dict(bubble_mod._iter_bond_dynamic(
+                g, correction, beta, view, spatial_shape=shape))
+            for chunk in (1, 3, 7, 13, 14):
+                with self.subTest(chunk=chunk, tail=correction is not None):
+                    with mock.patch.object(bubble_mod, "STATIC_BUBBLE_MIN_CHUNK", chunk), \
+                            mock.patch.object(bubble_mod, "STATIC_BUBBLE_CHUNK_BYTES", 1):
+                        self.assertEqual(bubble_mod.static_bubble_chunk(nt, nvol, p), chunk)
+                        got = bubble_mod.bond_bubble_static(
+                            g, correction, beta, view, spatial_shape=shape)
+                    for (i, j), block in full.items():
+                        np.testing.assert_allclose(
+                            got[:, i * p:(i + 1) * p, j * p:(j + 1) * p], block[nt // 2],
+                            rtol=0, atol=1e-13)
+
+    def test_static_workspace_does_not_grow_with_nmat(self):
+        """#345: the traced peak above the output stays within the workspace
+        row, and neither grows with nmat."""
+        peaks = {}
+        for tail in (0, 1):
+            for nmat in (128, 512):
+                peak = run_isolated("tests.test_bubble_kernel", "_static_peak", nmat, tail)
+                peaks[tail, nmat] = peak
+                self.assertLessEqual(
+                    peak, bubble_mod.static_bond_workspace_bytes(nmat, 256, 16))
+            self.assertLess(peaks[tail, 512], 1.05 * peaks[tail, 128])
+        self.assertEqual(bubble_mod.static_bond_workspace_bytes(512, 256, 16),
+                         bubble_mod.static_bond_workspace_bytes(128, 256, 16))
 
     def test_shared_primitive_pin_m0_block(self):
         from tests.test_bond_channels import _nn_square_2orb

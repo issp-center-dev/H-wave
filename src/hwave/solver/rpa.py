@@ -6367,8 +6367,10 @@ class RPA:
         ``ND = B * norb**2``): ``peak_solve = 1.25 * (5 + K_solve + t) *
         U`` (``K_solve = 2`` LU allowance, ``t = 1`` when a device backend
         mirrors the vertex; ``gpu_active`` is the state ``solve()`` resolved, falling back to the requested ``use_gpu``), ``bubble_bytes = 1.25 * max(prep, pair)`` with
-        two q-resolved arrays and the single-block static workspace in the
-        pair loop (#314), ``peak = max(bubble_bytes,
+        ``prep`` the construction of the Green function (four Green-sized
+        arrays) and ``pair`` the two kept ones (Green function and tail),
+        two q-resolved arrays and the static bubble's workspace, which does
+        not grow with ``Nmat`` (#345), ``peak = max(bubble_bytes,
         peak_solve)`` against ``longitudinal_bond_memory_cap_gb`` in
         BINARY GiB; a warning when the two dense solves exceed about
         ``2 * nvol * ND**3 = 1e12`` operations. Returns the estimate
@@ -6389,8 +6391,10 @@ class RPA:
             gpu_active = getattr(self, "use_gpu", False)
         t = 1 if gpu_active else 0
         peak_solve = 1.25 * (5 + K_solve + t) * U
-        prep_bytes = itemsize * nvol * (ND ** 2 + 4 * P * (nmat + 2))
-        pair_bytes = 2 * U + bubble.static_bond_workspace_bytes(nmat, nvol, P)
+        green_bytes = itemsize * nmat * nvol * P
+        prep_bytes = 4 * green_bytes
+        pair_bytes = (2 * U + 2 * green_bytes
+                      + bubble.static_bond_workspace_bytes(nmat, nvol, P))
         bubble_bytes = 1.25 * max(prep_bytes, pair_bytes)
         peak = max(bubble_bytes, peak_solve)
         cap_bytes = float(self.longitudinal_bond_memory_cap_gb) * 1024 ** 3
@@ -6402,7 +6406,7 @@ class RPA:
         logger.info(
             "Longitudinal bond-channel preflight (ESTIMATE): B = %d channels "
             "%s, ND = B*norb**2 = %d, nvol = %d, Nmat = %d; solve-phase peak "
-            "%.3f GiB, bubble-phase peak %.3f GiB (prep %.3f, pair-loop %.3f), "
+            "%.3f GiB, bubble-phase peak %.3f GiB (Green function %.3f, bubble %.3f), "
             "overall %.3f GiB against the cap %.3f GiB.",
             B, delta_r, ND, nvol, nmat, peak_solve / gib, bubble_bytes / gib,
             prep_bytes / gib, pair_bytes / gib, peak / gib, cap_bytes / gib)
@@ -6413,7 +6417,7 @@ class RPA:
                 "longitudinal_bond_memory_cap_gb = {:.3f} GiB (B = {} "
                 "channels {}, ND = B*norb**2 = {}, nvol = {}, Nmat = {}; "
                 "solve-phase estimate {:.3f} GiB = 1.25*(5+{}+{})*16*nvol*ND**2, "
-                "bubble-phase estimate {:.3f} GiB = 1.25*max(prep, pair-loop); "
+                "bubble-phase estimate {:.3f} GiB = 1.25*max(Green function, bubble); "
                 "the two phases do not overlap). Reduce the k mesh, drop "
                 "declared-zero outer shells with longitudinal_bond_max_shells, "
                 "reduce Nmat (a lever for the bubble phase only), or raise "

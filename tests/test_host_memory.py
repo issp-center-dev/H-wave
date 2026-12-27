@@ -809,10 +809,11 @@ class TestCaps(unittest.TestCase):
                                      consumers=("pairing_static",), caps=caps, extra_rows=rows)
             return str(cm.exception), rows
 
-        # the bubble workspace leads (pairing phase)
+        # a Green-sized row leads (pairing phase): the bubble workspace does
+        # not grow with Nmat
         msg, _ = static(1024, (8, 8, 1), 5, 4)
         self.assertIn(" in phase pairing_static ", msg)
-        self.assertIn("; largest row in that phase: bubble_pair_block = ", msg)
+        self.assertIn("; largest row in that phase: carrier = ", msg)
         self.assertIn(" " + so_bond._STATIC_SCALING + " Reduce Nmat ", msg)
         self.assertNotIn("store slot", msg)
         # the dense fallback of the eigensolver leads (dim <= 2000, B = 1,
@@ -862,9 +863,9 @@ class TestCaps(unittest.TestCase):
             "admitted cases (machine | path | admitted):",
             "  S_z-packed layout (S_z-conserving input: Zeeman, no SOC, no PairLift)  <- this run"])
         self.assertEqual(text[2], (
-            "    64 GiB host | hwave_sc static, CPU | norb_phys = 1: B = 9, 64², Nmat = 16384 "
-            "(40.4 GiB); norb_phys = 2: B = 9, 32², Nmat = 16384 (41.8 GiB); norb_phys = 2: "
-            "B = 5, 64², Nmat = 4096 (42.2 GiB)"))
+            "    64 GiB host | hwave_sc static, CPU | norb_phys = 1: B = 9, 64², Nmat = 32768 "
+            "(40.1 GiB); norb_phys = 2: B = 9, 32², Nmat = 32768 (40.3 GiB); norb_phys = 2: "
+            "B = 5, 64², Nmat = 8192 (40.4 GiB)"))
         self.assertEqual(text[-1], (
             "  (the largest power-of-two Nmat whose estimated peak fits the default cap, 0.8 x "
             "the host memory, with the default solver settings)"))

@@ -65,8 +65,9 @@ def _bond_memory_estimate(norb, bond_set, Nx, Ny, Nz, nmat, tail_on):
         constant). ``bond_bubble_static``'s output ``chi_bar`` is the first of
         these, so it is NOT counted again in ``bubble_bytes``.
     ``bubble_bytes``
-        The static longitudinal workspace (Green-function stacks and
-        single-slice orbital-pair blocks), excluding input and output.
+        The static longitudinal workspace (one frequency chunk of
+        Green-function stacks and single-slice orbital-pair blocks; it does
+        not grow with ``nmat``), excluding input and output.
         See ``bubble.static_bond_workspace_bytes`` for the buffer counts.
     ``carrier_bytes``
         The Green carrier's (:class:`_BondGreen`) contribution, replacing

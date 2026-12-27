@@ -5,7 +5,7 @@
   peak, reason and refusal of the host plan: the digests of every parameter
   set of ``tests/test_so_bond_plan_flex.py`` (``existing_plan_cases`` and the
   four ``_FLEX_ROWS`` keys) hash to the host total, updated for the static
-  bubble workspace in #314 (see ``tests/test_so_bond_plan_flex.py``).
+  bubble workspace in #314 and #345 (see ``tests/test_so_bond_plan_flex.py``).
 * ``compute = "device"`` charges the host only for what a device run
   allocates there in its placement: the host plan's rows without the
   arrays that move to the device (the bubble's pair block, the dressing
@@ -36,8 +36,9 @@ E = 16
 NOCAP = SOBondCaps(None, None, None)
 _PACKED = "so bond layout: sz_packed (S_z conserved)"
 #: sha256 over the 446 host cases of caa18cd7 with the static update of #314 and
-#: the refusal text of the smaller static dressing row (four work arrays).
-_HOST_TOTAL = "5f1fb659a6c2898c57814004255150a79e95713e235aa775c1e63dbcf31552ba"
+#: the refusal text of the smaller static dressing row (four work arrays), and
+#: the chunked static bubble of #345.
+_HOST_TOTAL = "2466a47d941425b1e3bc732d7e07d44b1b25f2eb0316ee2dba12bbf8f23f718b"
 #: the (nmat, nvol, B, nd, nb, layout) of the row-formula cases
 _CASES = ((8, 16, 3, 2, 4, "dense"), (8, 16, 3, 2, 4, "sz_packed"),
           (32, 64, 5, 4, 8, "sz_packed"), (32, 64, 5, 4, 1, "sz_packed"),

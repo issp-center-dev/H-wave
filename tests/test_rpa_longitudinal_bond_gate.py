@@ -383,8 +383,11 @@ class TestGatePreflight(unittest.TestCase):
         U = nvol * ND * ND * 16
         self.assertEqual(est["ND"], ND)
         self.assertAlmostEqual(est["peak_solve"], 1.25 * (5 + 2) * U)
-        prep = 16 * nvol * (ND ** 2 + 4 * P * (nmat + 2))
-        pair = 16 * nvol * (2 * ND ** 2 + 5 * nmat * P + 4 * P ** 2 + 8 * P)
+        # building the Green function; then the bubble with the Green function
+        # and its tail held (nmat fits one chunk)
+        prep = 16 * nvol * 4 * P * nmat
+        pair = 16 * nvol * (2 * ND ** 2 + 2 * nmat * P
+                            + 5 * nmat * P + 4 * P ** 2 + 8 * P)
         self.assertAlmostEqual(est["bubble_bytes"], 1.25 * max(prep, pair))
         self.assertAlmostEqual(est["peak"], max(est["bubble_bytes"], est["peak_solve"]))
         self.assertEqual(est["cap_bytes"], 1e6 * 1024 ** 3)
