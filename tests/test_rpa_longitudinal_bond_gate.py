@@ -389,10 +389,12 @@ class TestGatePreflight(unittest.TestCase):
         self.assertEqual(est["held_bytes"], held)
         self.assertAlmostEqual(est["peak_solve"], 1.25 * (5 + 2) * U + held)
         # building the Green function; then the bubble (nmat fits one chunk)
-        prep = 16 * nvol * 4 * P * nmat
-        pair = 16 * nvol * (2 * ND ** 2 + 5 * nmat * P + 4 * P ** 2 + 8 * P)
-        self.assertAlmostEqual(est["bubble_bytes"], max(1.25 * prep, 1.25 * pair + held))
-        self.assertAlmostEqual(est["peak"], max(est["bubble_bytes"], est["peak_solve"]))
+        self.assertAlmostEqual(est["green_bytes"], 1.25 * 16 * nvol * 4 * P * nmat)
+        pair = 16 * nvol * (ND ** 2 + 5 * nmat * P + 4 * P ** 2 + 8 * P)
+        self.assertAlmostEqual(est["bubble_bytes"], 1.25 * pair + held)
+        self.assertEqual(est["restore_bytes"], 0)
+        self.assertAlmostEqual(est["peak"], max(
+            est["green_bytes"], est["bubble_bytes"], est["peak_solve"]))
         self.assertEqual(est["cap_bytes"], 1e6 * 1024 ** 3)
 
     def test_estimate_above_the_chunk_length(self):
@@ -400,7 +402,8 @@ class TestGatePreflight(unittest.TestCase):
         of one chunk, and only the kept frequencies of chi0q and chiq count."""
         from hwave.solver import bubble
         nmat, chunk = 256, 64
-        for kept, nf in ((None, nmat), ([100, 131], 32)):
+        # an index list longer than Nmat leaves the axis unfiltered
+        for kept, nf in ((None, nmat), ([100, 131], 32), ([0, nmat + 9], nmat)):
             extra = {"longitudinal_bond_channels": True,
                      "longitudinal_bond_memory_cap_gb": 1e6}
             if kept is not None:
@@ -412,12 +415,12 @@ class TestGatePreflight(unittest.TestCase):
                 topo, _ = s._validate_longitudinal_bond_prereqs()
                 est = s._longitudinal_bond_resource_preflight(topo, gpu_active=False)
                 nvol, P, ND = s.lattice.nvol, s.norb ** 2, est["ND"]
-                self.assertEqual(len(s.freq_index), nf)
-                self.assertEqual(
-                    est["pair_bytes"],
-                    16 * nvol * (2 * ND ** 2 + 5 * chunk * P + 4 * P ** 2 + 8 * P))
+                self.assertEqual(est["nf"], nf)
                 chi = 16 * nvol * nf * P ** 2
-                self.assertEqual(est["held_bytes"], 2 * 16 * nvol * nmat * P + 33 * chi)
+                held = 2 * 16 * nvol * nmat * P + 33 * chi
+                self.assertEqual(est["held_bytes"], held)
+                self.assertAlmostEqual(est["bubble_bytes"], held + 1.25 * 16 * nvol * (
+                    ND ** 2 + 5 * chunk * P + 4 * P ** 2 + 8 * P))
                 # on a device the Green function and the copy of chi0q with
                 # the spin indices are not in host memory
                 dev = s._longitudinal_bond_resource_preflight(topo, gpu_active=True)
@@ -437,6 +440,77 @@ class TestGatePreflight(unittest.TestCase):
         self.assertIn("32 kept frequencies", msg)
         self.assertIn("matsubara_frequency", msg)
 
+    def _preflight(self, gpu, nmat, kept, cap=1e6):
+        s, _ = _build({"longitudinal_bond_channels": True,
+                       "longitudinal_bond_memory_cap_gb": cap,
+                       "matsubara_frequency": kept}, nmat=nmat)
+        s.spin_mode = "spin-free"
+        topo, _ = s._validate_longitudinal_bond_prereqs()
+        return s, s._longitudinal_bond_resource_preflight(topo, gpu_active=gpu)
+
+    def test_device_phases(self):
+        """#345: on a device the Green function is in host memory only at the
+        end of solve(), when it is copied back beside every result."""
+        for kept in ("all", "center"):
+            with self.subTest(kept=kept):
+                s, est = self._preflight(True, 4096, kept)
+                nvol, P, nmat, U = s.lattice.nvol, s.norb ** 2, s.nmat, est["U"]
+                held = 17 * 16 * nvol * est["nf"] * P ** 2
+                green = 16 * nvol * nmat * P
+                self.assertEqual(est["held_bytes"], held)
+                self.assertEqual(est["green_bytes"], 0)
+                self.assertAlmostEqual(est["bubble_bytes"], 1.25 * U + held)
+                self.assertAlmostEqual(est["peak_solve"], 1.25 * 7 * U + held)
+                self.assertAlmostEqual(
+                    est["restore_bytes"],
+                    held + 2 * green + 1.25 * 2 * (U + 16 * nvol * P ** 2))
+                self.assertAlmostEqual(est["peak"], est["restore_bytes"])
+                self.assertIn("copying the Green", est["phase"])
+
+    def test_cap_boundary(self):
+        """The run is refused just above the cap and accepted at it, with the
+        phase that sets the peak and the arrays of the backend in the text."""
+        from hwave.solver import bubble
+        green = "the Green function and its tail at all"
+        for gpu, nmat, kept, phase in (
+                (False, 32, "all", "dressing the bond channels"),
+                (False, 4096, "center", "building " + green),
+                (True, 32, "all", "dressing the bond channels"),
+                (True, 4096, "center", "copying " + green)):
+            with self.subTest(gpu=gpu, nmat=nmat), \
+                    mock.patch.object(bubble, "STATIC_BUBBLE_CHUNK_BYTES", 1):
+                _, est = self._preflight(gpu, nmat, kept)
+                self.assertIn(phase, est["phase"])
+                gib = est["peak"] / 1024.0 ** 3
+                self._preflight(gpu, nmat, kept, cap=gib * (1 + 1e-9))
+                with self.assertRaises(ValueError) as cm:
+                    self._preflight(gpu, nmat, kept, cap=gib * (1 - 1e-9))
+                msg = str(cm.exception)
+                self.assertIn("The peak is reached while " + phase, msg)
+                self.assertIn("ring calculation itself is not in this estimate", msg)
+                held = msg.split("held by the plain RPA: ")[1].split(". ")[0]
+                self.assertIn("chi0q and the ring chiq at", held)
+                self.assertEqual("Green function" in held, not gpu)
+                self.assertEqual("chi0q twice" in held, not gpu)
+
+    def test_documented_sizes_reach_the_default_cap(self):
+        """The two-orbital 64 x 64 examples of the manual, with 5 channels."""
+        cap = rpa_mod.LONGITUDINAL_BOND_MEMORY_CAP_GB_DEFAULT
+        for gpu, nmat, kept, refused in (
+                (False, 256, "all", True), (False, 128, "all", False),
+                (True, 512, "all", True), (True, 256, "all", False),
+                (False, 256, "center", False), (True, 512, "center", False)):
+            with self.subTest(gpu=gpu, nmat=nmat, kept=kept):
+                s, _ = _build({"longitudinal_bond_channels": True,
+                               "matsubara_frequency": kept}, nmat=nmat)
+                s.spin_mode = "spin-free"
+                topo, _ = s._validate_longitudinal_bond_prereqs()
+                self.assertEqual((s.norb, len(topo.delta_r)), (2, 5))
+                s.lattice.nvol = 64 * 64
+                s.longitudinal_bond_memory_cap_gb = 1e6
+                est = s._longitudinal_bond_resource_preflight(topo, gpu_active=gpu)
+                self.assertEqual(est["peak"] > cap * 1024 ** 3, refused)
+
     def test_gpu_fallback_uses_the_resolved_backend_state(self):
         s, _ = _build({"longitudinal_bond_channels": True,
                        "longitudinal_bond_memory_cap_gb": 1e6})
@@ -446,10 +520,11 @@ class TestGatePreflight(unittest.TestCase):
         host = s._longitudinal_bond_resource_preflight(topo, gpu_active=False)
         device = s._longitudinal_bond_resource_preflight(topo, gpu_active=True)
         U = host["U"]
-        self.assertAlmostEqual(host["peak_solve"] - host["held_bytes"],
-                               1.25 * (5 + 2) * U)
-        self.assertAlmostEqual(device["peak_solve"] - device["held_bytes"],
-                               1.25 * (5 + 2 + 1) * U)
+        # the dressing runs on the host with either backend
+        for est in (host, device):
+            self.assertAlmostEqual(est["peak_solve"] - est["held_bytes"],
+                                   1.25 * (5 + 2) * U)
+        self.assertNotEqual(host, device)
         self.assertEqual(s._longitudinal_bond_resource_preflight(topo),
                          device)                         # falls back to use_gpu
 
@@ -879,6 +954,8 @@ class TestGatePipelineAndOutputs(unittest.TestCase):
         # otherwise count as pipeline memory
         res = run_isolated("tests.test_rpa_longitudinal_bond_gate", "_traced_bond_pipeline",
                            TestGatePipelineAndOutputs._OUT)
+        # the arrays of the plain RPA exist before the tracing starts, so their
+        # share of the estimate is left out
         self.assertTrue(res["is_results"])
         self.assertLess(res["peak"], res["est_peak"])
 
@@ -967,7 +1044,7 @@ def _traced_bond_pipeline(out_dir):
         _, peak = tracemalloc.get_traced_memory()
     finally:
         tracemalloc.stop()
-    return {"peak": peak, "est_peak": float(est["peak"]),
+    return {"peak": peak, "est_peak": float(est["peak"] - est["held_bytes"]),
             "is_results": isinstance(res, rpa_mod.LongitudinalBondResults)}
 
 if __name__ == "__main__":

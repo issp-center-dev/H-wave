@@ -6362,30 +6362,34 @@ class RPA:
 
     def _longitudinal_bond_resource_preflight(self, topo, gpu_active=None):
         """Host-memory preflight of the longitudinal bond gate, run BEFORE
-        the ring solve. It covers three steps: the construction of the Green
-        function, the static bond bubble, and the dressing of the bond
-        channels. With ``U = 16 * nvol * ND**2`` bytes (one ``(nvol, ND,
-        ND)`` complex128 tensor, ``ND = B * norb**2``):
+        the ring solve. The estimate is the largest of the phases below, with
+        ``U = 16 * nvol * ND**2`` bytes (one ``(nvol, ND, ND)`` complex128
+        tensor, ``ND = B * norb**2``), ``g = 16 * Nmat * nvol * norb**2`` (one
+        Green-sized array) and ``c = 16 * nf * nvol * norb**4`` (``chi0q`` at
+        the ``nf`` kept frequencies of ``matsubara_frequency``; the ring
+        ``chiq`` is ``16 c``).
 
-        ``prep_bytes``
-            the construction of the Green function, four Green-sized arrays.
         ``held_bytes``
-            the full-frequency arrays of the plain RPA that stay alive
-            through the bubble AND the dressing (#345), with ``nf`` the
-            number of kept frequencies (``matsubara_frequency``) and ``c =
-            16 * nf * nvol * norb**4``: the Green function and its tail,
-            ``chi0q`` (``c``), its copy with the spin indices (``16 c``) and
-            the ring ``chiq`` (``16 c``). With a device backend the Green
-            arrays and the copy are on the device and are not counted.
-        ``pair_bytes``
-            two q-resolved arrays and the workspace of the static bubble
-            (``bubble.static_bond_workspace_bytes``).
-        ``bubble_bytes = max(1.25 * prep_bytes, 1.25 * pair_bytes + held_bytes)``
-        ``peak_solve = 1.25 * (5 + K_solve + t) * U + held_bytes``
-            ``K_solve = 2`` LU allowance, ``t = 1`` when a device backend
-            mirrors the vertex.
+            the arrays of the plain RPA alive in every phase after the first
+            (#345). CPU: the Green function and its tail (``2 g``), ``chi0q``,
+            its copy with the spin indices and ``chiq`` (``33 c``). Device
+            backend: ``chi0q`` and ``chiq`` (``17 c``); the others are on the
+            device.
+        ``green_bytes = 1.25 * 4 * g``
+            building the Green function (CPU only).
+        ``bubble_bytes = 1.25 * bubble + held_bytes``
+            the static bond bubble. CPU: the result (``U``) and the workspace
+            (``bubble.static_bond_workspace_bytes``). Device backend: the
+            result copied to the host (``U``).
+        ``peak_solve = 1.25 * (5 + K_solve) * U + held_bytes``
+            the dressing, on the host with either backend; ``K_solve = 2`` LU
+            allowance.
+        ``restore_bytes = 1.25 * out + held_bytes + 2 * g``
+            device backend only: the Green function and its tail copied to the
+            host at the end of ``solve()``, beside the results (``out``: two
+            ``U`` and their two channel-0 blocks).
 
-        ``peak = max(bubble_bytes, peak_solve)`` is compared with
+        ``peak``, the maximum, is compared with
         ``longitudinal_bond_memory_cap_gb`` in BINARY GiB. Not counted: the
         workspaces of the plain RPA itself (building ``chi0q``, solving for
         ``chiq``), which are needed without the gate as well and can exceed
@@ -6393,67 +6397,92 @@ class RPA:
         depend on ``Nmat``.
 
         Warns when the two dense solves exceed about ``2 * nvol * ND**3 =
-        1e12`` operations. Returns the estimate families (bytes) for tests
-        and logs. ``gpu_active`` is the backend state ``solve()`` resolved (a
-        requested GPU that fell back to the CPU counts as inactive); when not
-        given, the requested ``use_gpu`` is used.
+        1e12`` operations. Returns the estimate families (bytes; a phase the
+        backend does not have is 0) for tests and logs. ``gpu_active`` is the
+        backend state ``solve()`` resolved (a requested GPU that fell back to
+        the CPU counts as inactive); when not given, the requested ``use_gpu``
+        is used.
         """
         nvol = int(self.lattice.nvol)
         P = int(self.norb) ** 2
         B = int(np.asarray(topo.delta_r).shape[0])
         ND = B * P
         nmat = int(self.nmat)
+        # solve() filters the axis only with a list shorter than Nmat
+        nf = min(nmat, len(self.freq_index))
         itemsize = 16
         U = nvol * ND * ND * itemsize
         K_solve = 2
         if gpu_active is None:
             gpu_active = getattr(self, "use_gpu", False)
-        t = 1 if gpu_active else 0
-        green_bytes = itemsize * nmat * nvol * P
-        chi_bytes = itemsize * len(self.freq_index) * nvol * P * P
+        g = itemsize * nmat * nvol * P
         # chiq carries two spin values per index: 2**4 times chi0q (the gate
         # requires a spin-free system)
-        held_bytes = (17 * chi_bytes if gpu_active
-                      else 2 * green_bytes + 33 * chi_bytes)
-        peak_solve = 1.25 * (5 + K_solve + t) * U + held_bytes
-        prep_bytes = 4 * green_bytes
-        pair_bytes = 2 * U + bubble.static_bond_workspace_bytes(nmat, nvol, P)
-        bubble_bytes = max(1.25 * prep_bytes, 1.25 * pair_bytes + held_bytes)
-        peak = max(bubble_bytes, peak_solve)
+        chi_bytes = itemsize * nf * nvol * P * P
+        if gpu_active:
+            held_bytes = 17 * chi_bytes
+            green_bytes = 0
+            bubble_bytes = 1.25 * U + held_bytes
+            restore_bytes = (1.25 * 2 * (U + itemsize * nvol * P * P)
+                             + held_bytes + 2 * g)
+        else:
+            held_bytes = 2 * g + 33 * chi_bytes
+            green_bytes = 1.25 * 4 * g
+            bubble_bytes = 1.25 * (
+                U + bubble.static_bond_workspace_bytes(nmat, nvol, P)) + held_bytes
+            restore_bytes = 0
+        peak_solve = 1.25 * (5 + K_solve) * U + held_bytes
+        chi_text = "chi0q and the ring chiq at {} kept frequencies".format(nf)
+        green_text = ("the Green function and its tail at all {} Matsubara "
+                      "frequencies".format(nmat))
+        if gpu_active:
+            held_text = chi_text
+            phases = [
+                ("copying the bond bubble to the host", bubble_bytes),
+                ("dressing the bond channels", peak_solve),
+                ("copying {} to the host at the end".format(green_text),
+                 restore_bytes)]
+        else:
+            held_text = ("{}, {} (chi0q twice: also with the spin "
+                         "indices)".format(green_text, chi_text))
+            phases = [
+                ("building {}".format(green_text), green_bytes),
+                ("computing the static bond bubble", bubble_bytes),
+                ("dressing the bond channels", peak_solve)]
+        phase, peak = max(phases, key=lambda item: item[1])
         cap_bytes = float(self.longitudinal_bond_memory_cap_gb) * 1024 ** 3
         gib = float(1024 ** 3)
-        est = dict(U=U, peak_solve=peak_solve, prep_bytes=prep_bytes,
-                   pair_bytes=pair_bytes, held_bytes=held_bytes,
-                   bubble_bytes=bubble_bytes, peak=peak, cap_bytes=cap_bytes,
-                   B=B, ND=ND, nvol=nvol)
+        est = dict(U=U, peak_solve=peak_solve, green_bytes=green_bytes,
+                   held_bytes=held_bytes, bubble_bytes=bubble_bytes,
+                   restore_bytes=restore_bytes, peak=peak, phase=phase,
+                   cap_bytes=cap_bytes, B=B, ND=ND, nvol=nvol, nf=nf)
         delta_r = [tuple(int(x) for x in r) for r in np.asarray(topo.delta_r)]
+        phase_text = "; ".join(
+            "{} {:.3f} GiB".format(name, size / gib) for name, size in phases)
         logger.info(
-            "Longitudinal bond-channel preflight (ESTIMATE): B = %d channels "
-            "%s, ND = B*norb**2 = %d, nvol = %d, Nmat = %d; solve-phase peak "
-            "%.3f GiB, bubble-phase peak %.3f GiB (Green function %.3f, bubble "
-            "%.3f), full-frequency arrays held in both %.3f GiB, overall %.3f "
-            "GiB against the cap %.3f GiB.",
-            B, delta_r, ND, nvol, nmat, peak_solve / gib, bubble_bytes / gib,
-            prep_bytes / gib, pair_bytes / gib, held_bytes / gib, peak / gib,
-            cap_bytes / gib)
+            "Longitudinal bond-channel preflight (ESTIMATE of the host "
+            "memory): B = %d channels %s, ND = B*norb**2 = %d, nvol = %d, "
+            "Nmat = %d, %d kept frequencies; %s; peak %.3f GiB against the "
+            "cap %.3f GiB.", B, delta_r, ND, nvol, nmat, nf, phase_text,
+            peak / gib, cap_bytes / gib)
         if peak > cap_bytes:
             raise ValueError(
                 "[mode.param] longitudinal_bond_channels=true: the estimated "
                 "peak host memory {:.3f} GiB exceeds "
                 "longitudinal_bond_memory_cap_gb = {:.3f} GiB (B = {} "
-                "channels {}, ND = B*norb**2 = {}, nvol = {}, Nmat = {}; "
-                "solve-phase estimate {:.3f} GiB = 1.25*(5+{}+{})*16*nvol*ND**2 "
-                "+ held, bubble-phase estimate {:.3f} GiB = max(1.25*Green "
-                "function, 1.25*bubble + held); the two phases do not overlap; "
-                "held = {:.3f} GiB: the Green function, chi0q and the ring "
-                "chiq at {} kept frequencies). Reduce the k mesh or Nmat, keep "
-                "fewer frequencies of chi0q and chiq with matsubara_frequency, "
-                "drop declared-zero outer shells with "
-                "longitudinal_bond_max_shells, or raise the cap.".format(
+                "channels {}, ND = B*norb**2 = {}, nvol = {}, Nmat = {}). The "
+                "peak is reached while {}. Estimate of each phase: {}. "
+                "{} {:.3f} GiB held by the plain RPA: {}. The ring "
+                "calculation itself is not in this estimate and can need "
+                "more. Reduce the k mesh or Nmat, keep fewer frequencies of "
+                "chi0q and chiq with matsubara_frequency, drop declared-zero "
+                "outer shells with longitudinal_bond_max_shells, or raise the "
+                "cap.".format(
                     peak / gib, self.longitudinal_bond_memory_cap_gb, B,
-                    delta_r, ND, nvol, nmat, peak_solve / gib, K_solve, t,
-                    bubble_bytes / gib, held_bytes / gib,
-                    len(self.freq_index)))
+                    delta_r, ND, nvol, nmat,
+                    phase, phase_text,
+                    "All include" if gpu_active else "The last two include",
+                    held_bytes / gib, held_text))
         ops = 2.0 * nvol * float(ND) ** 3
         if ops > 1.0e12:
             logger.warning(
