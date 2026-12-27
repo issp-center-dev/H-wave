@@ -527,8 +527,8 @@ of the pairing step never costs the FLEX results:
   dynamic gap archive it also carries ``eigen_converged``: ``False`` when no
   eigenvalue of the channel was determined, and ``eigenvalue`` is then ``NaN``.
   Either the solve failed (for a power iteration, ``solver_mode =
-  "iteration"``, that did not converge, ``gap`` is the last iterate, not an
-  eigenvector), or no computed state belongs to the channel (see
+  "iteration"``, ``gap`` is then not certified as an eigenvector of the
+  channel), or no computed state belongs to the channel (see
   :ref:`sc_dynamic_channels`).
 - ``gap_bond_<type>.dat`` is the same single-frequency text slice as
   ``gap.dat``.

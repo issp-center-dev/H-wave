@@ -519,8 +519,8 @@ trajectory rather than a self-consistent pairing eigenvalue. Like every
 dynamic gap archive it also carries <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>: <code class="docutils literal notranslate"><span class="pre">False</span></code> when no
 eigenvalue of the channel was determined, and <code class="docutils literal notranslate"><span class="pre">eigenvalue</span></code> is then <code class="docutils literal notranslate"><span class="pre">NaN</span></code>.
 Either the solve failed (for a power iteration, <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
-<span class="pre">&quot;iteration&quot;</span></code>, that did not converge, <code class="docutils literal notranslate"><span class="pre">gap</span></code> is the last iterate, not an
-eigenvector), or no computed state belongs to the channel (see
+<span class="pre">&quot;iteration&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">gap</span></code> is then not certified as an eigenvector of the
+channel), or no computed state belongs to the channel (see
 <a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">gap_bond_&lt;type&gt;.dat</span></code> is the same single-frequency text slice as
 <code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>.</p></li>

@@ -1279,6 +1279,9 @@ earlier versions) can be audited with <code class="docutils literal notranslate"
 <p>This section is read by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> (the linearized Eliashberg equation
 solver) and, for the two keys marked “in-process” below, by <code class="docutils literal notranslate"><span class="pre">hwave</span></code>
 itself when <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code> (above) requests it.
+All its keys are read in any case. A table that writes one of the keys known to
+H-wave twice in different case is refused, except by <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> in spin-orbital mode, which
+uses the last one.
 Only the keys specific to the bond-resolved DYNAMIC pairing path are
 documented here; the full <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table (<code class="docutils literal notranslate"><span class="pre">frequency</span></code>,
 <code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>, <code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>, <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>,

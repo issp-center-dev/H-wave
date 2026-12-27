@@ -286,16 +286,25 @@ IR 基底（<code class="docutils literal notranslate"><span class="pre">matsuba
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキー<code class="docutils literal notranslate"><span class="pre">T</span></code>と<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じくこの
 表記どおりに参照します（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は<code class="docutils literal notranslate"><span class="pre">filling</span></code>も表記どおりに読み、
 <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>の事前検査も同様です）。
-<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーも表記どおりに参照しますが、スピン軌道の計算では
-大文字・小文字を区別しません。表記の異なるキーは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>自身の参照と同じく
-使われず（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は警告を出します。<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>と
-<code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code>は表記によらず読みます）、<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>に記録されるかエラーで示されます。
+表記の異なるこれらのキーは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>自身の参照と同じく使われず
+（<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は警告を出します）、エラーで示されます。
 ソルバーのないモード（<code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">=</span> <span class="pre">&quot;SC&quot;</span></code>など。読むのは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>だけです）
 では<code class="docutils literal notranslate"><span class="pre">run.param</span></code>も同じ規則に従います（<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>と<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>は例外で、
 <code class="docutils literal notranslate"><span class="pre">run.param</span></code>はどのモードでも大文字・小文字を区別しません）。ソルバーのモードでは、ソルバーと同じく
 大文字・小文字を区別しません。
 一つのキーを表記を変えて二度書いた入力（例えば<code class="docutils literal notranslate"><span class="pre">T</span></code>と<code class="docutils literal notranslate"><span class="pre">t</span></code>の両方）は、
-その最後のものだけを書いた入力と区別できません。そのような入力は避けてください。</p></li>
+その最後のものだけを書いた入力と区別できません。そのような入力は避けてください。
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーは、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>、<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>、<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>の
+いずれも大文字・小文字を区別せずに読みます。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>と、
+スピン軌道モード以外の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、一つのキーを表記を変えて二度書いたテーブルを
+拒否します。このとき<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>も、その計算の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の出力を読むことを
+<code class="docutils literal notranslate"><span class="pre">UnsupportedLayoutError</span></code>で拒否します（ソルバー自身の出力は読めます）。スピン軌道モードの
+計算では、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>と同じく最後のものを読み、ほかを
+<code class="docutils literal notranslate"><span class="pre">run.meta[&quot;ignored_keys&quot;]</span></code>に記録します。
+以前の版の<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、スピン軌道モード以外では小文字でない<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>の
+キーの大部分を無視していましたが、<code class="docutils literal notranslate"><span class="pre">hwave.results</span></code>はこれを適用します（出力ファイル名や
+<code class="docutils literal notranslate"><span class="pre">frequency</span></code>など）。以前の版の計算を開く前に、TOML のそのようなキーを
+削除するかコメントにして、実際に行われた計算と一致させてください。</p></li>
 </ul>
 <p><strong>計算の検出と出力の一覧。</strong> 次の例では、パラメータ掃引のパラメータ点ごとに
 ディレクトリが一つあります。ここでは<code class="docutils literal notranslate"><span class="pre">tests/uhfk/CoulombIntra</span></code>を

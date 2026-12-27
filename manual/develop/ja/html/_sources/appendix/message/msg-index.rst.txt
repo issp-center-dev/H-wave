@@ -407,10 +407,20 @@
 
   **モード :** RPA (hwave_sc) [error]
 
+- ``[eliashberg]`` *key* ``is given more than once with different spellings (``\ *spellings*\ ``); keys are case-insensitive.``
+
+  **説明 :** ``[eliashberg]``\ のテーブルが、一つのキーを大文字・小文字の表記を変えて二度書いている。
+  どちらか一方だけを残すこと。\ ``hwave_tsweep``\ と、FLEX 実行内のペアリング
+  （\ ``longitudinal_bond_pairing``\ ）も、このようなテーブルを拒否する。
+  スピン軌道モードの\ ``hwave_sc``\ は、拒否せずに最後のものを使う。
+
+  **モード :** RPA (hwave_sc), FLEX [error]
+
 - ``Configuration keys to correct for hwave_sc:`` *messages*
 
   **説明 :** 表示された\ ``[eliashberg]``\ 、\ ``[mode]``\ 、\ ``[mode.param]``\ のキーが、
-  未知の名前であるか、誤ったセクションにあるか、\ ``hwave_sc``\ が参照しない大文字・小文字の表記である。
+  未知の名前であるか、誤ったセクションにあるか、\ ``hwave_sc``\ が参照しない大文字・小文字の表記である
+  （\ ``[mode.param]``\ のキー）。
   該当するキーを直すこと。
 
   **モード :** RPA (hwave_sc) [warning]

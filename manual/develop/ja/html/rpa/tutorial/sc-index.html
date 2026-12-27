@@ -196,10 +196,14 @@ J. Phys. Soc. Jpn. <strong>76</strong>, 024706 (2007);
 <h4><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクション<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h4>
 <p>Eliashberg方程式ソルバーの設定です。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>、
 <code class="docutils literal notranslate"><span class="pre">[mode]</span></code>、<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーのうち見つけられないもの（未知の名前、
-セクションの誤り、大文字・小文字の表記の違い）を、
+セクションの誤り、<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーの大文字・小文字の表記の違い）を、
 <code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc</span></code>という警告で知らせます。
-スピン軌道モード以外では、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーは大文字・小文字を区別します
-（<code class="docutils literal notranslate"><span class="pre">g2_tail</span></code>と<code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code>を除く）。<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>の<code class="docutils literal notranslate"><span class="pre">T</span></code>、
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のキーは大文字・小文字を区別せずに読みます（スピン軌道モード以外
+では、この版からです。以前は<code class="docutils literal notranslate"><span class="pre">Bond_Channels</span></code>のようなキーは無視されました）。一つの
+キーを表記を変えて二度書いたテーブルは、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> <em>キー</em> <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">given</span> <span class="pre">more</span> <span class="pre">than</span>
+<span class="pre">once</span> <span class="pre">with</span> <span class="pre">different</span> <span class="pre">spellings</span></code>というエラーで拒否します（スピン軌道モードでは最後の
+ものを使います）。FLEX 実行内のペアリング（<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>）も
+同じ規則でこのテーブルを読み、このようなテーブルを拒否します。<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>の<code class="docutils literal notranslate"><span class="pre">T</span></code>、
 <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>、<code class="docutils literal notranslate"><span class="pre">filling</span></code>、<code class="docutils literal notranslate"><span class="pre">mu</span></code>、<code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code>は、どのモードでも区別します。
 警告された<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーは表記を直してください。<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>では、
 <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>の計算が大文字・小文字を区別しないため、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>の
@@ -845,11 +849,18 @@ Arnoldi 法で絶対値の大きい順に求めた集合に該当する固有対
 そのモードを離れられず、同じ対称性の別のモードがより大きな実部を持つかを判定
 できません。初期値は摂動しません（摂動は<code class="docutils literal notranslate"><span class="pre">init_gap</span></code>の格子対称性セクターを
 外れてしまうため）。実行は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>、および
-WARNING「the initial gap is an eigenvector of the kernel (lambda = ...); the
-power iteration cannot search its symmetry sector」を報告します。
+WARNING「the iteration seed is an eigenvector of the kernel (lambda = ...), so
+the power iteration cannot search its symmetry sector for the largest real part」を報告します。
 <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code>を使うか、別の<code class="docutils literal notranslate"><span class="pre">init_gap</span></code>（その対称性の複数の
 モードを含むもの、例えば<code class="docutils literal notranslate"><span class="pre">&quot;random&quot;</span></code>、あるいは厳密な固有ベクトルでない形状
-因子）を使ってください。カーネルに消されるベクトルへの収束もペアリング固有値では
+因子）を使ってください。このときべき乗反復は行われず、<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の
+コメント行にもその旨（&quot;no power iteration ran, because the initial gap is an
+eigenvector of the kernel ...&quot;）が書かれます。静的な計算の<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code>では、
+固有値解析は影響を受けません。<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と<code class="docutils literal notranslate"><span class="pre">iteration_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>が記録されるのは
+<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>の反復の部分だけです。<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>は固有値解析のもので、
+書き出されるギャップも、固有値解析が成功すればそのものです（動的ソルバーは<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>でも
+固有値解析だけを行います）。小さいセルではよく起こります。例えば 2x2 のセルでは、<code class="docutils literal notranslate"><span class="pre">&quot;d_x2y2&quot;</span></code>が
+その対称性の唯一の関数です。カーネルに消されるベクトルへの収束もペアリング固有値では
 ないため<code class="docutils literal notranslate"><span class="pre">NaN</span></code>を報告します。</p></li>
 <li><p><strong>べき乗反復が収束しない場合</strong> -- <code class="docutils literal notranslate"><span class="pre">max_iter</span></code>に達した、あるいは収束した
 ベクトルが残差の検査を通らなかった -- 固有値は<code class="docutils literal notranslate"><span class="pre">NaN</span></code>として書き出され、
@@ -871,8 +882,15 @@ power iteration cannot search its symmetry sector」を報告します。
 <code class="docutils literal notranslate"><span class="pre">true</span></code>/<code class="docutils literal notranslate"><span class="pre">false</span></code>と比較する）。</p>
 </li>
 <li><p><strong>WARNING と書き出されるギャップの意味。</strong> WARNING は値を報告しなかった理由を
-示し、<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>のコメント行にも書かれます。<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と一緒に書かれる
-ギャップは最後の反復ベクトルであり、指定チャネルの <strong>固有ベクトルではありません</strong> 。反復が
+示し、<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>のコメント行にも書かれます。<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>で
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と一緒に書かれるギャップは最後の反復ベクトルであり、指定チャネルの
+<strong>収束した固有ベクトルではありません</strong> 。反復が一度も行われなかった場合は初期ギャップです。
+これは、<code class="docutils literal notranslate"><span class="pre">max_iter</span> <span class="pre">=</span> <span class="pre">0</span></code>の場合（ボンド分解ソルバーは、スピン軌道
+相互作用のない静的なものを除き、受け付けません）と、初期ギャップ自体が固有ベクトルの場合です
+（上記。その対称性のセクターのモードですが、主モードとは限りません）。静的な<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>の
+計算では、固有値解析が成功すれば、反復の結果によらず、そのギャップを書き出します。
+失敗すれば、反復のギャップ（収束したギャップ、最後の反復ベクトル、または初期ギャップ）を
+書き出します。反復が
 まだ収束途中で<code class="docutils literal notranslate"><span class="pre">max_iter</span></code>を使い切った場合、WARNING は観測された収束率から
 必要なステップ数の見積もりを示します。まったく収束していない場合はその旨を示し
 ます。主固有値そのものが複素数（複素共役対）の場合、べき乗反復は決してそこへ到達
@@ -941,9 +959,9 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 またはチャネルの固有対が得られなかったとき（動的ソルバーでは、計算された
 固有対にチャネルのものが無いとき、<code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>）だけ
 ステータス<code class="docutils literal notranslate"><span class="pre">3</span></code>になります。<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>では、反復が値を保証
-できなかったときに<code class="docutils literal notranslate"><span class="pre">3</span></code>になります。<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code>では、報告される値、
-<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>、終了ステータスは固有値解析に従います（その主固有ベクトルが
-書き出されるギャップです）。反復自身の判定は反復ブロックの
+できなかったときに<code class="docutils literal notranslate"><span class="pre">3</span></code>になります。静的な計算の<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code>では、報告される値、
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>、終了ステータスは固有値解析に従います（書き出されるギャップは、
+固有値解析が成功すればその主固有ベクトル、失敗すれば反復のギャップです）。反復自身の判定は反復ブロックの
 <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">iteration_converged</span> <span class="pre">=</span> <span class="pre">&lt;true|false&gt;</span></code>に記録され、反復が収束しないことだけでは
 終了ステータスは変わりません。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、主固有値が<code class="docutils literal notranslate"><span class="pre">NaN</span></code>の（または
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>を記録した）段を Eliashberg のエラーとして扱い、その
@@ -1325,7 +1343,7 @@ H-wave が書き出すファイルは常に整合したタグを持つため、�
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>）。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>: チャネルの固有値が求まったとき<code class="docutils literal notranslate"><span class="pre">True</span></code>。求解が失敗した
 とき、または計算した状態のどれもチャネルに属さないとき<code class="docutils literal notranslate"><span class="pre">False</span></code>（固有値は
-<code class="docutils literal notranslate"><span class="pre">NaN</span></code>、<code class="docutils literal notranslate"><span class="pre">gap</span></code>はチャネルの固有ベクトルではありません）。<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>と<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照。</p></li>
+<code class="docutils literal notranslate"><span class="pre">NaN</span></code>、<code class="docutils literal notranslate"><span class="pre">gap</span></code>はチャネルの固有ベクトルであるとは確認されていません）。<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>と<a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">axis_order</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;(orb1,</span> <span class="pre">orb2,</span> <span class="pre">kx,</span> <span class="pre">ky,</span> <span class="pre">kz,</span> <span class="pre">iomega)&quot;</span></code>。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">normalization</span></code>: ゲージ規約 -- ギャップは全成分について L2 規格化され、
 最大絶対値の成分が実正になるよう回転されます。これにより保存されるギャップは
@@ -1738,6 +1756,10 @@ resume 付きで掃引を再実行すると、<code class="docutils literal notr
 形状・物理設定=<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>/<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>/<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>/<code class="docutils literal notranslate"><span class="pre">filling</span></code>/<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>/相互作用
 ファイル/<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> frequency・pairing のフィンガープリントを記録）で保護されます。
 異なるラダーや設定に対して resume すると、非互換な結果を混ぜずに <strong>即時停止</strong> します。
+以前の版で始めた掃引で、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>の既知のキーに大文字を含むものがある場合も、
+再開できないことがあります（以前の版はキーを書かれたとおりに記録し、スピン軌道モード以外の
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はそのようなキーを無視していました）。その場合は、新しい<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>で
+始め直してください。
 チャネル選択の変更（#404）により、動的 Eliashberg 方程式を解く掃引ではマニフェストの
 <strong>版 5</strong> が必要です。動的 shift-invert 固有値計算では <strong>版 6</strong> を使います（#439）。
 <code class="docutils literal notranslate"><span class="pre">seed_gap</span> <span class="pre">=</span> <span class="pre">true</span></code>でも最初の段にはシードがありません。
@@ -4014,10 +4036,11 @@ k 格子の上でどの対の<span class="math notranslate nohighlight">\(S_z\)<
 <p><strong>既定の</strong><code class="docutils literal notranslate"><span class="pre">max_iter</span></code><strong>での反復。</strong><code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>（および
 <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>の反復の部分）は冪乗反復を行います（指定がなければ<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span>
 <span class="pre">&quot;auto&quot;</span></code>）。収束の遅い模型では既定値<code class="docutils literal notranslate"><span class="pre">max_iter</span> <span class="pre">=</span> <span class="pre">1000</span></code>では足りないことがあり、
-その場合は固有値を報告せず（NaN、<code class="docutils literal notranslate"><span class="pre">gap_status</span> <span class="pre">=</span> <span class="pre">&quot;uncertified&quot;</span></code>、
-<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は終了ステータス 3 で終わります）、
-WARNING が必要な<code class="docutils literal notranslate"><span class="pre">max_iter</span></code>を示します。例:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>Failed to converge after 1000 iterations: no eigenvalue is reported (lambda = NaN, eigen_converged = false). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) &lt; convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
+その場合、<code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code>の計算は固有値を報告しません（NaN、<code class="docutils literal notranslate"><span class="pre">gap_status</span> <span class="pre">=</span> <span class="pre">&quot;uncertified&quot;</span></code>、
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は終了ステータス 3 で終わります）。
+<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>では反復の値が NaN になり（<code class="docutils literal notranslate"><span class="pre">iteration_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>）、
+報告される固有値は固有値解析の値のままです。WARNING が必要な<code class="docutils literal notranslate"><span class="pre">max_iter</span></code>を示します。例:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>Failed to converge after 1000 iterations: the iteration reports no eigenvalue (NaN). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) &lt; convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>を示された値まで上げるか、影響を受けない既定の<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
@@ -4669,8 +4692,7 @@ Zeeman 模型（packed）で確認しています。</p></li>
 ため）;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">zero_chi_s</span> <span class="pre">=</span> <span class="pre">true</span></code>と<code class="docutils literal notranslate"><span class="pre">zero_chi_c</span> <span class="pre">=</span> <span class="pre">true</span></code>（<code class="docutils literal notranslate"><span class="pre">false</span></code>は受け付けます）。
 頂点はひとつのスピンフルなチャネルから作り、スピン・電荷への分解がありません;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">parity_leakage_policy</span></code>と<code class="docutils literal notranslate"><span class="pre">parity_leakage_tol</span></code>（ボンド分解の動的経路の
-キーです）;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parity_leakage_tol</span></code>（ボンド分解の動的経路のキーです）;</p></li>
 <li><p>奇数の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>と、格子の異なる FLEX アーカイブ;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>のマーカーをもたない<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>。
 <span class="math notranslate nohighlight">\(2N\)</span>軌道の非スピン軌道のギャップは同じ形をもつためです。逆に、

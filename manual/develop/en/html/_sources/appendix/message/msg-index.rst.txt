@@ -408,10 +408,20 @@ List of error messages
 
   **mode :** RPA (hwave_sc) [error]
 
+- ``[eliashberg]`` *key* ``is given more than once with different spellings (``\ *spellings*\ ``); keys are case-insensitive.``
+
+  **description :** the ``[eliashberg]`` table writes one key twice in
+  different case. Keep one of them. ``hwave_tsweep`` and the in-process
+  pairing of FLEX (``longitudinal_bond_pairing``) refuse such a table too. In
+  spin-orbital mode ``hwave_sc`` uses the last one instead.
+
+  **mode :** RPA (hwave_sc), FLEX [error]
+
 - ``Configuration keys to correct for hwave_sc:`` *messages*
 
   **description :** the listed keys of ``[eliashberg]``, ``[mode]`` or
-  ``[mode.param]`` have an unknown name, are in the wrong section, or are
-  written in a case that ``hwave_sc`` does not look up. Correct them.
+  ``[mode.param]`` have an unknown name, are in the wrong section, or (keys
+  of ``[mode.param]``) are written in a case that ``hwave_sc`` does not look
+  up. Correct them.
 
   **mode :** RPA (hwave_sc) [warning]

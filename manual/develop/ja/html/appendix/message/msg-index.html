@@ -308,9 +308,17 @@
 綴りを直すこと。大文字・小文字は区別しない。</p>
 <p><strong>モード :</strong> RPA (hwave_sc) [error]</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">given</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">once</span> <span class="pre">with</span> <span class="pre">different</span> <span class="pre">spellings</span> <span class="pre">(</span></code><em>spellings</em><code class="docutils literal notranslate"><span class="pre">);</span> <span class="pre">keys</span> <span class="pre">are</span> <span class="pre">case-insensitive.</span></code></p>
+<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>のテーブルが、一つのキーを大文字・小文字の表記を変えて二度書いている。
+どちらか一方だけを残すこと。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>と、FLEX 実行内のペアリング
+（<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code>）も、このようなテーブルを拒否する。
+スピン軌道モードの<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、拒否せずに最後のものを使う。</p>
+<p><strong>モード :</strong> RPA (hwave_sc), FLEX [error]</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc:</span></code> <em>messages</em></p>
 <p><strong>説明 :</strong> 表示された<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>、<code class="docutils literal notranslate"><span class="pre">[mode]</span></code>、<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキーが、
-未知の名前であるか、誤ったセクションにあるか、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が参照しない大文字・小文字の表記である。
+未知の名前であるか、誤ったセクションにあるか、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が参照しない大文字・小文字の表記である
+（<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>のキー）。
 該当するキーを直すこと。</p>
 <p><strong>モード :</strong> RPA (hwave_sc) [warning]</p>
 </li>

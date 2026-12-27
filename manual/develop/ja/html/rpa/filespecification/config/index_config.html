@@ -996,7 +996,9 @@ RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\ma
 <p>このセクションは<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>（線形化 Eliashberg 方程式ソルバー）が
 読み込みます。下記で「インプロセス」と記した2つのキーは、
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_pairing</span></code>（前述）がそれを要求する
-場合に<code class="docutils literal notranslate"><span class="pre">hwave</span></code>自身も読み込みます。ここではボンド分解した
+場合に<code class="docutils literal notranslate"><span class="pre">hwave</span></code>自身も読み込みます。すべてのキーは大文字・小文字を
+区別せずに読みます。H-wave の知るキーを表記を変えて二度書いたテーブルは拒否します
+（スピン軌道モードの<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は最後のものを使います）。ここではボンド分解した
 <strong>動的</strong> ペアリング経路に固有のキーのみを説明します。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
 テーブルの全体（<code class="docutils literal notranslate"><span class="pre">frequency</span></code>・<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>・<code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>・
 <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>・<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>・<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>など）は

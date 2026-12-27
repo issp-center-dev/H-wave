@@ -201,14 +201,20 @@ and <span class="math notranslate nohighlight">\(\chi(\mathbf{q})\)</span>.</p><
 <p>This section controls the Eliashberg solver. <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> warns, under
 <code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc</span></code>, about the keys of
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>, <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> and <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> that it does not find: an
-unknown name, a key in the wrong section, or a key written in another case.
-Outside spin-orbital mode the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> keys are case-sensitive
-(except <code class="docutils literal notranslate"><span class="pre">g2_tail</span></code> and <code class="docutils literal notranslate"><span class="pre">spin_free_tol</span></code>), and so are <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>,
-<code class="docutils literal notranslate"><span class="pre">filling</span></code>, <code class="docutils literal notranslate"><span class="pre">mu</span></code> and <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code> of <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> in every mode.
-Correct such a <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> key: with <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> the
-calculation of <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span> ignores case and may use the value
-that the rest of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> misses. A valid key that has no effect in the
-chosen mode is not listed. Key parameters:</p>
+unknown name, a key in the wrong section, or a <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> key written
+in another case. The <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> keys are read in any case (outside
+spin-orbital mode this is new in this version: a key such as
+<code class="docutils literal notranslate"><span class="pre">Bond_Channels</span></code> used to be ignored). A table that writes one key twice in
+different case is refused with <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">given</span> <span class="pre">more</span> <span class="pre">than</span>
+<span class="pre">once</span> <span class="pre">with</span> <span class="pre">different</span> <span class="pre">spellings</span></code>, except in spin-orbital mode, where the last
+one is used. The in-process pairing of FLEX (<code class="docutils literal notranslate"><span class="pre">[mode.param]</span>
+<span class="pre">longitudinal_bond_pairing</span></code>) reads this table by the same rule and refuses
+such a table too. <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, <code class="docutils literal notranslate"><span class="pre">filling</span></code>, <code class="docutils literal notranslate"><span class="pre">mu</span></code> and <code class="docutils literal notranslate"><span class="pre">coeff_tail</span></code> of
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> are case-sensitive in every mode. Correct such a key: with
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> the calculation of <span class="math notranslate nohighlight">\(\chi_0(\mathbf{q})\)</span>
+ignores case and may use the value that the rest of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> misses. A
+valid key that has no effect in the chosen mode is not listed. Key
+parameters:</p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">solver_mode</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code> (Arnoldi eigenvalue analysis; the
 default – of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> since this version, and of the in-process FLEX
@@ -906,11 +912,21 @@ by it, the power iteration can never leave that mode and cannot tell
 whether another mode of the same symmetry has a larger real part. It is
 not perturbed (a perturbation would leave the lattice-symmetry sector of
 <code class="docutils literal notranslate"><span class="pre">init_gap</span></code>); the run reports <code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>
-and the WARNING “the initial gap is an eigenvector of the kernel
-(lambda = …); the power iteration cannot search its symmetry sector”.
+and the WARNING “the iteration seed is an eigenvector of the kernel
+(lambda = …), so the power iteration cannot search its symmetry sector
+for the largest real part”.
 Use <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;eigenvalue&quot;</span></code> or a different <code class="docutils literal notranslate"><span class="pre">init_gap</span></code> (one that
 mixes several modes of the symmetry, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;random&quot;</span></code>, or a form factor
-that is not an exact eigenvector). A converged vector that the kernel
+that is not an exact eigenvector). No power iteration runs then, and the
+comment line of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> says so (“no power iteration ran,
+because the initial gap is an eigenvector of the kernel …”). In a
+static run with <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code> the eigenvalue analysis is not
+affected: only the iteration’s block of <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> records <code class="docutils literal notranslate"><span class="pre">NaN</span></code>,
+with <code class="docutils literal notranslate"><span class="pre">iteration_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>, while <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> is that of
+the analysis, and so is the written gap if the analysis succeeds (the
+dynamic solver runs only the eigenvalue analysis for <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>). This is
+common on small cells: on a 2x2 cell <code class="docutils literal notranslate"><span class="pre">&quot;d_x2y2&quot;</span></code> is the only function of
+its symmetry. A converged vector that the kernel
 annihilates is not a pairing eigenvalue either and is reported as <code class="docutils literal notranslate"><span class="pre">NaN</span></code>.</p></li>
 <li><p><strong>When the power iteration does not converge</strong> – it reached <code class="docutils literal notranslate"><span class="pre">max_iter</span></code>,
 or the converged vector failed the residual check – the eigenvalue is
@@ -936,8 +952,16 @@ whitespace-tolerant check: take the text after <code class="docutils literal not
 </li>
 <li><p><strong>What the WARNING and the written gap mean.</strong> The WARNING states why no
 value was reported, and a comment line in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> repeats it.
-The gap written with a <code class="docutils literal notranslate"><span class="pre">NaN</span></code> is the last iterate and <strong>not an
-eigenvector</strong> of the requested channel. When <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> ran out while the iterate was still
+With <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> the gap written with a <code class="docutils literal notranslate"><span class="pre">NaN</span></code> is the
+last iterate, <strong>not a converged eigenvector</strong> of the requested channel. If
+no iteration ran, it is the initial gap: either because <code class="docutils literal notranslate"><span class="pre">max_iter</span> <span class="pre">=</span> <span class="pre">0</span></code>
+(which the bond-resolved solvers refuse, except the static one without
+spin-orbital coupling), or
+because the initial gap is itself an eigenvector (see above; it is then a
+mode of its symmetry sector, not necessarily the leading one). In a
+static <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code> run the gap is that of the eigenvalue analysis when the
+analysis succeeds, whatever the iteration did, and the iteration’s (its
+converged gap, last iterate or initial gap) when the analysis fails. When <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> ran out while the iterate was still
 converging, the WARNING gives the estimated number of steps needed (from
 the observed convergence rate); when it was not converging at all, it says
 so – a leading eigenvalue that is itself complex (a complex-conjugate
@@ -1021,10 +1045,11 @@ operator too large for the dense fallback, or no eigenpair of the channel
 could be obtained (for the dynamic solver: no computed eigenpair of the
 channel, <code class="docutils literal notranslate"><span class="pre">sector_selection</span> <span class="pre">=</span> <span class="pre">&quot;none&quot;</span></code>). With
 <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code> it is
-<code class="docutils literal notranslate"><span class="pre">3</span></code> whenever the iteration could not certify a value. With <code class="docutils literal notranslate"><span class="pre">solver_mode</span>
-<span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code> the reported value, <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> and the exit status
-follow the eigenvalue analysis (its leading eigenvector is the written
-gap); the iteration’s own verdict is recorded as <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">iteration_converged</span> <span class="pre">=</span>
+<code class="docutils literal notranslate"><span class="pre">3</span></code> whenever the iteration could not certify a value. In a static run
+with <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;both&quot;</span></code> the reported value, <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> and the
+exit status follow the eigenvalue analysis (its leading eigenvector is the
+written gap when it succeeds, the iteration’s gap when it fails); the
+iteration’s own verdict is recorded as <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">iteration_converged</span> <span class="pre">=</span>
 <span class="pre">&lt;true|false&gt;</span></code> in its block, and a non-converged iteration alone does not
 change the exit status. <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> treats a rung whose leading
 eigenvalue is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> (or that records <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>) as an
@@ -1441,8 +1466,8 @@ mode writes:</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue</span></code>: the leading <span class="math notranslate nohighlight">\(\lambda\)</span> (<code class="docutils literal notranslate"><span class="pre">NaN</span></code> when
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code> is false).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>: <code class="docutils literal notranslate"><span class="pre">True</span></code> when an eigenvalue of the channel was
-determined; <code class="docutils literal notranslate"><span class="pre">False</span></code> (the eigenvalue is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and <code class="docutils literal notranslate"><span class="pre">gap</span></code> is not an
-eigenvector of the channel) when the solve failed or no computed state
+determined; <code class="docutils literal notranslate"><span class="pre">False</span></code> (the eigenvalue is <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and <code class="docutils literal notranslate"><span class="pre">gap</span></code> is not
+certified as an eigenvector of the channel) when the solve failed or no computed state
 belongs to the channel. See <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a> and
 <a class="reference internal" href="#sc-dynamic-channels"><span class="std std-ref">Pairing channels of the dynamic solver</span></a>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">axis_order</span></code>: <code class="docutils literal notranslate"><span class="pre">&quot;(orb1,</span> <span class="pre">orb2,</span> <span class="pre">kx,</span> <span class="pre">ky,</span> <span class="pre">kz,</span> <span class="pre">iomega)&quot;</span></code>.</p></li>
@@ -1908,7 +1933,10 @@ ladder and a fingerprint of the shape/physics configuration
 (<code class="docutils literal notranslate"><span class="pre">CellShape</span></code>/<code class="docutils literal notranslate"><span class="pre">SubShape</span></code>/<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>/<code class="docutils literal notranslate"><span class="pre">filling</span></code>/<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>/interaction
 files/<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> frequency/pairing). Resuming against a different
 ladder or configuration <strong>fails fast</strong> rather than mixing incompatible
-results. Sweeps that solve the dynamic Eliashberg equation require manifest
+results. A sweep started by an earlier version whose <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table
+has a known key not in lower case may be refused too: that version recorded
+the keys as written, and its <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> ignored such a key outside
+spin-orbital mode. Start it again in a fresh <code class="docutils literal notranslate"><span class="pre">output_dir</span></code>. Sweeps that solve the dynamic Eliashberg equation require manifest
 version <strong>5</strong> for the channel selection change (#404), or <strong>6</strong> if they
 use a shift-invert eigenvalue method (#439). Even with <code class="docutils literal notranslate"><span class="pre">seed_gap</span> <span class="pre">=</span> <span class="pre">true</span></code>,
 the first rung has no seed. This applies both to <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>
@@ -4342,11 +4370,13 @@ says so:</p>
 <p><strong>Iteration at the default</strong> <code class="docutils literal notranslate"><span class="pre">max_iter</span></code>. <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>
 (and the iteration leg of <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>) runs a power iteration (with
 <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> unless set). On a slowly converging model the
-default <code class="docutils literal notranslate"><span class="pre">max_iter</span> <span class="pre">=</span> <span class="pre">1000</span></code> may not be enough: the run then reports no
-eigenvalue (NaN, <code class="docutils literal notranslate"><span class="pre">gap_status</span> <span class="pre">=</span> <span class="pre">&quot;uncertified&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span>
-<span class="pre">false</span></code>; <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> exits with status 3), and the WARNING names the
-<code class="docutils literal notranslate"><span class="pre">max_iter</span></code> it needs, e.g.:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>Failed to converge after 1000 iterations: no eigenvalue is reported (lambda = NaN, eigen_converged = false). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) &lt; convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
+default <code class="docutils literal notranslate"><span class="pre">max_iter</span> <span class="pre">=</span> <span class="pre">1000</span></code> may not be enough: a run in <code class="docutils literal notranslate"><span class="pre">&quot;iteration&quot;</span></code> then
+reports no eigenvalue (NaN, <code class="docutils literal notranslate"><span class="pre">gap_status</span> <span class="pre">=</span> <span class="pre">&quot;uncertified&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>; <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> exits with status 3), while in
+<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code> the iteration’s own value is NaN (<code class="docutils literal notranslate"><span class="pre">iteration_converged</span> <span class="pre">=</span>
+<span class="pre">false</span></code>) and the reported eigenvalue is still that of the eigenvalue
+analysis. The WARNING names the <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> it needs, e.g.:</p>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>Failed to converge after 1000 iterations: the iteration reports no eigenvalue (NaN). The iterate difference was still decreasing by a factor 0.9949 per step (now 9.56e-05; the stopping rule needs diff / (1 - rate) &lt; convergence_tol 1.0e-05): about 1473 more steps are needed, i.e. max_iter of about 2473 -- or use solver_mode="eigenvalue", which does not depend on the eigenvalue gap this way.
 </pre></div>
 </div>
 <p>Raise <code class="docutils literal notranslate"><span class="pre">max_iter</span></code> to the value named, or keep the default <code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span>
@@ -5046,8 +5076,7 @@ mode yet);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">zero_chi_s</span> <span class="pre">=</span> <span class="pre">true</span></code> and <code class="docutils literal notranslate"><span class="pre">zero_chi_c</span> <span class="pre">=</span> <span class="pre">true</span></code> (<code class="docutils literal notranslate"><span class="pre">false</span></code> is accepted).
 The vertex is built from the single spinful channel, which has no
 spin/charge split;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">parity_leakage_policy</span></code> and <code class="docutils literal notranslate"><span class="pre">parity_leakage_tol</span></code>, which are keys of the
-bond-resolved dynamic path;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">parity_leakage_tol</span></code>, which is a key of the bond-resolved dynamic path;</p></li>
 <li><p>an odd <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, and FLEX archives on a different grid;</p></li>
 <li><p>a <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> without the <code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code> marker. A
 non-spin-orbital gap over <span class="math notranslate nohighlight">\(2N\)</span> orbitals has the same shape. Likewise a

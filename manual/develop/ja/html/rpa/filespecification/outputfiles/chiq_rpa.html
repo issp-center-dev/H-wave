@@ -495,8 +495,7 @@ INFO ログにその旨が出力されます）。このアーカイブにはさ
 すべての動的ギャップアーカイブと同様に<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>も持ちます。
 チャネルの固有値が定まらなかったときは<code class="docutils literal notranslate"><span class="pre">False</span></code>で、<code class="docutils literal notranslate"><span class="pre">eigenvalue</span></code>は
 <code class="docutils literal notranslate"><span class="pre">NaN</span></code>です。原因は、求解の失敗（べき乗反復<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>
-が収束しなかった場合、<code class="docutils literal notranslate"><span class="pre">gap</span></code>は最後の反復ベクトルであり固有ベクトルでは
-ありません）か、計算した状態のどれもチャネルに属さないこと
+の場合、<code class="docutils literal notranslate"><span class="pre">gap</span></code>はチャネルの固有ベクトルであるとは確認されていません）か、計算した状態のどれもチャネルに属さないこと
 （<a class="reference internal" href="../../tutorial/sc-index.html#sc-dynamic-channels"><span class="std std-ref">動的ソルバーのペアリングチャネル</span></a>を参照）のどちらかです。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">gap_bond_&lt;type&gt;.dat</span></code>は<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>と同じ単一周波数の
 テキストスライスです。</p></li>

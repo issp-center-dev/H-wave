@@ -308,10 +308,18 @@ matching <code class="docutils literal notranslate"><span class="pre">Nmat</span
 the valid ones). Correct its spelling; the case is ignored.</p>
 <p><strong>mode :</strong> RPA (hwave_sc) [error]</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">is</span> <span class="pre">given</span> <span class="pre">more</span> <span class="pre">than</span> <span class="pre">once</span> <span class="pre">with</span> <span class="pre">different</span> <span class="pre">spellings</span> <span class="pre">(</span></code><em>spellings</em><code class="docutils literal notranslate"><span class="pre">);</span> <span class="pre">keys</span> <span class="pre">are</span> <span class="pre">case-insensitive.</span></code></p>
+<p><strong>description :</strong> the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table writes one key twice in
+different case. Keep one of them. <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> and the in-process
+pairing of FLEX (<code class="docutils literal notranslate"><span class="pre">longitudinal_bond_pairing</span></code>) refuse such a table too. In
+spin-orbital mode <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> uses the last one instead.</p>
+<p><strong>mode :</strong> RPA (hwave_sc), FLEX [error]</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Configuration</span> <span class="pre">keys</span> <span class="pre">to</span> <span class="pre">correct</span> <span class="pre">for</span> <span class="pre">hwave_sc:</span></code> <em>messages</em></p>
 <p><strong>description :</strong> the listed keys of <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>, <code class="docutils literal notranslate"><span class="pre">[mode]</span></code> or
-<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> have an unknown name, are in the wrong section, or are
-written in a case that <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does not look up. Correct them.</p>
+<code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code> have an unknown name, are in the wrong section, or (keys
+of <code class="docutils literal notranslate"><span class="pre">[mode.param]</span></code>) are written in a case that <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> does not look
+up. Correct them.</p>
 <p><strong>mode :</strong> RPA (hwave_sc) [warning]</p>
 </li>
 </ul>
