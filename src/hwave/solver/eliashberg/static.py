@@ -17,6 +17,7 @@ import numpy as np
 import hwave
 from hwave.solver import backend
 from hwave.solver import bond_channels
+from hwave.solver.pair_space import restrict
 from hwave.solver.eliashberg.vertex import (
     _nonbond_site,
     _build_interaction_k_for_sites,
@@ -711,7 +712,8 @@ def _vertex_flex(run):
     logger.info("FLEX mode: loading dressed susceptibilities and Green's function")
 
     chis, chic, green_dressed, chi_convention = _load_flex_susceptibilities(
-        run.input_dict, run.norb, run.Nx, run.Ny, run.Nz, interactions=run.interactions)
+        run.input_dict, run.norb, run.Nx, run.Ny, run.Nz, interactions=run.interactions,
+        keep_pairs=run.pair_space is not None)
     logger.info("FLEX susceptibility convention: {}".format(chi_convention))
 
     # Use dressed Green's function if available, otherwise use bare
@@ -752,6 +754,9 @@ def _vertex_flex(run):
         run.inter_k, run.norb, run.Nx, run.Ny, run.Nz, chi_convention,
         sc_matrices=(sc_mats if str(chi_convention).lower() == "kuroki"
                      else None))
+    if run.pair_space is not None:
+        # the vertex stays on the pairs of the compact archive
+        sc_mats = tuple(restrict(mat, run.pair_space) for mat in sc_mats)
     # issue #397: the static RPA pole of the FLEX archives (their recorded
     # keys preferred)
     from hwave.solver.eliashberg.dynamic import check_archive_pole
@@ -759,11 +764,13 @@ def _vertex_flex(run):
     run.pole = check_archive_pole(
         {"spin": chis, "charge": chic}, sc_mats, (run.Nx, run.Ny, run.Nz),
         "hwave_sc static (chi0q_mode = flex, FLEX archives)",
-        archive_paths=_resolve_flex_paths(run.input_dict)[:2])
+        archive_paths=_resolve_flex_paths(run.input_dict)[:2],
+        pair_space=run.pair_space)
     run.Vs_q = _compute_vertices_flex(chis, chic, run.inter_k, run.norb, run.Nx, run.Ny, run.Nz,
                                   pairing_type=run.pairing_type,
                                   convention=chi_convention,
-                                  sc_matrices=sc_mats)
+                                  sc_matrices=sc_mats,
+                                  pair_space=run.pair_space)
     logger.info("FLEX vertex shape: {}".format(run.Vs_q.shape))
 
 
@@ -905,11 +912,8 @@ def _vertex_rpa(run):
         run.static_index = 0
     else:
         if run.pair_space is not None:
-            # a compact pair-space chi0q (#394): the vertex must stay on its
-            # pairs (checked before the archive is read)
-            _require_vertex_in_pair_space(
-                _build_sc_matrices_all_q(run.inter_k, run.norb, run.Nx, run.Ny, run.Nz),
-                run.pair_space, "hwave_sc static (chi0q_mode = load)")
+            _vertex_rpa_pairs(run)
+            return
         run.chi0q_raw, run.static_index = _load_chi0q(run.input_dict, norb=run.norb)
 
     # Step 8: Convert chi0q format; the frequency axis is last in the
@@ -933,6 +937,32 @@ def _vertex_rpa(run):
     else:
         run.Vs_q = vertex_result
         logger.info("General mode: 4-index V^s vertex, shape {}".format(run.Vs_q.shape))
+
+
+def _vertex_rpa_pairs(run):
+    """The RPA pairing vertex of a compact pair-space chi0q archive (#394),
+    dressed and kept on the pairs of the archive.
+    """
+    ps = run.pair_space
+    # the vertex must stay on the pairs (checked before the archive is read)
+    sc_mats = _build_sc_matrices_all_q(run.inter_k, run.norb, run.Nx, run.Ny, run.Nz)
+    _require_vertex_in_pair_space(sc_mats, ps, "hwave_sc static (chi0q_mode = load)")
+    sc_mats = tuple(restrict(mat, ps) for mat in sc_mats)
+    chi0q, static_index = _load_chi0q(run.input_dict, norb=run.norb, pair_space=ps)
+    if static_index is None:
+        static_index = chi0q.shape[0] // 2
+    chi0_static = chi0q[static_index].reshape(run.Nx, run.Ny, run.Nz, ps.n, ps.n).copy()
+    del chi0q
+
+    logger.info("Computing RPA vertices (pairing_type={})...".format(run.pairing_type))
+    # as in _compute_vertices_general: no conditioning guard on this path
+    chis, chic = bond_channels.dress_bond(chi0_static, *sc_mats, cond_tol=None)
+    # "myo": a four-index susceptibility, no reduced-scheme restriction
+    run.Vs_q = _compute_vertices_flex(
+        chis, chic, run.inter_k, run.norb, run.Nx, run.Ny, run.Nz,
+        pairing_type=run.pairing_type, convention="myo", sc_matrices=sc_mats,
+        pair_space=ps)
+    logger.info("Pair-space mode: V^s vertex, shape {}".format(run.Vs_q.shape))
 
 
 def _build_pairing_vertex(run):
@@ -1003,16 +1033,17 @@ def _build_g2_and_seed(run):
 
     # GPU: park the two large invariants (pairing vertex and pair bubble) on the
     # device once; each matvec then only moves the gap vector across PCIe. The
-    # solver legs (_iteration_leg, _eigenvalue_leg) hand Vs_q/G2 to the kernel operator,
-    # which derives its backend from them, so no other change is needed here.
+    # kernel operator (_prepare_solvers) derives its backend from them, so no
+    # other change is needed here.
     if run.gpu_active and not run.use_bond_channels:
-        # Resident device tensors are more than the two inputs: the operator
-        # also holds V_r (~Vs_q) and G2_pre (~G2), and in general mode
-        # G2_gemm (~G2) + V_r_gemm (~Vs_q) -- i.e. up to ~3x the inputs. The
-        # per-matmat block workspace (gap-sized x num columns) adds on top; a
-        # subspace/eigenvalue run with a wide block can still exceed this. It is
-        # only a pre-warning -- CuPy raises a clear OutOfMemoryError regardless.
-        est_bytes = 3 * (run.Vs_q.nbytes + run.G2.nbytes)
+        # The peak is the build of the operator: next to the two inputs it
+        # holds V in real space and its rearranged copy (~2 Vs_q), then the
+        # rearranged V and that of G2 (~Vs_q + G2). Only the last two stay for
+        # the solve. The per-matmat block workspace (gap-sized x num columns)
+        # and the FFT work area are not counted. It is only a pre-warning --
+        # CuPy raises a clear OutOfMemoryError regardless.
+        v_bytes, g_bytes = run.Vs_q.nbytes, run.G2.nbytes
+        est_bytes = 2 * v_bytes + g_bytes + max(v_bytes, g_bytes)
         backend.warn_if_device_memory_short(
             est_bytes, logger, label="the static Eliashberg kernel")
         logger.info("GPU backend active (CuPy): moving the pairing vertex and "
@@ -1056,19 +1087,29 @@ def _prepare_solvers(run):
     # eigenvalue.dat may be called an eigenvalue at all.
     run.iteration_info = {}
 
+    # G2 is built; neither solver leg reads the Green function
+    run.green_kw = None
     if run.spin_orbital_mode:
         # both solver legs (_iteration_leg, _eigenvalue_leg) work on the antisymmetric coordinates of the
         # gap (E^dagger K E): the Pauli-forbidden sector is not in the space
         run.so_basis = _SOAntisymmetricBasis((run.norb, run.norb, run.Nx, run.Ny, run.Nz))
         run.A_so, _ = _make_kernel_operator(run.Vs_q, run.G2, run.norb, run.Nx, run.Ny, run.Nz)
         run.kernel_operator = None
+        run.Vs_q = run.G2 = None
         # the gap is one spin-orbital matrix: the iteration's channel parity
         # projection/leakage probe does not apply (P is in the operator), and
         # the eigenpairs are tagged by fermion antisymmetry
         run.pairing_type = None
         run.parity_channel = "triplet"
     else:
-        run.kernel_operator = run.bond_operator
+        if run.use_bond_channels:
+            run.kernel_operator = run.bond_operator
+        else:
+            # one operator for both solver legs; it keeps its own arrays
+            run.kernel_operator = _make_kernel_operator(
+                run.Vs_q, run.G2, run.norb, run.Nx, run.Ny, run.Nz,
+                pair_space=run.pair_space)
+            run.Vs_q = run.G2 = None
         run.parity_channel = run.pairing_type
 
 
@@ -1170,13 +1211,11 @@ def _eigenvalue_leg(run):
             run.eigenvalues_eig, run.eigenvectors_eig = _reorder_eigenpairs_by_parity(
                 run.eigenvalues_eig, run.eigenvectors_eig, run.parity_channel)
         else:
-            op_static = (run.kernel_operator if run.kernel_operator is not None
-                         else _make_kernel_operator(run.Vs_q, run.G2, run.norb, run.Nx, run.Ny, run.Nz))
             (run.eigenvalues_eig, run.eigenvectors_eig, run.channel_lead,
              channel_lead_gap, channel_found, run.analysis_note,
              run.sector_eigenvalues) = \
                 _channel_eigenpairs(run.eigenvalues_eig, run.eigenvectors_eig,
-                                    op_static, (run.norb, run.norb, run.Nx, run.Ny, run.Nz),
+                                    run.kernel_operator, (run.norb, run.norb, run.Nx, run.Ny, run.Nz),
                                     run.parity_channel, run.num_eigenvalues,
                                     spectral_shift=run.eigen_spectral_shift,
                                     selection=analysis_info.get("selection"),

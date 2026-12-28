@@ -321,20 +321,77 @@ def _eliashberg_kernel_fft(V_q, G2, sigma_old, norb):
         return -sigma_new
 
 
-def _make_kernel_operator(Vs_q, G2, norb, Nx, Ny, Nz):
+def _pair_vertex_blocks(pair_space, xp):
+    """Indices for V[(a,b),(c,d)] F[b,c] -> gap[a,d], cached per solve.
+
+    FLEX's self-energy blocks use (b,a) on the first pair. Reverse that
+    index once here. The row and column orbital lists of each block are
+    identical, including pairs of orbitals on *different* sites.
+    """
+    from hwave.solver.pair_space import pair_transpose_index, self_energy_blocks
+
+    n, p = pair_space.norb, pair_space.n
+    if p == n:  # one orbital per site: V[(a,a),(d,d)] multiplies F[a,d]
+        return n, p, ()
+    transposed = pair_transpose_index(pair_space)
+    blocks = []
+    for orb, elem in self_energy_blocks(pair_space):
+        # Batch the site pairs of the same dimensions.
+        m = orb.shape[-1]
+        a, d = np.divmod(orb.reshape(-1, m), n)
+        i, j = np.divmod(elem.reshape(-1, m, m), p)
+        blocks.append(tuple(xp.asarray(x) for x in (a, d, transposed[i], j)))
+    return n, p, blocks
+
+
+def _pair_vertex_operator(V_r, pair_space, xp):
+    """``F -> sum V[(a,b),(c,d)] F[b,c]`` at every point of the grid, for a
+    vertex on the same-site pairs of ``pair_space``.
+
+    ``V_r`` is ``(|P|, |P|, nvol)`` and ``F`` is ``(norb, norb, nvol, k)``.
+    Only the gathered blocks are kept, ``|P|**2`` elements per point."""
+    n, p, blocks = _pair_vertex_blocks(pair_space, xp)
+    if not blocks:
+        assert p == n
+        return lambda F: V_r[..., np.newaxis] * F
+
+    # one (nvol, batch, m, m) stack of small matrices per block, for matmul
+    gemm = []
+    for a, d, i, j in blocks:
+        gemm.append((a, d, xp.ascontiguousarray(V_r[i, j].transpose(3, 0, 1, 2))))
+
+    def apply(F):
+        out = xp.empty(F.shape, dtype=complex)
+        for a, d, V in gemm:
+            f = F[a, d].transpose(2, 0, 1, 3)             # (nvol, batch, m, k)
+            out[a, d] = (V @ f).transpose(1, 2, 0, 3)
+        return out
+
+    return apply
+
+
+def _make_kernel_operator(Vs_q, G2, norb, Nx, Ny, Nz, pair_space=None):
     """Create LinearOperator for the Eliashberg kernel.
+
+    The operator keeps arrays of its own; ``Vs_q`` and ``G2`` are not
+    referenced after the call.
 
     Parameters
     ----------
     Vs_q : ndarray
         Effective pairing interaction. Either shape (norb, norb, Nx, Ny, Nz)
         for simple mode or (norb, norb, norb, norb, Nx, Ny, Nz) for general.
+        With ``pair_space`` it is (|P|, |P|, Nx, Ny, Nz).
     G2 : ndarray
         Two-particle Green's function.
     norb : int
         Number of orbitals.
     Nx, Ny, Nz : int
         System dimensions.
+    pair_space : PairSpace, optional
+        The same-site pairs the two pair axes of ``Vs_q`` run over. It has to
+        be given: with one orbital per site the shape is that of the simple
+        mode. The gap and ``G2`` keep all orbitals.
 
     Returns
     -------
@@ -355,15 +412,21 @@ def _make_kernel_operator(Vs_q, G2, norb, Nx, Ny, Nz):
             "_make_kernel_operator: Vs_q and G2 must be on the same backend "
             "(both host or both device).")
 
-    # Precompute invariants that don't change per matvec call:
-    # 1. V_r = IFFT(Vs_q) -- used every matvec
+    if pair_space is not None:
+        expected = (pair_space.n, pair_space.n, Nx, Ny, Nz)
+        if pair_space.norb != norb or Vs_q.shape != expected:
+            raise ValueError(
+                "_make_kernel_operator: a vertex of shape {} does not fit the pair "
+                "space ({} pairs of {} orbitals) of a {}-orbital gap on the grid "
+                "{}.".format(Vs_q.shape, pair_space.n, pair_space.norb, norb,
+                             (Nx, Ny, Nz)))
+
+    is_simple = (Vs_q.ndim == 5) and pair_space is None
+
+    # Precompute the invariants that don't change per matvec call. V first:
+    # its real-space copy is dropped before the G2 copy is made.
     V_r = backend.spatial_ifftn(Vs_q, axes=(-3, -2, -1))
-
-    # 2. Precompute G2 reshaped for contraction
     G2_r = G2.reshape(norb, norb, norb, norb, nvol)
-    G2_pre = G2_r.transpose(0, 2, 1, 3, 4).reshape(norb, norb, norb * norb, nvol)
-
-    is_simple = (Vs_q.ndim == 5)
 
     # General (4-index) mode: the two contractions
     #   G2Sigma[i,l,s] = sum_j G2_pre[i,l,j,s] * sigma_flat[j,s]
@@ -374,14 +437,21 @@ def _make_kernel_operator(Vs_q, G2, norb, Nx, Ny, Nz):
     # apply them with matmul (s, and the column axis z for matmat, as leading
     # batch axes). This is NOT bit-identical to the einsum (GEMM changes the
     # reduction order) but matches it to ~1e-13.
-    if not is_simple:
-        # G2_pre is (i, l, j, s); we need (s, (i,l), j).
-        G2_gemm = G2_pre.transpose(3, 0, 1, 2).reshape(
-            nvol, norb * norb, norb * norb)
-        # V_r_flat is (i, j, l, s); the GEMM M-axis (i,l) needs i (axis0) and
-        # l (axis2) adjacent, so transpose to (s, i, l, j) -> (s, (i,l), j).
-        V_r_flat = V_r.reshape(norb, norb * norb, norb, nvol)
-        V_r_gemm = V_r_flat.transpose(3, 0, 2, 1).reshape(
+    # A pair-space vertex is applied in the same way, block by block.
+    if is_simple:
+        G2_pre = G2_r.transpose(0, 2, 1, 3, 4).reshape(
+            norb, norb, norb * norb, nvol)
+    else:
+        if pair_space is not None:
+            pair_vertex = _pair_vertex_operator(
+                V_r.reshape(pair_space.n, pair_space.n, nvol), pair_space, xp)
+        else:
+            # V_r is (i, j1, j2, l, s); we need (s, (i,l), (j1,j2))
+            V_r_gemm = V_r.reshape(norb, norb, norb, norb, nvol).transpose(
+                4, 0, 3, 1, 2).reshape(nvol, norb * norb, norb * norb)
+        V_r = None
+        # G2 is (i, j1, l, j2, s); we need (s, (i,l), (j1,j2))
+        G2_gemm = G2_r.transpose(4, 0, 2, 1, 3).reshape(
             nvol, norb * norb, norb * norb)
 
     def matvec(v):
@@ -405,11 +475,14 @@ def _make_kernel_operator(Vs_q, G2, norb, Nx, Ny, Nz):
                 1, 2, 0).reshape(norb, norb, Nx, Ny, Nz)
 
             F_r = backend.spatial_ifftn(G2Sigma, axes=(-3, -2, -1))
-            F_r_flat = F_r.reshape(norb * norb, nvol)
-            f = xp.moveaxis(F_r_flat, 1, 0)[..., np.newaxis]
-            sigma_r = (V_r_gemm @ f)[..., 0]             # (s, (i,l))
-            sigma_r = sigma_r.reshape(nvol, norb, norb).transpose(
-                1, 2, 0).reshape(norb, norb, Nx, Ny, Nz)
+            if pair_space is not None:
+                sigma_r = pair_vertex(F_r.reshape(norb, norb, nvol, 1))
+            else:
+                F_r_flat = F_r.reshape(norb * norb, nvol)
+                f = xp.moveaxis(F_r_flat, 1, 0)[..., np.newaxis]
+                sigma_r = (V_r_gemm @ f)[..., 0]         # (s, (i,l))
+                sigma_r = sigma_r.reshape(nvol, norb, norb).transpose(1, 2, 0)
+            sigma_r = sigma_r.reshape(norb, norb, Nx, Ny, Nz)
             sigma_new = backend.spatial_fftn(sigma_r, axes=(-3, -2, -1))
 
         # Keep complex: for complex hopping (e.g. spin-orbit coupling),
@@ -443,11 +516,14 @@ def _make_kernel_operator(Vs_q, G2, norb, Nx, Ny, Nz):
                 1, 2, 0, 3).reshape(norb, norb, Nx, Ny, Nz, k)
 
             F_r = backend.spatial_ifftn(G2Sigma, axes=(2, 3, 4))
-            F_r_flat = F_r.reshape(norb * norb, nvol, k)
-            f = xp.moveaxis(F_r_flat, 1, 0)              # (nvol, norb*norb, k)
-            sigma_r = V_r_gemm @ f                       # (s, (i,l), k)
-            sigma_r = sigma_r.reshape(nvol, norb, norb, k).transpose(
-                1, 2, 0, 3).reshape(norb, norb, Nx, Ny, Nz, k)
+            if pair_space is not None:
+                sigma_r = pair_vertex(F_r.reshape(norb, norb, nvol, k))
+            else:
+                F_r_flat = F_r.reshape(norb * norb, nvol, k)
+                f = xp.moveaxis(F_r_flat, 1, 0)          # (nvol, norb*norb, k)
+                sigma_r = V_r_gemm @ f                   # (s, (i,l), k)
+                sigma_r = sigma_r.reshape(nvol, norb, norb, k).transpose(1, 2, 0, 3)
+            sigma_r = sigma_r.reshape(norb, norb, Nx, Ny, Nz, k)
             sigma_new = backend.spatial_fftn(sigma_r, axes=(2, 3, 4))
 
         return backend.to_host(-sigma_new).reshape(vec_size, k)

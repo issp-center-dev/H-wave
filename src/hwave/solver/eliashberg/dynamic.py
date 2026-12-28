@@ -12,6 +12,7 @@ import numpy as np
 from hwave.solver import backend
 from hwave.solver import matsubara as ms
 from hwave.solver.eliashberg.input_keys import read_max_iter
+from hwave.solver.eliashberg.kernel import _pair_vertex_blocks
 from hwave.solver.kgrid import reverse_fft_axes
 # Shared spatial-FFT helpers (scipy-parallel on CPU, cuFFT on GPU) live in
 # backend.py so RPA/FLEX use the same implementations; keep the module-local
@@ -1795,29 +1796,6 @@ def vertex_qw_to_rt(Vs_q_w, workers=1):
     """
     return _spatial_ifftn(ms.boson_to_tau(Vs_q_w, axis=-1),
                           axes=(-4, -3, -2), workers=workers)
-
-
-def _pair_vertex_blocks(pair_space, xp):
-    """Indices for V[(a,b),(c,d)] F[b,c] -> gap[a,d], cached per solve.
-
-    FLEX's self-energy blocks use (b,a) on the first pair. Reverse that
-    index once here. The row and column orbital lists of each block are
-    identical, including pairs of orbitals on *different* sites.
-    """
-    from hwave.solver.pair_space import pair_transpose_index, self_energy_blocks
-
-    n, p = pair_space.norb, pair_space.n
-    if p == n:  # one orbital per site: V[(a,a),(d,d)] multiplies F[a,d]
-        return n, p, ()
-    transposed = pair_transpose_index(pair_space)
-    blocks = []
-    for orb, elem in self_energy_blocks(pair_space):
-        # Batch the site pairs of the same dimensions.
-        m = orb.shape[-1]
-        a, d = np.divmod(orb.reshape(-1, m), n)
-        i, j = np.divmod(elem.reshape(-1, m, m), p)
-        blocks.append(tuple(xp.asarray(x) for x in (a, d, transposed[i], j)))
-    return n, p, blocks
 
 
 # Bound the gathered vertex to 16 MiB for complex128, or one row if larger.

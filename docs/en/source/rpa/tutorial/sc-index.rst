@@ -1282,24 +1282,24 @@ archive is read (see the note below).
 
 How it reads them:
 
-- The static solver places the stored block into the full orbital-pair
-  layout. The dynamic solver keeps the susceptibilities and the vertex
-  on the same-site pairs :math:`P` through the frequency and spatial
-  transforms, both on the uniform grid and in the IR basis. Both
-  treatments are exact because the spin and charge interaction matrices
-  vanish outside :math:`P \times P`.
-- The dynamic solver uses the same-site pairs only when the archive itself
+- Both solvers keep the susceptibilities and the vertex on the same-site
+  pairs :math:`P`, the dynamic solver also through the frequency and
+  spatial transforms, on the uniform grid and in the IR basis. This is
+  exact because the spin and charge interaction matrices vanish outside
+  :math:`P \times P`.
+- The solvers use the same-site pairs only when the archive itself
   is compact (``chi_orbital_layout = "pairs"``). For an archive in the full
   or reduced layout (written with ``chi_full = true`` or ``flex_pair_space =
   "full"``, by a ``calc_scheme = "reduced"`` run, or by an earlier version)
-  it still holds :math:`N_{\mathrm{orb}}^4` elements per momentum and
-  frequency, even if ``orbital_site`` is set.
+  they still hold :math:`N_{\mathrm{orb}}^4` elements per momentum (and
+  frequency), even if ``orbital_site`` is set.
 - The gap still spans **all** orbital pairs. A vertex element
   :math:`V_{(a,b),(c,d)}` couples the pair amplitude on :math:`(b,c)`
   to the gap on :math:`(a,d)`. Orbitals :math:`a` and :math:`d` may
-  belong to different sites. The dynamic kernel applies the two Green
-  functions separately and contracts the vertex by pairs of sites on
-  both CPU and GPU.
+  belong to different sites. The kernel contracts the vertex by pairs of
+  sites on both CPU and GPU. The dynamic kernel applies the two Green
+  functions separately; the static kernel keeps their frequency sum,
+  :math:`N_{\mathrm{orb}}^4` elements per momentum.
 - ``hwave_sc`` therefore takes the archive's ``pair_site_labels`` as
   ``[mode.param] orbital_site`` (one INFO line says so). An
   ``orbital_site`` in the input that groups the orbitals in the same way is
