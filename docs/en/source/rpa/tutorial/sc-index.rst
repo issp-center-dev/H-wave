@@ -2591,7 +2591,7 @@ re-run FLEX with ``write_densified = true``.
    Its error is of the order of ``ir_tol`` only when the spectrum of the
    frequency-dependent part lies inside ``ir_wmax``. A warning is given when
    the coefficients at the end of the basis still hold more than 1 % of the
-   gap; the written values are then wrong by about that much. The usual
+   gap (more than 30 times ``ir_tol`` if that is larger); the written values are then wrong by about that much. The usual
    reason is the finite ``Nmat`` of the susceptibilities: increase ``Nmat`` of
    the run that wrote them and of ``hwave_sc``. If that does not help, raise
    ``ir_wmax``.
