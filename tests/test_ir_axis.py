@@ -281,7 +281,7 @@ def test_nodes_to_uniform_with_constant():
 
 @pytest.mark.parametrize("statistics", ["F", "B"])
 def test_uniform_grid_beyond_the_tail_start(statistics):
-    """sparse-ir 2.0.0 to 2.1.4 have wrong basis functions from
+    """pylibsparseir before 0.10.0 has wrong basis functions from
     |n| = 40 beta wmax on: they are refused, never used."""
     from hwave.solver.ir_axis import UHAT_TAIL_START
     beta, wmax, nmat = 2.0, 3.0, 1024
@@ -292,7 +292,7 @@ def test_uniform_grid_beyond_the_tail_start(statistics):
     iw = 1j * n * np.pi / beta
     values = 1.0 / (iw - 0.9) - 0.4 / (iw + 2.1)
     if not ax._uhat_tail_ok(start):
-        with pytest.raises(ValueError, match="sparse-ir>=2.1.5"):
+        with pytest.raises(ValueError, match="pylibsparseir>=0.10"):
             ax.fit_from_uniform(values, nmat)
         return
     back = ax.eval_to_uniform(ax.fit_from_uniform(values, nmat), nmat)

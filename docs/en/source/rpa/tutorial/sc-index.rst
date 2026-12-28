@@ -2457,7 +2457,7 @@ IR-basis (sparse-ir) compression of the Matsubara axis
 representation (IR) basis -- typically 50-100 nodes, improving with lower
 temperature. Requires the optional
 `sparse-ir <https://sparse-ir.readthedocs.io>`_ package
-(``pip install -U "sparse-ir>=2.1.5"``). The kernel, the eigen-iteration, and the parity
+(``pip install -U "sparse-ir>=2.1.5" "pylibsparseir>=0.10"``). The kernel, the eigen-iteration, and the parity
 filtering all run on the sparse nodes, cutting the frequency-axis memory and
 compute by ``Nmat/L`` (20-40x). Note that ``Nmat`` keeps its role: the
 preceding FLEX run still produces (and must converge on) the uniform
@@ -2586,10 +2586,11 @@ re-run FLEX with ``write_densified = true``.
    the constant. Eigenvalues are not affected. Recompute an earlier IR run
    if its gap function is used.
 
-   sparse-ir 2.0.0 to 2.1.4 return wrong basis functions at Matsubara
+   sparse-ir with a backend (pylibsparseir) older than 0.10 returns wrong basis functions at Matsubara
    indices :math:`|n| \ge 40\,\beta\,\omega_{\max}`. A run that needs such
    frequencies, i.e. a large ``Nmat`` at high temperature, now stops with a
-   message instead of using them; upgrade sparse-ir.
+   message instead of using them. Upgrading sparse-ir alone may keep the old
+   backend, so upgrade both with the command above.
 
 .. _sc_dynamic_gpu_en:
 
