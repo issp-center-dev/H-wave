@@ -1099,7 +1099,9 @@ that has no effect under the current settings.
     - center : the zero frequency only (index ``Nmat/2``)
     - none : no frequency is kept. The run finishes, and the stored ``chi0q`` and ``chiq`` hold no frequency.
 
-  An index outside ``0`` to ``Nmat-1``, or a range that selects no index, is an error.
+  An error is raised if a selected index is outside ``0`` to ``Nmat-1``, if a range selects no
+  index, or if a list has more than three entries. RPA and FLEX runs also check
+  a value that they do not use (see below).
 
   When the susceptibility matrix :math:`\chi(\vec{q})` or the irreducible susceptibility matrix :math:`\chi_0(\vec{q})` are stored to files, the values at the specified frequencies are exported.
 

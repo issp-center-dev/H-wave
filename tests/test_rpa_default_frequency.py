@@ -8,9 +8,10 @@ import unittest
 
 import numpy as np
 
-from hwave import qlms
+from hwave import qlms, results
 from hwave.sc import calc_eliashberg
 from tests.bit_identity import same_values
+from tests.initial_reference_capture import dump_toml
 from tests.test_config_key_placement import _tiny_flex_input
 
 NMAT = 16
@@ -39,6 +40,7 @@ class TestDefaultFrequency(unittest.TestCase):
         inp["file"]["output"] = {"path_to_output": out, "chi0q": "chi0q", "chiq": "chiq"}
         with self.assertLogs(level="INFO") as logs:
             qlms.run(input_dict=inp)
+        self.inp = inp
         archives = []
         for fname in ("chi0q.npz", "chiq.npz"):
             with np.load(os.path.join(out, fname)) as z:
@@ -157,6 +159,16 @@ class TestDefaultFrequency(unittest.TestCase):
                     self.assertEqual(int(z["nmat"]), NMAT)
                 with self.assertRaisesRegex(ValueError, "records no frequencies"):
                     self._load(out)
+                inp = os.path.join(self.dir, name + ".toml")
+                with open(inp, "w") as f:
+                    f.write(dump_toml(self.inp))
+                for read, key in ((results.read_chi0q, "chi0q"), (results.read_chiq, "chiq")):
+                    got = read(inp)
+                    self.assertEqual(got.values.shape, (chi0q if key == "chi0q" else chiq)[key].shape)
+                    self.assertIsNone(got.freq.static_position)
+                sc = results.read_spin_charge(inp)
+                with self.assertRaisesRegex(ValueError, "needs the static frequency"):
+                    results.chi_peak(sc)
 
     def test_index_outside_the_grid_is_refused(self):
         for value, msg in (
@@ -165,6 +177,7 @@ class TestDefaultFrequency(unittest.TestCase):
                 ([NMAT, 0, -4], "outside the range"),
                 (NMAT, "outside the range"), (-1, "outside the range"),
                 ([NMAT], "outside the range"),
+                ([0, 4, 8, 12], r"a list is \[index\], \[min, max\] or \[min, max, step\]"),
                 ([9, 7], "selects no frequency"), ([0, 4, 0], "step must not be zero"),
                 ([0.0, 3.0], "must be integers"), (["0", "3"], "must be integers"),
                 ([False, True], "must be integers")):
@@ -182,6 +195,35 @@ class TestDefaultFrequency(unittest.TestCase):
                 for z, key in ((chi0q, "chi0q"), (chiq, "chiq")):
                     np.testing.assert_array_equal(z["freq_index"], list(want))
                     self.assertEqual(z[key].shape[0], len(want))
+
+    def test_descending_range_over_the_whole_grid(self):
+        """The stored values follow the stored ``freq_index``."""
+        def spin_diag_ladder(inp):
+            inp["mode"]["calc_scheme"] = "general"
+            inp["mode"]["calc_type"] = "ring+ladder"
+            inp["file"]["input"]["interaction"]["Extern"] = "extern.dat"
+            inp["mode"]["param"]["coeff_extern"] = 0.3
+
+        def spin_flip(inp):
+            spin_diag_ladder(inp)
+            inp["mode"]["calc_type"] = "ring"
+            inp["file"]["input"]["interaction"]["Exchange"] = "exchange.dat"
+
+        for name in ("extern", "exchange"):
+            with open(os.path.join(self.dir, name + ".dat"), "w") as f:
+                f.write(name + "\n1\n1\n 1\n0 0 0 1 1 1.0 0.0\n")
+        for name, edit in (("plain", None), ("ladder", spin_diag_ladder), ("flip", spin_flip)):
+            with self.subTest(case=name):
+                up = self._run(name, "RPA", edit, matsubara_frequency="all")[1:3]
+                down = self._run(name + "_down", "RPA", edit,
+                                 matsubara_frequency=[NMAT - 1, -2, -1])[1:3]
+                for z, z_up, members in zip(
+                        down, up, (["chi0q"], ["chiq"] + ["chiq_pm"] * (name == "ladder"))):
+                    np.testing.assert_array_equal(z["freq_index"], np.arange(NMAT)[::-1])
+                    for key in members:
+                        axis = int(key == "chi0q" and edit is not None)
+                        np.testing.assert_allclose(
+                            z[key], np.flip(z_up[key], axis=axis), rtol=1e-12, atol=1e-14)
 
 
 if __name__ == "__main__":

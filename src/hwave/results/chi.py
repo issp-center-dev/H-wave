@@ -407,12 +407,14 @@ def _compact_meta(path, producer, key, scalars, shapes, marked_so, n, nq):
 
 def _layout(path, producer, key, shape, n, nq):
     """``(scheme, spin_layout)`` of a stored ``shape``; UnsupportedLayoutError
-    naming the shape and the expected ones when no row fits."""
+    naming the shape and the expected ones when no row fits. An RPA run with
+    matsubara_frequency = "none" stores no frequency."""
     rows = _LAYOUTS[(producer, key)]
     sizes = {"Q": nq, "n": n, "N": 2 * n, "2": 2}
+    min_freq = 0 if producer == "RPA" else 1
     for axes, scheme, spin_layout in rows:
         if len(axes) == len(shape) and all(
-                (dim >= 1 if a == "F" else dim == sizes[a]) for a, dim in zip(axes, shape)):
+                (dim >= min_freq if a == "F" else dim == sizes[a]) for a, dim in zip(axes, shape)):
             return scheme, spin_layout
     expected = ", ".join(_render([str(nq) if a == "Q" else a for a in axes], n)
                          for axes, _, _ in rows)

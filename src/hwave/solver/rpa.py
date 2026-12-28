@@ -2868,7 +2868,7 @@ class RPA:
             chi0q = self._calc_chi0q(green0, green0_tail, beta)
 
             # filter by matsubara freq range
-            if len(self.freq_index) < self.nmat:
+            if not self._keeps_full_grid():
                 chi0q = chi0q[:,self.freq_index]
                 logger.info("filter range in matsubara frequency: {} in {}".format(chi0q.shape[1], self.nmat))
                 if "matsubara_frequency" not in self.param_mod:
@@ -3110,7 +3110,7 @@ class RPA:
                             cross = self._calc_chi0q_transverse(
                                 self.green0[[g, h]], self.green0_tail[[g, h]],
                                 1.0 / self.T)
-                            if len(self.freq_index) < self.nmat:
+                            if not self._keeps_full_grid():
                                 cross = cross[self.freq_index]
                             chi0q[:, :, g, :, h, :, g, :, h, :] = cross
                             del cross
@@ -3535,6 +3535,11 @@ class RPA:
                 + kz_g[..., np.newaxis] * kvec[2])
         self.wave_table = wtable.reshape(nvol, 3)
 
+    def _keeps_full_grid(self):
+        # a descending selection of every index has the length of the grid,
+        # but it reorders the axis
+        return len(self.freq_index) == self.nmat and self.freq_index[0] == 0
+
     def _find_index_range(self, freq_range):
         # decode matsubara frequency index list
         #   1. single index
@@ -3562,15 +3567,17 @@ class RPA:
                 freq_index = [ i for i in freq_range ]
             elif len(freq_range) == 2:
                 # e.g. freq_range = [min,max]
-                freq_index = [ i for i in range(freq_range[0], freq_range[1]+1) ]
-            elif len(freq_range) >= 3:
+                freq_index = range(freq_range[0], freq_range[1]+1)
+            elif len(freq_range) == 3:
                 # e.g. freq_range = [min,max,step]
                 if freq_range[2] == 0:
                     raise ValueError("matsubara_frequency = {}: the step must not be zero".format(
                         freq_range))
-                freq_index = [ i for i in range(freq_range[0], freq_range[1]+1, freq_range[2]) ]
+                freq_index = range(freq_range[0], freq_range[1]+1, freq_range[2])
             else:
-                raise ValueError("invalid value for matsubara_frequency")
+                raise ValueError(
+                    "matsubara_frequency = {}: a list is [index], [min, max] or "
+                    "[min, max, step]".format(freq_range))
         elif type(freq_range) == str:
             freq_range = freq_range.lower()
             if freq_range == "all":
@@ -3587,12 +3594,13 @@ class RPA:
         if type(freq_range) != str:
             if len(freq_index) == 0:
                 raise ValueError("matsubara_frequency = {} selects no frequency".format(freq_range))
-            if min(freq_index) < 0 or max(freq_index) >= nmat:
+            # the indices are monotonic: the two ends bound them
+            if not all(0 <= i < nmat for i in (freq_index[0], freq_index[-1])):
                 raise ValueError(
                     "matsubara_frequency = {} is outside the range 0 .. {} (Nmat = {})".format(
                         freq_range, nmat - 1, nmat))
 
-        return freq_index
+        return list(freq_index)
 
     @do_profile
     def read_init(self, info_inputfile):
@@ -5155,7 +5163,7 @@ class RPA:
                 chi0q_pm_full = self._calc_chi0q_transverse(
                     self.green0, self.green0_tail, 1.0 / self.T)
                 # Filter by freq_index if needed
-                if len(self.freq_index) < self.nmat:
+                if not self._keeps_full_grid():
                     chi0q_pm = chi0q_pm_full[self.freq_index]
                 else:
                     chi0q_pm = chi0q_pm_full
