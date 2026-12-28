@@ -286,6 +286,12 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                     ts.preflight(base, cont)
                 cont["run_eliashberg"] = False
                 ts.preflight(base, cont)
+        # the FLEX step writes an output only under its lower-case key
+        base, cont = self._base(so)
+        cont["warm_start"] = False
+        base["file"]["output"]["Chiq"] = base["file"]["output"].pop("chiq")
+        with self.assertRaisesRegex(ValueError, r"set \[file.output\] chiq \(in lower case\)"):
+            ts.preflight(base, cont)
         # matching names are accepted, with or without the extension
         base, cont = self._base(so)
         cont["warm_start"] = False

@@ -154,12 +154,13 @@ def _check_so_flex_handover(base):
                        "not use the FLEX solution; set chi0q_mode = \"flex\" to "
                        "use it.", mode)
         return
-    out = CaseInsensitiveDict(base.get("file", {}).get("output", {}))
+    # the FLEX step looks these keys up exactly as they are written here
+    out = base.get("file", {}).get("output", {})
     for key in ("chiq", "chi0q", "green", "sigma"):
         name = out.get(key)
         if not name:
             raise ValueError(head + "and chi0q_mode = \"flex\" reads the %s archive of "
-                             "each rung; set [file.output] %s." % (key, key))
+                             "each rung; set [file.output] %s (in lower case)." % (key, key))
         written = name if str(name).endswith(".npz") else "%s.npz" % name
         read = eli.get("flex_" + key, key + ".npz")
         if os.path.normpath(str(read)) != os.path.normpath(written):
