@@ -2233,7 +2233,7 @@ class TestTransfersAndDigest(_Entry):
                              (0, 0))
 
     def test_digest_streams(self):
-        """The per-map digest of a DEVICE Green function streams it block by
+        """The last-map digest of a DEVICE Green function streams it block by
         block (each block moved to the host on its own), with the digest of
         the whole host copy."""
         from hwave.solver import fingerprint
@@ -2273,7 +2273,7 @@ class TestTransfersAndDigest(_Entry):
                 self._check_digest_rows(rows)
 
     def _check_digest_rows(self, rows):
-        self.assertEqual(len(rows), 2)                 # one per map
+        self.assertEqual(len(rows), 1)                 # the last map
         for shape, ref, got, bounds, shapes in rows:
             _, nmat, nvol, nd, _ = shape
             self.assertEqual(got, ref)
