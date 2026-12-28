@@ -487,7 +487,7 @@ class TestEigenDriverUnits(unittest.TestCase):
 
 class TestSecondaryRetryFailure(unittest.TestCase):
     """The dynamic solver's own second solve (a plain which='LM' set with no
-    positive channel eigenvalue is re-solved with spectral_shift = "auto")
+    positive channel eigenvalue is re-solved for the largest real part)
     can fail above the dense-fallback size: the run then reports NaN,
     eigen_converged = false and eigenvalue_selection = "not-converged", and
     no note claiming the second solve produced the values."""
@@ -522,7 +522,10 @@ class TestSecondaryRetryFailure(unittest.TestCase):
                 mock.patch.object(sc_eigen, "eigs", eigs), \
                 mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1):
             _run(tmp, "eigenvalue", None, fixture="random")
-        self.assertEqual(calls, [None, "auto"])
+        # the shift of the second solve is sized from the first set (#298)
+        self.assertEqual(len(calls), 2)
+        self.assertIsNone(calls[0])
+        self.assertIsInstance(calls[1], float)
         txt = open(os.path.join(tmp, "eigenvalue.dat")).read()
         self.assertIn("eigen_converged=false", txt.replace(" ", ""))
         self.assertIn("not-converged", txt)

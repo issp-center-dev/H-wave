@@ -1019,15 +1019,16 @@ class TestSolverMemory(unittest.TestCase):
 
     def test_shift_estimate_traced(self):
         """The sets kept alive into the largest-real solve: the which='LM'
-        spectral-radius solve of spectral_shift="auto" (k = 1, min(6, dim - 2) = 6 pairs) and,
-        for the unshifted solve's re-solve, the first which='LM' set as well;
+        spectral-radius solve of spectral_shift="auto" (k = 1, min(6, dim - 2) = 6 pairs) or,
+        for the unshifted solve's re-solve, the first which='LM' set, which
+        also sizes the shift (no solve of its own, issue #298);
         solved, and after an immediate or a late failure of the which='LR'
         solve (the dense fallback), in both layouts (dim 60). A numeric
         shift (no spectral-radius solve, no retry) is bounded by its row
         without the second ARPACK working set."""
         n_full = int(np.prod(PACKED_SHAPE))
         for shift, make, order, label in (("auto", _random, ["LM", "LR"], "LR"),
-                                          (None, _negative_leading, ["LM", "LM", "LR"],
+                                          (None, _negative_leading, ["LM", "LR"],
                                            "LR_retry"),
                                           (1.0, _random, ["LR"], "LR")):
             for lr_solve, failure in ((real_eigs, "none"), (_forced, "immediate"),
