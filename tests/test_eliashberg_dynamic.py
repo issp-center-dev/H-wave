@@ -2790,7 +2790,8 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
         # its shift is sized from the LM set (issue #298): a number >= the
         # largest |lambda|, not "auto", which would repeat the LM solve
         self.assertIsInstance(calls[1], float)
-        self.assertGreater(calls[1], 0.0)
+        # the swap kernel's eigenvalues are +-1
+        self.assertGreaterEqual(calls[1], 1.0)
         self.assertIsNotNone(note)
         self.assertEqual(
             1, len([r for r in recs

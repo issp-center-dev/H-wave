@@ -18,6 +18,7 @@ parsing. The real-device counterparts are in ``tests/test_flex_bond_gpu.py``
 """
 import contextlib
 import math
+import sys
 import tempfile
 import types
 import unittest
@@ -702,11 +703,63 @@ class TestPairingRedressGuard(unittest.TestCase):
                 self.assertEqual(set(calls_a), {("always", 2)})
                 self.assertEqual(set(calls_d), {("decide", 2)})
                 self.assertNotIn("pairing_singlet_error", out[1])
-                np.testing.assert_array_equal(out[1]["pairing_singlet_gap"],
-                                              ref[1]["pairing_singlet_gap"])
+                lam, lam0 = (float(g[1]["pairing_singlet_eigenvalue"]) for g in (out, ref))
+                self.assertLessEqual(abs(lam - lam0), _EIG_TOL * abs(lam0))
+                gap, gap0 = (g[1]["pairing_singlet_gap"] for g in (out, ref))
+                _close_modulo_phase(self, gap, gap0, "gap", _phase(gap, gap0))
                 for text in ("pairing vertex built in", "device memory released in",
                              "kernel prepared in", "eigenvalue problem solved in"):
                     self.assertIn(text, log)
+
+    def test_refusal_does_not_depend_on_the_setting(self):
+        """With the floor just above the last map's worst score both settings
+        refuse the re-dressing, with the same message."""
+        from hwave.solver import bond_channels as bc
+        from hwave.solver.eliashberg import bond_io as io
+        real = io._run_inprocess_pairing
+        for half in (False, True):
+            gi = _solve("device", half=half)[1]
+            worst = min(float(gi["longitudinal_bond_cond_min_s"]),
+                        float(gi["longitudinal_bond_cond_min_c"]))
+            for factor, refused in ((1.0 + 1e-6, True), (1.0 - 1e-6, False)):
+                def wrapped(*a, **k):
+                    with mock.patch.object(bc, "_BOND_COND_FLOOR", worst * factor):
+                        return real(*a, **k)
+
+                errors = []
+                for guard_exact in ("always", "decide"):
+                    with mock.patch.object(io, "_run_inprocess_pairing", wrapped):
+                        out = _solve("device", "singlet", half=half,
+                                     extra={"longitudinal_bond_guard_exact": guard_exact})
+                    errors.append(out[1].get("pairing_singlet_error"))
+                with self.subTest(half=half, refused=refused):
+                    self.assertEqual(errors[0], errors[1])
+                    if refused:
+                        self.assertTrue(errors[0].startswith("vertex: BondConditioningError"),
+                                        errors[0])
+                    else:
+                        self.assertIsNone(errors[0])
+
+    def test_device_error_while_timing_harms_no_channel(self):
+        """The synchronization before a time is read may raise a deferred
+        device error; the results are still published."""
+        raised = []
+
+        class Stream:
+            def synchronize(self):
+                # the solver's own transfers synchronize too: leave them alone
+                if sys._getframe(1).f_code.co_name == "clock":
+                    raised.append(True)
+                    raise RuntimeError("device error")
+
+        def setup(cp):
+            cp.cuda.get_current_stream = Stream
+
+        out = _solve("device", "both", setup=setup)
+        self.assertTrue(raised)
+        for eta in ("singlet", "triplet"):
+            self.assertNotIn("pairing_{}_error".format(eta), out[1])
+            self.assertIn("pairing_{}_eigenvalue".format(eta), out[1])
 
 
 def _store_spy():

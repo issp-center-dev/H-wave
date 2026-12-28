@@ -977,9 +977,14 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
     caught = (Exception,) + oom
 
     def clock():
-        # device work is queued: wait for it, so that a phase's time is its own
+        # device work is queued: wait for it, so that a phase's time is its own.
+        # Only a time is at stake here: a device error belongs to the phase
+        # that needs the result, which reports it for its own channel
         if xp is not np:
-            xp.cuda.get_current_stream().synchronize()
+            try:
+                xp.cuda.get_current_stream().synchronize()
+            except caught:
+                pass
         return time.perf_counter()
 
     def fail(etas, phase, exc):
@@ -1034,9 +1039,11 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
             del acc
             t_vertex = clock()
             _release_device_store(store, last_group=group is groups[-1], xp=xp)
-            logger.info("longitudinal_bond_pairing (%s): pairing vertex built in %.2f s, device "
-                        "memory released in %.2f s", ",".join(group), t_vertex - t_start,
-                        clock() - t_vertex)
+            logger.info("longitudinal_bond_pairing (%s): pairing vertex built in %.2f s",
+                        ",".join(group), t_vertex - t_start)
+            if xp is not np:
+                logger.info("longitudinal_bond_pairing (%s): device memory released in %.2f s",
+                            ",".join(group), clock() - t_vertex)
         except caught as exc:
             fail(group, "vertex", exc)
             continue

@@ -988,19 +988,21 @@ def solve_dynamic_so(input_dict):
             neg_tol = 1.0e-8 * max(1.0, scale)
             leading_re = float(np.real(vals_arr[0])) if vals_arr.size else float("nan")
             if not vals_arr.size or leading_re < -neg_tol:
+                # the set's largest |lambda| sizes the "auto" shift without a
+                # second LM solve (issue #298)
+                retry_shift = _auto_lr_shift(vals_arr) if vals_arr.size else "auto"
+                advice = ("spectral_shift to a number (e.g. {:.4g}, the shift used "
+                          "now)".format(retry_shift) if vals_arr.size
+                          else "spectral_shift = \"auto\"")
                 logger.warning(
                     "%s: arnoldi (which='LM', num_eigenvalues=%d) returned "
                     "no positive '%s' eigenvalue (leading Re(lambda) = "
                     "%.4g); re-solving with spectral_shift = \"auto\" "
-                    "(largest real part) -- set [eliashberg] spectral_shift "
-                    "= \"auto\" or use solver_mode = \"iteration\" to avoid "
-                    "the extra solve",
+                    "(largest real part) -- set [eliashberg] %s or use "
+                    "solver_mode = \"iteration\" to avoid the extra solve",
                     "Spin-orbital dynamic Eliashberg", num_eigenvalues,
-                    "fermion-antisymmetric", leading_re)
+                    "fermion-antisymmetric", leading_re, advice)
                 retry_info = {}
-                # the set's largest |lambda| sizes the "auto" shift without a
-                # second LM solve (issue #298)
-                retry_shift = _auto_lr_shift(vals_arr) if vals_arr.size else "auto"
                 vals, vecs = _so_solve_eigenvalue(
                     A, basis, num_eigenvalues, eigenvalue_method,
                     sigma_shift=eli.get("sigma_shift"), spectral_shift=retry_shift,

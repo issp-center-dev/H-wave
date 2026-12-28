@@ -1973,19 +1973,21 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                 re_max = float(np.max(vals.real))
                 if _lm_needs_lr(vals, re_max):
                     m_min = float(np.min(np.abs(vals)))
+                    # the set's own largest |lambda| is the spectral radius
+                    # the "auto" shift would sample again (issue #298)
+                    retry_shift = _auto_lr_shift(vals)
                     logger.warning(
                         "arnoldi (which='LM', %d eigenvalues): the largest "
                         "real part found, %.6g, is below the smallest "
                         "magnitude found, %.6g, so an eigenvalue with a "
                         "larger real part may lie outside the computed set; "
                         "re-solving for the largest real part "
-                        "(spectral_shift=\"auto\"). Set [eliashberg] "
-                        "spectral_shift=\"auto\" to skip the first solve.",
-                        max_ev, re_max, m_min)
-                    # the set's own largest |lambda| is the spectral radius
-                    # the "auto" shift would sample again (issue #298)
+                        "(spectral_shift=\"auto\"). To skip the first solve, "
+                        "set [eliashberg] spectral_shift to a number, e.g. "
+                        "the shift of this re-solve, %.4g.",
+                        max_ev, re_max, m_min, retry_shift)
                     vals, vecs, fallback, rec = _largest_real_or_fallback(
-                        _auto_lr_shift(vals), lm=(vals, vecs))
+                        retry_shift, lm=(vals, vecs))
                     selection_label = fallback or "LR_retry"
                     retry_record = dict({"lm_max_real": re_max,
                                          "lm_min_abs": m_min}, **rec)

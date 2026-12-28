@@ -3025,6 +3025,9 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                 uncertified = (not no_match and not negative
                                and leading_re < m_min - tol_c)
                 if no_match or negative or uncertified:
+                    # The set already holds the largest |lambda|, which sizes
+                    # the "auto" shift: no second LM solve for it (issue #298)
+                    retry_shift = _auto_lr_shift(vals_arr)
                     if uncertified:
                         logger.warning(
                             "%s: arnoldi (which='LM', num_eigenvalues=%d): the "
@@ -3033,35 +3036,35 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                             "eigenvalue with a larger real part may lie outside "
                             "the computed set; re-solving with spectral_shift = "
                             "\"auto\" (largest real part) -- set [eliashberg] "
-                            "spectral_shift = \"auto\" or raise num_eigenvalues "
-                            "to avoid the extra solve",
+                            "spectral_shift to a number (e.g. %.4g, the shift "
+                            "used now) or raise num_eigenvalues to avoid the "
+                            "extra solve",
                             logger_label, num_eigenvalues, pairing_type,
-                            leading_re, m_min)
+                            leading_re, m_min, retry_shift)
                     elif no_match:
                         logger.warning(
                             "%s: arnoldi (which='LM', num_eigenvalues=%d) "
                             "returned no eigenpair that belongs to the '%s' "
                             "channel; re-solving with spectral_shift = "
                             "\"auto\" (largest real part) -- set [eliashberg] "
-                            "spectral_shift = \"auto\" or raise "
-                            "num_eigenvalues to avoid the extra solve",
-                            logger_label, num_eigenvalues, pairing_type)
+                            "spectral_shift to a number (e.g. %.4g, the shift "
+                            "used now) or raise num_eigenvalues to avoid the "
+                            "extra solve",
+                            logger_label, num_eigenvalues, pairing_type,
+                            retry_shift)
                     else:
                         logger.warning(
                             "%s: arnoldi (which='LM', num_eigenvalues=%d) "
                             "returned no positive '%s' eigenvalue (leading "
                             "Re(lambda) = %.4g); re-solving with spectral_shift "
                             "= \"auto\" (largest real part) -- set [eliashberg] "
-                            "spectral_shift = \"auto\" to avoid the extra "
-                            "solve",
+                            "spectral_shift to a number (e.g. %.4g, the shift "
+                            "used now) to avoid the extra solve",
                             logger_label, num_eigenvalues, pairing_type,
-                            leading_re)
+                            leading_re, retry_shift)
                     # the first solve's eigenvectors (ARPACK's and their
                     # reordered copy) are replaced by the re-solve's: drop
                     # them so they are not held through it (issue #393)
-                    # The set already holds the largest |lambda|, which sizes
-                    # the "auto" shift: no second LM solve for it (issue #298)
-                    retry_shift = _auto_lr_shift(vals_arr)
                     vecs_all = sigma_flat = info = vals_arr = None
                     eigenvalue, sigma_flat, info = _solve_leading(
                         make_operator, vec_size, eigenvalue_method,
