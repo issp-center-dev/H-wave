@@ -1073,12 +1073,19 @@ The value must be one of the following:</p>
 <blockquote>
 <div><ul class="simple">
 <li><p><em>an integer value</em> : a single index value.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">[</span></code> <em>min</em>, <em>max</em> (, <em>step</em>) <code class="docutils literal notranslate"><span class="pre">]</span></code> : every <em>step</em> index from <em>min</em> to <em>max</em>. If <em>step</em> is omitted, it is assumed to be 1.</p></li>
-<li><p>all : all indices</p></li>
-<li><p>center : the zero frequency only (index <code class="docutils literal notranslate"><span class="pre">Nmat/2</span></code>)</p></li>
-<li><p>none : nothing will be calculated.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[</span></code> <em>index</em> <code class="docutils literal notranslate"><span class="pre">]</span></code> : the same as the integer.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[</span></code> <em>min</em>, <em>max</em> (, <em>step</em>) <code class="docutils literal notranslate"><span class="pre">]</span></code> : every <em>step</em> index from <em>min</em> to <em>max</em>. <em>max</em> is included if the
+steps reach it. If <em>step</em> is omitted, it is assumed to be 1. With a negative <em>step</em> the range runs
+downwards from the first entry, and the frequencies are stored in descending order.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">all</span></code> : all indices</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">center</span></code> : the zero frequency only (index <code class="docutils literal notranslate"><span class="pre">Nmat/2</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">none</span></code> : no frequency is kept. The run finishes, and the stored <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq</span></code> hold no frequency.
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> cannot load such a <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>.</p></li>
 </ul>
 </div></blockquote>
+<p>An error is raised if a selected index is outside <code class="docutils literal notranslate"><span class="pre">0</span></code> to <code class="docutils literal notranslate"><span class="pre">Nmat-1</span></code>, if a range selects no
+index, if <em>step</em> is 0, or if a list is empty, has more than three entries or holds a non-integer.
+RPA and FLEX runs also check a value that they do not use (see below).</p>
 <p>When the susceptibility matrix <span class="math notranslate nohighlight">\(\chi(\vec{q})\)</span> or the irreducible susceptibility matrix <span class="math notranslate nohighlight">\(\chi_0(\vec{q})\)</span> are stored to files, the values at the specified frequencies are exported.</p>
 <p>By default an RPA run keeps the zero frequency only, which is the static
 susceptibility, and says so in its log. Set
@@ -1089,8 +1096,8 @@ must find it through <code class="docutils literal notranslate"><span class="pre
 <a class="reference internal" href="../outputfiles/chiq_rpa.html"><span class="doc">chiq and chi0q</span></a>.</p>
 <p>This parameter does not act on a <code class="docutils literal notranslate"><span class="pre">chi0q</span></code> read from <code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>: the
 frequencies stored in that file are used.</p>
-<p>FLEX ignores this parameter, with a warning if it selects fewer than all
-frequencies.</p>
+<p>FLEX ignores this parameter, with a warning unless it selects all
+frequencies in ascending order.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code></p>
 <p><strong>Type :</strong>

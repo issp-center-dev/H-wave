@@ -363,8 +363,8 @@ For a quasi-two-dimensional cell <code class="docutils literal notranslate"><spa
 <code class="docutils literal notranslate"><span class="pre">&quot;p_y&quot;</span></code>/<code class="docutils literal notranslate"><span class="pre">&quot;p_z&quot;</span></code> for the triplet channel, and <code class="docutils literal notranslate"><span class="pre">&quot;d_y2z2&quot;</span></code> — which has
 opposite-sign anti-nodes at <span class="math notranslate nohighlight">\((\pi,0)\)</span> and <span class="math notranslate nohighlight">\((0,\pi)\)</span>, unlike the
 nodal <code class="docutils literal notranslate"><span class="pre">&quot;d_yz&quot;</span></code> that vanishes there — for the in-plane <span class="math notranslate nohighlight">\(d\)</span>-wave.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>: Maximum number of self-consistent iterations (default
-<code class="docutils literal notranslate"><span class="pre">1000</span></code>). A power iteration that reaches it without converging reports no
+<li><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>: Maximum number of self-consistent iterations, an integer
+(default <code class="docutils literal notranslate"><span class="pre">1000</span></code>). A power iteration that reaches it without converging reports no
 eigenvalue (<code class="docutils literal notranslate"><span class="pre">NaN</span></code> with <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>, see
 <a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">Eigen-solver convergence (eigen_converged)</span></a>). The shifted iteration (the default
 <code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>) converges more slowly when the leading

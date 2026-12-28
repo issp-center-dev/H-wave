@@ -352,7 +352,7 @@ Fock 項をもつ相互作用があると<code class="docutils literal notransla
 恒等的に消えるため無効です。三重項には<code class="docutils literal notranslate"><span class="pre">&quot;p_y&quot;</span></code>/<code class="docutils literal notranslate"><span class="pre">&quot;p_z&quot;</span></code>を、面内<span class="math notranslate nohighlight">\(d\)</span>波
 には<span class="math notranslate nohighlight">\((\pi,0)\)</span>と<span class="math notranslate nohighlight">\((0,\pi)\)</span>でノードを持つ<code class="docutils literal notranslate"><span class="pre">&quot;d_yz&quot;</span></code>ではなく、
 同点で逆符号のアンチノードを持つ<code class="docutils literal notranslate"><span class="pre">&quot;d_y2z2&quot;</span></code>を用いてください。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>: 自己無撞着反復の最大回数（既定<code class="docutils literal notranslate"><span class="pre">1000</span></code>）。これに達しても収束
+<li><p><code class="docutils literal notranslate"><span class="pre">max_iter</span></code>: 自己無撞着反復の最大回数（整数、既定<code class="docutils literal notranslate"><span class="pre">1000</span></code>）。これに達しても収束
 しないべき乗反復は固有値を報告しません（<code class="docutils literal notranslate"><span class="pre">NaN</span></code>と
 <code class="docutils literal notranslate"><span class="pre">eigen_converged</span> <span class="pre">=</span> <span class="pre">false</span></code>、<a class="reference internal" href="#sc-eigen-convergence"><span class="std std-ref">固有値ソルバーの収束 (eigen_converged)</span></a>を参照）。シフト付き
 反復（既定の<code class="docutils literal notranslate"><span class="pre">spectral_shift</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>）は、主固有値と次の固有値の差が

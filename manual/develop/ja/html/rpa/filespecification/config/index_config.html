@@ -940,19 +940,24 @@ RPA の求解はおよそ<span class="math notranslate nohighlight">\((|P|/n_\ma
 <blockquote>
 <div><ul class="simple">
 <li><p>整数値 : 指定した松原振動数における値を計算します。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">[</span> <span class="pre">min,</span> <span class="pre">max</span> <span class="pre">(,</span> <span class="pre">step)</span> <span class="pre">]</span></code> : <code class="docutils literal notranslate"><span class="pre">min</span></code>から<code class="docutils literal notranslate"><span class="pre">max</span></code>まで<code class="docutils literal notranslate"><span class="pre">step</span></code>おきに計算します。<code class="docutils literal notranslate"><span class="pre">step</span></code>を省略した場合は<code class="docutils literal notranslate"><span class="pre">step=1</span></code>として扱われます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[</span> <span class="pre">index</span> <span class="pre">]</span></code> : 整数値の場合と同じです。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[</span> <span class="pre">min,</span> <span class="pre">max</span> <span class="pre">(,</span> <span class="pre">step)</span> <span class="pre">]</span></code> : <code class="docutils literal notranslate"><span class="pre">min</span></code>から<code class="docutils literal notranslate"><span class="pre">max</span></code>まで<code class="docutils literal notranslate"><span class="pre">step</span></code>おきに計算します。刻みが<code class="docutils literal notranslate"><span class="pre">max</span></code>に達する場合は<code class="docutils literal notranslate"><span class="pre">max</span></code>も含みます。<code class="docutils literal notranslate"><span class="pre">step</span></code>を省略した場合は<code class="docutils literal notranslate"><span class="pre">step=1</span></code>として扱われます。
+<code class="docutils literal notranslate"><span class="pre">step</span></code>が負の場合は最初の値から小さい方へ進み、振動数は降順に保存されます。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">all</span></code> : 全ての松原振動数での値を計算します。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">center</span></code> : ゼロ振動数（インデックス<code class="docutils literal notranslate"><span class="pre">Nmat/2</span></code>）における値だけを計算します。</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">none</span></code> : 計算しません。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">none</span></code> : どの振動数も残しません。計算は最後まで実行され、出力される<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>と<code class="docutils literal notranslate"><span class="pre">chiq</span></code>は振動数を一つも含みません。
+この<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>は<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>では読み込めません。</p></li>
 </ul>
 </div></blockquote>
+<p>選ばれたインデックスが<code class="docutils literal notranslate"><span class="pre">0</span></code>から<code class="docutils literal notranslate"><span class="pre">Nmat-1</span></code>までの範囲にない場合、範囲がインデックスを一つも選ばない場合、
+<code class="docutils literal notranslate"><span class="pre">step</span></code>が 0 の場合、リストが空の場合、要素が 4 個以上の場合、整数でない要素を含む場合はエラーになります。RPA と FLEX は、値を使わない場合（下記）にもこの検査を行います。</p>
 <p>感受率行列<span class="math notranslate nohighlight">\(\chi(\vec{q})\)</span>および既約感受率行列<span class="math notranslate nohighlight">\(\chi_0(\vec{q})\)</span>をファイルに出力する場合、このパラメータで指定した松原振動数における値が出力されます。</p>
 <p>RPA は、デフォルトではゼロ振動数、つまり静的な感受率だけを残し、そのことをログに出力します。
 振動数依存性を調べる場合や振動数の和を取る場合など、全ての振動数が必要なときは<code class="docutils literal notranslate"><span class="pre">matsubara_frequency</span> <span class="pre">=</span> <span class="pre">&quot;all&quot;</span></code>を指定してください。
 バージョン 1.0.x のデフォルトは<code class="docutils literal notranslate"><span class="pre">&quot;all&quot;</span></code>でした。
 ゼロ振動数を<code class="docutils literal notranslate"><span class="pre">chiq[Nmat//2]</span></code>として取り出すスクリプトは、<code class="docutils literal notranslate"><span class="pre">freq_index</span></code>から位置を求めるように変更してください。<a class="reference internal" href="../outputfiles/chiq_rpa.html"><span class="doc">chiq, chi0q</span></a>を参照してください。</p>
 <p><code class="docutils literal notranslate"><span class="pre">chi0q_init</span></code>から読み込んだ<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>には、このパラメータは作用しません。ファイルに含まれる振動数をそのまま使います。</p>
-<p>FLEX ではこのパラメータは無視され、一部の振動数だけを選んだ場合は警告が出ます。</p>
+<p>FLEX ではこのパラメータは無視され、全ての振動数を昇順で選んだ場合を除いて警告が出ます。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">coeff_extern</span></code></p>
 <p><strong>形式 :</strong> float型 (デフォルトは0.0)</p>
