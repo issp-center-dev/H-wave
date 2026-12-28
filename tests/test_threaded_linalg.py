@@ -5,6 +5,7 @@ serial reference may run on multithreaded BLAS while the workers pin BLAS to
 one thread, so the summation order (last digit) can differ."""
 import threading
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -315,7 +316,9 @@ class TestRunSlicesAndEigvals(unittest.TestCase):
         a = rng.standard_normal((6, 7, 4, 4)) + 1j * rng.standard_normal((6, 7, 4, 4))
         with tl.single_blas_thread():
             ref = np.linalg.eigvals(a)
-        out = tl.eigvals(a, workers=3, min_rows=1)
+        with mock.patch.object(tl, "_run", side_effect=tl._run) as run:
+            out = tl.eigvals(a, workers=3, min_rows=1)
+        self.assertEqual(len(run.call_args[0][0]), 3)
         self.assertEqual(out.shape, ref.shape)
         np.testing.assert_array_equal(out, ref)
         np.testing.assert_array_equal(tl.eigvals(a[0, 0], workers=3, min_rows=1), ref[0, 0])

@@ -1624,8 +1624,10 @@ def rpa_solve_workers():
     bound: ``_solve_rpa`` also uses at most ``nmat // 4`` and runs the pool
     only for ``ndx >= 16`` and ``nmat * nvol * ndx**2 >= 10**6``), of the
     large Matsubara <-> imaginary-time transforms (:mod:`.matsubara`), and of
-    FLEX's general effective interaction and stacked eigenvalues. None of
-    them changes the result by a bit.
+    FLEX's general effective interaction and stacked eigenvalues (the last
+    also on GPU runs, which compute them on the host). The result does not
+    depend on it, except for the rounding of the transforms with numpy < 2 on
+    macOS arm64, whose complex product depends on the memory placement.
 
     ``HWAVE_RPA_THREADS`` unset, empty or 0: ``min(cpu_count, 4)`` (the solve
     streams a few GB per call and stops scaling at about four threads on a

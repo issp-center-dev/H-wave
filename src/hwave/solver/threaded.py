@@ -43,7 +43,7 @@ _MIN_ROWS = 256
 
 _pools = {}
 _pools_lock = threading.Lock()
-# threadpool_limits is process-global: one caller at a time owns the pinned region
+# the BLAS limit is process-global: one caller at a time owns the pinned region
 _run_lock = threading.RLock()   # re-entrant: a pinned region may nest in another
 # Pool tasks must never enter single_blas_thread or _run: the caller holds
 # _run_lock while it waits for them, so they would deadlock against it.
@@ -302,7 +302,7 @@ def _row_slices(n, workers, min_rows):
 
 
 def _run(tasks, w):
-    with _run_lock, threadpool_limits(limits=1, user_api="blas"):
+    with _run_lock, _blas_controller().limit(limits=1, user_api="blas"):
         futures = [_pool(w).submit(t) for t in tasks]
         # join every future before the BLAS limit is restored, then re-raise the first error
         wait(futures)

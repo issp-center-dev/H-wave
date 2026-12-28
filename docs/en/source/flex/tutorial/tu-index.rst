@@ -4750,9 +4750,10 @@ Tips
   cores, at most 4; capped below the thread limit of OpenBLAS; used only
   for large problems). Leaving it unset is usually enough: several of these
   steps are limited by memory bandwidth, and in our measurements most of
-  the gain was reached at four threads. The results do not depend on it. ``OMP_NUM_THREADS`` and
-  ``OPENBLAS_NUM_THREADS`` set neither of the two; H-wave pins the BLAS to
-  one thread around its batched small-matrix solves, so there is no need to
+  the gain was reached at four threads. The results do not
+  depend on it (with numpy older than 2 on macOS, up to rounding).
+  ``OMP_NUM_THREADS`` and ``OPENBLAS_NUM_THREADS`` set neither of the two;
+  H-wave pins the BLAS to one thread around its batched small-matrix solves, so there is no need to
   set ``OPENBLAS_NUM_THREADS=1`` yourself. FLEX logs the settings at the
   start of a CPU run (``CPU threads: fft_workers = ..., RPA solve pool: up
   to ... workers``). See ``fft_workers`` in :ref:`Ch:Config_rpa` for the

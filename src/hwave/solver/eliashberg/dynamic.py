@@ -3427,6 +3427,8 @@ def solve_dynamic(input_dict):
     fft_workers = validate_fft_workers(
         (input_dict.get("eliashberg", {}) or {}).get("fft_workers", 1),
         "[eliashberg] fft_workers")
+    from hwave.solver.rpa import rpa_solve_workers
+    rpa_solve_workers()     # refuses a malformed HWAVE_RPA_THREADS here
     mode_param = input_dict["mode"]["param"]
     T = mode_param["T"]
     # shared validated conversion (round-7 review): an unchecked 1/T here

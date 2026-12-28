@@ -1,7 +1,10 @@
+import tracemalloc
+
 import numpy as np
 import pytest
 from hwave.solver import matsubara as ms
 from tests.bit_identity import same_values
+from tests.isolated_trace import start_tracing
 
 
 def test_fermion_tau_roundtrip():
@@ -93,12 +96,33 @@ def test_threaded_transforms_equal_the_serial_ones(name, axis, monkeypatch):
     assert calls == []
     monkeypatch.setenv("HWAVE_RPA_THREADS", "3")
     out = getattr(ms, name)(x, axis=axis)
-    assert calls == [3]
+    # at most half the length of the cut axis
+    assert calls == [min(3, {0: 40, 1: 6, 2: 48, -1: 48}[axis] // 2)]
     assert out.flags.c_contiguous and out.dtype == np.complex128
     assert same_values(out, serial)
     # a non-contiguous view gives the same values
     assert same_values(getattr(ms, name)(x.transpose(2, 0, 1), axis=0),
                        getattr(ms, name)(np.ascontiguousarray(x.transpose(2, 0, 1)), axis=0))
+
+
+@pytest.mark.parametrize("shape,axis", [((2, 2, 4, 4, 1, 2048), -1), ((2 ** 14, 2, 2, 2), 0),
+                                        ((2, 8192, 2, 2), 1), ((40, 4096), 1)])
+@pytest.mark.parametrize("name", ["fermion_to_tau", "tau_to_fermion"])
+def test_threaded_transform_needs_no_more_memory(name, shape, axis, monkeypatch):
+    # the output and one more array like the serial code (up to 2.4 arrays with
+    # numpy's own buffers), however few lines a worker gets
+    pytest.importorskip("threadpoolctl")
+    x = np.ones(shape, dtype=complex)
+    monkeypatch.setattr(ms, "_THREAD_MIN_SIZE", 1)
+    monkeypatch.setenv("HWAVE_RPA_THREADS", "16")
+    getattr(ms, name)(x, axis=axis)              # start the pool
+    start_tracing()
+    try:
+        getattr(ms, name)(x, axis=axis)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 2.5 * x.nbytes
 
 
 def test_threaded_transform_leaves_other_inputs_serial(monkeypatch):

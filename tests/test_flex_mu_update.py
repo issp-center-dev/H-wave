@@ -19,6 +19,7 @@ These tests pin:
 
 import os
 import unittest
+from unittest import mock
 import numpy as np
 from tests.gpu_requirement import gpu_or_skip
 
@@ -455,6 +456,15 @@ class TestEigvalsSmall(unittest.TestCase):
         M = (rng.standard_normal((2, 3, 3, 3))
              + 1j * rng.standard_normal((2, 3, 3, 3)))
         self._assert_same_spectra(_eigvals_small(M), np.linalg.eigvals(M), 3)
+
+    def test_geev_fallback_passes_the_worker_count(self):
+        from hwave.solver import flex
+        M = np.ones((2, 3, 3, 3), dtype=complex)
+        with mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": "1"}), \
+                mock.patch.object(flex._threaded, "eigvals",
+                                  side_effect=flex._threaded.eigvals) as call:
+            flex._eigvals_small(M)
+        self.assertEqual(call.call_args[1]["workers"], 1)
 
     def test_number_from_eigs_returns_plain_floats(self):
         """The mu-search closure consumes N (and dN/dmu) in host-side float

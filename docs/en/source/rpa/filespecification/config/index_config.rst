@@ -1245,10 +1245,13 @@ that has no effect under the current settings.
   (for complex arrays of at least :math:`2^{20}` elements; ``fft_workers``
   covers only the spatial FFTs) and, in FLEX, of the effective interaction
   of the general scheme and of the eigenvalues used in the search for the
-  chemical potential (for blocks of dimension 3 or more). The worker count in the start-up
+  chemical potential (for blocks of dimension 3 or more; these are computed
+  on the CPU in GPU runs too). The transforms of the dynamic Eliashberg
+  solver of ``hwave_sc`` use it as well. The worker count in the start-up
   log line is the configured upper bound. The threads give the serial
-  result bit for bit. The number of workers is also capped one below the
-  thread limit of the loaded OpenBLAS build (its ``MAX_THREADS`` build
+  result bit for bit, except on macOS (arm64) with numpy older than 2, where
+  the transforms agree up to rounding. The number of workers is also capped one
+  below the thread limit of the loaded OpenBLAS build (its ``MAX_THREADS`` build
   option, for example 64 in the numpy 1.26 wheel): OpenBLAS limits the
   number of threads that call it at once, and a pool above that limit
   crashed it (128 workers did, 64 did not). A request that is reduced logs

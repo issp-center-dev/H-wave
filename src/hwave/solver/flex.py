@@ -1614,19 +1614,22 @@ class FLEX(RPA):
     def _log_cpu_threads(self, gpu_active):
         """One INFO line with the CPU thread settings of the run, which are
         easy to miss on a large job (issue #391): ``fft_workers`` resolved as
-        scipy.fft resolves it and the configured upper bound of the RPA solve
-        pool (``HWAVE_RPA_THREADS``). On the GPU the RPA pool is unused; the
-        bond channels still run their exact conditioning decompositions on
-        the host with ``fft_workers`` threads."""
+        scipy.fft resolves it and the configured upper bound of the worker
+        pool (``HWAVE_RPA_THREADS``). On the GPU the pool serves only the
+        eigenvalues of the chemical-potential search (blocks of dimension 3
+        or more), which are computed on the host; the bond channels still run
+        their exact conditioning decompositions on the host with
+        ``fft_workers`` threads."""
         if gpu_active:
+            pool = ("HWAVE_RPA_THREADS gives up to {} workers for the host-side eigenvalues "
+                    "of the chemical-potential search only".format(rpa_solve_workers()))
             if getattr(self, "longitudinal_bond_channels", False):
-                logger.info("    CPU threads: HWAVE_RPA_THREADS is unused (the solve runs "
-                            "on the GPU); fft_workers = {} sets the threads of the "
-                            "host-side bond conditioning guard".format(
-                                self._fft_workers_text()))
+                logger.info("    CPU threads (the solve runs on the GPU): fft_workers = {} "
+                            "sets the threads of the host-side bond conditioning guard; {}"
+                            .format(self._fft_workers_text(), pool))
             else:
-                logger.info("    CPU threads: fft_workers and HWAVE_RPA_THREADS are unused "
-                            "(the solve runs on the GPU)")
+                logger.info("    CPU threads (the solve runs on the GPU): fft_workers is "
+                            "unused; {}".format(pool))
             return
         logger.info("    CPU threads: fft_workers = {}, RPA solve pool: up to {} workers "
                     "(used for large arrays)".format(
