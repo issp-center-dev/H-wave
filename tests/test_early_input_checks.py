@@ -1,0 +1,192 @@
+"""Settings that used to be looked at too late or not at all (#376):
+
+* an unknown ``[mode] mode`` ended the program with exit status 0;
+* the UHF solvers accepted any ``Ncond`` (a negative one, or more electrons
+  than states) and any fixed ``2Sz``;
+* a ``[file.output]`` name that is not a string failed only when the results
+  were written, after the whole calculation.
+"""
+import copy
+import logging
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+import hwave.qlms as qlms
+from hwave.solver import rpa as sol_rpa
+from hwave.solver.flex import FLEX
+from hwave.solver.rpa import RPA
+from hwave.solver.uhfk import UHFk
+from hwave.solver.uhfr import UHFr
+
+AXES = "1.0 0.0 0.0\n0.0 1.0 0.0\n0.0 0.0 1.0\n"
+CENTER = "0.0 0.0 0.0\n"
+TRANSFER = ("transfer\n1\n2\n 1 1\n"
+            "  1  0  0  1  1  -1.0  0.0\n -1  0  0  1  1  -1.0  0.0\n")
+COULOMB = "coulombintra\n1\n1\n 1\n0 0 0 1 1 4.0 0.0\n"
+TRANS_R = ("====\nNTransfer 16\n====\n====\n====\n" + "".join(
+    "{} {} {} {} -1.0 0.0\n".format(i, s, (i + d) % 4, s)
+    for i in range(4) for s in (0, 1) for d in (1, 3)))
+COULOMB_R = "====\nNCoulombIntra 4\n====\n====\n====\n" + "".join(
+    "{} 4.0\n".format(i) for i in range(4))
+
+SOLVERS = {"UHFr": UHFr, "UHFk": UHFk, "RPA": RPA, "FLEX": FLEX}
+
+
+class _Stop(Exception):
+    """Raised in place of the calculation."""
+
+
+class EarlyInputChecks(unittest.TestCase):
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        for name, text in (("geom.dat", AXES + "1\n" + CENTER),
+                           ("geom_so.dat", AXES + "2\n" + 2 * CENTER),
+                           ("transfer.dat", TRANSFER),
+                           ("coulombintra.dat", COULOMB),
+                           ("trans_r.def", TRANS_R),
+                           ("coulomb_r.def", COULOMB_R)):
+            with open(os.path.join(self.dir, name), "w") as f:
+                f.write(text)
+
+    def _input(self, mode, param=None, output=None):
+        """A 4-site chain (8 states) at half filling for each solver."""
+        params = {"T": 1.0, "IterationMax": 2, "EPS": 6}
+        if mode == "UHFr":
+            params.update(Nsite=4, Ncond=4)
+            interaction = {"Trans": "trans_r.def", "CoulombIntra": "coulomb_r.def"}
+            files = {"path_to_input": "", "interaction": {
+                k: os.path.join(self.dir, v) for k, v in interaction.items()}}
+        else:
+            params.update(CellShape=[4, 1, 1], SubShape=[1, 1, 1], Ncond=4)
+            if mode in ("RPA", "FLEX"):
+                params["Nmat"] = 16
+            files = {"path_to_input": "", "interaction": {
+                "path_to_input": self.dir, "Geometry": "geom.dat",
+                "Transfer": "transfer.dat", "CoulombIntra": "coulombintra.dat"}}
+        params.update(param or {})
+        out = {"path_to_output": os.path.join(self.dir, "output")}
+        out.update(output or {})
+        return {"log": {"print_level": 0}, "mode": {"mode": mode, "param": params},
+                "file": {"input": files, "output": out}}
+
+    def _reaches_solve(self, mode, params):
+        """Whether the run gets as far as ``solve`` (which is not executed)."""
+        with mock.patch.object(SOLVERS[mode], "solve", side_effect=_Stop):
+            try:
+                qlms.run(input_dict=params)
+            except _Stop:
+                return True
+        return False
+
+    # --- [mode] mode -------------------------------------------------------
+
+    def test_unknown_mode_exits_with_status_1(self):
+        for name in ("bogus", "uhfk"):
+            params = self._input("UHFk")
+            params["mode"]["mode"] = name
+            for run, logger in ((qlms.run, "qlms"), (sol_rpa.run, "run")):
+                with self.subTest(name=name, logger=logger), \
+                        self.assertLogs(logger, logging.ERROR) as log, \
+                        self.assertRaises(SystemExit) as cm:
+                    run(input_dict=copy.deepcopy(params))
+                self.assertEqual(cm.exception.code, 1)
+                self.assertIn("mode is incorrect: mode=" + name, "\n".join(log.output))
+
+    # --- Ncond and 2Sz of the UHF solvers ----------------------------------
+
+    def _assert_refused(self, mode, param, text, drop=()):
+        params = self._input(mode, param)
+        for key in drop:
+            del params["mode"]["param"][key]
+        with self.assertLogs("qlms", logging.ERROR) as log, \
+                self.assertRaises(SystemExit) as cm:
+            self._reaches_solve(mode, params)
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn(text, "\n".join(log.output))
+
+    def test_ncond_out_of_range_refused(self):
+        for mode in ("UHFr", "UHFk"):
+            for ncond in (-1, 9, 1000):
+                with self.subTest(mode=mode, ncond=ncond):
+                    self._assert_refused(
+                        mode, {"Ncond": ncond},
+                        "0 <= Ncond <= Nstate (8): Ncond={}".format(ncond))
+            with self.subTest(mode=mode, key="Nelec"):
+                self._assert_refused(mode, {"Nelec": 9}, "Ncond=9", drop=("Ncond",))
+
+    def test_fixed_2sz_out_of_range_refused(self):
+        for mode in ("UHFr", "UHFk"):
+            # more up spins than electrons; more up spins than sites
+            for ncond, two_sz in ((2, 4), (2, -4), (6, 4), (8, 2)):
+                with self.subTest(mode=mode, ncond=ncond, two_sz=two_sz):
+                    self._assert_refused(mode, {"Ncond": ncond, "2Sz": two_sz},
+                                         "|2Sz| <= min(Ncond, Nstate - Ncond)")
+
+    def test_limits_accepted(self):
+        for mode in ("UHFr", "UHFk"):
+            for param in ({"Ncond": 1}, {"Ncond": 8}, {"Ncond": 8, "2Sz": 0},
+                          {"Ncond": 4, "2Sz": 4}, {"Ncond": 4, "2Sz": -4},
+                          {"Ncond": 6, "2Sz": 2}, {"Ncond": 5, "2Sz": 3}):
+                with self.subTest(mode=mode, param=param):
+                    self.assertTrue(self._reaches_solve(mode, self._input(mode, param)))
+            for filling in (0.0, 1.0):
+                with self.subTest(mode=mode, filling=filling):
+                    params = self._input(mode, {"filling": filling})
+                    del params["mode"]["param"]["Ncond"]
+                    self.assertTrue(self._reaches_solve(mode, params))
+
+    def test_relaxed_checks_only_warn(self):
+        for mode in ("UHFr", "UHFk"):
+            with self.subTest(mode=mode), \
+                    self.assertLogs("qlms", logging.WARNING) as log:
+                self.assertTrue(self._reaches_solve(mode, self._input(
+                    mode, {"Ncond": 9, "trustme_interaction_range": True})))
+            self.assertIn("Ncond=9", "\n".join(log.output))
+
+    def test_spin_orbital_states_are_not_doubled(self):
+        # two spin-orbitals per cell: 8 states, not 16
+        for ncond, accepted in ((8, True), (9, False)):
+            params = self._input("UHFk", {"Ncond": ncond})
+            params["mode"]["enable_spin_orbital"] = True
+            params["file"]["input"]["interaction"]["Geometry"] = "geom_so.dat"
+            with self.subTest(ncond=ncond):
+                if accepted:
+                    self.assertTrue(self._reaches_solve("UHFk", params))
+                else:
+                    with self.assertRaises(SystemExit) as cm:
+                        self._reaches_solve("UHFk", params)
+                    self.assertEqual(cm.exception.code, 1)
+
+    # --- [file.output] names -----------------------------------------------
+
+    def test_output_name_that_is_not_a_string_refused_before_solve(self):
+        for mode, cls in SOLVERS.items():
+            for key in cls._output_name_keys:
+                for value in (3, True, ["a"]):
+                    with self.subTest(mode=mode, key=key, value=value), \
+                            self.assertRaisesRegex(ValueError, key + " = "):
+                        self._reaches_solve(mode, self._input(mode, output={key: value}))
+
+    def test_every_bad_name_is_reported(self):
+        with self.assertRaisesRegex(ValueError, r"chiq = 1, chi0q = 2"):
+            self._reaches_solve("RPA", self._input("RPA", output={"chi0q": 2, "chiq": 1}))
+
+    def test_rpa_module_run_refuses_before_solve(self):
+        with mock.patch.object(RPA, "solve", side_effect=_Stop), \
+                self.assertRaisesRegex(ValueError, "chiq = 3"):
+            sol_rpa.run(input_dict=self._input("RPA", output={"chiq": 3}))
+
+    def test_string_names_accepted(self):
+        for mode, cls in SOLVERS.items():
+            with self.subTest(mode=mode):
+                self.assertTrue(self._reaches_solve(mode, self._input(
+                    mode, output={k: k + "_out" for k in cls._output_name_keys})))
+
+
+if __name__ == "__main__":
+    unittest.main()

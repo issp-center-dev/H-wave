@@ -117,7 +117,8 @@ that has no effect under the current settings.
   This parameter should not be specified when ``Sz`` is not conserved (e.g. when
   the spin-orbital interaction is present).
 
-  ``2Sz`` takes a value between ``-Nsite`` and ``Nsite``.
+  ``2Sz`` takes a value between ``-Nsite`` and ``Nsite``. ``|2Sz|`` must not exceed
+  ``Ncond`` nor ``2 * Nsite - Ncond``.
 
 - ``Nsite``
 
@@ -133,7 +134,8 @@ that has no effect under the current settings.
   Integer
 
   **Description :**
-  This parameter specifies the number of conduction electrons. It must be greater than or equal to one.
+  This parameter specifies the number of conduction electrons. It must be greater than or equal to one,
+  and not greater than ``2 * Nsite``. A value outside this range is an error.
 
 - ``filling``
 

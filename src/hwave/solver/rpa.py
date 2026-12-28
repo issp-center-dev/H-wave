@@ -10,7 +10,7 @@ import itertools
 import functools
 import copy
 from requests.structures import CaseInsensitiveDict
-from .base import ParamDict
+from .base import ParamDict, check_output_names
 from .sites import is_onsite, cross_site_rows
 
 try:
@@ -3250,6 +3250,16 @@ class RPA:
 
         logger.info("End RPA calculations")
         pass
+
+    # the [file.output] keys whose values save_results uses as file names
+    _output_name_keys = ("chiq", "chi0q")
+
+    def check_output_paths(self, info_outputfile, print_check=None):
+        """Raise ValueError when an output file name (``_output_name_keys``)
+        is not a string. Called before the calculation starts. RPA writes
+        neither a status nor a ``print_check`` file: ``print_check`` is
+        accepted and ignored."""
+        check_output_names(info_outputfile, self._output_name_keys)
 
     @do_profile
     def save_results(self, info_outputfile, green_info):
@@ -6739,6 +6749,9 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
         green_info = read_io.get_param("green")
         green_info.update( solver.read_init(info_inputfile) )
 
+        # an unusable output name is refused before any work
+        solver.check_output_paths(info_outputfile)
+
         logger.info("Start RPA calculation")
         solver.solve(green_info, path_to_output)
 
@@ -6748,8 +6761,8 @@ def run(*, input_dict: Optional[dict] = None, input_file: Optional[str] = None):
         logger.info("all done.")
 
     else:
-        logger.warning("mode is incorrect: mode={}.".format(mode))
-        sys.exit(0)
+        logger.error("mode is incorrect: mode={}.".format(mode))
+        sys.exit(1)
 
     pass
 

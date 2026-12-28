@@ -106,7 +106,9 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the number of conduction electrons.
-  It must be greater than or equal to one.
+  It must be greater than or equal to one, and not greater than the number of one-particle states
+  (``Lx * Ly * Lz * norb * 2``; without the factor 2 when ``enable_spin_orbital = true``,
+  where ``norb`` includes the spin). A value outside this range is an error.
 
 - ``filling``
 
@@ -145,6 +147,8 @@ that has no effect under the current settings.
   ``(Ncond + 2Sz)/2`` and ``(Ncond - 2Sz)/2`` electrons, and the spin-off-diagonal
   elements of the mean-field Hamiltonian are not used.
   If this parameter is not given, or it is set to ``"free"``, the spin space is not separated.
+  The electrons of each spin must fit into half of the one-particle states, so that ``|2Sz|``
+  must not exceed ``Ncond`` nor the number of states minus ``Ncond``.
   ``2Sz`` must have the same parity as ``Ncond``, and it cannot be combined with
   ``enable_spin_orbital = true``. One-body spin-flip terms in ``Transfer`` are an error
   with a fixed ``2Sz``. Interaction terms that do not conserve :math:`S_z` (``PairLift``)

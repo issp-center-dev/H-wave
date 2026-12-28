@@ -61,6 +61,24 @@
 
   **モード :** UHFk (wan90)
 
+- ``Ncond must satisfy 0 <= Ncond <= Nstate (`` *Nstate* ``): Ncond=`` *Ncond*
+
+  **説明 :** 電子数が負、または一粒子状態の数を超えている
+
+  **モード :** UHFr, UHFk
+
+- ``2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond)`` ...
+
+  **説明 :** 指定した\ ``Ncond``\ と\ ``2Sz``\ では、一方のスピンの電子数が負、またはそのスピンの状態数を超える
+
+  **モード :** UHFr, UHFk
+
+- ``[file.output] values must be file names (strings); got`` ...
+
+  **説明 :** 出力ファイル名が文字列でない。計算を始める前に終了する
+
+  **モード :** UHFr, UHFk, RPA, FLEX
+
 - ``mode.param.2Sz must be even(odd) when Ncond is even(odd).``
 
   **説明 :**  パラメータ\ ``2Sz``\ と\ ``Ncond``\ の偶奇が一致していない
@@ -305,7 +323,7 @@
 
   **説明 :** ``mode``\ の指定が不正
 
-  **モード :** UHFr
+  **モード :** 共通（終了ステータス 1）
 
 - ``mode.param.`` *key* ``must be greater than`` *value*
 
@@ -353,7 +371,7 @@
 
   **説明 :** ``mode``\ パラメータの値が不正
 
-  **モード :** RPA [warning]
+  **モード :** RPA (``hwave.solver.rpa``)
 
 - ``2Sz-fixed mode: the interaction term(s)`` *terms* ``do not conserve S_z and are ignored under a fixed 2Sz`` ...
 

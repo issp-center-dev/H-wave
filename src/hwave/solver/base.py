@@ -387,6 +387,40 @@ class solver_base():
                     error_code += 1
         return error_code
 
+    def _check_ncond_range(self, ncond, nstate, twosz=None):
+        """Refuse an electron number that the ``nstate`` one-particle states
+        (both spins) cannot hold; with ``twosz`` (fixed 2Sz) the electrons of
+        each spin must fit into ``nstate/2`` states as well. An empty or a
+        completely filled system is accepted. With relaxed parameter checks
+        a warning is logged, otherwise the program exits.
+
+        Parameters
+        ----------
+        ncond : int or float
+            Number of electrons
+        nstate : int
+            Number of one-particle states
+        twosz : int, optional
+            Fixed value of 2Sz; None in the Sz-free mode
+        """
+        logger = logging.getLogger("qlms").getChild(self.name)
+
+        # written so that a NaN fails
+        if not (0 <= ncond <= nstate):
+            msg = ("Ncond must satisfy 0 <= Ncond <= Nstate ({}): Ncond={}"
+                   .format(nstate, ncond))
+        elif twosz is not None and not (abs(twosz) <= min(ncond, nstate - ncond)):
+            msg = ("2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond) ({}): "
+                   "2Sz={}, Ncond={}, Nstate={}"
+                   .format(min(ncond, nstate - ncond), twosz, ncond, nstate))
+        else:
+            return
+        if self.relax_checks:
+            logger.warning(msg)
+        else:
+            logger.error(msg)
+            sys.exit(1)
+
     def _round_to_int(self, val, mode):
         """Round a value to integer according to specified mode.
         
@@ -493,6 +527,9 @@ class solver_base():
             self.scf_converged = True
         return self.scf_converged
 
+    # the [file.output] keys whose values save_results uses as file names
+    _output_name_keys = ()
+
     def _output_artifacts(self, info_outputfile):
         """``[(label, path)]`` of the result files ``save_results`` writes
         for ``info_outputfile``, besides the status file; the UHF solvers
@@ -500,8 +537,9 @@ class solver_base():
         return []
 
     def check_output_paths(self, info_outputfile, print_check=None):
-        """Refuse an unusable ``[file.output] scf_status`` without writing
-        anything: a value that is not a string, or a status file that would
+        """Refuse an unusable ``[file.output]`` table without writing
+        anything: an output file name (``_output_name_keys``) or
+        ``scf_status`` that is not a string, or a status file that would
         be the same file as another result file of this run (as written:
         defaults, the ``.npz`` that ``numpy.savez`` appends, generated
         prefixes; names that differ only in case count as the same file) or
@@ -513,6 +551,7 @@ class solver_base():
 
         Called by ``qlms.run`` before the SCF starts and again at the start
         of ``save_results``, so direct callers of the solver are covered."""
+        check_output_names(info_outputfile, self._output_name_keys)
         if print_check is None:
             print_check = getattr(self, "info_log", {}).get("print_check")
         check_scf_status_path(info_outputfile,
@@ -562,6 +601,18 @@ class solver_base():
                            .format(iteration_max, rest))
             return False
         return True
+
+
+def check_output_names(info_outputfile, keys):
+    """Raise ValueError when a ``[file.output]`` value among ``keys`` is not
+    a file name (a string, or a path object of a Python caller). All such
+    keys are named in one message; absent keys are skipped."""
+    bad = ["{} = {!r}".format(key, info_outputfile[key]) for key in keys
+           if key in info_outputfile
+           and not isinstance(info_outputfile[key], (str, os.PathLike))]
+    if bad:
+        raise ValueError("[file.output] values must be file names (strings); "
+                         "got {}".format(", ".join(bad)))
 
 
 def check_scf_status_path(info_outputfile, artifacts, print_check=None):

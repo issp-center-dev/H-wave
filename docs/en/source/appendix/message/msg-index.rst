@@ -61,6 +61,24 @@ List of error messages
 
   **mode :** UHFk (wan90)
 
+- ``Ncond must satisfy 0 <= Ncond <= Nstate (`` *Nstate* ``): Ncond=`` *Ncond*
+
+  **description :** the number of electrons is negative or exceeds the number of one-particle states.
+
+  **mode :** UHFr, UHFk
+
+- ``2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond)`` ...
+
+  **description :** with the given ``Ncond`` and ``2Sz``, the electrons of one spin are fewer than zero or exceed its states.
+
+  **mode :** UHFr, UHFk
+
+- ``[file.output] values must be file names (strings); got`` ...
+
+  **description :** an output file name is not a string. The program stops before the calculation.
+
+  **mode :** UHFr, UHFk, RPA, FLEX
+
 - ``mode.param.2Sz must be even(odd) when Ncond is even(odd).``
 
   **description :** even/odd mismatch between ``2Sz`` and ``Ncond``.
@@ -305,7 +323,7 @@ List of error messages
 
   **description :** ``mode`` parameter is not appropriate.
 
-  **mode :** UHFr
+  **mode :** all (exit status 1)
 
 - ``mode.param.`` *key* ``must be greater than`` *value*
 
@@ -353,7 +371,7 @@ List of error messages
 
   **description :** ``mode`` parameter is not valid.
 
-  **mode :** RPA [warning]
+  **mode :** RPA (``hwave.solver.rpa``)
 
 - ``2Sz-fixed mode: the interaction term(s)`` *terms* ``do not conserve S_z and are ignored under a fixed 2Sz`` ...
 

@@ -191,16 +191,16 @@ class UHFk(solver_base):
         self.T = self.param_mod.get("T", 0.0)
 
         # - number of electrons
+        Lx,Ly,Lz = self.param_mod.get("CellShape")
+        norb = self.param_ham["Geometry"]["norb"]
+        if self.enable_spin_orbital:
+            Nstate = Lx*Ly*Lz*norb  # norb already includes spin
+        else:
+            Nstate = Lx*Ly*Lz*norb*2
+
         if "filling" in self.param_mod:
             self.filling = self.param_mod["filling"]
             round_mode = self.param_mod.get("Ncond_round_mode", "strict")
-
-            Lx,Ly,Lz = self.param_mod.get("CellShape")
-            norb = self.param_ham["Geometry"]["norb"]
-            if self.enable_spin_orbital:
-                Nstate = Lx*Ly*Lz*norb  # norb already includes spin
-            else:
-                Nstate = Lx*Ly*Lz*norb*2
 
             ncond = self._round_to_int(Nstate * self.filling, round_mode)
             self.param_mod["Ncond"] = ncond  # overwrite
@@ -227,6 +227,7 @@ class UHFk(solver_base):
             self.sz_free = False
             twosz = self.param_mod["2Sz"]
             self.Nconds = [ (ncond + twosz)//2, (ncond - twosz)//2 ]
+        self._check_ncond_range(ncond, Nstate, self.param_mod["2Sz"])
 
         # - calc condition
         self.ene_cutoff = self.param_mod.get("ene_cutoff", 1e+2)
@@ -1587,6 +1588,9 @@ class UHFk(solver_base):
 
         if "export_hamiltonian" in info_outputfile.keys():
             self._export_hamiltonian(path_to_output, info_outputfile["export_hamiltonian"])
+
+    _output_name_keys = ("energy", "eigen", "green", "onebodyg", "rpa",
+                         "export_hamiltonian")
 
     def _output_artifacts(self, info_outputfile):
         """The files :meth:`save_results` writes besides the status file."""
