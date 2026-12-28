@@ -1168,6 +1168,12 @@ class TestIRBasis(unittest.TestCase):
         self.assertEqual(nodes.shape[-1], axF.n_freq)
         self.assertLess(dso.antisymmetry_residual(nodes), 1e-14)
         back = dso.expand_gap(nodes, axF, self.NMAT)
+        # values that the basis functions cannot carry are reported
+        rough = nodes + np.abs(nodes).max() / (
+            1j * axF.freq_n * np.pi / axF.beta - 5.0 * axF.wmax)
+        with self.assertLogs("hwave.solver.ir_axis", "WARNING") as cm:
+            dso.expand_gap(rough, axF, self.NMAT)
+        self.assertIn("gap on the uniform grid", cm.output[0])
         self.assertLess(np.abs(back - gap).max(), 1e-4 * np.abs(gap).max())
         ref = _run(self._input("seeded_ref", spectral_shift="auto", **self.IR))
         got = _run(self._input("seeded", spectral_shift="auto",

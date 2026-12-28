@@ -325,7 +325,8 @@ def expand_gap(gap, axF, nmat):
     frequencies. The flat vertex gives the gap a frequency-independent part, so
     the expansion carries a constant
     (``IRAxis.nodes_to_uniform_with_constant``)."""
-    return axF.nodes_to_uniform_with_constant(gap, nmat)
+    return axF.nodes_to_uniform_with_constant(gap, nmat,
+                                              label="gap on the uniform grid")
 
 
 def make_operator(Vs_rt, G2_w, beta, workers=1, axF=None, V_inst_rt=None):
