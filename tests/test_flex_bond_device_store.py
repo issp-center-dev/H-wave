@@ -672,6 +672,43 @@ class TestStoreLeavesTheDeviceBeforeThePairingKernel(unittest.TestCase):
         self.assertEqual(res_k, ["host"])
 
 
+class TestPairingRedressGuard(unittest.TestCase):
+    """The pairing's re-dressing runs under the FLEX map's guard setting and
+    worker count (issue #298), with unchanged results; the log gives the time
+    of each phase."""
+
+    def _run(self, guard_exact):
+        from hwave.solver import flex_bond as fb
+        real, calls = fb._dress, []
+
+        def spy(*a, **k):
+            if a[7] is None:                       # the pairing's own calls
+                calls.append((k.get("guard_exact"), k.get("workers")))
+            return real(*a, **k)
+
+        with mock.patch.object(fb, "_dress", spy), \
+                self.assertLogs("qlms.solver.eliashberg_bond", level="INFO") as cm:
+            out = _solve("device", "singlet", half=self.half,
+                         extra={"longitudinal_bond_guard_exact": guard_exact,
+                                "fft_workers": 2})
+        return out, calls, "\n".join(cm.output)
+
+    def test_guard_setting_reaches_the_redressing(self):
+        for self.half in (False, True):
+            with self.subTest(half=self.half):
+                ref, calls_a, _ = self._run("always")
+                out, calls_d, log = self._run("decide")
+                self.assertTrue(calls_a)
+                self.assertEqual(set(calls_a), {("always", 2)})
+                self.assertEqual(set(calls_d), {("decide", 2)})
+                self.assertNotIn("pairing_singlet_error", out[1])
+                np.testing.assert_array_equal(out[1]["pairing_singlet_gap"],
+                                              ref[1]["pairing_singlet_gap"])
+                for text in ("pairing vertex built in", "device memory released in",
+                             "kernel prepared in", "eigenvalue problem solved in"):
+                    self.assertIn(text, log)
+
+
 def _store_spy():
     """Patch the block store with a subclass that records its slot releases
     and, at every pairing kernel's construction, the state of the store."""

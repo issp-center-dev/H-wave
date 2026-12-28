@@ -1982,8 +1982,10 @@ def _solve_leading(make_operator, vec_size, solver_mode, num_eigenvalues=10,
                         "(spectral_shift=\"auto\"). Set [eliashberg] "
                         "spectral_shift=\"auto\" to skip the first solve.",
                         max_ev, re_max, m_min)
+                    # the set's own largest |lambda| is the spectral radius
+                    # the "auto" shift would sample again (issue #298)
                     vals, vecs, fallback, rec = _largest_real_or_fallback(
-                        "auto", lm=(vals, vecs))
+                        _auto_lr_shift(vals), lm=(vals, vecs))
                     selection_label = fallback or "LR_retry"
                     retry_record = dict({"lm_max_real": re_max,
                                          "lm_min_abs": m_min}, **rec)

@@ -2653,7 +2653,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     from hwave.solver.eliashberg.output import (
         _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
         _unconverged_iteration_cause, _unconverged_iteration_remedy)
-    from hwave.solver.eliashberg.eigen import _resolve_spectral_shift, _solve_leading
+    from hwave.solver.eliashberg.eigen import (
+        _auto_lr_shift, _resolve_spectral_shift, _solve_leading)
 
     if parity_leakage_policy not in ("warn", "refuse"):
         raise ValueError("parity_leakage_policy must be 'warn' or 'refuse', got {!r}"
@@ -3058,12 +3059,15 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
                     # the first solve's eigenvectors (ARPACK's and their
                     # reordered copy) are replaced by the re-solve's: drop
                     # them so they are not held through it (issue #393)
+                    # The set already holds the largest |lambda|, which sizes
+                    # the "auto" shift: no second LM solve for it (issue #298)
+                    retry_shift = _auto_lr_shift(vals_arr)
                     vecs_all = sigma_flat = info = vals_arr = None
                     eigenvalue, sigma_flat, info = _solve_leading(
                         make_operator, vec_size, eigenvalue_method,
                         num_eigenvalues=num_eigenvalues,
                         sigma_shift=eli_param.get("sigma_shift"),
-                        spectral_shift="auto",
+                        spectral_shift=retry_shift,
                         start_vec=arnoldi_start)
                     eigenvalues_all = info.get("eigenvalues")
                     vecs_all = info.get("eigenvectors")

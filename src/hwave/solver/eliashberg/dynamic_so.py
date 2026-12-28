@@ -651,7 +651,7 @@ def solve_dynamic_so(input_dict):
     from hwave.solver.eliashberg.output import (
         _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
         _unconverged_iteration_cause, _unconverged_iteration_remedy)
-    from hwave.solver.eliashberg.eigen import _resolve_spectral_shift
+    from hwave.solver.eliashberg.eigen import _auto_lr_shift, _resolve_spectral_shift
     from hwave.solver.eliashberg.input_keys import read_max_iter
     from hwave.solver import so_pairing, spin_orbital
 
@@ -998,9 +998,12 @@ def solve_dynamic_so(input_dict):
                     "Spin-orbital dynamic Eliashberg", num_eigenvalues,
                     "fermion-antisymmetric", leading_re)
                 retry_info = {}
+                # the set's largest |lambda| sizes the "auto" shift without a
+                # second LM solve (issue #298)
+                retry_shift = _auto_lr_shift(vals_arr) if vals_arr.size else "auto"
                 vals, vecs = _so_solve_eigenvalue(
                     A, basis, num_eigenvalues, eigenvalue_method,
-                    sigma_shift=eli.get("sigma_shift"), spectral_shift="auto",
+                    sigma_shift=eli.get("sigma_shift"), spectral_shift=retry_shift,
                     map_back=False, info_out=retry_info, start_vec=seed_red)
                 retry_selection = retry_info.get("selection")
                 vals_retry = np.asarray(vals)

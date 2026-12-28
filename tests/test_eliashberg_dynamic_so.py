@@ -1188,7 +1188,10 @@ class TestSecondaryRetryFailure(_FlexFixture):
                 mock.patch.object(sc_eigen, "eigs", eigs), \
                 mock.patch.object(sc_eigen, "_DENSE_FALLBACK_MAX", 1):
             lam = sc.calc_eliashberg(inp)
-        self.assertEqual(calls, [None, "auto"])
+        # the shift of the second solve is sized from the first set (#298)
+        self.assertEqual(len(calls), 2)
+        self.assertIsNone(calls[0])
+        self.assertIsInstance(calls[1], float)
         self.assertTrue(np.isnan(lam))
         txt = open(os.path.join(out, "eigenvalue.dat")).read()
         self.assertIn("# eigen_converged=false", txt)

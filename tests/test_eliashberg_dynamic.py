@@ -2787,7 +2787,10 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
         self.assertEqual(selection, "not-converged")
         # exactly one extra solve: the plain LM solve then the auto re-solve
         self.assertEqual(len(calls), 2, calls)
-        self.assertEqual(calls[1], "auto")
+        # its shift is sized from the LM set (issue #298): a number >= the
+        # largest |lambda|, not "auto", which would repeat the LM solve
+        self.assertIsInstance(calls[1], float)
+        self.assertGreater(calls[1], 0.0)
         self.assertIsNotNone(note)
         self.assertEqual(
             1, len([r for r in recs
@@ -2851,6 +2854,23 @@ class TestDynamicArnoldiSelection(_unittest.TestCase):
             self.assertEqual(selection, "LR_retry")
             self.assertEqual(sector, "channel")
             self.assertIn("spectral_shift='auto'", note)
+
+    def test_unprojected_retry_makes_no_second_lm_solve(self):
+        # Issue #298: the first which='LM' set holds the largest |lambda|, so
+        # the re-solve's shift needs no spectral-radius solve of its own
+        from hwave.solver.eliashberg import eigen as sc_eigen
+        real_eigs, solves = sc_eigen.eigs, []
+
+        def eigs(A, *a, **k):
+            solves.append(k["which"])
+            return real_eigs(A, *a, **k)
+
+        matvec, _basis = self._masked_negative_lm_kernel(conserving=False)
+        with _mock.patch.object(sc_eigen, "eigs", eigs), _capture_dynamic_warnings():
+            out = self._run(matvec, {"solver_mode": "eigenvalue", "num_eigenvalues": 2})
+        self.assertAlmostEqual(out[0], 0.15, places=5)
+        self.assertEqual(out[8], "LR_retry")
+        self.assertEqual(solves, ["LM", "LR"])
 
     def test_seeded_run_uses_the_seed_as_start_vector(self):
         # the seed still reaches ARPACK as its start vector (v0): on the

@@ -464,6 +464,8 @@ TOML形式
   満たし得る写像）では必ず厳密な分解を行うため、出力ファイルに書かれる
   ``longitudinal_bond_cond_min_s`` / ``_c``\ は常に厳密な値です。
   ``"always"``\ は全ての写像で厳密に分解します（旧バージョンの挙動）。
+  同じ設定は、インプロセスのペアリング計算（\ ``longitudinal_bond_pairing``\ ）が感受率を
+  再び dress するときのガードにも適用されます。
   CPU 経路、および\ ``longitudinal_bond_guard_freqs = "static"``\ では
   この設定は何も変えません。\ ``longitudinal_bond_channels = true``
   でない場合は警告付きで無視されます。
