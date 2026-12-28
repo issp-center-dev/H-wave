@@ -230,6 +230,12 @@ _RAW_SKIPS = (
 )
 
 
+def _python_files(top):
+    """The Python files below ``top``, nested directories included."""
+    return sorted(os.path.join(d, name) for d, _, names in os.walk(top)
+                  for name in names if name.endswith(".py"))
+
+
 class TestGpuMarker(unittest.TestCase):
     """``pytest -m gpu`` selects the modules with real-GPU tests."""
 
@@ -237,13 +243,12 @@ class TestGpuMarker(unittest.TestCase):
         here = os.path.dirname(os.path.abspath(__file__))
         asks = re.compile(r"^(?!\s*#).*\b(?:gpu_or_skip|skip_unless_gpu|requires_cuda)\b", re.M)
         marked = 0
-        for name in sorted(os.listdir(here)):
-            if not (name.startswith("test_") and name.endswith(".py")):
+        for path in _python_files(here):
+            if not os.path.basename(path).startswith("test_"):
                 continue
-            path = os.path.join(here, name)
             with open(path, encoding="utf-8") as f:
                 needs = asks.search(f.read()) is not None
-            with self.subTest(module=name):
+            with self.subTest(module=os.path.relpath(path, here)):
                 self.assertEqual(G.uses_gpu(path), needs)
             marked += needs
         self.assertGreater(marked, 20)
@@ -258,7 +263,13 @@ class TestGpuMarker(unittest.TestCase):
                     ("from tests import gpu_requirement as G\n", True),
                     ("from tests import (gpu_requirement as G)\n", True),
                     ("from .gpu_requirement import gpu_or_skip\n", True),
+                    ("from tests import (\n    fake_device,\n    gpu_requirement as G,\n)\n", True),
+                    ("from tests import fake_device, \\\n    gpu_requirement\n", True),
+                    ("from tests.gpu_requirement import (\n    gpu_or_skip,\n)\n", True),
+                    ("import tests.gpu_requirement\n", True),
                     ("# from tests.gpu_requirement import gpu_or_skip\n", False),
+                    ('"""\nfrom tests.gpu_requirement import gpu_or_skip\n"""\n', False),
+                    ("from tests.my_gpu_requirement_notes import x\n", False),
                     ("from tests.fake_device import x\n", False)):
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(text)
@@ -288,10 +299,11 @@ class TestEverySkipIsRouted(unittest.TestCase):
         here = os.path.dirname(os.path.abspath(__file__))
         own = {"gpu_requirement.py", "test_gpu_requirement.py"}
         hits = []
-        for name in sorted(os.listdir(here)):
-            if not name.endswith(".py") or name in own:
+        for path in _python_files(here):
+            name = os.path.relpath(path, here)
+            if name in own:
                 continue
-            with open(os.path.join(here, name), encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 text = f.read()
             for pat in _RAW_SKIPS:
                 for m in pat.finditer(text):

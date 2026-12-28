@@ -29,10 +29,10 @@ one of the names above (:func:`uses_gpu`), its host-only tests included.
 
 Tests must run from the repository root.
 """
+import ast
 import functools
 import inspect
 import os
-import re
 import unittest
 
 #: the environment variable that turns every real-GPU skip into a failure
@@ -41,7 +41,6 @@ REQUIRE_ENV = "HWAVE_REQUIRE_GPU"
 REASON = "no usable CUDA device / cupy"
 #: the pytest marker of the modules with real-GPU tests
 MARKER = "gpu"
-_IMPORT = re.compile(r"^\s*(?:from|import)\b.*\bgpu_requirement\b", re.M)
 _FALSE = ("", "0", "false", "no", "off")
 
 
@@ -49,7 +48,14 @@ def uses_gpu(path):
     """True when the test module at ``path`` imports this module (at any
     level): it holds tests that need a device, and gets :data:`MARKER`."""
     with open(path, encoding="utf-8") as f:
-        return _IMPORT.search(f.read()) is not None
+        tree = ast.parse(f.read(), filename=path)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [alias.name for alias in node.names]
+            names.append(getattr(node, "module", None) or "")
+            if any("gpu_requirement" in name.split(".") for name in names):
+                return True
+    return False
 
 
 def gpu_required():
