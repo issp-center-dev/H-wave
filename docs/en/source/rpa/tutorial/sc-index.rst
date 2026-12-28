@@ -1878,9 +1878,10 @@ shape-compatible with the next rung.
    ``filling`` (not ``Ncond``) and ``[eliashberg] chi0q_mode = "flex"``, and
    name ``chiq``, ``chi0q``, ``green`` and ``sigma`` in ``[file.output]``:
    the Eliashberg step reads all four. The four names must differ and be
-   relative to the directory of the rung; an absolute name, or one that leaves
-   the directory through ``..``, would be shared by the temperatures and is
-   refused. ``"load"`` (the default) is refused;
+   plain file names, which are placed in the directory of the rung; an
+   absolute name, or one that leaves the directory through ``..``, would be
+   shared by the temperatures and is refused, and so is a subdirectory, which
+   the FLEX step does not create. ``"load"`` (the default) is refused;
    ``"calc"`` runs with a warning, because it recomputes the bare quantities
    and does not use the FLEX solution. The bond
    channels (``[mode.param] longitudinal_bond_channels`` and
