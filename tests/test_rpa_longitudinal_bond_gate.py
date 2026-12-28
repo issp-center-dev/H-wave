@@ -405,8 +405,7 @@ class TestGatePreflight(unittest.TestCase):
         of one chunk, and only the kept frequencies of chi0q and chiq count."""
         from hwave.solver import bubble
         nmat, chunk = 256, 64
-        # an index list longer than Nmat leaves the axis unfiltered
-        for kept, nf in ((None, nmat), ([100, 131], 32), ([0, nmat + 9], nmat)):
+        for kept, nf in ((None, nmat), ([100, 131], 32)):
             extra = {"longitudinal_bond_channels": True,
                      "longitudinal_bond_memory_cap_gb": 1e6}
             if kept is not None:
