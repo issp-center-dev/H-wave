@@ -29,7 +29,7 @@ logger = logging.getLogger("hwave_sc")
 #: IR-native refusal hint of the spin-orbital dynamic reader (issue #284)
 _SO_DYNAMIC_IR_HINT = (
     "the spin-orbital dynamic Eliashberg solver reads uniform-grid files only "
-    "(the IR basis is not supported in spin-orbital mode yet). Re-run FLEX "
+    "(also with [eliashberg] matsubara_basis = \"ir\"). Re-run FLEX "
     "with [mode.param] write_densified = true.")
 
 

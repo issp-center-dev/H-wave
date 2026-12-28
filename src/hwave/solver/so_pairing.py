@@ -148,7 +148,7 @@ def so_pairing_vertex(gam, chi, nd, spatial_shape):
     return bare + fluct
 
 
-def so_pairing_vertex_dynamic(gam, chi_w, nd, spatial_shape):
+def so_pairing_vertex_dynamic(gam, chi_w, nd, spatial_shape, include_bare=True):
     """The frequency-resolved spin-orbital pairing vertex (issue #284).
 
     ``chi_w`` ``(nmat, nvol, nd^2, nd^2)`` is the spinful susceptibility at
@@ -166,7 +166,11 @@ def so_pairing_vertex_dynamic(gam, chi_w, nd, spatial_shape):
     reading ``V[d, c, b, a](-q)`` agrees only at ``nu = 0``). The bare part is
     frequency independent: on the uniform grid it enters every bosonic
     frequency, a ``delta(tau)`` in imaginary time, as in the dynamic kernel's
-    other vertices. The on-site check on ``gam`` runs once."""
+    other vertices. The on-site check on ``gam`` runs once.
+
+    ``include_bare=False`` returns the fluctuation part alone (IR basis: a
+    ``delta(tau)`` cannot be fitted, the kernel contracts it separately; the
+    frequency axis is then the bosonic node set of ``chi_w``)."""
     chi_w = np.asarray(chi_w)
     if chi_w.ndim != 4 or chi_w.shape[0] < 1:
         raise ValueError("the dynamic spinful susceptibility must have shape "
@@ -181,7 +185,8 @@ def so_pairing_vertex_dynamic(gam, chi_w, nd, spatial_shape):
     out = np.empty((nd,) * 4 + shape + (nmat,), dtype=complex)
     for m in range(nmat):
         fluct = -(gam @ chi_w[m] @ gam).reshape(nvol, nd, nd, nd, nd)
-        out[..., m] = bare + np.moveaxis(fluct, 0, -1).reshape((nd,) * 4 + shape)
+        fluct = np.moveaxis(fluct, 0, -1).reshape((nd,) * 4 + shape)
+        out[..., m] = bare + fluct if include_bare else fluct
     return out
 
 
@@ -250,20 +255,17 @@ def _check_so_dynamic_config(eli):
     """The refusals of the spin-orbital dynamic solver (issue #284) on the
     case-insensitive ``[eliashberg]`` table ``eli``, before any file is read.
     Supported: ``chi0q_mode = "flex"`` (a spin-orbital FLEX run with the full
-    bosonic axis) or ``"calc"``, ``matsubara_basis = "uniform"``. Refused:
-    ``chi0q_mode = "load"``, the IR basis, ``zero_chi_s`` / ``zero_chi_c`` = true
+    bosonic axis) or ``"calc"``, ``matsubara_basis = "uniform"`` or ``"ir"``.
+    Refused: ``chi0q_mode = "load"``, ``zero_chi_s`` / ``zero_chi_c`` = true
     (there is no spin/charge split of the spinful channel) and the bond-path
     keys ``parity_leakage_policy`` / ``parity_leakage_tol``. (``bond_channels``,
     ``pairing_type`` and ``eigenvalue_method`` are refused by
     :func:`check_so_config` for every frequency.)"""
     basis = str(eli.get("matsubara_basis", "uniform")).lower()
-    if basis != "uniform":
+    if basis not in ("uniform", "ir"):
         raise ValueError(
-            "{}: [eliashberg] matsubara_basis = {!r} is not supported; the "
-            "spin-orbital dynamic solver runs on the uniform Matsubara grid "
-            "only (the IR basis is not available in spin-orbital mode yet). Set "
-            "matsubara_basis = \"uniform\" (or remove the key).".format(
-                _SO_DYN_WHAT, eli.get("matsubara_basis")))
+            "{}: [eliashberg] matsubara_basis must be \"uniform\" or \"ir\", got "
+            "{!r}.".format(_SO_DYN_WHAT, eli.get("matsubara_basis")))
     mode = eli.get("chi0q_mode", "load")
     if mode not in ("flex", "calc"):
         raise ValueError(

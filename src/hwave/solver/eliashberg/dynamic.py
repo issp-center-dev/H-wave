@@ -2248,7 +2248,8 @@ def _ir_axes_for_run(eli_param, beta, hr, inter_k, norb, mu=None, filling=None):
 
 def _ir_compress(arr, ax, nmat, label, drop_constant=False,
                  keep_constant=False, error_on_large_constant=True,
-                 return_constant=False, max_chunk_bytes=1 << 28):
+                 return_constant=False, max_chunk_bytes=1 << 28,
+                 reversal_symmetric=False):
     """Fit a centered-uniform-grid array (..., nmat) to IR and return its
     values on the sparse frequency nodes (..., n_freq).
 
@@ -2288,6 +2289,12 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
     being kept, not discarded) and the returned nodes are the pure dynamic
     part; the return value is the tuple ``(nodes, constant)`` where ``constant``
     has shape ``arr.shape[:-1]``.
+
+    ``reversal_symmetric=True`` (bosonic axes) makes the fit commute with
+    ``nu -> -nu``. The uniform bosonic grid holds ``-Nmat/2`` without its
+    partner, so the plain fit breaks that symmetry by the size of the residual
+    there. The basis functions have the parity ``(-1)^l``, a constant is even,
+    and ``-Nmat/2`` is its own image on the periodic grid.
     """
     if return_constant and not drop_constant:
         raise ValueError("_ir_compress: return_constant requires drop_constant")
@@ -2297,6 +2304,10 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
     const_out = (np.empty((lead.shape[0], 1), dtype=np.complex128)
                  if return_constant else None)
     fit_m, _ = ax.uniform_matrices(nmat, with_constant=drop_constant)
+    if reversal_symmetric:
+        parity = np.ones(fit_m.shape[1])
+        parity[1:ax.L:2] = -1.0
+        fit_m = 0.5 * (fit_m + fit_m[-np.arange(nmat) % nmat] * parity)
     resid = 0.0
     const_max = 0.0
     scale = 0.0

@@ -227,7 +227,7 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                          ({"eigenvalue_method": "subspace"}, "eigenvalue_method"),
                          ({"frequency": "dynamic", "chi0q_mode": "load"}, "chi0q_mode"),
                          ({"chi0q_mode": "load"}, "chi0q_mode"),
-                         (dict(dyn, matsubara_basis="ir"), "matsubara_basis"),
+                         (dict(dyn, matsubara_basis="dlr"), "matsubara_basis"),
                          (dict(dyn, bond_channels=True), "bond_channels"),
                          (dict(dyn, Zero_Chi_S=True), "zero_chi_s")):
             for so in ({"enable_spin_orbital": True}, {"Enable_Spin_Orbital": "true"}):
@@ -308,7 +308,9 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
         import hwave.tsweep as ts
         for eli in ({"chi0q_mode": "flex"}, {"chi0q_mode": "calc"},
                     {"frequency": "dynamic", "chi0q_mode": "flex"},
-                    {"frequency": "dynamic", "chi0q_mode": "calc"}):
+                    {"frequency": "dynamic", "chi0q_mode": "calc"},
+                    {"frequency": "dynamic", "chi0q_mode": "flex",
+                     "matsubara_basis": "ir"}):
             with self.subTest(eli=eli):
                 base, cont = self._base({"enable_spin_orbital": True})
                 cont["warm_start"] = False
