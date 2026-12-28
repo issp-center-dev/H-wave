@@ -5,6 +5,7 @@ for Hartree-Fock calculations, including parameter handling and validation.
 
 """
 import math
+import numbers
 import os
 import sys
 from collections.abc import ItemsView, ValuesView
@@ -243,6 +244,14 @@ class solver_base():
         # Sz mode
         if "2Sz" in self.param_mod and self.param_mod["2Sz"] == "free":
             self.param_mod["2Sz"] = None
+        # not a range: refused with relaxed checks, too
+        twosz = self.param_mod["2Sz"]
+        if twosz is not None:
+            if not self._is_integral(twosz):
+                logger.error("mode.param.2Sz must be an integer or \"free\": 2Sz={!r}"
+                             .format(twosz))
+                sys.exit(1)
+            self.param_mod["2Sz"] = int(twosz)
 
         # Ncond and filling
         if "Nelec" in self.param_mod:
@@ -349,18 +358,28 @@ class solver_base():
         error_code = 0
         # with filling the number of electrons is not known yet:
         # _check_ncond_range compares the parities then
+        # (and refuses a fractional Ncond in either case)
         if ("2Sz" in param_mod and param_mod["2Sz"] is not None
                 and "filling" not in param_mod
+                and self._is_integral(param_mod["Ncond"])
                 and self._parity_differs(param_mod["Ncond"], param_mod["2Sz"])):
             logger.error("mode.param.2Sz must be even(odd) when Ncond is even(odd).")
             error_code += 1
         return error_code
 
     @staticmethod
+    def _is_integral(value):
+        """Whether ``value`` is a finite number without a fractional part
+        (``2.0`` is one)."""
+        return (isinstance(value, numbers.Real) and not isinstance(value, bool)
+                and math.isfinite(value) and value == int(value))
+
+    @staticmethod
     def _parity_differs(ncond, twosz):
         """Whether (ncond +- twosz)/2, the electrons of each spin, are not
         integers: one of the two is even and the other odd, or ``ncond`` is
-        fractional (``Ncond_round_mode = "as-is"``)."""
+        fractional (``Ncond_round_mode = "as-is"``). ``twosz`` is an
+        integer."""
         # not (ncond - twosz) % 2: the difference can round the fraction away
         return ncond % 2 != twosz % 2
 
@@ -401,7 +420,9 @@ class solver_base():
         each spin must fit into ``nstate/2`` states as well, and an ``ncond``
         made from ``filling`` must have the parity of ``twosz``. An empty or
         a completely filled system is accepted. With relaxed parameter checks
-        a warning is logged, otherwise the program exits.
+        a warning is logged, otherwise the program exits. A fractional
+        ``ncond`` with a fixed 2Sz always exits: the electrons of each spin
+        would be truncated to integers.
 
         Parameters
         ----------
@@ -414,6 +435,10 @@ class solver_base():
         """
         logger = logging.getLogger("qlms").getChild(self.name)
 
+        if twosz is not None and not self._is_integral(ncond):
+            logger.error("Ncond must be an integer when 2Sz is fixed: Ncond={}, 2Sz={}"
+                         .format(ncond, twosz))
+            sys.exit(1)
         # written so that a NaN fails
         if not (0 <= ncond <= nstate):
             msg = ("Ncond must satisfy 0 <= Ncond <= Nstate ({}): Ncond={}"

@@ -67,6 +67,18 @@
 
   **モード :** UHFr, UHFk
 
+- ``mode.param.2Sz must be an integer or "free":`` ...
+
+  **説明 :** ``2Sz``\ が整数でない、有限でない、または数値でない。\ ``trustme_interaction_range = true``\ のときも停止します。
+
+  **モード :** solver base
+
+- ``Ncond must be an integer when 2Sz is fixed:`` ...
+
+  **説明 :** 整数でない電子数（\ ``Ncond``\ の値、または\ ``Ncond_round_mode = "as-is"``\ のときの\ ``filling``\ から得た値）は、各スピンの電子数に分けられません。\ ``trustme_interaction_range = true``\ のときも停止します。
+
+  **モード :** UHFr, UHFk
+
 - ``2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond)`` ...
 
   **説明 :** 指定した\ ``Ncond``\ と\ ``2Sz``\ では、一方のスピンの電子数が負、またはそのスピンの状態数を超える（\ ``trustme_interaction_range = true``\ では警告）

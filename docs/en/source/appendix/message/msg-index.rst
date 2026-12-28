@@ -68,6 +68,21 @@ List of error messages
 
   **mode :** UHFr, UHFk
 
+- ``mode.param.2Sz must be an integer or "free":`` ...
+
+  **description :** ``2Sz`` is fractional, not finite or not a number. The program stops with
+  ``trustme_interaction_range = true``, too.
+
+  **mode :** solver base
+
+- ``Ncond must be an integer when 2Sz is fixed:`` ...
+
+  **description :** a fractional number of electrons (given as ``Ncond``, or as ``filling`` with
+  ``Ncond_round_mode = "as-is"``) cannot be divided into the electrons of each spin. The program stops
+  with ``trustme_interaction_range = true``, too.
+
+  **mode :** UHFr, UHFk
+
 - ``2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond)`` ...
 
   **description :** with the given ``Ncond`` and ``2Sz``, the electrons of one spin are fewer than zero or exceed its states

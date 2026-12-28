@@ -157,15 +157,45 @@ class EarlyInputChecks(unittest.TestCase):
 
     def test_fractional_electrons_with_fixed_2sz_refused(self):
         # 3.5 electrons: neither spin sector can hold its share
-        param = {"filling": 0.4375, "Ncond_round_mode": "as-is"}
+        filling = {"filling": 0.4375, "Ncond_round_mode": "as-is"}
         for mode in ("UHFr", "UHFk"):
-            with self.subTest(mode=mode, two_sz=0):
-                self._assert_refused(mode, dict(param, **{"2Sz": 0}),
-                                     "2Sz must be even(odd)", drop=("Ncond",))
-            with self.subTest(mode=mode, two_sz="free"):
-                params = self._input(mode, param)
-                del params["mode"]["param"]["Ncond"]
-                self.assertTrue(self._reaches_solve(mode, params))
+            for param, drop in ((filling, ("Ncond",)), ({"Ncond": 3.5}, ())):
+                for relaxed in (False, True):
+                    with self.subTest(mode=mode, param=param, relaxed=relaxed):
+                        self._assert_refused(
+                            mode, dict(param, trustme_interaction_range=relaxed,
+                                       **{"2Sz": 0}),
+                            "Ncond must be an integer when 2Sz is fixed", drop=drop)
+                with self.subTest(mode=mode, param=param, two_sz="free"):
+                    params = self._input(mode, param)
+                    for key in drop:
+                        del params["mode"]["param"][key]
+                    self.assertTrue(self._reaches_solve(mode, params))
+            for ncond in (float("nan"), float("inf")):
+                with self.subTest(mode=mode, ncond=ncond):
+                    self._assert_refused(mode, {"Ncond": ncond, "2Sz": 0},
+                                         "Ncond must be an integer")
+
+    def test_2sz_that_is_not_an_integer_refused(self):
+        # 1.5 leaves the same remainder as 3.5 electrons do
+        filling = {"filling": 0.4375, "Ncond_round_mode": "as-is"}
+        for mode in ("UHFr", "UHFk"):
+            for param, drop in ((filling, ("Ncond",)), ({"Ncond": 3.5}, ()),
+                                ({"Ncond": 4}, ())):
+                for two_sz in (1.5, -0.5, float("nan"), float("inf"), "0", True):
+                    for relaxed in (False, True):
+                        with self.subTest(mode=mode, param=param, two_sz=two_sz,
+                                          relaxed=relaxed):
+                            self._assert_refused(
+                                mode, dict(param, trustme_interaction_range=relaxed,
+                                           **{"2Sz": two_sz}),
+                                "2Sz must be an integer", drop=drop)
+
+    def test_integral_floats_accepted(self):
+        for mode in ("UHFr", "UHFk"):
+            with self.subTest(mode=mode):
+                self.assertTrue(self._reaches_solve(
+                    mode, self._input(mode, {"Ncond": 4.0, "2Sz": 2.0})))
 
     def test_rounding_does_not_hide_a_fractional_count(self):
         # 3.0000000000000004 electrons: Ncond - 2Sz rounds to 4.0
@@ -177,7 +207,7 @@ class EarlyInputChecks(unittest.TestCase):
                     self._assert_refused(
                         mode, {"filling": filling, "Ncond_round_mode": "as-is",
                                "2Sz": two_sz},
-                        "2Sz must be even(odd)", drop=("Ncond",))
+                        "Ncond must be an integer", drop=("Ncond",))
 
     def test_states_are_counted_in_the_whole_cell_with_a_sublattice(self):
         param = {"SubShape": [2, 1, 1]}

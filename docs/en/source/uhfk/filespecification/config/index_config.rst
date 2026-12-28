@@ -109,8 +109,8 @@ that has no effect under the current settings.
   It must be greater than or equal to one, and not greater than the number of one-particle states
   (``Lx * Ly * Lz * norb * 2``; without the factor 2 when ``enable_spin_orbital = true``,
   where ``norb`` includes the spin). A value outside this range is an error
-  (a warning when ``trustme_interaction_range = true``). ``Ncond = 0`` without ``filling`` is always refused;
-  an empty system can be requested with ``filling``.
+  (a warning when ``trustme_interaction_range = true``). ``Ncond = 0`` counts as not given: without
+  ``filling`` it is always refused, and an empty system is requested with ``filling = 0.0``.
 
 - ``filling``
 
@@ -152,7 +152,8 @@ that has no effect under the current settings.
   The electrons of each spin must fit into half of the one-particle states, so that ``|2Sz|``
   must not exceed ``Ncond`` nor the number of states minus ``Ncond``.
   ``2Sz`` must have the same parity as ``Ncond`` (so that a fractional number of electrons,
-  ``Ncond_round_mode = "as-is"``, is refused), and it cannot be combined with
+  ``Ncond_round_mode = "as-is"``, is refused). A ``2Sz`` that is not an integer is always refused.
+  ``2Sz`` cannot be combined with
   ``enable_spin_orbital = true``. One-body spin-flip terms in ``Transfer`` are an error
   with a fixed ``2Sz``. Interaction terms that do not conserve :math:`S_z` (``PairLift``)
   contribute only spin-off-diagonal elements, so a fixed ``2Sz`` ignores them: the run
