@@ -320,13 +320,12 @@ def flat_vertex(gam, chi_const, nd, spatial_shape):
     return so_pairing_vertex(gam, chi_const, nd, spatial_shape)
 
 
-def expand_gap(gap, axF, nmat):
+def expand_gap(gap, axF, nmat, label=None):
     """A gap on the fermionic IR nodes on the uniform grid of ``nmat``
     frequencies. The flat vertex gives the gap a frequency-independent part, so
     the expansion carries a constant
-    (``IRAxis.nodes_to_uniform_with_constant``)."""
-    return axF.nodes_to_uniform_with_constant(gap, nmat,
-                                              label="gap on the uniform grid")
+    (``IRAxis.nodes_to_uniform_with_constant``, also for ``label``)."""
+    return axF.nodes_to_uniform_with_constant(gap, nmat, label=label)
 
 
 def make_operator(Vs_rt, G2_w, beta, workers=1, axF=None, V_inst_rt=None):
@@ -1031,8 +1030,10 @@ def solve_dynamic_so(input_dict):
     seed_full = (load_seed(seed_path, gap_shape[:-1] + (nmat,), axF)
                  if seed_path else None)
 
-    def _on_grid(gap):
-        return _fix_gauge(expand_gap(gap, axF, nmat) if use_ir else gap)
+    def _on_grid(gap, written=True):
+        # only the written gap is reported when its coefficients do not decay
+        label = "gap on the uniform grid" if written else None
+        return _fix_gauge(expand_gap(gap, axF, nmat, label) if use_ir else gap)
 
     if seed_full is not None:
         # what the seed does (issue #392), as dynamic.run_leading_eigenproblem
@@ -1185,7 +1186,8 @@ def solve_dynamic_so(input_dict):
         rows, match, sz_weights = [], [], []
         gap_w = None
         for i in range(len(vals)):
-            g = _on_grid(basis.to_full(vecs[:, i]).reshape(gap_shape))
+            g = _on_grid(basis.to_full(vecs[:, i]).reshape(gap_shape),
+                         written=(i == 0))
             match.append(antisymmetry_residual(g) <= _SO_ANTISYM_TOL)
             wi = gap_weights(g, norb_phys)
             rows.append(np.concatenate([wi["spin"], wi["parity"]]))

@@ -1095,6 +1095,16 @@ class TestIRBasis(unittest.TestCase):
         with np.load(os.path.join(self.d, name, "gap_dynamic.npz")) as z:
             return {k: z[k] for k in z.files}
 
+    def test_undecayed_gap_is_reported_once(self):
+        """Nmat = 64 leaves an error of 4 % in the gap. It is said for the
+        written gap only, not for each of the eigenvectors."""
+        inp = self._input("once", chi0q_mode="flex", spectral_shift="auto", **self.IR)
+        with self.assertLogs("hwave.solver.ir_axis", level="WARNING") as cm:
+            sc.calc_eliashberg(inp)
+        hits = [m for m in cm.output if "have not decayed" in m]
+        self.assertEqual(len(hits), 1, cm.output)
+        self.assertIn("Nmat", hits[0])
+
     def test_flex_and_calc_against_uniform(self):
         for mode in ("flex", "calc"):
             with self.subTest(chi0q_mode=mode):
@@ -1172,7 +1182,7 @@ class TestIRBasis(unittest.TestCase):
         rough = nodes + np.abs(nodes).max() / (
             1j * axF.freq_n * np.pi / axF.beta - 5.0 * axF.wmax)
         with self.assertLogs("hwave.solver.ir_axis", "WARNING") as cm:
-            dso.expand_gap(rough, axF, self.NMAT)
+            dso.expand_gap(rough, axF, self.NMAT, label="gap")
         self.assertIn("gap on the uniform grid", cm.output[0])
         self.assertLess(np.abs(back - gap).max(), 1e-4 * np.abs(gap).max())
         ref = _run(self._input("seeded_ref", spectral_shift="auto", **self.IR))
