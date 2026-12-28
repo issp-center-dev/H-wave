@@ -109,7 +109,7 @@ that has no effect under the current settings.
   It must be greater than or equal to one, and not greater than the number of one-particle states
   (``Lx * Ly * Lz * norb * 2``; without the factor 2 when ``enable_spin_orbital = true``,
   where ``norb`` includes the spin). A value outside this range is an error
-  (a warning when ``trustme_interaction_range = true``). ``Ncond = 0`` is always refused;
+  (a warning when ``trustme_interaction_range = true``). ``Ncond = 0`` without ``filling`` is always refused;
   an empty system can be requested with ``filling``.
 
 - ``filling``
@@ -151,7 +151,8 @@ that has no effect under the current settings.
   If this parameter is not given, or it is set to ``"free"``, the spin space is not separated.
   The electrons of each spin must fit into half of the one-particle states, so that ``|2Sz|``
   must not exceed ``Ncond`` nor the number of states minus ``Ncond``.
-  ``2Sz`` must have the same parity as ``Ncond``, and it cannot be combined with
+  ``2Sz`` must have the same parity as ``Ncond`` (so that a fractional number of electrons,
+  ``Ncond_round_mode = "as-is"``, is refused), and it cannot be combined with
   ``enable_spin_orbital = true``. One-body spin-flip terms in ``Transfer`` are an error
   with a fixed ``2Sz``. Interaction terms that do not conserve :math:`S_z` (``PairLift``)
   contribute only spin-off-diagonal elements, so a fixed ``2Sz`` ignores them: the run
@@ -235,7 +236,7 @@ that has no effect under the current settings.
   Relax the checks that the distances of hopping and interaction are within the halves of ``CellShape``;
   if true, warn and continue execution, otherwise stop.
   The checks of the ranges of the parameters in this section, including ``Ncond`` and ``2Sz``,
-  are relaxed in the same way.
+  are relaxed in the same way, except for the range of ``filling``, which is always checked.
   When true, a translation vector outside ``CellShape`` is folded back into the cell
   (component-wise modulo ``CellShape``), and entries that fold onto the same vector are summed.
   On the ``CellShape`` k-mesh this gives the same Hamiltonian as the unfolded table.

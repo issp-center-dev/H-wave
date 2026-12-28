@@ -118,7 +118,8 @@ that has no effect under the current settings.
   the spin-orbital interaction is present).
 
   ``2Sz`` takes a value between ``-Nsite`` and ``Nsite``. ``|2Sz|`` must not exceed
-  ``Ncond`` nor ``2 * Nsite - Ncond``.
+  ``Ncond`` nor ``2 * Nsite - Ncond``, and ``2Sz`` must have the same parity as ``Ncond``.
+  A fractional number of electrons (``Ncond_round_mode = "as-is"``) cannot be combined with a fixed ``2Sz``.
 
 - ``Nsite``
 
@@ -136,7 +137,7 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies the number of conduction electrons. It must be greater than or equal to one,
   and not greater than ``2 * Nsite``. A value outside this range is an error
-  (a warning when ``trustme_interaction_range = true``). ``Ncond = 0`` is always refused;
+  (a warning when ``trustme_interaction_range = true``). ``Ncond = 0`` without ``filling`` is always refused;
   an empty system can be requested with ``filling``.
 
 - ``filling``
@@ -242,7 +243,7 @@ that has no effect under the current settings.
 
   **Description :**
   Relax the checks of the ranges of the parameters in this section, including ``Ncond`` and ``2Sz``;
-  if ``true``, warn and continue execution, otherwise stop.
+  if ``true``, warn and continue execution, otherwise stop. The range of ``filling`` is always checked.
 
 ``log`` section
 ================================

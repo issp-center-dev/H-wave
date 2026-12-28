@@ -361,7 +361,8 @@ class solver_base():
         """Whether (ncond +- twosz)/2, the electrons of each spin, are not
         integers: one of the two is even and the other odd, or ``ncond`` is
         fractional (``Ncond_round_mode = "as-is"``)."""
-        return (ncond - twosz) % 2 != 0
+        # not (ncond - twosz) % 2: the difference can round the fraction away
+        return ncond % 2 != twosz % 2
 
     def _check_param_range(self, param_mod, range_list):
         """Check if parameters are within valid ranges.

@@ -167,6 +167,18 @@ class EarlyInputChecks(unittest.TestCase):
                 del params["mode"]["param"]["Ncond"]
                 self.assertTrue(self._reaches_solve(mode, params))
 
+    def test_rounding_does_not_hide_a_fractional_count(self):
+        # 3.0000000000000004 electrons: Ncond - 2Sz rounds to 4.0
+        filling = 0.37500000000000006
+        self.assertEqual(8 * filling + 1, 4.0)
+        for mode in ("UHFr", "UHFk"):
+            for two_sz in (-1, 1):
+                with self.subTest(mode=mode, two_sz=two_sz):
+                    self._assert_refused(
+                        mode, {"filling": filling, "Ncond_round_mode": "as-is",
+                               "2Sz": two_sz},
+                        "2Sz must be even(odd)", drop=("Ncond",))
+
     def test_states_are_counted_in_the_whole_cell_with_a_sublattice(self):
         param = {"SubShape": [2, 1, 1]}
         self.assertTrue(self._reaches_solve(
@@ -215,6 +227,13 @@ class EarlyInputChecks(unittest.TestCase):
     def test_unused_bond_archive_name_is_not_looked_at(self):
         self.assertTrue(self._reaches_solve("FLEX", self._input(
             "FLEX", output={"longitudinal_bond": False})))
+        # no archive is written after zero steps
+        params = self._input("FLEX", {
+            "flex_hartree_fock": True, "longitudinal_bond_channels": True,
+            "longitudinal_bond_output_full": True, "IterationMax": 0},
+            {"longitudinal_bond": False})
+        params["mode"]["calc_scheme"] = "general"
+        self.assertTrue(self._reaches_solve("FLEX", params))
 
     def test_every_bad_name_is_reported(self):
         with self.assertRaisesRegex(ValueError, r"chiq = 1, chi0q = 2"):
