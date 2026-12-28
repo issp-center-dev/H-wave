@@ -187,6 +187,12 @@ TOML形式
 
   **説明 :** Hermiticity の許容値\ :math:`|t_{ij} - t_{ji}^*| < \varepsilon`\ を指定します。
 
+- ``trustme_interaction_range``
+
+  **形式 :** bool型 (デフォルトは ``false``)
+
+  **説明 :** ``Ncond``\ や\ ``2Sz``\ を含む、このセクションのパラメータの範囲のチェックを緩和します。true の場合、warning を表示して実行を継続し、false の場合、エラー終了します。
+
 ``log``\ セクション
 ================================
 

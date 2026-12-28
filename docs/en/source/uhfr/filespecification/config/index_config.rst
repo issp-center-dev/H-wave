@@ -235,6 +235,15 @@ that has no effect under the current settings.
   This parameter specifies the tolerance of the deviation from Hermiticity condition
   :math:`|t_{ij} - t_{ji}^*| < \varepsilon`.
 
+- ``trustme_interaction_range``
+
+  **Type :**
+  Boolean (default value is ``false``)
+
+  **Description :**
+  Relax the checks of the ranges of the parameters in this section, including ``Ncond`` and ``2Sz``;
+  if ``true``, warn and continue execution, otherwise stop.
+
 ``log`` section
 ================================
 

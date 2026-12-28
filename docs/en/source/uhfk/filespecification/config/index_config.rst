@@ -234,6 +234,8 @@ that has no effect under the current settings.
 
   Relax the checks that the distances of hopping and interaction are within the halves of ``CellShape``;
   if true, warn and continue execution, otherwise stop.
+  The checks of the ranges of the parameters in this section, including ``Ncond`` and ``2Sz``,
+  are relaxed in the same way.
   When true, a translation vector outside ``CellShape`` is folded back into the cell
   (component-wise modulo ``CellShape``), and entries that fold onto the same vector are summed.
   On the ``CellShape`` k-mesh this gives the same Hamiltonian as the unfolded table.

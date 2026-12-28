@@ -61,15 +61,17 @@ List of error messages
 
   **mode :** UHFk (wan90)
 
-- ``Ncond must satisfy 0 <= Ncond <= Nstate (`` *Nstate* ``): Ncond=`` *Ncond*
+- ``Ncond must satisfy 0 <= Ncond <= Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
-  **description :** the number of electrons is negative or exceeds the number of one-particle states.
+  **description :** the number of electrons is negative or exceeds the number of one-particle states
+  (a warning when ``trustme_interaction_range = true``).
 
   **mode :** UHFr, UHFk
 
 - ``2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond)`` ...
 
-  **description :** with the given ``Ncond`` and ``2Sz``, the electrons of one spin are fewer than zero or exceed its states.
+  **description :** with the given ``Ncond`` and ``2Sz``, the electrons of one spin are fewer than zero or exceed its states
+  (a warning when ``trustme_interaction_range = true``).
 
   **mode :** UHFr, UHFk
 
@@ -371,7 +373,7 @@ List of error messages
 
   **description :** ``mode`` parameter is not valid.
 
-  **mode :** RPA (``hwave.solver.rpa``)
+  **mode :** RPA (``hwave.solver.rpa``, exit status 1)
 
 - ``2Sz-fixed mode: the interaction term(s)`` *terms* ``do not conserve S_z and are ignored under a fixed 2Sz`` ...
 

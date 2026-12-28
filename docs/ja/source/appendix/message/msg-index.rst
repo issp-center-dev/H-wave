@@ -61,15 +61,15 @@
 
   **モード :** UHFk (wan90)
 
-- ``Ncond must satisfy 0 <= Ncond <= Nstate (`` *Nstate* ``): Ncond=`` *Ncond*
+- ``Ncond must satisfy 0 <= Ncond <= Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
 
-  **説明 :** 電子数が負、または一粒子状態の数を超えている
+  **説明 :** 電子数が負、または一粒子状態の数を超えている（\ ``trustme_interaction_range = true``\ では警告）
 
   **モード :** UHFr, UHFk
 
 - ``2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond)`` ...
 
-  **説明 :** 指定した\ ``Ncond``\ と\ ``2Sz``\ では、一方のスピンの電子数が負、またはそのスピンの状態数を超える
+  **説明 :** 指定した\ ``Ncond``\ と\ ``2Sz``\ では、一方のスピンの電子数が負、またはそのスピンの状態数を超える（\ ``trustme_interaction_range = true``\ では警告）
 
   **モード :** UHFr, UHFk
 
@@ -371,7 +371,7 @@
 
   **説明 :** ``mode``\ パラメータの値が不正
 
-  **モード :** RPA (``hwave.solver.rpa``)
+  **モード :** RPA (``hwave.solver.rpa``\ 、終了ステータス 1)
 
 - ``2Sz-fixed mode: the interaction term(s)`` *terms* ``do not conserve S_z and are ignored under a fixed 2Sz`` ...
 
