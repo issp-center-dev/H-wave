@@ -1051,7 +1051,9 @@ class TestRefusals(unittest.TestCase):
                                    "filling": 0.5}},
                 "eliashberg": {"solver_mode": "eigenvalue", "frequency": "dynamic"},
                 "file": {"input": {}, "output": {}}}
-        with self.assertRaisesRegex(ValueError, "temperature sweep"):
+        # the default chi0q_mode = "load"; the supported sweeps are in
+        # test_sc_spin_orbital_guard.py
+        with self.assertRaisesRegex(ValueError, "chi0q_mode"):
             ts.preflight(base, {"run_eliashberg": True, "warm_start": False})
 
     def test_direct_solve_dynamic_call_is_checked_first(self):
