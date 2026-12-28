@@ -178,7 +178,8 @@ class TestDefaultFrequency(unittest.TestCase):
                 (NMAT, "outside the range"), (-1, "outside the range"),
                 ([NMAT], "outside the range"),
                 ([0, 4, 8, 12], r"a list is \[index\], \[min, max\] or \[min, max, step\]"),
-                ([9, 7], "selects no frequency"), ([0, 4, 0], "step must not be zero"),
+                ([0, 2**63 - 1], "outside the range"), ([NMAT - 1, -1, -1], "outside the range"),
+                ([], "a list is"), ([9, 7], "selects no frequency"), ([0, 4, 0], "step must not be zero"),
                 ([0.0, 3.0], "must be integers"), (["0", "3"], "must be integers"),
                 ([False, True], "must be integers")):
             for mode in ("RPA", "FLEX"):
@@ -189,7 +190,8 @@ class TestDefaultFrequency(unittest.TestCase):
 
     def test_valid_index_values(self):
         for value, want in ((0, [0]), (NMAT - 1, [15]), ([3], [3]), ([0, NMAT - 1], range(NMAT)),
-                            ([1, 14, 5], [1, 6, 11]), ([15, 0, -5], [15, 10, 5])):
+                            ([1, 14, 5], [1, 6, 11]), ([15, 0, -5], [15, 10, 5, 0]),
+                            ([5, 2, -2], [5, 3])):
             with self.subTest(value=value):
                 _, chi0q, chiq, _ = self._run("valid", "RPA", matsubara_frequency=value)
                 for z, key in ((chi0q, "chi0q"), (chiq, "chiq")):
@@ -205,23 +207,30 @@ class TestDefaultFrequency(unittest.TestCase):
             inp["mode"]["param"]["coeff_extern"] = 0.3
 
         def spin_flip(inp):
-            spin_diag_ladder(inp)
-            inp["mode"]["calc_type"] = "ring"
-            inp["file"]["input"]["interaction"]["Exchange"] = "exchange.dat"
+            # a Transfer with a spin index fills the spin-flip slots of chi0
+            inp["mode"]["calc_scheme"] = "general"
+            inp["file"]["input"]["interaction"]["Transfer"] = "spin.dat"
 
-        for name in ("extern", "exchange"):
-            with open(os.path.join(self.dir, name + ".dat"), "w") as f:
-                f.write(name + "\n1\n1\n 1\n0 0 0 1 1 1.0 0.0\n")
+        with open(os.path.join(self.dir, "extern.dat"), "w") as f:
+            f.write("extern\n1\n1\n 1\n0 0 0 1 1 1.0 0.0\n")
+        with open(os.path.join(self.dir, "spin.dat"), "w") as f:
+            f.write("w90spin/1\n1\n5\n 1 1 1 1 1\n")
+            for s, onsite in ((0, 0.3), (1, -0.3)):
+                f.write("0 0 0 1 1 {0} {0} {1} 0.0\n".format(s, onsite))
+                for r in ("1 0", "-1 0", "0 1", "0 -1"):
+                    f.write("{0} 0 1 1 {1} {1} -1.0 0.0\n".format(r, s))
         for name, edit in (("plain", None), ("ladder", spin_diag_ladder), ("flip", spin_flip)):
             with self.subTest(case=name):
                 up = self._run(name, "RPA", edit, matsubara_frequency="all")[1:3]
                 down = self._run(name + "_down", "RPA", edit,
-                                 matsubara_frequency=[NMAT - 1, -2, -1])[1:3]
+                                 matsubara_frequency=[NMAT - 1, 0, -1])[1:3]
                 for z, z_up, members in zip(
                         down, up, (["chi0q"], ["chiq"] + ["chiq_pm"] * (name == "ladder"))):
                     np.testing.assert_array_equal(z["freq_index"], np.arange(NMAT)[::-1])
+                    if name == "flip" and "chiq" in members:
+                        self.assertGreater(abs(z_up["chiq"][:, :, 0, 1, 0, 1]).max(), 1e-3)
                     for key in members:
-                        axis = int(key == "chi0q" and edit is not None)
+                        axis = z_up[key].shape.index(NMAT)
                         np.testing.assert_allclose(
                             z[key], np.flip(z_up[key], axis=axis), rtol=1e-12, atol=1e-14)
 

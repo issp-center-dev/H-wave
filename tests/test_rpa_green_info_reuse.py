@@ -234,6 +234,18 @@ class TestReusedFrequencyMetadata(unittest.TestCase):
                           'calc_scheme': 'general', 'calc_type': 'ring'})
         return sv, r
 
+    def test_chain_of_reuses_without_frequencies(self):
+        sv1, r1 = self._make_ranged("none")
+        g = r1.get_param("green")
+        os.makedirs('tests/rpa/output', exist_ok=True)
+        sv1.solve(g, 'tests/rpa/output')
+        for _ in range(2):
+            sv, _r = self._make_ranged(None)
+            sv.solve(g, 'tests/rpa/output')
+            index = np.asarray(g['chi0q_freq_meta']['freq_index'])
+            self.assertEqual(index.shape, (0,))
+            self.assertTrue(np.issubdtype(index.dtype, np.integer))
+
     def test_partial_bubble_keeps_its_producing_axis(self):
         import shutil
         import tempfile

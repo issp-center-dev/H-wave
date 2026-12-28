@@ -7514,7 +7514,7 @@ class FLEX(RPA):
         # restricted user option (self.freq_index) would make the strict
         # hwave_sc loader reject a valid file.
         full_freq_index = np.arange(self.nmat)
-        if len(self.freq_index) < self.nmat:
+        if not self._keeps_full_grid():
             logger.warning(
                 "matsubara_frequency is restricted but FLEX outputs always "
                 "hold the full frequency grid; the option is ignored.")

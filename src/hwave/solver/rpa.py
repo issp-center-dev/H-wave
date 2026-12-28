@@ -2756,7 +2756,7 @@ class RPA:
                 fi_eff = eff.get("freq_index")
                 green_info["chi0q_freq_meta"] = {
                     "freq_index": (None if fi_eff is None
-                                   else list(np.asarray(fi_eff))),
+                                   else np.asarray(fi_eff, dtype=int)),
                     "nmat": eff.get("nmat"),
                     "coeff_tail": eff.get("coeff_tail"),
                     "tail_endpoint": eff.get("tail_endpoint"),
@@ -3543,7 +3543,7 @@ class RPA:
     def _find_index_range(self, freq_range):
         # decode matsubara frequency index list
         #   1. single index
-        #   2. min, max, step
+        #   2. min, max, step (max is included for either sign of step)
         #   3. keyword
         # note index n in [0 .. Nmat-1] corresponds to
         #   w_n = (2*n-Nmat) * pi / beta
@@ -3557,6 +3557,9 @@ class RPA:
                 for i in freq_range):
             raise ValueError("matsubara_frequency = {}: the indices must be integers".format(
                 freq_range))
+
+        if type(freq_range) == list:
+            freq_range = [ int(i) for i in freq_range ]
 
         if type(freq_range) == int:
             # e.g. freq_range = 0
@@ -3573,7 +3576,8 @@ class RPA:
                 if freq_range[2] == 0:
                     raise ValueError("matsubara_frequency = {}: the step must not be zero".format(
                         freq_range))
-                freq_index = range(freq_range[0], freq_range[1]+1, freq_range[2])
+                freq_index = range(
+                    freq_range[0], freq_range[1] + (1 if freq_range[2] > 0 else -1), freq_range[2])
             else:
                 raise ValueError(
                     "matsubara_frequency = {}: a list is [index], [min, max] or "
@@ -3592,7 +3596,7 @@ class RPA:
             raise ValueError("invalid value type for matsubara_frequency")
 
         if type(freq_range) != str:
-            if len(freq_index) == 0:
+            if not freq_index:
                 raise ValueError("matsubara_frequency = {} selects no frequency".format(freq_range))
             # the indices are monotonic: the two ends bound them
             if not all(0 <= i < nmat for i in (freq_index[0], freq_index[-1])):

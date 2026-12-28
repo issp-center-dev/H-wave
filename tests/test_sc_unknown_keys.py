@@ -359,9 +359,11 @@ class TestMaxIter(unittest.TestCase):
                         self.assertRaisesRegex(
                             ValueError, r"\[eliashberg\] max_iter must be an integer, got '50'"):
                     call(inp)
-        with self.assertRaisesRegex(ValueError, "max_iter must be an integer, got '50'"):
-            tsweep.preflight({"mode": {"param": param}, "eliashberg": {
-                "solver_mode": "both", "max_iter": "50"}}, {"run_eliashberg": True})
+        for run, extra in ((True, {}), (False, {"longitudinal_bond_pairing": "singlet"})):
+            with self.subTest(run_eliashberg=run), self.assertRaisesRegex(
+                    ValueError, "max_iter must be an integer, got '50'"):
+                tsweep.preflight({"mode": {"param": dict(param, **extra)}, "eliashberg": {
+                    "solver_mode": "both", "max_iter": "50"}}, {"run_eliashberg": run})
 
     def test_in_process_pairing(self):
         from hwave.solver.eliashberg.bond_io import PairingControls

@@ -129,13 +129,14 @@ def preflight(base, cont):
     if has_filling == has_ncond:
         raise ValueError(
             "[mode.param] must set exactly one of `filling`/`Ncond`.")
+    if cont.get("run_eliashberg", True) or in_process_pairing(base):
+        read_max_iter(base.get("eliashberg"))
     if cont.get("run_eliashberg", True):
         if "eliashberg" not in base:
             raise ValueError(
                 "run_eliashberg=true but the base config has no [eliashberg] "
                 "section; add [eliashberg] or set "
                 "[continuation] run_eliashberg = false.")
-        read_max_iter(base["eliashberg"])
         # The per-rung summary reports the parity-selected leading eigenpair
         # (Re/Im/parity), which sc.py writes to eigenvalue.dat only in the
         # "# Eigenvalue analysis" block -- present only for solver_mode
