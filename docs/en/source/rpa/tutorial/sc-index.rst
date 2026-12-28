@@ -1870,12 +1870,16 @@ shape-compatible with the next rung.
    ``flex_pair_space = "auto"`` explicitly does not change the resume
    check; ``"full"`` does.
 
-The .. note::
+.. note::
 
    Spin-orbital models (``[mode] enable_spin_orbital = true``) are supported
    with ``warm_start = false``, for the static (:ref:`sc_spin_orbital`) and
-   the on-site dynamic (:ref:`sc_spin_orbital_dynamic`) solver. Settings
-   these solvers do not support are refused before the first rung. The bond
+   the on-site dynamic (:ref:`sc_spin_orbital_dynamic`) solver. Set
+   ``filling`` (not ``Ncond``) and ``[eliashberg] chi0q_mode = "flex"``, and
+   name ``chiq``, ``chi0q``, ``green`` and ``sigma`` in ``[file.output]``:
+   the Eliashberg step reads all four. ``"load"`` (the default) is refused;
+   ``"calc"`` runs with a warning, because it recomputes the bare quantities
+   and does not use the FLEX solution. The bond
    channels (``[mode.param] longitudinal_bond_channels`` and
    ``[eliashberg] bond_channels``) are refused with ``run_eliashberg = true``:
    run a FLEX-only sweep, then ``hwave_sc`` on each rung with
@@ -1883,7 +1887,7 @@ The .. note::
    spin-orbital sweep recorded by an earlier version cannot be continued with
    ``--resume``; start it again.
 
-``[continuation]`` section
+The ``[continuation]`` section
 """"""""""""""""""""""""""""""
 
 .. code-block:: toml

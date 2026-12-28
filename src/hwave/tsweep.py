@@ -135,6 +135,40 @@ def _reject_so_bond_sweep(base):
                 "hwave_sc on each rung with [eliashberg] bond_green." % (section, key))
 
 
+def _check_so_flex_handover(base):
+    """Refuse the spin-orbital settings with which ``hwave_sc`` would not use
+    the FLEX solution of its own rung, or would not find its archives."""
+    from requests.structures import CaseInsensitiveDict
+    eli = CaseInsensitiveDict(base.get("eliashberg", {}))
+    mode = str(eli.get("chi0q_mode", "load")).lower()
+    head = ("[mode] enable_spin_orbital = true: a temperature sweep with "
+            "run_eliashberg = true ")
+    if mode == "load":
+        raise ValueError(
+            head + "does not support [eliashberg] chi0q_mode = \"load\" (the "
+            "default): it combines the chi0q of a rung with the bare Green "
+            "function, not the dressed one. Set chi0q_mode = \"flex\".")
+    if mode != "flex":
+        logger.warning("[eliashberg] chi0q_mode = %r: the Eliashberg step of every "
+                       "rung recomputes the bare chi0q and Green function and does "
+                       "not use the FLEX solution; set chi0q_mode = \"flex\" to "
+                       "use it.", mode)
+        return
+    out = CaseInsensitiveDict(base.get("file", {}).get("output", {}))
+    for key in ("chiq", "chi0q", "green", "sigma"):
+        name = out.get(key)
+        if not name:
+            raise ValueError(head + "and chi0q_mode = \"flex\" reads the %s archive of "
+                             "each rung; set [file.output] %s." % (key, key))
+        written = name if str(name).endswith(".npz") else "%s.npz" % name
+        read = eli.get("flex_" + key, key + ".npz")
+        if os.path.normpath(str(read)) != os.path.normpath(written):
+            raise ValueError(
+                head + "reads the %s archive of each rung as [eliashberg] flex_%s = %r, "
+                "but the FLEX step writes %r ([file.output] %s); make the two names "
+                "agree." % (key, key, read, written, key))
+
+
 def preflight(base, cont):
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
     from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys, read_max_iter
@@ -182,6 +216,11 @@ def preflight(base, cont):
         from hwave.solver.so_pairing import check_so_config
         check_so_config(base)
         _reject_so_bond_sweep(base)
+        if has_ncond:
+            raise ValueError(
+                "[mode] enable_spin_orbital = true: hwave_sc needs [mode.param] "
+                "filling; a sweep with run_eliashberg = true does not support Ncond.")
+        _check_so_flex_handover(base)
     # A spin-orbital sweep runs every FLEX rung from the bare state: the
     # spin-orbital FLEX accepts no sigma_init seed (#83), so the warm start
     # that chains each rung's self-energy into the next would refuse rung 1
@@ -713,7 +752,8 @@ def _validate_resume(manifest, ladder, fingerprint, *, version=_MANIFEST_VERSION
         raise ValueError(
             "resume configuration mismatch: the shape/physics fingerprint of "
             "this run differs from the recorded sweep (CellShape/SubShape/"
-            "Nmat/filling/Ncond/interaction/eliashberg). Resume only a sweep "
+            "Nmat/filling/Ncond/enable_spin_orbital/interaction/eliashberg). "
+            "Resume only a sweep "
             "with an identical configuration, or start fresh in a new "
             "output_dir. (A sweep started by an earlier version with a known "
             "[eliashberg] key not in lower case may also differ.)")

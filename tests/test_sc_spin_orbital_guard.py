@@ -214,8 +214,9 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
         base = {"mode": dict(so_mode,
                              param={"CellShape": [2, 2, 1], "Nmat": 8,
                                     "filling": 0.5}),
-                "eliashberg": {"solver_mode": "eigenvalue"},
-                "file": {"input": {}, "output": {}}}
+                "eliashberg": {"solver_mode": "eigenvalue", "chi0q_mode": "flex"},
+                "file": {"input": {}, "output": {
+                    k: k for k in ("chiq", "chi0q", "green", "sigma")}}}
         cont = {"run_eliashberg": run_eli}
         return base, cont
 
@@ -224,7 +225,8 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
         dyn = {"frequency": "dynamic", "chi0q_mode": "flex"}
         for eli, key in (({"pairing_type": "singlet"}, "pairing_type"),
                          ({"eigenvalue_method": "subspace"}, "eigenvalue_method"),
-                         ({"frequency": "dynamic"}, "chi0q_mode"),
+                         ({"frequency": "dynamic", "chi0q_mode": "load"}, "chi0q_mode"),
+                         ({"chi0q_mode": "load"}, "chi0q_mode"),
                          (dict(dyn, matsubara_basis="ir"), "matsubara_basis"),
                          (dict(dyn, bond_channels=True), "bond_channels"),
                          (dict(dyn, Zero_Chi_S=True), "zero_chi_s")):
@@ -256,6 +258,45 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                     ts.preflight(base, cont)
                 cont["run_eliashberg"] = False
                 ts.preflight(base, cont)
+
+    def test_preflight_checks_the_handover_of_each_rung(self):
+        """The Eliashberg step must use the FLEX solution of its own rung and
+        find its four archives; otherwise every FLEX would run in vain."""
+        import hwave.tsweep as ts
+        so = {"enable_spin_orbital": True}
+        for table, key, value, message in (
+                ("output", "sigma", None, r"set \[file.output\] sigma"),
+                ("output", "chi0q", None, r"set \[file.output\] chi0q"),
+                ("output", "chiq", "mychiq", "flex_chiq"),
+                ("eliashberg", "Flex_Green", "/elsewhere/green.npz", "flex_green"),
+                ("eliashberg", "chi0q_mode", None, "chi0q_mode"),
+                ("param", "Ncond", 4, "filling")):
+            with self.subTest(key=key):
+                base, cont = self._base(so)
+                cont["warm_start"] = False
+                target = {"output": base["file"]["output"], "eliashberg": base["eliashberg"],
+                          "param": base["mode"]["param"]}[table]
+                if value is None:
+                    del target[key]
+                else:
+                    target[key] = value
+                if key == "Ncond":
+                    del target["filling"]
+                with self.assertRaisesRegex(ValueError, message):
+                    ts.preflight(base, cont)
+                cont["run_eliashberg"] = False
+                ts.preflight(base, cont)
+        # matching names are accepted, with or without the extension
+        base, cont = self._base(so)
+        cont["warm_start"] = False
+        base["file"]["output"]["chiq"] = "mychiq"
+        base["eliashberg"]["flex_chiq"] = "mychiq.npz"
+        ts.preflight(base, cont)
+        # "calc" ignores the FLEX solution: allowed, with a warning
+        base["eliashberg"]["chi0q_mode"] = "calc"
+        with self.assertLogs("qlms", level="WARNING") as cm:
+            ts.preflight(base, cont)
+        self.assertIn("does not use the FLEX solution", "".join(cm.output))
 
     def test_preflight_allows_supported_so_sweeps(self):
         import hwave.tsweep as ts

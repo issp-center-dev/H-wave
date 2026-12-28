@@ -1709,8 +1709,12 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
    スピン軌道模型（\ ``[mode] enable_spin_orbital = true``\ ）は
    ``warm_start = false``\ で実行できます。対象は静的ソルバー
    （\ :ref:`sc_spin_orbital`\ ）とオンサイトの動的ソルバー
-   （\ :ref:`sc_spin_orbital_dynamic`\ ）です。これらのソルバーがサポートしない
-   設定は、最初の段の前に拒否します。ボンドチャネル
+   （\ :ref:`sc_spin_orbital_dynamic`\ ）です。
+   ``filling``\ （\ ``Ncond``\ ではなく）と\ ``[eliashberg] chi0q_mode = "flex"``\ を
+   指定し、\ ``[file.output]``\ に\ ``chiq``\ 、\ ``chi0q``\ 、\ ``green``\ 、
+   ``sigma``\ の名前を書いてください。Eliashberg の計算はこの 4 つをすべて読みます。
+   ``"load"``\ （デフォルト）は拒否します。\ ``"calc"``\ は警告を出して実行しますが、
+   裸の量を計算し直すため FLEX の解を使いません。ボンドチャネル
    （\ ``[mode.param] longitudinal_bond_channels``\ と
    ``[eliashberg] bond_channels``\ ）は\ ``run_eliashberg = true``\ では拒否します。
    FLEX のみの掃引を行い、その後に各段で\ ``[eliashberg] bond_green``\ を指定して
