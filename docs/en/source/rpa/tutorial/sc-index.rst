@@ -3665,7 +3665,12 @@ RPA and FLEX normally do. FLEX itself accepts a search residual up to
 very steep in μ; its chi0q and chiq record the residual of the last map, so
 they can be refused although ``green.npz`` closes. Running FLEX to
 convergence, or with a different ``IterationMax`` or ``Mix``, moves the last
-map away from such a point.
+map away from such a point. (The search finds μ to about :math:`10^{-12}`,
+so what remains is about :math:`10^{-12}\, dN/d\mu`. It reaches the limit only
+for :math:`dN/d\mu \gtrsim 10^4`, which was seen in unconverged iterations
+where the Green function has a pole close to a Matsubara frequency, not in
+converged ones.) A run at fixed ``[mode.param] mu`` is no way around this
+limit: ``hwave_sc`` needs archives of a run at given ``filling``.
 
 **Troubleshooting.** Every refusal is one line naming the file and the
 producer:
@@ -4691,10 +4696,10 @@ non-spin-orbital FLEX run).
    * - ``'<path>' cannot be reused: the producer did not reach its filling
        (residual ... electrons per cell > 1e-8·max(1,|t|) = ...).
        Regenerate it with <producer> so that its density closes to that
-       tolerance.``
+       tolerance: ...``
      - The FLEX density did not close to its filling. Rerun the FLEX to
        convergence.
-     - ``[mode.param] IterationMax``, ``EPS`` of the FLEX run
+     - ``[mode.param] IterationMax``, ``EPS``, ``Mix`` of the FLEX run
    * - ``... does not match this run: band differs: ...`` /
        ``... interaction differs: ...``
      - Another band or other interaction rows (see the table of

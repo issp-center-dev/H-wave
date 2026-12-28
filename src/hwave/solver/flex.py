@@ -3610,22 +3610,6 @@ class FLEX(RPA):
                     res_sigma, res_g, res_comp = residuals(state, new_state, _bk.to_host(green_kw),
                                                            _bk.to_host(g_new))
                     del g_new
-                    if self._so_spinful and self.ham_info.enable_spin_orbital:
-                        # (not a spin-resolved Transfer, #323: its archives
-                        # carry no spin-orbital provenance)
-                        # chi0q / chiq of this map carry the digest of the
-                        # Green function the map was built from, and the
-                        # state point (mu, density) of that Green function
-                        # (a device Green function is streamed block by
-                        # block, never copied whole to the host)
-                        self._so_fp_green_map = fingerprint.green_digest(
-                            green_kw, fingerprint.GREEN_LAYOUT)
-                        _nv = self.lattice.cellvol    # ORIGINAL cells
-                        self._so_state_map = fingerprint.so_state(
-                            beta=beta, nmat=self.nmat, mu=mu,
-                            density=map_density / _nv, calc_mu=self.calc_mu,
-                            target=(self.Ncond / _nv if self.calc_mu else mu))
-                del green_kw
                 self.map_iteration = iteration + 1
                 n_iter_done = iteration + 1
                 self.scf_sigma_residual, self.scf_green_residual, self.scf_component_residual = \
@@ -3640,6 +3624,22 @@ class FLEX(RPA):
                 logger.info("  residuals: sigma {:.3e}  green {:.3e}  component {:.3e}  [pass {}/3]"
                             .format(res_sigma, res_g, res_comp, count))
                 last = done or iteration + 1 == self.max_iter
+                if last and self._so_spinful and self.ham_info.enable_spin_orbital:
+                    # (not a spin-resolved Transfer, #323: its archives carry
+                    # no spin-orbital provenance)
+                    # chi0q / chiq of the last map carry the digest of the
+                    # Green function the map was built from, and the state
+                    # point (mu, density) of that Green function (a device
+                    # Green function is streamed block by block, never copied
+                    # whole to the host)
+                    self._so_fp_green_map = fingerprint.green_digest(
+                        green_kw, fingerprint.GREEN_LAYOUT)
+                    _nv = self.lattice.cellvol    # ORIGINAL cells
+                    self._so_state_map = fingerprint.so_state(
+                        beta=beta, nmat=self.nmat, mu=mu,
+                        density=map_density / _nv, calc_mu=self.calc_mu,
+                        target=(self.Ncond / _nv if self.calc_mu else mu))
+                del green_kw
                 if so_gate and last:
                     # the final map's static RPA pole indicator (checked
                     # after the loop; _stoner_last is set on every map)

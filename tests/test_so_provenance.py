@@ -1010,6 +1010,34 @@ class TestConsumerChecks(_Dir):
                 self.assertEqual(cm.exception.check, "residual")
                 self.assertIn(name + ".npz' cannot be reused", str(cm.exception))
 
+    def test_residual_near_the_threshold(self):
+        """A converged run whose mu search misses the filling: FLEX accepts
+        a miss up to 1e-6 per cell, hwave_sc up to 1e-8. Without the miss
+        the residual of such a run is round-off."""
+        from hwave.solver.flex import FLEX
+        real = FLEX._find_mu_dressed
+        conv = dict(IterationMax=300, EPS=8)
+
+        def run(miss):
+            def short(self_, sigma, beta, ncond, ew_ref=None):
+                off = miss * self_.lattice.cellvol
+                mu = real(self_, sigma, beta, ncond + off, ew_ref=ew_ref)
+                self_._mu_search_delta += off
+                return mu
+            with mock.patch.object(FLEX, "_find_mu_dressed", short):
+                out = _flex_for_sc(self.inp_soc, **conv)
+            for k in ("green", "chiq"):
+                with np.load(out[k]) as z:
+                    self.assertAlmostEqual(float(z["state_mu_tol"]), miss, delta=1e-12)
+
+        for miss in (0.0, 0.9e-8):
+            run(miss)
+            _sc("flex", self.inp_soc)
+        run(1.1e-8)
+        with self.assertRaisesRegex(fp.SOArchiveError, "a FLEX run: converge it") as cm:
+            _sc("flex", self.inp_soc)
+        self.assertEqual(cm.exception.check, "residual")
+
     def test_malformed_map_digest_refused(self):
         out = _flex_for_sc(self.inp_soc)
         _set_member(out["green"], "fp_green_map", np.str_("x"))

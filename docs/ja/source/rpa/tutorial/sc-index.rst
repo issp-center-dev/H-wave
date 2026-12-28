@@ -3385,7 +3385,12 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 残差を受け入れ、密度が μ に対して非常に急な点ではこの残差が残ることがあります。
 chi0q と chiq は最後の写像の残差を記録するため、\ ``green.npz``\ の密度が閉じていても
 拒否されることがあります。FLEX を収束まで実行するか、\ ``IterationMax``\ や\ ``Mix``\ を
-変えると、最後の写像はそのような点から離れます。
+変えると、最後の写像はそのような点から離れます。（μ の探索の精度は約\
+:math:`10^{-12}`\ なので、残差は\ :math:`10^{-12}\, dN/d\mu`\ 程度です。上限に
+達するのは\ :math:`dN/d\mu \gtrsim 10^4`\ の場合に限られます。これは、Green 関数の
+極が松原振動数の近くにある未収束の反復で見られたもので、収束した計算では
+見られていません。）\ ``[mode.param] mu``\ を固定した計算では、この制限を回避
+できません。\ ``hwave_sc``\ は\ ``filling``\ を与えた計算のアーカイブを必要とします。
 
 **トラブルシューティング。**\ どの拒否もファイルと出力側の計算を示す1行の
 メッセージです。
@@ -4347,10 +4352,10 @@ Green 関数の行は裸のバンドの経路と同じです。
    * - ``'<path>' cannot be reused: the producer did not reach its filling
        (residual ... electrons per cell > 1e-8·max(1,|t|) = ...).
        Regenerate it with <producer> so that its density closes to that
-       tolerance.``
+       tolerance: ...``
      - FLEX の密度がフィリングに閉じていません。FLEX を収束まで実行し直して
        ください。
-     - FLEX の\ ``[mode.param] IterationMax``\ 、\ ``EPS``
+     - FLEX の\ ``[mode.param] IterationMax``\ 、\ ``EPS``\ 、\ ``Mix``
    * - ``... does not match this run: band differs: ...`` /
        ``... interaction differs: ...``
      - バンドまたは相互作用の行が異なります（\ :ref:`sc_so_archive_checks`\ の表を

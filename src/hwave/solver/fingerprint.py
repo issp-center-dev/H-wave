@@ -969,7 +969,9 @@ def _check_residual(path, label, state):
             "'{}' cannot be reused: the producer did not reach its filling "
             "(residual {:.3e} electrons per cell > 1e-8·max(1,|t|) = {:.3e}). "
             "Regenerate it with {} so that its density closes to that "
-            "tolerance.".format(path, state.mu_tol, RESIDUAL_CAP * scale, label),
+            "tolerance (a FLEX run: converge it, [mode.param] IterationMax, "
+            "EPS, Mix)."
+            .format(path, state.mu_tol, RESIDUAL_CAP * scale, label),
             check="residual")
 
 
