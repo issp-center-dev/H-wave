@@ -137,7 +137,8 @@ def _reject_so_bond_sweep(base):
 
 def _check_so_flex_handover(base):
     """Refuse the spin-orbital settings with which ``hwave_sc`` would not use
-    the FLEX solution of its own rung, or would not find its archives."""
+    the FLEX solution of its own rung, or would not find its archives: each
+    rung needs four separate files in its own directory."""
     from requests.structures import CaseInsensitiveDict
     eli = CaseInsensitiveDict(base.get("eliashberg", {}))
     mode = str(eli.get("chi0q_mode", "load")).lower()
@@ -156,6 +157,7 @@ def _check_so_flex_handover(base):
         return
     # the FLEX step looks these keys up exactly as they are written here
     out = base.get("file", {}).get("output", {})
+    owner = {}
     for key in ("chiq", "chi0q", "green", "sigma"):
         name = out.get(key)
         if not name:
@@ -168,6 +170,19 @@ def _check_so_flex_handover(base):
                 head + "reads the %s archive of each rung as [eliashberg] flex_%s = %r, "
                 "but the FLEX step writes %r ([file.output] %s); make the two names "
                 "agree." % (key, key, read, written, key))
+        # relative to the directory of the rung; an absolute name replaces it
+        written = os.path.normpath(written)
+        if os.path.isabs(written) or written.split(os.sep)[0] == os.pardir:
+            raise ValueError(
+                head + "keeps the archives of each rung in its own directory, but "
+                "[file.output] %s = %r lies outside it, where the rungs would "
+                "overwrite each other's file; give a name relative to the directory "
+                "of the rung." % (key, name))
+        if written in owner:
+            raise ValueError(
+                head + "needs separate files, but [file.output] %s and %s both name %r."
+                % (owner[written], key, written))
+        owner[written] = key
 
 
 def preflight(base, cont):
