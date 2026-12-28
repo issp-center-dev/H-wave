@@ -322,14 +322,15 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
             for name in ("/shared/x", "../x", "sub/../../x"):
                 with self.subTest(key=key, name=name):
                     check({key: name}, r"\[file.output\] %s = .* outside" % key)
-        for names in ({"chiq": "x", "green": "x"}, {"chi0q": "./x", "sigma": "sub/../x"},
+            for name in ("sub/x", "./sub/x", "sub/../x"):
+                # never created: the FLEX step would fail after its solve
+                with self.subTest(key=key, name=name):
+                    check({key: name}, r"\[file.output\] %s = .* subdirectory" % key)
+        for names in ({"chiq": "x", "green": "x"}, {"chi0q": "./x", "sigma": "x"},
                       {"green": "sigma"}):
             with self.subTest(names=names):
                 check(names, "needs separate files")
-            with self.subTest(key=key, name="sub/x"):
-                # never created: the FLEX step would fail after its solve
-                check({key: "sub/x"}, r"\[file.output\] %s = .* subdirectory" % key)
-        for names in ({"chiq": "sub/../chiq", "green": "./green"}, {"sigma": "..sigma"}):
+        for names in ({"chiq": ".//chiq", "green": "./green"}, {"sigma": "..sigma"}):
             with self.subTest(names=names):
                 check(names)
 
