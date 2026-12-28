@@ -64,6 +64,11 @@ IR_FIT_RESIDUAL_MAX = 1e-11
 #: changed the fits on a uniform grid that reaches that far by up to 1e-3.
 UHAT_TAIL_START = 40.0
 
+#: ``nodes_to_uniform_with_constant`` warns when the last basis functions still
+#: hold this fraction of the values: the coefficients have not decayed, and the
+#: values between the nodes are wrong by about as much.
+IR_EXPAND_TAIL_WARN = 1.0e-3
+
 #: Roundtrip-residual ceiling for the TALL uniform-grid / arbitrary-frequency
 #: fit designs (issue #183), a SEPARATE, looser bound from the square node
 #: matrices above. A coarse uniform grid legitimately samples the L basis
@@ -876,7 +881,7 @@ class IRAxis:
             self._device_m[key] = (fit, ev)
         return self._device_m[key]
 
-    def nodes_to_uniform_with_constant(self, arr, nmat):
+    def nodes_to_uniform_with_constant(self, arr, nmat, label=None):
         """(..., n_freq) node values -> (..., nmat) centered-uniform values of
         a function that may hold a frequency-independent part.
 
@@ -887,8 +892,16 @@ class IRAxis:
         smallest ``||x||``. The coefficients of a function with spectral support
         inside ``wmax`` decay as the singular values ``s_l``, while mimicking a
         constant by basis functions takes ``x_l ~ 1 / s_l``, so the smallest
-        solution puts the constant into ``x_0``; the error is of the order of
-        ``eps``. Host arrays only."""
+        solution puts the constant into ``x_0``.
+
+        This is a regularized reconstruction: there are L + 1 unknowns and
+        often only L nodes, so the node values alone do not determine the
+        constant, and they are matched whether or not the values between them
+        are right. For support inside ``wmax`` the error was 2 to 30 ``eps``
+        (``beta wmax`` = 10 to 1e4, ``eps`` = 1e-4 to 1e-14); for support
+        beyond it the coefficients do not decay, and the error can reach the
+        size of the function. With ``label`` such an array is reported by a
+        warning (:data:`IR_EXPAND_TAIL_WARN`). Host arrays only."""
         key = ("uniform_const", int(nmat))
         if key not in self._device_m:
             weight = np.asarray(self._basis.s, dtype=float)
@@ -904,8 +917,22 @@ class IRAxis:
             mean = 0.5 * (m[:, :half] + m[::-1, ::-1][:, :half])
             m[:, :half] = mean
             m[::-1, ::-1][:, :half] = mean
-            self._device_m[key] = m
-        return np.asarray(arr) @ self._device_m[key]
+            # node values -> largest contribution of the last two functions
+            # (two: the parity of the function can remove one)
+            size = np.abs(nodes).max(axis=0)
+            self._device_m[key] = (m, pinv[-3:-1].T * size[-3:-1])
+        m, last = self._device_m[key]
+        arr = np.asarray(arr)
+        if label is not None:
+            scale = float(np.abs(arr).max())
+            tail = float(np.abs(arr @ last).max())
+            if tail > max(IR_EXPAND_TAIL_WARN, 30.0 * self.eps) * scale:
+                _logger.warning(
+                    "%s: its IR coefficients have not decayed at the end of the "
+                    "basis (%.1e of its largest value), so the values written "
+                    "between the sampling frequencies may be wrong by about that "
+                    "much. Raise ir_wmax.", label, tail / scale)
+        return arr @ m
 
     def fit_from_uniform(self, arr, nmat):
         """(..., nmat) centered-uniform values -> (..., L) coefficients

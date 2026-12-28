@@ -279,6 +279,61 @@ def test_nodes_to_uniform_with_constant():
         rtol=0, atol=1e-13)
 
 
+def _poles(freq_n, beta, energies, weights):
+    iw = 1j * np.asarray(freq_n) * np.pi / beta
+    return (weights[:, None] / (iw - energies[:, None])).sum(axis=0)
+
+
+@pytest.mark.parametrize("eps", [1e-4, 1e-8, 1e-12, 1e-14])
+@pytest.mark.parametrize("beta_wmax", [10.0, 100.0, 1000.0])
+def test_constant_and_retarded_part_between_the_nodes(beta_wmax, eps, caplog):
+    """A complex constant of any size with a retarded part that is even, odd
+    or neither in frequency, against the function itself. 1e-14 is the cutoff
+    of the pseudoinverse."""
+    from hwave.solver.ir_axis import IRAxis
+    beta = 20.0
+    ax = IRAxis(beta=beta, wmax=beta_wmax / beta, eps=eps, statistics="F")
+    nmat = max(256, 4 * int(beta_wmax))
+    grid = 2 * np.arange(nmat) + 1 - nmat
+    n = np.concatenate([ax.freq_n, grid])
+    rng = np.random.default_rng(7)
+    energies = rng.uniform(-0.95, 0.95, 6) * ax.wmax
+    weights = rng.normal(size=6) + 1j * rng.normal(size=6)
+    f, back = (_poles(sign * n, beta, energies, weights) for sign in (1, -1))
+    rows = []
+    for part in (f, f + back, f - back):
+        part = part / np.abs(part).max()
+        rows += [part + c for c in (0.0, 1e-3, 0.7 - 0.4j, 30j)]
+    rows = np.array(rows)
+    rows /= np.abs(rows).max(axis=1)[:, None]
+    nodes, want = rows[:, :ax.n_freq], rows[:, ax.n_freq:]
+    with caplog.at_level("WARNING", logger="qlms"):
+        got = ax.nodes_to_uniform_with_constant(nodes, nmat, label="test")
+    assert not caplog.records
+    assert np.abs(got - want).max() < 50 * eps + 1e-12
+    inside = np.abs(ax.freq_n) < nmat
+    at = (ax.freq_n[inside] + nmat - 1) // 2
+    assert np.abs(got[:, at] - nodes[:, inside]).max() < 1e-11
+    np.testing.assert_allclose(
+        ax.nodes_to_uniform_with_constant(nodes[:, ::-1], nmat), got[:, ::-1],
+        rtol=0, atol=1e-11)
+
+
+def test_undecayed_coefficients_are_reported(caplog):
+    """Weight beyond wmax: right at the nodes, wrong between them."""
+    from hwave.solver.ir_axis import IRAxis
+    beta, nmat = 20.0, 256
+    ax = IRAxis(beta=beta, wmax=2.0, eps=1e-8, statistics="F")
+    n = np.concatenate([ax.freq_n, 2 * np.arange(nmat) + 1 - nmat])
+    f = 0.7 + _poles(n, beta, np.array([8.0, -6.0]), np.array([1.0, 0.5]))
+    with caplog.at_level("WARNING", logger="qlms"):
+        got = ax.nodes_to_uniform_with_constant(f[:ax.n_freq], nmat)
+        assert not caplog.records               # only on request
+        ax.nodes_to_uniform_with_constant(f[:ax.n_freq], nmat, label="gap")
+    assert "gap: its IR coefficients have not decayed" in caplog.text
+    assert np.abs(got - f[ax.n_freq:]).max() > 1e-3 * np.abs(f).max()
+
+
 @pytest.mark.parametrize("statistics", ["F", "B"])
 def test_uniform_grid_beyond_the_tail_start(statistics):
     """pylibsparseir before 0.10.0 has wrong basis functions from
