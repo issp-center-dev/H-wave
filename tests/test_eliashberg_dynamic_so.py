@@ -1096,7 +1096,7 @@ class TestIRBasis(unittest.TestCase):
             return {k: z[k] for k in z.files}
 
     def test_undecayed_gap_is_reported_once(self):
-        """Nmat = 64 leaves an error of 4 % in the gap. It is said for the
+        """Nmat = 64 leaves an error of 3 % in the gap. It is said for the
         written gap only, not for each of the eigenvectors."""
         inp = self._input("once", chi0q_mode="flex", spectral_shift="auto", **self.IR)
         with self.assertLogs("hwave.solver.ir_axis", level="WARNING") as cm:
