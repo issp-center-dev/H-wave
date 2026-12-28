@@ -1283,8 +1283,8 @@ archive is read (see the note below).
 How it reads them:
 
 - Both solvers keep the susceptibilities and the vertex on the same-site
-  pairs :math:`P`, the dynamic solver also through the frequency and
-  spatial transforms, on the uniform grid and in the IR basis. This is
+  pairs :math:`P`, also through the spatial transform and, in the dynamic
+  solver, the frequency transform (uniform grid and IR basis). This is
   exact because the spin and charge interaction matrices vanish outside
   :math:`P \times P`.
 - The solvers use the same-site pairs only when the archive itself
@@ -1292,14 +1292,15 @@ How it reads them:
   or reduced layout (written with ``chi_full = true`` or ``flex_pair_space =
   "full"``, by a ``calc_scheme = "reduced"`` run, or by an earlier version)
   they still hold :math:`N_{\mathrm{orb}}^4` elements per momentum (and
-  frequency), even if ``orbital_site`` is set.
+  frequency in the dynamic solver), even if ``orbital_site`` is set.
 - The gap still spans **all** orbital pairs. A vertex element
   :math:`V_{(a,b),(c,d)}` couples the pair amplitude on :math:`(b,c)`
   to the gap on :math:`(a,d)`. Orbitals :math:`a` and :math:`d` may
   belong to different sites. The kernel contracts the vertex by pairs of
   sites on both CPU and GPU. The dynamic kernel applies the two Green
   functions separately; the static kernel keeps their frequency sum,
-  :math:`N_{\mathrm{orb}}^4` elements per momentum.
+  :math:`N_{\mathrm{orb}}^4` elements per momentum. The interaction matrices
+  are also built on all orbital pairs before they are restricted to :math:`P`.
 - ``hwave_sc`` therefore takes the archive's ``pair_site_labels`` as
   ``[mode.param] orbital_site`` (one INFO line says so). An
   ``orbital_site`` in the input that groups the orbitals in the same way is
@@ -2578,19 +2579,20 @@ re-run FLEX with ``write_densified = true``.
 GPU execution (CuPy)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Setting ``gpu = true`` in the ``[eliashberg]`` section runs the dynamic-mode
-kernel applications (the eigensolver's matvec) on a GPU. The two large
+Setting ``gpu = true`` in the ``[eliashberg]`` section runs the kernel
+applications (the eigensolver's matvec) on a GPU. The two large
 invariant tensors (the pair bubble :math:`[GG]` and the pairing vertex) are
 moved to the device once before the iteration starts; each iteration then only
 transfers the gap vector. For a compact archive
-(:ref:`sc_pair_space_archives`) the pair bubble is kept as two Green functions
-and the vertex holds only the same-site pairs. The result is numerically
+(:ref:`sc_pair_space_archives`) the vertex holds only the same-site pairs, and
+the dynamic solver keeps the pair bubble as two Green functions. The result is numerically
 identical to the CPU run (within double-precision round-off).
 
-- Applies to ``frequency = "dynamic"`` only. The static solver is CPU-only, so
-  setting ``gpu = true`` with ``frequency = "static"`` (or omitted, which
-  defaults to static) fails fast with a ``ValueError`` rather than silently
-  ignoring the flag.
+- Applies to ``frequency = "dynamic"`` and ``frequency = "static"``. The
+  memory formulas and the reference point below are for the dynamic solver.
+  The static solver holds one vertex and one pair bubble without a frequency
+  axis, at most :math:`2 \times 16\, N_{\mathrm{orb}}^4\, N_k` bytes, and
+  about twice that while the kernel is built.
 - Requires `CuPy <https://cupy.dev/>`_ and a usable CUDA device. When CuPy is
   missing or no device is found, the solver warns and falls back to the CPU
   (numpy) path automatically -- same result, only slower.

@@ -1037,13 +1037,14 @@ def _build_g2_and_seed(run):
     # other change is needed here.
     if run.gpu_active and not run.use_bond_channels:
         # The peak is the build of the operator: next to the two inputs it
-        # holds V in real space and its rearranged copy (~2 Vs_q), then the
-        # rearranged V and that of G2 (~Vs_q + G2). Only the last two stay for
-        # the solve. The per-matmat block workspace (gap-sized x num columns)
+        # holds V in real space and its rearranged copy (~2 Vs_q; on a pair
+        # space one more, for the gathered elements), then the rearranged V
+        # and that of G2 (~Vs_q + G2). Only the last two stay for the solve. The per-matmat block workspace (gap-sized x num columns)
         # and the FFT work area are not counted. It is only a pre-warning --
         # CuPy raises a clear OutOfMemoryError regardless.
         v_bytes, g_bytes = run.Vs_q.nbytes, run.G2.nbytes
-        est_bytes = 2 * v_bytes + g_bytes + max(v_bytes, g_bytes)
+        v_copies = 2 if run.pair_space is None else 3
+        est_bytes = v_bytes + g_bytes + max(v_copies * v_bytes, v_bytes + g_bytes)
         backend.warn_if_device_memory_short(
             est_bytes, logger, label="the static Eliashberg kernel")
         logger.info("GPU backend active (CuPy): moving the pairing vertex and "

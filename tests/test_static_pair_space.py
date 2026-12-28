@@ -7,6 +7,8 @@ orbital pair. The reference is the same vertex placed into the full layout.
 """
 import copy
 import gc
+import os
+import shutil
 import tracemalloc
 import weakref
 
@@ -94,8 +96,8 @@ def test_operator_on_the_device(labels):
 
 def _spy_operator(monkeypatch):
     """The shapes of the vertices handed to the kernel, weak references to the
-    vertex and the pair bubble, and which are alive in the eigenvalue solve."""
-    shapes, refs, alive = [], [], []
+    vertex and the pair bubble, and which are alive when a solver leg starts."""
+    shapes, refs, alive, legs = [], [], [], []
     real = static._make_kernel_operator
 
     def make(Vs_q, G2, *a, **k):
@@ -103,16 +105,21 @@ def _spy_operator(monkeypatch):
         refs.extend([("vertex", weakref.ref(Vs_q)), ("pair bubble", weakref.ref(G2))])
         return real(Vs_q, G2, *a, **k)
 
-    real_solve = static._solve_eigenvalue
+    def watch(name):
+        real_solve = getattr(static, name)
 
-    def solve(*a, **k):
-        gc.collect()
-        alive.extend(name for name, r in refs if r() is not None)
-        return real_solve(*a, **k)
+        def solve(*a, **k):
+            gc.collect()
+            assert refs
+            alive.extend(name for name, r in refs if r() is not None)
+            legs.append(name)
+            return real_solve(*a, **k)
+        monkeypatch.setattr(static, name, solve)
 
     monkeypatch.setattr(static, "_make_kernel_operator", make)
-    monkeypatch.setattr(static, "_solve_eigenvalue", solve)
-    return shapes, refs, alive
+    watch("_solve_iteration")
+    watch("_solve_eigenvalue")
+    return shapes, refs, alive, legs
 
 
 @pytest.mark.parametrize("pairing", ["singlet", "triplet"])
@@ -122,18 +129,20 @@ def test_vertex_stays_on_the_pairs(two_site, monkeypatch, eli, solver_mode,  # n
                                    pairing):
     d, files, compact, full = two_site
     eli = dict(eli, pairing_type=pairing, solver_mode=solver_mode)
-    shapes, refs, alive = _spy_operator(monkeypatch)
+    shapes, refs, alive, legs = _spy_operator(monkeypatch)
     out = (compact, full) if eli["chi0q_mode"] == "load" else (None, None)
     a = _static(monkeypatch, _sc_input(d, files, compact, eli, out=out[0]))
     # one operator serves both solver legs, and nothing of its input is kept
     assert shapes == [(8, 8, 4, 2, 1)]
     assert len(refs) == 2 and alive == []
+    assert len(legs) == (2 if solver_mode == "both" else 1)
     b = _static(monkeypatch, _sc_input(d, files, full, eli, out=out[1],
                                        param={"orbital_site": [0, 0, 1, 1]}))
     assert shapes[1:] == [(4, 4, 4, 4, 4, 2, 1)]
     assert alive == []
     if solver_mode == "iteration":
-        # an unconverged power iteration amplifies round-off: compare lambda
+        # stopped by its own tolerance, not at round-off
+        assert np.isfinite(a[0])
         np.testing.assert_allclose(a[0], b[0], rtol=1e-8)
     else:
         _assert_same(a, b)
@@ -161,6 +170,45 @@ def test_load_chi0q_compact_equals_embedded(two_site):  # noqa: F811
     assert pairs.shape[2:] == (8, 8) and i_pairs == i_full
     np.testing.assert_array_equal(
         pair_space.embed(pairs, ps).reshape(full.shape), full)
+
+
+def _rewrite(src, dst, change):
+    with np.load(src) as z:
+        m = {k: np.array(z[k]) for k in z.files}
+    change(m)
+    np.savez(dst, **m)
+
+
+def _edited_input(two_site, tmp_path, mode, change):  # noqa: F811
+    """A run on a copy of the compact archives with the edited susceptibility."""
+    d, files, compact, _ = two_site
+    out = str(tmp_path / "flex")
+    shutil.copytree(compact, out)
+    name = "chiq_s.npz" if mode is STATIC else "chi0q.npz"
+    _rewrite(os.path.join(compact, name), os.path.join(out, name), change)
+    return _sc_input(d, files, out, mode, out=out if mode is LOAD else None)
+
+
+def _payload(m):
+    return next(k for k in ("chiq_s", "chiq", "chi0q") if k in m)
+
+
+def _extra_axis(m):
+    m[_payload(m)] = m[_payload(m)][:, None]
+
+
+def _q_odd(m):
+    m.pop("momentum_convention", None)
+    a = m[_payload(m)]
+    a[:, 2] *= 1.5      # q = (1, 0, 0) but not its partner (3, 0, 0)
+
+
+@pytest.mark.parametrize("mode", [STATIC, LOAD], ids=["flex", "load"])
+@pytest.mark.parametrize("change, message", [
+    (_extra_axis, "is expected for the"), (_q_odd, "momentum")])
+def test_malformed_compact_archive_refused(two_site, tmp_path, mode, change, message):  # noqa: F811
+    with pytest.raises(ValueError, match=message):
+        sc.calc_eliashberg(_edited_input(two_site, tmp_path, mode, change))
 
 
 # --------------------------------------------------------------------------
@@ -192,8 +240,7 @@ def test_operator_memory():
     assert peak < 1.2 * (v.nbytes + g2.nbytes)
     full_peak, full_kept = _operator_memory(ref, g2, ps.norb, grid)
     assert abs(full_kept - (ref.nbytes + g2.nbytes)) < slack
-    # inputs + these = the estimate of the static solver, 2 V + G + max(V, G)
-    # (plus the FFT work area)
-    assert full_peak < 1.2 * (ref.nbytes + g2.nbytes)
+    # numpy 1.x takes one more array of the size of V for the FFT
+    assert full_peak < 1.2 * (2 * ref.nbytes + g2.nbytes)
     print("operator build, bytes: pairs peak {} kept {}; full peak {} kept {}".format(
         peak, kept, full_peak, full_kept))

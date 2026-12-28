@@ -467,6 +467,18 @@ def _check_pair_block(arr, ps, path):
                          "pair_index lists {} pairs.".format(path, arr.shape, ps.n))
 
 
+def _check_pair_payload(arr, ps, path, nvol):
+    """Refuse a susceptibility of the archive ``path`` that is not
+    ``(nfreq, nvol, |P|, |P|)``. The check of the momentum convention reads
+    the momenta on axis 1."""
+    _check_pair_block(arr, ps, path)
+    if arr.ndim != 4 or arr.shape[1] != nvol:
+        raise ValueError("pair-space archive '{}' holds an array of shape {}, but "
+                         "(nfreq, {}, {}, {}) is expected for the {} momenta of "
+                         "CellShape and the {} pairs of the archive.".format(
+                             path, arr.shape, nvol, ps.n, ps.n, nvol, ps.n))
+
+
 def _embed_pair_block(arr, ps, path):
     """The full-layout ``(..., norb**2, norb**2)`` matrix of the compact
     block ``arr`` of the archive ``path``; zero outside ``P x P``."""
@@ -676,9 +688,10 @@ def _load_chi0q(input_dict, norb=None, so_run=None, pair_space=None):
     chi0q = data["chi0q"]
     ps = load_pair_space_meta(data, file_name)
     if ps is not None:
-        # a compact pair-space chi0q of general FLEX (#394): placed into the
-        # six-axis (nfreq, nvol, a, c, b, d) layout, zero outside P x P (the
-        # vertex is checked to stay on P, _require_vertex_in_pair_space)
+        # a compact pair-space chi0q of general FLEX (#394): kept as stored
+        # for a run on the pairs, otherwise placed into the six-axis
+        # (nfreq, nvol, a, c, b, d) layout, zero outside P x P (the vertex is
+        # checked to stay on P, _require_vertex_in_pair_space)
         if pair_space is not None:
             _check_pair_block(chi0q, ps, file_name)
             norb = ps.n     # the layout checks below read (nfreq, nvol, |P|, |P|)
@@ -770,6 +783,8 @@ def _load_chi0q(input_dict, norb=None, so_run=None, pair_space=None):
             _cs.append(1)
         _grid = tuple(int(x) for x in _cs)
     _nvol = int(np.prod(_grid)) if _grid is not None else -1
+    if ps is not None and pair_space is not None and _grid is not None:
+        _check_pair_payload(chi0q, ps, file_name, _nvol)
     # With the orbital count known (the production entry always passes
     # it), validate the EXACT supported layouts up front (round-6 review:
     # without norb a malformed 8D file passed both marked and unmarked;
@@ -2831,8 +2846,8 @@ def _load_flex_susceptibilities(input_dict, norb, Nx, Ny, Nz,
     chi_s_raw = chi_s_raw[center_s:center_s + 1]
     chi_c_raw = chi_c_raw[center_c:center_c + 1]
     if pair_space is not None and keep_pairs:
-        _check_pair_block(chi_s_raw, pair_space, chi_s_path)
-        _check_pair_block(chi_c_raw, pair_space, chi_c_path)
+        _check_pair_payload(chi_s_raw, pair_space, chi_s_path, Nx * Ny * Nz)
+        _check_pair_payload(chi_c_raw, pair_space, chi_c_path, Nx * Ny * Nz)
         shape = (Nx, Ny, Nz, pair_space.n, pair_space.n)
         # copies: a view would keep every stored frequency alive
         chis = chi_s_raw.reshape(shape).copy()
