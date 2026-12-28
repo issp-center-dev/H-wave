@@ -304,6 +304,32 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
             ts.preflight(base, cont)
         self.assertIn("does not use the FLEX solution", "".join(cm.output))
 
+    def test_preflight_keeps_the_archives_of_the_rungs_apart(self):
+        """A name outside the rung directory is one file for every
+        temperature, also when both steps agree on it."""
+        import hwave.tsweep as ts
+        def check(names, message=None):
+            base, cont = self._base({"enable_spin_orbital": True})
+            cont["warm_start"] = False
+            for key, name in names.items():
+                base["file"]["output"][key] = name
+                base["eliashberg"]["flex_" + key] = name + ".npz"
+            if message is None:
+                return ts.preflight(base, cont)
+            with self.assertRaisesRegex(ValueError, message):
+                ts.preflight(base, cont)
+        for key in ("chiq", "chi0q", "green", "sigma"):
+            for name in ("/shared/x", "../x", "sub/../../x"):
+                with self.subTest(key=key, name=name):
+                    check({key: name}, r"\[file.output\] %s = .* outside" % key)
+        for names in ({"chiq": "x", "green": "x"}, {"chi0q": "./x", "sigma": "sub/../x"},
+                      {"green": "sigma"}):
+            with self.subTest(names=names):
+                check(names, "needs separate files")
+        for names in ({"chiq": "sub/chiq", "green": "./green"}, {"sigma": "..sigma"}):
+            with self.subTest(names=names):
+                check(names)
+
     def test_preflight_allows_supported_so_sweeps(self):
         import hwave.tsweep as ts
         for eli in ({"chi0q_mode": "flex"}, {"chi0q_mode": "calc"},

@@ -1877,7 +1877,10 @@ shape-compatible with the next rung.
    the on-site dynamic (:ref:`sc_spin_orbital_dynamic`) solver. Set
    ``filling`` (not ``Ncond``) and ``[eliashberg] chi0q_mode = "flex"``, and
    name ``chiq``, ``chi0q``, ``green`` and ``sigma`` in ``[file.output]``:
-   the Eliashberg step reads all four. ``"load"`` (the default) is refused;
+   the Eliashberg step reads all four. The four names must differ and be
+   relative to the directory of the rung; an absolute name, or one that leaves
+   the directory through ``..``, would be shared by the temperatures and is
+   refused. ``"load"`` (the default) is refused;
    ``"calc"`` runs with a warning, because it recomputes the bare quantities
    and does not use the FLEX solution. The bond
    channels (``[mode.param] longitudinal_bond_channels`` and
