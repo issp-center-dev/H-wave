@@ -178,7 +178,8 @@ def _check_so_flex_handover(base):
                 "[file.output] %s = %r lies outside it, where the rungs would "
                 "overwrite each other's file; give a name relative to the directory "
                 "of the rung." % (key, name))
-        if os.path.dirname(written):
+        # the name as FLEX opens it: "sub/../x" needs the directory "sub" too
+        if set(os.path.dirname(str(name)).split(os.sep)) - {"", os.curdir}:
             raise ValueError(
                 head + "cannot write [file.output] %s = %r: the FLEX step does not "
                 "create the subdirectory. Give a file name without a directory."
