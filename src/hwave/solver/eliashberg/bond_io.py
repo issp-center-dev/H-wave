@@ -978,13 +978,16 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
 
     def clock():
         # device work is queued: wait for it, so that a phase's time is its own.
-        # Only a time is at stake here: a device error belongs to the phase
-        # that needs the result, which reports it for its own channel
+        # The wait can raise the deferred error of that work, so it is called
+        # inside the try block of the phase, which reports it. Only a missing
+        # stream interface is harmless: the time is then read without waiting
         if xp is not np:
             try:
-                xp.cuda.get_current_stream().synchronize()
-            except caught:
-                pass
+                stream = xp.cuda.get_current_stream()
+            except AttributeError:
+                stream = None
+            if stream is not None:
+                stream.synchronize()
         return time.perf_counter()
 
     def fail(etas, phase, exc):
@@ -1003,6 +1006,7 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
         if use_ir:
             g_host = _ed._ir_compress(g_host, axF, nmat, "green")
         G2 = xp.asarray(_ed.calc_g2_dynamic(g_host, beta))
+        clock()                         # an error of the transfer concerns every channel
         del g_host
         nfreq = axF.n_freq if use_ir else nmat
     except caught as exc:
@@ -1014,8 +1018,8 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
     groups = [types] if use_ir else [(eta,) for eta in types]
     for group in groups:
         vertices = None
-        t_start = clock()
         try:
+            t_start = clock()
             if use_ir:
                 # the IR coefficients replace the W slot rather than joining it
                 store.release_slot("W")
@@ -1049,8 +1053,8 @@ def _run_inprocess_pairing(solver, store, dev, green_kw, beta, green_info):
             continue
         for eta in group:
             K = None
-            t_start = clock()
             try:
+                t_start = clock()
                 # the previous channel's device arrays are gone by now; give
                 # them back to the driver so this admission measures the
                 # truth. On the numpy backend there is no device pool to give

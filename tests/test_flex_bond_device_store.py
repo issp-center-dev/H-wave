@@ -740,26 +740,64 @@ class TestPairingRedressGuard(unittest.TestCase):
                     else:
                         self.assertIsNone(errors[0])
 
-    def test_device_error_while_timing_harms_no_channel(self):
-        """The synchronization before a time is read may raise a deferred
-        device error; the results are still published."""
-        raised = []
+    def _solve_with_stream(self, fail_at=None, unavailable=False):
+        """A "both" solve in which the ``fail_at``-th synchronization of the
+        timing raises (a deferred error of the preceding device work), or the
+        stream interface is missing there; returns green_info and the number
+        of timing calls."""
+        calls = []
 
         class Stream:
             def synchronize(self):
                 # the solver's own transfers synchronize too: leave them alone
                 if sys._getframe(1).f_code.co_name == "clock":
-                    raised.append(True)
-                    raise RuntimeError("device error")
+                    calls.append(True)
+                    if len(calls) == fail_at:
+                        raise RuntimeError("deferred device error")
+
+        def get_current_stream():
+            if unavailable and sys._getframe(1).f_code.co_name == "clock":
+                calls.append(True)
+                raise AttributeError("no stream interface")
+            return Stream()
 
         def setup(cp):
-            cp.cuda.get_current_stream = Stream
+            cp.cuda.get_current_stream = get_current_stream
 
-        out = _solve("device", "both", setup=setup)
-        self.assertTrue(raised)
+        return _solve("device", "both", setup=setup)[1], len(calls)
+
+    def test_deferred_device_error_fails_its_phase(self):
+        """The synchronization before a time is read may raise the deferred
+        error of the preceding device work: that phase fails, and no eigenpair
+        computed from it is published. The other channel is not affected."""
+        _, total = self._solve_with_stream()
+        # setup, then per channel: start, vertex, release, start, kernel, solve
+        self.assertEqual(total, 13)
+        both = ("singlet", "triplet")
+        phases = [(both, "setup")]
+        for eta in both:
+            phases += [((eta,), "vertex")] * 3 + [((eta,), "kernel/solver")] * 3
+        for n, (failed, phase) in enumerate(phases, 1):
+            with self.subTest(call=n, phase=phase):
+                info, _ = self._solve_with_stream(fail_at=n)
+                for eta in both:
+                    error = info.get("pairing_{}_error".format(eta))
+                    if eta in failed:
+                        self.assertEqual(
+                            error, phase + ": RuntimeError: deferred device error")
+                        self.assertNotIn("pairing_{}_eigenvalue".format(eta), info)
+                        self.assertNotIn("pairing_{}_gap".format(eta), info)
+                    else:
+                        self.assertIsNone(error)
+                        self.assertIn("pairing_{}_eigenvalue".format(eta), info)
+
+    def test_missing_stream_interface_harms_no_channel(self):
+        """Without a stream to wait for, only the times lose their meaning."""
+        info, calls = self._solve_with_stream(unavailable=True)
+        self.assertEqual(calls, 13)
         for eta in ("singlet", "triplet"):
-            self.assertNotIn("pairing_{}_error".format(eta), out[1])
-            self.assertIn("pairing_{}_eigenvalue".format(eta), out[1])
+            self.assertNotIn("pairing_{}_error".format(eta), info)
+            self.assertIn("pairing_{}_eigenvalue".format(eta), info)
 
 
 def _store_spy():
