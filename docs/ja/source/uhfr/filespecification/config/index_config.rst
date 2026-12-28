@@ -115,7 +115,7 @@ TOML形式
   **形式 :** int型
 
   **説明 :** 伝導電子の数を指定します。1以上\ ``2 * Nsite``\ 以下の値を指定してください。範囲外の値はエラーになります
-  （\ ``trustme_interaction_range = true``\ では警告になります）。電子のない系は\ ``filling = 0.0``\ でのみ指定できます。
+  （\ ``trustme_interaction_range = true``\ では警告になります）。``Ncond = 0``\ は常にエラーになります（電子のない系は\ ``filling``\ で指定できます）。
 
 - ``filling``
 

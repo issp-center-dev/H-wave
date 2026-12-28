@@ -155,6 +155,18 @@ class EarlyInputChecks(unittest.TestCase):
                         self._assert_refused(mode, param, "2Sz must be even(odd)",
                                              drop=("Ncond",))
 
+    def test_fractional_electrons_with_fixed_2sz_refused(self):
+        # 3.5 electrons: neither spin sector can hold its share
+        param = {"filling": 0.4375, "Ncond_round_mode": "as-is"}
+        for mode in ("UHFr", "UHFk"):
+            with self.subTest(mode=mode, two_sz=0):
+                self._assert_refused(mode, dict(param, **{"2Sz": 0}),
+                                     "2Sz must be even(odd)", drop=("Ncond",))
+            with self.subTest(mode=mode, two_sz="free"):
+                params = self._input(mode, param)
+                del params["mode"]["param"]["Ncond"]
+                self.assertTrue(self._reaches_solve(mode, params))
+
     def test_states_are_counted_in_the_whole_cell_with_a_sublattice(self):
         param = {"SubShape": [2, 1, 1]}
         self.assertTrue(self._reaches_solve(
@@ -188,10 +200,21 @@ class EarlyInputChecks(unittest.TestCase):
     def test_output_name_that_is_not_a_string_refused_before_solve(self):
         for mode, cls in SOLVERS.items():
             for key in cls._output_name_keys:
+                # the bond archive name is used only with this switch
+                param = ({"flex_hartree_fock": True, "longitudinal_bond_channels": True,
+                          "longitudinal_bond_output_full": True}
+                         if key == "longitudinal_bond" else None)
                 for value in (3, True, ["a"]):
                     with self.subTest(mode=mode, key=key, value=value), \
                             self.assertRaisesRegex(ValueError, key + " = "):
-                        self._reaches_solve(mode, self._input(mode, output={key: value}))
+                        params = self._input(mode, param, {key: value})
+                        if param:
+                            params["mode"]["calc_scheme"] = "general"
+                        self._reaches_solve(mode, params)
+
+    def test_unused_bond_archive_name_is_not_looked_at(self):
+        self.assertTrue(self._reaches_solve("FLEX", self._input(
+            "FLEX", output={"longitudinal_bond": False})))
 
     def test_every_bad_name_is_reported(self):
         with self.assertRaisesRegex(ValueError, r"chiq = 1, chi0q = 2"):

@@ -358,8 +358,10 @@ class solver_base():
 
     @staticmethod
     def _parity_differs(ncond, twosz):
-        """Whether one of the two is even and the other odd."""
-        return {ncond % 2, twosz % 2} == {0, 1}
+        """Whether (ncond +- twosz)/2, the electrons of each spin, are not
+        integers: one of the two is even and the other odd, or ``ncond`` is
+        fractional (``Ncond_round_mode = "as-is"``)."""
+        return (ncond - twosz) % 2 != 0
 
     def _check_param_range(self, param_mod, range_list):
         """Check if parameters are within valid ranges.

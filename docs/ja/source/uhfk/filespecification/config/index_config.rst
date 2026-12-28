@@ -89,7 +89,7 @@ TOML形式
   **説明 :** 伝導電子の数を指定します。1以上で、一粒子状態の数
   （\ ``Lx * Ly * Lz * norb * 2``\ 。\ ``enable_spin_orbital = true``\ では\ ``norb``\ がスピンを含むので 2 倍しません）
   以下の値を指定してください。範囲外の値はエラーになります
-  （\ ``trustme_interaction_range = true``\ では警告になります）。電子のない系は\ ``filling = 0.0``\ でのみ指定できます。
+  （\ ``trustme_interaction_range = true``\ では警告になります）。``Ncond = 0``\ は常にエラーになります（電子のない系は\ ``filling``\ で指定できます）。
 
 - ``filling``
 

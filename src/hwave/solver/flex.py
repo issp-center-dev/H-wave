@@ -7331,7 +7331,11 @@ class FLEX(RPA):
         ``print_check`` file: the argument is accepted and ignored. Also
         reads ``[file.output] chi_full`` (#394) into :attr:`chi_full`; a
         value that is not a boolean is refused here, before any work."""
-        check_output_names(info_outputfile, self._output_name_keys)
+        # the bond archive name is used only when the archive is written
+        check_output_names(info_outputfile,
+                           [key for key in self._output_name_keys
+                            if key != "longitudinal_bond"
+                            or getattr(self, "longitudinal_bond_output_full", False)])
         check_scf_status_path(info_outputfile, self._output_artifacts(info_outputfile))
         self.chi_full = _chi_full_flag(info_outputfile)
 
