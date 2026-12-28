@@ -105,14 +105,19 @@ def test_threaded_transforms_equal_the_serial_ones(name, axis, monkeypatch):
                        getattr(ms, name)(np.ascontiguousarray(x.transpose(2, 0, 1)), axis=0))
 
 
+@pytest.mark.parametrize("contiguous", [True, False])
 @pytest.mark.parametrize("shape,axis", [((2, 2, 4, 4, 1, 2048), -1), ((2 ** 14, 2, 2, 2), 0),
-                                        ((2, 8192, 2, 2), 1), ((40, 4096), 1)])
+                                        ((2, 8192, 2, 2), 1), ((40, 4096), 1),
+                                        ((5, 16384, 3), 1), ((4096, 37), 0), ((33, 4096), 1)])
 @pytest.mark.parametrize("name", ["fermion_to_tau", "tau_to_fermion"])
-def test_threaded_transform_needs_no_more_memory(name, shape, axis, monkeypatch):
+def test_threaded_transform_needs_no_more_memory(name, shape, axis, contiguous, monkeypatch):
     # the output and one more array like the serial code (up to 2.4 arrays with
     # numpy's own buffers), however few lines a worker gets
     pytest.importorskip("threadpoolctl")
     x = np.ones(shape, dtype=complex)
+    if not contiguous:
+        x = np.asfortranarray(x)
+        assert not x.flags.c_contiguous
     monkeypatch.setattr(ms, "_THREAD_MIN_SIZE", 1)
     monkeypatch.setenv("HWAVE_RPA_THREADS", "16")
     getattr(ms, name)(x, axis=axis)              # start the pool
