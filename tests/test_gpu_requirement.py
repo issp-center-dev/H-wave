@@ -267,6 +267,7 @@ class TestGpuMarker(unittest.TestCase):
                     ("from tests import fake_device, \\\n    gpu_requirement\n", True),
                     ("from tests.gpu_requirement import (\n    gpu_or_skip,\n)\n", True),
                     ("import tests.gpu_requirement\n", True),
+                    ("\ufeffimport tests.gpu_requirement\n", True),
                     ("# from tests.gpu_requirement import gpu_or_skip\n", False),
                     ('"""\nfrom tests.gpu_requirement import gpu_or_skip\n"""\n', False),
                     ("from tests.my_gpu_requirement_notes import x\n", False),

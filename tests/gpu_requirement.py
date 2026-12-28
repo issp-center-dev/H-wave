@@ -47,7 +47,8 @@ _FALSE = ("", "0", "false", "no", "off")
 def uses_gpu(path):
     """True when the test module at ``path`` imports this module (at any
     level): it holds tests that need a device, and gets :data:`MARKER`."""
-    with open(path, encoding="utf-8") as f:
+    # utf-8-sig: a byte-order mark at the start is allowed in a Python source
+    with open(path, encoding="utf-8-sig") as f:
         tree = ast.parse(f.read(), filename=path)
     for node in ast.walk(tree):
         if isinstance(node, (ast.Import, ast.ImportFrom)):
