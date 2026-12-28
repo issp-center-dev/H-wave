@@ -840,6 +840,11 @@ def pairing_preflight(solver):
     B = solver._bond_view.n_channels
     use_ir = ctl.matsubara_basis == "ir"
     axF, axB = _inprocess_axes(solver) if use_ir else (None, None)
+    if use_ir:
+        # the vertex is fitted on the Nmat grid and the gap written on it: a
+        # grid that is refused must be refused before the FLEX solve
+        axB.uniform_matrices(nmat, with_constant=True)
+        axF.uniform_matrices(nmat)
     table = _eb.estimate_pair_memory(
         nmat=nmat, ntau=(axF.n_tau if use_ir else 0), nfreq=(axF.n_freq if use_ir else nmat),
         nvol=nvol, norb=norb, B=B, num_eigenvalues=ctl.num_eigenvalues, residency="auto",

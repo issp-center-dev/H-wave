@@ -2586,7 +2586,7 @@ re-run FLEX with ``write_densified = true``.
    the constant. Eigenvalues are not affected. Recompute an earlier IR run
    if its gap function is used.
 
-   sparse-ir before 2.1.5 returns wrong basis functions at Matsubara
+   sparse-ir 2.0.0 to 2.1.4 return wrong basis functions at Matsubara
    indices :math:`|n| \ge 40\,\beta\,\omega_{\max}`. A run that needs such
    frequencies, i.e. a large ``Nmat`` at high temperature, now stops with a
    message instead of using them; upgrade sparse-ir.

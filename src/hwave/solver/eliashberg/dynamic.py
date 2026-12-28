@@ -2299,8 +2299,10 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
     fit_m, _ = ax.uniform_matrices(nmat, with_constant=drop_constant)
     resid = 0.0
     const_max = 0.0
+    scale = 0.0
     for s in range(0, lead.shape[0], rows):
         chunk = lead[s:s + rows]
+        scale = float(np.maximum(scale, np.abs(chunk).max()))
         sol = chunk @ fit_m
         if drop_constant:
             coeffs = sol[..., :ax.L]
@@ -2319,7 +2321,7 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
             resid = max(resid, float(
                 np.abs(ax.eval_to_uniform(coeffs, nmat) - chunk).max()))
             out[s:s + rows] = ax.eval_to_freq(coeffs)
-    scale = float(np.abs(lead).max()) or 1.0
+    scale = scale or 1.0
     logger.info("IR compress %-8s: nmat=%d -> nodes=%d (L=%d), max uniform "
                 "residual %.3e (rel %.3e)%s", label, nmat, ax.n_freq, ax.L,
                 resid, resid / scale,

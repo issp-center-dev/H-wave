@@ -1828,6 +1828,14 @@ class TestInProcess(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "matsubara_basis = 'ir'"):
             s.solve(gi, self.tmp)
 
+    def test_coarse_grid_for_the_ir_fit_is_refused_at_entry(self):
+        """Not after the FLEX solve, where it would cost the pairing result."""
+        s, r = _flex({"longitudinal_bond_pairing": "singlet", "IterationMax": 3})
+        s._pairing_controls = s._pairing_controls.__class__(
+            **dict(s._pairing_controls.__dict__, matsubara_basis="ir", ir_wmax=1.0e4))
+        with self.assertRaisesRegex(ValueError, "uniform-grid design matrix"):
+            s.solve(r.get_param("green"), self.tmp)
+
     def test_flag_off_is_deterministic(self):                      # 10.2.4 (in-tree half)
         """Two runs of THIS tree with the pairing absent write byte-identical
         artifacts -- run-to-run determinism, which is what a comparison

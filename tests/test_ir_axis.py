@@ -281,7 +281,7 @@ def test_nodes_to_uniform_with_constant():
 
 @pytest.mark.parametrize("statistics", ["F", "B"])
 def test_uniform_grid_beyond_the_tail_start(statistics):
-    """sparse-ir before 2.1.5 has wrong basis functions from
+    """sparse-ir 2.0.0 to 2.1.4 have wrong basis functions from
     |n| = 40 beta wmax on: they are refused, never used."""
     from hwave.solver.ir_axis import UHAT_TAIL_START
     beta, wmax, nmat = 2.0, 3.0, 1024
@@ -299,10 +299,11 @@ def test_uniform_grid_beyond_the_tail_start(statistics):
     assert np.abs(back - values).max() < 1e-7
 
 
-@pytest.mark.parametrize("odd_l", [0, 1])
-def test_wrong_tail_of_the_basis_functions_is_refused(odd_l, monkeypatch):
-    """The refusal itself, whatever sparse-ir is installed: every second l
-    is wrong from the tail start on, as the faulty versions return it."""
+@pytest.mark.parametrize("wrong", [(1, 2), (1,), (2,)])
+def test_wrong_tail_of_the_basis_functions_is_refused(wrong, monkeypatch):
+    """The refusal itself, whatever sparse-ir is installed. The faulty versions
+    are wrong from the tail start on for l % 4 = 1 and 2; one of the two is
+    enough."""
     from hwave.solver.ir_axis import UHAT_TAIL_START
     ax = _axis("F", beta=2.0, wmax=3.0)
     real, start = ax._basis, UHAT_TAIL_START * ax.beta * ax.wmax
@@ -314,7 +315,8 @@ def test_wrong_tail_of_the_basis_functions_is_refused(odd_l, monkeypatch):
         def uhat(self, n):
             n = np.asarray(n)
             out = np.array(real.uhat(n))
-            out[odd_l::2] *= np.where(np.abs(n) >= start, 300.0, 1.0)
+            for l0 in wrong:
+                out[l0::4] *= np.where(np.abs(n) >= start, 300.0, 1.0)
             return out
 
     monkeypatch.setattr(ax, "_basis", Faulty())

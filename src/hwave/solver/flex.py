@@ -4503,9 +4503,10 @@ class FLEX(RPA):
                     self._ir_axF.L, self._ir_axF.n_freq,
                     self._ir_axB.L, self._ir_axB.n_freq)
         if self.write_densified:
-            # the outputs go to the Nmat grid after the loop: refuse it now
-            self._ir_axF.check_uniform_grid(self.nmat)
-            self._ir_axB.check_uniform_grid(self.nmat)
+            # the outputs go to the Nmat grid after the loop: a grid that is
+            # refused must be refused now (the matrices are cached)
+            self._ir_axF.uniform_matrices(self.nmat)
+            self._ir_axB.uniform_matrices(self.nmat)
         if self.coeff_tail != 0.0:
             logger.info("IR: coeff_tail is not used on the IR path (the "
                         "fermionic basis carries the 1/(i w) tail exactly); "

@@ -416,8 +416,9 @@ def _outdict(path):
 
 
 def test_uniform_grid_refused_before_the_loop(monkeypatch):
-    """A grid the installed sparse-ir cannot serve fails before the SCF loop,
-    not when the outputs are written; IR-native outputs do not need it."""
+    """A grid that is too coarse for the basis, or that the installed sparse-ir
+    cannot serve, fails before the SCF loop, not when the outputs are written;
+    IR-native outputs do not need it."""
     from hwave.solver import ir_axis
     import hwave.solver.flex as solver_flex
     monkeypatch.setattr(ir_axis.IRAxis, "_uhat_tail_ok", lambda self, s: False)
@@ -435,6 +436,11 @@ def test_uniform_grid_refused_before_the_loop(monkeypatch):
         _run(1024, dict(extra, write_densified=False))
     with pytest.raises(Reached):
         _run(256, extra)
+    coarse = dict(extra, ir_wmax=400.0)
+    with pytest.raises(ValueError, match="uniform-grid design matrix"):
+        _run(16, coarse)
+    with pytest.raises(Reached):
+        _run(16, dict(coarse, write_densified=False))
 
 
 @pytest.mark.parametrize("key, value", [

@@ -59,9 +59,9 @@ IR_FIT_RESIDUAL_MAX = 1e-11
 
 #: From ``|n| = UHAT_TAIL_START * beta * wmax`` on, sparse-ir evaluates the
 #: Fourier transforms ``uhat_l(i n pi / beta)`` by their high-frequency
-#: expansion. Before version 2.1.5 every second ``l`` came out wrong there (the
-#: phase and the magnitude), which changed the fits on a uniform grid that
-#: reaches that far by up to 1e-3.
+#: expansion. In versions 2.0.0 to 2.1.4 half of the ``l`` (1, 2, 5, 6, 9, ...)
+#: come out wrong there (the phase and the magnitude), which changed the fits on
+#: a uniform grid that reaches that far by up to 1e-3.
 UHAT_TAIL_START = 40.0
 
 #: Roundtrip-residual ceiling for the TALL uniform-grid / arbitrary-frequency
@@ -844,11 +844,6 @@ class IRAxis:
         if self.statistics == "F":
             return 2 * np.arange(nmat, dtype=np.int64) + 1 - nmat
         return 2 * np.arange(nmat, dtype=np.int64) - nmat
-
-    def check_uniform_grid(self, nmat):
-        """Refuse now a uniform grid that ``uniform_matrices(nmat)`` would
-        refuse for its high frequencies, before a long solve is spent."""
-        self._uhat(self._uniform_n(nmat)[:1])
 
     def uniform_matrices(self, nmat, with_constant=False):
         """(fit, eval) matrices for the centered uniform H-wave grid:
