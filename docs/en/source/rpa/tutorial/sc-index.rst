@@ -2590,9 +2590,10 @@ identical to the CPU run (within double-precision round-off).
 
 - Applies to ``frequency = "dynamic"`` and ``frequency = "static"``. The
   memory formulas and the reference point below are for the dynamic solver.
-  The static solver holds one vertex and one pair bubble without a frequency
-  axis, at most :math:`2 \times 16\, N_{\mathrm{orb}}^4\, N_k` bytes, and
-  about twice that while the kernel is built.
+  Without ``bond_channels``, the static solver holds one vertex and one pair
+  bubble with no frequency axis, at most
+  :math:`2 \times 16\, N_{\mathrm{orb}}^4\, N_k` bytes, and about twice that
+  while the kernel is built, plus workspace.
 - Requires `CuPy <https://cupy.dev/>`_ and a usable CUDA device. When CuPy is
   missing or no device is found, the solver warns and falls back to the CPU
   (numpy) path automatically -- same result, only slower.
