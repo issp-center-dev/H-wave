@@ -48,8 +48,9 @@ Optional (GPU execution): install the CuPy binary wheel matching your CUDA
 version, e.g. `pip install cupy-cuda12x` for CUDA 12.x (see the
 [CuPy installation guide](https://docs.cupy.dev/en/stable/install.html)).
 Without CuPy, `gpu = true` falls back to the CPU path with a warning.
-Optional (IR Matsubara basis): `pip install "hwave[ir]"` (sparse-ir >= 2.1.5) for
-`matsubara_basis = "ir"` in the dynamic Eliashberg solver.
+Optional (IR Matsubara basis): `pip install "hwave[ir]"` (sparse-ir >= 2.1.5 with
+pylibsparseir >= 0.10) for `matsubara_basis = "ir"` in the dynamic Eliashberg
+solver.
 Optional (exporting results as NetCDF): `pip install "hwave[export]"`
 (h5netcdf, h5py, xarray, pandas) for `hwave.results.export(..., fmt="netcdf")`
 and `hwave.results.export_scan(..., fmt="netcdf")`; the default `fmt="npz"`

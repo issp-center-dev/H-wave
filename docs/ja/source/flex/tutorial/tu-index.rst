@@ -3042,7 +3042,7 @@ bond 分解頂点によるペアリング固有値
 スパースサンプリングノード（通常50〜100点）で置き換え、上記の
 周波数軸に関わる各行をおよそ\ ``Nmat / L``\ 分の1に縮小します。
 オプションの `sparse-ir <https://sparse-ir.readthedocs.io>`_
-パッケージが必要です（``pip install -U "sparse-ir>=2.1.5"``\ ）。
+パッケージが必要です（``pip install -U "sparse-ir>=2.1.5" "pylibsparseir>=0.10"``\ ）。
 ``[eliashberg] bond_memory_cap_gb``\ でこの経路のホスト側を明示的に
 制限できます（既存の静的ボンド経路と同名のキーを再利用します）。
 ストリーミング残留方式でも収まらない場合、インプロセスの経路は
@@ -3865,7 +3865,7 @@ FLEXソルバーは\ ``[mode.param]``\ セクションで以下のパラメー�
 .. note::
 
    **IR基底でFLEXを実行するには。** オプションの依存パッケージを一度
-   インストールし（``pip install -U "sparse-ir>=2.1.5"``\ ）、既存のFLEX入力の
+   インストールし（``pip install -U "sparse-ir>=2.1.5" "pylibsparseir>=0.10"``\ ）、既存のFLEX入力の
    ``[mode.param]``\ に1行追加するだけです。``Nmat``\ を含め他の行は
    そのままで動作します:
 

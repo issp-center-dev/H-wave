@@ -59,9 +59,9 @@ IR_FIT_RESIDUAL_MAX = 1e-11
 
 #: From ``|n| = UHAT_TAIL_START * beta * wmax`` on, sparse-ir evaluates the
 #: Fourier transforms ``uhat_l(i n pi / beta)`` by their high-frequency
-#: expansion. In versions 2.0.0 to 2.1.4 half of the ``l`` (1, 2, 5, 6, 9, ...)
-#: come out wrong there (the phase and the magnitude), which changed the fits on
-#: a uniform grid that reaches that far by up to 1e-3.
+#: expansion. With its backend pylibsparseir before 0.10.0 half of the ``l``
+#: (1, 2, 5, 6, 9, ...) come out wrong there (the phase and the magnitude), which
+#: changed the fits on a uniform grid that reaches that far by up to 1e-3.
 UHAT_TAIL_START = 40.0
 
 #: Roundtrip-residual ceiling for the TALL uniform-grid / arbitrary-frequency
@@ -265,7 +265,7 @@ class IRAxis:
             raise ImportError(
                 "matsubara_basis='ir' requires the optional 'sparse-ir' "
                 "package; install it with 'pip install -U "
-                "\"sparse-ir>=2.1.5\"' "
+                "\"sparse-ir>=2.1.5\" \"pylibsparseir>=0.10\"' "
                 "(https://sparse-ir.readthedocs.io).")
         if statistics not in ("F", "B"):
             raise ValueError("statistics must be 'F' or 'B', got {!r}"
@@ -818,8 +818,8 @@ class IRAxis:
             raise ValueError(
                 "IRAxis: the installed sparse-ir returns wrong basis functions "
                 "at Matsubara indices |n| >= {:.6g} (= {:g} * beta * wmax), and "
-                "|n| up to {} is needed. Upgrade it (pip install -U "
-                "\"sparse-ir>=2.1.5\"), or lower Nmat, or raise ir_wmax."
+                "|n| up to {} is needed. Upgrade it and its backend (pip "
+                "install -U \"sparse-ir>=2.1.5\" \"pylibsparseir>=0.10\"), or lower Nmat, or raise ir_wmax."
                 .format(start, UHAT_TAIL_START, int(np.max(np.abs(freq_n)))))
         return self._basis.uhat(freq_n)
 
