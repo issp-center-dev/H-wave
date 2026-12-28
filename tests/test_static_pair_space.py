@@ -148,10 +148,11 @@ def test_vertex_stays_on_the_pairs(two_site, monkeypatch, eli, solver_mode,  # n
         _assert_same(a, b)
 
 
-def test_archive_arrays_are_freed_before_the_green_function(two_site, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("layout", ["compact", "full"])
+def test_archive_arrays_are_freed_before_the_green_function(two_site, monkeypatch, layout):  # noqa: F811
     """Only the static block of the susceptibilities is held while the Green
     function archive is read."""
-    d, files, compact, _ = two_site
+    d, files, compact, full = two_site
     refs, alive = [], []
     read, load = io._read_flex_chi_raw, io._load_flex_green
 
@@ -167,7 +168,7 @@ def test_archive_arrays_are_freed_before_the_green_function(two_site, monkeypatc
 
     monkeypatch.setattr(io, "_read_flex_chi_raw", reading)
     monkeypatch.setattr(io, "_load_flex_green", loading)
-    sc.calc_eliashberg(_sc_input(d, files, compact, STATIC))
+    sc.calc_eliashberg(_sc_input(d, files, compact if layout == "compact" else full, STATIC))
     assert len(refs) == 2 and alive == [0]
 
 

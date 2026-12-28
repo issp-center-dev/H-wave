@@ -2843,15 +2843,15 @@ def _load_flex_susceptibilities(input_dict, norb, Nx, Ny, Nz,
                                 legacy_s)
     _check_spin_block_discarded(chi_c_raw, norb, chi_convention, "chi_c",
                                 legacy_c)
-    chi_s_raw = chi_s_raw[center_s:center_s + 1]
-    chi_c_raw = chi_c_raw[center_c:center_c + 1]
+    # copies: a view would keep every stored frequency alive
+    chi_s_raw = chi_s_raw[center_s:center_s + 1].copy()
+    chi_c_raw = chi_c_raw[center_c:center_c + 1].copy()
     if pair_space is not None and keep_pairs:
         _check_pair_payload(chi_s_raw, pair_space, chi_s_path, Nx * Ny * Nz)
         _check_pair_payload(chi_c_raw, pair_space, chi_c_path, Nx * Ny * Nz)
         shape = (Nx, Ny, Nz, pair_space.n, pair_space.n)
-        # copies: a view would keep every stored frequency alive
-        chis = chi_s_raw.reshape(shape).copy()
-        chic = chi_c_raw.reshape(shape).copy()
+        chis = chi_s_raw.reshape(shape)
+        chic = chi_c_raw.reshape(shape)
     else:
         if pair_space is not None:
             # the compact pair-space block (#394): only the static slice is
@@ -2860,9 +2860,6 @@ def _load_flex_susceptibilities(input_dict, norb, Nx, Ny, Nz,
             chi_c_raw = _embed_pair_block(chi_c_raw, pair_space, chi_c_path)
         chis = _expand_flex_chi(chi_s_raw, norb, Nx, Ny, Nz, chi_convention)[0]
         chic = _expand_flex_chi(chi_c_raw, norb, Nx, Ny, Nz, chi_convention)[0]
-    # views of every stored frequency: freed before the Green function is read
-    del chi_s_raw, chi_c_raw
-
     green_dressed = _load_flex_green(input_dict, norb, Nx, Ny, Nz,
                                      interactions=interactions)
     return chis, chic, green_dressed, chi_convention
