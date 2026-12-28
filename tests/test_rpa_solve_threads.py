@@ -25,6 +25,7 @@ import numpy as np
 
 import hwave.solver.rpa as rpa_module
 from hwave.solver import threaded as tl
+from tests.scratch_dirs import scratch_dir
 
 
 def _stub(nvol):
@@ -642,7 +643,7 @@ def _flex_filling_solve(extra_param=None):
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.flex as flex_mod
     from tests.test_flex_general import _write_2d_2orb_onsite_fixture
-    dirpath = os.path.join(tempfile.gettempdir(), "hwave_flex_2d_2orb_onsite_391")
+    dirpath = scratch_dir("hwave_flex_2d_2orb_onsite_391")
     _write_2d_2orb_onsite_fixture(dirpath)
     info_input = {
         'path_to_input': dirpath,

@@ -31,6 +31,7 @@ pytestmark = pytest.mark.skipif(not _HAVE_SPARSE_IR,
 # Reuse the on-site 2-orbital fixture writer from the general-scheme tests.
 from tests.test_flex_general import _write_2d_2orb_onsite_fixture
 from tests.gpu_requirement import gpu_or_skip
+from tests.scratch_dirs import scratch_dir
 
 
 def _make_general_solver(nmat, matsubara_basis="uniform", T=2.0,
@@ -42,10 +43,9 @@ def _make_general_solver(nmat, matsubara_basis="uniform", T=2.0,
     top of the defaults below without changing this helper's existing
     behavior/signature for callers that don't pass it.
     """
-    import tempfile
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.flex as solver_flex
-    dirpath = os.path.join(tempfile.gettempdir(), "hwave_flex_2d_2orb_onsite")
+    dirpath = scratch_dir("hwave_flex_2d_2orb_onsite")
     _write_2d_2orb_onsite_fixture(dirpath)
     info_input = {'path_to_input': dirpath, 'interaction': {
         'path_to_input': dirpath, 'Geometry': 'geom.dat',
@@ -434,12 +434,11 @@ def test_dispatch_routes_general_uniform_and_ir(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def _fixture_dirpath():
-    """Same fixed location `_make_general_solver` writes the on-site
+    """The directory `_make_general_solver` writes the on-site
     2-orbital fixture to, so `_run_dynamic_lambda` can point the dynamic
     Eliashberg solver's [file.input.interaction] at the identical geometry
     without re-deriving the path."""
-    import tempfile
-    return os.path.join(tempfile.gettempdir(), "hwave_flex_2d_2orb_onsite")
+    return scratch_dir("hwave_flex_2d_2orb_onsite")
 
 
 def _outdict(path):
@@ -908,10 +907,9 @@ def _write_1orb_offset_fixture(dirpath, e0=5.0, t=1.0, U=4.0):
 
 
 def _make_1orb_offset_solver(e0=5.0, t=1.0, U=4.0, T=2.0, mu=5.0, filling=None):
-    import tempfile
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.flex as solver_flex
-    dirpath = os.path.join(tempfile.gettempdir(), "hwave_flex_1orb_offset")
+    dirpath = scratch_dir("hwave_flex_1orb_offset")
     _write_1orb_offset_fixture(dirpath, e0=e0, t=t, U=U)
     info_input = {'path_to_input': dirpath, 'interaction': {
         'path_to_input': dirpath, 'Geometry': 'geom.dat',

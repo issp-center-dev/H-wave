@@ -75,6 +75,7 @@ import tests.test_sc_spin_orbital as S        # the shared two-orbital model
 from hwave.solver.eliashberg import static as sc_static
 from tests import so_zero_field
 from tests.bit_identity import assert_same_values
+from tests.so_run_compare import assignment_max
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _SPIN_DIR = os.path.join(_HERE, "equivalence_input", "spin")
@@ -371,14 +372,15 @@ _F1_PARAM = {"T": 0.5, "filling": 0.4, "CellShape": [4, 1, 1], "SubShape": [1, 1
              "flex_hartree_fock": True}
 
 
-def _flex_so_one_map(route, key="Extern", coeff_key="coeff_extern", iteration_max=1, eps=12):
+def _flex_so_one_map(route, key="Extern", coeff_key="coeff_extern", iteration_max=1, eps=12,
+                     coeff=1.0):
     """Spin-orbital Hartree-Fock FLEX on the 0-E1 fixture through
     ``hwave.qlms.run``: ``{"sigma", "green", "chiq", "scf_tol"}`` after
     ``iteration_max`` maps. ``key`` / ``coeff_key`` spell the Extern file key
-    and ``coeff_extern`` (case-insensitivity)."""
+    and ``coeff_extern`` (case-insensitivity), ``coeff`` its value."""
     param = dict(_F1_PARAM, IterationMax=iteration_max, EPS=eps)
     param.pop("coeff_extern", None)
-    param[coeff_key] = 1.0
+    param[coeff_key] = coeff
     with _TmpDirs() as t:
         d = t.new()
         inter = _so_1orb_fixture(d, route, extern_key=key)
@@ -674,11 +676,13 @@ class TestExternIndexChecker(unittest.TestCase):
 class TestFlexRoutes(unittest.TestCase):
     def test_extern_equals_transfer_zeeman_one_map(self):              # 0-F1
         a, b = _flex_so_one_map("extern"), _flex_so_one_map("transfer")
+        off = _flex_so_one_map("extern", coeff=0.0)          # control: no field
         for key in ("sigma", "green", "chiq"):
             with self.subTest(key=key):
-                self.assertGreater(np.abs(b[key]).max(), 1e-3)
-                np.testing.assert_allclose(a[key], b[key], rtol=0,
-                                           atol=1e-12 * np.abs(b[key]).max())
+                scale = np.abs(b[key]).max()
+                self.assertGreater(scale, 1e-3)
+                np.testing.assert_allclose(a[key], b[key], rtol=0, atol=1e-12 * scale)
+                self.assertGreater(np.abs(off[key] - b[key]).max(), 1e-3 * scale)
 
     def test_converged_agree(self):
         a, b = _flex_so("extern"), _flex_so("transfer")
@@ -902,6 +906,16 @@ class TestScBand(unittest.TestCase):
         self.assertTrue(any("orbital 1" in m for m in cm.output), cm.output)
         np.testing.assert_allclose(both, _capture_sc_band(transfer_zeeman=0.2), rtol=0, atol=1e-14)
 
+    def test_all_zero_extern_file_is_no_second_field(self):
+        """An Extern file of zeros next to a Transfer splitting: one field
+        only, so neither the WARNING nor the sign of an Extern field."""
+        with self.assertLogs("hwave_sc", "INFO") as cm:
+            got = _capture_sc_band(transfer_zeeman=0.1, extern=0.0, silence=logging.DEBUG)
+        text = "\n".join(cm.output)
+        self.assertNotIn("the two fields add", text)
+        self.assertNotIn("Zeeman sign", text)
+        assert_same_values(got, _capture_sc_band(transfer_zeeman=0.1))
+
     def test_single_route_does_not_warn_and_states_sign(self):
         for kw in ({"extern": 0.1}, {"transfer_zeeman": 0.1}):
             with self.subTest(**kw), self.assertLogs("hwave_sc", "INFO") as cm:
@@ -951,9 +965,9 @@ class TestScBand(unittest.TestCase):
         self.assertIn("S_z is not conserved (residual", cm.output[0])
         lam_tr = _run_sc_dynamic_calc(transfer_zeeman=0.1, transfer_onsite_symmetric=False)
         lam_0 = _run_sc_dynamic_calc()
-        self.assertLessEqual(_assignment_max(lam_ext, lam_tr), 1e-10 * np.abs(lam_tr).max())
+        self.assertLessEqual(assignment_max(lam_ext, lam_tr), 1e-10 * np.abs(lam_tr).max())
         # the field reaches the dynamic solve
-        self.assertGreater(_assignment_max(lam_ext, lam_0), 1e-6)
+        self.assertGreater(assignment_max(lam_ext, lam_0), 1e-6)
 
     def test_no_false_ignored_warning_static_flex(self):
         """The static chi0q_mode = "flex" path issues no "Extern is ignored"
@@ -969,16 +983,6 @@ class TestScBand(unittest.TestCase):
                     mock.patch.object(sc_static, "_load_flex_so", side_effect=_Stop()):
                 with self.assertRaises(_Stop):
                     sc.calc_eliashberg(inp)
-
-
-def _assignment_max(a, b):
-    """Max ``|a_i - b_pi(i)|`` over the optimal one-to-one assignment."""
-    from scipy.optimize import linear_sum_assignment
-    a, b = np.asarray(a).ravel(), np.asarray(b).ravel()
-    assert a.size == b.size, (a.size, b.size)
-    cost = np.abs(a[:, None] - b[None, :])
-    r, c = linear_sum_assignment(cost)
-    return float(cost[r, c].max())
 
 
 _SPECTRA = {}
@@ -1051,17 +1055,24 @@ class TestScSpectrum(unittest.TestCase):                                # 0-S1
         lam = _sc_static_full_spectrum(h=0.1, soc=0.0)
         sectors = {p: _sector_spectrum(p, h=0.1) for p in (+1, 0, -1)}
         expect = np.concatenate([sectors[p] for p in (+1, 0, -1)])
-        self.assertLessEqual(_assignment_max(lam, expect), 1e-8 * max(1, np.abs(lam).max()))
+        self.assertLessEqual(assignment_max(lam, expect), 1e-8 * max(1, np.abs(lam).max()))
         # the field splits the equal-spin sectors (without it they coincide)
-        self.assertGreater(_assignment_max(sectors[+1], sectors[-1]), 1e-4)
+        self.assertGreater(assignment_max(sectors[+1], sectors[-1]), 1e-4)
         z = {p: _sector_spectrum(p, h=0.0) for p in (+1, -1)}
-        self.assertLessEqual(_assignment_max(z[+1], z[-1]), 1e-10 * max(1, np.abs(lam).max()))
+        self.assertLessEqual(assignment_max(z[+1], z[-1]), 1e-10 * max(1, np.abs(lam).max()))
+
+    def test_spin_orbit_coupling_breaks_the_union(self):
+        """Control of the test above: with spin-orbit coupling the sectors
+        couple, and their spectra are not the spectrum of the kernel."""
+        lam = _sc_static_full_spectrum(h=0.1, soc=0.35)
+        union = np.concatenate([_sector_spectrum(p, h=0.1, soc=0.35) for p in (+1, 0, -1)])
+        self.assertGreater(assignment_max(lam, union), 1e-3 * np.abs(lam).max())
 
     def test_extern_and_transfer_routes_same_spectrum(self):
         a, b = _sc_eigs("extern"), _sc_eigs("transfer")
         self.assertEqual(a.size, b.size)
-        self.assertLessEqual(_assignment_max(a, b), 1e-12 * max(1, np.abs(b).max()))
-        self.assertGreater(_assignment_max(a, _sc_eigs("extern", h=0.0)), 1e-6)
+        self.assertLessEqual(assignment_max(a, b), 1e-12 * max(1, np.abs(b).max()))
+        self.assertGreater(assignment_max(a, _sc_eigs("extern", h=0.0)), 1e-6)
 
 
 
@@ -1126,7 +1137,7 @@ class _NpzView(dict):
 
 def _run_sc_static(h, soc, solver_mode="eigenvalue"):
     eli = {"solver_mode": solver_mode, "num_eigenvalues": 4}
-    if solver_mode == "iteration":
+    if solver_mode in ("iteration", "both"):
         eli.update({"init_gap": "cos", "max_iter": 300, "spectral_shift": "auto"})
     return _run_sc_archive(h, soc, eli, "gap.npz")
 
@@ -1296,6 +1307,96 @@ class TestSzReport(unittest.TestCase):                                  # 0-S4
         self.assertEqual(di.npz["sz_weight_upup"].shape, (1,))
         self.assertIn("S_z decomposition of eigenvector 0:", di.stdout)
         self.assertNotIn("eigenvector 1:", di.stdout)
+        self._assert_weights_of(di.npz, [di.npz["gap"]])
+
+    def _assert_weights_of(self, npz, gaps):
+        """The archived S_z weights are those of ``gaps``, in this order."""
+        from hwave.solver import so_pairing
+        for i, g in enumerate(gaps):
+            w = so_pairing.so_sz_decomposition(g, S.NP)
+            for c in so_pairing.SZ_COMPONENTS:
+                self.assertEqual(npz["sz_weight_" + c].shape, (len(gaps),))
+                self.assertAlmostEqual(float(npz["sz_weight_" + c][i]), w[c], delta=1e-12)
+
+    def test_solver_mode_both_reports_the_listed_eigenvectors(self):
+        """``solver_mode = "both"``: the S_z lines and weights belong to the
+        eigenvectors of the eigenvalue analysis, not to the iterated gap."""
+        r = _run_sc_static(h=0.1, soc=0.0, solver_mode="both")
+        self.assertEqual(len(r.npz["eigenvectors"]), 4)
+        self._assert_weights_of(r.npz, r.npz["eigenvectors"])
+        self.assertEqual(r.stdout.count("S_z decomposition of eigenvector"), 4)
+        # the dynamic solver runs the eigenvalue analysis alone and says so
+        d = _run_sc_archive(0.1, 0.0, {"frequency": "dynamic", "solver_mode": "both",
+                                       "num_eigenvalues": 2, "spectral_shift": "auto"},
+                            "gap_dynamic.npz", nmat=8)
+        self.assertEqual(d.npz["sz_weight_upup"].shape, d.npz["eigenvalues"].shape)
+        self.assertEqual(d.stdout.count("S_z decomposition of eigenvector"), 2)
+        self.assertIn("both", d.log)
+
+    def _run_with_residual_input(self, change, frequency):
+        """A field-only run (S_z conserved) whose S_z residual sees the arrays
+        ``change(name, copy)`` leaves; the kernel itself is not touched."""
+        from hwave.solver import so_pairing
+        real = so_pairing.sz_conservation_residual
+        seen = []
+
+        def residual(V=None, green=None, *, norb_phys):
+            arrays = {}
+            for name, a in (("V", V), ("green", green)):
+                if a is not None:
+                    seen.append(name)
+                    arrays[name] = change(name, np.array(a))
+            return real(norb_phys=norb_phys, **arrays)
+
+        with mock.patch.object(so_pairing, "sz_conservation_residual", side_effect=residual):
+            run = _run_sc_static(0.1, 0.0) if frequency == "static" else _run_sc_dynamic(0.1)
+        self.assertEqual(sorted(seen), ["V", "green"])
+        return run
+
+    #: a spin-flip entry of each array: S(a) + S(d) != S(b) + S(c), G_up,down
+    _SPIN_FLIP = {"V": (0, 0, 0, S.NP), "green": (0, S.NP)}
+
+    def test_residual_covers_the_vertex_and_the_green_function(self):
+        """The archived residual is ``max(r_V, r_G)``: a violation in either
+        array alone is reported with its own size."""
+        for frequency in ("static", "dynamic"):
+            for broken, size in (("V", 0.25), ("green", 0.125)):
+                def change(name, a):
+                    if name == broken:
+                        a[self._SPIN_FLIP[name]] = size * np.abs(a).max()
+                    return a
+                with self.subTest(frequency=frequency, broken=broken):
+                    r = self._run_with_residual_input(change, frequency)
+                    self.assertAlmostEqual(float(r.npz["sz_conservation_residual"]), size,
+                                           delta=1e-12)
+                    self.assertFalse(r.npz["sz_conserved"])
+
+    def test_non_finite_vertex_or_green_stops_the_run(self):
+        """A NaN in what the S_z residual reads ends the run before a gap
+        archive is written."""
+        import hwave.sc as sc
+        from hwave.solver import so_pairing
+        real = so_pairing.sz_conservation_residual
+        for frequency, eli in (("static", {}),
+                               ("dynamic", {"frequency": "dynamic", "spectral_shift": "auto"})):
+            for broken in ("V", "green"):
+                def residual(V=None, green=None, *, norb_phys):
+                    arrays = {"V": V, "green": green}
+                    if arrays[broken] is not None:
+                        arrays[broken] = np.array(arrays[broken])
+                        arrays[broken][self._SPIN_FLIP[broken]] = np.nan
+                    return real(norb_phys=norb_phys, **arrays)
+                with self.subTest(frequency=frequency, broken=broken), _TmpDirs() as t:
+                    d = t.new()
+                    inp = _sc_input(d, _sc_model(d, extern=0.1),
+                                    eli=dict(eli, num_eigenvalues=2), nmat=8)
+                    with _quiet(), mock.patch.object(
+                            so_pairing, "sz_conservation_residual", side_effect=residual), \
+                            self.assertRaisesRegex(ValueError, "non-finite"):
+                        sc.calc_eliashberg(inp)
+                    out = inp["file"]["output"]["path_to_output"]
+                    written = os.listdir(out) if os.path.exists(out) else []
+                    self.assertEqual([f for f in written if f.startswith("gap")], [])
 
 
 # ---------------------------------------------------------------------------
@@ -1344,7 +1445,9 @@ def _sc_full_spectra(H, filling=_FL_FILLING):
     for k, h in enumerate(H):
         M, shape = _sc_dense_operator(h, filling)
         if Q is None:
-            w, U = np.linalg.eigh(S._dense_P(shape))
+            P = S._dense_P(shape)
+            assert np.abs(P @ P - P).max() <= 1e-14, "P is not a projector"
+            w, U = np.linalg.eigh(P)
             Q = U[:, w > 0.5]
         K = Q.conj().T @ M @ Q
         vals, vecs = np.linalg.eig(K)
@@ -1369,6 +1472,10 @@ class TestFieldLimit(unittest.TestCase):                                # 0-S3
         self.assertEqual(lams.shape, (len(H), _FL_DIM))
         m = so_zero_field.zero_field_measures(lams, vecs0, shape, S.NP, H, kernels=Ks[:2])
         so_zero_field.assert_zero_field(self, m)
+        # the conditions on singlets and triplets are not met by an empty selection
+        kinds = [k for k, _ in m["selected"]]
+        self.assertGreaterEqual(kinds.count("singlet"), 4, m)
+        self.assertGreaterEqual(kinds.count("triplet"), 2, m)
 
 
 # ------------------------------------------------- a general Extern table
@@ -1679,7 +1786,7 @@ class TestFlexToScExternEndToEnd(unittest.TestCase):
             a = self.gap["extern", freq]["eigenvalues"]
             b = self.gap["transfer", freq]["eigenvalues"]
             self.assertEqual(a.shape, (2,))
-            np.testing.assert_allclose(a, b, rtol=1e-10, atol=0, err_msg=freq)
+            self.assertLessEqual(assignment_max(a, b), 1e-10 * np.abs(b).min(), freq)
 
     def test_sz_weights_agree_and_sum_to_one(self):
         for freq in ("static", "dynamic"):
@@ -1692,6 +1799,20 @@ class TestFlexToScExternEndToEnd(unittest.TestCase):
                 np.testing.assert_allclose(self.gap["extern", freq][k],
                                            self.gap["transfer", freq][k],
                                            atol=1e-10, err_msg=(k, freq))
+
+    def test_extern_field_is_logged(self):
+        """Both solvers build the field band in ``chi0q_mode = "flex"`` too,
+        and state its sign on the Extern route only."""
+        for freq in ("static", "dynamic"):
+            for route in ("extern", "transfer"):
+                with self.subTest(frequency=freq, route=route):
+                    # _sc silences the run itself
+                    with _capture_logs() as cap, \
+                            mock.patch.object(self.P, "_quiet", contextlib.nullcontext):
+                        self.P._sc("flex", self.inp[route], frequency=freq)
+                    self.assertEqual(cap.text().count("Zeeman sign: +h raises spin-up"),
+                                     1 if route == "extern" else 0)
+                    self.assertNotIn("the two fields add", cap.text())
 
     def test_gap_records_flex_mu(self):
         for (route, freq), g in self.gap.items():

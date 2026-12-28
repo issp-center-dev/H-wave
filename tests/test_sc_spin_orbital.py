@@ -61,6 +61,7 @@ from hwave.solver.eliashberg import so_solve as sc_so
 from hwave.solver.eliashberg import io as sc_io
 from hwave.solver import so_pairing
 from hwave.solver.spin_orbital import ORBITAL_SITE_WARNING
+from tests.so_run_compare import assignment_max
 
 #: physical orbitals
 NP = 2
@@ -462,8 +463,7 @@ class TestStaticEntry(_TmpDir):
         for name, U in (("z", Uz), ("zx", Uzx)):
             got = runs[name]
             with self.subTest(rotation=name):
-                np.testing.assert_allclose(got["evs"], lead, rtol=0,
-                                           atol=1e-10)
+                self.assertLessEqual(assignment_max(got["evs"], lead), 1e-10)
                 W = np.kron(U, np.eye(NP))
                 expect = np.einsum("AC,CDxyz,BD->ABxyz", W, ref["gap"], W)
                 g = got["gap"]
@@ -520,7 +520,8 @@ class TestStaticEntry(_TmpDir):
             qlms.run(input_dict=rpa_in)
         load = _run(_input(self.d, files, True, dict(eli, chi0q_mode="load"),
                            out="out_load"))
-        np.testing.assert_allclose(load["evs"], calc["evs"], rtol=1e-10, atol=0)
+        self.assertLessEqual(assignment_max(load["evs"], calc["evs"]),
+                             1e-10 * np.abs(calc["evs"]).min())
 
 
 class TestRefusals(_TmpDir):
@@ -1118,8 +1119,7 @@ class TestRepulsiveSpectralShift(_TmpDir):
                 # repulsive-dominated: every physical eigenvalue is negative
                 self.assertLess(dense[0].real, -0.1)
                 self.assertTrue(np.all(seen["match"]))
-                np.testing.assert_allclose(seen["evs"], dense[:4], rtol=0,
-                                           atol=1e-9)
+                self.assertLessEqual(assignment_max(seen["evs"], dense[:4]), 1e-9)
                 gap = seen["gap"]
                 np.testing.assert_array_equal(gap, -_reverse(gap))
 
@@ -1133,7 +1133,7 @@ class TestRepulsiveSpectralShift(_TmpDir):
         dense = self._dense(built)
         self.assertLess(dense[0].real, -0.1)
         self.assertTrue(np.all(seen["match"]))
-        np.testing.assert_allclose(seen["evs"], dense[:4], rtol=0, atol=1e-9)
+        self.assertLessEqual(assignment_max(seen["evs"], dense[:4]), 1e-9)
         self.assertAlmostEqual(seen["ev"], dense[0].real,
                                delta=1e-7 * abs(dense[0]))
 
@@ -1637,7 +1637,8 @@ class TestFlexMode(unittest.TestCase):
                                out=self._out("out_full")))
         got = _run(_flex_input(self.d, self.files, bad, Nmat=32,
                                out=self._out("out_off_32")))
-        np.testing.assert_allclose(got["evs"], ref["evs"], rtol=1e-12, atol=0)
+        self.assertLessEqual(assignment_max(got["evs"], ref["evs"]),
+                             1e-12 * np.abs(ref["evs"]).min())
         self._refused(r"state differs: nmat 32 \(file\) vs 64 \(run\)",
                       _flex_input(self.d, self.files, bad, Nmat=64,
                                   out=self._out("out_off_64")))

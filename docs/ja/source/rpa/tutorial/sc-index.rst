@@ -3093,7 +3093,8 @@ Transfer・Extern のテーブルと\ ``coeff_extern``\ を比較するので、
 :math:`w^{S_z=0}_\text{triplet} = w_{d_z}`\ 、
 :math:`w_{\uparrow\uparrow} + w_{\downarrow\downarrow} = w_{d_x} + w_{d_y}`\ です。
 ログには固有ベクトルごとに 1 行が出力されます（\ ``solver_mode = "iteration"``\ では
-1 つのギャップを固有ベクトル 0 とします）::
+1 つのギャップを固有ベクトル 0 とします。\ ``solver_mode = "both"``\ では反復法の
+ギャップではなく固有値解析の固有ベクトルについて出力します）::
 
    S_z decomposition of eigenvector 0: up-up = 0.000000, down-down = 0.000000, S_z=0 singlet = 0.999999, S_z=0 triplet = 0.000001 (the four sum to 1)
 
