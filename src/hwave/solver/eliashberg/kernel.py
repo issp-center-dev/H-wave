@@ -451,8 +451,14 @@ def _make_kernel_operator(Vs_q, G2, norb, Nx, Ny, Nz, pair_space=None):
                 4, 0, 3, 1, 2).reshape(nvol, norb * norb, norb * norb)
         V_r = None
         # G2 is (i, j1, l, j2, s); we need (s, (i,l), (j1,j2))
-        G2_gemm = G2_r.transpose(4, 0, 2, 1, 3).reshape(
-            nvol, norb * norb, norb * norb)
+        if pair_space is not None:
+            G2_gemm = G2_r.transpose(4, 0, 2, 1, 3).reshape(
+                nvol, norb * norb, norb * norb)
+        else:
+            # a strided view: a contiguous copy, as above, would change the
+            # last bits of the results
+            G2_gemm = G2_r.transpose(0, 2, 1, 3, 4).reshape(
+                norb * norb, norb * norb, nvol).transpose(2, 0, 1)
 
     def matvec(v):
         # scipy hands us a HOST numpy vector; move it onto the invariants'
