@@ -163,8 +163,8 @@ IN_PROCESS_DEFAULT_SOLVER_MODE = "eigenvalue"
 
 def reject_spin_orbital_mode(input_dict):
     """Raise when [mode] enable_spin_orbital is set, for the Eliashberg
-    entries that do not support it: the dynamic bond path
-    (``eliashberg_bond_io.solve_dynamic_bond``) and the temperature sweep.
+    entry that does not support it: the dynamic bond path
+    (``eliashberg_bond_io.solve_dynamic_bond``).
     The static entry (:func:`calc_eliashberg`, issue #83) and the on-site
     dynamic solver (``frequency = "dynamic"``, issue #284) support
     spin-orbital models and refuse only their unsupported combinations
@@ -186,9 +186,9 @@ def reject_spin_orbital_mode(input_dict):
     if _resolve_spin_orbital_flag(input_dict):
         raise ValueError(
             "[mode] enable_spin_orbital = true is not supported by this "
-            "Eliashberg entry (the dynamic bond path, bond_channels = true, "
-            "and the temperature sweep): it would produce silently wrong "
-            "eigenvalues (issue #83). hwave_sc supports spin-orbital models "
+            "Eliashberg entry (the dynamic bond path, bond_channels = true): "
+            "it would produce silently wrong eigenvalues (issue #83). "
+            "hwave_sc supports spin-orbital models "
             "with frequency = \"static\" (chi0q_mode = \"calc\", \"load\" "
             "or \"flex\") and with frequency = \"dynamic\" (chi0q_mode = "
             "\"calc\" or \"flex\", on-site interactions).")

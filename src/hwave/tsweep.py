@@ -115,6 +115,26 @@ def rung_dir(output_dir, idx, T):
     return os.path.join(output_dir, "%03d_T%g" % (idx, T))
 
 
+def _reject_so_bond_sweep(base):
+    """Refuse the bond-resolved spin-orbital settings with
+    ``run_eliashberg = true``: ``hwave_sc`` reads no output of the
+    spin-orbital bond FLEX except its ``green`` through ``[eliashberg]
+    bond_green``, a fixed path that can match one temperature only."""
+    from requests.structures import CaseInsensitiveDict
+    from hwave.solver.backend import strict_bool
+    param = CaseInsensitiveDict(base.get("mode", {}).get("param", {}))
+    eli = CaseInsensitiveDict(base.get("eliashberg", {}))
+    for section, table, key in (("mode.param", param, "longitudinal_bond_channels"),
+                                ("eliashberg", eli, "bond_channels")):
+        if strict_bool(table.get(key, False), "[%s] %s" % (section, key)):
+            raise ValueError(
+                "[mode] enable_spin_orbital = true: a temperature sweep with "
+                "run_eliashberg = true does not support [%s] %s = true (the "
+                "Green function of each rung is not passed to the bond path of "
+                "hwave_sc). Set [continuation] run_eliashberg = false and run "
+                "hwave_sc on each rung with [eliashberg] bond_green." % (section, key))
+
+
 def preflight(base, cont):
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
     from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys, read_max_iter
@@ -153,20 +173,21 @@ def preflight(base, cont):
                 "eigenpair from the eigenvalue-analysis block, which is only "
                 "written for solver_mode 'eigenvalue' or 'both'. Set "
                 "[eliashberg] solver_mode = \"eigenvalue\"." % smode)
-        # The temperature sweep rejects spin-orbital mode (#83; the static
-        # and the on-site dynamic hwave_sc entries support it, the sweep's
-        # seed chaining does not yet, #284); fail in preflight rather than
-        # after every expensive FLEX rung has run
-        # (with keep_going, ALL rungs would run before ALL rejections).
-        # FLEX-only sweeps (run_eliashberg = false) stay allowed.
-        from hwave.sc import reject_spin_orbital_mode
-        reject_spin_orbital_mode(base)
-    # A FLEX-only spin-orbital sweep runs every rung from the bare state: the
+    from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
+    spin_orbital = _resolve_spin_orbital_flag(base)
+    if spin_orbital and cont.get("run_eliashberg", True):
+        # The spin-orbital solver's refusals that need no file (#284): fail
+        # here rather than after every expensive FLEX rung has run (with
+        # keep_going, ALL rungs would run before ALL rejections).
+        from hwave.solver.so_pairing import check_so_config
+        check_so_config(base)
+        _reject_so_bond_sweep(base)
+    # A spin-orbital sweep runs every FLEX rung from the bare state: the
     # spin-orbital FLEX accepts no sigma_init seed (#83), so the warm start
     # that chains each rung's self-energy into the next would refuse rung 1
-    # after rung 0 has run. Fail here instead, naming the setting.
-    from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
-    if _resolve_spin_orbital_flag(base) and cont.get("warm_start", True):
+    # after rung 0 has run. Fail here instead, naming the setting. The gap
+    # seed of the dynamic solver is chained as in any other sweep.
+    if spin_orbital and cont.get("warm_start", True):
         raise ValueError(
             "[mode] enable_spin_orbital = true: the spin-orbital FLEX accepts no "
             "sigma_init seed, so a temperature sweep cannot warm-start one rung from "
@@ -547,8 +568,12 @@ def config_fingerprint(base, run_eli, base_dir="."):
     sweep recorded by a version that hashed them as written has another
     fingerprint if one of them was in another case, and is refused on resume
     (``hwave_sc`` ignored such a key outside spin-orbital mode, so its rungs
-    need not match a run that reads it)."""
-    from hwave.solver.eliashberg.config import canonicalize_shape_keys
+    need not match a run that reads it).
+
+    ``[mode] enable_spin_orbital`` enters only when it is true, so the
+    fingerprint of every other sweep is unchanged."""
+    from hwave.solver.eliashberg.config import (
+        _resolve_spin_orbital_flag, canonicalize_shape_keys)
     from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
     # case-independent, refuses duplicates
     base = canonicalize_eliashberg_keys(canonicalize_shape_keys(base))
@@ -617,6 +642,8 @@ def config_fingerprint(base, run_eli, base_dir="."):
         "interaction_files": {k: inter.get(k) for k in _INTERACTION_KEYS},
         "interaction_digests": digests,
     }
+    if _resolve_spin_orbital_flag(base):
+        src["enable_spin_orbital"] = True
     blob = json.dumps(src, sort_keys=True, default=str)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 

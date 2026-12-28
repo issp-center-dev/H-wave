@@ -163,11 +163,10 @@ def test_e2e_dynamic_eliashberg_two_rungs_real_solver(tmp_path):
     assert np.all(np.isfinite(gap0))
 
 
-def test_e2e_flex_only_spin_orbital_two_rungs(tmp_path):
-    """A FLEX-only spin-orbital sweep (#83) reaches the FLEX solve of every
-    rung: with warm_start = false (required, see tsweep.preflight) each rung
-    starts from the bare state."""
-    base = _tsweep_base(tmp_path, [4.0, 3.0], run_eli=False)
+def _spin_orbital_base(tmp_path, run_eli):
+    """:func:`_tsweep_base` for the spin-orbital FLEX (#83); warm_start =
+    false is required, see tsweep.preflight."""
+    base = _tsweep_base(tmp_path, [4.0, 3.0], run_eli=run_eli)
     base["continuation"]["warm_start"] = False
     # the same one-orbital Hubbard model in the spin-orbital encoding
     (tmp_path / "geom.dat").write_text(
@@ -180,8 +179,64 @@ def test_e2e_flex_only_spin_orbital_two_rungs(tmp_path):
     base["mode"]["enable_spin_orbital"] = True
     base["mode"]["calc_scheme"] = "general"
     base["mode"]["param"]["flex_hartree_fock"] = True
+    return base
+
+
+def test_e2e_flex_only_spin_orbital_two_rungs(tmp_path):
+    """A FLEX-only spin-orbital sweep reaches the FLEX solve of every rung;
+    each rung starts from the bare state."""
+    base = _spin_orbital_base(tmp_path, run_eli=False)
+    base["file"]["output"]["sigma"] = "sigma"
     out = ts.run(base, base_dir=str(tmp_path))
     assert len(out) == 2
     assert all(r["status"] in ("ok", "not_converged") for r in out)
     for rung in ("000_T4", "001_T3"):
         assert os.path.exists(os.path.join(tmp_path, "sweep", rung, "output", "sigma.npz"))
+
+
+def test_e2e_spin_orbital_dynamic_gap_seed_and_resume(tmp_path, caplog):
+    """A spin-orbital sweep with the dynamic solver (#284): the gap of each
+    rung is the start vector of the next one and does not change the reported
+    state; a resume reuses the finished rung and its gap."""
+    base = _spin_orbital_base(tmp_path, run_eli=True)
+    base["file"]["output"].update(chiq="chiq", chi0q="chi0q", green="green")
+    base["eliashberg"] = dict(frequency="dynamic", chi0q_mode="flex",
+                              num_eigenvalues=4)
+    del base["continuation"]["seed_gap"]  # exercise the default
+
+    def solve(directory, **kw):
+        base["continuation"]["output_dir"] = directory
+        caplog.clear()
+        with caplog.at_level("INFO", logger="qlms"):
+            rows = ts.run(base, base_dir=str(tmp_path), **kw)
+        assert [r["status"] for r in rows] == ["ok", "ok"], rows
+        assert all(math.isfinite(r["re"]) for r in rows), rows
+        return rows
+
+    note = "seed_eigenvector is used only as the ARPACK start vector"
+    seeded = solve("seeded")
+    assert caplog.text.count(note) == 1    # the second rung
+    assert [r["rpa_past_pole"] for r in seeded] == [0, 0]
+
+    # an interrupted sweep: the second rung has no result yet
+    os.remove(tmp_path / "seeded" / "001_T3" / "output" / "eigenvalue.dat")
+    resumed = solve("seeded", resume=True)
+    assert "1 completed rung(s) reused" in caplog.text
+    assert caplog.text.count(note) == 1
+    # a reused rung is read back from the summary (six decimals)
+    assert [r["re"] for r in resumed] == pytest.approx([r["re"] for r in seeded], abs=1e-6)
+
+    base["continuation"]["seed_gap"] = False
+    unseeded = solve("unseeded")
+    assert note not in caplog.text
+    assert [r["re"] for r in unseeded] == pytest.approx([r["re"] for r in seeded], rel=1e-8)
+
+
+def test_e2e_spin_orbital_static(tmp_path):
+    """The static spin-orbital solver runs on every rung as well."""
+    base = _spin_orbital_base(tmp_path, run_eli=True)
+    base["file"]["output"].update(chiq="chiq", chi0q="chi0q", green="green")
+    base["eliashberg"] = dict(chi0q_mode="flex", num_eigenvalues=4)
+    rows = ts.run(base, base_dir=str(tmp_path))
+    assert [r["status"] for r in rows] == ["ok", "ok"], rows
+    assert all(math.isfinite(r["re"]) for r in rows), rows

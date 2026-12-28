@@ -10,9 +10,10 @@ The static entry (calc_eliashberg, frequency = "static") now solves the
 spin-orbital gap equation (tests/test_sc_spin_orbital.py), and so does the
 on-site dynamic solver (frequency = "dynamic", issue #284,
 tests/test_eliashberg_dynamic_so.py); both refuse only their unsupported
-combinations, before any work. The entries that do not support spin-orbital
-models (the dynamic bond path, the temperature sweep) keep refusing it
-outright through reject_spin_orbital_mode.
+combinations, before any work. The entry that does not support spin-orbital
+models (the dynamic bond path) keeps refusing it outright through
+reject_spin_orbital_mode. The temperature sweep runs both supported entries
+(tests/test_tsweep_e2e.py) and refuses the rest in its preflight.
 """
 
 import os
@@ -206,7 +207,8 @@ class TestSpinOrbitalGuardPublicEntries(unittest.TestCase):
 
 
 class TestSpinOrbitalGuardTsweep(unittest.TestCase):
-    """hwave_tsweep must reject in preflight, before any FLEX rung."""
+    """hwave_tsweep must refuse what the spin-orbital solvers do not support
+    in preflight, before any FLEX rung."""
 
     def _base(self, so_mode, run_eli=True):
         base = {"mode": dict(so_mode,
@@ -217,16 +219,63 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
         cont = {"run_eliashberg": run_eli}
         return base, cont
 
-    def test_preflight_rejects_so_with_eliashberg(self):
+    def test_preflight_refuses_unsupported_so_settings(self):
         import hwave.tsweep as ts
-        for label, so in (("bool", {"enable_spin_orbital": True}),
-                          ("string", {"enable_spin_orbital": "true"}),
-                          ("cased", {"Enable_Spin_Orbital": True})):
-            with self.subTest(form=label):
-                base, cont = self._base(so)
-                with self.assertRaises(ValueError) as cm:
+        dyn = {"frequency": "dynamic", "chi0q_mode": "flex"}
+        for eli, key in (({"pairing_type": "singlet"}, "pairing_type"),
+                         ({"eigenvalue_method": "subspace"}, "eigenvalue_method"),
+                         ({"frequency": "dynamic"}, "chi0q_mode"),
+                         (dict(dyn, matsubara_basis="ir"), "matsubara_basis"),
+                         (dict(dyn, bond_channels=True), "bond_channels"),
+                         (dict(dyn, Zero_Chi_S=True), "zero_chi_s")):
+            for so in ({"enable_spin_orbital": True}, {"Enable_Spin_Orbital": "true"}):
+                with self.subTest(eli=eli, so=so):
+                    base, cont = self._base(so)
+                    cont["warm_start"] = False
+                    base["eliashberg"].update(eli)
+                    with self.assertRaises(ValueError) as cm:
+                        ts.preflight(base, cont)
+                    self.assertIn("enable_spin_orbital", str(cm.exception))
+                    self.assertIn(key, str(cm.exception))
+
+    def test_preflight_refuses_so_bond_sweeps(self):
+        """No rung's Green function reaches the static bond path, so both
+        bond switches are refused before the first rung (FLEX-only sweeps of
+        the bond FLEX stay allowed)."""
+        import hwave.tsweep as ts
+        for key in ("longitudinal_bond_channels", "bond_channels"):
+            with self.subTest(key=key):
+                base, cont = self._base({"enable_spin_orbital": True})
+                cont["warm_start"] = False
+                table = (base["eliashberg"] if key == "bond_channels"
+                         else base["mode"]["param"])
+                table[key] = False
+                ts.preflight(base, cont)
+                table[key] = True
+                with self.assertRaisesRegex(ValueError, key + " = true"):
                     ts.preflight(base, cont)
-                self.assertIn("enable_spin_orbital", str(cm.exception))
+                cont["run_eliashberg"] = False
+                ts.preflight(base, cont)
+
+    def test_preflight_allows_supported_so_sweeps(self):
+        import hwave.tsweep as ts
+        for eli in ({"chi0q_mode": "flex"}, {"chi0q_mode": "calc"},
+                    {"frequency": "dynamic", "chi0q_mode": "flex"},
+                    {"frequency": "dynamic", "chi0q_mode": "calc"}):
+            with self.subTest(eli=eli):
+                base, cont = self._base({"enable_spin_orbital": True})
+                cont["warm_start"] = False
+                base["eliashberg"].update(eli)
+                ts.preflight(base, cont)
+
+    def test_fingerprint_records_only_spin_orbital_mode(self):
+        import hwave.tsweep as ts
+        def fp(so):
+            return ts.config_fingerprint(self._base(so)[0], True)
+        self.assertEqual(fp({}), fp({"enable_spin_orbital": "off"}))
+        self.assertNotEqual(fp({}), fp({"enable_spin_orbital": True}))
+        self.assertEqual(fp({"enable_spin_orbital": True}),
+                         fp({"Enable_Spin_Orbital": "on"}))
 
     def test_preflight_allows_flex_only_and_non_so_sweeps(self):
         import hwave.tsweep as ts
@@ -242,9 +291,9 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
         warm start (also the default) would refuse rung 1 after rung 0 had
         run; the preflight names the setting instead."""
         import hwave.tsweep as ts
-        for warm in (True, None):
-            with self.subTest(warm_start=warm):
-                base, cont = self._base({"enable_spin_orbital": True}, run_eli=False)
+        for warm, run_eli in ((True, False), (None, False), (None, True)):
+            with self.subTest(warm_start=warm, run_eliashberg=run_eli):
+                base, cont = self._base({"enable_spin_orbital": True}, run_eli=run_eli)
                 if warm is not None:
                     cont["warm_start"] = warm
                 with self.assertRaisesRegex(ValueError, "warm_start = false"):

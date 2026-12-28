@@ -2509,8 +2509,9 @@ in place (no later reader of chibar; chibar_w archive: none)``\ も記録しま�
 偶数の\ ``Nmat``\ ）も適用されます。Extern 場は受け付けます
 （\ :ref:`flex_spin_orbital`\ を参照）。\ ``hwave_tsweep``\ はこの経路を、FLEX のみの掃引
 （\ ``[continuation] run_eliashberg = false``\ ）で\ ``warm_start = false``\ のときだけ
-実行します。各段は裸の Hartree-Fock 状態から始まります。\ ``warm_start = true``\ と
-``run_eliashberg = true``\ は、すべてのスピン軌道計算と同じく拒否されます。
+実行します。各段は裸の Hartree-Fock 状態から始まります。\ ``warm_start = true``\ は、
+すべてのスピン軌道計算と同じく拒否されます。ボンドチャネルを使う計算では
+``run_eliashberg = true``\ も拒否されます。
 
 .. _flex_so_bond_archive:
 

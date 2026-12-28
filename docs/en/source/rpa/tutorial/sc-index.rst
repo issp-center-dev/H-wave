@@ -1870,7 +1870,20 @@ shape-compatible with the next rung.
    ``flex_pair_space = "auto"`` explicitly does not change the resume
    check; ``"full"`` does.
 
-The ``[continuation]`` section
+The .. note::
+
+   Spin-orbital models (``[mode] enable_spin_orbital = true``) are supported
+   with ``warm_start = false``, for the static (:ref:`sc_spin_orbital`) and
+   the on-site dynamic (:ref:`sc_spin_orbital_dynamic`) solver. Settings
+   these solvers do not support are refused before the first rung. The bond
+   channels (``[mode.param] longitudinal_bond_channels`` and
+   ``[eliashberg] bond_channels``) are refused with ``run_eliashberg = true``:
+   run a FLEX-only sweep, then ``hwave_sc`` on each rung with
+   ``[eliashberg] bond_green`` (:ref:`sc_so_bond_green`). A FLEX-only
+   spin-orbital sweep recorded by an earlier version cannot be continued with
+   ``--resume``; start it again.
+
+``[continuation]`` section
 """"""""""""""""""""""""""""""
 
 .. code-block:: toml
@@ -1906,7 +1919,10 @@ The ``[continuation]`` section
   section. Set to ``false`` to run a FLEX-only sweep that chains only
   ``sigma_init``.
 - ``warm_start`` (default ``true``): chain each rung's final self-energy
-  (converged or not) into the next rung's ``sigma_init``.
+  (converged or not) into the next rung's ``sigma_init``. With
+  ``[mode] enable_spin_orbital = true`` it must be set to ``false``: the
+  spin-orbital FLEX accepts no ``sigma_init``, so every rung starts from the
+  bare state.
 - ``seed_gap`` (default ``true``): chain each rung's gap into the next
   rung's ``seed_eigenvector``. This is only active for the dynamic
   Eliashberg solver (``[eliashberg] frequency = "dynamic"``); for a static
@@ -2993,9 +3009,8 @@ full ``spinful`` form; see :ref:`flex_spin_orbital`).
   :ref:`sc_spin_orbital` and :ref:`sc_spin_orbital_dynamic` for the scope.
   The static bond path (``bond_channels = true``) supports it
   (:ref:`sc_so_bond_static`); the dynamic bond path rejects the
-  configuration up front, and ``hwave_tsweep`` with ``run_eliashberg = true`` rejects it in
-  preflight before any FLEX rung runs (a FLEX-only sweep runs it, with
-  ``warm_start = false``).
+  configuration up front. ``hwave_tsweep`` runs the static and the on-site
+  dynamic solver with ``warm_start = false`` (see :ref:`sc_tsweep`).
 
 Supporting a spin-polarized model in the singlet/triplet channels would
 require an :math:`S_z`-resolved pairing vertex together with the transverse
@@ -4010,8 +4025,8 @@ before any calculation:
   supported yet; see issue #273);
 - ``[mode.param] spinful_vertex_exchange = false``.
 
-``hwave_tsweep`` with ``run_eliashberg = true`` still refuses
-``enable_spin_orbital`` (for both frequencies).
+``hwave_tsweep`` applies the refusals that need no input file before its
+first rung (for both frequencies; see :ref:`sc_tsweep`).
 
 Conversely, ``hwave_sc`` without ``enable_spin_orbital`` refuses a chi0q or
 FLEX archive that carries ``spin_orbital = True`` (or a FLEX
@@ -5060,8 +5075,9 @@ following are refused before any file is read. Each error names the key:
 - an estimated peak memory above ``[eliashberg] mem_limit_gb`` (see
   *Memory* below; this raises ``MemoryError``).
 
-``hwave_tsweep`` with ``run_eliashberg = true`` still refuses spin-orbital
-mode.
+``hwave_tsweep`` runs this solver with ``warm_start = false`` and passes
+each rung's gap to the next one as its ``seed_eigenvector`` (see
+:ref:`sc_tsweep`).
 
 Initial gap
 """""""""""
@@ -5101,7 +5117,7 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
   seeded run), the leading
   eigenvalue, and the table. The column layout is compatible with the table
   of the non-spin-orbital dynamic solver: the match column is the fifth
-  column in both (``hwave_tsweep`` itself still refuses spin-orbital mode):
+  column in both:
 
   .. code-block:: text
 

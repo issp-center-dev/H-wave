@@ -1285,8 +1285,7 @@ The reduced scheme refuses spin-orbital input. The Eliashberg solver
 (``hwave_sc``) reads the spin-orbital FLEX outputs of a run without bond
 channels, with ``frequency = "static"`` (see :ref:`sc_spin_orbital`) and
 with ``frequency = "dynamic"`` (see :ref:`sc_spin_orbital_dynamic`); its
-dynamic bond path and ``hwave_tsweep`` with ``run_eliashberg = true`` still
-refuse ``enable_spin_orbital``. A FLEX-only
+dynamic bond path still refuses ``enable_spin_orbital``.
 ``hwave_tsweep`` runs it with ``warm_start = false`` (the spin-orbital FLEX
 takes no seed).
 

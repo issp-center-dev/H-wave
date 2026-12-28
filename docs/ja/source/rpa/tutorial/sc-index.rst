@@ -1704,6 +1704,20 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
    デフォルトの\ ``flex_pair_space = "auto"``\ を明示的に書いても再開時の照合は
    変わりません。\ ``"full"``\ は変わります。
 
+.. note::
+
+   スピン軌道模型（\ ``[mode] enable_spin_orbital = true``\ ）は
+   ``warm_start = false``\ で実行できます。対象は静的ソルバー
+   （\ :ref:`sc_spin_orbital`\ ）とオンサイトの動的ソルバー
+   （\ :ref:`sc_spin_orbital_dynamic`\ ）です。これらのソルバーがサポートしない
+   設定は、最初の段の前に拒否します。ボンドチャネル
+   （\ ``[mode.param] longitudinal_bond_channels``\ と
+   ``[eliashberg] bond_channels``\ ）は\ ``run_eliashberg = true``\ では拒否します。
+   FLEX のみの掃引を行い、その後に各段で\ ``[eliashberg] bond_green``\ を指定して
+   ``hwave_sc``\ を実行してください（\ :ref:`sc_so_bond_green`\ ）。以前の版で記録した
+   FLEX のみのスピン軌道の掃引は\ ``--resume``\ で続行できません。最初から
+   実行し直してください。
+
 ``[continuation]``\ セクション
 """"""""""""""""""""""""""""""
 
@@ -1739,6 +1753,8 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
   ``sigma_init``\ のみを連鎖させる FLEX 専用の掃引になります。
 - ``warm_start``\ （デフォルト\ ``true``\ ）: 各段の最終的な自己エネルギー（収束の
   有無を問わない）を次の段の\ ``sigma_init``\ として連鎖させます。
+  ``[mode] enable_spin_orbital = true``\ では\ ``false``\ にする必要があります。
+  スピン軌道 FLEX は\ ``sigma_init``\ を受け付けないため、各段は裸の状態から始まります。
 - ``seed_gap``\ （デフォルト\ ``true``\ ）: 各段のギャップを次の段の
   ``seed_eigenvector``\ として連鎖させます。これは動的 Eliashberg ソルバー
   （``[eliashberg] frequency = "dynamic"``\ ）でのみ有効です。``seed_eigenvector``
@@ -2760,9 +2776,9 @@ Eliashberg の pairing vertex は\ **常磁性を前提**\ としています。
   感受率を用います。適用範囲は\ :ref:`sc_spin_orbital`\ と
   :ref:`sc_spin_orbital_dynamic`\ を参照してください。静的なボンド分解の経路
   （\ ``bond_channels = true``\ ）はこの表現をサポートします
-  （\ :ref:`sc_so_bond_static`\ ）。動的なボンド分解の経路は設定を即座に拒否し、
-  ``run_eliashberg = true``\ の\ ``hwave_tsweep``\ は FLEX rung の実行前に preflight で
-  拒否します（FLEX のみの掃引は\ ``warm_start = false``\ で実行できます）。
+  （\ :ref:`sc_so_bond_static`\ ）。動的なボンド分解の経路は設定を即座に拒否します。
+  ``hwave_tsweep``\ は、静的ソルバーとオンサイトの動的ソルバーを\ ``warm_start = false``\ で
+  実行します（\ :ref:`sc_tsweep`\ を参照）。
 
 偏極した模型を一重項・三重項チャネルで扱うには、\ :math:`S_z`\ で分解した
 pairing vertex と、reduced スキームが保存していない横成分感受率
@@ -3712,8 +3728,8 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
   まだサポートされていません。issue #273 を参照）;
 - ``[mode.param] spinful_vertex_exchange = false``\ 。
 
-``run_eliashberg = true``\ の\ ``hwave_tsweep``\ は引き続き（どちらの振動数でも）
-``enable_spin_orbital``\ を拒否します。
+``hwave_tsweep``\ は、入力ファイルを読まずに判定できるものを（どちらの振動数でも）
+最初の段の前に拒否します（\ :ref:`sc_tsweep`\ を参照）。
 
 逆に、\ ``enable_spin_orbital``\ を指定しない\ ``hwave_sc``\ は、
 ``spin_orbital = True``\ をもつ chi0q または FLEX のアーカイブ（FLEX では
@@ -4687,8 +4703,8 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
 - ``[eliashberg] mem_limit_gb``\ を超えるピークメモリの見積もり（下の「メモリと
   時間」を参照。\ ``MemoryError``\ になります）。
 
-``run_eliashberg = true``\ の\ ``hwave_tsweep``\ は引き続きスピン軌道モードを拒否
-します。
+``hwave_tsweep``\ は\ ``warm_start = false``\ でこのソルバーを実行し、各段のギャップを
+次の段の\ ``seed_eigenvector``\ として渡します（\ :ref:`sc_tsweep`\ を参照）。
 
 初期ギャップ
 """"""""""""
@@ -4721,8 +4737,7 @@ true``\ とすべてのオフサイトの行（静的ソルバーの「拒否さ
   失敗したときは\ ``not-converged``\ 。\ ``seed_eigenvector``\ は開始ベクトルにすぎず、この表示を変えません。
   以前の版ではシード付きの実行の表示に\ ``_seed_overlap``\ が付いていました）、主要固有値、
   表が続きます。列の並びは
-  非スピン軌道の動的ソルバーの表と互換で、どちらも match の列は5列目です
-  （\ ``hwave_tsweep``\ 自体は引き続きスピン軌道モードを拒否します）。
+  非スピン軌道の動的ソルバーの表と互換で、どちらも match の列は5列目です。
 
   .. code-block:: text
 

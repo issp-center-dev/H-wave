@@ -103,10 +103,9 @@ TOML形式
     読みます。この版では、ソルバー側の
     読み込み処理が Python 関数\ ``hwave.solver.so_bond_archive.load_so_bond_archive``\ で
     読み、スクリプトでは\ ``numpy.load``\ で中身を見ます（\ :ref:`flex_so_bond_archive`\ を
-    参照）。動的なボンド分解の経路と
-    ``run_eliashberg = true``\ の\ ``hwave_tsweep``\ は引き続き
-    ``enable_spin_orbital``\ を拒否します。FLEX のみの\ ``hwave_tsweep``\ は
-    ``warm_start = false``\ で実行できます。
+    参照）。動的なボンド分解の経路は引き続き
+    ``enable_spin_orbital``\ を拒否します。\ ``hwave_tsweep``\ は
+    ``warm_start = false``\ で実行できます（\ :ref:`sc_tsweep`\ を参照）。
 
   **Eliashberg ソルバー。** ``hwave_sc``\ はスピン軌道模型の静的な線形化
   Eliashberg 方程式を、ひとつの\ :math:`2N \times 2N`\ ギャップ行列（\ ``pairing_type``\ なし）、
