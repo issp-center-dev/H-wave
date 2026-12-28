@@ -317,7 +317,8 @@ def _chi0q_fingerprint(arr):
     h = hashlib.blake2b(digest_size=16)
     h.update(str(a.shape).encode())
     h.update(str(a.dtype).encode())
-    h.update(memoryview(a).cast("B"))
+    if a.size > 0:      # an empty array has no byte view
+        h.update(memoryview(a).cast("B"))
     return h.hexdigest()
 
 
@@ -2902,7 +2903,7 @@ class RPA:
             # freq_index/nmat mislabeled a partial-range bubble as a full
             # axis (measured: 9 frequencies saved with freq_index 0..31).
             green_info["chi0q_freq_meta"] = {
-                "freq_index": list(self.freq_index),
+                "freq_index": np.asarray(self.freq_index, dtype=int),
                 "nmat": int(self.nmat),
                 "coeff_tail": float(getattr(self, "coeff_tail", 0.0)),
                 "tail_endpoint": TAIL_ENDPOINT_CONVENTION,
@@ -3296,7 +3297,8 @@ class RPA:
                 # file. Lets loaders warn when a chi0q_mode="calc" config
                 # would recompute with a different setting. (getattr: tests
                 # drive save_results on __new__-built stubs without __init__.)
-                return {"freq_index": self.freq_index, "nmat": self.nmat,
+                return {"freq_index": np.asarray(self.freq_index, dtype=int),
+                        "nmat": self.nmat,
                         "coeff_tail": getattr(self, "coeff_tail", 0.0),
                         # endpoint convention of THIS build (issue #134)
                         "tail_endpoint": TAIL_ENDPOINT_CONVENTION}
@@ -3540,8 +3542,16 @@ class RPA:
         #   3. keyword
         # note index n in [0 .. Nmat-1] corresponds to
         #   w_n = (2*n-Nmat) * pi / beta
+        # an index outside that range is refused; only "none" may select
+        # no frequency
 
         nmat = self.nmat
+
+        if type(freq_range) == list and not all(
+                isinstance(i, (int, np.integer)) and not isinstance(i, bool)
+                for i in freq_range):
+            raise ValueError("matsubara_frequency = {}: the indices must be integers".format(
+                freq_range))
 
         if type(freq_range) == int:
             # e.g. freq_range = 0
@@ -3555,6 +3565,9 @@ class RPA:
                 freq_index = [ i for i in range(freq_range[0], freq_range[1]+1) ]
             elif len(freq_range) >= 3:
                 # e.g. freq_range = [min,max,step]
+                if freq_range[2] == 0:
+                    raise ValueError("matsubara_frequency = {}: the step must not be zero".format(
+                        freq_range))
                 freq_index = [ i for i in range(freq_range[0], freq_range[1]+1, freq_range[2]) ]
             else:
                 raise ValueError("invalid value for matsubara_frequency")
@@ -3570,6 +3583,14 @@ class RPA:
                 raise ValueError("invalid value for matsubara_frequency")
         else:
             raise ValueError("invalid value type for matsubara_frequency")
+
+        if type(freq_range) != str:
+            if len(freq_index) == 0:
+                raise ValueError("matsubara_frequency = {} selects no frequency".format(freq_range))
+            if min(freq_index) < 0 or max(freq_index) >= nmat:
+                raise ValueError(
+                    "matsubara_frequency = {} is outside the range 0 .. {} (Nmat = {})".format(
+                        freq_range, nmat - 1, nmat))
 
         return freq_index
 

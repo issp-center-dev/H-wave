@@ -11,6 +11,7 @@ import numpy as np
 
 from hwave.solver import backend
 from hwave.solver import matsubara as ms
+from hwave.solver.eliashberg.input_keys import read_max_iter
 from hwave.solver.kgrid import reverse_fft_axes
 # Shared spatial-FFT helpers (scipy-parallel on CPU, cuFFT on GPU) live in
 # backend.py so RPA/FLEX use the same implementations; keep the module-local
@@ -2674,7 +2675,7 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
     solver_mode = eli_param.get("solver_mode", DEFAULT_SOLVER_MODE)
     eigenvalue_method = eli_param.get("eigenvalue_method", "arnoldi")
     num_eigenvalues = eli_param.get("num_eigenvalues", 10)
-    max_iter = eli_param.get("max_iter", 1000)
+    max_iter = read_max_iter(eli_param)
     # whether the seed orders the eigenpairs by its overlap (shift-invert
     # only; on the arnoldi path it is the start vector alone, issue #392)
     seed_orders = seed_vec is not None and eigenvalue_method != "arnoldi"
@@ -3419,6 +3420,7 @@ def solve_dynamic(input_dict):
         return eliashberg_dynamic_so.solve_dynamic_so(input_dict)
     from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
     input_dict = canonicalize_eliashberg_keys(input_dict)   # any case (#345)
+    read_max_iter(input_dict.get("eliashberg"))
     # checked before anything is read (issue #391): 0 is serial like 1, -k
     # follows scipy.fft, a value below -cpu_count is refused here
     from hwave.solver.threaded import validate_fft_workers

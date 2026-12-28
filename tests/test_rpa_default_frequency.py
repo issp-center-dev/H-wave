@@ -49,6 +49,18 @@ class TestDefaultFrequency(unittest.TestCase):
     def _count(logs, text, level):
         return sum(lv == level and text in msg for lv, msg in logs)
 
+    def _load(self, out):
+        """The eigenvalue ``hwave_sc`` finds from the chi0q in ``out``."""
+        inp = copy.deepcopy(_tiny_flex_input(self.dir))
+        inp["mode"] = {"mode": "RPA", "param": {
+            "T": 4.0, "CellShape": [2, 2, 1], "SubShape": [1, 1, 1], "Nmat": NMAT,
+            "filling": 0.5}}
+        inp["file"]["output"] = {"path_to_output": out, "chi0q": "chi0q"}
+        inp["eliashberg"] = {"chi0q_mode": "load",
+                             "pairing_type": "singlet", "init_gap": "cos",
+                             "solver_mode": "eigenvalue", "num_eigenvalues": 1}
+        return calc_eliashberg(inp)
+
     def test_rpa_keeps_the_zero_frequency(self):
         _, chi0q, chiq, logs = self._run("default", "RPA")
         _, chi0q_all, chiq_all, logs_all = self._run("all", "RPA", matsubara_frequency="all")
@@ -116,15 +128,7 @@ class TestDefaultFrequency(unittest.TestCase):
         got = []
         for name, param in (("default", {}), ("all", {"matsubara_frequency": "all"})):
             out = self._run(name, "RPA", **param)[0]
-            inp = copy.deepcopy(_tiny_flex_input(self.dir))
-            inp["mode"] = {"mode": "RPA", "param": {
-                "T": 4.0, "CellShape": [2, 2, 1], "SubShape": [1, 1, 1], "Nmat": NMAT,
-                "filling": 0.5}}
-            inp["file"]["output"] = {"path_to_output": out, "chi0q": "chi0q"}
-            inp["eliashberg"] = {"chi0q_mode": "load",
-                                 "pairing_type": "singlet", "init_gap": "cos",
-                                 "solver_mode": "eigenvalue", "num_eigenvalues": 1}
-            got.append(calc_eliashberg(inp))
+            got.append(self._load(out))
         np.testing.assert_allclose(got[0], got[1], rtol=1e-10)
 
     def test_flex_stores_every_frequency(self):
@@ -136,6 +140,48 @@ class TestDefaultFrequency(unittest.TestCase):
         _, chi0q, _, logs = self._run("center", "FLEX", matsubara_frequency="center")
         np.testing.assert_array_equal(chi0q["freq_index"], np.arange(NMAT))
         self.assertEqual(self._count(logs, _IGNORED, "WARNING"), 1)
+
+    def test_none_stores_no_frequency(self):
+        """The run finishes, and the readers see an archive without frequencies."""
+        def ladder(inp):
+            inp["mode"]["calc_scheme"] = "general"
+            inp["mode"]["calc_type"] = "ring+ladder"
+
+        for name, edit in (("none", None), ("none_ladder", ladder)):
+            with self.subTest(case=name):
+                out, chi0q, chiq, _ = self._run(name, "RPA", edit, matsubara_frequency="none")
+                for z, key in ((chi0q, "chi0q"), (chiq, "chiq")):
+                    self.assertEqual(z[key].shape[0], 0)
+                    self.assertEqual(z["freq_index"].shape, (0,))
+                    self.assertTrue(np.issubdtype(z["freq_index"].dtype, np.integer))
+                    self.assertEqual(int(z["nmat"]), NMAT)
+                with self.assertRaisesRegex(ValueError, "records no frequencies"):
+                    self._load(out)
+
+    def test_index_outside_the_grid_is_refused(self):
+        for value, msg in (
+                ([0, NMAT], r"\[0, 16\] is outside the range 0 \.\. 15 \(Nmat = 16\)"),
+                ([0, 41], "outside the range"), ([-1, 3], "outside the range"),
+                ([NMAT, 0, -4], "outside the range"),
+                (NMAT, "outside the range"), (-1, "outside the range"),
+                ([NMAT], "outside the range"),
+                ([9, 7], "selects no frequency"), ([0, 4, 0], "step must not be zero"),
+                ([0.0, 3.0], "must be integers"), (["0", "3"], "must be integers"),
+                ([False, True], "must be integers")):
+            for mode in ("RPA", "FLEX"):
+                with self.subTest(value=value, mode=mode), \
+                        self.assertRaisesRegex(ValueError, msg):
+                    self._run("refused", mode, matsubara_frequency=value)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "refused", "chi0q.npz")))
+
+    def test_valid_index_values(self):
+        for value, want in ((0, [0]), (NMAT - 1, [15]), ([3], [3]), ([0, NMAT - 1], range(NMAT)),
+                            ([1, 14, 5], [1, 6, 11]), ([15, 0, -5], [15, 10, 5])):
+            with self.subTest(value=value):
+                _, chi0q, chiq, _ = self._run("valid", "RPA", matsubara_frequency=value)
+                for z, key in ((chi0q, "chi0q"), (chiq, "chiq")):
+                    np.testing.assert_array_equal(z["freq_index"], list(want))
+                    self.assertEqual(z[key].shape[0], len(want))
 
 
 if __name__ == "__main__":

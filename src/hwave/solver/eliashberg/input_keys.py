@@ -54,6 +54,23 @@ PARAM_KEYS = (
 _EXACT_CASE_PARAM_KEYS = ("T", "Nmat", "filling", "mu", "coeff_tail")
 
 
+def read_max_iter(table):
+    """``max_iter`` of the ``[eliashberg]`` ``table`` (any case, default
+    1000) as an int. The entries call it before anything is read or computed.
+    Anything but an integer (``50.0`` counts as one) raises ValueError: a
+    quoted number would fail only inside the iteration loop (issue #457)."""
+    from requests.structures import CaseInsensitiveDict
+    value = CaseInsensitiveDict(table or {}).get("max_iter", 1000)
+    try:
+        ok = not isinstance(value, (bool, str)) and int(value) == value
+    except (TypeError, ValueError, OverflowError):
+        ok = False
+    if not ok:
+        raise ValueError(
+            "[eliashberg] max_iter must be an integer, got {!r}".format(value))
+    return int(value)
+
+
 def canonicalize_eliashberg_table(table):
     """``table`` with the known ``[eliashberg]`` keys in their canonical
     spelling (they are case-insensitive). Returns ``table`` itself when it is

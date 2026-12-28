@@ -2171,11 +2171,11 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
                 self.assertFalse([m for m in warnings if "max_iter" in m])
 
     def test_command_with_an_eigenvector_seed(self):
-        """Exit status 3 with an advice that applies, not a TypeError after
-        the outputs, whatever the unused ``max_iter`` entry is."""
+        """Exit status 3 with an advice that applies, not an error after the
+        outputs, whatever the unused ``max_iter`` entry is."""
         ci = os.path.join(self.tmp_path, "ci.dat")
         _write_w90(ci, 1, _nn_entries(0.5))
-        for n, max_iter in enumerate(("0", "50", 50, 10**310)):
+        for n, max_iter in enumerate((0, 50, 10**310)):
             with self.subTest(max_iter=max_iter):
                 d = os.path.join(self.tmp_path, "cmd_{}".format(n))
                 inp = _base_input(d, coulomb_inter=ci, solver_mode="iteration",
@@ -2188,7 +2188,7 @@ class TestIterationModeLambdaProvenance(_ApproxTestCase):
                     sc.main()
                 self.assertEqual(cm.exception.code, sc.EXIT_EIGEN_NOT_CONVERGED)
                 self.assertIn("solver_mode = \"eigenvalue\"", log.output[-1])
-                self.assertEqual("another init_gap" in log.output[-1], max_iter != "0")
+                self.assertEqual("another init_gap" in log.output[-1], max_iter != 0)
                 self.assertTrue(os.path.exists(os.path.join(d, "eigenvalue.dat")))
 
     def test_both_mode_gap_when_the_analysis_fails(self):

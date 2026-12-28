@@ -1097,7 +1097,9 @@ that has no effect under the current settings.
     - ``[`` *min*, *max* (, *step*) ``]`` : every *step* index from *min* to *max*. If *step* is omitted, it is assumed to be 1.
     - all : all indices
     - center : the zero frequency only (index ``Nmat/2``)
-    - none : nothing will be calculated.
+    - none : no frequency is kept. The run finishes, and the stored ``chi0q`` and ``chiq`` hold no frequency.
+
+  An index outside ``0`` to ``Nmat-1``, or a range that selects no index, is an error.
 
   When the susceptibility matrix :math:`\chi(\vec{q})` or the irreducible susceptibility matrix :math:`\chi_0(\vec{q})` are stored to files, the values at the specified frequencies are exported.
 

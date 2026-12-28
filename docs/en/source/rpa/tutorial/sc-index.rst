@@ -318,8 +318,8 @@ parameters:
   ``"p_y"``/``"p_z"`` for the triplet channel, and ``"d_y2z2"`` — which has
   opposite-sign anti-nodes at :math:`(\pi,0)` and :math:`(0,\pi)`, unlike the
   nodal ``"d_yz"`` that vanishes there — for the in-plane :math:`d`-wave.
-- ``max_iter``: Maximum number of self-consistent iterations (default
-  ``1000``). A power iteration that reaches it without converging reports no
+- ``max_iter``: Maximum number of self-consistent iterations, an integer
+  (default ``1000``). A power iteration that reaches it without converging reports no
   eigenvalue (``NaN`` with ``eigen_converged = false``, see
   :ref:`sc_eigen_convergence`). The shifted iteration (the default
   ``spectral_shift = "auto"``) converges more slowly when the leading
