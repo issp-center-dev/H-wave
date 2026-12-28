@@ -109,6 +109,19 @@ def _cond_str(mat):
     return "{:.3e}".format(cond) if np.isfinite(cond) else "unavailable"
 
 
+def positive_number(value, name, below=np.inf):
+    """``value`` as a float with ``0 < value < below``; refused by ``name``."""
+    try:
+        number = np.nan if isinstance(value, (bool, np.bool_)) else float(value)
+    except (TypeError, ValueError, OverflowError):
+        number = np.nan
+    if not 0.0 < number < below:
+        raise ValueError("{} = {!r} must be a finite number larger than 0{}."
+                         .format(name, value, "" if below == np.inf
+                                 else " and smaller than {:g}".format(below)))
+    return number
+
+
 def auto_wmax(eigenvalues, mu, interaction_scale, *, factor=3.0,
               param_hint="[mode.param] ir_wmax"):
     """Heuristic default for the IR real-frequency cutoff ``ir_wmax`` shared
@@ -251,7 +264,8 @@ class IRAxis:
         except ImportError:
             raise ImportError(
                 "matsubara_basis='ir' requires the optional 'sparse-ir' "
-                "package; install it with 'pip install sparse-ir' "
+                "package; install it with 'pip install -U "
+                "\"sparse-ir>=2.1.5\"' "
                 "(https://sparse-ir.readthedocs.io).")
         if statistics not in ("F", "B"):
             raise ValueError("statistics must be 'F' or 'B', got {!r}"
@@ -810,15 +824,19 @@ class IRAxis:
         return self._basis.uhat(freq_n)
 
     def _uhat_tail_ok(self, start):
-        """Whether ``uhat_1`` and ``uhat_2`` go on decaying past ``start``:
-        doubling the frequency gives 1/2 (one of them) and 1/4 (the other),
-        against about 100 and 0.003 of a faulty sparse-ir."""
+        """Whether ``uhat_1`` and ``uhat_2`` go on decaying past ``start``, one
+        as ``1/n`` and the other as ``1/n^2`` (which one depends on the
+        statistics). Across ``start`` a faulty sparse-ir is off by factors of
+        about 100; when ``start`` is so small that both frequencies lie beyond
+        it, one of the two powers is wrong."""
         odd = 1 if self.statistics == "F" else 0
         n = 2 * max(1, int(0.375 * start))
+        n1, n2 = n + odd, 2 * n + odd
         values = np.abs(np.asarray(
-            self._basis.uhat(np.array([n + odd, 2 * n + odd]))))[1:3]
+            self._basis.uhat(np.array([n1, n2]))).reshape(self.L, 2))[1:3]
         ratio = values[:, 1] / values[:, 0]
-        return bool(np.all((ratio > 0.1) & (ratio < 1.0)))
+        power = np.array([1 + odd, 2 - odd])[:len(ratio)]
+        return bool(np.all(np.abs(ratio * (n2 / n1) ** power - 1.0) < 0.2))
 
     # -- uniform-grid (centered H-wave) interface ----------------------------
 
@@ -826,6 +844,11 @@ class IRAxis:
         if self.statistics == "F":
             return 2 * np.arange(nmat, dtype=np.int64) + 1 - nmat
         return 2 * np.arange(nmat, dtype=np.int64) - nmat
+
+    def check_uniform_grid(self, nmat):
+        """Refuse now a uniform grid that ``uniform_matrices(nmat)`` would
+        refuse for its high frequencies, before a long solve is spent."""
+        self._uhat(self._uniform_n(nmat)[:1])
 
     def uniform_matrices(self, nmat, with_constant=False):
         """(fit, eval) matrices for the centered uniform H-wave grid:

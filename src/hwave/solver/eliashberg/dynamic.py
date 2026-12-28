@@ -2227,29 +2227,17 @@ def _ir_auto_wmax(hr, inter_k, norb, beta, mu=None, filling=None):
     return auto_wmax(evals, mu, u, param_hint="[eliashberg] ir_wmax")
 
 
-def _ir_number(value, name, below=np.inf):
-    """``value`` as a float with ``0 < value < below``; refused by name."""
-    try:
-        number = np.nan if isinstance(value, (bool, np.bool_)) else float(value)
-    except (TypeError, ValueError):
-        number = np.nan
-    if not 0.0 < number < below:
-        raise ValueError("[eliashberg] {} = {!r} must be a finite number larger than 0{}."
-                         .format(name, value, "" if below == np.inf
-                                 else " and smaller than {:g}".format(below)))
-    return number
-
-
 def _ir_axes_for_run(eli_param, beta, hr, inter_k, norb, mu=None, filling=None):
     """Build the fermionic/bosonic IR axes for a dynamic-Eliashberg run."""
-    from hwave.solver.ir_axis import IRAxis
-    eps = _ir_number(eli_param.get("ir_tol", 1.0e-8), "ir_tol", below=1.0)
+    from hwave.solver.ir_axis import IRAxis, positive_number
+    eps = positive_number(eli_param.get("ir_tol", 1.0e-8),
+                          "[eliashberg] ir_tol", below=1.0)
     wmax = eli_param.get("ir_wmax")
     if wmax is None:
         wmax = _ir_auto_wmax(hr, inter_k, norb, beta, mu=mu, filling=filling)
         logger.info("IR: auto ir_wmax = %.6g (override with [eliashberg] "
                     "ir_wmax)", wmax)
-    wmax = _ir_number(wmax, "ir_wmax")
+    wmax = positive_number(wmax, "[eliashberg] ir_wmax")
     axF = IRAxis(beta=beta, wmax=wmax, eps=eps, statistics="F")
     axB = IRAxis(beta=beta, wmax=wmax, eps=eps, statistics="B")
     logger.info("IR: Lambda=%.3g eps=%.1e -> L_F=%d (nodes %d), L_B=%d "
@@ -2349,7 +2337,7 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
                 "an ill-conditioned fit on a static-dominated susceptibility, "
                 "and dropping the constant gives an unusable result (issue "
                 "#57). Lower [eliashberg] ir_wmax (Lambda = beta*wmax may be "
-                "far too large), increase [mode.param] Nmat in the FLEX run, or "
+                "far too large), increase the [mode.param] Nmat of the input, or "
                 "set [eliashberg] ir_keep_static_chi = true to retain the "
                 "static component.".format(label, const_max, scale))
         # Warn regardless of keep_constant/escape-hatch: a large constant is a
@@ -2361,15 +2349,16 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
                 "(%.3e) is unusually large (>5%% of the data scale %.3e). The "
                 "O(beta/Nmat) discretization constant should be small; a large "
                 "value may indicate an unexpected constant in the input data -- "
-                "check the FLEX output / increase [mode.param] Nmat in the FLEX "
-                "run.%s", label, const_max, scale,
+                "check the input / increase the [mode.param] Nmat it was "
+                "computed with.%s", label, const_max, scale,
                 " (retained via ir_keep_static_chi)"
                 if (keep_constant or return_constant) else "")
     if resid > 1.0e3 * ax.eps * scale:
         logger.warning(
-            "IR fit residual for %s is large (rel %.3e > 1e3*ir_tol); the "
-            "object may exceed the basis bandwidth -- raise ir_wmax or "
-            "tighten ir_tol.", label, resid / scale)
+            "IR fit residual for %s is large (rel %.3e > 1e3*ir_tol): the "
+            "input on the uniform grid carries the error of its finite Nmat "
+            "(increase [mode.param] Nmat), or it exceeds the basis bandwidth "
+            "(raise ir_wmax).", label, resid / scale)
     nodes = out.reshape(arr.shape[:-1] + (ax.n_freq,))
     if return_constant:
         return nodes, const_out.reshape(arr.shape[:-1])

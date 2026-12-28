@@ -325,3 +325,31 @@ def test_wrong_tail_of_the_basis_functions_is_refused(odd_l, monkeypatch):
                  lambda: ax.eval_to_freq_points(np.ones(ax.L), np.array([999]))):
         with pytest.raises(ValueError, match="lower Nmat, or raise ir_wmax"):
             call()
+
+
+@pytest.mark.parametrize("statistics", ["F", "B"])
+@pytest.mark.parametrize("beta_wmax", [0.02, 0.05, 0.1, 1.0, 100.0])
+def test_tail_check_on_both_sides_of_the_start(statistics, beta_wmax):
+    """The two powers of 1/n are told apart, and a wrong one is noticed even
+    when the start is so small that both probed frequencies lie beyond it."""
+    from hwave.solver.ir_axis import IRAxis, UHAT_TAIL_START
+
+    odd = 1 if statistics == "F" else 0
+
+    class Basis:
+        def __init__(self, powers):
+            self.powers = np.array(powers)
+
+        def uhat(self, n):
+            return 1.0 / np.asarray(n, float) ** self.powers[:, None]
+
+    ax = object.__new__(IRAxis)
+    ax.statistics = statistics
+    start = UHAT_TAIL_START * beta_wmax
+    right = [2 - odd, 1 + odd, 2 - odd, 1 + odd]
+    for L in (1, 2, 3, 4):
+        ax.L, ax._basis = L, Basis(right[:L])
+        assert ax._uhat_tail_ok(start)
+        if L > 1:
+            ax._basis = Basis((right[1:] + right[:1])[:L])
+            assert not ax._uhat_tail_ok(start)

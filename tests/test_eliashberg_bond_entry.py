@@ -594,6 +594,15 @@ class TestPairingControls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 PairingControls.from_param(bad, pairing_types=("singlet",))
 
+    def test_bad_ir_numbers_are_refused_by_name(self):
+        from hwave.solver.eliashberg.bond_io import PairingControls
+        for key, value in (("ir_tol", 1.0), ("ir_wmax", 0), ("ir_wmax", True),
+                           ("ir_wmax", float("nan")), ("ir_wmax", "auto")):
+            with self.subTest(key=key, value=value):
+                with self.assertRaisesRegex(ValueError, r"\[eliashberg\] " + key):
+                    PairingControls.from_param({"matsubara_basis": "ir", key: value},
+                                               pairing_types=("singlet",))
+
 
 class TestParityLeakageTolerance(unittest.TestCase):
     """The configurable refusal threshold of the parity probe (spec 4.4).
