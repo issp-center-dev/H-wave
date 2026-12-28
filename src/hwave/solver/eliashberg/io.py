@@ -2860,6 +2860,8 @@ def _load_flex_susceptibilities(input_dict, norb, Nx, Ny, Nz,
             chi_c_raw = _embed_pair_block(chi_c_raw, pair_space, chi_c_path)
         chis = _expand_flex_chi(chi_s_raw, norb, Nx, Ny, Nz, chi_convention)[0]
         chic = _expand_flex_chi(chi_c_raw, norb, Nx, Ny, Nz, chi_convention)[0]
+    # views of every stored frequency: freed before the Green function is read
+    del chi_s_raw, chi_c_raw
 
     green_dressed = _load_flex_green(input_dict, norb, Nx, Ny, Nz,
                                      interactions=interactions)

@@ -148,6 +148,29 @@ def test_vertex_stays_on_the_pairs(two_site, monkeypatch, eli, solver_mode,  # n
         _assert_same(a, b)
 
 
+def test_archive_arrays_are_freed_before_the_green_function(two_site, monkeypatch):  # noqa: F811
+    """Only the static block of the susceptibilities is held while the Green
+    function archive is read."""
+    d, files, compact, _ = two_site
+    refs, alive = [], []
+    read, load = io._read_flex_chi_raw, io._load_flex_green
+
+    def reading(*a, **k):
+        out = read(*a, **k)
+        # the arrays that own the memory: a slice keeps those alive
+        refs.extend(weakref.ref(x if x.base is None else x.base) for x in out[:2])
+        return out
+
+    def loading(*a, **k):
+        alive.append(sum(r() is not None for r in refs))
+        return load(*a, **k)
+
+    monkeypatch.setattr(io, "_read_flex_chi_raw", reading)
+    monkeypatch.setattr(io, "_load_flex_green", loading)
+    sc.calc_eliashberg(_sc_input(d, files, compact, STATIC))
+    assert len(refs) == 2 and alive == [0]
+
+
 def test_load_never_builds_the_full_layout(two_site, monkeypatch):  # noqa: F811
     """Neither archive reader places a block into the full layout."""
     d, files, compact, _ = two_site
