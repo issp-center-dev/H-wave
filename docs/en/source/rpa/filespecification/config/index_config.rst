@@ -1095,9 +1095,9 @@ that has no effect under the current settings.
 
     - *an integer value* : a single index value.
     - ``[`` *index* ``]`` : the same as the integer.
-    - ``[`` *min*, *max* (, *step*) ``]`` : every *step* index from *min* to *max*, both included. If *step* is
-      omitted, it is assumed to be 1. With a negative *step* the first entry is the larger one, and the
-      frequencies are stored in descending order.
+    - ``[`` *min*, *max* (, *step*) ``]`` : every *step* index from *min* to *max*. *max* is included if the
+      steps reach it. If *step* is omitted, it is assumed to be 1. With a negative *step* the range runs
+      downwards from the first entry, and the frequencies are stored in descending order.
     - ``all`` : all indices
     - ``center`` : the zero frequency only (index ``Nmat/2``)
     - ``none`` : no frequency is kept. The run finishes, and the stored ``chi0q`` and ``chiq`` hold no frequency.
@@ -1120,8 +1120,8 @@ that has no effect under the current settings.
   This parameter does not act on a ``chi0q`` read from ``chi0q_init``: the
   frequencies stored in that file are used.
 
-  FLEX ignores this parameter, with a warning if it selects fewer than all
-  frequencies.
+  FLEX ignores this parameter, with a warning unless it selects all
+  frequencies in ascending order.
 
 
 - ``coeff_extern``

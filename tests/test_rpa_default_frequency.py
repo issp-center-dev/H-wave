@@ -139,9 +139,11 @@ class TestDefaultFrequency(unittest.TestCase):
             np.testing.assert_array_equal(z["freq_index"], np.arange(NMAT))
         self.assertEqual(self._count(logs, _IGNORED, "WARNING"), 0)
         self.assertEqual(self._count(logs, _UNSET, "INFO"), 0)
-        _, chi0q, _, logs = self._run("center", "FLEX", matsubara_frequency="center")
-        np.testing.assert_array_equal(chi0q["freq_index"], np.arange(NMAT))
-        self.assertEqual(self._count(logs, _IGNORED, "WARNING"), 1)
+        for name, value in (("center", "center"), ("down", [NMAT - 1, 0, -1])):
+            with self.subTest(value=value):
+                _, chi0q, _, logs = self._run(name, "FLEX", matsubara_frequency=value)
+                np.testing.assert_array_equal(chi0q["freq_index"], np.arange(NMAT))
+                self.assertEqual(self._count(logs, _IGNORED, "WARNING"), 1)
 
     def test_none_stores_no_frequency(self):
         """The run finishes, and the readers see an archive without frequencies."""

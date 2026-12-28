@@ -2756,7 +2756,7 @@ class RPA:
                 fi_eff = eff.get("freq_index")
                 green_info["chi0q_freq_meta"] = {
                     "freq_index": (None if fi_eff is None
-                                   else np.asarray(fi_eff, dtype=int)),
+                                   else np.array(fi_eff, dtype=int)),
                     "nmat": eff.get("nmat"),
                     "coeff_tail": eff.get("coeff_tail"),
                     "tail_endpoint": eff.get("tail_endpoint"),
