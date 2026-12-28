@@ -47,12 +47,13 @@ def _ir_keep_static_requested(eli_param):
     """Whether ``[eliashberg] ir_keep_static_chi`` requests retaining the
     IR-compression static (frequency-independent) susceptibility component.
 
-    Like ``_gpu_requested``, delegates to ``backend.as_bool`` so a programmatic
-    dict config with a string ``"false"``/``"off"``/``"0"`` is not read as True
-    by plain ``bool("false")`` -- which would silently retain the static
-    component and change the numerical path. TOML booleans are unaffected.
+    It changes the numerical path, so an unrecognized value is refused
+    (``backend.strict_bool``) instead of being read as False. An empty string
+    is the default.
     """
-    return backend.as_bool(eli_param.get("ir_keep_static_chi", False))
+    value = eli_param.get("ir_keep_static_chi", False)
+    return value != "" and backend.strict_bool(
+        value, "[eliashberg] ir_keep_static_chi")
 
 
 # ---------------------------------------------------------------------------
@@ -240,7 +241,7 @@ def _foreign_channel_weight(vec, gap_shape, pairing_type, ir_axis=None,
     """
     gap = np.asarray(vec).reshape(gap_shape)
     if ir_axis is not None:
-        gap = ir_axis.eval_to_uniform(ir_axis.fit_from_freq(gap), nmat)
+        gap = ir_axis.nodes_to_uniform_with_constant(gap, nmat)
     if _is_parity_dynamic(gap, pairing_type):
         return None
     return gap_sector_weights(gap)["even_k_even_w" if pairing_type == "singlet"
@@ -408,7 +409,7 @@ def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
         if ir_axis is not None:
             # The sampled IR nodes are nonuniform. Classify on the same
             # grid as the archived gap_sector_weights, one state at a time.
-            gap = ir_axis.eval_to_uniform(ir_axis.fit_from_freq(gap), nmat)
+            gap = ir_axis.nodes_to_uniform_with_constant(gap, nmat)
         return _is_parity_dynamic(gap, pairing_type)
 
     match = np.array([matches(i) for i in range(len(vals))], dtype=bool)
@@ -965,6 +966,8 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
         # 3 x 16 c L_F for a fermionic pair (measured, tracemalloc).
         mat_B = 16 * c * (4 * LB + 1)
         mat_F = 32 * c * LF
+        # the densified gap's own matrix (nodes_to_uniform_with_constant)
+        mat_gap = 16 * c * nF
         build_F = 3 * 16 * c * LF
         build = max(int(4.5 * 16 * c * LB), build_F)
         if ir_file_nodes is None:       # uniform archives are fitted first
@@ -973,7 +976,7 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
                                   + T(nB) + mat_B + mat_F + build)
             resident = mat_B + mat_F    # from the fit on, to the end
             seed_mats = 0
-            out_extra = 6 * g(c)
+            out_extra = 6 * g(c) + mat_gap
             late = 0
         else:                           # stored nodes refit onto the run's
             fB, fF = (int(x) for x in ir_file_nodes)
@@ -990,7 +993,10 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
             # fermionic pair; the output builds it before the densified gap
             # exists, and a seeded run holds it from the seed on
             seed_mats = mat_F + build_F
-            out_extra = (6 * g(c) if seed else max(6 * g(c), build_F)) + mat_F
+            out_extra = 6 * g(c) + mat_gap
+            if not seed:
+                out_extra = max(out_extra, build_F)
+            out_extra += mat_F
             late = mat_F if seed else 0
         # the IR kernel runs on n_tau points: its workspace in n_F vectors
         W = int(np.ceil(_KERNEL_WORK_VECS * nt / max(nF, 1))) + 2
@@ -2221,16 +2227,29 @@ def _ir_auto_wmax(hr, inter_k, norb, beta, mu=None, filling=None):
     return auto_wmax(evals, mu, u, param_hint="[eliashberg] ir_wmax")
 
 
+def _ir_number(value, name, below=np.inf):
+    """``value`` as a float with ``0 < value < below``; refused by name."""
+    try:
+        number = np.nan if isinstance(value, (bool, np.bool_)) else float(value)
+    except (TypeError, ValueError):
+        number = np.nan
+    if not 0.0 < number < below:
+        raise ValueError("[eliashberg] {} = {!r} must be a finite number larger than 0{}."
+                         .format(name, value, "" if below == np.inf
+                                 else " and smaller than {:g}".format(below)))
+    return number
+
+
 def _ir_axes_for_run(eli_param, beta, hr, inter_k, norb, mu=None, filling=None):
     """Build the fermionic/bosonic IR axes for a dynamic-Eliashberg run."""
     from hwave.solver.ir_axis import IRAxis
-    eps = float(eli_param.get("ir_tol", 1.0e-8))
+    eps = _ir_number(eli_param.get("ir_tol", 1.0e-8), "ir_tol", below=1.0)
     wmax = eli_param.get("ir_wmax")
     if wmax is None:
         wmax = _ir_auto_wmax(hr, inter_k, norb, beta, mu=mu, filling=filling)
         logger.info("IR: auto ir_wmax = %.6g (override with [eliashberg] "
                     "ir_wmax)", wmax)
-    wmax = float(wmax)
+    wmax = _ir_number(wmax, "ir_wmax")
     axF = IRAxis(beta=beta, wmax=wmax, eps=eps, statistics="F")
     axB = IRAxis(beta=beta, wmax=wmax, eps=eps, statistics="B")
     logger.info("IR: Lambda=%.3g eps=%.1e -> L_F=%d (nodes %d), L_B=%d "
@@ -3266,10 +3285,10 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # Densify the node-resolved gap back to the run's uniform grid so
         # the output format/metadata is IDENTICAL to the uniform path (the
         # gauge was fixed on nodes; re-fix after densification so the pivot
-        # convention refers to the written array). The npz records the IR
-        # provenance (design Sec. 3.2).
-        gap_w = _fix_gauge(axF.eval_to_uniform(
-            axF.fit_from_freq(gap_w), nmat))
+        # convention refers to the written array). The bare vertex gives the
+        # gap a frequency-independent part, which needs its own term. The npz
+        # records the IR provenance (design Sec. 3.2).
+        gap_w = _fix_gauge(axF.nodes_to_uniform_with_constant(gap_w, nmat))
     sector_weights = gap_sector_weights(gap_w)
     channel_label = ("even_k_even_w" if pairing_type == "singlet"
                      else "odd_k_even_w")

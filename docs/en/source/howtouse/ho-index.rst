@@ -26,8 +26,8 @@ Basic usage
   - sparse-ir module (optional; only for the IR-basis Matsubara axis of the
     dynamic Eliashberg solver, ``[eliashberg] matsubara_basis = "ir"``, and
     of the FLEX solver, ``[mode.param] matsubara_basis = "ir"``.
-    Requires sparse-ir 2.0 or later. Install with ``pip install "hwave[ir]"``
-    (or ``pip install "sparse-ir>=2"``); without it, ``"ir"`` is a
+    Requires sparse-ir 2.1.5 or later. Install with ``pip install "hwave[ir]"``
+    (or ``pip install "sparse-ir>=2.1.5"``); without it, ``"ir"`` is a
     fail-fast error with this install hint.)
   - h5netcdf, h5py, xarray and pandas modules (optional; only for the
     NetCDF output of ``hwave.results.export`` and ``export_scan``,

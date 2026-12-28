@@ -32,7 +32,7 @@ NMAT = 128
 LX = LY = 4
 
 
-def _run_flex_to(outdir, gpu=False, nmat=NMAT):
+def _run_flex_to(outdir, gpu=False, nmat=NMAT, inputs='tests/rpa/input'):
     """Run the small 1-orbital Hubbard FLEX and write full-grid npz outputs."""
     import hwave.qlmsio.read_input_k as read_input_k
     import hwave.solver.flex as solver_flex
@@ -41,8 +41,8 @@ def _run_flex_to(outdir, gpu=False, nmat=NMAT):
         'SubShape': [1, 1, 1], 'Nmat': nmat,
         'IterationMax': 30, 'Mix': 0.3, 'EPS': 8, 'gpu': gpu},
         'calc_scheme': 'reduced'}
-    info_input = {'path_to_input': 'tests/rpa/input', 'interaction': {
-        'path_to_input': 'tests/rpa/input', 'Geometry': 'geom.dat',
+    info_input = {'path_to_input': inputs, 'interaction': {
+        'path_to_input': inputs, 'Geometry': 'geom.dat',
         'Transfer': 'transfer.dat', 'CoulombIntra': 'coulombintra.dat'}}
     rio = read_input_k.QLMSkInput(info_input)
     ham = rio.get_param("ham")
@@ -56,7 +56,7 @@ def _run_flex_to(outdir, gpu=False, nmat=NMAT):
     return gi
 
 
-def _eliashberg_input(outdir, extra=None):
+def _eliashberg_input(outdir, extra=None, inputs="tests/rpa/input"):
     # ARPACK: the dominant eigenvalue of this repulsive kernel is negative,
     # so an unshifted power iteration never converges (it used to report the
     # two-cycle artefact |lambda_-| (1 - alpha)/(1 + alpha) ~ 0.395 here)
@@ -69,7 +69,7 @@ def _eliashberg_input(outdir, extra=None):
                            "SubShape": [1, 1, 1], "Nmat": NMAT,
                            "filling": 0.5}},
         "file": {"input": {"interaction": {
-                    "path_to_input": "tests/rpa/input",
+                    "path_to_input": inputs,
                     "Geometry": "geom.dat", "Transfer": "transfer.dat",
                     "CoulombIntra": "coulombintra.dat"}},
                  "output": {"path_to_output": outdir}},
@@ -236,6 +236,47 @@ def test_solve_dynamic_ir_matches_uniform_lambda(flex_outdir, tmp_path):
     assert diff_512 < 5e-3 * abs(lam_u5)
     assert diff_512 < 0.5 * diff_128, (
         "no Nmat convergence: {} vs {}".format(diff_512, diff_128))
+
+
+def test_ir_gap_with_a_frequency_independent_part(tmp_path):
+    """An attractive U gives an s-wave gap whose bare-vertex part does not
+    decay with frequency. The written IR gap must follow the uniform one on the
+    whole grid; the plain basis expansion was off by 40 % in the norm."""
+    import shutil
+    from hwave.solver.eliashberg import dynamic as ed
+    inputs = tmp_path / "input"
+    inputs.mkdir()
+    for name in ("geom.dat", "transfer.dat", "coulombintra.dat"):
+        shutil.copy(os.path.join("tests/rpa/input", name), inputs)
+    path = inputs / "coulombintra.dat"
+    text = path.read_text()
+    assert text.count("4.000000000000") == 1
+    path.write_text(text.replace("4.000000000000", "-1.500000000000"))
+    out = str(tmp_path / "flex")
+    _run_flex_to(out, inputs=str(inputs))
+    gaps = []
+    for extra in ({}, {"matsubara_basis": "ir"}):
+        ed.solve_dynamic(_eliashberg_input(out, extra=extra, inputs=str(inputs)))
+        with np.load(os.path.join(out, "gap_dynamic.npz")) as d:
+            gaps.append(d["gap"])
+    uniform, ir = gaps
+    # the constant part is there
+    assert np.abs(uniform[..., 0]).max() > 0.5 * np.abs(uniform).max()
+    ir = ir * np.vdot(ir, uniform) / np.vdot(ir, ir)
+    # measured 2.2e-3
+    assert np.linalg.norm(ir - uniform) < 1e-2 * np.linalg.norm(uniform)
+
+
+@pytest.mark.parametrize("key, value", [
+    ("ir_tol", 0), ("ir_tol", 1.0), ("ir_tol", float("nan")), ("ir_tol", "abc"),
+    ("ir_tol", True), ("ir_wmax", 0.0), ("ir_wmax", -3.0),
+    ("ir_wmax", float("inf")), ("ir_wmax", [5.0]),
+    ("ir_keep_static_chi", "maybe")])
+def test_solve_dynamic_ir_refuses_bad_settings_by_name(flex_outdir, key, value):
+    from hwave.solver.eliashberg import dynamic as ed
+    with pytest.raises(ValueError, match=r"\[eliashberg\] " + key):
+        ed.solve_dynamic(_eliashberg_input(
+            flex_outdir, extra={"matsubara_basis": "ir", key: value}))
 
 
 def test_solve_dynamic_ir_requires_sparse_ir(flex_outdir, monkeypatch):

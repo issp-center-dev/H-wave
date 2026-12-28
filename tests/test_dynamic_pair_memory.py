@@ -151,5 +151,7 @@ def test_ir_uses_pair_axes_for_chi_and_full_gap_for_seed_and_output(native):
                               + (48 * c * nF if native else 0) + small)
     assert stages["transform"] == ((2 * nB + 3 * nt) * v + 4 * nF * g
                                    + cached + small)
-    # Two Green functions, two node gaps, three listed vectors twice.
-    assert stages["output"] == nt * v + (10 * nF + 6 * c) * g + cached + small
+    # Two Green functions, two node gaps, three listed vectors twice, and
+    # the matrix that expands the gap.
+    assert stages["output"] == (nt * v + (10 * nF + 6 * c) * g + 16 * c * nF
+                                + cached + small)
