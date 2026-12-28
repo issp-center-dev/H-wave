@@ -3659,8 +3659,13 @@ The interaction digests (``fp_interaction``, ``fp_topology``) are those of
 this run's input. The scalar members also appear as ``# key = value`` lines
 in ``eigenvalue.dat``. Accepted limitations: the sigma archive is bound to
 the Green function only through its ``fp_green``; a producer must close its
-density to :math:`10^{-8}\max(1,|t|)` electrons per cell (FLEX's closure
-check at :math:`10^{-10}` and the RPA μ search both do).
+density to :math:`10^{-8}\max(1,|t|)` electrons per cell. The μ searches of
+RPA and FLEX normally do. FLEX itself accepts a search residual up to
+:math:`10^{-6}` in the same measure, which can remain where the density is
+very steep in μ; its chi0q and chiq record the residual of the last map, so
+they can be refused although ``green.npz`` closes. Running FLEX to
+convergence, or with a different ``IterationMax`` or ``Mix``, moves the last
+map away from such a point.
 
 **Troubleshooting.** Every refusal is one line naming the file and the
 producer:

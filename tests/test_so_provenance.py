@@ -527,6 +527,27 @@ class TestProducersWrite(_Dir):
             self.assertIn("fp_green", out[k])
             self.assertNotIn("fp_green_map", out[k])
 
+    def test_flex_so_second_solve_without_a_map(self):
+        """A solver object solved again with no map does not keep the
+        digest and the state of the previous solve's last map."""
+        from hwave.solver.flex import FLEX
+        real, seen = FLEX.solve, []
+
+        def solve_twice(self_, *a, **kw):
+            real(self_, *a, **kw)
+            seen.append((self_._so_fp_green_map, self_._so_state_map))
+            self_.max_iter = 0
+            real(self_, *a, **kw)
+            seen.append((self_._so_fp_green_map, self_._so_state_map))
+
+        param = dict(Z._F1_PARAM, IterationMax=1, coeff_extern=1.0)
+        with mock.patch.object(FLEX, "solve", solve_twice):
+            out = _run(dict(self.inp_soc, param=param), "FLEX", {"green": "green.npz"},
+                       {"calc_scheme": "general"})
+        self.assertNotIn(None, seen[0])
+        self.assertEqual(seen[1], (None, None))
+        self.assertNotIn("fp_green_map", out["green"])
+
     def test_flex_so_fixed_mu(self):
         inp = self.inp_soc
         param = dict(Z._F1_PARAM, IterationMax=2, coeff_extern=1.0, mu=0.1)
@@ -972,6 +993,22 @@ class TestConsumerChecks(_Dir):
         old = _sc("flex", self.inp_soc).npz
         for k in ("eigenvalues", "fp_green", "state_mu", "state_density"):
             np.testing.assert_array_equal(old[k], new[k])
+
+    def test_chi_of_an_unclosed_last_map_refused(self):
+        """chi0q / chiq of a last map off its filling are refused by their
+        own recorded residual, although green.npz closes."""
+        for mode, name in (("flex", "chiq"), ("flex", "chi0q"), ("load", "chi0q")):
+            with self.subTest(mode=mode, archive=name):
+                out = _flex_for_sc(self.inp_soc)
+                with np.load(out[name]) as z:
+                    t = float(z["state_target"])
+                n = t + 5e-7
+                _resave(out[name], state_density=np.float64(n),
+                        state_mu_tol=np.float64(abs(n - t)))
+                with self.assertRaises(fp.SOArchiveError) as cm:
+                    _sc(mode, self.inp_soc, src=out["dir"])
+                self.assertEqual(cm.exception.check, "residual")
+                self.assertIn(name + ".npz' cannot be reused", str(cm.exception))
 
     def test_malformed_map_digest_refused(self):
         out = _flex_for_sc(self.inp_soc)
