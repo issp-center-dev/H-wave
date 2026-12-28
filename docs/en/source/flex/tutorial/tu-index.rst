@@ -4744,11 +4744,13 @@ Tips
   bit-for-bit agreement with earlier releases) sets the threads of the
   spatial FFTs; for a large run set it to the number of cores given to the
   job. The environment variable ``HWAVE_RPA_THREADS`` sets the threads of
-  the RPA solve of the spin and charge channels (default: the number of
+  the RPA solve of the spin and charge channels, of the transforms between
+  Matsubara frequency and imaginary time, and of the effective interaction
+  and the eigenvalues of the general scheme (default: the number of
   cores, at most 4; capped below the thread limit of OpenBLAS; used only
-  for large problems). Leaving it unset is usually enough: the solve is
-  limited by memory bandwidth, and in our measurements it stopped getting
-  faster at about four threads. ``OMP_NUM_THREADS`` and
+  for large problems). Leaving it unset is usually enough: several of these
+  steps are limited by memory bandwidth, and in our measurements most of
+  the gain was reached at four threads. The results do not depend on it. ``OMP_NUM_THREADS`` and
   ``OPENBLAS_NUM_THREADS`` set neither of the two; H-wave pins the BLAS to
   one thread around its batched small-matrix solves, so there is no need to
   set ``OPENBLAS_NUM_THREADS=1`` yourself. FLEX logs the settings at the

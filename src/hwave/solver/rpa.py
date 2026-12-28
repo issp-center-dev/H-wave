@@ -1622,7 +1622,10 @@ def _case_insensitive_file_input(info_inputfile, keys):
 def rpa_solve_workers():
     """Worker threads of the frequency-chunked RPA channel solve (an upper
     bound: ``_solve_rpa`` also uses at most ``nmat // 4`` and runs the pool
-    only for ``ndx >= 16`` and ``nmat * nvol * ndx**2 >= 10**6``).
+    only for ``ndx >= 16`` and ``nmat * nvol * ndx**2 >= 10**6``), of the
+    large Matsubara <-> imaginary-time transforms (:mod:`.matsubara`), and of
+    FLEX's general effective interaction and stacked eigenvalues. None of
+    them changes the result by a bit.
 
     ``HWAVE_RPA_THREADS`` unset, empty or 0: ``min(cpu_count, 4)`` (the solve
     streams a few GB per call and stops scaling at about four threads on a

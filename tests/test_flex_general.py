@@ -17,6 +17,7 @@ import contextlib
 import logging
 import os
 import unittest
+from unittest import mock
 import numpy as np
 
 
@@ -759,6 +760,44 @@ class TestVeffGeneral(unittest.TestCase):
         V = flex._calc_veff_general(chi0, chi_s, chi_c, Us, Uc,
                                     factors=flex._second_order_factors)
         self.assertEqual(V.shape, (flex.nmat, flex.lattice.nvol, 4, 4))
+
+    def test_threads_and_batches_give_the_same_values(self):
+        """The host assembly splits the frequencies over worker threads and
+        small batches (issue #391); neither changes a bit, and the scratch of
+        all the workers stays within nmat // 8 frequencies."""
+        import hwave.solver.flex as flex_mod
+        from hwave.solver import threaded as tl
+        if not tl.available():
+            self.skipTest("threadpoolctl is not installed")
+        flex = _make_general_flex(norb=2)
+        rng = np.random.default_rng(391)
+        nmat, nvol = 40, flex.lattice.nvol
+        shape = (nmat, nvol, 2, 2, 2, 2)
+        chi0, chi_s, chi_c = (rng.standard_normal(shape) + 1j * rng.standard_normal(shape)
+                              for _ in range(3))
+        Us, Uc = (rng.standard_normal((nvol, 4, 4)) + 0j for _ in range(2))
+        workers = []
+        run_slices = tl.run_slices
+
+        def spy(n, work, **kw):
+            workers.append(kw["workers"])
+            return run_slices(n, work, **kw)
+
+        def veff(threads, batch_bytes):
+            with mock.patch.dict(os.environ, {"HWAVE_RPA_THREADS": str(threads)}), \
+                    mock.patch.object(flex_mod, "_VEFF_BATCH_BYTES", batch_bytes), \
+                    mock.patch.object(tl, "_MIN_ROWS", 1), \
+                    mock.patch.object(tl, "run_slices", side_effect=spy):
+                return flex._calc_veff_general(chi0, chi_s, chi_c, Us, Uc,
+                                               factors=flex._second_order_factors)
+
+        one = 16 * nvol * 16                    # one frequency per batch
+        ref = veff(1, 2 ** 40)
+        for threads, batch_bytes in ((1, one), (3, one), (3, 2 * one), (16, one), (3, 2 ** 40)):
+            with self.subTest(threads=threads, batch_bytes=batch_bytes):
+                np.testing.assert_array_equal(veff(threads, batch_bytes), ref)
+        # nmat // 8 = 5 frequencies of scratch: 5, 5 // 2 and 1 workers at most
+        self.assertEqual(workers, [1, 1, 3, 2, 5, 1])
 
     def test_values_two_orbital_vs_elementwise(self):
         """The ring from third order on, in the conserving pair orientation

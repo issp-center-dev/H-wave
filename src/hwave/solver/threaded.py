@@ -333,6 +333,39 @@ def _batch_axis(shape, workers):
     return max(range(len(lead)), key=lambda ax: lead[ax])
 
 
+def run_slices(n, work, *, stack=1, workers=None, min_rows=None, split=1):
+    """Call ``work(slice)`` on contiguous slices covering ``range(n)``, in
+    worker threads when more than one chunk results. ``stack`` is the number
+    of matrices behind one index of the axis; ``min_rows`` counts matrices.
+    ``split`` cuts every worker's share further (smaller scratch per task).
+    ``work`` must write only to its own slice and must not enter
+    :func:`single_blas_thread` or another threaded call. The first error
+    in slice order is re-raised once every chunk has finished."""
+    w = _effective_workers(workers)
+    nch = min(n, _nchunks(n * stack, w, min_rows)) if w > 1 else 1
+    if nch > 1:
+        nch = min(n, nch * split)
+    if nch <= 1:
+        work(slice(0, n))
+        return
+    _run([(lambda s=s: work(s)) for s in _split(n, nch)], w)
+
+
+def eigvals(a, *, workers=None, min_rows=None):
+    """``numpy.linalg.eigvals`` of a complex128 stack ``(..., n, n)``."""
+    a = np.asarray(a)
+    if _effective_workers(workers) == 1 or a.ndim < 3 or a.dtype != np.complex128:
+        return np.linalg.eigvals(a)
+    flat = a.reshape((-1,) + a.shape[-2:])
+    out = np.empty(flat.shape[:2], dtype=np.complex128)
+
+    def work(s):
+        out[s] = np.linalg.eigvals(flat[s])
+
+    run_slices(flat.shape[0], work, workers=workers, min_rows=min_rows)
+    return out.reshape(a.shape[:-1])
+
+
 def solve(a, b, *, workers=None, min_rows=None):
     w = _effective_workers(workers)
     a = np.asarray(a)

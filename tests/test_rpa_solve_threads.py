@@ -438,7 +438,7 @@ class TestFlexLogsTheThreadSettings(_CapReset):
         self.assertIn("fft_workers = 2,", lines[0])
         expected = 3 if tl.available() else 1
         self.assertIn("RPA solve pool: up to {} workers".format(expected), lines[0])
-        self.assertIn("ndx >= 16", lines[0])
+        self.assertIn("used for large arrays", lines[0])
 
     def test_all_cores_is_reported_resolved(self):
         lines = self._lines(-1, cores=6)

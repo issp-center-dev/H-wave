@@ -12,7 +12,11 @@ arrays stay on the device.
 """
 import numpy as np
 
+from hwave.solver import threaded as _threaded
 from hwave.solver.backend import array_module_of
+
+#: smallest host array (elements) whose transform runs in worker threads
+_THREAD_MIN_SIZE = 2 ** 20
 
 
 def _bcast(vec, ndim, axis):
@@ -29,14 +33,58 @@ def _bcast(vec, ndim, axis):
 # anyway, so the peak memory does not grow.
 
 
+# A large complex128 host array is transformed chunk by chunk along another
+# axis in the HWAVE_RPA_THREADS worker threads (issue #391). The transform of
+# every line is the same call, so the result does not depend on the workers,
+# and the chunks' scratch stays below the serial temporary.
+
+
+def _threaded_transform(arr, axis, line):
+    """``line`` over chunks of ``arr`` in worker threads, as a C-ordered
+    array; None when the array is small or only one worker is allowed."""
+    if arr.dtype != np.complex128 or arr.ndim < 2 or arr.size < _THREAD_MIN_SIZE:
+        return None
+    from hwave.solver.rpa import rpa_solve_workers   # rpa imports this module
+    workers = rpa_solve_workers()
+    axis = axis % arr.ndim
+    cut = max((ax for ax in range(arr.ndim) if ax != axis), key=lambda ax: arr.shape[ax])
+    n = arr.shape[cut]
+    if workers <= 1 or n < 2:
+        return None
+    out = np.empty(arr.shape, dtype=np.complex128)
+
+    def work(s):
+        idx = (slice(None),) * cut + (s,)
+        out[idx] = line(arr[idx])
+
+    _threaded.run_slices(n, work, workers=workers, min_rows=1, split=4)
+    return out
+
+
 def _forward(xp, arr, axis, phase):
+    if xp is np:
+        out = _threaded_transform(arr, axis, lambda a: _forward_serial(np, a, axis, phase))
+        if out is not None:
+            return out
+    return _forward_serial(xp, arr, axis, phase)
+
+
+def _backward(xp, arr, axis, phase):
+    if xp is np:
+        out = _threaded_transform(arr, axis, lambda a: _backward_serial(np, a, axis, phase))
+        if out is not None:
+            return out
+    return _backward_serial(xp, arr, axis, phase)
+
+
+def _forward_serial(xp, arr, axis, phase):
     f = xp.fft.fft(arr, axis=axis)
     out = xp.empty(f.shape, dtype=xp.result_type(f, phase))
     xp.multiply(f, _bcast(phase, arr.ndim, axis), out=out)
     return out
 
 
-def _backward(xp, arr, axis, phase):
+def _backward_serial(xp, arr, axis, phase):
     tmp = xp.empty(arr.shape, dtype=xp.result_type(arr, phase))
     xp.multiply(arr, _bcast(phase, arr.ndim, axis), out=tmp)
     res = xp.fft.ifft(tmp, axis=axis)

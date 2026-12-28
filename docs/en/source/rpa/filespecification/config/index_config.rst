@@ -1240,7 +1240,12 @@ that has no effect under the current settings.
   orbitals in the general scheme, or 8 orbitals in the reduced one) and
   ``nmat * nvol * ndx^2`` is at least :math:`10^6`; smaller solves run
   serially. The pool takes at most ``nmat // 4`` workers, so that every
-  worker has at least four frequencies. The worker count in the start-up
+  worker has at least four frequencies. The same setting also gives the
+  threads of the transforms between Matsubara frequency and imaginary time
+  (for complex arrays of at least :math:`2^{20}` elements; ``fft_workers``
+  covers only the spatial FFTs) and, in FLEX, of the effective interaction
+  of the general scheme and of the eigenvalues used in the search for the
+  chemical potential (for blocks of dimension 3 or more). The worker count in the start-up
   log line is the configured upper bound. The threads give the serial
   result bit for bit. The number of workers is also capped one below the
   thread limit of the loaded OpenBLAS build (its ``MAX_THREADS`` build

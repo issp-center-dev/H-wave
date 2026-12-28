@@ -73,3 +73,40 @@ def test_transforms_accept_real_complex64_and_non_contiguous_input():
                 assert out.flags.c_contiguous, (name, label, axis)
                 assert out.dtype == ref.dtype, (name, label, axis)
                 assert same_values(out, ref), (name, label, axis)
+
+
+@pytest.mark.parametrize("name", ["fermion_to_tau", "boson_to_tau",
+                                  "tau_to_fermion", "tau_to_boson"])
+@pytest.mark.parametrize("axis", [0, 1, 2, -1])
+def test_threaded_transforms_equal_the_serial_ones(name, axis, monkeypatch):
+    # large host arrays are transformed in chunks by worker threads (#391)
+    pytest.importorskip("threadpoolctl")
+    rng = np.random.default_rng(4)
+    x = rng.standard_normal((6, 8, 5)) + 1j * rng.standard_normal((6, 8, 5))
+    monkeypatch.setattr(ms, "_THREAD_MIN_SIZE", 1)
+    calls = []
+    run_slices = ms._threaded.run_slices
+    monkeypatch.setattr(ms._threaded, "run_slices",
+                        lambda *a, **k: calls.append(k["workers"]) or run_slices(*a, **k))
+    monkeypatch.setenv("HWAVE_RPA_THREADS", "1")
+    serial = getattr(ms, name)(x, axis=axis)
+    assert calls == []
+    monkeypatch.setenv("HWAVE_RPA_THREADS", "3")
+    out = getattr(ms, name)(x, axis=axis)
+    assert calls == [3]
+    assert out.flags.c_contiguous and out.dtype == np.complex128
+    assert same_values(out, serial)
+    # a non-contiguous view gives the same values
+    assert same_values(getattr(ms, name)(x.transpose(2, 0, 1), axis=0),
+                       getattr(ms, name)(np.ascontiguousarray(x.transpose(2, 0, 1)), axis=0))
+
+
+def test_threaded_transform_leaves_other_inputs_serial(monkeypatch):
+    monkeypatch.setenv("HWAVE_RPA_THREADS", "3")
+    monkeypatch.setattr(ms, "_THREAD_MIN_SIZE", 1)
+    monkeypatch.setattr(ms._threaded, "run_slices", None)      # must not be reached
+    ms.boson_to_tau(np.ones(8, dtype=complex), axis=0)         # nothing to split
+    ms.boson_to_tau(np.ones((8, 1), dtype=complex), axis=0)
+    ms.boson_to_tau(np.ones((8, 4)), axis=0)                   # real
+    monkeypatch.setattr(ms, "_THREAD_MIN_SIZE", 2 ** 20)
+    ms.boson_to_tau(np.ones((8, 4), dtype=complex), axis=0)    # small
