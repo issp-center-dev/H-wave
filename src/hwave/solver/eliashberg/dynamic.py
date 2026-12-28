@@ -3279,7 +3279,8 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # convention refers to the written array). The bare vertex gives the
         # gap a frequency-independent part, which needs its own term. The npz
         # records the IR provenance (design Sec. 3.2).
-        gap_w = _fix_gauge(axF.nodes_to_uniform_with_constant(gap_w, nmat))
+        gap_w = _fix_gauge(axF.nodes_to_uniform_with_constant(
+            gap_w, nmat, label="gap on the uniform grid"))
     sector_weights = gap_sector_weights(gap_w)
     channel_label = ("even_k_even_w" if pairing_type == "singlet"
                      else "odd_k_even_w")

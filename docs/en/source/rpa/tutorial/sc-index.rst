@@ -2586,6 +2586,13 @@ re-run FLEX with ``write_densified = true``.
    the constant. Eigenvalues are not affected. Recompute an earlier IR run
    if its gap function is used.
 
+   The values on the uniform grid are a regularized reconstruction from the
+   values at the nodes, which alone do not determine the constant uniquely.
+   Its error is of the order of ``ir_tol`` only when the spectrum of the
+   frequency-dependent part lies inside ``ir_wmax``. A warning is given when
+   the coefficients have not decayed at the end of the basis; raise
+   ``ir_wmax`` in that case.
+
    sparse-ir with a backend (pylibsparseir) older than 0.10 returns wrong basis functions at Matsubara
    indices :math:`|n| \ge 40\,\beta\,\omega_{\max}`. A run that needs such
    frequencies, i.e. a large ``Nmat`` at high temperature, now stops with a
