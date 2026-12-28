@@ -4759,7 +4759,7 @@ IR 基底
 - ``gap_dynamic.npz``\ と\ ``gap.dat``\ には一様格子上のギャップを書きます。ギャップは
   裸の頂点による振動数によらない部分をもち、これは IR 基底に含まれないので、展開では
   別の項として扱います。重みは展開後のギャップのものです。
-- ``gap_dynamic.npz``\ と\ ``eigenvalue.dat``\ に\ ``matsubara_basis``\ 、\ ``ir_tol``\ 、\ ``ir_wmax``\ 、\ ``ir_L``\ を記録します。
+- ``gap_dynamic.npz``\ と\ ``eigenvalue.dat``\ に\ ``matsubara_basis``\ 、\ ``ir_tol``\ 、\ ``ir_wmax``\ 、\ ``ir_L``\ 、\ ``ir_keep_static_chi``\ （フィットの定数部分を残したかどうか）を記録します。
 
 IR 基底は、頂点と固有値問題のメモリと計算時間を減らします。ただし、どちらの基底でも入力は
 一様格子から作るので、有限の\ ``Nmat``\ による誤差はなくなりません。\ ``Nmat``\ を増やすと、
@@ -4767,7 +4767,10 @@ IR 基底は、頂点と固有値問題のメモリと計算時間を減らし�
 （\ :math:`\beta = 2`\ 、\ ``ir_wmax = 10``\ 、\ ``ir_tol = 1e-8``\ ）では、主要固有値の極限は
 約 0.048008 です。\ ``Nmat``\ = 64 での誤差は一様格子で\ :math:`6.9\times10^{-5}`\ 、IR 基底で
 :math:`1.2\times10^{-4}`\ 、\ ``Nmat``\ = 512 ではそれぞれ\ :math:`1.1\times10^{-5}`\ と
-:math:`1.5\times10^{-5}`\ でした。
+:math:`1.5\times10^{-5}`\ でした。有限の\ ``Nmat``\ で2つの基底がどれだけ一致するかは、
+模型、フィットのバンド幅\ ``ir_wmax``\ 、一様格子に入らない振動数の寄与によります。
+上の数値は一般的な精度の保証ではありません。使う模型で\ ``Nmat``\ と\ ``ir_wmax``\ についての
+収束を確かめてください。
 
 初期ギャップ
 """"""""""""
@@ -4836,7 +4839,8 @@ IR 基底は、頂点と固有値問題のメモリと計算時間を減らし�
      * - ``spin_orbital``\ 、\ ``index_convention``\ 、\ ``norb_phys``\ 、\ ``kx``\ 、
          ``ky``\ 、\ ``kz``\ 、\ ``spin_components``
        - 静的な\ ``gap.npz``\ と同じ
-     * - ``matsubara_basis``\ 、\ ``ir_tol``\ 、\ ``ir_wmax``\ 、\ ``ir_L``
+     * - ``matsubara_basis``\ 、\ ``ir_tol``\ 、\ ``ir_wmax``\ 、\ ``ir_L``\ 、
+         ``ir_keep_static_chi``
        - ``matsubara_basis = "ir"``\ のときだけ: 基底とそのパラメータ
      * - ``gap_spin_weights``
        - ``(4,)``: 重み\ :math:`w_\psi, w_{d_x}, w_{d_y}, w_{d_z}`

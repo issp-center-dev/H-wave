@@ -610,7 +610,8 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
     past the static RPA pole only, its keys to both files.
 
     ``basis_members`` (IR basis: ``matsubara_basis``, ``ir_tol``, ``ir_wmax``,
-    ``ir_L``) go into both files; ``gap_w`` is on the uniform grid either way."""
+    ``ir_L``, ``ir_keep_static_chi``) go into both files; ``gap_w`` is on the
+    uniform grid either way."""
     from hwave.solver.eliashberg.so_solve import _so_provenance_lines
     from hwave.solver import so_pairing, spin_orbital
     os.makedirs(output_dir, exist_ok=True)
@@ -647,7 +648,8 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
         "pauli_leakage": "{:.3e}".format(leakage),
     }
     prov.update(extra_prov or {})
-    prov.update({k: str(v) for k, v in (basis_members or {}).items()})
+    prov.update({k: str(v).lower() if isinstance(v, bool) else str(v)
+                 for k, v in (basis_members or {}).items()})
     prov.update(_so_provenance_lines(provenance_members))
     if pole_report is not None:
         prov.update(pole_report.text_members())
@@ -1208,7 +1210,9 @@ def solve_dynamic_so(input_dict):
     if solver_mode == "iteration":
         extra["init_gap"] = str(init_gap_mode)
     basis_members = ({"matsubara_basis": "ir", "ir_tol": axF.eps,
-                      "ir_wmax": axF.wmax, "ir_L": axF.L} if use_ir else None)
+                      "ir_wmax": axF.wmax, "ir_L": axF.L,
+                      "ir_keep_static_chi": bool(ir_keep_static)}
+                     if use_ir else None)
     w = write_outputs(
         output_dir, gap_file, eigenvalue_file, gap_w=gap_w, lam=lam,
         eigenvalues=eigenvalues_eig, eigen_weights=eig_weights, match=match,

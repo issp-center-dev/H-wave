@@ -1124,6 +1124,25 @@ class TestIRBasis(unittest.TestCase):
                 txt = open(os.path.join(self.d, mode + "_i", "eigenvalue.dat")).read()
                 self.assertIn("# matsubara_basis = ir\n", txt)
 
+    def test_kept_static_part_is_recorded(self):
+        """The two settings are different operators; both output files tell
+        them apart."""
+        lam = {}
+        for name, keep in (("default", {}), ("off", {"ir_keep_static_chi": False}),
+                           ("on", {"ir_keep_static_chi": True})):
+            with self.subTest(name):
+                lam[name] = _run(self._input(name, spectral_shift="auto",
+                                             **dict(self.IR, **keep)))["lam"]
+                want = name == "on"
+                self.assertEqual(bool(self._npz(name)["ir_keep_static_chi"]), want)
+                with open(os.path.join(self.d, name, "eigenvalue.dat")) as fh:
+                    self.assertIn("# ir_keep_static_chi = %s\n" % str(want).lower(),
+                                  fh.read())
+        self.assertEqual(lam["default"], lam["off"])
+        self.assertGreater(abs(lam["on"] - lam["off"]), 1e-8 * abs(lam["off"]))
+        _run(self._input("grid", spectral_shift="auto"))
+        self.assertNotIn("ir_keep_static_chi", self._npz("grid"))
+
     def test_iteration_and_automatic_wmax(self):
         inp = self._input("it", Matsubara_Basis="IR", ir_tol=1e-6,
                           solver_mode="iteration", spectral_shift="auto",

@@ -5139,7 +5139,8 @@ representation described in :ref:`sc_dynamic_ir_en`, with the same keys
   gap contains a frequency-independent part from the bare vertex, which the IR
   basis does not contain; the expansion treats it as a separate term. The
   weights are those of the expanded gap.
-- ``gap_dynamic.npz`` and ``eigenvalue.dat`` record ``matsubara_basis``, ``ir_tol``, ``ir_wmax`` and ``ir_L``.
+- ``gap_dynamic.npz`` and ``eigenvalue.dat`` record ``matsubara_basis``, ``ir_tol``,
+  ``ir_wmax``, ``ir_L`` and ``ir_keep_static_chi`` (whether the constant part of the fit was kept).
 
 The IR basis reduces the memory and time of the vertex and of the eigenvalue
 problem. It does not remove the error of a finite ``Nmat``, because the input
@@ -5149,7 +5150,10 @@ have the same limit as ``Nmat`` grows. On the spin-mixing chain of the tests
 leading eigenvalue is about 0.048008. The error at ``Nmat`` = 64 was
 :math:`6.9\times10^{-5}` on the uniform grid and :math:`1.2\times10^{-4}` in the
 IR basis, and at ``Nmat`` = 512 :math:`1.1\times10^{-5}` and
-:math:`1.5\times10^{-5}`.
+:math:`1.5\times10^{-5}`. How closely the two bases agree at a finite ``Nmat``
+depends on the model, on the bandwidth ``ir_wmax`` of the fit and on the
+frequencies that the uniform grid leaves out. These numbers are not a general
+accuracy bound; check the convergence in ``Nmat`` and ``ir_wmax`` for your model.
 
 Initial gap
 """""""""""
@@ -5227,7 +5231,8 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
      * - ``spin_orbital``, ``index_convention``, ``norb_phys``, ``kx``,
          ``ky``, ``kz``, ``spin_components``
        - as in the static ``gap.npz``
-     * - ``matsubara_basis``, ``ir_tol``, ``ir_wmax``, ``ir_L``
+     * - ``matsubara_basis``, ``ir_tol``, ``ir_wmax``, ``ir_L``,
+         ``ir_keep_static_chi``
        - only with ``matsubara_basis = "ir"``: the basis and its parameters
      * - ``gap_spin_weights``
        - ``(4,)``: the weights :math:`w_\psi, w_{d_x}, w_{d_y}, w_{d_z}`
