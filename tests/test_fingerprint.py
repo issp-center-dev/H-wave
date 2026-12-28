@@ -253,6 +253,7 @@ class TestDigests(unittest.TestCase):
         before = g.tobytes()
         out = np.asarray(fp._canonical_bytes(g, "green"))
         self.assertFalse(np.shares_memory(out, g))
+        self.assertEqual(out.tobytes(), (g.view("<f8") + 0.0).astype("<f8").tobytes())
         self.assertEqual(g.tobytes(), before)          # the caller's array is untouched
         self.assertFalse((np.signbit(out) & (out == 0.0)).any())
 

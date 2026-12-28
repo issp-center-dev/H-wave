@@ -1384,11 +1384,14 @@ class TestSzReport(unittest.TestCase):                                  # 0-S4
         for frequency, eli in (("static", {}),
                                ("dynamic", {"frequency": "dynamic", "spectral_shift": "auto"})):
             for broken in ("V", "green"):
+                injected = []
+
                 def residual(V=None, green=None, *, norb_phys):
                     arrays = {"V": V, "green": green}
                     if arrays[broken] is not None:
                         arrays[broken] = np.array(arrays[broken])
                         arrays[broken][self._SPIN_FLIP[broken]] = np.nan
+                        injected.append(broken)
                     return real(norb_phys=norb_phys, **arrays)
                 with self.subTest(frequency=frequency, broken=broken), _TmpDirs() as t:
                     d = t.new()
@@ -1398,6 +1401,7 @@ class TestSzReport(unittest.TestCase):                                  # 0-S4
                             so_pairing, "sz_conservation_residual", side_effect=residual), \
                             self.assertRaisesRegex(ValueError, "non-finite"):
                         sc.calc_eliashberg(inp)
+                    self.assertTrue(injected)
                     out = inp["file"]["output"]["path_to_output"]
                     written = os.listdir(out) if os.path.exists(out) else []
                     self.assertEqual([f for f in written if f.startswith("gap")], [])

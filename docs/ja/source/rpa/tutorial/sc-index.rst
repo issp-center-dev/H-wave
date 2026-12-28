@@ -3102,7 +3102,7 @@ Transfer・Extern のテーブルと\ ``coeff_extern``\ を比較するので、
 
 ギャップのアーカイブ（\ ``gap.npz``\ 、動的計算では\ ``gap_dynamic.npz``\ ）には
 ``sz_weight_upup``\ 、\ ``sz_weight_dndn``\ 、\ ``sz_weight_singlet0``\ 、
-``sz_weight_triplet0``\ （float64、固有ベクトルごとに 1 要素）、
+``sz_weight_triplet0``\ （float64、ログの各行に 1 要素、同じ順）、
 ``sz_conservation_residual``\ 、\ ``sz_conserved``\ が入ります。残差は入力が
 :math:`S_z`\ を保存するかどうかを測ります。\ :math:`r = \max(r_V, r_G)`\ で、
 :math:`r_V`\ は\ :math:`S_z(a) + S_z(d) \neq S_z(b) + S_z(c)`\ となるペアリング

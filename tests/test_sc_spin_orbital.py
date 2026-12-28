@@ -1120,6 +1120,7 @@ class TestRepulsiveSpectralShift(_TmpDir):
                 self.assertLess(dense[0].real, -0.1)
                 self.assertTrue(np.all(seen["match"]))
                 self.assertLessEqual(assignment_max(seen["evs"], dense[:4]), 1e-9)
+                self.assertAlmostEqual(seen["evs"][0].real, dense[0].real, delta=1e-9)
                 gap = seen["gap"]
                 np.testing.assert_array_equal(gap, -_reverse(gap))
 
