@@ -1591,6 +1591,7 @@ class UHFk(solver_base):
 
     _output_name_keys = ("energy", "eigen", "green", "onebodyg", "rpa",
                          "export_hamiltonian")
+    _output_affix_keys = ("export_hamiltonian",)
 
     def _output_artifacts(self, info_outputfile):
         """The files :meth:`save_results` writes besides the status file."""
@@ -1600,7 +1601,7 @@ class UHFk(solver_base):
 
         def name(key, default=None):
             value = info_outputfile.get(key, default)
-            return value if isinstance(value, str) else None
+            return os.fspath(value) if isinstance(value, (str, os.PathLike)) else None
 
         if name("energy") is not None:
             out.append(("energy", os.path.join(path, name("energy"))))

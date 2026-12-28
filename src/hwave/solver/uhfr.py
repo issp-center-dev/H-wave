@@ -1376,6 +1376,7 @@ class UHFr(solver_base):
                     logger.warning("NOT IMPLEMENTED: Sz even and Sz != 0: this case will be implemented in near future")
 
     _output_name_keys = ("energy", "eigen", "green", "initial", "fij")
+    _output_affix_keys = ("eigen", "fij")
 
     def _output_artifacts(self, info_outputfile):
         """The files :meth:`save_results` writes besides the status file,
@@ -1386,7 +1387,7 @@ class UHFr(solver_base):
 
         def name(key):
             value = info_outputfile.get(key)
-            return value if isinstance(value, str) else None
+            return os.fspath(value) if isinstance(value, (str, os.PathLike)) else None
 
         for key in ("energy", "green", "initial"):
             if name(key) is not None:

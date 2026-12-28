@@ -7319,9 +7319,9 @@ class FLEX(RPA):
                 key in flex_bond._NPZ_ARTIFACTS)
         return artifacts
 
-    # the bond archive and the pairing files are written under str(value)
+    # the pairing files are not listed: they are written under str(value)
     _output_name_keys = ("energy", "chi0q", "chiq", "chiq_s", "chiq_c",
-                         "sigma", "green")
+                         "sigma", "green", "longitudinal_bond")
 
     def check_output_paths(self, info_outputfile, print_check=None):
         """Raise ValueError when an output file name

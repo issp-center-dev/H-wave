@@ -135,7 +135,9 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the number of conduction electrons. It must be greater than or equal to one,
-  and not greater than ``2 * Nsite``. A value outside this range is an error.
+  and not greater than ``2 * Nsite``. A value outside this range is an error
+  (a warning when ``trustme_interaction_range = true``). An empty system can be requested
+  only with ``filling = 0.0``.
 
 - ``filling``
 

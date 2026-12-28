@@ -9,6 +9,7 @@
 import copy
 import logging
 import os
+import pathlib
 import tempfile
 import unittest
 from unittest import mock
@@ -140,6 +141,26 @@ class EarlyInputChecks(unittest.TestCase):
                     del params["mode"]["param"]["Ncond"]
                     self.assertTrue(self._reaches_solve(mode, params))
 
+    def test_parity_of_2sz_uses_the_electrons_from_filling(self):
+        # 3 electrons in 8 states
+        for mode in ("UHFr", "UHFk"):
+            for two_sz, accepted in ((1, True), (-3, True), (0, False), (2, False)):
+                param = {"filling": 0.375, "2Sz": two_sz}
+                with self.subTest(mode=mode, two_sz=two_sz):
+                    if accepted:
+                        params = self._input(mode, param)
+                        del params["mode"]["param"]["Ncond"]
+                        self.assertTrue(self._reaches_solve(mode, params))
+                    else:
+                        self._assert_refused(mode, param, "2Sz must be even(odd)",
+                                             drop=("Ncond",))
+
+    def test_states_are_counted_in_the_whole_cell_with_a_sublattice(self):
+        param = {"SubShape": [2, 1, 1]}
+        self.assertTrue(self._reaches_solve(
+            "UHFk", self._input("UHFk", dict(param, Ncond=8))))
+        self._assert_refused("UHFk", dict(param, Ncond=9), "Nstate (8)")
+
     def test_relaxed_checks_only_warn(self):
         for mode in ("UHFr", "UHFk"):
             with self.subTest(mode=mode), \
@@ -180,6 +201,33 @@ class EarlyInputChecks(unittest.TestCase):
         with mock.patch.object(RPA, "solve", side_effect=_Stop), \
                 self.assertRaisesRegex(ValueError, "chiq = 3"):
             sol_rpa.run(input_dict=self._input("RPA", output={"chiq": 3}))
+
+    def test_unused_chiq_name_is_not_looked_at(self):
+        for value in (False, "chiq"):
+            params = self._input("RPA", output={"chiq": value})
+            params["mode"]["calc_scheme"] = "general"
+            del params["file"]["input"]["interaction"]["CoulombIntra"]
+            with self.subTest(value=value):
+                self.assertTrue(self._reaches_solve("RPA", params))
+
+    def test_path_objects(self):
+        for mode, cls in SOLVERS.items():
+            affix = getattr(cls, "_output_affix_keys", ())
+            for key in cls._output_name_keys:
+                params = self._input(mode, output={key: pathlib.Path("out")})
+                with self.subTest(mode=mode, key=key):
+                    if key in affix:
+                        # joined to a generated prefix or suffix when written
+                        with self.assertRaisesRegex(ValueError, key + " = "):
+                            self._reaches_solve(mode, params)
+                    else:
+                        self.assertTrue(self._reaches_solve(mode, params))
+
+    def test_status_file_collides_with_a_path_object(self):
+        for mode in ("UHFr", "UHFk", "FLEX"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "scf_status"):
+                self._reaches_solve(mode, self._input(mode, output={
+                    "energy": pathlib.Path("same.dat"), "scf_status": "same.dat"}))
 
     def test_string_names_accepted(self):
         for mode, cls in SOLVERS.items():

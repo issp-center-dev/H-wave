@@ -347,14 +347,19 @@ class solver_base():
         logger = logging.getLogger("qlms").getChild(self.name)
 
         error_code = 0
-        if "2Sz" in param_mod and param_mod["2Sz"] is not None:
-            ncond_eo = param_mod["Ncond"] % 2
-            twosz_eo = param_mod["2Sz"] % 2
-            if ((ncond_eo == 0 and twosz_eo == 1) or
-                (ncond_eo == 1 and twosz_eo == 0)):
-                logger.error("mode.param.2Sz must be even(odd) when Ncond is even(odd).")
-                error_code += 1
+        # with filling the number of electrons is not known yet:
+        # _check_ncond_range compares the parities then
+        if ("2Sz" in param_mod and param_mod["2Sz"] is not None
+                and "filling" not in param_mod
+                and self._parity_differs(param_mod["Ncond"], param_mod["2Sz"])):
+            logger.error("mode.param.2Sz must be even(odd) when Ncond is even(odd).")
+            error_code += 1
         return error_code
+
+    @staticmethod
+    def _parity_differs(ncond, twosz):
+        """Whether one of the two is even and the other odd."""
+        return {ncond % 2, twosz % 2} == {0, 1}
 
     def _check_param_range(self, param_mod, range_list):
         """Check if parameters are within valid ranges.
@@ -390,8 +395,9 @@ class solver_base():
     def _check_ncond_range(self, ncond, nstate, twosz=None):
         """Refuse an electron number that the ``nstate`` one-particle states
         (both spins) cannot hold; with ``twosz`` (fixed 2Sz) the electrons of
-        each spin must fit into ``nstate/2`` states as well. An empty or a
-        completely filled system is accepted. With relaxed parameter checks
+        each spin must fit into ``nstate/2`` states as well, and an ``ncond``
+        made from ``filling`` must have the parity of ``twosz``. An empty or
+        a completely filled system is accepted. With relaxed parameter checks
         a warning is logged, otherwise the program exits.
 
         Parameters
@@ -413,6 +419,10 @@ class solver_base():
             msg = ("2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond) ({}): "
                    "2Sz={}, Ncond={}, Nstate={}"
                    .format(min(ncond, nstate - ncond), twosz, ncond, nstate))
+        elif (twosz is not None and "filling" in self.param_mod
+              and self._parity_differs(ncond, twosz)):
+            msg = ("mode.param.2Sz must be even(odd) when Ncond is even(odd): "
+                   "2Sz={}, Ncond={} (from filling)".format(twosz, ncond))
         else:
             return
         if self.relax_checks:
@@ -529,6 +539,8 @@ class solver_base():
 
     # the [file.output] keys whose values save_results uses as file names
     _output_name_keys = ()
+    # those that are joined to a generated prefix or suffix (strings only)
+    _output_affix_keys = ()
 
     def _output_artifacts(self, info_outputfile):
         """``[(label, path)]`` of the result files ``save_results`` writes
@@ -551,7 +563,8 @@ class solver_base():
 
         Called by ``qlms.run`` before the SCF starts and again at the start
         of ``save_results``, so direct callers of the solver are covered."""
-        check_output_names(info_outputfile, self._output_name_keys)
+        check_output_names(info_outputfile, self._output_name_keys,
+                           self._output_affix_keys)
         if print_check is None:
             print_check = getattr(self, "info_log", {}).get("print_check")
         check_scf_status_path(info_outputfile,
@@ -603,13 +616,15 @@ class solver_base():
         return True
 
 
-def check_output_names(info_outputfile, keys):
+def check_output_names(info_outputfile, keys, affix_keys=()):
     """Raise ValueError when a ``[file.output]`` value among ``keys`` is not
-    a file name (a string, or a path object of a Python caller). All such
-    keys are named in one message; absent keys are skipped."""
+    a file name (a string, or a path object of a Python caller; only a string
+    for the ``affix_keys``, which are joined to other strings). All such keys
+    are named in one message; absent keys are skipped."""
     bad = ["{} = {!r}".format(key, info_outputfile[key]) for key in keys
            if key in info_outputfile
-           and not isinstance(info_outputfile[key], (str, os.PathLike))]
+           and not isinstance(info_outputfile[key],
+                              str if key in affix_keys else (str, os.PathLike))]
     if bad:
         raise ValueError("[file.output] values must be file names (strings); "
                          "got {}".format(", ".join(bad)))

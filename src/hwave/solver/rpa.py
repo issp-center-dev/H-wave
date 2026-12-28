@@ -3256,10 +3256,13 @@ class RPA:
 
     def check_output_paths(self, info_outputfile, print_check=None):
         """Raise ValueError when an output file name (``_output_name_keys``)
-        is not a string. Called before the calculation starts. RPA writes
+        is not a string. Called before the calculation starts. ``chiq`` is
+        looked at only when it is calculated (with an interaction). RPA writes
         neither a status nor a ``print_check`` file: ``print_check`` is
         accepted and ignored."""
-        check_output_names(info_outputfile, self._output_name_keys)
+        check_output_names(info_outputfile,
+                           [key for key in self._output_name_keys
+                            if key != "chiq" or self.calc_chiq])
 
     @do_profile
     def save_results(self, info_outputfile, green_info):

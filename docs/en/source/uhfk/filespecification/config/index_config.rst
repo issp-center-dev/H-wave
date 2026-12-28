@@ -108,7 +108,9 @@ that has no effect under the current settings.
   This parameter specifies the number of conduction electrons.
   It must be greater than or equal to one, and not greater than the number of one-particle states
   (``Lx * Ly * Lz * norb * 2``; without the factor 2 when ``enable_spin_orbital = true``,
-  where ``norb`` includes the spin). A value outside this range is an error.
+  where ``norb`` includes the spin). A value outside this range is an error
+  (a warning when ``trustme_interaction_range = true``). An empty system can be requested
+  only with ``filling = 0.0``.
 
 - ``filling``
 
