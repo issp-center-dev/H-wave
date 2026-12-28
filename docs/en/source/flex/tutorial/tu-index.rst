@@ -3305,7 +3305,7 @@ archive members) do not fit in memory, set ``[eliashberg] matsubara_basis
 sparse sampling nodes (typically 50-100), shrinking every frequency-axis
 row above by roughly ``Nmat / L``. It requires the optional
 `sparse-ir <https://sparse-ir.readthedocs.io>`_ package
-(``pip install sparse-ir``). ``[eliashberg] bond_memory_cap_gb`` caps the
+(``pip install -U "sparse-ir>=2.1.5"``). ``[eliashberg] bond_memory_cap_gb`` caps the
 host side of this path explicitly (the existing static-bond key of the
 same name, reused here); when even the streaming residency would not fit,
 the in-process entry refuses BEFORE the first FLEX map (a long FLEX run is
@@ -4161,7 +4161,7 @@ times the available memory, not ``8.0``) and ``longitudinal_bond_freq_batch``
 .. note::
 
    **Running FLEX on the IR basis.** Install the optional dependency once
-   (``pip install sparse-ir``), then add a single line under
+   (``pip install -U "sparse-ir>=2.1.5"``), then add a single line under
    ``[mode.param]`` of any existing FLEX input — every other line, including
    ``Nmat``, stays as it is:
 

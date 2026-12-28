@@ -1532,8 +1532,15 @@ class FLEX(RPA):
                 "[mode.param] matsubara_basis must be 'uniform' or 'ir', "
                 "got '{}'.".format(self.matsubara_basis))
         self.use_ir = (self.matsubara_basis == "ir")
-        self.ir_tol = float(self.param_mod.get("ir_tol", 1.0e-8))
+        self.ir_tol = self.param_mod.get("ir_tol", 1.0e-8)
         self.ir_wmax = self.param_mod.get("ir_wmax")
+        if self.use_ir:
+            from hwave.solver.ir_axis import positive_number
+            self.ir_tol = positive_number(
+                self.ir_tol, "[mode.param] ir_tol", below=1.0)
+            if self.ir_wmax is not None:
+                self.ir_wmax = positive_number(
+                    self.ir_wmax, "[mode.param] ir_wmax")
         self.sigma_init_on_error = str(
             self.param_mod.get("sigma_init_on_error", "warn")).lower()
         if self.sigma_init_on_error not in ("warn", "abort", "zero"):
@@ -4495,6 +4502,11 @@ class FLEX(RPA):
                     "L_B=%d (nodes %d)", beta * wmax, self.ir_tol,
                     self._ir_axF.L, self._ir_axF.n_freq,
                     self._ir_axB.L, self._ir_axB.n_freq)
+        if self.write_densified:
+            # the outputs go to the Nmat grid after the loop: a grid that is
+            # refused must be refused now (the matrices are cached)
+            self._ir_axF.uniform_matrices(self.nmat)
+            self._ir_axB.uniform_matrices(self.nmat)
         if self.coeff_tail != 0.0:
             logger.info("IR: coeff_tail is not used on the IR path (the "
                         "fermionic basis carries the 1/(i w) tail exactly); "

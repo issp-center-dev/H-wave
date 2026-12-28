@@ -594,6 +594,15 @@ class TestPairingControls(unittest.TestCase):
             with self.assertRaises(ValueError):
                 PairingControls.from_param(bad, pairing_types=("singlet",))
 
+    def test_bad_ir_numbers_are_refused_by_name(self):
+        from hwave.solver.eliashberg.bond_io import PairingControls
+        for key, value in (("ir_tol", 1.0), ("ir_wmax", 0), ("ir_wmax", True),
+                           ("ir_wmax", float("nan")), ("ir_wmax", "auto")):
+            with self.subTest(key=key, value=value):
+                with self.assertRaisesRegex(ValueError, r"\[eliashberg\] " + key):
+                    PairingControls.from_param({"matsubara_basis": "ir", key: value},
+                                               pairing_types=("singlet",))
+
 
 class TestParityLeakageTolerance(unittest.TestCase):
     """The configurable refusal threshold of the parity probe (spec 4.4).
@@ -1818,6 +1827,14 @@ class TestInProcess(unittest.TestCase):
         gi = r.get_param("green")
         with self.assertRaisesRegex(ValueError, "matsubara_basis = 'ir'"):
             s.solve(gi, self.tmp)
+
+    def test_coarse_grid_for_the_ir_fit_is_refused_at_entry(self):
+        """Not after the FLEX solve, where it would cost the pairing result."""
+        s, r = _flex({"longitudinal_bond_pairing": "singlet", "IterationMax": 3})
+        s._pairing_controls = s._pairing_controls.__class__(
+            **dict(s._pairing_controls.__dict__, matsubara_basis="ir", ir_wmax=1.0e4))
+        with self.assertRaisesRegex(ValueError, "uniform-grid design matrix"):
+            s.solve(r.get_param("green"), self.tmp)
 
     def test_flag_off_is_deterministic(self):                      # 10.2.4 (in-tree half)
         """Two runs of THIS tree with the pairing absent write byte-identical

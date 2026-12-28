@@ -26,8 +26,8 @@
     - sparse-ir モジュール（任意。動的 Eliashberg ソルバーの IR 基底松原軸
       ``[eliashberg] matsubara_basis = "ir"``\ および FLEX ソルバーの
       ``[mode.param] matsubara_basis = "ir"``\ にのみ必要です。
-      sparse-ir 2.0 以降が必要です。\ ``pip install "hwave[ir]"``\ （または\
-      ``pip install "sparse-ir>=2"``\ ）でインストールできます。未導入で\ ``"ir"``
+      sparse-ir 2.1.5 以降が必要です。\ ``pip install "hwave[ir]"``\ （または\
+      ``pip install "sparse-ir>=2.1.5"``\ ）でインストールできます。未導入で\ ``"ir"``
       を指定した場合はインストール手順つきの明示エラーになります。）
     - h5netcdf、h5py、xarray、pandas モジュール（任意。 ``hwave.results`` の
       ``export`` と ``export_scan`` の NetCDF 出力 ``fmt="netcdf"`` にのみ

@@ -111,6 +111,12 @@ class PairingControls:
         mb = str(p.get("matsubara_basis", "uniform")).lower()
         if mb not in ("uniform", "ir"):
             raise ValueError("[eliashberg] matsubara_basis must be 'uniform' or 'ir', got {!r}".format(mb))
+        ir_wmax, ir_tol = p.get("ir_wmax"), _pos_float("ir_tol", 1.0e-8)
+        if mb == "ir":
+            from hwave.solver.ir_axis import positive_number
+            ir_tol = positive_number(ir_tol, "[eliashberg] ir_tol", below=1.0)
+            if ir_wmax is not None:
+                ir_wmax = positive_number(ir_wmax, "[eliashberg] ir_wmax")
         em = str(p.get("eigenvalue_method", "arnoldi")).lower()
         if em not in _EIGENVALUE_METHODS:
             raise ValueError("[eliashberg] eigenvalue_method must be one of {}, got {!r}"
@@ -122,7 +128,7 @@ class PairingControls:
             alpha=_pos_float("alpha", 0.5), convergence_tol=_pos_float("convergence_tol", 1.0e-5),
             spectral_shift=p.get("spectral_shift"), sigma_shift=p.get("sigma_shift"),
             init_gap=p.get("init_gap"), seed_eigenvector=p.get("seed_eigenvector"),
-            matsubara_basis=mb, ir_wmax=p.get("ir_wmax"), ir_tol=_pos_float("ir_tol", 1.0e-8),
+            matsubara_basis=mb, ir_wmax=ir_wmax, ir_tol=ir_tol,
             ir_keep_static_chi=_bool("ir_keep_static_chi", False),
             ir_fit_tol=_pos_float("ir_fit_tol", 0.5, allow_zero=True),
             parity_leakage_tol=_pos_float("parity_leakage_tol", None, allow_zero=True,
@@ -834,6 +840,11 @@ def pairing_preflight(solver):
     B = solver._bond_view.n_channels
     use_ir = ctl.matsubara_basis == "ir"
     axF, axB = _inprocess_axes(solver) if use_ir else (None, None)
+    if use_ir:
+        # the vertex is fitted on the Nmat grid and the gap written on it: a
+        # grid that is refused must be refused before the FLEX solve
+        axB.uniform_matrices(nmat, with_constant=True)
+        axF.uniform_matrices(nmat)
     table = _eb.estimate_pair_memory(
         nmat=nmat, ntau=(axF.n_tau if use_ir else 0), nfreq=(axF.n_freq if use_ir else nmat),
         nvol=nvol, norb=norb, B=B, num_eigenvalues=ctl.num_eigenvalues, residency="auto",

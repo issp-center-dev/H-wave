@@ -253,3 +253,105 @@ def test_auto_wmax_param_hint_appears_in_message():
         auto_wmax(np.array([0.0, 0.0]), 0.0, 0.0, param_hint="[eliashberg] ir_wmax")
     with pytest.raises(ValueError, match=r"\[mode\.param\]"):
         auto_wmax(np.array([0.0, 0.0]), 0.0, 0.0, param_hint="[mode.param] ir_wmax")
+
+
+def _gap_like(freq_n, beta):
+    """A frequency-independent part plus two poles."""
+    iw = 1j * freq_n * np.pi / beta
+    return 0.7 + 1.3 / (iw - 0.9) - 0.4 / (iw + 2.1)
+
+
+def test_nodes_to_uniform_with_constant():
+    """A frequency-independent part is outside the span of the basis: the
+    plain expansion is right at the nodes only, this one everywhere."""
+    beta, nmat = 10.0, 512
+    ax = _axis("F", beta=beta)
+    n = 2 * np.arange(nmat) + 1 - nmat
+    nodes = np.stack([_gap_like(ax.freq_n, beta), np.ones(ax.n_freq)])
+    want = np.stack([_gap_like(n, beta), np.ones(nmat)])
+    got = ax.nodes_to_uniform_with_constant(nodes, nmat)
+    assert np.abs(got - want).max() < 1e-5
+    plain = ax.eval_to_uniform(ax.fit_from_freq(nodes), nmat)
+    assert np.abs(plain - want).max() > 1e-2
+    # reversal of the nodes is reversal of the grid
+    np.testing.assert_allclose(
+        ax.nodes_to_uniform_with_constant(nodes[:, ::-1], nmat), got[:, ::-1],
+        rtol=0, atol=1e-13)
+
+
+@pytest.mark.parametrize("statistics", ["F", "B"])
+def test_uniform_grid_beyond_the_tail_start(statistics):
+    """sparse-ir 2.0.0 to 2.1.4 have wrong basis functions from
+    |n| = 40 beta wmax on: they are refused, never used."""
+    from hwave.solver.ir_axis import UHAT_TAIL_START
+    beta, wmax, nmat = 2.0, 3.0, 1024
+    ax = _axis(statistics, beta=beta, wmax=wmax)
+    start = UHAT_TAIL_START * beta * wmax
+    assert nmat > 4 * start
+    n = 2 * np.arange(nmat) - nmat + (statistics == "F")
+    iw = 1j * n * np.pi / beta
+    values = 1.0 / (iw - 0.9) - 0.4 / (iw + 2.1)
+    if not ax._uhat_tail_ok(start):
+        with pytest.raises(ValueError, match="sparse-ir>=2.1.5"):
+            ax.fit_from_uniform(values, nmat)
+        return
+    back = ax.eval_to_uniform(ax.fit_from_uniform(values, nmat), nmat)
+    assert np.abs(back - values).max() < 1e-7
+
+
+@pytest.mark.parametrize("wrong", [(1, 2), (1,), (2,)])
+def test_wrong_tail_of_the_basis_functions_is_refused(wrong, monkeypatch):
+    """The refusal itself, whatever sparse-ir is installed. The faulty versions
+    are wrong from the tail start on for l % 4 = 1 and 2; one of the two is
+    enough."""
+    from hwave.solver.ir_axis import UHAT_TAIL_START
+    ax = _axis("F", beta=2.0, wmax=3.0)
+    real, start = ax._basis, UHAT_TAIL_START * ax.beta * ax.wmax
+
+    class Faulty:
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        def uhat(self, n):
+            n = np.asarray(n)
+            out = np.array(real.uhat(n))
+            for l0 in wrong:
+                out[l0::4] *= np.where(np.abs(n) >= start, 300.0, 1.0)
+            return out
+
+    monkeypatch.setattr(ax, "_basis", Faulty())
+    ax.uniform_matrices(200)                    # stays below the limit
+    for call in (lambda: ax.uniform_matrices(1024),
+                 lambda: ax.nodes_to_uniform_with_constant(
+                     np.ones(ax.n_freq), 1024),
+                 lambda: ax.eval_to_freq_points(np.ones(ax.L), np.array([999]))):
+        with pytest.raises(ValueError, match="lower Nmat, or raise ir_wmax"):
+            call()
+
+
+@pytest.mark.parametrize("statistics", ["F", "B"])
+@pytest.mark.parametrize("beta_wmax", [0.02, 0.05, 0.1, 1.0, 100.0])
+def test_tail_check_on_both_sides_of_the_start(statistics, beta_wmax):
+    """The two powers of 1/n are told apart, and a wrong one is noticed even
+    when the start is so small that both probed frequencies lie beyond it."""
+    from hwave.solver.ir_axis import IRAxis, UHAT_TAIL_START
+
+    odd = 1 if statistics == "F" else 0
+
+    class Basis:
+        def __init__(self, powers):
+            self.powers = np.array(powers)
+
+        def uhat(self, n):
+            return 1.0 / np.asarray(n, float) ** self.powers[:, None]
+
+    ax = object.__new__(IRAxis)
+    ax.statistics = statistics
+    start = UHAT_TAIL_START * beta_wmax
+    right = [2 - odd, 1 + odd, 2 - odd, 1 + odd]
+    for L in (1, 2, 3, 4):
+        ax.L, ax._basis = L, Basis(right[:L])
+        assert ax._uhat_tail_ok(start)
+        if L > 1:
+            ax._basis = Basis((right[1:] + right[:1])[:L])
+            assert not ax._uhat_tail_ok(start)
