@@ -18,18 +18,38 @@ Every real-GPU test of the suite asks for the device through this module:
 The check runs when the test runs, never at import or collection time, so
 the environment variable and test doubles of the backend take effect.
 
+CI has no GPU, so there every one of these tests skips. Before merging a
+change to a solver with a GPU path (RPA, FLEX, Eliashberg, bubble, backend),
+run the modules that contain them on a GPU host::
+
+    HWAVE_REQUIRE_GPU=1 pytest -m gpu
+
+``tests/conftest.py`` sets the marker on every test of a module that imports
+one of the names above (:func:`uses_gpu`), its host-only tests included.
+
 Tests must run from the repository root.
 """
 import functools
 import inspect
 import os
+import re
 import unittest
 
 #: the environment variable that turns every real-GPU skip into a failure
 REQUIRE_ENV = "HWAVE_REQUIRE_GPU"
 #: the default skip reason
 REASON = "no usable CUDA device / cupy"
+#: the pytest marker of the modules with real-GPU tests
+MARKER = "gpu"
+_IMPORT = re.compile(r"^\s*(?:from|import)\b.*\bgpu_requirement\b", re.M)
 _FALSE = ("", "0", "false", "no", "off")
+
+
+def uses_gpu(path):
+    """True when the test module at ``path`` imports this module (at any
+    level): it holds tests that need a device, and gets :data:`MARKER`."""
+    with open(path, encoding="utf-8") as f:
+        return _IMPORT.search(f.read()) is not None
 
 
 def gpu_required():

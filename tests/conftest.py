@@ -1,13 +1,27 @@
 """Shared pytest configuration for the H-wave test suite.
 
-Marker registration only. ``pytest.ini`` declares the project's markers under a
-``[tool:pytest]`` header, which is the ``setup.cfg`` section name -- pytest does
-not read it out of a ``pytest.ini`` file, so the declarations there never reach
-the runtime and any use of a marker raises ``PytestUnknownMarkWarning``.
-Registering here keeps the markers honest without changing how the suite is
-invoked (fixing the ini header would also switch on ``addopts``, i.e. coverage
-gating, which is a separate decision).
+Markers. The ``gpu`` marker is set here on every test of a module that asks for
+a CUDA device through ``tests/gpu_requirement.py``, so that ``pytest -m gpu``
+selects those modules as a group (see there for the run on a GPU host).
+
+``pytest.ini`` registers the project's markers; the ``slow`` marker's longer
+description is added here.
 """
+
+import pytest
+
+from tests.gpu_requirement import MARKER, uses_gpu
+
+
+@pytest.hookimpl(tryfirst=True)            # before -m deselects
+def pytest_collection_modifyitems(items):
+    marked = {}
+    for item in items:
+        path = str(item.path)
+        if path not in marked:
+            marked[path] = uses_gpu(path)
+        if marked[path]:
+            item.add_marker(MARKER)
 
 
 def pytest_configure(config):

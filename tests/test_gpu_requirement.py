@@ -13,6 +13,7 @@ Tests must run from the repository root.
 """
 import os
 import re
+import subprocess
 import sys
 import types
 import unittest
@@ -227,6 +228,58 @@ _RAW_SKIPS = (
     re.compile(r"if not [\w.]*gpu_available\(\)\s*:\s*\n\s*(?:raise|self\.skipTest|pytest)"),
     re.compile(r"mark\.skipif\([^)]*(?:cuda|cupy)", re.I),
 )
+
+
+class TestGpuMarker(unittest.TestCase):
+    """``pytest -m gpu`` selects the modules with real-GPU tests."""
+
+    def test_every_module_that_asks_for_a_device_is_marked(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        asks = re.compile(r"^(?!\s*#).*\b(?:gpu_or_skip|skip_unless_gpu|requires_cuda)\b", re.M)
+        marked = 0
+        for name in sorted(os.listdir(here)):
+            if not (name.startswith("test_") and name.endswith(".py")):
+                continue
+            path = os.path.join(here, name)
+            with open(path, encoding="utf-8") as f:
+                needs = asks.search(f.read()) is not None
+            with self.subTest(module=name):
+                self.assertEqual(G.uses_gpu(path), needs)
+            marked += needs
+        self.assertGreater(marked, 20)
+
+    def test_import_forms(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "test_x.py")
+            for text, expected in (
+                    ("from tests.gpu_requirement import gpu_or_skip\n", True),
+                    ("def t():\n    from tests.gpu_requirement import gpu_or_skip\n", True),
+                    ("from tests import gpu_requirement as G\n", True),
+                    ("from tests import (gpu_requirement as G)\n", True),
+                    ("from .gpu_requirement import gpu_or_skip\n", True),
+                    ("# from tests.gpu_requirement import gpu_or_skip\n", False),
+                    ("from tests.fake_device import x\n", False)):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+                with self.subTest(text=text):
+                    self.assertIs(G.uses_gpu(path), expected)
+
+    def test_pytest_selects_whole_modules(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        modules = ["tests/test_kgrid.py", "tests/test_wan90_io.py"]
+        self.assertEqual([G.uses_gpu(os.path.join(root, m)) for m in modules], [True, False])
+
+        def collect(*args):
+            out = subprocess.run(
+                [sys.executable, "-m", "pytest", "--collect-only", "-q",
+                 "-p", "no:cacheprovider", *args],
+                cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                universal_newlines=True).stdout
+            return [line for line in out.splitlines() if "::" in line]
+        everything = collect(modules[0])
+        self.assertGreater(len(everything), 1)
+        self.assertEqual(collect("-m", "gpu", *modules), everything)
 
 
 class TestEverySkipIsRouted(unittest.TestCase):
