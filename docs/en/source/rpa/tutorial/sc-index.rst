@@ -5120,8 +5120,9 @@ representation described in :ref:`sc_dynamic_ir_en`, with the same keys
   coefficients of the IR basis. The smallest usable ``Nmat`` grows roughly as
   :math:`\beta` times ``ir_wmax``, much faster than the basis itself: with
   ``ir_wmax = 30`` and ``ir_tol = 1e-6`` it is about 200 at
-  :math:`\beta = 100` (41 functions) and about 1800 at :math:`\beta = 1000`
-  (54 functions). A value that is too small is refused at the start.
+  :math:`\beta = 100` (41 functions) and about 1700 at :math:`\beta = 1000`
+  (54 functions); with the default ``ir_tol = 1e-8`` about 310 and 3200. A value
+  that is too small is refused at the start.
 - The log reports how well the basis reproduces the susceptibility on the
   uniform grid. This residual is mostly the error of the finite ``Nmat`` of the
   input, so it stays far above ``ir_tol``, and the warning about it is common.
