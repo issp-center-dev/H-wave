@@ -624,6 +624,8 @@ def solve_dynamic_bond(input_dict):
     # ONE channel per hwave_sc run: the outputs keep the on-site file names,
     # so a second channel is a second run with its own path_to_output.
     ctl = PairingControls.from_param(eli_param, pairing_types=(pairing_type,))
+    from hwave.solver.rpa import rpa_solve_workers
+    rpa_solve_workers()     # refuses a malformed HWAVE_RPA_THREADS here
     use_ir = ctl.matsubara_basis == "ir"
     xp, _gpu_active = _bk.get_backend(_ed._gpu_requested(eli_param), logger=logger,
                                       required=_ed._gpu_required_requested(eli_param))

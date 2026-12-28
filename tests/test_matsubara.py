@@ -125,6 +125,21 @@ def test_threaded_transform_needs_no_more_memory(name, shape, axis, monkeypatch)
     assert peak < 2.5 * x.nbytes
 
 
+def test_threaded_transform_splits_many_short_axes(monkeypatch):
+    # the axes before the transformed one are cut together: 64 lines for 8
+    # workers, not 4 lines for 2
+    pytest.importorskip("threadpoolctl")
+    monkeypatch.setattr(ms, "_THREAD_MIN_SIZE", 1)
+    monkeypatch.setenv("HWAVE_RPA_THREADS", "8")
+    calls = []
+    run_slices = ms._threaded.run_slices
+    monkeypatch.setattr(ms._threaded, "run_slices",
+                        lambda n, *a, **k: calls.append((n, k["workers"]))
+                        or run_slices(n, *a, **k))
+    ms.fermion_to_tau(np.ones((2, 2, 4, 4, 1, 16), dtype=complex), axis=-1)
+    assert calls == [(64, 8)]
+
+
 def test_threaded_transform_leaves_other_inputs_serial(monkeypatch):
     monkeypatch.setenv("HWAVE_RPA_THREADS", "3")
     monkeypatch.setattr(ms, "_THREAD_MIN_SIZE", 1)

@@ -3608,12 +3608,13 @@ class TestReducedChannelSolve(_unittest.TestCase):
                 self.assertLess(abs(out[0] - ev.real.max()), 1e-10)
 
 
-@pytest.mark.parametrize("spin_orbital", [False, True])
-def test_malformed_thread_count_is_refused_first(spin_orbital, monkeypatch):
+@pytest.mark.parametrize("spin_orbital,bond", [(False, False), (True, False), (False, True)])
+def test_malformed_thread_count_is_refused_first(spin_orbital, bond, monkeypatch):
     """HWAVE_RPA_THREADS is checked with fft_workers, before anything is read."""
     from hwave.solver.eliashberg import dynamic as ed
     monkeypatch.setenv("HWAVE_RPA_THREADS", "many")
     config = _min_input(frequency="dynamic")
     config["mode"]["enable_spin_orbital"] = spin_orbital
+    config["eliashberg"]["bond_channels"] = bond
     with pytest.raises(ValueError, match="HWAVE_RPA_THREADS"):
         ed.solve_dynamic(config)

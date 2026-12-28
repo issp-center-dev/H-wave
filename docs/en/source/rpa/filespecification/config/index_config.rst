@@ -1247,7 +1247,8 @@ that has no effect under the current settings.
   of the general scheme and of the eigenvalues used in the search for the
   chemical potential (for blocks of dimension 3 or more; these are computed
   on the CPU in GPU runs too). The transforms of the dynamic Eliashberg
-  solver of ``hwave_sc`` use it as well. The worker count in the start-up
+  solver of ``hwave_sc``, and of its static solver with ``chi0q_mode =
+  "calc"``, use it as well (a GPU run does its transforms on the device). The worker count in the start-up
   log line is the configured upper bound. The threads give the serial
   result bit for bit, except on macOS (arm64) with numpy older than 2, where
   the transforms agree up to rounding. The number of workers is also capped one

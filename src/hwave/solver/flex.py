@@ -1622,7 +1622,8 @@ class FLEX(RPA):
         ``fft_workers`` threads."""
         if gpu_active:
             pool = ("HWAVE_RPA_THREADS gives up to {} workers for the host-side eigenvalues "
-                    "of the chemical-potential search only".format(rpa_solve_workers()))
+                    "of the chemical-potential search only (blocks of dimension 3 or more)"
+                    .format(rpa_solve_workers()))
             if getattr(self, "longitudinal_bond_channels", False):
                 logger.info("    CPU threads (the solve runs on the GPU): fft_workers = {} "
                             "sets the threads of the host-side bond conditioning guard; {}"
