@@ -219,12 +219,15 @@ class TestDigests(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, "square orbital blocks"):
                 fp.green_digest(np.zeros(shape, complex), layout)
 
-    def test_table_non_integer_key_refused(self):
+    def test_table_malformed_key_refused(self):
         # a cast would give the digest of the key ((0, 0, 0), (0, 0))
         for bad in (((0.5, 0, 0), (0, 0)), ((0, 0, 0), (0, 0.0))):
             with self.subTest(key=bad), \
                     self.assertRaisesRegex(ValueError, "non-integer key .* in transfer"):
                 fp.table_digest("transfer", {bad: 1.0 + 0j})
+        # five integers in other groups would give the digest of another key
+        with self.assertRaisesRegex(ValueError, "malformed key .* in transfer"):
+            fp.table_digest("transfer", {((0, 0), (0, 0), (1,)): 1.0 + 0j})
         npk = tuple(np.int64(i) for i in (1, 0, 0)), (np.int32(0), np.int64(1))
         self.assertEqual(fp.table_digest("transfer", {npk: 1.0 + 0j}),
                          fp.table_digest("transfer", {((1, 0, 0), (0, 1)): 1.0 + 0j}))

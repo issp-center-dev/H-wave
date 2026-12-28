@@ -1321,6 +1321,7 @@ class TestSzReport(unittest.TestCase):                                  # 0-S4
     def test_solver_mode_both_reports_the_listed_eigenvectors(self):
         """``solver_mode = "both"``: the S_z lines and weights belong to the
         eigenvectors of the eigenvalue analysis, not to the iterated gap."""
+        from hwave.solver import so_pairing
         r = _run_sc_static(h=0.1, soc=0.0, solver_mode="both")
         self.assertEqual(len(r.npz["eigenvectors"]), 4)
         self._assert_weights_of(r.npz, r.npz["eigenvectors"])
@@ -1331,7 +1332,10 @@ class TestSzReport(unittest.TestCase):                                  # 0-S4
                             "gap_dynamic.npz", nmat=8)
         self.assertEqual(d.npz["sz_weight_upup"].shape, d.npz["eigenvalues"].shape)
         self.assertEqual(d.stdout.count("S_z decomposition of eigenvector"), 2)
-        self.assertIn("both", d.log)
+        self.assertIn("runs the eigenvalue leg only", d.log)
+        w0 = so_pairing.so_sz_decomposition(d.npz["gap"], S.NP)
+        for c in so_pairing.SZ_COMPONENTS:
+            self.assertAlmostEqual(float(d.npz["sz_weight_" + c][0]), w0[c], delta=1e-12)
 
     def _run_with_residual_input(self, change, frequency):
         """A field-only run (S_z conserved) whose S_z residual sees the arrays

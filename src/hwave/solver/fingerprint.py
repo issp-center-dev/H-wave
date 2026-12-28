@@ -309,9 +309,12 @@ class BondInputs(NamedTuple):
 
 # -------------------------------------------------------------------- tables
 def _int_key(component, key):
-    """``(Rx, Ry, Rz, a, b)`` of a table key; a non-integer entry is refused
-    (the ``<i8`` cast would truncate it to the key of another entry)."""
+    """``(Rx, Ry, Rz, a, b)`` of a table key ``((Rx, Ry, Rz), (a, b))``; a
+    non-integer entry is refused (the ``<i8`` cast would truncate it to the
+    key of another entry)."""
     try:
+        if [len(part) for part in key] != [3, 2]:
+            raise ValueError(f"malformed key {key!r} in {component}: not ((Rx, Ry, Rz), (a, b))")
         return [operator.index(x) for part in key for x in part]
     except TypeError:
         raise ValueError(f"non-integer key {key!r} in {component}") from None
@@ -415,7 +418,8 @@ def _canonical_bytes(block, what, f0=0, k0=0):
     negative_zero = np.signbit(f)
     negative_zero &= f == 0.0
     if negative_zero.any():
-        f = f + 0.0  # -0.0 -> +0.0
+        f = f.copy()
+        f += 0.0  # -0.0 -> +0.0; in place, which keeps the <f8 storage
     return memoryview(f)
 
 
