@@ -66,8 +66,13 @@ UHAT_TAIL_START = 40.0
 
 #: ``nodes_to_uniform_with_constant`` warns when the last basis functions still
 #: hold this fraction of the values: the coefficients have not decayed, and the
-#: values between the nodes are wrong by about as much.
-IR_EXPAND_TAIL_WARN = 1.0e-3
+#: values are wrong by about as much. For a gap solved from susceptibilities of
+#: a uniform grid the fraction followed the distance from the uniform-grid
+#: eigenvectors within a factor of 2, at the nodes too, and fell with ``Nmat``
+#: (2e-2, 7e-3 and 2e-3 at 256, 1024 and 4096, beta = 4) but not with ``wmax``
+#: or ``eps``. The uniform-grid gap has an error of 1 / ``Nmat`` of its own, so
+#: smaller fractions are not reported.
+IR_EXPAND_TAIL_WARN = 1.0e-2
 
 #: Roundtrip-residual ceiling for the TALL uniform-grid / arbitrary-frequency
 #: fit designs (issue #183), a SEPARATE, looser bound from the square node
@@ -929,9 +934,11 @@ class IRAxis:
             if tail > max(IR_EXPAND_TAIL_WARN, 30.0 * self.eps) * scale:
                 _logger.warning(
                     "%s: its IR coefficients have not decayed at the end of the "
-                    "basis (%.1e of its largest value), so the values written "
-                    "between the sampling frequencies may be wrong by about that "
-                    "much. Raise ir_wmax.", label, tail / scale)
+                    "basis (%.1e of its largest value), so the written values "
+                    "may be wrong by about that much. Increase [mode.param] Nmat "
+                    "of the run that wrote the susceptibilities (and of this "
+                    "one); if that does not help, raise ir_wmax.",
+                    label, tail / scale)
         return arr @ m
 
     def fit_from_uniform(self, arr, nmat):

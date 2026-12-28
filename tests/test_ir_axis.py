@@ -331,7 +331,21 @@ def test_undecayed_coefficients_are_reported(caplog):
         assert not caplog.records               # only on request
         ax.nodes_to_uniform_with_constant(f[:ax.n_freq], nmat, label="gap")
     assert "gap: its IR coefficients have not decayed" in caplog.text
+    assert "Nmat" in caplog.text and "ir_wmax" in caplog.text
     assert np.abs(got - f[ax.n_freq:]).max() > 1e-3 * np.abs(f).max()
+
+
+def test_small_undecayed_part_is_not_reported(caplog):
+    """Below 1 %, the size a finite Nmat leaves in ordinary runs, no warning."""
+    from hwave.solver.ir_axis import IRAxis
+    ax = IRAxis(beta=20.0, wmax=2.0, eps=1e-8, statistics="F")
+    f = 0.7 + _poles(ax.freq_n, 20.0, np.array([0.8]), np.array([1.0]))
+    jitter = np.where(np.arange(ax.n_freq) % 2, 1.0, -1.0) * np.abs(f).max()
+    for size, reported in ((1e-3, False), (0.3, True)):
+        caplog.clear()
+        with caplog.at_level("WARNING", logger="qlms"):
+            ax.nodes_to_uniform_with_constant(f + size * jitter, 64, label="gap")
+        assert bool(caplog.records) == reported, size
 
 
 @pytest.mark.parametrize("statistics", ["F", "B"])

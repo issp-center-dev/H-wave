@@ -2590,8 +2590,11 @@ re-run FLEX with ``write_densified = true``.
    values at the nodes, which alone do not determine the constant uniquely.
    Its error is of the order of ``ir_tol`` only when the spectrum of the
    frequency-dependent part lies inside ``ir_wmax``. A warning is given when
-   the coefficients have not decayed at the end of the basis; raise
-   ``ir_wmax`` in that case.
+   the coefficients at the end of the basis still hold more than 1 % of the
+   gap; the written values are then wrong by about that much. The usual
+   reason is the finite ``Nmat`` of the susceptibilities: increase ``Nmat`` of
+   the run that wrote them and of ``hwave_sc``. If that does not help, raise
+   ``ir_wmax``.
 
    sparse-ir with a backend (pylibsparseir) older than 0.10 returns wrong basis functions at Matsubara
    indices :math:`|n| \ge 40\,\beta\,\omega_{\max}`. A run that needs such
