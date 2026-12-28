@@ -3134,7 +3134,9 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
 - ``fingerprint_version = 2``\ 、\ ``producer_stage``\ 、\ ``producer_label``\ 、
   ``producer_version``;
 - バンドのダイジェスト\ ``fp_transfer``\ 、\ ``fp_extern``\ 、\ ``fp_meta``\ 、
-  ``fp_band``\ と、Green 関数のダイジェスト\ ``fp_green``;
+  ``fp_band``\ と、Green 関数のダイジェスト\ ``fp_green``\ 。オンサイトの FLEX の
+  ``green.npz``\ は、同じ計算の\ ``chi0q.npz``\ と\ ``chiq.npz``\ の\ ``fp_green``\ を
+  ``fp_green_map``\ としても持ちます（下の「Green 関数」の検査）;
 - 相互作用のダイジェスト\ ``fp_interaction``\ （入力の相互作用の行を演算子項に
   コンパイルしたものに対するもの）と、トポロジーのダイジェスト\ ``fp_topology``
   （それらの行の宣言された変位に対するもの）;
@@ -3321,12 +3323,18 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
       異なる（差は\ ``Nmat``\ とともに小さくなりますが、% のオーダーに達することがあります）ため、
       WARNING を出します。出力側と同じ\ ``Nmat``\ にすれば再現します。μ 自体は比較しません。
       バンドが同一なら密度で判定できるためです。
-   5. *Green 関数。*\ ``"flex"``\ では、読み込んだ Green 関数のダイジェストが chiq
-      アーカイブ（および chiq と同様に検査する chi0q のアーカイブ）の\ ``fp_green``\ と
-      等しく、sigma のアーカイブも同じ\ ``fp_green``\ を記録していなければなりません。
-      ``green.npz``\ と\ ``sigma.npz``\ は、配列を読む前に検査全体（構造・バンド・
-      相互作用・capability・状態）を受けます。Green 関数を読み込んだ後は、
-      ``green.npz``\ の\ ``fp_green``\ もそのダイジェストと等しくなければなりません。
+   5. *Green 関数。*\ ``"flex"``\ では、読み込んだ Green 関数のダイジェストが
+      ``green.npz``\ の\ ``fp_green``\ と等しく、sigma のアーカイブも同じ\ ``fp_green``\ を
+      記録していなければなりません。chiq のアーカイブ（および chiq と同様に検査する
+      chi0q のアーカイブ）は、\ ``green.npz``\ にある最終の Green 関数ではなく、最後の
+      写像の Green 関数から作られ、そのダイジェストを記録しています。これは
+      ``green.npz``\ の\ ``fp_green_map``\ と等しくなければなりません。
+      ``green.npz``\ に\ ``fp_green_map``\ がなかった以前のバージョンのアーカイブでは、
+      chiq と chi0q は\ ``green.npz``\ の\ ``fp_green``\ を記録しており、それと一致する
+      ことを確かめます。したがって以前のアーカイブも引き続き使えます。（逆は成り立ち
+      ません。以前のバージョンの\ ``hwave_sc``\ は、このバージョンのアーカイブを
+      ``fp_green mismatch``\ で拒否します。）\ ``green.npz``\ と\ ``sigma.npz``\ は、配列を
+      読む前に検査全体（構造・バンド・相互作用・capability・状態）を受けます。
       ``bond_green``\ では、ファイルの\ ``fp_green``\ が保存されたままの\ ``green``\
       メンバーのダイジェストと等しくなければなりません。この比較は、状態の検査および
       マーカー・形の検査の後、Green 関数を読み込んだところで行います
@@ -3359,7 +3367,8 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
   ``state_density``\ はその μ でのバンドの1セルあたりの Fermi 分布の和、
   ``state_mu_tol = |state_density - state_target|``\ です;
 - ``"flex"``\ : ``fp_green``\ は消費した借用 Green 関数のダイジェスト、\ ``state_mu``\ は
-  それを作った FLEX の μ、\ ``state_density``\ はその閉包密度で、FLEX と同じ手続き
+  それを作った FLEX の μ（\ ``green.npz``\ の値。chiq は最後の写像の μ を記録します）、
+  ``state_density``\ はその閉包密度で、FLEX と同じ手続き
   （\ ``flex_sigma``\ の静的自己エネルギー、この計算のバンド）で求めます;
 - ``bond_green``\ を使うボンド分解した計算: ``fp_green``\ は消費した Green 関数
   （\ :math:`S_z`\ の射影を適用したときは射影後のもの）のダイジェスト、
@@ -3462,7 +3471,7 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
      - ``[mode.param] Nmat``
    * - ``fp_green mismatch``\ ／\ ``sigma.npz and green.npz come from different
        runs``
-     - Green 関数（または自己エネルギー）が chiq の計算に使われたものではありません
+     - Green 関数・自己エネルギー・感受率が、ひとつの FLEX 計算のものではありません
        （変更された、または取り違えたファイル）。ひとつの FLEX 計算のアーカイブを
        使うか、実行し直してください。
      - ``[eliashberg] flex_green``\ 、\ ``flex_sigma``\ 、\ ``flex_chiq``
@@ -3656,7 +3665,7 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 - ``frequency = "dynamic"``\ での\ ``bond_channels = true``\ :
   ``[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg]
   bond_channels = true with frequency = "dynamic" is not available yet
-  (issue #270); use frequency = "static", or bond_channels = false for
+  (issue #469); use frequency = "static", or bond_channels = false for
   on-site interactions.``\ 。\ ``frequency = "static"``\ ではボンド分解の経路
   （\ :ref:`sc_so_bond_static`\ ）を選び、その経路には独自の拒否があります
   （そこに記載）;
@@ -4075,7 +4084,7 @@ FLEX の Green 関数（\ ``bond_green``\ ）
 スピン軌道モードでは、\ ``frequency = "dynamic"``\ の\ ``bond_channels = true``\ は
 ``bond_green``\ の有無によらず拒否されます::
 
-   [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #270); use frequency = "static", or bond_channels = false for on-site interactions.
+   [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #469); use frequency = "static", or bond_channels = false for on-site interactions.
 
 **出力側の FLEX の計算。**\ ファイルはこの計算と同一の状態点でのみ受け入れられます。
 ``Nmat``\ （完全一致）、\ ``T``\ 、\ ``filling``\ 、バンド（Transfer、Extern、

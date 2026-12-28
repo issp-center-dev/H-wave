@@ -3388,7 +3388,10 @@ spin-orbital bond archive (``longitudinal_bond.npz``,
 - ``fingerprint_version = 2``, ``producer_stage``, ``producer_label`` and
   ``producer_version``;
 - the band digests ``fp_transfer``, ``fp_extern``, ``fp_meta`` and
-  ``fp_band``, and the Green-function digest ``fp_green``;
+  ``fp_band``, and the Green-function digest ``fp_green``; the
+  ``green.npz`` of an on-site FLEX run also has ``fp_green_map``, the
+  ``fp_green`` of its ``chi0q.npz`` and ``chiq.npz`` (the *Green function*
+  check below);
 - the interaction digest ``fp_interaction`` (over the interaction rows of
   the input, compiled to operator terms) and the topology digest
   ``fp_topology`` (over the declared displacements of those rows);
@@ -3595,12 +3598,18 @@ The check then runs in two steps.
       producer reproduces it. μ itself is not compared: with the band
       identical, the density decides.
    5. *Green function.* In ``"flex"`` mode the digest of the Green function
-      as loaded must equal the ``fp_green`` of the chiq archive (and of its
-      chi0q companion, which is checked like chiq), and the sigma archive
-      must record the same ``fp_green``. ``green.npz`` and ``sigma.npz``
-      go through the whole check (structure, band, interaction, capability
-      and state) before any array is read, and once the Green function is
-      loaded, the ``fp_green`` of ``green.npz`` must equal its digest too.
+      as loaded must equal the ``fp_green`` of ``green.npz``, and the sigma
+      archive must record the same ``fp_green``. The chiq archive (and its
+      chi0q companion, which is checked like chiq) was built from the Green
+      function of the last map, not from the final one in ``green.npz``, and
+      records the digest of the former; it must equal the ``fp_green_map``
+      of ``green.npz``. In archives written before ``green.npz`` had
+      ``fp_green_map``, chiq and chi0q record the ``fp_green`` of
+      ``green.npz``, and that is what is required of them: they can still be
+      used. (The reverse does not hold: an earlier version of ``hwave_sc``
+      refuses the archives of this version with ``fp_green mismatch``.)
+      ``green.npz`` and ``sigma.npz`` go through the whole check (structure,
+      band, interaction, capability and state) before any array is read.
       With ``bond_green`` the ``fp_green`` of the file must equal the
       digest of its ``green`` member as stored; this compare runs once the
       Green function is read, after the state step and the marker and
@@ -3635,7 +3644,8 @@ with ``bond_green`` (below):
   band and its own μ; ``state_density`` is the Fermi count of the band at that
   μ per cell, ``state_mu_tol = |state_density - state_target|``;
 - ``"flex"``: ``fp_green`` is the digest of the borrowed Green function as
-  consumed, ``state_mu`` the FLEX μ it was built at, and ``state_density``
+  consumed, ``state_mu`` the FLEX μ it was built at (that of
+  ``green.npz``; chiq records the μ of the last map), and ``state_density``
   its closure density, computed with the routine FLEX uses (the static
   self-energy from ``flex_sigma``, on this run's band);
 - a bond-resolved run with ``bond_green``: ``fp_green`` is the digest of
@@ -3743,9 +3753,9 @@ producer:
      - ``[mode.param] Nmat``
    * - ``fp_green mismatch`` / ``sigma.npz and green.npz come from different
        runs``
-     - The Green function (or the self-energy) is not the one the chiq
-       archive was computed with: a modified or mixed-up file. Use the
-       archives of one FLEX run, or rerun it.
+     - The Green function, the self-energy and the susceptibilities are not
+       of one FLEX run: a modified or mixed-up file. Use the archives of one
+       FLEX run, or rerun it.
      - ``[eliashberg] flex_green``, ``flex_sigma``, ``flex_chiq``
    * - ``'<file>' was written by producer_stage 'sc_so_bond_dynamic', which
        this version does not read yet (the dynamic spin-orbital bond path
@@ -3949,7 +3959,7 @@ before any calculation:
 - ``bond_channels = true`` with ``frequency = "dynamic"``:
   ``[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg]
   bond_channels = true with frequency = "dynamic" is not available yet
-  (issue #270); use frequency = "static", or bond_channels = false for
+  (issue #469); use frequency = "static", or bond_channels = false for
   on-site interactions.`` With ``frequency = "static"`` it selects the
   bond-resolved path (:ref:`sc_so_bond_static`), which has refusals of its
   own (listed there);
@@ -4406,7 +4416,7 @@ Green function shares). ``bond_green`` is a key of the static path: with
 ``frequency = "dynamic"``, ``bond_channels = true`` is refused in
 spin-orbital mode, with or without ``bond_green``::
 
-   [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #270); use frequency = "static", or bond_channels = false for on-site interactions.
+   [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #469); use frequency = "static", or bond_channels = false for on-site interactions.
 
 **The producing FLEX run.** The file is accepted only at the identical
 state point of this run: the same ``Nmat`` (exactly), ``T``, ``filling``,

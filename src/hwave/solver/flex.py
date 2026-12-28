@@ -463,10 +463,10 @@ class FLEX(RPA):
     #: archive (None: unset); set by _install_phase_b_keys
     _so_output_layout = None
     #: the Green-function digest and the state point (mu, density) of the
-    #: last spin-orbital bond map (the provenance of its chi0q / chiq, which
-    #: are built from that map's Green function, not the final state's) and
-    #: the SCF position named by the per-sector Dyson step's
-    #: internal-consistency refusal
+    #: last spin-orbital map (the provenance of its chi0q / chiq, which are
+    #: built from that map's Green function, not the final state's) and the
+    #: SCF position named by the per-sector Dyson step's internal-consistency
+    #: refusal
     _so_fp_green_map = None
     _so_state_map = None
     _so_dyson_where = None
@@ -3610,7 +3610,9 @@ class FLEX(RPA):
                     res_sigma, res_g, res_comp = residuals(state, new_state, _bk.to_host(green_kw),
                                                            _bk.to_host(g_new))
                     del g_new
-                    if so_gate:
+                    if self._so_spinful and self.ham_info.enable_spin_orbital:
+                        # (not a spin-resolved Transfer, #323: its archives
+                        # carry no spin-orbital provenance)
                         # chi0q / chiq of this map carry the digest of the
                         # Green function the map was built from, and the
                         # state point (mu, density) of that Green function
@@ -7376,9 +7378,9 @@ class FLEX(RPA):
         # the [file.output] scf_status name: refused before anything is written
         self.check_output_paths(info_outputfile)
         path_to_output = info_outputfile["path_to_output"]
-        # #88: the fingerprint and state members of a spin-orbital run, built
-        # ONCE and merged into chiq, green, sigma and chi0q; the Green digest
-        # is that of the array written to green.npz
+        # #88: the fingerprint and state members of a spin-orbital run,
+        # merged into green and sigma; the Green digest is that of the array
+        # written to green.npz
         so_prov = {}
         # the marker of a spinful run. spin_orbital (#83) goes on every
         # archive of an enable_spin_orbital run and on no other: a
@@ -7394,10 +7396,13 @@ class FLEX(RPA):
         chi_mark = so_mark or (
             {"spin_resolved": True}
             if _spinful_run and spin_orbital.spin_resolved_one_body(_ham_info) else {})
-        # the chi0q / chiq provenance: the same dict, except on the
-        # spin-orbital bond FLEX, whose chi0q / chiq carry the digest and the
-        # state point (mu, density) of the last map's Green function
+        # the chi0q / chiq provenance: the same members, with the digest and
+        # the state point (mu, density) of the last map's Green function,
+        # from which they were built
         so_prov_map = so_prov
+        # green.npz of an on-site run names that digest too: the binding
+        # between its final-state Green function and the run's chi0q / chiq
+        so_green_map = {}
         so_adm = getattr(self, "_so_admission", None) if getattr(self, "_so_bond", False) \
             else None
         if (getattr(self, "_so_spinful", False)
@@ -7405,6 +7410,9 @@ class FLEX(RPA):
                 and green_info.get("green") is not None):
             self._so_fp_green = fingerprint.green_digest(
                 green_info["green"], fingerprint.GREEN_LAYOUT)
+            # no last-map digest only when no map ran (IterationMax = 0), and
+            # then chi0q / chiq are not written
+            assert self._so_fp_green_map is not None or self.max_iter == 0
             if so_adm is not None:
                 from hwave.solver import so_bond_archive
                 label = so_bond_archive.PRODUCER_LABEL
@@ -7412,9 +7420,6 @@ class FLEX(RPA):
                 # the bond block layout of the run ("dense" or "sz_packed");
                 # the S_z sector map itself is not written on these outputs
                 so_prov["block_layout"] = np.asarray(so_adm.layout, dtype="<U16")
-                # no last-map digest only when no map ran (IterationMax = 0),
-                # and then chi0q / chiq are not written
-                assert self._so_fp_green_map is not None or self.max_iter == 0
                 so_prov_map = (self._so_provenance("flex_so_bond", label,
                                                    bond=so_adm.bond_inputs,
                                                    fp_green=self._so_fp_green_map,
@@ -7423,8 +7428,14 @@ class FLEX(RPA):
                 if so_prov_map:
                     so_prov_map["block_layout"] = so_prov["block_layout"]
             else:
-                so_prov = self._so_provenance("flex_so_onsite", "hwave FLEX (spin-orbital)")
-                so_prov_map = so_prov
+                label = "hwave FLEX (spin-orbital)"
+                so_prov = self._so_provenance("flex_so_onsite", label)
+                so_prov_map = {}
+                if self._so_fp_green_map is not None:
+                    so_prov_map = self._so_provenance("flex_so_onsite", label,
+                                                      fp_green=self._so_fp_green_map,
+                                                      state=self._so_state_map)
+                    so_green_map = {"fp_green_map": np.str_(self._so_fp_green_map)}
             if self._hf_dc is not None:
                 # every archive of the run says from which reference its
                 # static self-energy was measured
@@ -7763,6 +7774,7 @@ class FLEX(RPA):
                 green_extra["green_layout"] = fingerprint.GREEN_LAYOUT
                 green_extra.update(so_mark)
                 green_extra.update(so_prov)
+                green_extra.update(so_green_map)
                 green_extra.update(so_run)
             green_members = dict(
                 green=green_info.get("green"),

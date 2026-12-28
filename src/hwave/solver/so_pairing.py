@@ -236,7 +236,7 @@ _SO_DYN_WHAT = ("[mode] enable_spin_orbital = true with frequency = \"dynamic\" 
 #: spin-orbital mode (raised by :func:`check_so_config` before the static one)
 _SO_DYNAMIC_BOND_REFUSAL = (
     _SO_WHAT + ": [eliashberg] bond_channels = true with frequency = \"dynamic\" "
-    "is not available yet (issue #270); use frequency = \"static\", or "
+    "is not available yet (issue #469); use frequency = \"static\", or "
     "bond_channels = false for on-site interactions.")
 
 

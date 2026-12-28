@@ -550,6 +550,13 @@ SO_BOND_MEMBERS = ("delta_r", "reverse", "slot_convention", "max_shells")
 #: the record are in an archive together or not at all. Not a compatibility
 #: key either
 OPTIONAL_MEMBERS = ("fp_green_source", "fp_hf_dc")
+#: optional in a ``"green"`` archive only: ``fp_green_map``, the digest of the
+#: last map's Green function, which the chi0q and chiq archives of the same
+#: spin-orbital FLEX run record as their ``fp_green`` (they are built from it;
+#: ``green`` is the final state's). Absent from an archive written before the
+#: member existed, whose chi0q and chiq record the ``fp_green`` of ``green``,
+#: and from a run without a map. Not a compatibility key against the input
+GREEN_OPTIONAL_MEMBERS = ("fp_green_map",)
 
 #: The provenance schema: member -> (dtype, shape rule).
 #: "str" is any unicode width; numeric dtypes match in either byte order. A
@@ -580,7 +587,7 @@ PROVENANCE_SCHEMA = {
     "prov_rec_cells": ("int64", ("n_rec", 4, 3)),
     "prov_rec_v": ("complex128", ("n_rec",)),
     "prov_topology": ("int64", ("n_topology", 3)),
-    "fp_green_source": ("str", ()), "fp_hf_dc": ("str", ()),
+    "fp_green_source": ("str", ()), "fp_hf_dc": ("str", ()), "fp_green_map": ("str", ()),
     "delta_r": ("int64", ("n_bond", 3)),
     "reverse": ("int64", ("n_bond",)),
     "slot_convention": ("str", ()),
@@ -590,7 +597,8 @@ PROVENANCE_SCHEMA = {
 
 def required_members(kind: str, stage: str) -> frozenset:
     """The provenance members a ``kind`` archive written by ``stage`` must
-    carry (the :data:`OPTIONAL_MEMBERS` are not listed)."""
+    carry (the :data:`OPTIONAL_MEMBERS` and :data:`GREEN_OPTIONAL_MEMBERS`
+    are not listed)."""
     if kind not in KIND_STAGES:
         raise ValueError("unknown artifact kind {!r}".format(kind))
     if stage not in KIND_STAGES[kind]:
@@ -1090,6 +1098,23 @@ def check_green_digest(stored: str, path: str, *, label: str, green_fp: str,
     return stored
 
 
+def check_map_digest(stored: str, path: str, *, label: str, map_fp: str,
+                     green_path: str) -> str:
+    """The green step for a chi0q or chiq archive ``path`` of a spin-orbital
+    FLEX run whose ``green_path`` records ``fp_green_map`` = ``map_fp``: the
+    archive's ``fp_green`` (``stored``) must be that digest. Returns
+    ``stored``; refused otherwise (:class:`SOArchiveError`, ``check =
+    "green"``)."""
+    if stored != map_fp:
+        raise SOArchiveError(
+            "'{}' (written by {}): fp_green mismatch: '{}' records that the "
+            "susceptibilities of its run were built from the Green function of digest "
+            "{}... (fp_green_map), the archive records {}...; the Green function and the "
+            "susceptibility do not come from the same run. Regenerate both with {}.".format(
+                path, label, green_path, map_fp[:12], stored[:12], label), check="green")
+    return stored
+
+
 # --------------------------------------------------------- structure (step 1)
 def _zip_of(data, archive):
     """``(ZipFile or None, close)`` holding the payload members' headers."""
@@ -1544,7 +1569,8 @@ def _validate(data, path, kind, archive, label, expected_producer, sidecar_dir=N
 
     # (a) the provenance schema
     listed = SO_PROVENANCE_MEMBERS + (SO_BOND_MEMBERS if is_bond else ())
-    listed = listed + tuple(k for k in OPTIONAL_MEMBERS if k in names)
+    optional = OPTIONAL_MEMBERS + (GREEN_OPTIONAL_MEMBERS if kind == "green" else ())
+    listed = listed + tuple(k for k in optional if k in names)
     dims = {}
     m = {}
     for k in listed:
@@ -1598,6 +1624,9 @@ def _validate(data, path, kind, archive, label, expected_producer, sidecar_dir=N
                       repr(src), "64 hex characters")
         if src == text("fp_green"):
             malformed("fp_green_source equals fp_green", repr(src), "a different digest")
+    if "fp_green_map" in m and not _is_hex64(text("fp_green_map")):
+        malformed("fp_green_map is not a 64-character lowercase hex digest",
+                  repr(text("fp_green_map")), "64 hex characters")
     if is_bond:
         from . import so_bond
         slot = text("slot_convention")

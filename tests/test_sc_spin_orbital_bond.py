@@ -63,7 +63,7 @@ class TestDynamicRefusal(unittest.TestCase):
             so_pairing._SO_DYNAMIC_BOND_REFUSAL,
             "[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] "
             "bond_channels = true with frequency = \"dynamic\" is not available yet "
-            "(issue #270); use frequency = \"static\", or bond_channels = false for "
+            "(issue #469); use frequency = \"static\", or bond_channels = false for "
             "on-site interactions.")
         self.assertEqual(self._refusal({"Frequency": "dynamic", "Bond_Channels": True}),
                          so_pairing._SO_DYNAMIC_BOND_REFUSAL)
