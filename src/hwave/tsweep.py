@@ -117,7 +117,7 @@ def rung_dir(output_dir, idx, T):
 
 def preflight(base, cont):
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys
+    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys, read_max_iter
     # CellShape / SubShape and the [eliashberg] keys are case-insensitive, as
     # in hwave_sc
     base = canonicalize_eliashberg_keys(canonicalize_shape_keys(base))
@@ -129,6 +129,8 @@ def preflight(base, cont):
     if has_filling == has_ncond:
         raise ValueError(
             "[mode.param] must set exactly one of `filling`/`Ncond`.")
+    if cont.get("run_eliashberg", True) or in_process_pairing(base):
+        read_max_iter(base.get("eliashberg"))
     if cont.get("run_eliashberg", True):
         if "eliashberg" not in base:
             raise ValueError(

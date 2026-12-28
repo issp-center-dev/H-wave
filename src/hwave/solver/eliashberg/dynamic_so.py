@@ -652,6 +652,7 @@ def solve_dynamic_so(input_dict):
         _last_iterate_text, _no_step_ran, _seed_mode_text, _shifted_eigenvalue_note,
         _unconverged_iteration_cause, _unconverged_iteration_remedy)
     from hwave.solver.eliashberg.eigen import _resolve_spectral_shift
+    from hwave.solver.eliashberg.input_keys import read_max_iter
     from hwave.solver import so_pairing, spin_orbital
 
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
@@ -669,6 +670,7 @@ def solve_dynamic_so(input_dict):
     # checked before anything is read (issue #391)
     from hwave.solver.threaded import validate_fft_workers
     fft_workers = validate_fft_workers(eli.get("fft_workers", 1), "[eliashberg] fft_workers")
+    max_iter = read_max_iter(eli)
     mode_param = input_dict["mode"]["param"]
     T = mode_param["T"]
     beta = _coerce_run_beta(T)
@@ -897,7 +899,7 @@ def solve_dynamic_so(input_dict):
         sigma_init = initial_gap(init_gap_mode, norb_phys, kx, ky, kz, gap_shape)
         info = {}
         gap, lam, converged, n_iter = _so_solve_iteration(
-            A, basis, sigma_init, int(eli.get("max_iter", 1000)),
+            A, basis, sigma_init, max_iter,
             eli.get("alpha", 0.5), eli.get("convergence_tol", 1.0e-5),
             spectral_shift=spectral_shift, info_out=info)
         logger.info("Iteration result: eigenvalue = %.6f, converged = %s, n_iter = "

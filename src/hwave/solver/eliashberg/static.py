@@ -86,6 +86,7 @@ from hwave.solver.eliashberg.io import (
     _DEFAULT_NMAT)
 from hwave.solver.eliashberg.input_keys import (
     canonicalize_eliashberg_keys,
+    read_max_iter,
     check_interaction_keys,
     unused_key_messages,
 )
@@ -389,7 +390,7 @@ def _read_static_options(run):
         run.xp, run.gpu_active = backend.get_backend(run.use_gpu, logger, required=gpu_required)
 
     run.solver_mode = run.eli_param.get("solver_mode", DEFAULT_SOLVER_MODE)
-    run.max_iter = run.eli_param.get("max_iter", 1000)
+    run.max_iter = read_max_iter(run.eli_param)
     run.alpha = run.eli_param.get("alpha", 0.5)
     run.tol = run.eli_param.get("convergence_tol", 1.0e-5)
     run.num_eigenvalues = run.eli_param.get("num_eigenvalues", 10)
@@ -1757,6 +1758,7 @@ def calc_eliashberg(input_dict):
         # the spin-orbital readers ignore case themselves, and name a refused
         # key as it is spelled
         input_dict = canonicalize_eliashberg_keys(input_dict)
+    read_max_iter(input_dict.get("eliashberg"))
     unused = unused_key_messages(input_dict)
     if unused:
         logger.warning("Configuration keys to correct for hwave_sc:\n  %s",

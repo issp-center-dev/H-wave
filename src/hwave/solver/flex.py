@@ -7514,10 +7514,10 @@ class FLEX(RPA):
         # restricted user option (self.freq_index) would make the strict
         # hwave_sc loader reject a valid file.
         full_freq_index = np.arange(self.nmat)
-        if len(self.freq_index) < self.nmat:
+        if not self._keeps_full_grid():
             logger.warning(
-                "matsubara_frequency is restricted but FLEX outputs always "
-                "hold the full frequency grid; the option is ignored.")
+                "matsubara_frequency is restricted or reordered, but FLEX does "
+                "not apply it to its outputs; the option is ignored.")
 
         # Stage 3: IR-native files replace the uniform-grid freq_index with
         # the sparse-node schema (design ir-matsubara-stage3.md Sec. 3).

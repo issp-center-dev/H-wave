@@ -70,7 +70,11 @@ class PairingControls:
 
         def _pos_int(key, default):
             v = p.get(key, default)
-            if isinstance(v, bool) or int(v) != v or int(v) <= 0:
+            try:
+                ok = not isinstance(v, bool) and int(v) == v and int(v) > 0
+            except (TypeError, ValueError, OverflowError):
+                ok = False
+            if not ok:
                 raise ValueError("[eliashberg] {} must be a positive integer, got {!r}".format(key, v))
             return int(v)
 

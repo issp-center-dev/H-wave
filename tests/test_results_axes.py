@@ -306,17 +306,17 @@ class TestFrequencyAxis(_Tmp):
 
     def test_descending_window(self):
         # matsubara_frequency = [max, min, -step] is accepted by RPA, which
-        # writes the frequencies in that order (34, 33, 32)
+        # writes the frequencies in that order, down to and including min
         toml = set_param(copy_fixture("rpa_1orb_window"), matsubara_frequency=[34, 30, -1])
         run_input(toml)
         freq, _ = axis_of(toml, "chiq", "chiq", "boson")
-        np.testing.assert_array_equal(freq.index, [34, 33, 32])
+        np.testing.assert_array_equal(freq.index, [34, 33, 32, 31, 30])
         self.assertEqual(freq.static_position, 2)
-        np.testing.assert_array_equal(freq.matsubara, [2, 1, 0])
+        np.testing.assert_array_equal(freq.matsubara, [2, 1, 0, -1, -2])
         self.assertAlmostEqual(freq.values[0] / (4 * math.pi * 0.6), 1.0, delta=1e-15)
         with np.load(open_run(toml).path("chiq")) as a, \
                 np.load(open_run(fixture("rpa_1orb_reduced")).path("chiq")) as b:
-            np.testing.assert_allclose(a["chiq"], b["chiq"][[34, 33, 32]], atol=1e-12)
+            np.testing.assert_allclose(a["chiq"], b["chiq"][[34, 33, 32, 31, 30]], atol=1e-12)
 
 
 class TestQGrid(_Tmp):

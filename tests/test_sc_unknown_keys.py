@@ -320,5 +320,58 @@ class TestKeyListsMatchTheSources(unittest.TestCase):
             self.assertRegex(text, r"[\"']{}[\"']".format(re.escape(key)))
 
 
+class TestMaxIter(unittest.TestCase):
+    """``[eliashberg] max_iter`` that is not an integer is refused by name before any file
+    is read; a quoted number used to fail in the iteration loop only (issue #457)."""
+
+    BAD = ("50", "many", 1.5, True, float("nan"), float("inf"), [50])
+
+    def test_values(self):
+        read = input_keys.read_max_iter
+        for table, want in ((None, 1000), ({}, 1000), ({"max_iter": 0}, 0),
+                            ({"Max_Iter": 50}, 50), ({"max_iter": 50.0}, 50)):
+            with self.subTest(table=table):
+                self.assertEqual(read(table), want)
+                self.assertIs(type(read(table)), int)
+        for value in self.BAD:
+            with self.subTest(value=value), \
+                    self.assertRaisesRegex(ValueError, "max_iter must be an integer, got"):
+                read({"max_iter": value})
+
+    def test_entries_refuse_before_reading(self):
+        from hwave import tsweep
+        from hwave.solver.eliashberg import dynamic
+        param = {"T": 1.0, "CellShape": [2, 2, 1], "SubShape": [1, 1, 1], "Nmat": 16,
+                 "filling": 0.5}
+        files = {"path_to_input": "missing",
+                 "interaction": {"path_to_input": "missing", "Geometry": "missing.dat",
+                                 "Transfer": "missing.dat"}}
+        for so in (False, True):
+            for call, frequency in ((sc.calc_eliashberg, "static"),
+                                    (sc.calc_eliashberg, "dynamic"),
+                                    (dynamic.solve_dynamic, "dynamic")):
+                eli = {"solver_mode": "iteration", "frequency": frequency,
+                       "chi0q_mode": "calc" if frequency == "static" else "flex",
+                       "max_iter": "50"}
+                inp = {"mode": {"mode": "FLEX", "enable_spin_orbital": so, "param": param},
+                       "file": {"input": files, "output": {}}, "eliashberg": eli}
+                with self.subTest(so=so, entry=call.__name__, frequency=frequency), _quiet(), \
+                        self.assertRaisesRegex(
+                            ValueError, r"\[eliashberg\] max_iter must be an integer, got '50'"):
+                    call(inp)
+        for run, extra in ((True, {}), (False, {"longitudinal_bond_pairing": "singlet"})):
+            with self.subTest(run_eliashberg=run), self.assertRaisesRegex(
+                    ValueError, "max_iter must be an integer, got '50'"):
+                tsweep.preflight({"mode": {"param": dict(param, **extra)}, "eliashberg": {
+                    "solver_mode": "both", "max_iter": "50"}}, {"run_eliashberg": run})
+
+    def test_in_process_pairing(self):
+        from hwave.solver.eliashberg.bond_io import PairingControls
+        for value in self.BAD:
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    ValueError, r"\[eliashberg\] max_iter must be a positive integer"):
+                PairingControls.from_param({"max_iter": value}, pairing_types=("singlet",))
+
+
 if __name__ == "__main__":
     unittest.main()
