@@ -12,7 +12,8 @@ before running the program.
 
 In the following, we provide a tutorial based on a sample in
 ``docs/tutorial/Hubbard/RPA`` directory.
-The interaction definition files can be generated using StdFace library.
+The directory contains all the input files, so that the calculation can be run as it is.
+Interaction definition files can also be generated using StdFace library.
 See :ref:`Ch:StdFace` section for the details.
 
 Create a parameter file
@@ -31,8 +32,7 @@ The file is written in TOML format, and organized by the following sections.
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 This section contains settings on log outputs.
-``print_level`` sets the verbosity of the standard output,
-and ``print_step`` sets the interval of the outputs.
+``print_level`` sets the verbosity of the standard output.
 
 ``[mode]`` section
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -54,9 +54,8 @@ the susceptibility.
 associated with the geometry information and the interactions distinguished by the keywords.
 
 ``[file.output]`` subsection contains filenames
-for the physical observables such as the energy by ``energy``,
-for the eigenvalues and eigenvectors of the Hamiltonian by ``eigen``,
-and for the one-body Green's functions by ``green``.
+for the irreducible susceptibility :math:`\chi_0(\vec{q})` by ``chi0q``,
+and for the susceptibility :math:`\chi(\vec{q})` by ``chiq``.
 If they are not specified, the corresponding data will not be outputted.
 
 See :ref:`Ch:Config_rpa` section for the details.
@@ -109,6 +108,28 @@ translation vector :math:`r_x, r_y, r_z`,
 indices of orbitals :math:`\alpha, \beta`,
 and the real and imaginary part of the coefficient.
 
+The interactions of this tutorial are the on-site repulsion :math:`U=4`
+(``coulombintra.dat``) and the nearest-neighbor repulsion :math:`V=1`
+(``coulombinter.dat``) on the square lattice:
+
+.. literalinclude:: ../sample/coulombintra.dat
+
+.. literalinclude:: ../sample/coulombinter.dat
+
+These two files and ``geom.dat`` are the ones StdFace generates from ``stan.in`` in the same
+directory: ``U = 4.0`` gives the element at the origin of ``coulombintra.dat``,
+and ``V = 1.0`` gives the four elements at :math:`(\pm1,0,0)` and :math:`(0,\pm1,0)`
+of ``coulombinter.dat``.
+
+.. note::
+
+   ``transfer.dat`` of this tutorial is **not** the file generated from ``stan.in``.
+   It has the coefficient :math:`+1` for the nearest neighbors, and :math:`+0.5` for
+   :math:`\pm(1,1,0)` only, i.e. along one of the two diagonals.
+   StdFace gives :math:`-t=-1` for the nearest neighbors, and :math:`-t'=-0.5` along both diagonals.
+   The results shown below are obtained with the file in the directory.
+   Run StdFace in another directory, because it overwrites ``transfer.dat``.
+
 Run
 ----------------------------------------
 
@@ -132,7 +153,8 @@ See :ref:`Sec:outputfile_rpa` section for the details of the output files.
 
 A tool is prepared in ``sample/RPA/view.py`` for visualizing the calculation results
 as a post-process.
-Let us copy the script file to the current directory, and run the script as follows:
+Let us copy the script file to the current directory, and run the script as follows.
+The script requires ``matplotlib`` package.
 
 .. code-block:: bash
 

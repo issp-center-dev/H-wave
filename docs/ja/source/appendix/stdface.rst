@@ -36,7 +36,7 @@ StdFaceライブラリの使用
 
 - ``model``\ は対象となる模型を指定するキーワードです。現状では電子数を固定したHubbard模型\ ``Hubbard``\ のみに対応しています。
 - ``lattice``\ は結晶構造を指定するキーワードです。 ここでは正方格子\ ``square``\ を選択しています。\ ``W``, ``L``\ は格子のサイズです。
-- ``t``\ はホッピング、\ ``V``\ は隣接サイトクーロン相互作用のパラメータです。
+- ``t``\ 、\ ``t'``\ はそれぞれ最近接サイト間、次近接サイト間のホッピング、\ ``U``\ 、\ ``V``\ はそれぞれオンサイト、最近接サイト間のクーロン相互作用のパラメータです。
 - ``calcmode``\ は出力形式を指定します。
   ``"uhfk"``\ または\ ``"rpa"``\ を指定した場合はWannier90(-like)形式の入力ファイルを生成します。
   ``"uhfr"``\ を指定した場合はH-waveの実空間UHFプログラムUHFr向けの入力ファイルを出力します。
@@ -46,13 +46,15 @@ StdFaceライブラリの使用
 入力ファイルの詳細については、:ref:`Ch:HowToExpert` , :ref:`Ch:HowToWannier90` , :ref:`Ch:HowToWannier90_rpa`\ のセクションを参照してください。
 
 上記のファイルを入力ファイルとして、\ ``hwave_dry.out``\ を以下のコマンドで実行します。
+実行ディレクトリに同名のファイルがあると上書きされますので、新しいディレクトリで作業します。
 
 .. code-block:: bash
 
-    $ cd path_to_Hwave/docs/tutorial/Hubbard/RPA
-    $ ln -s path_to_Stdface/build/src/hwave_dry.out .
-    $ ./hwave_dry.out stan.in
+    $ mkdir stdface_work && cd stdface_work
+    $ cp path_to_Hwave/docs/tutorial/Hubbard/RPA/stan.in .
+    $ path_to_StdFace/build/src/hwave_dry.out stan.in
 
-実行終了後、実行ディレクトリに幾何情報ファイル\ ``geom.dat``\ 、相互作用定義ファイル\ ``transfer.dat``, ``coulombinter.dat``\ が生成されます。
+実行終了後、実行ディレクトリに幾何情報ファイル\ ``geom.dat``\ 、相互作用定義ファイル\ ``transfer.dat``, ``coulombintra.dat``, ``coulombinter.dat``\ が生成されます。
+なお、ここで生成される\ ``transfer.dat``\ は、RPA のチュートリアルで使用するファイルとは内容が異なります(RPA のチュートリアルを参照してください)。
 StdFaceライブラリで指定できる格子や相互作用の種類については、 HΦもしくはmVMCのマニュアルにあるスタンダードモードの入力ファイル形式を参照してください。
 

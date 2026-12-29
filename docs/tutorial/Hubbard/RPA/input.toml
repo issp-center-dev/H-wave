@@ -16,7 +16,7 @@
 
 [file]
 [file.input]
-  path_to_input = "input"
+  path_to_input = "."
   # initial = "initial.dat"
   # chi0q_init = "chi0q.npz"
 

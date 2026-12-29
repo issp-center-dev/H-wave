@@ -9,6 +9,7 @@ H-waveを乱雑位相近似モード(RPA)で実行するには、入力ファイ
 
 を用意した後、プログラムを実行します。
 以下では、\ ``docs/tutorial/Hubbard/RPA``\ ディレクトリにあるサンプルを例にチュートリアルを実施します。
+このディレクトリには入力ファイルがすべて含まれており、そのまま計算を実行できます。
 相互作用定義ファイルは StdFace ライブラリを用いて生成することもできます。詳細は\ :ref:`Ch:StdFace`\ の章をご覧ください。
 
 環境設定入力ファイルの作成
@@ -71,7 +72,7 @@ Hamiltonianを構築するための格子の幾何情報および相互作用係
 Transferに指定するファイルは、電子系のTransferに相当するHamiltonianの係数を格納します。
 また、二体相互作用の係数は相互作用のタイプごとに係数を格納するファイルを指定します。
 
-相互作用のタイプは、実空間版および波数空間版UHFの入力ファイル形式と対応して、CoulombItra, CoulombInter, Hund, Ising, Exchange, PairLift, PairHop が定義されています。
+相互作用のタイプは、実空間版および波数空間版UHFの入力ファイル形式と対応して、CoulombIntra, CoulombInter, Hund, Ising, Exchange, PairLift, PairHop が定義されています。
 
 これらのファイルはWannier90(-like)形式で記述されます。以下に例を示します。
 
@@ -81,6 +82,25 @@ Transferに指定するファイルは、電子系のTransferに相当するHami
 ``nrpts``\ は、相互作用定義の並進ベクトルのx,y,z軸に沿った上限と下限から作られる直方体について、それに含まれるセルの総数です。
 
 行列要素の各行は、並進ベクトル\ :math:`r_x, r_y, r_z`\ 、軌道のインデックス\ :math:`\alpha, \beta`\ 、係数の値の実部・虚部です。
+
+このチュートリアルの相互作用は、正方格子上のオンサイト斥力\ :math:`U=4` (``coulombintra.dat``)
+と最近接サイト間斥力\ :math:`V=1` (``coulombinter.dat``) です。
+
+.. literalinclude:: ../sample/coulombintra.dat
+
+.. literalinclude:: ../sample/coulombinter.dat
+
+この2つのファイルと\ ``geom.dat``\ は、同じディレクトリにある\ ``stan.in``\ から StdFace で生成されるものと同じ内容です。
+``U = 4.0``\ が\ ``coulombintra.dat``\ の原点の要素に、
+``V = 1.0``\ が\ ``coulombinter.dat``\ の\ :math:`(\pm1,0,0)`\ と\ :math:`(0,\pm1,0)`\ の4つの要素に対応します。
+
+.. note::
+
+   このチュートリアルの\ ``transfer.dat``\ は、\ ``stan.in``\ から生成されるファイルとは\ **異なります**\ 。
+   係数は、最近接サイト間が\ :math:`+1`\ 、\ :math:`\pm(1,1,0)`\ のみ(2つの対角方向のうちの片方のみ)が\ :math:`+0.5`\ です。
+   一方、StdFace の出力では、最近接サイト間が\ :math:`-t=-1`\ 、2つの対角方向の両方が\ :math:`-t'=-0.5`\ になります。
+   以下に示す結果は、このディレクトリにあるファイルを用いて得られたものです。
+   StdFace を実行すると\ ``transfer.dat``\ が上書きされますので、別のディレクトリで実行してください。
 
    
 計算の実行
