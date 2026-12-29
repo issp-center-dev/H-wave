@@ -593,9 +593,10 @@ class TestProvenanceSchema(unittest.TestCase):
              "chiq": ("rpa_so", "flex_so_onsite", "flex_so_bond"),
              "green": ("flex_so_onsite", "flex_so_bond"),
              "sigma": ("flex_so_onsite", "flex_so_bond"),
-             "gap": ("sc_so_static", "sc_so_dynamic", "sc_so_bond_static"),
+             "gap": ("sc_so_static", "sc_so_dynamic", "sc_so_bond_static",
+                     "sc_so_bond_dynamic"),
              "bond": ("flex_so_bond",)}
-    BOND_STAGES = ("sc_so_bond_static", "flex_so_bond")
+    BOND_STAGES = ("sc_so_bond_static", "sc_so_bond_dynamic", "flex_so_bond")
 
     def test_sets(self):
         self.assertEqual(len(self.COMMON), 37)
@@ -985,26 +986,16 @@ class TestPayloadTables(unittest.TestCase):
             fp.validate_structure(_archive(), "x.npz", kind="Chiq")
         self.assertEqual(str(cm.exception), "unknown artifact kind 'Chiq'")
 
-    def test_deferred_stages(self):
-        """Only the dynamic bond stage is deferred; the bond FLEX stage is
-        read, and a gap archive claiming it is refused as malformed."""
-        self.assertEqual(fp.DEFERRED_STAGES,
-                         {"sc_so_bond_dynamic": "the dynamic spin-orbital bond path"})
-        d = _archive("gap", "sc_so_static")
-        d["producer_stage"] = np.str_("sc_so_bond_dynamic")
-        with self.assertRaises(fp.SOArchiveError) as cm:
-            fp.validate_structure(d, "g.npz", kind="gap")
-        self.assertEqual(str(cm.exception),
-                         "'g.npz' was written by producer_stage 'sc_so_bond_dynamic', which "
-                         "this version does not read yet (the dynamic spin-orbital bond path "
-                         "arrives in a later version).")
+    def test_foreign_and_unknown_stages(self):
+        """A gap archive claiming the bond FLEX stage, or a stage this
+        version does not know, is refused as malformed."""
         d = _archive("gap", "sc_so_static")
         d["producer_stage"] = np.str_("flex_so_bond")
         with self.assertRaises(fp.SOArchiveError) as cm:
             fp.validate_structure(d, "g.npz", kind="gap")
         self.assertEqual(str(cm.exception), _malformed_text(
             "g.npz", "producer_stage does not write a gap archive", "'flex_so_bond'",
-            "one of sc_so_static, sc_so_dynamic, sc_so_bond_static"))
+            "one of sc_so_static, sc_so_dynamic, sc_so_bond_static, sc_so_bond_dynamic"))
         d = _archive("gap", "sc_so_static")
         d["producer_stage"] = np.str_("sc_so_later")
         with self.assertRaises(fp.SOArchiveError) as cm:

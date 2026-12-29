@@ -47,10 +47,10 @@ _SC_MODULES = (sc_static, sc_bond, sc_so, sc_eigen, sc_io, sc_kernel, sc_band, s
 
 
 class TestDynamicRefusal(unittest.TestCase):
-    """bond_channels = true with frequency = "dynamic" has its own refusal,
-    raised by the configuration guard before any file is read (a mode and an
-    eliashberg section suffice: a later check would raise KeyError); with
-    frequency = "static" the guard accepts it."""
+    """bond_channels = true with frequency = "dynamic" is on the uniform
+    grid: matsubara_basis = "ir" has its own refusal, raised by the
+    configuration guard before any file is read (a mode and an eliashberg
+    section suffice: a later check would raise KeyError)."""
 
     def _refusal(self, eli):
         with self.assertRaises(ValueError) as cm:
@@ -58,15 +58,14 @@ class TestDynamicRefusal(unittest.TestCase):
                                 "eliashberg": eli})
         return str(cm.exception)
 
-    def test_dynamic_bond_refused(self):
-        self.assertEqual(
-            so_pairing._SO_DYNAMIC_BOND_REFUSAL,
-            "[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] "
-            "bond_channels = true with frequency = \"dynamic\" is not available yet "
-            "(issue #469); use frequency = \"static\", or bond_channels = false for "
-            "on-site interactions.")
-        self.assertEqual(self._refusal({"Frequency": "dynamic", "Bond_Channels": True}),
-                         so_pairing._SO_DYNAMIC_BOND_REFUSAL)
+    def test_dynamic_bond_ir_refused(self):
+        dyn = {"Frequency": "dynamic", "Bond_Channels": True, "Chi0q_Mode": "calc"}
+        self.assertEqual(self._refusal(dict(dyn, Matsubara_Basis="ir")),
+                         so_pairing._SO_DYNAMIC_BOND_IR_REFUSAL)
+        for eli in (dyn, dict(dyn, Chi0q_Mode="flex"), dict(dyn, Matsubara_Basis="uniform"),
+                    dict(dyn, Bond_Channels=False, Matsubara_Basis="ir")):
+            so_pairing.check_so_config({"mode": {"Enable_Spin_Orbital": True},
+                                        "eliashberg": eli})
         # the static row is accepted by the configuration guard
         so_pairing.check_so_config({"mode": {"Enable_Spin_Orbital": True},
                                     "eliashberg": {"Bond_Channels": True}})
@@ -116,12 +115,14 @@ class TestConfigParsing(unittest.TestCase):
             "and has no such check. Remove bond_precondition_atol.")
         self.assertEqual(
             _SO_BOND_FLEX_REFUSAL,
-            _W + ": [eliashberg] chi0q_mode = \"flex\" with bond_channels = true is not "
-            "available: the spin-orbital bond path builds its bond bubble from a Green "
+            _W + ": [eliashberg] chi0q_mode = \"flex\" with bond_channels = true and "
+            "frequency = \"static\" is not available: the static spin-orbital bond path "
+            "builds its bond bubble from a Green "
             "function (the band's, or the file named by bond_green) and reads no FLEX "
             "susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green "
             "function, set bond_green to the green.npz of a spin-orbital FLEX run with "
-            "[mode.param] longitudinal_bond_channels = true.")
+            "[mode.param] longitudinal_bond_channels = true. (With frequency = \"dynamic\", "
+            "chi0q_mode = \"flex\" reads the bond susceptibility of that run.)")
         self.assertEqual(
             _SO_BOND_GPU_REQUIRED_REFUSAL,
             _W + ": [eliashberg] gpu_required = true is not available with bond_channels "
@@ -1984,13 +1985,12 @@ class TestFlip(unittest.TestCase):
             fn(*args)
         return str(cm.exception)
 
-    def test_static_bond_accepted_dynamic_refused(self):
+    def test_bond_accepted_at_both_frequencies(self):
         bond = {"Bond_Channels": True}
         so_pairing.check_so_config(_config(bond))
         so_pairing.check_so_config(_config(dict(bond, Frequency="static")))
-        self.assertEqual(self._refusal(so_pairing.check_so_config,
-                                       _config(dict(bond, Frequency="dynamic"))),
-                         so_pairing._SO_DYNAMIC_BOND_REFUSAL)
+        so_pairing.check_so_config(_config(dict(bond, Frequency="dynamic",
+                                                Chi0q_Mode="calc")))
         # not used on the static bond path (the entry warns), refused on-site
         flex = ("[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] "
                 "flex_chi_s names a spin or charge channel file, which a spin-orbital FLEX "
@@ -2043,10 +2043,9 @@ class TestFlip(unittest.TestCase):
             with self.subTest(eli=eli):
                 self.assertEqual(self._refusal(so_pairing.check_so_supported, inp(eli), rows,
                                                None, 1), static_text)
-        self.assertEqual(self._refusal(so_pairing.check_so_supported,
-                                       inp({"Bond_Channels": True, "Frequency": "dynamic"}),
-                                       rows, None, 1),
-                         so_pairing._SO_DYNAMIC_BOND_REFUSAL)
+        so_pairing.check_so_supported(inp({"Bond_Channels": True, "Frequency": "dynamic",
+                                           "Chi0q_Mode": "calc"}),
+                                      rows, norb_phys=1)
         # the orbital-range check still runs on the bond path
         bad = dict(rows, CoulombInter={((1, 0, 0), (0, 1)): 0.37})
         text = self._refusal(so_pairing.check_so_supported, inp({"Bond_Channels": True}), bad,
@@ -3959,8 +3958,9 @@ def _refusal_rows():
          "interaction records: shell 1 with displacements [(-1, 0, 0), (0, -1, 0), "
          "(0, 1, 0), (1, 0, 0)]. Use max_shells >= 1, or remove those declarations.",
          "_admit_so_bond_static"),
-        ("dynamic", F.SOC_ALL_TYPES, {"Frequency": "dynamic"},
-         so_pairing._SO_DYNAMIC_BOND_REFUSAL, "_read_so_bond_config"),
+        ("dynamic on the IR axis", F.SOC_ALL_TYPES,
+         {"Frequency": "dynamic", "Chi0q_Mode": "calc", "Matsubara_Basis": "ir"},
+         so_pairing._SO_DYNAMIC_BOND_IR_REFUSAL, "_read_so_bond_config"),
         ("chi0q_mode flex", F.SOC_ALL_TYPES, {"Chi0q_Mode": "flex"}, _SO_BOND_FLEX_REFUSAL,
          "_read_interaction_files"),
         ("chi0q_mode flex + flex_chi_s", F.SOC_ALL_TYPES,
@@ -4074,12 +4074,13 @@ class TestRefusalMatrix(unittest.TestCase):
         """The chi0q_mode = "flex" refusal, written out (the rows compare
         with the constant)."""
         self.assertEqual(_SO_BOND_FLEX_REFUSAL, (
-            _SO_CONFIG + "chi0q_mode = \"flex\" with bond_channels = true is not available: "
-            "the spin-orbital bond path builds its bond bubble from a Green function (the "
+            _SO_CONFIG + "chi0q_mode = \"flex\" with bond_channels = true and frequency = "
+            "\"static\" is not available: the static spin-orbital bond path builds its bond bubble from a Green function (the "
             "band's, or the file named by bond_green) and reads no FLEX susceptibility. "
             "Remove chi0q_mode (or leave it unset); to use a FLEX Green function, set "
             "bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] "
-            "longitudinal_bond_channels = true."))
+            "longitudinal_bond_channels = true. (With frequency = \"dynamic\", chi0q_mode = "
+            "\"flex\" reads the bond susceptibility of that run.)"))
 
     def test_rows(self):
         rows = _refusal_rows()

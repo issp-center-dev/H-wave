@@ -184,11 +184,13 @@ def _p_sc_gap_dynamic(f):
         return None
     if _value(f, "frequency") == "dynamic":
         marker = "frequency"
-    elif _value(f, "producer_stage") == "sc_so_dynamic":
+    elif _value(f, "producer_stage") in ("sc_so_dynamic", "sc_so_bond_dynamic"):
         marker = "producer_stage"
     else:
         return None
-    meta = (("bond", True),) if "bond_channels" in f.members else ()
+    bond = ("bond_channels" in f.members
+            or _value(f, "producer_stage") == "sc_so_bond_dynamic")
+    meta = (("bond", True),) if bond else ()
     return _Match(tuple(sorted(("gap", "iomega", marker))), meta=meta)
 
 
@@ -500,8 +502,9 @@ KIND_SIGNATURES = MappingProxyType(dict([
     _sig("sc_gap_dynamic", "npz", "eliashberg:gap_dynamic", ("hwave_sc",),
          _p_sc_gap_dynamic,
          "gap and iomega are members, scf_converged and state are not, and "
-         "frequency == 'dynamic' or producer_stage == 'sc_so_dynamic'; "
-         "meta['bond'] when bond_channels is a member"),
+         "frequency == 'dynamic' or producer_stage is 'sc_so_dynamic' or "
+         "'sc_so_bond_dynamic'; meta['bond'] when bond_channels is a member or "
+         "producer_stage == 'sc_so_bond_dynamic'"),
     _sig("sc_gap_npz", "npz", "eliashberg:gap_npz", ("hwave_sc",), _p_sc_gap_npz,
          "gap is a member, iomega is not, producer_stage == 'sc_so_static'"),
     _sig("sc_so_bond_gap", "npz", None, ("hwave_sc",), _p_sc_so_bond_gap,

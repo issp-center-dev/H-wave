@@ -110,7 +110,7 @@
     - ``hwave_sc``\ : ``read_pairing_eigenvalues``\ は固有値ファイルを、
       ``read_pairing_gap``\ はギャップ（\ ``gap.dat``\ 、オンサイトの相互作用の
       スピン軌道の計算では\ ``gap.npz``\ 、動的な計算では\ ``gap_dynamic.npz``\ ）を
-      読み込みます。オフサイト（ボンド）のスピン軌道のギャップは読み込みません。
+      読み込みます。静的なオフサイト（ボンド）のスピン軌道のギャップは読み込みません。
       計算は\ ``hwave_sc``\ に与えた入力ファイルで開いてください。
 
     例えば、超伝導のチュートリアル（\ ``docs/tutorial/Hubbard/SC``\ ）のディレクトリで
@@ -334,7 +334,8 @@
       - ``flex_bond_pairing_gap``\ と\ ``flex_bond_pairing_eigenvalue``\ : FLEX の
         実行中のボンドペアリングのアーカイブ\ ``eliashberg_bond_<eta>.npz``\ と
         固有値ファイル\ ``eigenvalue_bond_<eta>.dat``\ 。
-      - ``sc_so_bond_gap``\ : ``hwave_sc``\ の静的なスピン軌道のボンドのギャップ。
+      - ``sc_so_bond_gap``\ : ``hwave_sc``\ の静的なスピン軌道のボンドのギャップ
+        （動的なものは\ ``sc_gap_dynamic``\ として読みます）。
 
       これらのファイルは\ ``inventory``\ に一覧され、検出でキーに対応づけられることは
       ありません。入力ファイルから開いた計算では、その設定によって対応づけられます。

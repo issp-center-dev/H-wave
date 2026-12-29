@@ -113,16 +113,16 @@ that has no effect under the current settings.
     :ref:`sc_spin_orbital`. The on-site dynamic solver (``frequency =
     "dynamic"``) reads them too (see :ref:`sc_spin_orbital_dynamic`). With
     ``chi0q_mode = "flex"`` the outputs of a run with
-    ``longitudinal_bond_channels = true`` are refused by ``hwave_sc``; the
+    ``longitudinal_bond_channels = true`` are refused by the on-site solvers
+    of ``hwave_sc``; the
     ``green.npz`` of such a run, in filling mode, is the ``[eliashberg]
-    bond_green`` input of the static spin-orbital bond path (see
-    :ref:`sc_so_bond_green`), and ``hwave_sc`` reads its bond archive in a
-    later version. In
-    this version solver-side consumers read the bond archive through the
-    Python function ``hwave.solver.so_bond_archive.load_so_bond_archive``,
+    bond_green`` input of the spin-orbital bond paths (see
+    :ref:`sc_so_bond_green`), and its bond archive the ``chi0q_mode =
+    "flex"`` input of the dynamic one (see :ref:`sc_so_bond_dynamic`).
+    Python code reads the bond archive through the function ``hwave.solver.so_bond_archive.load_so_bond_archive``,
     and a script inspects it with ``numpy.load`` (see
-    :ref:`flex_so_bond_archive`). The dynamic bond path still
-    refuses ``enable_spin_orbital``; ``hwave_tsweep`` runs it with
+    :ref:`flex_so_bond_archive`). ``hwave_tsweep`` runs
+    the spin-orbital FLEX and the on-site Eliashberg solvers with
     ``warm_start = false`` (see :ref:`sc_tsweep`).
 
   **Eliashberg solver.** ``hwave_sc`` solves the static linearized
@@ -133,7 +133,9 @@ that has no effect under the current settings.
   outputs and the refused combinations are listed in
   :ref:`sc_spin_orbital`. With ``frequency = "dynamic"`` it solves for the
   frequency-resolved gap (uniform grid, ``chi0q_mode = "calc"`` or
-  ``"flex"``); see :ref:`sc_spin_orbital_dynamic`.
+  ``"flex"``); see :ref:`sc_spin_orbital_dynamic`. Off-site interactions need
+  ``[eliashberg] bond_channels = true``; see :ref:`sc_so_bond_static` and
+  :ref:`sc_so_bond_dynamic`.
 
 .. _rpa_calc_scheme_auto:
 
@@ -911,10 +913,11 @@ that has no effect under the current settings.
   :math:`\chi_B` of the final Green function from one extra
   susceptibility pass, the bond vertex and their provenance, with
   ``green.npz`` as its companion (``[file.output] green`` is required);
-  ``IterationMax = 0`` writes no archive. ``hwave_sc`` does not read this
-  archive in this version (it reads the companion ``green.npz`` through
-  ``[eliashberg] bond_green``, see :ref:`sc_so_bond_green`): solver-side
-  consumers read it with
+  ``IterationMax = 0`` writes no archive. ``hwave_sc`` reads it
+  on the dynamic bond path with ``chi0q_mode = "flex"`` (see
+  :ref:`sc_so_bond_dynamic`); the static bond path reads the companion
+  ``green.npz`` only, through ``[eliashberg] bond_green`` (see
+  :ref:`sc_so_bond_green`). Python code reads the archive with
   ``hwave.solver.so_bond_archive.load_so_bond_archive``, and a script
   inspects it with ``numpy.load``. See :ref:`flex_so_bond_archive`.
 
@@ -1392,7 +1395,8 @@ dynamic), ``flex_chiq`` and ``flex_chi0q``, are listed first. Both are read
 with ``chi0q_mode = "flex"`` by the static path (``frequency = "static"``) and
 by the dynamic path (``frequency = "dynamic"``) alike. The estimated peak
 memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
-(see :ref:`sc_spin_orbital_dynamic_memory`).
+(see :ref:`sc_spin_orbital_dynamic_memory`); with ``bond_channels = true``
+``bond_memory_cap_gb`` is used instead.
 
 - ``flex_chiq``
 
@@ -1454,6 +1458,13 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   ``norb`` restriction; see :ref:`the scope note <sc_bond_channels_static>`
   for how multi-orbital results are validated (issue #239).
 
+  The dynamic path above is that of runs without ``enable_spin_orbital``. In
+  spin-orbital mode the archive is the schema-4 one of the spin-orbital FLEX
+  (``flex_bond_archive``), ``chi0q_mode = "calc"`` is available as well,
+  ``pairing_type`` is refused, and ``bond_max_shells`` is accepted, but with
+  ``"flex"`` the resulting channels must be those of the archive; see
+  :ref:`sc_so_bond_dynamic`.
+
   With ``frequency = "static"`` (the default) the key selects the static
   bond-resolved path instead, described in :ref:`the Eliashberg solver
   tutorial <sc_bond_channels_static>`: ``hwave_sc`` builds the bond-resolved
@@ -1486,9 +1497,10 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   and in the pair propagator of the gap equation. ``bond_coeff_tail``
   (default ``1.0``) controls the bubble tail. Set it to ``0.0`` for the
   earlier uncorrected bubble. The pair propagator has its own ``g2_tail``
-  setting. ``bond_channels = true`` with ``frequency = "dynamic"`` is
-  refused in spin-orbital mode, with or without ``bond_green``. See
-  :ref:`sc_so_bond_green`.
+  setting. The spin-orbital dynamic bond path takes ``bond_green`` with
+  ``chi0q_mode = "calc"`` and refuses it with ``"flex"``, where the Green
+  function is the companion of the bond archive. See :ref:`sc_so_bond_green`
+  and :ref:`sc_so_bond_dynamic`.
 
   With ``bond_channels = false`` (both frequencies) an off-site row keeps its
   density (Hartree) part only, as in the RPA ring and the FLEX general path:
@@ -1508,7 +1520,7 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   **Description :**
   Filename of the dynamic bond archive read by the ``bond_channels = true``
   dynamic path. A relative name is joined to ``[file.input]
-  path_to_flex_output``; an absolute path is used as given
+  path_to_flex_output`` (falling back to ``[file.output] path_to_output``); an absolute path is used as given
   (``bond_green``, by contrast, is always used as given, relative to the
   working directory).
   The interaction files of ``[file.input.interaction]`` must be those of the
@@ -1518,6 +1530,11 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   files, the fluctuations from the archive). A ``longitudinal_bond_max_shells``
   of the FLEX run needs no setting here: the shell count is taken from the
   archive's channels.
+  In spin-orbital mode the key names the spin-orbital bond archive (schema 4)
+  read with ``chi0q_mode = "flex"``, whose companion ``green.npz`` is read with
+  it. Band, state, ``Nmat``, interaction and bond channels must all be those of
+  this run, so a shell cutoff of the FLEX run must be repeated as
+  ``bond_max_shells``. See :ref:`sc_so_bond_dynamic`.
 
 - ``ir_fit_tol``
 

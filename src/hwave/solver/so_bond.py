@@ -1706,6 +1706,8 @@ _REQUIRE = {
                                      ("vertex_batch_workspace",)),
     "so_bond_static_kernel": (("nvol", "B", "nd", "ND", "layout", "n_gap"),
                               ("v_static", "g2", "kernel_workspace", "eigensolver")),
+    "so_bond_dynamic_kernel": (("nvol", "B", "nd", "ND", "layout", "nmat", "n_gap"),
+                               ("chibar", "g2", "kernel_workspace", "eigensolver")),
 }
 #: optional observed fields (checked after the required ones) and their
 #: value when the call does not pass them
@@ -1864,7 +1866,10 @@ class SOBondPlan:
         * static pairing kernel (``"so_bond_static_kernel"``): ``nvol``,
           ``B``, ``nd``, ``ND``, ``layout`` and the gap length ``n_gap``,
           which must be ``nd**2 * nvol`` (the plan needs the rows of
-          :func:`static_so_bond_rows`).
+          :func:`static_so_bond_rows`);
+        * dynamic pairing kernel (``"so_bond_dynamic_kernel"``): those and
+          ``nmat``, with ``n_gap = nd**2 * nvol * nmat`` (the plan needs the
+          rows of :func:`dynamic_so_bond_rows`).
 
         A needed row may be a host row or, under device compute, a device
         row (:attr:`device_rows`).
@@ -1910,10 +1915,12 @@ class SOBondPlan:
                     raise ValueError("{}: the store slots {} do not include 'chibar' ({})"
                                      .format(helper, tuple(got), self.reason))
             elif f == "n_gap":
-                want = self.nd ** 2 * self.nvol
+                want, text = self.nd ** 2 * self.nvol, "nd^2 nvol"
+                if helper == "so_bond_dynamic_kernel":
+                    want, text = want * self.nmat, "nd^2 nvol nmat"
                 if got != want:
-                    raise ValueError("{}: the admission plan has n_gap = nd^2 nvol = {} but the "
-                                     "call has n_gap = {} ({})".format(helper, want, got,
+                    raise ValueError("{}: the admission plan has n_gap = {} = {} but the "
+                                     "call has n_gap = {} ({})".format(helper, text, want, got,
                                                                        self.reason))
             elif got != getattr(self, f):
                 raise ValueError("{}: the admission plan has {} = {} but the call has {} = {} "
@@ -2221,6 +2228,23 @@ _STATIC_SCALING = (
     "with the reduced gap dimension dim (about nvol · (2·norb_phys)² / 2): linearly times "
     "num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000), with "
     "max_iter for the power iteration, and they depend on the layout and spectral_shift.")
+
+#: the phases of dynamic_so_bond_rows (chi_dynamic is also a consumer's phase)
+_DYNAMIC_PHASES = frozenset(("green_dynamic", "g2_dynamic", "kernel_dynamic"))
+#: the scaling sentence of the dynamic path's over-cap refusal
+_DYNAMIC_SCALING = (
+    "Every large array grows linearly with Nmat · nvol: the pairing vertex and the kernel "
+    "blocks as B² · norb_phys⁴, the pair propagator as norb_phys⁴, and the eigensolver with "
+    "the reduced gap dimension dim (about Nmat · nvol · (2·norb_phys)² / 2): linearly times "
+    "num_eigenvalues for Arnoldi, as dim² for the dense fallback (dim <= 2000).")
+
+
+def _solver_word(closed, rows):
+    """The solver named by an over-cap refusal: :data:`_SOLVER_WORD`, or
+    ``"Eliashberg"`` for a plan with the rows of :func:`dynamic_so_bond_rows`."""
+    if _DYNAMIC_PHASES <= {ph for ph, _, _ in rows}:
+        return "Eliashberg"
+    return next((w for c, w in _SOLVER_WORD.items() if c in closed), "FLEX")
 
 
 def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
@@ -2538,7 +2562,7 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
                        placement_request, peak_device / _GIB, device_phase,
                        "unchecked" if dcap is None else "{:.3f} GiB".format(dcap / _GIB)))
     if cap is not None and peak > cap:
-        solver = next((w for c, w in _SOLVER_WORD.items() if c in closed), "FLEX")
+        solver = _solver_word(closed, rows)
         note = "" if remedy_note is None else " " + remedy_note
         if archive_remedy is not None and phase.startswith("archive_"):
             note += " " + archive_remedy
@@ -2552,6 +2576,11 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
                                key=lambda r: r[1])
             detail = "largest row in that phase: {} = {:.2f} GiB".format(name, nbytes / _GIB)
             scaling = _STATIC_SCALING
+        elif _DYNAMIC_PHASES <= row_phases:
+            name, nbytes = max(((nm, b) for ph, nm, b in rows if ph in ("resident", phase)),
+                               key=lambda r: r[1])
+            detail = "largest row in that phase: {} = {:.2f} GiB".format(name, nbytes / _GIB)
+            scaling = _DYNAMIC_SCALING
         elif on_device and placement_request == "device":
             # the store slot is not a host row of a device store
             name, nbytes = max(((nm, b) for ph, nm, b in rows if ph in ("resident", phase)),
@@ -2584,7 +2613,7 @@ def plan_so_bond(*, nmat, nvol, B, nd, half_grid=False, consumers, caps,
                 solver, peak / _GIB, phase, B, ND, nvol, nmat, detail, cap / _GIB, note,
                 scaling, _row_table(rows)))
     if on_device and dcap is not None and peak_device > dcap:
-        solver = next((w for c, w in _SOLVER_WORD.items() if c in closed), "FLEX")
+        solver = _solver_word(closed, rows)
         note = "" if remedy_note is None else " " + remedy_note
         if archive_remedy is not None and device_phase.startswith("archive_"):
             note += " " + archive_remedy
@@ -3242,6 +3271,86 @@ def static_so_bond_rows(*, nmat, nvol, B, nd, layout, solver_mode, num_eigenvalu
             ("kernel_static", "g2", T4),
             ("kernel_static", "kernel_workspace", workspace),
             ("kernel_static", "eigensolver", eigensolver))
+    return tuple((ph, nm, int(b)) for ph, nm, b in rows)
+
+
+def dynamic_so_bond_rows(*, nmat, nvol, B, nd, layout, solver_mode, num_eigenvalues, max_iter,
+                         spatial_shape, spectral_shift=None):
+    """The admission rows ``(phase, name, bytes)`` of the dynamic
+    spin-orbital bond path beyond the consumers' rows (pass them to
+    :func:`plan_so_bond` as ``extra_rows`` with ``consumers =
+    ("chi_dynamic",)`` and ``vertex_batch=True``).
+
+    With ``G = 16 nmat nvol nd^2``, ``T4 = 16 nmat nvol nd^4``, ``S`` the
+    entries of one ``ND x ND`` code-slot matrix in ``layout``, ``n = nd^2
+    nvol nmat`` (one gap), ``ND = B nd^2`` and ``OV =``
+    :data:`_CALL_OVERHEAD`:
+
+    * ``green_dynamic``: the rows of ``green_static`` in
+      :func:`static_so_bond_rows` (the same Green function is built);
+    * ``chi_dynamic``: ``carrier = 3G`` beside the plan's own rows (the store
+      slot, the bubble, the dressing batch and the vertex batch, which
+      overwrites the slot in place);
+    * ``g2_dynamic``: ``carrier``, ``vertex_store = 16 nmat nvol S``,
+      ``g2_roll = G``, ``g2_out = 2 T4``, ``call_overhead = OV``;
+    * ``kernel_dynamic``: ``carrier``, ``vertex_store``, ``g2 = T4``,
+      ``kernel_workspace`` and ``eigensolver``. The workspace is the static
+      one with ``nmat`` fermionic frequencies: dense ``16 nmat nvol ND^2 + 3
+      T4 + (3 + B) 16 n + 16 nmat nvol nd^2``, packed the sum of
+      :func:`estimate_packed_kernel_workspace_bytes` ``(B, pair_counts,
+      nvol, nmat)``. ``eigensolver =``
+      :func:`estimate_dense_layout_solver_bytes` on the antisymmetric
+      dimension ``n / 2`` in both layouts: the dynamic path solves on one
+      full-gap basis, and the frequency reversal leaves no gap element its
+      own partner.
+
+    The arguments are those of :func:`static_so_bond_rows` (``ValueError``
+    naming the argument). The resident row of a Green function read from a
+    file is :func:`static_so_bond_resident_rows`."""
+    name = "dynamic_so_bond_rows"
+    _shift_kind(name, spectral_shift)
+    nmat = _even_at_least_2(name, "nmat", nmat)
+    nvol = _int_at_least(name, "nvol", nvol, 1)
+    B = _int_at_least(name, "B", B, 1)
+    nd = _even_at_least_2(name, "nd", nd)
+    if not (isinstance(layout, str) and layout in LAYOUTS):
+        raise ValueError("{}: layout must be 'dense' or 'sz_packed', got {!r}".format(
+            name, layout))
+    solver_mode = _solver_mode(name, solver_mode)
+    k = _int_at_least(name, "num_eigenvalues", num_eigenvalues, 1)
+    max_iter = _int_at_least(name, "max_iter", max_iter, 1)
+    shape = _shape3(name, spatial_shape)
+    if nvol != int(np.prod(shape)):
+        raise ValueError("{}: nvol must equal prod(spatial_shape) = {}, got {!r}".format(
+            name, int(np.prod(shape)), nvol))
+    grid = _ENTRY * nmat * nvol
+    G = grid * nd * nd
+    T4 = grid * nd ** 4
+    n = nd * nd * nvol * nmat
+    ND = B * nd * nd
+    store = grid * _layout_entries(layout, B, nd)
+    if layout == "dense":
+        workspace = grid * ND * ND + 3 * T4 + (3 + B) * _ENTRY * n + G
+    else:
+        workspace = sum(estimate_packed_kernel_workspace_bytes(
+            B, pp_sector_dims(nd, shape).pair_counts, nvol, nmat).values())
+    eigensolver = estimate_dense_layout_solver_bytes(
+        n // 2, k, n, solver_mode, max_iter=max_iter, spectral_shift=spectral_shift)
+    rows = (("green_dynamic", "carrier_build", 4 * G),
+            ("green_dynamic", "call_overhead", _CALL_OVERHEAD),
+            ("green_dynamic", "eigendecomposition", _ENTRY * nvol * nd * nd + 8 * nvol * nd),
+            ("green_dynamic", "transient", _green_static_transient(nmat, nvol, nd)),
+            ("chi_dynamic", "carrier", 3 * G),
+            ("g2_dynamic", "carrier", 3 * G),
+            ("g2_dynamic", "vertex_store", store),
+            ("g2_dynamic", "g2_roll", G),
+            ("g2_dynamic", "g2_out", 2 * T4),
+            ("g2_dynamic", "call_overhead", _CALL_OVERHEAD),
+            ("kernel_dynamic", "carrier", 3 * G),
+            ("kernel_dynamic", "vertex_store", store),
+            ("kernel_dynamic", "g2", T4),
+            ("kernel_dynamic", "kernel_workspace", workspace),
+            ("kernel_dynamic", "eigensolver", eigensolver))
     return tuple((ph, nm, int(b)) for ph, nm, b in rows)
 
 

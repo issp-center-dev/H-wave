@@ -113,7 +113,7 @@ Basic usage
   - ``hwave_sc``: ``read_pairing_eigenvalues`` reads the eigenvalue file and
     ``read_pairing_gap`` the gap (``gap.dat``, ``gap.npz`` in spin-orbital
     runs with on-site interactions, or ``gap_dynamic.npz`` in dynamic runs;
-    the off-site (bond) spin-orbital gap is not read). Open the run with the
+    the static off-site (bond) spin-orbital gap is not read). Open the run with the
     input file given to ``hwave_sc``.
 
   For example, after ``hwave input.toml`` and ``hwave_sc input.toml`` in the
@@ -356,7 +356,8 @@ Basic usage
     - ``flex_bond_pairing_gap`` and ``flex_bond_pairing_eigenvalue``: the
       in-process FLEX bond-pairing archive ``eliashberg_bond_<eta>.npz``
       and eigenvalue file ``eigenvalue_bond_<eta>.dat``;
-    - ``sc_so_bond_gap``: the static spin-orbital bond gap of ``hwave_sc``.
+    - ``sc_so_bond_gap``: the static spin-orbital bond gap of ``hwave_sc``
+      (the dynamic one is read as ``sc_gap_dynamic``).
 
     These files are listed by ``inventory`` and never mapped to a key by
     discovery. A run opened from its input file maps them by its

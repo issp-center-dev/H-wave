@@ -66,11 +66,13 @@ OUTPUT_INFO = ("spin-orbital bond FLEX: chi0q and chiq are the channel-0 blocks 
                "with longitudinal_bond_output_full = true.")
 SO_BOND_FLEX_REFUSAL = (
     "[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] chi0q_mode = "
-    "\"flex\" with bond_channels = true is not available: the spin-orbital bond path builds "
-    "its bond bubble from a Green function (the band's, or the file named by bond_green) and "
-    "reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green "
-    "function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] "
-    "longitudinal_bond_channels = true.")
+    "\"flex\" with bond_channels = true and frequency = \"static\" is not available: the "
+    "static spin-orbital bond path builds its bond bubble from a Green function (the band's, "
+    "or the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or "
+    "leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a "
+    "spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true. (With "
+    "frequency = \"dynamic\", chi0q_mode = \"flex\" reads the bond susceptibility of that "
+    "run.)")
 PAIRHOP_NOTICE = "PairHop declares 4 off-site term(s)"
 STONER_LABEL = "RPA pole indicator max_q eig[-chibar_B Gamma_B] (spinful) (q, i nu = 0)"
 
@@ -521,7 +523,7 @@ class TestOutputs(unittest.TestCase):
             self.assertEqual(files["chiq"]["chiq"].ndim, 6)
             self.assertEqual(_messages(records).count(OUTPUT_INFO), 1)
 
-            # the hwave_sc readers: the bond path refuses chi0q_mode = "flex" by
+            # the hwave_sc readers: the static bond path refuses chi0q_mode = "flex" by
             # configuration; its bond_green reads this green.npz and refuses it
             # at the state step: this FLEX run fixed mu (T and Nmat are equal)
             import hwave.sc as sc
@@ -630,11 +632,9 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(float(files["sigma"]["state_mu"]), float(final["state_mu"]))
 
     def test_bond_stage_is_read_by_the_fingerprint_check(self):
-        """The bond stage is no longer deferred (only the dynamic bond stage
-        is), and every output of a bond FLEX run, in both block layouts,
+        """Every output of a bond FLEX run, in both block layouts,
         passes the structure check of its kind."""
         from hwave.solver import fingerprint
-        self.assertEqual(set(fingerprint.DEFERRED_STAGES), {"sc_so_bond_dynamic"})
         for fx in (X.ZEEMAN_SZ_ALL, F.SOC_ALL_TYPES):
             with tempfile.TemporaryDirectory() as d:
                 _, out, _ = _write_run(d, fx, {"IterationMax": 1})

@@ -118,9 +118,9 @@ def rung_dir(output_dir, idx, T):
 
 def _reject_so_bond_sweep(base):
     """Refuse the bond-resolved spin-orbital settings with
-    ``run_eliashberg = true``: ``hwave_sc`` reads no output of the
-    spin-orbital bond FLEX except its ``green`` through ``[eliashberg]
-    bond_green``, a fixed path that can match one temperature only."""
+    ``run_eliashberg = true``: the outputs of the spin-orbital bond FLEX of
+    a rung (its ``green`` and its bond archive) are not handed to
+    ``hwave_sc``, which would read one fixed path at every temperature."""
     from requests.structures import CaseInsensitiveDict
     from hwave.solver.backend import strict_bool
     param = CaseInsensitiveDict(base.get("mode", {}).get("param", {}))
@@ -133,7 +133,8 @@ def _reject_so_bond_sweep(base):
                 "run_eliashberg = true does not support [%s] %s = true (the "
                 "Green function of each rung is not passed to the bond path of "
                 "hwave_sc). Set [continuation] run_eliashberg = false and run "
-                "hwave_sc on each rung with [eliashberg] bond_green." % (section, key))
+                "hwave_sc on each rung with [eliashberg] bond_green, or with "
+                "frequency = \"dynamic\" and chi0q_mode = \"flex\"." % (section, key))
 
 
 def _check_so_flex_handover(base):

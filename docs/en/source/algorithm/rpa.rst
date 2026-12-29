@@ -758,18 +758,18 @@ enter the ring sum through their direct (Hartree-like) part
 :math:`V(\mathbf{q})` only, as in the non-spin-orbital RPA. The spin-orbital
 RPA logs this once per run, at INFO level, when the input has off-site rows::
 
-   enable_spin_orbital: the off-site rows of <types> enter the spinful RPA vertex through their direct (Hartree-like) part V(q) only; the exchange (crossing) part of these off-site rows is not included in the ring sum. The on-site and in-cell exchange is included. For an exact treatment of the off-site exchange use hwave_sc with [eliashberg] bond_channels = true (frequency = "static") or FLEX with [mode.param] longitudinal_bond_channels = true.
+   enable_spin_orbital: the off-site rows of <types> enter the spinful RPA vertex through their direct (Hartree-like) part V(q) only; the exchange (crossing) part of these off-site rows is not included in the ring sum. The on-site and in-cell exchange is included. For an exact treatment of the off-site exchange use hwave_sc with [eliashberg] bond_channels = true or FLEX with [mode.param] longitudinal_bond_channels = true.
 
 ``<types>`` is the sorted, comma-separated list of the interaction types that
 have a nonzero off-site row. ``PairHop`` is not named in this list. The line
 is not logged by FLEX (which, in spin-orbital mode, refuses off-site rows
 without ``longitudinal_bond_channels`` and resolves their exchange exactly
 with it; see :ref:`flex_spin_orbital`) or by the RPA that ``hwave_sc`` runs
-internally. The static bond path of ``hwave_sc`` builds its bond bubble
+internally. The bond paths of ``hwave_sc`` build their bond bubble
 from the bare band, or from the ``green.npz`` of the spin-orbital FLEX with
 bond channels named by ``[eliashberg] bond_green`` (see
-:ref:`sc_so_bond_green`); the bond archive of that FLEX run is not read by
-``hwave_sc``.
+:ref:`sc_so_bond_green`); the dynamic one reads the bond archive of that FLEX
+run instead with ``chi0q_mode = "flex"`` (see :ref:`sc_so_bond_dynamic`).
 
 
 .. _flex_second_order_kernel:
@@ -1284,8 +1284,8 @@ Domain of this version:
 The reduced scheme refuses spin-orbital input. The Eliashberg solver
 (``hwave_sc``) reads the spin-orbital FLEX outputs of a run without bond
 channels, with ``frequency = "static"`` (see :ref:`sc_spin_orbital`) and
-with ``frequency = "dynamic"`` (see :ref:`sc_spin_orbital_dynamic`); its
-dynamic bond path still refuses ``enable_spin_orbital``.
+with ``frequency = "dynamic"`` (see :ref:`sc_spin_orbital_dynamic`); for a run
+with bond channels see below.
 ``hwave_tsweep`` runs it with ``warm_start = false`` (the spin-orbital FLEX
 takes no seed).
 
@@ -1326,9 +1326,9 @@ version it runs on the CPU or, with ``gpu = true``, on the GPU
 blocks of the last SCF iteration; with ``longitudinal_bond_output_full =
 true`` it also writes the spin-orbital bond archive of the final Green
 function (:ref:`flex_so_bond_archive`). ``hwave_sc`` reads its
-``green.npz`` through ``[eliashberg] bond_green`` on the static bond path
-(:ref:`sc_so_bond_green`) and does not read its bond archive in this
-version (a later version reads it). A FLEX-only ``hwave_tsweep`` runs it with ``warm_start =
+``green.npz`` through ``[eliashberg] bond_green`` on the bond paths
+(:ref:`sc_so_bond_green`), and its bond archive on the dynamic bond path with
+``chi0q_mode = "flex"`` (:ref:`sc_so_bond_dynamic`). A FLEX-only ``hwave_tsweep`` runs it with ``warm_start =
 false``, as above.
 
 .. [1] `K. Yoshimi, T. Kato, H. Maebashi, J. Phys. Soc. Jpn. 78, 104002 (2009). <https://journals.jps.jp/doi/10.1143/JPSJ.78.104002>`_

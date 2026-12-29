@@ -97,14 +97,13 @@ TOML形式
     :ref:`sc_spin_orbital`\ を参照。オンサイトの動的ソルバー（\ ``frequency =
     "dynamic"``\ ）もこれを読みます（\ :ref:`sc_spin_orbital_dynamic`\ を参照）。
     ``chi0q_mode = "flex"``\ では、\ ``longitudinal_bond_channels = true``\ の計算の出力は
-    ``hwave_sc``\ が拒否します。そのような計算をフィリング指定で実行して得た
-    ``green.npz``\ は、スピン軌道モードの静的なボンド経路で\ ``[eliashberg] bond_green``\ に
-    指定して使います（\ :ref:`sc_so_bond_green`\ を参照）。\ ``hwave_sc``\ はそのボンドアーカイブを後の版で
-    読みます。この版では、ソルバー側の
-    読み込み処理が Python 関数\ ``hwave.solver.so_bond_archive.load_so_bond_archive``\ で
-    読み、スクリプトでは\ ``numpy.load``\ で中身を見ます（\ :ref:`flex_so_bond_archive`\ を
-    参照）。動的なボンド分解の経路は引き続き
-    ``enable_spin_orbital``\ を拒否します。\ ``hwave_tsweep``\ は
+    ``hwave_sc``\ のオンサイトのソルバーが拒否します。そのような計算をフィリング指定で実行して得た
+    ``green.npz``\ は、スピン軌道モードのボンド経路で\ ``[eliashberg] bond_green``\ に
+    指定して使います（\ :ref:`sc_so_bond_green`\ を参照）。そのボンドアーカイブは、
+    動的なボンド経路の\ ``chi0q_mode = "flex"``\ の入力です
+    （\ :ref:`sc_so_bond_dynamic`\ を参照）。Python のコードからは、ボンドアーカイブを
+    関数\ ``hwave.solver.so_bond_archive.load_so_bond_archive``\ で読み、スクリプトでは\ ``numpy.load``\ で中身を見ます（\ :ref:`flex_so_bond_archive`\ を
+    参照）。\ ``hwave_tsweep``\ は、スピン軌道 FLEX とオンサイトの Eliashberg ソルバーを
     ``warm_start = false``\ で実行できます（\ :ref:`sc_tsweep`\ を参照）。
 
   **Eliashberg ソルバー。** ``hwave_sc``\ はスピン軌道模型の静的な線形化
@@ -113,7 +112,9 @@ TOML形式
   解きます。適用範囲、出力、拒否される組み合わせは\ :ref:`sc_spin_orbital`\ に
   まとめています。\ ``frequency = "dynamic"``\ では振動数に依存するギャップを
   求めます（一様格子、\ ``chi0q_mode = "calc"``\ または\ ``"flex"``\ ）。
-  :ref:`sc_spin_orbital_dynamic`\ を参照してください。
+  :ref:`sc_spin_orbital_dynamic`\ を参照してください。オフサイトの相互作用には
+  ``[eliashberg] bond_channels = true``\ が必要です。\ :ref:`sc_so_bond_static`\ と
+  :ref:`sc_so_bond_dynamic`\ を参照してください。
 
 .. _rpa_calc_scheme_auto:
 
@@ -803,9 +804,11 @@ TOML形式
   スピン軌道ボンドアーカイブ（スキーマ 4）を書き出します。追加の感受率パス1回で
   求めた最終 Green 関数の\ :math:`\chi_B`\ 、ボンドバーテックス、それらの来歴を持ち、
   ``green.npz``\ を対となるファイルとします（\ ``[file.output] green``\ が必要）。
-  ``IterationMax = 0``\ ではアーカイブは書き出されません。この版の\ ``hwave_sc``\ は
-  このアーカイブを読みません（対となる\ ``green.npz``\ は\ ``[eliashberg] bond_green``\ で
-  読みます。\ :ref:`sc_so_bond_green`\ を参照）。ソルバー側の読み込み処理は
+  ``IterationMax = 0``\ ではアーカイブは書き出されません。\ ``hwave_sc``\ は、動的な
+  ボンド経路の\ ``chi0q_mode = "flex"``\ でこのアーカイブを読みます
+  （\ :ref:`sc_so_bond_dynamic`\ を参照）。静的なボンド経路が読むのは対となる
+  ``green.npz``\ だけで、\ ``[eliashberg] bond_green``\ で指定します
+  （\ :ref:`sc_so_bond_green`\ を参照）。Python のコードからは
   ``hwave.solver.so_bond_archive.load_so_bond_archive``\ で読み、スクリプトでは
   ``numpy.load``\ で中身を見ます。\ :ref:`flex_so_bond_archive`\ を参照してください。
 
@@ -1098,7 +1101,8 @@ TOML形式
 （\ ``frequency = "static"``\ ）と動的な経路（\ ``frequency = "dynamic"``\ ）の両方が
 ``chi0q_mode = "flex"``\ のときに読みます。動的な経路のピークメモリの見積もりは
 ``[eliashberg] mem_limit_gb``\ と比較されます
-（:ref:`sc_spin_orbital_dynamic_memory`\ を参照）。
+（:ref:`sc_spin_orbital_dynamic_memory`\ を参照）。\ ``bond_channels = true``\ では
+代わりに\ ``bond_memory_cap_gb``\ を使います。
 
 - ``flex_chiq``
 
@@ -1162,6 +1166,12 @@ TOML形式
   対形成は\ ``norb``\ を制限しません。多軌道の結果の検証方法は
   :ref:`適用範囲の記述 <sc_bond_channels_static>`\ を参照してください（issue #239）。
 
+  以上の動的経路の説明は、\ ``enable_spin_orbital``\ を使わない計算のものです。スピン軌道
+  モードでは、アーカイブはスピン軌道 FLEX のスキーマ4のもの（\ ``flex_bond_archive``\ ）で、
+  ``chi0q_mode = "calc"``\ も使えます。\ ``pairing_type``\ は拒否します。\ ``bond_max_shells``\ は
+  指定できますが、\ ``"flex"``\ では、その結果のチャネルがアーカイブのものと一致している
+  必要があります。\ :ref:`sc_so_bond_dynamic`\ を参照してください。
+
   ``frequency = "static"``\ （デフォルト）では、このキーは静的なボンド
   分解経路を選択します（\ :ref:`Eliashberg ソルバーのチュートリアル
   <sc_bond_channels_static>`\ を参照）。\ ``hwave_sc``\ が Green 関数
@@ -1192,9 +1202,10 @@ TOML形式
   バブルとギャップ方程式の対の伝播関数の両方でバンドの Green 関数を置き換えます。
   ``bond_coeff_tail``\ （既定値\ ``1.0``\ ）はバブルのテール補正の係数です。
   以前の補正なしのバブルを再現するには\ ``0.0``\ にします。対の伝播関数の補正は
-  ``g2_tail``\ で別に設定します。スピン軌道モードでは、\ ``frequency = "dynamic"``\ の
-  ``bond_channels = true``\ は\ ``bond_green``\ の有無によらず拒否されます。
-  :ref:`sc_so_bond_green`\ を参照してください。
+  ``g2_tail``\ で別に設定します。スピン軌道モードの動的なボンド経路では、
+  ``bond_green``\ は\ ``chi0q_mode = "calc"``\ で使えます。\ ``"flex"``\ では
+  ボンドアーカイブと対になる Green 関数を使うため、\ ``bond_green``\ は拒否されます。
+  :ref:`sc_so_bond_green`\ と\ :ref:`sc_so_bond_dynamic`\ を参照してください。
 
   ``bond_channels = false``\ の場合（静的・動的とも）、オフサイトの行は RPA の
   ring や FLEX の general と同じく密度（Hartree）部分だけを持ちます。その交換
@@ -1213,7 +1224,7 @@ TOML形式
   **説明 :**
   ``bond_channels = true``\ の動的経路が読み込むボンドアーカイブの
   ファイル名です。相対パスは\ ``[file.input] path_to_flex_output``
-  と結合されます。絶対パスはそのまま使われます
+  （なければ\ ``[file.output] path_to_output``\ ）と結合されます。絶対パスはそのまま使われます
   （これに対し\ ``bond_green``\ は\ ``path_to_flex_output``\ とは結合されず、
   そのまま使われます。相対パスは作業ディレクトリ基準です）。
   ``[file.input.interaction]``\ の相互作用ファイルは、アーカイブを書き出した
@@ -1222,6 +1233,12 @@ TOML形式
   （オフサイトの Exchange/PairHop の裸の対形成項はファイルから、揺らぎは
   アーカイブから読むためです）。FLEX 計算の\ ``longitudinal_bond_max_shells``\ を
   ここで指定する必要はありません。シェル数はアーカイブのチャネルから決まります。
+  スピン軌道モードでは、このキーは\ ``chi0q_mode = "flex"``\ で読むスピン軌道
+  ボンドアーカイブ（スキーマ 4）を指定し、対となる\ ``green.npz``\ も一緒に読みます。
+  バンド、状態、\ ``Nmat``\ 、相互作用、ボンドチャネルがすべてこの計算と一致して
+  いなければならないため、FLEX 計算でシェル数を制限した場合は、同じ値を
+  ``bond_max_shells``\ に指定してください。\ :ref:`sc_so_bond_dynamic`\ を参照して
+  ください。
 
 - ``ir_fit_tol``
 
