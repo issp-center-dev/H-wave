@@ -169,7 +169,7 @@ that has no effect under the current settings.
 
     - ``as-is``:  the value is not rounded to an integer. (returns a floating-point number) It requires ``T`` greater than zero.
     - ``round-up``:  the value is rounded up.
-    - ``round-down``:  the value is rounded down.
+    - ``round-down`` or ``round-to-zero``:  the value is rounded down.
     - ``round-off``:  the value is rounded to the closest integer. (A fraction of exactly 0.5 is rounded up.)
     - ``round``:  the value is rounded by the ``round`` function of Python. (A fraction of exactly 0.5 is rounded to the even neighbor: 0.5 to 0 and 1.5 to 2.)
     - ``strict``:  if the value is not an integer value, the program terminates with error.

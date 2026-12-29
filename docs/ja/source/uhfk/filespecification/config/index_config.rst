@@ -111,7 +111,7 @@ TOML形式
 
      - ``as-is`` : 丸めを行いません。(戻り値は float型です) ``T``\ が0より大きい場合にだけ使えます。
      - ``round-up`` : 小数点以下を切り上げます。
-     - ``round-down`` : 小数点以下を切り捨てます。
+     - ``round-down``\ 、\ ``round-to-zero`` : 小数点以下を切り捨てます。
      - ``round-off`` : 小数点以下を四捨五入します。
      - ``round``  : 小数点以下を\ Python の\ ``round``\ 関数で丸めます。端数がちょうど 0.5 のときは偶数の側に丸められるので注意してください（0.5 は 0、1.5 は 2）。
      - ``strict`` : 整数でない場合はエラーで終了します。
@@ -249,6 +249,8 @@ TOML形式
   ``one``\ または\ ``unity``: 初期値を\ :math:`G_{\alpha\sigma,\beta\sigma^\prime}(\vec{r}) = \delta_{\vec{r},0}\delta_{\alpha\beta}\delta_{\sigma\sigma^\prime}`\ で与えます。
   
   ``random``: 初期値を乱数で与えます。
+
+  ``conventional_random``: ``random``\ と同様ですが、各値を、すべてのセルの対にわたる乱数の平均で与えます。必要なメモリはセル数の2乗に比例します。
 
 - ``geometry_uhf``
 

@@ -140,7 +140,7 @@ that has no effect under the current settings.
 
     - ``as-is``:  the value is not rounded to an integer. (returns a floating-point number) It requires ``T`` greater than zero.
     - ``round-up``:  the value is rounded up.
-    - ``round-down``:  the value is rounded down.
+    - ``round-down`` or ``round-to-zero``:  the value is rounded down.
     - ``round-off``:  the value is rounded to the closest integer. (A fraction of exactly 0.5 is rounded up.)
     - ``round``:  the value is rounded by the ``round`` function of Python. (A fraction of exactly 0.5 is rounded to the even neighbor: 0.5 to 0 and 1.5 to 2.)
     - ``strict``:  if the value is not an integer value, the program terminates with error.
@@ -330,6 +330,8 @@ and the latter on the output files (such as locations to store).
   - ``one`` or ``unity``: set the initial configuration as :math:`G_{\alpha\sigma,\beta\sigma^\prime}(\vec{r}) = \delta_{\vec{r},0}\delta_{\alpha\beta}\delta_{\sigma\sigma^\prime}`.
   
   - ``random``: set the initial configuration by random numbers.
+
+  - ``conventional_random``: as ``random``, but each value is the average of random numbers over all pairs of cells. The memory grows with the square of the number of cells.
 
 - ``geometry_uhf``
 

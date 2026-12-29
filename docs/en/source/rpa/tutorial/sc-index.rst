@@ -311,7 +311,7 @@ parameters:
   ``"cos"``, ``"s"``, ``"s_ext"``, ``"s_ext_2d"``, ``"d_x2y2"``,
   ``"d_y2z2"`` (:math:`\cos k_y - \cos k_z`),
   ``"d_xy"``, ``"d_xz"``, ``"d_yz"``, ``"d_z2"``,
-  ``"p_x"``, ``"p_y"``, ``"p_z"``, and ``"random"``.
+  ``"p_x"``, ``"p_y"``, ``"p_z"``, ``"f_x"``, ``"f_y"``, and ``"random"``.
   For a quasi-two-dimensional cell ``CellShape = [1, Ny, Nz]``
   (:math:`k_x = 0`) the seeds built from :math:`\sin k_x`
   (``"p_x"``, ``"d_xy"``, ``"d_xz"``) vanish identically; use
