@@ -51,7 +51,7 @@ The file contains several arrays bound to the following keys:
 
 - ``spin_resolved``:
 
-  A boolean marker ``spin_resolved = True``, written only by a run on a ``Transfer`` file in the 9-column format whose values depend on the spin (see :ref:`Interaction definition files <Ch:HowToWannier90_rpa>`). A run on such a file accepts only a marked ``chi0q_init``, and other runs refuse a marked one.
+  A boolean marker ``spin_resolved = True``, written by a run on a ``Transfer`` file in the 9-column format (see :ref:`Interaction definition files <Ch:HowToWannier90_rpa>`). In RPA mode the format of the file decides, whatever its values are; FLEX treats a 9-column file whose values do not depend on the spin like a 7-column one, and writes no marker. A run that reads ``chi0q_init`` writes the marker only if that file has it. A run on a 9-column file accepts only a marked ``chi0q_init``, and other runs refuse a marked one.
 
 - ``fingerprint_version``, ``producer_*``, ``fp_*``, ``prov_*``, ``state_*``:
 
@@ -235,17 +235,19 @@ The files of a FLEX run differ from the above in the following points (see also
 
 - the frequency axis covers all ``Nmat`` bosonic frequencies by default;
 
-- without ``enable_spin_orbital``, ``chi0q`` has the form ``ndarray(l,q,a,ap,b,bp)`` over the
+- when the one-body part does not depend on the spin, ``chi0q`` has the form ``ndarray(l,q,a,ap,b,bp)`` over the
   orbitals (``general``, or the compact layout of :ref:`rpa_chiq_pair_space`) or ``ndarray(l,q,a,b)`` over the generalized orbital indices
   :math:`\tilde\alpha` including the spin (``reduced``);
 
-- without ``enable_spin_orbital``, the dressed susceptibilities are ``chiq_s`` (spin) and
+- in the same case, the dressed susceptibilities are ``chiq_s`` (spin) and
   ``chiq_c`` (charge), of the same shape as ``chi0q``. They are written to ``chiq_s.npz`` and
   ``chiq_c.npz``, and the file of the keyword ``chiq`` holds both of them; there is no array ``chiq``;
 
-- with ``enable_spin_orbital``, ``chi0q`` always has the "spinful" form, also for a Hamiltonian
-  that conserves the spin, and the file of the keyword ``chiq`` holds one array ``chiq``
-  of the same shape.
+- with ``enable_spin_orbital`` (also for a Hamiltonian that conserves the spin), and with a ``Transfer``
+  file in the 9-column format whose values depend on the spin, ``chi0q`` has the "spinful" form and the
+  file of the keyword ``chiq`` holds one array ``chiq`` of the same shape. ``chiq_s`` and ``chiq_c`` are not written;
+
+- a run without iterations (``IterationMax = 0``) writes no susceptibility files.
 
 
 Data format of chiq

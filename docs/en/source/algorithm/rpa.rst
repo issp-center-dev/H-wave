@@ -143,6 +143,9 @@ and the irreducible susceptibility is the particle-hole bubble built from it,
       G^{(0)\beta'\alpha'}({\bf k}, i\epsilon_{n}).
     \end{aligned}
 
+where the sum over :math:`n` runs over all Matsubara frequencies; for the finite grid used in
+the calculation see ``coeff_tail`` in the parameter list.
+
 The two band sums it contains are independent: the particle and the hole of
 the bubble can be on different bands.
 

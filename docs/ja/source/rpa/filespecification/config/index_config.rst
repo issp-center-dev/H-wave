@@ -1049,7 +1049,7 @@ TOML形式
 
   **形式 :** int型 (デフォルトは100)、float型 (デフォルトは0.2)、int型 または float型 (デフォルトは6)。FLEXモードのみ
 
-  **説明 :** FLEX の SCF ループの最大反復回数、新しい自己エネルギーの混合比、収束条件を指定します。収束のしきい値は\ :math:`10^{-\texttt{EPS}}`\ です。1より小さい float を指定した場合は、その値自体をしきい値とします（\ ``EPS = 1.0e-6``\ は\ ``EPS = 6``\ と同じです）。\ :ref:`flex_params`\ と\ :ref:`subsec:scf_status_flex.dat`\ を参照してください。
+  **説明 :** FLEX の SCF ループの最大反復回数、新しい自己エネルギーの混合比、収束条件を指定します。収束のしきい値は\ :math:`10^{-\texttt{EPS}}`\ です（\ ``EPS``\ の小数部分は切り捨てます）。1より小さい float を指定した場合は、その値自体をしきい値とします（\ ``EPS = 1.0e-6``\ は\ ``EPS = 6``\ と同じです）。\ :ref:`flex_params`\ と\ :ref:`subsec:scf_status_flex.dat`\ を参照してください。
 
 - ``matsubara_basis``, ``ir_tol``, ``ir_wmax``
 
@@ -1059,9 +1059,9 @@ TOML形式
 
 - ``sigma_init_on_error``
 
-  **形式 :** str型 (デフォルトは\ ``"warn"``\ 。FLEXモードで\ ``matsubara_basis = "ir"``\ の場合のみ)
+  **形式 :** str型 (デフォルトは\ ``"warn"``)。FLEXモードのみ
 
-  **説明 :** ``sigma_init``\ の自己エネルギーを IR 基底で十分に表せない場合の動作を指定します。\ ``"warn"``\ は警告を出してそのまま使い、\ ``"abort"``\ は停止し、\ ``"zero"``\ は 0 から始めます。\ :ref:`flex_params`\ を参照してください。
+  **説明 :** ``sigma_init``\ の自己エネルギーを IR 基底で十分に表せない場合の動作を指定します。\ ``"warn"``\ は警告を出してそのまま使い、\ ``"abort"``\ は停止し、\ ``"zero"``\ は 0 から始めます。効果があるのは\ ``matsubara_basis = "ir"``\ の場合だけですが、これ以外の値はどちらの格子でもエラーになります。\ :ref:`flex_params`\ を参照してください。
 
 - ``write_densified``
 
@@ -1190,10 +1190,10 @@ TOML形式
      - 初期ベクトルとして使う、以前の計算の\ ``gap_dynamic.npz``\ です。動的ソルバーのみで使います（\ :ref:`sc_seed_eigenvector`\ ）。
    * - ``output_gap``
      - str型（\ ``"gap.dat"``\ ）
-     - 静的ソルバーのギャップ関数の出力ファイル名です。
+     - ギャップ関数を書き出すテキストファイルの名前です。静的ソルバーと動的ソルバーの両方で使います。
    * - ``output_eigenvalue``
      - str型（\ ``"eigenvalue.dat"``\ ）
-     - 静的ソルバーの固有値の出力ファイル名です（\ :ref:`sc_eigenvalue_dat`\ ）。
+     - 固有値の出力ファイル名です。静的ソルバーと動的ソルバーの両方で使います（\ :ref:`sc_eigenvalue_dat`\ ）。
    * - ``flex_chi_s``, ``flex_chi_c``
      - str型（\ ``"chiq_s.npz"``, ``"chiq_c.npz"``\ ）
      - ``chi0q_mode = "flex"``\ で読む、FLEX 計算のスピン感受率と電荷感受率のファイルです。スピン軌道モードでは拒否されます（\ ``flex_chiq``\ と\ ``flex_chi0q``\ を使います）。
@@ -1232,10 +1232,10 @@ TOML形式
      - ボンドチャネルを使わない動的ソルバーのメモリの上限（GiB）です。0 で上限をなくします（\ :ref:`sc_dynamic_memory_packing`\ ）。
    * - ``bond_max_shells``
      - int型（制限なし）
-     - ``bond_channels = true``\ のとき、残すオフサイトのシェル数です（0 ではオンサイトのみ）。\ :ref:`sc_bond_channels_static`\ を参照してください。
+     - ``bond_channels = true``\ のとき、残すオフサイトのシェル数です（0 ではオンサイトのみ）。\ :ref:`sc_bond_channels_static`\ を参照してください。スピン軌道モードでない動的ソルバーでは拒否されます。
    * - ``bond_green``
      - str型（指定なし）
-     - ボンド計算で使う Green 関数のパスです。静的な計算では、指定しない場合に平均場の Green 関数を使います（\ :ref:`sc_bond_channels_static`\ 、\ :ref:`sc_so_bond_green`\ ）。
+     - ボンド計算で使う Green 関数のパスです。静的な計算では、指定しない場合に平均場の Green 関数を使います（\ :ref:`sc_bond_channels_static`\ 、\ :ref:`sc_so_bond_green`\ ）。スピン軌道モードでない動的ソルバーは FLEX の出力を読むため、このキーを拒否します。
    * - ``bond_diagnostics``
      - bool型（false）
      - 静的なボンド計算の追加の診断情報を出力します。スピン軌道モードでは拒否されます（\ :ref:`sc_bond_channels_static`\ ）。
@@ -1244,7 +1244,7 @@ TOML形式
      - 静的なボンド計算の前に行う整合性の検査の許容誤差と、ノルムを厳密に計算する行列の大きさの上限です。スピン軌道モードでは拒否されます（\ :ref:`sc_bond_channels_static`\ ）。
    * - ``bond_coeff_tail``
      - float型（1.0）
-     - スピン軌道モードのボンド計算での高振動数の補正の重みです（\ :ref:`sc_so_bond_static`\ ）。
+     - 静的なボンド計算での高振動数の補正の重みです（\ :ref:`sc_bond_channels_static`\ 、\ :ref:`sc_so_bond_static`\ ）。スピン軌道モードでない場合、\ ``bond_green``\ で与えた Green 関数には補正を加えません。
    * - ``so_bond_layout``
      - str型（\ ``"auto"``\ ）
      - スピン軌道モードのボンド計算での行列の扱いです。\ ``"auto"``\ または\ ``"dense"``\ を指定します（\ :ref:`sc_so_bond_static`\ ）。
@@ -1504,7 +1504,7 @@ TOML形式
      - 各温度の FLEX を直前の温度の自己エネルギーから始めます。スピン軌道モードでは\ ``false``\ にする必要があります。
    * - ``seed_gap``
      - bool型（true）
-     - 各温度の動的な Eliashberg 計算を、直前の温度のギャップ関数から始めます。
+     - 直前の温度のギャップ関数を、各温度の動的な Eliashberg 計算に\ ``seed_eigenvector``\ として渡します（\ :ref:`sc_seed_eigenvector`\ ）。べき乗反復（\ ``solver_mode = "iteration"``\ ）と全対角化では使われません。
    * - ``run_eliashberg``
      - bool型（true）
      - 各温度の FLEX の後に\ ``hwave_sc``\ を実行します。\ ``[eliashberg]``\ セクションが必要です。
@@ -1670,7 +1670,7 @@ TOML形式
 
   **説明 :** 各相互作用の係数ファイル名を指定します。
   ``Coulomb``\ は\ ``CoulombIntra``\ と\ ``CoulombInter``\ を1つのファイルで与えるもので、\ :math:`R = 0`\ で同じ軌道の行を\ ``CoulombIntra``\ 、それ以外の行を\ ``CoulombInter``\ として読みます。この2つのキーとは併用できません。
-  二体相互作用項 (``CoulombIntra``, ``CoulombInter``, ``Coulomb``, ``Hund``, ``Ising``, ``Exchange``, ``PairLift``, ``PairHop``) の指定がない場合は、``chi0q``\ のみを計算して終了します。
+  RPAモードでは、二体相互作用項 (``CoulombIntra``, ``CoulombInter``, ``Coulomb``, ``Hund``, ``Ising``, ``Exchange``, ``PairLift``, ``PairHop``) の指定がない場合は、``chi0q``\ のみを計算して終了します。
 
 
 ``file.output``\ セクション
@@ -1711,7 +1711,7 @@ TOML形式
 
   **形式 :** str型 (デフォルトは\ ``"chiq_s"``\ と\ ``"chiq_c"``\ 。FLEXモードのみ)
 
-  **説明 :** スピン感受率と電荷感受率を出力するファイル名を指定します。FLEX は、キーがない場合もこの2つのファイルを書き出します。\ ``enable_spin_orbital = true``\ の FLEX はスピンと電荷のチャネルを分けないため、これらのファイルを書き出しません。\ :ref:`Subsec:chiq_rpa`\ を参照してください。
+  **説明 :** スピン感受率と電荷感受率を出力するファイル名を指定します。FLEX は、キーがない場合もこの2つのファイルを書き出します。\ ``enable_spin_orbital = true``\ の場合と、値がスピンに依存する 9 列形式の\ ``Transfer``\ ファイルを使う場合は、スピンと電荷のチャネルを分けないため、これらのファイルを書き出しません。反復を行わない計算（\ ``IterationMax = 0``\ ）も書き出しません。\ :ref:`Subsec:chiq_rpa`\ を参照してください。
 
 - ``sigma``, ``green``
 

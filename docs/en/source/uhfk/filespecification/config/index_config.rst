@@ -118,7 +118,8 @@ that has no effect under the current settings.
   Integer
 
   **Description :**
-  Another name of ``Ncond``. If both are specified, ``Ncond`` is used and a warning is shown.
+  Another name of ``Ncond``. If both are specified, ``Ncond`` is used and a warning is shown;
+  with ``Ncond = 0``, which counts as not given, ``Nelec`` is used.
 
 - ``filling``
 
@@ -331,7 +332,7 @@ and the latter on the output files (such as locations to store).
   
   - ``random``: set the initial configuration by random numbers.
 
-  - ``conventional_random``: as ``random``, but each value is the average of random numbers over all pairs of cells. The memory grows with the square of the number of cells.
+  - ``conventional_random``: as ``random``, but random numbers are drawn for all pairs of cells and each value is their average over the pairs with the same displacement. The memory grows with the square of the number of cells.
 
 - ``geometry_uhf``
 
@@ -540,4 +541,7 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   When ``SubShape`` is larger than ``[1, 1, 1]``, the files describe the enlarged unit cell (the sublattice):
   the orbitals are those of all its sites, and the translation vectors count the enlarged cells.
   Elements with an absolute value of :math:`10^{-12}` or less are not written.
+  The spin dependence of a ``Transfer`` file in the 9-column format is not kept in a form that UHFk can read:
+  the file is written in the 7-column format with the spin folded into the orbital index, and must not be used
+  as input. Use the original ``Transfer`` file instead.
   If it is not set, no output will be generated.

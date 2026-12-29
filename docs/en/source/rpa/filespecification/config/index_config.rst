@@ -1289,8 +1289,9 @@ that has no effect under the current settings.
   **Description :**
   The maximum number of iterations, the mixing ratio of the new self-energy, and
   the convergence criterion of the FLEX SCF loop. The threshold is
-  :math:`10^{-\texttt{EPS}}`; a float smaller than 1 is used as the threshold
-  itself (``EPS = 1.0e-6`` is the same as ``EPS = 6``). See :ref:`flex_params`
+  :math:`10^{-\texttt{EPS}}`, where the fractional part of ``EPS`` is dropped; a
+  float smaller than 1 is used as the threshold itself (``EPS = 1.0e-6`` is the
+  same as ``EPS = 6``). See :ref:`flex_params`
   and :ref:`subsec:scf_status_flex.dat`.
 
 - ``matsubara_basis``, ``ir_tol``, ``ir_wmax``
@@ -1310,12 +1311,14 @@ that has no effect under the current settings.
 - ``sigma_init_on_error``
 
   **Type :**
-  String (default value is ``"warn"``; FLEX mode with ``matsubara_basis = "ir"`` only)
+  String (default value is ``"warn"``); FLEX mode only
 
   **Description :**
   What to do when the self-energy of ``sigma_init`` cannot be represented well
   on the IR basis: ``"warn"`` uses it with a warning, ``"abort"`` stops, and
-  ``"zero"`` starts from zero. See :ref:`flex_params`.
+  ``"zero"`` starts from zero. It has an effect only with
+  ``matsubara_basis = "ir"``, but any other value is refused on both grids. See
+  :ref:`flex_params`.
 
 - ``write_densified``
 
@@ -1543,10 +1546,11 @@ the section linked in the table where there is one.
        dynamic solver only (:ref:`sc_seed_eigenvector`).
    * - ``output_gap``
      - String (``"gap.dat"``)
-     - Name of the gap-function file of the static solver.
+     - Name of the text file of the gap function, for the static and the dynamic
+       solver.
    * - ``output_eigenvalue``
      - String (``"eigenvalue.dat"``)
-     - Name of the eigenvalue file of the static solver
+     - Name of the eigenvalue file, for the static and the dynamic solver
        (:ref:`sc_eigenvalue_dat`).
    * - ``flex_chi_s``, ``flex_chi_c``
      - String (``"chiq_s.npz"``, ``"chiq_c.npz"``)
@@ -1601,12 +1605,14 @@ the section linked in the table where there is one.
    * - ``bond_max_shells``
      - Integer (no limit)
      - With ``bond_channels = true``, the number of off-site shells kept (0
-       keeps the on-site channel only) (:ref:`sc_bond_channels_static`).
+       keeps the on-site channel only) (:ref:`sc_bond_channels_static`). Refused
+       by the dynamic solver without spin-orbital mode.
    * - ``bond_green``
      - String (not set)
      - Path of the dressed Green function used by the bond calculation; without
        it the static calculation uses the mean-field one
-       (:ref:`sc_bond_channels_static`, :ref:`sc_so_bond_green`).
+       (:ref:`sc_bond_channels_static`, :ref:`sc_so_bond_green`). Refused by the
+       dynamic solver without spin-orbital mode, which reads the FLEX output.
    * - ``bond_diagnostics``
      - Boolean (false)
      - Write additional diagnostics of the static bond calculation; refused in
@@ -1618,8 +1624,10 @@ the section linked in the table where there is one.
        exactly; refused in spin-orbital mode (:ref:`sc_bond_channels_static`).
    * - ``bond_coeff_tail``
      - Float (1.0)
-     - Weight of the high-frequency tail correction in the spin-orbital bond
-       calculation (:ref:`sc_so_bond_static`).
+     - Weight of the high-frequency tail correction in the static bond
+       calculation (:ref:`sc_bond_channels_static`, :ref:`sc_so_bond_static`).
+       Without spin-orbital mode the correction is not applied to a Green function
+       given by ``bond_green``.
    * - ``so_bond_layout``
      - String (``"auto"``)
      - Matrix layout of the spin-orbital bond calculation, ``"auto"`` or
@@ -1883,8 +1891,10 @@ keys of the other sections, its keys must be written in the case shown here.
        Must be ``false`` in spin-orbital mode.
    * - ``seed_gap``
      - Boolean (true)
-     - Start each dynamic Eliashberg solve from the gap function of the
-       preceding temperature.
+     - Pass the gap function of the preceding temperature to each dynamic
+       Eliashberg solve as ``seed_eigenvector`` (:ref:`sc_seed_eigenvector`). The
+       power iteration (``solver_mode = "iteration"``) and a full diagonalization
+       do not use it.
    * - ``run_eliashberg``
      - Boolean (true)
      - Run ``hwave_sc`` after each FLEX run. It needs an ``[eliashberg]``
@@ -2102,7 +2112,7 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   String
 
   **Description :**
-  These parameters specify the filenames for the definitions of the corresponding interaction terms. ``Coulomb`` gives ``CoulombIntra`` and ``CoulombInter`` in one file: its rows at :math:`R = 0` on the same orbital are read as ``CoulombIntra``, all others as ``CoulombInter``. It cannot be combined with these two keys. If none of two-body interaction term (CoulombIntra, CoulombInter, Coulomb, Hund, Ising, Exchange, PairLift, or PairHop) is specified, the program only calculates ``chi0q`` and exits.
+  These parameters specify the filenames for the definitions of the corresponding interaction terms. ``Coulomb`` gives ``CoulombIntra`` and ``CoulombInter`` in one file: its rows at :math:`R = 0` on the same orbital are read as ``CoulombIntra``, all others as ``CoulombInter``. It cannot be combined with these two keys. In RPA mode, if none of the two-body interaction terms (CoulombIntra, CoulombInter, Coulomb, Hund, Ising, Exchange, PairLift, or PairHop) is specified, the program only calculates ``chi0q`` and exits.
 
 
 ``file.output`` section
@@ -2161,8 +2171,9 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   **Description :**
   Names of the files of the spin and charge susceptibilities. FLEX writes both
   files also when the keys are not set. A FLEX run with
-  ``enable_spin_orbital = true`` has no separate spin and charge channels and
-  does not write them. See :ref:`subsec:chiq_rpa`.
+  ``enable_spin_orbital = true``, or with a 9-column ``Transfer`` file whose values
+  depend on the spin, has no separate spin and charge channels and does not write
+  them; nor does a run without iterations (``IterationMax = 0``). See :ref:`subsec:chiq_rpa`.
 
 - ``sigma``, ``green``
 

@@ -336,7 +336,7 @@ List of error messages
 
   **mode :** solver base [warning]
 
-- ``"mode.param.`` *key* ``must be smaller than`` *value*
+- ``mode.param.`` *key* ``must be smaller than`` *value*
 
   **description :** the value of parameter *key* in [mode.param] is inappropriate.
 

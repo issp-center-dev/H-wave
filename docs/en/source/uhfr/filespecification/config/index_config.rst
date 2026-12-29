@@ -147,7 +147,8 @@ that has no effect under the current settings.
   Integer
 
   **Description :**
-  Another name of ``Ncond``. If both are specified, ``Ncond`` is used and a warning is shown.
+  Another name of ``Ncond``. If both are specified, ``Ncond`` is used and a warning is shown;
+  with ``Ncond = 0``, which counts as not given, ``Nelec`` is used.
 
 - ``filling``
 

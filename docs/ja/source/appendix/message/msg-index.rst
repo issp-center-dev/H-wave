@@ -331,7 +331,7 @@
 
   **モード :** solver base [warning]
 
-- ``"mode.param.`` *key* ``must be smaller than`` *value*
+- ``mode.param.`` *key* ``must be smaller than`` *value*
 
   **説明 :** パラメータ *key* の値が不正
 

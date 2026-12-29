@@ -156,7 +156,9 @@ The matrix elements are:
      - :math:`P`
 
 An inter-cell ``CoulombInter`` between the same orbitals adds
-:math:`2V_{l_1 l_1}(\mathbf{q})` to the :math:`C` value of the Intra-orbital row.
+:math:`2V_{l_1 l_1}(\mathbf{q})` to the :math:`C` value of the Intra-orbital row, where
+:math:`V_{l_1 l_1}(\mathbf{q})` is its Fourier transform. Without the bond channels an
+inter-cell ``CoulombInter`` between different orbitals enters the Density row only.
 
 .. note::
 
@@ -263,8 +265,8 @@ Only positive eigenvalues are physically relevant for the SC transition.
 Two-particle Green's function
 -----------------------------
 
-The Matsubara frequency summation is carried out over the finite grid of
-``Nmat`` frequencies to obtain the two-particle Green's function:
+The two-particle Green's function is defined by the sum over all Matsubara
+frequencies:
 
 .. math::
 
@@ -272,6 +274,9 @@ The Matsubara frequency summation is carried out over the finite grid of
    = T \sum_{n}
      G_{\alpha\gamma}(\mathbf{k}, i\omega_n)\,
      G_{\beta\delta}(-\mathbf{k}, -i\omega_n)
+
+In the calculation the sum is taken over the finite grid of ``Nmat`` frequencies,
+and the contribution of the omitted frequencies is added as described in the note below.
 
 This reduces the Eliashberg kernel to a convolution in k-space,
 which is efficiently computed using the Fast Fourier Transform (FFT).
@@ -338,9 +343,11 @@ The self-consistent power iteration applies the kernel, with a spectral shift
    \Sigma^{(i+1)} = (K + \sigma I)[\Sigma^{(i)}], \qquad
    \Sigma^{(i+1)} \leftarrow \Sigma^{(i+1)} / \|\Sigma^{(i+1)}\|
 
-With the default ``spectral_shift = "auto"`` the shift is large enough to make the
-eigenvalue of the largest real part the dominant one, so the iteration converges
-to that eigenmode within the symmetry sector of the initial gap function. Without a shift
+With ``spectral_shift = "auto"``, the default of the power iteration, the shift is an
+estimate of the spectral radius of the kernel multiplied by a safety margin. It is chosen
+to make the eigenvalue of the largest real part the dominant one, so the iteration converges
+to the mode of the largest real part among those contained in the initial gap function.
+Because the shift is an estimate, this is not guaranteed for every kernel. Without a shift
 (``spectral_shift = "none"``) the eigenvalue of the largest magnitude dominates; if
 it is negative, the iteration does not converge.
 
@@ -353,8 +360,8 @@ Without a shift, linear mixing is applied to stabilize convergence:
 
 where :math:`\alpha` is the mixing parameter.
 The iteration stops when
-:math:`\|\Sigma^{(i+1)} - \Sigma^{(i)}\| / (1 - r) < \epsilon`, where :math:`r` is the
-contraction rate of the difference between successive steps, so that the left-hand side
+:math:`\|\Sigma^{(i+1)} - \Sigma^{(i)}\| / (1 - r) < \epsilon`, where :math:`r < 1` is the
+contraction rate of the difference between successive steps (the largest of the recent ones), so that the left-hand side
 estimates the remaining distance to the solution. The reported eigenvalue is
 the Rayleigh quotient of the final gap function with the kernel without the shift,
 
