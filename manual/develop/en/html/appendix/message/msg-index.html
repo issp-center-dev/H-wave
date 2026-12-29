@@ -76,6 +76,31 @@
 <p><strong>description :</strong> the file <em>file</em> specified by <code class="docutils literal notranslate"><span class="pre">Geometry</span></code> keyword cannot be found.</p>
 <p><strong>mode :</strong> UHFk (wan90)</p>
 </li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">must</span> <span class="pre">satisfy</span> <span class="pre">0</span> <span class="pre">&lt;=</span> <span class="pre">Ncond</span> <span class="pre">&lt;=</span> <span class="pre">Nstate</span> <span class="pre">(</span></code><em>Nstate</em><code class="docutils literal notranslate"><span class="pre">):</span> <span class="pre">Ncond=</span></code><em>Ncond</em></p>
+<p><strong>description :</strong> the number of electrons is negative or exceeds the number of one-particle states
+(a warning when <code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>).</p>
+<p><strong>mode :</strong> UHFr, UHFk</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mode.param.2Sz</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">an</span> <span class="pre">integer</span> <span class="pre">or</span> <span class="pre">&quot;free&quot;:</span></code> …</p>
+<p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> is fractional, not finite or not a number. The program stops with
+<code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>, too.</p>
+<p><strong>mode :</strong> solver base</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">an</span> <span class="pre">integer</span> <span class="pre">when</span> <span class="pre">2Sz</span> <span class="pre">is</span> <span class="pre">fixed:</span></code> …</p>
+<p><strong>description :</strong> a fractional number of electrons (given as <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>, or as <code class="docutils literal notranslate"><span class="pre">filling</span></code> with
+<code class="docutils literal notranslate"><span class="pre">Ncond_round_mode</span> <span class="pre">=</span> <span class="pre">&quot;as-is&quot;</span></code>) cannot be divided into the electrons of each spin. The program stops
+with <code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>, too.</p>
+<p><strong>mode :</strong> UHFr, UHFk</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">2Sz</span> <span class="pre">must</span> <span class="pre">satisfy</span> <span class="pre">|2Sz|</span> <span class="pre">&lt;=</span> <span class="pre">min(Ncond,</span> <span class="pre">Nstate</span> <span class="pre">-</span> <span class="pre">Ncond)</span></code> …</p>
+<p><strong>description :</strong> with the given <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> and <code class="docutils literal notranslate"><span class="pre">2Sz</span></code>, the electrons of one spin are fewer than zero or exceed its states
+(a warning when <code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>).</p>
+<p><strong>mode :</strong> UHFr, UHFk</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">[file.output]</span> <span class="pre">values</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">file</span> <span class="pre">names</span> <span class="pre">(strings);</span> <span class="pre">got</span></code> …</p>
+<p><strong>description :</strong> an output file name is not a string. The program stops before the calculation.</p>
+<p><strong>mode :</strong> UHFr, UHFk, RPA, FLEX</p>
+</li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode.param.2Sz</span> <span class="pre">must</span> <span class="pre">be</span> <span class="pre">even(odd)</span> <span class="pre">when</span> <span class="pre">Ncond</span> <span class="pre">is</span> <span class="pre">even(odd).</span></code></p>
 <p><strong>description :</strong> even/odd mismatch between <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> and <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>.</p>
 <p><strong>mode :</strong> solver base</p>
@@ -238,7 +263,7 @@
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">is</span> <span class="pre">incorrect:</span> <span class="pre">mode=</span></code> <em>mode</em></p>
 <p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">mode</span></code> parameter is not appropriate.</p>
-<p><strong>mode :</strong> UHFr</p>
+<p><strong>mode :</strong> all (exit status 1)</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode.param.</span></code> <em>key</em> <code class="docutils literal notranslate"><span class="pre">must</span> <span class="pre">be</span> <span class="pre">greater</span> <span class="pre">than</span></code> <em>value</em></p>
 <p><strong>description :</strong> the value of parameter <em>key</em> in [mode.param] is inappropriate.</p>
@@ -270,7 +295,7 @@
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">mode</span> <span class="pre">is</span> <span class="pre">incorrect:</span> <span class="pre">mode=</span></code> <em>mode</em></p>
 <p><strong>description :</strong> <code class="docutils literal notranslate"><span class="pre">mode</span></code> parameter is not valid.</p>
-<p><strong>mode :</strong> RPA [warning]</p>
+<p><strong>mode :</strong> RPA (<code class="docutils literal notranslate"><span class="pre">hwave.solver.rpa</span></code>, exit status 1)</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">2Sz-fixed</span> <span class="pre">mode:</span> <span class="pre">the</span> <span class="pre">interaction</span> <span class="pre">term(s)</span></code> <em>terms</em> <code class="docutils literal notranslate"><span class="pre">do</span> <span class="pre">not</span> <span class="pre">conserve</span> <span class="pre">S_z</span> <span class="pre">and</span> <span class="pre">are</span> <span class="pre">ignored</span> <span class="pre">under</span> <span class="pre">a</span> <span class="pre">fixed</span> <span class="pre">2Sz</span></code> …</p>
 <p><strong>description :</strong> with <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> fixed, the interaction terms <em>terms</em> (<code class="docutils literal notranslate"><span class="pre">PairLift</span></code>) contribute only spin-off-diagonal elements of the mean-field Hamiltonian, which the spin-block structure removes; the run continues without them. Omit <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> (or set <code class="docutils literal notranslate"><span class="pre">2Sz</span> <span class="pre">=</span> <span class="pre">&quot;free&quot;</span></code>) to include them.</p>

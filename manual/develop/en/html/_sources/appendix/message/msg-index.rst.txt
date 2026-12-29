@@ -61,6 +61,41 @@ List of error messages
 
   **mode :** UHFk (wan90)
 
+- ``Ncond must satisfy 0 <= Ncond <= Nstate (``\ *Nstate*\ ``): Ncond=``\ *Ncond*
+
+  **description :** the number of electrons is negative or exceeds the number of one-particle states
+  (a warning when ``trustme_interaction_range = true``).
+
+  **mode :** UHFr, UHFk
+
+- ``mode.param.2Sz must be an integer or "free":`` ...
+
+  **description :** ``2Sz`` is fractional, not finite or not a number. The program stops with
+  ``trustme_interaction_range = true``, too.
+
+  **mode :** solver base
+
+- ``Ncond must be an integer when 2Sz is fixed:`` ...
+
+  **description :** a fractional number of electrons (given as ``Ncond``, or as ``filling`` with
+  ``Ncond_round_mode = "as-is"``) cannot be divided into the electrons of each spin. The program stops
+  with ``trustme_interaction_range = true``, too.
+
+  **mode :** UHFr, UHFk
+
+- ``2Sz must satisfy |2Sz| <= min(Ncond, Nstate - Ncond)`` ...
+
+  **description :** with the given ``Ncond`` and ``2Sz``, the electrons of one spin are fewer than zero or exceed its states
+  (a warning when ``trustme_interaction_range = true``).
+
+  **mode :** UHFr, UHFk
+
+- ``[file.output] values must be file names (strings); got`` ...
+
+  **description :** an output file name is not a string. The program stops before the calculation.
+
+  **mode :** UHFr, UHFk, RPA, FLEX
+
 - ``mode.param.2Sz must be even(odd) when Ncond is even(odd).``
 
   **description :** even/odd mismatch between ``2Sz`` and ``Ncond``.
@@ -305,7 +340,7 @@ List of error messages
 
   **description :** ``mode`` parameter is not appropriate.
 
-  **mode :** UHFr
+  **mode :** all (exit status 1)
 
 - ``mode.param.`` *key* ``must be greater than`` *value*
 
@@ -353,7 +388,7 @@ List of error messages
 
   **description :** ``mode`` parameter is not valid.
 
-  **mode :** RPA [warning]
+  **mode :** RPA (``hwave.solver.rpa``, exit status 1)
 
 - ``2Sz-fixed mode: the interaction term(s)`` *terms* ``do not conserve S_z and are ignored under a fixed 2Sz`` ...
 

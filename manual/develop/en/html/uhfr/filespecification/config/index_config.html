@@ -131,7 +131,10 @@ If this parameter is not given, or it is set to <code class="docutils literal no
 not separated in the calculation.</p>
 <p>This parameter should not be specified when <code class="docutils literal notranslate"><span class="pre">Sz</span></code> is not conserved (e.g. when
 the spin-orbital interaction is present).</p>
-<p><code class="docutils literal notranslate"><span class="pre">2Sz</span></code> takes a value between <code class="docutils literal notranslate"><span class="pre">-Nsite</span></code> and <code class="docutils literal notranslate"><span class="pre">Nsite</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">2Sz</span></code> takes a value between <code class="docutils literal notranslate"><span class="pre">-Nsite</span></code> and <code class="docutils literal notranslate"><span class="pre">Nsite</span></code>. <code class="docutils literal notranslate"><span class="pre">|2Sz|</span></code> must not exceed
+<code class="docutils literal notranslate"><span class="pre">Ncond</span></code> nor <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">Nsite</span> <span class="pre">-</span> <span class="pre">Ncond</span></code>, and <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> must have the same parity as <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>.
+A fractional number of electrons (<code class="docutils literal notranslate"><span class="pre">Ncond_round_mode</span> <span class="pre">=</span> <span class="pre">&quot;as-is&quot;</span></code>) cannot be combined with a fixed <code class="docutils literal notranslate"><span class="pre">2Sz</span></code>.
+A <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> that is not an integer is always refused.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Nsite</span></code></p>
 <p><strong>Type :</strong>
@@ -143,7 +146,10 @@ This parameter specifies the number of sites. It must be greater than or equal t
 <p><strong>Type :</strong>
 Integer</p>
 <p><strong>Description :</strong>
-This parameter specifies the number of conduction electrons. It must be greater than or equal to one.</p>
+This parameter specifies the number of conduction electrons. It must be greater than or equal to one,
+and not greater than <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">Nsite</span></code>. A value outside this range is an error
+(a warning when <code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>). <code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">=</span> <span class="pre">0</span></code> counts as not given: without
+<code class="docutils literal notranslate"><span class="pre">filling</span></code> it is always refused, and an empty system is requested with <code class="docutils literal notranslate"><span class="pre">filling</span> <span class="pre">=</span> <span class="pre">0.0</span></code>.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">filling</span></code></p>
 <p><strong>Type :</strong>
@@ -224,6 +230,13 @@ Float (default value is <span class="math notranslate nohighlight">\(10^{-8}\)</
 <p><strong>Description :</strong>
 This parameter specifies the tolerance of the deviation from Hermiticity condition
 <span class="math notranslate nohighlight">\(|t_{ij} - t_{ji}^*| &lt; \varepsilon\)</span>.</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span></code></p>
+<p><strong>Type :</strong>
+Boolean (default value is <code class="docutils literal notranslate"><span class="pre">false</span></code>)</p>
+<p><strong>Description :</strong>
+Relax the checks of the ranges of the parameters in this section, including <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> and <code class="docutils literal notranslate"><span class="pre">2Sz</span></code>;
+if <code class="docutils literal notranslate"><span class="pre">true</span></code>, warn and continue execution, otherwise stop. The range of <code class="docutils literal notranslate"><span class="pre">filling</span></code> is always checked.</p>
 </li>
 </ul>
 </section>

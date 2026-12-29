@@ -1304,24 +1304,25 @@ once <code class="docutils literal notranslate"><span class="pre">orbital_site</
 archive is read (see the note below).</p>
 <p>How it reads them:</p>
 <ul class="simple">
-<li><p>The static solver places the stored block into the full orbital-pair
-layout. The dynamic solver keeps the susceptibilities and the vertex
-on the same-site pairs <span class="math notranslate nohighlight">\(P\)</span> through the frequency and spatial
-transforms, both on the uniform grid and in the IR basis. Both
-treatments are exact because the spin and charge interaction matrices
-vanish outside <span class="math notranslate nohighlight">\(P \times P\)</span>.</p></li>
-<li><p>The dynamic solver uses the same-site pairs only when the archive itself
+<li><p>Both solvers keep the susceptibilities and the vertex on the same-site
+pairs <span class="math notranslate nohighlight">\(P\)</span>, also through the spatial transform and, in the dynamic
+solver, the frequency transform (uniform grid and IR basis). This is
+exact because the spin and charge interaction matrices vanish outside
+<span class="math notranslate nohighlight">\(P \times P\)</span>.</p></li>
+<li><p>The solvers use the same-site pairs only when the archive itself
 is compact (<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>). For an archive in the full
 or reduced layout (written with <code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code> or <code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span>
 <span class="pre">&quot;full&quot;</span></code>, by a <code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code> run, or by an earlier version)
-it still holds <span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4\)</span> elements per momentum and
-frequency, even if <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> is set.</p></li>
+they still hold <span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4\)</span> elements per momentum (and
+frequency in the dynamic solver), even if <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> is set.</p></li>
 <li><p>The gap still spans <strong>all</strong> orbital pairs. A vertex element
 <span class="math notranslate nohighlight">\(V_{(a,b),(c,d)}\)</span> couples the pair amplitude on <span class="math notranslate nohighlight">\((b,c)\)</span>
 to the gap on <span class="math notranslate nohighlight">\((a,d)\)</span>. Orbitals <span class="math notranslate nohighlight">\(a\)</span> and <span class="math notranslate nohighlight">\(d\)</span> may
-belong to different sites. The dynamic kernel applies the two Green
-functions separately and contracts the vertex by pairs of sites on
-both CPU and GPU.</p></li>
+belong to different sites. The kernel contracts the vertex by pairs of
+sites on both CPU and GPU. The dynamic kernel applies the two Green
+functions separately; the static kernel keeps their frequency sum,
+<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4\)</span> elements per momentum. The interaction matrices
+are also built on all orbital pairs before they are restricted to <span class="math notranslate nohighlight">\(P\)</span>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> therefore takes the archive’s <code class="docutils literal notranslate"><span class="pre">pair_site_labels</span></code> as
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">orbital_site</span></code> (one INFO line says so). An
 <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code> in the input that groups the orbitals in the same way is
@@ -2541,19 +2542,21 @@ parity-projected singlet runs are unchanged.</p>
 </section>
 <section id="gpu-execution-cupy">
 <span id="sc-dynamic-gpu-en"></span><h3>GPU execution (CuPy)<a class="headerlink" href="#gpu-execution-cupy" title="Link to this heading">¶</a></h3>
-<p>Setting <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> in the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> section runs the dynamic-mode
-kernel applications (the eigensolver’s matvec) on a GPU. The two large
+<p>Setting <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> in the <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> section runs the kernel
+applications (the eigensolver’s matvec) on a GPU. The two large
 invariant tensors (the pair bubble <span class="math notranslate nohighlight">\([GG]\)</span> and the pairing vertex) are
 moved to the device once before the iteration starts; each iteration then only
 transfers the gap vector. For a compact archive
-(<a class="reference internal" href="#sc-pair-space-archives"><span class="std std-ref">Compact FLEX archives (same-site pair space)</span></a>) the pair bubble is kept as two Green functions
-and the vertex holds only the same-site pairs. The result is numerically
+(<a class="reference internal" href="#sc-pair-space-archives"><span class="std std-ref">Compact FLEX archives (same-site pair space)</span></a>) the vertex holds only the same-site pairs, and
+the dynamic solver keeps the pair bubble as two Green functions. The result is numerically
 identical to the CPU run (within double-precision round-off).</p>
 <ul class="simple">
-<li><p>Applies to <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> only. The static solver is CPU-only, so
-setting <code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code> (or omitted, which
-defaults to static) fails fast with a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> rather than silently
-ignoring the flag.</p></li>
+<li><p>Applies to <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>. The
+memory formulas and the reference point below are for the dynamic solver.
+Without <code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>, the static solver holds one vertex and one pair
+bubble with no frequency axis, at most
+<span class="math notranslate nohighlight">\(2 \times 16\, N_{\mathrm{orb}}^4\, N_k\)</span> bytes, and about twice that
+while the kernel is built, plus workspace.</p></li>
 <li><p>Requires <a class="reference external" href="https://cupy.dev/">CuPy</a> and a usable CUDA device. When CuPy is
 missing or no device is found, the solver warns and falls back to the CPU
 (numpy) path automatically – same result, only slower.</p></li>

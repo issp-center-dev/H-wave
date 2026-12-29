@@ -118,7 +118,10 @@ green = "green.dat"
 その場合はスピン空間をupとdownに分けた上で計算を実施します。
 何も指定しない場合 ( <code class="docutils literal notranslate"><span class="pre">None</span></code> ) または<code class="docutils literal notranslate"><span class="pre">&quot;free&quot;</span></code>を指定した場合は、スピン空間を分けずに計算を実施します。
 <code class="docutils literal notranslate"><span class="pre">Sz</span></code>が保存しないような場合(スピン軌道相互作用がある場合など)には指定しないようにしてください。
-<code class="docutils literal notranslate"><span class="pre">-Nsite</span></code>から<code class="docutils literal notranslate"><span class="pre">Nsite</span></code>の値を指定してください。</p>
+<code class="docutils literal notranslate"><span class="pre">-Nsite</span></code>から<code class="docutils literal notranslate"><span class="pre">Nsite</span></code>の値を指定してください。
+<code class="docutils literal notranslate"><span class="pre">|2Sz|</span></code>は<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>以下、かつ<code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">Nsite</span> <span class="pre">-</span> <span class="pre">Ncond</span></code>以下でなければなりません。
+<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>の偶奇は<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>と一致している必要があります。整数でない電子数（<code class="docutils literal notranslate"><span class="pre">Ncond_round_mode</span> <span class="pre">=</span> <span class="pre">&quot;as-is&quot;</span></code>）は、固定した<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>と併用できません。
+整数でない<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>は常にエラーになります。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Nsite</span></code></p>
 <p><strong>形式 :</strong> int型</p>
@@ -126,7 +129,8 @@ green = "green.dat"
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Ncond</span></code></p>
 <p><strong>形式 :</strong> int型</p>
-<p><strong>説明 :</strong> 伝導電子の数を指定します。1以上の値を指定してください。</p>
+<p><strong>説明 :</strong> 伝導電子の数を指定します。1以上<code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">Nsite</span></code>以下の値を指定してください。範囲外の値はエラーになります
+（<code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>では警告になります）。<code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">=</span> <span class="pre">0</span></code>は未指定とみなされ、<code class="docutils literal notranslate"><span class="pre">filling</span></code>がなければ常にエラーになります（電子のない系は<code class="docutils literal notranslate"><span class="pre">filling</span> <span class="pre">=</span> <span class="pre">0.0</span></code>で指定します）。</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">filling</span></code></p>
 <p><strong>形式 :</strong> float型</p>
@@ -178,6 +182,10 @@ simple-mixingについては<a class="reference internal" href="../../../algorit
 <li><p><code class="docutils literal notranslate"><span class="pre">hermite_tolerance</span></code></p>
 <p><strong>形式 :</strong> float型 (デフォルトは<span class="math notranslate nohighlight">\(10^{-8}\)</span>)</p>
 <p><strong>説明 :</strong> Hermiticity の許容値<span class="math notranslate nohighlight">\(|t_{ij} - t_{ji}^*| &lt; \varepsilon\)</span>を指定します。</p>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span></code></p>
+<p><strong>形式 :</strong> bool型 (デフォルトは <code class="docutils literal notranslate"><span class="pre">false</span></code>)</p>
+<p><strong>説明 :</strong> <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>や<code class="docutils literal notranslate"><span class="pre">2Sz</span></code>を含む、このセクションのパラメータの範囲のチェックを緩和します。true の場合、warning を表示して実行を継続し、false の場合、エラー終了します。<code class="docutils literal notranslate"><span class="pre">filling</span></code>の範囲は常にチェックします。</p>
 </li>
 </ul>
 </section>

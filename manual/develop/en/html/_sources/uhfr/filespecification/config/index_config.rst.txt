@@ -117,7 +117,10 @@ that has no effect under the current settings.
   This parameter should not be specified when ``Sz`` is not conserved (e.g. when
   the spin-orbital interaction is present).
 
-  ``2Sz`` takes a value between ``-Nsite`` and ``Nsite``.
+  ``2Sz`` takes a value between ``-Nsite`` and ``Nsite``. ``|2Sz|`` must not exceed
+  ``Ncond`` nor ``2 * Nsite - Ncond``, and ``2Sz`` must have the same parity as ``Ncond``.
+  A fractional number of electrons (``Ncond_round_mode = "as-is"``) cannot be combined with a fixed ``2Sz``.
+  A ``2Sz`` that is not an integer is always refused.
 
 - ``Nsite``
 
@@ -133,7 +136,10 @@ that has no effect under the current settings.
   Integer
 
   **Description :**
-  This parameter specifies the number of conduction electrons. It must be greater than or equal to one.
+  This parameter specifies the number of conduction electrons. It must be greater than or equal to one,
+  and not greater than ``2 * Nsite``. A value outside this range is an error
+  (a warning when ``trustme_interaction_range = true``). ``Ncond = 0`` counts as not given: without
+  ``filling`` it is always refused, and an empty system is requested with ``filling = 0.0``.
 
 - ``filling``
 
@@ -230,6 +236,15 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies the tolerance of the deviation from Hermiticity condition
   :math:`|t_{ij} - t_{ji}^*| < \varepsilon`.
+
+- ``trustme_interaction_range``
+
+  **Type :**
+  Boolean (default value is ``false``)
+
+  **Description :**
+  Relax the checks of the ranges of the parameters in this section, including ``Ncond`` and ``2Sz``;
+  if ``true``, warn and continue execution, otherwise stop. The range of ``filling`` is always checked.
 
 ``log`` section
 ================================

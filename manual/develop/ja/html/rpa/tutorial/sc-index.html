@@ -1192,21 +1192,23 @@ ARPACK の求解（最初の絶対値最大の求解または実部最大の求�
 一致します（下の注を参照）。</p>
 <p>読み込みの仕組み:</p>
 <ul class="simple">
-<li><p>静的ソルバーは格納されたブロックを全軌道ペアのレイアウトに配置します。
-動的ソルバーは一様格子でも IR 基底でも、感受率と頂点を同一サイトのペア
-<span class="math notranslate nohighlight">\(P\)</span>上に保ったまま振動数と空間の変換を行います。スピンと電荷の相互作用
-行列は<span class="math notranslate nohighlight">\(P \times P\)</span>の外でゼロになるため、どちらの方法も厳密です。</p></li>
-<li><p>動的ソルバーが感受率と頂点を同一サイトのペア上に保つのは、アーカイブ自体がコンパクトな
+<li><p>静的ソルバーも動的ソルバーも、感受率と頂点を同一サイトのペア<span class="math notranslate nohighlight">\(P\)</span>上に
+保ちます。空間の変換も、動的ソルバーでの振動数の変換（一様格子、IR 基底とも）も、
+このペア上で行います。スピンと電荷の相互作用行列は<span class="math notranslate nohighlight">\(P \times P\)</span>の外でゼロになるため、
+この扱いは厳密です。</p></li>
+<li><p>感受率と頂点を同一サイトのペア上に保つのは、アーカイブ自体がコンパクトな
 場合（<code class="docutils literal notranslate"><span class="pre">chi_orbital_layout</span> <span class="pre">=</span> <span class="pre">&quot;pairs&quot;</span></code>）に限ります。全レイアウトまたは
 reduced のアーカイブ（<code class="docutils literal notranslate"><span class="pre">chi_full</span> <span class="pre">=</span> <span class="pre">true</span></code>や<code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;full&quot;</span></code>で
 書き出したもの、<code class="docutils literal notranslate"><span class="pre">calc_scheme</span> <span class="pre">=</span> <span class="pre">&quot;reduced&quot;</span></code>の計算や以前の版が書き出したもの）
-では、<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>を設定しても、運動量と振動数の組ごとに
-<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4\)</span>要素を持ちます。</p></li>
+では、<code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>を設定しても、運動量ごと（動的ソルバーでは運動量と
+振動数の組ごと）に<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4\)</span>要素を持ちます。</p></li>
 <li><p>ギャップは引き続き <strong>すべての軌道ペア</strong> を持ちます。頂点の要素
 <span class="math notranslate nohighlight">\(V_{(a,b),(c,d)}\)</span>は<span class="math notranslate nohighlight">\((b,c)\)</span>の対振幅を<span class="math notranslate nohighlight">\((a,d)\)</span>の
 ギャップに結びつけます。軌道<span class="math notranslate nohighlight">\(a\)</span>と<span class="math notranslate nohighlight">\(d\)</span>は異なるサイトに
-属していてもかまいません。動的カーネルは CPU、GPU ともに 2 つのグリーン関数を
-別々に作用させ、サイトの組ごとに頂点の縮約を行います。</p></li>
+属していてもかまいません。カーネルは CPU、GPU ともにサイトの組ごとに頂点の縮約を
+行います。動的カーネルは 2 つのグリーン関数を別々に作用させ、静的カーネルは両者の
+振動数和（運動量ごとに<span class="math notranslate nohighlight">\(N_{\mathrm{orb}}^4\)</span>要素）を保持します。
+相互作用行列も、いったん全軌道ペア上で作ってから<span class="math notranslate nohighlight">\(P\)</span>に制限します。</p></li>
 <li><p>そのため<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はアーカイブの<code class="docutils literal notranslate"><span class="pre">pair_site_labels</span></code>を
 <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">orbital_site</span></code>として使います（INFO 行が1行出ます）。入力の
 <code class="docutils literal notranslate"><span class="pre">orbital_site</span></code>が軌道を同じようにグループ分けしていれば受け付け、異なる
@@ -2323,17 +2325,21 @@ singlet 計算の固有値は変わりません。</p>
 </section>
 <section id="gpu-cupy">
 <span id="sc-dynamic-gpu"></span><h3>GPU実行（CuPy）<a class="headerlink" href="#gpu-cupy" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクションで<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>と設定すると、動的モードの
+<p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクションで<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>と設定すると、
 カーネル適用（固有値ソルバーの matvec）を GPU 上で実行します。2つの大きな
 不変テンソル（ペアバブル<span class="math notranslate nohighlight">\([GG]\)</span>とペアリング頂点）を反復開始前に一度だけ
 GPU へ転送して常駐させ、各反復ではギャップベクトルのみを転送します。
-コンパクトなアーカイブ（<a class="reference internal" href="#sc-pair-space-archives"><span class="std std-ref">コンパクトな FLEX アーカイブ（同一サイトのペア空間）</span></a>）では、ペアバブルを
-2 つのグリーン関数のまま持ち、頂点は同一サイトのペアだけを持ちます。結果は
+コンパクトなアーカイブ（<a class="reference internal" href="#sc-pair-space-archives"><span class="std std-ref">コンパクトな FLEX アーカイブ（同一サイトのペア空間）</span></a>）では、頂点は
+同一サイトのペアだけを持ち、動的ソルバーはペアバブルを 2 つのグリーン関数のまま
+持ちます。結果は
 CPU 実行と数値的に同一（倍精度の丸め誤差の範囲内）です。</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>のみに適用されます。静的ソルバーは CPU 専用のため、
-<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>（または省略時。既定は静的）で<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>を設定
-すると、フラグを黙って無視せず<code class="docutils literal notranslate"><span class="pre">ValueError</span></code>で即時停止します。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>と<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>の両方に適用されます。
+以下のメモリの式と参考値は動的ソルバーのものです。<code class="docutils literal notranslate"><span class="pre">bond_channels</span></code>を
+使わない静的ソルバーが持つのは
+振動数の軸のない頂点とペアバブル 1 つずつで、多くても
+<span class="math notranslate nohighlight">\(2 \times 16\, N_{\mathrm{orb}}^4\, N_k\)</span>バイト、カーネルを作る間は
+その約 2 倍に作業領域が加わります。</p></li>
 <li><p><a class="reference external" href="https://cupy.dev/">CuPy</a>がインストールされ CUDA デバイスが利用可能で
 ある必要があります。CuPy が無い・デバイスが見つからない場合は、警告を出して
 自動的に CPU（numpy）実行へフォールバックします（結果は同一で、速度のみ

@@ -146,7 +146,11 @@ It must be greater than or equal to zero.</p>
 Integer</p>
 <p><strong>Description :</strong>
 This parameter specifies the number of conduction electrons.
-It must be greater than or equal to one.</p>
+It must be greater than or equal to one, and not greater than the number of one-particle states
+(<code class="docutils literal notranslate"><span class="pre">Lx</span> <span class="pre">*</span> <span class="pre">Ly</span> <span class="pre">*</span> <span class="pre">Lz</span> <span class="pre">*</span> <span class="pre">norb</span> <span class="pre">*</span> <span class="pre">2</span></code>; without the factor 2 when <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>,
+where <code class="docutils literal notranslate"><span class="pre">norb</span></code> includes the spin). A value outside this range is an error
+(a warning when <code class="docutils literal notranslate"><span class="pre">trustme_interaction_range</span> <span class="pre">=</span> <span class="pre">true</span></code>). <code class="docutils literal notranslate"><span class="pre">Ncond</span> <span class="pre">=</span> <span class="pre">0</span></code> counts as not given: without
+<code class="docutils literal notranslate"><span class="pre">filling</span></code> it is always refused, and an empty system is requested with <code class="docutils literal notranslate"><span class="pre">filling</span> <span class="pre">=</span> <span class="pre">0.0</span></code>.</p>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">filling</span></code></p>
 <p><strong>Type :</strong>
@@ -182,7 +186,11 @@ The up and down spin sectors are then solved separately, with
 <code class="docutils literal notranslate"><span class="pre">(Ncond</span> <span class="pre">+</span> <span class="pre">2Sz)/2</span></code> and <code class="docutils literal notranslate"><span class="pre">(Ncond</span> <span class="pre">-</span> <span class="pre">2Sz)/2</span></code> electrons, and the spin-off-diagonal
 elements of the mean-field Hamiltonian are not used.
 If this parameter is not given, or it is set to <code class="docutils literal notranslate"><span class="pre">&quot;free&quot;</span></code>, the spin space is not separated.
-<code class="docutils literal notranslate"><span class="pre">2Sz</span></code> must have the same parity as <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>, and it cannot be combined with
+The electrons of each spin must fit into half of the one-particle states, so that <code class="docutils literal notranslate"><span class="pre">|2Sz|</span></code>
+must not exceed <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> nor the number of states minus <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>.
+<code class="docutils literal notranslate"><span class="pre">2Sz</span></code> must have the same parity as <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> (so that a fractional number of electrons,
+<code class="docutils literal notranslate"><span class="pre">Ncond_round_mode</span> <span class="pre">=</span> <span class="pre">&quot;as-is&quot;</span></code>, is refused). A <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> that is not an integer is always refused.
+<code class="docutils literal notranslate"><span class="pre">2Sz</span></code> cannot be combined with
 <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>. One-body spin-flip terms in <code class="docutils literal notranslate"><span class="pre">Transfer</span></code> are an error
 with a fixed <code class="docutils literal notranslate"><span class="pre">2Sz</span></code>. Interaction terms that do not conserve <span class="math notranslate nohighlight">\(S_z\)</span> (<code class="docutils literal notranslate"><span class="pre">PairLift</span></code>)
 contribute only spin-off-diagonal elements, so a fixed <code class="docutils literal notranslate"><span class="pre">2Sz</span></code> ignores them: the run
@@ -247,6 +255,8 @@ Boolean (default value is false)</p>
 <p><strong>Description :</strong></p>
 <p>Relax the checks that the distances of hopping and interaction are within the halves of <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>;
 if true, warn and continue execution, otherwise stop.
+The checks of the ranges of the parameters in this section, including <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> and <code class="docutils literal notranslate"><span class="pre">2Sz</span></code>,
+are relaxed in the same way, except for the range of <code class="docutils literal notranslate"><span class="pre">filling</span></code>, which is always checked.
 When true, a translation vector outside <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> is folded back into the cell
 (component-wise modulo <code class="docutils literal notranslate"><span class="pre">CellShape</span></code>), and entries that fold onto the same vector are summed.
 On the <code class="docutils literal notranslate"><span class="pre">CellShape</span></code> k-mesh this gives the same Hamiltonian as the unfolded table.
