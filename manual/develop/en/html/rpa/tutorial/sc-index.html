@@ -1856,6 +1856,27 @@ expect 6-axis files on every rung. Writing the default
 <code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code> explicitly does not change the resume
 check; <code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> does.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Spin-orbital models (<code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>) are supported
+with <code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>, for the static (<a class="reference internal" href="#sc-spin-orbital"><span class="std std-ref">Spin-orbital models (enable_spin_orbital)</span></a>) and
+the on-site dynamic (<a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">Frequency-resolved gap (frequency = &quot;dynamic&quot;)</span></a>) solver. Set
+<code class="docutils literal notranslate"><span class="pre">filling</span></code> (not <code class="docutils literal notranslate"><span class="pre">Ncond</span></code>) and <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>, and
+name <code class="docutils literal notranslate"><span class="pre">chiq</span></code>, <code class="docutils literal notranslate"><span class="pre">chi0q</span></code>, <code class="docutils literal notranslate"><span class="pre">green</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma</span></code> in <code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>:
+the Eliashberg step reads all four. The four names must differ and be
+plain file names, which are placed in the directory of the rung; an
+absolute name, or one that leaves the directory through <code class="docutils literal notranslate"><span class="pre">..</span></code>, would be
+shared by the temperatures and is refused, and so is a subdirectory, which
+the FLEX step does not create. <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> (the default) is refused;
+<code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> runs with a warning, because it recomputes the bare quantities
+and does not use the FLEX solution. The bond
+channels (<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span></code> and
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span></code>) are refused with <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>:
+run a FLEX-only sweep, then <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> on each rung with
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code> (<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">A FLEX Green function (bond_green)</span></a>). A FLEX-only
+spin-orbital sweep recorded by an earlier version cannot be continued with
+<code class="docutils literal notranslate"><span class="pre">--resume</span></code>; start it again.</p>
+</div>
 <section id="the-continuation-section">
 <h4>The <code class="docutils literal notranslate"><span class="pre">[continuation]</span></code> section<a class="headerlink" href="#the-continuation-section" title="Link to this heading">¶</a></h4>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[continuation]</span>
@@ -1891,7 +1912,10 @@ section – pre-flight raises an error otherwise, naming the missing
 section. Set to <code class="docutils literal notranslate"><span class="pre">false</span></code> to run a FLEX-only sweep that chains only
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">warm_start</span></code> (default <code class="docutils literal notranslate"><span class="pre">true</span></code>): chain each rung’s final self-energy
-(converged or not) into the next rung’s <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>.</p></li>
+(converged or not) into the next rung’s <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>. With
+<code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code> it must be set to <code class="docutils literal notranslate"><span class="pre">false</span></code>: the
+spin-orbital FLEX accepts no <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>, so every rung starts from the
+bare state.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">seed_gap</span></code> (default <code class="docutils literal notranslate"><span class="pre">true</span></code>): chain each rung’s gap into the next
 rung’s <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>. This is only active for the dynamic
 Eliashberg solver (<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>); for a static
@@ -3010,9 +3034,8 @@ spinful (charge, longitudinal and transverse spin) susceptibility; see
 <a class="reference internal" href="#sc-spin-orbital"><span class="std std-ref">Spin-orbital models (enable_spin_orbital)</span></a> and <a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">Frequency-resolved gap (frequency = &quot;dynamic&quot;)</span></a> for the scope.
 The static bond path (<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>) supports it
 (<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>); the dynamic bond path rejects the
-configuration up front, and <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> with <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code> rejects it in
-preflight before any FLEX rung runs (a FLEX-only sweep runs it, with
-<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>).</p></li>
+configuration up front. <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> runs the static and the on-site
+dynamic solver with <code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code> (see <a class="reference internal" href="#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>).</p></li>
 </ul>
 <p>Supporting a spin-polarized model in the singlet/triplet channels would
 require an <span class="math notranslate nohighlight">\(S_z\)</span>-resolved pairing vertex together with the transverse
@@ -4063,8 +4086,8 @@ header that does not declare <span class="math notranslate nohighlight">\(N\)</s
 supported yet; see issue #273);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">spinful_vertex_exchange</span> <span class="pre">=</span> <span class="pre">false</span></code>.</p></li>
 </ul>
-<p><code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> with <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code> still refuses
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> (for both frequencies).</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> applies the refusals that need no input file before its
+first rung (for both frequencies; see <a class="reference internal" href="#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>).</p>
 <p>Conversely, <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> without <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code> refuses a chi0q or
 FLEX archive that carries <code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code> (or a FLEX
 <code class="docutils literal notranslate"><span class="pre">chi_convention</span> <span class="pre">=</span> <span class="pre">&quot;spin_orbital&quot;</span></code>) or a malformed marker, before any work:
@@ -5065,7 +5088,8 @@ even/odd content of every eigenvector is reported, not selected.</p>
 <section id="id10">
 <h4>Scope<a class="headerlink" href="#id10" title="Link to this heading">¶</a></h4>
 <ul>
-<li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;uniform&quot;</span></code> (the default) only;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;uniform&quot;</span></code> (the default) or <code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code> (see
+<em>IR basis</em> below);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> set explicitly to <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> (never
 <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>). A minimal <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code> table, to be used with
 <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>:</p>
@@ -5096,7 +5120,8 @@ filling target);</p></li>
 <code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code> runs the eigenvalue leg only,
 as in the non-spin-orbital dynamic solver. <code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code> and
 <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> (a <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> of another spin-orbital dynamic
-run on the same grid) are supported. The seed is only the ARPACK start
+run on the same grid; the Matsubara basis of that run does not matter) are
+supported. The seed is only the ARPACK start
 vector: the reported eigenvalue is the largest real part, as in an
 unseeded run, and on the dense branch (<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> at least the
 antisymmetric dimension minus one) the seed is ignored.</p></li>
@@ -5110,8 +5135,6 @@ antisymmetric dimension minus one) the seed is ignored.</p></li>
 (see <em>Refused combinations</em> of the static solver), the
 following are refused before any file is read. Each error names the key:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> (the IR basis is not available in spin-orbital
-mode yet);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code> and a missing <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code> (its default is
 <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">zero_chi_s</span> <span class="pre">=</span> <span class="pre">true</span></code> and <code class="docutils literal notranslate"><span class="pre">zero_chi_c</span> <span class="pre">=</span> <span class="pre">true</span></code> (<code class="docutils literal notranslate"><span class="pre">false</span></code> is accepted).
@@ -5125,8 +5148,59 @@ spin-orbital gap is refused as the seed of a non-spin-orbital run;</p></li>
 <li><p>an estimated peak memory above <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code> (see
 <em>Memory</em> below; this raises <code class="docutils literal notranslate"><span class="pre">MemoryError</span></code>).</p></li>
 </ul>
-<p><code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> with <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code> still refuses spin-orbital
-mode.</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> runs this solver with <code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code> and passes
+each rung’s gap to the next one as its <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> (see
+<a class="reference internal" href="#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>).</p>
+</section>
+<section id="ir-basis">
+<span id="sc-spin-orbital-dynamic-ir"></span><h4>IR basis<a class="headerlink" href="#ir-basis" title="Link to this heading">¶</a></h4>
+<p>With <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> the vertex, the pair bubble, the gap and the
+eigensolver live on the sparse sampling nodes of the intermediate
+representation described in <a class="reference internal" href="#sc-dynamic-ir-en"><span class="std std-ref">IR-basis (sparse-ir) compression of the Matsubara axis</span></a>, with the same keys
+<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> (automatic when omitted) and
+<code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span></code>. The optional <code class="docutils literal notranslate"><span class="pre">sparse-ir</span></code> package is needed, and
+<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code> can be used with it.</p>
+<ul class="simple">
+<li><p>The input stays on the uniform <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> grid. A spin-orbital FLEX run has no
+IR basis, and <code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code> computes the bubble on the uniform
+grid. <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> therefore controls the quality of the input, and the memory
+needed to read it. It must also be large enough to determine the
+coefficients of the IR basis. The smallest usable <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> grows roughly as
+<span class="math notranslate nohighlight">\(\beta\)</span> times <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>, much faster than the basis itself: with
+<code class="docutils literal notranslate"><span class="pre">ir_wmax</span> <span class="pre">=</span> <span class="pre">30</span></code> and <code class="docutils literal notranslate"><span class="pre">ir_tol</span> <span class="pre">=</span> <span class="pre">1e-6</span></code> it is about 200 at
+<span class="math notranslate nohighlight">\(\beta = 100\)</span> (41 functions) and about 1700 at <span class="math notranslate nohighlight">\(\beta = 1000\)</span>
+(54 functions); with the default <code class="docutils literal notranslate"><span class="pre">ir_tol</span> <span class="pre">=</span> <span class="pre">1e-8</span></code> about 310 and 3200. A value
+that is too small is refused at the start.</p></li>
+<li><p>The log reports how well the basis reproduces the susceptibility on the
+uniform grid. This residual is mostly the error of the finite <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> of the
+input, so it stays far above <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>, and the warning about it is common.
+Increase <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> to reduce it; a larger <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> hardly helps once it
+covers the band.</p></li>
+<li><p>The bare vertex <span class="math notranslate nohighlight">\(\tfrac{1}{2}\Gamma\)</span> is a <span class="math notranslate nohighlight">\(\delta(\tau)\)</span> and is
+applied separately. Only the susceptibility is fitted.</p></li>
+<li><p>The nodes are symmetric under <span class="math notranslate nohighlight">\(\omega_n \to -\omega_n\)</span>, and the fit of
+the susceptibility is made symmetric as well (the uniform bosonic grid holds
+<span class="math notranslate nohighlight">\(\nu = -N_\mathrm{mat}\pi T\)</span> without its partner). The Pauli
+projection is therefore as exact as on the uniform grid.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">gap.dat</span></code> hold the gap on the uniform grid. The
+gap contains a frequency-independent part from the bare vertex, which the IR
+basis does not contain; the expansion treats it as a separate term. The
+weights are those of the expanded gap.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code> record <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_L</span></code> and <code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span></code> (whether the constant part of the fit was kept).</p></li>
+</ul>
+<p>The IR basis reduces the memory and time of the vertex and of the eigenvalue
+problem. It does not remove the error of a finite <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>, because the input
+of both bases comes from the uniform grid. The eigenvalues of the two bases
+have the same limit as <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> grows. On the spin-mixing chain of the tests
+(<span class="math notranslate nohighlight">\(\beta = 2\)</span>, <code class="docutils literal notranslate"><span class="pre">ir_wmax</span> <span class="pre">=</span> <span class="pre">10</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_tol</span> <span class="pre">=</span> <span class="pre">1e-8</span></code>) the limit of the
+leading eigenvalue is about 0.048008. The error at <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> = 64 was
+<span class="math notranslate nohighlight">\(6.9\times10^{-5}\)</span> on the uniform grid and <span class="math notranslate nohighlight">\(1.2\times10^{-4}\)</span> in the
+IR basis, and at <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> = 512 <span class="math notranslate nohighlight">\(1.1\times10^{-5}\)</span> and
+<span class="math notranslate nohighlight">\(1.5\times10^{-5}\)</span>. How closely the two bases agree at a finite <code class="docutils literal notranslate"><span class="pre">Nmat</span></code>
+depends on the model, on the bandwidth <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> of the fit and on the
+frequencies that the uniform grid leaves out. These numbers are not a general
+accuracy bound; check the convergence in <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> and <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code> for your model.</p>
 </section>
 <section id="initial-gap">
 <h4>Initial gap<a class="headerlink" href="#initial-gap" title="Link to this heading">¶</a></h4>
@@ -5164,7 +5238,7 @@ label; earlier versions appended <code class="docutils literal notranslate"><spa
 seeded run), the leading
 eigenvalue, and the table. The column layout is compatible with the table
 of the non-spin-orbital dynamic solver: the match column is the fifth
-column in both (<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> itself still refuses spin-orbital mode):</p>
+column in both:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span># index  Re(eigenvalue)  Im(eigenvalue)  |eigenvalue|  match(1=fermion-antisymmetric)  w_psi  w_dx  w_dy  w_dz  w_even_w  w_odd_w
 </pre></div>
 </div>
@@ -5206,34 +5280,38 @@ fixed global phase</p></td>
 <code class="docutils literal notranslate"><span class="pre">ky</span></code>, <code class="docutils literal notranslate"><span class="pre">kz</span></code>, <code class="docutils literal notranslate"><span class="pre">spin_components</span></code></p></td>
 <td><p>as in the static <code class="docutils literal notranslate"><span class="pre">gap.npz</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_weights</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>, <code class="docutils literal notranslate"><span class="pre">ir_L</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span></code></p></td>
+<td><p>only with <code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>: the basis and its parameters</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_weights</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(4,)</span></code>: the weights <span class="math notranslate nohighlight">\(w_\psi, w_{d_x}, w_{d_y}, w_{d_z}\)</span></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_weights_w</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_weights_w</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(Nmat,</span> <span class="pre">4)</span></code>: the same weights per frequency, normalized by the
 same <span class="math notranslate nohighlight">\(W\)</span>, so that the whole array sums to 1</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_frequency_parity_labels</span></code>, <code class="docutils literal notranslate"><span class="pre">gap_frequency_parity_weights</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_frequency_parity_labels</span></code>, <code class="docutils literal notranslate"><span class="pre">gap_frequency_parity_weights</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[&quot;even_w&quot;,</span> <span class="pre">&quot;odd_w&quot;]</span></code> and their weights <code class="docutils literal notranslate"><span class="pre">(2,)</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_frequency_weights</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_frequency_weights</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(4,</span> <span class="pre">2)</span></code>: the spin weights of the even and odd halves (sums to 1).
 In the SU(2) limit, <span class="math notranslate nohighlight">\((\psi, \text{even})\)</span> is the
 even-frequency singlet, <span class="math notranslate nohighlight">\((\mathbf{d}, \text{even})\)</span> the
 even-frequency triplet, and <span class="math notranslate nohighlight">\((\psi, \text{odd})\)</span> and
 <span class="math notranslate nohighlight">\((\mathbf{d}, \text{odd})\)</span> are the two odd-frequency states</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code>, <code class="docutils literal notranslate"><span class="pre">eigenvector_spin_weights</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code>, <code class="docutils literal notranslate"><span class="pre">eigenvector_spin_weights</span></code>,
 <code class="docutils literal notranslate"><span class="pre">eigenvector_frequency_parity_weights</span></code>, <code class="docutils literal notranslate"><span class="pre">eigenvalue_match</span></code></p></td>
 <td><p>with an eigenvalue analysis: the eigenvalues and the per-eigenpair
 weights <code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">4)</span></code> and <code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">2)</span></code>. The eigenvectors themselves are
 <strong>not</strong> stored, because each one is as large as <code class="docutils literal notranslate"><span class="pre">gap</span></code>; only the
 leading one is written, as <code class="docutils literal notranslate"><span class="pre">gap</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>, <code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>, <code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code></p></td>
 <td><p>as in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>,
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>, <code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>,
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code></p></td>
 <td><p>only past the static RPA pole of the spinful channel
 (<span class="math notranslate nohighlight">\(\max_{\mathbf{q}}\mathrm{eig}[-\chi_0(\mathbf{q}, 0)\Gamma]
@@ -5268,7 +5346,7 @@ diagonalized densely and the eigenvalues of largest real part are kept
 <p><code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code> measures how far the kernel maps antisymmetric gaps out of
 the antisymmetric space. It is the largest
 <span class="math notranslate nohighlight">\(\|\mathrm{sym}(K E c)\| / \|K E c\|\)</span> over three fixed random probes.
-On the uniform grid it is at round-off level (about <span class="math notranslate nohighlight">\(10^{-15}\)</span>), and a
+In both Matsubara bases it is at round-off level (about <span class="math notranslate nohighlight">\(10^{-15}\)</span>), and a
 WARNING is logged above <span class="math notranslate nohighlight">\(10^{-8}\)</span>. The solve is restricted to the
 antisymmetric space in either case.</p>
 </section>
@@ -5288,7 +5366,10 @@ bubble, solve), and the solve stage includes the ARPACK basis,
 <code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> <span class="math notranslate nohighlight">\(= k\)</span>. The run is refused when the estimate exceeds
 <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code> (default: 80 % of the available memory, the
 smaller of the node’s and the room under the job’s cgroup memory limit, see
-<a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">Several runs on one node</span></a>; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables the guard).</p>
+<a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">Several runs on one node</span></a>; <code class="docutils literal notranslate"><span class="pre">0</span></code> disables the guard). With
+<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code> only the input is held at <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> frequencies; the
+vertex, the pair bubble and the solve scale with the number of nodes. The
+table is for the uniform grid.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 47.1%" />
@@ -5350,6 +5431,10 @@ contains both frequency parities), and nothing else.</p></li>
 <li><p><strong>Static limit.</strong> A frequency-independent <span class="math notranslate nohighlight">\(\chi\)</span> reproduces the
 spectrum of the static spin-orbital solver (with <code class="docutils literal notranslate"><span class="pre">g2_tail</span> <span class="pre">=</span> <span class="pre">false</span></code>),
 with frequency-independent gaps.</p></li>
+<li><p><strong>IR basis.</strong> In the SU(2) limit the spectrum on the nodes is the one of the
+non-spin-orbital IR kernel, singlet once and triplet three times. With
+spin-orbit coupling the eigenvalues and the leading gap approach those of
+the uniform grid as <code class="docutils literal notranslate"><span class="pre">Nmat</span></code> grows.</p></li>
 <li><p><strong>Inputs.</strong> <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> reproduces the spectrum built directly from the
 stored archives, and <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> the spectrum built from an independent
 bubble of the same Green function.</p></li>

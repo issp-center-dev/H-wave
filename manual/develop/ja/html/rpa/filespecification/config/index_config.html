@@ -156,10 +156,9 @@ Hartree-Fock 項、ゆらぎ部分は反対称化したスピンフル頂点に�
 読みます。この版では、ソルバー側の
 読み込み処理が Python 関数<code class="docutils literal notranslate"><span class="pre">hwave.solver.so_bond_archive.load_so_bond_archive</span></code>で
 読み、スクリプトでは<code class="docutils literal notranslate"><span class="pre">numpy.load</span></code>で中身を見ます（<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">ボンドアーカイブ</span></a>を
-参照）。動的なボンド分解の経路と
-<code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は引き続き
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を拒否します。FLEX のみの<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は
-<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>で実行できます。</p></li>
+参照）。動的なボンド分解の経路は引き続き
+<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を拒否します。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は
+<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>で実行できます（<a class="reference internal" href="../../tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>を参照）。</p></li>
 </ul>
 <p><strong>Eliashberg ソルバー。</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はスピン軌道模型の静的な線形化
 Eliashberg 方程式を、ひとつの<span class="math notranslate nohighlight">\(2N \times 2N\)</span>ギャップ行列（<code class="docutils literal notranslate"><span class="pre">pairing_type</span></code>なし）、

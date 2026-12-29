@@ -2558,8 +2558,9 @@ sigma が記録します（このとき chi0q と chiq は書き出されませ�
 偶数の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>）も適用されます。Extern 場は受け付けます
 （<a class="reference internal" href="../../algorithm/rpa.html#flex-spin-orbital"><span class="std std-ref">スピン軌道 FLEX（実験的機能）</span></a>を参照）。<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>はこの経路を、FLEX のみの掃引
 （<code class="docutils literal notranslate"><span class="pre">[continuation]</span> <span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">false</span></code>）で<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>のときだけ
-実行します。各段は裸の Hartree-Fock 状態から始まります。<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">true</span></code>と
-<code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>は、すべてのスピン軌道計算と同じく拒否されます。</p>
+実行します。各段は裸の Hartree-Fock 状態から始まります。<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">true</span></code>は、
+すべてのスピン軌道計算と同じく拒否されます。ボンドチャネルを使う計算では
+<code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>も拒否されます。</p>
 </section>
 <section id="flex-so-bond-archive">
 <span id="id31"></span><h4>ボンドアーカイブ<a class="headerlink" href="#flex-so-bond-archive" title="Link to this heading">¶</a></h4>

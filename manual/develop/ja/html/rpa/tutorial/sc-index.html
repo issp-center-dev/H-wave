@@ -1688,6 +1688,28 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 デフォルトの<code class="docutils literal notranslate"><span class="pre">flex_pair_space</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>を明示的に書いても再開時の照合は
 変わりません。<code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code>は変わります。</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">注釈</p>
+<p>スピン軌道模型（<code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>）は
+<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>で実行できます。対象は静的ソルバー
+（<a class="reference internal" href="#sc-spin-orbital"><span class="std std-ref">スピン軌道模型（enable_spin_orbital）</span></a>）とオンサイトの動的ソルバー
+（<a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">振動数に依存するギャップ（frequency = &quot;dynamic&quot;）</span></a>）です。
+<code class="docutils literal notranslate"><span class="pre">filling</span></code>（<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>ではなく）と<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;flex&quot;</span></code>を
+指定し、<code class="docutils literal notranslate"><span class="pre">[file.output]</span></code>に<code class="docutils literal notranslate"><span class="pre">chiq</span></code>、<code class="docutils literal notranslate"><span class="pre">chi0q</span></code>、<code class="docutils literal notranslate"><span class="pre">green</span></code>、
+<code class="docutils literal notranslate"><span class="pre">sigma</span></code>の名前を書いてください。Eliashberg の計算はこの 4 つをすべて読みます。
+4 つの名前は互いに異なるファイル名でなければならず、各段のディレクトリに
+置かれます。絶対パスや<code class="docutils literal notranslate"><span class="pre">..</span></code>でディレクトリの外に出る名前は、複数の温度で
+同じファイルになるため拒否します。サブディレクトリを含む名前も、FLEX の計算が
+ディレクトリを作成しないため拒否します。
+<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>（デフォルト）は拒否します。<code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>は警告を出して実行しますが、
+裸の量を計算し直すため FLEX の解を使いません。ボンドチャネル
+（<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span></code>と
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_channels</span></code>）は<code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>では拒否します。
+FLEX のみの掃引を行い、その後に各段で<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">bond_green</span></code>を指定して
+<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>を実行してください（<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>）。以前の版で記録した
+FLEX のみのスピン軌道の掃引は<code class="docutils literal notranslate"><span class="pre">--resume</span></code>で続行できません。最初から
+実行し直してください。</p>
+</div>
 <section id="continuation">
 <h4><code class="docutils literal notranslate"><span class="pre">[continuation]</span></code>セクション<a class="headerlink" href="#continuation" title="Link to this heading">¶</a></h4>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><span class="k">[continuation]</span>
@@ -1721,7 +1743,9 @@ pre-flight エラーになります。</p></li>
 が欠けているセクション名を挙げてエラーになります。<code class="docutils literal notranslate"><span class="pre">false</span></code>にすると
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>のみを連鎖させる FLEX 専用の掃引になります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">warm_start</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">true</span></code>）: 各段の最終的な自己エネルギー（収束の
-有無を問わない）を次の段の<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>として連鎖させます。</p></li>
+有無を問わない）を次の段の<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>として連鎖させます。
+<code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>では<code class="docutils literal notranslate"><span class="pre">false</span></code>にする必要があります。
+スピン軌道 FLEX は<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>を受け付けないため、各段は裸の状態から始まります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">seed_gap</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">true</span></code>）: 各段のギャップを次の段の
 <code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>として連鎖させます。これは動的 Eliashberg ソルバー
 （<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>）でのみ有効です。<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>
@@ -2773,9 +2797,9 @@ reduced の FLEX 感受率は2つのスピンブロックをビット単位で�
 感受率を用います。適用範囲は<a class="reference internal" href="#sc-spin-orbital"><span class="std std-ref">スピン軌道模型（enable_spin_orbital）</span></a>と
 <a class="reference internal" href="#sc-spin-orbital-dynamic"><span class="std std-ref">振動数に依存するギャップ（frequency = &quot;dynamic&quot;）</span></a>を参照してください。静的なボンド分解の経路
 （<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>）はこの表現をサポートします
-（<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">ボンド分解したスピン軌道の対形成（bond_channels）</span></a>）。動的なボンド分解の経路は設定を即座に拒否し、
-<code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は FLEX rung の実行前に preflight で
-拒否します（FLEX のみの掃引は<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>で実行できます）。</p></li>
+（<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">ボンド分解したスピン軌道の対形成（bond_channels）</span></a>）。動的なボンド分解の経路は設定を即座に拒否します。
+<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、静的ソルバーとオンサイトの動的ソルバーを<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>で
+実行します（<a class="reference internal" href="#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>を参照）。</p></li>
 </ul>
 <p>偏極した模型を一重項・三重項チャネルで扱うには、<span class="math notranslate nohighlight">\(S_z\)</span>で分解した
 pairing vertex と、reduced スキームが保存していない横成分感受率
@@ -3761,8 +3785,8 @@ WARNING になります）;</p></li>
 まだサポートされていません。issue #273 を参照）;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">spinful_vertex_exchange</span> <span class="pre">=</span> <span class="pre">false</span></code>。</p></li>
 </ul>
-<p><code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は引き続き（どちらの振動数でも）
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を拒否します。</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は、入力ファイルを読まずに判定できるものを（どちらの振動数でも）
+最初の段の前に拒否します（<a class="reference internal" href="#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>を参照）。</p>
 <p>逆に、<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>を指定しない<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、
 <code class="docutils literal notranslate"><span class="pre">spin_orbital</span> <span class="pre">=</span> <span class="pre">True</span></code>をもつ chi0q または FLEX のアーカイブ（FLEX では
 <code class="docutils literal notranslate"><span class="pre">chi_convention</span> <span class="pre">=</span> <span class="pre">&quot;spin_orbital&quot;</span></code>も）や不正なマーカーをもつファイルを、
@@ -4689,7 +4713,8 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <section id="id56">
 <h4>適用範囲<a class="headerlink" href="#id56" title="Link to this heading">¶</a></h4>
 <ul>
-<li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;uniform&quot;</span></code>（既定値）のみ;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;uniform&quot;</span></code>（既定値）または<code class="docutils literal notranslate"><span class="pre">&quot;ir&quot;</span></code>（下の「IR 基底」を
+参照）;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>を<code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>または<code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>に明示的に指定する
 （<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>は不可）。最小の<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>テーブルの例（<code class="docutils literal notranslate"><span class="pre">[mode]</span>
 <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span></code>と併用します）:</p>
@@ -4716,7 +4741,7 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_method</span> <span class="pre">=</span> <span class="pre">&quot;arnoldi&quot;</span></code>での<code class="docutils literal notranslate"><span class="pre">solver_mode</span> <span class="pre">=</span> <span class="pre">&quot;iteration&quot;</span></code>または
 <code class="docutils literal notranslate"><span class="pre">&quot;eigenvalue&quot;</span></code>。<code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>は非スピン軌道の動的ソルバーと同じく固有値の
 計算だけを行います。<code class="docutils literal notranslate"><span class="pre">spectral_shift</span></code>と<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>（同じ格子での
-別のスピン軌道動的計算の<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>）を使えます。シードは ARPACK の
+別のスピン軌道動的計算の<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>。その計算の松原基底は問いません）を使えます。シードは ARPACK の
 開始ベクトルにすぎず、報告する固有値はシードなしの実行と同じく実部最大です。
 稠密な分岐（<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>が反対称空間の次元マイナス1以上）では
 シードは使われません。</p></li>
@@ -4729,7 +4754,6 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <span class="pre">true</span></code>とすべてのオフサイトの行（静的ソルバーの「拒否される組み合わせ」を参照）に
 加えて、次のものはファイルを読む前に拒否します。どのエラーもキーを示します。</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>（スピン軌道モードではまだ IR 基底を使えません）;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;load&quot;</span></code>と、<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span></code>の指定なし（既定値が<code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>の
 ため）;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">zero_chi_s</span> <span class="pre">=</span> <span class="pre">true</span></code>と<code class="docutils literal notranslate"><span class="pre">zero_chi_c</span> <span class="pre">=</span> <span class="pre">true</span></code>（<code class="docutils literal notranslate"><span class="pre">false</span></code>は受け付けます）。
@@ -4742,8 +4766,48 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">mem_limit_gb</span></code>を超えるピークメモリの見積もり（下の「メモリと
 時間」を参照。<code class="docutils literal notranslate"><span class="pre">MemoryError</span></code>になります）。</p></li>
 </ul>
-<p><code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code>の<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は引き続きスピン軌道モードを拒否
-します。</p>
+<p><code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>は<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>でこのソルバーを実行し、各段のギャップを
+次の段の<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>として渡します（<a class="reference internal" href="#sc-tsweep"><span class="std std-ref">温度継続計算（hwave_tsweep）</span></a>を参照）。</p>
+</section>
+<section id="ir">
+<span id="sc-spin-orbital-dynamic-ir"></span><h4>IR 基底<a class="headerlink" href="#ir" title="Link to this heading">¶</a></h4>
+<p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>では、頂点、ペアバブル、ギャップ、固有値ソルバーを、
+<a class="reference internal" href="#sc-dynamic-ir"><span class="std std-ref">IR基底（sparse-ir）による松原軸の圧縮</span></a>で説明した中間表現のスパースサンプリング点の上で扱います。
+キーは同じ<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>、<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>（省略時は自動）、<code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span></code>です。
+オプションの<code class="docutils literal notranslate"><span class="pre">sparse-ir</span></code>パッケージが必要で、<code class="docutils literal notranslate"><span class="pre">gpu</span> <span class="pre">=</span> <span class="pre">true</span></code>と併用できます。</p>
+<ul class="simple">
+<li><p>入力は一様な<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>格子のままです。スピン軌道 FLEX には IR 基底がなく、
+<code class="docutils literal notranslate"><span class="pre">chi0q_mode</span> <span class="pre">=</span> <span class="pre">&quot;calc&quot;</span></code>もバブルを一様格子で計算します。そのため<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>は入力の
+精度と、入力を読むためのメモリを決めます。また<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>は、IR 基底の係数を決められる
+大きさでなければなりません。必要な最小の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>は、おおよそ<span class="math notranslate nohighlight">\(\beta\)</span>と
+<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>の積に比例し、基底の大きさよりずっと速く増えます。<code class="docutils literal notranslate"><span class="pre">ir_wmax</span> <span class="pre">=</span> <span class="pre">30</span></code>、
+<code class="docutils literal notranslate"><span class="pre">ir_tol</span> <span class="pre">=</span> <span class="pre">1e-6</span></code>では、<span class="math notranslate nohighlight">\(\beta = 100\)</span>（基底関数 41 個）で約 200、
+<span class="math notranslate nohighlight">\(\beta = 1000\)</span>（54 個）で約 1700 です。既定の<code class="docutils literal notranslate"><span class="pre">ir_tol</span> <span class="pre">=</span> <span class="pre">1e-8</span></code>では
+それぞれ約 310 と約 3200 になります。小さすぎる値は開始時にエラーになります。</p></li>
+<li><p>基底が一様格子上の感受率をどれだけ再現するかをログに出します。この残差の大部分は、
+入力の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>が有限であることによる誤差です。そのため<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>よりずっと大きいまま
+で、これについての警告はよく出ます。減らすには<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を増やしてください。
+<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>は、バンドを覆っていれば、それ以上大きくしてもほとんど効きません。</p></li>
+<li><p>裸の頂点<span class="math notranslate nohighlight">\(\tfrac{1}{2}\Gamma\)</span>は<span class="math notranslate nohighlight">\(\delta(\tau)\)</span>なので、別に作用させます。
+フィットするのは感受率だけです。</p></li>
+<li><p>サンプリング点は<span class="math notranslate nohighlight">\(\omega_n \to -\omega_n\)</span>について対称で、感受率のフィットも対称に
+しています（一様なボソン格子には<span class="math notranslate nohighlight">\(\nu = -N_\mathrm{mat}\pi T\)</span>の相手が
+ありません）。そのため Pauli 射影は一様格子と同じ精度で成り立ちます。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>と<code class="docutils literal notranslate"><span class="pre">gap.dat</span></code>には一様格子上のギャップを書きます。ギャップは
+裸の頂点による振動数によらない部分をもち、これは IR 基底に含まれないので、展開では
+別の項として扱います。重みは展開後のギャップのものです。</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>と<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>に<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>、<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>、<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>、<code class="docutils literal notranslate"><span class="pre">ir_L</span></code>、<code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span></code>（フィットの定数部分を残したかどうか）を記録します。</p></li>
+</ul>
+<p>IR 基底は、頂点と固有値問題のメモリと計算時間を減らします。ただし、どちらの基底でも入力は
+一様格子から作るので、有限の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>による誤差はなくなりません。<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を増やすと、
+2つの基底の固有値は同じ極限に近づきます。テストに使うスピン混成のある鎖
+（<span class="math notranslate nohighlight">\(\beta = 2\)</span>、<code class="docutils literal notranslate"><span class="pre">ir_wmax</span> <span class="pre">=</span> <span class="pre">10</span></code>、<code class="docutils literal notranslate"><span class="pre">ir_tol</span> <span class="pre">=</span> <span class="pre">1e-8</span></code>）では、主要固有値の極限は
+約 0.048008 です。<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>= 64 での誤差は一様格子で<span class="math notranslate nohighlight">\(6.9\times10^{-5}\)</span>、IR 基底で
+<span class="math notranslate nohighlight">\(1.2\times10^{-4}\)</span>、<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>= 512 ではそれぞれ<span class="math notranslate nohighlight">\(1.1\times10^{-5}\)</span>と
+<span class="math notranslate nohighlight">\(1.5\times10^{-5}\)</span>でした。有限の<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>で2つの基底がどれだけ一致するかは、
+模型、フィットのバンド幅<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>、一様格子に入らない振動数の寄与によります。
+上の数値は一般的な精度の保証ではありません。使う模型で<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>と<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>についての
+収束を確かめてください。</p>
 </section>
 <section id="id58">
 <h4>初期ギャップ<a class="headerlink" href="#id58" title="Link to this heading">¶</a></h4>
@@ -4774,8 +4838,7 @@ Zeeman 模型（packed）で確認しています。</p></li>
 失敗したときは<code class="docutils literal notranslate"><span class="pre">not-converged</span></code>。<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>は開始ベクトルにすぎず、この表示を変えません。
 以前の版ではシード付きの実行の表示に<code class="docutils literal notranslate"><span class="pre">_seed_overlap</span></code>が付いていました）、主要固有値、
 表が続きます。列の並びは
-非スピン軌道の動的ソルバーの表と互換で、どちらも match の列は5列目です
-（<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code>自体は引き続きスピン軌道モードを拒否します）。</p>
+非スピン軌道の動的ソルバーの表と互換で、どちらも match の列は5列目です。</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span># index  Re(eigenvalue)  Im(eigenvalue)  |eigenvalue|  match(1=fermion-antisymmetric)  w_psi  w_dx  w_dy  w_dz  w_even_w  w_odd_w
 </pre></div>
 </div>
@@ -4815,32 +4878,36 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <code class="docutils literal notranslate"><span class="pre">ky</span></code>、<code class="docutils literal notranslate"><span class="pre">kz</span></code>、<code class="docutils literal notranslate"><span class="pre">spin_components</span></code></p></td>
 <td><p>静的な<code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>と同じ</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_weights</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span></code>、<code class="docutils literal notranslate"><span class="pre">ir_tol</span></code>、<code class="docutils literal notranslate"><span class="pre">ir_wmax</span></code>、<code class="docutils literal notranslate"><span class="pre">ir_L</span></code>、
+<code class="docutils literal notranslate"><span class="pre">ir_keep_static_chi</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>のときだけ: 基底とそのパラメータ</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_weights</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(4,)</span></code>: 重み<span class="math notranslate nohighlight">\(w_\psi, w_{d_x}, w_{d_y}, w_{d_z}\)</span></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_weights_w</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_weights_w</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(Nmat,</span> <span class="pre">4)</span></code>: 振動数ごとの同じ重み。同じ<span class="math notranslate nohighlight">\(W\)</span>で規格化しているので、
 配列全体の和が1になります</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_frequency_parity_labels</span></code>、<code class="docutils literal notranslate"><span class="pre">gap_frequency_parity_weights</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_frequency_parity_labels</span></code>、<code class="docutils literal notranslate"><span class="pre">gap_frequency_parity_weights</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[&quot;even_w&quot;,</span> <span class="pre">&quot;odd_w&quot;]</span></code>とその重み<code class="docutils literal notranslate"><span class="pre">(2,)</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_frequency_weights</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap_spin_frequency_weights</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">(4,</span> <span class="pre">2)</span></code>: 偶・奇の半分それぞれのスピンの重み（和は1）。SU(2) 極限では
 <span class="math notranslate nohighlight">\((\psi, \text{偶})\)</span>が振動数について偶の一重項、
 <span class="math notranslate nohighlight">\((\mathbf{d}, \text{偶})\)</span>が偶の三重項で、<span class="math notranslate nohighlight">\((\psi, \text{奇})\)</span>と
 <span class="math notranslate nohighlight">\((\mathbf{d}, \text{奇})\)</span>が2つの奇振動数の状態です</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code>、<code class="docutils literal notranslate"><span class="pre">eigenvector_spin_weights</span></code>、
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalues</span></code>、<code class="docutils literal notranslate"><span class="pre">eigenvector_spin_weights</span></code>、
 <code class="docutils literal notranslate"><span class="pre">eigenvector_frequency_parity_weights</span></code>、<code class="docutils literal notranslate"><span class="pre">eigenvalue_match</span></code></p></td>
 <td><p>固有値計算をした場合: 固有値と、固有対ごとの重み<code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">4)</span></code>と<code class="docutils literal notranslate"><span class="pre">(n,</span> <span class="pre">2)</span></code>。
 各固有ベクトルは<code class="docutils literal notranslate"><span class="pre">gap</span></code>と同じ大きさなので、固有ベクトル自体は
 <strong>保存しません</strong>。主要なものだけを<code class="docutils literal notranslate"><span class="pre">gap</span></code>として書きます</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>、<code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue_selection</span></code>、<code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>と同じ</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>、
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rpa_past_pole</span></code>、<code class="docutils literal notranslate"><span class="pre">rpa_pole_indicator_spinful</span></code>、
 <code class="docutils literal notranslate"><span class="pre">rpa_pole_q_spinful</span></code></p></td>
 <td><p>spinful チャネルが静的 RPA 極を越えているとき
 （<span class="math notranslate nohighlight">\(\max_{\mathbf{q}}\mathrm{eig}[-\chi_0(\mathbf{q}, 0)\Gamma] \ge 1\)</span>。
@@ -4872,7 +4939,7 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>の<code class="docutils literal notranslate"><span class="pre">eigen_converged</span></code>）。</p>
 <p><code class="docutils literal notranslate"><span class="pre">pauli_leakage</span></code>は、カーネルが反対称なギャップを反対称空間の外へどれだけ写す
 かを測ります。固定した3つの乱数プローブについての
-<span class="math notranslate nohighlight">\(\|\mathrm{sym}(K E c)\| / \|K E c\|\)</span>の最大値です。一様格子では丸め誤差の
+<span class="math notranslate nohighlight">\(\|\mathrm{sym}(K E c)\| / \|K E c\|\)</span>の最大値です。どちらの松原基底でも丸め誤差の
 大きさ（約<span class="math notranslate nohighlight">\(10^{-15}\)</span>）で、<span class="math notranslate nohighlight">\(10^{-8}\)</span>を超えると WARNING を出します。
 どちらの場合も計算は反対称空間に制限されます。</p>
 </section>
@@ -4890,7 +4957,9 @@ Zeeman 模型（packed）で確認しています。</p></li>
 <span class="math notranslate nohighlight">\((\max(2k+1, 20) + 4)\)</span>本を含めます。見積もりが<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span>
 <span class="pre">mem_limit_gb</span></code>（既定値は利用可能メモリの 80 %。利用可能メモリはノードの値と
 ジョブの cgroup のメモリ上限の残りの小さい方で、<a class="reference internal" href="#sc-dynamic-memory-packing"><span class="std std-ref">同じノードで複数の計算を流す場合</span></a>
-を参照。<code class="docutils literal notranslate"><span class="pre">0</span></code>で無効）を超えると計算を拒否します。</p>
+を参照。<code class="docutils literal notranslate"><span class="pre">0</span></code>で無効）を超えると計算を拒否します。
+<code class="docutils literal notranslate"><span class="pre">matsubara_basis</span> <span class="pre">=</span> <span class="pre">&quot;ir&quot;</span></code>では<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>個の振動数で持つのは入力だけで、頂点、
+ペアバブル、求解はサンプリング点の数に比例します。次の表は一様格子の値です。</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 47.1%" />
@@ -4946,6 +5015,9 @@ CPU、<code class="docutils literal notranslate"><span class="pre">fft_workers</
 <li><p><strong>静的極限。</strong> 振動数によらない<span class="math notranslate nohighlight">\(\chi\)</span>は、静的なスピン軌道ソルバー
 （<code class="docutils literal notranslate"><span class="pre">g2_tail</span> <span class="pre">=</span> <span class="pre">false</span></code>）のスペクトルを、振動数によらないギャップとともに再現
 します。</p></li>
+<li><p><strong>IR 基底。</strong> SU(2) 極限では、サンプリング点上のスペクトルは非スピン軌道の IR
+カーネルのもの（一重項が1回、三重項が3回）に一致します。スピン軌道相互作用が
+ある場合、固有値と主要なギャップは<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>を増やすと一様格子のものに近づきます。</p></li>
 <li><p><strong>入力。</strong> <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>は保存されたアーカイブから直接作ったスペクトルを、
 <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>は同じ Green 関数の独立なバブルから作ったスペクトルを再現します。</p></li>
 </ul>

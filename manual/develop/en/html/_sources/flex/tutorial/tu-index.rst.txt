@@ -2744,7 +2744,8 @@ the uniform Matsubara grid, and the other conditions of
 ``hwave_tsweep`` runs this path only as a FLEX-only sweep
 (``[continuation] run_eliashberg = false``) with ``warm_start = false``:
 every rung starts from the bare Hartree-Fock state. ``warm_start = true``
-and ``run_eliashberg = true`` are refused, as for every spin-orbital run.
+is refused, as for every spin-orbital run, and so is
+``run_eliashberg = true`` with bond channels.
 
 .. _flex_so_bond_archive:
 

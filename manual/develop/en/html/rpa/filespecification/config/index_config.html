@@ -173,10 +173,9 @@ later version. In
 this version solver-side consumers read the bond archive through the
 Python function <code class="docutils literal notranslate"><span class="pre">hwave.solver.so_bond_archive.load_so_bond_archive</span></code>,
 and a script inspects it with <code class="docutils literal notranslate"><span class="pre">numpy.load</span></code> (see
-<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>). The dynamic bond path and
-<code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> with <code class="docutils literal notranslate"><span class="pre">run_eliashberg</span> <span class="pre">=</span> <span class="pre">true</span></code> still refuse
-<code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>; a FLEX-only <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> runs it with
-<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code>.</p></li>
+<a class="reference internal" href="../../../flex/tutorial/tu-index.html#flex-so-bond-archive"><span class="std std-ref">The bond archive</span></a>). The dynamic bond path still
+refuses <code class="docutils literal notranslate"><span class="pre">enable_spin_orbital</span></code>; <code class="docutils literal notranslate"><span class="pre">hwave_tsweep</span></code> runs it with
+<code class="docutils literal notranslate"><span class="pre">warm_start</span> <span class="pre">=</span> <span class="pre">false</span></code> (see <a class="reference internal" href="../../tutorial/sc-index.html#sc-tsweep"><span class="std std-ref">Temperature continuation (hwave_tsweep)</span></a>).</p></li>
 </ul>
 <p><strong>Eliashberg solver.</strong> <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> solves the static linearized
 Eliashberg equation for a spin-orbital model with one
