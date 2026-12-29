@@ -132,6 +132,20 @@ The full one-body Green's function is the sum of these band contributions,
       = \sum_{\gamma=1}^{n_{\rm orb}} G^{(0)\alpha\beta}_{\gamma}({\bf k}, i\epsilon_{n}),
     \end{aligned}
 
+and the irreducible susceptibility is the particle-hole bubble built from it,
+
+.. math::
+    \begin{aligned}
+     X^{(0)\alpha\alpha', \beta\beta'}({\bf q},i\omega_m)=
+      -\frac{T}{N_L}
+      \sum_{{\bf k},n}
+      G^{(0)\alpha\beta}({\bf k}+{\bf q}, i\omega_m+ i\epsilon_{n})
+      G^{(0)\beta'\alpha'}({\bf k}, i\epsilon_{n}).
+    \end{aligned}
+
+The two band sums it contains are independent: the particle and the hole of
+the bubble can be on different bands.
+
 H-wave retains both sums.  The band index is contracted away as soon as it
 appears, so the interaction is kept in the orbital basis throughout and the
 diagonalization is used only to construct the Green's functions.
