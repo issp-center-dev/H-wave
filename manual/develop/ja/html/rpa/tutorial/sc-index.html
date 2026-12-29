@@ -1701,6 +1701,10 @@ INFO ログで一度示し、各段の出力にも記録します）。この連
 置かれます。絶対パスや<code class="docutils literal notranslate"><span class="pre">..</span></code>でディレクトリの外に出る名前は、複数の温度で
 同じファイルになるため拒否します。サブディレクトリを含む名前も、FLEX の計算が
 ディレクトリを作成しないため拒否します。
+<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>では、<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code>と
+<code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code>も最初の FLEX の計算の前に検査します。この 2 つは互いに
+異なり、<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>とも上の 4 つの FLEX のアーカイブとも異なる名前で
+なければなりません（大文字と小文字だけが違う名前は同じとみなします）。
 <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code>（デフォルト）は拒否します。<code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code>は警告を出して実行しますが、
 裸の量を計算し直すため FLEX の解を使いません。ボンドチャネル
 （<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span></code>と
@@ -1737,10 +1741,16 @@ FLEX のみのスピン軌道の掃引は<code class="docutils literal notransla
 pre-flight エラーになります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">output_dir</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">&quot;tsweep&quot;</span></code>）: 掃引全体の親ディレクトリ。温度<code class="docutils literal notranslate"><span class="pre">T</span></code>の
 段<code class="docutils literal notranslate"><span class="pre">idx</span></code>は<code class="docutils literal notranslate"><span class="pre">&lt;output_dir&gt;/&lt;idx&gt;_T&lt;T&gt;/output/</span></code>に出力されます（<code class="docutils literal notranslate"><span class="pre">idx</span></code>は3桁
-ゼロ埋め、<code class="docutils literal notranslate"><span class="pre">T</span></code>は<code class="docutils literal notranslate"><span class="pre">%g</span></code>形式）。</p></li>
+ゼロ埋め、<code class="docutils literal notranslate"><span class="pre">T</span></code>は<code class="docutils literal notranslate"><span class="pre">%g</span></code>形式）。このディレクトリが<code class="docutils literal notranslate"><span class="pre">[file.output]</span>
+<span class="pre">path_to_output</span></code>の代わりに使われます。<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code>と
+<code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code>はディレクトリを含まないファイル名にしてください。絶対パスは
+すべての温度で同じファイルになります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run_eliashberg</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">true</span></code>）: 各段で Eliashberg ソルバーも実行します。
 これにはベース TOML に<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>セクションが必要で、無い場合は pre-flight
-が欠けているセクション名を挙げてエラーになります。<code class="docutils literal notranslate"><span class="pre">false</span></code>にすると
+が欠けているセクション名を挙げてエラーになります。pre-flight はこのほか、整数でない
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code>（<code class="docutils literal notranslate"><span class="pre">4</span></code>と書き、<code class="docutils literal notranslate"><span class="pre">&quot;4&quot;</span></code>や<code class="docutils literal notranslate"><span class="pre">4.0</span></code>とは書きません）、
+動的ソルバーの誤った<code class="docutils literal notranslate"><span class="pre">fft_workers</span></code>、静的ソルバーでの<code class="docutils literal notranslate"><span class="pre">Ncond</span></code>（<code class="docutils literal notranslate"><span class="pre">filling</span></code>が
+必要です）も、最初の FLEX の計算の前に拒否します。<code class="docutils literal notranslate"><span class="pre">false</span></code>にすると
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>のみを連鎖させる FLEX 専用の掃引になります。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">warm_start</span></code>（デフォルト<code class="docutils literal notranslate"><span class="pre">true</span></code>）: 各段の最終的な自己エネルギー（収束の
 有無を問わない）を次の段の<code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>として連鎖させます。
@@ -1765,7 +1775,10 @@ pre-flight エラーになります。</p></li>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">--dry-run</span></code>: 温度ラダー、各段の出力ディレクトリ、配線される
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>/<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code>のパスを解決して表示するだけで、どちらの
-ソルバーも呼び出しません。長い掃引を実行する前に<code class="docutils literal notranslate"><span class="pre">[continuation]</span></code>の設定を
+ソルバーも呼び出しません。pre-flight の検査は実際の掃引と同じように行います。
+サマリーとマニフェストは書き出します。以前の掃引がある<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>では、その掃引の
+サマリーとマニフェストを置き換えるので、別の<code class="docutils literal notranslate"><span class="pre">output_dir</span></code>を指定してください。
+長い掃引を実行する前に<code class="docutils literal notranslate"><span class="pre">[continuation]</span></code>の設定を
 検証するのに使います。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">--keep-going</span></code>: デフォルトでは、ソルバーがエラーを送出した段で掃引は停止します
 （壊れた段はそれ以降のすべての種を汚染するため。部分的なサマリーは書き出されます）。
@@ -3154,7 +3167,9 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
 <li><p><code class="docutils literal notranslate"><span class="pre">fingerprint_version</span> <span class="pre">=</span> <span class="pre">2</span></code>、<code class="docutils literal notranslate"><span class="pre">producer_stage</span></code>、<code class="docutils literal notranslate"><span class="pre">producer_label</span></code>、
 <code class="docutils literal notranslate"><span class="pre">producer_version</span></code>;</p></li>
 <li><p>バンドのダイジェスト<code class="docutils literal notranslate"><span class="pre">fp_transfer</span></code>、<code class="docutils literal notranslate"><span class="pre">fp_extern</span></code>、<code class="docutils literal notranslate"><span class="pre">fp_meta</span></code>、
-<code class="docutils literal notranslate"><span class="pre">fp_band</span></code>と、Green 関数のダイジェスト<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>;</p></li>
+<code class="docutils literal notranslate"><span class="pre">fp_band</span></code>と、Green 関数のダイジェスト<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>。オンサイトの FLEX の
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>は、同じ計算の<code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code>と<code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code>の<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>を
+<code class="docutils literal notranslate"><span class="pre">fp_green_map</span></code>としても持ちます（下の「Green 関数」の検査）;</p></li>
 <li><p>相互作用のダイジェスト<code class="docutils literal notranslate"><span class="pre">fp_interaction</span></code>（入力の相互作用の行を演算子項に
 コンパイルしたものに対するもの）と、トポロジーのダイジェスト<code class="docutils literal notranslate"><span class="pre">fp_topology</span></code>
 （それらの行の宣言された変位に対するもの）;</p></li>
@@ -3226,8 +3241,9 @@ chi0q、chiq、green、sigma のアーカイブは拒否されるので、この
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>、<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">&lt;input.toml&gt;</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code>（アーカイブ名はギャップのファイル名の拡張子を
-<code class="docutils literal notranslate"><span class="pre">.npz</span></code>にしたもの）</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>は<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code>（アーカイブ名はギャップのファイル名の
+拡張子を<code class="docutils literal notranslate"><span class="pre">.npz</span></code>にしたもの。もとの名前が<code class="docutils literal notranslate"><span class="pre">.npz</span></code>で終わるときは、
+さらに<code class="docutils literal notranslate"><span class="pre">.npz</span></code>を付けます）。<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>は固定の名前</p></td>
 </tr>
 </tbody>
 </table>
@@ -3357,12 +3373,18 @@ Python 関数<code class="docutils literal notranslate"><span class="pre">load_s
 異なる（差は<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>とともに小さくなりますが、% のオーダーに達することがあります）ため、
 WARNING を出します。出力側と同じ<code class="docutils literal notranslate"><span class="pre">Nmat</span></code>にすれば再現します。μ 自体は比較しません。
 バンドが同一なら密度で判定できるためです。</p></li>
-<li><p><em>Green 関数。</em><code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>では、読み込んだ Green 関数のダイジェストが chiq
-アーカイブ（および chiq と同様に検査する chi0q のアーカイブ）の<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>と
-等しく、sigma のアーカイブも同じ<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>を記録していなければなりません。
-<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>と<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>は、配列を読む前に検査全体（構造・バンド・
-相互作用・capability・状態）を受けます。Green 関数を読み込んだ後は、
-<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>の<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>もそのダイジェストと等しくなければなりません。
+<li><p><em>Green 関数。</em><code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>では、読み込んだ Green 関数のダイジェストが
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>の<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>と等しく、sigma のアーカイブも同じ<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>を
+記録していなければなりません。chiq のアーカイブ（および chiq と同様に検査する
+chi0q のアーカイブ）は、<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>にある最終の Green 関数ではなく、最後の
+写像の Green 関数から作られ、そのダイジェストを記録しています。これは
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>の<code class="docutils literal notranslate"><span class="pre">fp_green_map</span></code>と等しくなければなりません。
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>に<code class="docutils literal notranslate"><span class="pre">fp_green_map</span></code>がなかった以前のバージョンのアーカイブでは、
+chiq と chi0q は<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>の<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>を記録しており、それと一致する
+ことを確かめます。したがって以前のアーカイブも引き続き使えます。（逆は成り立ち
+ません。以前のバージョンの<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は、このバージョンのアーカイブを
+<code class="docutils literal notranslate"><span class="pre">fp_green</span> <span class="pre">mismatch</span></code>で拒否します。）<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>と<code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>は、配列を
+読む前に検査全体（構造・バンド・相互作用・capability・状態）を受けます。
 <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>では、ファイルの<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>が保存されたままの<code class="docutils literal notranslate"><span class="pre">green</span></code>メンバーのダイジェストと等しくなければなりません。この比較は、状態の検査および
 マーカー・形の検査の後、Green 関数を読み込んだところで行います
 （<a class="reference internal" href="#sc-so-bond-green"><span class="std std-ref">FLEX の Green 関数（bond_green）</span></a>）。
@@ -3395,7 +3417,8 @@ WARNING を出します。出力側と同じ<code class="docutils literal notran
 <code class="docutils literal notranslate"><span class="pre">state_density</span></code>はその μ でのバンドの1セルあたりの Fermi 分布の和、
 <code class="docutils literal notranslate"><span class="pre">state_mu_tol</span> <span class="pre">=</span> <span class="pre">|state_density</span> <span class="pre">-</span> <span class="pre">state_target|</span></code>です;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>は消費した借用 Green 関数のダイジェスト、<code class="docutils literal notranslate"><span class="pre">state_mu</span></code>は
-それを作った FLEX の μ、<code class="docutils literal notranslate"><span class="pre">state_density</span></code>はその閉包密度で、FLEX と同じ手続き
+それを作った FLEX の μ（<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>の値。chiq は最後の写像の μ を記録します）、
+<code class="docutils literal notranslate"><span class="pre">state_density</span></code>はその閉包密度で、FLEX と同じ手続き
 （<code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code>の静的自己エネルギー、この計算のバンド）で求めます;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bond_green</span></code>を使うボンド分解した計算: <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>は消費した Green 関数
 （<span class="math notranslate nohighlight">\(S_z\)</span>の射影を適用したときは射影後のもの）のダイジェスト、
@@ -3407,8 +3430,16 @@ WARNING を出します。出力側と同じ<code class="docutils literal notran
 ものです。スカラーのメンバーは<code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>にも<code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code>の行として
 出力されます。受け入れている制約: sigma のアーカイブは<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>によってのみ
 Green 関数と結び付けられます。出力側は密度を1セルあたり
-<span class="math notranslate nohighlight">\(10^{-8}\max(1,|t|)\)</span>電子まで閉じる必要があります（FLEX の閉包検査
-<span class="math notranslate nohighlight">\(10^{-10}\)</span>と RPA の μ 探索はどちらも満たします）。</p>
+<span class="math notranslate nohighlight">\(10^{-8}\max(1,|t|)\)</span>電子まで閉じる必要があります。RPA と FLEX の μ 探索は
+通常これを満たします。ただし FLEX 自体は同じ尺度で<span class="math notranslate nohighlight">\(10^{-6}\)</span>までの探索の
+残差を受け入れ、密度が μ に対して非常に急な点ではこの残差が残ることがあります。
+chi0q と chiq は最後の写像の残差を記録するため、<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>の密度が閉じていても
+拒否されることがあります。FLEX を収束まで実行するか、<code class="docutils literal notranslate"><span class="pre">IterationMax</span></code>や<code class="docutils literal notranslate"><span class="pre">Mix</span></code>を
+変えると、最後の写像はそのような点から離れます。（μ の探索の精度は約<span class="math notranslate nohighlight">\(10^{-12}\)</span>なので、残差は<span class="math notranslate nohighlight">\(10^{-12}\, dN/d\mu\)</span>程度です。上限に
+達するのは<span class="math notranslate nohighlight">\(dN/d\mu \gtrsim 10^4\)</span>の場合に限られます。これは、Green 関数の
+極が松原振動数の近くにある未収束の反復で見られたもので、収束した計算では
+見られていません。）<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">mu</span></code>を固定した計算では、この制限を回避
+できません。<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>は<code class="docutils literal notranslate"><span class="pre">filling</span></code>を与えた計算のアーカイブを必要とします。</p>
 <p><strong>トラブルシューティング。</strong>どの拒否もファイルと出力側の計算を示す1行の
 メッセージです。</p>
 <table class="docutils align-default">
@@ -3512,7 +3543,7 @@ Green 関数と結び付けられます。出力側は密度を1セルあたり
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fp_green</span> <span class="pre">mismatch</span></code>／<code class="docutils literal notranslate"><span class="pre">sigma.npz</span> <span class="pre">and</span> <span class="pre">green.npz</span> <span class="pre">come</span> <span class="pre">from</span> <span class="pre">different</span>
 <span class="pre">runs</span></code></p></td>
-<td><p>Green 関数（または自己エネルギー）が chiq の計算に使われたものではありません
+<td><p>Green 関数・自己エネルギー・感受率が、ひとつの FLEX 計算のものではありません
 （変更された、または取り違えたファイル）。ひとつの FLEX 計算のアーカイブを
 使うか、実行し直してください。</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_green</span></code>、<code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code>、<code class="docutils literal notranslate"><span class="pre">flex_chiq</span></code></p></td>
@@ -3728,7 +3759,7 @@ FLEX を実行し直してください（同じパスへの再実行は、置き
 <li><p><code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>での<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>:
 <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(hwave_sc,</span> <span class="pre">issue</span> <span class="pre">#83):</span> <span class="pre">[eliashberg]</span>
 <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">available</span> <span class="pre">yet</span>
-<span class="pre">(issue</span> <span class="pre">#270);</span> <span class="pre">use</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;,</span> <span class="pre">or</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">false</span> <span class="pre">for</span>
+<span class="pre">(issue</span> <span class="pre">#469);</span> <span class="pre">use</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;,</span> <span class="pre">or</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">false</span> <span class="pre">for</span>
 <span class="pre">on-site</span> <span class="pre">interactions.</span></code>。<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code>ではボンド分解の経路
 （<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">ボンド分解したスピン軌道の対形成（bond_channels）</span></a>）を選び、その経路には独自の拒否があります
 （そこに記載）;</p></li>
@@ -4140,7 +4171,7 @@ k 格子の上でどの対の<span class="math notranslate nohighlight">\(S_z\)<
 です）。<code class="docutils literal notranslate"><span class="pre">bond_green</span></code>は静的な経路のキーです。
 スピン軌道モードでは、<code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>の<code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code>は
 <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>の有無によらず拒否されます:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #270); use frequency = "static", or bond_channels = false for on-site interactions.
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #469); use frequency = "static", or bond_channels = false for on-site interactions.
 </pre></div>
 </div>
 <p><strong>出力側の FLEX の計算。</strong>ファイルはこの計算と同一の状態点でのみ受け入れられます。
@@ -4411,10 +4442,10 @@ FLEX を実行し、その<code class="docutils literal notranslate"><span class
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;path&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">reused:</span> <span class="pre">the</span> <span class="pre">producer</span> <span class="pre">did</span> <span class="pre">not</span> <span class="pre">reach</span> <span class="pre">its</span> <span class="pre">filling</span>
 <span class="pre">(residual</span> <span class="pre">...</span> <span class="pre">electrons</span> <span class="pre">per</span> <span class="pre">cell</span> <span class="pre">&gt;</span> <span class="pre">1e-8·max(1,|t|)</span> <span class="pre">=</span> <span class="pre">...).</span>
 <span class="pre">Regenerate</span> <span class="pre">it</span> <span class="pre">with</span> <span class="pre">&lt;producer&gt;</span> <span class="pre">so</span> <span class="pre">that</span> <span class="pre">its</span> <span class="pre">density</span> <span class="pre">closes</span> <span class="pre">to</span> <span class="pre">that</span>
-<span class="pre">tolerance.</span></code></p></td>
+<span class="pre">tolerance:</span> <span class="pre">...</span></code></p></td>
 <td><p>FLEX の密度がフィリングに閉じていません。FLEX を収束まで実行し直して
 ください。</p></td>
-<td><p>FLEX の<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">IterationMax</span></code>、<code class="docutils literal notranslate"><span class="pre">EPS</span></code></p></td>
+<td><p>FLEX の<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">IterationMax</span></code>、<code class="docutils literal notranslate"><span class="pre">EPS</span></code>、<code class="docutils literal notranslate"><span class="pre">Mix</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">match</span> <span class="pre">this</span> <span class="pre">run:</span> <span class="pre">band</span> <span class="pre">differs:</span> <span class="pre">...</span></code> /
 <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">interaction</span> <span class="pre">differs:</span> <span class="pre">...</span></code></p></td>

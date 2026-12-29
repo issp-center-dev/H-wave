@@ -3686,6 +3686,14 @@ chi0q/chiq のチャネル 0 の内容は<a class="reference internal" href="#fl
 状態）を持ちます。<a class="reference internal" href="../../rpa/tutorial/sc-index.html#sc-so-archive-checks"><span class="std std-ref">アーカイブの検査: 同一の状態点でのみ再利用</span></a>を参照してください。以前のバージョンの
 アーカイブ（<code class="docutils literal notranslate"><span class="pre">fingerprint_version</span></code>がないか version 1）は<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>が拒否する
 ので、このバージョンの計算で作り直す必要があります。</p></li>
+<li><p>各ファイルの<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>は、そのファイルを作った Green 関数のダイジェストです。
+chi0q/chiq では最後の写像の Green 関数、green/sigma では最終（混合後）の Green 関数で、
+一般に両者は異なります。<code class="docutils literal notranslate"><span class="pre">state_*</span></code>のメンバーも同じ規則に従い、chi0q/chiq は最後の
+写像の状態点（その<code class="docutils literal notranslate"><span class="pre">mu</span></code>と密度）を、green/sigma は最終状態の状態点を記録します。
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>は、同じ計算の chi0q/chiq の<code class="docutils literal notranslate"><span class="pre">fp_green</span></code>を<code class="docutils literal notranslate"><span class="pre">fp_green_map</span></code>としても
+持ち、<code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>はこれで両者が同じ計算のものであることを確かめます。以前の
+バージョンは、chi0q/chiq にも最終の Green 関数のダイジェストと状態を記録し、
+<code class="docutils literal notranslate"><span class="pre">fp_green_map</span></code>を持ちませんでした。</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flex_hf_double_counting</span></code>が<code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>以外の計算では、これらのアーカイブはどれも、
 <a class="reference internal" href="#flex-sigma-npz"><span class="std std-ref">sigma.npz</span></a>の4つのメンバー<code class="docutils literal notranslate"><span class="pre">hf_double_counting</span></code>、
 <code class="docutils literal notranslate"><span class="pre">sigma_hf_dc</span></code>、<code class="docutils literal notranslate"><span class="pre">hf_dc_mu0</span></code>、<code class="docutils literal notranslate"><span class="pre">hf_dc_n0</span></code>と、方式と行列の SHA-256

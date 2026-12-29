@@ -1867,7 +1867,11 @@ the Eliashberg step reads all four. The four names must differ and be
 plain file names, which are placed in the directory of the rung; an
 absolute name, or one that leaves the directory through <code class="docutils literal notranslate"><span class="pre">..</span></code>, would be
 shared by the temperatures and is refused, and so is a subdirectory, which
-the FLEX step does not create. <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> (the default) is refused;
+the FLEX step does not create. With <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code> and <code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code> are checked before
+the first FLEX step as well: they must differ from each other, from
+<code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code> and from the four FLEX archives (names that differ only
+in case count as equal). <code class="docutils literal notranslate"><span class="pre">&quot;load&quot;</span></code> (the default) is refused;
 <code class="docutils literal notranslate"><span class="pre">&quot;calc&quot;</span></code> runs with a warning, because it recomputes the bare quantities
 and does not use the FLEX solution. The bond
 channels (<code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">longitudinal_bond_channels</span></code> and
@@ -1905,11 +1909,17 @@ triple is a pre-flight error.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">output_dir</span></code> (default <code class="docutils literal notranslate"><span class="pre">&quot;tsweep&quot;</span></code>): the parent directory for the sweep.
 Rung <code class="docutils literal notranslate"><span class="pre">idx</span></code> at temperature <code class="docutils literal notranslate"><span class="pre">T</span></code> writes to
 <code class="docutils literal notranslate"><span class="pre">&lt;output_dir&gt;/&lt;idx&gt;_T&lt;T&gt;/output/</span></code> (<code class="docutils literal notranslate"><span class="pre">idx</span></code> zero-padded to 3 digits, <code class="docutils literal notranslate"><span class="pre">T</span></code>
-<code class="docutils literal notranslate"><span class="pre">%g</span></code>-formatted).</p></li>
+<code class="docutils literal notranslate"><span class="pre">%g</span></code>-formatted). This directory replaces <code class="docutils literal notranslate"><span class="pre">[file.output]</span>
+<span class="pre">path_to_output</span></code>. Keep <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code> and
+<code class="docutils literal notranslate"><span class="pre">output_eigenvalue</span></code> plain file names: an absolute path would be shared by
+the temperatures.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run_eliashberg</span></code> (default <code class="docutils literal notranslate"><span class="pre">true</span></code>): also run the Eliashberg solver at
 each rung. This requires the base TOML to already have an <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span></code>
 section – pre-flight raises an error otherwise, naming the missing
-section. Set to <code class="docutils literal notranslate"><span class="pre">false</span></code> to run a FLEX-only sweep that chains only
+section. Pre-flight also refuses, before the first FLEX step, a
+<code class="docutils literal notranslate"><span class="pre">num_eigenvalues</span></code> that is not an integer (<code class="docutils literal notranslate"><span class="pre">4</span></code>, not <code class="docutils literal notranslate"><span class="pre">&quot;4&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">4.0</span></code>),
+a wrong <code class="docutils literal notranslate"><span class="pre">fft_workers</span></code> of the dynamic solver, and <code class="docutils literal notranslate"><span class="pre">Ncond</span></code> with the static
+solver, which needs <code class="docutils literal notranslate"><span class="pre">filling</span></code>. Set to <code class="docutils literal notranslate"><span class="pre">false</span></code> to run a FLEX-only sweep that chains only
 <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">warm_start</span></code> (default <code class="docutils literal notranslate"><span class="pre">true</span></code>): chain each rung’s final self-energy
 (converged or not) into the next rung’s <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>. With
@@ -1937,7 +1947,10 @@ table written to <code class="docutils literal notranslate"><span class="pre">&l
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">--dry-run</span></code>: resolve and print the temperature ladder, each rung’s
 output directory, and the <code class="docutils literal notranslate"><span class="pre">sigma_init</span></code>/<code class="docutils literal notranslate"><span class="pre">seed_eigenvector</span></code> paths that
-would be wired up – without invoking either solver. Use this to validate
+would be wired up – without invoking either solver. The pre-flight checks
+run as in a real sweep. The summary and the manifest are still written: in
+an <code class="docutils literal notranslate"><span class="pre">output_dir</span></code> that holds an earlier sweep they replace those of that
+sweep, so use another <code class="docutils literal notranslate"><span class="pre">output_dir</span></code> there. Use this to validate
 a <code class="docutils literal notranslate"><span class="pre">[continuation]</span></code> config before committing to a long sweep.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">--keep-going</span></code>: by default a rung whose solver raises an error stops the
 sweep (a broken rung would otherwise poison every downstream seed, and the
@@ -3410,7 +3423,10 @@ spin-orbital bond archive (<code class="docutils literal notranslate"><span clas
 <li><p><code class="docutils literal notranslate"><span class="pre">fingerprint_version</span> <span class="pre">=</span> <span class="pre">2</span></code>, <code class="docutils literal notranslate"><span class="pre">producer_stage</span></code>, <code class="docutils literal notranslate"><span class="pre">producer_label</span></code> and
 <code class="docutils literal notranslate"><span class="pre">producer_version</span></code>;</p></li>
 <li><p>the band digests <code class="docutils literal notranslate"><span class="pre">fp_transfer</span></code>, <code class="docutils literal notranslate"><span class="pre">fp_extern</span></code>, <code class="docutils literal notranslate"><span class="pre">fp_meta</span></code> and
-<code class="docutils literal notranslate"><span class="pre">fp_band</span></code>, and the Green-function digest <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>;</p></li>
+<code class="docutils literal notranslate"><span class="pre">fp_band</span></code>, and the Green-function digest <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>; the
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code> of an on-site FLEX run also has <code class="docutils literal notranslate"><span class="pre">fp_green_map</span></code>, the
+<code class="docutils literal notranslate"><span class="pre">fp_green</span></code> of its <code class="docutils literal notranslate"><span class="pre">chi0q.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">chiq.npz</span></code> (the <em>Green function</em>
+check below);</p></li>
 <li><p>the interaction digest <code class="docutils literal notranslate"><span class="pre">fp_interaction</span></code> (over the interaction rows of
 the input, compiled to operator terms) and the topology digest
 <code class="docutils literal notranslate"><span class="pre">fp_topology</span></code> (over the declared displacements of those rows);</p></li>
@@ -3487,8 +3503,9 @@ the <code class="docutils literal notranslate"><span class="pre">bond_green</spa
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>, <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">hwave_sc</span> <span class="pre">&lt;input.toml&gt;</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code> (the archive name is the gap file name
-with the extension <code class="docutils literal notranslate"><span class="pre">.npz</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">gap.npz</span></code>: <code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">output_gap</span></code> (the archive name is the gap
+file name with the extension <code class="docutils literal notranslate"><span class="pre">.npz</span></code>; <code class="docutils literal notranslate"><span class="pre">.npz</span></code> is appended to a name
+that already ends in it); <code class="docutils literal notranslate"><span class="pre">gap_dynamic.npz</span></code>: fixed name</p></td>
 </tr>
 </tbody>
 </table>
@@ -3633,12 +3650,18 @@ percent level), and a WARNING says so; the same <code class="docutils literal no
 producer reproduces it. μ itself is not compared: with the band
 identical, the density decides.</p></li>
 <li><p><em>Green function.</em> In <code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code> mode the digest of the Green function
-as loaded must equal the <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> of the chiq archive (and of its
-chi0q companion, which is checked like chiq), and the sigma archive
-must record the same <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>. <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code>
-go through the whole check (structure, band, interaction, capability
-and state) before any array is read, and once the Green function is
-loaded, the <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> of <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> must equal its digest too.
+as loaded must equal the <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> of <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>, and the sigma
+archive must record the same <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>. The chiq archive (and its
+chi0q companion, which is checked like chiq) was built from the Green
+function of the last map, not from the final one in <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>, and
+records the digest of the former; it must equal the <code class="docutils literal notranslate"><span class="pre">fp_green_map</span></code>
+of <code class="docutils literal notranslate"><span class="pre">green.npz</span></code>. In archives written before <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> had
+<code class="docutils literal notranslate"><span class="pre">fp_green_map</span></code>, chiq and chi0q record the <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> of
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>, and that is what is required of them: they can still be
+used. (The reverse does not hold: an earlier version of <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code>
+refuses the archives of this version with <code class="docutils literal notranslate"><span class="pre">fp_green</span> <span class="pre">mismatch</span></code>.)
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code> and <code class="docutils literal notranslate"><span class="pre">sigma.npz</span></code> go through the whole check (structure,
+band, interaction, capability and state) before any array is read.
 With <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> the <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> of the file must equal the
 digest of its <code class="docutils literal notranslate"><span class="pre">green</span></code> member as stored; this compare runs once the
 Green function is read, after the state step and the marker and
@@ -3674,7 +3697,8 @@ Green function, built from its
 band and its own μ; <code class="docutils literal notranslate"><span class="pre">state_density</span></code> is the Fermi count of the band at that
 μ per cell, <code class="docutils literal notranslate"><span class="pre">state_mu_tol</span> <span class="pre">=</span> <span class="pre">|state_density</span> <span class="pre">-</span> <span class="pre">state_target|</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;flex&quot;</span></code>: <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> is the digest of the borrowed Green function as
-consumed, <code class="docutils literal notranslate"><span class="pre">state_mu</span></code> the FLEX μ it was built at, and <code class="docutils literal notranslate"><span class="pre">state_density</span></code>
+consumed, <code class="docutils literal notranslate"><span class="pre">state_mu</span></code> the FLEX μ it was built at (that of
+<code class="docutils literal notranslate"><span class="pre">green.npz</span></code>; chiq records the μ of the last map), and <code class="docutils literal notranslate"><span class="pre">state_density</span></code>
 its closure density, computed with the routine FLEX uses (the static
 self-energy from <code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code>, on this run’s band);</p></li>
 <li><p>a bond-resolved run with <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>: <code class="docutils literal notranslate"><span class="pre">fp_green</span></code> is the digest of
@@ -3688,8 +3712,18 @@ the same Green function (<a class="reference internal" href="#sc-so-bond-green">
 this run’s input. The scalar members also appear as <code class="docutils literal notranslate"><span class="pre">#</span> <span class="pre">key</span> <span class="pre">=</span> <span class="pre">value</span></code> lines
 in <code class="docutils literal notranslate"><span class="pre">eigenvalue.dat</span></code>. Accepted limitations: the sigma archive is bound to
 the Green function only through its <code class="docutils literal notranslate"><span class="pre">fp_green</span></code>; a producer must close its
-density to <span class="math notranslate nohighlight">\(10^{-8}\max(1,|t|)\)</span> electrons per cell (FLEX’s closure
-check at <span class="math notranslate nohighlight">\(10^{-10}\)</span> and the RPA μ search both do).</p>
+density to <span class="math notranslate nohighlight">\(10^{-8}\max(1,|t|)\)</span> electrons per cell. The μ searches of
+RPA and FLEX normally do. FLEX itself accepts a search residual up to
+<span class="math notranslate nohighlight">\(10^{-6}\)</span> in the same measure, which can remain where the density is
+very steep in μ; its chi0q and chiq record the residual of the last map, so
+they can be refused although <code class="docutils literal notranslate"><span class="pre">green.npz</span></code> closes. Running FLEX to
+convergence, or with a different <code class="docutils literal notranslate"><span class="pre">IterationMax</span></code> or <code class="docutils literal notranslate"><span class="pre">Mix</span></code>, moves the last
+map away from such a point. (The search finds μ to about <span class="math notranslate nohighlight">\(10^{-12}\)</span>,
+so what remains is about <span class="math notranslate nohighlight">\(10^{-12}\, dN/d\mu\)</span>. It reaches the limit only
+for <span class="math notranslate nohighlight">\(dN/d\mu \gtrsim 10^4\)</span>, which was seen in unconverged iterations
+where the Green function has a pole close to a Matsubara frequency, not in
+converged ones.) A run at fixed <code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">mu</span></code> is no way around this
+limit: <code class="docutils literal notranslate"><span class="pre">hwave_sc</span></code> needs archives of a run at given <code class="docutils literal notranslate"><span class="pre">filling</span></code>.</p>
 <p><strong>Troubleshooting.</strong> Every refusal is one line naming the file and the
 producer:</p>
 <table class="docutils align-default">
@@ -3796,9 +3830,9 @@ value to reproduce it.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fp_green</span> <span class="pre">mismatch</span></code> / <code class="docutils literal notranslate"><span class="pre">sigma.npz</span> <span class="pre">and</span> <span class="pre">green.npz</span> <span class="pre">come</span> <span class="pre">from</span> <span class="pre">different</span>
 <span class="pre">runs</span></code></p></td>
-<td><p>The Green function (or the self-energy) is not the one the chiq
-archive was computed with: a modified or mixed-up file. Use the
-archives of one FLEX run, or rerun it.</p></td>
+<td><p>The Green function, the self-energy and the susceptibilities are not
+of one FLEX run: a modified or mixed-up file. Use the archives of one
+FLEX run, or rerun it.</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">[eliashberg]</span> <span class="pre">flex_green</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_sigma</span></code>, <code class="docutils literal notranslate"><span class="pre">flex_chiq</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;file&gt;'</span> <span class="pre">was</span> <span class="pre">written</span> <span class="pre">by</span> <span class="pre">producer_stage</span> <span class="pre">'sc_so_bond_dynamic',</span> <span class="pre">which</span>
@@ -4024,7 +4058,7 @@ specific to <code class="docutils literal notranslate"><span class="pre">&quot;d
 <li><p><code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> with <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>:
 <code class="docutils literal notranslate"><span class="pre">[mode]</span> <span class="pre">enable_spin_orbital</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">(hwave_sc,</span> <span class="pre">issue</span> <span class="pre">#83):</span> <span class="pre">[eliashberg]</span>
 <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span> <span class="pre">with</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">available</span> <span class="pre">yet</span>
-<span class="pre">(issue</span> <span class="pre">#270);</span> <span class="pre">use</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;,</span> <span class="pre">or</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">false</span> <span class="pre">for</span>
+<span class="pre">(issue</span> <span class="pre">#469);</span> <span class="pre">use</span> <span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;,</span> <span class="pre">or</span> <span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">false</span> <span class="pre">for</span>
 <span class="pre">on-site</span> <span class="pre">interactions.</span></code> With <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;static&quot;</span></code> it selects the
 bond-resolved path (<a class="reference internal" href="#sc-so-bond-static"><span class="std std-ref">Bond-resolved spin-orbital pairing (bond_channels)</span></a>), which has refusals of its
 own (listed there);</p></li>
@@ -4476,7 +4510,7 @@ equation (with <code class="docutils literal notranslate"><span class="pre">g2_t
 Green function shares). <code class="docutils literal notranslate"><span class="pre">bond_green</span></code> is a key of the static path: with
 <code class="docutils literal notranslate"><span class="pre">frequency</span> <span class="pre">=</span> <span class="pre">&quot;dynamic&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">bond_channels</span> <span class="pre">=</span> <span class="pre">true</span></code> is refused in
 spin-orbital mode, with or without <code class="docutils literal notranslate"><span class="pre">bond_green</span></code>:</p>
-<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #270); use frequency = "static", or bond_channels = false for on-site interactions.
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #469); use frequency = "static", or bond_channels = false for on-site interactions.
 </pre></div>
 </div>
 <p><strong>The producing FLEX run.</strong> The file is accepted only at the identical
@@ -4762,10 +4796,10 @@ to the FLEX run’s value.</p></td>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'&lt;path&gt;'</span> <span class="pre">cannot</span> <span class="pre">be</span> <span class="pre">reused:</span> <span class="pre">the</span> <span class="pre">producer</span> <span class="pre">did</span> <span class="pre">not</span> <span class="pre">reach</span> <span class="pre">its</span> <span class="pre">filling</span>
 <span class="pre">(residual</span> <span class="pre">...</span> <span class="pre">electrons</span> <span class="pre">per</span> <span class="pre">cell</span> <span class="pre">&gt;</span> <span class="pre">1e-8·max(1,|t|)</span> <span class="pre">=</span> <span class="pre">...).</span>
 <span class="pre">Regenerate</span> <span class="pre">it</span> <span class="pre">with</span> <span class="pre">&lt;producer&gt;</span> <span class="pre">so</span> <span class="pre">that</span> <span class="pre">its</span> <span class="pre">density</span> <span class="pre">closes</span> <span class="pre">to</span> <span class="pre">that</span>
-<span class="pre">tolerance.</span></code></p></td>
+<span class="pre">tolerance:</span> <span class="pre">...</span></code></p></td>
 <td><p>The FLEX density did not close to its filling. Rerun the FLEX to
 convergence.</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">IterationMax</span></code>, <code class="docutils literal notranslate"><span class="pre">EPS</span></code> of the FLEX run</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">[mode.param]</span> <span class="pre">IterationMax</span></code>, <code class="docutils literal notranslate"><span class="pre">EPS</span></code>, <code class="docutils literal notranslate"><span class="pre">Mix</span></code> of the FLEX run</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">does</span> <span class="pre">not</span> <span class="pre">match</span> <span class="pre">this</span> <span class="pre">run:</span> <span class="pre">band</span> <span class="pre">differs:</span> <span class="pre">...</span></code> /
 <code class="docutils literal notranslate"><span class="pre">...</span> <span class="pre">interaction</span> <span class="pre">differs:</span> <span class="pre">...</span></code></p></td>

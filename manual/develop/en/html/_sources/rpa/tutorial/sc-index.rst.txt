@@ -1884,7 +1884,11 @@ shape-compatible with the next rung.
    plain file names, which are placed in the directory of the rung; an
    absolute name, or one that leaves the directory through ``..``, would be
    shared by the temperatures and is refused, and so is a subdirectory, which
-   the FLEX step does not create. ``"load"`` (the default) is refused;
+   the FLEX step does not create. With ``frequency = "dynamic"``,
+   ``[eliashberg] output_gap`` and ``output_eigenvalue`` are checked before
+   the first FLEX step as well: they must differ from each other, from
+   ``gap_dynamic.npz`` and from the four FLEX archives (names that differ only
+   in case count as equal). ``"load"`` (the default) is refused;
    ``"calc"`` runs with a warning, because it recomputes the bare quantities
    and does not use the FLEX solution. The bond
    channels (``[mode.param] longitudinal_bond_channels`` and
@@ -1923,11 +1927,17 @@ The ``[continuation]`` section
 - ``output_dir`` (default ``"tsweep"``): the parent directory for the sweep.
   Rung ``idx`` at temperature ``T`` writes to
   ``<output_dir>/<idx>_T<T>/output/`` (``idx`` zero-padded to 3 digits, ``T``
-  ``%g``-formatted).
+  ``%g``-formatted). This directory replaces ``[file.output]
+  path_to_output``. Keep ``[eliashberg] output_gap`` and
+  ``output_eigenvalue`` plain file names: an absolute path would be shared by
+  the temperatures.
 - ``run_eliashberg`` (default ``true``): also run the Eliashberg solver at
   each rung. This requires the base TOML to already have an ``[eliashberg]``
   section -- pre-flight raises an error otherwise, naming the missing
-  section. Set to ``false`` to run a FLEX-only sweep that chains only
+  section. Pre-flight also refuses, before the first FLEX step, a
+  ``num_eigenvalues`` that is not an integer (``4``, not ``"4"`` or ``4.0``),
+  a wrong ``fft_workers`` of the dynamic solver, and ``Ncond`` with the static
+  solver, which needs ``filling``. Set to ``false`` to run a FLEX-only sweep that chains only
   ``sigma_init``.
 - ``warm_start`` (default ``true``): chain each rung's final self-energy
   (converged or not) into the next rung's ``sigma_init``. With
@@ -1956,7 +1966,10 @@ Three flags control the run:
 
 - ``--dry-run``: resolve and print the temperature ladder, each rung's
   output directory, and the ``sigma_init``/``seed_eigenvector`` paths that
-  would be wired up -- without invoking either solver. Use this to validate
+  would be wired up -- without invoking either solver. The pre-flight checks
+  run as in a real sweep. The summary and the manifest are still written: in
+  an ``output_dir`` that holds an earlier sweep they replace those of that
+  sweep, so use another ``output_dir`` there. Use this to validate
   a ``[continuation]`` config before committing to a long sweep.
 - ``--keep-going``: by default a rung whose solver raises an error stops the
   sweep (a broken rung would otherwise poison every downstream seed, and the
@@ -3447,7 +3460,10 @@ spin-orbital bond archive (``longitudinal_bond.npz``,
 - ``fingerprint_version = 2``, ``producer_stage``, ``producer_label`` and
   ``producer_version``;
 - the band digests ``fp_transfer``, ``fp_extern``, ``fp_meta`` and
-  ``fp_band``, and the Green-function digest ``fp_green``;
+  ``fp_band``, and the Green-function digest ``fp_green``; the
+  ``green.npz`` of an on-site FLEX run also has ``fp_green_map``, the
+  ``fp_green`` of its ``chi0q.npz`` and ``chiq.npz`` (the *Green function*
+  check below);
 - the interaction digest ``fp_interaction`` (over the interaction rows of
   the input, compiled to operator terms) and the topology digest
   ``fp_topology`` (over the declared displacements of those rows);
@@ -3520,8 +3536,9 @@ writes the file:
      - ``[file.output] longitudinal_bond``, ``green``
    * - ``gap.npz``, ``gap_dynamic.npz``
      - ``hwave_sc <input.toml>``
-     - ``[eliashberg] output_gap`` (the archive name is the gap file name
-       with the extension ``.npz``)
+     - ``gap.npz``: ``[eliashberg] output_gap`` (the archive name is the gap
+       file name with the extension ``.npz``; ``.npz`` is appended to a name
+       that already ends in it); ``gap_dynamic.npz``: fixed name
 
 In the messages of the table below, ``<producer>`` is the run named here.
 
@@ -3654,12 +3671,18 @@ The check then runs in two steps.
       producer reproduces it. μ itself is not compared: with the band
       identical, the density decides.
    5. *Green function.* In ``"flex"`` mode the digest of the Green function
-      as loaded must equal the ``fp_green`` of the chiq archive (and of its
-      chi0q companion, which is checked like chiq), and the sigma archive
-      must record the same ``fp_green``. ``green.npz`` and ``sigma.npz``
-      go through the whole check (structure, band, interaction, capability
-      and state) before any array is read, and once the Green function is
-      loaded, the ``fp_green`` of ``green.npz`` must equal its digest too.
+      as loaded must equal the ``fp_green`` of ``green.npz``, and the sigma
+      archive must record the same ``fp_green``. The chiq archive (and its
+      chi0q companion, which is checked like chiq) was built from the Green
+      function of the last map, not from the final one in ``green.npz``, and
+      records the digest of the former; it must equal the ``fp_green_map``
+      of ``green.npz``. In archives written before ``green.npz`` had
+      ``fp_green_map``, chiq and chi0q record the ``fp_green`` of
+      ``green.npz``, and that is what is required of them: they can still be
+      used. (The reverse does not hold: an earlier version of ``hwave_sc``
+      refuses the archives of this version with ``fp_green mismatch``.)
+      ``green.npz`` and ``sigma.npz`` go through the whole check (structure,
+      band, interaction, capability and state) before any array is read.
       With ``bond_green`` the ``fp_green`` of the file must equal the
       digest of its ``green`` member as stored; this compare runs once the
       Green function is read, after the state step and the marker and
@@ -3694,7 +3717,8 @@ with ``bond_green`` (below):
   band and its own μ; ``state_density`` is the Fermi count of the band at that
   μ per cell, ``state_mu_tol = |state_density - state_target|``;
 - ``"flex"``: ``fp_green`` is the digest of the borrowed Green function as
-  consumed, ``state_mu`` the FLEX μ it was built at, and ``state_density``
+  consumed, ``state_mu`` the FLEX μ it was built at (that of
+  ``green.npz``; chiq records the μ of the last map), and ``state_density``
   its closure density, computed with the routine FLEX uses (the static
   self-energy from ``flex_sigma``, on this run's band);
 - a bond-resolved run with ``bond_green``: ``fp_green`` is the digest of
@@ -3708,8 +3732,18 @@ The interaction digests (``fp_interaction``, ``fp_topology``) are those of
 this run's input. The scalar members also appear as ``# key = value`` lines
 in ``eigenvalue.dat``. Accepted limitations: the sigma archive is bound to
 the Green function only through its ``fp_green``; a producer must close its
-density to :math:`10^{-8}\max(1,|t|)` electrons per cell (FLEX's closure
-check at :math:`10^{-10}` and the RPA μ search both do).
+density to :math:`10^{-8}\max(1,|t|)` electrons per cell. The μ searches of
+RPA and FLEX normally do. FLEX itself accepts a search residual up to
+:math:`10^{-6}` in the same measure, which can remain where the density is
+very steep in μ; its chi0q and chiq record the residual of the last map, so
+they can be refused although ``green.npz`` closes. Running FLEX to
+convergence, or with a different ``IterationMax`` or ``Mix``, moves the last
+map away from such a point. (The search finds μ to about :math:`10^{-12}`,
+so what remains is about :math:`10^{-12}\, dN/d\mu`. It reaches the limit only
+for :math:`dN/d\mu \gtrsim 10^4`, which was seen in unconverged iterations
+where the Green function has a pole close to a Matsubara frequency, not in
+converged ones.) A run at fixed ``[mode.param] mu`` is no way around this
+limit: ``hwave_sc`` needs archives of a run at given ``filling``.
 
 **Troubleshooting.** Every refusal is one line naming the file and the
 producer:
@@ -3802,9 +3836,9 @@ producer:
      - ``[mode.param] Nmat``
    * - ``fp_green mismatch`` / ``sigma.npz and green.npz come from different
        runs``
-     - The Green function (or the self-energy) is not the one the chiq
-       archive was computed with: a modified or mixed-up file. Use the
-       archives of one FLEX run, or rerun it.
+     - The Green function, the self-energy and the susceptibilities are not
+       of one FLEX run: a modified or mixed-up file. Use the archives of one
+       FLEX run, or rerun it.
      - ``[eliashberg] flex_green``, ``flex_sigma``, ``flex_chiq``
    * - ``'<file>' was written by producer_stage 'sc_so_bond_dynamic', which
        this version does not read yet (the dynamic spin-orbital bond path
@@ -4008,7 +4042,7 @@ before any calculation:
 - ``bond_channels = true`` with ``frequency = "dynamic"``:
   ``[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg]
   bond_channels = true with frequency = "dynamic" is not available yet
-  (issue #270); use frequency = "static", or bond_channels = false for
+  (issue #469); use frequency = "static", or bond_channels = false for
   on-site interactions.`` With ``frequency = "static"`` it selects the
   bond-resolved path (:ref:`sc_so_bond_static`), which has refusals of its
   own (listed there);
@@ -4465,7 +4499,7 @@ Green function shares). ``bond_green`` is a key of the static path: with
 ``frequency = "dynamic"``, ``bond_channels = true`` is refused in
 spin-orbital mode, with or without ``bond_green``::
 
-   [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #270); use frequency = "static", or bond_channels = false for on-site interactions.
+   [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #469); use frequency = "static", or bond_channels = false for on-site interactions.
 
 **The producing FLEX run.** The file is accepted only at the identical
 state point of this run: the same ``Nmat`` (exactly), ``T``, ``filling``,
@@ -4735,10 +4769,10 @@ non-spin-orbital FLEX run).
    * - ``'<path>' cannot be reused: the producer did not reach its filling
        (residual ... electrons per cell > 1e-8·max(1,|t|) = ...).
        Regenerate it with <producer> so that its density closes to that
-       tolerance.``
+       tolerance: ...``
      - The FLEX density did not close to its filling. Rerun the FLEX to
        convergence.
-     - ``[mode.param] IterationMax``, ``EPS`` of the FLEX run
+     - ``[mode.param] IterationMax``, ``EPS``, ``Mix`` of the FLEX run
    * - ``... does not match this run: band differs: ...`` /
        ``... interaction differs: ...``
      - Another band or other interaction rows (see the table of
