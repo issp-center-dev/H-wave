@@ -520,7 +520,8 @@ class TestBorrowedRefusals(unittest.TestCase):
         e = self._row(rows[0][1], res, "'{}' cannot be reused: the producer did not reach its "
                       "filling (residual 1.000e-06 electrons per cell > 1e-8·max(1,|t|) = "
                       "1.000e-08). Regenerate it with {} so that its density closes to that "
-                      "tolerance.".format(res, _LABEL))
+                      "tolerance (a FLEX run: converge it, [mode.param] IterationMax, "
+                      "EPS, Mix).".format(res, _LABEL))
         self.assertEqual(e.check, "residual")
         for shells in (1, 3):
             with self.subTest(bond_max_shells=shells):

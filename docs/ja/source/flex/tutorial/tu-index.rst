@@ -3596,6 +3596,14 @@ chi0q/chiq のチャネル 0 の内容は\ :ref:`flex_so_bond_tutorial`\ （「�
   状態）を持ちます。\ :ref:`sc_so_archive_checks`\ を参照してください。以前のバージョンの
   アーカイブ（\ ``fingerprint_version``\ がないか version 1）は\ ``hwave_sc``\ が拒否する
   ので、このバージョンの計算で作り直す必要があります。
+- 各ファイルの\ ``fp_green``\ は、そのファイルを作った Green 関数のダイジェストです。
+  chi0q/chiq では最後の写像の Green 関数、green/sigma では最終（混合後）の Green 関数で、
+  一般に両者は異なります。\ ``state_*``\ のメンバーも同じ規則に従い、chi0q/chiq は最後の
+  写像の状態点（その\ ``mu``\ と密度）を、green/sigma は最終状態の状態点を記録します。
+  ``green.npz``\ は、同じ計算の chi0q/chiq の\ ``fp_green``\ を\ ``fp_green_map``\ としても
+  持ち、\ ``hwave_sc``\ はこれで両者が同じ計算のものであることを確かめます。以前の
+  バージョンは、chi0q/chiq にも最終の Green 関数のダイジェストと状態を記録し、
+  ``fp_green_map``\ を持ちませんでした。
 - ``flex_hf_double_counting``\ が\ ``"none"``\ 以外の計算では、これらのアーカイブはどれも、
   :ref:`sigma.npz <flex_sigma_npz>`\ の4つのメンバー\ ``hf_double_counting``\ 、
   ``sigma_hf_dc``\ 、\ ``hf_dc_mu0``\ 、\ ``hf_dc_n0``\ と、方式と行列の SHA-256

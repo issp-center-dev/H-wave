@@ -459,19 +459,94 @@ class TestProducersWrite(_Dir):
                                   note[0])
 
     def test_flex_so_bindings_agree(self):
+        """green and sigma carry the digest and the state point of the final
+        Green function, chi0q and chiq those of the last map's, which
+        green.npz names as ``fp_green_map``; every other member agrees."""
         out = _run_flex_so(self.inp_soc)
         d = fp.green_digest(out["green"]["green"], "b_f_k_o_o_v1")
+        d_map = str(out["green"]["fp_green_map"])
+        self.assertNotEqual(d_map, d)
+        of_the_state = {"fp_green", "state_mu", "state_density", "state_mu_tol"}
         for k in ("chiq", "green", "sigma", "chi0q"):
             with self.subTest(archive=k):
                 self._check(out[k], "flex_so_onsite", self.inp_soc)
-                self.assertEqual(str(out[k]["fp_green"]), d)
+                on_map = k in ("chiq", "chi0q")
+                self.assertEqual(str(out[k]["fp_green"]), d_map if on_map else d)
+                self.assertEqual("fp_green_map" in out[k], k == "green")
                 for m in _SCHEMA:
-                    np.testing.assert_array_equal(out[k][m], out["green"][m])
+                    if on_map and m in of_the_state:
+                        np.testing.assert_array_equal(out[k][m], out["chiq"][m])
+                    else:
+                        np.testing.assert_array_equal(out[k][m], out["green"][m])
+        self.assertNotEqual(float(out["chiq"]["state_mu"]), float(out["green"]["state_mu"]))
         g = out["green"]
         self.assertEqual(float(g["beta"]), float(g["state_beta"]))
         self.assertTrue(bool(g["state_calc_mu"]))
         self.assertLessEqual(float(g["state_mu_tol"]), 1e-10)
         self.assertAlmostEqual(float(g["state_target"]), self.ncond / self.ncell, delta=1e-15)
+
+    def test_flex_so_chi_provenance_is_the_last_maps(self):
+        """The Green function digested into chi0q / chiq is the one the last
+        map consumed, at the mu of that map."""
+        from hwave.solver.flex import FLEX
+        calls = []
+        real_sigma, real_dyson = FLEX._calc_self_energy_general, FLEX._calc_dressed_green
+
+        def spy_sigma(self_, green_kw, *a, **kw):
+            calls.append(("map", np.array(green_kw)))
+            return real_sigma(self_, green_kw, *a, **kw)
+
+        def spy_dyson(self_, beta, mu, *a, **kw):
+            calls.append(("dyson", mu))
+            return real_dyson(self_, beta, mu, *a, **kw)
+
+        for n_iter in (1, 3):
+            with self.subTest(IterationMax=n_iter):
+                del calls[:]
+                with mock.patch.object(FLEX, "_calc_self_energy_general", spy_sigma), \
+                        mock.patch.object(FLEX, "_calc_dressed_green", spy_dyson):
+                    out = _run_flex_so(_so_input(self.new_dir()), iteration_max=n_iter)
+                maps = [i for i, (what, _) in enumerate(calls) if what == "map"]
+                self.assertEqual(len(maps), n_iter)
+                d = fp.green_digest(calls[maps[-1]][1], "b_f_k_o_o_v1")
+                # the next Dyson step is the residual's, at the same mu
+                self.assertEqual(calls[maps[-1] + 1][0], "dyson")
+                mu = float(calls[maps[-1] + 1][1])
+                self.assertEqual(str(out["green"]["fp_green_map"]), d)
+                for k in ("chi0q", "chiq"):
+                    self.assertEqual(str(out[k]["fp_green"]), d)
+                    self.assertEqual(float(out[k]["state_mu"]), mu)
+
+    def test_flex_so_without_a_map(self):
+        """``IterationMax = 0``: no map, so no ``fp_green_map``."""
+        inp = self.inp_soc
+        param = dict(Z._F1_PARAM, IterationMax=0, coeff_extern=1.0)
+        out = _run(dict(inp, param=param), "FLEX", {"green": "green.npz", "sigma": "sigma.npz"},
+                   {"calc_scheme": "general"})
+        for k in ("green", "sigma"):
+            self.assertIn("fp_green", out[k])
+            self.assertNotIn("fp_green_map", out[k])
+
+    def test_flex_so_second_solve_without_a_map(self):
+        """A solver object solved again with no map does not keep the
+        digest and the state of the previous solve's last map."""
+        from hwave.solver.flex import FLEX
+        real, seen = FLEX.solve, []
+
+        def solve_twice(self_, *a, **kw):
+            real(self_, *a, **kw)
+            seen.append((self_._so_fp_green_map, self_._so_state_map))
+            self_.max_iter = 0
+            real(self_, *a, **kw)
+            seen.append((self_._so_fp_green_map, self_._so_state_map))
+
+        param = dict(Z._F1_PARAM, IterationMax=1, coeff_extern=1.0)
+        with mock.patch.object(FLEX, "solve", solve_twice):
+            out = _run(dict(self.inp_soc, param=param), "FLEX", {"green": "green.npz"},
+                       {"calc_scheme": "general"})
+        self.assertNotIn(None, seen[0])
+        self.assertEqual(seen[1], (None, None))
+        self.assertNotIn("fp_green_map", out["green"])
 
     def test_flex_so_fixed_mu(self):
         inp = self.inp_soc
@@ -487,12 +562,13 @@ class TestProducersWrite(_Dir):
         self.assertTrue(0.0 < float(g["state_density"]) < 2.0)
 
     def test_built_once_per_run(self):
+        # FLEX: one build for green / sigma, one for chi0q / chiq
         real = fp.so_provenance_members
-        for run, n_archives in ((_run_rpa_so, 2), (_run_flex_so, 4)):
+        for run, n_builds, n_archives in ((_run_rpa_so, 1, 2), (_run_flex_so, 2, 4)):
             with self.subTest(run=run.__name__):
                 with mock.patch.object(fp, "so_provenance_members", side_effect=real) as m:
                     out = run(_so_input(self.new_dir()))
-                self.assertEqual(m.call_count, 1)
+                self.assertEqual(m.call_count, n_builds)
                 self.assertEqual(len(out), n_archives)
 
     def test_mixed_case_keys(self):
@@ -876,6 +952,96 @@ class TestConsumerChecks(_Dir):
         out = _flex_for_sc(self.inp_soc)
         _overwrite_green_entry(out["green"], value=1e-3)
         with self.assertRaisesRegex(ValueError, r"fp_green mismatch"):
+            _sc("flex", self.inp_soc)
+
+    def test_flex_chi_of_another_run_refused(self):
+        """chi0q or chiq whose ``fp_green`` is not the ``fp_green_map`` of
+        green.npz: refused, naming both files' digests. The digest of the
+        final Green function is refused too when green.npz has the member."""
+        for frequency in ("static", "dynamic"):
+            for name in ("chiq", "chi0q"):
+                for other in ("0" * 64, "final"):
+                    with self.subTest(frequency=frequency, archive=name, other=other):
+                        out = _flex_for_sc(self.inp_soc)
+                        with np.load(out["green"]) as z:
+                            d_map, d = str(z["fp_green_map"]), str(z["fp_green"])
+                        bad = d if other == "final" else other
+                        _set_member(out[name], "fp_green", bad)
+                        with self.assertRaises(fp.SOArchiveError) as cm:
+                            _sc("flex", self.inp_soc, frequency=frequency)
+                        self.assertEqual(cm.exception.check, "green")
+                        text = str(cm.exception)
+                        for part in (name + ".npz' (written by hwave FLEX (spin-orbital))",
+                                     "fp_green mismatch", "green.npz", d_map[:12], bad[:12],
+                                     "do not come from the same run"):
+                            self.assertIn(part, text)
+
+    def test_flex_archives_without_the_map_digest_accepted(self):
+        """The archives of a version before ``fp_green_map``: chi0q and chiq
+        record the digest and state of green.npz. They are read as before,
+        with the same result; a chi of another run is still refused."""
+        out = _flex_for_sc(self.inp_soc)
+        new = _sc("flex", self.inp_soc).npz
+        with np.load(out["green"]) as z:
+            final = {k: np.array(z[k]) for k in ("fp_green", "state_mu", "state_density",
+                                                 "state_mu_tol")}
+        _drop_member(out["green"], "fp_green_map")
+        with self.assertRaisesRegex(fp.SOArchiveError, r"chiq\.npz.*fp_green mismatch"):
+            _sc("flex", self.inp_soc)
+        for name in ("chiq", "chi0q"):
+            _resave(out[name], **final)
+        old = _sc("flex", self.inp_soc).npz
+        for k in ("eigenvalues", "fp_green", "state_mu", "state_density"):
+            np.testing.assert_array_equal(old[k], new[k])
+
+    def test_chi_of_an_unclosed_last_map_refused(self):
+        """chi0q / chiq of a last map off its filling are refused by their
+        own recorded residual, although green.npz closes."""
+        for mode, name in (("flex", "chiq"), ("flex", "chi0q"), ("load", "chi0q")):
+            with self.subTest(mode=mode, archive=name):
+                out = _flex_for_sc(self.inp_soc)
+                with np.load(out[name]) as z:
+                    t = float(z["state_target"])
+                n = t + 5e-7
+                _resave(out[name], state_density=np.float64(n),
+                        state_mu_tol=np.float64(abs(n - t)))
+                with self.assertRaises(fp.SOArchiveError) as cm:
+                    _sc(mode, self.inp_soc, src=out["dir"])
+                self.assertEqual(cm.exception.check, "residual")
+                self.assertIn(name + ".npz' cannot be reused", str(cm.exception))
+
+    def test_residual_near_the_threshold(self):
+        """A converged run whose mu search misses the filling: FLEX accepts
+        a miss up to 1e-6 per cell, hwave_sc up to 1e-8. Without the miss
+        the residual of such a run is round-off."""
+        from hwave.solver.flex import FLEX
+        real = FLEX._find_mu_dressed
+        conv = dict(IterationMax=300, EPS=8)
+
+        def run(miss):
+            def short(self_, sigma, beta, ncond, ew_ref=None):
+                off = miss * self_.lattice.cellvol
+                mu = real(self_, sigma, beta, ncond + off, ew_ref=ew_ref)
+                self_._mu_search_delta += off
+                return mu
+            with mock.patch.object(FLEX, "_find_mu_dressed", short):
+                out = _flex_for_sc(self.inp_soc, **conv)
+            for k in ("green", "chiq"):
+                with np.load(out[k]) as z:
+                    self.assertAlmostEqual(float(z["state_mu_tol"]), miss, delta=1e-12)
+
+        for miss in (0.0, 0.9e-8):
+            run(miss)
+            _sc("flex", self.inp_soc)
+        run(1.1e-8)
+        with self.assertRaisesRegex(fp.SOArchiveError, "a FLEX run: converge it") as cm:
+            _sc("flex", self.inp_soc)
+        self.assertEqual(cm.exception.check, "residual")
+
+    def test_malformed_map_digest_refused(self):
+        out = _flex_for_sc(self.inp_soc)
+        _set_member(out["green"], "fp_green_map", np.str_("x"))
+        with self.assertRaisesRegex(fp.SOArchiveError, r"green\.npz.*malformed.*fp_green_map"):
             _sc("flex", self.inp_soc)
 
     def test_unversioned_archive_refused(self):

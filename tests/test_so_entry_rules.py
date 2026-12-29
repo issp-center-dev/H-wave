@@ -867,11 +867,12 @@ class TestVersionTwo(unittest.TestCase):
                 (gap,) = gaps
                 self.assertEqual(int(members[(gap, "fingerprint_version")]), 2)
                 kind = "rpa" if entry == "sc_load" else "flex"
-                fp_interaction, fp_green = produced[(kind, "chi0q.npz")]
-                self.assertEqual(strings[(gap, "fp_interaction")], fp_interaction)
+                self.assertEqual(strings[(gap, "fp_interaction")],
+                                 produced[(kind, "chi0q.npz")][0])
                 if kind == "flex":
                     # the borrowed Green function, digested as consumed
-                    self.assertEqual(strings[(gap, "fp_green")], fp_green)
+                    self.assertEqual(strings[(gap, "fp_green")],
+                                     produced[(kind, "green.npz")][1])
 
     def test_interaction_mismatch_refused(self):
         # the consumer's interaction files (on-site CoulombIntra only) are

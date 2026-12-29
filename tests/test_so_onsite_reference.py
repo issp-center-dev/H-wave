@@ -23,6 +23,11 @@ pinned to one), and compare the outputs:
   ``producer_version`` -- ``hwave.__version__`` plus ``git describe``, which
   names the producing tree and so differs between the two -- which must be
   present in this tree's archive wherever the reference archive has it;
+* in the FLEX runs, except the provenance members of ``FLEX_ALLOWED``: since
+  the reference revision chi0q and chiq record the digest, the mu and the
+  density of the last map's Green function (they recorded those of the final
+  state), and ``green.npz`` has the new member ``fp_green_map``. The test
+  asserts what each of them now is;
 * every other file (``energy.dat``, ``eigenvalue.dat``, ...) byte for byte,
   except the value of the same member where it is written as a text header
   line (``# producer_version = ...`` in ``eigenvalue.dat``): the line itself
@@ -110,6 +115,13 @@ NUMPY_BELOW_2 = int(np.__version__.split(".")[0]) < 2
 
 #: the one archive member allowed to differ (it names the producing tree)
 EXCLUDED_MEMBERS = frozenset({"producer_version"})
+
+#: file -> (members that may differ, members only this tree writes) of the
+#: on-site spin-orbital FLEX (module docstring)
+_OF_THE_LAST_MAP = frozenset({"fp_green", "state_mu", "state_density", "state_mu_tol"})
+FLEX_ALLOWED = {"chi0q.npz": (_OF_THE_LAST_MAP, frozenset()),
+                "chiq.npz": (_OF_THE_LAST_MAP, frozenset()),
+                "green.npz": (frozenset(), frozenset({"fp_green_map"}))}
 
 #: the gate-only key of the inert row, and the WARNING it gets with the gate off
 INERT_KEY = ("longitudinal_bond_max_shells", 2)
@@ -255,11 +267,14 @@ def _same_text(a, b, prefixes=EXCLUDED_LINE_PREFIXES):
     return True
 
 
-def output_mismatches(ref_dir, new_dir, excluded=EXCLUDED_MEMBERS):
+def output_mismatches(ref_dir, new_dir, excluded=EXCLUDED_MEMBERS, allowed=None):
     """The list of differences between the reference output directory and
     this tree's (empty when they agree): file sets, ``.npz`` member sets and
     values (``excluded`` members only required present where the reference
-    has them), other files byte for byte."""
+    has them), other files byte for byte. ``allowed`` (the form of
+    :data:`FLEX_ALLOWED`) names, per file, members that may differ and
+    members that this tree must have and the reference must not."""
+    allowed = allowed or {}
     bad = []
     ref_files, new_files = _files(ref_dir), _files(new_dir)
     if ref_files != new_files:
@@ -274,11 +289,16 @@ def output_mismatches(ref_dir, new_dir, excluded=EXCLUDED_MEMBERS):
             continue
         with np.load(a, allow_pickle=False) as da, np.load(b, allow_pickle=False) as db:
             ra, rb = set(da.files), set(db.files)
+            differ, added = allowed.get(fn, (frozenset(), frozenset()))
+            if added & ra or added - rb:
+                bad.append("{}: not added by this tree: {}".format(
+                    fn, sorted(added & ra | added - rb)))
+            rb -= added
             if ra != rb:
                 bad.append("{}: member sets differ: only reference {}, only this tree {}"
                            .format(fn, sorted(ra - rb), sorted(rb - ra)))
             for m in sorted(ra & rb):
-                if m in excluded:
+                if m in excluded or m in differ:
                     continue
                 if not _same_member(da[m], db[m]):
                     bad.append("{}: member {} differs".format(fn, m))
@@ -338,6 +358,23 @@ class TestOutputMismatches(unittest.TestCase):
             with self.subTest(kw=kw):
                 self._write(self.b, **kw)
                 bad = output_mismatches(self.a, self.b)
+                self.assertTrue(any(expect in s for s in bad), bad)
+
+    def test_allowed_members(self):
+        """Only the named members of the named file, and an added member must
+        be there and be new."""
+        self._write(self.a)
+        self._write(self.b, extra={"tag": np.str_("other"), "new": np.zeros(1)})
+        both = (frozenset({"tag"}), frozenset({"new"}))
+        self.assertEqual(output_mismatches(self.a, self.b, allowed={"g.npz": both}), [])
+        for allowed, expect in (
+                ({"h.npz": both}, "member tag differs"),
+                ({"g.npz": (frozenset(), both[1])}, "member tag differs"),
+                ({"g.npz": (both[0], frozenset())}, "member sets differ"),
+                ({"g.npz": (both[0], frozenset({"new", "v"}))}, "not added by this tree: ['v']"),
+                ({"g.npz": (both[0], frozenset({"new", "w"}))}, "not added by this tree: ['w']")):
+            with self.subTest(allowed=allowed):
+                bad = output_mismatches(self.a, self.b, allowed=allowed)
                 self.assertTrue(any(expect in s for s in bad), bad)
 
     def test_missing_producer_version_is_reported(self):
@@ -431,8 +468,26 @@ class _SpinOrbitalReference:
         new_out, _ = self.runs[name, "mine"]
         files = _files(ref_out)
         self.assertTrue(files, "{}: the reference wrote no output".format(name))
-        self.assertEqual(output_mismatches(ref_out, new_out), [], name)
+        flex = name.startswith("flex_")
+        self.assertEqual(output_mismatches(ref_out, new_out,
+                                           allowed=FLEX_ALLOWED if flex else None), [], name)
+        if flex:
+            self._assert_last_map_provenance(new_out)
         return files
+
+    def _assert_last_map_provenance(self, out):
+        """What the members of ``FLEX_ALLOWED`` now are."""
+        z = {}
+        for fn in ("green.npz", "chi0q.npz", "chiq.npz"):
+            with np.load(os.path.join(out, fn)) as data:
+                z[fn] = {m: data[m] for m in _OF_THE_LAST_MAP | {"fp_green_map"}
+                         if m in data.files}
+        map_fp = str(z["green.npz"]["fp_green_map"])
+        self.assertNotEqual(map_fp, str(z["green.npz"]["fp_green"]))
+        for fn in ("chi0q.npz", "chiq.npz"):
+            self.assertEqual(str(z[fn]["fp_green"]), map_fp)
+            for m in _OF_THE_LAST_MAP:
+                np.testing.assert_array_equal(z[fn][m], z["chiq.npz"][m])
 
     def test_outputs_equal_the_reference(self):
         expected = {

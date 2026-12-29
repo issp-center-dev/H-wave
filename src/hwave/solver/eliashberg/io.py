@@ -2975,7 +2975,9 @@ def _so_flex_full_axis(data, arr, path, nd, nvol, config_nmat, what):
 
 class _SOFlexBorrowed(NamedTuple):
     """What a spin-orbital FLEX consumer borrowed (#88): ``info``, the
-    :class:`hwave.solver.fingerprint.SOArchiveInfo` of the chiq archive;
+    :class:`hwave.solver.fingerprint.SOArchiveInfo` of the green archive (the
+    final state, whose mu the Green function was built at; the chiq archive
+    records the state of the last map);
     ``fp_green``, the digest of the Green function as consumed (computed once,
     in the verification against the archive); ``sigma_static``, the FLEX
     run's static self-energy ``(nvol, nd, nd)`` (for the closure density of
@@ -3139,10 +3141,14 @@ def _load_flex_so(input_dict, nd, Nx, Ny, Nz, interactions=None, full=False,
     With ``so_run`` (:class:`_SORun`, #88) the provenance of the chiq and
     chi0q archives is checked against this run (:func:`_so_check_archive`,
     exact nmat) after their tag checks, and so are the green and sigma
-    archives of the same run, all before any payload is read; the chiq,
-    chi0q and green archives are checked again with the digest of the
-    loaded Green function, and the sigma archive is then read
-    (:func:`_load_flex_so_sigma`, which binds it to the same digest).
+    archives of the same run, all before any payload is read. The green
+    archive is checked again with the digest of the loaded Green function.
+    The chiq and chi0q archives must then record the ``fp_green_map`` of the
+    green archive (the digest of the last map's Green function, from which
+    they were built) or, when it has none (written before the member
+    existed), the digest of the loaded Green function. The sigma archive is
+    read last (:func:`_load_flex_so_sigma`, which binds it to the digest of
+    the loaded Green function).
 
     The archive is identified by its TAGS, never by its shape (a one-orbital
     spin-orbital file has nd = 2, the shape of a two-orbital non-spin-orbital
@@ -3254,7 +3260,7 @@ def _load_flex_so(input_dict, nd, Nx, Ny, Nz, interactions=None, full=False,
             _so_check_archive(data, chi_path, so_run, "exact", "chiq",
                               _SO_FLEX_PRODUCER)
             # the chi0q companion carries the same members (FLEX writes one
-            # build into every archive); checked before any array is read
+            # build into both); checked before any array is read
             with np.load(chi0_path) as d0:
                 _so_check_archive(d0, chi0_path, so_run, "exact", "chi0q",
                                   _SO_FLEX_PRODUCER)
@@ -3320,16 +3326,22 @@ def _load_flex_so(input_dict, nd, Nx, Ny, Nz, interactions=None, full=False,
                                          config_nmat, "chi0q")
     borrowed = None
     if so_run is not None:
+        from hwave.solver import fingerprint
         consumed_fp = _so_green_fp(green_kw)
-        with np.load(chi_path) as data:
-            so_info = _so_check_archive(data, chi_path, so_run, "exact", "chiq",
-                                        _SO_FLEX_PRODUCER, green_fp=consumed_fp)
-        with np.load(chi0_path) as d0:
-            _so_check_archive(d0, chi0_path, so_run, "exact", "chi0q",
-                              _SO_FLEX_PRODUCER, green_fp=consumed_fp)
         with np.load(green_path) as gd:
-            _so_check_archive(gd, green_path, so_run, "exact", "green",
-                              _SO_FLEX_PRODUCER, green_fp=consumed_fp)
+            so_info = _so_check_archive(gd, green_path, so_run, "exact", "green",
+                                        _SO_FLEX_PRODUCER, green_fp=consumed_fp)
+            map_fp = str(gd["fp_green_map"]) if "fp_green_map" in gd else None
+        for path, kind in ((chi_path, "chiq"), (chi0_path, "chi0q")):
+            with np.load(path) as data:
+                info = _so_check_archive(
+                    data, path, so_run, "exact", kind, _SO_FLEX_PRODUCER,
+                    **({"green_fp": consumed_fp} if map_fp is None
+                       else {"check_green": False}))
+            if map_fp is not None:
+                fingerprint.check_map_digest(
+                    info.producer_fp_green, path, label=info.producer_label,
+                    map_fp=map_fp, green_path=green_path)
         sigma_static = _load_flex_so_sigma(eli, flex_dir, nd, nvol, so_run,
                                            consumed_fp, green_path, hint)
         borrowed = _SOFlexBorrowed(so_info, consumed_fp, sigma_static)

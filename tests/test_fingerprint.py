@@ -1590,7 +1590,8 @@ class TestStepNames(unittest.TestCase):
             ("residual", far, {},
              "'chiq.npz' cannot be reused: the producer did not reach its filling (residual "
              "1.000e-01 electrons per cell > 1e-8·max(1,|t|) = 1.000e-08). Regenerate it "
-             "with test producer so that its density closes to that tolerance."),
+             "with test producer so that its density closes to that tolerance (a FLEX "
+             "run: converge it, [mode.param] IterationMax, EPS, Mix)."),
             ("band", _archive(), dict(run_band=fp.band_inputs(T2, E, META2)),
              "'chiq.npz' (written by test producer) does not match this run: band "
              "differs: Transfer: file 2 rows, run 2 rows; first differing row "
