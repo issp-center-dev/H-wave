@@ -1296,6 +1296,35 @@ def _parse_static_gap(path, norb=1):
     return np.array(rows)
 
 
+def test_integral_float_num_eigenvalues_reaches_arpack_as_int(tmp_path, monkeypatch):
+    """``num_eigenvalues = 4.0`` solves like ``4``: ARPACK, which can crash
+    the interpreter on a float ``k``, only sees integers."""
+    import os
+    import hwave.sc as sc
+    from hwave.solver.eliashberg import eigen
+    input_dir, output_dir = str(tmp_path / "input"), str(tmp_path / "output")
+    os.makedirs(output_dir)
+    _write_geom_transfer_coulomb(input_dir, norb=1)
+    _run_real_flex(input_dir, output_dir, 0.5, 8, [4, 4, 1])
+    real, seen = eigen.eigs, []
+
+    def eigs(*args, **kwargs):
+        seen.append(kwargs["k"])
+        assert type(kwargs["k"]) is int
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(eigen, "eigs", eigs)
+    for frequency in ("static", "dynamic"):
+        lam = []
+        for value in (4, 4.0):
+            seen.clear()
+            lam.append(sc.calc_eliashberg(_eliashberg_input(
+                input_dir, output_dir, 0.5, 8, [4, 4, 1], frequency=frequency,
+                solver_mode="eigenvalue", num_eigenvalues=value)))
+            assert 4 in seen
+        np.testing.assert_allclose(lam[1], lam[0], rtol=1e-8)
+
+
 @pytest.mark.slow
 def test_end_to_end_dynamic_matches_static_symmetry(tmp_path):
     """Slow END-TO-END guarantee through the REAL FLEX pipeline.

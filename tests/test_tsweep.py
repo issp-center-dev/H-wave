@@ -171,13 +171,19 @@ def test_preflight_checks_fft_workers_of_the_dynamic_solver(key):
 def test_preflight_checks_num_eigenvalues(frequency):
     base = _valid_base()
     base["eliashberg"]["frequency"] = frequency
-    for value in ("many", None, 4.5, float("nan"), "4", 4.0, True):
+    for value in ("many", None, 4.5, float("nan"), "4", True):
         base["eliashberg"]["Num_Eigenvalues"] = value
         with pytest.raises(ValueError, match="num_eigenvalues must be an integer"):
             ts.preflight(base, {"run_eliashberg": True})
         ts.preflight(base, {"run_eliashberg": False})
-    base["eliashberg"]["Num_Eigenvalues"] = 4
-    ts.preflight(base, {"run_eliashberg": True})
+        # the FLEX step reads the key too when it solves the pairing itself
+        base["mode"]["param"]["longitudinal_bond_pairing"] = "singlet"
+        with pytest.raises(ValueError, match="num_eigenvalues must be an integer"):
+            ts.preflight(base, {"run_eliashberg": False})
+        del base["mode"]["param"]["longitudinal_bond_pairing"]
+    for value in (4, 4.0):
+        base["eliashberg"]["Num_Eigenvalues"] = value
+        ts.preflight(base, {"run_eliashberg": True})
 
 
 def test_make_rung_dicts_first_rung_no_seeds():

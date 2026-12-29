@@ -10,7 +10,6 @@ import hashlib
 import json
 import logging
 import math
-import numbers
 import os
 
 import numpy as np
@@ -195,7 +194,8 @@ def _check_so_flex_handover(base):
 
 def preflight(base, cont):
     from hwave.solver.eliashberg.config import canonicalize_shape_keys
-    from hwave.solver.eliashberg.input_keys import canonicalize_eliashberg_keys, read_max_iter
+    from hwave.solver.eliashberg.input_keys import (
+        canonicalize_eliashberg_keys, read_max_iter, read_num_eigenvalues)
     # CellShape / SubShape and the [eliashberg] keys are case-insensitive, as
     # in hwave_sc
     base = canonicalize_eliashberg_keys(canonicalize_shape_keys(base))
@@ -209,6 +209,7 @@ def preflight(base, cont):
             "[mode.param] must set exactly one of `filling`/`Ncond`.")
     if cont.get("run_eliashberg", True) or in_process_pairing(base):
         read_max_iter(base.get("eliashberg"))
+        read_num_eigenvalues(base.get("eliashberg"))
     if cont.get("run_eliashberg", True):
         if "eliashberg" not in base:
             raise ValueError(
@@ -232,13 +233,6 @@ def preflight(base, cont):
                 "written for solver_mode 'eigenvalue' or 'both'. Set "
                 "[eliashberg] solver_mode = \"eigenvalue\"." % smode)
         # hwave_sc meets these settings only after the FLEX step of the rung.
-        # The static and the non-spin-orbital dynamic solver pass
-        # num_eigenvalues on as it is written: "4" raises there, and 4.0 can
-        # crash ARPACK.
-        num = base["eliashberg"].get("num_eigenvalues", 10)
-        if isinstance(num, bool) or not isinstance(num, numbers.Integral):
-            raise ValueError("[eliashberg] num_eigenvalues must be an integer, got %r."
-                             % (num,))
         from hwave.solver.eliashberg.config import _eliashberg_frequency
         if _eliashberg_frequency(base) == "dynamic":
             from hwave.solver.threaded import validate_fft_workers

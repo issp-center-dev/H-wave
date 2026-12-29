@@ -365,6 +365,37 @@ class TestMaxIter(unittest.TestCase):
                 tsweep.preflight({"mode": {"param": dict(param, **extra)}, "eliashberg": {
                     "solver_mode": "both", "max_iter": "50"}}, {"run_eliashberg": run})
 
+    def test_num_eigenvalues(self):
+        """``num_eigenvalues`` follows the same rule."""
+        from hwave.solver.eliashberg import dynamic
+        read = input_keys.read_num_eigenvalues
+        for table, want in ((None, 10), ({}, 10), ({"Num_Eigenvalues": 4}, 4),
+                            ({"num_eigenvalues": 4.0}, 4)):
+            with self.subTest(table=table):
+                self.assertEqual(read(table), want)
+                self.assertIs(type(read(table)), int)
+        for value in self.BAD:
+            for so in (False, True):
+                for call, frequency in ((sc.calc_eliashberg, "static"),
+                                        (sc.calc_eliashberg, "dynamic"),
+                                        (dynamic.solve_dynamic, "dynamic")):
+                    inp = {"mode": {"mode": "FLEX", "enable_spin_orbital": so,
+                                    "param": {"T": 1.0, "CellShape": [2, 2, 1],
+                                              "SubShape": [1, 1, 1], "Nmat": 16,
+                                              "filling": 0.5}},
+                           "file": {"input": {"path_to_input": "missing", "interaction": {
+                               "path_to_input": "missing", "Geometry": "missing.dat",
+                               "Transfer": "missing.dat"}}, "output": {}},
+                           "eliashberg": {"frequency": frequency, "num_eigenvalues": value,
+                                          "chi0q_mode": ("calc" if frequency == "static"
+                                                         else "flex")}}
+                    with self.subTest(value=value, so=so, entry=call.__name__,
+                                      frequency=frequency), _quiet(), \
+                            self.assertRaisesRegex(
+                                ValueError,
+                                r"\[eliashberg\] num_eigenvalues must be an integer, got"):
+                        call(inp)
+
     def test_in_process_pairing(self):
         from hwave.solver.eliashberg.bond_io import PairingControls
         for value in self.BAD:

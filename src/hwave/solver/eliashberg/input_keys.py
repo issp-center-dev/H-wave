@@ -54,21 +54,33 @@ PARAM_KEYS = (
 _EXACT_CASE_PARAM_KEYS = ("T", "Nmat", "filling", "mu", "coeff_tail")
 
 
-def read_max_iter(table):
-    """``max_iter`` of the ``[eliashberg]`` ``table`` (any case, default
-    1000) as an int. The entries call it before anything is read or computed.
-    Anything but an integer (``50.0`` counts as one) raises ValueError: a
-    quoted number would fail only inside the iteration loop (issue #457)."""
+def _read_integer(table, key, default):
+    """``key`` of the ``[eliashberg]`` ``table`` (any case) as an int.
+    Anything but an integer (``50.0`` counts as one) raises ValueError."""
     from requests.structures import CaseInsensitiveDict
-    value = CaseInsensitiveDict(table or {}).get("max_iter", 1000)
+    value = CaseInsensitiveDict(table or {}).get(key, default)
     try:
         ok = not isinstance(value, (bool, str)) and int(value) == value
     except (TypeError, ValueError, OverflowError):
         ok = False
     if not ok:
         raise ValueError(
-            "[eliashberg] max_iter must be an integer, got {!r}".format(value))
+            "[eliashberg] {} must be an integer, got {!r}".format(key, value))
     return int(value)
+
+
+def read_max_iter(table):
+    """``max_iter`` (default 1000), see :func:`_read_integer`. The entries
+    call it before anything is read or computed: a quoted number would fail
+    only inside the iteration loop (issue #457)."""
+    return _read_integer(table, "max_iter", 1000)
+
+
+def read_num_eigenvalues(table):
+    """``num_eigenvalues`` (default 10), see :func:`_read_integer`. Called
+    where :func:`read_max_iter` is: a quoted number would fail only in the
+    eigensolver, and ARPACK can crash the interpreter on a float."""
+    return _read_integer(table, "num_eigenvalues", 10)
 
 
 def canonicalize_eliashberg_table(table):
