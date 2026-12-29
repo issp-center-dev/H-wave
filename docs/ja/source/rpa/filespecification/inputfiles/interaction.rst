@@ -15,6 +15,8 @@
       :math:`\sum_{i\alpha} U_\alpha\,n_ {i\alpha\uparrow} n_{i\alpha\downarrow}`, :math:`\quad n_{i\alpha\sigma}=c_{i\alpha\sigma}^{\dagger}c_{i\alpha\sigma}^{\phantom{\dagger}}`
     **CoulombInter**:
       :math:`\frac{1}{2}\sum_{ij\alpha\beta} V_{\alpha\beta}(r_{ij})\,n_{i\alpha} n_{j\beta}`, :math:`\quad n_{i\alpha}=n_{i\alpha\uparrow}+n_{i\alpha\downarrow}`
+    **Coulomb**:
+      CoulombIntra と CoulombInter をまとめた形式（RESPACK の\ ``zvo_ur.dat``\ を想定）。:math:`r=0`\ かつ同一軌道（:math:`\alpha=\beta`\ ）の成分を CoulombIntra、それ以外を CoulombInter として読み込みます。CoulombIntra/CoulombInter を個別に指定するのと等価です。
     **Hund**:
       :math:`-\frac{1}{2}\sum_{ij\alpha\beta} J_{\alpha\beta}^{\rm Hund}(r_{ij}) \left( n_{i\alpha\uparrow} n_{j\beta\uparrow} + n_{i\alpha\downarrow} n_{j\beta\downarrow} \right)`
     **Ising**:
@@ -135,7 +137,8 @@
 ファイル形式
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
--  1行: ヘッダ(何が書かれても問題ありません)。
+-  1行: ヘッダ。任意の文字列を書けます。ただし、Transfer ファイルではトークン\ ``w90spin/1``\ が
+   後述のスピン列つき拡張形式（9 列）を選ぶ指定になります。
 
 -  2行: ``[Norbit]``
 
@@ -170,6 +173,8 @@
 
    **説明 :**
    各セルの縮重度を指定します(通常は 1)。一行あたり15点を列挙します。
+   Wannier90 の規約と同様に、各セルの係数はその縮重度で割られます。\ *i*\ 番目の値は、
+   ファイルに現れる順で\ *i*\ 番目の並進ベクトルに対応します。
 
 -  ``[r_x]``, ``[r_y]``, ``[r_z]``
 

@@ -150,7 +150,8 @@ An example of the file is shown below.
 File format
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
--  Line 1: Header
+-  Line 1: Header. Any text is accepted, but in the Transfer file the token ``w90spin/1`` selects the
+   spin-resolved 9-column format described below.
 
 -  Line 2: ``[Norbit]``
 
@@ -190,8 +191,10 @@ Parameters
    Integer
 
    **Description :**
-   These parameters specify the multiplicity of cells (ordinary 1), 
-   with 15 points in a line.
+   These parameters specify the multiplicity (degeneracy) of the cells, usually 1,
+   with 15 points in a line. The coefficients of a cell are divided by its multiplicity, as in the
+   Wannier90 convention: the *i*-th value belongs to the *i*-th different translation
+   vector in the order of appearance in the file.
 
 -  ``[rx]``, ``[ry]``, ``[rz]``
 

@@ -15,6 +15,16 @@ green
 -  ``a``, ``b``: 軌道のインデックス\ :math:`\alpha, \beta`
 -  ``s``, ``t``: スピンのインデックス\ :math:`\sigma_1, \sigma_2`
 
+要素の値は
+:math:`G(r,s,a,t,b) = \langle c_{\vec{r}\,\alpha\sigma_1}^{\dagger} c_{\vec{0}\,\beta\sigma_2}^{\phantom{\dagger}}\rangle`\ です。
+つまり、\ :math:`\vec{r} = \vec{R}_i - \vec{R}_j`\ は消滅演算子のセルから見た生成演算子のセルの位置です（\ ``CellShape``\ を法とします）。
+
+``enable_spin_orbital = true``\ の場合も配列は 5 次元ですが、\ ``s``\ と\ ``t``\ の長さは 1 で、
+``a``, ``b``\ はスピン軌道インデックス\ :math:`2\alpha + \sigma`\ （Transfer ファイルと同じ並び順、0 始まり）です。
+
+キー\ ``momentum_convention``\ には文字列\ ``"e_plus_ikR"``\ が格納されます。波数空間のハミルトニアンが
+:math:`H(\vec{k}) = \sum_{\vec{R}} H(\vec{R})\,e^{+i\vec{k}\cdot\vec{R}}`\ であることを表します。
+
 出力ファイルは、``file.input``\ セクションの\ ``initial``\ で指定するグリーン関数の初期データとして使用できます。
 
 副格子を指定している場合は、上記に加えて、副格子を単位としたグリーン関数の値がキー\ ``green_sublattice``\ にバインドされます。並進ベクトルおよび軌道のインデックスは副格子に読み替えます。

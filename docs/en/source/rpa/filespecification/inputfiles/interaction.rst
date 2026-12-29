@@ -8,7 +8,7 @@ The interaction definition files describe the coefficients
 of the one-body and two-body Hamiltonian denoted by the following expressions. 
 They are given in Wannier90(-like) format.
 It is noted that the generalized two-body interaction term (InterAll) is not supported
-in the random phase approximation, 
+in the random phase approximation.
     
     **Transfer**:
       :math:`\sum_{ij\alpha\beta\sigma} T_{\alpha\beta}(r_{ij})\,c_{i\alpha\sigma}^{\dagger}c_{j\beta\sigma}^{\phantom{\dagger}}`
@@ -18,6 +18,8 @@ in the random phase approximation,
       :math:`\sum_{i\alpha} U_\alpha\,n_ {i\alpha\uparrow} n_{i\alpha\downarrow}, \quad n_{i\alpha\sigma}=c_{i\alpha\sigma}^{\dagger}c_{i\alpha\sigma}^{\phantom{\dagger}}`
     **CoulombInter**:
       :math:`\frac{1}{2}\sum_{ij\alpha\beta} V_{\alpha\beta}(r_{ij})\,n_{i\alpha} n_{j\beta}, \quad n_{i\alpha}=n_{i\alpha\uparrow}+n_{i\alpha\downarrow}`
+    **Coulomb**:
+      A combined form of CoulombIntra and CoulombInter (intended for RESPACK ``zvo_ur.dat``). The on-site same-orbital components (:math:`r=0` and :math:`\alpha=\beta`) are read as CoulombIntra and the rest as CoulombInter; this is equivalent to specifying CoulombIntra and CoulombInter separately.
     **Hund**:
       :math:`-\frac{1}{2}\sum_{ij\alpha\beta} J_{\alpha\beta}^{\rm Hund}(r_{ij}) \left( n_{i\alpha\uparrow} n_{j\beta\uparrow} + n_{i\alpha\downarrow} n_{j\beta\downarrow} \right)`
     **Ising**:
@@ -150,7 +152,8 @@ An example of the file is shown below.
 File format
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
--  Line 1: Header
+-  Line 1: Header. Any text is accepted, but in the Transfer file the token ``w90spin/1`` selects the
+   spin-resolved 9-column format described below.
 
 -  Line 2: ``[Norbit]``
 
@@ -190,8 +193,10 @@ Parameters
    Integer
 
    **Description :**
-   These parameters specify the multiplicity of cells (ordinary 1), 
-   with 15 points in a line.
+   These parameters specify the multiplicity (degeneracy) of the cells, usually 1,
+   with 15 points in a line. The coefficients of a cell are divided by its multiplicity, as in the
+   Wannier90 convention: the *i*-th value belongs to the *i*-th different translation
+   vector in the order of appearance in the file.
 
 -  ``[rx]``, ``[ry]``, ``[rz]``
 
