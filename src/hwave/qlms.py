@@ -14,13 +14,13 @@ import hwave.solver.uhfr as sol_uhfr
 import hwave.solver.uhfk as sol_uhfk
 import hwave.solver.rpa as sol_rpa
 import hwave.solver.flex as sol_flex
+from hwave import input_spec
 from requests.structures import CaseInsensitiveDict
 
 #: the keys read from the [mode] table itself (every other solver setting
 #: belongs in [mode.param]). [mode] is a plain TOML table, so these names
 #: are matched exactly.
-MODE_TABLE_KEYS = ("mode", "param", "calc_scheme", "calc_type",
-                   "enable_spin_orbital", "flag_fock")
+MODE_TABLE_KEYS = input_spec.key_names("mode")
 
 
 def check_mode_tables(info_mode):
