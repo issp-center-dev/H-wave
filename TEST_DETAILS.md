@@ -1,6 +1,9 @@
-# H-wave Test Details
+# Unit tests in `tests/unit`
 
-## 📋 Test List Table
+This is the list of the 58 tests in `tests/unit` only, a small part of the
+suite. The guide to all tests is [tests/README.md](tests/README.md).
+
+## List of the tests
 
 | Test File | Test Class | Test Method | Description | Category |
 |---|---|---|---|---|
@@ -62,79 +65,3 @@
 | | TestSolverUtilities | test_numpy_operations | NumPy operation verification | Utility |
 | | | test_complex_operations | Complex number operation verification | Utility |
 | | | test_eigenvalue_calculations | Eigenvalue calculation verification | Utility |
-
-## 📊 Category Statistics
-
-| Category | Test Count | Percentage |
-|---|---|---|
-| Error Handling | 15 | 25.9% |
-| Numerical Operations | 12 | 20.7% |
-| I/O Processing | 8 | 13.8% |
-| Main Function | 4 | 6.9% |
-| Parameter Validation | 3 | 5.2% |
-| Import | 4 | 6.9% |
-| File Processing | 4 | 6.9% |
-| DOS Basic | 4 | 6.9% |
-| Numerical Stability | 3 | 5.2% |
-| Integration | 2 | 3.4% |
-| Utility | 3 | 5.2% |
-
-## 🎯 Test Focus Areas
-
-### 1. Error Handling (25.9%)
-- Invalid input processing
-- Required parameter validation
-- File existence checking
-- Numerical calculation error handling
-
-### 2. Numerical Operations (20.7%)
-- Matrix operation precision
-- Complex number calculation accuracy
-- Eigenvalue calculation stability
-- DOS calculation numerical precision
-
-### 3. I/O Processing (13.8%)
-- File reading and writing
-- Parameter parsing
-- Data format conversion
-- Error handling
-
-## 🔍 Test Execution Patterns
-
-### Recommended Execution Order for Development
-1. **Basic Tests** → Infrastructure verification
-2. **I/O Processing Tests** → Data processing verification
-3. **Numerical Operation Tests** → Calculation precision verification
-4. **Main Function Tests** → Integration behavior verification
-5. **Error Handling Tests** → Robustness verification
-
-### CI/CD Execution
-```bash
-# Full test execution (recommended)
-python -m unittest tests.unit.test_basic tests.unit.test_dos tests.unit.test_qlms tests.unit.test_qlmsio tests.unit.test_solver -v
-
-# Category-based execution
-python -m unittest tests.unit.test_basic -v  # Basic functionality
-python -m unittest tests.unit.test_dos -v    # DOS calculations
-python -m unittest tests.unit.test_qlms -v   # QLMS functionality
-python -m unittest tests.unit.test_qlmsio -v # I/O processing
-python -m unittest tests.unit.test_solver -v # Solver functionality
-```
-
-## 📈 Test Quality Metrics
-
-### Coverage Metrics
-- **Functional Coverage**: 100% (all major functions)
-- **Error Case Coverage**: 95% (major error cases)
-- **Numerical Calculation Coverage**: 100% (all numerical operations)
-- **I/O Processing Coverage**: 100% (all file processing)
-
-### Test Quality
-- **Execution Time**: < 1 second (all 58 tests)
-- **Success Rate**: 100% (58/58)
-- **Stability**: High (appropriate use of mocks and stubs)
-- **Maintainability**: High (clear test structure)
-
----
-
-This detailed test list provides a clear overview of the H-wave project's test strategy and quality assurance.

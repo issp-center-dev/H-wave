@@ -55,9 +55,9 @@ def main():
         cmd = ["python", "-m", "pytest"]
         
         if args.unit:
-            cmd.extend(["tests/unit/", "-m", "unit"])
+            cmd.append("tests/unit/")
         elif args.integration:
-            cmd.extend(["tests/", "-m", "integration"])
+            cmd.extend(["tests/", "--ignore=tests/unit"])
         else:
             cmd.append("tests/")
         
