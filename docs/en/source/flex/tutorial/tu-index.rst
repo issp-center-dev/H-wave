@@ -993,7 +993,10 @@ throughput matters.
 A complete input for a single-band square lattice with an on-site ``U`` and a
 nearest-neighbour ``V`` (the interaction files follow the Wannier90-style
 format of the :ref:`interaction input <Ch:Config_rpa>`; ``coulombinter.dat``
-lists the four bonds ``(+-1, 0, 0)``, ``(0, +-1, 0)``):
+lists the four bonds ``(+-1, 0, 0)``, ``(0, +-1, 0)``). With hopping entries
+``-1.0`` it converges, for example, at ``U`` = 2 and ``V`` = 0.25 (19
+iterations); a strong coupling such as ``U`` = 4, ``V`` = 1 stops with
+``BondConditioningError``, near the instability:
 
 .. code-block:: toml
 
@@ -1458,7 +1461,9 @@ physical orbital indices; see :ref:`Ch:Config_rpa`). A complete input for
 one physical orbital on a square lattice with an on-site ``U``, a
 nearest-neighbour ``V`` (``coulombinter.dat`` lists the four bonds
 ``(+-1, 0, 0)``, ``(0, +-1, 0)``) and, optionally, a Zeeman field from an
-Extern file:
+Extern file. With hopping entries ``-1.0`` it converges, for example, at
+``U`` = 2 and ``V`` = 0.25 (17 iterations without a field); ``U`` = 4, ``V``
+= 1 stops with ``BondConditioningError``:
 
 .. code-block:: toml
 
@@ -3335,8 +3340,9 @@ outputs as ``bond_residency``.
 A single-band example (both entries)
 """"""""""""""""""""""""""""""""""""""
 
-On-site :math:`U = 4t` and nearest-neighbour :math:`V = t` on a 32x32
-lattice, ``Nmat`` 1024, solving both pairing channels in-process:
+On-site :math:`U = 2t` and nearest-neighbour :math:`V = t/4` on a 32x32
+square lattice (hopping entries ``-1.0``, i.e. :math:`t = 1`), ``Nmat``
+1024, solving both pairing channels in-process:
 
 .. code-block:: toml
 
@@ -3421,7 +3427,16 @@ only the post-processing entry is wanted), then a second input through
 
    $ hwave_sc input_sc.toml
 
-Both give the leading eigenvalue and gap to round-off on the uniform grid.
+Both give the leading eigenvalue and gap to round-off on the uniform grid:
+0.3160 for the singlet (0.0542 for the triplet). The FLEX run converges in 19
+iterations; it takes a few minutes and about 6 GB on 4 CPU cores. At
+:math:`U = 4t`, :math:`V = t` the same input stops in the first iteration
+with ``BondConditioningError``, because the bare bubble is past the spin
+instability.
+
+On a system without ``/proc/meminfo`` (macOS), install ``psutil`` or set
+``[eliashberg] bond_memory_cap_gb``: without either, 8 GiB of available
+memory is assumed, and this example is refused before the first iteration.
 
 .. note::
 
@@ -3450,7 +3465,8 @@ in-process entry is shown because it never writes the uniform-grid archive.
      longitudinal_bond_pairing = "singlet"
    [eliashberg]
      matsubara_basis = "ir"
-     ir_fit_tol = 0.1
+     ir_keep_static_chi = true
+     ir_fit_tol = 0.2
      solver_mode = "eigenvalue"
      num_eigenvalues = 4
 
@@ -3459,7 +3475,10 @@ fitting the uniform-grid bond vertex onto the IR basis; real uniform-FFT
 archives with the constant retained (``ir_keep_static_chi = true``)
 typically give a 0.1-0.2 residual, so the tighter value above is a
 reasonable check on a well-resolved run and may need loosening on a
-coarser ``Nmat``.
+coarser ``Nmat``. Keep ``ir_keep_static_chi = true`` here: without it the
+constant part of the vertex counts as misfit, and the single-band example
+above is refused even with the default ``ir_fit_tol`` (residual 1.1 in the
+post-processing entry; 0.11 with the key).
 
 .. note::
 
@@ -3488,7 +3507,8 @@ basis, however, a nonzero instantaneous vertex makes the two differ by
 :math:`O(\beta / N_{\rm mat})`: the uniform grid truncates the Matsubara
 sum of the frequency-flat term at a finite ``Nmat``, while the IR
 representation evaluates it analytically. Measured on the single-band
-:math:`U=4`, :math:`V=1`, 4x4 fixture at :math:`T=0.5`:
+:math:`U=4`, :math:`V=1`, 4x4 fixture at :math:`T=0.5`, half filling, with
+``ir_keep_static_chi = true``:
 
 .. list-table::
    :header-rows: 1
@@ -3498,11 +3518,11 @@ representation evaluates it analytically. Measured on the single-band
      - singlet, uniform vs. IR
      - triplet, uniform vs. IR
    * - 64
-     - 5.7 %
-     - 3.0 %
+     - 2.6 %
+     - 3.1 %
    * - 128
-     - 1.7 %
-     - 0.9 %
+     - 0.3 %
+     - 0.1 %
 
 The two converge to the same continuum limit as ``Nmat`` grows; for
 production use, check this shift at your own model's ``Nmat`` before
