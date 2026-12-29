@@ -8,12 +8,28 @@ the list with the sources.
 
 What the list says and does not say:
 
+* A program has several paths (static and dynamic, by bond, spin-orbital, ...),
+  and they do not check values alike. For one program an entry allows every
+  value that at least one path that reads the key accepts, so that a check
+  against the list refuses nothing that works. What a single path refuses stays
+  in that solver, and a comment here says so.
+* Some values are accepted by a solver although they are of the wrong type, or
+  are read as another value: numbers and booleans in quotes, any string where
+  its truth value is used, a word outside ``choices`` that selects some
+  branch. They are not in ``kind`` and ``choices``; a comment names them.
+* A floating-point number with an integral value (``4.0``) counts as an
+  integer for ``"int"``, although several solvers still refuse it
+  (IterationMax, Nsite, RndSeed, Nmat, the shapes, the shell limits of
+  ``[mode.param]``, matsubara_frequency and orbital_site). A list of integers follows the
+  same rule.
 * ``used_by`` names the programs whose run the key can change. A program that
   reads a key only to store it, or to warn that it has no effect, is not named.
 * An entry describes one key. Rules between keys ("exactly one of ``mu``,
   ``Ncond`` and ``filling``") are not expressed here; they are code.
 * ``hwave_tsweep`` is named for ``[continuation]`` only. It hands every other
-  table on to FLEX and hwave_sc.
+  table on to FLEX and hwave_sc. Before that it asks for CellShape, Nmat and
+  exactly one of filling and Ncond in ``[mode.param]``, the last three in
+  exactly this spelling; Nelec and mu do not count.
 * The defaults are documentation: each solver keeps its own.
 * ``[mode.param]``, ``[eliashberg]`` and ``[file.input.interaction]`` keys are
   matched in any case and the keys of the other tables exactly, with the
@@ -46,17 +62,17 @@ PROGRAMS = SOLVER_MODES + ("hwave_sc", "hwave_dos", "hwave_tsweep")
 KINDS = ("bool", "int", "float", "str", "path", "int_list", "float_list", "table")
 
 #: The fields of :class:`KeySpec` that may differ between programs.
-_PER_PROGRAM = ("choices", "minimum", "maximum", "open_minimum",
-                "open_maximum", "default")
+_PER_PROGRAM = ("kind", "choices", "minimum", "maximum", "open_minimum",
+                "open_maximum", "default", "any_case")
 
 
 @dataclass(frozen=True)
 class KeySpec:
     """One key of an input table.
 
-    ``choices``, the bounds and ``default`` are either one value for all
-    programs or a mapping from every program in ``used_by`` to its value;
-    :meth:`for_program` picks one.
+    ``kind``, ``choices``, the bounds, ``default`` and ``any_case`` are either
+    one value for all programs or a mapping from every program in ``used_by``
+    to its value; :meth:`for_program` picks one.
     """
     #: canonical spelling
     name: str
@@ -65,7 +81,7 @@ class KeySpec:
     #: names from :data:`PROGRAMS`
     used_by: FrozenSet[str]
     #: from :data:`KINDS`, e.g. ``"int"`` or ``"int|str"``
-    kind: str
+    kind: Union[str, Mapping]
     #: one English sentence
     doc: str
     #: the accepted strings; empty when any string (or none) is accepted
@@ -81,16 +97,18 @@ class KeySpec:
     unit: str = ""
     #: the key this one is another name of
     alias_of: Optional[str] = None
-    #: every program accepts ``choices`` in any case
-    any_case: bool = False
+    #: at least one path accepts ``choices`` in any case
+    any_case: Union[bool, Mapping] = False
 
     def __post_init__(self):
         if not self.used_by or not self.used_by <= set(PROGRAMS):
             raise ValueError("[{}] {}: unknown program in {}".format(
                 self.table, self.name, sorted(self.used_by)))
-        if not set(self.kind.split("|")) <= set(KINDS):
-            raise ValueError("[{}] {}: unknown kind {!r}".format(
-                self.table, self.name, self.kind))
+        kinds = self.kind.values() if isinstance(self.kind, Mapping) else (self.kind,)
+        for kind in kinds:
+            if not set(kind.split("|")) <= set(KINDS):
+                raise ValueError("[{}] {}: unknown kind {!r}".format(
+                    self.table, self.name, kind))
         for field in _PER_PROGRAM:
             value = getattr(self, field)
             if isinstance(value, Mapping):
@@ -158,21 +176,30 @@ _MODE = (
 )
 
 # ---------------------------------------------------------- [mode.param]
-# Booleans: gpu and gpu_required also accept 0/1 and words such as "true" and
-# "off", write_densified likewise; strict_hermite and
-# trustme_interaction_range use the truth value of whatever is given; the
-# others accept true and false only.
+# Booleans: gpu, gpu_required and write_densified also accept 0/1 and any
+# string (an unknown word is false), flex_sigma_hermitian_projection 0/1 and
+# words such as "true" and "off"; strict_hermite and trustme_interaction_range
+# use the truth value of whatever is given; the others accept true and false
+# only.
 # trustme_interaction_range = true turns the range checks of T, IterationMax,
-# Mix and EPS in UHFr and UHFk into warnings.
+# Mix and EPS in UHFr and UHFk into warnings, so that values outside the bounds
+# below are used.
+# hwave_tsweep: see the module docstring for CellShape, Nmat, filling, Ncond.
 _key = _table("mode.param")
 _PARAM = (
     _key("2Sz", _UHF, "int|str",
          "Twice the total Sz; \"free\", like no value, leaves Sz free.",
          choices=("free",)),
-    _key("CellShape", _KSPACE + _DOS, "int_list",
+    # UHFk and hwave_dos: a list of three; the others complete a shorter list
+    # with 1 (in RPA and FLEX both shapes must have the same length). RPA and
+    # FLEX, and in hwave_sc the dynamic spin-orbital solver by bond only, take a
+    # number as a list of one.
+    _key("CellShape", _KSPACE + _DOS,
+         _by((_UHFK + _DOS, "int_list"), (_PH + _SC, "int|int_list")),
          "The numbers of unit cells along the three directions.",
          minimum=1, default=REQUIRED),
-    # FLEX: a float below 1 is the threshold itself
+    # FLEX: a float below 1 is the threshold itself. UHFr and UHFk refuse a
+    # value so large that 10^(-EPS) is 0.
     _key("EPS", _UHF + _FLEX, "int|float",
          "The convergence threshold is 10^(-EPS).",
          minimum=_by((_UHF, 0), (_FLEX, None)), default=6),
@@ -185,8 +212,9 @@ _PARAM = (
          minimum=_by((_UHF, 0.0), (_FLEX, None)),
          maximum=_by((_UHF, 1.0), (_FLEX, None)),
          default=_by((_UHF, 0.5), (_FLEX, 0.2))),
-    # UHFr and UHFk treat 0 as "not given"
-    _key("Ncond", SOLVER_MODES, "int", "The number of electrons.",
+    # UHFr and UHFk treat 0 as "not given", and take a fractional number with
+    # T > 0 and without 2Sz only
+    _key("Ncond", SOLVER_MODES, "int|float", "The number of electrons.",
          minimum=_by((_UHF, 0), (_PH, None)),
          open_minimum=_by((_UHF, None), (_PH, 0))),
     _key("Ncond_round_mode", _UHF, "str",
@@ -194,23 +222,35 @@ _PARAM = (
          choices=("as-is", "round", "round-up", "round-down", "round-to-zero",
                   "round-off", "strict", "exact"),
          any_case=True, default="strict"),
-    _key("Nelec", SOLVER_MODES, "int", "The number of electrons.",
+    _key("Nelec", SOLVER_MODES, "int|float", "The number of electrons.",
          minimum=_by((_UHF, 0), (_PH, None)),
          open_minimum=_by((_UHF, None), (_PH, 0)), alias_of="Ncond"),
-    # an even number
+    # an even number; FLEX with matsubara_basis = "ir" needs enough frequencies
+    # for the fit
     _key("Nmat", _PH + _SC, "int", "The number of Matsubara frequencies.",
          minimum=2, default=1024),
     _key("Nsite", _UHFR, "int", "The number of sites.",
          minimum=1, default=REQUIRED),
+    # UHFk uses it for a random initial state only
     _key("RndSeed", _UHF, "int", "The seed of the random initial state.",
-         default=1234),
-    _key("SubShape", _KSPACE + _DOS, "int_list",
-         "The shape of the sublattice, CellShape by default.", minimum=1),
+         minimum=0, maximum=2**32 - 1, default=1234),
+    # It must divide CellShape. UHFk and hwave_dos: a list of three; RPA and
+    # FLEX: as many numbers as CellShape has in the input (three when SubShape
+    # is not given), and off-site by bond, flex_hartree_fock and the
+    # intermediate representation refuse a sublattice. hwave_sc has no
+    # sublattices, so that the default is refused unless CellShape is 1.
+    _key("SubShape", _KSPACE + _DOS,
+         _by((_UHFK + _SC + _DOS, "int_list"), (_PH, "int|int_list")),
+         "The shape of the sublattice, CellShape by default; hwave_sc accepts "
+         "[1, 1, 1] only.", minimum=1,
+         maximum=_by((_UHFK + _PH + _DOS, None), (_SC, 1))),
     _key("T", SOLVER_MODES + _SC, "float", "The temperature.",
          minimum=_by((_UHF, 0), (_PH + _SC, None)),
          open_minimum=_by((_UHF, None), (_PH + _SC, 0)),
          default=_by((_UHF, 0.0), (_PH + _SC, REQUIRED))),
-    _key("anderson_depth", _FLEX, "int",
+    # truncated to an integer; 0 and less act like 1; also a string holding an
+    # integer
+    _key("anderson_depth", _FLEX, "int|float",
          "The number of previous steps the Anderson mixing uses.", default=5),
     _key("coeff_extern", _PH + _SC, "float",
          "The factor of the external field read from Extern.", default=0.0),
@@ -220,13 +260,18 @@ _PARAM = (
     _key("ene_cutoff", SOLVER_MODES + _SC, "float",
          "The largest exponent used in the Fermi function.", default=100.0),
     # also a string holding an integer; 0 is serial like 1, and -k means all
-    # but k-1 of the cores
+    # but k-1 of the cores, with k not larger than their number
     _key("fft_workers", _PH + _SC, "int",
          "The number of threads of the Fourier transforms; -1 means all cores.",
          default=1),
+    # UHFr and UHFk: 0 with T = 0 only. The dynamic solvers of hwave_sc do not
+    # use the value when the chemical potential comes from the archive.
     _key("filling", SOLVER_MODES + _SC, "float",
          "The number of electrons divided by the number of states.",
-         minimum=0.0, maximum=1.0),
+         minimum=_by((_UHF, 0.0), (_PH + _SC, None)),
+         maximum=_by((_UHF, 1.0), (_PH + _SC, None)),
+         open_minimum=_by((_UHF, None), (_PH + _SC, 0.0)),
+         open_maximum=_by((_UHF, None), (_PH + _SC, 1.0))),
     _key("flex_guard_policy", _FLEX, "str",
          "What happens when a consistency check of the off-site calculation fails.",
          choices=("refuse", "warn"), any_case=True, default="refuse"),
@@ -286,16 +331,20 @@ _PARAM = (
          default=False),
     _key("longitudinal_bond_max_shells", _PH, "int",
          "The largest number of neighbour shells, no limit by default.", minimum=1),
-    # spin-orbital FLEX: 0 removes the limit, and without a value it is 0.8
-    # times the available memory
+    # FLEX: 0 is accepted in spin-orbital calculations only
     _key("longitudinal_bond_memory_cap_gb", _PH, "float",
-         "The memory limit of the bond matrices.",
-         open_minimum=0, default=8.0, unit="GiB"),
+         "The memory limit of the bond matrices, 8 by default; in spin-orbital "
+         "FLEX 0.8 times the available memory by default, and 0 removes it.",
+         minimum=_by((_RPA, None), (_FLEX, 0)),
+         open_minimum=_by((_RPA, 0), (_FLEX, None)),
+         default=_by((_RPA, 8.0), (_FLEX, None)), unit="GiB"),
     _key("longitudinal_bond_output_full", _FLEX, "bool",
          "Whether the bond susceptibilities are written.", default=False),
     _key("longitudinal_bond_output_layout", _FLEX, "str",
          "Whether the bond susceptibilities go into the archive or into files "
-         "next to it.", choices=("npz", "sidecar"), any_case=True, default="npz"),
+         "next to it; the archive by default, except for large arrays of "
+         "spin-orbital calculations.",
+         choices=("npz", "sidecar"), any_case=True),
     _key("longitudinal_bond_pairing", _FLEX, "str",
          "The pairing channels solved at the end of the run.",
          choices=("none", "singlet", "triplet", "both"), any_case=True,
@@ -325,6 +374,8 @@ _PARAM = (
     _key("so_bond_layout", _FLEX, "str",
          "The layout of the bond matrices of spin-orbital calculations.",
          choices=("auto", "dense"), any_case=True, default="auto"),
+    # hwave_sc refuses false in spin-orbital calculations, the only ones that
+    # use the key
     _key("spinful_vertex_exchange", _PH + _SC, "bool",
          "Whether the exchange part of the interaction is included in "
          "spin-orbital calculations.", default=True),
@@ -334,6 +385,8 @@ _PARAM = (
     _key("transverse_bond_channels", _RPA, "bool",
          "Whether off-site interactions enter the transverse channel by bond.",
          default=False),
+    # 0 is in range but never works: transverse_bond_channels needs an off-site
+    # interaction
     _key("transverse_bond_max_shells", _RPA, "int",
          "The largest number of neighbour shells, no limit by default.", minimum=0),
     _key("transverse_bond_memory_cap_gb", _RPA, "float",
@@ -349,13 +402,21 @@ _PARAM = (
 
 # --------------------------------------------------------- [eliashberg]
 # FLEX reads the keys it is named for when longitudinal_bond_pairing is set.
-# hwave_sc has several solvers (static, dynamic, by bond, spin-orbital). They
-# do not check values alike; an entry gives the bounds that hold in all of
-# them, and a comment what single ones do. The choices of solver_mode,
-# eigenvalue_method and pairing_type are matched in any case by FLEX and by
-# the dynamic bond solver only.
-# Booleans: accept_up_block_only, g2_tail and the ones named bond_* accept
-# true and false only.
+# hwave_sc has several solvers (static, dynamic, by bond, spin-orbital), which
+# do not check values alike.
+# The choices of solver_mode, eigenvalue_method and pairing_type are matched
+# in any case by FLEX and by the dynamic bond solver only. Elsewhere hwave_sc
+# refuses another spelling, except that the spin-free solvers take an unknown
+# solver_mode without a message. hwave_tsweep needs "eigenvalue" or "both".
+# Booleans: accept_up_block_only accepts true and false only. The ones named
+# bond_* and, in FLEX and the dynamic bond solver, ir_keep_static_chi also
+# accept the words true/yes/on/1 and false/no/off/0 in quotes; g2_tail and
+# ir_keep_static_chi elsewhere accept these and the numbers 0/1; gpu,
+# gpu_required, zero_chi_c and zero_chi_s accept 0/1 and any string (an unknown
+# word is false), but the dynamic solvers by bond and spin-orbital refuse
+# zero_chi_c and zero_chi_s with any value but false.
+# FLEX runs its pairing step after the self-consistency: a wrong init_gap,
+# spectral_shift or sigma_shift costs the pairing results but not the run.
 _key = _table("eliashberg")
 _BOTH = _FLEX + _SC
 _ELIASHBERG = (
@@ -377,12 +438,13 @@ _ELIASHBERG = (
          "non-interacting one by default."),
     _key("bond_max_shells", _SC, "int",
          "The largest number of neighbour shells, no limit by default.", minimum=0),
-    # static: 8 when absent, and 0 is refused; dynamic: 0.8 times the
-    # available memory when absent; spin-orbital: 0 removes the limit
+    # hwave_sc: 0 is accepted in spin-orbital calculations only
     _key("bond_memory_cap_gb", _BOTH, "float",
-         "The memory limit of the bond matrices, 8 in static calculations and "
-         "0.8 times the available memory in dynamic ones by default.",
-         minimum=0, unit="GiB"),
+         "The memory limit of the bond matrices, 8 in spin-free static "
+         "calculations and 0.8 times the available memory otherwise by default; in "
+         "spin-orbital calculations 0 removes it.",
+         minimum=_by((_FLEX, None), (_SC, 0)),
+         open_minimum=_by((_FLEX, 0), (_SC, None)), unit="GiB"),
     _key("bond_precondition_atol", _SC, "float",
          "The absolute tolerance of the consistency check of the bond kernel.",
          minimum=0, default=1.0e-8),
@@ -392,8 +454,13 @@ _ELIASHBERG = (
     _key("bond_precondition_rtol", _SC, "float",
          "The relative tolerance of the consistency check of the bond kernel.",
          minimum=0, default=1.0e-8),
-    _key("chi0q_mode", _SC, "str", "Where the susceptibility comes from.",
-         choices=("calc", "load", "flex"), default="load"),
+    # The static solver by bond does not read it, except that it refuses
+    # "flex". The static on-site solver takes another string like "load".
+    _key("chi0q_mode", _SC, "str",
+         "Where the susceptibility comes from: \"load\" by default in static "
+         "calculations; dynamic ones need \"flex\", spin-orbital ones also "
+         "accept \"calc\".",
+         choices=("calc", "load", "flex")),
     # another string is not refused; it means "reduced"
     _key("chi0q_tensor", _SC, "str",
          "The index structure of the susceptibility matrices.",
@@ -404,8 +471,10 @@ _ELIASHBERG = (
     # spin-orbital calculations accept "arnoldi" only
     _key("eigenvalue_method", _BOTH, "str", "The eigenvalue solver.",
          choices=("arnoldi", "shift-invert-bicgstab", "shift-invert-gmres",
-                  "shift-invert-lgmres"), default="arnoldi"),
-    # hwave_sc: read by the dynamic solvers
+                  "shift-invert-lgmres"), any_case=True, default="arnoldi"),
+    # hwave_sc: read by the dynamic solvers, except the spin-orbital one by
+    # bond. The on-site ones also accept 0 (serial like 1) and a string holding
+    # an integer; FLEX and the dynamic bond solver refuse both.
     _key("fft_workers", _BOTH, "int",
          "The number of threads of the Fourier transforms; -1 means all cores.",
          default=1),
@@ -446,6 +515,8 @@ _ELIASHBERG = (
     _key("ir_keep_static_chi", _BOTH, "bool",
          "Whether the static susceptibility is kept apart from the fit to the "
          "intermediate representation.", default=False),
+    # The bounds of ir_tol and ir_wmax are checked with matsubara_basis = "ir";
+    # the spin-orbital solver by bond has no such basis.
     _key("ir_tol", _BOTH, "float",
          "The accuracy of the intermediate-representation basis.",
          open_minimum=0, open_maximum=1, default=1.0e-8),
@@ -455,20 +526,26 @@ _ELIASHBERG = (
     _key("matsubara_basis", _BOTH, "str",
          "The representation of the Matsubara frequencies.",
          choices=("uniform", "ir"), any_case=True, default="uniform"),
+    # hwave_sc: the solvers by bond refuse numbers below 1, except max_iter in
+    # the dynamic spin-orbital one; the same holds for num_eigenvalues
     _key("max_iter", _BOTH, "int",
          "The largest number of steps of the power iteration.",
          minimum=_by((_FLEX, 1), (_SC, None)), default=1000),
+    # read by the on-site dynamic solvers
     _key("mem_limit_gb", _SC, "float",
          "The memory limit of the dynamic calculation, 0.8 times the available "
-         "memory by default; 0 removes it.", unit="GiB"),
+         "memory by default; 0 removes it.", minimum=0, unit="GiB"),
     _key("num_eigenvalues", _BOTH, "int", "The number of eigenvalues.",
          minimum=_by((_FLEX, 1), (_SC, None)), default=10),
     _key("output_eigenvalue", _SC, "path", "The output file of the eigenvalues.",
          default="eigenvalue.dat"),
     _key("output_gap", _SC, "path", "The output file of the gap function.",
          default="gap.dat"),
+    # refused in spin-orbital calculations
     _key("pairing_type", _SC, "str", "The spin symmetry of the pair.",
-         choices=("singlet", "triplet"), default="singlet"),
+         choices=("singlet", "triplet"), any_case=True, default="singlet"),
+    # hwave_sc: read by the dynamic bond solver, refused by the dynamic
+    # spin-orbital ones
     _key("parity_leakage_tol", _BOTH, "float",
          "The largest part of the wrong parity accepted in a gap function, 1e-8 "
          "on uniform frequencies and 2e-2 in the intermediate representation by "
@@ -482,7 +559,9 @@ _ELIASHBERG = (
          choices=("auto", "dense"), any_case=True, default="auto"),
     _key("solver_mode", _BOTH, "str",
          "Whether the power iteration, the eigenvalue solver or both are run.",
-         choices=("iteration", "eigenvalue", "both"), default="eigenvalue"),
+         choices=("iteration", "eigenvalue", "both"), any_case=True,
+         default="eigenvalue"),
+    # "none" is accepted in any case, "auto" in this spelling only
     _key("spectral_shift", _BOTH, "float|str",
          "A shift that makes the largest eigenvalue dominant; by default "
          "\"auto\" for the power iteration and none for the eigenvalue solver.",
@@ -537,10 +616,14 @@ _key = _table("file.input.interaction")
 _INTERACTION = (
     # the reader of UHFr knows this name, but hwave refuses it for UHFr
     _key("path_to_input", _KSPACE + _DOS, "path",
-         "The directory of the files named in this table.", default=""),
+         "The directory of the files named in this table.",
+         default=_by((_KSPACE, ""), (_DOS, REQUIRED))),
     _key("Geometry", _KSPACE + _DOS, "path",
          "The lattice vectors and the orbital positions.", default=REQUIRED),
-    _key("Transfer", _KSPACE, "path", "The one-body terms."),
+    # RPA and FLEX need it unless trans_mod is given
+    _key("Transfer", _KSPACE, "path",
+         "The one-body terms; RPA and FLEX can take them from trans_mod instead.",
+         default=_by((_UHFK + _SC, REQUIRED), (_PH, None))),
     _key("Trans", _UHFR, "path", "The one-body terms."),
     _key("Coulomb", _KSPACE, "path",
          "The on-site and off-site density-density interactions in one file."),
@@ -618,10 +701,13 @@ _FILE_OUTPUT = (
 # The other programs store these values without using them.
 _key = _table("log")
 _LOG = (
-    _key("print_level", _UHF, "int",
+    # negative and fractional numbers are accepted. print_step = 0 fails in UHFr,
+    # and in UHFk unless print_level is 0.
+    _key("print_level", _UHF, "int|float",
          "Whether the iteration steps are reported; 0 suppresses them.",
          default=1),
-    _key("print_step", _UHF, "int", "The interval of the reported steps.", default=1),
+    _key("print_step", _UHF, "int|float",
+         "The interval of the reported steps.", default=1),
     _key("print_check", _UHF, "path", "A file with the residual of every step."),
 )
 
@@ -633,7 +719,8 @@ _CONTINUATION = (
          "The temperatures in the order of the sweep."),
     _key("T_start", _SWEEP, "float", "The first temperature without temperatures."),
     _key("T_stop", _SWEEP, "float", "The last temperature without temperatures."),
-    _key("num", _SWEEP, "int",
+    # truncated to an integer; also a string holding an integer
+    _key("num", _SWEEP, "int|float",
          "The number of temperatures without temperatures.", minimum=1),
     _key("spacing", _SWEEP, "str", "The spacing between T_start and T_stop.",
          choices=("linear", "log"), default="linear"),

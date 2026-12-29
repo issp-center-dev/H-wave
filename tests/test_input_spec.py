@@ -435,8 +435,9 @@ class TestDefaults(unittest.TestCase):
         # the default depends on the kind of calculation
         ("eliashberg", "bond_memory_cap_gb", "hwave_sc", 8.0),
         ("eliashberg", "init_gap", "hwave_sc", "random"),
-        # spin-orbital FLEX tells an absent key from the default
-        ("mode.param", "longitudinal_bond_memory_cap_gb", "FLEX", None),
+        ("eliashberg", "chi0q_mode", "hwave_sc", "load"),
+        ("mode.param", "longitudinal_bond_memory_cap_gb", "FLEX", 8.0),
+        ("mode.param", "longitudinal_bond_output_layout", "FLEX", "npz"),
         # fallbacks of functions that run after the key was required
         ("mode.param", "CellShape", "hwave_sc", (1, 1, 1)),
         ("file.output", "path_to_output", "hwave_sc", "output"),
@@ -514,6 +515,10 @@ class TestDefaults(unittest.TestCase):
         """What the parser of the FLEX keys returns for an empty table."""
         from hwave.solver.flex import FLEX
         parsed = FLEX._parse_flex_keys({"param": {}})
+        # the default of a spin-orbital calculation is another one
+        for name, value in (("longitudinal_bond_memory_cap_gb", 8.0),
+                            ("longitudinal_bond_output_layout", "npz")):
+            self.assertEqual(parsed.pop(name), value)
         for spec in input_spec.specs("mode.param", "FLEX"):
             if spec.name in parsed and spec.name != "so_bond_layout":
                 self.assertEqual(spec.default, parsed[spec.name], spec.name)
