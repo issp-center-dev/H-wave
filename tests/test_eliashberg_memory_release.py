@@ -493,10 +493,11 @@ def test_ir_stage_formulas_pinned_by_hand():
                               + T(15) + mats + build + small)
     assert "refit" not in st and "seed" not in st
     # the output holds the default 10 listed eigenvectors twice (as returned
-    # and reordered)
+    # and reordered), and the matrix that expands the gap (n_F x c)
     kept = 2 * 10 * g(14)
+    expand = 16 * 14 * 1024
     assert st["output"] == (T(14) + T(14) + 2 * g(14) + 6 * g(1024)
-                            + kept + mats + small)
+                            + expand + kept + mats + small)
     assert st["vertex"] == 3 * T(15) + g(14) + mats + small
     nat = ed.dynamic_memory_stages(
         norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,
@@ -507,9 +508,10 @@ def test_ir_stage_formulas_pinned_by_hand():
     # its 3 x 16 c L_F pseudo-inverse buffers) or by the output before the
     # densified gap exists
     pair, build_F = 32 * 4096 * 14, 3 * 16 * 4096 * 14
+    expand = 16 * 14 * 4096
     # seeded: the pair is already built when the output runs
     assert nat["output"] == (T(14) + T(14) + 2 * g(14) + 6 * g(4096)
-                             + kept + pair + small)
+                             + expand + kept + pair + small)
     assert nat["seed"] == (T(15) + T(14) + g(14) + int(2.25 * g(4096))
                            + pair + build_F + small)
     assert nat["vertex"] == 3 * T(15) + g(14) + small
@@ -532,7 +534,7 @@ def test_ir_stage_formulas_pinned_by_hand():
     assert unseeded["transform"] == 2 * T(15) + T(14) + 3 * T(14) + g(14) + small
     assert unseeded["eigen solve"] == T(14) + T(14) + g(14) * (1 + E) + small
     assert unseeded["output"] == (T(14) + T(14) + 2 * g(14)
-                                  + max(6 * g(4096), build_F) + kept + pair
+                                  + max(6 * g(4096) + expand, build_F) + kept + pair
                                   + small)
     assert ed.estimate_memory_bytes(
         norb, Nk, 18, raw_nd=4, ir_nodes=(15, 14, 14), config_nmat=4096,

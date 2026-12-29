@@ -361,7 +361,7 @@ class TestPyproject(unittest.TestCase):
                     self.assertIn("pandas", proc.stderr)
                     self.assertEqual(proc.stdout, "")
             # extras that are not named are not checked (ir made "^2.0" here)
-            sparse = 'sparse-ir = {version = ">=2.0", optional = true}'
+            sparse = 'sparse-ir = {version = ">=2.1.5", optional = true}'
             self.assertIn(sparse, text)
             path = Path(tmp) / "unnamed.toml"
             path.write_text(text.replace(sparse, 'sparse-ir = {version = "^2.0", optional = true}'))

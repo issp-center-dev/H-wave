@@ -2372,7 +2372,8 @@ tensors on the IR nodes only. Two stages scale with the configured ``Nmat``
 ``seed_eigenvector`` (``seed``, :math:`2.25\, T_2(N_c)`) and the densified
 output gap with its gauge-fixed copy and four sector reflections
 (``output``, :math:`6\, T_2(N_c)`). The ``output`` stage also counts the
-:math:`k` eigenvectors on the IR nodes twice, as returned and as reordered
+matrix from the :math:`n_F` fermionic nodes to the output grid
+(:math:`16\, N_c\, n_F` bytes) and the :math:`k` eigenvectors on the IR nodes twice, as returned and as reordered
 (none for the power iteration). The IR axes also keep the fit and
 evaluation matrices of the uniform grid for the rest of the solve, complex
 and of size :math:`N_c \times L`: with uniform archives the bosonic pairs
@@ -2459,7 +2460,7 @@ IR-basis (sparse-ir) compression of the Matsubara axis
 representation (IR) basis -- typically 50-100 nodes, improving with lower
 temperature. Requires the optional
 `sparse-ir <https://sparse-ir.readthedocs.io>`_ package
-(``pip install sparse-ir``). The kernel, the eigen-iteration, and the parity
+(``pip install -U "sparse-ir>=2.1.5" "pylibsparseir>=0.10"``). The kernel, the eigen-iteration, and the parity
 filtering all run on the sparse nodes, cutting the frequency-axis memory and
 compute by ``Nmat/L`` (20-40x). Note that ``Nmat`` keeps its role: the
 preceding FLEX run still produces (and must converge on) the uniform
@@ -2575,6 +2576,34 @@ re-run FLEX with ``write_densified = true``.
    commute with parity" warning (its projection was off) or if its gap
    function is used, in particular triplet runs; eigenvalues of
    parity-projected singlet runs are unchanged.
+
+.. warning::
+
+   **Changed in this version.** With ``matsubara_basis = "ir"``, the gap
+   function written on the ``Nmat`` grid (``gap_dynamic.npz``, and
+   ``gap.dat`` taken from it) is now right when the gap has a
+   frequency-independent part, as it does for a frequency-independent
+   attraction or, more weakly, for any instantaneous part of the vertex.
+   The IR basis cannot represent a constant, so earlier files are right at
+   the IR nodes only and oscillate between them with an error of the size of
+   the constant. Eigenvalues are not affected. Recompute an earlier IR run
+   if its gap function is used.
+
+   The values on the uniform grid are a regularized reconstruction from the
+   values at the nodes, which alone do not determine the constant uniquely.
+   Its error is of the order of ``ir_tol`` only when the spectrum of the
+   frequency-dependent part lies inside ``ir_wmax``. A warning is given when
+   the coefficients at the end of the basis still hold more than 1 % of the
+   gap (more than 30 times ``ir_tol`` if that is larger); the written values are then wrong by about that much. The usual
+   reason is the finite ``Nmat`` of the susceptibilities: increase ``Nmat`` of
+   the run that wrote them and of ``hwave_sc``. If that does not help, raise
+   ``ir_wmax``.
+
+   sparse-ir with a backend (pylibsparseir) older than 0.10 returns wrong basis functions at Matsubara
+   indices :math:`|n| \ge 40\,\beta\,\omega_{\max}`. A run that needs such
+   frequencies, i.e. a large ``Nmat`` at high temperature, now stops with a
+   message instead of using them. Upgrading sparse-ir alone may keep the old
+   backend, so upgrade both with the command above.
 
 .. _sc_dynamic_gpu_en:
 

@@ -193,3 +193,25 @@ def test_ir_compress_small_constant_still_dropped():
     arr = (1.0 / (iwn - 0.7))[None, :].astype(np.complex128)
     out = _ir_compress(arr, axF, nmat, "green", drop_constant=False)
     assert out.shape == (1, axF.n_freq)
+
+
+def test_compress_memory_stays_with_the_chunks():
+    """Beyond its result, the fit holds buffers of the size of a chunk, none of
+    the size of the input."""
+    import tracemalloc
+    from hwave.solver.eliashberg.dynamic import _ir_compress
+    from hwave.solver.ir_axis import IRAxis
+    from tests.isolated_trace import start_tracing
+    axB = IRAxis(beta=10.0, wmax=5.0, eps=1e-6, statistics="B")
+    nmat = 512
+    arr = np.ones((4000, nmat), dtype=np.complex128)
+    axB.uniform_matrices(nmat, with_constant=True)
+    chunk = 1 << 20
+    start_tracing()
+    try:
+        _ir_compress(arr, axB, nmat, "chiq_s", drop_constant=True,
+                     keep_constant=True, max_chunk_bytes=chunk)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 16 * 4000 * axB.n_freq + 6 * chunk

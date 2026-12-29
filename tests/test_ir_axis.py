@@ -253,3 +253,174 @@ def test_auto_wmax_param_hint_appears_in_message():
         auto_wmax(np.array([0.0, 0.0]), 0.0, 0.0, param_hint="[eliashberg] ir_wmax")
     with pytest.raises(ValueError, match=r"\[mode\.param\]"):
         auto_wmax(np.array([0.0, 0.0]), 0.0, 0.0, param_hint="[mode.param] ir_wmax")
+
+
+def _gap_like(freq_n, beta):
+    """A frequency-independent part plus two poles."""
+    iw = 1j * freq_n * np.pi / beta
+    return 0.7 + 1.3 / (iw - 0.9) - 0.4 / (iw + 2.1)
+
+
+def test_nodes_to_uniform_with_constant():
+    """A frequency-independent part is outside the span of the basis: the
+    plain expansion is right at the nodes only, this one everywhere."""
+    beta, nmat = 10.0, 512
+    ax = _axis("F", beta=beta)
+    n = 2 * np.arange(nmat) + 1 - nmat
+    nodes = np.stack([_gap_like(ax.freq_n, beta), np.ones(ax.n_freq)])
+    want = np.stack([_gap_like(n, beta), np.ones(nmat)])
+    got = ax.nodes_to_uniform_with_constant(nodes, nmat)
+    assert np.abs(got - want).max() < 1e-5
+    plain = ax.eval_to_uniform(ax.fit_from_freq(nodes), nmat)
+    assert np.abs(plain - want).max() > 1e-2
+    # reversal of the nodes is reversal of the grid
+    np.testing.assert_allclose(
+        ax.nodes_to_uniform_with_constant(nodes[:, ::-1], nmat), got[:, ::-1],
+        rtol=0, atol=1e-13)
+
+
+def _poles(freq_n, beta, energies, weights):
+    iw = 1j * np.asarray(freq_n) * np.pi / beta
+    return (weights[:, None] / (iw - energies[:, None])).sum(axis=0)
+
+
+@pytest.mark.parametrize("eps", [1e-4, 1e-8, 1e-12, 1e-14])
+@pytest.mark.parametrize("beta_wmax", [10.0, 100.0, 1000.0])
+def test_constant_and_retarded_part_between_the_nodes(beta_wmax, eps, caplog):
+    """A complex constant of any size with a retarded part that is even, odd
+    or neither in frequency, against the function itself. 1e-14 is the cutoff
+    of the pseudoinverse."""
+    from hwave.solver.ir_axis import IRAxis
+    beta = 20.0
+    ax = IRAxis(beta=beta, wmax=beta_wmax / beta, eps=eps, statistics="F")
+    nmat = max(256, 4 * int(beta_wmax))
+    grid = 2 * np.arange(nmat) + 1 - nmat
+    n = np.concatenate([ax.freq_n, grid])
+    rng = np.random.default_rng(7)
+    energies = rng.uniform(-0.95, 0.95, 6) * ax.wmax
+    weights = rng.normal(size=6) + 1j * rng.normal(size=6)
+    f, back = (_poles(sign * n, beta, energies, weights) for sign in (1, -1))
+    rows = []
+    for part in (f, f + back, f - back):
+        part = part / np.abs(part).max()
+        rows += [part + c for c in (0.0, 1e-3, 0.7 - 0.4j, 30j)]
+    rows = np.array(rows)
+    rows /= np.abs(rows).max(axis=1)[:, None]
+    nodes, want = rows[:, :ax.n_freq], rows[:, ax.n_freq:]
+    with caplog.at_level("WARNING", logger="qlms"):
+        got = ax.nodes_to_uniform_with_constant(nodes, nmat, label="test")
+    assert not caplog.records
+    assert np.abs(got - want).max() < 50 * eps + 1e-12
+    inside = np.abs(ax.freq_n) < nmat
+    at = (ax.freq_n[inside] + nmat - 1) // 2
+    assert np.abs(got[:, at] - nodes[:, inside]).max() < 1e-11
+    np.testing.assert_allclose(
+        ax.nodes_to_uniform_with_constant(nodes[:, ::-1], nmat), got[:, ::-1],
+        rtol=0, atol=1e-11)
+
+
+def test_undecayed_coefficients_are_reported(caplog):
+    """Weight beyond wmax: right at the nodes, wrong between them."""
+    from hwave.solver.ir_axis import IRAxis
+    beta, nmat = 20.0, 256
+    ax = IRAxis(beta=beta, wmax=2.0, eps=1e-8, statistics="F")
+    n = np.concatenate([ax.freq_n, 2 * np.arange(nmat) + 1 - nmat])
+    f = 0.7 + _poles(n, beta, np.array([8.0, -6.0]), np.array([1.0, 0.5]))
+    with caplog.at_level("WARNING", logger="qlms"):
+        got = ax.nodes_to_uniform_with_constant(f[:ax.n_freq], nmat)
+        assert not caplog.records               # only on request
+        ax.nodes_to_uniform_with_constant(f[:ax.n_freq], nmat, label="gap")
+    assert "gap: its IR coefficients have not decayed" in caplog.text
+    assert "Nmat" in caplog.text and "ir_wmax" in caplog.text
+    assert np.abs(got - f[ax.n_freq:]).max() > 1e-3 * np.abs(f).max()
+
+
+def test_small_undecayed_part_is_not_reported(caplog):
+    """Below 1 %, the size a finite Nmat leaves in ordinary runs, no warning."""
+    from hwave.solver.ir_axis import IRAxis
+    ax = IRAxis(beta=20.0, wmax=2.0, eps=1e-8, statistics="F")
+    f = 0.7 + _poles(ax.freq_n, 20.0, np.array([0.8]), np.array([1.0]))
+    jitter = np.where(np.arange(ax.n_freq) % 2, 1.0, -1.0) * np.abs(f).max()
+    for size, reported in ((1e-3, False), (0.3, True)):
+        caplog.clear()
+        with caplog.at_level("WARNING", logger="qlms"):
+            ax.nodes_to_uniform_with_constant(f + size * jitter, 64, label="gap")
+        assert bool(caplog.records) == reported, size
+
+
+@pytest.mark.parametrize("statistics", ["F", "B"])
+def test_uniform_grid_beyond_the_tail_start(statistics):
+    """pylibsparseir before 0.10.0 has wrong basis functions from
+    |n| = 40 beta wmax on: they are refused, never used."""
+    from hwave.solver.ir_axis import UHAT_TAIL_START
+    beta, wmax, nmat = 2.0, 3.0, 1024
+    ax = _axis(statistics, beta=beta, wmax=wmax)
+    start = UHAT_TAIL_START * beta * wmax
+    assert nmat > 4 * start
+    n = 2 * np.arange(nmat) - nmat + (statistics == "F")
+    iw = 1j * n * np.pi / beta
+    values = 1.0 / (iw - 0.9) - 0.4 / (iw + 2.1)
+    if not ax._uhat_tail_ok(start):
+        with pytest.raises(ValueError, match="pylibsparseir>=0.10"):
+            ax.fit_from_uniform(values, nmat)
+        return
+    back = ax.eval_to_uniform(ax.fit_from_uniform(values, nmat), nmat)
+    assert np.abs(back - values).max() < 1e-7
+
+
+@pytest.mark.parametrize("wrong", [(1, 2), (1,), (2,)])
+def test_wrong_tail_of_the_basis_functions_is_refused(wrong, monkeypatch):
+    """The refusal itself, whatever sparse-ir is installed. The faulty versions
+    are wrong from the tail start on for l % 4 = 1 and 2; one of the two is
+    enough."""
+    from hwave.solver.ir_axis import UHAT_TAIL_START
+    ax = _axis("F", beta=2.0, wmax=3.0)
+    real, start = ax._basis, UHAT_TAIL_START * ax.beta * ax.wmax
+
+    class Faulty:
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        def uhat(self, n):
+            n = np.asarray(n)
+            out = np.array(real.uhat(n))
+            for l0 in wrong:
+                out[l0::4] *= np.where(np.abs(n) >= start, 300.0, 1.0)
+            return out
+
+    monkeypatch.setattr(ax, "_basis", Faulty())
+    ax.uniform_matrices(200)                    # stays below the limit
+    for call in (lambda: ax.uniform_matrices(1024),
+                 lambda: ax.nodes_to_uniform_with_constant(
+                     np.ones(ax.n_freq), 1024),
+                 lambda: ax.eval_to_freq_points(np.ones(ax.L), np.array([999]))):
+        with pytest.raises(ValueError, match="lower Nmat, or raise ir_wmax"):
+            call()
+
+
+@pytest.mark.parametrize("statistics", ["F", "B"])
+@pytest.mark.parametrize("beta_wmax", [0.02, 0.05, 0.1, 1.0, 100.0])
+def test_tail_check_on_both_sides_of_the_start(statistics, beta_wmax):
+    """The two powers of 1/n are told apart, and a wrong one is noticed even
+    when the start is so small that both probed frequencies lie beyond it."""
+    from hwave.solver.ir_axis import IRAxis, UHAT_TAIL_START
+
+    odd = 1 if statistics == "F" else 0
+
+    class Basis:
+        def __init__(self, powers):
+            self.powers = np.array(powers)
+
+        def uhat(self, n):
+            return 1.0 / np.asarray(n, float) ** self.powers[:, None]
+
+    ax = object.__new__(IRAxis)
+    ax.statistics = statistics
+    start = UHAT_TAIL_START * beta_wmax
+    right = [2 - odd, 1 + odd, 2 - odd, 1 + odd]
+    for L in (1, 2, 3, 4):
+        ax.L, ax._basis = L, Basis(right[:L])
+        assert ax._uhat_tail_ok(start)
+        if L > 1:
+            ax._basis = Basis((right[1:] + right[:1])[:L])
+            assert not ax._uhat_tail_ok(start)

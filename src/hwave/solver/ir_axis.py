@@ -57,6 +57,23 @@ _logger = logging.getLogger(__name__)
 #: point the shipped tests rely on it has over four decades of margin.
 IR_FIT_RESIDUAL_MAX = 1e-11
 
+#: From ``|n| = UHAT_TAIL_START * beta * wmax`` on, sparse-ir evaluates the
+#: Fourier transforms ``uhat_l(i n pi / beta)`` by their high-frequency
+#: expansion. With its backend pylibsparseir before 0.10.0 half of the ``l``
+#: (1, 2, 5, 6, 9, ...) come out wrong there (the phase and the magnitude), which
+#: changed the fits on a uniform grid that reaches that far by up to 1e-3.
+UHAT_TAIL_START = 40.0
+
+#: ``nodes_to_uniform_with_constant`` warns when the last basis functions still
+#: hold this fraction of the values: the coefficients have not decayed, and the
+#: values are wrong by about as much. For a gap solved from susceptibilities of
+#: a uniform grid the fraction followed the distance from the uniform-grid
+#: eigenvectors within a factor of 2, at the nodes too, and fell with ``Nmat``
+#: (2e-2, 7e-3 and 2e-3 at 256, 1024 and 4096, beta = 4) but not with ``wmax``
+#: or ``eps``. The uniform-grid gap has an error of 1 / ``Nmat`` of its own, so
+#: smaller fractions are not reported.
+IR_EXPAND_TAIL_WARN = 1.0e-2
+
 #: Roundtrip-residual ceiling for the TALL uniform-grid / arbitrary-frequency
 #: fit designs (issue #183), a SEPARATE, looser bound from the square node
 #: matrices above. A coarse uniform grid legitimately samples the L basis
@@ -100,6 +117,19 @@ def _cond_str(mat):
     except (np.linalg.LinAlgError, ValueError, FloatingPointError):
         return "unavailable"
     return "{:.3e}".format(cond) if np.isfinite(cond) else "unavailable"
+
+
+def positive_number(value, name, below=np.inf):
+    """``value`` as a float with ``0 < value < below``; refused by ``name``."""
+    try:
+        number = np.nan if isinstance(value, (bool, np.bool_)) else float(value)
+    except (TypeError, ValueError, OverflowError):
+        number = np.nan
+    if not 0.0 < number < below:
+        raise ValueError("{} = {!r} must be a finite number larger than 0{}."
+                         .format(name, value, "" if below == np.inf
+                                 else " and smaller than {:g}".format(below)))
+    return number
 
 
 def auto_wmax(eigenvalues, mu, interaction_scale, *, factor=3.0,
@@ -244,7 +274,8 @@ class IRAxis:
         except ImportError:
             raise ImportError(
                 "matsubara_basis='ir' requires the optional 'sparse-ir' "
-                "package; install it with 'pip install sparse-ir' "
+                "package; install it with 'pip install -U "
+                "\"sparse-ir>=2.1.5\" \"pylibsparseir>=0.10\"' "
                 "(https://sparse-ir.readthedocs.io).")
         if statistics not in ("F", "B"):
             raise ValueError("statistics must be 'F' or 'B', got {!r}"
@@ -297,7 +328,7 @@ class IRAxis:
         # below inspects them. For the ordinary n_nodes > 1 case the reshape
         # is a no-op view, so the arithmetic is bit-for-bit what it was.
         eval_freq = np.asarray(
-            basis.uhat(self.freq_n)).reshape(self.L, self.n_freq).T   # (n_freq, L)
+            self._uhat(self.freq_n)).reshape(self.L, self.n_freq).T   # (n_freq, L)
         eval_tau = np.asarray(
             basis.u(self.tau)).reshape(self.L, self.n_tau).T          # (n_tau, L)
         pinv_freq = self._pinv_checked(eval_freq, "Matsubara")        # (L, n_freq)
@@ -701,10 +732,10 @@ class IRAxis:
         # sorts/deduplicates the sampling_points it was constructed with,
         # so `smpl.sampling_points` cannot be trusted for column order
         # (see tau_to_freq_points' docstring). `freq_n` (already unique
-        # and sorted by the caller) is used directly for `basis.uhat`
+        # and sorted by the caller) is used directly for `_uhat`
         # instead, on both backend versions.
         sparse_ir.MatsubaraSampling(self._basis, sampling_points=freq_n)
-        eval_mat = np.asarray(self._basis.uhat(freq_n))
+        eval_mat = np.asarray(self._uhat(freq_n))
         eval_mat = eval_mat.reshape(self.L, freq_n.size)   # (L, npts)
         composite = np.ascontiguousarray(
             self._m["fit_tau"] @ eval_mat)                 # (n_tau, npts)
@@ -761,7 +792,7 @@ class IRAxis:
         key = ("freqpts_eval", hash(freq_n.tobytes()))
         if key not in self._device_m:
             self._device_m[key] = np.ascontiguousarray(
-                self._basis.uhat(freq_n))               # (L, npts)
+                self._uhat(freq_n))                     # (L, npts)
         return self._apply_cached(coeffs, key)
 
     def _apply_cached(self, arr, key):
@@ -778,7 +809,7 @@ class IRAxis:
         key = ("freqpts", hash(freq_n.tobytes()))
         if key not in self._device_m:
             design = np.ascontiguousarray(
-                self._basis.uhat(freq_n).T)             # (npts, L)
+                self._uhat(freq_n).T)                   # (npts, L)
             # Guard the fit exactly as the uniform grid is (issue #183):
             # rank-deficient or ill-conditioned node sets now RAISE the
             # actionable, contextual error instead of a bare pinv that
@@ -786,6 +817,36 @@ class IRAxis:
             pinv = self._pinv_checked_fit(
                 design, "arbitrary-frequency", self.L)
             self._device_m[key] = np.ascontiguousarray(pinv.T)  # (npts, L)
+
+    # -- basis functions at Matsubara indices --------------------------------
+
+    def _uhat(self, freq_n):
+        """``basis.uhat(freq_n)``; refuses the high frequencies a faulty
+        sparse-ir returns wrongly (see :data:`UHAT_TAIL_START`)."""
+        start = UHAT_TAIL_START * self.beta * self.wmax
+        if np.max(np.abs(freq_n)) >= start and not self._uhat_tail_ok(start):
+            raise ValueError(
+                "IRAxis: the installed sparse-ir returns wrong basis functions "
+                "at Matsubara indices |n| >= {:.6g} (= {:g} * beta * wmax), and "
+                "|n| up to {} is needed. Upgrade it and its backend (pip "
+                "install -U \"sparse-ir>=2.1.5\" \"pylibsparseir>=0.10\"), or lower Nmat, or raise ir_wmax."
+                .format(start, UHAT_TAIL_START, int(np.max(np.abs(freq_n)))))
+        return self._basis.uhat(freq_n)
+
+    def _uhat_tail_ok(self, start):
+        """Whether ``uhat_1`` and ``uhat_2`` go on decaying past ``start``, one
+        as ``1/n`` and the other as ``1/n^2`` (which one depends on the
+        statistics). Across ``start`` a faulty sparse-ir is off by factors of
+        about 100; when ``start`` is so small that both frequencies lie beyond
+        it, one of the two powers is wrong."""
+        odd = 1 if self.statistics == "F" else 0
+        n = 2 * max(1, int(0.375 * start))
+        n1, n2 = n + odd, 2 * n + odd
+        values = np.abs(np.asarray(
+            self._basis.uhat(np.array([n1, n2]))).reshape(self.L, 2))[1:3]
+        ratio = values[:, 1] / values[:, 0]
+        power = np.array([1 + odd, 2 - odd])[:len(ratio)]
+        return bool(np.all(np.abs(ratio * (n2 / n1) ** power - 1.0) < 0.2))
 
     # -- uniform-grid (centered H-wave) interface ----------------------------
 
@@ -808,7 +869,7 @@ class IRAxis:
         be discarded."""
         key = ("uniform", int(nmat), bool(with_constant))
         if key not in self._device_m:
-            eval_u = self._basis.uhat(self._uniform_n(nmat)).T   # (nmat, L)
+            eval_u = self._uhat(self._uniform_n(nmat)).T   # (nmat, L)
             ev = np.ascontiguousarray(eval_u.T)                   # (L, nmat)
             design = eval_u
             ncol = self.L
@@ -824,6 +885,61 @@ class IRAxis:
             fit = np.ascontiguousarray(pinv.T)                    # (nmat, L[+1])
             self._device_m[key] = (fit, ev)
         return self._device_m[key]
+
+    def nodes_to_uniform_with_constant(self, arr, nmat, label=None):
+        """(..., n_freq) node values -> (..., nmat) centered-uniform values of
+        a function that may hold a frequency-independent part.
+
+        A constant is a delta(tau), outside the IR basis:
+        ``eval_to_uniform(fit_from_freq(arr))`` reproduces it on the nodes but
+        oscillates between them with an error of the size of the constant. Here
+        the node values are matched by ``sum_l s_l x_l u_l(i w) + x_0`` with the
+        smallest ``||x||``. The coefficients of a function with spectral support
+        inside ``wmax`` decay as the singular values ``s_l``, while mimicking a
+        constant by basis functions takes ``x_l ~ 1 / s_l``, so the smallest
+        solution puts the constant into ``x_0``.
+
+        This is a regularized reconstruction: there are L + 1 unknowns and
+        often only L nodes, so the node values alone do not determine the
+        constant, and they are matched whether or not the values between them
+        are right. For support inside ``wmax`` the error was 2 to 30 ``eps``
+        (``beta wmax`` = 10 to 1e4, ``eps`` = 1e-4 to 1e-14); for support
+        beyond it the coefficients do not decay, and the error can reach the
+        size of the function. With ``label`` such an array is reported by a
+        warning (:data:`IR_EXPAND_TAIL_WARN`). Host arrays only."""
+        key = ("uniform_const", int(nmat))
+        if key not in self._device_m:
+            weight = np.asarray(self._basis.s, dtype=float)
+            weight = weight / weight[0]
+            _, ev = self.uniform_matrices(nmat)
+            nodes = np.hstack([self._m["eval_freq"].T * weight,
+                               np.ones((self.n_freq, 1))])
+            pinv = np.linalg.pinv(nodes, rcond=1.0e-14)      # (L + 1, n_freq)
+            m = (pinv[:-1].T * weight) @ ev                  # (n_freq, nmat)
+            m += pinv[-1][:, None]
+            # the map commutes with n -> -n; exact after averaging
+            half = (int(nmat) + 1) // 2
+            mean = 0.5 * (m[:, :half] + m[::-1, ::-1][:, :half])
+            m[:, :half] = mean
+            m[::-1, ::-1][:, :half] = mean
+            # node values -> largest contribution of the last two functions
+            # (two: the parity of the function can remove one)
+            size = np.abs(nodes).max(axis=0)
+            self._device_m[key] = (m, pinv[-3:-1].T * size[-3:-1])
+        m, last = self._device_m[key]
+        arr = np.asarray(arr)
+        if label is not None:
+            scale = float(np.abs(arr).max())
+            tail = float(np.abs(arr @ last).max())
+            if tail > max(IR_EXPAND_TAIL_WARN, 30.0 * self.eps) * scale:
+                _logger.warning(
+                    "%s: its IR coefficients have not decayed at the end of the "
+                    "basis (%.1e of its largest value), so the written values "
+                    "may be wrong by about that much. Increase [mode.param] Nmat "
+                    "of the run that wrote the susceptibilities (and of this "
+                    "one); if that does not help, raise ir_wmax.",
+                    label, tail / scale)
+        return arr @ m
 
     def fit_from_uniform(self, arr, nmat):
         """(..., nmat) centered-uniform values -> (..., L) coefficients

@@ -415,6 +415,43 @@ def _outdict(path):
             "green": "green", "chiq_s": "chiq_s", "chiq_c": "chiq_c"}
 
 
+def test_uniform_grid_refused_before_the_loop(monkeypatch):
+    """A grid that is too coarse for the basis, or that the installed sparse-ir
+    cannot serve, fails before the SCF loop, not when the outputs are written;
+    IR-native outputs do not need it."""
+    from hwave.solver import ir_axis
+    import hwave.solver.flex as solver_flex
+    monkeypatch.setattr(ir_axis.IRAxis, "_uhat_tail_ok", lambda self, s: False)
+
+    class Reached(Exception):
+        pass
+
+    def stop(self, *args, **kwargs):
+        raise Reached
+    monkeypatch.setattr(solver_flex.FLEX, "_calc_green_ir", stop)
+    extra = {'matsubara_basis': 'ir', 'ir_wmax': 4.0}
+    with pytest.raises(ValueError, match="lower Nmat"):
+        _run(1024, extra)
+    with pytest.raises(Reached):
+        _run(1024, dict(extra, write_densified=False))
+    with pytest.raises(Reached):
+        _run(256, extra)
+    coarse = dict(extra, ir_wmax=400.0)
+    with pytest.raises(ValueError, match="uniform-grid design matrix"):
+        _run(16, coarse)
+    with pytest.raises(Reached):
+        _run(16, dict(coarse, write_densified=False))
+
+
+@pytest.mark.parametrize("key, value", [
+    ("ir_tol", 0.0), ("ir_tol", 1.0), ("ir_tol", True), ("ir_tol", "small"),
+    ("ir_wmax", 0), ("ir_wmax", -1.0), ("ir_wmax", float("inf")),
+    ("ir_wmax", True), ("ir_wmax", "auto")])
+def test_bad_ir_numbers_are_refused_by_name(key, value):
+    with pytest.raises(ValueError, match=r"\[mode.param\] " + key):
+        _make_solver(64, {'matsubara_basis': 'ir', key: value})
+
+
 def test_write_densified_false_requires_ir():
     with pytest.raises(ValueError, match="write_densified"):
         _make_solver(64, {'write_densified': False})

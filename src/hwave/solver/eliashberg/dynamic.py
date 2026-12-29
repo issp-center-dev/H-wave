@@ -48,12 +48,13 @@ def _ir_keep_static_requested(eli_param):
     """Whether ``[eliashberg] ir_keep_static_chi`` requests retaining the
     IR-compression static (frequency-independent) susceptibility component.
 
-    Like ``_gpu_requested``, delegates to ``backend.as_bool`` so a programmatic
-    dict config with a string ``"false"``/``"off"``/``"0"`` is not read as True
-    by plain ``bool("false")`` -- which would silently retain the static
-    component and change the numerical path. TOML booleans are unaffected.
+    It changes the numerical path, so an unrecognized value is refused
+    (``backend.strict_bool``) instead of being read as False. An empty string
+    is the default.
     """
-    return backend.as_bool(eli_param.get("ir_keep_static_chi", False))
+    value = eli_param.get("ir_keep_static_chi", False)
+    return value != "" and backend.strict_bool(
+        value, "[eliashberg] ir_keep_static_chi")
 
 
 # ---------------------------------------------------------------------------
@@ -241,7 +242,7 @@ def _foreign_channel_weight(vec, gap_shape, pairing_type, ir_axis=None,
     """
     gap = np.asarray(vec).reshape(gap_shape)
     if ir_axis is not None:
-        gap = ir_axis.eval_to_uniform(ir_axis.fit_from_freq(gap), nmat)
+        gap = ir_axis.nodes_to_uniform_with_constant(gap, nmat)
     if _is_parity_dynamic(gap, pairing_type):
         return None
     return gap_sector_weights(gap)["even_k_even_w" if pairing_type == "singlet"
@@ -409,7 +410,7 @@ def _reorder_eigenpairs_by_parity_dynamic(vals, vecs, gap_shape, pairing_type,
         if ir_axis is not None:
             # The sampled IR nodes are nonuniform. Classify on the same
             # grid as the archived gap_sector_weights, one state at a time.
-            gap = ir_axis.eval_to_uniform(ir_axis.fit_from_freq(gap), nmat)
+            gap = ir_axis.nodes_to_uniform_with_constant(gap, nmat)
         return _is_parity_dynamic(gap, pairing_type)
 
     match = np.array([matches(i) for i in range(len(vals))], dtype=bool)
@@ -966,6 +967,8 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
         # 3 x 16 c L_F for a fermionic pair (measured, tracemalloc).
         mat_B = 16 * c * (4 * LB + 1)
         mat_F = 32 * c * LF
+        # the densified gap's own matrix (nodes_to_uniform_with_constant)
+        mat_gap = 16 * c * nF
         build_F = 3 * 16 * c * LF
         build = max(int(4.5 * 16 * c * LB), build_F)
         if ir_file_nodes is None:       # uniform archives are fitted first
@@ -974,7 +977,7 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
                                   + T(nB) + mat_B + mat_F + build)
             resident = mat_B + mat_F    # from the fit on, to the end
             seed_mats = 0
-            out_extra = 6 * g(c)
+            out_extra = 6 * g(c) + mat_gap
             late = 0
         else:                           # stored nodes refit onto the run's
             fB, fF = (int(x) for x in ir_file_nodes)
@@ -991,7 +994,10 @@ def dynamic_memory_stages(norb, Nk, nmat, eli_param=None, raw_nd=None,
             # fermionic pair; the output builds it before the densified gap
             # exists, and a seeded run holds it from the seed on
             seed_mats = mat_F + build_F
-            out_extra = (6 * g(c) if seed else max(6 * g(c), build_F)) + mat_F
+            out_extra = 6 * g(c) + mat_gap
+            if not seed:
+                out_extra = max(out_extra, build_F)
+            out_extra += mat_F
             late = mat_F if seed else 0
         # the IR kernel runs on n_tau points: its workspace in n_F vectors
         W = int(np.ceil(_KERNEL_WORK_VECS * nt / max(nF, 1))) + 2
@@ -2201,14 +2207,15 @@ def _ir_auto_wmax(hr, inter_k, norb, beta, mu=None, filling=None):
 
 def _ir_axes_for_run(eli_param, beta, hr, inter_k, norb, mu=None, filling=None):
     """Build the fermionic/bosonic IR axes for a dynamic-Eliashberg run."""
-    from hwave.solver.ir_axis import IRAxis
-    eps = float(eli_param.get("ir_tol", 1.0e-8))
+    from hwave.solver.ir_axis import IRAxis, positive_number
+    eps = positive_number(eli_param.get("ir_tol", 1.0e-8),
+                          "[eliashberg] ir_tol", below=1.0)
     wmax = eli_param.get("ir_wmax")
     if wmax is None:
         wmax = _ir_auto_wmax(hr, inter_k, norb, beta, mu=mu, filling=filling)
         logger.info("IR: auto ir_wmax = %.6g (override with [eliashberg] "
                     "ir_wmax)", wmax)
-    wmax = float(wmax)
+    wmax = positive_number(wmax, "[eliashberg] ir_wmax")
     axF = IRAxis(beta=beta, wmax=wmax, eps=eps, statistics="F")
     axB = IRAxis(beta=beta, wmax=wmax, eps=eps, statistics="B")
     logger.info("IR: Lambda=%.3g eps=%.1e -> L_F=%d (nodes %d), L_B=%d "
@@ -2270,8 +2277,10 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
     fit_m, _ = ax.uniform_matrices(nmat, with_constant=drop_constant)
     resid = 0.0
     const_max = 0.0
+    scale = 0.0
     for s in range(0, lead.shape[0], rows):
         chunk = lead[s:s + rows]
+        scale = float(np.maximum(scale, np.abs(chunk).max()))
         sol = chunk @ fit_m
         if drop_constant:
             coeffs = sol[..., :ax.L]
@@ -2290,7 +2299,7 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
             resid = max(resid, float(
                 np.abs(ax.eval_to_uniform(coeffs, nmat) - chunk).max()))
             out[s:s + rows] = ax.eval_to_freq(coeffs)
-    scale = float(np.abs(lead).max()) or 1.0
+    scale = scale or 1.0
     logger.info("IR compress %-8s: nmat=%d -> nodes=%d (L=%d), max uniform "
                 "residual %.3e (rel %.3e)%s", label, nmat, ax.n_freq, ax.L,
                 resid, resid / scale,
@@ -2308,7 +2317,7 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
                 "an ill-conditioned fit on a static-dominated susceptibility, "
                 "and dropping the constant gives an unusable result (issue "
                 "#57). Lower [eliashberg] ir_wmax (Lambda = beta*wmax may be "
-                "far too large), increase [mode.param] Nmat in the FLEX run, or "
+                "far too large), increase the [mode.param] Nmat of the input, or "
                 "set [eliashberg] ir_keep_static_chi = true to retain the "
                 "static component.".format(label, const_max, scale))
         # Warn regardless of keep_constant/escape-hatch: a large constant is a
@@ -2320,15 +2329,16 @@ def _ir_compress(arr, ax, nmat, label, drop_constant=False,
                 "(%.3e) is unusually large (>5%% of the data scale %.3e). The "
                 "O(beta/Nmat) discretization constant should be small; a large "
                 "value may indicate an unexpected constant in the input data -- "
-                "check the FLEX output / increase [mode.param] Nmat in the FLEX "
-                "run.%s", label, const_max, scale,
+                "check the input / increase the [mode.param] Nmat it was "
+                "computed with.%s", label, const_max, scale,
                 " (retained via ir_keep_static_chi)"
                 if (keep_constant or return_constant) else "")
     if resid > 1.0e3 * ax.eps * scale:
         logger.warning(
-            "IR fit residual for %s is large (rel %.3e > 1e3*ir_tol); the "
-            "object may exceed the basis bandwidth -- raise ir_wmax or "
-            "tighten ir_tol.", label, resid / scale)
+            "IR fit residual for %s is large (rel %.3e > 1e3*ir_tol): the "
+            "input on the uniform grid carries the error of its finite Nmat "
+            "(increase [mode.param] Nmat), or it exceeds the basis bandwidth "
+            "(raise ir_wmax).", label, resid / scale)
     nodes = out.reshape(arr.shape[:-1] + (ax.n_freq,))
     if return_constant:
         return nodes, const_out.reshape(arr.shape[:-1])
@@ -3251,10 +3261,11 @@ def run_leading_eigenproblem(matvec, gap_shape, eli_param, pairing_type, *, phi0
         # Densify the node-resolved gap back to the run's uniform grid so
         # the output format/metadata is IDENTICAL to the uniform path (the
         # gauge was fixed on nodes; re-fix after densification so the pivot
-        # convention refers to the written array). The npz records the IR
-        # provenance (design Sec. 3.2).
-        gap_w = _fix_gauge(axF.eval_to_uniform(
-            axF.fit_from_freq(gap_w), nmat))
+        # convention refers to the written array). The bare vertex gives the
+        # gap a frequency-independent part, which needs its own term. The npz
+        # records the IR provenance (design Sec. 3.2).
+        gap_w = _fix_gauge(axF.nodes_to_uniform_with_constant(
+            gap_w, nmat, label="gap on the uniform grid"))
     sector_weights = gap_sector_weights(gap_w)
     channel_label = ("even_k_even_w" if pairing_type == "singlet"
                      else "odd_k_even_w")

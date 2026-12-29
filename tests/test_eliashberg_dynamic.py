@@ -1855,10 +1855,7 @@ def test_channel_weight_uses_output_grid_for_ir():
     from hwave.solver.eliashberg import dynamic as ed
 
     class Axis:
-        def fit_from_freq(self, gap):
-            return gap
-
-        def eval_to_uniform(self, gap, nmat):
+        def nodes_to_uniform_with_constant(self, gap, nmat, label=None):
             # Give the outer (odd) values more weight than the inner
             # (even) values on the output grid.
             assert nmat == 6
@@ -2034,10 +2031,7 @@ def test_ir_iteration_is_judged_on_the_output_grid(node_weight, accepted, monkey
         return 0.99 * lead * np.vdot(lead, x) + 0.01 * x
 
     class Axis:
-        def fit_from_freq(self, gap):
-            return gap
-
-        def eval_to_uniform(self, gap, nmat):
+        def nodes_to_uniform_with_constant(self, gap, nmat, label=None):
             # the output grid counts the outer nodes twice
             assert nmat == 6
             out = gap[..., [0, 0, 1, 2, 3, 3]]
