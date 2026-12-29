@@ -334,7 +334,8 @@
       - ``flex_bond_pairing_gap``\ と\ ``flex_bond_pairing_eigenvalue``\ : FLEX の
         実行中のボンドペアリングのアーカイブ\ ``eliashberg_bond_<eta>.npz``\ と
         固有値ファイル\ ``eigenvalue_bond_<eta>.dat``\ 。
-      - ``sc_so_bond_gap``\ : ``hwave_sc``\ の静的なスピン軌道のボンドのギャップ。
+      - ``sc_so_bond_gap``\ : ``hwave_sc``\ の静的なスピン軌道のボンドのギャップ
+        （動的なものは\ ``sc_gap_dynamic``\ として読みます）。
 
       これらのファイルは\ ``inventory``\ に一覧され、検出でキーに対応づけられることは
       ありません。入力ファイルから開いた計算では、その設定によって対応づけられます。

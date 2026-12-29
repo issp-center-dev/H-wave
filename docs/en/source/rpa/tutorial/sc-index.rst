@@ -2854,9 +2854,9 @@ each off-site row acts on the bond it was declared on.
    (the first four by name) where ``J_Exchange != J_Hund - 2 J_Ising`` (each row taken with its
    partner); the run is not refused and no number changes. The
    spin-orbital route (:ref:`sc_spin_orbital`) treats such couplings
-   exactly, for on-site interactions and, with ``bond_channels = true``
-   and ``frequency = "static"``, for off-site rows as well
-   (:ref:`sc_so_bond_static`). These
+   exactly, for on-site interactions and, with ``bond_channels = true``,
+   for off-site rows as well (:ref:`sc_so_bond_static`,
+   :ref:`sc_so_bond_dynamic`). These
    statements are pinned against an independent spin-orbital construction
    in ``tests/test_sc_bond_pairing_oracle.py``.
 
@@ -2983,11 +2983,10 @@ Interaction rows in spin-orbital mode (``enable_spin_orbital = true``)
      - accepted through their direct (Hartree-like) part only; an INFO line
        names the types (see :ref:`off-site rows in spin-orbital RPA <rpa_so_offsite>`)
      - refused
-     - static with ``bond_channels = true``: accepted; direct part and
-       exchange crossing, exactly, each on its bond
-       (:ref:`sc_so_bond_static`). Static without bond channels: refused;
-       the message names ``bond_channels = true``. Dynamic: refused; the
-       message asks to remove the off-site rows
+     - with ``bond_channels = true``: accepted, static and dynamic; direct
+       part and exchange crossing, exactly, each on its bond
+       (:ref:`sc_so_bond_static`, :ref:`sc_so_bond_dynamic`). Without bond
+       channels: refused; the message names ``bond_channels = true``
    * - imaginary part on ``CoulombInter``, ``Hund``, ``Ising``, ``Exchange``
        or ``PairLift``
      - refused
@@ -3000,12 +2999,12 @@ Interaction rows in spin-orbital mode (``enable_spin_orbital = true``)
 
 Spin-orbital FLEX accepts the bond-resolved channels
 (``longitudinal_bond_channels = true``, :ref:`flex_so_bond_tutorial`);
-``hwave_sc`` reads its ``green.npz`` through ``[eliashberg] bond_green`` on
-the static bond path (:ref:`sc_so_bond_green`); it does not read the bond
-archive (``longitudinal_bond.npz``) or the susceptibilities of that run.
-Spin-orbital
+the dynamic bond path of ``hwave_sc`` reads its bond archive
+(``longitudinal_bond.npz``) with ``chi0q_mode = "flex"``
+(:ref:`sc_so_bond_dynamic`), and both bond paths read its ``green.npz``
+through ``[eliashberg] bond_green`` (:ref:`sc_so_bond_green`). Spin-orbital
 ``hwave_sc`` accepts ``bond_channels = true`` with ``frequency = "static"``
-(:ref:`sc_so_bond_static`) and refuses it with ``frequency = "dynamic"``.
+(:ref:`sc_so_bond_static`) and ``"dynamic"`` (:ref:`sc_so_bond_dynamic`).
 
 
 Spin structure
@@ -3049,9 +3048,8 @@ full ``spinful`` form; see :ref:`flex_spin_orbital`).
   (``frequency = "dynamic"``), with a full spin-matrix gap function and the
   spinful (charge, longitudinal and transverse spin) susceptibility; see
   :ref:`sc_spin_orbital` and :ref:`sc_spin_orbital_dynamic` for the scope.
-  The static bond path (``bond_channels = true``) supports it
-  (:ref:`sc_so_bond_static`); the dynamic bond path rejects the
-  configuration up front. ``hwave_tsweep`` runs the static and the on-site
+  The bond paths (``bond_channels = true``) support it as well
+  (:ref:`sc_so_bond_static`, :ref:`sc_so_bond_dynamic`). ``hwave_tsweep`` runs the static and the on-site
   dynamic solver with ``warm_start = false`` (see :ref:`sc_tsweep`).
 
 Supporting a spin-polarized model in the singlet/triplet channels would
@@ -3090,13 +3088,13 @@ components of the gap mix as the model dictates.
    (3) Spin-orbital archives written before this version (fingerprint
        version 1 or none) must be regenerated (which command writes which
        file: see :ref:`sc_so_archive_checks`).
-   (4) Off-site rows (:math:`\mathbf{R} \neq 0`) are accepted by the static
-       ``hwave_sc`` with ``[eliashberg] bond_channels = true``
-       (:ref:`sc_so_bond_static`); earlier versions refused ``bond_channels
+   (4) Off-site rows (:math:`\mathbf{R} \neq 0`) are accepted by
+       ``hwave_sc`` with ``[eliashberg] bond_channels = true``, static
+       (:ref:`sc_so_bond_static`) and dynamic
+       (:ref:`sc_so_bond_dynamic`); earlier versions refused ``bond_channels
        = true`` and every off-site row in spin-orbital mode. Without bond
        channels an off-site row is still refused, and the message now
-       names ``bond_channels = true``. The dynamic solver refuses both as
-       before.
+       names ``bond_channels = true``.
 
    To reproduce an earlier result, remove the affected rows or imaginary
    parts, or run the non-spin-orbital solver.
@@ -3117,8 +3115,8 @@ Scope
   (:math:`\mathbf{R} \neq 0`) need the bond-resolved channels below and are
   refused otherwise (see *Refused combinations*);
 - ``bond_channels = false`` (the default) for the on-site path described in
-  this section, or, with ``frequency = "static"``, ``bond_channels = true``
-  for the bond-resolved path of :ref:`sc_so_bond_static`, which also takes
+  this section, or ``bond_channels = true`` for the bond-resolved paths of
+  :ref:`sc_so_bond_static` and :ref:`sc_so_bond_dynamic`, which also take
   the off-site rows;
 - ``chi0q_mode = "calc"`` (the spinful :math:`\chi_0` is computed
   internally), ``"load"`` (the general four-index chi0q written by a
@@ -3471,7 +3469,8 @@ does not compare ``flex_hf_double_counting`` with anything in its own input:
 after changing the key, rerun FLEX before ``hwave_sc``.
 
 The gap archive of a bond-resolved run (``producer_stage =
-"sc_so_bond_static"``, :ref:`sc_so_bond_static`) records ``fp_capability =
+"sc_so_bond_static"``, :ref:`sc_so_bond_static`, or
+``"sc_so_bond_dynamic"``, :ref:`sc_so_bond_dynamic`) records ``fp_capability =
 "so_bond"`` and, as ``fp_resolved_topology``, the digest of its resolved
 bond channels, and adds the members ``delta_r``, ``reverse``,
 ``slot_convention`` and ``max_shells`` (``-1`` without a
@@ -3479,8 +3478,7 @@ bond channels, and adds the members ``delta_r``, ``reverse``,
 ``"sz_packed"``).
 
 In ``chi0q_mode = "load"`` and ``"flex"``, and with ``bond_green`` on the
-bond path, the spin-orbital ``hwave_sc``
-checks each archive it reads against its own input, before any large array
+bond paths, the spin-orbital ``hwave_sc`` checks each archive it reads against its own input, before any large array
 is read. The ``prov_*`` copies only word the difference in a message: no
 digest is recomputed from them. The stored digests are compared with the
 digests of **this run's own** Transfer, Extern and interaction input.
@@ -3573,7 +3571,8 @@ The check then runs in two steps.
         - ``flex_so_onsite``, ``flex_so_bond``
         - ``sigma_static``
       * - ``gap.npz``, ``gap_dynamic.npz``
-        - ``sc_so_static``, ``sc_so_dynamic``, ``sc_so_bond_static``
+        - ``sc_so_static``, ``sc_so_dynamic``, ``sc_so_bond_static``,
+          ``sc_so_bond_dynamic``
         - ``gap``
       * - spin-orbital bond archive
         - ``flex_so_bond``
@@ -3587,17 +3586,18 @@ The check then runs in two steps.
    ``<block>_nbytes`` and the header plus the data; a block stored both in
    the index and as a sidecar is refused.
 
-   The stage ``sc_so_bond_dynamic`` is recognised but not read yet; it is
-   refused with its own message (see the table below). The bond archive
-   of ``flex_so_bond`` is read by ``load_so_bond_archive`` only, with its
-   companion green file; ``hwave_sc`` does not read it. The ``green.npz``
-   of ``flex_so_bond`` is also the ``bond_green`` input of the static bond
-   path of ``hwave_sc`` (:ref:`sc_so_bond_green`); the on-site consumers of
+   The bond archive of ``flex_so_bond`` is read by
+   ``load_so_bond_archive`` only, with its companion green file; the
+   dynamic bond path of ``hwave_sc`` reads it that way with ``chi0q_mode =
+   "flex"`` (:ref:`sc_so_bond_dynamic`). The ``green.npz`` of
+   ``flex_so_bond`` is also the ``bond_green`` input of the bond paths of
+   ``hwave_sc`` (:ref:`sc_so_bond_green`); the on-site consumers of
    ``hwave_sc`` refuse every output of ``flex_so_bond`` (see the table
    below).
 
    *Layout members.* An archive of a bond-resolved stage
-   (``sc_so_bond_static``, and every archive of ``flex_so_bond``: chi0q,
+   (``sc_so_bond_static``, ``sc_so_bond_dynamic``, and every archive of
+   ``flex_so_bond``: chi0q,
    chiq, green, sigma and the bond archive) must record ``block_layout``,
    a string that is ``"dense"`` or ``"sz_packed"``; an archive of an
    on-site stage carries no ``block_layout``. The member-name prefix
@@ -3629,17 +3629,20 @@ The check then runs in two steps.
       capability the run consumes. The on-site spin-orbital paths (the
       ``"load"`` and ``"flex"`` inputs above) consume ``"so_onsite"``
       artifacts; an archive that resolves bond channels (``"so_bond"``) is
-      refused. The bond-resolved path (:ref:`sc_so_bond_static`) writes a
-      ``"so_bond"`` gap archive and reads no susceptibility archive
-      (``chi0q_mode = "flex"`` is refused); with ``bond_green`` it reads
+      refused. The bond-resolved paths write a ``"so_bond"`` gap archive.
+      The static one (:ref:`sc_so_bond_static`) reads no susceptibility
+      archive (``chi0q_mode = "flex"`` is refused); the dynamic one
+      (:ref:`sc_so_bond_dynamic`) reads the spin-orbital bond archive
+      (``"so_bond"``) with ``chi0q_mode = "flex"``. With ``bond_green`` both
+      read
       the ``green.npz`` of a spin-orbital FLEX run with bond channels
-      (``"so_bond"``), and refuses the ``green.npz`` of the on-site
+      (``"so_bond"``), and refuse the ``green.npz`` of the on-site
       spin-orbital FLEX (``"so_onsite"``) with a remedy
       (:ref:`sc_so_bond_green`). The declared and resolved bond topologies
       are compared only by a bond-resolved consumer: the Python function
       ``load_so_bond_archive`` of the spin-orbital bond archive
       (:ref:`flex_so_bond_archive`) and the ``bond_green`` reader of the
-      bond path. Both consume ``"so_bond"`` and require ``Nmat`` to be
+      bond paths. Both consume ``"so_bond"`` and require ``Nmat`` to be
       identical. A declared row counts even with a zero coupling.
    4. *State.* :math:`\beta` (relative :math:`10^{-12}`); the μ-search mode
       (``hwave_sc`` always searches μ, so a fixed-μ archive is refused);
@@ -3692,14 +3695,13 @@ refused.
 
 **What the gap archive records.** ``gap.npz`` (``producer_stage =
 "sc_so_static"``, or ``"sc_so_bond_static"`` for a bond-resolved run) and
-``gap_dynamic.npz`` (``"sc_so_dynamic"``) carry the
+``gap_dynamic.npz`` (``"sc_so_dynamic"``, or ``"sc_so_bond_dynamic"``) carry the
 same version-2 members, describing what *this* run's kernel used; nothing
 is copied from the producer except the state of a Green function read
 with ``bond_green`` (below):
 
-- ``"calc"`` and ``"load"``, and every bond-resolved run without
-  ``bond_green``: the run's own
-  Green function, built from its
+- ``"calc"`` and ``"load"``, and every bond-resolved run on the
+  band's Green function: the run's own Green function, built from its
   band and its own μ; ``state_density`` is the Fermi count of the band at that
   μ per cell, ``state_mu_tol = |state_density - state_target|``;
 - ``"flex"``: ``fp_green`` is the digest of the borrowed Green function as
@@ -3707,7 +3709,8 @@ with ``bond_green`` (below):
   ``green.npz``; chiq records the μ of the last map), and ``state_density``
   its closure density, computed with the routine FLEX uses (the static
   self-energy from ``flex_sigma``, on this run's band);
-- a bond-resolved run with ``bond_green``: ``fp_green`` is the digest of
+- a bond-resolved run with ``bond_green``, or with the spin-orbital bond
+  archive (its companion ``green.npz``): ``fp_green`` is the digest of
   the Green function as consumed (after the :math:`S_z` projection, when
   one was applied), ``fp_green_source`` the file's ``fp_green``, written
   only when the Green function was projected, and the ``state_*``
@@ -3784,8 +3787,8 @@ producer:
    * - ``<file> was produced by <producer> (so_bond), but this run needs a
        so_onsite artifact``
      - The archive resolves bond channels, which this run does not use.
-       The gap archive of a bond-resolved run (``sc_so_bond_static``) is
-       refused by the stage check before this step. With ``chi0q_mode =
+       The gap archive of a bond-resolved run (``sc_so_bond_static``,
+       ``sc_so_bond_dynamic``) is refused by the stage check before this step. With ``chi0q_mode =
        "flex"`` the on-site FLEX loader refuses the outputs of
        ``flex_so_bond`` first, and ``chi0q_mode = "load"`` refuses a
        ``chi0q.npz`` written by the spin-orbital FLEX with bond channels
@@ -3826,22 +3829,6 @@ producer:
        of one FLEX run: a modified or mixed-up file. Use the archives of one
        FLEX run, or rerun it.
      - ``[eliashberg] flex_green``, ``flex_sigma``, ``flex_chiq``
-   * - ``'<file>' was written by producer_stage 'sc_so_bond_dynamic', which
-       this version does not read yet (the dynamic spin-orbital bond path
-       arrives in a later version).``
-     - No run of this version writes this stage (the dynamic bond path
-       refuses ``enable_spin_orbital`` up front), so the file comes from a
-       later version or was modified. Every spin-orbital archive reader
-       refuses it in the structure check, before the band and state checks.
-       Give the reader the archives of
-       a run of this version: for ``hwave_sc``, the chi0q, chiq, green and
-       sigma of a spin-orbital RPA (``rpa_so``) or on-site FLEX
-       (``flex_so_onsite``) run; for ``load_so_bond_archive``, the bond
-       archive of the spin-orbital FLEX with bond channels
-       (``flex_so_bond``).
-     - ``[eliashberg] flex_chiq``, ``flex_chi0q``, ``flex_green``,
-       ``flex_sigma`` (``"flex"``); ``[file.output] chi0q`` (``"load"``);
-       the path given to ``load_so_bond_archive``
    * - ``[mode] enable_spin_orbital = true (hwave_sc, issue #83): '<file>'
        was written by the spin-orbital FLEX with bond channels ([mode.param]
        longitudinal_bond_channels = true): the chi0q, chiq and green of that
@@ -4025,23 +4012,16 @@ before any calculation:
 
 - a ``frequency`` other than ``"static"`` or ``"dynamic"`` (the refusals
   specific to ``"dynamic"`` are listed in :ref:`sc_spin_orbital_dynamic`);
-- ``bond_channels = true`` with ``frequency = "dynamic"``:
-  ``[mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg]
-  bond_channels = true with frequency = "dynamic" is not available yet
-  (issue #469); use frequency = "static", or bond_channels = false for
-  on-site interactions.`` With ``frequency = "static"`` it selects the
-  bond-resolved path (:ref:`sc_so_bond_static`), which has refusals of its
-  own (listed there);
+- ``bond_channels = true`` is not refused: it selects the bond-resolved
+  paths (:ref:`sc_so_bond_static`, :ref:`sc_so_bond_dynamic`), which have
+  refusals of their own (listed there);
 - an off-site two-body row (:math:`\mathbf{R} \neq 0`) without
   ``bond_channels = true``, including off-site rows inside a ``Coulomb``
-  aggregate file. With ``frequency = "static"`` the message names the row
-  and the key that accepts it::
+  aggregate file. The message names the row and the key that accepts it::
 
-     [mode] enable_spin_orbital = true (hwave_sc, issue #83): an off-site row (R = <R>, orbitals <orbitals>) in <file> needs [eliashberg] bond_channels = true: the exchange crossing of an off-site term depends on k + k', which only the bond-resolved pairing path treats. Set bond_channels = true (with frequency = "static"), or remove the off-site rows.
+     [mode] enable_spin_orbital = true (hwave_sc, issue #83): an off-site row (R = <R>, orbitals <orbitals>) in <file> needs [eliashberg] bond_channels = true: the exchange crossing of an off-site term depends on k + k', which only the bond-resolved pairing path treats. Set bond_channels = true, or remove the off-site rows.
 
-  With ``frequency = "dynamic"`` it says that the spin-orbital pairing
-  vertex supports on-site and in-cell (:math:`\mathbf{R} = 0`) interactions
-  only, and asks to remove the off-site rows. Every :math:`\mathbf{R} = 0`
+  Every :math:`\mathbf{R} = 0`
   row is accepted, also between
   orbitals that ``orbital_site`` would label as different sites
   (``orbital_site`` is ignored in spin-orbital mode);
@@ -4451,8 +4431,8 @@ Raise ``max_iter`` to the value named, or keep the default ``solver_mode =
 Scope
 """""
 
-- ``frequency = "static"`` only; with ``frequency = "dynamic"``
-  ``bond_channels = true`` is refused (see *Refused combinations*);
+- this section describes ``frequency = "static"``; for ``"dynamic"`` see
+  :ref:`sc_so_bond_dynamic`;
 - the bond bubble is built from the bare Green function of the band, or
   from the ``green.npz`` of a spin-orbital FLEX run with bond channels
   named by ``bond_green`` (:ref:`sc_so_bond_green`); no chi0q and no FLEX
@@ -4481,11 +4461,10 @@ vertex :math:`\Gamma_B` and the topology are those of the bare-band run. The
 file's Green function replaces the band's in both the bond bubble
 :math:`\bar\chi_B` and the pair propagator :math:`G(k)G(-k)` of the gap
 equation (with ``g2_tail``, whose :math:`1/(i\omega_n)` asymptote a dressed
-Green function shares). ``bond_green`` is a key of the static path: with
-``frequency = "dynamic"``, ``bond_channels = true`` is refused in
-spin-orbital mode, with or without ``bond_green``::
-
-   [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_channels = true with frequency = "dynamic" is not available yet (issue #469); use frequency = "static", or bond_channels = false for on-site interactions.
+Green function shares). The dynamic bond path takes ``bond_green`` with
+``chi0q_mode = "calc"``, under the same requirements; with ``"flex"`` it uses
+the Green function recorded with the bond archive and refuses ``bond_green``
+(:ref:`sc_so_bond_dynamic`).
 
 **The producing FLEX run.** The file is accepted only at the identical
 state point of this run: the same ``Nmat`` (exactly), ``T``, ``filling``,
@@ -4622,7 +4601,8 @@ function read from the file, the pair propagator :math:`G(k)G(-k)` is built
 from the same Green function, and the pairing vertex is dressed with
 :math:`\bar\chi_B` at static RPA-ladder level. The kernel is therefore not the one of the FLEX
 run: its bond susceptibility (the bond archive ``longitudinal_bond.npz``)
-is not read by ``hwave_sc``. Every run says so with one WARNING, in place
+is read only by the dynamic path with ``chi0q_mode = "flex"``
+(:ref:`sc_so_bond_dynamic`). Every run says so with one WARNING, in place
 of the bare-band WARNING of *What is exact*::
 
    [eliashberg] bond_channels=true in spin-orbital mode is a STATIC RPA-ladder bond dressing on the Green function read from bond_green = '<path>' (its approximation level, e.g. FLEX-dressed, is that of the file). The bond chi-bar is built here from that Green function at RPA-ladder level; it is NOT the bond susceptibility of the run that wrote the file, so absolute lambda values are not comparable with FLEX/dynamic references.
@@ -4850,7 +4830,7 @@ change avoids.
 - **Remove** ``chi0q_mode = "flex"`` (remove the key; it is not used
   here)::
 
-     [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] chi0q_mode = "flex" with bond_channels = true is not available: the spin-orbital bond path builds its bond bubble from a Green function (the band's, or the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true.
+     [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] chi0q_mode = "flex" with bond_channels = true and frequency = "static" is not available: the static spin-orbital bond path builds its bond bubble from a Green function (the band's, or the file named by bond_green) and reads no FLEX susceptibility. Remove chi0q_mode (or leave it unset); to use a FLEX Green function, set bond_green to the green.npz of a spin-orbital FLEX run with [mode.param] longitudinal_bond_channels = true. (With frequency = "dynamic", chi0q_mode = "flex" reads the bond susceptibility of that run.)
 
   The value check of every spin-orbital run still applies first: a value
   other than ``"calc"``, ``"load"`` or ``"flex"`` (``"FLEX"`` included,
@@ -5101,9 +5081,8 @@ Scope
 - ``chi0q_mode = "calc"``: the spinful bubble of the bare Green function is
   computed at every bosonic frequency, and
   :math:`\chi = [1 + \chi_0\Gamma]^{-1}\chi_0`;
-- on-site and in-cell interactions, no bond channels (``bond_channels = true``
-  is refused; the bond-resolved path of :ref:`sc_so_bond_static` is static
-  only);
+- on-site and in-cell interactions; with ``bond_channels = true`` off-site
+  rows as well, on the path of :ref:`sc_so_bond_dynamic`;
 - ``[mode.param] filling``, in both modes (the archive checks compare the
   filling target);
 - an even ``Nmat``;
@@ -5121,9 +5100,9 @@ Refused combinations
 """"""""""""""""""""
 
 In addition to the static refusals above (``pairing_type``,
-``eigenvalue_method`` other than ``"arnoldi"``, ...), and to ``bond_channels =
-true`` and every off-site row, which the dynamic solver refuses in any case
-(see *Refused combinations* of the static solver), the
+``eigenvalue_method`` other than ``"arnoldi"``, ...), and to off-site
+rows without ``bond_channels = true`` (see *Refused combinations* of the static
+solver), the
 following are refused before any file is read. Each error names the key:
 
 - ``chi0q_mode = "load"`` and a missing ``chi0q_mode`` (its default is
@@ -5415,6 +5394,209 @@ Validation
 - **Inputs.** ``"flex"`` reproduces the spectrum built directly from the
   stored archives, and ``"calc"`` the spectrum built from an independent
   bubble of the same Green function.
+
+.. _sc_so_bond_dynamic:
+
+Bond-resolved frequency-dependent pairing (``bond_channels`` with ``frequency = "dynamic"``)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``[eliashberg] bond_channels = true`` with ``frequency = "dynamic"`` solves
+the gap equation of :ref:`sc_spin_orbital_dynamic` with the bond channels of
+:ref:`sc_so_bond_static`, so off-site rows (:math:`\mathbf{R} \neq 0`) are
+treated exactly on their bonds at every Matsubara frequency. The pairing
+vertex is, at every bosonic frequency,
+
+.. math::
+
+   V(\mathbf{q}, i\nu_m) = \tfrac{1}{4}\left(\Gamma_B + \Gamma_B^{P}\right)
+   \;-\; \Gamma_B\,\chi_B(\mathbf{q}, i\nu_m)\,\Gamma_B ,
+
+with the bond vertex :math:`\Gamma_B` and its exchanged form
+:math:`\Gamma_B^{P}` of the static path, and the kernel is
+
+.. math::
+
+   \lambda\,\Delta_{AD}(\mathbf{k}, i\omega_n) = -\frac{T}{N_k}
+   \sum_{\alpha\beta} e^{-i\mathbf{k}\cdot\mathbf{R}_\beta}
+   \sum_{\mathbf{k}' n' BC}
+   V_{\alpha\beta;ABCD}(\mathbf{k}-\mathbf{k}', i\omega_n - i\omega_{n'})\,
+   e^{-i\mathbf{k}'\cdot\mathbf{R}_\alpha}\,F_{BC}(\mathbf{k}', i\omega_{n'}) ,
+
+where :math:`F = G\,\Delta\,G^{T}` is the pair amplitude,
+:math:`F_{BC}(k) = \sum_{B'C'} G_{BB'}(k)\,\Delta_{B'C'}(k)\,G_{CC'}(-k)`.
+The gap is solved in the antisymmetric space
+:math:`\Delta_{AB}(\mathbf{k}, i\omega_n) = -\Delta_{BA}(-\mathbf{k},
+-i\omega_n)`, both frequency parities together, as on the on-site path.
+
+**Where** :math:`\chi_B` **comes from.** ``chi0q_mode`` must be set:
+
+- ``"flex"``: the dressed bond susceptibility of a spin-orbital FLEX run with
+  bond channels, read from its bond archive (:ref:`flex_so_bond_archive`)
+  together with the ``green.npz`` written beside it. This is the vertex of
+  the converged FLEX solution. The FLEX run needs ``[mode.param]
+  longitudinal_bond_channels = true`` and ``longitudinal_bond_output_full =
+  true``, ``[file.output] green``, and the filling mode (``filling`` set, no
+  ``mu``);
+- ``"calc"``: the RPA ladder :math:`\chi_B = [1 + \bar\chi_B\Gamma_B]^{-1}
+  \bar\chi_B` at every bosonic frequency, where :math:`\bar\chi_B` is the
+  bond bubble of the band's Green function, or of the ``green.npz`` named by
+  ``bond_green`` (the same file, with the same requirements, as on the static
+  path: :ref:`sc_so_bond_green`). It is not a conserving FLEX result, and one
+  WARNING says so::
+
+     [eliashberg] bond_channels=true with chi0q_mode = "calc" is an RPA-ladder bond dressing, at every bosonic frequency, on the Green function <built from the Transfer (and Extern) input|read from bond_green = '<path>'>. It is NOT a conserving FLEX result, so absolute lambda values are not comparable with those of chi0q_mode = "flex".
+
+.. code-block:: toml
+
+   [mode]
+   enable_spin_orbital = true
+
+   [file.input]
+   path_to_flex_output = "flex_output"
+
+   [eliashberg]
+   frequency     = "dynamic"
+   bond_channels = true
+   chi0q_mode    = "flex"        # or "calc"
+   # flex_bond_archive = "longitudinal_bond.npz"   # the default
+   solver_mode   = "eigenvalue"
+
+Archive and Green function must be those of this run's state point: the same
+``Nmat``, ``T``, ``filling``, band, interaction rows and bond channels. Any
+difference is refused, naming the file and the quantity
+(:ref:`sc_so_archive_checks`). An archive that records
+``scf_converged = false``, or a FLEX run that ended past the static RPA pole
+(``rpa_past_pole``), is accepted with one WARNING each.
+
+Keys
+""""
+
+- ``flex_bond_archive`` (default ``"longitudinal_bond.npz"``): the archive of
+  ``chi0q_mode = "flex"``. A relative name is joined to ``[file.input]
+  path_to_flex_output``; an absolute path is used as given.
+- ``bond_green``, ``bond_coeff_tail`` (``chi0q_mode = "calc"``),
+  ``bond_max_shells``, ``so_bond_layout`` and ``bond_memory_cap_gb``: as on
+  the static path. The layout (dense or :math:`S_z`-packed) is chosen by the
+  same rule and changes the cost only: in either layout one problem is solved
+  for the full gap, not one per :math:`S_z` sector.
+- ``solver_mode``, ``num_eigenvalues``, ``spectral_shift``,
+  ``seed_eigenvector`` and ``init_gap``: as in
+  :ref:`sc_spin_orbital_dynamic`.
+
+The pair propagator is the sum over the ``Nmat`` fermionic frequencies
+without a tail correction: ``g2_tail`` belongs to the static path. Check the
+convergence in ``Nmat``.
+
+Keys that this path does not use (``chi0q_tensor``, ``flex_chi_s``,
+``flex_chi_c``, ``flex_chiq``, ``flex_chi0q``, ``flex_green``, ``g2_tail``,
+``mem_limit_gb``, ``fft_workers``; also ``bond_coeff_tail`` with ``"flex"``
+and ``flex_bond_archive`` with ``"calc"``) are named in one WARNING, and
+``gpu = true`` is ignored with a WARNING.
+
+Refused, besides the combinations refused on the static bond path and by the
+on-site dynamic solver:
+
+- ``bond_green`` with ``chi0q_mode = "flex"`` (the Green function is the one
+  written with the archive)::
+
+     [mode] enable_spin_orbital = true (hwave_sc, issue #83): [eliashberg] bond_green with chi0q_mode = "flex" is not available: the Green function is the one recorded with the bond susceptibility archive (flex_bond_archive). Remove bond_green, or set chi0q_mode = "calc" to build the bond susceptibility from the Green function of bond_green.
+
+- ``matsubara_basis = "ir"``: the bond-resolved kernel runs on the uniform
+  grid;
+- ``gpu_required = true``: the path runs on the CPU only.
+
+``hwave_tsweep`` does not run this path (:ref:`sc_tsweep`): run FLEX and
+``hwave_sc`` temperature by temperature.
+
+Outputs
+"""""""
+
+``eigenvalue.dat``, ``gap.dat`` and ``gap_dynamic.npz`` have the format of
+:ref:`sc_spin_orbital_dynamic`, including the weights and the selection of
+the leading eigenvalue. ``gap_dynamic.npz`` records ``producer_stage =
+"sc_so_bond_dynamic"``, ``fp_capability = "so_bond"``, the bond channels
+(``delta_r``, ``reverse``, ``slot_convention``, ``max_shells``) and
+``block_layout``. ``eigenvalue.dat`` adds these ``# key = value`` lines:
+
+- ``bond_channels``, ``bond_n_channels``, ``bond_delta_r``,
+  ``bond_max_shells``, ``so_bond_layout``, ``so_bond_layout_reason``,
+  ``bond_memory_cap`` and ``approximation`` (``FLEX bond susceptibility``, or
+  ``RPA-ladder bond dressing at every bosonic frequency``, followed by ``on a
+  borrowed Green function`` with ``bond_green``);
+- ``"flex"``: ``flex_bond_archive`` and ``flex_bond_archive_green``;
+- ``"calc"``: ``bond_coeff_tail``, ``bond_coeff_tail_source`` and, with
+  ``bond_green``, ``bond_green`` and ``bond_coeff_tail_applied``;
+- with a Green function read from a file: ``bond_green_scf_converged`` when
+  the file records it, and ``bond_green_leak`` when its :math:`S_z` leakage
+  was measured.
+
+With ``chi0q_mode = "calc"`` a run past the static RPA pole of the bond bubble
+logs one WARNING and both files carry the ``rpa_past_pole`` keys
+(:ref:`bond_rpa_pole`). With ``"flex"`` the archive holds no bubble to check, so
+only the flag recorded by the FLEX run is reported, as the WARNING above.
+
+``hwave.results`` reads ``gap_dynamic.npz`` as ``sc_gap_dynamic`` with
+``meta["bond"] = True``.
+
+Memory
+""""""
+
+The vertex is held at all ``Nmat`` bosonic frequencies, so every large array
+grows as :math:`N_\mathrm{mat} N_k`: with ``ND = B (2N)^2`` the vertex takes
+``16 Nmat N_k ND^2`` bytes in the dense layout and about 3/8 of that packed,
+and the kernel a copy of the same size plus its work arrays. The run is
+admitted once, before any bond array is allocated, against
+``bond_memory_cap_gb`` (see :ref:`sc_so_bond_memory` for the default cap); a
+run over the cap is refused with the table of the estimate. Estimated peaks,
+for ``chi0q_mode = "calc"``, ``num_eigenvalues = 10`` and :math:`B = 5`
+channels (nearest neighbours of the square lattice):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 20 20 20
+
+   * - :math:`N`, grid, ``Nmat``
+     - vertex (dense)
+     - peak (dense)
+     - peak (packed)
+   * - 1, :math:`16 \times 16`, 128
+     - 0.2 GiB
+     - 0.8 GiB
+     - 0.5 GiB
+   * - 1, :math:`32 \times 32`, 256
+     - 1.6 GiB
+     - 6.3 GiB
+     - 3.7 GiB
+   * - 2, :math:`16 \times 16`, 128
+     - 3.1 GiB
+     - 9.5 GiB
+     - 4.4 GiB
+   * - 2, :math:`32 \times 32`, 256
+     - 25 GiB
+     - 76 GiB
+     - 35 GiB
+
+Validation
+""""""""""
+
+The operator is compared with the solvers it reduces to
+(``tests/test_so_bond_dynamic.py``):
+
+- **SU(2) limit.** On the output of a spin-rotation invariant FLEX run with
+  off-site interactions the spectrum is every eigenvalue of the
+  non-spin-orbital dynamic bond solver, each singlet eigenvalue once and
+  each triplet eigenvalue three times.
+- **On-site interactions** (:math:`B = 1`): the operator of the on-site
+  dynamic solver, to round-off.
+- **Frequency-independent vertex**: the static bond kernel, to round-off.
+- **Layouts**: packed equals dense, to round-off.
+- **Archive**: the susceptibility read from a FLEX archive gives the same
+  operator as the ladder of the bubble of its companion Green function, to
+  :math:`10^{-9}`.
+
+There is no exact-diagonalization test of this path by itself: the bond
+vertex is tested on the static path, and the frequency structure on the
+on-site dynamic path.
 
 Tips
 ----------------------------

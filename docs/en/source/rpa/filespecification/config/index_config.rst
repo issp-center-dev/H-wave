@@ -113,16 +113,16 @@ that has no effect under the current settings.
     :ref:`sc_spin_orbital`. The on-site dynamic solver (``frequency =
     "dynamic"``) reads them too (see :ref:`sc_spin_orbital_dynamic`). With
     ``chi0q_mode = "flex"`` the outputs of a run with
-    ``longitudinal_bond_channels = true`` are refused by ``hwave_sc``; the
+    ``longitudinal_bond_channels = true`` are refused by the on-site solvers
+    of ``hwave_sc``; the
     ``green.npz`` of such a run, in filling mode, is the ``[eliashberg]
-    bond_green`` input of the static spin-orbital bond path (see
-    :ref:`sc_so_bond_green`), and ``hwave_sc`` reads its bond archive in a
-    later version. In
-    this version solver-side consumers read the bond archive through the
-    Python function ``hwave.solver.so_bond_archive.load_so_bond_archive``,
+    bond_green`` input of the spin-orbital bond paths (see
+    :ref:`sc_so_bond_green`), and its bond archive the ``chi0q_mode =
+    "flex"`` input of the dynamic one (see :ref:`sc_so_bond_dynamic`).
+    Python code reads the bond archive through the function ``hwave.solver.so_bond_archive.load_so_bond_archive``,
     and a script inspects it with ``numpy.load`` (see
-    :ref:`flex_so_bond_archive`). The dynamic bond path still
-    refuses ``enable_spin_orbital``; ``hwave_tsweep`` runs it with
+    :ref:`flex_so_bond_archive`). ``hwave_tsweep`` runs
+    the spin-orbital FLEX and the on-site Eliashberg solvers with
     ``warm_start = false`` (see :ref:`sc_tsweep`).
 
   **Eliashberg solver.** ``hwave_sc`` solves the static linearized
@@ -911,10 +911,11 @@ that has no effect under the current settings.
   :math:`\chi_B` of the final Green function from one extra
   susceptibility pass, the bond vertex and their provenance, with
   ``green.npz`` as its companion (``[file.output] green`` is required);
-  ``IterationMax = 0`` writes no archive. ``hwave_sc`` does not read this
-  archive in this version (it reads the companion ``green.npz`` through
-  ``[eliashberg] bond_green``, see :ref:`sc_so_bond_green`): solver-side
-  consumers read it with
+  ``IterationMax = 0`` writes no archive. ``hwave_sc`` reads it
+  on the dynamic bond path with ``chi0q_mode = "flex"`` (see
+  :ref:`sc_so_bond_dynamic`); the static bond path reads the companion
+  ``green.npz`` only, through ``[eliashberg] bond_green`` (see
+  :ref:`sc_so_bond_green`). Python code reads the archive with
   ``hwave.solver.so_bond_archive.load_so_bond_archive``, and a script
   inspects it with ``numpy.load``. See :ref:`flex_so_bond_archive`.
 
@@ -1486,9 +1487,10 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   and in the pair propagator of the gap equation. ``bond_coeff_tail``
   (default ``1.0``) controls the bubble tail. Set it to ``0.0`` for the
   earlier uncorrected bubble. The pair propagator has its own ``g2_tail``
-  setting. ``bond_channels = true`` with ``frequency = "dynamic"`` is
-  refused in spin-orbital mode, with or without ``bond_green``. See
-  :ref:`sc_so_bond_green`.
+  setting. The spin-orbital dynamic bond path takes ``bond_green`` with
+  ``chi0q_mode = "calc"`` and refuses it with ``"flex"``, where the Green
+  function is the companion of the bond archive. See :ref:`sc_so_bond_green`
+  and :ref:`sc_so_bond_dynamic`.
 
   With ``bond_channels = false`` (both frequencies) an off-site row keeps its
   density (Hartree) part only, as in the RPA ring and the FLEX general path:
@@ -1518,6 +1520,11 @@ memory of the dynamic path is checked against ``[eliashberg] mem_limit_gb``
   files, the fluctuations from the archive). A ``longitudinal_bond_max_shells``
   of the FLEX run needs no setting here: the shell count is taken from the
   archive's channels.
+  In spin-orbital mode the key names the spin-orbital bond archive (schema 4)
+  read with ``chi0q_mode = "flex"``, whose companion ``green.npz`` is read with
+  it. Band, state, ``Nmat``, interaction and bond channels must all be those of
+  this run, so a shell cutoff of the FLEX run must be repeated as
+  ``bond_max_shells``. See :ref:`sc_so_bond_dynamic`.
 
 - ``ir_fit_tol``
 
