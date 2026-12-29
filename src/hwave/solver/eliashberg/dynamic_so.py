@@ -1020,9 +1020,6 @@ _SO_BOND_DYNAMIC_LADDER = (
 _SO_BOND_ARCHIVE_UNCONVERGED = (
     "[eliashberg] flex_bond_archive = '%s' records scf_converged = false: the pairing "
     "vertex is built from the susceptibility of an unconverged FLEX run.")
-_SO_BOND_ARCHIVE_PAST_POLE = (
-    "[eliashberg] flex_bond_archive = '%s' records that the FLEX run ended past the "
-    "static RPA pole (rpa_past_pole): the pairing eigenvalue has no physical meaning.")
 
 
 def _solve_so_bond_dynamic(input_dict, cfg, *, so_run, cell, epsilon_k, beta, filling,
@@ -1071,19 +1068,18 @@ def _solve_so_bond_dynamic(input_dict, cfg, *, so_run, cell, epsilon_k, beta, fi
                     path, nmat, green_path)
         if archive.scf_converged is False:
             logger.warning(_SO_BOND_ARCHIVE_UNCONVERGED, path)
-        if archive.rpa_past_pole:
-            logger.warning(_SO_BOND_ARCHIVE_PAST_POLE, path)
 
     admission = _admit_so_bond_dynamic(
         so_run, cfg=cfg, cell=cell, nmat=nmat, nd=2 * norb_phys,
         shape=np.shape(epsilon_k)[2:5], solver_mode=run_args["solver_mode"],
-        num_eigenvalues=run_args["num_eigenvalues"], max_iter=run_args["max_iter"],
+        num_eigenvalues=run_args["num_eigenvalues"], max_iter=max(1, run_args["max_iter"]),
         spectral_shift=eli.get("spectral_shift"),
-        eigenvalue_method=run_args["eigenvalue_method"], log=logger, green_path=green_path)
+        eigenvalue_method=run_args["eigenvalue_method"], log=logger, green_path=green_path,
+        archive=archive)
     so_green = _so_bond_green(
         epsilon_k, so_run, norb_phys=norb_phys, filling=filling, beta=beta, nmat=nmat,
         coeff_tail=cfg.coeff_tail, bond_green=green_path,
-        coeff_tail_source=cfg.coeff_tail_source, frequency="dynamic")
+        coeff_tail_source=cfg.coeff_tail_source, frequency="dynamic", bubble=archive is None)
     if archive is None:
         # after a borrowed file is accepted: a refused one logs no ladder text
         logger.warning(_SO_BOND_DYNAMIC_LADDER,

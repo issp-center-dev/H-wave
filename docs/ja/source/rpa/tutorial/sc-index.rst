@@ -5129,8 +5129,9 @@ FLEX の計算（\ ``rpa_past_pole``\ ）は、それぞれ WARNING を 1 回出
 
 ``chi0q_mode = "calc"``\ でボンドのバブルが静的 RPA の極を越えていると、WARNING を
 1 回出し、両方のファイルに\ ``rpa_past_pole``\ などのキーを書きます
-（\ :ref:`bond_rpa_pole`\ ）。\ ``"flex"``\ ではアーカイブに検査するバブルがないため、
-FLEX の計算が記録した印だけを上の WARNING で示します。
+（\ :ref:`bond_rpa_pole`\ ）。\ ``"flex"``\ ではアーカイブに検査するバブルが
+ありません。FLEX の計算が極を越えて終わったと記録していれば、記録された指標を WARNING で
+示し、両方のファイルに同じキーで書きます。
 
 ``hwave.results``\ は\ ``gap_dynamic.npz``\ を\ ``sc_gap_dynamic``\ として読み、
 ``meta["bond"] = True``\ になります。

@@ -712,6 +712,10 @@ class _SOBondGreen(NamedTuple):
 _SO_BOND_GREEN_ACCEPTED_INFO = (
     "[eliashberg] bond_green: '%s' (written by %s) passed the archive checks; S_z leak %s; "
     "projected: %s.")
+#: the same for the companion Green function of ``flex_bond_archive``
+_SO_BOND_COMPANION_ACCEPTED_INFO = (
+    "[eliashberg] flex_bond_archive: the Green function '%s' (written by %s) passed the "
+    "archive checks; S_z leak %s; projected: %s.")
 _SO_BOND_GREEN_LEAK_UNCHECKED = "not checked (the input does not conserve S_z)"
 #: WARNING (``%s`` path)
 _SO_BOND_GREEN_UNCONVERGED = (
@@ -759,7 +763,7 @@ def _so_conserving_input(so_run, norb_phys):
 
 def _so_bond_green(epsilon_k, so_run, *, norb_phys, filling, beta, nmat,
                    coeff_tail, bond_green=None, coeff_tail_source="default",
-                   frequency="static"):
+                   frequency="static", bubble=True):
     """The :class:`_SOBondGreen` of a spin-orbital bond run (``frequency``,
     ``"static"`` or ``"dynamic"``, only names the bubble in the log).
 
@@ -787,6 +791,11 @@ def _so_bond_green(epsilon_k, so_run, *, norb_phys, filling, beta, nmat,
     accepted, one INFO line gives its leak and whether it was projected,
     and a file that records ``scf_converged = false`` gets one WARNING.
 
+    ``bubble = False`` (``bond_green`` is then the companion of a bond
+    archive that holds the dressed susceptibility): no bubble inputs are
+    formed, ``coeff_tail`` is not used, and the convergence of the FLEX run
+    is left to the caller, who reports the archive's.
+
     The carrier's arrays are returned read-only."""
     from hwave.solver import so_bond
     norb_phys = int(norb_phys)
@@ -802,18 +811,22 @@ def _so_bond_green(epsilon_k, so_run, *, norb_phys, filling, beta, nmat,
                                       shape=shape, conserving_input=conserving_input)
         full_sc = _green_canonical_to_sc(borrowed.used, shape)
         full_sc.setflags(write=False)
-        coeff_tail = float(coeff_tail)
-        deflated, tail = _so_borrowed_bubble_inputs(borrowed.used, beta, coeff_tail)
+        deflated = tail = None
+        coeff_tail = float(coeff_tail) if bubble else None
+        if bubble:
+            deflated, tail = _so_borrowed_bubble_inputs(borrowed.used, beta, coeff_tail)
         carrier = _BondGreen(full_sc=full_sc, deflated_kw=deflated, green0_tail=tail,
                              coeff_tail_requested=coeff_tail, coeff_tail_applied=coeff_tail,
                              source="external_npz")
-        logger.info(_SO_BOND_GREEN_ACCEPTED_INFO, bond_green, borrowed.label,
+        logger.info(_SO_BOND_GREEN_ACCEPTED_INFO if bubble else _SO_BOND_COMPANION_ACCEPTED_INFO,
+                    bond_green, borrowed.label,
                     _SO_BOND_GREEN_LEAK_UNCHECKED if borrowed.leak is None
                     else "%.3e" % borrowed.leak, "yes" if borrowed.projected else "no")
-        if borrowed.scf_converged is False:
-            logger.warning(_SO_BOND_GREEN_UNCONVERGED, bond_green)
-        logger.info("[eliashberg] bond_green: bond_coeff_tail = %s (source=%s) "
-                    "applied to the %s bubble.", coeff_tail, coeff_tail_source, frequency)
+        if bubble:
+            if borrowed.scf_converged is False:
+                logger.warning(_SO_BOND_GREEN_UNCONVERGED, bond_green)
+            logger.info("[eliashberg] bond_green: bond_coeff_tail = %s (source=%s) "
+                        "applied to the %s bubble.", coeff_tail, coeff_tail_source, frequency)
         return _SOBondGreen(
             carrier, borrowed.fp_used, conserving, None, float(borrowed.state.mu),
             state=borrowed.state,
@@ -929,15 +942,29 @@ def _admit_so_bond_static(so_run, *, cfg, cell, nmat, nd, shape, solver_mode,
     return _SOBondAdmission(caps, cap_summary, geom, layout, reason, sector_map, plan)
 
 
-def _so_bond_static_pole(X, gamma_b, shape, *, frequency="static"):
+def _so_bond_static_pole(X, gamma_b, shape, *, frequency="static", archive=None):
     """The static RPA pole check of a spin-orbital bond run (issue #345;
     ``frequency`` is the solver named in the messages; the dynamic one checks
     its zero-frequency slice):
     the indicator ``max_q eig[-chibar_B Gamma_B](q, 0)`` of the spinful
     channel, over the dense block or over the S_z sectors of the packed
     layout (whose spectra are together the dense block's), logged and
-    returned as the :class:`~hwave.solver.bond_channels.RpaPoleReport`."""
+    returned as the :class:`~hwave.solver.bond_channels.RpaPoleReport`.
+
+    ``archive`` is the path of the FLEX bond archive the run dresses with:
+    the indicator recorded there is preferred
+    (:func:`~hwave.solver.bond_channels.resolve_archive_pole`). ``X`` is
+    ``None`` when the archive holds no bubble; the result is then ``None``
+    unless it records the indicator."""
     from hwave.solver import so_bond
+    archived = {} if archive is None else bond_channels.archived_pole_indicators(
+        archive, bond_channels.SPINFUL_CHANNELS, log=logger)
+    if X is None:
+        if not archived:
+            return None
+        return bond_channels.check_rpa_pole(
+            archived, where="eliashberg bond_channels (spin-orbital, {}; recorded in {})".format(
+                frequency, archive), consequence=_BOND_POLE_CONSEQUENCE, log=logger)
     entry, per, worst = so_bond.static_pole_indicator(X, gamma_b, shape)
     if per is not None:
         logger.info("spin-orbital bond (%s, S_z-packed): the spinful pole indicator "
@@ -946,8 +973,10 @@ def _so_bond_static_pole(X, gamma_b, shape, *, frequency="static"):
             frequency, "" if worst is None else "; S_z sector " + worst))
     else:
         where = "eliashberg bond_channels (spin-orbital, {})".format(frequency)
-    return bond_channels.check_rpa_pole({"spinful": entry}, where=where,
-                                        consequence=_BOND_POLE_CONSEQUENCE, log=logger)
+    return bond_channels.resolve_archive_pole(
+        archived, {"spinful": entry}, archive=archive, where=where,
+        consequence=_BOND_POLE_CONSEQUENCE, log=logger,
+        continues=bond_channels.BOND_CONTINUES)
 
 
 def _so_bond_static_vertex(so_run, admission, so_green, *, beta, nmat, pole_out=None):
@@ -1070,13 +1099,14 @@ class _SOBondDynamic(NamedTuple):
 
 def _admit_so_bond_dynamic(so_run, *, cfg, cell, nmat, nd, shape, solver_mode,
                            num_eigenvalues, max_iter, spectral_shift, eigenvalue_method, log,
-                           green_path=None, layout_request=None):
+                           green_path=None, archive=None, layout_request=None):
     """The :class:`_SOBondAdmission` of a dynamic spin-orbital bond run:
     :func:`_admit_so_bond_static` with the rows of the dynamic path (a bond
     store with every bosonic frequency, the pairing vertex formed in place in
     it, and the kernel on ``nmat`` fermionic frequencies). ``green_path`` is
-    the file the Green function is read from, if any; ``layout_request``
-    overrides ``cfg.layout_request``. An over-cap run is refused here, before
+    the file the Green function is read from, if any; ``archive`` the bond
+    archive whose ``chi_B`` is used (a member stored inline is read whole,
+    which adds a row); ``layout_request`` overrides ``cfg.layout_request``. An over-cap run is refused here, before
     any bond array is allocated."""
     from hwave.solver import so_bond
     info = {}
@@ -1092,6 +1122,10 @@ def _admit_so_bond_dynamic(so_run, *, cfg, cell, nmat, nd, shape, solver_mode,
     if eigenvalue_method != "arnoldi":
         raise ValueError(_SO_BOND_METHOD_REFUSAL.format(method=repr(eigenvalue_method)))
     nvol = int(np.prod(shape))
+    inline = [] if archive is None else [
+        16 * int(np.prod(dims, dtype=object)) for name, (src, dims) in archive.sources.items()
+        if src == "inline" and not name.startswith("Gamma_bond")]
+    archive_rows = (("chi_dynamic", "archive_member", max(inline)),) if inline else ()
     plan = so_bond.plan_so_bond(
         nmat=nmat, nvol=nvol, B=geom.B, nd=nd, consumers=("chi_dynamic",), vertex_batch=True,
         caps=caps, layout=layout, layout_reason=reason, cap_key=_SO_BOND_CAP_KEY,
@@ -1100,7 +1134,7 @@ def _admit_so_bond_dynamic(so_run, *, cfg, cell, nmat, nd, shape, solver_mode,
         extra_rows=so_bond.dynamic_so_bond_rows(
             nmat=nmat, nvol=nvol, B=geom.B, nd=nd, layout=layout, solver_mode=solver_mode,
             num_eigenvalues=num_eigenvalues, max_iter=max_iter, spatial_shape=shape,
-            spectral_shift=spectral_shift),
+            spectral_shift=spectral_shift) + archive_rows,
         resident_rows=(so_bond.static_so_bond_resident_rows() if green_path is None
                        else so_bond.static_so_bond_resident_rows(
                            green_source="file",
@@ -1120,7 +1154,8 @@ def _so_bond_dynamic_vertex(so_run, admission, so_green, *, beta, nmat, archive=
     vertex, so no second store is held. ``archive`` (a
     :class:`hwave.solver.so_bond_archive.SOBondArchive`) supplies the dressed
     ``chi_B`` instead; no bubble is computed, and ``pole`` is the report of
-    the archived bubble (``None`` when the archive does not hold it)."""
+    the indicator the FLEX run recorded or of the archived bubble (``None``
+    when the archive holds neither)."""
     from hwave.solver import flex_bond, so_bond
     plan, geom = admission.plan, admission.geom
     shape = tuple(geom.spatial_shape)
@@ -1133,10 +1168,14 @@ def _so_bond_dynamic_vertex(so_run, admission, so_green, *, beta, nmat, archive=
         so_bond.so_bond_bubble(carrier.deflated_kw, carrier.green0_tail, beta, geom, shape,
                                plan=plan, freq="all", sink=store)
     zero, report = nmat // 2, None
-    if archive is not None and archive.has_slot("chibar_w"):
-        X0 = archive.read_slot("chibar_w", want=admission.layout, l0=zero, l1=zero + 1)
-        X0 = X0[0] if sm is None else so_bond.PackedArrays(sm, tuple(b[0] for b in X0.blocks))
-        report = _so_bond_static_pole(X0, gamma_b, shape, frequency="dynamic")
+    if archive is not None:
+        X0 = None
+        if archive.has_slot("chibar_w"):
+            X0 = archive.read_slot("chibar_w", want=admission.layout, l0=zero, l1=zero + 1)
+            X0 = (X0[0] if sm is None else
+                  so_bond.PackedArrays(sm, tuple(b[0] for b in X0.blocks)))
+        report = _so_bond_static_pole(X0, gamma_b, shape, frequency="dynamic",
+                                      archive=archive.path)
         del X0
     for l0 in range(0, nmat, plan.nb):
         l1 = min(nmat, l0 + plan.nb)

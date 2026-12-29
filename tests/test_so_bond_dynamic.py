@@ -15,6 +15,7 @@ The kernel is compared, as a linear operator, with the solvers it reduces to:
 """
 
 import os
+import shutil
 import tempfile
 import unittest
 from unittest import mock
@@ -299,6 +300,84 @@ class TestFlexArchive(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "nteraction"):
                 dynamic_so.solve_dynamic_so(inp)
 
+    def test_other_state_is_refused(self):
+        for key, value in (("T", 0.45), ("filling", 0.35), ("Nmat", 2 * NMAT)):
+            param = dict(self.inp["mode"]["param"], **{key: value})
+            inp = dict(self.inp, mode=dict(self.inp["mode"], param=param))
+            with self.subTest(key), self.assertRaisesRegex(ValueError, "longitudinal_bond|green"):
+                dynamic_so.solve_dynamic_so(inp)
+
+    def _marked(self, d, **members):
+        """The run of the archive with ``members`` replaced or added."""
+        flex_dir = os.path.join(d, "flex")
+        shutil.copytree(self.flex_dir, flex_dir)
+        path = os.path.join(flex_dir, "longitudinal_bond.npz")
+        with np.load(path, allow_pickle=False) as z:
+            data = {k: z[k] for k in z.files}
+        np.savez(path, **dict(data, **members))
+        files = dict(self.inp["file"]["input"], path_to_flex_output=flex_dir)
+        out = {"path_to_output": os.path.join(d, "sc")}
+        return dict(self.inp, file={"input": files, "output": out}), path
+
+    def test_recorded_pole_is_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            inp, path = self._marked(
+                d, rpa_past_pole=np.array(True),
+                rpa_pole_indicator_spinful=np.array(1.25),
+                rpa_pole_q_spinful=np.array([0.5, 0.0, 0.0]))
+            with self.assertLogs(level="WARNING") as log:
+                lam = dynamic_so.solve_dynamic_so(inp)
+            pole = [m for m in log.output if "past its pole" in m]
+            self.assertEqual(len(pole), 1)
+            self.assertIn(path, pole[0])
+            self.assertIn("1.250000", pole[0])
+            out = inp["file"]["output"]["path_to_output"]
+            with np.load(os.path.join(out, "gap_dynamic.npz"), allow_pickle=False) as z:
+                self.assertTrue(bool(z["rpa_past_pole"]))
+                self.assertEqual(float(z["rpa_pole_indicator_spinful"]), 1.25)
+                np.testing.assert_array_equal(z["rpa_pole_q_spinful"], [0.5, 0.0, 0.0])
+            with open(os.path.join(out, "eigenvalue.dat")) as f:
+                self.assertIn("# rpa_past_pole = true", f.read())
+            _check_reader(self, inp, d, lam)
+
+    def test_unconverged_archive_is_one_warning(self):
+        with tempfile.TemporaryDirectory() as d:
+            inp, path = self._marked(d, scf_converged=np.array(False))
+            green = os.path.join(os.path.dirname(path), "green.npz")
+            with np.load(green, allow_pickle=False) as z:
+                data = {k: z[k] for k in z.files}
+            self.assertIn("scf_converged", data)
+            np.savez(green, **dict(data, scf_converged=np.array(False)))
+            with self.assertLogs(level="WARNING") as log:
+                dynamic_so.solve_dynamic_so(inp)
+        self.assertEqual([m for m in log.output if "scf_converged" in m],
+                         ["WARNING:{}:{}".format(dynamic_so.logger.name,
+                                                 dynamic_so._SO_BOND_ARCHIVE_UNCONVERGED % path)])
+
+    def test_unused_values_are_not_read(self):
+        A, basis, _ = _so_operator(self.inp)
+        with self.assertLogs(level="INFO") as log:
+            B, _, _ = _so_operator(self._with(bond_coeff_tail="x", g2_tail="x"))
+        self.assertTrue(any("bond_coeff_tail, g2_tail" in m for m in log.output))
+        self.assertFalse(any("applied to the" in m for m in log.output))
+        x = _probe(basis)
+        np.testing.assert_array_equal(A @ x, B @ x)
+
+    def test_inline_archive_member_is_in_the_memory_plan(self):
+        got = []
+        plan = so_bond.plan_so_bond
+
+        def spy(**kwargs):
+            got.append(kwargs)
+            return plan(**kwargs)
+
+        with mock.patch.object(so_bond, "plan_so_bond", spy):
+            _so_operator(self.inp)
+        with np.load(os.path.join(self.flex_dir, "longitudinal_bond.npz"),
+                     allow_pickle=False) as z:
+            size = max(z[k].nbytes for k in z.files if k.startswith("chi_w"))
+        self.assertIn(("chi_dynamic", "archive_member", size), got[-1]["extra_rows"])
+
     def test_missing_archive(self):
         with self.assertRaises((ValueError, FileNotFoundError)) as cm:
             dynamic_so.solve_dynamic_so(self._with(flex_bond_archive="absent.npz"))
@@ -320,7 +399,17 @@ class TestEntry(unittest.TestCase):
 
     def test_iteration_mode(self):
         with tempfile.TemporaryDirectory() as d:
-            inp = _calc_case(d, F.SOC_ALL_TYPES, solver_mode="both", max_iter=2000)
+            inp = _calc_case(d, F.SU2_4X4, max_iter=5000)
+            lam = dynamic_so.solve_dynamic_so(inp)
+            eli = dict(inp["eliashberg"], solver_mode="iteration")
+            it = dynamic_so.solve_dynamic_so(dict(inp, eliashberg=eli))
+        self.assertGreater(abs(lam), 1e-3)
+        self.assertAlmostEqual(it, lam, delta=1e-6)
+
+    def test_max_iter_zero(self):
+        # not used by the eigenvalue solver
+        with tempfile.TemporaryDirectory() as d:
+            inp = _calc_case(d, F.SOC_ALL_TYPES, max_iter=0)
             self.assertTrue(np.isfinite(dynamic_so.solve_dynamic_so(inp)))
 
     def test_refusals(self):

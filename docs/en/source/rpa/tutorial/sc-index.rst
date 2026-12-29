@@ -5532,8 +5532,10 @@ the leading eigenvalue. ``gap_dynamic.npz`` records ``producer_stage =
 
 With ``chi0q_mode = "calc"`` a run past the static RPA pole of the bond bubble
 logs one WARNING and both files carry the ``rpa_past_pole`` keys
-(:ref:`bond_rpa_pole`). With ``"flex"`` the archive holds no bubble to check, so
-only the flag recorded by the FLEX run is reported, as the WARNING above.
+(:ref:`bond_rpa_pole`). With ``"flex"`` the archive holds no
+bubble to check; when the FLEX run recorded that it ended past the pole, the
+WARNING gives the recorded indicator, and both files carry it in the same
+keys.
 
 ``hwave.results`` reads ``gap_dynamic.npz`` as ``sc_gap_dynamic`` with
 ``meta["bond"] = True``.

@@ -543,8 +543,11 @@ def _read_so_bond_config(eli_param):
         if not np.isfinite(cap_raw) or cap_raw < 0.0:
             raise ValueError(so_bond.CAP_RANGE_TEXT.format(
                 key=_SO_BOND_CAP_KEY, raw=cap_given))
-    coeff_tail, coeff_tail_source = _resolve_bond_coeff_tail(eli)
-    g2_tail = _coerce_g2_tail(eli.get("g2_tail", True))
+    # a key the run does not use (_so_bond_entry_warnings) is not validated
+    dynamic = eli.get("frequency", "static") == "dynamic"
+    coeff_tail, coeff_tail_source = _resolve_bond_coeff_tail(
+        {} if dynamic and eli.get("chi0q_mode") == "flex" else eli)
+    g2_tail = _coerce_g2_tail(True if dynamic else eli.get("g2_tail", True))
     return _SOBondConfig(True, layout_request, cap_raw, max_shells, coeff_tail,
                          coeff_tail_source, g2_tail, green)
 
