@@ -1335,7 +1335,10 @@ that has no effect under the current settings.
   **Description :**
   ``true`` adds bond channels for the off-site interactions to the transverse
   (ladder) channel. With another ``calc_type`` the key is ignored with a
-  warning. See :ref:`algorithm_rpa_sec` for the supported interactions.
+  warning. See :ref:`algorithm_rpa_sec` for the supported interactions. The
+  one-body part must have separate blocks for the two spins without mixing
+  them, for example from an ``Extern`` file (``coeff_extern`` may be ``0``);
+  a spin-independent one stops with an error.
 
 - ``transverse_bond_max_shells``
 

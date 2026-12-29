@@ -45,6 +45,18 @@ The file contains several arrays bound to the following keys:
 
   The value of the ``coeff_tail`` parameter (Matsubara high-frequency tail correction) used when the susceptibility was computed. The tail correction changes :math:`\chi_0(\mathbf{q})` at :math:`O(1)` for moderate ``Nmat``, so runs that consume this file (e.g. ``hwave_sc``) warn when their own ``coeff_tail`` setting differs from the recorded value. When a pre-computed ``chi0q_init`` file is passed through, the input file's value is re-saved. The key is omitted when the producing run did not record one (older versions) and for FLEX output on the IR Matsubara basis (``matsubara_basis = "ir"``, including densified output), where the uniform-grid tail correction does not apply.
 
+- ``tail_endpoint``:
+
+  The string ``"branch_mean_v1"``, written beside ``coeff_tail``. It records how the tail correction treats the equal-time point. A file with a non-zero ``coeff_tail`` and without this marker was written before that treatment was corrected; it is refused as ``chi0q_init``.
+
+- ``spin_resolved``:
+
+  A boolean marker ``spin_resolved = True``, written only by a run on a ``Transfer`` file in the 9-column format whose values depend on the spin (see :ref:`Interaction definition files <Ch:HowToWannier90_rpa>`). A run on such a file accepts only a marked ``chi0q_init``, and other runs refuse a marked one.
+
+- ``fingerprint_version``, ``producer_*``, ``fp_*``, ``prov_*``, ``state_*``:
+
+  Written only with ``enable_spin_orbital = true``: the record of the input and of the state point with which ``hwave_sc`` checks that a file belongs to its own input. See :ref:`sc_so_archive_checks`.
+
 - ``block_layout``:
 
   Written only by the spin-orbital FLEX with bond channels (``[mode]
@@ -179,17 +191,24 @@ array shape.
 Data format of chi0q
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Data format of ``chi0q`` relies on the presence of spin-orbital interaction and external field, and the value of ``mode.calc_scheme`` parameter, and takes one of the following:
+The data format of ``chi0q`` written by RPA depends on the one-body term and on the value of
+``mode.calc_scheme``. When the one-body term is given without a spin index, the presence of the
+``Extern`` file selects between the first two cases below. When it carries a spin index
+(``enable_spin_orbital = true``, a ``Transfer`` file in the 9-column format, ``trans_mod``
+or ``green_init``), the case is judged from the matrix
+:math:`H_{\tilde\alpha\tilde\beta}(k)`, the external field included, not from the input keys;
+elements smaller than :math:`10^{-8}\,T` count as zero. The files of FLEX are described
+at the end of this section.
 
 - "spin-free" case:
 
-  If ``enable_spin_orbital`` parameter is set to ``false``, or even if it is set to ``true`` when :math:`T_{\tilde\alpha\tilde\beta}(k)` is diagonal and symmetric with respect to spin degree of freedom, while the external field is not present, the spin-independent irreducible susceptibility matrix is exported. 
+  There is no spin index and no ``Extern`` file, or :math:`H_{\tilde\alpha\tilde\beta}(k)` is diagonal in the spin and equal for both spins. The spin-independent irreducible susceptibility matrix is exported.
   
   - When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)`` (the full layout) whose indices are given as follows. A general FLEX run on the same-site pair space writes the compact ``ndarray(l,q,i,j)`` with ``chi_orbital_layout = "pairs"`` instead, unless ``chi_full = true`` (see :ref:`rpa_chiq_pair_space`):
 
     - ``l``: label of Matsubara frequency. The map from the label to the index is provided by the aforementioned array ``freq_index``.
 
-    - ``q``: linearlized index of wave-number indices :math:`[ q_x\ q_y\ q_z ]`, where :math:`q = q_z + N_z\cdot(q_y + N_y\cdot q_x)`.
+    - ``q``: linearized index of wave-number indices :math:`[ q_x\ q_y\ q_z ]`, where :math:`q = q_z + N_z\cdot(q_y + N_y\cdot q_x)`.
 
     - ``a``, ``ap``, ``b``, ``bp``: indices of the orbitals not including spin degree of freedom. They correspond to :math:`\alpha`, :math:`\alpha^\prime`, :math:`\beta`, :math:`\beta^\prime`. 
 
@@ -197,7 +216,7 @@ Data format of ``chi0q`` relies on the presence of spin-orbital interaction and 
 
 - "spin-diagonal" case:
 
-  If ``enable_spin_orbital`` parameter is set to ``false`` and the external field is present, or it is set to ``true`` while :math:`T_{\tilde\alpha\tilde\beta}(k)` is diagonal with respect to spin degree of freedom, the spin-up and spin-down components of the irreducible susceptibility matrix are exported.
+  There is no spin index and an ``Extern`` file is given (also with ``coeff_extern = 0``), or :math:`H_{\tilde\alpha\tilde\beta}(k)` is diagonal in the spin and differs between the spins. The spin-up and spin-down components of the irreducible susceptibility matrix are exported.
 
   - When ``calc_scheme = general``, the array format takes the form of ``ndarray(s,l,q,a,ap,b,bp)``, where ``s = 0`` denotes spin-up component and ``s = 1`` does spin-down component. The other indices are same as the above.
 
@@ -205,17 +224,34 @@ Data format of ``chi0q`` relies on the presence of spin-orbital interaction and 
 
 - "spinful" case:
 
-  If ``enable_spin_orbital`` parameter is set to ``true``, and :math:`T_{\tilde\alpha\tilde\beta}(k)` takes a general form, the irreducible susceptibility matrix with the generalized orbital indices is exported.
+  The one-body term carries a spin index and :math:`H_{\tilde\alpha\tilde\beta}(k)` mixes the spins. The irreducible susceptibility matrix with the generalized orbital indices is exported.
 
   - When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)``, where ``a``, ``ap``, ``b``, and ``bp`` corresponding to the generalized orbital indices including spin degree of freedom denoted by :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, and :math:`\tilde\beta^\prime`, respectively.
 
   - When ``calc_scheme = reduced``, the array format takes the form of ``ndarray(l,q,a,b)``, where ``a`` and ``b`` corresponding to the generalized orbital indices :math:`\tilde\alpha` and :math:`\tilde\beta`, respectively.
 
+The files of a FLEX run differ from the above in the following points (see also
+*Output file format* in :ref:`the FLEX tutorial <flex_sigma_npz>` and :ref:`flex_so_output_files`):
+
+- the frequency axis covers all ``Nmat`` bosonic frequencies by default;
+
+- without ``enable_spin_orbital``, ``chi0q`` has the form ``ndarray(l,q,a,ap,b,bp)`` over the
+  orbitals (``general``, or the compact layout of :ref:`rpa_chiq_pair_space`) or ``ndarray(l,q,a,b)`` over the generalized orbital indices
+  :math:`\tilde\alpha` including the spin (``reduced``);
+
+- without ``enable_spin_orbital``, the dressed susceptibilities are ``chiq_s`` (spin) and
+  ``chiq_c`` (charge), of the same shape as ``chi0q``. They are written to ``chiq_s.npz`` and
+  ``chiq_c.npz``, and the file of the keyword ``chiq`` holds both of them; there is no array ``chiq``;
+
+- with ``enable_spin_orbital``, ``chi0q`` always has the "spinful" form, also for a Hamiltonian
+  that conserves the spin, and the file of the keyword ``chiq`` holds one array ``chiq``
+  of the same shape.
+
 
 Data format of chiq
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Data format of ``chiq`` takes the following form depending on the value of ``calc_scheme`` parameter:
+The data format of ``chiq`` written by RPA takes the following form depending on the value of ``calc_scheme`` parameter:
 
 - When ``calc_scheme = general``, the array format takes the form of ``ndarray(l,q,a,ap,b,bp)``, where ``a``, ``ap``, ``b``, and ``bp`` correspond to the generalized orbital indices including spin degree of freedom denoted by :math:`\tilde\alpha`, :math:`\tilde\alpha^\prime`, :math:`\tilde\beta`, and :math:`\tilde\beta^\prime`, respectively. This is the full layout (``chi_orbital_layout = "acbd"`` in FLEX archives); a general FLEX run on the same-site pair space writes the compact ``ndarray(l,q,i,j)`` with ``chi_orbital_layout = "pairs"`` instead, unless ``chi_full = true`` (see :ref:`rpa_chiq_pair_space`).
 
@@ -250,6 +286,24 @@ Data format of ``chiq`` takes the following form depending on the value of ``cal
    the two schemes always shared one bubble representation.
 
 When ``calc_type = ring+ladder``, the ``chiq`` file additionally contains the array ``chiq_pm``, which holds the transverse susceptibility :math:`\chi_{+-}(q)`. Its layout is ``ndarray(l,q,a,ap,b,bp)`` where ``a``, ``ap``, ``b``, ``bp`` are **orbital** indices :math:`\alpha`, :math:`\gamma`, :math:`\beta`, :math:`\delta` that do *not* include the spin degree of freedom -- the spin structure is fixed by the :math:`+-` labels. It is therefore smaller than ``chiq``, whose corresponding axes run over the generalized (spin-orbital) indices. The longitudinal ``chiq`` is unaffected by the presence of the ladder: on identical input it is bit-identical to the ``calc_type = ring`` result.
+
+When ``transverse_bond_channels = true`` (``calc_type = "ring+ladder"``), the
+``chiq`` file contains the bond-resolved static transverse susceptibility
+instead of ``chiq_pm``. With :math:`B` bond channels (channel 0 is the on-site
+one, and :math:`\pm R` count separately):
+
+- ``chiq_pm_bond_static``: complex ``ndarray(q, I, J)`` with the index
+  :math:`I = m\, n_{\rm orb}^2 + a\, n_{\rm orb} + b` of the channel :math:`m` and
+  the orbitals (``transverse_bond_index_order`` records this rule as a string).
+- ``chiq_pm_static``: its :math:`(m = 0, m' = 0)` block, complex
+  ``ndarray(q, a, ap, b, bp)``.
+- ``transverse_bond_delta_r`` (integer ``(B, 3)``, the displacements),
+  ``transverse_bond_reverse`` (integer ``(B,)``, the channel of :math:`-R`),
+  ``transverse_bond_max_shells`` (integer, ``-1`` when unset),
+  ``transverse_spatial_shape``, ``transverse_q_convention``,
+  ``transverse_spin_mode``, ``transverse_normalization``,
+  ``transverse_output_kind`` (``"bond_static"``) and
+  ``transverse_bond_schema_version`` (``2``).
 
 When ``longitudinal_bond_channels = true`` (experimental, ``calc_type = "ring"``,
 see :ref:`rpa_longitudinal_bond`), the ``chiq`` file additionally contains the
