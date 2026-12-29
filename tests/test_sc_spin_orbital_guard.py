@@ -17,6 +17,7 @@ reject_spin_orbital_mode. The temperature sweep runs both supported entries
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -346,6 +347,70 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                 cont["warm_start"] = False
                 base["eliashberg"].update(eli)
                 ts.preflight(base, cont)
+
+    def test_colliding_output_names_are_refused_before_the_first_rung(self):
+        """The check of the dynamic solver on its output names, made in the
+        output directory of every rung before the first FLEX step; the
+        configured path_to_output is not used."""
+        import hwave.tsweep as ts
+        with tempfile.TemporaryDirectory() as d:
+            rung1 = os.path.join(d, "tsweep", "001_T0.1", "output")
+            shared = os.path.join(d, "shared")
+            for names, refused in (
+                    ({"output_gap": "same.dat", "Output_Eigenvalue": "same.dat"}, True),
+                    ({"output_gap": "gap_dynamic.npz"}, True),
+                    ({"output_eigenvalue": os.path.join("sub", "..", "gap.dat")}, True),
+                    ({"output_gap": os.path.join(rung1, "gap_dynamic.npz")}, True),
+                    ({"output_gap": os.path.join(shared, "gap_dynamic.npz")}, False),
+                    ({"output_gap": "g.dat", "output_eigenvalue": "e.dat"}, False)):
+                with self.subTest(names=names):
+                    base, cont = self._base({"enable_spin_orbital": True})
+                    cont.update(warm_start=False, output_dir="tsweep", temperatures=[0.2, 0.1])
+                    base["continuation"] = cont
+                    base["file"]["output"]["path_to_output"] = shared
+                    base["eliashberg"].update(names, frequency="dynamic")
+                    if refused:
+                        with self.assertRaisesRegex(ValueError, "resolve to the same file"):
+                            ts.run(base, base_dir=d)
+                        self.assertFalse(os.path.exists(os.path.join(d, "tsweep")))
+                    else:
+                        ts.run(base, base_dir=d, dry_run=True)
+                        shutil.rmtree(os.path.join(d, "tsweep"))
+
+    def test_output_name_of_a_flex_archive_is_refused(self):
+        import hwave.tsweep as ts
+        with tempfile.TemporaryDirectory() as d:
+            for key, name, archive in (("output_gap", "sigma.npz", "sigma"),
+                                       ("output_gap", "Sigma.npz", "sigma"),
+                                       ("output_eigenvalue", "./green.npz", "green")):
+                with self.subTest(key=key, name=name):
+                    base, cont = self._base({"enable_spin_orbital": True})
+                    cont.update(warm_start=False, output_dir="tsweep", temperatures=[0.2, 0.1])
+                    base["continuation"] = cont
+                    base["eliashberg"].update({key: name, "frequency": "dynamic"})
+                    with self.assertRaisesRegex(
+                            ValueError, "%s = .* would overwrite the %s archive" % (key, archive)):
+                        ts.run(base, base_dir=d)
+                    self.assertFalse(os.path.exists(os.path.join(d, "tsweep")))
+
+    def test_flex_archive_named_as_the_gap_archive_is_refused(self):
+        import hwave.tsweep as ts
+        with tempfile.TemporaryDirectory() as d:
+            for key, name in (("sigma", "gap_dynamic.npz"), ("chi0q", "./gap_dynamic.npz"),
+                              ("chiq", "Gap_Dynamic.npz")):
+                for dry_run in (False, True):
+                    with self.subTest(key=key, name=name, dry_run=dry_run):
+                        base, cont = self._base({"enable_spin_orbital": True})
+                        cont.update(warm_start=False, output_dir="tsweep",
+                                    temperatures=[0.2, 0.1])
+                        base["continuation"] = cont
+                        base["eliashberg"].update({"frequency": "dynamic",
+                                                   "flex_" + key: name})
+                        base["file"]["output"][key] = name
+                        with self.assertRaisesRegex(
+                                ValueError, r"\[file.output\] %s = .* would overwrite" % key):
+                            ts.run(base, base_dir=d, dry_run=dry_run)
+                        self.assertFalse(os.path.exists(os.path.join(d, "tsweep")))
 
     def test_fingerprint_records_only_spin_orbital_mode(self):
         import hwave.tsweep as ts

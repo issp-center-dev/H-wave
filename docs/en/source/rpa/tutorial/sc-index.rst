@@ -1884,7 +1884,11 @@ shape-compatible with the next rung.
    plain file names, which are placed in the directory of the rung; an
    absolute name, or one that leaves the directory through ``..``, would be
    shared by the temperatures and is refused, and so is a subdirectory, which
-   the FLEX step does not create. ``"load"`` (the default) is refused;
+   the FLEX step does not create. With ``frequency = "dynamic"``,
+   ``[eliashberg] output_gap`` and ``output_eigenvalue`` are checked before
+   the first FLEX step as well: they must differ from each other, from
+   ``gap_dynamic.npz`` and from the four FLEX archives (names that differ only
+   in case count as equal). ``"load"`` (the default) is refused;
    ``"calc"`` runs with a warning, because it recomputes the bare quantities
    and does not use the FLEX solution. The bond
    channels (``[mode.param] longitudinal_bond_channels`` and
@@ -1925,11 +1929,17 @@ The ``[continuation]`` section
 - ``output_dir`` (default ``"tsweep"``): the parent directory for the sweep.
   Rung ``idx`` at temperature ``T`` writes to
   ``<output_dir>/<idx>_T<T>/output/`` (``idx`` zero-padded to 3 digits, ``T``
-  ``%g``-formatted).
+  ``%g``-formatted). This directory replaces ``[file.output]
+  path_to_output``. Keep ``[eliashberg] output_gap`` and
+  ``output_eigenvalue`` plain file names: an absolute path would be shared by
+  the temperatures.
 - ``run_eliashberg`` (default ``true``): also run the Eliashberg solver at
   each rung. This requires the base TOML to already have an ``[eliashberg]``
   section -- pre-flight raises an error otherwise, naming the missing
-  section. Set to ``false`` to run a FLEX-only sweep that chains only
+  section. Pre-flight also refuses, before the first FLEX step, a
+  ``num_eigenvalues`` that is not an integer (``4``, not ``"4"`` or ``4.0``),
+  a wrong ``fft_workers`` of the dynamic solver, and ``Ncond`` with the static
+  solver, which needs ``filling``. Set to ``false`` to run a FLEX-only sweep that chains only
   ``sigma_init``.
 - ``warm_start`` (default ``true``): chain each rung's final self-energy
   (converged or not) into the next rung's ``sigma_init``. With
@@ -1958,7 +1968,10 @@ Three flags control the run:
 
 - ``--dry-run``: resolve and print the temperature ladder, each rung's
   output directory, and the ``sigma_init``/``seed_eigenvector`` paths that
-  would be wired up -- without invoking either solver. Use this to validate
+  would be wired up -- without invoking either solver. The pre-flight checks
+  run as in a real sweep. The summary and the manifest are still written: in
+  an ``output_dir`` that holds an earlier sweep they replace those of that
+  sweep, so use another ``output_dir`` there. Use this to validate
   a ``[continuation]`` config before committing to a long sweep.
 - ``--keep-going``: by default a rung whose solver raises an error stops the
   sweep (a broken rung would otherwise poison every downstream seed, and the
@@ -3523,8 +3536,9 @@ writes the file:
      - ``[file.output] longitudinal_bond``, ``green``
    * - ``gap.npz``, ``gap_dynamic.npz``
      - ``hwave_sc <input.toml>``
-     - ``[eliashberg] output_gap`` (the archive name is the gap file name
-       with the extension ``.npz``)
+     - ``gap.npz``: ``[eliashberg] output_gap`` (the archive name is the gap
+       file name with the extension ``.npz``; ``.npz`` is appended to a name
+       that already ends in it); ``gap_dynamic.npz``: fixed name
 
 In the messages of the table below, ``<producer>`` is the run named here.
 
