@@ -88,7 +88,7 @@ RPA感受率は
 
 .. math::
 
-   \hat{X}^s(\mathbf{q}) = \left[\hat{I} - \hat{X}^{(0)}(\mathbf{q})\, \hat{W}_s\right]^{-1} \hat{X}^{(0)}(\mathbf{q})
+   \hat{X}^s(\mathbf{q}) = \left[\hat{I} + \hat{X}^{(0)}(\mathbf{q})\, \hat{W}_s\right]^{-1} \hat{X}^{(0)}(\mathbf{q})
 
 .. math::
 
@@ -156,6 +156,9 @@ RPA感受率は
      - :math:`P`
      - :math:`P`
 
+同じ軌道の間のセル間\ ``CoulombInter``\ は、軌道内の行の\ :math:`C`\ の値に
+:math:`2V_{l_1 l_1}(\mathbf{q})`\ を加えます。
+
 .. note::
 
    クロス行の\ :math:`J`\ 、\ :math:`J'`\ 、\ :math:`I`\ の各項、および\ :math:`J'`
@@ -220,7 +223,12 @@ RPA感受率は
    \hat{V}^T(\mathbf{q})
    = -\frac{1}{2}\, \hat{S}\, \hat{X}^s(\mathbf{q})\, \hat{S}
      - \frac{1}{2}\, \hat{C}\, \hat{X}^c(\mathbf{q})\, \hat{C}
-     + \frac{1}{2}(\hat{C} - \hat{S})
+     + \frac{1}{2}(\hat{C} - \hat{S})'
+
+ここでプライムは、\ :math:`l_1 = l_3 \neq l_2 = l_4`\ の要素（表のクロス行）を
+ゼロに置くことを表します。一次のペアリング項では、この要素は同じ相互作用の
+密度の要素の交換像です。そのため三重項のパリティをもつギャップに対して両方を
+残すと、その相互作用を二重に数えることになります（issue #262）。
 
 
 線形化Eliashberg方程式
@@ -231,14 +239,18 @@ RPA感受率は
 .. math::
 
    \lambda\, \Sigma_{\alpha\beta}(\mathbf{k})
-   = -\frac{T}{N_L} \sum_{\mathbf{k}', n', \alpha', \beta'}
-     V_{\alpha\alpha';\beta\beta'}(\mathbf{k} - \mathbf{k}')
-     \, G_{\alpha\alpha'}(\mathbf{k}', i\omega_{n'})
-     \, G_{\beta\beta'}(-\mathbf{k}', -i\omega_{n'})
+   = -\frac{T}{N_L} \sum_{\mathbf{k}', n'} \sum_{\gamma\delta\alpha'\beta'}
+     V_{\alpha\gamma,\delta\beta}(\mathbf{k} - \mathbf{k}')
+     \, G_{\gamma\alpha'}(\mathbf{k}', i\omega_{n'})
+     \, G_{\delta\beta'}(-\mathbf{k}', -i\omega_{n'})
      \, \Sigma_{\alpha'\beta'}(\mathbf{k}')
 
 ここで\ :math:`\Sigma_{\alpha\beta}(\mathbf{k})`\ は異常自己エネルギー
 （ギャップ関数）であり、右辺はEliashbergカーネル\ :math:`K[\Sigma]`\ を定義します。
+頂点のインデックスの組は一般モードのもので、
+:math:`(l_1, l_2) = (\alpha, \gamma)`\ 、\ :math:`(l_3, l_4) = (\delta, \beta)`\ です。
+簡易モードの頂点は2つのインデックスをもち、
+:math:`V_{\alpha\gamma,\delta\beta} = \delta_{\alpha\gamma}\,\delta_{\delta\beta}\, V_{\alpha\beta}`\ です。
 
 超伝導不安定性は\ :math:`\lambda = 1`\ で生じます。
 SC転移には正の固有値のみが物理的に関連します。
@@ -252,10 +264,10 @@ SC転移には正の固有値のみが物理的に関連します。
 
 .. math::
 
-   G^{(2)}_{\alpha\beta;\gamma\delta}(\mathbf{q})
-   = \frac{T}{N_L} \sum_{\mathbf{k}, n}
+   G^{(2)}_{\alpha\beta;\gamma\delta}(\mathbf{k})
+   = T \sum_{n}
      G_{\alpha\gamma}(\mathbf{k}, i\omega_n)\,
-     G_{\beta\delta}(-\mathbf{k}+\mathbf{q}, -i\omega_n)
+     G_{\beta\delta}(-\mathbf{k}, -i\omega_n)
 
 これにより、Eliashbergカーネルはk空間での畳み込みに帰着し、
 高速フーリエ変換（FFT）を用いて効率的に計算できます。
@@ -298,7 +310,7 @@ FFTによるカーネル評価
 :math:`G^{(2)}`\ ・ギャップ関数の積との畳み込みを含みます。
 この畳み込みは以下のように効率的に計算されます:
 
-1. :math:`V(\mathbf{q})`\ と\ :math:`G^{(2)}(\mathbf{q}) \cdot \Sigma(\mathbf{q})`\ の逆FFTにより実空間に変換。
+1. :math:`V(\mathbf{q})`\ と\ :math:`G^{(2)}(\mathbf{k}) \cdot \Sigma(\mathbf{k})`\ の逆FFTにより実空間に変換。
 2. 実空間での要素ごとの積。
 3. FFTによりk空間に戻す。
 
@@ -311,15 +323,20 @@ FFTによるカーネル評価
 自己無撞着べき乗反復法
 ---------------------------------
 
-自己無撞着べき乗反復法は、最大の正の固有値を持つ固有モードに収束します:
+自己無撞着べき乗反復法は、スペクトルシフト\ :math:`\sigma \geq 0`\ を加えた
+カーネルを、初期ギャップ関数に繰り返し作用させます:
 
 .. math::
 
-   \Sigma^{(i+1)} = K[\Sigma^{(i)}], \qquad
-   \lambda^{(i)} = \|\Sigma^{(i+1)}\|, \qquad
-   \Sigma^{(i+1)} \leftarrow \Sigma^{(i+1)} / \lambda^{(i)}
+   \Sigma^{(i+1)} = (K + \sigma I)[\Sigma^{(i)}], \qquad
+   \Sigma^{(i+1)} \leftarrow \Sigma^{(i+1)} / \|\Sigma^{(i+1)}\|
 
-収束を安定化するために線形混合が適用されます:
+デフォルトの\ ``spectral_shift = "auto"``\ では、実部が最大の固有値が支配的になる
+ように十分大きなシフトをとるため、初期ギャップ関数が属する対称性のセクターの中で、
+その固有モードに収束します。シフトなし（\ ``spectral_shift = "none"``\ ）では
+絶対値が最大の固有値が支配的になり、それが負の場合は収束しません。
+
+シフトなしの場合は、収束を安定化するために線形混合が適用されます:
 
 .. math::
 
@@ -327,11 +344,20 @@ FFTによるカーネル評価
    + \alpha\, \Sigma^{(i)}
 
 ここで\ :math:`\alpha`\ は混合パラメータです。
-:math:`\|\Sigma^{(i+1)} - \Sigma^{(i)}\| < \epsilon`
-のとき収束したと判定します。
+:math:`\|\Sigma^{(i+1)} - \Sigma^{(i)}\| / (1 - r) < \epsilon`
+のとき反復を終了します。\ :math:`r`\ は隣り合うステップの差が縮小する割合で、
+左辺は解までの残りの距離の見積もりです。報告される固有値は、最後のギャップ関数と
+シフトを含まないカーネルによるレイリー商
+
+.. math::
+
+   \lambda = \frac{\langle \Sigma | K | \Sigma \rangle}{\langle \Sigma | \Sigma \rangle}
+
+です。固有値方程式の残差も小さい場合にのみ報告され、それ以外の場合は\ ``NaN``\ に
+なります（\ :ref:`sc_eigen_convergence`\ を参照）。
 
 初期ギャップ関数は様々な対称性
-（s波、\ :math:`d_{x^2-y^2}`\ 、\ :math:`\cos k_x + \cos k_y`\ 、ランダムなど）
+（s波、\ :math:`d_{x^2-y^2}`\ 、拡張s波の\ :math:`\cos k_x \cos k_y`\ 、ランダムなど）
 を設定でき、特定のペアリングチャネルを狙うことができます。
 
 
@@ -351,7 +377,7 @@ Eliashbergカーネルを線形演算子として、
 部分空間反復法は複数のベクトルを同時に伝播します:
 
 1. 全ベクトルにカーネルを適用: :math:`W = K \cdot V`
-2. レイリー商を計算: :math:`H = V^T K V`
+2. レイリー商を計算: :math:`H = V^\dagger K V`
 3. 小行列\ :math:`H`\ を固有値分解
 4. リッツベクトルで部分空間を更新
 5. QR分解による再直交化
