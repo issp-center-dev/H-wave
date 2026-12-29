@@ -166,6 +166,17 @@ class TestHwave(_Base):
             solver.save_results(dict(output, chiq="chi0q"), green)
         self.assertEqual(os.listdir(self.out), [])
 
+    def test_uhfk_save_results_called_directly(self):
+        config = self._input("UHFk", {"eigen": "eigen", "green": "green"})
+        with mock.patch.object(_SOLVER["UHFk"], "save_results", autospec=True) as save, _quiet():
+            qlms.run(input_dict=config)
+        solver, output, green = save.call_args.args
+        np.savez(self.out / "same.npz", eigenvalue=np.arange(3))
+        before = self._contents()
+        with self.assertRaisesRegex(ValueError, _SAME):
+            solver.save_results(dict(output, eigen="same.npz", green="same"), green)
+        self.assertEqual(self._contents(), before)
+
     def test_command_leaves_existing_files(self):
         """The UHFk tutorial with one name for ``eigen`` and ``green``."""
         sample = os.path.join(_SAMPLES, "UHFk")

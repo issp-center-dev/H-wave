@@ -30,9 +30,13 @@ def check_sc_output_names(output_dir, gap_file, eigenvalue_file, npz_file=None):
 
 def check_dynamic_output_names(input_dict):
     """:func:`check_sc_output_names` for the on-site and the bond-resolved
-    dynamic solver, which write ``gap_dynamic.npz``."""
+    dynamic solver, which write ``gap_dynamic.npz``. An input without an
+    output directory is left to the solver, which checks other values first."""
     eli = input_dict.get("eliashberg") or {}
-    check_sc_output_names(input_dict["file"]["output"]["path_to_output"],
+    output = input_dict.get("file", {}).get("output", {})
+    if "path_to_output" not in output:
+        return
+    check_sc_output_names(output["path_to_output"],
                           eli.get("output_gap", "gap.dat"),
                           eli.get("output_eigenvalue", "eigenvalue.dat"),
                           "gap_dynamic.npz")
