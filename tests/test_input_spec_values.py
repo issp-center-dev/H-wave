@@ -440,6 +440,8 @@ def _allows(spec, value):
         return "str" in kinds and (value in spec.choices or bool(
             spec.any_case and value.lower() in [c.lower() for c in spec.choices]))
     if isinstance(value, list):
+        if "float_list" in kinds:
+            return all(_allows(input_spec.replace(spec, kind="float"), v) for v in value)
         return "int_list" in kinds and all(
             _allows(input_spec.replace(spec, kind="int"), v) for v in value)
     if not (("float" in kinds) or ("int" in kinds and value == int(value))):
@@ -563,6 +565,7 @@ class TestValues(unittest.TestCase):
                 value = [float(v) for v in value] if isinstance(value, list) else float(value)
                 paths, messages = self.runs.accepting(program, table, key, value)
                 with self.subTest(table=table, key=key, program=program, value=value):
+                    self.assertTrue(_allows(spec, value))
                     if (table, key) in _NO_INTEGRAL_FLOAT:
                         self.assertNotIn(programs[program][0], paths)
                     else:
@@ -590,19 +593,22 @@ class TestValues(unittest.TestCase):
     def test_continuation(self):
         from hwave.tsweep import build_ladder
         ladder = {"T_start": 0.2, "T_stop": 0.1, "num": 2}
+        # accepted: the resulting temperatures
         for key, cases in {
-                "num": ((1, True), (0, False), (1.5, True), (2.0, True)),
-                "spacing": (("linear", True), ("log", True), ("LOG", False),
-                            ("no-such-word", False)),
-                "T_start": ((0.3, True),), "T_stop": ((0.05, True),),
-                "temperatures": (([0.2, 0.1], True),)}.items():
+                "num": ((1, [0.2]), (0, None), (1.5, [0.2]), (2.0, [0.2, 0.1])),
+                "spacing": (("linear", [0.2, 0.1]), ("log", [0.2, 0.1]), ("LOG", None),
+                            ("no-such-word", None)),
+                "T_start": ((0.3, [0.3, 0.1]),), "T_stop": ((0.05, [0.2, 0.05]),),
+                "temperatures": (([0.5, 0.4, 0.3], [0.5, 0.4, 0.3]),)}.items():
             spec = input_spec.find("continuation", key).for_program("hwave_tsweep")
-            for value, accepted in cases:
+            for value, expected in cases:
                 with self.subTest(key=key, value=value):
-                    if key != "temperatures":
-                        self.assertEqual(_allows(spec, value), accepted)
-                    if accepted:
-                        self.assertTrue(build_ladder(dict(ladder, **{key: value})))
+                    self.assertEqual(_allows(spec, value), expected is not None)
+                    if expected is not None:
+                        got = build_ladder(dict(ladder, **{key: value}))
+                        self.assertEqual(len(got), len(expected))
+                        for a, b in zip(got, expected):
+                            self.assertAlmostEqual(a, b)
                     else:
                         with self.assertRaises(ValueError):
                             build_ladder(dict(ladder, **{key: value}))

@@ -12,7 +12,11 @@ What the list says and does not say:
   and they do not check values alike. For one program an entry allows every
   value that at least one path that reads the key accepts, so that a check
   against the list refuses nothing that works. What a single path refuses stays
-  in that solver, and a comment here says so.
+  in that solver, and a comment here says so. Three things that pass today are
+  left out on purpose: values that pass only because
+  ``trustme_interaction_range`` relaxes a check, values out of range that the
+  run does not use (ir_tol = 1 on uniform frequencies), and a fractional Nmat,
+  which the dynamic spin-orbital solver of hwave_sc cuts to an integer.
 * Some values are accepted by a solver although they are of the wrong type, or
   are read as another value: numbers and booleans in quotes, any string where
   its truth value is used, a word outside ``choices`` that selects some
