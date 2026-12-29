@@ -50,6 +50,8 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  # deploy_pypi.yml runs these jobs on a release tag before it publishes
+  workflow_call:
 
 # One run per pull request (or per branch for a push): a new push to the
 # same PR cancels the run still going for its previous head. Pushes to
