@@ -6,13 +6,18 @@ Parameter files
 --------------------------------
 
 The parameter file specifies calculation conditions and parameters for H-wave
-in TOML format. It is composed of the following three sections.
+in TOML format. It is composed of the following sections.
 
 #. ``mode`` section for specifying calculation conditions,
 
 #. ``log`` section for setting standard outputs,
 
 #. ``file`` section for setting file paths: It contains ``input`` and ``output`` subsections.
+
+The Eliashberg solver ``hwave_sc`` and the temperature sweep ``hwave_tsweep``
+read the same file and use two further sections, ``eliashberg`` and
+``continuation``. FLEX also reads ``eliashberg`` when it solves the pairing
+problem itself (``longitudinal_bond_pairing``).
 
 An example of the file is shown below:
 
@@ -209,11 +214,11 @@ that has no effect under the current settings.
 - ``T``
 
   **Type :**
-  Float (default value is 0)
+  Float (required)
 
   **Description :**
   This parameter specifies the temperature.
-  It must be greater than or equal to zero.
+  It must be greater than zero; RPA and FLEX cannot run at zero temperature.
 
 - ``mu``
 
@@ -223,17 +228,29 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies the chemical potential :math:`\mu`.
   If it is not specified, the value of :math:`\mu` will be calculated so that
-  the expectation value of the number of electrons equals to ``Ncond``.
-  If both ``mu`` and ``Ncond`` or ``filling`` are specified, the program terminates with error.
+  the expectation value of the number of electrons equals the one given by ``Ncond`` or ``filling``.
+  Exactly one of ``mu``, ``Ncond`` (or ``Nelec``) and ``filling`` must be specified;
+  otherwise the program terminates with error.
 
 - ``Ncond``
 
   **Type :**
-  Integer
+  Float
 
   **Description :**
-  This parameter specifies the number of conduction electrons.
-  It must be greater than or equal to one.
+  This parameter specifies the number of conduction electrons in the whole cell ``CellShape``, both spins together.
+  It must lie strictly between zero and the number of states, which is
+  :math:`2 N_x N_y N_z N_\text{orbital}` with the number of orbitals in the unit cell :math:`N_\text{orbital}`
+  (:math:`N_x N_y N_z N_\text{orbital}` when the Geometry file counts spin orbitals, ``enable_spin_orbital = true``).
+  It need not be an integer.
+
+- ``Nelec``
+
+  **Type :**
+  Float
+
+  **Description :**
+  Another name of ``Ncond``. If both are specified, ``Ncond`` is used.
 
 - ``filling``
 
@@ -242,23 +259,13 @@ that has no effect under the current settings.
 
   **Description :**
   This parameter specifies the filling ratio of electrons with respect to the number of states.
-  Both ``Ncond`` and ``filling`` are specified, the program will be terminated with error.
+  It must lie strictly between 0 and 1; 0.5 is half filling.
+  If both ``Ncond`` and ``filling`` are specified, the program will be terminated with error.
 
 - ``Ncond_round_mode``
 
-  **Type :**
-  String (default value is ``"strict"``)
-
   **Description :**
-  This parameter specifies how the number of electrons calculated from the ``filling`` parameter is rounded to an integer value when the temperature is zero. The parameter must take one of the following values.
-
-    - ``as-is``:  the value is not rounded to an integer. (returns a floating-point number)
-    - ``round-up``:  the value is rounded up.
-    - ``round-down``:  the value is rounded down.
-    - ``round-off``:  the value is rounded to the closest integer. (0.5 is rounded up.)
-    - ``round``:  the value is rounded by ``round`` function. (0.5 is rounded down.)
-    - ``strict``:  if the value is not an integer value, the program terminates with error.
-    - ``exact``:  if the value is not an integer value, a warning message will be shown and the value is rounded to an integer as ``round``.
+  This parameter has no effect in RPA and FLEX. It is used by UHFr and UHFk (see :ref:`Ch:Config`), where it acts only at zero temperature.
 
 - ``Nmat``
 
@@ -1013,9 +1020,9 @@ that has no effect under the current settings.
     (\hat{U}^s + \hat{U}^c)` is not exact at second order for
     multi-orbital and off-site interactions, and whose ring was contracted
     in a non-conserving pair orientation (see
-    :ref:`flex_second_order_kernel`). It was the kernel of H-wave 2.0.0 and
-    earlier, so the results of those releases can no longer be reproduced
-    by a setting; use an earlier release for that. A ``sigma_init`` seed
+    :ref:`flex_second_order_kernel`). It was the kernel of development versions
+    before 2.0.0, so the results of those versions can no longer be reproduced
+    by a setting; use an earlier revision for that. A ``sigma_init`` seed
     recorded with ``"takimoto"`` is still accepted, with a warning: if it
     passes the usual seed checks it is only the initial value, and every
     iteration uses ``"local"`` (a run that does not converge can still
@@ -1053,7 +1060,7 @@ that has no effect under the current settings.
   :math:`V_{\rm eff}` and one FLEX iteration on a 2-orbital and a
   3-orbital input.
 
-  **Convergence:** Compared with H-wave 2.0.0 and earlier (the retired
+  **Convergence:** Compared with development versions before 2.0.0 (the retired
   ``"takimoto"`` kernel) the SCF trajectory can change. On the 2-orbital
   self-consistency fixture (on-site :math:`U`, :math:`U'`, ``Hund`` plus
   off-site :math:`V`, Anderson mixing) both kernels needed the same
@@ -1103,7 +1110,7 @@ that has no effect under the current settings.
       steps reach it. If *step* is omitted, it is assumed to be 1. With a negative *step* the range runs
       downwards from the first entry, and the frequencies are stored in descending order.
     - ``all`` : all indices
-    - ``center`` : the zero frequency only (index ``Nmat/2``)
+    - ``center`` : the zero frequency only (index ``Nmat/2``). ``zero`` is accepted as another name.
     - ``none`` : no frequency is kept. The run finishes, and the stored ``chi0q`` and ``chiq`` hold no frequency.
       ``hwave_sc`` cannot load such a ``chi0q``.
 
@@ -1144,11 +1151,8 @@ that has no effect under the current settings.
 
 - ``RndSeed``
 
-  **Type :**
-  Integer (default value is 1234)
-
   **Description :**
-  This parameter specifies the seed of the random number generator.
+  This parameter has no effect in RPA and FLEX. It is used by UHFr and UHFk.
 
 - ``ene_cutoff``
 
@@ -1272,6 +1276,83 @@ that has no effect under the current settings.
   FLEX), H-wave pins the BLAS to one thread, since a multithreaded BLAS
   makes these calls several times slower; there is no need to set
   ``OPENBLAS_NUM_THREADS=1`` for the whole run.
+
+- ``IterationMax``, ``Mix``, ``EPS``
+
+  **Type :**
+  Integer (default value is 100), Float (default value is 0.2), and Integer or
+  Float (default value is 6); FLEX mode only
+
+  **Description :**
+  The maximum number of iterations, the mixing ratio of the new self-energy, and
+  the convergence criterion of the FLEX SCF loop. The threshold is
+  :math:`10^{-\texttt{EPS}}`; a float smaller than 1 is used as the threshold
+  itself (``EPS = 1.0e-6`` is the same as ``EPS = 6``). See :ref:`flex_params`
+  and :ref:`subsec:scf_status_flex.dat`.
+
+- ``matsubara_basis``, ``ir_tol``, ``ir_wmax``
+
+  **Type :**
+  String (default value is ``"uniform"``), Float (default value is 1e-8), and
+  Float (estimated by default); FLEX mode only
+
+  **Description :**
+  ``matsubara_basis`` selects the Matsubara axis of the SCF loop: the uniform
+  grid of ``Nmat`` frequencies (``"uniform"``) or the sparse intermediate
+  representation (``"ir"``, which needs the ``sparse-ir`` package). ``ir_tol``
+  (between 0 and 1) and ``ir_wmax`` (positive, in the energy units of the
+  Hamiltonian) are the accuracy and the bandwidth of the latter, and are used
+  only with ``"ir"``. See :ref:`flex_params`.
+
+- ``sigma_init_on_error``
+
+  **Type :**
+  String (default value is ``"warn"``; FLEX mode with ``matsubara_basis = "ir"`` only)
+
+  **Description :**
+  What to do when the self-energy of ``sigma_init`` cannot be represented well
+  on the IR basis: ``"warn"`` uses it with a warning, ``"abort"`` stops, and
+  ``"zero"`` starts from zero. See :ref:`flex_params`.
+
+- ``write_densified``
+
+  **Type :**
+  Boolean (default value is true; FLEX mode with ``matsubara_basis = "ir"`` only)
+
+  **Description :**
+  ``true`` writes the output files on the uniform grid of ``Nmat``
+  frequencies; ``false`` writes them on the sparse nodes. ``false`` with
+  ``matsubara_basis = "uniform"`` is refused. See :ref:`flex_params`.
+
+- ``transverse_bond_channels``
+
+  **Type :**
+  Boolean (default value is false; ``calc_type = "ring+ladder"`` only)
+
+  **Description :**
+  ``true`` adds bond channels for the off-site interactions to the transverse
+  (ladder) channel. With another ``calc_type`` the key is ignored with a
+  warning. See :ref:`algorithm_rpa_sec` for the supported interactions.
+
+- ``transverse_bond_max_shells``
+
+  **Type :**
+  Integer (not set by default)
+
+  **Description :**
+  With ``transverse_bond_channels = true``, the number of off-site shells kept,
+  ordered by bond length (0 keeps the on-site channel only). By default every
+  shell of the declared interactions is kept.
+
+- ``transverse_bond_memory_cap_gb``
+
+  **Type :**
+  Float (default value is 8.0)
+
+  **Description :**
+  With ``transverse_bond_channels = true``, the upper limit of the estimated
+  memory of the bond channels in GiB. A calculation that would exceed it is
+  refused.
 
 - ``mixing_scheme``
 
@@ -1619,14 +1700,9 @@ are documented under ``file.output`` below.
 ``log`` section
 ================================
 
-- ``print_level``
-
-  **Type :**
-  Integer (default value is 1)
-
-  **Description :**
-  This parameter specifies the verbosity of the standard output.
-  If it is set to 1, a detailed information will be shown.
+The keys of this section (``print_level``, ``print_step``, ``print_check``) are
+used by UHFr and UHFk only. They have no effect in RPA, FLEX and ``hwave_sc``,
+and the section can be omitted.
 
 
 ``file`` section
@@ -1805,13 +1881,13 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   **Description :**
   This parameter specifies the filename for the geometry information.
 
-- ``Transfer``, ``CoulombIntra``, ``CoulombInter``, ``Hund``, ``Ising``, ``Exchange``, ``PairLift``, ``PairHop``, ``Extern``
+- ``Transfer``, ``CoulombIntra``, ``CoulombInter``, ``Coulomb``, ``Hund``, ``Ising``, ``Exchange``, ``PairLift``, ``PairHop``, ``Extern``
 
   **Type :**
   String
 
   **Description :**
-  These parameters specify the filenames for the definitions of the corresponding interaction terms. If none of two-body interaction term (CoulombIntra, CoulombInter, Hund, Ising, Exchange, PairLift, or PairHop) is specified, the program only calculates ``chi0q`` and exits.
+  These parameters specify the filenames for the definitions of the corresponding interaction terms. ``Coulomb`` gives ``CoulombIntra`` and ``CoulombInter`` in one file: its rows at :math:`R = 0` on the same orbital are read as ``CoulombIntra``, all others as ``CoulombInter``. It cannot be combined with these two keys. If none of two-body interaction term (CoulombIntra, CoulombInter, Coulomb, Hund, Ising, Exchange, PairLift, or PairHop) is specified, the program only calculates ``chi0q`` and exits.
 
 
 ``file.output`` section
@@ -1861,6 +1937,38 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   :ref:`rpa_chiq_pair_space`. Runs on all pairs always write the full
   layout. The key is matched case-insensitively and the value must be a
   boolean. See :ref:`flex_pair_space`.
+
+- ``chiq_s``, ``chiq_c``
+
+  **Type :**
+  String (default values are ``"chiq_s"`` and ``"chiq_c"``; FLEX mode only)
+
+  **Description :**
+  Names of the files of the spin and charge susceptibilities. FLEX writes both
+  files also when the keys are not set. A FLEX run with
+  ``enable_spin_orbital = true`` has no separate spin and charge channels and
+  does not write them. See :ref:`subsec:chiq_rpa`.
+
+- ``sigma``, ``green``
+
+  **Type :**
+  String (FLEX mode only)
+
+  **Description :**
+  Names of the files of the self-energy and of the dressed Green function. If a
+  key is not set, that file is not written. ``hwave_sc`` reads the ``green``
+  file with ``chi0q_mode = "flex"``, and ``sigma_init`` reads a ``sigma``
+  file. See :ref:`flex_sigma_npz`.
+
+- ``energy``
+
+  **Type :**
+  String (FLEX mode only)
+
+  **Description :**
+  Name of the text file with the number of electrons, the spin and the chemical
+  potential. FLEX writes no total energy to it. If it is not set, no output
+  will be generated.
 
 - ``longitudinal_bond``
 

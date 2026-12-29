@@ -194,17 +194,17 @@ on-site/off-site diagram; only the exchange skeleton of two off-site
 vertices is left to ``longitudinal_bond_channels = true`` (see
 :ref:`flex_second_order_kernel` for the formulas and the classification).
 
-H-wave 2.0.0 and earlier used the Takimoto-Hotta-Ueda expression
+Development versions before 2.0.0 used the Takimoto-Hotta-Ueda expression
 :math:`-\tfrac{1}{4}(\hat{U}^s+\hat{U}^c)\chi_0(\hat{U}^s+\hat{U}^c)`,
 which is exact at second order only for a single-band Hubbard
 interaction. It was selectable as ``flex_second_order = "takimoto"`` until
 it was retired (issue #253); that value is now refused at start-up with a
-message that names ``"local"``. The results of H-wave 2.0.0 and earlier
-can therefore no longer be reproduced by a setting; use an earlier release
+message that names ``"local"``. The results of development versions before 2.0.0
+can therefore no longer be reproduced by a setting; use an earlier revision
 for that.
 
 **What changes.** Single-band inputs containing only ``CoulombIntra``
-agree with H-wave 2.0.0 and earlier to within numerical round-off, and so
+agree with development versions before 2.0.0 to within numerical round-off, and so
 do single-band :math:`U + V` inputs run with
 the bond-resolved channels (``longitudinal_bond_channels = true``), which
 already carried the exact direct :math:`V` second order. Every
@@ -223,7 +223,7 @@ zero. The message gives the equivalent declaration for that type (usually
 a ``CoulombIntra`` entry plus a level shift in the transfer file).
 Rewrite the interaction file as the message says.
 
-**Convergence.** Compared with H-wave 2.0.0 and earlier the SCF trajectory
+**Convergence.** Compared with development versions before 2.0.0 the SCF trajectory
 can change. On the 2-orbital self-consistency fixture (on-site :math:`U`,
 :math:`U'`, ``Hund`` plus off-site :math:`V`, Anderson mixing) both
 kernels needed the same iteration count -- 9 without and 11 with
@@ -236,8 +236,8 @@ written with the retired kernel. Such a seed is accepted: a seed recorded
 with ``flex_second_order = "takimoto"`` that passes the usual seed checks
 is the initial value only, every iteration uses ``"local"`` (a converged
 result is the ``"local"`` fixed point), and the solver logs a warning
-saying so. An archive written by H-wave 2.0.0 or an
-earlier release carries no kernel record at all, so only an informational
+saying so. An archive written by a development
+version from before this record was introduced carries no kernel record at all, so only an informational
 line is logged for it.
 
 
@@ -528,7 +528,7 @@ A ``calc_scheme = "general"`` seed also records which second-order kernel
 produced it. A seed of the retired ``"takimoto"`` kernel is accepted as the
 initial value with a warning (and the solver notes it when the seed carries
 no such record, i.e. a reduced-scheme archive or one written before this
-key was introduced -- H-wave 2.0.0 and earlier). If such a run stalls,
+key was introduced -- development versions before 2.0.0). If such a run stalls,
 restart it from :math:`\Sigma = 0` -- see
 :ref:`flex_second_order_tutorial`.
 
@@ -3774,7 +3774,7 @@ The FLEX solver produces NumPy ``.npz`` files with the following contents:
   versions may carry the retired ``takimoto``; a 0-d ``<U8`` string
   array) and the schema version of that record (``1``). Both are absent
   from reduced-scheme and RPA archives and from archives written before
-  this key was introduced (H-wave 2.0.0 and earlier); readers never require
+  this key was introduced (development versions before 2.0.0); readers never require
   them, and a ``sigma_init`` seed
   recording the retired kernel is accepted with a warning. See
   :ref:`rpa_chiq_provenance`.
@@ -4130,7 +4130,7 @@ The FLEX solver accepts the following parameters in the
        effective interaction: ``"local"`` (default, and the only accepted
        value) is the exact local second order of every accepted
        interaction term. ``"takimoto"`` (the Takimoto-Hotta-Ueda
-       expression of H-wave 2.0.0 and earlier) is retired and refused. See
+       expression of development versions before 2.0.0) is retired and refused. See
        :ref:`flex_second_order_tutorial` and the configuration reference.
    * - ``gpu``
      - bool

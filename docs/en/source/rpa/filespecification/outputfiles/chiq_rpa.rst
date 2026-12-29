@@ -92,7 +92,7 @@ archive; IR-native and densified variants alike):
 
 Both fields are ABSENT from ``calc_scheme = "reduced"`` archives, from RPA
 archives, and from any archive written before this key was introduced
-(H-wave 2.0.0 and earlier). A missing field is
+(development versions before 2.0.0). A missing field is
 never an error: every H-wave reader accepts such a file. When the initial
 self-energy given by ``sigma_init`` (the seed) records the retired
 ``takimoto`` kernel, the seed is still accepted (if it passes the usual

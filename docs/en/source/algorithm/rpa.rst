@@ -942,7 +942,7 @@ from the Hartree part alone contains.
 Retired: ``flex_second_order = "takimoto"``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-H-wave 2.0.0 and earlier built the general path from the Takimoto-Hotta-Ueda
+Development versions before 2.0.0 built the general path from the Takimoto-Hotta-Ueda
 form of the effective interaction,
 
 .. math::
@@ -959,8 +959,8 @@ in the earlier pair orientation. It is exact at second order for a
 single-band Hubbard interaction and approximate for every other term. It
 was available as ``flex_second_order = "takimoto"`` until it was retired
 (issue #253); the value is now refused at start-up with a message that
-names ``"local"``. The results of H-wave 2.0.0 and earlier can therefore no
-longer be reproduced by a setting; use an earlier release for that.
+names ``"local"``. The results of development versions before 2.0.0 can therefore no
+longer be reproduced by a setting; use an earlier revision for that.
 
 Single-band inputs containing only ``CoulombIntra`` agree with those
 releases to round-off, while every multi-orbital on-site interaction
