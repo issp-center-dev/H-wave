@@ -347,6 +347,22 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                 base["eliashberg"].update(eli)
                 ts.preflight(base, cont)
 
+    def test_preflight_refuses_colliding_output_names(self):
+        """The check of the dynamic solver on its output names, made before
+        the first FLEX step; the static solver writes no gap archive."""
+        import hwave.tsweep as ts
+        for names in ({"output_gap": "same.dat", "Output_Eigenvalue": "same.dat"},
+                      {"output_gap": "gap_dynamic.npz"},
+                      {"output_eigenvalue": os.path.join("sub", "..", "gap.dat")}):
+            with self.subTest(names=names):
+                base, cont = self._base({"enable_spin_orbital": True})
+                cont["warm_start"] = False
+                base["eliashberg"].update(names, frequency="dynamic")
+                with self.assertRaisesRegex(ValueError, "resolve to the same file"):
+                    ts.preflight(base, cont)
+        base["eliashberg"].update(output_gap="g.dat", output_eigenvalue="e.dat")
+        ts.preflight(base, cont)
+
     def test_fingerprint_records_only_spin_orbital_mode(self):
         import hwave.tsweep as ts
         def fp(so):

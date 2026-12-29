@@ -750,6 +750,27 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
 # The entry
 # ---------------------------------------------------------------------------
 
+def check_output_names(output_dir, gap_file, eigenvalue_file):
+    """Refuse output names that collide: the three output files, resolved as
+    they will be opened (absolute paths and ../ aliases included), must be
+    distinct. Called before any input is read."""
+    outs = (("output_gap", gap_file), ("output_eigenvalue", eigenvalue_file),
+            ("the gap archive", _OUTPUT_NPZ))
+    resolved = [os.path.realpath(os.path.join(output_dir, name))
+                for _, name in outs]
+    for i in range(len(outs)):
+        for j in range(i + 1, len(outs)):
+            if resolved[i] == resolved[j]:
+                raise ValueError(
+                    "[mode] enable_spin_orbital = true with frequency = "
+                    "\"dynamic\": {} ({!r}) and {} ({!r}) resolve to the same "
+                    "file '{}' (the gap archive is '{}' in path_to_output); "
+                    "choose different names for [eliashberg] output_gap and "
+                    "output_eigenvalue.".format(
+                        outs[i][0], outs[i][1], outs[j][0], outs[j][1],
+                        resolved[i], _OUTPUT_NPZ))
+
+
 def solve_dynamic_so(input_dict):
     """Solve the spin-orbital dynamic Eliashberg equation (issue #284).
 
@@ -828,24 +849,7 @@ def solve_dynamic_so(input_dict):
     gap_file = eli.get("output_gap", "gap.dat")
     eigenvalue_file = eli.get("output_eigenvalue", "eigenvalue.dat")
     output_dir = input_dict["file"]["output"]["path_to_output"]
-    # the three output files, resolved as they will be opened (absolute paths
-    # and ../ aliases included), must be distinct -- checked before any input
-    # is read
-    outs = (("output_gap", gap_file), ("output_eigenvalue", eigenvalue_file),
-            ("the gap archive", _OUTPUT_NPZ))
-    resolved = [os.path.realpath(os.path.join(output_dir, name))
-                for _, name in outs]
-    for i in range(len(outs)):
-        for j in range(i + 1, len(outs)):
-            if resolved[i] == resolved[j]:
-                raise ValueError(
-                    "[mode] enable_spin_orbital = true with frequency = "
-                    "\"dynamic\": {} ({!r}) and {} ({!r}) resolve to the same "
-                    "file '{}' (the gap archive is '{}' in path_to_output); "
-                    "choose different names for [eliashberg] output_gap and "
-                    "output_eigenvalue.".format(
-                        outs[i][0], outs[i][1], outs[j][0], outs[j][1],
-                        resolved[i], _OUTPUT_NPZ))
+    check_output_names(output_dir, gap_file, eigenvalue_file)
 
     # --- model (no heavy work yet) ---
     geom_info, hr, interactions = _read_interaction_files(input_dict)

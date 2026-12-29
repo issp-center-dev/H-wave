@@ -229,6 +229,18 @@ def preflight(base, cont):
                 "eigenpair from the eigenvalue-analysis block, which is only "
                 "written for solver_mode 'eigenvalue' or 'both'. Set "
                 "[eliashberg] solver_mode = \"eigenvalue\"." % smode)
+        # hwave_sc makes these checks before it reads any archive, but in a
+        # sweep it starts only after the FLEX step of the rung
+        from hwave.solver.eliashberg.config import _eliashberg_frequency
+        if _eliashberg_frequency(base) == "dynamic":
+            from hwave.solver.threaded import validate_fft_workers
+            validate_fft_workers(base["eliashberg"].get("fft_workers", 1),
+                                 "[eliashberg] fft_workers")
+        elif has_ncond:
+            raise ValueError(
+                "[mode.param] Ncond: the static solver of hwave_sc needs filling; "
+                "a sweep with run_eliashberg = true and frequency = \"static\" does "
+                "not support Ncond.")
     from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
     spin_orbital = _resolve_spin_orbital_flag(base)
     if spin_orbital and cont.get("run_eliashberg", True):
@@ -243,6 +255,14 @@ def preflight(base, cont):
                 "[mode] enable_spin_orbital = true: hwave_sc needs [mode.param] "
                 "filling; a sweep with run_eliashberg = true does not support Ncond.")
         _check_so_flex_handover(base)
+        if eliashberg_frequency(base) == "dynamic":
+            from hwave.solver.eliashberg.dynamic_so import check_output_names
+            eli = base["eliashberg"]
+            # relative names are the same in the directory of every rung
+            check_output_names(base.get("file", {}).get("output", {}).get(
+                                   "path_to_output", "."),
+                               eli.get("output_gap", "gap.dat"),
+                               eli.get("output_eigenvalue", "eigenvalue.dat"))
     # A spin-orbital sweep runs every FLEX rung from the bare state: the
     # spin-orbital FLEX accepts no sigma_init seed (#83), so the warm start
     # that chains each rung's self-energy into the next would refuse rung 1
