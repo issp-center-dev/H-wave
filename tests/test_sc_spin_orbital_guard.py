@@ -377,6 +377,21 @@ class TestSpinOrbitalGuardTsweep(unittest.TestCase):
                         ts.run(base, base_dir=d, dry_run=True)
                         shutil.rmtree(os.path.join(d, "tsweep"))
 
+    def test_output_name_of_a_flex_archive_is_refused(self):
+        import hwave.tsweep as ts
+        with tempfile.TemporaryDirectory() as d:
+            for key, name, archive in (("output_gap", "sigma.npz", "sigma"),
+                                       ("output_eigenvalue", "./green.npz", "green")):
+                with self.subTest(key):
+                    base, cont = self._base({"enable_spin_orbital": True})
+                    cont.update(warm_start=False, output_dir="tsweep", temperatures=[0.2, 0.1])
+                    base["continuation"] = cont
+                    base["eliashberg"].update({key: name, "frequency": "dynamic"})
+                    with self.assertRaisesRegex(
+                            ValueError, "%s = .* would overwrite the %s archive" % (key, archive)):
+                        ts.run(base, base_dir=d)
+                    self.assertFalse(os.path.exists(os.path.join(d, "tsweep")))
+
     def test_fingerprint_records_only_spin_orbital_mode(self):
         import hwave.tsweep as ts
         def fp(so):

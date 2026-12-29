@@ -167,6 +167,18 @@ def test_preflight_checks_fft_workers_of_the_dynamic_solver(key):
     ts.preflight(base, {"run_eliashberg": True})
 
 
+def test_preflight_checks_num_eigenvalues_of_the_dynamic_solver():
+    base = _valid_base()
+    for value in ("many", None, float("nan"), float("inf")):
+        base["eliashberg"]["Num_Eigenvalues"] = value
+        with pytest.raises(ValueError, match="num_eigenvalues must be an integer"):
+            ts.preflight(base, {"run_eliashberg": True})
+        ts.preflight(base, {"run_eliashberg": False})
+    for value in (4, "4", 4.0):
+        base["eliashberg"]["Num_Eigenvalues"] = value
+        ts.preflight(base, {"run_eliashberg": True})
+
+
 def test_make_rung_dicts_first_rung_no_seeds():
     base = _valid_base()
     base["file"]["input"]["sigma_init"] = "stale.npz"      # must be stripped

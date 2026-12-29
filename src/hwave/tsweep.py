@@ -236,6 +236,12 @@ def preflight(base, cont):
             from hwave.solver.threaded import validate_fft_workers
             validate_fft_workers(base["eliashberg"].get("fft_workers", 1),
                                  "[eliashberg] fft_workers")
+            num = base["eliashberg"].get("num_eigenvalues", 10)
+            try:
+                int(num)        # as the dynamic solvers read it
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError("[eliashberg] num_eigenvalues must be an integer, got %r."
+                                 % (num,)) from None
         elif has_ncond:
             raise ValueError(
                 "[mode.param] Ncond: the static solver of hwave_sc needs filling; "
@@ -271,15 +277,32 @@ def _check_so_output_names(base, rung_outs):
     """The spin-orbital dynamic solver's check of its output names
     (:func:`~hwave.solver.eliashberg.dynamic_so.check_output_names`) in the
     output directory of every rung, which replaces ``path_to_output``: an
-    absolute name can collide in one of them only."""
+    absolute name can collide in one of them only. The two names must not be
+    an archive of the FLEX step of that rung either, which the solver would
+    overwrite after reading it."""
     from hwave.solver.eliashberg.config import _resolve_spin_orbital_flag
     if not _resolve_spin_orbital_flag(base) or eliashberg_frequency(base) != "dynamic":
         return
     from hwave.solver.eliashberg.dynamic_so import check_output_names
     eli = base["eliashberg"]
+    names = {"output_gap": eli.get("output_gap", "gap.dat"),
+             "output_eigenvalue": eli.get("output_eigenvalue", "eigenvalue.dat")}
+    flex_out = base.get("file", {}).get("output", {})
     for rung_out in rung_outs:
-        check_output_names(rung_out, eli.get("output_gap", "gap.dat"),
-                           eli.get("output_eigenvalue", "eigenvalue.dat"))
+        check_output_names(rung_out, *names.values())
+        archives = {}
+        for key in ("chiq", "chi0q", "green", "sigma"):
+            name = str(flex_out.get(key) or "")
+            if name:
+                name = name if name.endswith(".npz") else name + ".npz"
+                archives[os.path.realpath(os.path.join(rung_out, name))] = key
+        for key, name in names.items():
+            path = os.path.realpath(os.path.join(rung_out, name))
+            if path in archives:
+                raise ValueError(
+                    "[eliashberg] %s = %r would overwrite the %s archive of the FLEX "
+                    "step ([file.output] %s) in '%s'; choose a different name."
+                    % (key, name, archives[path], archives[path], rung_out))
 
 
 def make_rung_dicts(base, T, rung_out, run_eliashberg,
