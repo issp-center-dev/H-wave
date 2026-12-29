@@ -38,8 +38,18 @@ symmetry of the spin-orbital kernel in general, so the whole antisymmetric
 space (even- and odd-frequency gaps together) is solved; the even/odd-
 frequency content of each gap is reported, not selected.
 
-Scope: the uniform grid, ``chi0q_mode = "flex"`` or ``"calc"``, on-site
-interactions, no bond channels (the refusals are in
+With ``[eliashberg] matsubara_basis = "ir"`` the susceptibility and the Green
+function are read and checked on the uniform grid, then compressed onto the
+sparse nodes of the intermediate representation
+(``eliashberg.dynamic._ir_compress``); the eigenproblem runs there with
+``eliashberg_kernel_ir``. The frequency-independent part of the vertex
+(``1/2 Gamma``, plus ``-Gamma chi_const Gamma`` with ``ir_keep_static_chi``) is
+a ``delta(tau)`` and is contracted separately. The fermionic nodes are
+symmetric under ``w -> -w``, so the Pauli map is the same index reversal. The
+gaps are expanded onto the uniform grid before they are analyzed and written.
+
+Scope: ``chi0q_mode = "flex"`` or ``"calc"``, on-site interactions, no bond
+channels (the refusals are in
 :func:`hwave.solver.so_pairing.check_so_config`).
 """
 import logging
@@ -52,8 +62,10 @@ from scipy.sparse.linalg import LinearOperator
 
 from hwave.solver import backend
 from hwave.solver.eliashberg.dynamic import (
-    _fix_gauge, _npz_freq_size, _reverse_kw_and_orbital,
-    _reverse_w_dynamic, calc_g2_dynamic, eliashberg_kernel_dynamic)
+    _fix_gauge, _ir_axes_for_run, _ir_compress, _ir_keep_static_requested,
+    _ir_vertex_to_rtau, _npz_freq_size, _reverse_kw_and_orbital,
+    _reverse_w_dynamic, calc_g2_dynamic, eliashberg_kernel_dynamic,
+    eliashberg_kernel_ir)
 
 logger = logging.getLogger("qlms").getChild("eliashberg_dynamic_so")
 
@@ -66,8 +78,8 @@ DEFAULT_INIT_GAP = "random"
 _RANDOM_GAP_SEED = 12345
 
 #: Above this, ``pauli_leakage`` (the symmetric part of ``K`` applied to
-#: antisymmetric probes) is reported with a warning. On the uniform grid the
-#: kernel commutes with the Pauli map to round-off (~1e-15); the solve itself
+#: antisymmetric probes) is reported with a warning. On the uniform grid and on
+#: the IR nodes the kernel commutes with the Pauli map to round-off (~1e-15); the solve itself
 #: is restricted to the antisymmetric space either way.
 PAULI_LEAKAGE_WARN = 1.0e-8
 
@@ -150,7 +162,7 @@ def gap_weights(gap_w, norb_phys):
 # ---------------------------------------------------------------------------
 
 def estimate_memory_bytes(nd, Nk, nmat, solver_mode="iteration",
-                          num_eigenvalues=10, chi0q_mode="flex"):
+                          num_eigenvalues=10, chi0q_mode="flex", axes=None):
     """Estimated peak host memory (bytes) of a spin-orbital dynamic solve.
 
     With ``T = 16 nd^4 Nk nmat`` (one four-leg tensor: chi, chi0, the vertex,
@@ -169,11 +181,17 @@ def estimate_memory_bytes(nd, Nk, nmat, solver_mode="iteration",
       ``k >= dim - 1``: ``3 dim^2``; the power iteration: a few vectors) + the
       basis index arrays (``24 n`` bytes) + six gap-sized kernel temporaries.
 
+    With the IR ``axes = (axF, axB)`` the input stage is unchanged (the
+    susceptibility is read on the uniform grid), the compression holds chi, its
+    reordered copy, the node array and the buffers of the fit (which runs in
+    chunks of up to 256 MiB), and every later stage counts nodes
+    instead of ``nmat``.
+
     The estimate is the largest stage plus 10 % for allocator slack."""
     nd, Nk, nmat = int(nd), int(Nk), int(nmat)
     T = 16 * nd ** 4 * Nk * nmat
     g = 16 * nd ** 2 * Nk * nmat
-    n = nd ** 2 * Nk * nmat
+    n = nd ** 2 * Nk * (nmat if axes is None else axes[0].n_freq)
     dim = n // 2
     k = int(num_eigenvalues)
     if solver_mode in ("eigenvalue", "both"):
@@ -184,6 +202,23 @@ def estimate_memory_bytes(nd, Nk, nmat, solver_mode="iteration",
             work = 16 * (ncv + 4) * dim + 3 * 16 * ncv * ncv
     else:
         work = 16 * 4 * dim
+    if axes is not None:
+        axF, axB = axes
+        t = 16 * nd ** 4 * Nk
+        gF = 16 * n
+        stages = (
+            (4.5 * T if chi0q_mode == "calc" else 2 * T) + g,
+            2 * T + 2 * t * axB.n_freq + g + 2.5 * min(T, 2 ** 28),
+            # node values, coefficients, tau values, their r transform and the
+            # buffers of the FFT
+            t * (axB.n_freq + axB.L + 4 * axF.n_tau) + gF,
+            t * (axF.n_tau + axF.n_freq) + 2 * gF,
+            # one full gap is expanded at a time, next to the leading one, by a
+            # matrix of n_freq x nmat
+            t * (axF.n_tau + axF.n_freq + 1) + work + 24 * n + 6 * gF + 8 * g
+            + 16 * axF.n_freq * nmat,
+        )
+        return int(1.1 * max(stages))
     stages = (
         (4.5 * T if chi0q_mode == "calc" else 2 * T) + g,
         2 * T + g,
@@ -238,21 +273,84 @@ def vertex_to_rt(V_w, workers=1):
     return out
 
 
-def make_operator(Vs_rt, G2_w, beta, workers=1):
+def ir_axes(eli, beta, epsilon_k, interactions, n_filling):
+    """``(axF, axB)`` of ``matsubara_basis = "ir"``. An absent ``ir_wmax`` is
+    estimated as in the non-spin-orbital solver (``ir_axis.auto_wmax``), from
+    the spin-orbital band ``epsilon_k()`` (Extern included) at the chemical
+    potential of ``n_filling`` and the largest interaction parameter."""
+    from hwave.solver.eliashberg.band import _calc_eigenvalues, _determine_mu
+    from hwave.solver.ir_axis import auto_wmax
+    eli = CaseInsensitiveDict(eli)
+    if eli.get("ir_wmax") is None:
+        evals = _calc_eigenvalues(epsilon_k())[0]
+        mu = _determine_mu(evals, beta, n_filling, evals.shape[-1])
+        scale = max((float(np.abs(v)) for table in interactions.values()
+                     for v in table.values()), default=0.0)
+        eli["ir_wmax"] = auto_wmax(evals, mu, scale,
+                                   param_hint="[eliashberg] ir_wmax")
+        logger.info("IR: auto ir_wmax = %.6g (override with [eliashberg] "
+                    "ir_wmax)", eli["ir_wmax"])
+    return _ir_axes_for_run(eli, beta, None, None, None)
+
+
+def compress_inputs(chi_w, green_w, axes, nmat, keep_static=False):
+    """``(chi_nodes, chi_const, green_nodes)``: the susceptibility
+    ``(nmat, nvol, nd^2, nd^2)`` on the bosonic nodes (frequency still first),
+    its frequency-independent part ``(nvol, nd^2, nd^2)`` with ``keep_static``
+    (``None``: dropped, the discretization constant of the uniform transform)
+    and the Green function on the fermionic nodes. The fit of the
+    susceptibility commutes with ``nu -> -nu``: the kernel keeps the
+    fermion-antisymmetric space only then."""
+    axF, axB = axes
+    out = _ir_compress(np.ascontiguousarray(np.moveaxis(chi_w, 0, -1)), axB, nmat,
+                       "chiq", drop_constant=True, return_constant=keep_static,
+                       reversal_symmetric=True)
+    nodes, const = out if keep_static else (out, None)
+    return (np.ascontiguousarray(np.moveaxis(nodes, -1, 0)), const,
+            _ir_compress(green_w, axF, nmat, "green"))
+
+
+def flat_vertex(gam, chi_const, nd, spatial_shape):
+    """The frequency-independent vertex of the IR kernel ``(nd, nd, nd, nd, Nx,
+    Ny, Nz)``: ``1/2 Gamma``, plus ``-Gamma chi_const Gamma`` of a kept constant
+    susceptibility."""
+    from hwave.solver.so_pairing import so_pairing_vertex
+    if chi_const is None:
+        chi_const = np.zeros(np.shape(gam), dtype=complex)
+    return so_pairing_vertex(gam, chi_const, nd, spatial_shape)
+
+
+def expand_gap(gap, axF, nmat, label=None):
+    """A gap on the fermionic IR nodes on the uniform grid of ``nmat``
+    frequencies. The flat vertex gives the gap a frequency-independent part, so
+    the expansion carries a constant
+    (``IRAxis.nodes_to_uniform_with_constant``, also for ``label``)."""
+    return axF.nodes_to_uniform_with_constant(gap, nmat, label=label)
+
+
+def make_operator(Vs_rt, G2_w, beta, workers=1, axF=None, V_inst_rt=None):
     """``(A, basis)``: the dynamic kernel as a flat ``LinearOperator`` on
     ``(nd, nd, Nx, Ny, Nz, nmat)`` gaps (``eliashberg_kernel_dynamic`` with the
     hoisted vertex ``Vs_rt``; a cupy ``G2_w`` / ``Vs_rt`` runs it on the
     device, the vector crosses as a host array) and the fermion-antisymmetric
-    basis of that space with the frequency-reversing Pauli map."""
+    basis of that space with the frequency-reversing Pauli map.
+
+    With the fermionic IR axis ``axF`` the gaps live on its nodes, ``Vs_rt`` is
+    the retarded vertex on its tau nodes and ``V_inst_rt`` the
+    frequency-independent vertex in r space (``eliashberg_kernel_ir``)."""
     from hwave.solver.eliashberg.eigen import _SOAntisymmetricBasis
     nd = int(G2_w.shape[0])
     gap_shape = (nd, nd) + tuple(int(x) for x in G2_w.shape[4:8])
     n = int(np.prod(gap_shape))
 
     def _matvec(x):
-        out = eliashberg_kernel_dynamic(
-            None, G2_w, np.asarray(x).reshape(gap_shape), nd, beta, Vs_rt=Vs_rt,
-            workers=workers)
+        gap = np.asarray(x).reshape(gap_shape)
+        if axF is not None:
+            out = eliashberg_kernel_ir(Vs_rt, G2_w, gap, axF, beta,
+                                       V_inst_rt=V_inst_rt, workers=workers)
+        else:
+            out = eliashberg_kernel_dynamic(None, G2_w, gap, nd, beta,
+                                            Vs_rt=Vs_rt, workers=workers)
         return np.asarray(backend.to_host(out)).ravel()
 
     A = LinearOperator((n, n), matvec=_matvec, dtype=complex)
@@ -260,21 +358,35 @@ def make_operator(Vs_rt, G2_w, beta, workers=1):
     return A, basis
 
 
-def build_operator(gam, chi_w, green_w, beta, xp=np, workers=1):
+def build_operator(gam, chi_w, green_w, beta, xp=np, workers=1, axes=None,
+                   keep_static=False):
     """The production operator from its inputs (the steps of
     :func:`solve_dynamic_so`, without the memory ordering): the vertex
     (:func:`hwave.solver.so_pairing.so_pairing_vertex_dynamic`) of ``gam``
     ``(nvol, nd^2, nd^2)`` and ``chi_w`` ``(nmat, nvol, nd^2, nd^2)``, its
     (r, tau) form, the pair bubble of ``green_w`` ``(nd, nd, Nx, Ny, Nz,
     nmat)``, then :func:`make_operator`. ``xp = cupy`` keeps the vertex and
-    the pair bubble on the device."""
+    the pair bubble on the device. With the IR ``axes = (axF, axB)`` the inputs
+    are still uniform and the operator acts on the fermionic nodes."""
+    from hwave.solver.backend import spatial_ifftn
     from hwave.solver.so_pairing import so_pairing_vertex_dynamic
     nd = int(green_w.shape[0])
-    V_w = so_pairing_vertex_dynamic(gam, chi_w, nd, tuple(green_w.shape[2:5]))
-    Vs_rt = vertex_to_rt(xp.asarray(V_w), workers=workers)
+    shape = tuple(green_w.shape[2:5])
+    axF = V_inst_rt = None
+    if axes is not None:
+        axF, axB = axes
+        chi_w, chi_const, green_w = compress_inputs(
+            chi_w, green_w, axes, green_w.shape[-1], keep_static)
+        V_inst_rt = spatial_ifftn(xp.asarray(flat_vertex(gam, chi_const, nd, shape)),
+                                  axes=(-3, -2, -1), workers=workers)
+    V_w = xp.asarray(so_pairing_vertex_dynamic(gam, chi_w, nd, shape,
+                                               include_bare=axes is None))
+    Vs_rt = (vertex_to_rt(V_w, workers=workers) if axes is None
+             else _ir_vertex_to_rtau(V_w, axB, axF, workers))
     del V_w
     G2_w = xp.asarray(calc_g2_dynamic(np.asarray(green_w), beta))
-    return make_operator(Vs_rt, G2_w, beta, workers=workers)
+    return make_operator(Vs_rt, G2_w, beta, workers=workers, axF=axF,
+                         V_inst_rt=V_inst_rt)
 
 
 def pauli_leakage(A, basis, n_probe=3, seed=0):
@@ -324,10 +436,11 @@ def initial_gap(init_gap, norb_phys, kx, ky, kz, gap_shape):
     return g / nrm
 
 
-def load_seed(path, gap_shape):
+def load_seed(path, gap_shape, axF=None):
     """The flat, antisymmetrized eigenvector-continuation seed of
     ``[eliashberg] seed_eigenvector``: a ``gap_dynamic.npz`` of a
-    spin-orbital dynamic run on the same grid. A gap without the
+    spin-orbital dynamic run on the same grid (``gap_shape``, the uniform one;
+    with ``axF`` the seed is returned on the IR nodes). A gap without the
     ``spin_orbital = True`` marker is refused (a non-spin-orbital gap over 2N
     orbitals has the same shape)."""
     from hwave.solver import spin_orbital
@@ -362,7 +475,13 @@ def load_seed(path, gap_shape):
             "seed_eigenvector '{}' has shape {}, this run {}; eigenvector "
             "continuation needs the same orbitals, k grid and Nmat.".format(
                 path, gap.shape, tuple(gap_shape)))
-    return np.ascontiguousarray(antisymmetrize(gap.astype(complex))).ravel()
+    gap = gap.astype(complex)
+    if axF is not None:
+        # fitted with a constant: a gap has a frequency-independent part
+        fit, _ = axF.uniform_matrices(gap.shape[-1], with_constant=True)
+        sol = gap @ fit
+        gap = axF.eval_to_freq(sol[..., :-1]) + sol[..., -1:]
+    return np.ascontiguousarray(antisymmetrize(gap)).ravel()
 
 
 # ---------------------------------------------------------------------------
@@ -467,7 +586,7 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
                   eigenvalues, eigen_weights, match, norb_phys, T, kx, ky, kz,
                   eigenvalue_selection, leakage, note=None, extra_prov=None,
                   sz_residual=None, sz_weights=None, provenance_members=None,
-                  eigen_converged=None, pole_report=None):
+                  eigen_converged=None, pole_report=None, basis_members=None):
     """Write ``eigenvalue.dat``, ``gap.dat`` and ``gap_dynamic.npz`` in the
     spin-orbital schema of the static solver (#269) plus the frequency
     content (see the user guide).
@@ -488,7 +607,11 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
 
     ``pole_report`` (the run's
     :class:`~hwave.solver.bond_channels.RpaPoleReport`, issue #397) adds,
-    past the static RPA pole only, its keys to both files."""
+    past the static RPA pole only, its keys to both files.
+
+    ``basis_members`` (IR basis: ``matsubara_basis``, ``ir_tol``, ``ir_wmax``,
+    ``ir_L``, ``ir_keep_static_chi``) go into both files; ``gap_w`` is on the
+    uniform grid either way."""
     from hwave.solver.eliashberg.so_solve import _so_provenance_lines
     from hwave.solver import so_pairing, spin_orbital
     os.makedirs(output_dir, exist_ok=True)
@@ -525,6 +648,8 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
         "pauli_leakage": "{:.3e}".format(leakage),
     }
     prov.update(extra_prov or {})
+    prov.update({k: str(v).lower() if isinstance(v, bool) else str(v)
+                 for k, v in (basis_members or {}).items()})
     prov.update(_so_provenance_lines(provenance_members))
     if pole_report is not None:
         prov.update(pole_report.text_members())
@@ -584,6 +709,7 @@ def write_outputs(output_dir, gap_file, eigenvalue_file, *, gap_w, lam,
         if sz_weights is None:
             sz_weights = [so_pairing.so_sz_decomposition(gap_w, norb_phys)]
         record.update(so_pairing.sz_report(sz_weights, sz_residual, logger))
+    record.update(basis_members or {})
     record.update(provenance_members or {})
     if pole_report is not None:
         record.update(pole_report.npz_members())
@@ -693,8 +819,10 @@ def solve_dynamic_so(input_dict):
         eli.get("spectral_shift"),
         "iteration" if solver_mode == "iteration" else "eigenvalue")
     init_gap_mode = eli.get("init_gap", DEFAULT_INIT_GAP)
+    use_ir = str(eli.get("matsubara_basis", "uniform")).lower() == "ir"
+    ir_keep_static = use_ir and _ir_keep_static_requested(eli)
     for key in ("ir_wmax", "ir_tol", "ir_keep_static_chi"):
-        if key in eli:
+        if key in eli and not use_ir:
             logger.warning("[eliashberg] %s is not used on the uniform grid "
                            "(matsubara_basis = \"uniform\"); it is ignored.", key)
     gap_file = eli.get("output_gap", "gap.dat")
@@ -763,18 +891,29 @@ def solve_dynamic_so(input_dict):
                     "[mode.param] Nmat = {}: frequency = \"dynamic\" needs the "
                     "FLEX outputs on the run's grid. Re-run FLEX with the same "
                     "Nmat.".format(os.path.join(flex_dir, fname), nf, nmat))
+    kx = np.linspace(0, 2.0 * np.pi, Nx, endpoint=False)
+    ky = np.linspace(0, 2.0 * np.pi, Ny, endpoint=False)
+    kz = np.linspace(0, 2.0 * np.pi, Nz, endpoint=False)
+
+    axes = axF = axB = V_inst_rt = None
+    if use_ir:
+        axes = axF, axB = ir_axes(
+            eli, beta, lambda: _so_epsilon_k(input_dict, kx, ky, kz, hr,
+                                             extern_table, norb_phys),
+            interactions, n_filling)
+        # a grid too coarse for the basis is refused here, before the inputs
+        axB.uniform_matrices(nmat, with_constant=True)
+        axF.uniform_matrices(nmat)
+        if eli.get("seed_eigenvector"):
+            axF.uniform_matrices(nmat, with_constant=True)      # load_seed
     need = estimate_memory_bytes(nd, Nk, nmat_est, solver_mode, num_eigenvalues,
-                                 chi0q_mode)
+                                 chi0q_mode, axes=axes)
     check_memory(need, eli.get("mem_limit_gb"))
 
     use_gpu = backend.as_bool(eli.get("gpu", False))
     xp, gpu_active = backend.get_backend(
         use_gpu, logger=logger,
         required=backend.as_bool(eli.get("gpu_required", False)))
-
-    kx = np.linspace(0, 2.0 * np.pi, Nx, endpoint=False)
-    ky = np.linspace(0, 2.0 * np.pi, Ny, endpoint=False)
-    kz = np.linspace(0, 2.0 * np.pi, Nz, endpoint=False)
 
     # --- inputs: chi at every bosonic frequency, and G ---
     gam = _so_rpa_vertex(input_dict, so_context=so_run.context)
@@ -833,19 +972,36 @@ def solve_dynamic_so(input_dict):
 
     # --- vertex (q, i nu) -> (r, tau), then the pair bubble ---
     t0 = time.time()
-    V_w = so_pairing.so_pairing_vertex_dynamic(gam, chi_w, nd, (Nx, Ny, Nz))
+    sz_flat = 0.0
+    if use_ir:
+        # (q, i nu) and G on the nodes; the flat part of the vertex apart
+        chi_w, chi_const, green_w = compress_inputs(
+            chi_w, green_w, axes, nmat, ir_keep_static)
+        V_inst = flat_vertex(gam, chi_const, nd, (Nx, Ny, Nz))
+        logger.info("IR: frequency-independent vertex contracted separately "
+                    "(max |V| = %.6g)", float(np.abs(V_inst).max()))
+        sz_flat = so_pairing.sz_conservation_residual(V=V_inst, norb_phys=norb_phys)
+        V_inst_rt = backend.spatial_ifftn(V_inst, axes=(-3, -2, -1),
+                                          workers=fft_workers)
+        del V_inst, chi_const
+    V_w = so_pairing.so_pairing_vertex_dynamic(gam, chi_w, nd, (Nx, Ny, Nz),
+                                               include_bare=not use_ir)
     del chi_w, gam
     # S_z-conservation residual (issue #88), once per run, on the host: r_V
     # before V_w moves to the device or is freed, r_G before green_w is freed
-    sz_residual = so_pairing.sz_conservation_residual(V=V_w, norb_phys=norb_phys)
+    sz_residual = max(sz_flat, so_pairing.sz_conservation_residual(
+        V=V_w, norb_phys=norb_phys))
     if gpu_active:
         backend.warn_if_device_memory_short(
-            3 * V_w.nbytes, logger, label="the spin-orbital dynamic Eliashberg "
+            (6 if use_ir else 3) * V_w.nbytes, logger, label="the spin-orbital dynamic Eliashberg "
             "kernel")
         logger.info("GPU backend active (CuPy): moving the pairing vertex and G2 "
                     "to the device (%.2f GB each).", V_w.nbytes / 1e9)
         V_w = xp.asarray(V_w)
-    Vs_rt = vertex_to_rt(V_w, workers=fft_workers)
+        if use_ir:
+            V_inst_rt = xp.asarray(V_inst_rt)
+    Vs_rt = (_ir_vertex_to_rtau(V_w, axB, axF, fft_workers) if use_ir
+             else vertex_to_rt(V_w, workers=fft_workers))
     del V_w
     G2_w = calc_g2_dynamic(green_w, beta)
     sz_residual = max(sz_residual, so_pairing.sz_conservation_residual(
@@ -853,7 +1009,8 @@ def solve_dynamic_so(input_dict):
     del green_w
     if gpu_active:
         G2_w = xp.asarray(G2_w)
-    A, basis = make_operator(Vs_rt, G2_w, beta, workers=fft_workers)
+    A, basis = make_operator(Vs_rt, G2_w, beta, workers=fft_workers, axF=axF,
+                             V_inst_rt=V_inst_rt)
     logger.info("vertex, pair bubble and basis built in %.2f s; antisymmetric "
                 "space dimension %d of %d (self-paired %d)", time.time() - t0,
                 basis.dim, basis.n, basis.n_self)
@@ -872,7 +1029,14 @@ def solve_dynamic_so(input_dict):
 
     gap_shape = basis.shape
     seed_path = eli.get("seed_eigenvector")
-    seed_full = load_seed(seed_path, gap_shape) if seed_path else None
+    seed_full = (load_seed(seed_path, gap_shape[:-1] + (nmat,), axF)
+                 if seed_path else None)
+
+    def _on_grid(gap, written=True):
+        # only the written gap is reported when its coefficients do not decay
+        label = "gap on the uniform grid" if written else None
+        return _fix_gauge(expand_gap(gap, axF, nmat, label) if use_ir else gap)
+
     if seed_full is not None:
         # what the seed does (issue #392), as dynamic.run_leading_eigenproblem
         # says it for the non-spin-orbital solver
@@ -932,7 +1096,7 @@ def solve_dynamic_so(input_dict):
                 "eigen_converged = false and the gap is %s. Use %s.",
                 _unconverged_iteration_cause(info, n_iter),
                 _last_iterate_text(info), _unconverged_iteration_remedy(info))
-        gap_w = _fix_gauge(gap)
+        gap_w = _on_grid(gap)
         if not antisymmetry_residual(gap_w) <= _SO_ANTISYM_TOL:
             raise ValueError(
                 "[mode] enable_spin_orbital = true: the power iteration returned "
@@ -1029,7 +1193,8 @@ def solve_dynamic_so(input_dict):
         rows, match, sz_weights = [], [], []
         gap_w = None
         for i in range(len(vals)):
-            g = _fix_gauge(basis.to_full(vecs[:, i]).reshape(gap_shape))
+            g = _on_grid(basis.to_full(vecs[:, i]).reshape(gap_shape),
+                         written=(i == 0))
             match.append(antisymmetry_residual(g) <= _SO_ANTISYM_TOL)
             wi = gap_weights(g, norb_phys)
             rows.append(np.concatenate([wi["spin"], wi["parity"]]))
@@ -1054,6 +1219,10 @@ def solve_dynamic_so(input_dict):
         extra["flex_vertex_backward_error_max"] = "{:.3e}".format(consistency)
     if solver_mode == "iteration":
         extra["init_gap"] = str(init_gap_mode)
+    basis_members = ({"matsubara_basis": "ir", "ir_tol": axF.eps,
+                      "ir_wmax": axF.wmax, "ir_L": axF.L,
+                      "ir_keep_static_chi": bool(ir_keep_static)}
+                     if use_ir else None)
     w = write_outputs(
         output_dir, gap_file, eigenvalue_file, gap_w=gap_w, lam=lam,
         eigenvalues=eigenvalues_eig, eigen_weights=eig_weights, match=match,
@@ -1061,7 +1230,7 @@ def solve_dynamic_so(input_dict):
         eigenvalue_selection=selection, leakage=leakage, note=note,
         extra_prov=extra, sz_residual=sz_residual, sz_weights=sz_weights,
         provenance_members=so_members, eigen_converged=eigen_converged,
-        pole_report=pole)
+        pole_report=pole, basis_members=basis_members)
     logger.info("leading gap: spin weights %s; frequency parity %s",
                 _fmt_weights(so_pairing.SPIN_COMPONENTS, w["spin"]),
                 _fmt_weights(FREQUENCY_PARITY_LABELS, w["parity"]))

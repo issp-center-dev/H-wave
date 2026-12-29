@@ -544,14 +544,14 @@ class TestRefusals(_TmpDir):
 
     def test_dynamic_unsupported_basis(self):
         # frequency = "dynamic" is supported (issue #284; the refusals of the
-        # dynamic solver are in tests/test_eliashberg_dynamic_so.py); the IR
-        # basis is not
+        # dynamic solver are in tests/test_eliashberg_dynamic_so.py) with the
+        # uniform grid and the IR basis; another name is refused
         self._refused(r"matsubara_basis", {"frequency": "dynamic",
-                                           "matsubara_basis": "ir"})
+                                           "matsubara_basis": "chebyshev"})
 
     def test_dynamic_case_insensitive_key(self):
         self._refused(r"matsubara_basis", {"Frequency": "dynamic",
-                                           "Matsubara_Basis": "ir"})
+                                           "Matsubara_Basis": "chebyshev"})
 
     def test_bond_channels_dynamic(self):
         # bond_channels = true is supported with frequency = "static" (the

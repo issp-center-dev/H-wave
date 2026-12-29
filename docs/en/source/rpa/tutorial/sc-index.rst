@@ -5058,7 +5058,8 @@ even/odd content of every eigenvector is reported, not selected.
 Scope
 """""
 
-- ``matsubara_basis = "uniform"`` (the default) only;
+- ``matsubara_basis = "uniform"`` (the default) or ``"ir"`` (see
+  *IR basis* below);
 - ``chi0q_mode`` set explicitly to ``"flex"`` or ``"calc"`` (never
   ``"load"``). A minimal ``[eliashberg]`` table, to be used with
   ``[mode] enable_spin_orbital = true``:
@@ -5090,7 +5091,8 @@ Scope
   ``eigenvalue_method = "arnoldi"``. ``"both"`` runs the eigenvalue leg only,
   as in the non-spin-orbital dynamic solver. ``spectral_shift`` and
   ``seed_eigenvector`` (a ``gap_dynamic.npz`` of another spin-orbital dynamic
-  run on the same grid) are supported. The seed is only the ARPACK start
+  run on the same grid; the Matsubara basis of that run does not matter) are
+  supported. The seed is only the ARPACK start
   vector: the reported eigenvalue is the largest real part, as in an
   unseeded run, and on the dense branch (``num_eigenvalues`` at least the
   antisymmetric dimension minus one) the seed is ignored.
@@ -5104,8 +5106,6 @@ true`` and every off-site row, which the dynamic solver refuses in any case
 (see *Refused combinations* of the static solver), the
 following are refused before any file is read. Each error names the key:
 
-- ``matsubara_basis = "ir"`` (the IR basis is not available in spin-orbital
-  mode yet);
 - ``chi0q_mode = "load"`` and a missing ``chi0q_mode`` (its default is
   ``"load"``);
 - ``zero_chi_s = true`` and ``zero_chi_c = true`` (``false`` is accepted).
@@ -5122,6 +5122,59 @@ following are refused before any file is read. Each error names the key:
 ``hwave_tsweep`` runs this solver with ``warm_start = false`` and passes
 each rung's gap to the next one as its ``seed_eigenvector`` (see
 :ref:`sc_tsweep`).
+
+.. _sc_spin_orbital_dynamic_ir:
+
+IR basis
+""""""""
+
+With ``matsubara_basis = "ir"`` the vertex, the pair bubble, the gap and the
+eigensolver live on the sparse sampling nodes of the intermediate
+representation described in :ref:`sc_dynamic_ir_en`, with the same keys
+``ir_tol``, ``ir_wmax`` (automatic when omitted) and
+``ir_keep_static_chi``. The optional ``sparse-ir`` package is needed, and
+``gpu = true`` can be used with it.
+
+- The input stays on the uniform ``Nmat`` grid. A spin-orbital FLEX run has no
+  IR basis, and ``chi0q_mode = "calc"`` computes the bubble on the uniform
+  grid. ``Nmat`` therefore controls the quality of the input, and the memory
+  needed to read it. It must also be large enough to determine the
+  coefficients of the IR basis. The smallest usable ``Nmat`` grows roughly as
+  :math:`\beta` times ``ir_wmax``, much faster than the basis itself: with
+  ``ir_wmax = 30`` and ``ir_tol = 1e-6`` it is about 200 at
+  :math:`\beta = 100` (41 functions) and about 1700 at :math:`\beta = 1000`
+  (54 functions); with the default ``ir_tol = 1e-8`` about 310 and 3200. A value
+  that is too small is refused at the start.
+- The log reports how well the basis reproduces the susceptibility on the
+  uniform grid. This residual is mostly the error of the finite ``Nmat`` of the
+  input, so it stays far above ``ir_tol``, and the warning about it is common.
+  Increase ``Nmat`` to reduce it; a larger ``ir_wmax`` hardly helps once it
+  covers the band.
+- The bare vertex :math:`\tfrac{1}{2}\Gamma` is a :math:`\delta(\tau)` and is
+  applied separately. Only the susceptibility is fitted.
+- The nodes are symmetric under :math:`\omega_n \to -\omega_n`, and the fit of
+  the susceptibility is made symmetric as well (the uniform bosonic grid holds
+  :math:`\nu = -N_\mathrm{mat}\pi T` without its partner). The Pauli
+  projection is therefore as exact as on the uniform grid.
+- ``gap_dynamic.npz`` and ``gap.dat`` hold the gap on the uniform grid. The
+  gap contains a frequency-independent part from the bare vertex, which the IR
+  basis does not contain; the expansion treats it as a separate term. The
+  weights are those of the expanded gap.
+- ``gap_dynamic.npz`` and ``eigenvalue.dat`` record ``matsubara_basis``, ``ir_tol``,
+  ``ir_wmax``, ``ir_L`` and ``ir_keep_static_chi`` (whether the constant part of the fit was kept).
+
+The IR basis reduces the memory and time of the vertex and of the eigenvalue
+problem. It does not remove the error of a finite ``Nmat``, because the input
+of both bases comes from the uniform grid. The eigenvalues of the two bases
+have the same limit as ``Nmat`` grows. On the spin-mixing chain of the tests
+(:math:`\beta = 2`, ``ir_wmax = 10``, ``ir_tol = 1e-8``) the limit of the
+leading eigenvalue is about 0.048008. The error at ``Nmat`` = 64 was
+:math:`6.9\times10^{-5}` on the uniform grid and :math:`1.2\times10^{-4}` in the
+IR basis, and at ``Nmat`` = 512 :math:`1.1\times10^{-5}` and
+:math:`1.5\times10^{-5}`. How closely the two bases agree at a finite ``Nmat``
+depends on the model, on the bandwidth ``ir_wmax`` of the fit and on the
+frequencies that the uniform grid leaves out. These numbers are not a general
+accuracy bound; check the convergence in ``Nmat`` and ``ir_wmax`` for your model.
 
 Initial gap
 """""""""""
@@ -5199,6 +5252,9 @@ spin-orbital solver (spin-block order, ``index_convention = spin_block``, no
      * - ``spin_orbital``, ``index_convention``, ``norb_phys``, ``kx``,
          ``ky``, ``kz``, ``spin_components``
        - as in the static ``gap.npz``
+     * - ``matsubara_basis``, ``ir_tol``, ``ir_wmax``, ``ir_L``,
+         ``ir_keep_static_chi``
+       - only with ``matsubara_basis = "ir"``: the basis and its parameters
      * - ``gap_spin_weights``
        - ``(4,)``: the weights :math:`w_\psi, w_{d_x}, w_{d_y}, w_{d_z}`
      * - ``gap_spin_weights_w``
@@ -5252,7 +5308,7 @@ diagonalized densely and the eigenvalues of largest real part are kept
 ``pauli_leakage`` measures how far the kernel maps antisymmetric gaps out of
 the antisymmetric space. It is the largest
 :math:`\|\mathrm{sym}(K E c)\| / \|K E c\|` over three fixed random probes.
-On the uniform grid it is at round-off level (about :math:`10^{-15}`), and a
+In both Matsubara bases it is at round-off level (about :math:`10^{-15}`), and a
 WARNING is logged above :math:`10^{-8}`. The solve is restricted to the
 antisymmetric space in either case.
 
@@ -5275,7 +5331,10 @@ bubble, solve), and the solve stage includes the ARPACK basis,
 ``num_eigenvalues`` :math:`= k`. The run is refused when the estimate exceeds
 ``[eliashberg] mem_limit_gb`` (default: 80 % of the available memory, the
 smaller of the node's and the room under the job's cgroup memory limit, see
-:ref:`sc_dynamic_memory_packing`; ``0`` disables the guard).
+:ref:`sc_dynamic_memory_packing`; ``0`` disables the guard). With
+``matsubara_basis = "ir"`` only the input is held at ``Nmat`` frequencies; the
+vertex, the pair bubble and the solve scale with the number of nodes. The
+table is for the uniform grid.
 
 .. list-table::
    :header-rows: 1
@@ -5329,6 +5388,10 @@ Validation
 - **Static limit.** A frequency-independent :math:`\chi` reproduces the
   spectrum of the static spin-orbital solver (with ``g2_tail = false``),
   with frequency-independent gaps.
+- **IR basis.** In the SU(2) limit the spectrum on the nodes is the one of the
+  non-spin-orbital IR kernel, singlet once and triplet three times. With
+  spin-orbit coupling the eigenvalues and the leading gap approach those of
+  the uniform grid as ``Nmat`` grows.
 - **Inputs.** ``"flex"`` reproduces the spectrum built directly from the
   stored archives, and ``"calc"`` the spectrum built from an independent
   bubble of the same Green function.

@@ -24,6 +24,8 @@ and the spin-orbital pairing vertex at every bosonic frequency.
   of a spin-orbital FLEX run (every bosonic frequency, the vertex
   consistency checked at every one of them) or computes the spinful bubble,
   and its eigenvalues equal an independent dense construction.
+* ``TestIRBasis``: ``matsubara_basis = "ir"`` against the uniform grid and the
+  non-spin-orbital IR kernel; seeds, outputs and memory estimate.
 * ``TestOutputs``: every output gap is fermion-antisymmetric to round-off;
   the eigenvalue.dat / gap.dat / gap_dynamic.npz schema and weights.
 * ``TestRefusals``: each unsupported combination is refused through the
@@ -58,6 +60,12 @@ from tests.heavy_tests import heavy
 import tests.test_sc_spin_orbital as S
 import tests.test_so_pairing_ed as E
 import tests.test_so_pairing_vertex as T
+
+try:
+    import sparse_ir  # noqa: F401
+    _HAVE_SPARSE_IR = True
+except ImportError:
+    _HAVE_SPARSE_IR = False
 
 
 @contextlib.contextmanager
@@ -940,6 +948,321 @@ class TestOutputs(_FlexFixture):
         self.assertFalse(os.path.exists(out) and os.listdir(out))
 
 
+def _chain_green(h, nmat):
+    """``_green_chain`` on ``nmat`` frequencies."""
+    n = h.shape[1]
+    wn = (2 * np.arange(nmat) + 1 - nmat) * np.pi / T.BETA
+    g = np.empty((n, n, T.NX, 1, 1, nmat), complex)
+    for i, w in enumerate(wn):
+        g[:, :, :, 0, 0, i] = np.linalg.inv(
+            (1j * w + T.MU) * np.eye(n)[None] - h).transpose(1, 2, 0)
+    return g
+
+
+@unittest.skipUnless(_HAVE_SPARSE_IR, "needs sparse_ir")
+class TestIRKernel(unittest.TestCase):
+    """The operator on the IR nodes (``build_operator(..., axes=...)``)."""
+
+    def _axes(self, tol=1e-8):
+        return dyn._ir_axes_for_run({"ir_wmax": 10.0, "ir_tol": tol}, T.BETA,
+                                    None, None, None)
+
+    def _solve(self, A, basis, k=6):
+        with _quiet():
+            return sc_so._so_solve_eigenvalue(A, basis, k, "arnoldi",
+                                              spectral_shift="auto", map_back=False)
+
+    def test_uniform_grid_converges_to_ir(self):
+        """With spin-orbit coupling: the eigenvalues approach each other with
+        Nmat, the expanded leading gap approaches the leading eigenspace of
+        the uniform grid, and the Pauli map commutes to round-off."""
+        gam = T._gamma(_su2_decl())
+        h = T._h_spin_orbital(0.3)
+        axes = self._axes()
+        dist, gap_dist = [], []
+        for nmat in (64, 256):
+            g = _chain_green(h, nmat)
+            chi = _rpa(_bubble_w(g, T.BETA), gam[0])
+            A, basis = dso.build_operator(gam, chi, g, T.BETA)
+            with _quiet():
+                Ai, ibasis = dso.build_operator(gam, chi, g, T.BETA, axes=axes)
+            self.assertEqual(ibasis.shape[-1], axes[0].n_freq)
+            self.assertEqual(ibasis.n_self, 0)
+            self.assertLess(dso.pauli_leakage(Ai, ibasis), 1e-12)
+            v, u = self._solve(A, basis)
+            vi, ui = self._solve(Ai, ibasis)
+            dist.append(np.abs(vi - v).max() / np.abs(v).max())
+            lead = np.where(np.abs(v - v[0]) < 1e-6 * abs(v[0]))[0]
+            Q = np.linalg.qr(np.stack([np.ravel(basis.to_full(u[:, i]))
+                                       for i in lead], axis=1))[0]
+            y = dso.expand_gap(np.reshape(ibasis.to_full(ui[:, 0]), ibasis.shape),
+                               axes[0], nmat)
+            self.assertLess(dso.antisymmetry_residual(y), 1e-13)
+            y = y.ravel() / np.linalg.norm(y)
+            gap_dist.append(np.linalg.norm(y - Q @ (Q.conj().T @ y)))
+        self.assertLess(dist[1], 5e-4)
+        self.assertLess(dist[1], 0.5 * dist[0])
+        # an expansion without the constant is off by 0.3 and 0.6 here
+        self.assertLess(gap_dist[1], 0.02)
+        self.assertLess(gap_dist[1], 0.5 * gap_dist[0])
+
+    def test_su2_limit(self):
+        """The spectrum on the nodes is the non-spin-orbital IR spectrum:
+        singlet once, triplet three times."""
+        nmat, np_, nd = 64, T.NP, T.ND
+        decl = _su2_decl()
+        gam = T._gamma(decl)
+        axF, axB = axes = self._axes(1e-6)
+        h = T._h_orbital()
+        hso = np.zeros((T.NX, nd, nd), complex)
+        hso[:, :np_, :np_] = h
+        hso[:, np_:, np_:] = h
+        g, gso = _chain_green(h, nmat), _chain_green(hso, nmat)
+        chi0 = _bubble_w(g, T.BETA).reshape(nmat, T.NX, np_, np_, np_, np_)
+        chi0q = np.ascontiguousarray(chi0.transpose(2, 3, 4, 5, 1, 0)).reshape(
+            np_, np_, np_, np_, T.NX, 1, 1, nmat)
+        kx = 2 * np.pi * np.arange(T.NX) / T.NX
+        inter_k = sc_vertex._build_interaction_k(kx, np.zeros(1), np.zeros(1), decl, np_)
+        zero = np.zeros_like(chi0q[..., :1])
+        with _quiet():
+            G2n = dyn.calc_g2_dynamic(dyn._ir_compress(g, axF, nmat, "green"), T.BETA)
+        nshape = (np_, np_, T.NX, 1, 1, axF.n_freq)
+        nn = int(np.prod(nshape))
+        I = np.eye(nn, dtype=complex)
+        want = []
+        for eta, s, mult in (("singlet", 1.0, 1), ("triplet", -1.0, 3)):
+            with _quiet():
+                Vn = np.stack([sc_vertex._compute_vertices_general(
+                    chi0q, inter_k, np_, T.NX, 1, 1, nmat, pairing_type=eta,
+                    static_index=m) for m in range(nmat)], axis=-1)
+                bare = sc_vertex._compute_vertices_general(
+                    zero, inter_k, np_, T.NX, 1, 1, 1, pairing_type=eta,
+                    static_index=0)
+                nodes = dyn._ir_compress(
+                    np.ascontiguousarray(Vn - bare[..., None]), axB, nmat, "V",
+                    drop_constant=True, reversal_symmetric=True)
+            Vrt = dyn._ir_vertex_to_rtau(nodes, axB, axF)
+            Vinst = np.fft.ifftn(bare, axes=(-3, -2, -1))
+            Kn = np.stack([dyn.eliashberg_kernel_ir(
+                Vrt, G2n, I[:, j].reshape(nshape), axF, T.BETA,
+                V_inst_rt=Vinst).ravel() for j in range(nn)], axis=1)
+            Pn = np.stack([dyn._project_combined_parity_dynamic(
+                I[:, j].reshape(nshape), s).ravel() for j in range(nn)], axis=1)
+            w, U = np.linalg.eigh(0.5 * (Pn + Pn.conj().T))
+            Q = U[:, w > 0.5]
+            want += [np.linalg.eigvals(Q.conj().T @ Kn @ Q)] * mult
+        want = np.concatenate(want)
+        with _quiet():
+            A, basis = dso.build_operator(
+                gam, _rpa(_bubble_w(gso, T.BETA), gam[0]), gso, T.BETA, axes=axes)
+        got = np.linalg.eigvals(_reduced_dense(A, basis))
+        scale = np.abs(want).max()
+        self.assertGreater(scale, 1e-2)
+        # the vertex is fitted here, the susceptibility there: equal up to the
+        # cut of the fit (ir_tol), not to round-off
+        self.assertLess(_multiset_match(want, got, 0), 1e-5 * scale)
+
+    def test_kept_static_constant(self):
+        """A constant added to the susceptibility is dropped by default and
+        contracted as a delta(tau) with ``keep_static``: the operator then
+        changes by the frequency-independent vertex of that constant."""
+        nmat = 64
+        gam = T._gamma(_su2_decl())
+        g = _chain_green(T._h_spin_orbital(0.3), nmat)
+        chi = _rpa(_bubble_w(g, T.BETA), gam[0])
+        shift = 0.1 * chi[nmat // 2]
+        axes = self._axes()
+        rng = np.random.default_rng(5)
+        with _quiet():
+            ops = {(c, keep): dso.build_operator(
+                gam, chi + c * shift, g, T.BETA, axes=axes, keep_static=keep)[0]
+                for c in (0, 1) for keep in (False, True)}
+        n = ops[0, False].shape[0]
+        x = rng.standard_normal(n) + 1j * rng.standard_normal(n)
+        y = {k: op.matvec(x) for k, op in ops.items()}
+        ref = np.linalg.norm(y[0, False])
+        self.assertLess(np.linalg.norm(y[1, False] - y[0, False]), 1e-10 * ref)
+        # only the fluctuation part -Gamma shift Gamma, frequency-flat
+        d = (y[1, True] - y[0, True]).reshape((T.ND, T.ND, T.NX, 1, 1, -1))
+        self.assertGreater(np.linalg.norm(d), 1e-3 * ref)
+        self.assertLess(np.abs(d - d[..., :1]).max(), 1e-10 * np.abs(d).max())
+
+
+@unittest.skipUnless(_HAVE_SPARSE_IR, "needs sparse_ir")
+class TestIRBasis(unittest.TestCase):
+    """``matsubara_basis = "ir"`` through the public entry."""
+
+    NMAT = 64
+    IR = {"matsubara_basis": "ir", "ir_wmax": 12.0, "ir_tol": 1e-6}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.d = tempfile.mkdtemp(prefix="sc_so_ir_")
+        cls.files = S._write_model(cls.d, so=True, soc=0.3)
+        cls.flex = S._run_flex(cls.d, cls.files, "flex", nmat=cls.NMAT)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.d, True)
+
+    def _input(self, name, **eli):
+        eli = _dyn_eli(**eli)
+        if eli.get("chi0q_mode") == "calc":
+            inp = S._input(self.d, self.files, True, eli, nmat=self.NMAT,
+                           out=os.path.join(self.d, name))
+        else:
+            inp = S._flex_input(self.d, self.files, self.flex, eli,
+                                out=os.path.join(self.d, name))
+            inp["mode"]["param"]["Nmat"] = self.NMAT
+        return inp
+
+    def _npz(self, name):
+        with np.load(os.path.join(self.d, name, "gap_dynamic.npz")) as z:
+            return {k: z[k] for k in z.files}
+
+    def test_undecayed_gap_is_reported_once(self):
+        """Nmat = 64 leaves an error of 3 % in the gap. It is said for the
+        written gap only, not for each of the eigenvectors."""
+        inp = self._input("once", chi0q_mode="flex", spectral_shift="auto", **self.IR)
+        with self.assertLogs("hwave.solver.ir_axis", level="WARNING") as cm:
+            sc.calc_eliashberg(inp)
+        hits = [m for m in cm.output if "have not decayed" in m]
+        self.assertEqual(len(hits), 1, cm.output)
+        self.assertIn("Nmat", hits[0])
+
+    def test_flex_and_calc_against_uniform(self):
+        for mode in ("flex", "calc"):
+            with self.subTest(chi0q_mode=mode):
+                kw = dict(chi0q_mode=mode, spectral_shift="auto")
+                uni = _run(self._input(mode + "_u", **kw))
+                ir = _run(self._input(mode + "_i", **dict(kw, **self.IR)))
+                self.assertLess(ir["basis"].dim, uni["basis"].dim)
+                self.assertLess(abs(ir["lam"] - uni["lam"]), 1e-2 * abs(uni["lam"]))
+                z, zu = self._npz(mode + "_i"), self._npz(mode + "_u")
+                # both files hold the gap on the uniform grid
+                self.assertEqual(z["gap"].shape, zu["gap"].shape)
+                np.testing.assert_array_equal(z["iomega"], zu["iomega"])
+                self.assertLess(dso.antisymmetry_residual(z["gap"]), 1e-13)
+                self.assertAlmostEqual(float(np.linalg.norm(z["gap"])), 1.0, places=12)
+                # the leading eigenvalue is a pair: only the weights of the
+                # singlet and of the S_z = 0 triplet component, and the sum of
+                # the other two, do not depend on the vector returned
+                w, wu = z["gap_spin_weights"], zu["gap_spin_weights"]
+                np.testing.assert_allclose([w[0], w[1] + w[2], w[3]],
+                                           [wu[0], wu[1] + wu[2], wu[3]], atol=1e-3)
+                self.assertEqual(str(z["matsubara_basis"]), "ir")
+                self.assertEqual(float(z["ir_wmax"]), 12.0)
+                self.assertEqual(float(z["ir_tol"]), 1e-6)
+                self.assertGreater(int(z["ir_L"]), 0)
+                self.assertNotIn("matsubara_basis", zu)
+                self.assertLess(float(z["pauli_leakage"]), 1e-10)
+                txt = open(os.path.join(self.d, mode + "_i", "eigenvalue.dat")).read()
+                self.assertIn("# matsubara_basis = ir\n", txt)
+
+    def test_kept_static_part_is_recorded(self):
+        """The two settings are different operators; both output files tell
+        them apart."""
+        lam = {}
+        for name, keep in (("default", {}), ("off", {"ir_keep_static_chi": False}),
+                           ("on", {"ir_keep_static_chi": True})):
+            with self.subTest(name):
+                lam[name] = _run(self._input(name, spectral_shift="auto",
+                                             **dict(self.IR, **keep)))["lam"]
+                want = name == "on"
+                self.assertEqual(bool(self._npz(name)["ir_keep_static_chi"]), want)
+                with open(os.path.join(self.d, name, "eigenvalue.dat")) as fh:
+                    self.assertIn("# ir_keep_static_chi = %s\n" % str(want).lower(),
+                                  fh.read())
+        self.assertEqual(lam["default"], lam["off"])
+        self.assertGreater(abs(lam["on"] - lam["off"]), 1e-8 * abs(lam["off"]))
+        _run(self._input("grid", spectral_shift="auto"))
+        self.assertNotIn("ir_keep_static_chi", self._npz("grid"))
+
+    def test_iteration_and_automatic_wmax(self):
+        inp = self._input("it", Matsubara_Basis="IR", ir_tol=1e-6,
+                          solver_mode="iteration", spectral_shift="auto",
+                          max_iter=3000, convergence_tol=1e-10)
+        with self.assertLogs("qlms", "INFO") as cm:
+            lam = sc.calc_eliashberg(inp)
+        self.assertTrue(any("auto ir_wmax" in m for m in cm.output))
+        self.assertFalse(any("matsubara_basis" in m and "gnored" in m
+                             for m in cm.output))
+        z = self._npz("it")
+        ref = _run(self._input("it_ref", spectral_shift="auto", matsubara_basis="ir",
+                               ir_tol=1e-6, ir_wmax=float(z["ir_wmax"])))
+        self.assertAlmostEqual(lam, ref["lam"], delta=1e-6 * abs(ref["lam"]))
+
+    def test_seed_from_either_basis(self):
+        """A seed on the uniform grid is brought to the nodes with its
+        frequency-independent part, and the expanded gap comes back."""
+        _run(self._input("seed", spectral_shift="auto", **self.IR))
+        path = os.path.join(self.d, "seed", "gap_dynamic.npz")
+        gap = self._npz("seed")["gap"]
+        axF, _ = dyn._ir_axes_for_run(self.IR, 4.0, None, None, None)
+        nodes = dso.load_seed(path, gap.shape, axF).reshape(gap.shape[:-1] + (-1,))
+        self.assertEqual(nodes.shape[-1], axF.n_freq)
+        self.assertLess(dso.antisymmetry_residual(nodes), 1e-14)
+        back = dso.expand_gap(nodes, axF, self.NMAT)
+        # values that the basis functions cannot carry are reported
+        rough = nodes + np.abs(nodes).max() / (
+            1j * axF.freq_n * np.pi / axF.beta - 5.0 * axF.wmax)
+        with self.assertLogs("hwave.solver.ir_axis", "WARNING") as cm:
+            dso.expand_gap(rough, axF, self.NMAT, label="gap")
+        self.assertIn("gap: its IR coefficients", cm.output[0])
+        self.assertLess(np.abs(back - gap).max(), 1e-4 * np.abs(gap).max())
+        ref = _run(self._input("seeded_ref", spectral_shift="auto", **self.IR))
+        got = _run(self._input("seeded", spectral_shift="auto",
+                               seed_eigenvector=path, **self.IR))
+        self.assertAlmostEqual(got["lam"], ref["lam"], places=10)
+
+    def test_seed_across_the_bases(self):
+        """The gap of either basis seeds the other one: the converted seed is
+        in the leading eigenspace there (the leading eigenvalue is a pair, so
+        no single vector can be compared), and the eigenvalue is the unseeded
+        one."""
+        axF, _ = dyn._ir_axes_for_run(self.IR, 4.0, None, None, None)
+        cap = {name: _run(self._input(name, spectral_shift="auto", **kw))
+               for name, kw in (("uni", {}), ("ir", self.IR))}
+        path = {name: os.path.join(self.d, name, "gap_dynamic.npz") for name in cap}
+        shape = self._npz("uni")["gap"].shape
+        # at the ends of the uniform grid its own gap is off by the grid's
+        # discretization error, which the expanded IR gap does not have
+        for src, dst, kw, ax, least in (("uni", "ir", self.IR, axF, 0.999),
+                                        ("ir", "uni", {}, None, 0.99)):
+            with self.subTest(seed=src):
+                seed = dso.load_seed(path[src], shape, ax)
+                lam = cap[dst]["lam"]
+                pair = np.abs(cap[dst]["vals"] - lam) < 1e-6 * abs(lam)
+                self.assertEqual(int(pair.sum()), 2)
+                q, _ = np.linalg.qr(cap[dst]["vecs"][:, pair])
+                seed = cap[dst]["basis"].to_reduced(seed)
+                self.assertGreater(np.linalg.norm(q.conj().T @ seed),
+                                   least * np.linalg.norm(seed))
+                got = _run(self._input(src + "_to_" + dst, spectral_shift="auto",
+                                       seed_eigenvector=path[src], **kw))
+                self.assertAlmostEqual(got["lam"], lam, places=10)
+
+    def test_bad_ir_input_is_refused_before_the_inputs(self):
+        for bad, message in (
+                (dict(ir_wmax=2000.0, ir_tol=1e-10), "Nmat"),
+                (dict(ir_keep_static_chi="maybe"), "ir_keep_static_chi")):
+            inp = self._input("coarse", chi0q_mode="calc",
+                              matsubara_basis="ir", **bad)
+            with self.subTest(message), _quiet(), mock.patch.object(
+                    sc_io, "_calc_chi0q_internal",
+                    side_effect=AssertionError("chi0q computed before the check")):
+                with self.assertRaisesRegex(ValueError, message):
+                    sc.calc_eliashberg(inp)
+
+    def test_memory_estimate_counts_nodes(self):
+        axes = dyn._ir_axes_for_run(self.IR, 4.0, None, None, None)
+        args = (4, 32 * 32, 1024, "eigenvalue", 10, "flex")
+        need = dso.estimate_memory_bytes(*args, axes=axes)
+        self.assertLess(need, dso.estimate_memory_bytes(*args))
+        # the susceptibility is still read on the uniform grid
+        self.assertGreater(need, 2 * 16 * 4 ** 4 * 32 * 32 * 1024)
+
+
 class TestRefusals(unittest.TestCase):
     """Every unsupported combination is refused through the public entry,
     before any output, with the key named."""
@@ -992,9 +1315,9 @@ class TestRefusals(unittest.TestCase):
         self.assertTrue(eigenvalues_close(got["vals"], ref["vals"]))
         self.assertTrue(eigenvalues_close(got["lam"], ref["lam"]))
 
-    def test_ir_basis(self):
-        self._refused("matsubara_basis", {"matsubara_basis": "ir"})
-        self._refused("matsubara_basis", {"Matsubara_Basis": "IR"})
+    def test_unknown_basis(self):
+        self._refused("matsubara_basis", {"matsubara_basis": "dlr"})
+        self._refused("matsubara_basis", {"Matsubara_Basis": "DLR"})
 
     def test_load_mode(self):
         self._refused("chi0q_mode", {"chi0q_mode": "load"})
@@ -1067,7 +1390,7 @@ class TestRefusals(unittest.TestCase):
         """``Frequency = "dynamic"`` reaches the spin-orbital dynamic solver
         (the configuration checks read it case-insensitively)."""
         self._refused("matsubara_basis", {"Frequency": "dynamic",
-                                          "matsubara_basis": "ir"})
+                                          "matsubara_basis": "dlr"})
 
     def test_tsweep(self):
         import hwave.tsweep as ts
@@ -1167,6 +1490,37 @@ class TestGPU(unittest.TestCase):
             va, _ = sc_so._so_solve_eigenvalue(A, basis, 4, "arnoldi", map_back=False)
             vb, _ = sc_so._so_solve_eigenvalue(Ad, basis, 4, "arnoldi", map_back=False)
         self.assertLess(abs(va[0] - vb[0]), 1e-10 * abs(va[0]))
+
+    @unittest.skipUnless(_HAVE_SPARSE_IR, "needs sparse_ir")
+    def test_ir_host_equals_device(self):
+        import cupy
+        gam = T._gamma(_su2_decl())
+        g = _chain_green(T._h_spin_orbital(0.3), 64)
+        chi = _rpa(_bubble_w(g, T.BETA), gam[0])
+        axes = dyn._ir_axes_for_run({"ir_wmax": 10.0, "ir_tol": 1e-6}, T.BETA,
+                                    None, None, None)
+        with _quiet():
+            A, basis = dso.build_operator(gam, chi, g, T.BETA, axes=axes)
+            Ad, _ = dso.build_operator(gam, chi, g, T.BETA, xp=cupy, axes=axes)
+        rng = np.random.default_rng(2)
+        x = rng.standard_normal(basis.n) + 1j * rng.standard_normal(basis.n)
+        a, b = A.matvec(x), Ad.matvec(x)
+        self.assertIsInstance(b, np.ndarray)
+        self.assertLess(np.linalg.norm(a - b), 1e-12 * np.linalg.norm(a))
+
+    @unittest.skipUnless(_HAVE_SPARSE_IR, "needs sparse_ir")
+    def test_ir_entry_gpu_equals_cpu(self):
+        d = tempfile.mkdtemp(prefix="sc_so_ir_gpu_")
+        self.addCleanup(shutil.rmtree, d, True)
+        files = S._write_model(d, so=True, soc=0.3)
+        lam = {}
+        for gpu in (False, True):
+            inp = S._input(d, files, True,
+                           _dyn_eli(chi0q_mode="calc", gpu=gpu, gpu_required=gpu,
+                                    matsubara_basis="ir", ir_wmax=12.0, ir_tol=1e-6),
+                           nmat=64, out="o_{}".format(gpu))
+            lam[gpu] = _run(inp)["vals"]
+        np.testing.assert_allclose(lam[True], lam[False], rtol=1e-9)
 
     def test_entry_gpu_equals_cpu(self):
         d = tempfile.mkdtemp(prefix="sc_so_dyn_gpu_")
