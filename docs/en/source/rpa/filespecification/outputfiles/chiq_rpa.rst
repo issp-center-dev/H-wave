@@ -47,7 +47,7 @@ The file contains several arrays bound to the following keys:
 
 - ``tail_endpoint``:
 
-  The string ``"branch_mean_v1"``, written beside ``coeff_tail``. It records how the tail correction treats the equal-time point. A file with a non-zero ``coeff_tail`` and without this marker was written before that treatment was corrected; it is refused as ``chi0q_init``.
+  The string ``"branch_mean_v1"``, written beside ``coeff_tail``. It records how the tail correction treats the equal-time point. A file with a non-zero ``coeff_tail`` and without this marker was written before that treatment was corrected; it is refused as ``chi0q_init`` and by ``hwave_sc``.
 
 - ``spin_resolved``:
 
@@ -197,7 +197,7 @@ The data format of ``chi0q`` written by RPA depends on the one-body term and on 
 (``enable_spin_orbital = true``, a ``Transfer`` file in the 9-column format, ``trans_mod``
 or ``green_init``), the case is judged from the matrix
 :math:`H_{\tilde\alpha\tilde\beta}(k)`, the external field included, not from the input keys;
-elements smaller than :math:`10^{-8}\,T` count as zero. The files of FLEX are described
+spin-mixing elements and differences between the spins smaller than :math:`10^{-8}\,T` count as zero. The files of FLEX are described
 at the end of this section.
 
 - "spin-free" case:
@@ -235,7 +235,8 @@ The files of a FLEX run differ from the above in the following points (see also
 
 - the frequency axis covers all ``Nmat`` bosonic frequencies by default;
 
-- when the one-body part does not depend on the spin, ``chi0q`` has the form ``ndarray(l,q,a,ap,b,bp)`` over the
+- without ``enable_spin_orbital`` and without a spin-dependent ``Transfer`` file in the 9-column format
+  (``reduced`` runs with an ``Extern`` file included), ``chi0q`` has the form ``ndarray(l,q,a,ap,b,bp)`` over the
   orbitals (``general``, or the compact layout of :ref:`rpa_chiq_pair_space`) or ``ndarray(l,q,a,b)`` over the generalized orbital indices
   :math:`\tilde\alpha` including the spin (``reduced``);
 

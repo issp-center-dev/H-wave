@@ -61,7 +61,7 @@ Parameters
 
       **Migration (RPA):** RPA spin-orbital input written for version 1.0.x needs two
       changes. Double ``Norbit`` in ``geom.dat``, which is now the spin-orbital
-      count, **and** renumber the orbital indices of the Transfer file from the
+      count, with one line of the Wannier center for each spin orbital, **and** renumber the orbital indices of the Transfer file from the
       spin-block to the interleaved order. The second change is not checked by the
       program; see :ref:`the migration of RPA spin-orbital input
       <rpa_so_index_migration>`.

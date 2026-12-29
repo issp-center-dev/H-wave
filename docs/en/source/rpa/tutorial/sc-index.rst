@@ -314,7 +314,7 @@ parameters:
   ``"p_x"``, ``"p_y"``, ``"p_z"``, ``"f_x"``, ``"f_y"``, and ``"random"``.
   For a quasi-two-dimensional cell ``CellShape = [1, Ny, Nz]``
   (:math:`k_x = 0`) the seeds built from :math:`\sin k_x`
-  (``"p_x"``, ``"d_xy"``, ``"d_xz"``) vanish identically; use
+  (``"p_x"``, ``"f_x"``, ``"d_xy"``, ``"d_xz"``) vanish identically; use
   ``"p_y"``/``"p_z"`` for the triplet channel, and ``"d_y2z2"`` — which has
   opposite-sign anti-nodes at :math:`(\pi,0)` and :math:`(0,\pi)`, unlike the
   nodal ``"d_yz"`` that vanishes there — for the in-plane :math:`d`-wave.

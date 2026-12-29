@@ -197,6 +197,8 @@ Parameters
    with 15 points in a line. The coefficients of a cell are divided by its multiplicity, as in the
    Wannier90 convention: the *i*-th value belongs to the *i*-th different translation
    vector in the order of appearance in the file.
+   If any value differs from 1, the file must list all the declared translation vectors.
+   Values other than 1 are not allowed in a ``Transfer`` file in the 9-column format.
 
 -  ``[rx]``, ``[ry]``, ``[rz]``
 
