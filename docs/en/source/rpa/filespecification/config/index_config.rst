@@ -10,7 +10,7 @@ in TOML format. It is composed of the following sections.
 
 #. ``mode`` section for specifying calculation conditions,
 
-#. ``log`` section for setting standard outputs,
+#. ``log`` section for setting standard outputs (used by UHFr and UHFk only),
 
 #. ``file`` section for setting file paths: It contains ``input`` and ``output`` subsections.
 
@@ -263,7 +263,9 @@ that has no effect under the current settings.
   **Description :**
   This parameter specifies the filling ratio of electrons with respect to the number of states.
   It must lie strictly between 0 and 1; 0.5 is half filling.
-  If both ``Ncond`` and ``filling`` are specified, the program will be terminated with error.
+  It cannot be combined with ``mu``, ``Ncond`` or ``Nelec``.
+  Use ``filling`` in a file shared with ``hwave_sc`` or ``hwave_tsweep``: ``hwave_sc`` does not read ``Nelec``,
+  and neither program supports ``Ncond`` in every mode.
 
 - ``Ncond_round_mode``
 
@@ -1304,7 +1306,7 @@ that has no effect under the current settings.
   ``matsubara_basis`` selects the Matsubara axis of the SCF loop: the uniform
   grid of ``Nmat`` frequencies (``"uniform"``) or the sparse intermediate
   representation (``"ir"``, which needs the ``sparse-ir`` package). ``ir_tol``
-  (between 0 and 1) and ``ir_wmax`` (positive, in the energy units of the
+  (strictly between 0 and 1) and ``ir_wmax`` (positive, in the energy units of the
   Hamiltonian) are the accuracy and the bandwidth of the latter, and are used
   only with ``"ir"``. See :ref:`flex_params`.
 
@@ -1333,7 +1335,7 @@ that has no effect under the current settings.
 - ``transverse_bond_channels``
 
   **Type :**
-  Boolean (default value is false; ``calc_type = "ring+ladder"`` only)
+  Boolean (default value is false); RPA mode with ``calc_type = "ring+ladder"`` only
 
   **Description :**
   ``true`` adds bond channels for the off-site interactions to the transverse
@@ -1350,8 +1352,9 @@ that has no effect under the current settings.
 
   **Description :**
   With ``transverse_bond_channels = true``, the number of off-site shells kept,
-  ordered by bond length (0 keeps the on-site channel only). By default every
-  shell of the declared interactions is kept.
+  ordered by bond length. By default every shell of the declared interactions is
+  kept. A shell with a non-zero coefficient cannot be dropped, and at least one
+  such shell must remain; otherwise the run stops with an error.
 
 - ``transverse_bond_memory_cap_gb``
 
@@ -1507,7 +1510,7 @@ the section linked in the table where there is one.
      - ``"singlet"`` or ``"triplet"``. Refused in spin-orbital mode
        (:ref:`sc_spin_orbital`).
    * - ``init_gap``
-     - String (``"cos"`` (singlet), ``"p_x"`` (triplet), ``"random"`` (spin-orbital mode))
+     - String (``"cos"`` (singlet), ``"p_x"`` (triplet), ``"random"`` (dynamic solver in spin-orbital mode))
      - Form of the starting gap function: ``cos``, ``s``, ``s_ext``,
        ``s_ext_2d``, ``d_x2y2``, ``d_y2z2``, ``d_xy``, ``d_xz``, ``d_yz``,
        ``d_z2``, ``p_x``, ``p_y``, ``p_z``, ``f_x``, ``f_y`` or ``random``.
@@ -1563,7 +1566,8 @@ the section linked in the table where there is one.
        "flex"``.
    * - ``flex_sigma``
      - String (``"sigma.npz"``)
-     - Self-energy of the FLEX run, used in spin-orbital mode only
+     - Self-energy of the FLEX run, read with ``chi0q_mode = "flex"`` in
+       spin-orbital mode only
        (:ref:`sc_spin_orbital`).
    * - ``g2_tail``
      - Boolean (true)
@@ -1605,7 +1609,8 @@ the section linked in the table where there is one.
    * - ``bond_max_shells``
      - Integer (no limit)
      - With ``bond_channels = true``, the number of off-site shells kept (0
-       keeps the on-site channel only) (:ref:`sc_bond_channels_static`). Refused
+       keeps the on-site channel only) (:ref:`sc_bond_channels_static`). A shell
+       with a non-zero coefficient cannot be dropped. Refused
        by the dynamic solver without spin-orbital mode.
    * - ``bond_green``
      - String (not set)
@@ -1627,7 +1632,8 @@ the section linked in the table where there is one.
      - Weight of the high-frequency tail correction in the static bond
        calculation (:ref:`sc_bond_channels_static`, :ref:`sc_so_bond_static`).
        Without spin-orbital mode the correction is not applied to a Green function
-       given by ``bond_green``.
+       given by ``bond_green``. The dynamic solver in spin-orbital mode uses it
+       with ``chi0q_mode = "calc"``.
    * - ``so_bond_layout``
      - String (``"auto"``)
      - Matrix layout of the spin-orbital bond calculation, ``"auto"`` or
@@ -1865,8 +1871,8 @@ are documented under ``file.output`` below.
 ================================
 
 This section is read by ``hwave_tsweep``, which repeats FLEX and
-``hwave_sc`` over a series of temperatures (see :ref:`sc_tsweep`). Unlike the
-keys of the other sections, its keys must be written in the case shown here.
+``hwave_sc`` over a series of temperatures (see :ref:`sc_tsweep`). Its
+keys are case-sensitive and must be written in the case shown here.
 
 .. list-table::
    :header-rows: 1
@@ -1916,8 +1922,8 @@ keys of the other sections, its keys must be written in the case shown here.
 ================================
 
 The keys of this section (``print_level``, ``print_step``, ``print_check``) are
-used by UHFr and UHFk only. They have no effect in RPA, FLEX and ``hwave_sc``,
-and the section can be omitted.
+used by UHFr and UHFk only. They have no effect in RPA, FLEX, ``hwave_sc`` and
+``hwave_tsweep``, and the section can be omitted.
 
 
 ``file`` section
@@ -2184,7 +2190,7 @@ The keys of this section are case-insensitive (``geometry`` is treated as ``Geom
   Names of the files of the self-energy and of the dressed Green function. If a
   key is not set, that file is not written. ``hwave_sc`` reads the ``green``
   file with ``chi0q_mode = "flex"``, and ``sigma_init`` reads a ``sigma``
-  file. See :ref:`flex_sigma_npz`.
+  file. In spin-orbital mode ``hwave_sc`` also reads the ``sigma`` file. See :ref:`flex_sigma_npz`.
 
 - ``energy``
 
